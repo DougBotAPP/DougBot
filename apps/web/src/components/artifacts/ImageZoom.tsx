@@ -23,7 +23,15 @@ import {
   zoomAt,
 } from "@dougbot/client/lib/zoom";
 import { Button, Spinner } from "@dougbot/ui";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -277,9 +285,12 @@ export function ImageZoom({
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const tracking = pointers.current.has(e.pointerId);
+    const trackLens = e.pointerType === "mouse" && lensOn && !zoomed;
+    if (!tracking && !trackLens) return;
     const p = local(e);
-    if (e.pointerType === "mouse") setPointer(p);
-    if (!pointers.current.has(e.pointerId)) return;
+    if (trackLens) setPointer(p);
+    if (!tracking) return;
     pointers.current.set(e.pointerId, p);
     const g = gesture.current;
     if (!g || !img || !stage) return;
@@ -383,7 +394,9 @@ export function ImageZoom({
     hover && lensOn && !zoomed && !dragging && stage && box && pointer && inBox
       ? lensLayout({ w: stage.w, h: stage.h - BAR_ROOM }, box, pointer, mag)
       : null;
-  const percent = formatPercent(i18n.language, Math.round((view?.scale ?? 1) * 100));
+  const scalePercent = Math.round((view?.scale ?? 1) * 100);
+  const percent = useMemo(() => formatPercent(i18n.language, scalePercent), [i18n.language, scalePercent]);
+  const actualPercent = useMemo(() => formatPercent(i18n.language, 100), [i18n.language]);
   // Pulled down: the picture follows, smaller and fainter, shrinking about its own middle.
   const pulled = pullLook(pull, stage?.h ?? 0);
   const shrink = box ? { x: (box.w * (1 - pulled.scale)) / 2, y: (box.h * (1 - pulled.scale)) / 2 } : { x: 0, y: 0 };
@@ -404,7 +417,7 @@ export function ImageZoom({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        onPointerLeave={() => setPointer(null)}
+        onPointerLeave={() => setPointer((p) => (p === null ? p : null))}
       >
         {src && (
           <img
@@ -528,7 +541,7 @@ export function ImageZoom({
             disabled={Math.abs((view?.scale ?? 1) - 1) < 1e-3}
             onClick={() => zoomTo(1)}
           >
-            {formatPercent(i18n.language, 100)}
+            {actualPercent}
           </Button>
         </div>
       </div>

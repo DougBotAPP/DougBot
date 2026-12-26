@@ -1,7 +1,7 @@
 import type { Agent, Memory, MemoryKind } from "@dougbot/client";
 import { useMemory, useMemoryAction, useOpenProposals } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
-import { daysBetween, relativeTime } from "@dougbot/client/lib/format";
+import { daysBetween, formatShortDate, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { memoryLine } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -26,7 +26,7 @@ import {
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
@@ -39,6 +39,7 @@ import { useLandOn } from "@/lib/land-on";
 import { lookOf } from "@/lib/look";
 
 export type MemoryTab = "known" | "lessons" | "archived";
+const NO_MEMORIES: Memory[] = [];
 
 /** Where a memory came from, in the app's language ("Escrito por Walter em #eng · 12 out"); else the server's text. */
 export function memorySource(t: TFunction, language: string, m: Memory) {
@@ -53,9 +54,7 @@ export function memorySource(t: TFunction, language: string, m: Memory) {
   const where = o.channel
     ? tt("memory.origin.inChannel", { channel: o.channel, defaultValue: ` in #${o.channel}` })
     : "";
-  const date = new Date(o.at)
-    .toLocaleDateString(language, { day: "numeric", month: "short", timeZone: "UTC" })
-    .replace(".", "");
+  const date = formatShortDate(language, o.at);
   return `${how}${where} · ${date}`;
 }
 
@@ -169,15 +168,28 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
   const [picked, setTab] = useState<MemoryTab | null>(null);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Memory | null>(null);
-  const all = memory.data ?? [];
+  const all = memory.data ?? NO_MEMORIES;
   // The memory a link named: its tab shows until the person picks one, and it is landed on.
-  const linked = all.find((m) => m.id === item);
+  const linked = useMemo(() => (item ? all.find((m) => m.id === item) : undefined), [all, item]);
   const tab = picked ?? (linked && memoryTabOf(linked)) ?? "known";
   const page = useRef<HTMLDivElement>(null);
   useLandOn(page, item, Boolean(linked));
-  const items = filterMemories(all, tab, q);
-  const count = (x: MemoryTab) => all.filter((m) => inMemoryTab(m, x)).length;
-  const pendingProposals = (proposals.data ?? []).filter((p) => p.agentId === agent.id && p.status === "pending");
+  const counts = useMemo(() => {
+    let known = 0;
+    let lessons = 0;
+    let archived = 0;
+    for (const m of all) {
+      if (m.archived) archived += 1;
+      else if (m.kind === "lesson" || m.kind === "preference") lessons += 1;
+      else if (m.kind === "fact" || m.kind === "decision") known += 1;
+    }
+    return { known, lessons, archived };
+  }, [all]);
+  const items = useMemo(() => filterMemories(all, tab, q), [all, tab, q]);
+  const pendingProposals = useMemo(
+    () => (proposals.data ?? []).filter((p) => p.agentId === agent.id && p.status === "pending"),
+    [proposals.data, agent.id],
+  );
 
   return (
     <div className="page page--full" ref={page}>
@@ -206,9 +218,9 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
           onValueChange={setTab}
           label={t("memory.tabsLabel")}
           items={[
-            { value: "known", label: t("memory.tabs.known"), count: count("known") },
-            { value: "lessons", label: t("memory.tabs.lessons"), count: count("lessons") },
-            { value: "archived", label: t("memory.tabs.archived"), count: count("archived") },
+            { value: "known", label: t("memory.tabs.known"), count: counts.known },
+            { value: "lessons", label: t("memory.tabs.lessons"), count: counts.lessons },
+            { value: "archived", label: t("memory.tabs.archived"), count: counts.archived },
           ]}
         >
           {null}

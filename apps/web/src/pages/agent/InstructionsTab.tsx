@@ -3,7 +3,7 @@ import { groupOf } from "@dougbot/client/lib/agent-groups";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Card, diffLines, Icon, InfoHint, Switch, Textarea } from "@dougbot/ui";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InstructionTips } from "@/components/AgentFields";
 import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
@@ -34,6 +34,10 @@ export function InstructionsTab() {
   const canToggleCommon = can("skipCommonInstructions");
   const changed = Boolean(changeOf("instructions"));
   const skipChanged = Boolean(changeOf("skipCommonInstructions"));
+  const diff = useMemo(
+    () => (showDiff && changed ? diffLines(saved.instructions.split("\n"), draft.instructions.split("\n")) : []),
+    [showDiff, changed, saved.instructions, draft.instructions],
+  );
   const pending = (proposals.data ?? []).filter(
     (p) => p.agentId === agent.id && p.status === "pending" && p.target.type === "agent_instructions",
   );
@@ -156,12 +160,7 @@ export function InstructionsTab() {
                     >
                       {showDiff ? t("agentPage.instructions.hideDiff") : t("agentPage.instructions.showDiff")}
                     </Button>
-                    {showDiff && (
-                      <ProseDiff
-                        label={t("agentPage.instructions.diff")}
-                        lines={diffLines(saved.instructions.split("\n"), draft.instructions.split("\n"))}
-                      />
-                    )}
+                    {showDiff && <ProseDiff label={t("agentPage.instructions.diff")} lines={diff} />}
                   </div>
                 )}
               </>

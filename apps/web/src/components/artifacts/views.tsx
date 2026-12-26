@@ -1,13 +1,14 @@
 import type { ArtifactContent, ArtifactDiffFile } from "@dougbot/client";
 import { parsePatch, patchCounts, sideBySide, sortRows } from "@dougbot/client/lib/artifacts";
 import { Button, Icon, Input, Segmented } from "@dougbot/ui";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
 import { LiveBlock } from "@/components/blocks/LiveBlock";
 import { McpAppView } from "@/components/blocks/McpAppCard";
 import { PollCard } from "@/components/blocks/PollCard";
 import { SpecBlock } from "@/components/blocks/SpecBlock";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { FileSummary, FileView } from "./FileView";
 import { HtmlFrame } from "./HtmlFrame";
 import { MermaidOrCode } from "./Mermaid";
@@ -96,15 +97,32 @@ export function ArtifactContentView({
   }
 }
 
+/** Large read-only artifact tables render only the visible scroll window (+ overscan); small tables render whole. */
+const TABLE_WINDOW_OVER = 80;
+const TABLE_ROW_PX = 37;
+const DIFF_WINDOW_OVER = 150;
+const DIFF_ROW_PX = 20;
+
 export function TableView({ columns, rows }: { columns: string[]; rows: string[][] }) {
   const { t, i18n } = useTranslation();
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<{ col: number; dir: "asc" | "desc" } | null>(null);
   const shown = useMemo(
     () => (sort ? sortRows(rows, sort.col, sort.dir, i18n.language) : rows),
     [rows, sort, i18n.language],
   );
+  const win = useWindowRange({
+    count: shown.length,
+    rowHeight: TABLE_ROW_PX,
+    overscan: 12,
+    threshold: TABLE_WINDOW_OVER,
+    containerRef: wrapRef,
+    selfScroll: true,
+    headerHeight: TABLE_ROW_PX,
+  });
+  const slice = win.windowed ? shown.slice(win.start, win.end) : shown;
   return (
-    <div className="artifact-table">
+    <div className="artifact-table" ref={wrapRef}>
       <table>
         <thead>
           <tr>
@@ -142,15 +160,25 @@ export function TableView({ columns, rows }: { columns: string[]; rows: string[]
           </tr>
         </thead>
         <tbody>
-          {shown.map((r, i) => (
+          {win.topPx > 0 && (
+            <tr>
+              <td colSpan={columns.length} style={{ height: win.topPx, padding: 0, border: 0 }} />
+            </tr>
+          )}
+          {slice.map((r, offset) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
-            <tr key={i}>
+            <tr key={win.start + offset}>
               {columns.map((_, j) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: cells by column
                 <td key={j}>{r[j] ?? ""}</td>
               ))}
             </tr>
           ))}
+          {win.bottomPx > 0 && (
+            <tr>
+              <td colSpan={columns.length} style={{ height: win.bottomPx, padding: 0, border: 0 }} />
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -178,14 +206,25 @@ export function DiffView({ files }: { files: ArtifactDiffFile[] }) {
   );
 }
 
-function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "split" }) {
+const FileDiff = memo(function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "split" }) {
   const { t } = useTranslation();
+  const bodyRef = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => parsePatch(file.patch), [file.patch]);
-  const counts = patchCounts(file.patch);
+  const counts = useMemo(() => patchCounts(file.patch), [file.patch]);
+  const split = useMemo(() => (mode === "split" ? sideBySide(lines) : []), [lines, mode]);
+  const win = useWindowRange({
+    count: mode === "unified" ? lines.length : split.length,
+    rowHeight: DIFF_ROW_PX,
+    overscan: 15,
+    threshold: DIFF_WINDOW_OVER,
+    containerRef: bodyRef,
+  });
   const hidden = (kind: string) =>
     kind === "add" || kind === "del" ? (
       <span className="ac-visually-hidden">{kind === "add" ? t("artifacts.added") : t("artifacts.removed")}</span>
     ) : null;
+  const visibleLines = mode === "unified" ? (win.windowed ? lines.slice(win.start, win.end) : lines) : [];
+  const visibleSplit = mode === "split" ? (win.windowed ? split.slice(win.start, win.end) : split) : [];
   return (
     <section className="artifact-file" aria-label={t("artifacts.fileDiff", { path: file.path })}>
       <header className="artifact-file__head">
@@ -195,11 +234,12 @@ function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "s
         </span>
       </header>
       {mode === "unified" ? (
-        <div className="ac-diff ac-diff--code" data-mode="unified">
-          {lines.map((l, i) => (
+        <div ref={bodyRef} className="ac-diff ac-diff--code" data-mode="unified">
+          {win.topPx > 0 && <div aria-hidden="true" style={{ height: win.topPx }} />}
+          {visibleLines.map((l, offset) => (
             <div
               // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              key={i}
+              key={win.start + offset}
               className={`ac-diff__line${l.kind === "same" ? "" : l.kind === "hunk" ? " ac-diff__line--gap" : ` ac-diff__line--${l.kind}`}`}
             >
               <span className="artifact-ln" aria-hidden="true">
@@ -217,18 +257,20 @@ function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "s
               </span>
             </div>
           ))}
+          {win.bottomPx > 0 && <div aria-hidden="true" style={{ height: win.bottomPx }} />}
         </div>
       ) : (
-        <div className="ac-diff ac-diff--code artifact-split" data-mode="split">
-          {sideBySide(lines).map((row, i) =>
+        <div ref={bodyRef} className="ac-diff ac-diff--code artifact-split" data-mode="split">
+          {win.topPx > 0 && <div aria-hidden="true" style={{ height: win.topPx }} />}
+          {visibleSplit.map((row, offset) =>
             row.hunk !== undefined ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              <div key={i} className="ac-diff__line ac-diff__line--gap artifact-split__hunk">
+              <div key={win.start + offset} className="ac-diff__line ac-diff__line--gap artifact-split__hunk">
                 <span className="ac-diff__text">{row.hunk}</span>
               </div>
             ) : (
               // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              <div key={i} className="artifact-split__row">
+              <div key={win.start + offset} className="artifact-split__row">
                 {[row.left, row.right].map((cell, side) => (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: two fixed sides
@@ -250,11 +292,12 @@ function FileDiff({ file, mode }: { file: ArtifactDiffFile; mode: "unified" | "s
               </div>
             ),
           )}
+          {win.bottomPx > 0 && <div aria-hidden="true" style={{ height: win.bottomPx }} />}
         </div>
       )}
     </section>
   );
-}
+});
 
 /** Editable table (new version on save). */
 export function TableEditor({

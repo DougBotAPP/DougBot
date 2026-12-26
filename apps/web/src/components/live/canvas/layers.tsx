@@ -2,12 +2,17 @@ import { compareStack } from "@dougbot/live";
 import type { ShapeView } from "@dougbot/live/canvas";
 import { Button, cx, Icon, type IconName } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { type CSSProperties, type MouseEvent, memo } from "react";
+import { type CSSProperties, type MouseEvent, memo, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { isLine, KIND_ICONS } from "./tools";
+
+/** Layer lists past this many shapes viewport-window their rows; smaller canvases render every row. */
+const LAYERS_WINDOW_OVER = 100;
+const LAYER_ROW_PX = 33;
 
 /**
  * Layers ("Camadas", ADR 0196 §2): every shape of the canvas in a list, inside the frame it sits in, the top of the
@@ -135,8 +140,22 @@ export const LayersPanel = memo(function LayersPanel({
   onClose(): void;
 }) {
   const { t } = useTranslation();
-  const rows = layerRows(shapes);
-  const chosen = new Set(selected);
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rows = useMemo(() => layerRows(shapes), [shapes]);
+  const chosen = useMemo(() => new Set(selected), [selected]);
+  const win = useWindowRange({
+    count: rows.length,
+    rowHeight: LAYER_ROW_PX,
+    overscan: 12,
+    threshold: LAYERS_WINDOW_OVER,
+    containerRef: listRef,
+    selfScroll: true,
+  });
+  const visible = win.windowed ? rows.slice(win.start, win.end) : rows;
+  const unknownAgent = t("channel.unknownAgent");
+  const unknownPerson = t("channel.unknownPerson");
   return (
     <aside className="cnv-layers ac-glass" aria-label={t("live.canvas.layers.title")}>
       <header className="cnv-layers__head">
@@ -154,29 +173,41 @@ export const LayersPanel = memo(function LayersPanel({
       {rows.length === 0 ? (
         <p className="cnv-layers__empty small muted">{t("live.canvas.layers.empty")}</p>
       ) : (
-        <ul className="cnv-layers__list">
-          {rows.map(({ shape, depth }) => (
-            <LayerItem
-              key={shape.id}
-              shape={shape}
-              depth={depth}
-              on={chosen.has(shape.id)}
-              readOnly={readOnly}
-              onPick={onPick}
-              onHide={onHide}
-            />
-          ))}
+        <ul className="cnv-layers__list" ref={listRef}>
+          {win.topPx > 0 && <li aria-hidden="true" style={{ height: win.topPx, flexShrink: 0 }} />}
+          {visible.map(({ shape, depth }) => {
+            const by = shape.by;
+            const whoName = by
+              ? by.kind === "agent"
+                ? (dir.anyAgent(by.id)?.name ?? unknownAgent)
+                : (dir.memberById.get(by.id)?.name ?? unknownPerson)
+              : undefined;
+            return (
+              <LayerItem
+                key={shape.id}
+                shape={shape}
+                depth={depth}
+                on={chosen.has(shape.id)}
+                readOnly={readOnly}
+                whoName={whoName}
+                onPick={onPick}
+                onHide={onHide}
+              />
+            );
+          })}
+          {win.bottomPx > 0 && <li aria-hidden="true" style={{ height: win.bottomPx, flexShrink: 0 }} />}
         </ul>
       )}
     </aside>
   );
 });
 
-function LayerItem({
+const LayerItem = memo(function LayerItem({
   shape,
   depth,
   on,
   readOnly,
+  whoName,
   onPick,
   onHide,
 }: {
@@ -184,6 +215,7 @@ function LayerItem({
   depth: number;
   on: boolean;
   readOnly: boolean;
+  whoName: string | undefined;
   onPick(id: string, add: boolean): void;
   onHide(id: string, hidden: boolean): void;
 }) {
@@ -206,7 +238,7 @@ function LayerItem({
         <Icon name={layerIcon(shape)} size={16} />
         <span className="cnv-layer__name">{name}</span>
       </button>
-      {shape.by && <LayerWho user={shape.by} />}
+      {shape.by && whoName !== undefined && <LayerWho user={shape.by} name={whoName} />}
       {!readOnly && (
         <Button
           size="sm"
@@ -222,17 +254,10 @@ function LayerItem({
       )}
     </li>
   );
-}
+});
 
 /** The face of who made a shape (a picture being made: who asked for it). */
-function LayerWho({ user }: { user: NonNullable<ShapeView["by"]> }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const name =
-    user.kind === "agent"
-      ? (dir.anyAgent(user.id)?.name ?? t("channel.unknownAgent"))
-      : (dir.memberById.get(user.id)?.name ?? t("channel.unknownPerson"));
+function LayerWho({ user, name }: { user: NonNullable<ShapeView["by"]>; name: string }) {
   return (
     <span className="cnv-layer__who" title={name}>
       {user.kind === "agent" ? (

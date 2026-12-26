@@ -1,4 +1,12 @@
-import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan, PortalWeek } from "@dougbot/client";
+import type {
+  PlanCard,
+  PortalAgentWork,
+  PortalLabel,
+  PortalList,
+  PortalListKind,
+  PortalPlan,
+  PortalWeek,
+} from "@dougbot/client";
 import {
   useMovePortalCard,
   useMovePortalCardAcross,
@@ -19,7 +27,7 @@ import {
   portalPlaceAt,
   portalReadyToSend,
   portalTaskWork,
-  portalWhen,
+  portalTimeOf,
 } from "@dougbot/client/lib/portal";
 import { outsideWeek, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import {
@@ -35,7 +43,17 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@dougbot/ui";
-import { Fragment, useId, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
@@ -72,21 +90,54 @@ const dayParts = (day: string) => {
   return { y, m, d, date: new Date(y, m - 1, d) };
 };
 
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+function cachedDtf(locale: string, kind: "dm" | "dmy" | "m" | "ddmm"): Intl.DateTimeFormat {
+  const key = `${locale}|${kind}`;
+  let fmt = dtfCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(
+      locale,
+      kind === "dm"
+        ? { day: "numeric", month: "short" }
+        : kind === "dmy"
+          ? { day: "numeric", month: "short", year: "numeric" }
+          : kind === "m"
+            ? { month: "short" }
+            : { day: "2-digit", month: "2-digit" },
+    );
+    dtfCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+/** Cached equivalent of `portalWhen` so large boards don't instantiate `Intl.DateTimeFormat` per card. */
+function formatWhen(locale: string, date: string | null | undefined, now = new Date()): string | null {
+  const day = portalDayOf(date);
+  if (!day) return date?.trim() || null;
+  const { y, date: at } = dayParts(day);
+  const text = cachedDtf(locale, y === now.getFullYear() ? "dm" : "dmy").format(at);
+  const time = portalTimeOf(date);
+  return time ? `${text}, ${time}` : text;
+}
+
 /** A day as the redesign's badge says it, short and without dots ("3 dez", "Dec 3"); another year's keeps its year. */
 export function shortDay(locale: string, date: string | null | undefined, now = new Date()): string | null {
   const day = portalDayOf(date);
-  if (!day) return portalWhen(locale, date, now);
+  if (!day) return formatWhen(locale, date, now);
   const { y, date: at } = dayParts(day);
-  if (y !== now.getFullYear()) return portalWhen(locale, date, now);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
+  if (y !== now.getFullYear()) return formatWhen(locale, date, now);
+  return cachedDtf(locale, "dm")
     .formatToParts(at)
     .filter((p) => p.type === "day" || p.type === "month")
     .map((p) => p.value.replace(/\.$/, ""))
     .join(" ");
 }
 
-const monthShort = (locale: string, at: Date) =>
-  new Intl.DateTimeFormat(locale, { month: "short" }).format(at).replace(/\.$/, "");
+const monthShort = (locale: string, at: Date) => cachedDtf(locale, "m").format(at).replace(/\.$/, "");
+
+const NO_MOVE_TARGETS: readonly CardMoveTarget[] = [];
+const EMPTY_LINKS: Record<string, string> = {};
+type CardMoveTarget = { id: string; name: string; group: string; away: boolean; count: number };
 
 /**
  * The days a schedule list covers, beside its name (the mock's "Semana 1 · 1–7 dez"): its own week
@@ -159,7 +210,10 @@ export function PlanBoard({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const fallbackLinks = usePortalClientLinks();
-  const links = clientLinks ?? fallbackLinks;
+  const links = useMemo(() => {
+    const src = clientLinks ?? fallbackLinks;
+    return !src || Object.keys(src).length === 0 ? EMPTY_LINKS : src;
+  }, [clientLinks, fallbackLinks]);
   const toast = useToast();
   const helpId = useId();
   const move = useMovePortalCard(org.id, plan.client);
@@ -171,14 +225,26 @@ export function PlanBoard({
   const [weekOf, setWeekOf] = useState<Column | null>(null);
   const failed = (error: unknown) => toast.show(portalErrorText(t, error, i18n.language), "error");
 
-  const columns: Column[] = [
-    ...plan.lists.map((l) => ({ ...l, list: true })),
-    ...(plan.unlisted.length > 0
-      ? [{ id: PORTAL_NO_LIST, name: t("portal.plan.noList"), cards: plan.unlisted, list: false }]
-      : []),
-  ];
+  const noListLabel = t("portal.plan.noList");
+  const columns: Column[] = useMemo(
+    () => [
+      ...plan.lists.map((l) => ({ ...l, list: true })),
+      ...(plan.unlisted.length > 0
+        ? [{ id: PORTAL_NO_LIST, name: noListLabel, cards: plan.unlisted, list: false }]
+        : []),
+    ],
+    [plan.lists, plan.unlisted, noListLabel],
+  );
+  // Shared with every card of the board: one observer and one Map instead of N observers + N Map rebuilds per tick.
+  const hasAnyTask = useMemo(() => columns.some((c) => c.cards.some((card) => card.task !== null)), [columns]);
+  const portalTasks = usePortalTasks(org.id, hasAnyTask).data;
+  const taskWork = useMemo(() => portalTaskWork(portalTasks), [portalTasks]);
+  const labelById = useMemo(() => new Map(plan.labels.map((l) => [l.id, l])), [plan.labels]);
   const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
-  const soonest = section === "plan" && !production ? soonestOf(columns.flatMap((c) => c.cards)) : null;
+  const soonest = useMemo(
+    () => (section === "plan" && !production ? soonestOf(columns.flatMap((c) => c.cards)) : null),
+    [section, production, columns],
+  );
   const admin = can(org, "administrator");
   const firstFinance = columns.find((c) => c.kind === "finance")?.id ?? null;
   /** A list into the client's finance, or out of it back to the schedule (administrators: ADR 9001 §21). */
@@ -196,12 +262,30 @@ export function PlanBoard({
   const here = t(section === "materials" ? "portal.materials.tab" : "portal.plan.tab");
   const there = t(section === "materials" ? "portal.plan.tab" : "portal.materials.tab");
   const otherKind: PortalListKind = section === "materials" ? "plan" : "materials";
+  const moveTargetsByCol = useMemo(() => {
+    const by = new Map<string, CardMoveTarget[]>();
+    if (!changes) return by;
+    const awayTargets: CardMoveTarget[] = elsewhere.map((c) => ({
+      id: c.id,
+      name: c.name,
+      group: there,
+      away: true,
+      count: c.cards.length,
+    }));
+    for (const col of columns) {
+      const list: CardMoveTarget[] = [];
+      for (const c of columns) {
+        if (c.id !== col.id) list.push({ id: c.id, name: c.name, group: here, away: false, count: c.cards.length });
+      }
+      for (const a of awayTargets) list.push(a);
+      by.set(col.id, list);
+    }
+    return by;
+  }, [changes, columns, elsewhere, here, there]);
   /** A day as the toasts say it: "24/11" (the person's order of day and month). */
   const dayMonth = (date: string) => {
     const [, m = "1", d = "1"] = date.slice(0, 10).split("-");
-    return new Intl.DateTimeFormat(i18n.language, { day: "2-digit", month: "2-digit" }).format(
-      new Date(2000, Number(m) - 1, Number(d)),
-    );
+    return cachedDtf(i18n.language, "ddmm").format(new Date(2000, Number(m) - 1, Number(d)));
   };
   const moveTo = (card: PlanCard, to: string, index: number) => {
     const target = [...columns, ...elsewhere].find((c) => c.id === to);
@@ -280,6 +364,25 @@ export function PlanBoard({
       canceled: (c) => t("portal.plan.drag.canceled", { title: c.title }),
     },
   });
+  const actionsRef = useRef({ onOpen, onSend, moveTo, dnd });
+  actionsRef.current = { onOpen, onSend, moveTo, dnd };
+  const handleOpenCard = useCallback((cardId: string) => actionsRef.current.onOpen(cardId), []);
+  const handleSendCard = useCallback((card: PlanCard) => actionsRef.current.onSend?.(card), []);
+  const handleDeleteCard = useCallback((card: PlanCard) => setDeletingCard(card), []);
+  const handleMoveCard = useCallback(
+    (card: PlanCard, toId: string, count: number) => actionsRef.current.moveTo(card, toId, count),
+    [],
+  );
+  const handleDragPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>, card: PlanCard, colId: string) =>
+      actionsRef.current.dnd.card(card, colId).onPointerDown(e),
+    [],
+  );
+  const handleDragKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLElement>, card: PlanCard, colId: string) =>
+      actionsRef.current.dnd.card(card, colId).onKeyDown(e),
+    [],
+  );
 
   const ids = plan.lists.map((l) => l.id);
   const reorder = (next: string[]) => {
@@ -423,31 +526,22 @@ export function PlanBoard({
                     <PlanCardFace
                       card={card}
                       labels={plan.labels}
+                      labelById={labelById}
+                      work={taskWork.get(card.id)}
                       soon={card.id === soonest}
                       outside={section === "plan" && !production && outsideWeek(card, col.week)}
                       stageless={production || finance}
                       picked={picked}
-                      drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
+                      colId={changes ? col.id : undefined}
+                      helpId={changes ? helpId : undefined}
+                      onDragPointerDown={changes ? handleDragPointerDown : undefined}
+                      onDragKeyDown={changes ? handleDragKeyDown : undefined}
                       clientLinks={links}
-                      onOpen={() => onOpen(card.id)}
-                      onSend={changes && onSend ? () => onSend(card) : undefined}
-                      onDelete={changes ? () => setDeletingCard(card) : undefined}
-                      moves={
-                        changes
-                          ? [
-                              ...columns
-                                .filter((c) => c.id !== col.id)
-                                .map((c) => ({ id: c.id, name: c.name, group: here, away: false, cards: c.cards })),
-                              ...elsewhere.map((c) => ({
-                                id: c.id,
-                                name: c.name,
-                                group: there,
-                                away: true,
-                                cards: c.cards,
-                              })),
-                            ].map(({ cards, ...c }) => ({ ...c, go: () => moveTo(card, c.id, cards.length) }))
-                          : []
-                      }
+                      onOpenCard={handleOpenCard}
+                      onSendCard={changes && onSend ? handleSendCard : undefined}
+                      onDeleteCard={changes ? handleDeleteCard : undefined}
+                      moveTargets={changes ? (moveTargetsByCol.get(col.id) ?? NO_MOVE_TARGETS) : NO_MOVE_TARGETS}
+                      onMoveCard={changes ? handleMoveCard : undefined}
                     />
                   )}
                 />
@@ -638,22 +732,36 @@ function AddCard({ client, list, cards }: { client: string; list: string; cards:
  * the team approved that hasn't gone up carries "Send for approval" (`onSend`, plated: green stays with the page's one
  * main action), so what is ready to go to the client is found on the schedule itself (ADR 9001, addendum 2026-11-18).
  */
-export function PlanCardFace({
+export const PlanCardFace = memo(function PlanCardFace({
   card,
   labels,
+  labelById,
+  work,
   soon = false,
   outside = false,
   stageless = false,
   picked = false,
   drag,
-  moves = [],
+  colId,
+  helpId,
+  onDragPointerDown,
+  onDragKeyDown,
+  moves,
+  moveTargets = NO_MOVE_TARGETS,
+  onMoveCard,
   clientLinks,
   onOpen,
+  onOpenCard,
   onSend,
+  onSendCard,
   onDelete,
+  onDeleteCard,
 }: {
   card: PlanCard;
   labels: PortalLabel[];
+  labelById?: ReadonlyMap<string, PortalLabel>;
+  /** Hoisted task work from `PlanBoard` (avoids per-card query observers and map rebuilds). */
+  work?: PortalAgentWork;
   /** The card whose post goes out first: its day in lime. */
   soon?: boolean;
   /** Already with the client, its date outside its list's week (`outsideWeek`): "fora da semana". */
@@ -662,44 +770,99 @@ export function PlanCardFace({
   stageless?: boolean;
   picked?: boolean;
   drag?: CardDrag;
+  colId?: string;
+  helpId?: string;
+  onDragPointerDown?: (e: ReactPointerEvent<HTMLElement>, card: PlanCard, colId: string) => void;
+  onDragKeyDown?: (e: ReactKeyboardEvent<HTMLElement>, card: PlanCard, colId: string) => void;
   moves?: CardMoveTo[];
+  moveTargets?: readonly CardMoveTarget[];
+  onMoveCard?: (card: PlanCard, toId: string, count: number) => void;
   clientLinks?: Record<string, string>;
-  onOpen: () => void;
+  onOpen?: () => void;
+  onOpenCard?: (cardId: string) => void;
   /** Who may change the board sends a card the team approved, from its face. */
   onSend?: () => void;
+  onSendCard?: (card: PlanCard) => void;
   /** Who may change the board deletes it, at hand and from its menu. */
   onDelete?: () => void;
+  onDeleteCard?: (card: PlanCard) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const fallbackLinks = usePortalClientLinks();
-  const links = clientLinks ?? fallbackLinks;
+  const links = clientLinks ?? EMPTY_LINKS;
   const copyLink = useCopyCardLink();
-  // Shared with every card of the board: one read of the portal's tasks (react-query keeps one).
-  const work = portalTaskWork(usePortalTasks(org.id, card.task !== null).data).get(card.id);
-  const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const mine = useMemo(
+    () =>
+      card.labels.flatMap((id) => {
+        const found = labelById ? labelById.get(id) : labels.find((l) => l.id === id);
+        return found ? [found] : [];
+      }),
+    [card.labels, labelById, labels],
+  );
   const checks = portalChecks(card);
   const readiness = portalCardApprovalReadiness(card);
   const inApproval = portalCardInApproval(card);
   const post = shortDay(i18n.language, card.postOn);
   const produce = shortDay(i18n.language, card.produceOn);
   const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links });
+  const canDelete = Boolean(onDelete || onDeleteCard);
+  const handleDelete = useCallback(() => {
+    if (onDelete) onDelete();
+    else onDeleteCard?.(card);
+  }, [onDelete, onDeleteCard, card]);
+  const handleOpen = useCallback(() => {
+    if (onOpen) onOpen();
+    else onOpenCard?.(card.id);
+  }, [onOpen, onOpenCard, card.id]);
+  const canSend = Boolean(onSend || onSendCard);
+  const handleSend = useCallback(() => {
+    if (onSend) onSend();
+    else onSendCard?.(card);
+  }, [onSend, onSendCard, card]);
+  const resolvedDrag = useMemo<CardDrag | undefined>(() => {
+    if (drag) return drag;
+    if (!colId || !helpId || !onDragPointerDown || !onDragKeyDown) return undefined;
+    return {
+      draggable: false as const,
+      help: helpId,
+      onDragStart: (e) => e.preventDefault(),
+      onPointerDown: (e) => onDragPointerDown(e, card, colId),
+      onKeyDown: (e) => onDragKeyDown(e, card, colId),
+    };
+  }, [drag, colId, helpId, onDragPointerDown, onDragKeyDown, card]);
   const rightClick = contextMenuHandler(() => {
     const entries: MenuEntry[] = [
       { kind: "item", id: "link", label: t("portal.card.copyLink"), icon: "link", run: () => copyLink(card) },
     ];
     let group: string | null = null;
-    for (const m of moves) {
-      if (m.group !== group) {
-        group = m.group;
-        entries.push({ kind: "separator" }, { kind: "header", label: m.group });
+    if (moves) {
+      for (const m of moves) {
+        if (m.group !== group) {
+          group = m.group;
+          entries.push({ kind: "separator" }, { kind: "header", label: m.group });
+        }
+        entries.push({ kind: "item", id: `move-${m.id}`, label: m.name, icon: "move", run: m.go });
       }
-      entries.push({ kind: "item", id: `move-${m.id}`, label: m.name, icon: "move", run: m.go });
+    } else if (onMoveCard) {
+      for (const m of moveTargets) {
+        if (m.group !== group) {
+          group = m.group;
+          entries.push({ kind: "separator" }, { kind: "header", label: m.group });
+        }
+        entries.push({
+          kind: "item",
+          id: `move-${m.id}`,
+          label: m.name,
+          icon: "move",
+          run: () => onMoveCard(card, m.id, m.count),
+        });
+      }
     }
-    if (onDelete) {
+    if (canDelete) {
       entries.push(
         { kind: "separator" },
-        { kind: "item", id: "delete", label: t("portal.delete"), icon: "trash", danger: true, run: onDelete },
+        { kind: "item", id: "delete", label: t("portal.delete"), icon: "trash", danger: true, run: handleDelete },
       );
     }
     return entries;
@@ -711,7 +874,7 @@ export function PlanCardFace({
             key: "post",
             icon: "clock" as const,
             text: post,
-            title: t("portal.plan.postOn", { when: portalWhen(i18n.language, card.postOn) }),
+            title: t("portal.plan.postOn", { when: formatWhen(i18n.language, card.postOn) }),
           },
         ]
       : []),
@@ -724,7 +887,7 @@ export function PlanCardFace({
             key: "produce",
             icon: "calendar" as const,
             text: produce,
-            title: t("portal.plan.produceOn", { when: portalWhen(i18n.language, card.produceOn) }),
+            title: t("portal.plan.produceOn", { when: formatWhen(i18n.language, card.produceOn) }),
           },
         ]
       : []),
@@ -763,6 +926,7 @@ export function PlanCardFace({
       ? [{ key: "desc", icon: "document" as const, text: "", title: t("portal.plan.hasDescription") }]
       : []),
   ];
+  const hasMoves = moves ? moves.length > 0 : Boolean(onMoveCard && moveTargets.length > 0);
   return (
     <CardFace
       id={card.id}
@@ -772,12 +936,12 @@ export function PlanCardFace({
       data-stage={card.stage}
       data-soon={soon ? "" : undefined}
       picked={picked}
-      drag={drag}
-      onOpen={onOpen}
+      drag={resolvedDrag}
+      onOpen={handleOpen}
       onContextMenu={rightClick}
       headEnd={
         <>
-          {onDelete && (
+          {canDelete && (
             <Button
               size="sm"
               variant="ghost"
@@ -785,10 +949,12 @@ export function PlanCardFace({
               icon="trash"
               aria-label={t("portal.card.deleteOf", { title: card.title })}
               title={t("portal.delete")}
-              onClick={onDelete}
+              onClick={handleDelete}
             />
           )}
           <Menu
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
             align="end"
             label={t("portal.actionsOf", { title: card.title })}
             trigger={
@@ -801,28 +967,48 @@ export function PlanCardFace({
               />
             }
           >
-            <MenuItem icon="link" onSelect={() => copyLink(card)}>
-              {t("portal.card.copyLink")}
-            </MenuItem>
-            {link && (
-              <MenuItem icon="external" onSelect={() => window.open(link, "_blank", "noopener,noreferrer")}>
-                {t("portal.openAtPortal")}
-              </MenuItem>
-            )}
-            {moves.length > 0 && <MenuSeparator />}
-            {moves.map((m) => (
-              <MenuItem key={m.id} icon={m.away ? (card.material ? "calendar" : "archive") : "move"} onSelect={m.go}>
-                {t("portal.moveTo", { column: m.away ? `${m.name} · ${m.group}` : m.name })}
-              </MenuItem>
-            ))}
-            {onDelete && (
+            {menuOpen ? (
               <>
-                <MenuSeparator />
-                <MenuItem icon="trash" danger onSelect={onDelete}>
-                  {t("portal.delete")}
+                <MenuItem icon="link" onSelect={() => copyLink(card)}>
+                  {t("portal.card.copyLink")}
                 </MenuItem>
+                {link && (
+                  <MenuItem icon="external" onSelect={() => window.open(link, "_blank", "noopener,noreferrer")}>
+                    {t("portal.openAtPortal")}
+                  </MenuItem>
+                )}
+                {hasMoves && <MenuSeparator />}
+                {moves
+                  ? moves.map((m) => (
+                      <MenuItem
+                        key={m.id}
+                        icon={m.away ? (card.material ? "calendar" : "archive") : "move"}
+                        onSelect={m.go}
+                      >
+                        {t("portal.moveTo", { column: m.away ? `${m.name} · ${m.group}` : m.name })}
+                      </MenuItem>
+                    ))
+                  : onMoveCard
+                    ? moveTargets.map((m) => (
+                        <MenuItem
+                          key={m.id}
+                          icon={m.away ? (card.material ? "calendar" : "archive") : "move"}
+                          onSelect={() => onMoveCard(card, m.id, m.count)}
+                        >
+                          {t("portal.moveTo", { column: m.away ? `${m.name} · ${m.group}` : m.name })}
+                        </MenuItem>
+                      ))
+                    : null}
+                {canDelete && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem icon="trash" danger onSelect={handleDelete}>
+                      {t("portal.delete")}
+                    </MenuItem>
+                  </>
+                )}
               </>
-            )}
+            ) : null}
           </Menu>
         </>
       }
@@ -848,24 +1034,24 @@ export function PlanCardFace({
           {stageWords(t, card.stage, card.review)}
         </span>
       )}
-      {onSend && readiness.ready ? (
-        <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
+      {canSend && readiness.ready ? (
+        <Button size="sm" variant="primary" icon="send" block onClick={handleSend} data-ready="true">
           {t("portal.sendToClient")}
         </Button>
       ) : inApproval ? (
         <InPortalApproval />
       ) : (
-        onSend &&
+        canSend &&
         portalReadyToSend(card) &&
         !card.item && (
-          <Button size="sm" icon="send" block onClick={onSend}>
+          <Button size="sm" icon="send" block onClick={handleSend}>
             {t("portal.send")}
           </Button>
         )
       )}
     </CardFace>
   );
-}
+});
 
 /**
  * A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22): its first and last

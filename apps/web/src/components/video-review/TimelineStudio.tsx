@@ -96,18 +96,41 @@ interface MarksProps {
   totalMs: number;
   pps: number;
   fps: number;
+  scrollLeft: number;
+  viewportWidth: number;
   markers: VideoTimelineMarker[];
   notes: VideoReviewNote[];
   activeNote: string | null;
   w: ReviewWords;
 }
 
-/** The ruler's ticks and flags: drawn again only when the zoom or the marks change, never as the playhead moves. */
-const RulerMarks = memo(function RulerMarks({ totalMs, pps, fps, markers, notes, activeNote, w }: MarksProps) {
+/** Overscan in pixels on each side of the ruler viewport so scrolling stays smooth without rendering thousands of ticks. */
+const RULER_OVERSCAN_PX = 100;
+
+/** The ruler's ticks and flags: drawn again only when the zoom, scroll window or marks change, never as the playhead moves. */
+const RulerMarks = memo(function RulerMarks({
+  totalMs,
+  pps,
+  fps,
+  scrollLeft,
+  viewportWidth,
+  markers,
+  notes,
+  activeNote,
+  w,
+}: MarksProps) {
   const step = tickStep(pps);
   const minor = (step / 5 / 1000) * pps >= 8 ? step / 5 : step / 2;
   const ticks: { at: number; major: boolean }[] = [];
-  for (let at = 0; at <= totalMs; at += minor) ticks.push({ at, major: Math.round(at) % step === 0 });
+  let startMs = 0;
+  let endMs = totalMs;
+  if (viewportWidth > 0 && pps > 0) {
+    const minPx = Math.max(0, scrollLeft - RULER_OVERSCAN_PX);
+    const maxPx = scrollLeft + viewportWidth + RULER_OVERSCAN_PX;
+    startMs = Math.max(0, Math.floor(((minPx / pps) * 1000) / minor) * minor);
+    endMs = Math.min(totalMs, Math.ceil(((maxPx / pps) * 1000) / minor) * minor);
+  }
+  for (let at = startMs; at <= endMs; at += minor) ticks.push({ at, major: Math.round(at) % step === 0 });
   const x = (ms: number) => `${(ms / 1000) * pps}px`;
   const span = (from: number, to: number | null | undefined) =>
     to !== null && to !== undefined ? { width: `${Math.max(2, ((to - from) / 1000) * pps)}px` } : {};
@@ -295,10 +318,22 @@ const Lanes = memo(function Lanes({
   w,
 }: LanesProps) {
   const width = (totalMs / 1000) * pps;
+  const clipsByTrack = useMemo(() => {
+    const by = new Map<string, VideoTimelineClip[]>();
+    for (const c of project.clips) {
+      let bucket = by.get(c.trackId);
+      if (!bucket) {
+        bucket = [];
+        by.set(c.trackId, bucket);
+      }
+      bucket.push(c);
+    }
+    return by;
+  }, [project.clips]);
   return (
     <>
       {project.tracks.map((track) => {
-        const clips = project.clips.filter((c) => c.trackId === track.id);
+        const clips = clipsByTrack.get(track.id) ?? [];
         const audio = AUDIO_KINDS.has(track.kind);
         const off = muted.has(track.id);
         const gone = hidden.has(track.id);
@@ -716,6 +751,7 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
   const [safeZone, setSafeZone] = useState(false);
   const [zoom, setZoom] = useState<number | null>(null);
   const [laneWidth, setLaneWidth] = useState(0);
+  const [scrollLeft, setScrollLeft] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [mutedTracks, setMutedTracks] = useState<ReadonlySet<string>>(() => new Set());
   const [hiddenTracks, setHiddenTracks] = useState<ReadonlySet<string>>(() => new Set());
@@ -750,15 +786,28 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
   useEffect(() => {
     const el = scroll.current;
     if (!el) return;
+    let raf = 0;
     const measure = () => {
       const head = el.querySelector<HTMLElement>(".vr-tl-head");
       setLaneWidth(Math.max(0, el.clientWidth - (head?.offsetWidth ?? 0)));
+      setScrollLeft(el.scrollLeft);
+    };
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setScrollLeft(el.scrollLeft);
+      });
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    watch?.observe(el);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", onScroll);
+      watch?.disconnect();
+    };
   }, []);
   const maxPps = MAX_CANVAS_PX / (totalMs / 1000);
   const fitPps = Math.min(maxPps, laneWidth > 0 ? laneWidth / (totalMs / 1000) : 40);
@@ -781,7 +830,8 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
   }, [playing, videoEl]);
 
   // A track muted on the timeline: the sound goes quiet while only its clips play.
-  const trackOf = useCallback((id: string) => project.tracks.find((t) => t.id === id), [project.tracks]);
+  const trackById = useMemo(() => new Map(project.tracks.map((tr) => [tr.id, tr])), [project.tracks]);
+  const trackOf = useCallback((id: string) => trackById.get(id), [trackById]);
   const soundingNow = project.clips.filter(
     (c) => nowMs >= c.startMs && nowMs < c.endMs && AUDIO_KINDS.has(trackOf(c.trackId)?.kind ?? "video"),
   );
@@ -1166,6 +1216,8 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
               totalMs={totalMs}
               pps={pps}
               fps={fps}
+              scrollLeft={scrollLeft}
+              viewportWidth={laneWidth}
               markers={project.markers ?? []}
               notes={notes}
               activeNote={activeNote ?? comments.current?.id ?? null}

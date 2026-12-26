@@ -37,7 +37,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
@@ -45,19 +45,20 @@ import { ErrorState, LoadingLine } from "@/components/Loading";
 import { ReachButton, reachLabel, useMemoryReach } from "@/components/MemoryReach";
 import { useOrg } from "@/components/org-context";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { useWindowRange, windowSegments } from "@/hooks/useWindowRange";
 import { useLandOn } from "@/lib/land-on";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
-import {
-  filterMemories,
-  type MemoryTab as Kind,
-  memorySource,
-  memoryTabOf,
-  NoMemories,
-  usageLabel,
-} from "@/pages/MemoryPage";
+import { type MemoryTab as Kind, memorySource, memoryTabOf, NoMemories, usageLabel } from "@/pages/MemoryPage";
 import { CardHead, useAgentEdit } from "./context";
+
+const NO_MEMORIES: Memory[] = [];
+const NO_PROPOSALS: Proposal[] = [];
+const NO_SKILLS: LearnedSkill[] = [];
+/** Lists past this many memories viewport-window their rows; smaller lists render whole. */
+const MEMORY_WINDOW_OVER = 100;
+const MEMORY_ROW_PX = 76;
 
 /** A proposal to change this agent's instructions: why, the diff, and Aceitar / Editar antes / Recusar. */
 function ProposalCard({ proposal }: { proposal: Proposal }) {
@@ -85,6 +86,10 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
       { onSuccess: () => toast.show(t("agentPage.memory.refused", g)), onError },
     );
   const canDecide = proposal.canDecide && !proposal.stale;
+  const diff = useMemo(
+    () => (editing ? [] : diffLines(proposal.before.split("\n"), proposal.after.split("\n"))),
+    [editing, proposal.before, proposal.after],
+  );
   return (
     <Card as="article" className="agp-card agp-prop" aria-labelledby={`prop-${proposal.id}`}>
       <CardHeader
@@ -119,7 +124,7 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
           aria-label={t("proposals.changeLabel")}
           addedLabel={t("proposals.added")}
           removedLabel={t("proposals.removed")}
-          lines={diffLines(proposal.before.split("\n"), proposal.after.split("\n"))}
+          lines={diff}
         />
       )}
       {(stale || proposal.stale) && <Alert>{t("proposals.staleNote")}</Alert>}
@@ -441,7 +446,16 @@ function LearnedList({ list }: { list: Memory[] }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { agent, g } = useAgentEdit();
-  const skills = useLearnedSkills(org.id, agent.id).data ?? [];
+  const skills = useLearnedSkills(org.id, agent.id).data ?? NO_SKILLS;
+  const { people, playbook } = useMemo(() => {
+    const p: Memory[] = [];
+    const pb: Memory[] = [];
+    for (const m of list) {
+      if (m.playbook) pb.push(m);
+      else p.push(m);
+    }
+    return { people: p, playbook: pb };
+  }, [list]);
   if (list.length === 0 && skills.length === 0)
     return (
       <EmptyState
@@ -454,8 +468,6 @@ function LearnedList({ list }: { list: Memory[] }) {
         {t("agentPage.memory.learnedEmpty")}
       </EmptyState>
     );
-  const people = list.filter((m) => !m.playbook);
-  const playbook = list.filter((m) => m.playbook);
   const how = t("agentPage.memory.playbook", g);
   return (
     <div className="ac-groups">
@@ -498,55 +510,125 @@ function LearnedList({ list }: { list: Memory[] }) {
   );
 }
 
+const MemoryRow = memo(function MemoryRow({ m, hideKind, now }: { m: Memory; hideKind: boolean; now: Date }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <li className="agp-mem" data-item-id={m.id}>
+      <span>{memoryLine(t, m)}</span>
+      <span className="agp-mem__meta">
+        <Trust m={m} />
+        {m.pinned && <State icon="pin">{t("memory.pinned")}</State>}
+        <span>
+          {m.kind !== "fact" && !hideKind && `${t(`memory.kinds.${m.kind}`)} · `}
+          {usageLabel(t, m, now)} · {memorySource(t, i18n.language, m)}
+        </span>
+      </span>
+    </li>
+  );
+});
+
 /**
  * Memória: proposals waiting, then what the agent knows (facts and decisions, lessons, archived) with search. `item`:
  * the memory or skill a link opened it at.
  */
 export function MemoryTab({ item }: { item?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const { agent, g } = useAgentEdit();
   const memory = useMemory(org.id, agent.id);
   const proposals = useOpenProposals(org.id);
-  const skills = useLearnedSkills(org.id, agent.id).data ?? [];
+  const skills = useLearnedSkills(org.id, agent.id).data ?? NO_SKILLS;
   const [picked, setKind] = useState<Kind | "learned" | null>(null);
   const [q, setQ] = useState("");
-  const list = memory.data ?? [];
+  const list = memory.data ?? NO_MEMORIES;
   // What a link named: its list shows until the person picks one, and it is landed on. What the agent learned goes
   // to Aprendizados, where it is edited or forgotten.
-  const linked = list.find((m) => m.id === item);
-  const linkedSkill = skills.some((s) => s.id === item);
+  const linked = useMemo(() => (item ? list.find((m) => m.id === item) : undefined), [list, item]);
+  const linkedSkill = useMemo(() => (item ? skills.some((s) => s.id === item) : false), [skills, item]);
   const linkedKind = linked?.learned && !linked.archived ? "learned" : linked ? memoryTabOf(linked) : null;
   const kind = picked ?? linkedKind ?? (linkedSkill ? "learned" : "known");
   const cols = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const pending = useMemo(() => pendingOnAgent(proposals.data ?? NO_PROPOSALS, agent.id), [proposals.data, agent.id]);
+  // Single pass over `list` to partition by tab, count verified known memories, collect active rules and pre-sort learned.
+  const partitioned = useMemo(() => {
+    const known: Memory[] = [];
+    const lessons: Memory[] = [];
+    const archived: Memory[] = [];
+    const learnedAll: Memory[] = [];
+    const rules: Memory[] = [];
+    let verifiedKnown = 0;
+    for (const m of list) {
+      if (m.archived) {
+        archived.push(m);
+      } else {
+        if (m.kind === "fact" || m.kind === "decision") {
+          known.push(m);
+          if (m.verified) verifiedKnown += 1;
+        } else if (m.kind === "lesson" || m.kind === "preference") {
+          lessons.push(m);
+        } else if (m.kind === "rule") {
+          rules.push(m);
+        }
+        if (m.learned) learnedAll.push(m);
+      }
+    }
+    learnedAll.sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : b.updatedAt < a.updatedAt ? -1 : 0));
+    return {
+      byTab: { known, lessons, archived },
+      counts: {
+        known: known.length,
+        lessons: lessons.length,
+        learned: learnedAll.length,
+        archived: archived.length,
+      },
+      verifiedKnown,
+      rules,
+      learnedAll,
+    };
+  }, [list]);
+  const query = q.trim().toLowerCase();
+  const learned = useMemo(() => {
+    if (!query) return partitioned.learnedAll;
+    return partitioned.learnedAll.filter((m) => `${m.summary ?? ""} ${m.text}`.toLowerCase().includes(query));
+  }, [partitioned.learnedAll, query]);
+  const shown = useMemo(() => {
+    if (kind === "learned") return NO_MEMORIES;
+    const bucket = partitioned.byTab[kind];
+    if (!query) return bucket;
+    return bucket.filter((m) => `${m.text} ${m.source}`.toLowerCase().includes(query));
+  }, [kind, partitioned.byTab, query]);
+  const linkedShownIdx = useMemo(
+    () => (item && kind !== "learned" ? shown.findIndex((m) => m.id === item) : -1),
+    [item, kind, shown],
+  );
+  const win = useWindowRange({
+    count: shown.length,
+    rowHeight: MEMORY_ROW_PX,
+    overscan: 10,
+    threshold: MEMORY_WINDOW_OVER,
+    containerRef: listRef,
+  });
+  const segments = useMemo(() => {
+    if (!win.windowed) return [{ kind: "range" as const, start: 0, end: shown.length }];
+    const pins = linkedShownIdx >= 0 ? [linkedShownIdx] : undefined;
+    return windowSegments(shown.length, win.start, win.end, MEMORY_ROW_PX, pins);
+  }, [win.windowed, win.start, win.end, shown.length, linkedShownIdx]);
   useLandOn(cols, item, Boolean(linked) || linkedSkill);
-  const pending = pendingOnAgent(proposals.data ?? [], agent.id);
-  const learned = list
-    .filter(
-      (m) =>
-        m.learned &&
-        !m.archived &&
-        (!q.trim() || `${m.summary ?? ""} ${m.text}`.toLowerCase().includes(q.trim().toLowerCase())),
-    )
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const count = (k: Kind | "learned") =>
-    k === "learned" ? list.filter((m) => m.learned && !m.archived).length : filterMemories(list, k, "").length;
-  const shown = kind === "learned" ? [] : filterMemories(list, kind, q);
-  const rules = list.filter((m) => m.kind === "rule" && !m.archived);
-  // The strip's "verificados" counts among the facts and decisions it sits under, not every memory.
-  const known = filterMemories(list, "known", "");
+  const now = useMemo(() => new Date(), []);
+  const rules = partitioned.rules;
   return (
     <>
       <section className="agp-memstats" aria-label={t("agentPage.memory.counts")}>
         {[
           {
             label: t("memory.tabs.known"),
-            value: known.length,
-            sub: t("agentPage.memory.verified", { count: known.filter((m) => m.verified).length }),
+            value: partitioned.counts.known,
+            sub: t("agentPage.memory.verified", { count: partitioned.verifiedKnown }),
           },
           {
             label: t("agentPage.memory.lessons"),
-            value: count("lessons"),
+            value: partitioned.counts.lessons,
             sub: t(isRightHand(agent) ? "agentPage.memory.fromTeamRightHand" : "agentPage.memory.fromTeam"),
           },
           {
@@ -613,7 +695,7 @@ export function MemoryTab({ item }: { item?: string }) {
                         : `memory.tabs.${k}`,
                   ),
                   // Shown only when there is something to count.
-                  hint: count(k) || undefined,
+                  hint: partitioned.counts[k] || undefined,
                 }))}
               />
             </Toolbar>
@@ -626,20 +708,18 @@ export function MemoryTab({ item }: { item?: string }) {
             ) : shown.length === 0 ? (
               <NoMemories agent={agent} q={q} none={list.length === 0} onClear={() => setQ("")} />
             ) : (
-              <ul className="agp-list agp-mems">
-                {shown.map((m) => (
-                  <li key={m.id} className="agp-mem" data-item-id={m.id}>
-                    <span>{memoryLine(t, m)}</span>
-                    <span className="agp-mem__meta">
-                      <Trust m={m} />
-                      {m.pinned && <State icon="pin">{t("memory.pinned")}</State>}
-                      <span>
-                        {m.kind !== "fact" && kind !== "lessons" && `${t(`memory.kinds.${m.kind}`)} · `}
-                        {usageLabel(t, m)} · {memorySource(t, i18n.language, m)}
-                      </span>
-                    </span>
-                  </li>
-                ))}
+              <ul className="agp-list agp-mems" ref={listRef}>
+                {segments.map((seg) => {
+                  if (seg.kind === "spacer") {
+                    return <li key={seg.key} aria-hidden="true" style={{ height: seg.height, listStyle: "none" }} />;
+                  }
+                  const rows = [];
+                  for (let i = seg.start; i < seg.end; i++) {
+                    const m = shown[i];
+                    if (m) rows.push(<MemoryRow key={m.id} m={m} hideKind={kind === "lessons"} now={now} />);
+                  }
+                  return rows;
+                })}
               </ul>
             )}
           </Card>

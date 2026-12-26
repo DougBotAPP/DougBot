@@ -238,6 +238,7 @@ export class WorkbookSource implements GridSource {
   readonly merges: MergeIndex;
   private readonly byKey = new Map<string, SheetData["cells"][number]>();
   private readonly memo = new Map<string, DrawCell | null>();
+  private usedBounds: { r: number; c: number } | null | undefined = undefined;
 
   constructor(
     private readonly data: SheetData,
@@ -315,6 +316,18 @@ export class WorkbookSource implements GridSource {
   }
 
   *values(range: GridRange): Iterable<{ value: CellValue; nf?: string }> {
+    const area = (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1);
+    if (area <= this.byKey.size) {
+      for (let r = range.r1; r <= range.r2; r++) {
+        for (let c = range.c1; c <= range.c2; c++) {
+          const cell = this.byKey.get(`${r}:${c}`);
+          if (!cell) continue;
+          const value = this.valueOf(cell);
+          yield cell.s?.nf ? { value, nf: cell.s.nf } : { value };
+        }
+      }
+      return;
+    }
     for (const cell of this.data.cells) {
       if (!inRange(range, cell.r, cell.c)) continue;
       const value = this.valueOf(cell);
@@ -323,6 +336,7 @@ export class WorkbookSource implements GridSource {
   }
 
   used(): { r: number; c: number } | null {
+    if (this.usedBounds !== undefined) return this.usedBounds;
     let r = -1;
     let c = -1;
     for (const cell of this.data.cells) {
@@ -330,6 +344,7 @@ export class WorkbookSource implements GridSource {
       if (cell.r > r) r = cell.r;
       if (cell.c > c) c = cell.c;
     }
-    return r < 0 ? null : { r, c };
+    this.usedBounds = r < 0 ? null : { r, c };
+    return this.usedBounds;
   }
 }
