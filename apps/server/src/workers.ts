@@ -112,6 +112,7 @@ import {
   releaseSecretWaits,
   remindInitiatives,
   remindPlannedTasks,
+  remindWhatsAppDeals,
   renewGoogleMailWatches,
   resweepReclaimedCredits,
   revisitOpenWork,
@@ -703,6 +704,7 @@ export function startWorkers(deps: WorkerDeps) {
   every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
     await remindInitiatives({ db, pubsub: deps.pubsub });
     const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    await remindWhatsAppDeals({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("task reminders sent", { sent });
   });
 

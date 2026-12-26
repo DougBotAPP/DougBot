@@ -51,6 +51,7 @@ import type {
   MissionParticipants,
   PageTarget,
   PendingReturn,
+  PortalBrandSettings,
   PortalClientsList,
   PortalNoticeNumber,
   RunConsultation,
@@ -267,6 +268,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       usageReport: (orgId, since) => request(`${org(orgId)}/usage/report`, { query: { since } }),
       planUsage: (orgId) => request(`${org(orgId)}/usage/plans`),
+      workResults: (orgId) => request(`${org(orgId)}/usage/results`),
+      setReturnRates: (orgId, rates) => request(`${org(orgId)}/usage/results`, { method: "PUT", json: rates }),
       usageCaps: (orgId) => request(`${org(orgId)}/usage/caps`),
       usageConversation: (orgId, channelId, threadId) =>
         request(`${org(orgId)}/usage/conversation`, {
@@ -944,6 +947,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       followUp: (orgId, sessionId, input) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}/follow-up`, { json: input }),
+      progress: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/progress`),
       briefing: (orgId, eventId, options) =>
         request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/briefing${options?.refresh ? "?refresh=true" : ""}`),
       search: (orgId, options) => {
@@ -1140,6 +1144,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         );
       },
       connectMeta: (orgId, input) => request(`${org(orgId)}/whatsapp/accounts/meta`, { json: input }),
+      funnel: (orgId, accountId, query) =>
+        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/funnel`, { query }),
+      saveDeal: (orgId, accountId, chatId, json) =>
+        request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/deal`, { method: "PUT", json }),
       chatDetails: (orgId, accountId, chatId) =>
         request(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/details`),
       updateChatMeta: (orgId, accountId, chatId, patch) =>
@@ -1694,6 +1702,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       list: (orgId) => field("skills", `${org(orgId)}/skills`),
       get: (orgId, id) => request(`${org(orgId)}/skills/${enc(id)}`),
       create: (orgId, input) => request(`${org(orgId)}/skills`, { json: input }),
+      draftTaught: (orgId, input, signal) => request(`${org(orgId)}/skills/teach/draft`, { json: input, signal }),
+      saveTaught: (orgId, input) => request(`${org(orgId)}/skills/teach`, { json: input }),
       import: (orgId, input, upload) =>
         request(`${org(orgId)}/skills/import`, {
           json: input,
@@ -2245,6 +2255,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       revokeClientLink: async (orgId, client) => {
         await request(`${org(orgId)}/portal-clients/${enc(client)}/link`, { method: "DELETE" });
+      },
+      brandSettings: (orgId) => request<PortalBrandSettings>(`${org(orgId)}/portal-brand`),
+      saveBrand: async (orgId, brand) => {
+        await request(`${org(orgId)}/portal-brand`, { method: "PUT", json: brand });
       },
       noticeSettings: async (orgId) =>
         request<{ number: string | null; numbers: PortalNoticeNumber[] }>(`${org(orgId)}/portal-notices`),

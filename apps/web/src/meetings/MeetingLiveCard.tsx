@@ -9,6 +9,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { platformName } from "./hub-format";
 import { MeetingCaptureDialog } from "./MeetingCaptureDialog";
+import { LiveMeetingProgress } from "./MeetingProgress";
 import { meetingAssistantStateText, meetingFailureText, meetingStatusText } from "./words";
 
 /**
@@ -125,6 +126,7 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
         </div>
       </div>
 
+      {active && session && <LiveMeetingProgress sessionId={session.id} />}
       {active && (
         <div className="vd-callcard__foot">
           {!recorded && session?.interactive && api.meetings?.silence && (

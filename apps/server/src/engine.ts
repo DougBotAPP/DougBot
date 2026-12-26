@@ -1126,7 +1126,13 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         // In a workspace whose portal this server keeps, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
-          ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET } }
+          ? {
+              clients: {
+                publicUrl: config.PUBLIC_URL,
+                secret: config.DOUGBOT_SECRET,
+                domains: config.APPROVAL_PORTAL_DOMAINS,
+              },
+            }
           : {}),
       }),
       // Images and videos paid from the workspace's wallet (ADR doug-0011): listed only with the Zim Mídia service.
@@ -1917,6 +1923,7 @@ export function buildEngine(o: EngineOptions) {
       ? {
           portalNotify: {
             db,
+            domains: config.APPROVAL_PORTAL_DOMAINS,
             publicUrl: config.PUBLIC_URL,
             secret: config.DOUGBOT_SECRET,
             email: adapters.email,
