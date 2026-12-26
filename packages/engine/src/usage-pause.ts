@@ -19,6 +19,37 @@ import { missStaleRoutineRun } from "./routine-firing";
 import { isTerminal } from "./runs";
 import { agentBudgetState, effectiveAgentBudget, monthStartUtc } from "./usage";
 
+/** Maximum rows inserted per multi-row outbox statement. */
+const OUTBOX_BATCH = 500;
+
+/** Inserts outbox rows in chunked multi-row statements, matching `enqueue()` column defaults and conflict handling. */
+async function enqueueBatch(
+  db: Executor,
+  items: {
+    orgId: string | null;
+    kind: string;
+    payload: Record<string, unknown>;
+    dedupeKey?: string;
+    runAt?: Date;
+    maxAttempts?: number;
+  }[],
+): Promise<void> {
+  if (items.length === 0) return;
+  const { outbox } = schema;
+  const fallbackNow = new Date();
+  for (let i = 0; i < items.length; i += OUTBOX_BATCH) {
+    const chunk = items.slice(i, i + OUTBOX_BATCH).map((input) => ({
+      orgId: input.orgId,
+      kind: input.kind,
+      payload: input.payload,
+      dedupeKey: input.dedupeKey,
+      nextAttemptAt: input.runAt ?? fallbackNow,
+      maxAttempts: input.maxAttempts ?? 8,
+    }));
+    await db.insert(outbox).values(chunk).onConflictDoNothing();
+  }
+}
+
 /**
  * A run waiting on usage (the usage-aware design, Phase 1): its plan's limit (`plan_limit`) or its agent's
  * monthly API budget (`budget`). It parks in its own session (`waiting_input`, `waitingForBrain` with this
@@ -315,16 +346,17 @@ export async function wakePlanWaits(
       }
     }
   }
-  for (const [i, r] of due.entries()) {
-    await enqueue(db, {
+  await enqueueBatch(
+    db,
+    due.map((r, i) => ({
       orgId,
       kind: "agent_run.execute",
       payload: { runId: r.id, wait: r.waitId },
       dedupeKey: `agent_run.execute:${r.id}:${room ? "room_back" : "plan_back"}:${r.waitId}`,
       runAt: new Date(now + i * RESUME_GAP_MS),
       maxAttempts: 4,
-    });
-  }
+    })),
+  );
   return due.map((r) => r.id);
 }
 
@@ -403,16 +435,19 @@ export async function resumeBudgetWaits(
     .limit(500);
   // In line order and 60 s apart, as after a reset: the conversations that paused first are answered first.
   const rows = found.map((r) => ({ ...r, since: Number(r.since) })).sort(inLineOrder);
-  for (const [i, r] of rows.filter((r) => r.waitId).entries()) {
-    await enqueue(db, {
-      orgId,
-      kind: "agent_run.execute",
-      payload: { runId: r.id, wait: r.waitId },
-      dedupeKey: `agent_run.execute:${r.id}:budget_raised:${r.waitId}`,
-      runAt: new Date(now + i * RESUME_GAP_MS),
-      maxAttempts: 4,
-    });
-  }
+  await enqueueBatch(
+    db,
+    rows
+      .filter((r) => r.waitId)
+      .map((r, i) => ({
+        orgId,
+        kind: "agent_run.execute",
+        payload: { runId: r.id, wait: r.waitId },
+        dedupeKey: `agent_run.execute:${r.id}:budget_raised:${r.waitId}`,
+        runAt: new Date(now + i * RESUME_GAP_MS),
+        maxAttempts: 4,
+      })),
+  );
   return rows.map((r) => r.id);
 }
 
@@ -1337,12 +1372,13 @@ export async function wakeAgentUsageWaits(
     .map((r) => ({ ...r, since: Number(r.since) }))
     .sort(inLineOrder);
   const woken: string[] = [];
+  const jobs: Parameters<typeof enqueueBatch>[1] = [];
   for (const r of rows) {
     // A usage wait's staleness is the executor's to judge (it names why it came too late).
     if (r.background && !USAGE_WAIT_CODES.has(r.code ?? "")) {
       if (await missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, new Date(now))) continue;
     }
-    await enqueue(db, {
+    jobs.push({
       orgId,
       kind: "agent_run.execute",
       payload: { runId: r.id, wait: r.waitId },
@@ -1352,6 +1388,7 @@ export async function wakeAgentUsageWaits(
     });
     woken.push(r.id);
   }
+  await enqueueBatch(db, jobs);
   return woken;
 }
 
