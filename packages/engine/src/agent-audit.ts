@@ -582,12 +582,11 @@ export async function listAudit(
         filter.outcome?.length ? inArray(auditLog.outcome, filter.outcome) : undefined,
         filter.waiting
           ? and(
-              eq(auditLog.outcome, "pending"),
-              sql`(exists (select 1 from ${approvals} where ${approvals.orgId} = ${auditLog.orgId}
-                and ${approvals.id}::text = ${auditLog.details}->>'approvalId' and ${approvals.status} = 'pending')
-              or exists (select 1 from ${secretRequests} where ${secretRequests.orgId} = ${auditLog.orgId}
-                and ${secretRequests.id}::text = ${auditLog.details}->>'secretRequestId'
-                and ${secretRequests.status} = 'pending'))`,
+              sql`${auditLog.outcome} = 'pending'`,
+              sql`(${auditLog.details}->>'approvalId' in (select ${approvals.id}::text from ${approvals}
+                where ${approvals.orgId} = ${orgId} and ${approvals.status} = 'pending')
+              or ${auditLog.details}->>'secretRequestId' in (select ${secretRequests.id}::text from ${secretRequests}
+                where ${secretRequests.orgId} = ${orgId} and ${secretRequests.status} = 'pending'))`,
             )
           : undefined,
         sql`not (${auditLog.actorType} = 'agent' and (${inArray(auditLog.action, TOOL_CALL_ECHOES)}

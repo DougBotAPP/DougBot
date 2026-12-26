@@ -80,7 +80,7 @@ export async function listWaiting(
     .where(
       and(
         inboxVisible(orgId, userId, deps.now?.() ?? new Date()),
-        eq(notifications.waiting, true),
+        sql`${notifications.waiting} = true`,
         options.channelId ? sql`${notifications.source}->>'channelId' = ${options.channelId}` : undefined,
       ),
     )
@@ -141,7 +141,7 @@ export async function waitingOnPerson(
     .where(
       and(
         inboxVisible(orgId, userId, new Date()),
-        eq(notifications.waiting, true),
+        sql`${notifications.waiting} = true`,
         sql`${notifications.actors}->0->>'type' = 'agent'`,
         sql`${asker} <> ${exceptAgentId}`,
       ),

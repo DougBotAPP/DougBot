@@ -1286,7 +1286,7 @@ export async function buildRunContext(
           const [row] = await db
             .select({ id: schema.agentRunSteps.id })
             .from(schema.agentRunSteps)
-            .where(and(eq(schema.agentRunSteps.orgId, run.orgId), eq(schema.agentRunSteps.kind, "tool_result")))
+            .where(and(eq(schema.agentRunSteps.orgId, run.orgId), sql`${schema.agentRunSteps.kind} = 'tool_result'`))
             .limit(1);
           return Boolean(row);
         });

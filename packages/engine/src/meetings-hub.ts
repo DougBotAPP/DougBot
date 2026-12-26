@@ -2092,24 +2092,36 @@ export async function listMeetingLibrary(
       sql`(${t.title} ilike ${like} or ${t.urlLabel} ilike ${like} or ${t.participants}::text ilike ${like} or exists (select 1 from ${schema.meetingSegments} s where s.session_id = ${t.id} and s.org_id = ${orgId} and s.text ilike ${like}))`,
     );
   }
-  const rows = await deps.db
-    .select({
-      row: t,
-      segmentCount: sql<number>`(select count(*)::int from ${schema.meetingSegments} s where s.session_id = ${t.id})`,
-    })
-    .from(t)
-    .where(and(...conditions))
-    .orderBy(sql`${t.createdAt} desc`)
-    .limit(Math.min(Math.max(options.limit ?? 50, 1), 200));
-  const [totals] = await deps.db
-    .select({
-      meetings: sql<number>`count(*)::int`,
-      seconds: sql<number>`coalesce(sum(${t.durationSeconds}), 0)::int`,
-    })
-    .from(t)
-    .where(and(eq(t.orgId, orgId), inArray(t.channelId, channels)));
+  const [rows, [totals]] = await Promise.all([
+    deps.db
+      .select()
+      .from(t)
+      .where(and(...conditions))
+      .orderBy(sql`${t.createdAt} desc`)
+      .limit(Math.min(Math.max(options.limit ?? 50, 1), 200)),
+    deps.db
+      .select({
+        meetings: sql<number>`count(*)::int`,
+        seconds: sql<number>`coalesce(sum(${t.durationSeconds}), 0)::int`,
+      })
+      .from(t)
+      .where(and(eq(t.orgId, orgId), inArray(t.channelId, channels))),
+  ]);
+  const sessionIds = rows.map((row) => row.id);
+  const countRows =
+    sessionIds.length > 0
+      ? await deps.db
+          .select({
+            sessionId: schema.meetingSegments.sessionId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(schema.meetingSegments)
+          .where(and(eq(schema.meetingSegments.orgId, orgId), inArray(schema.meetingSegments.sessionId, sessionIds)))
+          .groupBy(schema.meetingSegments.sessionId)
+      : [];
+  const counts = new Map(countRows.map((c) => [c.sessionId, Number(c.count) || 0]));
   return {
-    sessions: rows.map(({ row, segmentCount }) => ({
+    sessions: rows.map((row) => ({
       id: row.id,
       title: row.title,
       platform: row.platform as MeetingSessionPlatform,
@@ -2120,7 +2132,7 @@ export async function listMeetingLibrary(
       transcriptArtifactId: row.transcriptArtifactId,
       durationSeconds: row.durationSeconds,
       participants: Array.isArray(row.participants) ? row.participants : [],
-      segmentCount: Number(segmentCount) || 0,
+      segmentCount: counts.get(row.id) ?? 0,
       startedAt: row.startedAt?.toISOString() ?? null,
       endedAt: row.endedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),

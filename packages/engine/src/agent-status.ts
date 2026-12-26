@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { LATER_JOB } from "./brakes";
 import { getChannelCached } from "./channel-cache";
@@ -1035,15 +1035,21 @@ export async function loadDelegatorAgentStats(
         ),
       ),
     db
-      .select({
-        agentId: agentRuns.agentId,
-        lastAt: sql<
-          string | Date | null
-        >`max(coalesce(${agentRuns.finishedAt}, ${agentRuns.heartbeatAt}, ${agentRuns.updatedAt}))`,
-      })
-      .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.agentId, uniqueIds)))
-      .groupBy(agentRuns.agentId),
+      .execute<{ agentId: string; lastAt: string | Date | null }>(
+        sql`select a.agent_id as "agentId", r.last_at as "lastAt"
+        from unnest(array[${sql.join(
+          uniqueIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )}]::uuid[]) as a(agent_id)
+        join lateral (
+          select coalesce(ar.finished_at, ar.heartbeat_at, ar.updated_at) as last_at
+          from agent_runs ar
+          where ar.org_id = ${orgId}::uuid and ar.agent_id = a.agent_id
+          order by coalesce(ar.finished_at, ar.heartbeat_at, ar.updated_at) desc
+          limit 1
+        ) r on true`,
+      )
+      .then((res) => rowsOf<{ agentId: string; lastAt: string | Date | null }>(res)),
     db
       .select({
         payload: outbox.payload,
@@ -1054,7 +1060,7 @@ export async function loadDelegatorAgentStats(
         and(
           eq(outbox.orgId, orgId),
           inArray(outbox.kind, [INBOX_JOB, LATER_JOB]),
-          inArray(outbox.status, ["pending", "processing"]),
+          sql`${outbox.status} in ('pending', 'processing')`,
           inArray(sql<string>`${outbox.payload}->>'agentId'`, uniqueIds),
         ),
       ),
@@ -1070,7 +1076,7 @@ export async function loadDelegatorAgentStats(
             .where(
               and(
                 eq(secretRequests.orgId, orgId),
-                eq(secretRequests.status, "pending"),
+                sql`${secretRequests.status} = 'pending'`,
                 // Older than that, its run went on without it.
                 gt(secretRequests.createdAt, new Date(Date.now() - SECRET_HOLD_MS)),
                 inArray(secretRequests.runId, activeRunIds),
