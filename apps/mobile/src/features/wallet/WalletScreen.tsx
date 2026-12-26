@@ -47,6 +47,18 @@ import {
   walletState,
 } from "./logic";
 
+const walletNumberFormats = new Map<string, Intl.NumberFormat>();
+function formatWalletNumber(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = walletNumberFormats.get(key);
+  if (!fmt) {
+    if (walletNumberFormats.size >= 16) walletNumberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    walletNumberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /*
  * Doug Wallet on the phone (docs/adr/doug-0135-doug-wallet.md §9), pushed from its card on Uso and from every "buy
  * credits": the web's page in the phone's shape and glass. From the top: the balance as the screen's largest number,
@@ -202,6 +214,7 @@ function BalanceCard({
       </GlassCard>
     );
   const balance = view.balance ?? 0;
+  const formattedBalance = formatWalletNumber(lang, balance);
   const sub = state === "empty" ? null : balanceSub(t, view, lang);
   return (
     <GlassCard style={styles.hero}>
@@ -211,7 +224,7 @@ function BalanceCard({
       <View
         style={styles.amount}
         accessible
-        accessibilityLabel={t("wallet.creditsCount", { count: balance, formatted: balance.toLocaleString(lang) })}
+        accessibilityLabel={t("wallet.creditsCount", { count: balance, formatted: formattedBalance })}
       >
         <RNText
           style={[styles.number, { color: c.ink }]}
@@ -219,7 +232,7 @@ function BalanceCard({
           numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {balance.toLocaleString(lang)}
+          {formattedBalance}
         </RNText>
         <Text variant="body" tone="muted">
           {t("wallet.credits", { count: balance })}

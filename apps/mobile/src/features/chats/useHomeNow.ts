@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { WorkItem } from "../agents/logic";
-import { type ConversationRow, opensAt } from "./logic";
-import { type AgentRowState, agentRowState } from "./now";
+import type { ConversationRow } from "./logic";
+import { agentRowStates } from "./now";
 import type { WaitingItem } from "./waiting";
 
 /**
@@ -14,12 +14,5 @@ export function useAgentRowStates(
   waiting: WaitingItem[],
   offline?: ReadonlyMap<string, { name: string }>,
 ) {
-  return useMemo(() => {
-    const out = new Map<string, AgentRowState>();
-    for (const r of rows) {
-      if (r.kind === "dm" && r.with.type === "agent")
-        out.set(r.key, agentRowState(r.with.id, opensAt(r), work, waiting, offline));
-    }
-    return out;
-  }, [rows, work, waiting, offline]);
+  return useMemo(() => agentRowStates(rows, work, waiting, offline), [rows, work, waiting, offline]);
 }

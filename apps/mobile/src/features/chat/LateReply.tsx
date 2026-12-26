@@ -52,6 +52,23 @@ function LateReplySheet({ channelId, late }: { channelId: string; late: LateRepl
   );
 }
 
+const sessionDateFormats = new Map<string, Intl.DateTimeFormat>();
+function sessionDateFormat(locale: string) {
+  const key = locale || "default";
+  let fmt = sessionDateFormats.get(key);
+  if (!fmt) {
+    if (sessionDateFormats.size >= 16) sessionDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    sessionDateFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /**
  * One session of a conversation, read only, scrolled to a message: the late reply's "Ver", and a push about a message
  * of an earlier session (`session` on the push, docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
@@ -76,14 +93,7 @@ export function SessionAtMessageSheet({
   const session = home ? sessions.data?.find((s) => s.id === home.id) : undefined;
   const title =
     (session && sessionTitle(session)) ??
-    (home
-      ? new Intl.DateTimeFormat(i18n.language, {
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date(home.startedAt))
-      : t("places.session.earlier"));
+    (home ? sessionDateFormat(i18n.language).format(new Date(home.startedAt)) : t("places.session.earlier"));
   const messages = useSessionMessages(orgId, channelId, sessionId ?? "first", Boolean(sessionId));
   const scroll = useRef<ScrollViewInstance>(null);
   return (

@@ -6,6 +6,8 @@ import { useToast } from "@/ui";
 import { uploadPart } from "../../files/upload-part";
 import { useErrorToast } from "../../shared/hooks";
 
+const UPLOAD_CONCURRENCY = 6;
+
 /**
  * "Foto" in a presentation or on a canvas (ADR 0196 §8): the phone's photo library, then each picked photo up as a
  * picture of the file, its bytes read as the request is built (Expo's `fetch` refuses React Native's `{ uri }` parts,
@@ -28,19 +30,29 @@ export function usePhotoPick(orgId: string, fileId: string) {
         orderedSelection: true,
       });
       if (res.canceled || res.assets.length === 0) return [];
-      setBusy(res.assets.length);
-      const done: LiveAsset[] = [];
+      const assets = res.assets;
+      setBusy(assets.length);
+      const slots = new Array<LiveAsset | undefined>(assets.length);
       let lastError: unknown = null;
-      for (const a of res.assets) {
-        try {
-          const file = { uri: a.uri, name: a.fileName ?? "photo.jpg", type: a.mimeType ?? "image/jpeg" };
-          done.push(await mutateAsync(uploadPart(file)));
-        } catch (error) {
-          lastError = error;
-        } finally {
-          setBusy((n) => Math.max(0, n - 1));
+      let next = 0;
+      const workers = Array.from({ length: Math.min(UPLOAD_CONCURRENCY, assets.length) }, async () => {
+        while (true) {
+          const at = next++;
+          if (at >= assets.length) break;
+          const a = assets[at];
+          if (!a) break;
+          try {
+            const file = { uri: a.uri, name: a.fileName ?? "photo.jpg", type: a.mimeType ?? "image/jpeg" };
+            slots[at] = await mutateAsync(uploadPart(file));
+          } catch (error) {
+            lastError = error;
+          } finally {
+            setBusy((n) => Math.max(0, n - 1));
+          }
         }
-      }
+      });
+      await Promise.all(workers);
+      const done = slots.filter((item): item is LiveAsset => item !== undefined);
       if (lastError !== null) {
         if (done.length > 0) toast({ title: t("live.canvas.errors.someImagesLeft"), icon: "x" });
         else failed(lastError);

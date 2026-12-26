@@ -28,6 +28,18 @@ import { creditsHref, packOptions } from "./logic";
  * checkout never opens.
  */
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatCredits(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    if (numberFormats.size >= 16) numberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    numberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /** This server has Doug Wallet (`AuthConfig.wallet`): its screen exists and the credits' buttons lead there. */
 export const useWalletOn = () => hasWallet(useAuthConfig().data);
 
@@ -74,7 +86,7 @@ export function useTopUp(orgId: string, packs: readonly Pack[], returnTo?: strin
     told.current = id;
     toast(
       state === "approved"
-        ? { title: t("wallet.topup.approved", { credits: credits.toLocaleString(i18n.language) }), icon: "check" }
+        ? { title: t("wallet.topup.approved", { credits: formatCredits(i18n.language, credits) }), icon: "check" }
         : { title: t("wallet.topup.rejected"), icon: "x" },
     );
   }, [id, state, credits, toast, t, i18n.language]);

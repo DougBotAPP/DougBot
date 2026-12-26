@@ -3,17 +3,18 @@ import { formatClock } from "@dougbot/client/lib/format";
 import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
+  type FlatList as RNFlatList,
   Text as RNText,
   StyleSheet,
   View,
 } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
+import { FlatList } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
@@ -73,9 +74,21 @@ export function WhatsAppMediaScreen({
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const drag = useSharedValue(0);
-  const pager = useRef(null);
-  const close = () => goBack();
+  const pager = useRef<RNFlatList<WhatsAppMessage>>(null);
+  const close = useCallback(() => goBack(), []);
+  const onTap = useCallback(() => setChrome((v) => !v), []);
   useAndroidBackDismiss(close);
+  const prevMeta = useRef({ length: items.length, width });
+  useEffect(() => {
+    if (opened === null) return;
+    const prev = prevMeta.current;
+    if (prev.length !== items.length || prev.width !== width) {
+      prevMeta.current = { length: items.length, width };
+      if (index >= 0 && index < items.length) {
+        pager.current?.scrollToIndex({ index, animated: false });
+      }
+    }
+  }, [opened, items.length, width, index]);
   const current = items[index];
   const title = useMemo(() => {
     const chat = query.data?.pages[0]?.chat;
@@ -99,10 +112,40 @@ export function WhatsAppMediaScreen({
         .join(" · ")
     : "";
 
-  const onPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== index && i >= 0 && i < items.length) setShownId(items[i]?.id ?? null);
-  };
+  const onPage = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (width <= 0) return;
+      const i = Math.round(e.nativeEvent.contentOffset.x / width);
+      if (i !== index && i >= 0 && i < items.length) setShownId(items[i]?.id ?? null);
+    },
+    [width, index, items],
+  );
+  const keyExtractor = useCallback((m: WhatsAppMessage) => m.id, []);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<WhatsAppMessage> | null | undefined, i: number) => ({
+      length: width,
+      offset: width * i,
+      index: i,
+    }),
+    [width],
+  );
+  const renderItem = useCallback(
+    ({ item: m, index: i }: { item: WhatsAppMessage; index: number }) => (
+      <Page
+        message={m}
+        accountId={accountId}
+        width={width}
+        height={height}
+        drag={drag}
+        near={Math.abs(i - index) <= 1}
+        here={i === index}
+        onZoomChange={setZoomed}
+        onTap={onTap}
+        onDismiss={close}
+      />
+    ),
+    [accountId, width, height, drag, index, onTap, close],
+  );
   const backdrop = useAnimatedStyle(() => ({ opacity: 1 - Math.min(Math.abs(drag.value) / (height * 0.6), 0.85) }));
   const bar = useAnimatedStyle(() => ({ opacity: (chrome ? 1 : 0) * (1 - Math.min(Math.abs(drag.value) / 80, 1)) }));
 
@@ -111,34 +154,24 @@ export function WhatsAppMediaScreen({
       <StatusBar style="light" hidden={!chrome} animated />
       <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdrop]} />
       {opened !== null && items.length > 0 ? (
-        <ScrollView
-          // Opened once the tapped item is known, at its place; and again at the same item if older pages came.
-          key={`${items.length}`}
+        <FlatList
           ref={pager}
+          data={items}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
+          getItemLayout={getItemLayout}
+          initialScrollIndex={index}
+          extraData={index}
           horizontal
           pagingEnabled
           scrollEnabled={!zoomed && items.length > 1}
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: index * width, y: 0 }}
+          windowSize={3}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
           onMomentumScrollEnd={onPage}
           style={StyleSheet.absoluteFill}
-        >
-          {items.map((m, i) => (
-            <Page
-              key={m.id}
-              message={m}
-              accountId={accountId}
-              width={width}
-              height={height}
-              drag={drag}
-              near={Math.abs(i - index) <= 1}
-              here={i === index}
-              onZoomChange={setZoomed}
-              onTap={() => setChrome((v) => !v)}
-              onDismiss={close}
-            />
-          ))}
-        </ScrollView>
+        />
       ) : null}
       <Animated.View
         pointerEvents={chrome ? "box-none" : "none"}

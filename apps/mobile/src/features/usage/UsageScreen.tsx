@@ -601,6 +601,18 @@ function ApiCard({ data }: { data: OrgPlanUsage }) {
   );
 }
 
+const budgetNumberFormats = new Map<string, Intl.NumberFormat>();
+function formatBudgetNumber(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = budgetNumberFormats.get(key);
+  if (!fmt) {
+    if (budgetNumberFormats.size >= 16) budgetNumberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    budgetNumberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /** The budget of every agent without its own (the web's card); members only ever see percentages of it. */
 function DefaultBudgetCard() {
   const { t, i18n } = useTranslation();
@@ -619,7 +631,7 @@ function DefaultBudgetCard() {
   const saved = settings.data?.defaultAgentBudgetUsd;
   const [value, setValue] = useState("");
   useEffect(() => {
-    if (saved !== undefined) setValue(new Intl.NumberFormat(i18n.language).format(saved));
+    if (saved !== undefined) setValue(formatBudgetNumber(i18n.language, saved));
   }, [saved, i18n.language]);
   const amount = parseAmount(value);
   const invalid = value.trim() !== "" && !(amount > 0);

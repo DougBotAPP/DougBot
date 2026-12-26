@@ -1,5 +1,5 @@
 import { dueLabel, dueTone } from "@dougbot/client/lib/format";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
@@ -88,13 +88,17 @@ export function TeamLanes({
   const dir = useDirectory();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initialOpen ?? []));
   const [reviewOpen, setReviewOpen] = useState(false);
-  const toggle = (key: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggle = useCallback(
+    (key: string) =>
+      setOpen((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
+  const totals = useMemo(() => laneTotals(lanes), [lanes]);
   if (lanes.length === 0 && inReview.length === 0) {
     return (
       <View style={styles.empty}>
@@ -108,7 +112,6 @@ export function TeamLanes({
       </View>
     );
   }
-  const totals = laneTotals(lanes);
   const summary =
     lanes.length > 0
       ? [
@@ -132,7 +135,7 @@ export function TeamLanes({
           open={mine || open.has(lane.key)}
           mine={mine}
           live={n < LIVE_LANES}
-          onToggle={() => toggle(lane.key)}
+          onToggle={toggle}
           onOpen={onOpen}
         />
       ))}
@@ -174,7 +177,7 @@ export function TeamLanes({
   );
 }
 
-function LaneCard({
+const LaneCard = memo(function LaneCard({
   lane,
   today,
   open,
@@ -188,13 +191,14 @@ function LaneCard({
   open: boolean;
   mine: boolean;
   live: boolean;
-  onToggle: () => void;
+  onToggle: (key: string) => void;
   onOpen: (task: LaneTask) => void;
 }) {
   const { t } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
   const reduced = useReducedMotion();
+  const handleToggle = useCallback(() => onToggle(lane.key), [onToggle, lane.key]);
   const name = dir.nameOf(lane.assignee) || t("mobile.issues.nobody");
   const working = lane.doing.length > 0;
   const queue = open ? { items: lane.next, more: 0 } : queuePreview(lane.next);
@@ -211,7 +215,7 @@ function LaneCard({
     >
       {mine ? null : (
         <Pressable
-          onPress={onToggle}
+          onPress={handleToggle}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           accessibilityLabel={[name, line, queued].filter(Boolean).join(", ")}
@@ -268,7 +272,7 @@ function LaneCard({
           ))}
           {queue.more > 0 ? (
             <Pressable
-              onPress={onToggle}
+              onPress={handleToggle}
               accessibilityRole="button"
               hitSlop={8}
               style={({ pressed }) => [styles.more, pressed && styles.pressed]}
@@ -282,7 +286,7 @@ function LaneCard({
       ) : null}
     </Animated.View>
   );
-}
+});
 
 /** A task under way: a sunken plate with the project's bar on its edge, the title whole, then its project and date. */
 function NowTask({ task, today, onOpen }: { task: LaneTask; today: string; onOpen: (task: LaneTask) => void }) {

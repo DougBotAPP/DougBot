@@ -69,12 +69,26 @@ export function FixedIpCard() {
   );
 }
 
+const renewDateFormats = new Map<string, Intl.DateTimeFormat>();
+function formatRenewDate(iso: string, language: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return d.toString();
+  const key = language || "default";
+  let fmt = renewDateFormats.get(key);
+  if (!fmt) {
+    if (renewDateFormats.size >= 16) renewDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(language || undefined);
+    renewDateFormats.set(key, fmt);
+  }
+  return fmt.format(d);
+}
+
 function statusLine(t: TFunction, view: FixedIp, language: string) {
   if (view.status === "no_credit") return t("fixedIp.state.noCredit");
   if (view.status === "none_available") return t("fixedIp.state.noneAvailable");
   if (view.status === "off") return t("fixedIp.state.off");
   if (!view.renewsAt) return t("fixedIp.state.onNoDate");
-  return t("fixedIp.state.on", { date: new Date(view.renewsAt).toLocaleDateString(language) });
+  return t("fixedIp.state.on", { date: formatRenewDate(view.renewsAt, language) });
 }
 
 const styles = StyleSheet.create({

@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 
@@ -46,6 +47,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
   private var playFormat: AVAudioFormat?
   private var converter: AVAudioConverter?
   private var captureFormat: AVAudioFormat?
+  private var captureBuffer: AVAudioPCMBuffer?
+  private var captureScratch: FloatScratch?
   private var socket: URLSessionWebSocketTask?
   private var started = false
   private var muted = false
@@ -53,7 +56,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
   private var interrupted = false
   private var ending = false
   private var queue: [String] = []
-  private var pending: Data = Data()
+  private var pending: [UInt8] = []
+  private var pendingOffset = 0
   private var chunkBytes = 1920
   private var playGeneration = 0
   private var openGeneration = 0
@@ -156,6 +160,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
 
     var converter: AVAudioConverter?
     var captureFormat: AVAudioFormat?
+    var captureBuffer: AVAudioPCMBuffer?
+    var captureScratch: FloatScratch?
     if !listenOnly {
       let input = engine.inputNode
       let hardware = input.outputFormat(forBus: 0)
@@ -169,6 +175,10 @@ final class WatchVoiceEngine: @unchecked Sendable {
       converter = made
       captureFormat = target
       let frames = AVAudioFrameCount(max(256, hardware.sampleRate * 0.04))
+      let ratio = target.sampleRate / hardware.sampleRate
+      let initialCapacity = AVAudioFrameCount((Double(frames) * ratio).rounded(.up)) + 256
+      captureBuffer = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: initialCapacity)
+      captureScratch = FloatScratch(capacity: Int(initialCapacity))
       // The tap runs on the audio thread: it touches only `capture`, which reads what it needs under the lock.
       input.installTap(onBus: 0, bufferSize: frames, format: hardware) { [weak self] buffer, _ in
         self?.capture(buffer)
@@ -211,6 +221,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
       self.playFormat = playFormat
       self.converter = converter
       self.captureFormat = captureFormat
+      self.captureBuffer = captureBuffer
+      self.captureScratch = captureScratch
       self.socket = socket
       self.started = false
       self.muted = false
@@ -218,9 +230,11 @@ final class WatchVoiceEngine: @unchecked Sendable {
       self.interrupted = false
       self.ending = false
       self.queue = []
-      self.pending = Data()
       // 40 ms of 16-bit mono at the microphone's rate.
       self.chunkBytes = max(320, Int(micRate * 0.04) * 2)
+      self.pending.removeAll(keepingCapacity: true)
+      self.pending.reserveCapacity(self.chunkBytes * 4)
+      self.pendingOffset = 0
       self.scheduled = 0
       self.playGeneration += 1
       return true
@@ -372,19 +386,32 @@ final class WatchVoiceEngine: @unchecked Sendable {
     }
     guard shouldPlay else { return }
     buffer.frameLength = AVAudioFrameCount(count)
-    var sum: Float = 0
+    var rms: Float = 0
     data.withUnsafeBytes { raw in
+      #if _endian(little)
+      if let base = raw.baseAddress, Int(bitPattern: base) & 1 == 0,
+        let int16Ptr = raw.bindMemory(to: Int16.self).baseAddress
+      {
+        var scale: Float = 1.0 / 32_768.0
+        let length = vDSP_Length(count)
+        vDSP_vflt16(int16Ptr, 1, channel, 1, length)
+        vDSP_vsmul(channel, 1, &scale, channel, 1, length)
+        vDSP_rmsqv(channel, 1, &rms, length)
+        return
+      }
+      #endif
+      var sum: Float = 0
       for i in 0..<count {
         let sample = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768
         channel[i] = sample
         sum += sample * sample
       }
+      rms = sqrt(sum / Float(count))
     }
     player.scheduleBuffer(buffer) { [weak self] in
       self?.played(generation: generation)
     }
     if !player.isPlaying { player.play() }
-    let rms = sqrt(sum / Float(count))
     level(min(1, Double(rms) * 3.2))
   }
 
@@ -423,20 +450,34 @@ final class WatchVoiceEngine: @unchecked Sendable {
   // MARK: - Microphone (audio thread)
 
   private func capture(_ buffer: AVAudioPCMBuffer) {
-    let state: (AVAudioConverter, AVAudioFormat, URLSessionWebSocketTask)? = locked {
-      guard started, !muted, !listenOnly, !interrupted, !ending, let converter, let captureFormat, let socket else {
+    let state: (AVAudioConverter, AVAudioFormat, URLSessionWebSocketTask, AVAudioPCMBuffer?, FloatScratch)? = locked {
+      guard started, !muted, !listenOnly, !interrupted, !ending,
+        let converter, let captureFormat, let socket, let captureScratch
+      else {
         return nil
       }
-      return (converter, captureFormat, socket)
+      return (converter, captureFormat, socket, captureBuffer, captureScratch)
     }
-    guard let (converter, format, socket) = state, buffer.frameLength > 0 else { return }
+    guard let (converter, format, socket, existingBuffer, scratch) = state, buffer.frameLength > 0 else { return }
     let ratio = format.sampleRate / buffer.format.sampleRate
     let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 64
-    guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+    let out: AVAudioPCMBuffer
+    if let existingBuffer, existingBuffer.frameCapacity >= capacity {
+      out = existingBuffer
+    } else {
+      guard let allocated = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+      locked {
+        if self.captureFormat === format { self.captureBuffer = allocated }
+      }
+      out = allocated
+    }
+    // Restore full capacity on the reused buffer so AVAudioConverter's underlying mDataByteSize isn't capped by an earlier shorter write.
+    out.frameLength = out.frameCapacity
     // The tap's buffer goes in once; after that the converter is told there is nothing now (not the end), so its
     // resampler keeps its state from one chunk to the next.
     nonisolated(unsafe) let source = buffer
-    let given = Given()
+    let given = scratch.given
+    given.value = false
     var error: NSError?
     let status = converter.convert(to: out, error: &error) { _, inputStatus in
       if given.value {
@@ -451,22 +492,40 @@ final class WatchVoiceEngine: @unchecked Sendable {
       let samples = out.int16ChannelData?[0]
     else { return }
     let frameCount = Int(out.frameLength)
-    var sum: Float = 0
-    for i in 0..<frameCount {
-      let sample = Float(samples[i]) / 32_768
-      sum += sample * sample
+    if scratch.floats.count < frameCount {
+      scratch.floats = [Float](repeating: 0, count: frameCount)
     }
-    let rms = sqrt(sum / Float(frameCount))
+    var rawRms: Float = 0
+    scratch.floats.withUnsafeMutableBufferPointer { dst in
+      guard let base = dst.baseAddress else { return }
+      let length = vDSP_Length(frameCount)
+      vDSP_vflt16(samples, 1, base, 1, length)
+      vDSP_rmsqv(base, 1, &rawRms, length)
+    }
+    let rms = rawRms / 32_768
     if locked({ scheduled == 0 }) {
       level(min(1, Double(rms) * 3.8))
     }
-    let bytes = Data(bytes: samples, count: frameCount * 2)
+    let rawBytes = UnsafeRawBufferPointer(start: samples, count: frameCount * 2)
     let chunks: [Data] = locked {
-      pending.append(bytes)
+      pending.append(contentsOf: rawBytes)
       var ready: [Data] = []
-      while pending.count >= chunkBytes {
-        ready.append(Data(pending.prefix(chunkBytes)))
-        pending.removeFirst(chunkBytes)
+      while pending.count - pendingOffset >= chunkBytes {
+        let offset = pendingOffset
+        let count = chunkBytes
+        let chunk = pending.withUnsafeBytes { buf -> Data in
+          guard let base = buf.baseAddress else { return Data() }
+          return Data(bytes: base.advanced(by: offset), count: count)
+        }
+        ready.append(chunk)
+        pendingOffset += count
+      }
+      if pendingOffset == pending.count {
+        pending.removeAll(keepingCapacity: true)
+        pendingOffset = 0
+      } else if pendingOffset >= chunkBytes * 4 {
+        pending.removeSubrange(0..<pendingOffset)
+        pendingOffset = 0
       }
       return ready
     }
@@ -476,6 +535,16 @@ final class WatchVoiceEngine: @unchecked Sendable {
   /// Whether the converter already took the tap's buffer.
   private final class Given: @unchecked Sendable {
     var value = false
+  }
+
+  /// Audio-thread scratch owned by one tap session so vDSP runs without per-callback heap allocations.
+  private final class FloatScratch: @unchecked Sendable {
+    var floats: [Float]
+    let given = Given()
+
+    init(capacity: Int) {
+      floats = [Float](repeating: 0, count: max(1, capacity))
+    }
   }
 
   // MARK: - Interruptions
@@ -536,11 +605,14 @@ final class WatchVoiceEngine: @unchecked Sendable {
       playFormat = nil
       converter = nil
       captureFormat = nil
+      captureBuffer = nil
+      captureScratch = nil
       socket = nil
       started = false
       ending = true
       queue = []
-      pending = Data()
+      pending.removeAll(keepingCapacity: false)
+      pendingOffset = 0
       observers = []
       playGeneration += 1
       scheduled = 0

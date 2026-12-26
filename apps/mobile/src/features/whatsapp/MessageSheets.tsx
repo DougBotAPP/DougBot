@@ -1,6 +1,12 @@
-import { isLocalWhatsAppMessage, useWhatsAppChats, type WhatsAppMessage, whatsappPhotoUrl } from "@dougbot/client";
-import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import {
+  isLocalWhatsAppMessage,
+  useWhatsAppChats,
+  type WhatsAppChat,
+  type WhatsAppMessage,
+  whatsappPhotoUrl,
+} from "@dougbot/client";
+import { memo, useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { GROUPED_ROW, Sheet } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { chatTitle, ownFile } from "./logic";
@@ -114,6 +120,52 @@ export function MessageMenu({
   );
 }
 
+const FORWARD_ROW_H = 58;
+
+const ForwardChatRow = memo(function ForwardChatRow({
+  chat,
+  orgId,
+  accountId,
+  selected,
+  onToggle,
+}: {
+  chat: WhatsAppChat;
+  orgId: string;
+  accountId: string;
+  selected: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const wa = useWa();
+  const w = useWhatsAppWords();
+  const title = chatTitle(chat, w);
+  const photo = useMemo(
+    () => (chat.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null),
+    [chat, orgId, accountId],
+  );
+  const handlePress = useCallback(() => onToggle(chat.id), [onToggle, chat.id]);
+  return (
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      style={({ pressed }) => [styles.chat, pressed ? styles.pressed : null]}
+    >
+      <WaPhoto id={chat.id} title={title} size={40} photo={photo} />
+      <RNText numberOfLines={1} style={[styles.chatName, { color: wa.ink }]}>
+        {title}
+      </RNText>
+      <View
+        style={[
+          styles.tick,
+          { borderColor: selected ? wa.green : wa.sub, backgroundColor: selected ? wa.green : "transparent" },
+        ]}
+      >
+        {selected ? <WaGlyph name="check" size={14} color={wa.onGreen} weight={2.6} /> : null}
+      </View>
+    </Pressable>
+  );
+});
+
 /** Forwarding a message: the number's conversations to tick (up to five, as WhatsApp), then one send. */
 export function ForwardSheet({
   accountId,
@@ -133,63 +185,78 @@ export function ForwardSheet({
   const orgId = useOrgId();
   const chats = useWhatsAppChats(orgId, message ? accountId : null);
   const list = useMemo(() => chats.data?.pages.flatMap((p) => p.chats) ?? [], [chats.data]);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const [kept, setKept] = useState<WhatsAppMessage | null>(message);
   if (message && message !== kept) {
     setKept(message);
-    setPicked([]);
+    setPicked(new Set());
   }
-  const toggle = (id: string) =>
-    setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : now.length >= 5 ? now : [...now, id]));
+  const toggle = useCallback(
+    (id: string) =>
+      setPicked((now) => {
+        if (now.has(id)) {
+          const next = new Set(now);
+          next.delete(id);
+          return next;
+        }
+        if (now.size >= 5) return now;
+        const next = new Set(now);
+        next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const keyExtractor = useCallback((chat: WhatsAppChat) => chat.id, []);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<WhatsAppChat> | null | undefined, index: number) => ({
+      length: FORWARD_ROW_H,
+      offset: FORWARD_ROW_H * index,
+      index,
+    }),
+    [],
+  );
+  const renderItem = useCallback(
+    ({ item: chat }: { item: WhatsAppChat }) => (
+      <ForwardChatRow
+        chat={chat}
+        orgId={orgId}
+        accountId={accountId}
+        selected={picked.has(chat.id)}
+        onToggle={toggle}
+      />
+    ),
+    [orgId, accountId, picked, toggle],
+  );
   return (
     <Sheet open={message !== null} onClose={onClose}>
       <View style={styles.body}>
         <RNText style={[styles.title, { color: wa.ink }]}>{w.forward.title}</RNText>
         <RNText style={[styles.text, { color: wa.sub }]}>{w.forward.max}</RNText>
         {chats.isLoading ? <ActivityIndicator color={wa.sub} style={styles.wait} /> : null}
-        <ScrollView style={styles.list} contentContainerStyle={styles.listIn}>
-          {list.map((chat) => {
-            const on = picked.includes(chat.id);
-            const title = chatTitle(chat, w);
-            const photo =
-              chat.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
-            return (
-              <Pressable
-                key={chat.id}
-                onPress={() => toggle(chat.id)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                style={({ pressed }) => [styles.chat, pressed ? styles.pressed : null]}
-              >
-                <WaPhoto id={chat.id} title={title} size={40} photo={photo} />
-                <RNText numberOfLines={1} style={[styles.chatName, { color: wa.ink }]}>
-                  {title}
-                </RNText>
-                <View
-                  style={[
-                    styles.tick,
-                    { borderColor: on ? wa.green : wa.sub, backgroundColor: on ? wa.green : "transparent" },
-                  ]}
-                >
-                  {on ? <WaGlyph name="check" size={14} color={wa.onGreen} weight={2.6} /> : null}
-                </View>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <FlatList
+          data={list}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
+          getItemLayout={getItemLayout}
+          extraData={picked}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          style={styles.list}
+        />
         <Pressable
-          onPress={() => onSend(picked)}
-          disabled={picked.length === 0 || busy}
+          onPress={() => onSend([...picked])}
+          disabled={picked.size === 0 || busy}
           accessibilityRole="button"
           style={({ pressed }) => [
             styles.send,
-            { backgroundColor: wa.green, opacity: picked.length === 0 || busy ? 0.5 : pressed ? 0.85 : 1 },
+            { backgroundColor: wa.green, opacity: picked.size === 0 || busy ? 0.5 : pressed ? 0.85 : 1 },
           ]}
         >
           {busy ? (
             <ActivityIndicator color={wa.onGreen} />
           ) : (
-            <RNText style={[styles.sendText, { color: wa.onGreen }]}>{w.forward.send(picked.length)}</RNText>
+            <RNText style={[styles.sendText, { color: wa.onGreen }]}>{w.forward.send(picked.size)}</RNText>
           )}
         </Pressable>
       </View>
@@ -279,8 +346,7 @@ const styles = StyleSheet.create({
   cancelText: { fontFamily: WA_FONT.m, fontSize: 16 },
   wait: { paddingVertical: 16 },
   list: { maxHeight: 360 },
-  listIn: { gap: 2 },
-  chat: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
+  chat: { flexDirection: "row", alignItems: "center", gap: 12, height: 56, marginBottom: 2 },
   chatName: { flex: 1, fontFamily: WA_FONT.m, fontSize: 15.5 },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   send: { height: 50, borderRadius: 12, alignItems: "center", justifyContent: "center", marginTop: 4 },

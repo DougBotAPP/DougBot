@@ -39,6 +39,19 @@ import { SpecBlock } from "./SpecBlock";
 
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif';
 
+const sentTimeFormats = new Map<string, Intl.DateTimeFormat>();
+function formatSentTime(iso: string, locale: string) {
+  const hour = clockHour(locale);
+  const key = `${locale || "default"}|${hour}`;
+  let fmt = sentTimeFormats.get(key);
+  if (!fmt) {
+    if (sentTimeFormats.size >= 16) sentTimeFormats.clear();
+    fmt = new Intl.DateTimeFormat(locale || undefined, { hour, minute: "2-digit" });
+    sentTimeFormats.set(key, fmt);
+  }
+  return fmt.format(new Date(iso));
+}
+
 interface Kept {
   height?: number;
   open?: boolean;
@@ -307,11 +320,7 @@ export function LiveBlock({
   }
 
   const same = sent !== null && sent.text === draft?.text;
-  const time = sent
-    ? new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(
-        new Date(sent.at),
-      )
-    : "";
+  const time = sent ? formatSentTime(sent.at, i18n.language) : "";
   return (
     <View style={screen ? styles.fill : undefined}>
       <View style={screen ? styles.fill : [styles.view, { height: tall && open ? height : INLINE_HEIGHT }]}>

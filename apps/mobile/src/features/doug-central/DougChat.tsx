@@ -2,9 +2,10 @@ import { type Message, useMe, useMessages, usePostMessage } from "@dougbot/clien
 import type { DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
 import { dougCentralClientId, dougIsLive } from "@dougbot/client/lib/doug-central-view";
 import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { FlatList, ScrollView, StyleSheet, View } from "react-native";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { Button, Composer, haptics, PressScale, SkeletonList, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
@@ -121,29 +122,111 @@ function MiniNav({
   );
 }
 
+interface CentralRow {
+  message: Message;
+  body: string;
+}
+
+const DougMessageRow = memo(function DougMessageRow({
+  message: m,
+  body,
+  mine,
+  workspaceColor,
+  agentName,
+  youLabel,
+  bubbleColor,
+  cardColor,
+}: {
+  message: Message;
+  body: string;
+  mine: boolean;
+  workspaceColor: DougCentralWorkspace["color"];
+  agentName: string;
+  youLabel: string;
+  bubbleColor: string;
+  cardColor: string;
+}) {
+  return mine ? (
+    <View style={[styles.mine, { backgroundColor: bubbleColor }, m.local ? styles.local : null]}>
+      <MessageText body={body} mine selectable={false} />
+    </View>
+  ) : (
+    <GlassCard radius={18} style={styles.theirs}>
+      <View style={styles.who}>
+        <DougFace color={workspaceColor} size={20} ring={cardColor} />
+        <Text variant="caption" style={styles.strong} numberOfLines={1}>
+          {m.author.type === "agent" ? agentName : youLabel}
+        </Text>
+      </View>
+      <MessageText body={body} selectable={false} />
+    </GlassCard>
+  );
+});
+
 function Conversation({ workspace, channelId }: { workspace: DougCentralWorkspace; channelId: string }) {
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
   const { orgId: here } = useOrg();
+  const active = useAppActive();
   const me = useMe().data;
+  const meId = me?.user.id ?? "";
   const messages = useMessages(workspace.orgId, channelId);
   const [failed, setFailed] = useState(false);
   const post = usePostMessage(workspace.orgId, channelId, {
-    me: { id: me?.user.id ?? "" },
+    me: { id: meId },
     onFailed: () => setFailed(true),
   });
-  const scroll = useRef<ScrollViewInstance>(null);
   const { refetch } = messages;
-  // This workspace's socket brings its messages live; another's is read again every few seconds while open.
+  // This workspace's socket brings its messages live; another's is read again every few seconds while active.
   useEffect(() => {
-    if (workspace.orgId === here) return;
+    if (!active || workspace.orgId === here) return;
     const timer = setInterval(() => void refetch(), POLL_MS);
     return () => clearInterval(timer);
-  }, [workspace.orgId, here, refetch]);
-  const list = (messages.data ?? []).filter((m: Message) => shownInCentralChat(m));
+  }, [active, workspace.orgId, here, refetch]);
+  const cleanedCache = useRef(new Map<string, { raw: string; clean: string }>());
+  const list = useMemo(() => {
+    const raw = messages.data ?? [];
+    const cache = cleanedCache.current;
+    const out: CentralRow[] = [];
+    for (const m of raw) {
+      if (!shownInCentralChat(m)) continue;
+      let body: string;
+      if (m.author.type === "agent") {
+        const hit = cache.get(m.id);
+        if (hit && hit.raw === m.body) {
+          body = hit.clean;
+        } else {
+          body = withoutStrayDirectives(m.body);
+          if (cache.size >= 500) cache.clear();
+          cache.set(m.id, { raw: m.body, clean: body });
+        }
+      } else {
+        body = m.body;
+      }
+      out.push({ message: m, body });
+    }
+    return out.reverse();
+  }, [messages.data]);
   const name = dougName(workspace, t("dougCentral.dougFallback"));
+  const youLabel = t("dougCentral.chat.you");
   const canTalk = workspace.canTalk && workspace.state === "ok";
   const card = glassLook(scheme, "card").solid;
+  const keyExtractor = useCallback((row: CentralRow) => row.message.id, []);
+  const renderItem = useCallback(
+    ({ item }: { item: CentralRow }) => (
+      <DougMessageRow
+        message={item.message}
+        body={item.body}
+        mine={item.message.author.type === "person" && item.message.author.id === meId}
+        workspaceColor={workspace.color}
+        agentName={name}
+        youLabel={youLabel}
+        bubbleColor={colors.bubble}
+        cardColor={card}
+      />
+    ),
+    [meId, workspace.color, name, youLabel, colors.bubble, card],
+  );
   return (
     <View style={styles.grow}>
       {messages.isPending ? (
@@ -160,34 +243,19 @@ function Conversation({ workspace, channelId }: { workspace: DougCentralWorkspac
           </Text>
         </View>
       ) : (
-        <ScrollView
-          ref={scroll}
+        <FlatList
+          inverted
+          data={list}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
           style={styles.grow}
           contentContainerStyle={styles.feed}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={5}
           accessibilityLiveRegion="polite"
-        >
-          {list.map((m) => {
-            const mine = m.author.type === "person" && m.author.id === me?.user.id;
-            const body = m.author.type === "agent" ? withoutStrayDirectives(m.body) : m.body;
-            return mine ? (
-              <View key={m.id} style={[styles.mine, { backgroundColor: colors.bubble }, m.local ? styles.local : null]}>
-                <MessageText body={body} mine selectable={false} />
-              </View>
-            ) : (
-              <GlassCard key={m.id} radius={18} style={styles.theirs}>
-                <View style={styles.who}>
-                  <DougFace color={workspace.color} size={20} ring={card} />
-                  <Text variant="caption" style={styles.strong} numberOfLines={1}>
-                    {m.author.type === "agent" ? name : t("dougCentral.chat.you")}
-                  </Text>
-                </View>
-                <MessageText body={body} selectable={false} />
-              </GlassCard>
-            );
-          })}
-        </ScrollView>
+        />
       )}
       {failed ? <Notice icon="info" tone="danger" text={t("dougCentral.chat.sendFailed")} /> : null}
       <View style={styles.composer}>

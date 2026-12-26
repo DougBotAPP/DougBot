@@ -10,7 +10,7 @@ import {
   supervisorOf,
 } from "@dougbot/client/lib/team-views";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -72,24 +72,37 @@ export function TeamScreen() {
   // The ready-made teams (the whole Doug team first where offered), for who may create agents: the page's main
   // button while there is no team, a quiet one under the chart once there is.
   const [templates, setTemplates] = useState(false);
-  const lodi = rightHandOf(dir.agents);
-  const agents = (team.data?.agents ?? []).filter((a) => a.id !== lodi?.id);
-  const people = new Set((members.data ?? []).map((m) => m.userId));
-  const chart = chartByPerson(agents, groups.data ?? [], people);
-  const places = mapColumns(
-    agents,
-    (channels.data ?? []).map((c) => c.id),
+  const lodi = useMemo(() => rightHandOf(dir.agents), [dir.agents]);
+  const lodiHead = useMemo(() => (lodi ? { id: lodi.id, name: lodi.name } : null), [lodi]);
+  const agents = useMemo(
+    () => (team.data?.agents ?? []).filter((a) => a.id !== lodi?.id),
+    [team.data?.agents, lodi?.id],
   );
-  const rooms = places.filter((p) => p.channelId !== null);
-  const outside = places.find((p) => p.channelId === null)?.agents ?? [];
-  const sectors = teamSections("list", {
-    agents,
-    groups: groups.data ?? [],
-    members: members.data ?? [],
-    channels: channels.data ?? [],
-    rightHandId: lodi?.id ?? null,
-  }).filter((s) => s.group);
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  const people = useMemo(() => new Set((members.data ?? []).map((m) => m.userId)), [members.data]);
+  const chart = useMemo(() => chartByPerson(agents, groups.data ?? [], people), [agents, groups.data, people]);
+  const places = useMemo(
+    () =>
+      mapColumns(
+        agents,
+        (channels.data ?? []).map((c) => c.id),
+      ),
+    [agents, channels.data],
+  );
+  const rooms = useMemo(() => places.filter((p) => p.channelId !== null), [places]);
+  const outside = useMemo(() => places.find((p) => p.channelId === null)?.agents ?? [], [places]);
+  const sectors = useMemo(
+    () =>
+      teamSections("list", {
+        agents,
+        groups: groups.data ?? [],
+        members: members.data ?? [],
+        channels: channels.data ?? [],
+        rightHandId: lodi?.id ?? null,
+      }).filter((s) => s.group),
+    [agents, groups.data, members.data, channels.data, lodi?.id],
+  );
+  const channelById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c])), [channels.data]);
+  const channelName = (id: string) => channelById.get(id)?.name ?? "";
   const arranges = can(org, "manage_agents");
   const noSectors = noSectorsCopy(arranges);
   const summary = [
@@ -119,7 +132,7 @@ export function TeamScreen() {
         <Button wide variant="secondary" label={t("team.view.office")} onPress={() => router.push("/office")} />
       </View>
       <SectionHeader title={t("team.view.chart")} />
-      <OrgChart lodi={lodi ? { id: lodi.id, name: lodi.name } : null} columns={chart} />
+      <OrgChart lodi={lodiHead} columns={chart} />
       {team.data && makesAgents(org) ? (
         <>
           <View style={styles.page}>
@@ -184,12 +197,11 @@ export function TeamScreen() {
       ) : (
         sectors.map((s, i) => {
           // One line of who: "Ana cuida · Bruno substitui", and the supervising agent when there is one.
+          const sup = s.group ? sectorSupervisor(s.group, agents) : null;
           const who = [
             s.lead ? t("mobile.team.sectorLead", { name: s.lead }) : null,
             s.backup ? t("mobile.team.sectorBackup", { name: s.backup }) : null,
-            s.group && sectorSupervisor(s.group, agents)
-              ? `${t("team.sectors.supervisor")}: ${sectorSupervisor(s.group, agents)?.supervisor.name}`
-              : null,
+            sup ? `${t("team.sectors.supervisor")}: ${sup.supervisor.name}` : null,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -224,7 +236,7 @@ export function TeamScreen() {
  * 44-point row with a hairline between them and a chevron (it opens the profile); a supervisor's reports sit one
  * step in. More than two people scroll sideways.
  */
-function OrgChart({
+const OrgChart = memo(function OrgChart({
   lodi,
   columns,
 }: {
@@ -323,7 +335,7 @@ function OrgChart({
       </ScrollView>
     </View>
   );
-}
+});
 
 /** A person's first name under their face; the whole name is in the row's label for screen readers. */
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
@@ -332,7 +344,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
  * A channel as a place (an object, so a card): its name, the faces of the agents in it and who they are, and who each
  * reports to ("Responde a Nina"), as the web's map says it below 720 px.
  */
-function ChannelCard({
+const ChannelCard = memo(function ChannelCard({
   channelId,
   name,
   agents,
@@ -390,7 +402,7 @@ function ChannelCard({
       })}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Under the large title's words, tucked to it as Memória's and Wiki's lines are.

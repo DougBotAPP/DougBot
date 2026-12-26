@@ -33,12 +33,20 @@ const KIND_ICON: Record<string, IconName> = {
   unknown: "help",
 };
 
+const factDateFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** A memory's day in the reader's words ("1 de dezembro de 2026"), never the stored ISO date. */
 function factDay(date: string, language: string) {
   const day = new Date(`${date}T12:00:00`);
-  return Number.isNaN(day.getTime())
-    ? date
-    : day.toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
+  if (Number.isNaN(day.getTime())) return date;
+  const key = language || "default";
+  let fmt = factDateFormats.get(key);
+  if (!fmt) {
+    if (factDateFormats.size >= 16) factDateFormats.clear();
+    fmt = new Intl.DateTimeFormat(language || undefined, { day: "numeric", month: "long", year: "numeric" });
+    factDateFormats.set(key, fmt);
+  }
+  return fmt.format(day);
 }
 
 function Detail({ message, fact, close }: { message: Message; fact: PickedFact; close: () => void }) {

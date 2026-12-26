@@ -16,6 +16,18 @@ import { useMediaWords } from "./words";
 
 const GAP = 4;
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatCount(locale: string, value: number) {
+  const key = locale || "default";
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    if (numberFormats.size >= 16) numberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined);
+    numberFormats.set(key, fmt);
+  }
+  return fmt.format(value);
+}
+
 /**
  * Mídia on the phone (docs/adr/doug-0011), pushed from the home's tools: the wallet's balance (and "Comprar créditos"
  * for who manages billing), then what was generated, mine or the whole workspace's, as a grid of squares. A running one
@@ -34,7 +46,7 @@ export function MediaScreen() {
   const { width } = usePane();
   const side = tileSide(width, 3, GAP);
   const items = list.data ?? [];
-  const fmt = (n: number) => n.toLocaleString(i18n.language);
+  const fmt = (n: number) => formatCount(i18n.language, n);
 
   return (
     <PushedLargeTitle

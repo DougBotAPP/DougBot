@@ -48,6 +48,18 @@ import type { GridBox } from "./grid-view";
 import { type GridSheetTab, liveGridLayout, liveGridSource, liveSheetTabs, selectionStats } from "./model";
 import { GridBones, type GridPeer, type GridSelection, SheetGrid } from "./SheetGrid";
 
+const statsNumberFormats = new Map<string, Intl.NumberFormat>();
+function statsNumberFormat(locale: string) {
+  const key = locale || "default";
+  let fmt = statsNumberFormats.get(key);
+  if (!fmt) {
+    if (statsNumberFormats.size >= 16) statsNumberFormats.clear();
+    fmt = new Intl.NumberFormat(locale || undefined, { maximumFractionDigits: 2 });
+    statsNumberFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /**
  * A live spreadsheet on the phone (ADR 0196), pushed with its bar (`LiveBar`): the grid with its letters and numbers,
  * the sheets as chips over the cell bar, and the cell bar riding the keyboard while a cell is typed into, in the
@@ -545,7 +557,7 @@ function LiveSheet({
     if (!source) return null;
     const s = selectionStats(source, selection.box);
     if (!s) return null;
-    const n = new Intl.NumberFormat(locale.tag, { maximumFractionDigits: 2 });
+    const n = statsNumberFormat(locale.tag);
     if (s.numbers === 0) return t("mobile.live.sheet.countOnly", { count: n.format(s.count) });
     return t("mobile.live.sheet.stats", {
       sum: n.format(s.sum),

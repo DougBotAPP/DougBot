@@ -228,19 +228,75 @@ function SendWorkForm({ next }: { next: VideoReviewSummary | null }) {
         const conversation = await api.issues.conversation(orgId, taskId);
         target = { channelId: conversation.channelId, threadId: conversation.rootId };
       } else target = { channelId: groupId ?? "" };
-      const ids: string[] = [];
-      for (const [at, file] of files.entries()) {
-        setStage({ i: at + 1, pct: 0 });
-        const part = streamedPart(file.uri, file.name, file.type) as unknown as Parameters<
-          typeof api.artifacts.upload
-        >[1];
-        const saved = await api.artifacts.upload(orgId, part, {
-          ...target,
-          signal: stop.signal,
-          onProgress: (sent) => setStage({ i: at + 1, pct: percent(sent) }),
-        });
-        ids.push(saved.id);
+      const CONCURRENCY = 6;
+      const ids = new Array<string>(files.length);
+      const shares = new Float64Array(files.length);
+      let completed = 0;
+      let maxPct = 0;
+      let shownI = 1;
+      let shownPct = 0;
+      const reportProgress = () => {
+        let total = 0;
+        for (let k = 0; k < shares.length; k++) total += shares[k] ?? 0;
+        const pct = Math.max(maxPct, percent(files.length > 0 ? total / files.length : 0));
+        maxPct = pct;
+        const i = Math.min(files.length, completed + 1);
+        if (i !== shownI || pct !== shownPct) {
+          shownI = i;
+          shownPct = pct;
+          setStage({ i, pct });
+        }
+      };
+      // Separate abort controller so a worker error cancels sibling uploads without masking the error as user cancel.
+      const poolStop = new AbortController();
+      const onUserAbort = () => poolStop.abort();
+      stop.signal.addEventListener("abort", onUserAbort, { once: true });
+      let nextIdx = 0;
+      let firstError: unknown = null;
+      let failedAny = false;
+      try {
+        await Promise.all(
+          Array.from({ length: Math.min(CONCURRENCY, files.length) }, async () => {
+            while (!failedAny && !poolStop.signal.aborted) {
+              const at = nextIdx++;
+              if (at >= files.length) break;
+              const file = files[at];
+              if (!file) break;
+              const part = streamedPart(file.uri, file.name, file.type) as unknown as Parameters<
+                typeof api.artifacts.upload
+              >[1];
+              try {
+                const saved = await api.artifacts.upload(orgId, part, {
+                  ...target,
+                  signal: poolStop.signal,
+                  onProgress: (sent) => {
+                    const clamped = Math.max(0, Math.min(1, sent));
+                    if (clamped > (shares[at] ?? 0)) {
+                      shares[at] = clamped;
+                      reportProgress();
+                    }
+                  },
+                });
+                ids[at] = saved.id;
+                shares[at] = 1;
+                completed += 1;
+                reportProgress();
+              } catch (err) {
+                if (!failedAny) {
+                  failedAny = true;
+                  firstError = err;
+                  poolStop.abort();
+                }
+                break;
+              }
+            }
+          }),
+        );
+      } finally {
+        stop.signal.removeEventListener("abort", onUserAbort);
       }
+      if (failedAny) throw firstError;
+      if (stop.signal.aborted) return;
       setStage("registering");
       const words = note.trim();
       const sent = await send.mutateAsync({

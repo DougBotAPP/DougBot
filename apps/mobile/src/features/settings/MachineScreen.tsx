@@ -54,7 +54,7 @@ import { helpUrl } from "@dougbot/client/lib/server";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { countryFlagSvg } from "@dougbot/ui/brand/flags";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
@@ -89,6 +89,8 @@ import { TextArea } from "../shared/TextArea";
 import { DESKTOP_TURN_ON, grantCommand, osOf, pauseText, type Reduce, reduceTexts, seenText } from "./logic";
 import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage, TerminalFallback } from "./parts";
 
+const EMPTY_FOLDERS: readonly string[] = [];
+
 /**
  * One computer, as the web's page: its portrait and state (online, paused, who connected it) and what it is; the
  * agents that use it (each opens its page; Abrir shows its computer to whoever may watch it); then what it allows:
@@ -112,22 +114,43 @@ export function MachineScreen({ machineId }: { machineId: string }) {
   const m = machines.data?.find((x) => x.id === machineId);
   // Its state, who can use it and its phones (`GET …/devices`); the page reads without them while they load.
   const device = findDevice(useDevices().data?.devices, machineId)?.computer;
+  const online = Boolean(m?.online);
   // Each agent's screen as this person sees it (the agent page's cache): it answers only who may watch it.
   const desktops = useQueries({
-    queries: (m?.agents ?? []).map((a) => ({
-      queryKey: keys.agentDesktop(orgId, a.id),
-      queryFn: () => api.desktop.status(orgId, a.id),
-      retry: false,
-    })),
+    queries: online
+      ? (m?.agents ?? []).map((a) => ({
+          queryKey: keys.agentDesktop(orgId, a.id),
+          queryFn: () => api.desktop.status(orgId, a.id),
+          enabled: online,
+          retry: false,
+        }))
+      : [],
   });
   // The right hand's shared place here (ADR 0175), for whoever may open it: its screen's state answers only them.
   const sharedOf = m?.agents.find((a) => a.id === m.sharedSeatOf);
   const sharedDesktop = useQuery({
     queryKey: keys.agentDesktop(orgId, screenId(sharedOf?.id ?? "", SHARED_SEAT)),
     queryFn: () => api.desktop.status(orgId, sharedOf?.id ?? "", SHARED_SEAT),
-    enabled: Boolean(sharedOf),
+    enabled: Boolean(online && sharedOf),
     retry: false,
   });
+  const foldersByAgent = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const list = m?.access?.folders;
+    if (!list) return map;
+    for (const f of list) {
+      const name = folderName(f.path);
+      for (const agentId of f.agents) {
+        let arr = map.get(agentId);
+        if (!arr) {
+          arr = [];
+          map.set(agentId, arr);
+        }
+        arr.push(name);
+      }
+    }
+    return map;
+  }, [m?.access?.folders]);
 
   if (!m) {
     return (
@@ -322,7 +345,7 @@ export function MachineScreen({ machineId }: { machineId: string }) {
           <GroupedList>
             {m.agents.flatMap((a, i) => {
               // What this agent may use here, beyond its own folder (only who may see the access knows).
-              const folders = m.access?.folders.filter((f) => f.agents.includes(a.id)).map((f) => folderName(f.path));
+              const folders = m.access ? (foldersByAgent.get(a.id) ?? EMPTY_FOLDERS) : undefined;
               const line =
                 folders && (folders.length > 0 || !managed)
                   ? folders.length > 0
@@ -464,7 +487,17 @@ function useAskReduce(machineId: string) {
 /** An agent's name: from the workspace's agents, else from the computer's list. */
 function useAgentName(m: Pick<Machine, "agents"> | undefined) {
   const agents = useAllAgents(useOrgId());
-  return (id: string) => agents.data?.find((a) => a.id === id)?.name ?? m?.agents.find((a) => a.id === id)?.name ?? "";
+  const byId = useMemo(() => {
+    const map = new Map<string, string>();
+    if (m?.agents) {
+      for (const a of m.agents) map.set(a.id, a.name);
+    }
+    if (agents.data) {
+      for (const a of agents.data) map.set(a.id, a.name);
+    }
+    return map;
+  }, [agents.data, m?.agents]);
+  return useCallback((id: string) => byId.get(id) ?? "", [byId]);
 }
 
 /**
@@ -714,45 +747,57 @@ function ProfilesSection({ machine: m }: { machine: Machine }) {
  * Parar), and which agents may use it. Turning it on happens on the computer; here it is only turned off.
  */
 function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff: () => void }) {
+  if (!m.access && !m.browser) return null;
+  return <BrowserSectionBody machine={m} onTurnOff={onTurnOff} />;
+}
+
+function BrowserSectionBody({ machine: m, onTurnOff }: { machine: Machine; onTurnOff: () => void }) {
   const { t } = useTranslation();
   const api = useApi();
   const toast = useToast();
   const orgId = useOrgId();
   const oneClick = toolOneClick(m, useMeId());
   const actions = useBrowserHandoffMutations(orgId);
-  const agentIds = m.agents.map((a) => a.id);
-  const handoffs = useAgentsBrowserHandoffs(orgId, agentIds);
+  const access = m.access;
+  const switchedOn = access?.tools.browser === true;
+  const ready = switchedOn && m.browser?.available === true;
+  const canQueryBrowser = m.online && m.canManage && ready;
+  const agentIds = useMemo(() => (canQueryBrowser ? m.agents.map((a) => a.id) : []), [canQueryBrowser, m.agents]);
+  const handoffs = useAgentsBrowserHandoffs(orgId, agentIds, canQueryBrowser);
   const scopes = useQueries({
     queries: agentIds.map((id) => ({
       queryKey: keys.scopes(orgId, id),
       queryFn: () => api.scopes.get(orgId, id),
       retry: false,
-      enabled: m.canManage,
+      enabled: canQueryBrowser,
     })),
   });
+  const hasBrowserScope = scopes.map((q) => {
+    const grants = q.data as ScopeGrant[] | undefined;
+    return Boolean(grants?.some((g) => g.connectionId === null && g.scope === BROWSER_TOOL_SCOPE));
+  });
   const settings = useQueries({
-    queries: agentIds.map((id) => ({
+    queries: agentIds.map((id, i) => ({
       queryKey: keys.agentBrowser(orgId, id),
       queryFn: () => api.browser.settings(orgId, id),
       retry: false,
-      enabled: m.canManage,
+      enabled: canQueryBrowser && Boolean(hasBrowserScope[i]),
     })),
   });
-  const access = m.access;
-  if (!access && !m.browser) return null;
-  const switchedOn = access?.tools.browser === true;
-  const ready = switchedOn && m.browser?.available === true;
   const command = commandInReason(m.browser?.reason);
   const status = ready ? "ready" : !switchedOn ? "off" : command ? "needsCommand" : "notReady";
-  const uses = m.agents.flatMap((a, i) => {
-    const h = handoffs[i];
-    return h && isOpenHandoff(h) ? [{ agent: a, open: h }] : [];
-  });
-  const allowed = m.agents.flatMap((a, i) => {
-    const grants = scopes[i]?.data as ScopeGrant[] | undefined;
-    if (!grants?.some((g) => g.connectionId === null && g.scope === BROWSER_TOOL_SCOPE)) return [];
-    return [{ agent: a, domains: settings[i]?.data?.allowedDomains ?? null }];
-  });
+  const uses = canQueryBrowser
+    ? m.agents.flatMap((a, i) => {
+        const h = handoffs[i];
+        return h && isOpenHandoff(h) ? [{ agent: a, open: h }] : [];
+      })
+    : [];
+  const allowed = canQueryBrowser
+    ? m.agents.flatMap((a, i) => {
+        if (!hasBrowserScope[i]) return [];
+        return [{ agent: a, domains: settings[i]?.data?.allowedDomains ?? null }];
+      })
+    : [];
   const stop = (agentId: string, name: string) => {
     const g = agentGrammar(name);
     confirmAction({
@@ -853,7 +898,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
           )}
         </>
       ) : null}
-      {m.canManage ? (
+      {canQueryBrowser ? (
         <>
           <GroupedHeader>{t("browser.machine.who")}</GroupedHeader>
           {allowed.length > 0 ? (
