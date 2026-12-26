@@ -5428,7 +5428,12 @@ async function executeRunInner(
           : m;
       if (published && cachesEnabled()) {
         caches.recentMessages.set(`${published.orgId}:${published.id}`, published);
-        if (published.meta.readOutside === true) markOrgResource(published.orgId, "readOutsideMessages");
+        if (published.meta.readOutside === true) {
+          caches.orgResources.deletePrefix(`${published.orgId}:readOutsideChannel:${published.channelId}:`);
+        }
+        if (published.body.includes("card=")) {
+          markOrgResource(published.orgId, `portalCardLinksWindow:${published.channelId}`);
+        }
         invalidateChannelLatest(published.orgId, published.channelId);
       }
       const [view] = published ? await withWikiLinks(db, run.orgId, [messageView(published)]) : [];
@@ -11232,8 +11237,12 @@ async function executeRunInner(
         const [view] = await withWikiLinks(db, run.orgId, [messageView(publishedReply)]);
         if (cachesEnabled()) {
           caches.recentMessages.set(`${publishedReply.orgId}:${publishedReply.id}`, publishedReply);
-          if (publishedReply.meta.readOutside === true) markOrgResource(publishedReply.orgId, "readOutsideMessages");
-          if (publishedReply.body.includes("card=")) markOrgResource(publishedReply.orgId, "portalCardLinks");
+          if (publishedReply.meta.readOutside === true) {
+            caches.orgResources.deletePrefix(`${publishedReply.orgId}:readOutsideChannel:${publishedReply.channelId}:`);
+          }
+          if (publishedReply.body.includes("card=")) {
+            markOrgResource(publishedReply.orgId, `portalCardLinksWindow:${publishedReply.channelId}`);
+          }
           const isPlainReply =
             view &&
             !publishedReply.threadId &&

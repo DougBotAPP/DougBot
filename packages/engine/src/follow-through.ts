@@ -171,6 +171,7 @@ async function orgHasFollowUps(db: Executor, orgId: string): Promise<boolean> {
         and(
           eq(messages.orgId, orgId),
           isNull(messages.deletedAt),
+          gt(messages.createdAt, new Date(Date.now() - (FOLLOW_UP_LIMITS.maxMinutes + 60) * 60_000)),
           sql`${messages.meta}->'notice'->>'kind' = 'follow_up'`,
           sql`${messages.meta}->'notice'->'refs'->>'state' = 'pending'`,
         ),

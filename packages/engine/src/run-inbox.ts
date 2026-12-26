@@ -448,6 +448,49 @@ export type SiblingHeader = Pick<
 >;
 
 /**
+ * Minimal `agent_runs` columns read by `othersHere`, `siblingRuns`, `alongsideHere`, and quote-to-sibling routing.
+ * Deliberately excludes `transcript` and other large/unused columns to avoid detoasting multi-hundred-KB JSONB on
+ * every turn.
+ */
+export const SIBLING_RUN_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  replyInThread: agentRuns.replyInThread,
+  triggerMessageId: agentRuns.triggerMessageId,
+  status: agentRuns.status,
+  background: agentRuns.background,
+  brain: agentRuns.brain,
+  waitingMachineId: agentRuns.waitingMachineId,
+  createdAt: agentRuns.createdAt,
+} as const;
+
+export type SiblingRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "replyInThread"
+  | "triggerMessageId"
+  | "status"
+  | "background"
+  | "brain"
+  | "waitingMachineId"
+  | "createdAt"
+> & {
+  transcript?: AgentRun["transcript"];
+};
+
+export const siblingTranscriptSql = () => sql<Record<string, unknown> | null>`case
+  when ${agentRuns.background} or ${agentRuns.status} = 'waiting_approval' then null
+  when ${agentRuns.status} = 'waiting_input' then ${transcriptKeys("request", "waitingForBrain", "pending")}
+  else ${transcriptKeys("request")} end`;
+
+/**
  * The agent's other active runs in this run's conversation, read in one statement: `held`, what they wait on a
  * person's decision for (`heldHere`'s block), and `runs`, their headers in this channel, oldest first, which
  * parallel work reads (`alongsideHere`, docs/adr/doug-0038-parallel-work.md). One statement for both: the context
@@ -461,24 +504,14 @@ export async function othersHere(
   > & {
     createdAt?: Date;
   },
-): Promise<{ held: string | null; runs: SiblingHeader[] }> {
+): Promise<{ held: string | null; runs: (SiblingRun & { transcript: AgentRun["transcript"] })[] }> {
   const rows = await db
     .select({
       run: {
-        id: agentRuns.id,
-        orgId: agentRuns.orgId,
-        channelId: agentRuns.channelId,
-        agentId: agentRuns.agentId,
-        triggerMessageId: agentRuns.triggerMessageId,
-        createdAt: agentRuns.createdAt,
-        background: agentRuns.background,
-        status: agentRuns.status,
+        ...SIBLING_RUN_COLUMNS,
         // The join can repeat a run once per card. Only taskOf and holdsMessages
-        // use this projection. Quote routing reads its own complete run.
-        transcript: sql<Record<string, unknown> | null>`case
-          when ${agentRuns.background} or ${agentRuns.status} = 'waiting_approval' then null
-          when ${agentRuns.status} = 'waiting_input' then ${transcriptKeys("request", "waitingForBrain", "pending")}
-          else ${transcriptKeys("request")} end`,
+        // use this projection. Quote routing reads its own minimal columns.
+        transcript: siblingTranscriptSql(),
       },
       title: approvals.title,
       params: approvals.params,

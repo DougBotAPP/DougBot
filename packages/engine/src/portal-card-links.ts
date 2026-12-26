@@ -1,6 +1,6 @@
 import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { watchedFor } from "./notices";
 import { projectManagementOn } from "./project-management";
 import { steeredMessageIds } from "./runs";
@@ -96,17 +96,6 @@ export async function findConversationPortalCards(
   ctx: ConversationPlace,
   options: { scope?: "strict" | "context" } = {},
 ): Promise<PortalCardRef[]> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const hasLinks = await hasOrgResource(orgId, "portalCardLinks", async () => {
-      const [row] = await db
-        .select({ id: messages.id })
-        .from(messages)
-        .where(and(eq(messages.orgId, orgId), isNull(messages.deletedAt), linksSql))
-        .limit(1);
-      return Boolean(row);
-    });
-    if (!hasLinks) return [];
-  }
   const scope = options.scope ?? "context";
   const bodies: string[] = [];
   let fromTrigger = 0;
@@ -152,6 +141,11 @@ export async function findConversationPortalCards(
       .limit(THREAD_MESSAGES);
     bodies.push(...rows.map((r) => r.body));
   } else if (scope === "context" && fromTrigger === 0) {
+    const canCacheEmpty = cachesEnabled() && !("rollback" in db);
+    const cacheKey = `${orgId}:portalCardLinksWindow:${ctx.channelId}`;
+    if (canCacheEmpty && caches.orgResources.get(cacheKey) === false) {
+      return [];
+    }
     const rows = await db
       .select({ body: messages.body })
       .from(messages)
@@ -166,6 +160,9 @@ export async function findConversationPortalCards(
       )
       .orderBy(desc(messages.createdAt))
       .limit(CHANNEL_MESSAGES);
+    if (rows.length === 0 && canCacheEmpty) {
+      caches.orgResources.set(cacheKey, false);
+    }
     bodies.push(...rows.map((r) => r.body));
   }
   const refs: PortalCardRef[] = [];

@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema } from "@dougbot/db";
 import { getAgentCached } from "./agents";
+import { transcriptKeys } from "./authority";
 import { runBrainOf } from "./brains/select";
 import { effectiveBusyMessageMode } from "./busy-mode";
 import { cancelRun, interruptRun } from "./cancel";
@@ -14,7 +15,7 @@ import { wakeParkedOnMessage } from "./outage-wake";
 import { enqueue } from "./outbox";
 import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
-import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
+import { handOnMessages, markTriage, queueAfterRun, releaseFromRun, type SiblingRun } from "./run-inbox";
 import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
 import { onMessageWhileWaiting } from "./waits";
 import { sharesWorkings } from "./workings";
@@ -258,7 +259,7 @@ async function toQuotedSibling(
  * The run a message moved to hears it: in `steer` mode, a computer brain mid-turn gets it live (a model brain reads
  * its inbox each step); in `queue` mode, it stays in `after_message_ids` until the sibling finishes.
  */
-async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message) {
+async function handToSibling(deps: SteeringDeps, run: SiblingRun, message: Message) {
   await publishChannelEvent(deps.pubsub, {
     type: "agent.run.steered",
     channelId: message.channelId,
@@ -269,13 +270,17 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
   });
   // Waiting on a card the quote may move (a handoff, a device, a connection: `holdsMessages` lets it through): the
   // wait reads it now, as when the quote reached that run first.
-  if (
-    (run.status === "waiting_input" || run.status === "waiting_approval") &&
-    !run.waitingMachineId &&
-    !(run.transcript as { waitingForBrain?: unknown } | null)?.waitingForBrain
-  ) {
-    await toWaitingRun(deps, run, message);
-    return;
+  if ((run.status === "waiting_input" || run.status === "waiting_approval") && !run.waitingMachineId) {
+    const [row] = await deps.db
+      .select({ transcript: transcriptKeys("waitingForBrain", "pending") })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)))
+      .limit(1);
+    const transcript = row?.transcript ?? null;
+    if (!(transcript as { waitingForBrain?: unknown } | null)?.waitingForBrain) {
+      await toWaitingRun(deps, { ...run, transcript }, message);
+      return;
+    }
   }
   if (run.status !== "running") return;
   const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
@@ -285,7 +290,14 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
 }
 
 /** A message reached a run waiting on something it may move (`onMessageWhileWaiting`); the app hears what it did. */
-async function toWaitingRun(deps: SteeringDeps, run: AgentRun, message: Message) {
+async function toWaitingRun(
+  deps: SteeringDeps,
+  run: Pick<
+    AgentRun,
+    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "transcript"
+  >,
+  message: Message,
+) {
   const waited = await onMessageWhileWaiting(deps, run, message).catch(() => null);
   if (!waited) return;
   await publishChannelEvent(deps.pubsub, {

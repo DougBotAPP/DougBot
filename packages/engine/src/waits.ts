@@ -341,7 +341,7 @@ export async function handoffReplyIntent(
  */
 export async function onMessageWhileWaiting(
   deps: { db: Database; pubsub: PubSub; judge?: Judge },
-  run: AgentRun,
+  run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "transcript">,
   message: Message,
 ): Promise<WaitMessageOutcome | null> {
   const waits = await currentWaits(deps.db, run);
