@@ -3,7 +3,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, cachesEnabled, hasOrgResource } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError } from "../machines";
@@ -477,6 +477,17 @@ export async function profileGrantees(db: Executor, orgId: string, profileId: st
 
 /** The profiles an agent is granted (live ones), oldest grant first. */
 export async function agentBrowserProfiles(db: Executor, orgId: string, agentId: string) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasProfiles = await hasOrgResource(orgId, "browserProfiles", async () => {
+      const [row] = await db
+        .select({ id: browserProfiles.id })
+        .from(browserProfiles)
+        .where(and(eq(browserProfiles.orgId, orgId), isNull(browserProfiles.deletedAt)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasProfiles) return [];
+  }
   return db
     .select({ id: browserProfiles.id, name: browserProfiles.name, machineId: browserProfiles.machineId })
     .from(browserProfileGrants)

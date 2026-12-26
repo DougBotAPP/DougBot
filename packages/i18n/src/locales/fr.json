@@ -21305,6 +21305,7 @@
       "aiFailed": "L'IA du numéro n'a pas répondu. Réessayez.",
       "metaUnsupported": "Un numéro sur l'API officielle de Meta ne peut pas faire cela.",
       "noPix": "Ajoutez d'abord une clé Pix dans les paramètres du numéro.",
+      "saleAmount": "Saisissez un montant de vente valide supérieur à zéro.",
       "shortcutTaken": "Une autre réponse rapide utilise déjà ce raccourci.",
       "voiceUnavailable": "La voix n'est pas disponible pour le moment. Réessayez dans un instant.",
       "suggestionStale": "Cette suggestion a déjà été envoyée ou modifiée."

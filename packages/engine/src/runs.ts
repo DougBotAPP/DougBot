@@ -2,7 +2,7 @@ import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, 
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
-import { caches, cachesEnabled, markOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { isUniqueViolation } from "./errors";
 import { cutText, pgSafeStringify } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
@@ -751,6 +751,23 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
 
 /** Messages read between steps or live. Read only their ids, including on a resumed run. */
 export async function steeredMessageIds(db: Executor, orgId: string, scope: string[] | { workId: string }) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(orgId, "steeredSteps", async () => {
+      const [row] = await db
+        .select({ id: agentRunSteps.id })
+        .from(agentRunSteps)
+        .where(
+          and(
+            eq(agentRunSteps.orgId, orgId),
+            eq(agentRunSteps.kind, "context"),
+            sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
+          ),
+        )
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return [];
+  }
   const runs = Array.isArray(scope)
     ? inArray(agentRunSteps.runId, scope)
     : inArray(
@@ -786,6 +803,7 @@ const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, 
 /** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
 export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
+  if (kind === "context" && "steeredMessageIds" in data) markOrgResource(run.orgId, "steeredSteps");
   const step = { kind, data: pgSafeStringify(data) };
   if (kind === "tool_call" || kind === "tool_result") return appendTools(db, run.orgId, run.id, step);
   return appendSteps(db, run, [step]);

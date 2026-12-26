@@ -1,4 +1,5 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { taskRequester } from "./machine-tasks";
 import { getMessage } from "./messages";
 import { onceInListing } from "./tools/listing-memo";
@@ -31,6 +32,17 @@ export async function missionOfRun(
 }
 
 async function openMissionOf(ctx: Pick<ToolContext, "db" | "orgId" | "threadRootId">): Promise<RunMission | null> {
+  if (cachesEnabled() && !("rollback" in ctx.db)) {
+    const any = await hasOrgResource(ctx.orgId, "missions", async () => {
+      const [row] = await ctx.db
+        .select({ id: missions.id })
+        .from(missions)
+        .where(eq(missions.orgId, ctx.orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return null;
+  }
   const [row] = await ctx.db
     .select({
       id: missions.id,

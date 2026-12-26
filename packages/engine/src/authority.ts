@@ -1,5 +1,5 @@
 import { and, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
-import { caches, cachesEnabled } from "./cache";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { ownTyped } from "./message-origin";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
@@ -328,6 +328,17 @@ export async function runChain(
  * `forUserId`, or an agent whose message isn't theirs. Their words reached the run outside the request it roots in.
  */
 export async function steeredByOthers(db: Executor, orgId: string, forUserId: string, runIds: string[]) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const anySteered = await hasOrgResource(orgId, "steeredMessages", async () => {
+      const [row] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), sql`${messages.meta} ? 'steeredRunIds'`))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!anySteered) return false;
+  }
   const runs = await db
     .select({ channelId: agentRuns.channelId, createdAt: agentRuns.createdAt, triggerId: agentRuns.triggerMessageId })
     .from(agentRuns)
@@ -359,6 +370,17 @@ export async function steeredInChannels(
   channels: string[],
   since: Date,
 ) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const anySteered = await hasOrgResource(orgId, "steeredMessages", async () => {
+      const [row] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), sql`${messages.meta} ? 'steeredRunIds'`))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!anySteered) return false;
+  }
   const written = await db
     .select({ id: messages.id, authorType: messages.authorType, authorUserId: messages.authorUserId })
     .from(messages)

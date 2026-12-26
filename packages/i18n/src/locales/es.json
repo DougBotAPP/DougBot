@@ -21252,6 +21252,7 @@
       "aiFailed": "La IA del número no respondió. Inténtalo de nuevo.",
       "metaUnsupported": "Un número con la API oficial de Meta no puede hacer esto.",
       "noPix": "Agrega primero una clave Pix en la configuración del número.",
+      "saleAmount": "Introduce un importe de venta válido mayor que cero.",
       "shortcutTaken": "Otra respuesta rápida ya usa este atajo.",
       "voiceUnavailable": "La voz no está disponible ahora. Inténtalo de nuevo en un momento.",
       "suggestionStale": "Esta sugerencia ya se envió o cambió."

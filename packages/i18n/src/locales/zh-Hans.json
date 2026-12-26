@@ -20122,6 +20122,7 @@
       "aiFailed": "该号码的 AI 未回复。请再试一次。",
       "metaUnsupported": "使用 Meta 官方 API 的号码无法执行此操作。",
       "noPix": "请先在号码设置中添加 Pix 密钥。",
+      "saleAmount": "请输入大于零的有效销售金额。",
       "shortcutTaken": "另一条快捷回复已使用此快捷方式。",
       "voiceUnavailable": "语音功能目前不可用。请稍后再试。",
       "suggestionStale": "这条建议已经发送或已更改。"
