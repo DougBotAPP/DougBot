@@ -12,7 +12,9 @@ import {
   rankTools,
   type ToolContext,
   type ToolDefinition,
+  toolDenyScope,
 } from "../src";
+import { listedTools } from "../src/tool-hunt";
 import { deferrableGroups, isCore } from "../src/tools/directory";
 import { workspaceActionTool } from "../src/workspace-actions";
 import { type Fixture, setup } from "./fixtures";
@@ -76,6 +78,34 @@ function tiktokTools(executed: string[]): ToolDefinition[] {
   }
   return out;
 }
+
+test("overlapping searches retain each rank, approval and best schema once per answer", async () => {
+  const calls: string[] = [];
+  const catalog = tiktokTools(calls);
+  for (const groups of [[], [EVERY_TOOL]]) {
+    const find = presentTools(catalog, undefined, groups).find((t) => t.name === "find_tools");
+    if (!find) throw Error("missing directory");
+    const ctx = {} as ToolContext;
+    const search = async (...queries: string[]) => (await find.execute({ queries }, ctx)).content;
+    const first = await search("campaign");
+    const names = listedTools(first);
+    expect(names).toHaveLength(8);
+    const later = names.at(-1);
+    if (!later) throw Error("empty search");
+    const queries = ["campaign", "campaigns", later, `mcp__agentes__${later}`];
+    const together = await search(...queries);
+    const parts = together.split("\n\n---\n\n");
+    expect(parts.map(listedTools)).toEqual([names, names, [later], [later]]);
+    expect(parts[0]).toBe(first);
+    expect(parts[1]).not.toContain("  input:");
+    expect(parts[1]).toContain("asks a person's approval");
+    expect(parts[2]).toContain("  input:");
+    expect(parts[3]).not.toContain("  input:");
+    expect(together.match(/\n {2}input:/g)).toHaveLength(4);
+    expect(await search("campaign")).toBe(first);
+  }
+  expect(calls).toEqual([]);
+});
 
 test("rankTools recomputes rarity when the visible catalog changes", () => {
   const [base] = tiktokTools([]);
@@ -159,6 +189,53 @@ test("rankTools finds the tool for what the agent needs, by name first", () => {
   expect(rankTools(tools, "tiktok", "create an ad")[0]?.name).toBe("tiktok_ad_create");
   expect(rankTools(tools, "tiktok", "campaign reports")[0]?.name).toMatch(/^tiktok_(campaign|report)_/);
   expect(rankTools(tools, "tiktok", "pausar")).toEqual([]);
+});
+
+test("page totals belong to a directory read only. The connector sees its own input, and revoked reads stay blocked", async () => {
+  f = await setup();
+  const input = { advertiser_id: "a1", pageTotals: false };
+  const received: Record<string, unknown>[] = [];
+  const raw = JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ spend: i, currency: "USD" })));
+  const ctx = await ctxOf(f);
+  const target = "tiktok_campaign_get";
+  const gateway = createToolGateway({
+    sources: [
+      {
+        name: "fake",
+        tools: async () =>
+          tiktokTools([]).map((t) =>
+            t.name === target
+              ? {
+                  ...t,
+                  external: true,
+                  execute: async (args) => {
+                    received.push(args);
+                    return { content: raw };
+                  },
+                }
+              : t,
+          ),
+      },
+    ],
+  });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: TIKTOK, scope: "tiktok:read" }]);
+  const call = (pageTotals: boolean) =>
+    gateway.invoke(ctx, {
+      toolUseId: crypto.randomUUID(),
+      name: "tiktok_use_tool",
+      input: { tool: target, arguments: input, pageTotals },
+    });
+  const plain = await call(false);
+  const totals = await call(true);
+  if (plain.type !== "result" || totals.type !== "result") throw Error("read unexpectedly gated");
+  expect(plain.output.content).not.toContain("pageSums");
+  expect(totals.output.content).toContain('"pageSums":{"spend":"1770"}');
+  expect(totals.output.content).toStartWith('<external_data source="tiktok_campaign_get">');
+  const steps = await f.db.select().from(schema.agentRunSteps).orderBy(asc(schema.agentRunSteps.seq));
+  expect(steps.at(-1)?.data.content).toContain('"spend":"1770"');
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: TIKTOK, scope: toolDenyScope(target) }]);
+  expect(await call(true)).toMatchObject({ type: "result", output: { isError: true } });
+  expect(received).toEqual([input, input]);
 });
 
 test("through the directory the real tool runs with its own scope, schema, steps and approval", async () => {

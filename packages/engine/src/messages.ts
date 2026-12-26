@@ -26,7 +26,7 @@ import { withoutQuotes } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
-import { audienceSql, notifyBlocked, workingsOpenSql } from "./audience";
+import { audienceSql, messageAudienceSql, notifyBlocked, workingsOpenSql } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
 import {
   caches,
@@ -947,7 +947,7 @@ export async function insertMessageWithRuns(
   const clientId = person ? normalizeClientId(input.clientId) : null;
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
-  const inChannel = { channelId: sql`${input.channelId}::uuid` };
+  const audience = messageAudienceSql(input.orgId, input.channelId, userId);
   // Single-answer @everyone picked the channel lead (docs/adr/doug-0097-channel-lead-and-context.md §1): allow the
   // right hand when selected as lead even if it is not an explicit channel member.
   const everyoneLeadBy =
@@ -1055,7 +1055,7 @@ export async function insertMessageWithRuns(
           and ${kindIsNot("dm")}`,
         "1",
       )}
-      ), named as (${only(
+      ), ${audience.cte}, named as (${only(
         mentions.length > 0,
         sql`
         select a.id from ${agents} a
@@ -1077,14 +1077,14 @@ export async function insertMessageWithRuns(
         join ${channelMembers} cm on cm.agent_id = a.id and cm.channel_id = ${input.channelId}::uuid
         where exists (select 1 from everyone) and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.operator_hold_at is null and a.id not in (select id from named)
-          and ${audienceSql("a", sql`${userId}::text`, inChannel)}
+          and ${audience.allows("a")}
         union
         select a.id from ${agents} a
         where exists (select 1 from everyone) and ${everyoneLeadBy}::uuid is not null and a.id = ${everyoneLeadBy}::uuid
           and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.operator_hold_at is null and a.id not in (select id from named)
           and ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}
-          and ${audienceSql("a", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("a")}`,
         "null::uuid as id",
       )}
       ), mentioned as (
@@ -1132,7 +1132,7 @@ export async function insertMessageWithRuns(
             order by oq.created_at desc limit 1)
           and not ${forAnother(sql`q.agent_id`)}
           and q.agent_id not in (select agent_id from muted)
-          and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audienceSql("qa", sql`${userId}::text`, inChannel)})
+          and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audience.allows("qa")})
           and ${threadOk}
         returning q.id, q.run_id, q.agent_id`,
         "null::uuid as id, null::uuid as run_id, null::uuid as agent_id",
@@ -1154,7 +1154,7 @@ export async function insertMessageWithRuns(
             or (not w.own_thread and w.home_thread_id = ${threadId}::uuid))
           and not ${forAnother(sql`w.agent_id`)}
           and ${kindIs("channel")}
-          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("wa")}`,
         "null::uuid as agent_id",
       )}
       ), task_agent as (${only(
@@ -1176,7 +1176,7 @@ export async function insertMessageWithRuns(
         select a.id as agent_id,
           case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) then 'mention'
             else 'dm' end as trig,
-          ${audienceSql("a", sql`${userId}::text`, inChannel)} as allowed
+          ${audience.allows("a")} as allowed
         from ${agents} a
         where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
@@ -1213,7 +1213,7 @@ export async function insertMessageWithRuns(
           and r.created_at > now() - ${FLOOR_WINDOW_MS / 1000}::int * interval '1 second'
           and ra.archived_at is null
           and ${kindIs("channel")}
-          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("ra")}`,
         "null::uuid as id, null::uuid as agent_id",
       )}
       ), active as (${only(
@@ -1262,23 +1262,26 @@ export async function insertMessageWithRuns(
                 or ${
                   threadId
                     ? sql`false`
-                    : sql`(${joinsRun(sql`r`, main)} and ${kindIs("dm")})
-                or (r.status in ('queued', 'running') and ${joinsRun(sql`r`, main)})
-                or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)})
-                  and ${joinsRun(sql`r`, main)})`
+                    : sql`(${joinsRun(sql`r`, main)} and (
+                  ${kindIs("dm")} or r.status in ('queued', 'running')
+                  or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)}))))`
                 }))
             ${
               threadId
                 ? sql`or (${joinsRun(sql`r`, { thread: sql`${threadId}::uuid` })}
               and ${talkingTo(sql`r`)}
-              and ${audienceSql("ra", sql`${userId}::text`, inChannel)})`
+              and ${audience.allows("ra")})`
                 : sql``
             }
             or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)
             -- A quote of a card its run waits on, wherever it shows: that run reads it (the card's wait decides what it
             -- does: onMessageWhileWaiting).
-            or (${person}::boolean and ${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
-              and not ${forAnother(sql`r.agent_id`)} and ${audienceSql("ra", sql`${userId}::text`, inChannel)})
+            ${
+              person && quotedMessageId
+                ? sql`or (${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
+              and not ${forAnother(sql`r.agent_id`)} and ${audience.allows("ra")})`
+                : sql``
+            }
           )
         order by r.agent_id, r.created_at desc`,
         "null::uuid as id, null::uuid as agent_id, null::text as busy_mode",
@@ -1301,7 +1304,7 @@ export async function insertMessageWithRuns(
           and r.agent_id not in (select agent_id from muted)
           and r.agent_id <> all(${referenced}::uuid[])
           and ${talkingTo(sql`r`)}
-          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}`,
+          and ${audience.allows("ra")}`,
         "null::uuid as agent_id",
       )}
       ), steered as (${only(

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
 import {
   addRunStep,
   agentSpendThisMonth,
@@ -12,10 +12,13 @@ import {
   listMessages,
   orgPlanUsage,
   runsUsage,
+  sessionHandoffInfo,
   usageReport,
   usageSummary,
   WEB_USAGE_PROVIDER,
 } from "../src";
+import { enableCaches } from "../src/cache";
+import { forgetConversationBrain, recordConversationBrain } from "../src/history/handoff";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -91,7 +94,9 @@ test("06cd705148 c8aeee16fb: trailing web reads never change the previous AI nam
   const router = { ...api, model: opus, kind: "router" as const };
   for (const [i, entry] of [...reads, router].entries()) {
     await record(prev.id, 2 + i, entry);
-    expect(await brainSwitchOf(f.db, next, { kind: "model", model: api.model })).toBeNull();
+    const same = await countQueries(() => brainSwitchOf(f.db, next, { kind: "model", model: api.model }));
+    expect(same.result).toBeNull();
+    expect(same.queries).toBe(1);
     expect(await brainSwitchOf(f.db, next, { kind: "model", model: opus })).toEqual({
       from: expect.stringContaining("Sonnet"),
       to: expect.stringContaining("Opus"),
@@ -116,7 +121,9 @@ test("06cd705148 8dec5d35b6: web reads cannot hide a machine change or invent an
     classifyHandoffReason(f.db, next, { kind: next.brain, session: { id: "new", machineId }, account: { id } });
   for (const [i, read] of reads.entries()) {
     await record(prev.id, 2 + i, read);
-    expect(await reason(machine, account)).toBe("rotation");
+    const rotation = await countQueries(() => reason(machine, account));
+    expect(rotation.result).toBe("rotation");
+    expect(rotation.queries).toBe(1);
     expect(await reason(machine, crypto.randomUUID())).toBe("account_switch");
     expect(await reason(crypto.randomUUID(), account)).toBe("machine_switch");
   }
@@ -230,4 +237,57 @@ test("06cd705148 49ed0f2280: a free model call still counts even when it and the
   expect(report.lastDay.models).toEqual([
     { provider: api.provider, model: api.model, calls: 2, inputTokens: 23, outputTokens: 3 },
   ]);
+});
+
+test("a session can follow an API answer and rotate from an older computer in a single read", async () => {
+  const computer = await run(0, "claude_code");
+  const model = await run(50);
+  await record(computer.id, 1, {
+    ...api,
+    provider: computer.brain,
+    billedTo: "plan",
+    costNanoUsd: 0,
+    machineId: crypto.randomUUID(),
+  });
+  await record(model.id, 51, api, web("brave"));
+  const current = await run(100, "claude_code");
+  const plan = { kind: current.brain, session: { id: "next", machineId: crypto.randomUUID() } };
+  const both = await countQueries(() => sessionHandoffInfo(f.db, current, plan, { reason: {}, label: plan }));
+  expect(both.queries).toBe(1);
+  expect(both.result.reason).toBe("machine_switch");
+  expect(both.result.moved?.from).toContain("Sonnet");
+  expect(both.result.moved).toEqual(await brainSwitchOf(f.db, current, plan));
+  const known = await countQueries(() => sessionHandoffInfo(f.db, current, plan, { reason: { sessionCap: true } }));
+  expect(known.queries).toBe(0);
+  expect(known.result).toEqual({ reason: "session_cap", moved: null });
+});
+
+test("rechecking the current turn's handoff cannot replace the last brain seen by the next turn", async () => {
+  const first = await run(0);
+  await record(first.id, 1, api, web("fetch"));
+  const current = await run(50, "claude_code");
+  const plan = { kind: current.brain };
+  enableCaches();
+  try {
+    const cold = await countQueries(() => brainSwitchOf(f.db, current, plan));
+    expect(cold.queries).toBe(1);
+    expect(cold.result?.from).toContain("Sonnet");
+    const warm = await countQueries(() =>
+      sessionHandoffInfo(f.db, current, plan, { reason: { sessionCap: true }, label: plan }),
+    );
+    expect(warm.queries).toBe(0);
+    expect(warm.result).toEqual({ reason: "session_cap", moved: cold.result });
+    recordConversationBrain(current, plan);
+    expect(await brainSwitchOf(f.db, current, plan)).toEqual(cold.result);
+    const next = await run(100, current.brain);
+    const cached = await countQueries(() => brainSwitchOf(f.db, next, plan));
+    expect(cached.queries).toBe(0);
+    expect(cached.result).toBeNull();
+    forgetConversationBrain(current);
+    const fresh = await countQueries(() => brainSwitchOf(f.db, next, plan));
+    expect(fresh.queries).toBe(1);
+    expect(fresh.result).toBeNull();
+  } finally {
+    enableCaches(false);
+  }
 });

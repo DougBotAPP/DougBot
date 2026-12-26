@@ -15,6 +15,7 @@ import {
   searchTools,
   type ToolDefinition,
   type ToolReload,
+  toolDenyScope,
   unwrapToolCall,
 } from "../src";
 import { resolveCall } from "../src/tools/directory";
@@ -128,6 +129,23 @@ for (const groups of [null, [EVERY_TOOL], []])
     expect(read).toMatchObject({ name: "slack_send_message", inputSchema: { required: ["id"] } });
     expect((await call("tool_call", { name: "slack_send_message", arguments: { id: "1" } })).content).toContain("ok");
   });
+
+test("a second batch on the same CLI run drops a newly denied schema and a direct call checks again", async () => {
+  const call = await cliRun({ tools: bigApp }, { groups: [] });
+  const hidden = "slack_get_file";
+  const allowed = "slack_list_user";
+  const search = async () => JSON.parse((await call("tool_search", { queries: ["list users", hidden] })).content);
+  const first = await search();
+  expect(first[0]).toMatchObject({ name: hidden, inputSchema: expect.any(Object) });
+  expect(first[1]).toMatchObject({ name: allowed, inputSchema: expect.any(Object) });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: CHAT, scope: toolDenyScope(hidden) }]);
+  const next = await search();
+  expect(next.found[0]).toMatchObject({ name: allowed, inputSchema: expect.any(Object) });
+  expect(next.found.map((row: { name: string }) => row.name)).not.toContain(hidden);
+  expect(next.note).toContain(hidden);
+  expect((await call("tool_call", { name: hidden, arguments: { id: "1" } })).isError).toBe(true);
+  expect((await call("tool_call", { name: allowed, arguments: { id: "1" } })).content).toContain("ok");
+});
 
 test("a tool by the name Claude Code writes, or without its app's prefix, is read all the same", async () => {
   const call = await cliRun({ tools: bigApp });
