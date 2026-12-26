@@ -31,3 +31,22 @@ test("no invented rates, decimal comma accepted, nonfinite and negative input bl
   for (const hourly of ["", "-2", "Infinity", "1,0,1", "1e18", "0", "999999999"])
     expect(parseRates({ ...form, hourly })).toBeNull();
 });
+
+test("cached Intl formatters in resultView match fresh Intl.NumberFormat output across locales", () => {
+  const data = {
+    month: "2026-12",
+    rates,
+    agents: [{ id: "a", name: "Ada", tasks: 7, autonomous: 6, usd: 4.5 }],
+    continuity: { attention: 1, resumed: 3, events: [] },
+  };
+  for (const locale of ["pt-BR", "en"]) {
+    const first = resultView(data, locale);
+    const second = resultView(data, locale);
+    expect(second).toEqual(first);
+    const est = returnEstimate(7, 4.5, rates);
+    const expectedCash = new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(est.net);
+    const expectedHours = `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(est.hours)} h`;
+    expect(first.gains[0]?.[1]).toBe(expectedCash);
+    expect(first.gains[2]?.[1]).toBe(expectedHours);
+  }
+});

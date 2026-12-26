@@ -8,7 +8,7 @@ setupDom();
 import { loadStrings } from "@dougbot/i18n/load";
 import { type AppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { loadI18n, savedLocale } from "../src/i18n";
-import { LOCALE_FILES, localeOfModule, preloadLocale } from "../vite-locale-preload";
+import { bootLocaleOfModule, LOCALE_FILES, localeOfModule, preloadLocale } from "../vite-locale-preload";
 
 const INDEX = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
 const FILES = Object.fromEntries(LOCALE_CODES.map((code) => [code, `/assets/${code}-x1.js`]));
@@ -110,6 +110,44 @@ describe("the language file loads with the app (#1)", () => {
     };
     expect(hook.handler(`<script>const f = (${LOCALE_FILES})[x];</script>`, { bundle })).toBe(
       '<script>const f = ({"pt-BR":"/assets/pt-BR-a1.js","en":"/assets/en-b2.js","de":"/assets/de-c3.js"})[x];</script>',
+    );
+  });
+
+  test("virtual ?boot/?rest chunks split JSON locales and preload the boot chunk in index.html", () => {
+    expect(bootLocaleOfModule("\0locale-split/de-boot.js")).toBe("de");
+    expect(bootLocaleOfModule("\0locale-split/zh-Hans-boot.js")).toBe("zh-Hans");
+    expect(bootLocaleOfModule("/srv/app/packages/i18n/src/locales/ru.json?boot")).toBe("ru");
+    expect(bootLocaleOfModule("\0locale-split/de-rest.js")).toBeNull();
+    expect(bootLocaleOfModule("/srv/app/packages/i18n/src/locales/ru.json?rest")).toBeNull();
+
+    const plugin = preloadLocale();
+    (plugin.configResolved as unknown as (config: { base: string }) => void)({ base: "/" });
+    const resolveId = plugin.resolveId as unknown as (source: string, importer?: string) => string | null;
+    const load = plugin.load as unknown as (id: string) => string | null;
+    const importer = join(import.meta.dir, "../../../packages/i18n/src/load.ts");
+    const bootId = resolveId("./locales/es.json?boot", importer);
+    const restId = resolveId("./locales/es.json?rest", importer);
+    expect(bootId).toBe("\0locale-split/es-boot.js");
+    expect(restId).toBe("\0locale-split/es-rest.js");
+    const bootCode = bootId ? load(bootId) : null;
+    const restCode = restId ? load(restId) : null;
+    expect(bootCode).toContain("export const __split = true;");
+    expect(restCode).toContain("export const __split = true;");
+    expect((bootCode ?? "").length).toBeLessThan((restCode ?? "").length / 10);
+
+    const chunk = (fileName: string, facadeModuleId: string | null) => ({ type: "chunk", fileName, facadeModuleId });
+    const bundle = {
+      fullDe: chunk("assets/de-full.js", "/srv/app/packages/i18n/src/locales/de.json"),
+      bootDe: chunk("assets/de-boot-b1.js", "\0locale-split/de-boot.js"),
+      restDe: chunk("assets/de-rest-r1.js", "\0locale-split/de-rest.js"),
+      fullZh: chunk("assets/zh-Hans-full.js", "/srv/app/packages/i18n/src/locales/zh-Hans.json"),
+      bootZh: chunk("assets/zh-Hans-boot-b2.js", "\0locale-split/zh-Hans-boot.js"),
+    };
+    const hook = plugin.transformIndexHtml as unknown as {
+      handler: (html: string, ctx: { bundle: typeof bundle }) => string;
+    };
+    expect(hook.handler(`<script>const f = (${LOCALE_FILES})[x];</script>`, { bundle })).toBe(
+      '<script>const f = ({"de":"/assets/de-boot-b1.js","zh-Hans":"/assets/zh-Hans-boot-b2.js"})[x];</script>',
     );
   });
 

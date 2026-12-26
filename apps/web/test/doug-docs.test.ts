@@ -4,19 +4,22 @@ import { readyLocales } from "@dougbot/i18n/locale";
 import {
   ABOUT_SLUG,
   brandCode,
+  cachedDocLocale,
   DOC_GROUPS,
   type DocSlug,
   docInline,
-  docPage,
+  docPageFrom,
   docSlug,
   docsWords,
+  loadDocLocale,
+  loadDocPage,
 } from "@/docs/doug-docs";
 
 const ORIGIN = "https://doug.example";
 const OLD = /agentes\.chat/;
 const menu = DOC_GROUPS.flatMap((g) => g.pages);
-const blocksOf = (slug: DocSlug, locale: string) =>
-  docPage(slug, locale).sections.flatMap((s) =>
+const blocksOf = async (slug: DocSlug, locale: string) =>
+  (await loadDocPage(slug, locale)).sections.flatMap((s) =>
     s.blocks.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])).map((line) => ({ s, line })),
   );
 
@@ -27,13 +30,17 @@ test("the menu holds every help page once, and the open source page last", () =>
   expect(docSlug("nope")).toBeUndefined();
 });
 
-test("the help files and rendered pages use the product name in every language", () => {
+test("the help files and rendered pages use the product name in every language", async () => {
   for (const { code } of readyLocales()) {
+    const pages = await loadDocLocale(code);
+    expect(cachedDocLocale(code)).toBeDefined();
     for (const slug of menu.filter((s) => s !== ABOUT_SLUG)) {
       expect(JSON.stringify(helpDocument(slug, code))).not.toMatch(OLD);
-      const page = docPage(slug, code);
+      const page = docPageFrom(slug, code, pages);
+      expect(page).toBeDefined();
+      if (!page) continue;
       expect(`${page.title} ${page.summary} ${page.sections.map((s) => s.heading).join(" ")}`).not.toMatch(OLD);
-      for (const { s, line } of blocksOf(slug, code)) {
+      for (const { s, line } of await blocksOf(slug, code)) {
         const words = docInline(line, ORIGIN, s.named)
           .filter((p) => p.kind !== "code")
           .map((p) => p.text)
@@ -56,18 +63,18 @@ test("the help bundle uses the inline parser without shipping another product's 
   }
 });
 
-test("the installer's address is this server's, and a link between pages stays in the docs", () => {
+test("the installer's address is this server's, and a link between pages stays in the docs", async () => {
   expect(brandCode("curl -fsSL https://agentes.chat/install | sh", ORIGIN)).toBe(`curl -fsSL ${ORIGIN}/install | sh`);
-  const hrefs = blocksOf("run-on-your-computer", "pt-BR").flatMap(({ line }) =>
+  const hrefs = (await blocksOf("run-on-your-computer", "pt-BR")).flatMap(({ line }) =>
     docInline(line, ORIGIN).flatMap((p) => (p.kind === "link" ? [p.href] : [])),
   );
   expect(hrefs).toContain("/docs/install-on-a-server#choose");
   expect(hrefs.some((h) => h.startsWith("/help"))).toBe(false);
 });
 
-test("the other project's package and image are in no page", () => {
+test("the other project's package and image are in no page", async () => {
   for (const { code } of readyLocales()) {
-    const blocks = docPage("install-on-a-server", code).sections.flatMap((s) => s.blocks);
+    const blocks = (await loadDocPage("install-on-a-server", code)).sections.flatMap((s) => s.blocks);
     // The package (`@dougbot/…`), not the team's address (`dev@dougbot.app`).
     expect(JSON.stringify(blocks)).not.toMatch(/@dougbot\/|agentes-chat/);
     expect(blocks.some((b) => typeof b !== "string" && "code" in b && b.code.includes("/install | sh"))).toBe(true);
@@ -75,9 +82,10 @@ test("the other project's package and image are in no page", () => {
 });
 
 /* The guide "Instalar o meu, grátis" opens in the apps. The launch is a server of one's own, or the team installing it. */
-test("the install guide opens on a server of one's own and the team's help, in every language, with no Cloud", () => {
+test("the install guide opens on a server of one's own and the team's help, in every language, with no Cloud", async () => {
   for (const { code } of readyLocales()) {
-    const [first, second] = docPage("install-on-a-server", code).sections;
+    const page = await loadDocPage("install-on-a-server", code);
+    const [first, second] = page.sections;
     const command = first?.blocks.find((b) => typeof b !== "string" && "code" in b);
     expect({ code, id: first?.id, command }).toEqual({
       code,
@@ -89,15 +97,15 @@ test("the install guide opens on a server of one's own and the team's help, in e
     );
     expect({ code, id: second?.id, links }).toEqual({ code, id: "team", links: ["mailto:dev@dougbot.app"] });
     // "Cloudflare" is the backups' store, not the product.
-    expect(JSON.stringify(docPage("install-on-a-server", code))).not.toMatch(/Cloud(?!flare)/);
+    expect(JSON.stringify(page)).not.toMatch(/Cloud(?!flare)/);
   }
 });
 
 /* A paragraph naming something DougBot doesn't publish is left out whole, so one that also introduced a command left
    that command on the page with no explanation. */
-test("the install guide shows every block it holds, in every language: no command loses the words before it", () => {
+test("the install guide shows every block it holds, in every language: no command loses the words before it", async () => {
   for (const { code } of readyLocales()) {
-    const shown = docPage("install-on-a-server", code).sections.flatMap((s) => s.blocks);
+    const shown = (await loadDocPage("install-on-a-server", code)).sections.flatMap((s) => s.blocks);
     const written = helpDocument("install-on-a-server", code).sections.flatMap((s) => s.blocks);
     expect({ code, hidden: written.filter((b) => !shown.includes(b)) }).toEqual({ code, hidden: [] });
     const at = shown.findIndex((b) => typeof b !== "string" && "code" in b && b.code.startsWith("docker run "));
@@ -118,9 +126,9 @@ test("the docs' menu puts a server of one's own before the Cloud, which says it 
   expect(docsWords("en").groups.cloud).toBe("DougBot Cloud (invitation only)");
 });
 
-test("the open source page names where the work comes from", () => {
+test("the open source page names where the work comes from", async () => {
   for (const locale of ["pt-BR", "en"]) {
-    const text = blocksOf(ABOUT_SLUG, locale)
+    const text = (await blocksOf(ABOUT_SLUG, locale))
       .flatMap(({ line }) => helpInline(line).map((p) => p.text))
       .join(" ");
     expect(text).toContain("agentes.chat");

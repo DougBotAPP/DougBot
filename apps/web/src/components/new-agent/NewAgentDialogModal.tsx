@@ -64,6 +64,7 @@ import {
   lazy,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -273,26 +274,28 @@ export function NewAgentDialog({
    * only the ones connected here, each at its level (who doesn't manage agents gives none). Its starting point's other
    * apps are suggested by its chat's checklist.
    */
-  const fresh = (pick: Pick): Draft => {
-    const role = roleOf(pick);
-    const starter = starterOf(pick);
+  const draft = useMemo<Draft>(() => {
+    const existing = drafts[sel];
+    if (existing) return existing;
+    const r = roleOf(sel);
+    const s = starterOf(sel);
     const apps: Record<string, CardLevel> = {};
     if (managesAgents)
       for (const appId of connectedApps.keys()) {
-        const level = cardLevelFor(personal, role, appId);
+        const level = cardLevelFor(personal, r, appId);
         if (level) apps[appId] = level;
       }
-    if (pick === "zero") return { name: "", what: "", look: { ...BLANK_LOOK }, apps, skills: null, instructions: "" };
-    if (starter)
+    if (sel === "zero") return { name: "", what: "", look: { ...BLANK_LOOK }, apps, skills: null, instructions: "" };
+    if (s)
       return {
-        name: starter.name,
-        what: tt(`newAgent.hello.${starter.id}`),
-        look: { ...starter.look },
+        name: s.name,
+        what: tt(`newAgent.hello.${s.id}`),
+        look: { ...s.look },
         apps,
         skills: null,
-        instructions: tt(`newAgent.starters.${starter.id}.instructions`),
+        instructions: tt(`newAgent.starters.${s.id}.instructions`),
       };
-    const id = pick as TeamRole;
+    const id = sel as TeamRole;
     return {
       name: tt(`newAgent.roles.${id}.agent`),
       what: tt(`newAgent.hello.${id}`),
@@ -301,8 +304,7 @@ export function NewAgentDialog({
       skills: null,
       instructions: tt(`newAgent.roles.${id}.instructions`),
     };
-  };
-  const draft = drafts[sel] ?? fresh(sel);
+  }, [drafts, sel, managesAgents, connectedApps, personal, tt]);
   const update = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [sel]: { ...draft, ...patch } }));
   const look: Look = preview ? { ...draft.look, ...preview } : draft.look;
   const photo = photos[sel];
@@ -319,16 +321,31 @@ export function NewAgentDialog({
 
   // Its skills: what its starting point suggests that the library has, and the ones on for new agents; hidden where
   // the library is empty or this server has none.
-  const lib = skillsToGive(library.data ?? [], me.user.id);
+  const lib = useMemo(() => skillsToGive(library.data ?? [], me.user.id), [library.data, me.user.id]);
   const skillsShown = library.isSuccess && lib.length > 0;
-  const suggestedSkills = (pick: Pick) => {
-    const titles = (SKILL_SUGGESTIONS[pick] ?? []).flatMap((k) => [k, norm(tt(`teamTemplates.skills.${k}.name`))]);
-    return lib
-      .filter((s) => s.defaultForNewAgents || titles.some((x) => x && (norm(s.name) === x || norm(s.name).includes(x))))
+  const libIndex = useMemo(() => {
+    const byId = new Map<string, string>();
+    const entries = lib.map((s) => {
+      byId.set(s.id, s.name);
+      return { id: s.id, defaultForNewAgents: s.defaultForNewAgents, normName: norm(s.name) };
+    });
+    return { byId, entries };
+  }, [lib]);
+  const suggestedSkillIds = useMemo(() => {
+    const titles = (SKILL_SUGGESTIONS[sel] ?? [])
+      .flatMap((k) => [k, norm(tt(`teamTemplates.skills.${k}.name`))])
+      .filter(Boolean);
+    return libIndex.entries
+      .filter((s) => s.defaultForNewAgents || titles.some((x) => s.normName === x || s.normName.includes(x)))
       .map((s) => s.id);
-  };
-  const chosenSkills = (draft.skills ?? suggestedSkills(sel)).filter((id) => lib.some((s) => s.id === id));
-  const skillName = (id: string) => lib.find((s) => s.id === id)?.name ?? "";
+  }, [sel, libIndex, tt]);
+  const chosenSkills = useMemo(
+    () => (draft.skills ?? suggestedSkillIds).filter((id) => libIndex.byId.has(id)),
+    [draft.skills, suggestedSkillIds, libIndex],
+  );
+  const chosenSkillSet = useMemo(() => new Set(chosenSkills), [chosenSkills]);
+  const skillsLeft = useMemo(() => lib.filter((s) => !chosenSkillSet.has(s.id)), [lib, chosenSkillSet]);
+  const skillName = (id: string) => libIndex.byId.get(id) ?? "";
 
   // Name ideas while an agent from scratch has none: a pool that fits what it will do, else the usual one.
   const takenNames = useMemo(
@@ -374,21 +391,29 @@ export function NewAgentDialog({
   }, [role, mine, request.channelId]);
 
   // A starting point already made that sounds like what was written from scratch.
+  const pickStems = useMemo(
+    () =>
+      picks.slice(1).map((pick) => {
+        const s = starterOf(pick);
+        const text = s
+          ? `${tt(`teamTemplates.agents.${s.id}.role`)} ${tt(`teamTemplates.agents.${s.id}.line`)}`
+          : `${tt(`newAgent.roles.${pick}.name`)} ${tt(`newAgent.roles.${pick}.desc`)}`;
+        return { pick, stems: [...stems(text)] };
+      }),
+    [picks, tt],
+  );
   const similar = useMemo(() => {
     if (sel !== "zero") return null;
     const words = stems(draft.what);
     if (words.size === 0) return null;
     let best: { pick: Pick; score: number } | null = null;
-    for (const pick of picks.slice(1)) {
-      const s = starterOf(pick);
-      const text = s
-        ? `${tt(`teamTemplates.agents.${s.id}.role`)} ${tt(`teamTemplates.agents.${s.id}.line`)}`
-        : `${tt(`newAgent.roles.${pick}.name`)} ${tt(`newAgent.roles.${pick}.desc`)}`;
-      const score = [...stems(text)].filter((w) => words.has(w)).length;
-      if (score > 0 && (!best || score > best.score)) best = { pick, score };
+    for (const entry of pickStems) {
+      let score = 0;
+      for (const w of entry.stems) if (words.has(w)) score += 1;
+      if (score > 0 && (!best || score > best.score)) best = { pick: entry.pick, score };
     }
     return best?.pick ?? null;
-  }, [sel, draft.what, picks, tt]);
+  }, [sel, draft.what, pickStems]);
 
   const nameOf = (pick: Pick) => {
     const d = drafts[pick];
@@ -415,9 +440,21 @@ export function NewAgentDialog({
       ta?.setSelectionRange?.(ta.value.length, ta.value.length);
     });
   };
+  const appIds = useMemo(() => Object.keys(draft.apps), [draft.apps]);
   // The list and the card's body fade at an edge only while there is more to scroll that way.
   useScrollEdges(list, [picks.length, step, steps]);
-  useScrollEdges(body, [sel, lookOpen, draft, step, steps]);
+  useScrollEdges(body, [
+    sel,
+    lookOpen,
+    step,
+    steps,
+    Boolean(similar),
+    skillsShown,
+    addingSkills,
+    appIds.length,
+    chosenSkills.length,
+    joins.length,
+  ]);
 
   const instructionsLimit = useTextLimit(FIELD_LIMITS.instructions);
   const tooLong = overLimit(draft.instructions, instructionsLimit);
@@ -489,9 +526,10 @@ export function NewAgentDialog({
   const rollNames = async () => {
     if (!prefersReducedMotion()) {
       for (let i = 0; i < 6; i++) {
+        const delay = 55 + i * 16;
         setTryName(ideas[i % Math.max(1, ideas.length)] ?? null);
         setNameRoll((r) => r + 1);
-        await new Promise((r) => setTimeout(r, 55 + i * 16));
+        await new Promise((r) => setTimeout(r, delay));
       }
     }
     setTryName(null);
@@ -503,14 +541,81 @@ export function NewAgentDialog({
     const spins = prefersReducedMotion() ? 1 : 7;
     let next = draft.look;
     for (let i = 0; i < spins; i++) {
+      const delay = 60 + i * 18;
       next = randomAppearance(next) as Look;
       setPreview(next);
-      await new Promise((r) => setTimeout(r, 60 + i * 18));
+      await new Promise((r) => setTimeout(r, delay));
     }
     setPreview(null);
     update({ look: next });
     react();
     burst(hero.current, next.color);
+  };
+
+  const performSubmit = async () => {
+    const what = draft.what.trim();
+    // How it works, as written on the card; from scratch with nothing there, what it does.
+    const instructions = draft.instructions.trim() || what;
+    // Its checklist suggests its starting point's apps not connected yet, then the card's (ADR 0164).
+    const later = Object.entries(starterApps({ role, starter: starter?.id ?? null })).filter(
+      ([id]) => !connectedApps.has(id) && !draft.apps[id],
+    );
+    const setupApps = Object.fromEntries([...later, ...Object.entries(draft.apps)].slice(0, SETUP_APPS_MAX));
+    const agent = await create.mutateAsync({
+      name,
+      handle,
+      role: roleName,
+      instructions,
+      ...brain.input,
+      // Its checklist suggests what its card said (ADR 0164).
+      setup: {
+        role,
+        ...(starter ? { starter: starter.id } : {}),
+        ...(what ? { hello: what } : {}),
+        apps: setupApps,
+      },
+      ownerUserId: me.user.id,
+      appearance: draft.look,
+    });
+    // Made: the Doug carries it into the team (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+    showAgentMade(agent.name, agent.appearance?.color);
+    // The rest one part at a time: what fails is said, and it still ends on the new agent.
+    const failures: unknown[] = [];
+    await savePart(failures, () => brain.apply(agent.id));
+    if (photo) await savePart(failures, () => api.agents.setAgentPhoto(org.id, agent.id, photoForm(photo)));
+    if (joins.length > 0)
+      await savePart(failures, () =>
+        api.agents.setChannels(
+          org.id,
+          agent.id,
+          joins.map((c) => ({ channelId: c.id })),
+        ),
+      );
+    // The connected apps at the card's levels; one taken off the card goes to none.
+    if (managesAgents) {
+      const chosen: Record<string, Level> = {};
+      for (const item of items) {
+        if (!item.def || item.custom) continue;
+        chosen[`connector:${item.id}`] = draft.apps[item.def.id] ?? "none";
+      }
+      if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
+    }
+    const skills = library.data ?? [];
+    if (skills.length > 0)
+      await savePart(failures, () =>
+        api.skills.setForAgent(
+          org.id,
+          agent.id,
+          skills.map((s) => ({ skillId: s.id, enabled: chosenSkillSet.has(s.id) })),
+        ),
+      );
+    // Its AI was set after it was made: what the workspace knew of who can think is from before it existed.
+    void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
+    if (failures.length > 0)
+      toast.show(t("newAgent.partly", { ...agentGrammar(name), reason: failureText(t, failures[0]) }), "error");
+    const from = hero.current?.getBoundingClientRect();
+    onCreated(from && !prefersReducedMotion() ? { agentId: agent.id, look: draft.look, from } : null);
+    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
   };
 
   const submit = async () => {
@@ -520,69 +625,7 @@ export function NewAgentDialog({
     }
     setBusy(true);
     try {
-      const what = draft.what.trim();
-      // How it works, as written on the card; from scratch with nothing there, what it does.
-      const instructions = draft.instructions.trim() || what;
-      // Its checklist suggests its starting point's apps not connected yet, then the card's (ADR 0164).
-      const later = Object.entries(starterApps({ role, starter: starter?.id ?? null })).filter(
-        ([id]) => !connectedApps.has(id) && !draft.apps[id],
-      );
-      const setupApps = Object.fromEntries([...later, ...Object.entries(draft.apps)].slice(0, SETUP_APPS_MAX));
-      const agent = await create.mutateAsync({
-        name,
-        handle,
-        role: roleName,
-        instructions,
-        ...brain.input,
-        // Its checklist suggests what its card said (ADR 0164).
-        setup: {
-          role,
-          ...(starter ? { starter: starter.id } : {}),
-          ...(what ? { hello: what } : {}),
-          apps: setupApps,
-        },
-        ownerUserId: me.user.id,
-        appearance: draft.look,
-      });
-      // Made: the Doug carries it into the team (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
-      showAgentMade(agent.name, agent.appearance?.color);
-      // The rest one part at a time: what fails is said, and it still ends on the new agent.
-      const failures: unknown[] = [];
-      await savePart(failures, () => brain.apply(agent.id));
-      if (photo) await savePart(failures, () => api.agents.setAgentPhoto(org.id, agent.id, photoForm(photo)));
-      if (joins.length > 0)
-        await savePart(failures, () =>
-          api.agents.setChannels(
-            org.id,
-            agent.id,
-            joins.map((c) => ({ channelId: c.id })),
-          ),
-        );
-      // The connected apps at the card's levels; one taken off the card goes to none.
-      if (managesAgents) {
-        const chosen: Record<string, Level> = {};
-        for (const item of items) {
-          if (!item.def || item.custom) continue;
-          chosen[`connector:${item.id}`] = draft.apps[item.def.id] ?? "none";
-        }
-        if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
-      }
-      const skills = library.data ?? [];
-      if (skills.length > 0)
-        await savePart(failures, () =>
-          api.skills.setForAgent(
-            org.id,
-            agent.id,
-            skills.map((s) => ({ skillId: s.id, enabled: chosenSkills.includes(s.id) })),
-          ),
-        );
-      // Its AI was set after it was made: what the workspace knew of who can think is from before it existed.
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
-      if (failures.length > 0)
-        toast.show(t("newAgent.partly", { ...agentGrammar(name), reason: failureText(t, failures[0]) }), "error");
-      const from = hero.current?.getBoundingClientRect();
-      onCreated(from && !prefersReducedMotion() ? { agentId: agent.id, look: draft.look, from } : null);
-      void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
+      await performSubmit();
     } catch (error) {
       toast.show(t("newAgentCard.failed", { reason: failureText(t, error) }), "error");
       setBusy(false);
@@ -608,7 +651,6 @@ export function NewAgentDialog({
     }
   };
 
-  const appIds = Object.keys(draft.apps);
   const levelFor = (appId: string): CardLevel => cardLevelFor(personal, role, appId) ?? "read";
   const takeApp = (appId: string) => {
     update({ apps: { ...draft.apps, [appId]: levelFor(appId) } });
@@ -620,7 +662,7 @@ export function NewAgentDialog({
       org: org.id,
       channelId: request.channelId ?? null,
       sel,
-      drafts: { ...drafts, [sel]: draft },
+      drafts: { ...drafts, [sel]: { ...draft } },
       pending: def.id,
     });
     setPending(def.id);
@@ -633,7 +675,6 @@ export function NewAgentDialog({
     setPending(null);
     forgetReturn();
   }, [pending, connectedApps]);
-  const skillsLeft = lib.filter((s) => !chosenSkills.includes(s.id));
   const appName = (id: string) => {
     const def = defs.get(id);
     return def ? connectorName(t, def) : id;
@@ -756,15 +797,7 @@ export function NewAgentDialog({
             {onCard && (
               <div className="tp-gallery__preview nac__card">
                 <div className="nac__cover" ref={cover} data-look={lookOpen || undefined}>
-                  <PixelSky
-                    className="nac__sky"
-                    options={agentCoverOptions(look.color as AgentColor, {
-                      // It sits on the card's well: its last tone is the well's, in either theme.
-                      surface: "--card-well",
-                      clear: () => [hero.current, bubble.current, cover.current?.querySelector(".nac__acts") ?? null],
-                      pool: facePool(cover, () => [hero.current]),
-                    })}
-                  />
+                  <NewAgentCoverSky color={look.color as AgentColor} cover={cover} hero={hero} bubble={bubble} />
                   <span className="nac__hero" ref={hero}>
                     <AgentAvatar
                       appearance={look}
@@ -1132,7 +1165,8 @@ export function NewAgentDialog({
             setAppOpen(null);
           }}
           onRemove={() => {
-            const { [appOpen]: _gone, ...rest } = draft.apps;
+            const rest = { ...draft.apps };
+            delete rest[appOpen];
             update({ apps: rest });
             setAppOpen(null);
           }}
@@ -1363,6 +1397,31 @@ function AppLevelDialog({
   );
 }
 
+function NewAgentCoverSky({
+  color,
+  cover,
+  hero,
+  bubble,
+}: {
+  color: AgentColor;
+  cover: RefObject<HTMLDivElement | null>;
+  hero: RefObject<HTMLSpanElement | null>;
+  bubble: RefObject<HTMLDivElement | null>;
+}) {
+  "use no memo";
+  return (
+    <PixelSky
+      className="nac__sky"
+      options={agentCoverOptions(color, {
+        // It sits on the card's well: its last tone is the well's, in either theme.
+        surface: "--card-well",
+        clear: () => [hero.current, bubble.current, cover.current?.querySelector(".nac__acts") ?? null],
+        pool: facePool(cover, () => [hero.current]),
+      })}
+    />
+  );
+}
+
 /**
  * The new agent's flight (ADR 0164): from its card to its row in the sidebar, once that row is drawn, with a burst
  * where it lands. Its row's own face hides while it flies. Never with reduced motion (it isn't started then).
@@ -1370,7 +1429,9 @@ function AppLevelDialog({
 export function AgentFlight({ flight, onDone }: { flight: Flight; onDone: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   useEffect(() => {
     let stop = false;
     let tries = 0;
@@ -1385,7 +1446,8 @@ export function AgentFlight({ flight, onDone }: { flight: Flight; onDone: () => 
       const me = el.current;
       if (!target || !me) {
         // Its row comes with the next agents' list; give up after about two seconds.
-        if (++tries < 120) requestAnimationFrame(go);
+        tries = tries + 1;
+        if (tries < 120) requestAnimationFrame(go);
         else land();
         return;
       }

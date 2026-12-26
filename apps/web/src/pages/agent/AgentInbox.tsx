@@ -29,8 +29,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
+import { Cell } from "./Cell";
 import { useAgentEdit } from "./context";
-import { Cell } from "./Work";
 import "./agent-inbox.css";
 
 /**

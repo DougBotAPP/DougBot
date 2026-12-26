@@ -1,10 +1,21 @@
-import type { HelpBlock } from "@dougbot/i18n/help";
-import { Logo, Select } from "@dougbot/ui";
+import type { HelpBlock, HelpLocalePages } from "@dougbot/i18n/help/load";
+import { Logo, Select, Skeleton, SkeletonGroup } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CodeBlock } from "@/components/CodeBlock";
-import { BRAND, DOC_GROUPS, type DocSlug, docInline, docLang, docPage, docSlug, docsWords } from "@/docs/doug-docs";
+import {
+  BRAND,
+  cachedDocLocale,
+  DOC_GROUPS,
+  type DocSlug,
+  docInline,
+  docLang,
+  docPageFrom,
+  docSlug,
+  docsWords,
+  loadDocLocale,
+} from "@/docs/doug-docs";
 import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, locales, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
@@ -19,9 +30,28 @@ import "./docs.css";
 export function DocsPage({ slug }: { slug?: DocSlug }) {
   const { i18n } = useTranslation();
   const [lang, setLang] = useState<LocaleCode>(i18n.language as LocaleCode);
+  const [loaded, setLoaded] = useState<{ lang: LocaleCode; pages: HelpLocalePages } | null>(() => {
+    const cached = cachedDocLocale(i18n.language);
+    return cached ? { lang: i18n.language as LocaleCode, pages: cached } : null;
+  });
+  useEffect(() => {
+    const cached = cachedDocLocale(lang);
+    if (cached) {
+      setLoaded({ lang, pages: cached });
+      return;
+    }
+    let active = true;
+    void loadDocLocale(lang).then((pages) => {
+      if (active) setLoaded({ lang, pages });
+    });
+    return () => {
+      active = false;
+    };
+  }, [lang]);
+  const helpPages = loaded?.lang === lang ? loaded.pages : cachedDocLocale(lang);
   const t = usePageT(lang);
   const words = docsWords(lang);
-  const page = slug ? docPage(slug, lang) : undefined;
+  const page = slug ? docPageFrom(slug, lang, helpPages) : undefined;
   useDocumentTitle(page ? `${page.title} · ${BRAND}` : words.title);
   const shown = docLang(slug, lang);
   useDocumentLang(shown);
@@ -41,65 +71,74 @@ export function DocsPage({ slug }: { slug?: DocSlug }) {
         />
       </header>
       <div className="docs__body">
-        {page && (
+        {slug && (
           <nav className="docs__menu" aria-label={words.menu}>
             <Link to="/docs" className="docs__menu-home">
               {words.short}
             </Link>
-            <Menu lang={lang} current={page.slug} />
+            <Menu lang={lang} current={slug} pages={helpPages} />
           </nav>
         )}
         <main className="page page--narrow docs__main">
-          {page ? (
-            <>
-              <header className="legal__head">
-                <Link to="/docs" className="docs__back">
-                  {words.short}
-                </Link>
-                <h1 className="page-title">{page.title}</h1>
-                <p className="page-sub">{page.summary}</p>
-              </header>
-              {slug === "install-on-a-server" && (
-                <section className="md legal__doc">
-                  <h2>{t("companies.landing.start.serverTitle")}</h2>
-                  <p>{t("companies.landing.start.vps")}</p>
-                  <CodeBlock lang="sh" text={vpsCommand(lang)} />
-                  <p>{t("companies.landing.self.lead")}</p>
-                  <a className="ac-link" href="#install">
-                    {t("companies.landing.start.serverNote")}
-                  </a>
-                </section>
-              )}
-              {page.sections.length > 2 && (
-                <nav className="legal__toc" aria-label={t("legal.contents")}>
-                  <ol>
-                    {page.sections.map((s) => (
-                      <li key={s.id}>
-                        <a href={`#${s.id}`}>{s.heading}</a>
-                      </li>
-                    ))}
-                  </ol>
-                </nav>
-              )}
-              <article className="md legal__doc">
-                {page.sections.map((s) => (
-                  <Fragment key={s.id}>
-                    <h2 id={s.id}>{s.heading}</h2>
-                    {s.blocks.map((b, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the text is fixed, its order never changes
-                      <Block key={i} block={b} named={s.named} />
-                    ))}
-                  </Fragment>
-                ))}
-              </article>
-            </>
+          {slug ? (
+            page ? (
+              <>
+                <header className="legal__head">
+                  <Link to="/docs" className="docs__back">
+                    {words.short}
+                  </Link>
+                  <h1 className="page-title">{page.title}</h1>
+                  <p className="page-sub">{page.summary}</p>
+                </header>
+                {slug === "install-on-a-server" && (
+                  <section className="md legal__doc">
+                    <h2>{t("companies.landing.start.serverTitle")}</h2>
+                    <p>{t("companies.landing.start.vps")}</p>
+                    <CodeBlock lang="sh" text={vpsCommand(lang)} />
+                    <p>{t("companies.landing.self.lead")}</p>
+                    <a className="ac-link" href="#install">
+                      {t("companies.landing.start.serverNote")}
+                    </a>
+                  </section>
+                )}
+                {page.sections.length > 2 && (
+                  <nav className="legal__toc" aria-label={t("legal.contents")}>
+                    <ol>
+                      {page.sections.map((s) => (
+                        <li key={s.id}>
+                          <a href={`#${s.id}`}>{s.heading}</a>
+                        </li>
+                      ))}
+                    </ol>
+                  </nav>
+                )}
+                <article className="md legal__doc">
+                  {page.sections.map((s) => (
+                    <Fragment key={s.id}>
+                      <h2 id={s.id}>{s.heading}</h2>
+                      {s.blocks.map((b, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the text is fixed, its order never changes
+                        <Block key={i} block={b} named={s.named} />
+                      ))}
+                    </Fragment>
+                  ))}
+                </article>
+              </>
+            ) : (
+              <SkeletonGroup label={t("common.loading")} className="legal__loading">
+                <Skeleton width="60%" height={28} />
+                <Skeleton width="92%" height={14} />
+                <Skeleton width="100%" height={14} />
+                <Skeleton width="84%" height={14} />
+              </SkeletonGroup>
+            )
           ) : (
             <>
               <header className="legal__head">
                 <h1 className="page-title">{words.title}</h1>
                 <p className="page-sub">{words.summary}</p>
               </header>
-              <Menu lang={lang} summaries />
+              <Menu lang={lang} summaries pages={helpPages} />
             </>
           )}
         </main>
@@ -109,17 +148,31 @@ export function DocsPage({ slug }: { slug?: DocSlug }) {
 }
 
 /** Every page by group: the menu beside a page (`current` marked), or the list of the first page with each summary. */
-function Menu({ lang, current, summaries }: { lang: LocaleCode; current?: DocSlug; summaries?: boolean }) {
+function Menu({
+  lang,
+  current,
+  summaries,
+  pages,
+}: {
+  lang: LocaleCode;
+  current?: DocSlug;
+  summaries?: boolean;
+  pages?: HelpLocalePages;
+}) {
   const words = docsWords(lang);
   return (
     <div className={summaries ? "docs__groups docs__groups--list" : "docs__groups"}>
-      {DOC_GROUPS.map((group) => (
-        <section key={group.id} className="docs__group">
-          <h2 className="docs__group-name">{words.groups[group.id]}</h2>
-          <ul>
-            {group.pages.map((slug) => {
-              const page = docPage(slug, lang);
-              return (
+      {DOC_GROUPS.map((group) => {
+        const items = group.pages.flatMap((slug) => {
+          const page = docPageFrom(slug, lang, pages);
+          return page ? [{ slug, page }] : [];
+        });
+        if (items.length === 0) return null;
+        return (
+          <section key={group.id} className="docs__group">
+            <h2 className="docs__group-name">{words.groups[group.id]}</h2>
+            <ul>
+              {items.map(({ slug, page }) => (
                 <li key={slug}>
                   <Link
                     to="/docs/$slug"
@@ -131,11 +184,11 @@ function Menu({ lang, current, summaries }: { lang: LocaleCode; current?: DocSlu
                     {summaries && <span className="docs__item-sub">{page.summary}</span>}
                   </Link>
                 </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

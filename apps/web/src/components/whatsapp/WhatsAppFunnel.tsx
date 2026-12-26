@@ -18,7 +18,7 @@ import {
   Spinner,
   Textarea,
 } from "@dougbot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useToast } from "@/lib/toast";
@@ -61,12 +61,48 @@ export function WhatsAppFunnel({
   }, [search]);
   const query = useWhatsAppFunnel(orgId, accountId, options);
   const data = query.data;
-  const totals = data?.totals ?? [];
-  const won = totals.find((item) => item.stage === "won");
-  const open = totals.reduce(
-    (sum, item) => (item.stage === "won" || item.stage === "lost" ? sum : sum + item.cents),
-    0,
+  const { won, open, countByStage } = useMemo(() => {
+    const totals = data?.totals ?? [];
+    let wonRow: (typeof totals)[number] | undefined;
+    let openCents = 0;
+    const counts = new Map<string, number>();
+    for (const item of totals) {
+      counts.set(item.stage, item.count);
+      if (item.stage === "won") wonRow = item;
+      else if (item.stage !== "lost") openCents += item.cents;
+    }
+    return { won: wonRow, open: openCents, countByStage: counts };
+  }, [data?.totals]);
+  const filterOptions = useMemo(
+    () => [
+      { value: "all", label: w.all },
+      { value: "due", label: `${w.due} (${data?.due ?? 0})` },
+      { value: "ads", label: w.ads },
+      ...stageOptions(w).map(({ label: stageLabel, value }) => ({
+        value,
+        label: `${stageLabel} (${countByStage.get(value) ?? 0})`,
+      })),
+    ],
+    [w, data?.due, countByStage],
   );
+  const leadRows = useMemo(() => {
+    const leads = data?.leads;
+    if (!leads || leads.length === 0) return [];
+    const now = Date.now();
+    return leads.map((lead) => {
+      const when = lead.deal?.followUpAt;
+      const due = Boolean(when && Date.parse(when) <= now);
+      return {
+        chatId: lead.chatId,
+        displayName: lead.name || showPhone(lead.phone) || wa.unknown,
+        amount: lead.deal?.amountCents ? w.money(lead.deal.amountCents) : null,
+        meta: lead.adOrigin ? `${w.stages[lead.stage]} · ${origin(lead, w)}` : w.stages[lead.stage],
+        nextStep: lead.deal?.nextStep || null,
+        due,
+        followUp: when ? `${due ? w.pending : w.scheduled} · ${w.when(when)}` : null,
+      };
+    });
+  }, [data?.leads, w, wa.unknown]);
   const offset = options.offset ?? 0;
   return (
     <Dialog
@@ -91,15 +127,7 @@ export function WhatsAppFunnel({
             <Select
               aria-label={w.stage}
               value={options.stage ?? "all"}
-              options={[
-                { value: "all", label: w.all },
-                { value: "due", label: `${w.due} (${data?.due ?? 0})` },
-                { value: "ads", label: w.ads },
-                ...stageOptions(w).map(({ label, value }) => ({
-                  value,
-                  label: `${label} (${totals.find((item) => item.stage === value)?.count ?? 0})`,
-                })),
-              ]}
+              options={filterOptions}
               onValueChange={(value) =>
                 setOptions({
                   ...options,
@@ -131,33 +159,22 @@ export function WhatsAppFunnel({
                 <p className="muted">{options.q || options.stage || offset ? w.noMatch : w.empty}</p>
               )}
               <div>
-                {data.leads.map((lead) => {
-                  const when = lead.deal?.followUpAt;
-                  const due = when && Date.parse(when) <= Date.now();
-                  return (
-                    <button
-                      className="wa-funnel__lead"
-                      type="button"
-                      key={lead.chatId}
-                      onClick={() => onOpen(lead.chatId)}
-                    >
-                      <span className="wa-funnel__line">
-                        <strong>{lead.name || showPhone(lead.phone) || wa.unknown}</strong>
-                        {lead.deal?.amountCents && <strong>{w.money(lead.deal.amountCents)}</strong>}
-                      </span>
-                      <span>
-                        {w.stages[lead.stage]}
-                        {lead.adOrigin && ` · ${origin(lead, w)}`}
-                      </span>
-                      {lead.deal?.nextStep && <span>{lead.deal.nextStep}</span>}
-                      {when && (
-                        <span data-due={due || undefined}>
-                          {due ? w.pending : w.scheduled} · {w.when(when)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                {leadRows.map((lead) => (
+                  <button
+                    className="wa-funnel__lead"
+                    type="button"
+                    key={lead.chatId}
+                    onClick={() => onOpen(lead.chatId)}
+                  >
+                    <span className="wa-funnel__line">
+                      <strong>{lead.displayName}</strong>
+                      {lead.amount && <strong>{lead.amount}</strong>}
+                    </span>
+                    <span>{lead.meta}</span>
+                    {lead.nextStep && <span>{lead.nextStep}</span>}
+                    {lead.followUp && <span data-due={lead.due || undefined}>{lead.followUp}</span>}
+                  </button>
+                ))}
               </div>
             </>
           )}
@@ -202,6 +219,7 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
   const query = useWhatsAppFunnel(orgId, accountId, { chatId });
   const save = useSaveWhatsAppDeal(orgId, accountId, chatId);
   const [draft, setDraft] = useState<ReturnType<typeof draftOf> | null>(null);
+  const dealStageOptions = useMemo(() => stageOptions(w), [w]);
   const lead = query.data?.leads[0];
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.isPending) return <Spinner />;
@@ -247,7 +265,7 @@ export function WhatsAppDealEditor({ orgId, accountId, chatId }: NumberProps & {
       <Field label={w.stage}>
         <Select
           aria-label={w.stage}
-          options={stageOptions(w)}
+          options={dealStageOptions}
           value={form.stage}
           disabled={save.isPending}
           onValueChange={(value) => change({ stage: value as WhatsAppDealStage })}
