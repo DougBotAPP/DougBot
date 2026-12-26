@@ -1,4 +1,5 @@
 import { and, asc, type Executor, eq, gte, isNull, ne, schema, sql } from "@dougbot/db";
+import { memoizedRunRead } from "./cache";
 import { cutText } from "./format";
 import { messagePosition, messagePositionOf } from "./message-place";
 import type { Message } from "./messages";
@@ -131,6 +132,8 @@ export function replyPolicyFor(
   const notice = trigger?.meta?.notice as
     | { kind?: unknown; refs?: { report?: unknown; issueId?: unknown } }
     | undefined;
+  // Someone in an external call asked aloud and is waiting to hear the answer.
+  if (notice?.kind === "meeting_request") return { mayPass: false, background: false };
   if (typeof notice?.kind === "string" && INFORMING_NOTICES.has(notice.kind))
     return { mayPass: true, background: false };
   // What the server found watching Gestão de projetos is handled out of sight: the person hears only what needs them.
@@ -173,35 +176,39 @@ export async function loadReplyPolicy(
   runId: string,
 ): Promise<(ReplyPolicy & { listsPass: boolean }) | null> {
   if (!runId) return null;
-  const [row] = await db
-    .select({
-      agentId: agentRuns.agentId,
-      hop: agentRuns.hop,
-      trigger: agentRuns.trigger,
-      background: agentRuns.background,
-      answerOwed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'answerOwed')::boolean, false)`,
-      passListed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'passListed')::boolean, false)`,
-      catchUp: sql<boolean>`coalesce((${agentRuns.transcript} -> 'catchUp' ->> 'mayPass')::boolean, false)`,
-      moot: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'requestMoot')::boolean, false)`,
-      authorType: messages.authorType,
-      authorAgentId: messages.authorAgentId,
-      meta: messages.meta,
-      followUp: sql<boolean>`${agentRuns.trigger} = 'router' and ${followUpSql}`,
-    })
-    .from(agentRuns)
-    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
-  if (!row) return null;
-  const trigger = row.authorType
-    ? { authorType: row.authorType, authorAgentId: row.authorAgentId, meta: row.meta ?? {} }
-    : null;
-  const options = {
-    followUp: row.followUp === true,
-    answerOwed: row.answerOwed === true,
-    catchUp: row.catchUp === true,
+  const load = async (): Promise<(ReplyPolicy & { listsPass: boolean }) | null> => {
+    const [row] = await db
+      .select({
+        agentId: agentRuns.agentId,
+        hop: agentRuns.hop,
+        trigger: agentRuns.trigger,
+        background: agentRuns.background,
+        answerOwed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'answerOwed')::boolean, false)`,
+        passListed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'passListed')::boolean, false)`,
+        catchUp: sql<boolean>`coalesce((${agentRuns.transcript} -> 'catchUp' ->> 'mayPass')::boolean, false)`,
+        moot: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'requestMoot')::boolean, false)`,
+        authorType: messages.authorType,
+        authorAgentId: messages.authorAgentId,
+        meta: messages.meta,
+        followUp: sql<boolean>`${agentRuns.trigger} = 'router' and ${followUpSql}`,
+      })
+      .from(agentRuns)
+      .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+      .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
+    if (!row) return null;
+    const trigger = row.authorType
+      ? { authorType: row.authorType, authorAgentId: row.authorAgentId, meta: row.meta ?? {} }
+      : null;
+    const options = {
+      followUp: row.followUp === true,
+      answerOwed: row.answerOwed === true,
+      catchUp: row.catchUp === true,
+    };
+    const policy = replyPolicyFor(row, trigger, { ...options, moot: row.moot === true });
+    return { ...policy, listsPass: replyPolicyFor(row, trigger, options).mayPass || row.passListed === true };
   };
-  const policy = replyPolicyFor(row, trigger, { ...options, moot: row.moot === true });
-  return { ...policy, listsPass: replyPolicyFor(row, trigger, options).mayPass || row.passListed === true };
+  if ("rollback" in db) return load();
+  return memoizedRunRead(`replyPolicy:${orgId}:${runId}`, load);
 }
 
 /** Whether the router sent this run's trigger to it as a follow-up of its own conversation. */

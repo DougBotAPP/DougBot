@@ -195,6 +195,9 @@ describe("a failed request in the person's words (errorText)", () => {
     };
     expect(errorText(lang("en"), error)).toBe("That thing is busy right now.");
     expect(errorText(lang("pt-BR"), error)).toBe(ptBR.errors.said.conflict);
+    expect(errorText(lang("pt-BR"), new ApiError(400, "agent.browser_access", "Invalid grant"))).toBe(
+      ptBR.errors.rightHand.browserAccess,
+    );
     expect(errorText(lang("pt-BR"), new ApiError(400, "thing.bad", "Bad thing"))).toBe(ptBR.errors.said.input);
     expect(errorText(lang("pt-BR"), new ApiError(404, "thing.gone", "No thing"))).toBe(ptBR.errors.said.gone);
     expect(errorText(lang("pt-BR"), new ApiError(503, "machine.busy", "Busy computer"))).toBe(
@@ -719,6 +722,7 @@ const PLAIN_LINE = new Set([
   "marketplace.item_gone",
   "marketplace.share_kind",
   "marketplace.source_missing",
+  "meeting.active_elsewhere",
   "meeting.active_limit",
   // A recording's own answers to the page that makes it, which says "encerrada" in its bar (doug-0126 addendum).
   "meeting.audio_invalid",
@@ -727,11 +731,15 @@ const PLAIN_LINE = new Set([
   "meeting.egress_unavailable",
   "meeting.fixed_ip_unavailable",
   "meeting.hourly_limit",
+  "meeting.interactive_unavailable",
   "meeting.no_agent",
   "meeting.no_speech",
   "meeting.platform_off",
+  "meeting.speak_empty",
+  "meeting.stopped_while_starting",
   "meeting.unavailable",
   "meeting.url_invalid",
+  "meeting.voice_unknown",
   "meeting.worker_busy",
   "meeting.workspace_closed",
   "mission.bad_path",

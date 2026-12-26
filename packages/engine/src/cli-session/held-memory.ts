@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { and, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, arrayContained, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { looksLikeSecret } from "../context/items";
 
 /**
  * The agent's memory, line by line, as a CLI session holds it (docs/adr/doug-0068-agent-as-cli-session.md, addendum
@@ -23,7 +24,7 @@ export const memoryHash = (line: string) => createHash("sha256").update(line).di
 
 export const memoryLineOf = (r: { title: string; content: string }): string | null => {
   const text = r.content.replace(/\s+/g, " ").trim();
-  return text ? `- ${r.title ? `${r.title.trim()}: ` : ""}${text}` : null;
+  return text && !looksLikeSecret(`${r.title} ${text}`) ? `- ${r.title ? `${r.title.trim()}: ` : ""}${text}` : null;
 };
 
 const heldAs = (line: string) => ({ hash: memoryHash(line), name: line.slice(2, 2 + NAME_CHARS) });
@@ -71,23 +72,45 @@ export function memoryNews(
   return { text, held: after };
 }
 
-/** The items still true now, each as its line. */
-export async function currentMemoryLines(db: Executor, orgId: string, ids: readonly string[]) {
+type MemoryReader = { orgId: string; agentId: string; channelId: string };
+
+/** Reading an update to a held item requires the same audience as reading it for the first time. */
+export function sessionMemorySql(where: MemoryReader) {
   const { contextItems } = schema;
-  const out = new Map<string, string>();
-  if (ids.length === 0) return out;
+  return and(
+    eq(contextItems.orgId, where.orgId),
+    eq(contextItems.status, "active"),
+    eq(contextItems.disputed, false),
+    // Low-trust evidence is quoted as external data by recall. Never present it as a standing fact.
+    eq(contextItems.trust, "high"),
+    isNull(contextItems.supersededBy),
+    or(
+      eq(contextItems.agentId, where.agentId),
+      and(isNull(contextItems.agentId), eq(contextItems.scopeType, "agent"), eq(contextItems.scopeId, where.agentId)),
+    ),
+    sql`${contextItems.scopeType} <> 'person'`,
+    sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
+    // The persistent block can establish access to this channel alone.
+    // Mixed sources go through recall, which checks every source channel.
+    arrayContained(contextItems.channelIds, [where.channelId]),
+  );
+}
+
+/** Read only the items outside this turn's essential block, including earlier saves and items displaced by its budget. */
+export async function currentMemoryLines(
+  db: Executor,
+  where: MemoryReader,
+  ids: readonly string[],
+  essential: readonly MemoryLine[],
+) {
+  const { contextItems } = schema;
+  const out = new Map(essential.map(({ id, line }) => [id, line]));
+  const missing = [...new Set(ids)].filter((id) => !out.has(id));
+  if (missing.length === 0) return out;
   const rows = await db
     .select({ id: contextItems.id, title: contextItems.title, content: contextItems.content })
     .from(contextItems)
-    .where(
-      and(
-        eq(contextItems.orgId, orgId),
-        inArray(contextItems.id, [...ids]),
-        eq(contextItems.status, "active"),
-        eq(contextItems.disputed, false),
-        isNull(contextItems.supersededBy),
-      ),
-    );
+    .where(and(sessionMemorySql(where), inArray(contextItems.id, missing)));
   for (const r of rows) {
     const line = memoryLineOf(r);
     if (line) out.set(r.id, line);

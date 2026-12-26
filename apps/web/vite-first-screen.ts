@@ -4,7 +4,7 @@ import type { Plugin } from "vite";
 
 /** What the grouping asks of the bundler: the modules one imports as it loads (never on demand). */
 interface Graph {
-  getModuleInfo(id: string): { importedIds: readonly string[] } | null;
+  getModuleInfo(id: string): { importedIds: readonly string[]; code?: string | null } | null;
 }
 
 /** What each file of the first screen holds, by where it starts: what every page needs first, the conversation last. */
@@ -35,6 +35,17 @@ const HOMES = ["pages/LabHome.tsx", "pages/HomePage.tsx"];
  */
 const APART = /^\0|tsr-split=|\.css(?:\?|$)|[\\/]packages[\\/]i18n[\\/]/;
 
+/** A small helper with no dependencies beyond React can be shared without bringing in a page's other imports. */
+function smallHelper(graph: Graph, id: string) {
+  if (!/\.tsx?$/.test(id)) return false;
+  const info = graph.getModuleInfo(id);
+  return (
+    info?.code != null &&
+    info.code.length <= 4096 &&
+    info.importedIds.every((dep) => /node_modules[\\/](?:react|react-i18next)[\\/]/.test(dep))
+  );
+}
+
 /** The module and everything it imports as it loads. */
 function closure(graph: Graph, roots: readonly string[]): Set<string> {
   const seen = new Set<string>();
@@ -52,8 +63,8 @@ function closure(graph: Graph, roots: readonly string[]): Set<string> {
 /**
  * What only signed-in pages import of the first screen, in three files instead of some 200
  * (docs/adr/doug-0223-quiet-at-rest.md): small shared files were found one import after another, and each one costs the
- * browser a request even from its own cache. What a visitor's page may import too stays where it was, and so does what
- * another page may import of a conversation: a page that needs one part of a file reads and runs all of it.
+ * browser a request even from its own cache. Keep shared imports out of those three files. Tiny helpers can be
+ * grouped separately, with the ones visitors also use in their own file so no visitor pulls in the conversation.
  *
  * Each file imports only the ones before it, the first load and the visitors' part, never one that imports it back: two
  * files that import each other are read halfway and stop the page. That is why they come before the smaller groups.
@@ -68,6 +79,8 @@ export function firstScreenChunks(src: string) {
         ...routes.filter(which).map((file) => `${join(src, "routes", file)}?tsr-split=component`),
         ...pages.map((page) => join(src, page)),
       ]);
+    // A login needs only a few of the shared helpers. Keep those independent so it skips the rest.
+    const auth = importedBy((file) => file === "login.tsx" || file === "signup.tsx");
     const visitors = importedBy((file) => !SIGNED_IN.test(file));
     const otherPages = importedBy((file) => !CONVERSATION.test(file), HOMES);
     const found = new Map<string, string>();
@@ -75,12 +88,16 @@ export function firstScreenChunks(src: string) {
       for (const id of closure(
         graph,
         starts.map((start) => join(src, start)),
-      ))
-        if (!found.has(id) && !visitors.has(id) && !APART.test(id) && (name !== "chat" || !otherPages.has(id)))
-          found.set(id, name);
+      )) {
+        if (found.has(id) || APART.test(id)) continue;
+        if (!visitors.has(id) && (name !== "chat" || !otherPages.has(id))) found.set(id, name);
+        else if (name === "chat" && !auth.has(id) && smallHelper(graph, id))
+          found.set(id, visitors.has(id) ? "app-helpers" : "chat-helpers");
+      }
     return found;
   };
   return {
+    debugName: "first-screen",
     name: (id: string, graph: Graph) => {
       places ??= read(graph);
       return places.get(id) ?? null;
@@ -124,10 +141,14 @@ export function firstScreenOpens(): Plugin {
     generateBundle(_options, bundle) {
       const chunks = new Map<string, Chunk>();
       for (const out of Object.values(bundle)) if (out.type === "chunk") chunks.set(out.fileName, out);
-      const loop = importLoop(
-        chunks,
-        FILES.map((file) => file.name),
-      );
+      const loop = importLoop(chunks, [
+        ...FILES.map((file) => file.name),
+        "faces",
+        "pixels",
+        "app-helpers",
+        "chat-helpers",
+        "live-avatar",
+      ]);
       if (loop) this.error(`These files import each other, and the page would stop as it loads: ${loop.join(" → ")}`);
     },
   };

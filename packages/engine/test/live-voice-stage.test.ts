@@ -56,7 +56,7 @@ function fakeOpenAi() {
   const bodies: Record<string, unknown>[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (url.endsWith("/models/gpt-live-1")) return Response.json({ id: "gpt-live-1" });
+    if (url.endsWith("/models/gpt-live-1.2")) return Response.json({ id: "gpt-live-1.2" });
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     bodies.push(body);
     return Response.json(

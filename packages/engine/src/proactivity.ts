@@ -26,8 +26,13 @@ const ACTIVE = sql`p.status in ('open','snoozed','paused','digest')`;
 
 // Store the person's switches beside their day and week preferences. Both writers merge under the same row lock.
 export async function proactiveSettings(db: Executor, orgId: string, userId: string, lock = false) {
-  const [row] = rowsOf<{ prefs: ProactivityPrefs | null; zone: string; reset_at: string | null }>(
-    await db.execute(sql`select m.team_week->'proactivity' as prefs, m.team_week->>'learningSince' as reset_at,
+  const [row] = rowsOf<{
+    prefs: ProactivityPrefs | null;
+    zone: string;
+    reset_at: string | null;
+    declined: string[] | null;
+  }>(
+    await db.execute(sql`select m.team_week->'proactivity' as prefs,m.team_week->'declinedReviews' as declined, m.team_week->>'learningSince' as reset_at,
       coalesce(m.timezone,s.timezone,'UTC') as zone from organization_members m
       left join organization_settings s on s.org_id=m.org_id
       where m.org_id=${orgId} and m.user_id=${userId} ${lock ? sql`for update of m` : sql``}`),
@@ -38,14 +43,28 @@ export async function proactiveSettings(db: Executor, orgId: string, userId: str
     ...row.prefs,
     topics: { ...DEFAULT_PROACTIVITY.topics, ...row.prefs?.topics },
   };
-  return { prefs, zone: isValidTimeZone(row.zone) ? row.zone : "UTC", resetAt: row.reset_at, configured: !!row.prefs };
+  return {
+    prefs,
+    declined: row.declined ?? [],
+    zone: isValidTimeZone(row.zone) ? row.zone : "UTC",
+    resetAt: row.reset_at,
+    configured: !!row.prefs,
+  };
 }
 
 export async function updateProactivity(db: Database, userId: string, orgId: string, patch: ProactivityPatch) {
   await requirePermission(db, userId, orgId, "read");
   await db.transaction(async (tx) => {
-    const { prefs } = await proactiveSettings(tx, orgId, userId, true);
-    const { resetLearning, ...changes } = patch;
+    const { prefs, declined } = await proactiveSettings(tx, orgId, userId, true);
+    const { resetLearning, declineReview, ...changes } = patch;
+    if (declineReview) {
+      const ids = [...new Set([...declined, declineReview])];
+      await tx.execute(sql`update organization_members set team_week=team_week || ${JSON.stringify({ declinedReviews: ids })}::jsonb
+          where org_id=${orgId} and user_id=${userId}`);
+      await tx.execute(sql`update routines set active=false,next_run_at=null,updated_at=now() where org_id=${orgId}
+         and created_by_user_id=${userId} and proactivity->>'reviewId'=${declineReview}`);
+      if (!resetLearning && !Object.keys(changes).length) return;
+    }
     const next = { ...prefs, ...changes, topics: { ...prefs.topics, ...changes.topics } };
     if (
       !Number.isInteger(next.dailyLimit) ||
@@ -64,7 +83,10 @@ export async function updateProactivity(db: Database, userId: string, orgId: str
 }
 
 // Recheck what still belongs to the reader. A past alert must never restore access to a conversation or a task.
-const visible = sql`exists(select 1 from channel_members cm where cm.org_id=p.org_id and cm.channel_id=p.channel_id and cm.user_id=p.user_id)
+const visible = sql`(p.source_ref->>'kind' is distinct from 'review' or exists(
+    select 1 from routines r where r.org_id=p.org_id and r.id=p.routine_id and r.agent_id=p.agent_id
+      and r.active and r.deleted_at is null and r.created_by_user_id=p.user_id and r.proactivity->>'reviewId'=p.source_ref->>'id'))
+  and exists(select 1 from channel_members cm where cm.org_id=p.org_id and cm.channel_id=p.channel_id and cm.user_id=p.user_id)
   and (p.message_id is null or exists(select 1 from messages m where m.org_id=p.org_id and m.channel_id=p.channel_id
     and m.id=p.message_id and m.deleted_at is null))
   and (p.source_channel_id is null or exists(select 1 from channel_members cm where cm.org_id=p.org_id
@@ -130,7 +152,7 @@ export async function activeInitiatives(
 export async function getProactivity(db: Database, userId: string, orgId: string): Promise<ProactivityView> {
   await requirePermission(db, userId, orgId, "read");
   const now = new Date();
-  const [{ prefs }, items, stats] = await Promise.all([
+  const [{ prefs, declined }, items, stats] = await Promise.all([
     proactiveSettings(db, orgId, userId),
     activeInitiatives(db, orgId, userId, now),
     db.execute(sql`select count(sent_at)::int as sent,
@@ -143,6 +165,7 @@ export async function getProactivity(db: Database, userId: string, orgId: string
   ]);
   return {
     prefs,
+    ...(declined.length ? { declinedReviews: declined } : {}),
     items: items.map(({ source: _, ...item }) => item),
     stats: rowsOf<ProactivityView["stats"]>(stats)[0] ?? {
       sent: 0,

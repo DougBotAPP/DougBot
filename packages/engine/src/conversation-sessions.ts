@@ -353,10 +353,14 @@ export async function sessionWindowAt(
   channelId: string,
   at: Date,
   runId?: string | null,
+  options?: { fresh?: boolean },
 ): Promise<SessionWindow | null> {
   // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
   // a run reads it on every turn, and a conversation has few.
-  const rows = await cachedRows(db, orgId, channelId);
+  // Refresh locally for a history check. Only writes invalidate other workers.
+  // Never publish an uncommitted boundary from a transaction into the process cache.
+  if (options?.fresh) caches.sessions.apply("delete", `${orgId}:${channelId}`);
+  const rows = await (options?.fresh && "rollback" in db ? rowsOf : cachedRows)(db, orgId, channelId);
   // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
   if (rows.length === 0) return null;
   const i = await sessionIndexOf(db, rows, { id: runId ?? null, createdAt: at });

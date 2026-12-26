@@ -5,6 +5,7 @@ import { relativeTime, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   isOpen,
+  memoryChange,
   proposalTarget,
   proposalTitle,
   proposalWhy,
@@ -15,6 +16,7 @@ import {
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
   Alert,
+  Avatar,
   Button,
   Card,
   CardHeader,
@@ -44,14 +46,14 @@ import "./approvals.css";
  * Proposals, on the requests' own layout (Pedidos): the list's rows, what is open beside them as cards, and the
  * decision in the bar at the bottom.
  */
-export function ProposalsPage({ agentId }: { agentId?: string }) {
+export function ProposalsPage({ agentId, proposalId }: { agentId?: string; proposalId?: string }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const look = useRightHandLook();
   const dir = useDirectory(org.id);
   const proposals = useProposals(org.id);
   const decide = useDecideProposal(org.id);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(proposalId ?? null);
   // A stale row asks nothing of anyone and repeats what newer rows say: only the one open here stays, with its note.
   const list = useMemo(
     () => sortProposals((proposals.data ?? []).filter((p) => !p.stale || p.id === selected)),
@@ -63,7 +65,15 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
   const toast = useToast();
   const onDecideError = (error: unknown) => {
     if (error instanceof ApiError && error.status === 409)
-      setStaleError(t(current && !isText(current) ? "proposals.staleErrorAgent" : "proposals.staleError"));
+      setStaleError(
+        t(
+          current?.target.type === "memory"
+            ? "origin.replaced"
+            : current && !isText(current)
+              ? "proposals.staleErrorAgent"
+              : "proposals.staleError",
+        ),
+      );
     else toast.show(errorText(t, error, i18n.language), "error");
   };
 
@@ -114,7 +124,15 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
   const accepted = (p: Proposal) => p.status === "accepted" && !p.stale;
   // Its row's mark takes the requests' own state class (a decided request's `is-<phase>`).
   const stateClass = (p: Proposal) => (accepted(p) ? "is-done" : undefined);
-  const proposer = current ? agentName(proposerOf(current)) : "";
+  const by = (p: Proposal) =>
+    p.target.type === "memory" ? p.requestedBy?.name || t("proposals.memoryAuthor") : agentName(proposerOf(p));
+  const proposer = current ? by(current) : "";
+  const face = (p: Proposal, size: "md" | "sm") =>
+    p.target.type === "memory" ? (
+      <Avatar name={by(p)} size={size} />
+    ) : (
+      <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={open(p) ? "waiting" : "idle"} />
+    );
 
   return (
     <div className="page page--list ap">
@@ -151,14 +169,7 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
                     aria-current={p.id === current.id ? "true" : undefined}
                     onClick={() => setSelected(p.id)}
                   >
-                    <span className="ac-mediarow__face">
-                      <AgentAvatar
-                        agentId={proposerOf(p)}
-                        size="sm"
-                        name={agentName(proposerOf(p))}
-                        state={open(p) ? "waiting" : "idle"}
-                      />
-                    </span>
+                    <span className="ac-mediarow__face">{face(p, "sm")}</span>
                     <span className="ac-mediarow__head">
                       <span className="ap-li__line">
                         <b>{titleOf(p)}</b>
@@ -178,7 +189,7 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
                     </span>
                     <span className="ac-mediarow__body">
                       <span className="ap-li__meta">
-                        <span className="ap-li__where">{agentName(proposerOf(p))}</span>
+                        <span className="ap-li__where">{by(p)}</span>
                         <span className="ap-li__when">
                           {p.stale || p.status === "pending"
                             ? `${statusText(p)} · ${relativeTime(t, i18n.language, p.createdAt)}`
@@ -193,14 +204,7 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
 
             <article className="ap-review" data-scroll-restoration-id="proposals-detail" aria-labelledby="prop-title">
               <header className="ap-review__head ac-mediarow">
-                <span className="ac-mediarow__face">
-                  <AgentAvatar
-                    agentId={proposerOf(current)}
-                    size="md"
-                    name={proposer}
-                    state={open(current) ? "waiting" : "idle"}
-                  />
-                </span>
+                <span className="ac-mediarow__face">{face(current, "md")}</span>
                 <p className="ap-review__by ac-mediarow__head">
                   <b>{proposer}</b>
                   <span className="ac-mediarow__meta">
@@ -222,7 +226,9 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
                       title={current.stale ? t("proposals.stale") : decisionText(current)}
                       subtitle={
                         current.stale
-                          ? t(isText(current) ? "proposals.staleNote" : "proposals.staleNoteAgent")
+                          ? current.target.type === "memory"
+                            ? t("origin.replaced")
+                            : t(isText(current) ? "proposals.staleNote" : "proposals.staleNoteAgent")
                           : undefined
                       }
                     />
@@ -231,7 +237,9 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
 
                 <Card as="section" className="ap-review__card" aria-label={t("proposals.why")}>
                   <CardHeader icon="message" title={t("proposals.why")} />
-                  <p className="ap-review__why">{proposalWhy(t, current)}</p>
+                  <p className="ap-review__why">
+                    {current.target.type === "memory" ? t("proposals.memoryRequest") : proposalWhy(t, current)}
+                  </p>
                   {current.evidence.length > 0 && (
                     <ul className="evidence">
                       {current.evidence.map((e) => (
@@ -248,7 +256,9 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
 
                 <Card as="section" className="ap-review__card" aria-label={t("proposals.changeLabel")}>
                   <CardHeader icon="edit" title={t("proposals.change", { target: targetLabel(current) })} />
-                  {!isText(current) && current.target.type !== "skill" ? (
+                  {current.target.type === "memory" ? (
+                    <ProseDiff label={t("proposals.changeLabel")} lines={memoryChange(current)} />
+                  ) : !isText(current) && current.target.type !== "skill" ? (
                     <SettingChange p={current} />
                   ) : editing && current.status === "pending" ? (
                     <Field
@@ -278,7 +288,11 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
                 (current.canDecide ? (
                   // The requests' decision bar: what refusing does on its line; editing first, refusing and accepting at its end.
                   <div className="ap-bar ap-bar--float">
-                    <p className="ap-bar__text">{t("proposals.refuseNote", agentGrammar(proposer))}</p>
+                    <p className="ap-bar__text">
+                      {current.target.type === "memory"
+                        ? t("proposals.memoryRefuse")
+                        : t("proposals.refuseNote", agentGrammar(proposer))}
+                    </p>
                     <div className="ap-bar__acts">
                       {isText(current) && (
                         <Button

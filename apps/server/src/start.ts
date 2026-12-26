@@ -90,11 +90,13 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
+  createMeetingSessionPoller,
   createRelayedAgentMailAdapter,
   createWebhookCheckpointSink,
   createWorkspacePortals,
   defaultEmailFrom,
   dougTeamTextsSource,
+  drainActiveMeetingSpeech,
   drainLocalRuns,
   EMAIL_PICTURES,
   type EmbeddedPortalDeps,
@@ -118,7 +120,6 @@ import {
   meterComposio,
   moveIssueComments,
   noticeLendingComputers,
-  pollDueMeetingSessions,
   portalOf,
   protectHouseMaterial,
   publicHttpsFetch,
@@ -141,6 +142,7 @@ import {
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
+  sweepMeetingActions,
   syncHouseAgentSkills,
   vapidKeys,
   vapidSubject,
@@ -1296,40 +1298,52 @@ async function boot(
 
   for (const module of modules) await module.onStart?.(ctx);
 
-  // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
-  // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
-  // It runs with no bot too: it writes the minutes of what people's browsers recorded (`meetings-capture.ts`).
-  let meetingPollRunning = false;
-  let lastAutoJoinAt = 0;
-  const meetingPoller = setInterval(() => {
-    if (meetingPollRunning || stopping || hold.held()) return;
-    meetingPollRunning = true;
-    void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
-      // Under the 10 s after which a bot image from before 2026-12-15 cut a pull with nothing to say.
-      waitSec: 8,
-      isStopping: () => stopping || hold.held(),
-    })
-      // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
-      // lead time, looked for every 30 s rather than on each 2 s pull.
-      .then(async () => {
-        if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
-        lastAutoJoinAt = Date.now();
+  // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md, doug-0238): independent per-session polling
+  // tasks so one quiet 8 s long-poll never delays another active call's wake-word detection or cancellation. Auto-join
+  // and missing transcript recovery run on a separate 30 s maintenance timer.
+  const meetingPoller = createMeetingSessionPoller(engine.meetings, engine.machineHub.replicaId, {
+    waitSec: 8,
+    maxConcurrent: 10,
+    isPaused: () => stopping || hold.held(),
+  });
+  meetingPoller.start(1_500);
+
+  let meetingMaintTimer: ReturnType<typeof setTimeout> | null = null;
+  let meetingMaintInFlight: Promise<void> | null = null;
+  const scheduleMeetingMaint = (delayMs: number) => {
+    if (stopping) return;
+    meetingMaintTimer = setTimeout(() => {
+      meetingMaintTimer = null;
+      if (stopping) return;
+      if (hold.held()) {
+        scheduleMeetingMaint(5_000);
+        return;
+      }
+      meetingMaintInFlight = (async () => {
         await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
           log.warn("saving missing transcripts failed", { error: String(error) }),
         );
-        if (!adapters.meeting) return 0;
-        return autoJoinDueMeetings(engine.meetingsHub);
-      })
-      .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
-      .finally(() => {
-        meetingPollRunning = false;
+        if (!stopping && !hold.held()) {
+          await sweepMeetingActions(engine.meetings).catch(() => log.warn("meeting action sweep failed"));
+        }
+        if (!stopping && !hold.held() && adapters.meeting) {
+          await autoJoinDueMeetings(engine.meetingsHub).catch((error: unknown) =>
+            log.warn("meeting auto-join failed", { error: String(error) }),
+          );
+        }
+      })().finally(() => {
+        meetingMaintInFlight = null;
+        scheduleMeetingMaint(30_000);
       });
-  }, 2_000);
+    }, delayMs);
+    meetingMaintTimer.unref?.();
+  };
+  scheduleMeetingMaint(15_000);
 
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
-    clearInterval(meetingPoller);
+    if (meetingMaintTimer) clearTimeout(meetingMaintTimer);
     if (sweepTimer) clearInterval(sweepTimer);
     await publicTunnel?.stop().catch(() => log.warn("could not stop the public address connector"));
     log.info("shutting down", { signal });
@@ -1377,6 +1391,13 @@ async function boot(
     if (handed > 0) log.info("jobs handed back for the next instance", { jobs: handed });
     // What live files hold that isn't stored yet is stored, now that no run here changes them (ADR 0196 §4).
     await engine.live.stop().catch((error: unknown) => log.warn("live files' last changes failed", { error }));
+    // Drain active meeting polls and speech lanes so in-flight wallet charges settle cleanly before DB close.
+    await Promise.allSettled([
+      meetingPoller.stopAndDrain(4_000),
+      drainActiveMeetingSpeech(4_000),
+      ...(meetingMaintInFlight ? [Promise.race([meetingMaintInFlight, Bun.sleep(4_000)])] : []),
+    ]);
+    engine.closeMeetingResources();
     // Browser tabs, left open so they saw those runs finish, reconnect to the next instance.
     await server?.stop(true);
     for (const module of modules) await module.onStop?.();

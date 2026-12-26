@@ -649,6 +649,26 @@ function controlVersion(a: Approval, action: "point" | "click") {
     .digest("hex");
 }
 
+// Older media tools gave agents a dollar conversion. Drop it only next to a credit amount in the
+// explanation, including its copy in the details. Keep the actual prompt and stored call intact.
+const amount = /\d+(?:[.,]\d+)*/.source;
+const approximate = /(?:(?:about|around|approximately|cerca de|aproximadamente|~|≈)\s*)?/.source;
+const dollars = String.raw`${approximate}(?:(?:US\$|USD|\$)\s*${amount}|${amount}\s*USD\b)`;
+const creditConversion = new RegExp(
+  String.raw`(\b${amount}\s+(?:credit|cr[eé]dito)s?\b)\s*(?:[,;=/–—-]\s*)?(?:\(\s*${dollars}\s*\)|${dollars})`,
+  "gi",
+);
+const mediaCreditsOnly = (text: string) => text.replace(creditConversion, "$1");
+
+function approvalInputs(a: Approval) {
+  let { why, params } = a;
+  if (!a.connectionId && (a.tool === "generate_image" || a.tool === "generate_video")) {
+    why = mediaCreditsOnly(why);
+    if (typeof params.why === "string") params = { ...params, why: mediaCreditsOnly(params.why) };
+  }
+  return { why: why.trim() || null, params, titleParams: scalarParams(params) };
+}
+
 export const approvalView = (a: Approval, canDecide = false, routine = false): ApprovalView => ({
   id: a.id,
   runId: a.runId,
@@ -661,9 +681,8 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   scope: a.scope,
   title: approvalActionTitle(a),
   detail: a.detail,
-  params: a.params,
+  ...approvalInputs(a),
   kind: a.tool,
-  titleParams: scalarParams(a.params),
   status: a.status,
   expiresAt: a.expiresAt.toISOString(),
   createdAt: a.createdAt.toISOString(),
@@ -684,7 +703,6 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   connector: null,
   connectorAccount: null,
   email: null,
-  why: a.why.trim() || null,
   origin: approvalOriginOf(a.origin),
   issue: null,
   approveAlways: alwaysKindOf(a),

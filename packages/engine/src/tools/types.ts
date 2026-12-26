@@ -1,6 +1,7 @@
 import type { Database, schema } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import type { OutcomeKind } from "../context/outcomes";
+import type { DriveOutput } from "./drive-request";
 import type { JsonSchema } from "./json-schema";
 
 type ApprovalRow = typeof schema.approvals.$inferSelect;
@@ -56,6 +57,10 @@ export interface ToolContext {
    * behind `find_tools` / `use_tool`. Undefined or null: every tool is listed as is.
    */
   loadedGroups?: readonly string[] | null;
+  /** Limit create_artifact to this file format and the conversation's normal destination. */
+  driveOutput?: DriveOutput;
+  /** A request for just the failures of this literal command. Presentation only. */
+  failureReport?: string;
   /**
    * A background run (`agent_runs.background`, a routine's): `hand_off` is offered to it. What it may
    * do is the run policy's (`run-policy.ts`), read from who is behind the run, never from this flag.
@@ -68,6 +73,8 @@ export interface ToolContext {
    * when its command policy would hold it. Never set from a call's input.
    */
   approved?: boolean;
+  /** Resuming a paused conversation, outside the live tool call that normally shows a generation. */
+  resumingApproval?: boolean;
   /** The person who approved it, when one did (`executeApproved`); never from a call's input. */
   approvedBy?: string;
   /**
@@ -81,6 +88,8 @@ export interface ToolOutput {
   /** Text the model sees as the tool result. */
   content: string;
   isError?: boolean;
+  /** Includes source text (e.g. an embedded MCP resource) whose JSON layout must be kept. */
+  verbatim?: true;
   /** This result holds outside text though the tool's results often don't (`readsOutside` on the tool: they always do). */
   readOutside?: true;
   /** Pictures the model sees with the text (base64 PNG, JPEG, GIF or WebP): model brains only, never kept in steps. */
@@ -156,6 +165,8 @@ export interface ToolDefinition {
   sharedName?: string;
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
+  /** A server flagged the operation as destructive even though someone classified it as a read. */
+  destructiveHint?: boolean;
   /**
    * Every call is a draft a person sends from its card (a post, a direct message), whatever the agent's approvals
    * level, and never kept by "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md). Set with `sensitive`.

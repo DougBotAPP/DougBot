@@ -327,6 +327,8 @@ export const RESET_ERASES = [
   // The Meetings hub's rules and synced agenda (docs/adr/doug-0127-meetings-hub.md): read again from the calendars.
   "meeting_calendar_rules",
   "meeting_scheduled_events",
+  "meeting_turns",
+  "meeting_utterances",
   "meeting_segments",
   "meeting_sessions",
   "phone_calls",
@@ -424,6 +426,12 @@ export const MESSAGE_BATCH = 5000;
 export type ResetDeps = AgentDeletionDeps & {
   /** Where the erased files' bytes are (absent: they stay, with no row naming them). */
   blobs?: BlobStoreResolver;
+  /**
+   * What must stop outside the database before its rows go: the calls a meeting bot is in (`stopOrgActiveMeetings`),
+   * whose worker would otherwise go on listening and speaking with nobody left to tell it to leave. It never keeps the
+   * reset from happening.
+   */
+  onBeforeReset?: (orgId: string) => Promise<void>;
 };
 
 /**
@@ -488,6 +496,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   if (!org?.at || keptFromDeletion(org)) return false;
   const actorId = org.by ?? (await anOwner(db, orgId));
   if (!actorId) return false;
+  await deps.onBeforeReset?.(orgId).catch(() => {});
 
   const live = await db
     .select({

@@ -1650,6 +1650,28 @@ test("an OpenCode Go reading keeps the models at their own limits, and a refusal
   expect((await accountRow(CLAUDE_ID))?.usage?.limited).toBe(true);
 });
 
+test("a stale hello and concurrent provider updates never roll back either reset", async () => {
+  f = await setup();
+  const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
+  hubs.push(hub);
+  const { machineId, token } = await ownedMachine(PLAN_USAGE_PROTOCOL);
+  const runner = connectedRunner(hub, token);
+  const old = { codex: usage(50), antigravity: usage(50) };
+  const reset = usage(0, "2030-01-01T10:01:00.000Z");
+  const hello = () =>
+    runner.hello([], PLAN_USAGE_PROTOCOL, { executors: { codex: { version: "1", loggedIn: true } }, ownUsage: old });
+  await hello();
+  await Promise.all([runner.changed([], { codex: reset }), runner.changed([], { antigravity: reset })]);
+  const check = async () => {
+    const [m] = await f.db.select().from(schema.machines).where(eq(schema.machines.id, machineId));
+    expect(m?.executors.ownUsage).toEqual({ codex: reset, antigravity: reset });
+  };
+  await check();
+  await hello();
+  await check();
+  expect(await f.db.select().from(schema.usageRecords)).toHaveLength(0);
+});
+
 test("the computer's own sign-ins' usage: by brain, kept across hello, in the agent's brain view", async () => {
   f = await setup();
   const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });

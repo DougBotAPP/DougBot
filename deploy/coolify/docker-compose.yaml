@@ -179,10 +179,10 @@ services:
       - /tmp
 
   meeting-bot:
-    # The listen-only browser for Google Meet and Microsoft Teams (docs/adr/doug-0126-meeting-bot.md), on the
-    # internal meeting-media network alone: it reaches the internet only through meeting-egress's proxy and
-    # holds no key. Coolify also joins every service to the resource's own network; leave "Connect To
-    # Predefined Network" off so it joins nothing more.
+    # Browser worker for Google Meet and Microsoft Teams (docs/adr/doug-0126-meeting-bot.md,
+    # docs/adr/doug-0238-meeting-live-assistant.md), on the internal meeting-media network alone: it reaches the
+    # internet only through meeting-egress's proxy and holds no key. Coolify also joins every service to the
+    # resource's own network; leave "Connect To Predefined Network" off so it joins nothing more.
     image: ${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}
     environment:
       - PORT=8092

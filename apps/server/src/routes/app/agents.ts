@@ -219,6 +219,7 @@ const Ronda = z
     nextRunAt: z.string().nullable(),
     /** The API model its runs think with (§5); null: the agent's own brain. */
     model: z.string().nullable(),
+    scheduledAi: z.boolean(),
     level: z.enum(PROACTIVITY_LEVELS).optional(),
     sources: RondaSourcesSchema,
     recent: z.array(z.object({ at: z.string(), status: z.string(), code: z.string().nullable(), summary: z.string() })),
@@ -1955,6 +1956,7 @@ export function agentRoutes(deps: AppDeps) {
             // ADR 9004 §5: an API model its runs think with; null for the agent's own brain; absent keeps it.
             model: z.string().max(200).nullable().optional(),
             level: z.enum(PROACTIVITY_LEVELS).optional(),
+            scheduledAi: z.boolean().optional(),
             sources: RondaSourcesSchema,
           }),
         ),
@@ -1964,9 +1966,10 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
-      const { schedule, timezone, model, level, sources } = c.req.valid("json");
+      const { schedule, timezone, model, level, sources, scheduledAi } = c.req.valid("json");
       const zone = await routineTimezone(db, actor, orgId, timezone);
       const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model, {
+        ...(scheduledAi !== undefined ? { scheduledAi } : {}),
         ...(level !== undefined ? { level } : {}),
         ...(sources !== undefined ? { sources } : {}),
       });

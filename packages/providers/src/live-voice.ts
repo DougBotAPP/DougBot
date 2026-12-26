@@ -6,10 +6,18 @@
  * session. The server then starts it again with `DEFAULT_LIVE_VOICE` (`startLiveSession`), so a name dropped from this
  * list costs a voice, never a call.
  */
-export const LIVE_VOICE_MODEL = "gpt-live-1";
+export const LIVE_VOICE_MODEL = "gpt-live-1.2";
 
 /** OpenAI's API base for live sessions. */
 export const LIVE_VOICE_API = "https://api.openai.com/v1";
+/** OpenAI's primary WebSocket endpoint for full-duplex GPT-Live 1.2 sessions (`session.start`). */
+export const LIVE_VOICE_WS_URL = "wss://api.openai.com/v1/live/sessions";
+/** Raw mono PCM16 sample rate spoken and heard by GPT-Live over WebSockets. */
+export const LIVE_VOICE_SAMPLE_RATE = 24_000;
+/** How eagerly GPT-Live 1.2 jumps into pauses (`low` lets participants finish thoughts without interruption). */
+export type LiveSpeechEagerness = "low" | "medium" | "high";
+/** Natural Brazilian Portuguese GPT-Live voices, used by default in Portuguese meetings. */
+export const DEFAULT_LIVE_VOICE_BR = { male: "tempo", female: "bossa" } as const;
 
 /** $0.05 a minute, billed by the second (checked on openai.com, 2026-11-14), in nano-USD a second. */
 export const LIVE_VOICE_NANO_USD_PER_SECOND = 833_334;

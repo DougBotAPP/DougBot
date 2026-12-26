@@ -192,6 +192,7 @@ type ProposalRow = Awaited<ReturnType<typeof listProposals>>[number];
 const PROPOSAL_TITLES: Record<CardLang, Record<ProposalRow["target"], (agent: string) => string>> = {
   pt: {
     agent_instructions: (a) => `Mudar as instruções de ${a}`,
+    memory: () => "Revisar correção de memória",
     org_context: () => "Mudar o contexto do workspace",
     agent_role: (a) => `Mudar a função de ${a}`,
     agent_access: (a) => `Mudar o que ${a} pode usar`,
@@ -200,6 +201,7 @@ const PROPOSAL_TITLES: Record<CardLang, Record<ProposalRow["target"], (agent: st
   },
   en: {
     agent_instructions: (a) => `Change ${a}'s instructions`,
+    memory: () => "Review memory correction",
     org_context: () => "Change the workspace's context",
     agent_role: (a) => `Change ${a}'s role`,
     agent_access: (a) => `Change what ${a} can use`,
@@ -296,8 +298,8 @@ export async function workspaceDecisions(
       createdAt: iso(p.createdAt),
       dueAt: null,
       risk: p.target === "agent_access" || p.target === "agent_settings" ? "medium" : "low",
-      actions: ["approve", "refuse", "delegate"],
-      review: false,
+      actions: p.target === "memory" ? [] : ["approve", "refuse", "delegate"],
+      review: p.target === "memory",
       open: { place: "proposals", channelId: null, threadId: null, messageId: null, link: null },
     });
   }

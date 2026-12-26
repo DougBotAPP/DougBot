@@ -23,6 +23,7 @@ import {
 import { getAgentCached, workspaceHomeId } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { markOrgResource } from "../cache";
 import { isChannelMember } from "../channels";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { openPersonAgentDm } from "../dms";
@@ -1188,6 +1189,7 @@ export function createBrowserHandoffToolSource(
       if (isUniqueViolation(error) || error instanceof SameWindowError) return busy;
       throw error;
     }
+    markOrgResource(run.orgId, "browserHandoffs");
     if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(created.card));
     await notifyBrowserHandoff(
       { db: ctx.db, pubsub: deps.pubsub },
@@ -1512,6 +1514,7 @@ export async function startTakeover(
         .returning();
       return created;
     });
+    if (row) markOrgResource(orgId, "browserHandoffs");
   } catch (error) {
     // Opened meanwhile (another person, or the agent asked): that one is claimed instead, or it says who has it.
     if (!isUniqueViolation(error)) throw error;

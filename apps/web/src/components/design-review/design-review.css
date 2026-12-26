@@ -215,6 +215,13 @@
   list-style: none;
   overflow-x: auto;
 }
+@media (max-width: 639px) {
+  .vr-page .dr-strip {
+    margin-inline: calc(-1 * var(--page-x));
+    padding-inline: var(--page-x);
+    scroll-padding-inline: var(--page-x);
+  }
+}
 .dr-thumb {
   position: relative;
   display: grid;
