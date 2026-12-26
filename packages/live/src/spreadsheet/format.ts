@@ -59,6 +59,18 @@ type NumItem =
   | { k: "denfix" }
   | { k: "slash" };
 
+interface SimpleNumberPlan {
+  prefix: string;
+  suffix: string;
+  minInt: number;
+  fracLen: number;
+  hasPoint: boolean;
+  group: boolean;
+  totalShift: number;
+  scale: number;
+  fracDiv: number;
+}
+
 interface NumberPlan {
   items: NumItem[];
   int: Ph[];
@@ -69,6 +81,7 @@ interface NumberPlan {
   shift: number;
   sci?: { plus: boolean; upper: boolean };
   fraction?: { whole: Ph[]; num: Ph[]; den: Ph[]; fixed: number | null };
+  simple?: SimpleNumberPlan;
 }
 
 interface Section {
@@ -417,7 +430,71 @@ function planNumber(toks: Tok[]): NumberPlan {
       }
     }
   }
+  plan.simple = buildSimplePlan(plan);
   return plan;
+}
+
+function buildSimplePlan(plan: NumberPlan): SimpleNumberPlan | undefined {
+  if (plan.sci || plan.fraction || plan.int.length === 0 || plan.frac.length > 6) return undefined;
+  const totalShift = plan.shift + plan.frac.length;
+  if (totalShift < -9 || totalShift > 9) return undefined;
+  let seenZero = false;
+  let minInt = 0;
+  for (const ph of plan.int) {
+    if (ph === "0") {
+      seenZero = true;
+      minInt++;
+    } else if (ph === "#") {
+      if (seenZero) return undefined;
+    } else {
+      return undefined;
+    }
+  }
+  for (const ph of plan.frac) {
+    if (ph !== "0") return undefined;
+  }
+  let stage = 0;
+  let prefix = "";
+  let suffix = "";
+  let hasPoint = false;
+  let intIdx = 0;
+  let fracIdx = 0;
+  for (const item of plan.items) {
+    if (item.k === "lit") {
+      if (stage === 0) prefix += item.v;
+      else {
+        if (stage === 1 && intIdx !== plan.int.length) return undefined;
+        if (stage === 2 && fracIdx !== plan.frac.length) return undefined;
+        stage = 3;
+        suffix += item.v;
+      }
+    } else if (item.k === "int") {
+      if (stage === 0) stage = 1;
+      if (stage !== 1 || item.i !== intIdx) return undefined;
+      intIdx++;
+    } else if (item.k === "point") {
+      if (stage !== 1 || intIdx !== plan.int.length) return undefined;
+      hasPoint = true;
+      stage = 2;
+    } else if (item.k === "frac") {
+      if (stage !== 2 || item.i !== fracIdx) return undefined;
+      fracIdx++;
+    } else {
+      return undefined;
+    }
+  }
+  if (intIdx !== plan.int.length || fracIdx !== plan.frac.length) return undefined;
+  return {
+    prefix,
+    suffix,
+    minInt,
+    fracLen: plan.frac.length,
+    hasPoint,
+    group: plan.group,
+    totalShift,
+    scale: 10 ** Math.abs(totalShift),
+    fracDiv: 10 ** plan.frac.length,
+  };
 }
 
 function planFraction(toks: Tok[], slashAt: number, plan: NumberPlan): NumberPlan {
@@ -476,9 +553,10 @@ const CACHE = new Map<string, ParsedFormat>();
 const GENERAL: ParsedFormat = { numbers: [], general: true };
 
 function parseFormat(code: string | undefined): ParsedFormat {
-  if (code === undefined || code === "" || code.toLowerCase() === "general") return GENERAL;
+  if (code === undefined || code === "" || code === "General" || code === "general") return GENERAL;
   const cached = CACHE.get(code);
   if (cached) return cached;
+  if (code.toLowerCase() === "general") return GENERAL;
   const sections = splitSections(code).slice(0, 4).map(parseSection);
   let numbers = sections;
   let text: Section | undefined;
@@ -597,6 +675,64 @@ function fillLeft(digits: string, slots: Ph[], trimZeros: boolean): string[] {
     if (j <= last && j < digits.length) return digits.charAt(j);
     return slot === "0" ? "0" : slot === "?" ? " " : "";
   });
+}
+
+const PAD2: readonly string[] = Array.from({ length: 100 }, (_, i) => (i < 10 ? `0${i}` : String(i)));
+
+function groupDigits(digits: string, sep: string): string {
+  const len = digits.length;
+  if (len <= 3) return digits;
+  if (len <= 6) return digits.slice(0, len - 3) + sep + digits.slice(len - 3);
+  if (len <= 9) {
+    return digits.slice(0, len - 6) + sep + digits.slice(len - 6, len - 3) + sep + digits.slice(len - 3);
+  }
+  let out = digits.slice(0, len % 3 || 3);
+  for (let i = len % 3 || 3; i < len; i += 3) out += sep + digits.slice(i, i + 3);
+  return out;
+}
+
+function formatSimpleNumber(simple: SimpleNumberPlan, v: number, minus: boolean, locale: SheetLocale): string | null {
+  if (v < 0) return null;
+  let rounded: number;
+  if (v === 0) {
+    rounded = 0;
+  } else {
+    const scaled = simple.totalShift > 0 ? v * simple.scale : simple.totalShift < 0 ? v / simple.scale : v;
+    if (!(scaled < 1e10)) return null;
+    const floor = Math.floor(scaled);
+    const frac = scaled - floor;
+    // Near half-integers or huge magnitudes, defer to exact 15-digit decimal rounding.
+    if (Math.abs(frac - 0.5) <= 1e-4) return null;
+    rounded = frac > 0.5 ? floor + 1 : floor;
+  }
+  const fracLen = simple.fracLen;
+  let intPart: number;
+  let fracText: string;
+  if (fracLen === 0) {
+    intPart = rounded;
+    fracText = simple.hasPoint ? locale.decimal : "";
+  } else if (fracLen === 2) {
+    intPart = Math.floor(rounded / 100);
+    fracText = locale.decimal + (PAD2[rounded - intPart * 100] as string);
+  } else if (fracLen === 1) {
+    intPart = Math.floor(rounded / 10);
+    fracText = locale.decimal + String(rounded - intPart * 10);
+  } else {
+    const div = simple.fracDiv;
+    intPart = Math.floor(rounded / div);
+    fracText = locale.decimal + String(rounded - intPart * div).padStart(fracLen, "0");
+  }
+  let intText: string;
+  if (intPart === 0 && simple.minInt === 0) {
+    intText = "";
+  } else {
+    intText = String(intPart);
+    if (intText.length < simple.minInt) intText = intText.padStart(simple.minInt, "0");
+    if (simple.group && intText.length > 3) intText = groupDigits(intText, locale.group);
+  }
+  const sign = minus && rounded !== 0 ? "-" : "";
+  if (!sign && !simple.prefix && !simple.suffix && !fracText) return intText;
+  return sign + simple.prefix + intText + fracText + simple.suffix;
 }
 
 function renderNumber(plan: NumberPlan, v: number, locale: SheetLocale): { text: string; zero: boolean } {
@@ -739,7 +875,7 @@ function renderFraction(plan: NumberPlan, v: number, locale: SheetLocale): { tex
 }
 
 function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
+  return PAD2[n] ?? String(n);
 }
 
 function renderDate(sec: Section, v: number, locale: SheetLocale): string {
@@ -846,7 +982,15 @@ function exponential(a: number): string {
 export function formatGeneral(x: number, locale: Pick<SheetLocale, "decimal">): string {
   if (x === 0) return "0";
   if (!Number.isFinite(x)) return "#NUM!";
+  if (Number.isInteger(x) && x > -1e11 && x < 1e11) return String(x);
   const a = Math.abs(x);
+  if (a >= 1e-6 && a < 1e10) {
+    let s = String(a);
+    if (s.length <= 11) {
+      if (locale.decimal !== ".") s = s.replace(".", locale.decimal);
+      return x < 0 ? `-${s}` : s;
+    }
+  }
   const dec = decimalOf(a);
   const magnitude = dec.e - 1;
   let s: string;
@@ -929,8 +1073,8 @@ function formatNumber(p: ParsedFormat, x: number, locale: SheetLocale): Formatte
   const secs = p.numbers;
   if (secs.length === 0) return { text: formatGeneral(x, locale), align: "r" };
   let index = 0;
-  const conditional = secs[0]?.cond !== undefined || secs[1]?.cond !== undefined;
   if (secs.length > 1) {
+    const conditional = secs[0]?.cond !== undefined || secs[1]?.cond !== undefined;
     if (!conditional) index = x < 0 ? 1 : x === 0 && secs.length >= 3 ? 2 : 0;
     else {
       const first = secs[0] as Section;
@@ -947,14 +1091,22 @@ function formatNumber(p: ParsedFormat, x: number, locale: SheetLocale): Formatte
   let minus = false;
   if (x < 0) {
     v = -x;
-    if (secs.length === 1) minus = !(sec.cond && onlyNegatives(sec.cond));
-    else if (index === 0) minus = !(sec.cond && onlyNegatives(sec.cond));
+    if (secs.length === 1 || index === 0) minus = !(sec.cond && onlyNegatives(sec.cond));
     else if (index === 2) minus = true;
   }
-  if (sec.kind === "date" && x < 0) return { text: "#####", align: "r", ...(sec.color ? { color: sec.color } : {}) };
+  if (sec.kind === "number") {
+    const simple = sec.plan?.simple;
+    if (simple) {
+      const fast = formatSimpleNumber(simple, v, minus, locale);
+      if (fast !== null) return sec.color ? { text: fast, align: "r", color: sec.color } : { text: fast, align: "r" };
+    }
+  }
+  if (sec.kind === "date" && x < 0) {
+    return sec.color ? { text: "#####", align: "r", color: sec.color } : { text: "#####", align: "r" };
+  }
   const out = renderSection(sec, v, locale);
   const text = minus && !out.zero ? `-${out.text}` : out.text;
-  return { text, align: "r", ...(sec.color ? { color: sec.color } : {}) };
+  return sec.color ? { text, align: "r", color: sec.color } : { text, align: "r" };
 }
 
 /**

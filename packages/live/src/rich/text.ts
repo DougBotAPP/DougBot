@@ -216,13 +216,26 @@ function pairMarks(pair: string, marks: Marks): Marks {
 }
 
 /** Where the delimiter `delim` that opens at `from` closes (with something between), or -1. */
-function closing(src: string, from: number, delim: string): number {
+function closing(
+  src: string,
+  from: number,
+  delim: string,
+  noCloseFrom: Map<string, number>,
+  skippedBold?: [number, number][],
+): number {
   for (let j = from + delim.length + 1; j <= src.length - delim.length; j++) {
     if (src[j - 1] === "\\") continue;
     if (delim === "*" && src.startsWith("**", j)) {
       // A "**…**" inside an italic: step over it (or over a stray "**").
-      const inner = closing(src, j, "**");
-      j = inner > 0 ? inner + 1 : j + 1;
+      const boldDead = noCloseFrom.get("**");
+      const inner = boldDead !== undefined && j >= boldDead ? -1 : closing(src, j, "**", noCloseFrom);
+      if (inner > 0) {
+        skippedBold?.push([j, inner + 1]);
+        j = inner + 1;
+      } else {
+        if (boldDead === undefined || j < boldDead) noCloseFrom.set("**", j);
+        j = j + 1;
+      }
       continue;
     }
     if (!src.startsWith(delim, j) || isSpace(src[j - 1])) continue;
@@ -240,6 +253,12 @@ function parseInline(src: string, marks: Marks, out: RichRun[]): void {
     if (buffer) out.push({ text: buffer, ...marks });
     buffer = "";
   };
+  const noCloseFrom = new Map<string, number>();
+  // When a "*" scan skipped matched "**…**" spans and still failed, only "*" inside those spans can still close.
+  let starSkipRanges: [number, number][] | null = null;
+  let starSkipIdx = 0;
+  let noLink = false;
+  let nextLinkSep = -1;
   let i = 0;
   while (i < src.length) {
     const ch = src[i] ?? "";
@@ -251,21 +270,49 @@ function parseInline(src: string, marks: Marks, out: RichRun[]): void {
     }
     const pair = pairAt(src, i);
     if (pair && !isSpace(src[i + pair.length]) && (!pair.startsWith("_") || isWordEdge(src[i - 1]))) {
-      const end = closing(src, i, pair);
-      if (end > i + pair.length) {
-        flush();
-        parseInline(src.slice(i + pair.length, end), pairMarks(pair, marks), out);
-        i = end + pair.length;
-        continue;
+      const deadFrom = noCloseFrom.get(pair);
+      let skip = deadFrom !== undefined && i >= deadFrom;
+      if (!skip && pair === "*" && starSkipRanges !== null) {
+        while (starSkipIdx < starSkipRanges.length && (starSkipRanges[starSkipIdx] as [number, number])[1] < i) {
+          starSkipIdx++;
+        }
+        const span = starSkipRanges[starSkipIdx];
+        if (!span || i < span[0]) skip = true;
+      }
+      if (!skip) {
+        const skippedBold = pair === "*" ? ([] as [number, number][]) : undefined;
+        const end = closing(src, i, pair, noCloseFrom, skippedBold);
+        if (end > i + pair.length) {
+          flush();
+          parseInline(src.slice(i + pair.length, end), pairMarks(pair, marks), out);
+          i = end + pair.length;
+          continue;
+        }
+        if (end < 0) {
+          if (pair !== "*") {
+            if (deadFrom === undefined || i < deadFrom) noCloseFrom.set(pair, i);
+          } else if (skippedBold && skippedBold.length === 0) {
+            if (deadFrom === undefined || i < deadFrom) noCloseFrom.set("*", i);
+          } else if (skippedBold && starSkipRanges === null) {
+            starSkipRanges = skippedBold;
+            starSkipIdx = 0;
+          }
+        }
       }
     }
-    if (ch === "[") {
-      const link = linkAt(src, i);
-      if (link) {
-        flush();
-        parseInline(link.label, { ...marks, link: link.href }, out);
-        i = link.end;
-        continue;
+    if (ch === "[" && !noLink) {
+      if (nextLinkSep <= i) {
+        nextLinkSep = src.indexOf("](", i + 1);
+        if (nextLinkSep < 0) noLink = true;
+      }
+      if (!noLink) {
+        const link = linkAt(src, i);
+        if (link) {
+          flush();
+          parseInline(link.label, { ...marks, link: link.href }, out);
+          i = link.end;
+          continue;
+        }
       }
     }
     buffer += ch;

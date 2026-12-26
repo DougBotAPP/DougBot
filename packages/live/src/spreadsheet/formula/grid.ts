@@ -26,8 +26,16 @@ interface CachedAxis extends Axis {
   version: number;
 }
 
+interface CachedSheetNames {
+  byName: Map<string, string>;
+  /** The open transaction it was built in, or null when built between transactions. */
+  tx: Y.Transaction | null;
+  version: number;
+}
+
 const EMPTY_AXIS: Axis = { ids: [], pos: new Map() };
 const axes = new WeakMap<object, CachedAxis>();
+const sheetNamesCache = new WeakMap<Y.Doc, CachedSheetNames>();
 const watched = new WeakSet<Y.Doc>();
 
 /**
@@ -45,9 +53,25 @@ export function openTransaction(doc: Y.Doc | null | undefined): Y.Transaction | 
   return doc ? doc._transaction : null;
 }
 
+function sheetNamesChangedIn(doc: Y.Doc, tr: Y.Transaction): boolean {
+  if (tr.changed.size === 0) return false;
+  const sheets = doc.share.get("sheets");
+  const order = doc.share.get("sheetOrder");
+  if ((sheets && tr.changed.has(sheets)) || (order && tr.changed.has(order))) return true;
+  if (!sheets) return false;
+  for (const [type, keys] of tr.changed) {
+    if (type._item?.parent === sheets && keys.has("name")) return true;
+  }
+  return false;
+}
+
 /** Drops the indexes of the arrays a finished transaction changed (also done on its own, before observers run). */
 export function forgetChanged(tr: Y.Transaction): void {
   for (const type of tr.changed.keys()) axes.delete(type);
+  const cached = sheetNamesCache.get(tr.doc);
+  if (cached && (cached.tx !== null || sheetNamesChangedIn(tr.doc, tr))) {
+    sheetNamesCache.delete(tr.doc);
+  }
 }
 
 function watch(doc: Y.Doc): void {
@@ -170,12 +194,34 @@ export function orderedSheetIds(doc: Y.Doc): string[] {
   return out;
 }
 
+function sheetNameIndex(doc: Y.Doc): Map<string, string> {
+  const tr = openTransaction(doc);
+  const hit = sheetNamesCache.get(doc);
+  if (hit) {
+    if (hit.tx === null) {
+      if (!tr || !sheetNamesChangedIn(doc, tr)) return hit.byName;
+    } else if (tr === hit.tx && hit.version === txVersion(doc, tr)) {
+      return hit.byName;
+    }
+  }
+  const byName = new Map<string, string>();
+  for (const id of orderedSheetIds(doc)) {
+    const lower = (sheetName(doc, id) ?? "").toLowerCase();
+    if (lower && !byName.has(lower)) byName.set(lower, id);
+  }
+  const own = tr && sheetNamesChangedIn(doc, tr) ? tr : null;
+  watch(doc);
+  sheetNamesCache.set(doc, {
+    byName,
+    tx: own,
+    version: own ? txVersion(doc, own) : 0,
+  });
+  return byName;
+}
+
 /** A sheet's id by its name, ignoring case as Excel does; the first in the sheet order wins. */
 export function sheetIdByName(doc: Y.Doc, name: string): string | null {
   const wanted = name.trim().toLowerCase();
   if (!wanted) return null;
-  for (const id of orderedSheetIds(doc)) {
-    if ((sheetName(doc, id) ?? "").toLowerCase() === wanted) return id;
-  }
-  return null;
+  return sheetNameIndex(doc).get(wanted) ?? null;
 }
