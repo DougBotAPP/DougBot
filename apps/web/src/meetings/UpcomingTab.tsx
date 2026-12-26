@@ -7,7 +7,7 @@ import type {
 } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Chip, EmptyState, Icon, Menu, MenuItem, Select, Skeleton, Switch } from "@dougbot/ui";
+import { Button, Chip, EmptyState, Icon, Menu, MenuItem, Select, SettingRow, Skeleton, Switch } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -67,7 +67,11 @@ export function UpcomingTab() {
   });
   const rules = useMutation({
     mutationFn: (patch: Partial<MeetingHubRules>) => api.meetings!.updateHubRules!(org.id, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: upcomingKey(org.id) }),
+    onSuccess: (saved) => {
+      setError(null);
+      qc.setQueryData<UpcomingMeetingsList>(upcomingKey(org.id), (current) => current && { ...current, rules: saved });
+      return qc.invalidateQueries({ queryKey: upcomingKey(org.id) });
+    },
     onError: fail,
   });
   const autoJoin = useMutation({
@@ -168,6 +172,28 @@ export function UpcomingTab() {
         </span>
         {!data.bridgeAvailable && <span className="mh-rules__note">{t("meetings.hub.upcoming.noBridge")}</span>}
       </section>
+
+      {api.meetings?.updateHubRules && data.rules.followUpDays != null && (
+        <SettingRow
+          title={t("meetings.hub.upcoming.tracking")}
+          hint={{ name: t("meetings.hub.upcoming.tracking"), text: t("meetings.hub.upcoming.trackingHint") }}
+        >
+          <Select
+            size="sm"
+            aria-label={t("meetings.hub.upcoming.tracking")}
+            disabled={rules.isPending}
+            value={String(
+              rules.isPending ? (rules.variables.followUpDays ?? data.rules.followUpDays) : data.rules.followUpDays,
+            )}
+            onValueChange={(v) => rules.mutate({ followUpDays: Number(v) })}
+            options={[
+              { value: "0", label: t("meetings.hub.upcoming.trackingOff") },
+              { value: "1", label: t("meetings.hub.upcoming.trackingDay") },
+              ...[3, 7].map((n) => ({ value: String(n), label: t("meetings.hub.upcoming.trackingDays", { n }) })),
+            ]}
+          />
+        </SettingRow>
+      )}
 
       {(error || data.syncErrors.length > 0) && (
         <p className="mh-error" role="alert">

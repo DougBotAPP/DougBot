@@ -23,7 +23,7 @@ import { CardHead, useAgentEdit } from "./context";
 
 const SCHEDULES: RondaSchedule[] = ["off", "daily", "three_daily", "hourly"];
 const LEVELS: Exclude<ProactivityLevel, "off">[] = ["conservative", "active", "autonomous"];
-const SECTORS: RondaSector[] = ["kanban", "tasks", "whatsapp", "calendar", "portal", "mail", "channels"];
+const SECTORS: RondaSector[] = ["kanban", "tasks", "whatsapp", "calendar", "portal", "mail", "channels", "connectors"];
 /** The model select's value for "the agent's own AI" (the API's null). */
 const AGENT_AI = "agent";
 

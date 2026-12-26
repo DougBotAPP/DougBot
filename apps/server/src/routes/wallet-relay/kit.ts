@@ -127,6 +127,7 @@ export const requireOrg: MiddlewareHandler<WalletRelayEnv> = async (c, next) => 
 export function serviceOfPath(path: string): string {
   const rules: [RegExp, string][] = [
     [/\/jev\//, "jev"],
+    [/\/speech\/gpt-live/, "gpt_live"],
     [/\/speech\/speak/, "tts"],
     [/\/speech\//, "speech"],
     [/\/web\/search/, "web_search"],

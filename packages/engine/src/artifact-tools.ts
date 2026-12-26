@@ -37,6 +37,7 @@ import {
   updateFolder,
 } from "./drive-folders";
 import type { ModelFile } from "./file-reader";
+import { filesInMeeting, MEETING_SCOPE_REFUSAL, meetingScopeOf } from "./meeting-scope";
 import { fileLink, fileLinkLine } from "./message-links";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
@@ -400,6 +401,12 @@ export function createArtifactToolSource(
         try {
           const version = typeof input.version === "number" ? input.version : undefined;
           const actor = actorOf(ctx);
+          const call = await meetingScopeOf(ctx);
+          if (
+            call &&
+            !(await filesInMeeting(deps.db, ctx.orgId, call, [str(input.artifact_id)])).has(str(input.artifact_id))
+          )
+            return { content: MEETING_SCOPE_REFUSAL, isError: true };
           const a = await getArtifact(deps, actor, ctx.orgId, str(input.artifact_id), version);
           // A file as the model reads it: pictures and PDFs go as themselves (the provider leaves them out, with the
           // cause, where the model can't read them), Office files and audio as their text.
@@ -466,7 +473,8 @@ export function createArtifactToolSource(
             folder = { id: at.id, deep: at.id !== null };
           }
           const requester = input.visibleToRequester === false ? null : await personBehindCall(ctx);
-          const list = await listArtifacts(deps.db, actorOf(ctx), ctx.orgId, {
+          const call = await meetingScopeOf(ctx);
+          const found = await listArtifacts(deps.db, actorOf(ctx), ctx.orgId, {
             q: str(input.query) || undefined,
             kind: (input.kind as ArtifactKind | undefined) ?? undefined,
             author: input.createdByMe === true ? { type: "agent", id: ctx.agentId } : undefined,
@@ -474,8 +482,17 @@ export function createArtifactToolSource(
             requesterUserId: requester,
             folder,
             drafts: input.drafts === true,
-            limit: 30,
+            limit: call ? 100 : 30,
           });
+          const heard = call
+            ? await filesInMeeting(
+                deps.db,
+                ctx.orgId,
+                call,
+                found.map((a) => a.id),
+              )
+            : null;
+          const list = heard ? found.filter((a) => heard.has(a.id)).slice(0, 30) : found;
           if (list.length === 0) {
             return {
               content:

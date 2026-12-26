@@ -17,6 +17,7 @@ import {
 import { runAuthorityById } from "./authority";
 import { type BlockStateView, loadBlockStatesBatch, refuseAppView } from "./block-state";
 import { requireChannelAccess } from "./channels";
+import { getChannelCached } from "./context";
 import { groundCreativeBlock } from "./creative-review";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
@@ -476,11 +477,8 @@ export async function answerChoices(
 /** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
 export async function someoneAnswers(ctx: ToolContext) {
   if (ctx.background || !ctx.runId) return false;
-  const [channel] = await onceInListing(`channel-kind:${ctx.orgId}:${ctx.channelId}`, () =>
-    ctx.db
-      .select({ kind: channels.kind, dmKey: channels.dmKey })
-      .from(channels)
-      .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId))),
+  const channel = await onceInListing(`channel-kind:${ctx.orgId}:${ctx.channelId}`, () =>
+    getChannelCached(ctx.db, ctx.orgId, ctx.channelId),
   );
   if (!channel || isAgentOnlyDm(channel)) return false;
   return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";

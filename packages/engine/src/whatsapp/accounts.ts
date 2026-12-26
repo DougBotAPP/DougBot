@@ -15,6 +15,7 @@ import {
   whatsappQuotedFile,
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { markOrgResource } from "../cache";
 import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
@@ -557,6 +558,7 @@ export async function createWhatsAppAccount(
     })
     .returning();
   if (!row) throw new Error("whatsapp account not inserted");
+  markOrgResource(orgId, "whatsappAccounts");
   try {
     await startSession(deps, row, hookSecret);
   } catch (error) {
@@ -614,6 +616,7 @@ export async function createMetaWhatsAppAccount(
     })
     .returning();
   if (!row) throw new Error("whatsapp account not inserted");
+  markOrgResource(orgId, "whatsappAccounts");
   await publishWhatsAppChanged(deps, row);
   return { account: view(row, userId, true), webhookPath: `/api/webhooks/whatsapp-meta/${hookSecret}`, verifyToken };
 }

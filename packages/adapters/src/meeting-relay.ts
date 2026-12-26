@@ -3,16 +3,20 @@ import {
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFeedResponse,
+  type MeetingMediaAuthHeaders,
+  type MeetingMediaBridge,
+  type MeetingMediaReceipt,
+  type MeetingMediaStatus,
   type MeetingStartResult,
 } from "./meeting";
 import { type WalletRelayClient, WalletRelayError, type WalletRelayRequest } from "./wallet-relay";
 
 /**
  * DougBot's own meeting bot for an installation (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15, "DougBot's
- * bot for other servers"). Google Meet turns down guests from a server, and a self-hosted one rarely has a Google
- * account for its bot: such a call is asked of dougbot.app, whose bot has one, over the relay that carries the wallet.
- * The bot there joins, and this server pulls its feed and its audio exactly as it does from its own worker. Who
- * transcribes doesn't change: this server does, with its own engines.
+ * bot for other servers", extended for V2 interactive media in docs/adr/doug-0238-meeting-live-assistant.md). Google
+ * Meet turns down guests from a server, and desktop ("Run DougBot on this computer") or self-hosted servers without
+ * their own Google bot account route Google Meet calls through dougbot.app over the wallet relay. Who transcribes and
+ * generates voice/screens doesn't change: this server does, with its own engines or Doug Wallet.
  */
 
 /** A session's `workerUrl` when DougBot's bot runs it: the scheme, then the workspace it runs for. */
@@ -27,6 +31,11 @@ const OFFERED_WAIT_MS = 4000;
 /** Where a workspace's calls are read when DougBot's bot runs them. */
 export const relayedMeetingAddress = (orgId: string) => `${RELAY_SCHEME}${orgId}`;
 
+const mediaAuthHeaders = (opts: MeetingMediaAuthHeaders): Record<string, string> => ({
+  "x-meeting-boot-id": opts.bootId,
+  "x-meeting-epoch": opts.epoch,
+});
+
 export function withRelayedMeetings(
   own: MeetingBridge | null,
   client: Pick<WalletRelayClient, "request" | "services" | "available"> | null,
@@ -35,15 +44,22 @@ export function withRelayedMeetings(
   if (!client) return own;
   const tries = options.audioTryMs ?? AUDIO_TRY_MS;
 
-  async function offered() {
+  async function servicesSnapshot() {
     // Never waits for a relay that is away: it is asked behind the scenes.
-    if (!client!.available()) return false;
+    if (!client!.available()) return null;
     // A screen waits on this: an answer that takes longer counts for the next time it is asked.
-    const services = await Promise.race([
+    return Promise.race([
       client!.services().catch(() => null),
       new Promise<null>((done) => setTimeout(() => done(null), OFFERED_WAIT_MS)),
     ]);
-    return services?.capabilities?.meetings === true;
+  }
+
+  async function offered() {
+    return (await servicesSnapshot())?.capabilities?.meetings === true;
+  }
+
+  async function offeredInteractive() {
+    return (await servicesSnapshot())?.capabilities?.meetingsInteractive === true;
   }
 
   async function call(org: string, path: string, init: WalletRelayRequest = {}): Promise<Response> {
@@ -60,13 +76,21 @@ export function withRelayedMeetings(
     throw new MeetingBridgeError(
       refused.code === "meeting_not_found"
         ? "not_found"
-        : refused.code === "meetings_busy"
+        : refused.code === "meetings_busy" || refused.code === "meeting_media_busy"
           ? "busy"
-          : res.status === 401 || res.status === 403
-            ? "auth"
-            : res.status === 404 || res.status >= 500
-              ? "unavailable"
-              : "failed",
+          : refused.code === "meeting_media_stale"
+            ? "stale"
+            : refused.code === "meeting_media_oversized"
+              ? "oversized"
+              : refused.code === "meeting_media_backpressure"
+                ? "backpressure"
+                : refused.code === "meeting_media_unsupported" || refused.code === "meetings_interactive_unavailable"
+                  ? "unsupported"
+                  : res.status === 401 || res.status === 403
+                    ? "auth"
+                    : res.status === 404 || res.status >= 500
+                      ? "unavailable"
+                      : "failed",
       refused.message,
     );
   }
@@ -77,19 +101,151 @@ export function withRelayedMeetings(
     return own;
   };
 
+  const ownMedia = (): MeetingMediaBridge => {
+    if (!own?.media) {
+      throw new MeetingBridgeError("unsupported", "This meeting worker does not support interactive voice/screen.");
+    }
+    return own.media;
+  };
+
+  const media: MeetingMediaBridge = {
+    async startSpeech(workerUrl, sessionId, turnId, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().startSpeech(workerUrl, sessionId, turnId, opts);
+      const res = await call(orgOf(workerUrl), at(sessionId, "/speak/start"), {
+        method: "POST",
+        headers: mediaAuthHeaders(opts),
+        body: JSON.stringify({
+          turnId,
+          ...(opts.sampleRate != null ? { sampleRate: opts.sampleRate } : {}),
+          ...(opts.channels != null ? { channels: opts.channels } : {}),
+          ...(opts.text != null ? { text: opts.text } : {}),
+        }),
+        timeoutMs: 15_000,
+      });
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushSpeechPcm(workerUrl, sessionId, turnId, seq, pcm, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().pushSpeechPcm(workerUrl, sessionId, turnId, seq, pcm, opts);
+      const query = opts.final ? "?final=1" : "";
+      const res = await call(
+        orgOf(workerUrl),
+        at(sessionId, `/speak/${encodeURIComponent(turnId)}/pcm/${seq}${query}`),
+        {
+          method: "POST",
+          headers: mediaAuthHeaders(opts),
+          body: pcm,
+          contentType: "application/octet-stream",
+          timeoutMs: 15_000,
+        },
+      );
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async stopSpeech(workerUrl, sessionId, turnId, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().stopSpeech(workerUrl, sessionId, turnId, opts);
+      await call(orgOf(workerUrl), at(sessionId, `/speak/${encodeURIComponent(turnId)}/stop`), {
+        method: "POST",
+        headers: mediaAuthHeaders(opts),
+        timeoutMs: 10_000,
+      });
+    },
+
+    async startScreen(workerUrl, sessionId, shareId, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().startScreen(workerUrl, sessionId, shareId, opts);
+      const res = await call(orgOf(workerUrl), at(sessionId, "/screen/start"), {
+        method: "POST",
+        headers: mediaAuthHeaders(opts),
+        body: JSON.stringify({
+          shareId,
+          ...(opts.width != null ? { width: opts.width } : {}),
+          ...(opts.height != null ? { height: opts.height } : {}),
+          ...(opts.fps != null ? { fps: opts.fps } : {}),
+          ...(opts.audio != null ? { audio: opts.audio } : {}),
+          ...(opts.replace != null ? { replace: opts.replace } : {}),
+          ...(opts.label != null ? { label: opts.label } : {}),
+        }),
+        timeoutMs: 25_000,
+      });
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushScreenFrame(workerUrl, sessionId, shareId, seq, jpeg, opts) {
+      if (!isRelayedMeeting(workerUrl))
+        return ownMedia().pushScreenFrame(workerUrl, sessionId, shareId, seq, jpeg, opts);
+      const query = opts.ptsMs != null ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
+      const res = await call(
+        orgOf(workerUrl),
+        at(sessionId, `/screen/${encodeURIComponent(shareId)}/frame/${seq}${query}`),
+        {
+          method: "POST",
+          headers: mediaAuthHeaders(opts),
+          body: jpeg,
+          contentType: "image/jpeg",
+          timeoutMs: 15_000,
+        },
+      );
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushScreenPcm(workerUrl, sessionId, shareId, seq, pcm, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().pushScreenPcm(workerUrl, sessionId, shareId, seq, pcm, opts);
+      const query = opts.ptsMs != null ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
+      const res = await call(
+        orgOf(workerUrl),
+        at(sessionId, `/screen/${encodeURIComponent(shareId)}/pcm/${seq}${query}`),
+        {
+          method: "POST",
+          headers: mediaAuthHeaders(opts),
+          body: pcm,
+          contentType: "application/octet-stream",
+          timeoutMs: 15_000,
+        },
+      );
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async stopScreen(workerUrl, sessionId, shareId, opts) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().stopScreen(workerUrl, sessionId, shareId, opts);
+      await call(orgOf(workerUrl), at(sessionId, `/screen/${encodeURIComponent(shareId)}/stop`), {
+        method: "POST",
+        headers: mediaAuthHeaders(opts),
+        timeoutMs: 10_000,
+      });
+    },
+
+    async mediaStatus(workerUrl, sessionId) {
+      if (!isRelayedMeeting(workerUrl)) return ownMedia().mediaStatus(workerUrl, sessionId);
+      const res = await call(orgOf(workerUrl), at(sessionId, "/media"), { timeoutMs: 10_000 });
+      return (await res.json()) as MeetingMediaStatus;
+    },
+  };
+
   return {
     name: own ? `${own.name}+relay` : "relay",
-    relay: { alone: !own, offered },
+    relay: { alone: !own, offered, offeredInteractive },
+    media,
     health: async () => (own ? await own.health() : []),
 
     async startSession(tunnel, session, route) {
+      const wantsInteractive = Boolean(session.interactive);
       const relayable =
         route?.relay === true &&
         session.platform === "google_meet" &&
         // A fixed IP is this workspace's own way out, kept from the start of the call to its end.
         tunnel.mode === "direct" &&
-        (await offered());
-      if (!relayable) return mine().startSession(tunnel, session, route);
+        (wantsInteractive ? await offeredInteractive() : await offered());
+      if (!relayable) {
+        if (!own) {
+          throw new MeetingBridgeError(
+            wantsInteractive ? "unsupported" : "unavailable",
+            wantsInteractive
+              ? "Interactive voice and screen sharing require a V2 meeting worker or DougBot's interactive relay."
+              : "No meeting worker configured.",
+          );
+        }
+        return own.startSession(tunnel, session, route);
+      }
 
       const viaRelay = async (): Promise<MeetingStartResult> => {
         const res = await call(route.orgId, at(session.sessionId), {
@@ -101,6 +257,7 @@ export function withRelayedMeetings(
             maxDurationSec: session.maxDurationSec,
             emptyRoomTimeoutSec: session.emptyRoomTimeoutSec,
             useLogoCamera: session.useLogoCamera !== false,
+            ...(wantsInteractive ? { interactive: true } : {}),
           }),
           timeoutMs: 45_000,
         }).catch((error) => {
@@ -109,21 +266,27 @@ export function withRelayedMeetings(
             void call(route.orgId, at(session.sessionId), { method: "DELETE", timeoutMs: 15_000 }).catch(() => {});
           throw error;
         });
-        const body = (await res.json()) as Pick<MeetingStartResult, "bootId" | "state">;
+        const body = (await res.json()) as Pick<MeetingStartResult, "bootId" | "state" | "media" | "epoch">;
         return {
           // One per call: an installation's workspaces may each have one going, and a worker holds one at a time.
           workerId: `dougbot.app/${session.sessionId}`,
           workerUrl: relayedMeetingAddress(route.orgId),
           bootId: body.bootId,
           state: body.state,
+          ...(body.media ? { media: body.media } : {}),
+          ...(body.epoch ? { epoch: body.epoch } : {}),
         };
       };
 
-      // This server's own bot first when it has an account of its own; else DougBot's, and this one's guest only when
-      // DougBot's can't go: a guest is mostly turned down, and each knock makes the next call's harder.
+      // This server's own bot first when it has an account of its own (and V2 media when interactive); else DougBot's,
+      // and this one's guest only when DougBot's can't go: a guest is mostly turned down on Google Meet.
       const ownAccount = own
         ? (await own.health().catch(() => [])).some(
-            (w) => w.account && !w.busy && w.protocolVersion === MEETING_PROTOCOL_VERSION,
+            (w) =>
+              w.account &&
+              !w.busy &&
+              w.protocolVersion === MEETING_PROTOCOL_VERSION &&
+              (!wantsInteractive || Boolean(w.media?.microphone && w.media?.screen)),
           )
         : false;
       const ways = ownAccount

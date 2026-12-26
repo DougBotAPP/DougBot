@@ -33,6 +33,7 @@ import {
   sanitizeMeetingDisplayName,
   sanitizeMeetingParticipantName,
   saveMissingTranscripts,
+  setWorkspacePause,
   startMeetingSession,
   stopOrgActiveMeetings,
   unaskedAtNever,
@@ -455,6 +456,38 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     bridge.leave = leave;
     await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
     expect((await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status).toBe("ended");
+  });
+
+  test("told to leave, an older word of the worker's doesn't put it back in the call; a pause tells it to leave too", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    // A worker that takes its time to go.
+    bridge.leave = async (_url, id) => void bridge.leaveCalls.push(id);
+    const start = async (meetingUrl: string) =>
+      (
+        await startMeetingSession(deps, {
+          orgId: ws.org.id,
+          userId: ws.user.id,
+          meetingUrl,
+          channelId: ws.channel.id,
+          source: "ui",
+        })
+      ).session.id;
+    const status = async (id: string) => (await getMeetingSessionView(deps, ws.user.id, ws.org.id, id)).status;
+    const first = await start("https://meet.google.com/abc-defg-hij");
+    bridge.pushEvent(first, { kind: "state_changed", state: "live" });
+    await leaveMeetingSession(deps, ws.user.id, ws.org.id, first);
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(first)).toBe("leaving");
+    bridge.pushEvent(first, { kind: "ended", durationSeconds: 30 });
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(first)).toBe("ended");
+
+    const second = await start("https://meet.google.com/xyz-abcd-efg");
+    bridge.pushEvent(second, { kind: "state_changed", state: "live" });
+    await setWorkspacePause(db, ws.user.id, ws.org.id, { allAgents: true });
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(second)).toBe("leaving");
+    expect(bridge.leaveCalls).toContain(second);
   });
 
   test("a leave that races the finalize leaves the session ended, told once and never pulled again", async () => {

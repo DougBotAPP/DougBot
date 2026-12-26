@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { ArtifactDetail, MediaApi, MediaModel } from "@dougbot/client";
+import { type ArtifactDetail, type MediaApi, type MediaModel, mediaKeys } from "@dougbot/client";
 import { ptBR } from "@dougbot/i18n";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
@@ -210,6 +210,69 @@ describe("a generated picture whose reply carries how it was made", () => {
 });
 
 describe("pictures a reply holds the place of", () => {
+  test("an approved video goes from the pixel Doug to its own player in the same frame", async () => {
+    const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+    const api = withMedia(createFakeApi(state));
+    const file = await api.artifacts.upload(
+      ORG_ID,
+      new File([new Uint8Array(20)], "oculos.mp4", { type: "video/mp4" }),
+      { channelId: ENG_ID },
+    );
+    const createdAt = new Date().toISOString();
+    const model = { ...MAGI, id: "muse-video-2", label: "Muse Video 2" };
+    const overview = await api.media.overview(ORG_ID);
+    api.media.overview = async () => ({ ...overview, models: [model] });
+    let ready = false;
+    api.media.generation = async (_org, id) => ({
+      id,
+      kind: "video",
+      model: model.id,
+      prompt: "a pair of glasses",
+      options: { aspect: "16:9", seconds: 12, quality: "720p" },
+      credits: 1020,
+      status: ready ? "succeeded" : "running",
+      error: null,
+      userId: null,
+      agentId: ATLAS_ID,
+      artifactId: ready ? file.id : null,
+      createdAt,
+      finishedAt: ready ? createdAt : null,
+    });
+    state.messages.push({
+      id: "m-approved",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      meta: { generations: [{ id: "g-approved", kind: "video", aspect: "16:9" }] },
+      createdAt,
+    });
+    const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
+    const card = document.querySelector(".gen-card") as HTMLElement;
+    expect(card.querySelector(".gen-card__wait")?.textContent).toBe("Gerando seu vídeo");
+    const facts = "Vídeo · 16:9 · 12 s · 720p";
+    expect(card.querySelector(".gen-card__facts")?.textContent).toBe(facts);
+    expect(card.querySelector(".gen-card__cost strong")?.textContent).toBe("1.020");
+    ready = true;
+    await act(async () => {
+      await services.queryClient.invalidateQueries({ queryKey: mediaKeys.generation(ORG_ID, "g-approved") });
+    });
+    await settle(8);
+    expect(document.querySelector(".gen-card")).toBe(card);
+    expect(card.querySelector(".gen-card__facts")?.textContent).toBe(facts);
+    const player = card.querySelector(".gen-card__video video") as HTMLVideoElement;
+    expect(player).not.toBeNull();
+    expect(card.querySelector(".gen-card__arrival")).toBeNull();
+    await act(async () => fireEvent.loadedData(player));
+    expect(card.querySelector(".gen-card__arrival")).not.toBeNull();
+    await act(async () => fireEvent.error(player));
+    expect(card.querySelector(".gen-card__wait")).toBeNull();
+    expect(card.querySelector(".gen-card__arrival")).toBeNull();
+  });
+
   test("a pending video gallery keeps its shape and only the active slide draws waves", async () => {
     const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
     const api = withMedia(createFakeApi(state));

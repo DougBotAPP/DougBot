@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, gt, inArray, lt, schema } from "@dougbot/db";
 import { COMMAND_RULE_TOOL, decidesAgentApprovals, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { decideApprovals, requiresControlCard } from "./approvals";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { ownWords } from "./context/learn";
 import { delegatedWithoutWords } from "./doug-central-prefs";
 import { ForbiddenError } from "./errors";
@@ -151,6 +152,13 @@ const strings = (v: unknown, max: number) =>
 
 /** Whether a card waits in this conversation: a bare "sim" may then be the answer to it. */
 export async function approvalWaits(db: Database, orgId: string, channelId: string): Promise<boolean> {
+  if (cachesEnabled()) {
+    const any = await hasOrgResource(orgId, "approvals", async () => {
+      const [row] = await db.select({ id: approvals.id }).from(approvals).where(eq(approvals.orgId, orgId)).limit(1);
+      return Boolean(row);
+    });
+    if (!any) return false;
+  }
   const rows = await db
     .select({ id: approvals.id })
     .from(approvals)
