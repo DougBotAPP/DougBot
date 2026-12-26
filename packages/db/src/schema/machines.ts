@@ -373,6 +373,9 @@ export const machines = pgTable(
     // managed computer again, brings the same row back.
     uniqueIndex("machines_host_org").on(t.orgId).where(sql`${t.kind} = 'host'`),
     uniqueIndex("machines_managed_org").on(t.orgId).where(sql`${t.kind} = 'managed'`),
+    index("machines_own_usage_idx")
+      .on(t.id)
+      .where(sql`${t.deletedAt} is null and (${t.executors}->'ownUsage') is not null`),
   ],
 );
 

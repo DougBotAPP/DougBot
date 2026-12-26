@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { artifacts } from "./storage";
@@ -40,5 +41,8 @@ export const blockActions = pgTable(
   (t) => [
     uniqueIndex("block_actions_act").on(t.artifactId, t.act),
     index("block_actions_org").on(t.orgId, t.createdAt),
+    index("block_actions_whatsapp_is_me_idx")
+      .on(t.orgId, sql`(${t.payload}->>'chatId')`)
+      .where(sql`${t.kind} = 'whatsapp_is_me'`),
   ],
 );

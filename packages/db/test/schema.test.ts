@@ -62,6 +62,65 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("additive partial, probe, expression, GIN, and FK indexes install cleanly", async () => {
+    const wanted = [
+      "agent_run_steps_org_run_steered_idx",
+      "agent_run_steps_run_reach_idx",
+      "messages_org_steered_idx",
+      "messages_org_pending_follow_up_idx",
+      "context_items_org_team_wide_created_idx",
+      "context_items_org_agent_person_rules_idx",
+      "context_items_org_howto_idx",
+      "approvals_approved_run_at_idx",
+      "approvals_pending_unreminded_created_idx",
+      "approvals_org_channel_created_idx",
+      "verifications_identifier_pattern_expires_idx",
+      "artifacts_org_file_channel_idx",
+      "routines_org_once_active_idx",
+      "whatsapp_messages_portal_key_idx",
+      "block_actions_whatsapp_is_me_idx",
+      "whatsapp_chats_account_member_idx",
+      "skills_org_brand_idx",
+      "mail_accounts_active_via_idx",
+      "mail_accounts_connector_conn_idx",
+      "agent_skills_skill_id_idx",
+      "marketplace_feed_remote_listed_pub_idx",
+      "approval_rules_org_action_created_idx",
+      "agent_scopes_org_scope_idx",
+      "agent_scopes_org_conn_idx",
+      "notifications_org_channel_user_idx",
+      "notifications_active_actors_gin_idx",
+      "usage_records_credential_id_idx",
+      "message_reactions_agent_id_idx",
+      "agent_work_events_agent_id_idx",
+      "machine_holds_active_until_idx",
+      "machines_own_usage_idx",
+      "agent_runs_waiting_brain_limit_idx",
+    ];
+    const rows = rowsOf<{ indexname: string; indexdef: string }>(
+      await db.execute(sql`
+        select indexname, indexdef from pg_indexes
+        where schemaname = 'public'
+          and indexname = any(array[${sql.join(
+            wanted.map((n) => sql`${n}`),
+            sql`, `,
+          )}]::text[])
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+    for (const row of rows) {
+      if (row.indexname === "notifications_active_actors_gin_idx") {
+        expect(row.indexdef).toContain("USING gin");
+        expect(row.indexdef).toContain("jsonb_path_ops");
+      } else {
+        expect(row.indexdef).toContain("USING btree");
+        expect(row.indexdef).not.toMatch(/\bDESC\b/);
+      }
+    }
+    const pattern = rows.find((r) => r.indexname === "verifications_identifier_pattern_expires_idx");
+    expect(pattern?.indexdef).toContain("text_pattern_ops");
+  });
 });
 
 describe("agents", () => {

@@ -325,7 +325,11 @@ export const routines = pgTable(
     /** Deleted: never fires again; its run history stays. */
     deletedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId), index().on(t.active, t.nextRunAt)],
+  (t) => [
+    index().on(t.orgId),
+    index().on(t.active, t.nextRunAt),
+    index("routines_org_once_active_idx").on(t.orgId).where(sql`${t.triggerType} = 'once' and ${t.deletedAt} is null`),
+  ],
 );
 
 /** One firing of a routine; `(routine_id, at)` is unique, so a slot never fires twice. */

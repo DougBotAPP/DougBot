@@ -99,6 +99,10 @@ export const mailAccounts = pgTable(
     uniqueIndex("mail_accounts_one_active_address")
       .on(t.orgId, t.address)
       .where(sql`${t.revokedAt} is null and ${t.address} <> ''`),
+    index("mail_accounts_active_via_idx").on(t.via).where(sql`${t.revokedAt} is null`),
+    index("mail_accounts_connector_conn_idx")
+      .on(t.connectorConnectionId)
+      .where(sql`${t.connectorConnectionId} is not null`),
   ],
 );
 
