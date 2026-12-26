@@ -1147,8 +1147,8 @@ function mediaTool(
     name,
     description:
       kind === "image"
-        ? `Generate an image with AI and save it to the Drive; it comes attached to your reply. Paid in credits from the workspace's media wallet (1,000 credits = US$ 1), within your monthly allowance of ${limits.monthly}. Write the prompt in English, detailed (subject, setting, light, framing, style). To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\`. Models:\n${modelLines(models, "image")}`
-        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet (1,000 credits = US$ 1), within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Write the prompt in English, describing motion and camera. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
+        ? `Generate an image with AI and save it to the Drive; it comes attached to your reply. Paid in credits from the workspace's media wallet, within your monthly allowance of ${limits.monthly}. Write the prompt in English, detailed (subject, setting, light, framing, style). To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\`. Models:\n${modelLines(models, "image")}`
+        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet, within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Write the prompt in English, describing motion and camera. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
     scope: "",
     // A generation above the agent's threshold waits for a person's yes; under it, nobody is asked.
     sensitive: limits.askAbove !== null,
@@ -1207,7 +1207,12 @@ function mediaTool(
               },
             }
           : {}),
-        why: { type: "string", maxLength: 300, description: "When it needs approval: what this is for, in one line." },
+        why: {
+          type: "string",
+          maxLength: 300,
+          description:
+            "When it needs approval, explain the purpose in one line. Quote costs only in credits, without currency conversions.",
+        },
       },
       required: ["model", "prompt"],
       additionalProperties: false,

@@ -4,6 +4,7 @@ import { ZimMediaError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   agentMonthSpent,
+  approvalView,
   catalogModeNames,
   createFileArtifact,
   createMediaGenerationToolSource,
@@ -357,6 +358,53 @@ describe("the agents' tools", () => {
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: 0 });
     expect(await createMediaGenerationToolSource(deps(zim)).tools(ctx())).toEqual([]);
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { mediaMonthlyCredits: 5000 });
+  });
+
+  test("media tools quote costs in credits only", async () => {
+    const { zim } = fakeZim();
+    for (const name of [GENERATE_IMAGE_TOOL, GENERATE_VIDEO_TOOL]) {
+      const media = await tool(zim, name);
+      expect(media.description).toContain("Credits:");
+      expect(media.description).not.toMatch(/\$|USD|dollars?/i);
+    }
+  });
+
+  test("saved media approvals keep the credits and the creative brief without the dollar conversion", async () => {
+    const why = "Commercial, 12 s at 720p: 1,020 credits, about US$ 1.02. Match the product photo.";
+    const prompt = "Show a US$ 49 price tag.";
+    const [row] = await f.db
+      .insert(schema.approvals)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        toolUseId: crypto.randomUUID(),
+        tool: GENERATE_VIDEO_TOOL,
+        scope: "",
+        params: { prompt, why },
+        actionHash: "media",
+        title: "Gerar vídeo · 1.020 créditos",
+        why,
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning();
+    if (!row) throw new Error("Missing approval");
+    const plain = "Commercial, 12 s at 720p: 1,020 credits. Match the product photo.";
+    expect(approvalView(row)).toMatchObject({
+      why: plain,
+      params: { prompt, why: plain },
+      titleParams: { why: plain },
+    });
+    expect(row.params.why).toBe(why);
+    const image = "Foto por 15 créditos (≈ US$ 0,02). Mostrar a etiqueta de US$ 49.";
+    expect(approvalView({ ...row, tool: GENERATE_IMAGE_TOOL, why: image }).why).toBe(
+      "Foto por 15 créditos. Mostrar a etiqueta de US$ 49.",
+    );
+    expect(approvalView({ ...row, why: "Video (1,020 credits, about $1.02)." }).why).toBe("Video (1,020 credits).");
+    expect(approvalView({ ...row, why: "1.020 créditos (1,02 USD)" }).why).toBe("1.020 créditos");
+    expect(approvalView({ ...row, tool: "purchase_check" }).why).toBe(why);
+    expect(approvalView({ ...row, connectionId: crypto.randomUUID() }).why).toBe(why);
   });
 
   test("a cheap generation asks nobody; one above the threshold asks first", async () => {
