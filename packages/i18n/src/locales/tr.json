@@ -1055,7 +1055,7 @@
       "title": "Sizi bekleyenler",
       "subtitle": "Şu an dikkatinizi hak edenler",
       "waiting": "Yanıtınızı bekliyor",
-      "unread": "Okunmamış",
+      "unread": "Okunmamış konuşmalar",
       "review": "İncelemede",
       "inReview": "İncelemede",
       "working": "Çalışan ajanlar",
@@ -1066,8 +1066,8 @@
       "agentChat": "Bir ajanla sohbet",
       "channel": "Grup",
       "reason": {
-        "approval": "Onayınızı istiyor",
-        "question": "Bir soru sordu"
+        "approval": "Onay",
+        "question": "Soru"
       }
     },
     "rowOptions": "{{name}} seçenekleri",
@@ -4002,6 +4002,16 @@
       "action": "Ekip eylemleri"
     },
     "empty": "“{{q}}” için bir şey bulunamadı.",
+    "recovery": {
+      "empty": "Bu filtrelerle sonuç bulunamadı.",
+      "during": "{{period}} için sonuç bulunamadı.",
+      "show": "{{filter}} olmadan {{results}} göster",
+      "date": "tarih filtresi",
+      "kind": "tür filtresi",
+      "filter": "“{{filter}}” filtresi",
+      "removed": "“{{filter}}” filtresi kaldırıldı.",
+      "undo": "Geri al"
+    },
     "hint": "Bulunduğunuz kanallarda arar.",
     "inChannel": "#{{channel}} kanalında",
     "count_one": "{{count}} sonuç",
@@ -4900,6 +4910,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Bellek açılıyor…",
+    "unavailable": "Bu belleğe erişilemiyor.",
+    "teamMemory": "Ekip belleği",
+    "agentMemory": "{{name}} belleği",
+    "personal": "Kişisel tercih",
+    "restricted": "Yalnızca ilk konuşmayı görebilenler erişebilir",
+    "copies": "Ajanın kopyalarını da kapsar",
+    "suggest": "Düzeltme öner",
+    "newText": "Önerilen metin",
+    "review": "İnceleme iste",
+    "pending": "Düzeltme inceleniyor",
+    "approval": "Düzeltme onaylanana kadar mevcut metin geçerlidir.",
+    "replaced": "Bu sürüm artık kullanılmıyor.",
     "chat": "Bu konuşmada da var",
     "document": "Belgede bulundu",
     "web": "İnternette bulundu",
@@ -9477,6 +9500,7 @@
     "sourcesHelp": "Bu uzmanın bu operasyonda hangi alanları izleyeceğini seçin. Hiçbiri işaretli değilse görebildiği her şeyi izler.",
     "sourcesAll": "Ajanın görebildiği her şey",
     "sectors": {
+      "connectors": "Uygulamalar ve veritabanları",
       "kanban": "Panolar",
       "tasks": "Görevler",
       "whatsapp": "WhatsApp",
@@ -12776,6 +12800,12 @@
     "proposes": "<b>{{agent}}</b> öneriyor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> öneriyor · {{count}} ajanın talimatları",
     "proposesManyChanges": "<b>{{agent}}</b> öneriyor · {{count}} ajanda değişiklik",
+    "memoryTitle": "{{name}} belleğini düzelt",
+    "memoryTeamTitle": "Ekip belleğini düzelt",
+    "memoryRequest": "Sohbet yanıtının kaynağından bir düzeltme önerildi.",
+    "memoryRefuse": "Reddederseniz mevcut metin geçerli kalır.",
+    "memoryBy": "Öneren {{name}}",
+    "memoryAuthor": "Ekip üyesi",
     "targetInstructions": "{{name}} talimatları",
     "targetRole": "{{name}} rolü",
     "targetSettings": "{{name}} ayarları",
@@ -15498,6 +15528,11 @@
         "name": "E-posta yanıtları hazırlayın",
         "text": "Bir e-posta gelince ajan yanıtı hazırlar.",
         "prompt": "Gelen e-postayı okuyun, konusunu ve ne kadar acil olduğunu söyleyin. Bir yanıt önerisi yazın, ama göndermeyin."
+      },
+      "review": {
+        "name": "Bağlantı özeti",
+        "text": "Bu hesaptaki yenilikler, bekleyen işler ve fırsatlar.",
+        "prompt": "Bu hesapta nelerin değiştiğini ve nelere dikkat etmek gerektiğini özetle. Onayıma sunmak üzere görev veya otomasyon öner."
       },
       "inbox": {
         "name": "Yanıt bekleyen e-postalar",
@@ -19816,7 +19851,8 @@
       "ok": "Tamam"
     },
     "routine": {
-      "inbox": "{{name}} e-postalarınızı okur ve yanıt gerektirenleri taslağıyla birlikte size doğrudan mesajla gönderir.",
+      "inbox": "{{name}}, e-postalarınızın özetini son tarihler ve yanıt önerileriyle birlikte size özel mesajla gönderir.",
+      "review": "{{name}} size özel mesajla bir özet gönderir ve onayınıza görev ve otomasyon önerileri sunar.",
       "dayPlan": "{{name}} takviminize bakar ve günün toplantılarını ve neyin hazırlanacağını size doğrudan mesajla gönderir.",
       "failed": "{{name}} retleri, iadeleri ve itirazları kontrol eder ve size doğrudan mesajla yazar.",
       "leads": "{{name}} CRM'e kimlerin geldiğine bakar ve size doğrudan mesajla kimden başlayacağınızı söyler.",
@@ -19835,6 +19871,7 @@
       "undo": "Geri al",
       "undone": "Rutin geri alındı",
       "notCreated": "Rutin oluşturulamadı. Rutinler'den oluşturabilirsiniz.",
+      "saveFailed": "Takip kapatılamadı. Rutinlerinizi kontrol edin.",
       "mailboxOnly": "Yalnızca {{address}} posta kutusu."
     },
     "telegram": {
@@ -20913,6 +20950,7 @@
     "rightHand": {
       "permanent": "Sağ kol çalışma alanının bir parçasıdır ve kanalların dışında kalır. Bir @bahsetme onu herhangi bir kanalda çağırır.",
       "updateApp": "Bu uygulama bu kartı uygulamak için çok eski. Uygulamayı güncelleyin veya değişikliği Ayarlar'dan yapın.",
+      "browserAccess": "Tarayıcı erişimi değiştirilemedi. Ajanın erişim ayarlarındaki izinleri kontrol edin.",
       "nobodyNew": "Bu karttaki herkes zaten burada ya da zaten davet edilmiş. Karttan vazgeçin veya Üyeler ve davetler bölümünden daveti yeniden gönderin."
     },
     "agent": {

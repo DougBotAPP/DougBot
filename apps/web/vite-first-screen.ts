@@ -4,7 +4,7 @@ import type { Plugin } from "vite";
 
 /** What the grouping asks of the bundler: the modules one imports as it loads (never on demand). */
 interface Graph {
-  getModuleInfo(id: string): { importedIds: readonly string[] } | null;
+  getModuleInfo(id: string): { importedIds: readonly string[]; code?: string | null } | null;
 }
 
 /** What each file of the first screen holds, by where it starts: what every page needs first, the conversation last. */
@@ -107,6 +107,7 @@ export function firstScreenChunks(src: string) {
     return found;
   };
   return {
+    debugName: "first-screen",
     name: (id: string, graph: Graph) => {
       places ??= read(graph);
       return places.get(id) ?? null;
@@ -150,7 +151,7 @@ export function firstScreenOpens(): Plugin {
     generateBundle(_options, bundle) {
       const chunks = new Map<string, Chunk>();
       for (const out of Object.values(bundle)) if (out.type === "chunk") chunks.set(out.fileName, out);
-      const loop = importLoop(chunks, CHUNK_NAMES);
+      const loop = importLoop(chunks, [...CHUNK_NAMES, "faces", "pixels", "live-avatar"]);
       if (loop) this.error(`These files import each other, and the page would stop as it loads: ${loop.join(" → ")}`);
     },
   };

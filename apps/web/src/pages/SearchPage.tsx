@@ -2,14 +2,13 @@ import type { SearchHit } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { searchHitText } from "@dougbot/client/lib/message-body";
 import {
-  formatSearch,
   groupHitsByPlace,
   markTerms,
   SEARCH_SORTS,
   type SearchSort,
   searchTerms,
 } from "@dougbot/client/lib/search-filters";
-import { Button, DougSearch, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
+import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +17,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
 import { SearchHitContext } from "@/components/search/SearchHitContext";
+import { SearchRecovery } from "@/components/search/SearchRecovery";
 import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
@@ -94,19 +94,9 @@ export function SearchPage({
           {t("searchPage.hint")}
         </EmptyState>
       )}
-      {active && search.isLoading && <LoadingList count={4} avatar={false} />}
-      {active && search.isError && !search.data && (
-        <ErrorState error={search.error} onRetry={() => void search.refetch()} />
-      )}
-      {active && search.isSuccess && hits.length === 0 && (
-        <EmptyState
-          size="panel"
-          art={<DougSearch />}
-          actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
-        >
-          {t("searchPage.empty", { q: formatSearch(chips, q) })}
-        </EmptyState>
-      )}
+      <SearchRecovery ws={ws} />
+      {active && ws.pending && <LoadingList count={4} avatar={false} />}
+      {active && search.isError && <ErrorState error={search.error} onRetry={() => void search.refetch()} />}
       {active && hits.length > 0 && (
         <div className="search-results__bar">
           <p className="small muted" style={{ margin: 0 }} role="status">
@@ -114,7 +104,7 @@ export function SearchPage({
               ? t("searchPage.countMore", { count: ws.limit })
               : t("searchPage.count", { count: hits.length })}
           </p>
-          {filtered && (
+          {chips.length > 0 && (
             <Button size="sm" variant="ghost" icon="close" onClick={() => setChips([])}>
               {t("searchPage.filtersApplied", { count: chips.length })}
             </Button>

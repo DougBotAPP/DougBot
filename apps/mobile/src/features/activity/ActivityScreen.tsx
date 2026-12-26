@@ -26,7 +26,7 @@ import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
-import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
+import { isOpen, proposalTitle, proposalWhy } from "@dougbot/client/lib/proposals";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
@@ -728,6 +728,19 @@ function TeamIdeas() {
       />
       <View style={styles.cards}>
         {open.slice(0, IDEAS_SHOWN).map((p) => {
+          if (p.target.type === "memory") {
+            const review = () => router.push({ pathname: "/proposals", params: { proposal: p.id } });
+            return (
+              <DecisionRow
+                key={p.id}
+                icon="sparkle"
+                title={proposalTitle(t, p, "", (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"))}
+                sub={t("proposals.memoryBy", { name: p.requestedBy?.name || t("proposals.memoryAuthor") })}
+                onPress={review}
+                action={<Button variant="secondary" size="sm" label={t("home.action.review")} onPress={review} />}
+              />
+            );
+          }
           const agent = dir.agentById.get(p.proposedByAgentId ?? p.agentId)?.name;
           return (
             <DecisionRow

@@ -192,6 +192,7 @@ describe("reduced motion", () => {
     const section = css.slice(start);
     // Strip the allowed blocks; no `animation:` may remain outside them.
     const outside = section.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, "");
-    expect(outside).not.toMatch(/\banimation:/);
+    // Check the whole property name. "caret-animation: manual" keeps an empty input still.
+    expect(outside).not.toMatch(/(?:^|[^\w-])(?:-webkit-)?animation\s*:/);
   });
 });

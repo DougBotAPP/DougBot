@@ -12,6 +12,19 @@ import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
   origin: {
+    loadingMemory: "Opening memory…",
+    unavailable: "This memory is unavailable.",
+    teamMemory: "Team memory",
+    agentMemory: "{{name}}’s memory",
+    personal: "Personal preference",
+    restricted: "Restricted to the original conversation",
+    copies: "Includes copies of the agent",
+    suggest: "Suggest correction",
+    newText: "Suggested text",
+    review: "Request review",
+    pending: "Correction in review",
+    approval: "The current text stays in effect until approval.",
+    replaced: "This version is no longer in use.",
     chat: "Also in this conversation",
     document: "Found in a document",
     web: "Found online",
@@ -1302,6 +1315,16 @@ export const enRest = {
     all: "All",
     kinds: { message: "Messages", context_item: "Context", action: "Team actions" },
     empty: "Nothing found for “{{q}}”.",
+    recovery: {
+      empty: "No results with these filters.",
+      during: "No results for {{period}}.",
+      show: "View {{results}} without {{filter}}",
+      date: "the date",
+      kind: "the type filter",
+      filter: "“{{filter}}”",
+      removed: "Removed the “{{filter}}” filter.",
+      undo: "Undo",
+    },
     hint: "Searches the groups you're in.",
     inChannel: "in #{{channel}}",
     count_one: "{{count}} result",
@@ -5247,6 +5270,7 @@ export const enRest = {
       "Choose which areas of this operation this specialist watches. When none are checked, it watches everything it can see.",
     sourcesAll: "Everything the agent can see",
     sectors: {
+      connectors: "Apps and databases",
       kanban: "Boards",
       tasks: "Tasks",
       whatsapp: "WhatsApp",
@@ -8605,6 +8629,12 @@ export const enRest = {
     proposes: "<b>{{agent}}</b> proposes · {{target}}",
     proposesMany: "<b>{{agent}}</b> proposes · how {{count}} agents work",
     proposesManyChanges: "<b>{{agent}}</b> proposes · changes to {{count}} agents",
+    memoryTitle: "Correct {{name}}’s memory",
+    memoryTeamTitle: "Correct team memory",
+    memoryRequest: "Correction suggested from the source of a chat answer.",
+    memoryRefuse: "If you decline, the current text stays in effect.",
+    memoryBy: "Suggested by {{name}}",
+    memoryAuthor: "Team member",
     targetInstructions: "how {{name}} works",
     targetRole: "{{name}}'s role",
     targetSettings: "{{name}}'s settings",
@@ -11283,6 +11313,12 @@ export const enRest = {
         text: "When an email arrives, the agent drafts a reply.",
         prompt:
           "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it.",
+      },
+      review: {
+        name: "Connection summary",
+        text: "Updates, pending work and opportunities in this account.",
+        prompt:
+          "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval.",
       },
       inbox: {
         name: "Emails that need a reply",
@@ -17079,7 +17115,8 @@ export const enRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft.",
+      inbox: "{{name}} sends you a private email summary with deadlines and suggested replies.",
+      review: "{{name}} sends you a private summary and suggests tasks and automations for your approval.",
       dayPlan: "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare.",
       failed: "{{name}} checks declines, refunds and disputes and sends you a DM.",
       leads: "{{name}} sees who came into the CRM and sends you in a DM who to start with.",
@@ -17102,6 +17139,7 @@ export const enRest = {
       undo: "Undo",
       undone: "Routine undone",
       notCreated: "Couldn't create the routine. You can create it in Routines.",
+      saveFailed: "Could not turn off follow-up. Check your routines.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Only the mailbox {{address}}.",
     },
@@ -18215,6 +18253,7 @@ export const enRest = {
       /** `action_card.update_app`: a card this app shows without saying all it changes. */
       updateApp: "This app is too old to apply this card. Update it, or make the change in Settings.",
       /** `action_card.nobody_new`: an invite card whose addresses all belong to members or hold an invitation. */
+      browserAccess: "Couldn’t change browser access. Check the agent’s tools and permissions in its access settings.",
       nobodyNew:
         "Everyone on this card is already here or already invited. Dismiss it, or resend an invitation in Members and invitations.",
     },

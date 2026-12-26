@@ -86,3 +86,8 @@ html:not([data-pointer]) .fact-word:focus-visible {
     animation: ac-tab-in var(--dur-base) var(--out) both;
   }
 }
+.fact-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

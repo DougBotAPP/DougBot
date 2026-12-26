@@ -5,7 +5,7 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
@@ -331,7 +331,8 @@ function OrgLayout() {
   const accent = membership?.chatPrefs?.accent;
   const palette = membership?.chatPrefs?.palette;
   const simpleMode = simpleModeOf(membership?.chatPrefs);
-  useLayoutEffect(() => {
+  // Install the workspace styles before the sidebar and conversation measure their boxes in layout effects.
+  useInsertionEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-simple-mode", simpleMode);
     if (lab) root.dataset.shape = "lab";
@@ -341,7 +342,7 @@ function OrgLayout() {
       delete root.dataset.shape;
     };
   }, [lab, simpleMode]);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     const root = document.documentElement;
     const action = accentColors(accent, resolved);
     const colors = simpleMode ? paletteColors(palette, resolved) : null;
