@@ -721,6 +721,7 @@ export const approvals = pgTable(
     index().on(t.orgId, t.status, t.createdAt),
     index().on(t.expiresAt).where(sql`${t.status} = 'pending'`),
     index().on(t.routineId, t.runAt).where(sql`${t.runAt} is not null`),
+    index("approvals_org_pending_thread_idx").on(t.orgId, t.threadRootId).where(sql`${t.status} = 'pending'`),
   ],
 );
 
@@ -1026,6 +1027,9 @@ export const agentQuestions = pgTable(
     index().on(t.expiresAt).where(sql`${t.status} = 'open'`),
     // What a workspace's agents asked, in a range of dates (the operator API).
     index().on(t.orgId, t.createdAt),
+    index("agent_questions_org_open_thread_idx")
+      .on(t.orgId, t.threadId)
+      .where(sql`${t.status} = 'open' and ${t.threadId} is not null`),
   ],
 );
 

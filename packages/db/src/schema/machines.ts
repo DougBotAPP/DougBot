@@ -509,6 +509,10 @@ export const machineAccounts = pgTable(
     primaryKey({ columns: [t.orgId, t.id] }),
     foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }).onDelete("cascade"),
     index().on(t.orgId, t.machineId),
+    index("machine_accounts_active_usage_idx")
+      .on(t.orgId, t.machineId)
+      .where(sql`${t.status} = 'active' and ${t.usage} is not null`),
+    index("machine_accounts_id_idx").on(t.id),
     check("machine_accounts_auth_method", sql`${t.authMethod} in ('cli_login', 'setup_token', 'api_key')`),
   ],
 );
