@@ -9,10 +9,12 @@ import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import type { EventEmitter } from "node:events";
 import {
+  accessSync,
   chmodSync,
   chownSync,
   closeSync,
   existsSync,
+  constants as fsConstants,
   openSync,
   readFileSync,
   readSync,
@@ -23,7 +25,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, networkInterfaces, totalmem } from "node:os";
-import { basename, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { type BoxCommands, boxSaid, parseBoxStatus, pastaRefused, settleBox, simpleBoxCommands } from "./box";
 import { currentLang, detectLang, setLang, t } from "./lang";
@@ -732,12 +734,63 @@ const composeImages = async () => {
     : [];
 };
 
+/** Pure-JS `command -v <name>` over PATH (works on Node >= 18 and Bun without spawning a shell). */
+function has(name: string): boolean {
+  const pathEnv = process.env.PATH ?? "";
+  if (!pathEnv) return false;
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      accessSync(candidate, fsConstants.X_OK);
+      return true;
+    } catch {
+      // Missing or not executable in this PATH entry.
+    }
+  }
+  return false;
+}
+
+function normalizeImageRef(ref: string): string {
+  let normalized = ref.trim();
+  if (normalized.startsWith("docker.io/library/")) normalized = normalized.slice("docker.io/library/".length);
+  else if (normalized.startsWith("docker.io/")) normalized = normalized.slice("docker.io/".length);
+  if (!normalized.includes("@")) {
+    const lastSlash = normalized.lastIndexOf("/");
+    const lastColon = normalized.lastIndexOf(":");
+    if (lastColon <= lastSlash) normalized += ":latest";
+  }
+  return normalized;
+}
+
 /** Before a download that wouldn't fit: only where images are missing, so a machine that has them is never stopped. */
 async function checkDiskSpace(ui: Ui) {
   const images = await composeImages();
-  const missing: string[] = [];
-  for (const ref of images) {
-    if ((await exec("docker", ["image", "inspect", "--format", "{{.Id}}", ref], 30_000)).code !== 0) missing.push(ref);
+  if (images.length === 0) return;
+  const listed = await exec(
+    "docker",
+    ["image", "ls", "--digests", "--format", "{{.Repository}}:{{.Tag}}\t{{.Repository}}@{{.Digest}}"],
+    30_000,
+  );
+  let missing: string[];
+  if (listed.code === 0) {
+    const present = new Set<string>();
+    for (const line of listed.stdout.split("\n")) {
+      for (const token of line.split("\t")) {
+        const trimmed = token.trim();
+        if (trimmed && !trimmed.endsWith(":<none>") && !trimmed.endsWith("@<none>")) {
+          present.add(normalizeImageRef(trimmed));
+        }
+      }
+    }
+    missing = images.filter((ref) => !present.has(normalizeImageRef(ref)));
+  } else {
+    missing = [];
+    for (const ref of images) {
+      if ((await exec("docker", ["image", "inspect", "--format", "{{.Id}}", ref], 30_000)).code !== 0)
+        missing.push(ref);
+    }
   }
   const need = diskNeededMb(missing);
   if (!need) return;
@@ -868,7 +921,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     root: process.getuid?.() === 0,
     systemd: existsSync("/run/systemd/system"),
     bpf: /\+BPF_FRAMEWORK\b/.test(spawnSync("systemctl", ["--version"], { encoding: "utf8" }).stdout ?? ""),
-    apt: spawnSync("sh", ["-c", "command -v apt-get"], { stdio: "ignore" }).status === 0,
+    apt: !mac && has("apt-get"),
     connected: (mac
       ? [macRunnerHome(homedir(), hostRunnerNames(true, homedir(), join(dir, HOST_TOKEN_FILE), readOrNull))]
       : [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME, `${SIMPLE_HOME}/${runnerNamesIn(SIMPLE_HOME, existsSync).dir}`]
@@ -2442,7 +2495,6 @@ async function setUpComputer(
   // What the agents need, first: as root on Linux, whatever mode they run in; for this user on a Mac.
   if (requirements.length) {
     ui.wait(words.installing(requirements.join(", ")), words.installingDetail);
-    const has = (name: string) => succeeds("sh", ["-c", `command -v ${name}`]);
     const apt = computer.mac || has("apt-get");
     const run = await streamed(ui, "sh", ["-s", "--", "--requirements", requirements.join(",")], await installer());
     if (run.code !== 0) {

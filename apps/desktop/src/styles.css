@@ -96,8 +96,12 @@ p {
   }
 }
 @keyframes dk-shim {
-  to {
-    background-position: -200% 0;
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
@@ -248,12 +252,13 @@ p {
   margin-top: 0;
 }
 .dk-shimmer {
-  background: linear-gradient(90deg, var(--faint) 0%, var(--ink2) 50%, var(--faint) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: dk-shim 1.6s linear infinite;
+  color: var(--ink2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dk-shimmer {
+    will-change: opacity;
+    animation: dk-shim 1.6s ease-in-out infinite;
+  }
 }
 .dk-btn-lg {
   height: 44px;

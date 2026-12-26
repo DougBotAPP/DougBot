@@ -10,6 +10,7 @@ guessed language, never audio or words.
 """
 
 import hmac
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import tempfile
 import threading
 import time
 import traceback
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 RATE = 16_000
@@ -43,26 +45,62 @@ def log(**fields):
 
 
 def form_fields(content_type, body):
-    """A multipart/form-data body's fields, by name, as bytes."""
+    """A multipart/form-data body's fields, by name, as zero-copy memoryview slices."""
     boundary = re.search(r'boundary="?([^";]+)"?', content_type)
     if not content_type.lower().startswith("multipart/form-data") or not boundary:
         return {}
+    delim = b"--" + boundary.group(1).encode()
+    pos = body.find(delim)
+    if pos < 0:
+        return {}
+    view = memoryview(body)
     fields = {}
-    for part in body.split(b"--" + boundary.group(1).encode())[1:-1]:
-        head, _, value = part.partition(b"\r\n\r\n")
-        name = re.search(rb'[\s;]name="([^"]*)"', head)
-        if name:
-            fields[name.group(1).decode()] = value.removesuffix(b"\r\n")
+    pos += len(delim)
+    while True:
+        nxt = body.find(delim, pos)
+        if nxt < 0:
+            break
+        sep = body.find(b"\r\n\r\n", pos, nxt)
+        if sep >= 0:
+            name = re.search(rb'[\s;]name="([^"]*)"', view[pos:sep])
+            if name:
+                cstart = sep + 4
+                cend = nxt - 2 if nxt - cstart >= 2 and view[nxt - 2 : nxt] == b"\r\n" else nxt
+                fields[name.group(1).decode()] = view[cstart:cend]
+        else:
+            name = re.search(rb'[\s;]name="([^"]*)"', view[pos:nxt])
+            if name:
+                fields[name.group(1).decode()] = view[nxt:nxt]
+        pos = nxt + len(delim)
     return fields
 
 
 def decode(audio):
-    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. From a file, not a pipe: an MP4 may
-    keep its index at the end."""
+    """Whatever ffmpeg reads, as 16 kHz mono float32 samples; None when it can't. Fast-paths uncompressed 16-bit mono
+    16 kHz PCM WAV without spawning ffmpeg; everything else runs from a file, not a pipe: an MP4 may keep its index at
+    the end."""
     import numpy as np
 
+    view = memoryview(audio)
+    if len(view) >= 44 and view[:4] == b"RIFF" and view[8:12] == b"WAVE":
+        try:
+            with wave.open(io.BytesIO(view), "rb") as wav:
+                if (
+                    wav.getnchannels() == 1
+                    and wav.getsampwidth() == 2
+                    and wav.getframerate() == RATE
+                    and wav.getcomptype() == "NONE"
+                ):
+                    raw = wav.readframes((MAX_SECONDS + 1) * RATE)
+                    if raw and len(raw) % 2 == 0:
+                        samples = np.frombuffer(raw, "<i2").astype(np.float32)
+                        samples *= np.float32(1.0 / 32768.0)
+                        return samples
+        except (wave.Error, EOFError, ValueError):
+            pass
+
     with tempfile.NamedTemporaryFile() as file:
-        file.write(audio)
+        file.write(view)
         file.flush()
         command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "1", "-i", file.name, "-map", "0:a:0"]
         command += ["-t", str(MAX_SECONDS + 1), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "pipe:1"]
@@ -125,7 +163,11 @@ class Models:
     decode = staticmethod(decode)
 
     def silent(self, samples):
-        return float(self.np.abs(samples).max()) < SILENCE
+        for i in range(0, len(samples), 65_536):
+            chunk = samples[i : i + 65_536]
+            if float(chunk.max()) >= SILENCE or float(chunk.min()) <= -SILENCE:
+                return False
+        return True
 
     def guess(self, samples):
         """Each language's share of Whisper tiny's first token, over the first 30 seconds."""

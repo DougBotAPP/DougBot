@@ -1,6 +1,7 @@
 """The speech server with fake models, so nothing downloads: python3 -m unittest discover -s deploy/speech"""
 
 import http.client
+import io
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+import wave
 from http.server import ThreadingHTTPServer
 
 import server
@@ -248,7 +250,9 @@ class Requests(Server):
     def test_form_fields_keep_a_recordings_bytes_exactly(self):
         audio = os.urandom(4096) + b"\r\n\r\n--\r\nname=\"x\"\r\n" + bytes(range(256)) + b"\r"
         body, content_type = form({"file": audio, "language": "pt"})
-        self.assertEqual(server.form_fields(content_type, body), {"file": audio, "language": b"pt"})
+        fields = server.form_fields(content_type, body)
+        self.assertIsInstance(fields["file"], memoryview)
+        self.assertEqual(fields, {"file": audio, "language": b"pt"})
         self.assertEqual(server.form_fields("application/json", body), {})
 
 
@@ -267,9 +271,16 @@ class Audio(unittest.TestCase):
     def test_silence_is_no_signal_at_all_and_a_quiet_voice_is_still_sound(self):
         models = server.Models.__new__(server.Models)
         models.np = np
-        self.assertTrue(models.silent(np.zeros(server.RATE, np.float32)))
+        self.assertTrue(models.silent(np.zeros(server.RATE * 10, np.float32)))
         quiet = (0.001 * np.sin(np.arange(server.RATE) / 5)).astype(np.float32)
         self.assertFalse(models.silent(quiet))
+        # Voice appearing past the first 65_536-sample chunk, including negative-only peaks.
+        late = np.zeros(140_000, np.float32)
+        late[135_000] = -0.0005
+        self.assertFalse(models.silent(late))
+        late_pos = np.zeros(140_000, np.float32)
+        late_pos[135_000] = 0.0005
+        self.assertFalse(models.silent(late_pos))
 
     def test_the_guess_shares_out_whispers_language_tokens_alone(self):
         class Session:
@@ -306,6 +317,64 @@ class Audio(unittest.TestCase):
                     samples = server.decode(file.read())
                 self.assertAlmostEqual(len(samples) / server.RATE, 2, delta=0.1)
         self.assertIsNone(server.decode(b"not audio"))
+
+    @unittest.skipIf(shutil.which("ffmpeg") is None, "needs ffmpeg")
+    def test_wav_fast_path_matches_ffmpeg_and_falls_back_for_other_formats(self):
+        # Uncompressed 16-bit mono 16 kHz PCM WAV (including memoryview input) bypasses ffmpeg bit-identically.
+        pcm = np.arange(-32768, 32768, dtype="<i2")
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(server.RATE)
+            wav.writeframes(pcm.tobytes())
+        wav_bytes = buf.getvalue()
+
+        with unittest.mock.patch.object(server.subprocess, "run", side_effect=AssertionError("should not spawn ffmpeg")):
+            fast = server.decode(memoryview(wav_bytes))
+        self.assertIsNotNone(fast)
+        self.assertEqual(fast.dtype, np.float32)
+
+        with tempfile.NamedTemporaryFile() as file:
+            file.write(wav_bytes)
+            file.flush()
+            run = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-loglevel",
+                    "error",
+                    "-threads",
+                    "1",
+                    "-i",
+                    file.name,
+                    "-map",
+                    "0:a:0",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(server.RATE),
+                    "-f",
+                    "f32le",
+                    "pipe:1",
+                ],
+                capture_output=True,
+                check=True,
+            )
+        ref = np.frombuffer(run.stdout, np.float32)
+        self.assertTrue(np.array_equal(fast, ref))
+
+        # Stereo 48 kHz WAV falls back to ffmpeg cleanly.
+        stereo_buf = io.BytesIO()
+        stereo_pcm = (np.sin(np.linspace(0, 200, 48000 * 2)) * 10000).astype("<i2")
+        with wave.open(stereo_buf, "wb") as wav:
+            wav.setnchannels(2)
+            wav.setsampwidth(2)
+            wav.setframerate(48000)
+            wav.writeframes(stereo_pcm.tobytes())
+        stereo = server.decode(memoryview(stereo_buf.getvalue()))
+        self.assertIsNotNone(stereo)
+        self.assertAlmostEqual(len(stereo) / server.RATE, 1.0, delta=0.05)
 
 
 if __name__ == "__main__":

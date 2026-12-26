@@ -557,25 +557,92 @@ body[data-window="notch"] #root {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Static dim base border + GPU-composited ::before opacity pulse (zero paint/raster per frame). */
+  .dougbot-dynamic-island[data-layout-state="compact"]:is(
+    .dynamic-island-takeover,
+    .dynamic-island-approval,
+    .dynamic-island-question,
+    .dynamic-island-failed
+  ) .dynamic-island-silhouette-body::before,
+  .dougbot-dynamic-island.dynamic-island-external:not(.dynamic-island-in-bar)[data-layout-state="compact"]:is(
+      .dynamic-island-takeover,
+      .dynamic-island-approval,
+      .dynamic-island-question,
+      .dynamic-island-failed
+    )
+    .dynamic-island-silhouette::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    pointer-events: none;
+    will-change: opacity;
+  }
+
+  .dougbot-dynamic-island[data-layout-state="compact"]:is(
+      .dynamic-island-takeover,
+      .dynamic-island-approval,
+      .dynamic-island-question,
+      .dynamic-island-failed
+    )
+    .dynamic-island-silhouette-body::before {
+    inset: 0 -1px -1px -1px;
+    border-top: 0;
+  }
+
   .dougbot-dynamic-island[data-layout-state="compact"]:is(.dynamic-island-takeover, .dynamic-island-approval)
     .dynamic-island-silhouette-body,
-  .dougbot-dynamic-island.dynamic-island-external[data-layout-state="compact"]:is(
+  .dougbot-dynamic-island.dynamic-island-external:not(.dynamic-island-in-bar)[data-layout-state="compact"]:is(
       .dynamic-island-takeover,
       .dynamic-island-approval
     )
     .dynamic-island-silhouette {
+    border-color: rgba(251, 191, 36, 0.24);
+  }
+
+  .dougbot-dynamic-island[data-layout-state="compact"]:is(.dynamic-island-takeover, .dynamic-island-approval)
+    .dynamic-island-silhouette-body::before,
+  .dougbot-dynamic-island.dynamic-island-external:not(.dynamic-island-in-bar)[data-layout-state="compact"]:is(
+      .dynamic-island-takeover,
+      .dynamic-island-approval
+    )
+    .dynamic-island-silhouette::before {
+    border-color: rgba(251, 191, 36, 0.8);
     animation: notch-rim-amber 1.8s ease-in-out infinite;
   }
 
   .dougbot-dynamic-island[data-layout-state="compact"].dynamic-island-question .dynamic-island-silhouette-body,
-  .dougbot-dynamic-island.dynamic-island-external[data-layout-state="compact"].dynamic-island-question
+  .dougbot-dynamic-island.dynamic-island-external:not(
+      .dynamic-island-in-bar
+    )[data-layout-state="compact"].dynamic-island-question
     .dynamic-island-silhouette {
+    border-color: rgba(96, 165, 250, 0.24);
+  }
+
+  .dougbot-dynamic-island[data-layout-state="compact"].dynamic-island-question .dynamic-island-silhouette-body::before,
+  .dougbot-dynamic-island.dynamic-island-external:not(
+      .dynamic-island-in-bar
+    )[data-layout-state="compact"].dynamic-island-question
+    .dynamic-island-silhouette::before {
+    border-color: rgba(96, 165, 250, 0.71);
     animation: notch-rim-blue 2.2s ease-in-out infinite;
   }
 
   .dougbot-dynamic-island[data-layout-state="compact"].dynamic-island-failed .dynamic-island-silhouette-body,
-  .dougbot-dynamic-island.dynamic-island-external[data-layout-state="compact"].dynamic-island-failed
+  .dougbot-dynamic-island.dynamic-island-external:not(
+      .dynamic-island-in-bar
+    )[data-layout-state="compact"].dynamic-island-failed
     .dynamic-island-silhouette {
+    border-color: rgba(248, 113, 113, 0.26);
+  }
+
+  .dougbot-dynamic-island[data-layout-state="compact"].dynamic-island-failed .dynamic-island-silhouette-body::before,
+  .dougbot-dynamic-island.dynamic-island-external:not(
+      .dynamic-island-in-bar
+    )[data-layout-state="compact"].dynamic-island-failed
+    .dynamic-island-silhouette::before {
+    border-color: rgba(248, 113, 113, 0.8);
     animation: notch-rim-red 2s ease-in-out infinite;
   }
 }
@@ -583,30 +650,30 @@ body[data-window="notch"] #root {
 @keyframes notch-rim-amber {
   0%,
   100% {
-    border-color: rgba(251, 191, 36, 0.24);
+    opacity: 0;
   }
   50% {
-    border-color: rgba(251, 191, 36, 0.85);
+    opacity: 1;
   }
 }
 
 @keyframes notch-rim-blue {
   0%,
   100% {
-    border-color: rgba(96, 165, 250, 0.24);
+    opacity: 0;
   }
   50% {
-    border-color: rgba(96, 165, 250, 0.78);
+    opacity: 1;
   }
 }
 
 @keyframes notch-rim-red {
   0%,
   100% {
-    border-color: rgba(248, 113, 113, 0.26);
+    opacity: 0;
   }
   50% {
-    border-color: rgba(248, 113, 113, 0.85);
+    opacity: 1;
   }
 }
 
@@ -1019,6 +1086,11 @@ body[data-window="notch"] #root {
   .dynamic-island-surface[data-edge] .dynamic-island-surface-anchor[data-tucked="true"] {
     transition: none;
   }
+
+  .dynamic-island-silhouette-body::before,
+  .dynamic-island-silhouette::before {
+    animation: none;
+  }
 }
 
 /* Against the edge the shape is flat, also while its other corners' radius is animated. */
@@ -1028,10 +1100,20 @@ body[data-window="notch"] #root {
   border-bottom-left-radius: 0 !important;
 }
 
+.dynamic-island-edge-left .dynamic-island-silhouette::before {
+  left: 0;
+  border-left-width: 0;
+}
+
 .dynamic-island-edge-right .dynamic-island-silhouette {
   border-right-width: 0 !important;
   border-top-right-radius: 0 !important;
   border-bottom-right-radius: 0 !important;
+}
+
+.dynamic-island-edge-right .dynamic-island-silhouette::before {
+  right: 0;
+  border-right-width: 0;
 }
 
 .dynamic-island-edge > .dynamic-island-hover-zone {

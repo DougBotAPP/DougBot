@@ -6,7 +6,7 @@ import type {
   HomeWidgetSpec,
   StateFieldDef,
 } from "@dougbot/ui/home-widgets";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
   WidgetActionResponse,
   WidgetSnapshot,
@@ -21,6 +21,12 @@ interface BodyProps {
   snapshot: WidgetSnapshot;
   toast: (message: string) => void;
 }
+
+const DAY_MS = 86_400_000;
+// Safe cap below JS 32-bit signed setTimeout limit (2_147_483_647 ms).
+const MAX_TIMEOUT_MS = 2_147_000_000;
+const DATE_LONG_PT_BR = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const DATE_SHORT_PT_BR = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" });
 
 const msgOf = (error: unknown): string =>
   error instanceof Error && error.message
@@ -145,11 +151,91 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
     }
   }, [currentAnswer?.at]);
 
+  const reuniaoTarget = template === "reuniao" ? Date.parse(str(data.startsAt)) : Number.NaN;
+  const contagemParsed =
+    template === "contagem" ? Date.parse(str(data.targetDate, "2027-01-15T12:00:00-03:00")) : Number.NaN;
+  const contagemSafeTarget = Number.isFinite(contagemParsed) ? contagemParsed : now;
+  const contagemDates = useMemo(() => {
+    if (template !== "contagem") return { long: "", short: "" };
+    const date = new Date(contagemSafeTarget);
+    let long = "15 de janeiro de 2027";
+    let short = "";
+    try {
+      long = DATE_LONG_PT_BR.format(date);
+    } catch {
+      long = "data alvo";
+    }
+    try {
+      short = DATE_SHORT_PT_BR.format(date);
+    } catch {
+      short = "";
+    }
+    return { long, short };
+  }, [template, contagemSafeTarget]);
+
   useEffect(() => {
     if (template !== "reuniao" && template !== "contagem") return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [template]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const arm = () => {
+      clear();
+      const current = Date.now();
+      if (template === "contagem") {
+        if (!Number.isFinite(contagemParsed)) return;
+        const remaining = contagemParsed - current;
+        if (remaining <= 0) return;
+        const untilRollover = remaining % DAY_MS || DAY_MS;
+        timer = setTimeout(
+          () => {
+            setNow(Date.now());
+            arm();
+          },
+          Math.min(MAX_TIMEOUT_MS, untilRollover + 50),
+        );
+        return;
+      }
+      if (!Number.isFinite(reuniaoTarget)) return;
+      const remaining = reuniaoTarget - current;
+      if (remaining <= 0) return;
+      if (remaining >= DAY_MS) {
+        timer = setTimeout(
+          () => {
+            setNow(Date.now());
+            arm();
+          },
+          Math.min(MAX_TIMEOUT_MS, remaining - DAY_MS + 50),
+        );
+        return;
+      }
+      const untilSec = remaining % 1000 || 1000;
+      timer = setTimeout(() => {
+        setNow(Date.now());
+        arm();
+      }, Math.min(1000, untilSec) + 10);
+    };
+    setNow(Date.now());
+    arm();
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        setNow(Date.now());
+        arm();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return () => {
+      clear();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
+  }, [template, contagemParsed, reuniaoTarget]);
 
   useEffect(() => {
     if (askOpen) askInputRef.current?.focus();
@@ -721,12 +807,10 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   function renderReuniao(): ReactNode {
     const title = str(data.eventTitle, snapshot.title);
     const when = str(data.when, "Próximo compromisso");
-    const startsAt = str(data.startsAt);
-    const target = Date.parse(startsAt);
     let timeLabel = when;
-    if (Number.isFinite(target)) {
-      const diff = Math.max(0, target - now);
-      if (diff > 0 && diff < 86_400_000) {
+    if (Number.isFinite(reuniaoTarget)) {
+      const diff = Math.max(0, reuniaoTarget - now);
+      if (diff > 0 && diff < DAY_MS) {
         const totalSec = Math.floor(diff / 1000);
         const h = Math.floor(totalSec / 3600);
         const m = Math.floor((totalSec % 3600) / 60);
@@ -1353,17 +1437,9 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
   }
 
   function renderContagem(): ReactNode {
-    const targetRaw = str(data.targetDate, "2027-01-15T12:00:00-03:00");
-    const target = Date.parse(targetRaw);
-    const safeTarget = Number.isFinite(target) ? target : Date.now();
-    const days = Math.max(0, Math.ceil((safeTarget - now) / 86_400_000));
+    const days = Math.max(0, Math.ceil((contagemSafeTarget - now) / DAY_MS));
     const pct = Math.max(0, Math.min(100, Math.round(100 * (1 - days / 120))));
-    let dateLabel = "15 de janeiro de 2027";
-    try {
-      dateLabel = new Date(safeTarget).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
-    } catch {
-      dateLabel = "data alvo";
-    }
+    const dateLabel = contagemDates.long;
     const marcos = Array.isArray(st.marcos) ? (st.marcos as Array<Record<string, unknown>>) : [];
     const toggle = (index: number) => {
       const next = marcos.map((m, i) => (i === index ? { ...m, done: m.done !== true } : { ...m }));
@@ -1377,7 +1453,7 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
           </div>
           <div className="wz-count">
             <b>{days}</b>
-            <span>dias · {new Date(safeTarget).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}</span>
+            <span>dias · {contagemDates.short}</span>
           </div>
         </>
       );
