@@ -9,6 +9,7 @@ import {
   parseTrueType,
   type TrueTypeFont,
 } from "../src";
+import { HELVETICA, HELVETICA_BOLD, textWidth } from "../src/pdf";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -171,4 +172,81 @@ test("draws the pictures it is handed by address, and leaves out the others", as
   expect(pdf).not.toContain("/Im2");
   expect(pdf).not.toContain("asset:gone");
   checkXref(pdf);
+});
+
+test("textWidth and wrap match reference metrics across ASCII, accents, CJK, surrogate pairs, and 5 KB unspaced tokens", () => {
+  const refCharWidth = (ch: string, font: "F1" | "F2" | "F3" | "F4"): number => {
+    if (font === "F3") return 600;
+    const base = ch.normalize("NFD").charAt(0);
+    const code = base.charCodeAt(0);
+    const table = font === "F2" ? HELVETICA_BOLD : HELVETICA;
+    if (code >= 32 && code <= 126) return table[code - 32] ?? 556;
+    if (ch === "—") return 1000;
+    if (ch === "–" || ch === "•") return 556;
+    return 556;
+  };
+  const refTextWidth = (text: string, font: "F1" | "F2" | "F3" | "F4", size: number) =>
+    ([...text].reduce((w, ch) => w + refCharWidth(ch, font), 0) * size) / 1000;
+
+  // Verify exact floating-point parity of textWidth across all ASCII 32..126 + control + Portuguese + punctuation + CJK + emoji.
+  const allAscii = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i)).join("");
+  const samples = [allAscii, "Relatório de março — ação • – € 100%", "漢字日本語テスト文字", "Hello 😀🚀✨ world"];
+  for (const font of ["F1", "F2", "F3", "F4"] as const) {
+    for (const s of samples) {
+      expect(textWidth(s, font, 11)).toBe(refTextWidth(s, font, 11));
+      for (const ch of s) expect(textWidth(ch, font, 9.5)).toBe(refTextWidth(ch, font, 9.5));
+    }
+  }
+
+  // Reference single-word wrap for exact line-break parity on standard fonts (content width = 595.28 - 112 = 483.28).
+  const contentWidth = 595.28 - 2 * 56;
+  const refBreak = (token: string, size: number) => {
+    const out: string[] = [];
+    let rem = token;
+    while (rem && refTextWidth(rem, "F1", size) > contentWidth) {
+      let cut = rem.length;
+      while (cut > 1 && refTextWidth(rem.slice(0, cut), "F1", size) > contentWidth) cut--;
+      out.push(rem.slice(0, cut));
+      rem = rem.slice(cut);
+    }
+    if (rem) out.push(rem);
+    return out;
+  };
+
+  // Unspaced token with mixed widths (narrow i/l, wide W/M, accents): every wrapped line must match reference breaks.
+  const mixedToken = "WmiIl09:ação-é-ü-".repeat(25);
+  const expectedLines = refBreak(mixedToken, 11);
+  const mixedPdf = latin1(markdownToPdf(mixedToken, { fonts: "standard" }));
+  const drawnLines = [...mixedPdf.matchAll(/\(([^)]*)\) Tj/g)].map((m) => m[1] ?? "");
+  expect(drawnLines).toEqual(expectedLines);
+  checkXref(mixedPdf);
+
+  // Surrogate pairs: must never split a pair into lone surrogates (which would produce extra "?" glyphs).
+  const emojiToken = "😀🚀✨🎉".repeat(40);
+  const emojiStd = latin1(markdownToPdf(emojiToken, { fonts: "standard" }));
+  checkXref(emojiStd);
+  const emojiStdText = [...emojiStd.matchAll(/\(([^)]*)\) Tj/g)].map((m) => m[1] ?? "").join("");
+  expect(emojiStdText.length).toBe([...emojiToken].length);
+  const emojiBrand = latin1(markdownToPdf(emojiToken, { fonts: "brand" }));
+  checkXref(emojiBrand);
+
+  // 5 KB unspaced token and 2 KB CJK token: O(L) fast completion in both standard and brand fonts.
+  const unspaced5k = `https://example.com/${"aB3dE6gH9jK2mN5pQ8rS".repeat(250)}`;
+  const cjk2k = "漢字日本語テスト文字".repeat(200);
+  const t0 = performance.now();
+  const pdf5kStd = latin1(markdownToPdf(unspaced5k, { fonts: "standard" }));
+  const pdf5kBrand = latin1(markdownToPdf(unspaced5k, { fonts: "brand" }));
+  const pdfCjkStd = latin1(markdownToPdf(cjk2k, { fonts: "standard" }));
+  const pdfCjkBrand = latin1(markdownToPdf(cjk2k, { fonts: "brand" }));
+  expect(performance.now() - t0).toBeLessThan(2000);
+  expect([...pdf5kStd.matchAll(/\(([^)]*)\) Tj/g)].map((m) => m[1] ?? "").join("")).toBe(unspaced5k);
+  expect([...pdfCjkStd.matchAll(/\(([^)]*)\) Tj/g)].map((m) => m[1] ?? "").join("").length).toBe(cjk2k.length);
+  for (const doc of [pdf5kStd, pdf5kBrand, pdfCjkStd, pdfCjkBrand]) checkXref(doc);
+
+  // Narrow multi-column table with overflowing unspaced tokens renders cleanly and validly.
+  const narrowCols = 14;
+  const header = `| ${Array.from({ length: narrowCols }, (_, i) => `Col${i}`).join(" | ")} |`;
+  const sep = `|${" --- |".repeat(narrowCols)}`;
+  const row = `| ${Array.from({ length: narrowCols }, (_, i) => `tok${i}_${"x".repeat(40)}`).join(" | ")} |`;
+  checkXref(latin1(markdownToPdf([header, sep, row].join("\n"), { fonts: "standard" })));
 });

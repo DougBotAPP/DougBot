@@ -52,6 +52,38 @@ describe("base64", () => {
     expect(() => fromBase64("abc$")).toThrow();
     expect(() => fromBase64("a")).toThrow();
     expect(() => fromBase64("é")).toThrow();
+    // Form feed (\f), vertical tab (\v), NBSP, excessive padding, and mid-string '=' must all throw.
+    for (const bad of ["AAAA\fAAAA", "AAAA\vAAAA", "AAAA\u00a0AAAA", "===", "AA=A", "A===", "AB====", "abcde"]) {
+      expect(() => fromBase64(bad)).toThrow(/Invalid base64/);
+    }
+  });
+
+  test("handles non-zero byteOffset subarrays, mixed alphabets, and relaxed padding identically", () => {
+    const backing = new Uint8Array(64);
+    for (let i = 0; i < backing.length; i++) backing[i] = (i * 41 + 7) & 255;
+    for (const [s, e] of [
+      [0, 0],
+      [5, 5],
+      [1, 2],
+      [1, 3],
+      [1, 4],
+      [3, 37],
+      [7, 64],
+    ] as const) {
+      const sub = backing.subarray(s, e);
+      const b64 = toBase64(sub);
+      expect(b64).toBe(Buffer.from(sub).toString("base64"));
+      const dec = fromBase64(b64);
+      expect(dec).toEqual(sub);
+      expect(Object.getPrototypeOf(dec)).toBe(Uint8Array.prototype);
+    }
+    // Mixed standard (+/) and URL-safe (-_) alphabet in the same string.
+    const mixedBytes = new Uint8Array([251, 255, 191, 251, 255, 191]);
+    expect(fromBase64("+/+_-_-_")).toEqual(mixedBytes);
+    // Relaxed padding (accepted by the strict reference decoder).
+    expect(fromBase64("AA=")).toEqual(new Uint8Array([0]));
+    expect(fromBase64("AAA==")).toEqual(new Uint8Array([0, 0]));
+    expect(fromBase64("AAAA=")).toEqual(new Uint8Array([0, 0, 0]));
   });
 });
 

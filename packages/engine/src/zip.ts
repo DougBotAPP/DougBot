@@ -114,9 +114,12 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-export function crc32(data: Uint8Array) {
+const HAS_NATIVE_CRC32 = typeof Bun !== "undefined" && typeof Bun.hash?.crc32 === "function";
+
+export function crc32(data: Uint8Array): number {
+  if (HAS_NATIVE_CRC32) return Bun.hash.crc32(data) >>> 0;
   let c = 0xffffffff;
-  for (const byte of data) c = (CRC_TABLE[(c ^ byte) & 0xff] as number) ^ (c >>> 8);
+  for (let i = 0; i < data.length; i++) c = (CRC_TABLE[(c ^ (data[i] as number)) & 0xff] as number) ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 

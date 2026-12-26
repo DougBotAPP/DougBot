@@ -189,7 +189,12 @@ export function createGeminiProvider(
               built.step.signature = d.signature;
               out(d.signature);
             } else if (d.type === "thought_summary" && d.content) {
-              built.step.summary = [...((built.step.summary as unknown[] | undefined) ?? []), d.content];
+              let summary = Array.isArray(built.step.summary) ? (built.step.summary as unknown[]) : null;
+              if (!summary) {
+                summary = [];
+                built.step.summary = summary;
+              }
+              summary.push(d.content);
               out(JSON.stringify(d.content));
               const piece = thoughtSummaryText(d.content);
               if (piece) onReasoning?.(piece);

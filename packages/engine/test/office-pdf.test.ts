@@ -289,4 +289,43 @@ describe("a presentation as a PDF", () => {
     expect(pdf.match(/\/Subtype \/Image/g)?.length).toBe(1);
     expect(pdf).toContain("/XObject << /Im1 ");
   });
+
+  test("long unspaced tokens wrap in linear time with valid cross-reference tables", async () => {
+    const longToken = `https://example.com/${"aB3dE6gH9jK2mN5pQ8rS".repeat(500)}`;
+    const unicodeToken = "ação😀漢字テスト".repeat(200);
+    const bigDeck: DeckView = {
+      theme: "sky",
+      w: 1920,
+      h: 1080,
+      slides: [
+        slide(0, [
+          el(
+            {
+              type: "text",
+              x: 40,
+              y: 40,
+              w: 1840,
+              h: 980,
+              style: { size: 8 },
+              text: [{ runs: [{ text: longToken }] }, { runs: [{ text: unicodeToken }] }],
+            },
+            0,
+          ),
+        ]),
+      ],
+    };
+    const t0 = performance.now();
+    const pdf = await slidesPdf(bigDeck, async () => null, "LongToken");
+    expect(performance.now() - t0).toBeLessThan(2000);
+    const text = latin1(pdf);
+    expect(text.startsWith("%PDF-1.4")).toBe(true);
+    expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
+    const xref = Number(/startxref\n(\d+)/.exec(text)?.[1]);
+    const table = text.slice(xref).split("\n");
+    const count = Number(table[1]?.split(" ")[1]);
+    for (let i = 1; i < count; i++) {
+      const offset = Number(table[2 + i]?.slice(0, 10));
+      expect(text.slice(offset, offset + `${i} 0 obj`.length)).toBe(`${i} 0 obj`);
+    }
+  });
 });

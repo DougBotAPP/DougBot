@@ -846,3 +846,358 @@ test("measureBand horizontally decouples crisp dark-side captions from unrelated
   expect(m.faintLine).toBe(0);
   expect(m.faintBackground).toBe(0);
 });
+
+test("measureBand is 100% bit-exact against reference implementation across dark, caption, faint, ultra-faint, bright, border, and tiny frames", () => {
+  // Independent verbatim reference of original opening() + measureBand().
+  const refPercentile = (hist: Uint32Array, total: number, q: number) => {
+    const target = q * total;
+    let seen = 0;
+    for (let v = 0; v < 256; v++) {
+      seen += hist[v] as number;
+      if (seen > target) return v;
+    }
+    return 255;
+  };
+  const refOpening = (src: Uint8Array, w: number, h: number, r: number) => {
+    const pass = (from: Uint8Array, to: Uint8Array, horizontal: boolean, min: boolean) => {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let m = min ? 255 : 0;
+          for (let d = -r; d <= r; d++) {
+            const v = horizontal
+              ? (from[y * w + Math.min(w - 1, Math.max(0, x + d))] as number)
+              : (from[Math.min(h - 1, Math.max(0, y + d)) * w + x] as number);
+            if (min ? v < m : v > m) m = v;
+          }
+          to[y * w + x] = m;
+        }
+      }
+    };
+    const a = new Uint8Array(w * h);
+    const b = new Uint8Array(w * h);
+    pass(src, a, true, true);
+    pass(a, b, false, true);
+    pass(b, a, true, false);
+    pass(a, b, false, false);
+    return b;
+  };
+  const refMeasureBand = (image: Uint8Array, width: number, y0: number, y1: number, lineRows: number) => {
+    const w = width;
+    const h = Math.max(1, y1 - y0);
+    const winRows = Math.max(1, Math.min(lineRows, h));
+    const minStemRows = Math.min(4, winRows);
+    const band = image.subarray(y0 * w, y1 * w);
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < band.length; i++) hist[band[i] as number] = (hist[band[i] as number] as number) + 1;
+    let bright = 0;
+    for (let v = 170; v < 256; v++) bright += hist[v] as number;
+    const background = refOpening(band, w, h, 3);
+    const acrRows = new Uint32Array(h);
+    const acrRuns = new Uint32Array(h);
+    const strongRows = new Uint32Array(h);
+    const strongRuns = new Uint32Array(h);
+    const acrMask = new Uint8Array(w * h);
+    const faintMask = new Uint8Array(w * h);
+    const ufMask = new Uint8Array(w * h);
+    const ufRows = new Uint32Array(h);
+    let ufTotal = 0;
+    for (let y = 0; y < h; y++) {
+      const up = Math.max(0, y - 2) * w;
+      const down = Math.min(h - 1, y + 2) * w;
+      let prevAcr = false;
+      let prevStrong = false;
+      for (let x = 2; x < w - 2; x++) {
+        const i = y * w + x;
+        const v = band[i] as number;
+        if (v < 200) {
+          prevAcr = false;
+          prevStrong = false;
+          continue;
+        }
+        const across = v - Math.max(band[i - 2] as number, band[i + 2] as number);
+        const along = v - Math.max(band[up + x] as number, band[down + x] as number);
+        const under = background[i] as number;
+        const isStrong = v - under >= 60;
+        const isFaint = !isStrong && under >= 150;
+        if (across >= 15) {
+          acrMask[i] = 1;
+          acrRows[y] = (acrRows[y] as number) + 1;
+          if (!prevAcr) acrRuns[y] = (acrRuns[y] as number) + 1;
+          prevAcr = true;
+          if (isStrong) {
+            strongRows[y] = (strongRows[y] as number) + 1;
+            if (!prevStrong) strongRuns[y] = (strongRuns[y] as number) + 1;
+            prevStrong = true;
+          } else prevStrong = false;
+        } else {
+          prevAcr = false;
+          prevStrong = false;
+        }
+        if ((across >= 15 || along >= 15) && isFaint) faintMask[i] = 1;
+        if (v >= 210 && under >= 185 && across >= 3 && v - under >= 3 && v - under < 60) {
+          ufMask[i] = 1;
+          ufRows[y] = (ufRows[y] as number) + 1;
+          ufTotal++;
+        }
+      }
+    }
+    const gatedMost = (counts: Uint32Array, runs: Uint32Array) => {
+      let sum = 0;
+      let stemRows = 0;
+      let best = 0;
+      for (let y = 0; y < h; y++) {
+        sum += counts[y] as number;
+        if ((runs[y] as number) >= 3) stemRows++;
+        if (y >= winRows) {
+          const out = y - winRows;
+          sum -= counts[out] as number;
+          if ((runs[out] as number) >= 3) stemRows--;
+        }
+        if (stemRows >= minStemRows && sum > best) best = sum;
+      }
+      return best / w;
+    };
+    let acrSum = 0;
+    let acrStemRows = 0;
+    const colAcr = new Uint32Array(w);
+    const colFaint = new Uint32Array(w);
+    let bestFaint = 0;
+    let bestFaintEnd = -1;
+    let bestColMask: Uint8Array | null = null;
+    for (let y = 0; y < h; y++) {
+      acrSum += acrRows[y] as number;
+      if ((acrRuns[y] as number) >= 3) acrStemRows++;
+      const rowOff = y * w;
+      for (let x = 2; x < w - 2; x++) {
+        const idx = rowOff + x;
+        if (acrMask[idx]) colAcr[x] = (colAcr[x] as number) + 1;
+        if (faintMask[idx]) colFaint[x] = (colFaint[x] as number) + 1;
+      }
+      if (y >= winRows) {
+        const out = y - winRows;
+        acrSum -= acrRows[out] as number;
+        if ((acrRuns[out] as number) >= 3) acrStemRows--;
+        const outOff = out * w;
+        for (let x = 2; x < w - 2; x++) {
+          const idx = outOff + x;
+          if (acrMask[idx]) colAcr[x] = (colAcr[x] as number) - 1;
+          if (faintMask[idx]) colFaint[x] = (colFaint[x] as number) - 1;
+        }
+      }
+      if (acrStemRows >= minStemRows && acrSum / w >= 0.3) {
+        const coupled = new Uint8Array(w);
+        let faintSum = 0;
+        for (let x = 2; x < w - 2; x++) {
+          if ((colAcr[x] as number) === 0) continue;
+          for (let xx = Math.max(2, x - 8); xx <= Math.min(w - 3, x + 8); xx++) coupled[xx] = 1;
+        }
+        for (let x = 2; x < w - 2; x++) if (coupled[x]) faintSum += colFaint[x] as number;
+        if (faintSum > bestFaint) {
+          bestFaint = faintSum;
+          bestFaintEnd = y;
+          bestColMask = coupled;
+        }
+      }
+    }
+    let faint = 0;
+    const faintBackgrounds = new Uint32Array(256);
+    if (bestFaint > 0 && bestFaintEnd >= 0 && bestColMask) {
+      const startY = Math.max(0, bestFaintEnd - winRows + 1);
+      for (let y = startY; y <= bestFaintEnd; y++) {
+        const up = Math.max(0, y - 2) * w;
+        const down = Math.min(h - 1, y + 2) * w;
+        for (let x = 2; x < w - 2; x++) {
+          if (!bestColMask[x]) continue;
+          const i = y * w + x;
+          const v = band[i] as number;
+          if (v < 200) continue;
+          const across = v - Math.max(band[i - 2] as number, band[i + 2] as number);
+          const along = v - Math.max(band[up + x] as number, band[down + x] as number);
+          if (across < 15 && along < 15) continue;
+          const under = background[i] as number;
+          if (v - under < 60 && under >= 150) {
+            faintBackgrounds[under] = (faintBackgrounds[under] as number) + 1;
+            faint++;
+          }
+        }
+      }
+    }
+    let bestUltra = 0;
+    let bestUltraBg = 0;
+    const minUltraPx = Math.ceil(w * 0.1);
+    if (ufTotal >= minUltraPx) {
+      const colActive = new Uint32Array(w);
+      let winUfPx = 0;
+      const patchHist = new Uint32Array(256);
+      const ufBgHist = new Uint32Array(256);
+      for (let y = 0; y < h; y++) {
+        winUfPx += ufRows[y] as number;
+        const rowOff = y * w;
+        for (let x = 2; x < w - 2; x++) if (ufMask[rowOff + x]) colActive[x] = (colActive[x] as number) + 1;
+        if (y >= winRows) {
+          const out = y - winRows;
+          winUfPx -= ufRows[out] as number;
+          const outOff = out * w;
+          for (let x = 2; x < w - 2; x++) if (ufMask[outOff + x]) colActive[x] = (colActive[x] as number) - 1;
+        }
+        if (winUfPx < minUltraPx) continue;
+        const startY = Math.max(0, y - winRows + 1);
+        let x = 2;
+        while (x < w - 2) {
+          if ((colActive[x] as number) === 0) {
+            x++;
+            continue;
+          }
+          const c0 = x;
+          let c1 = x;
+          let gap = 0;
+          x++;
+          while (x < w - 2) {
+            if ((colActive[x] as number) > 0) {
+              c1 = x;
+              gap = 0;
+            } else {
+              gap++;
+              if (gap > 8) break;
+            }
+            x++;
+          }
+          const xw = c1 - c0 + 1;
+          let px = 0;
+          let sr = 0;
+          let r0 = y;
+          let r1 = startY;
+          ufBgHist.fill(0);
+          for (let yy = startY; yy <= y; yy++) {
+            let rowHit = false;
+            const off = yy * w;
+            for (let cx = c0; cx <= c1; cx++) {
+              if (ufMask[off + cx]) {
+                px++;
+                rowHit = true;
+                const u = background[off + cx] as number;
+                ufBgHist[u] = (ufBgHist[u] as number) + 1;
+              }
+            }
+            if (rowHit) {
+              sr++;
+              if (yy < r0) r0 = yy;
+              if (yy > r1) r1 = yy;
+            }
+          }
+          if (sr < 6 || px < minUltraPx || px / xw < 1.0) continue;
+          patchHist.fill(0);
+          const py0 = Math.max(0, r0 - 3);
+          const py1 = Math.min(h - 1, r1 + 3);
+          const px0 = Math.max(0, c0 - 3);
+          const px1 = Math.min(w - 1, c1 + 3);
+          let patchTotal = 0;
+          for (let yy = py0; yy <= py1; yy++) {
+            const off = yy * w;
+            for (let cx = px0; cx <= px1; cx++) {
+              const val = band[off + cx] as number;
+              patchHist[val] = (patchHist[val] as number) + 1;
+              patchTotal++;
+            }
+          }
+          const p05 = refPercentile(patchHist, patchTotal, 0.05);
+          const med = refPercentile(patchHist, patchTotal, 0.5);
+          const p95 = refPercentile(patchHist, patchTotal, 0.95);
+          if (p05 >= 170 && p95 - med >= 5 && p95 - med > med - p05) {
+            const density = px / w;
+            if (density > bestUltra) {
+              bestUltra = density;
+              bestUltraBg = refPercentile(ufBgHist, px, 0.5);
+            }
+          }
+        }
+      }
+    }
+    const total = band.length;
+    return {
+      median: refPercentile(hist, total, 0.5),
+      p90: refPercentile(hist, total, 0.9),
+      bright: total ? bright / total : 0,
+      line: gatedMost(acrRows, acrRuns),
+      strongLine: gatedMost(strongRows, strongRuns),
+      faintLine: bestFaint / w,
+      faintBackground: faint ? refPercentile(faintBackgrounds, faint, 0.5) : 0,
+      ultraFaintLine: bestUltra,
+      ultraFaintBackground: bestUltraBg,
+    };
+  };
+
+  let seed = 0x12345678;
+  const nextRand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed;
+  };
+
+  const cases: { name: string; img: Uint8Array; w: number; y0: number; y1: number; lineRows: number }[] = [];
+
+  // 1. Dark frame with pixels in 170..199 (bright > 0, captionWhite === 0).
+  const midBright = new Uint8Array(120 * 40);
+  for (let i = 0; i < midBright.length; i++) midBright[i] = 170 + (i % 30);
+  cases.push({ name: "midBright-no-caption-white", img: midBright, w: 120, y0: 0, y1: 40, lineRows: 12 });
+
+  // 2. Crisp captions + border strokes within 0..3 px of all four edges.
+  const borderImg = new Uint8Array(120 * 48).fill(35);
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 120; x += 4) {
+      if (y < 8 || y >= 40 || x < 10 || x >= 110) borderImg[y * 120 + x] = 245;
+    }
+  }
+  cases.push({ name: "border-edge-strokes", img: borderImg, w: 120, y0: 0, y1: 48, lineRows: 10 });
+  cases.push({ name: "border-subband", img: borderImg, w: 120, y0: 5, y1: 43, lineRows: 9 });
+
+  // 3. Faint + ultra-faint light-background strokes (triggers faint coupling & ultra-faint cluster scan).
+  const faintImg = new Uint8Array(160 * 50).fill(195);
+  for (let y = 10; y < 28; y++) {
+    for (let x = 8; x < 150; x += 5) {
+      faintImg[y * 160 + x] = 235;
+      faintImg[y * 160 + x + 1] = 235;
+    }
+  }
+  const ufImg = new Uint8Array(160 * 50).fill(215);
+  for (let y = 12; y < 26; y++) {
+    for (let x = 16; x < 140; x += 4) ufImg[y * 160 + x] = 228;
+  }
+  cases.push({ name: "faint-captions", img: faintImg, w: 160, y0: 0, y1: 50, lineRows: 14 });
+  cases.push({ name: "ultra-faint-captions", img: ufImg, w: 160, y0: 0, y1: 50, lineRows: 14 });
+
+  // 4. All-bright flat and noisy frames.
+  const flatBright = new Uint8Array(100 * 36).fill(230);
+  const noisyBright = new Uint8Array(100 * 36);
+  for (let i = 0; i < noisyBright.length; i++) noisyBright[i] = 200 + (nextRand() % 56);
+  cases.push({ name: "all-bright-flat", img: flatBright, w: 100, y0: 0, y1: 36, lineRows: 12 });
+  cases.push({ name: "all-bright-noisy", img: noisyBright, w: 100, y0: 0, y1: 36, lineRows: 12 });
+
+  // 5. Tiny dimensions (w < 7, w === 7, h < 7) including w = 1..9 and h = 1..8.
+  for (const w of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    for (const h of [1, 2, 3, 6, 7, 8]) {
+      const tiny = new Uint8Array(w * h);
+      for (let i = 0; i < tiny.length; i++) tiny[i] = nextRand() % 256;
+      cases.push({ name: `tiny-${w}x${h}`, img: tiny, w, y0: 0, y1: h, lineRows: 4 });
+    }
+  }
+
+  // 6. Larger frame followed by smaller frames (ensures reused scratch buffers never leak stale state).
+  const large = new Uint8Array(324 * 96);
+  for (let i = 0; i < large.length; i++) large[i] = nextRand() % 256;
+  cases.push({ name: "large-random", img: large, w: 324, y0: 0, y1: 96, lineRows: 17 });
+  cases.push({
+    name: "small-after-large-dark",
+    img: new Uint8Array(40 * 20).fill(50),
+    w: 40,
+    y0: 0,
+    y1: 20,
+    lineRows: 8,
+  });
+  cases.push({ name: "faint-after-large", img: faintImg, w: 160, y0: 0, y1: 50, lineRows: 14 });
+
+  for (const c of cases) {
+    const got = measureBand(c.img, c.w, c.y0, c.y1, c.lineRows);
+    const want = refMeasureBand(c.img, c.w, c.y0, c.y1, c.lineRows);
+    expect({ case: c.name, ...got }).toEqual({ case: c.name, ...want });
+  }
+});

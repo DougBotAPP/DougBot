@@ -20,8 +20,36 @@ const PAD = "=".charCodeAt(0);
 /** Bytes per chunk: a multiple of 3, so only the last chunk is padded; 8192 characters out per chunk. */
 const CHUNK = 6144;
 
+interface BufferLike {
+  from(buffer: ArrayBufferLike, byteOffset?: number, length?: number): Uint8Array & { toString(enc: "base64"): string };
+  from(text: string, enc: "base64"): Uint8Array;
+}
+
+type NativeBase64Uint8Array = Uint8Array & { toBase64?: () => string };
+type NativeBase64Constructor = Uint8ArrayConstructor & {
+  fromBase64?: (text: string, options?: { alphabet?: "base64" | "base64url" }) => Uint8Array;
+};
+
+const nativeToBase64 =
+  typeof (Uint8Array.prototype as NativeBase64Uint8Array).toBase64 === "function"
+    ? ((Uint8Array.prototype as NativeBase64Uint8Array).toBase64 ?? null)
+    : null;
+const nativeFromBase64 =
+  typeof (Uint8Array as NativeBase64Constructor).fromBase64 === "function"
+    ? ((Uint8Array as NativeBase64Constructor).fromBase64 ?? null)
+    : null;
+const nodeBuffer: BufferLike | null =
+  typeof (globalThis as { Buffer?: unknown }).Buffer === "function"
+    ? ((globalThis as unknown as { Buffer: BufferLike }).Buffer ?? null)
+    : null;
+
+/** Matches canonical standard base64 (used only when length % 4 === 0 on Buffer-only runtimes). */
+const CANONICAL_STANDARD_B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
 /** `bytes` as standard base64 with padding. */
 export function toBase64(bytes: Uint8Array): string {
+  if (nativeToBase64) return nativeToBase64.call(bytes);
+  if (nodeBuffer) return nodeBuffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
   const parts: string[] = [];
   const codes = new Uint16Array((CHUNK / 3) * 4);
   for (let start = 0; start < bytes.length; start += CHUNK) {
@@ -59,6 +87,22 @@ export function toBase64(bytes: Uint8Array): string {
  * throws, so a corrupt state is never read as a shorter one.
  */
 export function fromBase64(text: string): Uint8Array {
+  // ES2025 `Uint8Array.fromBase64` rejects every non-base64 char except U+000C (\f), which our strict decoder
+  // refuses; on any syntax mismatch (mixed alphabet, relaxed padding, invalid input), fall through to the pure-JS
+  // decoder so valid edge cases decode identically and invalid inputs throw the exact same errors.
+  if (nativeFromBase64 && !text.includes("\f")) {
+    try {
+      return nativeFromBase64(text);
+    } catch {
+      try {
+        return nativeFromBase64(text, { alphabet: "base64url" });
+      } catch {
+        // Fall through to pure-JS decoder for mixed alphabets, relaxed padding, or strict error messages.
+      }
+    }
+  } else if (!nativeFromBase64 && nodeBuffer && text.length % 4 === 0 && CANONICAL_STANDARD_B64.test(text)) {
+    return new Uint8Array(nodeBuffer.from(text, "base64"));
+  }
   let length = text.length;
   while (length > 0 && isSpace(text.charCodeAt(length - 1))) length--;
   let padding = 0;
