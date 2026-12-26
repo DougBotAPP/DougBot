@@ -183,12 +183,11 @@ describe("web bundle, streaming, CSS and React Compiler performance regressions"
     expect(splitStreamingMarkdown("Short without double newline")).toEqual(["", "Short without double newline"]);
   });
 
-  test("approvals, whatsapp, and routines apply content-visibility: auto with visible interactive overrides", () => {
+  test("approvals and whatsapp apply content-visibility: auto with visible interactive overrides", () => {
     const checks: [string, string][] = [
       ["apps/web/src/pages/approvals.css", ".ap-card"],
       ["apps/web/src/pages/whatsapp.css", ".wa-msg"],
       ["apps/web/src/pages/whatsapp.css", ".wa-chat"],
-      ["apps/web/src/pages/routines.css", ".routine-row"],
     ];
     for (const [file, selector] of checks) {
       const css = read(file);

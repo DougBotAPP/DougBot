@@ -514,15 +514,9 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   background: var(--raised);
   box-shadow: var(--top);
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 84px;
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
-}
-.routine-row:is(:hover, :focus-within, .routine-row--on),
-.routine-row:has([aria-expanded="true"], [data-state="open"]) {
-  content-visibility: visible;
 }
 .routine-row[data-attention] {
   border-color: color-mix(in srgb, var(--attention) 40%, var(--line));
