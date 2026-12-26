@@ -462,17 +462,19 @@ describe("othersHere & siblingRuns minimal column projection parity", () => {
       expiresAt: new Date(Date.now() + 3600_000),
     });
 
-    // 1. Verify `othersHere` excludes `transcript` from its SQL projection and returned objects.
+    // 1. Verify `othersHere` projects only narrow `transcript` keys (never the full raw column).
     let othersResult: Awaited<ReturnType<typeof othersHere>> | undefined;
     const othersSql = await statementsDuring(async () => {
       othersResult = await othersHere(db, run2);
     });
     expect(othersSql).toHaveLength(1);
-    expect(othersSql[0]).not.toContain('"transcript"');
+    expect(othersSql[0]).not.toMatch(/"agent_runs"\."transcript"\s*,/);
     expect(othersResult?.held).toContain("Deploy prod release (env=prod)");
     expect(othersResult?.runs.map((r) => r.id)).toEqual([run1.id, run3.id]);
     for (const r of othersResult?.runs ?? []) {
-      expect("transcript" in r).toBe(false);
+      const t = (r.transcript ?? {}) as Record<string, unknown>;
+      expect(t.messages).toBeUndefined();
+      expect(t.system).toBeUndefined();
     }
 
     // 2. Verify `siblingRuns` + `alongsideHere` match identically with or without pre-read `othersHere.runs`.
@@ -480,10 +482,12 @@ describe("othersHere & siblingRuns minimal column projection parity", () => {
       const direct = await siblingRuns(db, run2);
       expect(direct.map((s) => s.run.id)).toEqual([run1.id]);
       expect(direct[0]?.task).toBe("relatório atualizado pelo steer");
-      expect("transcript" in (direct[0]?.run ?? {})).toBe(false);
+      const t = (direct[0]?.run.transcript ?? {}) as Record<string, unknown>;
+      expect(t.messages).toBeUndefined();
+      expect(t.system).toBeUndefined();
     });
     // The `agent_runs` list select must not fetch the full `transcript` JSONB column.
-    expect(fromDirectSql[0]).not.toContain('"transcript"');
+    expect(fromDirectSql[0]).not.toMatch(/"agent_runs"\."transcript"\s*,/);
 
     const blockDirect = await alongsideHere(db, run2);
     const blockFromRead = await alongsideHere(db, run2, othersResult?.runs);

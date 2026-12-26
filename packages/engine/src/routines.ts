@@ -86,8 +86,9 @@ import { can, getMembership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
 import { maySql } from "./permissions";
 import { isRightHand } from "./right-hand";
-import { rondaGate, rondaModelOf } from "./ronda";
+import { localCheck, rondaGate, rondaModelOf } from "./ronda";
 import { isRondaTarget } from "./ronda-changes";
+import { finishLocalCheck, reviewAuthorized } from "./ronda-local";
 import {
   type RoutineBrainInput,
   resolveRoutineBrainInput,
@@ -375,6 +376,7 @@ export type RoutineState = AppApi.RoutineState;
 
 export interface RoutineView {
   reviewId?: string;
+  reviewAi?: boolean;
   id: string;
   name: string;
   agentId: string;
@@ -451,6 +453,7 @@ export interface RoutineView {
 
 export interface RoutineInput {
   reviewId?: string;
+  reviewAi?: boolean;
   name?: string;
   agentId: string;
   prompt: string;
@@ -1207,7 +1210,7 @@ async function views(
       id: r.id,
       name: r.name,
       ...(viewerId === r.createdByUserId && typeof r.proactivity?.reviewId === "string"
-        ? { reviewId: r.proactivity.reviewId }
+        ? { reviewId: r.proactivity.reviewId, reviewAi: r.proactivity.scheduledAi === true }
         : {}),
       agentId: r.agentId,
       prompt: right.reads || right.publicPrompt ? r.prompt : null,
@@ -1662,6 +1665,7 @@ async function saveConnectionReview(
   fields: typeof routines.$inferInsert,
   now: Date,
   automatic: boolean,
+  scheduledAi = false,
 ) {
   const { orgId, agentId, createdByUserId } = fields;
   if (!createdByUserId) throw new Error("Missing connection owner");
@@ -1673,7 +1677,17 @@ async function saveConnectionReview(
       .from(routines)
       .where(and(eq(routines.orgId, orgId), sql`${routines.proactivity}->>'reviewId'=${reviewId}`))
       .limit(1);
-    if (existing) return null;
+    // The automatic reader may have won the race with a person's explicit choice. Upgrade only
+    // their own live, free review in place, keeping a single history and schedule per account.
+    if (
+      existing &&
+      (!scheduledAi ||
+        existing.deletedAt ||
+        !existing.active ||
+        existing.createdByUserId !== createdByUserId ||
+        existing.proactivity?.scheduledAi === true)
+    )
+      return null;
     const [membership] = rowsOf<{ declined: boolean }>(
       await tx.execute(sql`select team_week->'declinedReviews' ? ${reviewId} as declined
       from organization_members where org_id=${orgId} and user_id=${createdByUserId} for update`),
@@ -1683,24 +1697,35 @@ async function saveConnectionReview(
       await tx.execute(sql`update organization_members set team_week=jsonb_set(team_week,'{declinedReviews}',(team_week->'declinedReviews') - ${reviewId}::text)
        where org_id=${orgId} and user_id=${createdByUserId}`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`review-agent:${agentId}`}))`);
-    await checkRoutineCap(tx, orgId, agentId);
-    const [saved] = await tx
-      .insert(routines)
-      .values({ ...fields, proactivity: { reviewId }, report: "when_new" })
-      .returning();
+    await checkRoutineCap(tx, orgId, agentId, existing?.id);
+    const data = { ...fields, proactivity: { reviewId, ...(scheduledAi ? { scheduledAi } : {}) }, report: "when_new" };
+    const [saved] = existing
+      ? await tx
+          .update(routines)
+          .set({ ...data, updatedAt: now })
+          .where(and(eq(routines.id, existing.id), isNull(routines.deletedAt), eq(routines.active, true)))
+          .returning()
+      : await tx.insert(routines).values(data).returning();
     if (!saved) throw new Error("Missing connection review");
+    if (existing) {
+      // The sweep's queued local slot cannot inherit consent for an additional turn.
+      await tx
+        .update(routineRuns)
+        .set({ status: "superseded", code: "superseded", finishedAt: now })
+        .where(and(eq(routineRuns.routineId, existing.id), eq(routineRuns.status, "queued")));
+    }
     const [run] = await tx
       .insert(routineRuns)
-      .values({ orgId, routineId: saved.id, at: now, trigger: automatic ? "schedule" : "manual" })
+      .values({ orgId, routineId: saved.id, at: now, trigger: scheduledAi ? "manual" : "schedule" })
       .returning();
     if (!run) throw new Error("Missing initial review");
     await enqueueRoutineJob(tx, run);
     await recordAudit(tx, {
       orgId,
       ...actingFor(createdByUserId),
-      action: "routine.created",
+      action: existing ? "routine.updated" : "routine.created",
       target: { type: "routine", id: saved.id },
-      details: { agentId, trigger: "schedule", review: owner.review.kind, automatic },
+      details: { agentId, trigger: "schedule", review: owner.review.kind, automatic, scheduledAi },
     });
     return saved;
   });
@@ -1787,7 +1812,8 @@ export async function createRoutine(
   await checkTarget(db, orgId, agent.id, input.target, actorId);
   const trigger = await resolveTrigger(deps, actorId, orgId, input.trigger);
   checkFrequency(trigger, input.target);
-  if (!input.paused && startsRuns(trigger.triggerType, input.target)) await checkRoutineCap(db, orgId, agent.id);
+  if (!input.reviewId && !input.paused && startsRuns(trigger.triggerType, input.target))
+    await checkRoutineCap(db, orgId, agent.id);
   if (input.trigger.type === "email") await checkWatchable(db, orgId, agent.id, input.trigger.accountId, actorId);
   if (input.trigger.type === "connector") await checkConnectorTrigger(db, orgId, agent.id, input.trigger, actorId);
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
@@ -1824,6 +1850,7 @@ export async function createRoutine(
       { orgId, agentId: agent.id, createdByUserId: actorId, name, prompt, target: { type: "dm" }, ...trigger },
       new Date(),
       false,
+      input.reviewAi === true,
     );
     if (!saved) throw new ValidationError("This connection already has a review or was declined");
     return getRoutineView(db, actorId, orgId, saved.id, deps.hooks);
@@ -2106,6 +2133,14 @@ export async function updateRoutine(
   ) {
     throw new ForbiddenError("A connection review stays private to its creator");
   }
+  if (
+    isRondaTarget(current.target) &&
+    ((patch.target && patch.target.type !== "dm") ||
+      (patch.trigger && patch.trigger.type !== "schedule") ||
+      (patch.agentId && patch.agentId !== current.agentId))
+  ) {
+    throw new ForbiddenError("A ronda stays in its agent's private conversation");
+  }
   // A widget's routine follows its widget (ADR 0135 §4): only pausing and resuming it happen here.
   if (
     targetOf(current).type === "widget" &&
@@ -2184,7 +2219,8 @@ export async function updateRoutine(
     : null;
   if (patch.target !== undefined || set.agentId) {
     if (!set.agentId) await checkTarget(db, orgId, agentId, target, current.createdByUserId);
-    if (patch.target !== undefined) set.target = target as unknown as Record<string, unknown>;
+    if (patch.target !== undefined && !isRondaTarget(current.target))
+      set.target = target as unknown as Record<string, unknown>;
   }
   if (patch.access !== undefined) set.access = routineAccessOf(patch.access);
   if (patch.report !== undefined) set.report = routineReportOf(patch.report);
@@ -2258,6 +2294,8 @@ export async function updateRoutine(
   }
   const active = patch.active ?? current.active;
   if (patch.active !== undefined) set.active = active;
+  if (patch.active === false && isRondaTarget(current.target) && current.proactivity?.scheduledAi)
+    set.proactivity = { ...current.proactivity, scheduledAi: false };
   // A person resumes it: whatever paused it is behind it.
   if (patch.active === true) {
     set.pausedReason = null;
@@ -2554,6 +2592,7 @@ export async function duplicateRoutine(
     .insert(routines)
     .values({
       ...copy,
+      ...(isRondaTarget(current.target) ? { proactivity: { ...current.proactivity, scheduledAi: false } } : {}),
       brain: copiedBrain,
       name: (options.name?.trim() || `${current.name} (copy)`).slice(0, 120),
       active: false,
@@ -2711,7 +2750,13 @@ export async function queueRoutineRun(
   return deps.db.transaction(async (tx) => {
     const [run] = await tx
       .insert(routineRuns)
-      .values({ orgId: routine.orgId, routineId: routine.id, at, trigger })
+      .values({
+        orgId: routine.orgId,
+        routineId: routine.id,
+        at,
+        trigger,
+        ...(trigger === "manual" && routine.proactivity?.reviewId ? { event: { reviewRequested: true } } : {}),
+      })
       .onConflictDoNothing()
       .returning();
     if (!run) return null;
@@ -3033,9 +3078,13 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     const t = targetOf(routine);
     return t.type === "conversation" && t.reminder === true;
   })();
-  const cap = plainReminder
-    ? { blocked: null }
-    : await checkUsageCap(db, run.orgId, { agentId: routine.agentId, personWaiting });
+  if (routine.proactivity?.reviewId && run.trigger === "manual" && !reviewAuthorized(routine.proactivity, run))
+    return skip("ronda_nothing");
+  const local = localCheck(routine, run.trigger);
+  const cap =
+    plainReminder || local
+      ? { blocked: null }
+      : await checkUsageCap(db, run.orgId, { agentId: routine.agentId, personWaiting });
   if (cap.blocked) {
     const skipped = await skipRoutineRun(db, run.id, "usage_cap");
     if (routine.triggerType === "once") {
@@ -3073,6 +3122,11 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       ? await reviewOwner(db, run.orgId, creator, reviewId, agent.id)
       : null;
   if (reviewId && !owner) return skip("ronda_nothing");
+  const kind = owner?.review.kind;
+  const localReview =
+    local && owner && (kind === "whatsapp" || kind === "mail") ? ({ id: owner.review.id, kind } as const) : undefined;
+  // Generic tools and databases have no safe deterministic reader. Old schedules never fall back to AI.
+  if (local && owner && !localReview) return skip("ronda_nothing");
   const once = routine.triggerType === "once";
   // It ran: a one-off is done (it stays listed, inactive).
   const ran = async () => {
@@ -3181,7 +3235,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     if ("pause" in firing) return paused(firing.pause);
     widget = firing.widget;
     aiUserId = firing.aiUserId;
-  } else if (deps.ai && isRightHand(agent)) {
+  } else if (!local && deps.ai && isRightHand(agent)) {
     aiUserId = (await rightHandWorkAi({ ...deps.ai, db }, agent, [creator], routineBrainOf(routine.brain))).person;
   }
 
@@ -3219,11 +3273,11 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   }
   // A ronda (ADR 9004): what changed, in code, then the judge; nothing worth it passes the slot without a model run.
   let opening = false;
-  if (isRondaTarget(routine.target)) {
+  if (isRondaTarget(routine.target) || localReview) {
     const ronda = await rondaGate(
       {
         db,
-        judge: deps.context ? judgeOf(deps.context) : null,
+        judge: !local && deps.context ? judgeOf(deps.context) : null,
         googleCalendar: async (_db, orgId, _personId, from, to) => {
           const reader =
             deps.sectorCards?.calendar !== undefined
@@ -3255,10 +3309,11 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             }
           : null,
       },
-      { routine, run, agent, personId: creator },
+      { routine, run, agent, personId: creator, review: localReview },
     );
     // The scheduled briefing and manual runs can include sector cards. Later interruptions go through
     // the same personal limit and deduplication as other agents' initiatives.
+    let cardMessageId: string | null = null;
     const shown =
       deps.sectorCards && isRightHand(agent) && !ronda.hideCards && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
@@ -3269,9 +3324,36 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             opening: !("skip" in ronda) && ronda.opening,
             since: ronda.since,
             sources: ronda.sources,
+            onPosted: (id) => {
+              cardMessageId = id;
+            },
           })
         : [];
     if ("skip" in ronda) return skip(ronda.skip);
+    if (local) {
+      const completed = await finishLocalCheck(
+        deps,
+        routine.orgId,
+        agent.id,
+        {
+          routineId: routine.id,
+          routineRunId: run.id,
+          name: routine.name,
+          creatorUserId: creator,
+          deliverTo,
+          trigger: run.trigger,
+          dueAt: run.at.toISOString(),
+          access: "read",
+          report: "when_new",
+          ...(owner ? { review: owner.review } : {}),
+        },
+        ronda.event,
+        shown,
+        cardMessageId,
+      );
+      if (!completed) await skip("ronda_nothing");
+      return;
+    }
     opening = ronda.opening;
     if (shown.length > 0) {
       await db
@@ -3428,7 +3510,12 @@ export async function takeOverRoutine(
   }
   const [row] = await db
     .update(routines)
-    .set({ createdByUserId: actorId, pausedReason: null, updatedAt: new Date() })
+    .set({
+      createdByUserId: actorId,
+      pausedReason: null,
+      updatedAt: new Date(),
+      ...(actorId !== current.createdByUserId ? { proactivity: sql`${routines.proactivity} - 'scheduledAi'` } : {}),
+    })
     .where(and(eq(routines.id, current.id), eq(routines.orgId, orgId)))
     .returning();
   if (!row) throw new NotFoundError("Routine not found");

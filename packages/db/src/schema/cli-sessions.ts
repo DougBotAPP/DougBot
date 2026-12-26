@@ -21,6 +21,8 @@ export interface CliSessionDelivered {
   readAnswer?: true;
   /** It started on a quick answer's short text: the first turn with the full one starts a new session. */
   shortText?: true;
+  /** IDs of rule and wiki blocks seen in this session, for checking access before resuming it. */
+  references?: { rules: string[]; wiki: string[] };
   /**
    * What "# This turn" already told it, as hashes (`cli-session/said.ts`): the blocks that hold until they change, by
    * name; the memory lines, by the item's id; the built-in guides named.

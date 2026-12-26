@@ -15,7 +15,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { scalarParams } from "./approvals";
-import { runAuthorityById } from "./authority";
+import { runAuthorityById, transcriptKeys } from "./authority";
 import { mayJoin, type RunTrigger, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent } from "./events";
@@ -240,24 +240,40 @@ export async function takeInbox(
   runId: string,
   options: { awaitTriage?: boolean } = {},
 ): Promise<string[]> {
+  return (await claimInbox(db, runId, options, false)) ?? [];
+}
+
+/** A turn checks cancellation under the same lock as its inbox. A canceled run
+ * leaves its messages for redispatch even if it stopped while waiting for triage. */
+export function takeTurnInbox(db: Executor, runId: string, options: { awaitTriage?: boolean } = {}) {
+  return claimInbox(db, runId, options, true);
+}
+
+async function claimInbox(
+  db: Executor,
+  runId: string,
+  options: { awaitTriage?: boolean },
+  checkCanceled: boolean,
+): Promise<string[] | null> {
   const deadline = Date.now() + TRIAGE_GRACE_MS;
+  const canceled = checkCanceled ? sql`status = 'canceled'` : sql`false`;
   for (;;) {
-    // Keep the row lock through the clear in one round trip. A second reader sees the cleared row
-    // or a later append. Never rewrite an empty inbox. Only a pending triage returns a null batch.
+    // A second reader sees the cleared row or a later append. Never rewrite an empty inbox.
     const triaging = options.awaitTriage && Date.now() < deadline ? underTriage : sql`false`;
-    const [batch] = rowsOf<{ ids: string[] | null }>(
+    const [batch] = rowsOf<{ ids: string[] | null; canceled: boolean }>(
       await db.execute(sql`
       with inbox as (
-        select id, pending_message_ids as pending, ${triaging} as waiting
+        select id, pending_message_ids as pending, ${triaging} as waiting, ${canceled} as canceled
         from ${agentRuns} where id = ${runId}::uuid for update
       ), taken as (
         update ${agentRuns} set pending_message_ids = '{}'::uuid[]
-        from inbox where ${agentRuns.id} = inbox.id and not inbox.waiting and cardinality(inbox.pending) > 0
+        from inbox where ${agentRuns.id} = inbox.id and not inbox.waiting and not inbox.canceled and cardinality(inbox.pending) > 0
         returning to_jsonb(inbox.pending) as ids
       )
-      select ids from taken union all select null::jsonb from inbox where waiting
+      select ids, false as canceled from taken union all select null::jsonb, canceled from inbox where waiting or canceled
     `),
     );
+    if (batch?.canceled) return null;
     if (batch?.ids !== null) return batch?.ids ?? [];
     await Bun.sleep(TRIAGE_POLL_MS);
   }
@@ -268,13 +284,22 @@ export async function takeInbox(
  * `TRIAGE_GRACE_MS`), in the same read.
  */
 export async function unreadNow(db: Executor, runId: string, options: { awaitTriage?: boolean } = {}) {
+  return (await inboxNow(db, runId, options)).pending;
+}
+
+/** Read the current report destination and remaining messages in one snapshot. */
+export async function inboxNow(db: Executor, runId: string, options: { awaitTriage?: boolean } = {}) {
   const deadline = Date.now() + TRIAGE_GRACE_MS;
   for (;;) {
     const [row] = await db
-      .select({ pending: agentRuns.pendingMessageIds, triaging: options.awaitTriage ? underTriage : sql`false` })
+      .select({
+        pending: agentRuns.pendingMessageIds,
+        workId: agentRuns.workId,
+        triaging: options.awaitTriage ? underTriage : sql`false`,
+      })
       .from(agentRuns)
       .where(eq(agentRuns.id, runId));
-    if (!row?.triaging || Date.now() >= deadline) return row?.pending ?? [];
+    if (!row?.triaging || Date.now() >= deadline) return { pending: row?.pending ?? [], workId: row?.workId ?? null };
     await Bun.sleep(TRIAGE_POLL_MS);
   }
 }
@@ -417,6 +442,11 @@ export async function heldHere(
   return (await othersHere(db, run)).held;
 }
 
+export type SiblingHeader = Pick<
+  AgentRun,
+  "id" | "orgId" | "channelId" | "agentId" | "triggerMessageId" | "createdAt" | "background" | "status" | "transcript"
+>;
+
 /**
  * Minimal `agent_runs` columns read by `othersHere`, `siblingRuns`, `alongsideHere`, and quote-to-sibling routing.
  * Deliberately excludes `transcript` and other large/unused columns to avoid detoasting multi-hundred-KB JSONB on
@@ -451,11 +481,18 @@ export type SiblingRun = Pick<
   | "brain"
   | "waitingMachineId"
   | "createdAt"
->;
+> & {
+  transcript?: AgentRun["transcript"];
+};
+
+export const siblingTranscriptSql = () => sql<Record<string, unknown> | null>`case
+  when ${agentRuns.background} or ${agentRuns.status} = 'waiting_approval' then null
+  when ${agentRuns.status} = 'waiting_input' then ${transcriptKeys("request", "waitingForBrain", "pending")}
+  else ${transcriptKeys("request")} end`;
 
 /**
  * The agent's other active runs in this run's conversation, read in one statement: `held`, what they wait on a
- * person's decision for (`heldHere`'s block), and `runs`, the runs themselves in this channel, oldest first, which
+ * person's decision for (`heldHere`'s block), and `runs`, their headers in this channel, oldest first, which
  * parallel work reads (`alongsideHere`, docs/adr/doug-0038-parallel-work.md). One statement for both: the context
  * pays for the conversation's other runs once (the query budget, `budget-queries.test.ts`).
  */
@@ -467,9 +504,19 @@ export async function othersHere(
   > & {
     createdAt?: Date;
   },
-): Promise<{ held: string | null; runs: SiblingRun[] }> {
+): Promise<{ held: string | null; runs: (SiblingRun & { transcript: AgentRun["transcript"] })[] }> {
   const rows = await db
-    .select({ run: SIBLING_RUN_COLUMNS, title: approvals.title, params: approvals.params, status: approvals.status })
+    .select({
+      run: {
+        ...SIBLING_RUN_COLUMNS,
+        // The join can repeat a run once per card. Only taskOf and holdsMessages
+        // use this projection. Quote routing reads its own minimal columns.
+        transcript: siblingTranscriptSql(),
+      },
+      title: approvals.title,
+      params: approvals.params,
+      status: approvals.status,
+    })
     .from(agentRuns)
     .leftJoin(
       approvals,
@@ -506,7 +553,7 @@ export async function othersHere(
   const runs = rows.flatMap((r) => {
     if (r.run.channelId !== run.channelId || seen.has(r.run.id)) return [];
     seen.add(r.run.id);
-    return [r.run as SiblingRun];
+    return [r.run];
   });
   runs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const held = rows

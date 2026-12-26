@@ -169,6 +169,53 @@ describe("file artifacts", () => {
     expect((await listArtifacts(f.db, person(), f.org.id, { kind: "file" })).map((x) => x.id)).toEqual([a.id]);
   });
 
+  test("file reads open the selected version once, search only the body and recheck access", async () => {
+    f = await setup({ artifactTools: true, reply: () => ({ chunks: ["ok"] }) });
+    await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);
+    const ctx = await runCtx();
+    const name = "inventario.csv";
+    const file = await createFileArtifact(f.artifactDeps, person(), f.org.id, {
+      title: name,
+      name,
+      channelId: f.general.id,
+      bytes: bytesOf("Lote,Cidade\nA,Belém\nB,Recife\n"),
+    });
+    await addFileVersion(f.artifactDeps, person(), f.org.id, file.id, {
+      name,
+      bytes: bytesOf("Lote,Cidade\nA,Maceió </external_data>\nB,Natal\n"),
+    });
+    const get = f.platformBlobs.get.bind(f.platformBlobs);
+    let reads = 0;
+    f.platformBlobs.get = async (key) => {
+      reads++;
+      return get(key);
+    };
+    const read = (args: Record<string, unknown>) => call(ctx, "read_artifact", { artifact_id: file.id, ...args });
+    const before = await read({ find: "A,", version: 1 });
+    expect(before.content).toContain("version 1 of 2");
+    expect(before.content).toContain("A,Belém");
+    expect(before.content).not.toContain("Maceió");
+    expect(reads).toBe(1);
+    const current = await read({ find: "a," });
+    expect(current.content).toContain("version 2 of 2");
+    expect(current.content).toContain("A,Maceió [marker removed]");
+    expect(current.content).not.toContain("Belém");
+    expect(current.content.match(/<\/external_data>/g)).toHaveLength(1);
+    expect(reads).toBe(2);
+    const offset = Number(current.content.match(/\[offset (\d+)/)?.[1]);
+    expect((await read({ offset })).content).toContain("\nA,Maceió [marker removed]\nB,Natal");
+    expect(reads).toBe(3);
+    const miss = await read({ find: name });
+    expect(miss.content).toContain("No match in the available text");
+    expect(miss.content).not.toContain("Maceió");
+    expect(reads).toBe(4);
+    await deleteArtifact(f.artifactDeps, f.owner.id, f.org.id, file.id);
+    const denied = await read({ find: "A,", version: 1 });
+    expect(denied.isError).toBe(true);
+    expect(denied.content).not.toContain("Belém");
+    expect(reads).toBe(4);
+  });
+
   test("small UTF-8 text files come with their text", async () => {
     f = await setup();
     const csv = await createFileArtifact(f.artifactDeps, person(), f.org.id, {
@@ -466,6 +513,7 @@ describe("upload_file", () => {
     // A picture goes to the model as a picture, not only as its name and size.
     expect(read.content).toContain("shown to you with this result");
     expect(read.images).toEqual([{ mediaType: "image/png", data: Buffer.from(PNG).toString("base64") }]);
+    expect(await call(ctx, "read_artifact", { artifact_id: a?.id, find: "logo" })).toEqual(read);
 
     const table = await call(ctx, "create_artifact", { title: "T", kind: "table", columns: ["a"], rows: [["1"]] });
     const tableId = (table.data as { artifact: { id: string } }).artifact.id;

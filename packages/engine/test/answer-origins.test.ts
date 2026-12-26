@@ -151,3 +151,33 @@ test("a real answer makes a retrieved memory readable from the chat without putt
     await f.close();
   }
 });
+
+test("a passage deep in a long memory cites the original item and leaves its unrelated content out of chat", async () => {
+  const f = await setup({
+    reply: (request) => ({
+      chunks: [
+        JSON.stringify(request.system).includes("NF-701 tem prazo de 37 dias")
+          ? "Entrega em 37 dias."
+          : "Prazo desconhecido.",
+      ],
+    }),
+  });
+  try {
+    const item = await insertContextItem(f.db, {
+      orgId: f.org.id,
+      kind: "decision",
+      scopeType: "org",
+      content: `${"Registro de conferência. ".repeat(120)}NF-701 tem prazo de 37 dias, a contar da emissão da nota.`,
+    });
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: "@dev qual o prazo de entrega da NF-701?" });
+    await drainOutbox(f.db, f.handlers);
+    const reply = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1);
+    expect(reply?.meta.origins).toMatchObject([{ text: "37 dias", origin: { kind: "memory", id: item.id } }]);
+    expect(JSON.stringify(reply?.meta)).not.toContain("conferência");
+    expect(
+      await memorySource(f.db, f.owner.id, { messageId: reply?.id ?? "", orgId: f.org.id, memoryId: item.id }),
+    ).toMatchObject({ text: item.content });
+  } finally {
+    await f.close();
+  }
+});

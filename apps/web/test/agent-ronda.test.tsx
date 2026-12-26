@@ -22,7 +22,7 @@ test("Ronda: turned on from the select, it shows the next pass, the last one and
   await settle(8);
   const select = within(card()).getByRole("combobox", { name: "Quando passa" });
   expect(select.textContent).toBe("Desligada");
-  expect(within(card()).queryByRole("button", { name: "Acompanhar agora" })).toBeNull();
+  expect(within(card()).queryByRole("button", { name: "Acompanhar agora com IA" })).toBeNull();
 
   await click(select);
   await click(screen().getByRole("option", { name: "8h, 13h e 18h" }));
@@ -31,7 +31,9 @@ test("Ronda: turned on from the select, it shows the next pass, the last one and
   expect(set?.args.slice(0, 3)).toEqual([ORG_ID, ADA_ID, "three_daily"]);
   expect(within(card()).getByRole("combobox", { name: "Quando passa" }).textContent).toBe("8h, 13h e 18h");
   expect(card().textContent).toContain("Próxima:");
-  expect(within(card()).getByRole("button", { name: "Acompanhar agora" })).toBeTruthy();
+  expect(card().textContent).toContain("Sem IA · grátis");
+  expect(state.rondas?.[ADA_ID]?.scheduledAi).toBe(false);
+  expect(within(card()).getByRole("button", { name: "Acompanhar agora com IA" })).toBeTruthy();
 });
 
 test("Ronda: a slot that passed with nothing new says so", async () => {
@@ -65,6 +67,6 @@ test("Ronda on the right hand: a row in what it does on its own, with the select
   const set = state.calls.find((c) => c.method === "agents.setRonda");
   expect(set?.args.slice(0, 3)).toEqual([ORG_ID, LODI_ID, "three_daily"]);
   const after = screen().getByText("Acompanhar sozinho").closest(".settings-row") as HTMLElement;
-  expect(within(after).getByRole("button", { name: "Acompanhar agora" })).toBeTruthy();
+  expect(within(after).getByRole("button", { name: "Acompanhar agora com IA" })).toBeTruthy();
   expect(after.textContent).toContain("Próxima:");
 });

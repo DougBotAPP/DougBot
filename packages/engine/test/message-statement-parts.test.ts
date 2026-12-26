@@ -81,6 +81,13 @@ test("a message's statement holds the parts that can find rows for it, and only 
   const named = await statementOf({ author: person, body: "@dev olha isso" }, true);
   expect(named).toContain("om.handle = any(");
   expect(root).not.toContain("om.handle = any(");
+  // Channel permission overrides for the sender (individual, roles, everyone) are read just once,
+  // even when starting work, steering and answering a card are all possible.
+  for (const statement of [root, reply, quoted, cardless, named]) {
+    expect(statement.match(/from channel_permission_overrides o\b/g)).toHaveLength(3);
+  }
+  expect(agent).not.toContain("from channel_permission_overrides o");
+  expect(named.match(/from channels jc\b/g)).toHaveLength(2); // floor and active, independent of busy state
 });
 
 test("with the conversation's kind, a channel's statement leaves out what only a task, a file or a DM finds", async () => {

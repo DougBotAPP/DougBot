@@ -16,6 +16,7 @@ for (const mode of ["reference", "client and document type"]) {
     const personId = f.owner.id;
     const agentId = f.agent.id;
     const { routineId } = await setRonda(f, personId, orgId, agentId, "hourly", "UTC", undefined, {
+      scheduledAi: true,
       sources: { sectors: ["drive"] },
     });
     const routine = await routineRow(f, routineId ?? "");

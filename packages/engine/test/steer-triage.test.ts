@@ -15,7 +15,7 @@ import {
   setWorkspaceBusyMessageMode,
   stopChecksSettled,
 } from "../src";
-import { markTriage, TRIAGE_GRACE_MS, takeInbox, unreadNow } from "../src/run-inbox";
+import { inboxNow, markTriage, TRIAGE_GRACE_MS, takeInbox, takeTurnInbox, unreadNow } from "../src/run-inbox";
 import { type AgentRun, addRunStep } from "../src/runs";
 import { ROUTE_RELEASED_JOB } from "../src/steering";
 import { answerSteering, type Fixture, setup } from "./fixtures";
@@ -311,6 +311,29 @@ describe("a message sent while the agent works", () => {
     expect(batches).toContainEqual(pending);
     expect(await runById(run.id)).toMatchObject({ pendingMessageIds: [], afterMessageIds: later });
     expect(await takeInbox(f.db, crypto.randomUUID())).toEqual([]);
+  });
+
+  test("a turn canceled during triage leaves both inboxes intact for redispatch", async () => {
+    const { run, threadId } = await working();
+    const sent = await send(threadId, "inclui o gráfico por região", elsewhereJudge(new Set()));
+    const later = [crypto.randomUUID()];
+    const byId = eq(schema.agentRuns.id, run.id);
+    await f.db.update(schema.agentRuns).set({ afterMessageIds: later }).where(byId);
+    const current = await countQueries(() => inboxNow(f.db, run.id));
+    expect(current.queries).toBe(1);
+    expect(current.result).toEqual({ pending: [sent.id], workId: null });
+    await markTriage(f.db, { id: sent.id, orgId: f.org.id, createdAt: new Date(sent.createdAt) }, true);
+    const waiting = takeTurnInbox(f.db, run.id, { awaitTriage: true });
+    await Bun.sleep(50);
+    await f.db.update(schema.agentRuns).set({ status: "canceled" }).where(byId);
+    expect(await waiting).toBeNull();
+    expect(await runById(run.id)).toMatchObject({ pendingMessageIds: [sent.id], afterMessageIds: later });
+    const stopped = await countQueries(() => takeTurnInbox(f.db, run.id));
+    expect(stopped).toEqual({ result: null, queries: 1 });
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(byId);
+    const resumed = await countQueries(() => takeTurnInbox(f.db, run.id));
+    expect(resumed).toEqual({ result: [sent.id], queries: 1 });
+    expect(await takeTurnInbox(f.db, run.id)).toEqual([]);
   });
 
   test("the run waits a moment for a message under triage, never past the grace, and not at all without one", async () => {

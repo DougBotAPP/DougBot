@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
 import { caches, cachesEnabled } from "./cache";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
@@ -140,12 +140,14 @@ export async function runReadOutside(
   memo: OutsideMemo = {},
   options: {
     skipStepRead?: boolean;
+    /** A tool-result check made alongside this run's header in the same transaction. */
+    stepOutside?: boolean;
     trigger?: { meta: Record<string, unknown>; threadId: string | null; channelId: string; createdAt: Date } | null;
   } = {},
 ): Promise<boolean> {
   const key = `${run.orgId}:${run.id}`;
   if (caches.readOutsideRuns.get(key)) return true;
-  let read = options.skipStepRead ? false : await readOutsideItself(db, run);
+  let read = options.skipStepRead ? false : await readOutsideItself(db, run, options.stepOutside);
   if (!read) {
     memo.conversation ??= await conversationReadOutside(db, run, authority, options.trigger);
     read = memo.conversation;
@@ -155,26 +157,29 @@ export async function runReadOutside(
 }
 
 /** What the run read with its own calls, its conversation aside. */
-async function readOutsideItself(db: Executor, run: OutsideRun): Promise<boolean> {
+async function readOutsideItself(db: Executor, run: OutsideRun, stepOutside?: boolean): Promise<boolean> {
   const tried = run.transcript?.harnessTried;
   return (
     (Array.isArray(tried) && tried.some((l) => typeof l === "string" && HARNESS_OUTSIDE.test(l))) ||
-    stepReadOutside(db, run)
+    (stepOutside ?? stepReadOutside(db, run))
   );
 }
 
-async function stepReadOutside(db: Executor, run: OutsideRun): Promise<boolean> {
-  const [step] = await db
+function outsideSteps(db: Executor, runId: string | typeof agentRuns.id) {
+  return db
     .select({ id: agentRunSteps.id })
     .from(agentRunSteps)
     .where(
       and(
-        eq(agentRunSteps.runId, run.id),
+        eq(agentRunSteps.runId, runId),
         eq(agentRunSteps.kind, "tool_result"),
         sql`${agentRunSteps.data}->'data'->>'outside' = 'true'`,
       ),
-    )
-    .limit(1);
+    );
+}
+
+async function stepReadOutside(db: Executor, run: OutsideRun): Promise<boolean> {
+  const [step] = await outsideSteps(db, run.id).limit(1);
   return Boolean(step);
 }
 
@@ -190,19 +195,39 @@ export async function runReadOutsideById(db: Executor, orgId: string, runId: str
   return run ? runReadOutside(db, run) : false;
 }
 
+const outsideFields = () => ({
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  background: agentRuns.background,
+  transcript: transcriptKeys("steeredBy", "harnessTried"),
+});
+
 async function outsideRun(db: Executor, orgId: string, runId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return null;
   const [run] = await db
-    .select({
-      id: agentRuns.id,
-      orgId: agentRuns.orgId,
-      triggerMessageId: agentRuns.triggerMessageId,
-      background: agentRuns.background,
-      transcript: transcriptKeys("steeredBy", "harnessTried"),
-    })
+    .select(outsideFields())
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
   return run ?? null;
+}
+
+/** Closed runs returning together. Each keeps its own authority, session and conversation check. */
+export async function runsReadingOutside(db: Executor, orgId: string, ids: string[]) {
+  const found = new Set<string>();
+  const unique = [...new Set(ids)];
+  if (!unique.length) return found;
+  const runs = await db
+    .select({
+      ...outsideFields(),
+      stepOutside: sql<boolean>`exists (${outsideSteps(db, agentRuns.id)})`,
+    })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, unique)));
+  for (const run of runs) {
+    if (await runReadOutside(db, run, undefined, {}, { stepOutside: run.stepOutside })) found.add(run.id);
+  }
+  return found;
 }
 
 /** The refusal code of a remembered rule naming an address no person wrote (`remember`). */

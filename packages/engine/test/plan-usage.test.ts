@@ -424,6 +424,29 @@ async function kindsScene() {
   return { atlas, ada, run, spend, handed };
 }
 
+test("the turn delivering an automatic routine report belongs to routines too", async () => {
+  const { run, spend } = await kindsScene();
+  const id = await run(f.agent.id);
+  const [trigger] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, id));
+  if (!trigger) throw new Error("Missing turn");
+  await f.db.insert(schema.messages).values({
+    id: trigger.triggerMessageId,
+    orgId: f.org.id,
+    channelId: f.general.id,
+    authorAgentId: f.agent.id,
+    authorType: "agent",
+    body: "Report",
+    meta: {
+      notice: { kind: "routine_handoff", refs: { routineId: crypto.randomUUID(), routineRunId: crypto.randomUUID() } },
+    },
+  });
+  await spend(f.agent.id, id, 12000);
+  const view = await orgPlanUsage(f.db, f.owner.id, f.org.id);
+  expect(view.accounts.find((a) => a.accountId === PESSOAL)?.kinds).toEqual([
+    { kind: "routines", tokens: 12000, percent: 80 },
+  ]);
+});
+
 test("an account's use splits by kind: handoffs, people (calls with no run too), routines", async () => {
   const { atlas, ada, run, spend, handed } = await kindsScene();
   await spend(ada.id, await handed(ada.id), 30_000);
