@@ -528,10 +528,10 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
 }
 @keyframes drive-track {
   from {
-    left: -40%;
+    transform: translateX(-100%);
   }
   to {
-    left: 100%;
+    transform: translateX(250%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -819,22 +819,21 @@ html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
 }
 @keyframes drive-fold-drift-a {
   to {
-    transform: translate(14%, 10%) scale(1.18);
-    border-radius: 58% 42% 37% 63% / 56% 59% 41% 44%;
+    transform: translate3d(14%, 10%, 0) scale(1.18, 1.08);
   }
 }
 @keyframes drive-fold-drift-b {
   to {
-    transform: translate(-12%, 14%) scale(0.86);
-    border-radius: 37% 63% 46% 54% / 62% 38% 62% 38%;
+    transform: translate3d(-12%, 14%, 0) scale(0.86, 0.96);
   }
 }
 @keyframes drive-fold-drift-c {
   to {
-    transform: translate(10%, -12%) scale(1.12);
-    border-radius: 63% 37% 54% 46% / 38% 62% 38% 62%;
+    transform: translate3d(10%, -12%, 0) scale(1.12, 1.04);
   }
 }
+/* Pause the aurora at rest (and off screen) so idle folders trigger zero paints; play on hover or focus. */
+.drive-folder:not(:hover, :focus-within) :is(.drive-folder__aurora, .drive-folder__blob),
 .drive-folder[data-asleep] :is(.drive-folder__aurora, .drive-folder__blob) {
   animation-play-state: paused;
 }

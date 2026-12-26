@@ -24,6 +24,17 @@
 
 /* ── Board ──────────────────────────────────────────────────────────────── */
 /* A portal card is read and acted on through its own buttons: nothing drags, so it neither lifts nor shows a grab. */
+.portal-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.portal-card:is(:hover, :focus-within),
+.portal-card:nth-child(-n + 12),
+.issues-col__slot:nth-child(-n + 12) > .portal-card,
+.portal-cards > li:nth-child(-n + 12) > .portal-card,
+.portal-card:has([aria-expanded="true"]) {
+  content-visibility: visible;
+}
 .portal-card,
 .portal-card:hover {
   cursor: default;

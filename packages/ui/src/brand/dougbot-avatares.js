@@ -4220,7 +4220,7 @@ function addGlassPart(field, part, x0, y0, z0, stepXY, stepZ, nxy, nz, firstPart
         const dx = x0 + i * stepXY - axis;
         for (let k = 0;k < nz; k++) {
           const z = Math.abs(z0 + k * stepZ) * invZ;
-          const rho = Math.hypot(dx, z);
+          const rho = Math.sqrt(dx * dx + z * z);
           const d = sampleSD2D(axis + rho, y) * Math.min(1, zScale);
           const at = off + i + k * plane;
           field[at] = firstPart ? d : smax(field[at], d, joinK);
@@ -4240,7 +4240,7 @@ function addGlassPart(field, part, x0, y0, z0, stepXY, stepZ, nxy, nz, firstPart
         const x = x0 + i * stepXY;
         for (let k = 0;k < nz; k++) {
           const z = Math.abs(z0 + k * stepZ) * invZ;
-          const rho = Math.hypot(dy, z);
+          const rho = Math.sqrt(dy * dy + z * z);
           const d = sampleSD2D(x, axis + rho) * Math.min(1, zScale);
           const at = off + i + k * plane;
           field[at] = firstPart ? d : smax(field[at], d, joinK);
@@ -4309,7 +4309,7 @@ function addGlassPart(field, part, x0, y0, z0, stepXY, stepZ, nxy, nz, firstPart
       for (let k = 0;k < nz; k++) {
         const z = Math.abs(z0 + k * stepZ);
         const top = Math.max(0, (z - (flatZ + crown)) / rz);
-        const d = (1 - Math.hypot(side, top)) * scale;
+        const d = (1 - Math.sqrt(side * side + top * top)) * scale;
         const at = off + i + k * plane;
         field[at] = firstPart ? d : smax(field[at], d, joinK);
       }
@@ -4481,6 +4481,7 @@ function createRenderer(onContextRestored) {
   gl.bindTexture(gl.TEXTURE_3D, dummyTex);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, 1, 1, 1, 0, gl.RED, gl.HALF_FLOAT, new Uint16Array([0]));
   const shapes = new Map;
+  let nextBakedId = 0;
   let sweepPending = false;
   const upload = (shape, grid) => {
     const b = shape.bounds;
@@ -4490,8 +4491,9 @@ function createRenderer(onContextRestored) {
     const cy = b.minY + ry;
     if (isCapsule(shape)) {
       const rz = halfDepth(shape);
-      const radius = Math.ceil(Math.hypot(rx, ry, rz) + GLASS_REACH);
+      const radius = Math.ceil(Math.sqrt(rx * rx + ry * ry + rz * rz) + GLASS_REACH);
       return {
+        id: ++nextBakedId,
         texture: null,
         gridXY: 1,
         boxMin: [0, 0, 0],
@@ -4508,7 +4510,7 @@ function createRenderer(onContextRestored) {
       };
     }
     const baked = bakeVolume3D(shape, grid.xy, grid.z);
-    const radius = Math.ceil(Math.hypot(rx, ry, baked.halfDepth) + GLASS_REACH);
+    const radius = Math.ceil(Math.sqrt(rx * rx + ry * ry + baked.halfDepth * baked.halfDepth) + GLASS_REACH);
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_3D, tex);
@@ -4519,6 +4521,7 @@ function createRenderer(onContextRestored) {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
     return {
+      id: ++nextBakedId,
       texture: tex,
       gridXY: grid.xy,
       boxMin: baked.boxMin,
@@ -4586,24 +4589,15 @@ function createRenderer(onContextRestored) {
     return tile;
   };
   const readColor = colorReader();
-  const shown = {
-    baked: null,
-    view: null,
-    pixels: 0,
-    color: "",
-    ink: "",
-    regions: new Float32Array(8),
-    contours: ["", ""]
-  };
-  return (shape, view, look, scale) => {
+  const MAX_GLASS_CACHE = 16;
+  const glassCache = new Map;
+  let gpuContours = ["", ""];
+  return (shape, view, look, scale, allowHi = true) => {
     if (gl.isContextLost())
       return null;
-    const baked = shapeOf(shape, scale >= 1.4);
+    const baked = shapeOf(shape, allowHi !== false && scale >= 2.2);
     const { cx, cy, radius } = baked;
     const pixels = Math.min(MAX_PIXELS, Math.max(MIN_PIXELS, Math.ceil(2 * radius * scale)));
-    if (canvas.width < pixels)
-      canvas.width = canvas.height = pixels;
-    const image = { canvas, x: 0, y: canvas.height - pixels, size: pixels, cx, cy, radius };
     const eyeZ = "eyeZ" in shape ? shape.eyeZ : [];
     regions.fill(0);
     const contours = ["", ""];
@@ -4613,24 +4607,26 @@ function createRenderer(onContextRestored) {
       sizes.set([region.w, region.h * exposedHeight(region.w, region.h)], 2 * slot);
       contours[slot] = socketKey(mark);
     });
-    const turn = shown.view ? Math.abs(view.cY - shown.view.cY) + Math.abs(view.sY - shown.view.sY) + Math.abs(view.sP - shown.view.sP) + Math.abs(view.cP - shown.view.cP) : Infinity;
-    if (shown.baked === baked && shown.pixels === pixels && shown.color === look.color && shown.ink === look.ink && contours.every((k, slot) => k === shown.contours[slot]) && regions.every((v, i) => v === shown.regions[i]) && turn < SAME_VIEW / (radius * scale)) {
-      return image;
+    const cacheKey = `${baked.id}|${pixels}|${look.color}|${look.ink}`;
+    const cached = glassCache.get(cacheKey);
+    if (cached) {
+      const turn = Math.abs(view.cY - cached.view.cY) + Math.abs(view.sY - cached.view.sY) + Math.abs(view.sP - cached.view.sP) + Math.abs(view.cP - cached.view.cP);
+      if (cached.contours[0] === contours[0] && cached.contours[1] === contours[1] && regions.every((v, i) => v === cached.regions[i]) && turn < SAME_VIEW / (radius * scale)) {
+        glassCache.delete(cacheKey);
+        glassCache.set(cacheKey, cached);
+        return cached.image;
+      }
     }
-    shown.baked = baked;
-    shown.view = view;
-    shown.pixels = pixels;
-    shown.color = look.color;
-    shown.ink = look.ink;
-    shown.regions.set(regions);
+    if (canvas.width < pixels)
+      canvas.width = canvas.height = pixels;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, eyeTex);
     look.eyes.forEach(({ mark }, slot) => {
-      if (contours[slot] === shown.contours[slot])
+      if (contours[slot] === gpuContours[slot])
         return;
       gl.texSubImage2D(gl.TEXTURE_2D, 0, slot * SOCKET_TILE, 0, SOCKET_TILE, SOCKET_TILE, gl.RED, gl.UNSIGNED_BYTE, tileOf(mark, contours[slot]));
     });
-    shown.contours = contours;
+    gpuContours = contours;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_3D, baked.texture ?? dummyTex);
     gl.uniform4fv(u.eyeRegion, regions);
@@ -4655,11 +4651,55 @@ function createRenderer(onContextRestored) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    return image;
+    let entry = cached;
+    if (entry) {
+      glassCache.delete(cacheKey);
+    } else if (glassCache.size >= MAX_GLASS_CACHE) {
+      const oldest = glassCache.entries().next().value;
+      if (oldest) {
+        glassCache.delete(oldest[0]);
+        entry = oldest[1];
+      }
+    }
+    if (!entry) {
+      const snap = document.createElement("canvas");
+      snap.width = snap.height = pixels;
+      const snapCtx = snap.getContext("2d");
+      if (!snapCtx)
+        return { canvas, x: 0, y: canvas.height - pixels, size: pixels, cx, cy, radius };
+      entry = {
+        canvas: snap,
+        ctx: snapCtx,
+        view: { cY: 0, sY: 0, sP: 0, cP: 0, facing: 0 },
+        regions: new Float32Array(8),
+        contours: ["", ""],
+        image: { canvas: snap, x: 0, y: 0, size: pixels, cx, cy, radius }
+      };
+    } else {
+      if (entry.canvas.width !== pixels || entry.canvas.height !== pixels) {
+        entry.canvas.width = entry.canvas.height = pixels;
+      } else {
+        entry.ctx.clearRect(0, 0, pixels, pixels);
+      }
+      entry.image.size = pixels;
+      entry.image.cx = cx;
+      entry.image.cy = cy;
+      entry.image.radius = radius;
+    }
+    entry.ctx.drawImage(canvas, 0, canvas.height - pixels, pixels, pixels, 0, 0, pixels, pixels);
+    entry.view.cY = view.cY;
+    entry.view.sY = view.sY;
+    entry.view.sP = view.sP;
+    entry.view.cP = view.cP;
+    entry.view.facing = view.facing;
+    entry.regions.set(regions);
+    entry.contours = contours;
+    glassCache.set(cacheKey, entry);
+    return entry.image;
   };
 }
 var renderer;
-function renderGlass(shape, view, look, scale) {
+function renderGlass(shape, view, look, scale, allowHi = true) {
   if (renderer === undefined) {
     renderer = null;
     try {
@@ -4668,7 +4708,7 @@ function renderGlass(shape, view, look, scale) {
       console.warn("open-bot-avatar: glass is unavailable, drawing flat", error);
     }
   }
-  return renderer?.(shape, view, look, scale) ?? null;
+  return renderer?.(shape, view, look, scale, allowHi) ?? null;
 }
 
 // node_modules/open-bot-avatar/dist/dom/materials/glass.js
@@ -4765,8 +4805,8 @@ function addPart(g, part) {
         const z = Math.abs(g.z0 + k * STEP);
         let d;
         if (rounded) {
-          const side = (part.rxy - sd) / part.rxy, top = (z - part.depth / 2 + part.rz) / part.rz;
-          d = (1 - Math.hypot(Math.max(0, side), Math.max(0, top))) * Math.min(part.rxy, part.rz);
+          const side = Math.max(0, (part.rxy - sd) / part.rxy), top = Math.max(0, (z - part.depth / 2 + part.rz) / part.rz);
+          d = (1 - Math.sqrt(side * side + top * top)) * Math.min(part.rxy, part.rz);
         } else
           d = Math.min(sd, Math.max(0.55, h) - z);
         const at = i + j * nx + k * plane;
@@ -4810,7 +4850,7 @@ function surfaceNets(g) {
             count++;
           }
         }
-        const norm = Math.hypot(gx, gy, gz) || 1;
+        const norm = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
         const id = vertices.length / 6;
         ids[cell] = id;
         vertices.push(g.x0 + (i + sx / count) * STEP, g.y0 + (j + sy / count) * STEP, g.z0 + (k + sz / count) * STEP, gx / norm, gy / norm, gz / norm);
@@ -4835,7 +4875,8 @@ function scatterRoots(vertices, indices) {
     const a = indices[i] * 6, b = indices[i + 1] * 6, c = indices[i + 2] * 6;
     const abx = vertices[b] - vertices[a], aby = vertices[b + 1] - vertices[a + 1], abz = vertices[b + 2] - vertices[a + 2];
     const acx = vertices[c] - vertices[a], acy = vertices[c + 1] - vertices[a + 1], acz = vertices[c + 2] - vertices[a + 2];
-    const area = 0.5 * Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx);
+    const cx = aby * acz - abz * acy, cy = abz * acx - abx * acz, cz = abx * acy - aby * acx;
+    const area = 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
     const count = Math.floor(area * ROOT_DENSITY + random());
     for (let n = 0;n < count; n++) {
       const u = Math.sqrt(random()), v = u * random();
@@ -6387,8 +6428,11 @@ function preencher(ctx, pts) {
 var caminhos = new Map;
 var P = (d) => {
   let p = caminhos.get(d);
-  if (!p)
+  if (!p) {
+    if (caminhos.size >= 512)
+      caminhos.delete(caminhos.keys().next().value);
     caminhos.set(d, p = new Path2D(d));
+  }
   return p;
 };
 var caixaD = (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
@@ -6708,7 +6752,7 @@ var mul2 = (A, B) => [
   A[0] * B[4] + A[2] * B[5] + A[4],
   A[1] * B[4] + A[3] * B[5] + A[5]
 ];
-function montarTela(el, chave, definicao, profundidade) {
+function montarTela(el, chave, definicao, profundidade, leituraFrequente = false) {
   const cap = avatarExtent(definicao, profundidade);
   const wrap = document.createElement("div");
   wrap.style.cssText = "position:relative;width:100%;height:100%;pointer-events:none";
@@ -6721,7 +6765,7 @@ function montarTela(el, chave, definicao, profundidade) {
   return {
     chave,
     canvas,
-    ctx: canvas.getContext("2d"),
+    ctx: canvas.getContext("2d", leituraFrequente ? { willReadFrequently: true } : undefined),
     cap,
     fit: null,
     layout: "",
@@ -6885,7 +6929,7 @@ function pintar(sup, frame, tamanho, o) {
   }
   const aplicar = (m) => ctx.setTransform(escala * m[0], escala * m[1], escala * m[2], escala * m[3], escala * m[4] - sup.left, escala * m[5] - sup.top);
   c.plano = (z) => aplicar(plano(z));
-  const coat = !dePelo && acabamento && sup.comVolume && temCorpo ? acabamento.render(vol, view, { color: o.cor, ink: o.cor, eyes: [] }, escala) : null;
+  const coat = !dePelo && acabamento && sup.comVolume && temCorpo ? acabamento.render(vol, view, { color: o.cor, ink: o.cor, eyes: [] }, escala, !o.parado) : null;
   c.chapado = !coat && !dePelo;
   let coatPintado = false;
   const doCorpo = [];
@@ -7178,7 +7222,12 @@ function montarAvatar(host, inicial) {
     if (visivel)
       requestFrame();
   });
-  if (host.style.position !== "relative" && getComputedStyle(host).position === "static")
+  if (
+    host.style.position !== "relative" &&
+    host.style.position !== "absolute" &&
+    host.style.position !== "fixed" &&
+    getComputedStyle(host).position === "static"
+  )
     host.style.position = "relative";
   const sincroniza = () => {
     fundoEm = -Infinity;
@@ -7241,7 +7290,7 @@ function montarAvatar(host, inicial) {
     const assenta = Math.abs(sono - (dormindo ? 1 : 0)) > 0.004 || Math.abs(chamando - (p.estado === "pedindo" ? 1 : 0)) > 0.004;
     const chave = `${def.id}|${fundo}`;
     if (!sup || sup.chave !== chave || !host.contains(sup.canvas))
-      sup = montarTela(host, chave, def, fundo);
+      sup = montarTela(host, chave, def, fundo, parado);
     const cor = mix4(quem.cor, "#2E3136", 0.42 * sono);
     const olho = (lado) => ({
       aberto: Math.max(0.09, (1 - pose.blink) * (1 - 0.4 * (lado ? pose.squintR : pose.squintL))),
@@ -7253,6 +7302,7 @@ function montarAvatar(host, inicial) {
     const denovo = pintar(sup, quadro, tamanho, {
       cor,
       acabamento: MATERIAIS[material] ?? null,
+      parado,
       rosto,
       chama: chamando,
       pulso: reduz ? 0 : Math.sin(time * 4.2),

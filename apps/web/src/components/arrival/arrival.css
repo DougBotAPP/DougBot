@@ -103,7 +103,8 @@
   background: #ffffff40;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .team-scene__trail[data-state="walk"] i {
+  .team-scene .team-scene__trail[data-state="walk"] i {
+    background: var(--db-texto, #fff);
     animation: team-walk 1.1s ease-in-out infinite;
     animation-delay: calc(var(--n) * 0.14s);
   }
@@ -115,11 +116,9 @@
   0%,
   36%,
   100% {
-    background: var(--db-texto, #fff);
     opacity: 0.25;
   }
   14% {
-    background: var(--db-texto, #fff);
     opacity: 1;
   }
 }
