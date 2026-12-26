@@ -1,6 +1,6 @@
 import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
 import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
-import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
   CREDIT_NANO_USD,
@@ -1528,7 +1528,7 @@ async function openLiveSession(
     voice = liveVoiceFor(agent.id, agent.voice);
     brain = { orgId, userId, channelId: cid, agentId: agent.id, zone };
   } else if (input.kind === "call") {
-    const room = await liveRoom(deps, orgId, input.roomId ?? "");
+    const room = await liveRoom(deps, orgId, input.roomId ?? "", { tailLines: 40 });
     if (room.hostUserId !== userId)
       throw new ForbiddenError("Only the room's host runs its agents", "live_voice.not_host");
     if (!input.agentId || !room.agentIds.includes(input.agentId)) throw new NotFoundError("Agent not in this room");
@@ -1906,7 +1906,7 @@ export interface LiveRoomView {
   reportMessageId: string | null;
 }
 
-export const presentPeople = (room: Room, at: Date) =>
+export const presentPeople = (room: Pick<Room, "people">, at: Date) =>
   room.people.filter((p) => !p.leftAt && at.getTime() - new Date(p.seenAt).getTime() < PERSON_GONE_MS);
 
 const screenAgentIdsOf = (room: Pick<Room, "status" | "agentIds" | "screenAgentIds">): string[] => {
@@ -1931,6 +1931,45 @@ const sessionStageWorkOf = (
   return { agentId: session.agentId, fileId: session.stageFileId, kind: session.stageKind };
 };
 
+const LIVE_ROOM_VIEW_LINES = 30;
+
+/**
+ * Every `live_voice_rooms` column except `lines` (which grows up to 20,000 entries / ~3.5 MB JSONB). Callers that
+ * only check presence, host, agents, screen or stage project this so Postgres never detoasts or ships `lines`.
+ */
+const ROOM_META_COLUMNS = {
+  id: liveVoiceRooms.id,
+  orgId: liveVoiceRooms.orgId,
+  channelId: liveVoiceRooms.channelId,
+  hostUserId: liveVoiceRooms.hostUserId,
+  agentIds: liveVoiceRooms.agentIds,
+  people: liveVoiceRooms.people,
+  status: liveVoiceRooms.status,
+  mode: liveVoiceRooms.mode,
+  topic: liveVoiceRooms.topic,
+  screenAgentIds: liveVoiceRooms.screenAgentIds,
+  stageAgentId: liveVoiceRooms.stageAgentId,
+  stageFileId: liveVoiceRooms.stageFileId,
+  stageKind: liveVoiceRooms.stageKind,
+  reportMessageId: liveVoiceRooms.reportMessageId,
+  startedAt: liveVoiceRooms.startedAt,
+  endedAt: liveVoiceRooms.endedAt,
+};
+
+type RoomMeta = Omit<Room, "lines">;
+
+const tailLinesSql = (count: number) => {
+  const n = Math.max(1, Math.floor(count));
+  return sql<
+    LiveRoomLine[]
+  >`case when jsonb_array_length(${liveVoiceRooms.lines}) <= ${n} then ${liveVoiceRooms.lines} else jsonb_path_query_array(${liveVoiceRooms.lines}, ${sql.raw(`'$[last - ${n - 1} to last]'`)}::jsonpath) end`;
+};
+
+const ROOM_VIEW_COLUMNS = {
+  ...ROOM_META_COLUMNS,
+  lines: tailLinesSql(LIVE_ROOM_VIEW_LINES),
+};
+
 const roomView = (room: Room, at: Date): LiveRoomView => ({
   id: room.id,
   channelId: room.channelId,
@@ -1950,16 +1989,40 @@ const roomView = (room: Room, at: Date): LiveRoomView => ({
   status: room.status,
   startedAt: room.startedAt.toISOString(),
   endedAt: room.endedAt?.toISOString() ?? null,
-  lines: room.lines.slice(-30),
+  lines: room.lines.slice(-LIVE_ROOM_VIEW_LINES),
   reportMessageId: room.reportMessageId,
 });
 
-async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string, lock = false) {
+async function liveRoomMeta(deps: LiveVoiceDeps, orgId: string, roomId: string, lock = false): Promise<RoomMeta> {
   const query = deps.db
-    .select()
+    .select(ROOM_META_COLUMNS)
     .from(liveVoiceRooms)
     .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")));
   const [room] = await (lock ? query.for("update") : query);
+  if (!room) throw new NotFoundError("This call has ended", "live_room.ended");
+  return room;
+}
+
+async function liveRoom(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  roomId: string,
+  options: boolean | { lock?: boolean; tailLines?: number; includeLines?: boolean } = false,
+): Promise<Room> {
+  const opts = typeof options === "boolean" ? { lock: options } : options;
+  const query = opts.includeLines
+    ? deps.db
+        .select()
+        .from(liveVoiceRooms)
+        .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")))
+    : deps.db
+        .select({
+          ...ROOM_META_COLUMNS,
+          lines: tailLinesSql(opts.tailLines ?? LIVE_ROOM_VIEW_LINES),
+        })
+        .from(liveVoiceRooms)
+        .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")));
+  const [room] = await (opts.lock ? query.for("update") : query);
   if (!room) throw new NotFoundError("This call has ended", "live_room.ended");
   return room;
 }
@@ -2011,15 +2074,15 @@ async function tidyRoom(deps: LiveVoiceDeps, room: Room): Promise<{ room: Room; 
     .update(liveVoiceRooms)
     .set({ hostUserId: host })
     .where(eq(liveVoiceRooms.id, room.id))
-    .returning();
-  return { room: next ?? room, changed: true };
+    .returning(ROOM_META_COLUMNS);
+  return { room: next ? { ...next, lines: room.lines } : room, changed: true };
 }
 
 /** The live room of a conversation, for its banner; null when none. */
 export async function channelLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, channelId: string) {
   await requireChannelAccess(deps.db, userId, orgId, channelId);
   const [room] = await deps.db
-    .select()
+    .select(ROOM_VIEW_COLUMNS)
     .from(liveVoiceRooms)
     .where(
       and(eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.channelId, channelId), eq(liveVoiceRooms.status, "live")),
@@ -2190,15 +2253,20 @@ export async function joinLiveRoom(
 
 // Membership changes also affect screen and stage ownership. Re-read all three under the
 // same lock after the checks that can call other services, then publish only after commit.
-function changeRoomAgents(deps: LiveVoiceDeps, room: Room, userId: string, change: (current: Room) => Partial<Room>) {
+function changeRoomAgents(
+  deps: LiveVoiceDeps,
+  room: Pick<RoomMeta, "id" | "orgId">,
+  userId: string,
+  change: (current: RoomMeta) => Partial<RoomMeta>,
+) {
   return deps.db.transaction(async (tx) => {
-    const current = await liveRoom({ ...deps, db: tx }, room.orgId, room.id, true);
+    const current = await liveRoomMeta({ ...deps, db: tx }, room.orgId, room.id, true);
     requirePresent(current, userId, now(deps));
     const [updated] = await tx
       .update(liveVoiceRooms)
       .set(change(current))
       .where(eq(liveVoiceRooms.id, room.id))
-      .returning();
+      .returning(ROOM_VIEW_COLUMNS);
     if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
     return { previous: current, updated };
   });
@@ -2216,20 +2284,20 @@ export async function addAgentsToLiveRoom(
   roomId: string,
   input: { agentIds: string[] },
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   const requested = [...new Set(input.agentIds)];
-  if (!requested.length) return roomView(room, now(deps));
+  if (!requested.length) return roomView(await liveRoom(deps, orgId, room.id), now(deps));
   const fresh = requested.filter((id) => !room.agentIds.includes(id));
-  if (!fresh.length) return roomView(room, now(deps));
+  if (!fresh.length) return roomView(await liveRoom(deps, orgId, room.id), now(deps));
   await assertRoomVoiceReady(deps, orgId);
   const talkable = (await talkableAgents(deps, userId, orgId, room.channelId, fresh)).sort(
     (a, b) => fresh.indexOf(a.id) - fresh.indexOf(b.id),
   );
   if (!talkable.length) throw new ForbiddenError("You can't talk to these agents here", "live_voice.agent_forbidden");
   const addedIds = talkable.map((a) => a.id);
-  const withAdded = (current: Room) => {
+  const withAdded = (current: RoomMeta) => {
     const agentIds = [...new Set([...current.agentIds, ...addedIds])];
     if (agentIds.length > LIVE_ROOM_MAX_AGENTS)
       throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
@@ -2252,10 +2320,10 @@ export async function removeAgentFromLiveRoom(
   roomId: string,
   agentId: string,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
-  if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
+  if (!room.agentIds.includes(agentId)) return roomView(await liveRoom(deps, orgId, room.id), now(deps));
   const { previous, updated } = await changeRoomAgents(deps, room, userId, (current) => ({
     agentIds: current.agentIds.filter((id) => id !== agentId),
     screenAgentIds: screenAgentIdsOf(current).filter((id) => id !== agentId),
@@ -2329,7 +2397,7 @@ async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) 
     !hasRooms
       ? []
       : deps.db
-          .select()
+          .select(ROOM_META_COLUMNS)
           .from(r)
           .where(
             and(
@@ -2441,7 +2509,7 @@ export async function setLiveCallScreen(
           sql`(${sharing} ? ${agentId}) = ${!on}`,
         ),
       )
-      .returning();
+      .returning(ROOM_VIEW_COLUMNS);
     if (!saved) continue;
     updatedCount += 1;
     await Promise.all(
@@ -2494,7 +2562,7 @@ export async function setLiveCallScreen(
 
 // A delayed clear must still match after the row lock is granted. Another call participant
 // can replace the file or take over the same file between the read and the write.
-function sameRoomStage(room: Room) {
+function sameRoomStage(room: Pick<RoomMeta, "stageAgentId" | "stageFileId">) {
   return and(
     sql`${liveVoiceRooms.stageAgentId} is not distinct from ${room.stageAgentId}`,
     sql`${liveVoiceRooms.stageFileId} is not distinct from ${room.stageFileId}`,
@@ -2562,7 +2630,7 @@ export async function setLiveCallStage(
           work ? sql`${liveVoiceRooms.agentIds} ? ${agentId}` : sameRoomStage(room),
         ),
       )
-      .returning();
+      .returning(ROOM_VIEW_COLUMNS);
     if (!saved) continue;
     updatedCount += 1;
     await Promise.all(
@@ -2690,7 +2758,7 @@ export async function setRoomAgentScreen(
   agentId: string,
   on: boolean,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   if (!room.agentIds.includes(agentId)) throw new NotFoundError("Agent not in this room", "live_voice.no_agent");
   await setLiveCallScreen(deps, { orgId, agentId, on, roomId: room.id, source: "person" });
   return roomView(await liveRoom(deps, orgId, room.id), now(deps));
@@ -2703,14 +2771,14 @@ export async function clearRoomStage(
   orgId: string,
   roomId: string,
 ): Promise<LiveRoomView> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
-  if (!room.stageAgentId && !room.stageFileId) return roomView(room, now(deps));
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
+  if (!room.stageAgentId && !room.stageFileId) return roomView(await liveRoom(deps, orgId, room.id), now(deps));
   const stageAgentId = room.stageAgentId;
   const [saved] = await deps.db
     .update(liveVoiceRooms)
     .set({ stageAgentId: null, stageFileId: null, stageKind: null })
     .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live"), sameRoomStage(room)))
-    .returning();
+    .returning(ROOM_VIEW_COLUMNS);
   if (!saved) return roomView(await requireInRoom(deps, userId, orgId, room.id), now(deps));
   const present = presentPeople(saved, now(deps));
   await Promise.all(
@@ -2790,7 +2858,7 @@ export async function clearAgentSessionStage(
   });
 }
 
-/** Marks a person in (`join`) or alive; returns the room as it is after. */
+/** Marks a person in (`join`) or alive; returns the room as it is after (with only the latest lines). */
 async function touchPerson(
   deps: LiveVoiceDeps,
   roomId: string,
@@ -2798,8 +2866,8 @@ async function touchPerson(
   iso: string,
   join: boolean,
   phone?: boolean,
-) {
-  const [room] = await deps.db.select().from(liveVoiceRooms).where(eq(liveVoiceRooms.id, roomId));
+): Promise<Room> {
+  const [room] = await deps.db.select(ROOM_META_COLUMNS).from(liveVoiceRooms).where(eq(liveVoiceRooms.id, roomId));
   if (room?.status !== "live") throw new NotFoundError("This call has ended", "live_room.ended");
   const mine = room.people.find((p) => p.userId === userId);
   if (!join && (!mine || mine.leftAt)) throw new NotFoundError("You're not in this call", "live_room.not_in");
@@ -2810,26 +2878,158 @@ async function touchPerson(
         p.userId === userId ? { ...p, ...device, seenAt: iso, leftAt: null, joinedAt: p.leftAt ? iso : p.joinedAt } : p,
       )
     : [...room.people, { userId, joinedAt: iso, seenAt: iso, leftAt: null, ...(phone ? { phone: true } : {}) }];
-  const [next] = await deps.db.update(liveVoiceRooms).set({ people }).where(eq(liveVoiceRooms.id, roomId)).returning();
-  return next ?? room;
+  const [next] = await deps.db
+    .update(liveVoiceRooms)
+    .set({ people })
+    .where(eq(liveVoiceRooms.id, roomId))
+    .returning(ROOM_VIEW_COLUMNS);
+  if (!next) throw new NotFoundError("This call has ended", "live_room.ended");
+  return next;
 }
+
+const parseJsonArray = <T>(value: unknown): T[] =>
+  typeof value === "string" ? (JSON.parse(value) as T[]) : ((value as T[]) ?? []);
+const toDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value));
 
 /** "I'm still here", every 20 seconds or so; it also hands the room over or ends it for who left without saying. */
 export async function pingLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const before = await liveRoom(deps, orgId, roomId);
   const at = now(deps);
-  const beforeIds = presentPeople(before, at)
+  const iso = at.toISOString();
+  const cutoffIso = new Date(at.getTime() - PERSON_GONE_MS).toISOString();
+  // Single atomic round-trip: verify live + membership, refresh `seenAt`, elect `host_user_id` if needed, and
+  // project only the latest view lines instead of transferring the full multi-MB `lines` JSONB three times.
+  const rows = rowsOf<{
+    in_room: boolean;
+    before_people: LiveRoomPerson[] | string;
+    before_host_user_id: string | null;
+    id: string | null;
+    org_id: string | null;
+    channel_id: string | null;
+    host_user_id: string | null;
+    agent_ids: string[] | string | null;
+    people: LiveRoomPerson[] | string | null;
+    status: "live" | "ended" | null;
+    mode: "live" | "maestro" | null;
+    topic: string | null;
+    screen_agent_ids: string[] | string | null;
+    stage_agent_id: string | null;
+    stage_file_id: string | null;
+    stage_kind: "spreadsheet" | "document" | "slides" | "canvas" | null;
+    report_message_id: string | null;
+    started_at: Date | string | null;
+    ended_at: Date | string | null;
+    lines: LiveRoomLine[] | string | null;
+  }>(
+    await deps.db.execute(sql`
+      WITH cur AS (
+        SELECT id, org_id, channel_id, host_user_id, people,
+               EXISTS (
+                 SELECT 1 FROM jsonb_array_elements(people) p
+                 WHERE p->>'userId' = ${userId} AND (p->>'leftAt' IS NULL OR p->>'leftAt' = '')
+               ) AS in_room
+        FROM live_voice_rooms
+        WHERE id = ${roomId}::uuid AND org_id = ${orgId}::uuid AND status = 'live'
+        FOR UPDATE
+      ),
+      next_people AS (
+        SELECT cur.id,
+               (
+                 SELECT coalesce(jsonb_agg(
+                   CASE
+                     WHEN p->>'userId' = ${userId}
+                     THEN p || jsonb_build_object('seenAt', ${iso}::text, 'leftAt', null)
+                     ELSE p
+                   END
+                   ORDER BY ord
+                 ), '[]'::jsonb)
+                 FROM jsonb_array_elements(cur.people) WITH ORDINALITY AS t(p, ord)
+               ) AS people
+        FROM cur
+        WHERE cur.in_room
+      ),
+      present AS (
+        SELECT np.id, p, ord
+        FROM next_people np,
+             LATERAL jsonb_array_elements(np.people) WITH ORDINALITY AS t(p, ord)
+        WHERE (p->>'leftAt' IS NULL OR p->>'leftAt' = '')
+          AND (p->>'seenAt')::timestamptz > ${cutoffIso}::timestamptz
+      ),
+      next_host AS (
+        SELECT cur.id,
+               COALESCE(
+                 CASE
+                   WHEN EXISTS (SELECT 1 FROM present pr WHERE pr.p->>'userId' = cur.host_user_id AND NOT coalesce((pr.p->>'phone')::boolean, false))
+                     THEN cur.host_user_id
+                   WHEN EXISTS (SELECT 1 FROM present pr WHERE pr.p->>'userId' = cur.host_user_id)
+                    AND NOT EXISTS (SELECT 1 FROM present pr WHERE NOT coalesce((pr.p->>'phone')::boolean, false))
+                     THEN cur.host_user_id
+                   ELSE NULL
+                 END,
+                 (SELECT pr.p->>'userId' FROM present pr WHERE NOT coalesce((pr.p->>'phone')::boolean, false) ORDER BY pr.ord LIMIT 1),
+                 (SELECT pr.p->>'userId' FROM present pr ORDER BY pr.ord LIMIT 1)
+               ) AS host_user_id
+        FROM cur
+        WHERE cur.in_room
+      ),
+      upd AS (
+        UPDATE live_voice_rooms r
+        SET people = np.people,
+            host_user_id = nh.host_user_id
+        FROM next_people np
+        JOIN next_host nh ON nh.id = np.id
+        WHERE r.id = np.id
+        RETURNING r.id, r.org_id, r.channel_id, r.host_user_id, r.agent_ids, r.people,
+                  r.status, r.mode, r.topic, r.screen_agent_ids, r.stage_agent_id,
+                  r.stage_file_id, r.stage_kind, r.report_message_id, r.started_at, r.ended_at,
+                  CASE WHEN jsonb_array_length(r.lines) <= ${LIVE_ROOM_VIEW_LINES} THEN r.lines
+                       ELSE jsonb_path_query_array(r.lines, ${sql.raw(`'$[last - ${LIVE_ROOM_VIEW_LINES - 1} to last]'`)}::jsonpath) END AS lines
+      )
+      SELECT cur.in_room,
+             cur.people AS before_people,
+             cur.host_user_id AS before_host_user_id,
+             upd.id, upd.org_id, upd.channel_id, upd.host_user_id, upd.agent_ids, upd.people,
+             upd.status, upd.mode, upd.topic, upd.screen_agent_ids, upd.stage_agent_id,
+             upd.stage_file_id, upd.stage_kind, upd.report_message_id, upd.started_at, upd.ended_at,
+             upd.lines
+      FROM cur
+      LEFT JOIN upd ON upd.id = cur.id
+    `),
+  );
+  const row = rows[0];
+  if (!row) throw new NotFoundError("This call has ended", "live_room.ended");
+  if (!row.in_room || !row.id) throw new NotFoundError("You're not in this call", "live_room.not_in");
+  const beforePeople = parseJsonArray<LiveRoomPerson>(row.before_people);
+  const afterPeople = parseJsonArray<LiveRoomPerson>(row.people);
+  const room: Room = {
+    id: row.id,
+    orgId: row.org_id as string,
+    channelId: row.channel_id as string,
+    hostUserId: row.host_user_id,
+    agentIds: parseJsonArray<string>(row.agent_ids),
+    people: afterPeople,
+    lines: parseJsonArray<LiveRoomLine>(row.lines),
+    status: (row.status ?? "live") as "live" | "ended",
+    mode: (row.mode ?? "live") as "live" | "maestro",
+    topic: row.topic,
+    screenAgentIds: parseJsonArray<string>(row.screen_agent_ids),
+    stageAgentId: row.stage_agent_id,
+    stageFileId: row.stage_file_id,
+    stageKind: row.stage_kind,
+    reportMessageId: row.report_message_id,
+    startedAt: toDate(row.started_at as Date | string),
+    endedAt: row.ended_at ? toDate(row.ended_at) : null,
+  };
+  const beforeIds = presentPeople({ people: beforePeople }, at)
     .map((p) => p.userId)
     .sort()
     .join(",");
-  const room = await touchPerson(deps, roomId, userId, at.toISOString(), false);
-  const tidy = await tidyRoom(deps, room);
-  const afterIds = presentPeople(tidy.room, at)
+  const afterIds = presentPeople(room, at)
     .map((p) => p.userId)
     .sort()
     .join(",");
-  if (tidy.changed || afterIds !== beforeIds) await announce(deps, tidy.room);
-  return roomView(tidy.room, at);
+  const hostChanged = room.hostUserId !== row.before_host_user_id;
+  if (hostChanged || afterIds !== beforeIds) await announce(deps, room);
+  return roomView(room, at);
 }
 
 /** People one call may ring at once. */
@@ -2847,7 +3047,7 @@ export async function inviteToLiveRoom(
   roomId: string,
   input: { userIds: string[]; language?: string | null },
 ) {
-  const room = await liveRoom(deps, orgId, roomId);
+  const room = await liveRoomMeta(deps, orgId, roomId);
   if (room.status !== "live") throw new NotFoundError("This call has ended", "live_room.ended");
   await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   const wanted = [...new Set(input.userIds)].filter((id) => id !== userId).slice(0, LIVE_ROOM_MAX_INVITES);
@@ -2918,23 +3118,37 @@ export async function inviteToLiveRoom(
 }
 
 export async function leaveLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const room = await liveRoom(deps, orgId, roomId);
+  const room = await liveRoomMeta(deps, orgId, roomId);
   const iso = now(deps).toISOString();
   const people = room.people.map((p) => (p.userId === userId ? { ...p, leftAt: iso } : p));
-  const [left] = await deps.db.update(liveVoiceRooms).set({ people }).where(eq(liveVoiceRooms.id, roomId)).returning();
+  const [left] = await deps.db
+    .update(liveVoiceRooms)
+    .set({ people })
+    .where(eq(liveVoiceRooms.id, roomId))
+    .returning(ROOM_VIEW_COLUMNS);
   if (!left) return;
   const tidy = await tidyRoom(deps, left);
   if (tidy.room.status === "live") await announce(deps, tidy.room, true);
 }
 
-function requirePresent(room: Room, userId: string, at: Date) {
+function requirePresent<T extends Pick<Room, "people">>(room: T, userId: string, at: Date): T {
   if (!presentPeople(room, at).some((p) => p.userId === userId))
     throw new ForbiddenError("You're not in this call", "live_room.not_in");
   return room;
 }
 
-export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  return requirePresent(await liveRoom(deps, orgId, roomId), userId, now(deps));
+async function requireInRoomMeta(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
+  return requirePresent(await liveRoomMeta(deps, orgId, roomId), userId, now(deps));
+}
+
+export async function requireInRoom(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+  tailLines = LIVE_ROOM_VIEW_LINES,
+) {
+  return requirePresent(await liveRoom(deps, orgId, roomId, { tailLines }), userId, now(deps));
 }
 
 /** WebRTC's offers, answers and candidates between two people in the room, passed on as they are. */
@@ -2946,7 +3160,7 @@ export async function relayLiveSignal(
   to: string,
   data: unknown,
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   if (!presentPeople(room, now(deps)).some((p) => p.userId === to)) throw new NotFoundError("Not in this call");
   await publishUserEvent(deps.pubsub, orgId, to, { type: "live.signal", roomId, from: userId, data });
 }
@@ -2965,7 +3179,7 @@ export async function askFromLiveRoom(
   roomId: string,
   input: { agentId: string; ask: string; delegationId: string },
 ): Promise<{ askId: string }> {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   if (room.hostUserId !== userId)
     throw new ForbiddenError("Only the room's host runs its agents", "live_voice.not_host");
   if (!room.agentIds.includes(input.agentId)) throw new NotFoundError("Agent not in this room");
@@ -3012,7 +3226,7 @@ export async function addLiveLines(
   roomId: string,
   input: { who: { type: "person" | "agent"; id: string }; text: string }[],
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   const at = now(deps).toISOString();
   const lines: LiveRoomLine[] = input
     .filter((l) =>
@@ -3049,7 +3263,7 @@ export async function setLiveFloor(
   holder: string | null,
   reason: string,
 ) {
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoomMeta(deps, userId, orgId, roomId);
   if (holder && !room.agentIds.includes(holder)) throw new NotFoundError("Agent not in this call");
   await Promise.all(
     presentPeople(room, now(deps)).map((p) =>
@@ -3080,7 +3294,7 @@ export async function pickLiveSpeaker(
   ask: LiveSpeakerAsk = {},
 ): Promise<{ agentId: string | null; when: "now" | "after" | null }> {
   const none = { agentId: null, when: null } as const;
-  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const room = await requireInRoom(deps, userId, orgId, roomId, 14);
   if (room.hostUserId !== userId || !deps.pickWithSmallModel || !room.agentIds.length) return none;
   const moment = ask.moment ?? "person";
   const speaker = ask.speaking?.agentId ?? null;
@@ -3192,8 +3406,8 @@ export async function endRoom(
       .update(liveVoiceRooms)
       .set({ reportMessageId: posted.id })
       .where(eq(liveVoiceRooms.id, room.id))
-      .returning();
-    return done ?? room;
+      .returning({ reportMessageId: liveVoiceRooms.reportMessageId });
+    return done ? { ...room, reportMessageId: done.reportMessageId } : room;
   } catch (error) {
     // The lines stay on the room's row.
     deps.log?.warn("live voice: a room's notes couldn't be posted", {
@@ -3205,7 +3419,7 @@ export async function endRoom(
 }
 
 export async function endLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  await requireInRoom(deps, userId, orgId, roomId);
+  await requireInRoomMeta(deps, userId, orgId, roomId);
   const room = await endRoom(deps, userId, orgId, roomId, "ended");
   return room ? roomView(room, now(deps)) : null;
 }

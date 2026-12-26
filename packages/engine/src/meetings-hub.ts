@@ -915,6 +915,84 @@ async function readInternal(deps: MeetingHubDeps, userId: string, orgId: string,
 
 // ─── Store ───────────────────────────────────────────────────────────────────
 
+function normalizeEvent(provider: MeetingCalendarProvider, ev: ExternalCalendarEvent, existing: EventRow | undefined) {
+  const parsed = findMeetingUrl(ev.linkTexts);
+  // DougBot's own calendar knows only its members: the outside emails a person invited stay from the hub's own row.
+  const attendees = [...ev.attendees];
+  if (provider === "internal" && existing) {
+    for (const a of existing.attendees ?? []) {
+      if (!attendees.some((b) => b.email === a.email)) attendees.push(a);
+    }
+  }
+  return {
+    parsed,
+    title: oneLine(ev.title, MAX_TITLE) || "(sem título)",
+    description: redactMeetingText(ev.description).slice(0, MAX_DESCRIPTION),
+    startAt: ev.start,
+    endAt: ev.end,
+    platform: parsed?.platform ?? null,
+    meetingUrlLabel: parsed?.urlLabel ?? null,
+    attendees: attendees.slice(0, MAX_ATTENDEES),
+    isPrivate: ev.isPrivate,
+  };
+}
+
+function sameAttendees(a: readonly schema.MeetingAttendeeRow[], b: readonly schema.MeetingAttendeeRow[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => {
+    const y = b[i];
+    return !!y && x.email === y.email && x.name === y.name && x.responseStatus === y.responseStatus;
+  });
+}
+
+function isEventUnchanged(existing: EventRow, norm: ReturnType<typeof normalizeEvent>): boolean {
+  return (
+    existing.title === norm.title &&
+    existing.description === norm.description &&
+    existing.startAt.getTime() === norm.startAt.getTime() &&
+    existing.endAt.getTime() === norm.endAt.getTime() &&
+    existing.platform === norm.platform &&
+    existing.meetingUrlLabel === norm.meetingUrlLabel &&
+    existing.urlHash === (norm.parsed?.urlHash ?? null) &&
+    (!norm.parsed || Boolean(existing.urlCiphertext)) &&
+    existing.isPrivate === norm.isPrivate &&
+    sameAttendees(existing.attendees ?? [], norm.attendees)
+  );
+}
+
+async function sealEventUrl(
+  deps: MeetingHubDeps,
+  orgId: string,
+  ownerUserId: string,
+  provider: MeetingCalendarProvider,
+  externalEventId: string,
+  parsed: ReturnType<typeof findMeetingUrl>,
+  existing: EventRow | undefined,
+): Promise<Pick<EventRow, "urlCiphertext" | "urlWrappedDataKey" | "urlKekId" | "urlHash">> {
+  if (parsed && existing?.urlHash === parsed.urlHash && existing.urlCiphertext) {
+    return {
+      urlCiphertext: existing.urlCiphertext,
+      urlWrappedDataKey: existing.urlWrappedDataKey,
+      urlKekId: existing.urlKekId,
+      urlHash: existing.urlHash,
+    };
+  }
+  if (parsed) {
+    const box = await sealSecret(
+      deps.keyWrapper,
+      parsed.canonicalUrl,
+      EVENT_URL_AAD(orgId, ownerUserId, provider, externalEventId),
+    );
+    return {
+      urlCiphertext: box.ciphertext,
+      urlWrappedDataKey: box.wrappedDataKey,
+      urlKekId: box.kekId,
+      urlHash: parsed.urlHash,
+    };
+  }
+  return { urlCiphertext: null, urlWrappedDataKey: null, urlKekId: null, urlHash: null };
+}
+
 async function upsertEvent(
   deps: MeetingHubDeps,
   orgId: string,
@@ -924,50 +1002,18 @@ async function upsertEvent(
   existing: EventRow | undefined,
   at: Date,
 ): Promise<EventRow> {
-  const parsed = findMeetingUrl(ev.linkTexts);
-  let sealed: Pick<EventRow, "urlCiphertext" | "urlWrappedDataKey" | "urlKekId" | "urlHash"> = {
-    urlCiphertext: null,
-    urlWrappedDataKey: null,
-    urlKekId: null,
-    urlHash: null,
-  };
-  if (parsed && existing?.urlHash === parsed.urlHash && existing.urlCiphertext) {
-    sealed = {
-      urlCiphertext: existing.urlCiphertext,
-      urlWrappedDataKey: existing.urlWrappedDataKey,
-      urlKekId: existing.urlKekId,
-      urlHash: existing.urlHash,
-    };
-  } else if (parsed) {
-    const box = await sealSecret(
-      deps.keyWrapper,
-      parsed.canonicalUrl,
-      EVENT_URL_AAD(orgId, ownerUserId, provider, ev.id),
-    );
-    sealed = {
-      urlCiphertext: box.ciphertext,
-      urlWrappedDataKey: box.wrappedDataKey,
-      urlKekId: box.kekId,
-      urlHash: parsed.urlHash,
-    };
-  }
-  // DougBot's own calendar knows only its members: the outside emails a person invited stay from the hub's own row.
-  const attendees = [...ev.attendees];
-  if (provider === "internal" && existing) {
-    for (const a of existing.attendees ?? []) {
-      if (!attendees.some((b) => b.email === a.email)) attendees.push(a);
-    }
-  }
+  const norm = normalizeEvent(provider, ev, existing);
+  const sealed = await sealEventUrl(deps, orgId, ownerUserId, provider, ev.id, norm.parsed, existing);
   const fields = {
-    title: oneLine(ev.title, MAX_TITLE) || "(sem título)",
-    description: redactMeetingText(ev.description).slice(0, MAX_DESCRIPTION),
-    startAt: ev.start,
-    endAt: ev.end,
-    platform: parsed?.platform ?? null,
-    meetingUrlLabel: parsed?.urlLabel ?? null,
+    title: norm.title,
+    description: norm.description,
+    startAt: norm.startAt,
+    endAt: norm.endAt,
+    platform: norm.platform,
+    meetingUrlLabel: norm.meetingUrlLabel,
     ...sealed,
-    attendees: attendees.slice(0, MAX_ATTENDEES),
-    isPrivate: ev.isPrivate,
+    attendees: norm.attendees,
+    isPrivate: norm.isPrivate,
     syncedAt: at,
     updatedAt: at,
   };
@@ -995,6 +1041,8 @@ async function upsertEvent(
   return row!;
 }
 
+const EVENT_UPSERT_BATCH = 500;
+
 async function storeProvider(
   deps: MeetingHubDeps,
   orgId: string,
@@ -1018,10 +1066,80 @@ async function storeProvider(
     );
   const byId = new Map(existing.map((r) => [r.externalEventId, r]));
   const seen = new Set<string>();
+  const unchangedIds: string[] = [];
+  const toUpsert: {
+    ev: ExternalCalendarEvent;
+    existing: EventRow | undefined;
+    norm: ReturnType<typeof normalizeEvent>;
+  }[] = [];
   for (const ev of events) {
     if (!ev.id || seen.has(ev.id) || ev.end <= ev.start) continue;
     seen.add(ev.id);
-    await upsertEvent(deps, orgId, ownerUserId, provider, ev, byId.get(ev.id), at);
+    const prev = byId.get(ev.id);
+    const norm = normalizeEvent(provider, ev, prev);
+    if (prev && isEventUnchanged(prev, norm)) unchangedIds.push(prev.id);
+    else toUpsert.push({ ev, existing: prev, norm });
+  }
+  if (unchangedIds.length > 0) {
+    await deps.db
+      .update(schema.meetingScheduledEvents)
+      .set({ syncedAt: at })
+      .where(sql`${schema.meetingScheduledEvents.id} = any(${`{${unchangedIds.join(",")}}`}::uuid[])`);
+  }
+  if (toUpsert.length > 0) {
+    const rows = await Promise.all(
+      toUpsert.map(async ({ ev, existing: prev, norm }) => {
+        const sealed = await sealEventUrl(deps, orgId, ownerUserId, provider, ev.id, norm.parsed, prev);
+        return {
+          id: prev?.id ?? randomUUID(),
+          orgId,
+          ownerUserId,
+          provider,
+          externalEventId: ev.id,
+          title: norm.title,
+          description: norm.description,
+          startAt: norm.startAt,
+          endAt: norm.endAt,
+          platform: norm.platform,
+          meetingUrlLabel: norm.meetingUrlLabel,
+          ...sealed,
+          attendees: norm.attendees,
+          isPrivate: norm.isPrivate,
+          syncedAt: at,
+          createdAt: at,
+          updatedAt: at,
+        };
+      }),
+    );
+    for (let i = 0; i < rows.length; i += EVENT_UPSERT_BATCH) {
+      await deps.db
+        .insert(schema.meetingScheduledEvents)
+        .values(rows.slice(i, i + EVENT_UPSERT_BATCH))
+        .onConflictDoUpdate({
+          target: [
+            schema.meetingScheduledEvents.orgId,
+            schema.meetingScheduledEvents.ownerUserId,
+            schema.meetingScheduledEvents.provider,
+            schema.meetingScheduledEvents.externalEventId,
+          ],
+          set: {
+            title: sql`excluded.title`,
+            description: sql`excluded.description`,
+            startAt: sql`excluded.start_at`,
+            endAt: sql`excluded.end_at`,
+            platform: sql`excluded.platform`,
+            meetingUrlLabel: sql`excluded.meeting_url_label`,
+            urlCiphertext: sql`excluded.url_ciphertext`,
+            urlWrappedDataKey: sql`excluded.url_wrapped_data_key`,
+            urlKekId: sql`excluded.url_kek_id`,
+            urlHash: sql`excluded.url_hash`,
+            attendees: sql`excluded.attendees`,
+            isPrivate: sql`excluded.is_private`,
+            syncedAt: sql`excluded.synced_at`,
+            updatedAt: sql`excluded.updated_at`,
+          },
+        });
+    }
   }
   // Gone from the calendar inside the window read: cancelled or moved away (a call in progress keeps its row).
   const gone = existing

@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
+import { SEARCH_NORMAL_ACCENTED, SEARCH_NORMAL_PLAIN } from "./search-normalization";
 import { tracingLogger } from "./trace";
 
 /**
@@ -2498,6 +2499,7 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_segments_session_seq_uidx" ON "meeting_segments" ("session_id", "seq")`,
   `CREATE INDEX IF NOT EXISTS "meeting_segments_org_session_idx" ON "meeting_segments" ("org_id", "session_id")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_segments_text_fts_idx" ON "meeting_segments" USING GIN (to_tsvector('simple', translate(lower("text" || ' ' || "speaker_name"), '${SEARCH_NORMAL_ACCENTED}', '${SEARCH_NORMAL_PLAIN}'))) WITH (fastupdate = off) WHERE "kind" = 'speech'`,
   `CREATE TABLE IF NOT EXISTS "meeting_usage" (
     "id" uuid PRIMARY KEY NOT NULL,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

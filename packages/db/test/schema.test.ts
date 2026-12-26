@@ -46,6 +46,7 @@ describe("migrations", () => {
       "whatsapp_messages_chat_order",
       "agent_runs_ended_inbox_idx",
       "portal_post_notes_draft_idx",
+      "meeting_segments_text_fts_idx",
     ];
     const rows = rowsOf<{ indexname: string }>(
       await db.execute(sql`
@@ -56,7 +57,8 @@ describe("migrations", () => {
             'whatsapp_messages_sender_name',
             'whatsapp_messages_chat_order',
             'agent_runs_ended_inbox_idx',
-            'portal_post_notes_draft_idx'
+            'portal_post_notes_draft_idx',
+            'meeting_segments_text_fts_idx'
           )
         order by indexname`),
     );
