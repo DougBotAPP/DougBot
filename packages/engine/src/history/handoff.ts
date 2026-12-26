@@ -154,6 +154,11 @@ function cleanText(text: string, untrusted: boolean): string {
 const renderedHandoffCache = new WeakMap<
   HistoryMessageRow,
   {
+    id: string;
+    createdAt: number;
+    author: HistoryMessageRow["author"];
+    authorType: HistoryMessageRow["authorType"];
+    authorAgentId: string | null;
     body: string;
     editedAt: number | null;
     authorName: string;
@@ -166,10 +171,16 @@ const renderedHandoffCache = new WeakMap<
 /** Formats one message for a replacement-session handoff packet, tagged with `[messageId: <id>]`. */
 export function renderHandoffMessage(row: HistoryMessageRow): string {
   const untrusted = row.meta?.readOutside === true;
+  const createdAt = row.createdAt.getTime();
   const editedAt = row.editedAt?.getTime() ?? null;
   const cached = renderedHandoffCache.get(row);
   if (
     cached &&
+    cached.id === row.id &&
+    cached.createdAt === createdAt &&
+    cached.author === row.author &&
+    cached.authorType === row.authorType &&
+    cached.authorAgentId === row.authorAgentId &&
     cached.body === row.body &&
     cached.editedAt === editedAt &&
     cached.authorName === row.authorName &&
@@ -197,6 +208,11 @@ export function renderHandoffMessage(row: HistoryMessageRow): string {
     .filter(Boolean)
     .join("\n");
   renderedHandoffCache.set(row, {
+    id: row.id,
+    createdAt,
+    author: row.author,
+    authorType: row.authorType,
+    authorAgentId: row.authorAgentId,
     body: row.body,
     editedAt,
     authorName: row.authorName,
