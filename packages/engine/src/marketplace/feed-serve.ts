@@ -99,7 +99,24 @@ export async function receiveFeedSubmission(db: Database, input: FeedSubmissionI
     if (Number(pending?.n ?? 0) >= FEED_PENDING_MAX) {
       throw new TooManyError("The Marketplace's review queue is full: try again later", "marketplace_feed.queue_full");
     }
-    const [live] = await tx.select().from(items).where(eq(items.keyHash, keyHash));
+    const [live] = await tx
+      .select({
+        id: items.id,
+        state: items.state,
+        releaseHash: items.releaseHash,
+        name: items.name,
+        summary: items.summary,
+        description: items.description,
+        category: items.category,
+        authorName: items.authorName,
+        tags: items.tags,
+        unlisted: items.unlisted,
+        version: items.version,
+        shareId: items.shareId,
+        withdrawnBy: items.withdrawnBy,
+      })
+      .from(items)
+      .where(eq(items.keyHash, keyHash));
     const unlisted = input.unlisted === true;
     if (
       live &&
@@ -149,7 +166,7 @@ export async function receiveFeedSubmission(db: Database, input: FeedSubmissionI
   });
 }
 
-function liveStatus(live: typeof items.$inferSelect): FeedSubmissionStatus {
+function liveStatus(live: Pick<typeof items.$inferSelect, "id" | "version" | "shareId">): FeedSubmissionStatus {
   return {
     id: live.id,
     state: "approved",
@@ -160,7 +177,10 @@ function liveStatus(live: typeof items.$inferSelect): FeedSubmissionStatus {
   };
 }
 
-function sameListing(live: typeof items.$inferSelect, content: MarketplaceFeedContent) {
+function sameListing(
+  live: Pick<typeof items.$inferSelect, "name" | "summary" | "description" | "category" | "authorName" | "tags">,
+  content: MarketplaceFeedContent,
+) {
   return (
     live.name === content.name &&
     live.summary === content.summary &&
@@ -189,13 +209,28 @@ function contentColumns(content: MarketplaceFeedContent) {
 /** Where the last submission of a key stands, for the server that sent it. Null: that key sent nothing. */
 export async function feedSubmissionStatus(db: Database, rawKey: unknown): Promise<FeedSubmissionStatus | null> {
   const keyHash = feedKeyHash(checkKey(rawKey));
-  const [last] = await db
-    .select()
-    .from(submissions)
-    .where(eq(submissions.keyHash, keyHash))
-    .orderBy(desc(submissions.createdAt))
-    .limit(1);
-  const [live] = await db.select().from(items).where(eq(items.keyHash, keyHash));
+  const [[last], [live]] = await Promise.all([
+    db
+      .select({
+        id: submissions.id,
+        state: submissions.state,
+        itemId: submissions.itemId,
+        note: submissions.note,
+      })
+      .from(submissions)
+      .where(eq(submissions.keyHash, keyHash))
+      .orderBy(desc(submissions.createdAt))
+      .limit(1),
+    db
+      .select({
+        id: items.id,
+        state: items.state,
+        version: items.version,
+        shareId: items.shareId,
+      })
+      .from(items)
+      .where(eq(items.keyHash, keyHash)),
+  ]);
   if (!last) return live ? liveStatus(live) : null;
   const isLive = live && live.state === "live";
   return {
@@ -226,30 +261,53 @@ export async function listFeedSubmissions(
 ): Promise<FeedSubmissionReview[]> {
   const state = options.state ?? "pending";
   const rows = await db
-    .select({ submission: submissions, item: items })
+    .select({
+      id: submissions.id,
+      state: submissions.state,
+      kind: submissions.kind,
+      slug: submissions.slug,
+      name: submissions.name,
+      summary: submissions.summary,
+      description: submissions.description,
+      category: submissions.category,
+      tags: submissions.tags,
+      locale: submissions.locale,
+      authorName: submissions.authorName,
+      payload: submissions.payload,
+      fromUrl: submissions.fromUrl,
+      note: submissions.note,
+      createdAt: submissions.createdAt,
+      reviewedAt: submissions.reviewedAt,
+      itemId: items.id,
+      itemVersion: items.version,
+      itemName: items.name,
+    })
     .from(submissions)
     .leftJoin(items, eq(items.id, submissions.itemId))
     .where(eq(submissions.state, state))
     .orderBy(state === "pending" ? asc(submissions.createdAt) : desc(submissions.createdAt))
     .limit(Math.min(Math.max(options.limit ?? 50, 1), 200));
-  return rows.map(({ submission: s, item }) => ({
-    id: s.id,
-    state: s.state,
-    kind: s.kind,
-    slug: s.slug,
-    name: s.name,
-    summary: s.summary,
-    description: s.description,
-    category: s.category,
-    tags: s.tags,
-    locale: s.locale,
-    authorName: s.authorName,
-    payload: s.payload,
-    updates: item ? { itemId: item.id, version: item.version, name: item.name } : null,
-    fromUrl: s.fromUrl,
-    note: s.note,
-    createdAt: s.createdAt.toISOString(),
-    reviewedAt: s.reviewedAt?.toISOString() ?? null,
+  return rows.map((r) => ({
+    id: r.id,
+    state: r.state,
+    kind: r.kind,
+    slug: r.slug,
+    name: r.name,
+    summary: r.summary,
+    description: r.description,
+    category: r.category,
+    tags: r.tags,
+    locale: r.locale,
+    authorName: r.authorName,
+    payload: r.payload,
+    updates:
+      r.itemId !== null && r.itemVersion !== null && r.itemName !== null
+        ? { itemId: r.itemId, version: r.itemVersion, name: r.itemName }
+        : null,
+    fromUrl: r.fromUrl,
+    note: r.note,
+    createdAt: r.createdAt.toISOString(),
+    reviewedAt: r.reviewedAt?.toISOString() ?? null,
   }));
 }
 
@@ -339,7 +397,17 @@ export async function rejectFeedSubmission(db: Database, id: string, note: strin
   const reason = note.trim();
   if (!reason) throw new ValidationError("Say why, for the publisher", "marketplace_feed.note");
   await db.transaction(async (tx) => {
-    await pendingSubmission(tx, id);
+    const [row] = await tx
+      .select({ id: submissions.id, state: submissions.state })
+      .from(submissions)
+      .where(eq(submissions.id, id))
+      .for("update");
+    if (!row) throw new NotFoundError("No submission with this id");
+    if (row.state !== "pending") {
+      throw new ConflictError("This submission was already reviewed", "marketplace_feed.reviewed", {
+        state: row.state,
+      });
+    }
     await tx
       .update(submissions)
       .set({ state: "rejected", note: reason.slice(0, 2000), reviewedAt: new Date() })
@@ -367,7 +435,24 @@ export interface FeedItemFacts {
 
 /** The feed's items, live and withdrawn, newest first. */
 export async function listFeedItems(db: Database): Promise<FeedItemFacts[]> {
-  const rows = await db.select().from(items).orderBy(desc(items.updatedAt));
+  const rows = await db
+    .select({
+      id: items.id,
+      kind: items.kind,
+      slug: items.slug,
+      name: items.name,
+      authorName: items.authorName,
+      version: items.version,
+      state: items.state,
+      unlisted: items.unlisted,
+      shareId: items.shareId,
+      reportCount: items.reportCount,
+      reportedAt: items.reportedAt,
+      publishedAt: items.publishedAt,
+      updatedAt: items.updatedAt,
+    })
+    .from(items)
+    .orderBy(desc(items.updatedAt));
   return rows.map((r) => ({
     id: r.id,
     kind: r.kind,

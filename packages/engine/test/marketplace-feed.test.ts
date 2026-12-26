@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   approveFeedSubmission,
   buildFeedBody,
@@ -13,6 +14,7 @@ import {
   feedSubmissionStatus,
   getAgent,
   importMarketplaceBot,
+  listFeedItems,
   listFeedSubmissions,
   listMarketplaceCatalog,
   type MarketplaceDeps,
@@ -315,5 +317,67 @@ describe("a link alone on the feed's site (addendum 2026-12-10)", () => {
       unlisted: true,
     });
     expect(again.state).toBe("pending");
+  });
+
+  test("listFeedItems, feedSubmissionStatus, and listFeedSubmissions omit unused payload columns", async () => {
+    f = await setup();
+    const key = "p".repeat(40);
+    const sub = await receiveFeedSubmission(f.db, {
+      key,
+      content: {
+        kind: "skill",
+        slug: "slim-skill",
+        name: "Slim Skill",
+        summary: "Short summary",
+        description: "Desc",
+        category: "productivity",
+        tags: ["ops"],
+        locale: "en",
+        authorName: "Tester",
+        payload: { slug: "slim-skill", description: "Desc", body: "x".repeat(4000) },
+      },
+    });
+    await approveFeedSubmission(f.db, sub.id);
+    await receiveFeedSubmission(f.db, {
+      key,
+      content: {
+        kind: "skill",
+        slug: "slim-skill",
+        name: "Slim Skill v2",
+        summary: "Short summary",
+        description: "Desc",
+        category: "productivity",
+        tags: ["ops"],
+        locale: "en",
+        authorName: "Tester",
+        payload: { slug: "slim-skill", description: "Desc", body: "y".repeat(4000) },
+      },
+    });
+
+    let itemsRes: Awaited<ReturnType<typeof listFeedItems>> = [];
+    const itemsSql = await statementsDuring(async () => {
+      itemsRes = await listFeedItems(f!.db);
+    });
+    expect(itemsRes).toHaveLength(1);
+    expect(itemsRes[0]?.slug).toBe("slim-skill");
+    expect(itemsSql).toHaveLength(1);
+    expect(itemsSql[0]).not.toContain('"payload"');
+
+    let statusRes: Awaited<ReturnType<typeof feedSubmissionStatus>> = null;
+    const statusSql = await statementsDuring(async () => {
+      statusRes = await feedSubmissionStatus(f!.db, key);
+    });
+    expect(statusRes).toMatchObject({ state: "pending", version: 1 });
+    expect(statusSql).toHaveLength(2);
+    for (const q of statusSql) expect(q).not.toContain('"payload"');
+
+    let reviewRes: Awaited<ReturnType<typeof listFeedSubmissions>> = [];
+    const reviewSql = await statementsDuring(async () => {
+      reviewRes = await listFeedSubmissions(f!.db, { state: "pending" });
+    });
+    expect(reviewRes).toHaveLength(1);
+    expect(reviewRes[0]?.updates).toMatchObject({ version: 1, name: "Slim Skill" });
+    expect(reviewSql).toHaveLength(1);
+    expect(reviewSql[0]).not.toContain('"marketplace_feed_items"."payload"');
   });
 });

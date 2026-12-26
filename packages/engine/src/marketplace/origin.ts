@@ -1,5 +1,5 @@
 import { and, type Database, eq, inArray, schema } from "@dougbot/db";
-import { catalogForLocale } from "./catalog";
+import { builtinBotEntry, builtinSkillEntry, type CatalogLocale, normalizeCatalogLocale } from "./catalog";
 import { feedIdFromKey, feedItemKey } from "./feed-keys";
 import { followedListing } from "./listing-reach";
 import {
@@ -60,7 +60,7 @@ export interface LatestSkillRelease extends ReleaseOrigin {
   metadata?: Record<string, unknown>;
 }
 
-function parseListingIdFromKey(itemKey: string): string | null {
+export function parseListingIdFromKey(itemKey: string): string | null {
   if (!itemKey.startsWith("listing-")) return null;
   const raw = itemKey.slice("listing-".length);
   return UUID_RE.test(raw) ? raw : null;
@@ -171,36 +171,67 @@ async function feedRows(db: Database, itemKeys: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [feedItemKey(r.id), r]));
 }
 
-function latestBuiltinBot(itemKey: string, locale?: "pt" | "en"): LatestBotRelease | null {
-  const catalog = catalogForLocale(locale ?? "pt");
-  const bot = catalog.bots.find((b) => b.id === itemKey);
-  if (!bot) return null;
-  return {
-    ...builtinOrigin(bot),
-    releaseHash: botReleaseHash(bot),
-    name: bot.name,
-    role: bot.role,
-    instructions: bot.instructions,
-    knowledge: bot.knowledge,
-    skills: bot.skills,
-  };
+const BUILTIN_BOT_RELEASE_CACHE = new Map<CatalogLocale, Map<string, LatestBotRelease | null>>();
+const BUILTIN_SKILL_RELEASE_CACHE = new Map<CatalogLocale, Map<string, LatestSkillRelease | null>>();
+
+function localeReleaseCache<V>(outer: Map<CatalogLocale, Map<string, V>>, locale?: string | null): Map<string, V> {
+  const lang = normalizeCatalogLocale(locale ?? "pt");
+  let inner = outer.get(lang);
+  if (!inner) {
+    inner = new Map();
+    outer.set(lang, inner);
+  }
+  return inner;
 }
 
-function latestBuiltinSkill(itemKey: string, locale?: "pt" | "en", bundledSlug?: string): LatestSkillRelease | null {
-  const catalog = catalogForLocale(locale ?? "pt");
+export function latestBuiltinBot(itemKey: string, locale?: "pt" | "en"): LatestBotRelease | null {
+  const lang = normalizeCatalogLocale(locale ?? "pt");
+  const cache = localeReleaseCache(BUILTIN_BOT_RELEASE_CACHE, lang);
+  if (cache.has(itemKey)) return cache.get(itemKey) ?? null;
+  const bot = builtinBotEntry(itemKey, lang);
+  const release: LatestBotRelease | null = bot
+    ? Object.freeze({
+        ...builtinOrigin(bot),
+        releaseHash: botReleaseHash(bot),
+        name: bot.name,
+        role: bot.role,
+        instructions: bot.instructions,
+        knowledge: bot.knowledge,
+        skills: bot.skills,
+      })
+    : null;
+  cache.set(itemKey, release);
+  return release;
+}
+
+export function latestBuiltinSkill(
+  itemKey: string,
+  locale?: "pt" | "en",
+  bundledSlug?: string,
+): LatestSkillRelease | null {
+  const lang = normalizeCatalogLocale(locale ?? "pt");
+  const cache = localeReleaseCache(BUILTIN_SKILL_RELEASE_CACHE, lang);
+  const cacheKey = bundledSlug ? `${itemKey}\0${bundledSlug}` : itemKey;
+  if (cache.has(cacheKey)) return cache.get(cacheKey) ?? null;
+  let release: LatestSkillRelease | null;
   if (itemKey.startsWith("builtin-bot-") && bundledSlug) {
-    const bot = catalog.bots.find((b) => b.id === itemKey);
-    return bot ? bundledSkill(builtinOrigin(bot), bot.skills, bundledSlug) : null;
+    const bot = builtinBotEntry(itemKey, lang);
+    const found = bot ? bundledSkill(builtinOrigin(bot), bot.skills, bundledSlug) : null;
+    release = found ? Object.freeze(found) : null;
+  } else {
+    const skill = builtinSkillEntry(itemKey, lang);
+    release = skill
+      ? Object.freeze({
+          ...builtinOrigin(skill),
+          releaseHash: skillReleaseHash(skill),
+          slug: skill.slug,
+          description: skill.description,
+          body: skill.body,
+        })
+      : null;
   }
-  const skill = catalog.skills.find((s) => s.id === itemKey);
-  if (!skill) return null;
-  return {
-    ...builtinOrigin(skill),
-    releaseHash: skillReleaseHash(skill),
-    slug: skill.slug,
-    description: skill.description,
-    body: skill.body,
-  };
+  cache.set(cacheKey, release);
+  return release;
 }
 
 export async function resolveLatestBotForStamp(
@@ -532,18 +563,19 @@ export async function marketplaceOriginForSkills(
     ),
   ];
 
-  const listingRows =
+  const [listingRows, feedByKey] = await Promise.all([
     listingIds.length > 0
-      ? await db
+      ? db
           .select()
           .from(marketplaceListings)
           .where(and(inArray(marketplaceListings.id, listingIds), followedListing(orgId)))
-      : [];
+      : Promise.resolve([]),
+    feedRows(
+      db,
+      stamped.filter((s) => s.marketplaceSource.source === "feed").map((s) => s.marketplaceSource.itemKey),
+    ),
+  ]);
   const listingsById = new Map(listingRows.map((l) => [l.id, l]));
-  const feedByKey = await feedRows(
-    db,
-    stamped.filter((s) => s.marketplaceSource.source === "feed").map((s) => s.marketplaceSource.itemKey),
-  );
 
   const out = new Map<string, MarketplaceOriginView>();
   for (const skill of stamped) {

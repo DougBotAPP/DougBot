@@ -763,4 +763,75 @@ describe("marketplace 3-way provenance stamping & sync", () => {
     const toggledSkill = await setMarketplaceSkillAutoUpdate(f.db, f.owner.id, f.org.id, soloSkill.skill.id, false);
     expect(toggledSkill?.autoUpdate).toBe(false);
   });
+
+  test("syncOrgMarketplaceInstalls filters marketplace rows in SQL, batches lookups, and syncs only stale installs", async () => {
+    f = await setup();
+    const deps = mpDeps(f);
+    // Create non-marketplace agents and skills that must never be loaded by syncOrgMarketplaceInstalls.
+    for (let i = 0; i < 4; i++) {
+      await createAgent(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        { name: `Plain ${i}`, handle: `plain${i}`, role: "Local", instructions: "Local instructions." },
+        { model: "claude-sonnet-5-5" },
+      );
+      await saveSkill(skillDeps(f), f.owner.id, f.org.id, {
+        name: `plain-skill-${i}`,
+        description: "Local skill",
+        body: "Local body.",
+        metadata: {},
+        source: "manual",
+      });
+    }
+
+    const listings: string[] = [];
+    const sources: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const src = await createAgent(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        { name: `Pub ${i}`, handle: `pub${i}`, role: "Pub", instructions: `v1 instructions ${i}` },
+        { model: "claude-sonnet-5-5" },
+      );
+      sources.push(src.id);
+      const listing = await publishBotToMarketplace(f.db, f.owner.id, f.org.id, {
+        agentId: src.id,
+        category: "productivity",
+        visibility: "org",
+      });
+      listings.push(listing.id);
+      await importMarketplaceBot(deps, f.owner.id, f.org.id, listing.itemId, {
+        name: `Inst ${i}`,
+        handle: `inst${i}`,
+      });
+    }
+
+    // Up-to-date pass: filters marketplace_source IS NOT NULL, omits instructions/body, batches listings.
+    let upToDateResult: Awaited<ReturnType<typeof syncOrgMarketplaceInstalls>> | undefined;
+    const upToDateSql = await statementsDuring(async () => {
+      upToDateResult = await syncOrgMarketplaceInstalls(deps, f!.owner.id, f!.org.id);
+    });
+    expect(upToDateResult).toEqual({ agents: [], skills: [] });
+    const listingQueries = upToDateSql.filter((q) => q.includes('"marketplace_listings"'));
+    expect(listingQueries).toHaveLength(1);
+    expect(listingQueries[0]).not.toContain('"payload"');
+    const agentQueries = upToDateSql.filter((q) => q.includes('from "agents"'));
+    expect(agentQueries).toHaveLength(1);
+    expect(agentQueries[0]).toContain("is not null");
+    expect(agentQueries[0]).not.toContain('"instructions"');
+    const skillQueries = upToDateSql.filter((q) => q.includes('from "skills"'));
+    expect(skillQueries).toHaveLength(1);
+    expect(skillQueries[0]).toContain("is not null");
+    expect(skillQueries[0]).not.toContain('"body"');
+
+    // Publish v2 for ONLY the first listing, then verify syncOrgMarketplaceInstalls updates only that one.
+    await updateAgent(f.db, f.owner.id, f.org.id, sources[0]!, { instructions: "v2 updated instructions 0" });
+    await publishMarketplaceListingVersion(f.db, f.owner.id, f.org.id, listings[0]!);
+    const synced = await syncOrgMarketplaceInstalls(deps, f.owner.id, f.org.id);
+    expect(synced.agents).toHaveLength(1);
+    expect(synced.agents[0]?.toVersion).toBe(2);
+    expect(synced.agents[0]?.updatedParts).toContain("instructions");
+  });
 });

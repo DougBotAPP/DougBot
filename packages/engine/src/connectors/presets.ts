@@ -1521,15 +1521,29 @@ export const MCP_PRESETS: readonly McpPreset[] = [
   },
 ];
 
-export const mcpPreset = (id: string) => MCP_PRESETS.find((p) => p.id === id) ?? null;
+const PRESET_BY_ID = new Map<string, McpPreset>();
+const PRESET_BY_TOOLKIT = new Map<string, McpPreset>();
+const PRESET_BY_URL = new Map<string, McpPreset>();
+
+for (const preset of MCP_PRESETS) {
+  if (!PRESET_BY_ID.has(preset.id)) PRESET_BY_ID.set(preset.id, preset);
+  const toolkit = preset.composio?.toolkit;
+  if (toolkit && !PRESET_BY_TOOLKIT.has(toolkit)) PRESET_BY_TOOLKIT.set(toolkit, preset);
+  const canonical = canonicalResource(preset.serverUrl);
+  if (!PRESET_BY_URL.has(canonical)) PRESET_BY_URL.set(canonical, preset);
+}
+
+export const mcpPreset = (id: string) => PRESET_BY_ID.get(id) ?? null;
 
 /** The preset a connection came from, by either of its addresses (its server's or its Composio toolkit's), if any. */
 export function presetForServer(serverUrl: string | null | undefined) {
   if (!serverUrl) return null;
   const toolkit = composioToolkitOf(serverUrl);
-  if (toolkit) return MCP_PRESETS.find((p) => p.composio?.toolkit === toolkit) ?? null;
-  const url = canonicalResource(serverUrl);
-  return MCP_PRESETS.find((p) => canonicalResource(p.serverUrl) === url) ?? null;
+  if (toolkit) return PRESET_BY_TOOLKIT.get(toolkit) ?? null;
+  const exact =
+    PRESET_BY_URL.get(serverUrl) ?? (serverUrl.endsWith("/") ? PRESET_BY_URL.get(serverUrl.slice(0, -1)) : undefined);
+  if (exact) return exact;
+  return PRESET_BY_URL.get(canonicalResource(serverUrl)) ?? null;
 }
 
 const actionPrefix = (way: Pick<ComposioWay, "toolkit" | "prefix">) => `${way.prefix ?? way.toolkit.toUpperCase()}_`;

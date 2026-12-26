@@ -84,22 +84,90 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+const isAsciiSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13 || c === 11 || c === 12;
+
 export function parseEmailAddresses(raw: string): { name?: string; address: string }[] {
-  if (!raw.trim()) return [];
+  const len = raw.length;
+  if (len === 0) return [];
   const out: { name?: string; address: string }[] = [];
-  for (const piece of raw.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
-    const s = piece.trim();
-    if (!s) continue;
-    const angle = s.match(/^(.*?)\s*<([^>]+)>$/);
-    if (angle) {
-      const addr = angle[2]!.trim().toLowerCase();
-      const name = angle[1]!.replace(/^["']|["']$/g, "").trim();
-      if (addr) out.push({ ...(name ? { name } : {}), address: addr });
-    } else {
-      const addr = s.toLowerCase();
-      if (addr.includes("@")) out.push({ address: addr });
+  let start = 0;
+  let inQuotes = false;
+
+  const pushPiece = (rawFrom: number, rawTo: number) => {
+    if (rawFrom >= rawTo) return;
+    let from = rawFrom;
+    let to = rawTo;
+    while (from < to && isAsciiSpace(raw.charCodeAt(from))) from++;
+    while (to > from && isAsciiSpace(raw.charCodeAt(to - 1))) to--;
+    if (from >= to) return;
+    if (raw.charCodeAt(from) > 127 || raw.charCodeAt(to - 1) > 127) {
+      const trimmed = raw.slice(from, to).trim();
+      if (!trimmed) return;
+      const offset = raw.indexOf(trimmed, from);
+      from = offset;
+      to = offset + trimmed.length;
+    }
+    const lastIdx = to - 1;
+    if (raw.charCodeAt(lastIdx) === 62 /* > */) {
+      const prevGt = lastIdx > from ? raw.lastIndexOf(">", lastIdx - 1) : -1;
+      const searchFrom = prevGt >= from ? prevGt + 1 : from;
+      const lt = raw.indexOf("<", searchFrom);
+      if (lt !== -1 && lt + 1 < lastIdx) {
+        let aFrom = lt + 1;
+        let aTo = lastIdx;
+        while (aFrom < aTo && isAsciiSpace(raw.charCodeAt(aFrom))) aFrom++;
+        while (aTo > aFrom && isAsciiSpace(raw.charCodeAt(aTo - 1))) aTo--;
+        const addr = (
+          aFrom < aTo && (raw.charCodeAt(aFrom) > 127 || raw.charCodeAt(aTo - 1) > 127)
+            ? raw.slice(aFrom, aTo).trim()
+            : raw.slice(aFrom, aTo)
+        ).toLowerCase();
+        if (addr) {
+          let nFrom = from;
+          let nTo = lt;
+          while (nTo > nFrom && isAsciiSpace(raw.charCodeAt(nTo - 1))) nTo--;
+          if (nFrom < nTo && raw.charCodeAt(nTo - 1) > 127) {
+            nTo = nFrom + raw.slice(nFrom, nTo).trimEnd().length;
+          }
+          if (nFrom < nTo) {
+            const first = raw.charCodeAt(nFrom);
+            if (first === 34 /* " */ || first === 39 /* ' */) nFrom++;
+          }
+          if (nFrom < nTo) {
+            const last = raw.charCodeAt(nTo - 1);
+            if (last === 34 /* " */ || last === 39 /* ' */) nTo--;
+          }
+          while (nFrom < nTo && isAsciiSpace(raw.charCodeAt(nFrom))) nFrom++;
+          while (nTo > nFrom && isAsciiSpace(raw.charCodeAt(nTo - 1))) nTo--;
+          const name =
+            nFrom < nTo
+              ? raw.charCodeAt(nFrom) > 127 || raw.charCodeAt(nTo - 1) > 127
+                ? raw.slice(nFrom, nTo).trim()
+                : raw.slice(nFrom, nTo)
+              : "";
+          out.push(name ? { name, address: addr } : { address: addr });
+        }
+        return;
+      }
+    }
+    const addr = raw.slice(from, to).toLowerCase();
+    if (addr.includes("@")) out.push({ address: addr });
+  };
+
+  for (let i = 0; i < len; i++) {
+    const code = raw.charCodeAt(i);
+    if (code === 92 /* \ */ && inQuotes) {
+      i++;
+      continue;
+    }
+    if (code === 34 /* " */) {
+      inQuotes = !inQuotes;
+    } else if (code === 44 /* , */ && !inQuotes) {
+      pushPiece(start, i);
+      start = i + 1;
     }
   }
+  pushPiece(start, len);
   return out;
 }
 
