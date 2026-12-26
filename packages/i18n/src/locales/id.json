@@ -1028,7 +1028,7 @@
       "title": "Menunggu Anda",
       "subtitle": "Yang perlu perhatian Anda sekarang",
       "waiting": "Butuh jawaban Anda",
-      "unread": "Belum dibaca",
+      "unread": "Percakapan yang belum dibaca",
       "review": "Dalam tinjauan",
       "inReview": "Dalam tinjauan",
       "working": "Agen yang bekerja",
@@ -1039,8 +1039,8 @@
       "agentChat": "Percakapan dengan agen",
       "channel": "Grup",
       "reason": {
-        "approval": "Meminta persetujuan Anda",
-        "question": "Mengajukan pertanyaan"
+        "approval": "Persetujuan",
+        "question": "Pertanyaan"
       }
     },
     "rowOptions": "Opsi untuk {{name}}",
@@ -3843,6 +3843,16 @@
       "action": "Tindakan tim"
     },
     "empty": "Tidak ada hasil untuk “{{q}}”.",
+    "recovery": {
+      "empty": "Tidak ada hasil dengan filter ini.",
+      "during": "Tidak ada hasil untuk {{period}}.",
+      "show": "Lihat {{results}} tanpa {{filter}}",
+      "date": "tanggal",
+      "kind": "filter jenis",
+      "filter": "“{{filter}}”",
+      "removed": "Filter “{{filter}}” dihapus.",
+      "undo": "Urungkan"
+    },
     "hint": "Mencari di kanal yang kamu ikuti.",
     "inChannel": "di #{{channel}}",
     "count_other": "{{count}} hasil",
@@ -4709,6 +4719,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Membuka memori…",
+    "unavailable": "Memori ini tidak tersedia.",
+    "teamMemory": "Memori tim",
+    "agentMemory": "Memori {{name}}",
+    "personal": "Preferensi pribadi",
+    "restricted": "Akses terbatas pada percakapan asal",
+    "copies": "Termasuk salinan agen",
+    "suggest": "Usulkan koreksi",
+    "newText": "Teks yang diusulkan",
+    "review": "Minta peninjauan",
+    "pending": "Koreksi sedang ditinjau",
+    "approval": "Teks saat ini tetap berlaku hingga koreksi disetujui.",
+    "replaced": "Versi ini sudah tidak digunakan.",
     "chat": "Juga dalam percakapan ini",
     "document": "Ditemukan di dokumen",
     "web": "Ditemukan di internet",
@@ -12419,6 +12442,12 @@
     "proposes": "<b>{{agent}}</b> mengusulkan · {{target}}",
     "proposesMany": "<b>{{agent}}</b> mengusulkan · instruksi {{count}} agen",
     "proposesManyChanges": "<b>{{agent}}</b> mengusulkan · perubahan untuk {{count}} agen",
+    "memoryTitle": "Koreksi memori {{name}}",
+    "memoryTeamTitle": "Koreksi memori tim",
+    "memoryRequest": "Koreksi diusulkan dari sumber jawaban dalam percakapan.",
+    "memoryRefuse": "Jika Anda menolak, teks saat ini tetap berlaku.",
+    "memoryBy": "Diusulkan oleh {{name}}",
+    "memoryAuthor": "Anggota tim",
     "targetInstructions": "instruksi {{name}}",
     "targetInstructions_female": "instruksi {{name}}",
     "targetRole": "peran {{name}}",

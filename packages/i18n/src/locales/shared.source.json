@@ -2580,7 +2580,7 @@
     "value": "Needs your answer"
   },
   "lab.home.unread": {
-    "value": "Unread"
+    "value": "Unread conversations"
   },
   "lab.home.review": {
     "value": "In review"
@@ -2610,10 +2610,10 @@
     "value": "Group"
   },
   "lab.home.reason.approval": {
-    "value": "Asks for your approval"
+    "value": "Approval"
   },
   "lab.home.reason.question": {
-    "value": "Asked a question"
+    "value": "Question"
   },
   "lab.rowOptions": {
     "value": "Options for {{name}}"
@@ -9845,6 +9845,30 @@
   "searchPage.empty": {
     "value": "Nothing found for “{{q}}”."
   },
+  "searchPage.recovery.empty": {
+    "value": "No results with these filters."
+  },
+  "searchPage.recovery.during": {
+    "value": "No results for {{period}}."
+  },
+  "searchPage.recovery.show": {
+    "value": "View {{results}} without {{filter}}"
+  },
+  "searchPage.recovery.date": {
+    "value": "the date"
+  },
+  "searchPage.recovery.kind": {
+    "value": "the type filter"
+  },
+  "searchPage.recovery.filter": {
+    "value": "“{{filter}}”"
+  },
+  "searchPage.recovery.removed": {
+    "value": "Removed the “{{filter}}” filter."
+  },
+  "searchPage.recovery.undo": {
+    "value": "Undo"
+  },
   "searchPage.hint": {
     "value": "Searches the channels you're in."
   },
@@ -12121,6 +12145,45 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "origin.loadingMemory": {
+    "value": "Opening memory…"
+  },
+  "origin.unavailable": {
+    "value": "This memory is unavailable."
+  },
+  "origin.teamMemory": {
+    "value": "Team memory"
+  },
+  "origin.agentMemory": {
+    "value": "{{name}}’s memory"
+  },
+  "origin.personal": {
+    "value": "Personal preference"
+  },
+  "origin.restricted": {
+    "value": "Restricted to the original conversation"
+  },
+  "origin.copies": {
+    "value": "Includes copies of the agent"
+  },
+  "origin.suggest": {
+    "value": "Suggest correction"
+  },
+  "origin.newText": {
+    "value": "Suggested text"
+  },
+  "origin.review": {
+    "value": "Request review"
+  },
+  "origin.pending": {
+    "value": "Correction in review"
+  },
+  "origin.approval": {
+    "value": "The current text stays in effect until approval."
+  },
+  "origin.replaced": {
+    "value": "This version is no longer in use."
   },
   "origin.chat": {
     "value": "Also in this conversation"
@@ -30134,6 +30197,24 @@
   },
   "proposals.proposesManyChanges": {
     "value": "<b>{{agent}}</b> proposes · changes to {{count}} agents"
+  },
+  "proposals.memoryTitle": {
+    "value": "Correct {{name}}’s memory"
+  },
+  "proposals.memoryTeamTitle": {
+    "value": "Correct team memory"
+  },
+  "proposals.memoryRequest": {
+    "value": "Correction suggested from the source of a chat answer."
+  },
+  "proposals.memoryRefuse": {
+    "value": "If you decline, the current text stays in effect."
+  },
+  "proposals.memoryBy": {
+    "value": "Suggested by {{name}}"
+  },
+  "proposals.memoryAuthor": {
+    "value": "Team member"
   },
   "proposals.targetInstructions": {
     "value": "{{name}}'s instructions"

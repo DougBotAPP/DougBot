@@ -3,11 +3,12 @@ import { frontOf } from "@dougbot/client/lib/dm-tabs";
 import { previewBody, searchHitText } from "@dougbot/client/lib/message-body";
 import { makesAgents } from "@dougbot/client/lib/permissions";
 import { searchTerms } from "@dougbot/client/lib/search-filters";
+import { alternativeLabel, useSearchChange } from "@dougbot/client/lib/search-recovery";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, SectionHeader, SkeletonList } from "@/ui";
+import { Button, EmptyState, SectionHeader, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCreateAgent } from "../agents/elsewhere";
 import { ChannelFace } from "../chats/ConversationRowView";
@@ -23,9 +24,11 @@ import {
   SEARCH_KINDS,
   type SearchAction,
   type SearchFilter,
+  searchCounts,
   searchResults,
 } from "./logic";
 import { MessageResults, RESULT_LEAD } from "./MessageResults";
+import { SearchUndo } from "./SearchFilters";
 
 const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "agent" } as const;
 
@@ -35,7 +38,15 @@ const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "
  * the lines. A message opens its conversation at that message; a file opens in the app's own viewer. While the
  * results come, rows of their shape stand in.
  */
-export function SearchResults({ q, filter = "all" }: { q: string; filter?: SearchFilter }) {
+export function SearchResults({
+  q,
+  filter = "all",
+  onFilter,
+}: {
+  q: string;
+  filter?: SearchFilter;
+  onFilter?: (kind: SearchFilter) => void;
+}) {
   const createAgent = useCreateAgent();
   const { t } = useTranslation();
   const orgId = useOrgId();
@@ -55,12 +66,25 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
     agents: dir.agents,
     channels: (channels.data ?? []).filter((x) => x.isMember),
     dms: dms.data ?? [],
-    hits: hits.data ?? [],
+    hits: hits.isPlaceholderData || hits.isError ? [] : (hits.data ?? []),
   });
   // "Novo agente" only for who may create one (ADR 0085).
   const allowed = createsAgents ? found : { ...found, actions: found.actions.filter((a) => a !== "newAgent") };
   // A chip of the search in place keeps one kind (Conversas, Mensagens, Arquivos).
   const r = filterResults(allowed, filter);
+  const kindChange = useSearchChange(orgId, q, filter, (kind) => onFilter?.(kind));
+  // The phone's inline type filter is local. Count the same permitted rows that All will display.
+  const alternatives =
+    onFilter &&
+    filter !== "all" &&
+    !dir.loading &&
+    channels.isSuccess &&
+    dms.isSuccess &&
+    hits.isSuccess &&
+    !hits.isPlaceholderData &&
+    hits.fetchStatus === "idle"
+      ? searchCounts(allowed).all
+      : 0;
   const runAction = (a: SearchAction) => {
     if (a === "newConversation") router.push("/new-chat");
     else if (a === "newAgent") createAgent();
@@ -75,6 +99,7 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
   return (
     <View>
       <View style={styles.res}>
+        <SearchUndo undo={kindChange.undo} />
         {r.actions.length > 0 ? (
           <Group title={t("mobile.find.actions")}>
             <ActionList
@@ -189,9 +214,21 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
             />
           </Group>
         ) : null}
-        {words && hits.isLoading ? <SkeletonList rows={3} /> : null}
+        {words && (hits.isLoading || hits.isPlaceholderData) ? <SkeletonList rows={3} /> : null}
         {words && isEmpty(r) && !hits.isFetching ? (
-          <EmptyState size="inline" title={t("mobile.find.nothing", { q: q.trim() })} />
+          <>
+            <EmptyState size="inline" title={t("mobile.find.nothing", { q: q.trim() })} />
+            {alternatives > 0 ? (
+              <View style={styles.list}>
+                <Button
+                  wide
+                  variant="primary"
+                  label={alternativeLabel(t, alternatives)}
+                  onPress={() => kindChange.apply("all")}
+                />
+              </View>
+            ) : null}
+          </>
         ) : null}
       </View>
     </View>

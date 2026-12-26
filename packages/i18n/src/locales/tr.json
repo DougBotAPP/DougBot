@@ -1055,7 +1055,7 @@
       "title": "Sizi bekleyenler",
       "subtitle": "Şu an dikkatinizi hak edenler",
       "waiting": "Yanıtınızı bekliyor",
-      "unread": "Okunmamış",
+      "unread": "Okunmamış konuşmalar",
       "review": "İncelemede",
       "inReview": "İncelemede",
       "working": "Çalışan ajanlar",
@@ -1066,8 +1066,8 @@
       "agentChat": "Bir ajanla sohbet",
       "channel": "Grup",
       "reason": {
-        "approval": "Onayınızı istiyor",
-        "question": "Bir soru sordu"
+        "approval": "Onay",
+        "question": "Soru"
       }
     },
     "rowOptions": "{{name}} seçenekleri",
@@ -4002,6 +4002,16 @@
       "action": "Ekip eylemleri"
     },
     "empty": "“{{q}}” için bir şey bulunamadı.",
+    "recovery": {
+      "empty": "Bu filtrelerle sonuç bulunamadı.",
+      "during": "{{period}} için sonuç bulunamadı.",
+      "show": "{{filter}} olmadan {{results}} göster",
+      "date": "tarih filtresi",
+      "kind": "tür filtresi",
+      "filter": "“{{filter}}” filtresi",
+      "removed": "“{{filter}}” filtresi kaldırıldı.",
+      "undo": "Geri al"
+    },
     "hint": "Bulunduğunuz kanallarda arar.",
     "inChannel": "#{{channel}} kanalında",
     "count_one": "{{count}} sonuç",
@@ -4900,6 +4910,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Bellek açılıyor…",
+    "unavailable": "Bu belleğe erişilemiyor.",
+    "teamMemory": "Ekip belleği",
+    "agentMemory": "{{name}} belleği",
+    "personal": "Kişisel tercih",
+    "restricted": "Yalnızca ilk konuşmayı görebilenler erişebilir",
+    "copies": "Ajanın kopyalarını da kapsar",
+    "suggest": "Düzeltme öner",
+    "newText": "Önerilen metin",
+    "review": "İnceleme iste",
+    "pending": "Düzeltme inceleniyor",
+    "approval": "Düzeltme onaylanana kadar mevcut metin geçerlidir.",
+    "replaced": "Bu sürüm artık kullanılmıyor.",
     "chat": "Bu konuşmada da var",
     "document": "Belgede bulundu",
     "web": "İnternette bulundu",
@@ -12776,6 +12799,12 @@
     "proposes": "<b>{{agent}}</b> öneriyor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> öneriyor · {{count}} ajanın talimatları",
     "proposesManyChanges": "<b>{{agent}}</b> öneriyor · {{count}} ajanda değişiklik",
+    "memoryTitle": "{{name}} belleğini düzelt",
+    "memoryTeamTitle": "Ekip belleğini düzelt",
+    "memoryRequest": "Sohbet yanıtının kaynağından bir düzeltme önerildi.",
+    "memoryRefuse": "Reddederseniz mevcut metin geçerli kalır.",
+    "memoryBy": "Öneren {{name}}",
+    "memoryAuthor": "Ekip üyesi",
     "targetInstructions": "{{name}} talimatları",
     "targetRole": "{{name}} rolü",
     "targetSettings": "{{name}} ayarları",

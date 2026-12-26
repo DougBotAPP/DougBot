@@ -102,6 +102,13 @@
 .search-results__bar > :first-child {
   margin-right: auto;
 }
+.search-recovery__undo.ac-actline {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.search-recovery .ac-empty__actions {
+  overflow-wrap: anywhere;
+}
 /* With a face, also an .ac-iconline: the face on the first line's capitals (who and when), the text under it. */
 .search-hit {
   flex: 1 1 auto;

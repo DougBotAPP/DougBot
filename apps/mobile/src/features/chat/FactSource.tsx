@@ -1,11 +1,12 @@
 import type { Message } from "@dougbot/client";
 import { FactContext, type PickedFact, useFacts } from "@dougbot/client/lib/origins";
 import { useFactDetail } from "@dougbot/client/lib/use-fact-detail";
+import { type CitationProps, useMemorySource } from "@dougbot/client/lib/use-memory-source";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { openLink } from "@/lib/open-link";
-import { Icon, IconButton, type IconName, Text } from "@/ui";
+import { Button, Icon, IconButton, type IconName, Text, useFieldText } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 import { FileRefText } from "./FileRefText";
 import { MessageRefText } from "./MessageRefText";
@@ -43,7 +44,8 @@ function factDay(date: string, language: string) {
 function Detail({ message, fact, close }: { message: Message; fact: PickedFact; close: () => void }) {
   const { t, i18n } = useTranslation();
   const colors = useColors();
-  const { chat, file, url, detail, kind, quote, page } = useFactDetail(useOrgId(), message, fact);
+  const orgId = useOrgId();
+  const { chat, file, url, detail, kind, quote, page } = useFactDetail(orgId, message, fact);
   const shown = kind === "memory" && detail ? factDay(detail, i18n.language) : detail;
   const plain = kind === "unknown" || kind === "inference";
   return (
@@ -97,6 +99,15 @@ function Detail({ message, fact, close }: { message: Message; fact: PickedFact; 
             </Text>
           </View>
         ) : null}
+        {fact.origin?.kind === "memory" && fact.origin.id && (
+          <MemoryCitation
+            key={message.id + fact.origin.id}
+            orgId={orgId}
+            messageId={message.id}
+            memoryId={fact.origin.id}
+            word={fact.text}
+          />
+        )}
       </View>
     </View>
   );
@@ -104,6 +115,8 @@ function Detail({ message, fact, close }: { message: Message; fact: PickedFact; 
 
 // Where it came from: a quiet plate under the answer, its kind first, the × beside it.
 const styles = StyleSheet.create({
+  editor: { borderWidth: 1, borderRadius: 10, padding: 10, minHeight: 84, maxHeight: 200, textAlignVertical: "top" },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
   plate: {
     gap: 8,
     marginVertical: 8,
@@ -123,3 +136,76 @@ const styles = StyleSheet.create({
   quote: { paddingLeft: 12, borderLeftWidth: 2 },
   italic: { fontStyle: "italic" },
 });
+
+function MemoryCitation(props: CitationProps) {
+  const { t } = useTranslation();
+  const colors = useColors();
+  const font = useFieldText("body");
+  const { notice, quote, scope, status, pending, editor, suggest } = useMemorySource(props, t);
+  if (notice)
+    return (
+      <Text variant="footnote" tone="muted">
+        {notice}
+      </Text>
+    );
+  return (
+    <>
+      <View style={[styles.quote, { borderLeftColor: colors.lineStrong }]}>
+        <Text variant="footnote" tone="ink2" style={styles.italic}>
+          {quote}
+        </Text>
+      </View>
+      <Text variant="footnote" tone="muted">
+        {scope}
+      </Text>
+      {suggest && (
+        <View style={styles.actions}>
+          <Button size="sm" variant="secondary" label={t("origin.suggest")} onPress={suggest} />
+        </View>
+      )}
+      {editor && (
+        <>
+          <Text variant="footnote">{t("origin.newText")}</Text>
+          <TextInput
+            accessibilityLabel={t("origin.newText")}
+            multiline
+            maxLength={8000}
+            style={[styles.editor, font, { color: colors.ink, borderColor: colors.lineStrong }]}
+            value={editor.text}
+            onChangeText={editor.change}
+            editable={!editor.busy}
+          />
+        </>
+      )}
+      {status && <Text variant="subhead">{status}</Text>}
+      {pending && (
+        <Text variant="footnote" tone="ink2">
+          {pending}
+        </Text>
+      )}
+      {(editor || pending) && (
+        <Text variant="footnote" tone="muted">
+          {t("origin.approval")}
+        </Text>
+      )}
+      {editor?.error && (
+        <Text variant="footnote" tone="danger" accessibilityRole="alert">
+          {editor.error}
+        </Text>
+      )}
+      {editor && (
+        <View style={styles.actions}>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={editor.busy}
+            disabled={editor.disabled}
+            label={t("origin.review")}
+            onPress={editor.submit}
+          />
+          <Button size="sm" variant="ghost" disabled={editor.busy} label={t("common.cancel")} onPress={editor.cancel} />
+        </View>
+      )}
+    </>
+  );
+}
