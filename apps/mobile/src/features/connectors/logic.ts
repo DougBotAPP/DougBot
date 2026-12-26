@@ -80,18 +80,21 @@ export const shownMailboxes = <T extends { status: string }>(accounts: T[]) =>
  * isn't shown unless connected.
  */
 export function galleryTiles(list: ConnectorDef[], items: ConnectedItem[]) {
-  return list
-    .filter((def) => !hiddenWithoutComposio(def) || connectionOf(def, items))
-    .map((def) => {
-      const connected = Boolean(connectionOf(def, items));
-      return {
-        def,
-        connected,
-        opens: (def.available && !def.soon) || connected,
-        locked: def.soon === true && !connected,
-      };
-    })
-    .sort((a, b) => Number(b.opens) - Number(a.opens));
+  const connectedIds = new Set<string>();
+  for (const item of items) {
+    if (item.def) connectedIds.add(item.def.id);
+  }
+  const open: { def: ConnectorDef; connected: boolean; opens: boolean; locked: boolean }[] = [];
+  const closed: { def: ConnectorDef; connected: boolean; opens: boolean; locked: boolean }[] = [];
+  for (const def of list) {
+    const connected = connectedIds.has(def.id);
+    if (hiddenWithoutComposio(def) && !connected) continue;
+    const opens = (def.available && !def.soon) || connected;
+    const tile = { def, connected, opens, locked: def.soon === true && !connected };
+    if (opens) open.push(tile);
+    else closed.push(tile);
+  }
+  return closed.length === 0 ? open : [...open, ...closed];
 }
 
 /**

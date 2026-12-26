@@ -5,9 +5,10 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { portalWithResponsible } from "@dougbot/client/lib/portal";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedHeader, GroupedList, GroupedRow, IconButton, Text, useToast } from "@/ui";
 import { Stepper } from "../reminders/DayTimePicker";
@@ -88,14 +89,22 @@ export function DateSheet({
   const error = required && pick ? required.error(new Date(`${pick}T${clock}`)) : null;
   const start = pick ?? today;
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
-  const cells = monthCells(view.y, view.m);
-  const monthName = new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(
-    new Date(view.y, view.m, 1),
+  const cells = useMemo(() => monthCells(view.y, view.m), [view.y, view.m]);
+  const monthName = useMemo(
+    () => dateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(new Date(view.y, view.m, 1)),
+    [i18n.language, view.y, view.m],
   );
   // Sunday first: 2023-01-01 was a Sunday.
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(2023, 0, 1 + i)),
-  );
+  const weekdays = useMemo(() => {
+    const fmt = dateTimeFormat(i18n.language, { weekday: "narrow" });
+    return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2023, 0, 1 + i)).toUpperCase());
+  }, [i18n.language]);
+  const dayLabels = useMemo(() => {
+    const fmt = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+    return cells.map((d) =>
+      d ? fmt.format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)))) : "",
+    );
+  }, [cells, i18n.language]);
   const shift = (by: number) => {
     const d = new Date(view.y, view.m + by, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
@@ -119,7 +128,7 @@ export function DateSheet({
           // biome-ignore lint/suspicious/noArrayIndexKey: the week's seven letters, in order
           <View key={i} style={styles.cell}>
             <Text variant="caption" tone="faint">
-              {d.toUpperCase()}
+              {d}
             </Text>
           </View>
         ))}
@@ -136,11 +145,7 @@ export function DateSheet({
                 onPress={() => setPick(d)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                accessibilityLabel={new Intl.DateTimeFormat(i18n.language, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                }).format(new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))))}
+                accessibilityLabel={dayLabels[i]}
                 style={({ pressed }) => [
                   styles.day,
                   chosen ? { backgroundColor: c.green } : null,

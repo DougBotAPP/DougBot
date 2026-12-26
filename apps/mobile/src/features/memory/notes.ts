@@ -1,4 +1,5 @@
 import type { Memory, WikiPageSummary } from "@dougbot/client";
+import { collator } from "@/lib/intl-cache";
 
 /**
  * Memória's notes (the lab's notes page): the wiki's pages by title, and one note per agent that has memories in
@@ -15,25 +16,36 @@ export function memoryNotes(
   agents: { agentId: string; name: string; count: number; preview: string }[];
 } {
   const q = query.trim().toLocaleLowerCase();
-  const has = (...texts: (string | null | undefined)[]) =>
-    !q || texts.some((s) => (s ?? "").toLocaleLowerCase().includes(q));
-  const byAgent = new Map<string, string[]>();
+  const cmp = collator();
+  const byAgent = new Map<string, { name: string; count: number; first: string; matched: boolean }>();
   for (const m of memories) {
     if (m.archived) continue;
-    byAgent.set(m.agentId, [...(byAgent.get(m.agentId) ?? []), m.text]);
+    let entry = byAgent.get(m.agentId);
+    if (!entry) {
+      const name = nameOf(m.agentId);
+      const matched =
+        !q || (Boolean(name) && (name.toLocaleLowerCase().includes(q) || m.text.toLocaleLowerCase().includes(q)));
+      entry = { name, count: 1, first: m.text, matched };
+      byAgent.set(m.agentId, entry);
+    } else {
+      entry.count++;
+      if (entry.name && !entry.matched && m.text.toLocaleLowerCase().includes(q)) entry.matched = true;
+    }
   }
-  const agents = [...byAgent.entries()]
-    .map(([agentId, texts]) => ({ agentId, name: nameOf(agentId), texts }))
-    .filter((a) => a.name && has(a.name, ...a.texts))
-    .map((a) => ({
-      agentId: a.agentId,
+  const agents: { agentId: string; name: string; count: number; preview: string }[] = [];
+  for (const [agentId, a] of byAgent) {
+    if (!a.name || !a.matched) continue;
+    agents.push({
+      agentId,
       name: a.name,
-      count: a.texts.length,
-      preview: (a.texts[0] ?? "").replace(/\s+/g, " ").slice(0, 90),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return {
-    pages: pages.filter((p) => has(p.title, p.folder)).sort((a, b) => a.title.localeCompare(b.title)),
-    agents,
-  };
+      count: a.count,
+      preview: a.first.replace(/\s+/g, " ").slice(0, 90),
+    });
+  }
+  agents.sort((a, b) => cmp.compare(a.name, b.name));
+  const filteredPages = !q
+    ? [...pages]
+    : pages.filter((p) => p.title.toLocaleLowerCase().includes(q) || (p.folder ?? "").toLocaleLowerCase().includes(q));
+  filteredPages.sort((a, b) => cmp.compare(a.title, b.title));
+  return { pages: filteredPages, agents };
 }

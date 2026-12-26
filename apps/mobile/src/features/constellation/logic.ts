@@ -1,5 +1,6 @@
 import type { Agent, Memory, WikiAgentReads, WikiGraph } from "@dougbot/client";
 import { layoutGraph } from "@dougbot/client/lib/wiki";
+import { collator } from "@/lib/intl-cache";
 
 /** A sky of what the team knows: agents, the pages they read, what they learned, and the real links between them. */
 export type StarKind = "agent" | "page" | "memory";
@@ -142,8 +143,22 @@ export function pagesMap(graph: WikiGraph): StarMap {
 }
 
 /** The most linked star (where a map opens, and where its lines start drawing from); null on an empty map. */
-export const mostLinked = (map: StarMap): string | null =>
-  [...map.stars].sort((a, b) => b.weight - a.weight || a.title.localeCompare(b.title))[0]?.id ?? null;
+export function mostLinked(map: StarMap): string | null {
+  const { stars } = map;
+  if (stars.length === 0) return null;
+  let best = stars[0] as Star;
+  let cmp: Intl.Collator | null = null;
+  for (let i = 1; i < stars.length; i++) {
+    const s = stars[i] as Star;
+    if (s.weight > best.weight) {
+      best = s;
+    } else if (s.weight === best.weight) {
+      cmp ??= collator();
+      if (cmp.compare(s.title, best.title) < 0) best = s;
+    }
+  }
+  return best.id;
+}
 
 /** How many links touch a star. */
 export const linkCount = (map: StarMap, id: string) => map.links.filter((l) => l.from === id || l.to === id).length;

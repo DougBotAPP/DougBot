@@ -240,6 +240,13 @@ function TextPage({ detail, markdown, json }: { detail: ArtifactDetail; markdown
   const text = useFileText(detail, true);
   const formatted = useMemo(() => (json && text.data !== undefined ? formatJson(text.data) : null), [json, text.data]);
   const [raw, setRaw] = useState(false);
+  const highlighted = useMemo(
+    () =>
+      !markdown && text.data !== undefined && formatted !== null
+        ? highlightCode(raw ? text.data : formatted, "json")
+        : null,
+    [markdown, text.data, formatted, raw],
+  );
   return (
     <View style={[styles.page, { backgroundColor: c.raised }]}>
       {text.data !== undefined ? (
@@ -249,7 +256,7 @@ function TextPage({ detail, markdown, json }: { detail: ArtifactDetail; markdown
           ) : formatted !== null ? (
             <View style={styles.json}>
               {formatted !== text.data.trim() ? <RawToggle on={raw} onPress={() => setRaw((r) => !r)} /> : null}
-              <CodeText lines={highlightCode(raw ? text.data : formatted, "json")} wrap />
+              <CodeText lines={highlighted ?? []} wrap />
             </View>
           ) : (
             <RNText selectable style={[styles.mono, { color: c.ink2 }]}>

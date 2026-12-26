@@ -48,6 +48,7 @@ import Animated, {
 import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
+import { dateTimeFormat } from "@/lib/intl-cache";
 import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
 import {
@@ -262,6 +263,34 @@ export function SpecBlock({
   const [asked, setAsked] = useState(0);
   // A press on its way (the approval first, then the message): a second press in between does nothing.
   const saying = useRef(false);
+  const copyActionsRef = useRef<{
+    say: SayFn;
+    note: (text: string) => Promise<boolean>;
+    act: (name: string) => void;
+    open: (to: BlockOpen) => void;
+  } | null>(null);
+  const agentName = agent?.name ?? "";
+  const copyValue = useMemo(
+    () => ({
+      accent: tones.mark,
+      accentInk: tones.markInk,
+      say: ((...args) => copyActionsRef.current?.say(...args)) as SayFn,
+      said,
+      busy: reply.isPending,
+      agentName,
+      note: (text: string) => copyActionsRef.current?.note(text) ?? Promise.resolve(false),
+      act: (name: string) => copyActionsRef.current?.act(name),
+      acting: acting.isPending,
+      open: (to: BlockOpen) => copyActionsRef.current?.open(to),
+    }),
+    [tones.mark, tones.markInk, said, reply.isPending, agentName, acting.isPending],
+  );
+  const meId = me?.user?.id;
+  const meName = me?.user?.name;
+  const currentUser = useMemo(
+    () => (meId !== undefined && meName !== undefined ? { id: meId, name: meName } : null),
+    [meId, meName],
+  );
 
   if (!compiled || !view) {
     return (
@@ -380,10 +409,9 @@ export function SpecBlock({
       router.push(`${target.path}${query}` as never);
     }
   };
+  copyActionsRef.current = { say, note, act, open: openPlace };
   const time = sent
-    ? new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(
-        new Date(sent.at),
-      )
+    ? dateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(new Date(sent.at))
     : "";
 
   return (
@@ -399,21 +427,8 @@ export function SpecBlock({
             setSized((now) => (now.key === sizeKey ? { key: sizeKey, height: next } : now));
           }}
         >
-          <Copy.Provider
-            value={{
-              accent: tones.mark,
-              accentInk: tones.markInk,
-              say,
-              said,
-              busy: reply.isPending,
-              agentName: agent?.name ?? "",
-              note,
-              act,
-              acting: acting.isPending,
-              open: openPlace,
-            }}
-          >
-            <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
+          <Copy.Provider value={copyValue}>
+            <CurrentUser.Provider value={currentUser}>
               <CopyCaption.Provider value={firstCopy}>
                 <BlockId.Provider value={blockIdentity}>
                   <Parts parts={view.parts} values={values} accent={accent} />

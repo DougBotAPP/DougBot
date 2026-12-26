@@ -514,35 +514,52 @@ async function passImages(source: { uri: string; headers?: Record<string, string
   const photo = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(await res.arrayBuffer())));
   if (!photo) return null;
   const out: SkImage[] = [];
-  for (const p of REVEAL_PASSES) {
-    const rows = passRows(p.cols, w, h);
-    const surface = Skia.Surface.Make(p.cols, rows);
-    if (!surface) return null;
-    const canvas = surface.getCanvas();
-    canvas.clear(Skia.Color(GROUND));
-    const s = Math.min(p.cols / photo.width(), rows / photo.height());
-    const dw = photo.width() * s;
-    const dh = photo.height() * s;
-    canvas.drawImageRect(
-      photo,
-      Skia.XYWHRect(0, 0, photo.width(), photo.height()),
-      Skia.XYWHRect((p.cols - dw) / 2, (rows - dh) / 2, dw, dh),
-      Skia.Paint(),
-    );
-    surface.flush();
-    const info = { width: p.cols, height: rows, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul };
-    const pixels = surface.makeImageSnapshot().readPixels(0, 0, info);
-    if (!pixels) return null;
-    const dithered = ditherPass(pixels, p.cols, rows, p.kind);
-    const image = Skia.Image.MakeImage(
-      { ...info, alphaType: AlphaType.Opaque },
-      Skia.Data.fromBytes(new Uint8Array(dithered.buffer)),
-      p.cols * 4,
-    );
-    if (!image) return null;
-    out.push(image);
+  let ok = false;
+  try {
+    for (const p of REVEAL_PASSES) {
+      const rows = passRows(p.cols, w, h);
+      const surface = Skia.Surface.Make(p.cols, rows);
+      if (!surface) return null;
+      const info = { width: p.cols, height: rows, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul };
+      let snapshot: SkImage | null = null;
+      let pixels: Float32Array | Uint8Array | null = null;
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(Skia.Color(GROUND));
+        const s = Math.min(p.cols / photo.width(), rows / photo.height());
+        const dw = photo.width() * s;
+        const dh = photo.height() * s;
+        canvas.drawImageRect(
+          photo,
+          Skia.XYWHRect(0, 0, photo.width(), photo.height()),
+          Skia.XYWHRect((p.cols - dw) / 2, (rows - dh) / 2, dw, dh),
+          Skia.Paint(),
+        );
+        surface.flush();
+        snapshot = surface.makeImageSnapshot();
+        pixels = snapshot.readPixels(0, 0, info);
+      } finally {
+        snapshot?.dispose();
+        surface.dispose();
+      }
+      if (!pixels) return null;
+      const dithered = ditherPass(pixels, p.cols, rows, p.kind);
+      const image = Skia.Image.MakeImage(
+        { ...info, alphaType: AlphaType.Opaque },
+        Skia.Data.fromBytes(new Uint8Array(dithered.buffer)),
+        p.cols * 4,
+      );
+      if (!image) return null;
+      out.push(image);
+    }
+    ok = true;
+    return out;
+  } finally {
+    photo.dispose();
+    if (!ok) {
+      for (const img of out) img.dispose();
+    }
   }
-  return out;
 }
 
 const NEAREST = { filter: FilterMode.Nearest, mipmap: MipmapMode.None } as const;
@@ -568,11 +585,20 @@ function Arrival({
   finish.current = onDone;
   useEffect(() => {
     let gone = false;
+    let owned: SkImage[] | null = null;
+    const disposeAll = (list: SkImage[] | null) => {
+      if (!list) return;
+      for (const img of list) img.dispose();
+    };
     const done = () => finish.current();
     passImages(source, width, height)
       .then((list) => {
-        if (gone) return;
+        if (gone) {
+          disposeAll(list);
+          return;
+        }
         if (!list) return finish.current();
+        owned = list;
         setPasses(list);
         ms.value = withTiming(
           REVEAL_TOTAL_MS,
@@ -587,6 +613,8 @@ function Arrival({
       });
     return () => {
       gone = true;
+      disposeAll(owned);
+      owned = null;
     };
   }, [source, width, height, ms]);
   // The ground and the passes, uncovered from the top as the photo sweeps in last.
