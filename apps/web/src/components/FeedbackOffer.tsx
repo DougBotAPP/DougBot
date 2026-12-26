@@ -1,5 +1,5 @@
 import { type Message, useAuthConfig, useFeedbackOffer, useMe, useSetChatPrefs } from "@dougbot/client";
-import { feedbackOfferFor } from "@dougbot/client/lib/feedback-offer";
+import { feedbackOfferFor, feedbackOfferOf } from "@dougbot/client/lib/feedback-offer";
 import { EventPillAction, Icon } from "@dougbot/ui";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -15,6 +15,14 @@ import "./agent-actions.css";
  * Always send) says so and holds "Ask before sending". Put away, it is gone.
  */
 export function FeedbackOfferRow({ message }: { message: Message }) {
+  // Fast path: skip all query/mutation observers on messages that carry no active feedback offer.
+  if (message.author.type !== "agent") return null;
+  const raw = feedbackOfferOf(message.meta);
+  if (!raw || raw.state === "dismissed") return null;
+  return <FeedbackOfferRowInner message={message} />;
+}
+
+function FeedbackOfferRowInner({ message }: { message: Message }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const meId = useMe().data?.user.id;

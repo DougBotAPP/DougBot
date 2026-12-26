@@ -53,3 +53,42 @@ export function ownLanding(
   if (start >= bottom) return null;
   return bottom - start <= g.clientHeight * OWN_REACH ? start : null;
 }
+
+/** Whether an element is one of the person's own message rows (`.ac-msg--own, [data-own]`). */
+const isOwnRow = (el: Element): el is HTMLElement =>
+  el instanceof HTMLElement && (el.classList.contains("ac-msg--own") || el.hasAttribute("data-own"));
+
+/**
+ * Last descendant matching `.ac-msg--own, [data-own]` in document order — identical to
+ * `[...root.querySelectorAll<HTMLElement>(".ac-msg--own, [data-own]")].at(-1)`, walked backwards
+ * from the end so recent own messages resolve in O(1) without scanning the entire timeline.
+ */
+export function lastOwnRow(root: HTMLElement): HTMLElement | null {
+  let cur: Element | null = root.lastElementChild;
+  if (!cur) return null;
+  while (cur.lastElementChild) cur = cur.lastElementChild;
+  while (cur && cur !== root) {
+    if (isOwnRow(cur)) return cur;
+    if (cur.previousElementSibling) {
+      cur = cur.previousElementSibling;
+      while (cur.lastElementChild) cur = cur.lastElementChild;
+    } else {
+      cur = cur.parentElement;
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the person's last run of their own rows starts (its "Você" line), in the list's content coordinates; null when
+ * they wrote nothing here or nothing drawn has a size.
+ */
+export function ownRunTop(scroller: HTMLElement): number | null {
+  let row = lastOwnRow(scroller);
+  if (!row || row.offsetHeight === 0) return null;
+  for (let prev = row.previousElementSibling; prev && isOwnRow(prev); ) {
+    row = prev;
+    prev = row.previousElementSibling;
+  }
+  return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+}
