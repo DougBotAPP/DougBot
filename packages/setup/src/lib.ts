@@ -447,22 +447,32 @@ export const envHeader = () => t().envHeader(GUIDE_URL);
 
 const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
 
-/**
- * Every `KEY=value` of a .env as Compose reads them: the last line of a key wins, as in
- * `cp .env.example .env` followed by appended values.
- */
-export function envEntries(content: string): Map<string, string> {
+let cachedEnvContent: string | null = null;
+let cachedEnvMap: Map<string, string> | null = null;
+
+function parsedEnvEntries(content: string): Map<string, string> {
+  if (content === cachedEnvContent && cachedEnvMap) return cachedEnvMap;
   const entries = new Map<string, string>();
   for (const line of content.split("\n")) {
     const match = ENV_LINE.exec(line);
     if (match?.[1]) entries.set(match[1], unquoteEnvValue((match[2] ?? "").trim()));
   }
+  cachedEnvContent = content;
+  cachedEnvMap = entries;
   return entries;
+}
+
+/**
+ * Every `KEY=value` of a .env as Compose reads them: the last line of a key wins, as in
+ * `cp .env.example .env` followed by appended values.
+ */
+export function envEntries(content: string): Map<string, string> {
+  return new Map(parsedEnvEntries(content));
 }
 
 /** The value of `KEY=` (`envEntries`). Null when the line is absent, "" when it is empty. */
 export function envValue(content: string | null, key: string): string | null {
-  return envEntries(content ?? "").get(key) ?? null;
+  return content ? (parsedEnvEntries(content).get(key) ?? null) : null;
 }
 
 /**
@@ -519,7 +529,8 @@ export function unquoteEnvValue(raw: string): string {
  * wrote, and choosing another way in changed nothing. The .env is what the setup writes and Compose is to read.
  */
 export function forgetDotEnv(env: Record<string, string | undefined>, content: string | null): void {
-  for (const key of envEntries(content ?? "").keys()) delete env[key];
+  if (!content) return;
+  for (const key of parsedEnvEntries(content).keys()) delete env[key];
 }
 
 const list = (value: string | null) =>

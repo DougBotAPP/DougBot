@@ -195,3 +195,32 @@ test("caps a streamed request with no content length", async () => {
   });
   expect(await readCappedBody(new Request("http://localhost/", { method: "PUT", body: stream }), 2048)).toBeNull();
 });
+
+test("readCappedBody handles single-chunk, multi-chunk growth, and upfront Content-Length rejection", async () => {
+  // Upfront Content-Length > limit returns null without reading body
+  const rejected = new Request("http://localhost/", {
+    method: "PUT",
+    headers: { "content-length": "5000" },
+    body: new Uint8Array(10),
+  });
+  expect(await readCappedBody(rejected, 2048)).toBeNull();
+
+  // Single-chunk fast path returns exact payload
+  const single = new Uint8Array([1, 2, 3, 4, 5]);
+  const singleOut = await readCappedBody(new Request("http://localhost/", { method: "PUT", body: single }), 262144);
+  expect(singleOut).toEqual(single);
+
+  // Multi-chunk stream without Content-Length grows dynamically past 4 KiB up to limit
+  const parts = [new Uint8Array(3000).fill(7), new Uint8Array(3000).fill(8), new Uint8Array(1000).fill(9)];
+  const stream = new ReadableStream({
+    start(c) {
+      for (const p of parts) c.enqueue(p);
+      c.close();
+    },
+  });
+  const grown = await readCappedBody(new Request("http://localhost/", { method: "PUT", body: stream }), 8192);
+  expect(grown?.byteLength).toBe(7000);
+  expect(grown?.[0]).toBe(7);
+  expect(grown?.[3000]).toBe(8);
+  expect(grown?.[6000]).toBe(9);
+});

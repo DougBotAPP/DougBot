@@ -7,7 +7,7 @@ import { cookiesOf, forgetAccount, holdsSignIn, keepAccount, lendAccount } from 
 import { launchMeetingBrowser } from "./chrome";
 import { createGoogleMeetDriver, MEET_TIMINGS } from "./drivers/google-meet";
 import { meetPage } from "./fixtures/meet-page";
-import { startSignIn } from "./sign-in";
+import { consumeJpegFrames, startSignIn } from "./sign-in";
 
 let dir: string;
 beforeAll(() => {
@@ -52,6 +52,21 @@ describe("the bot's Google account", () => {
     expect(readFileSync(account).equals(before)).toBe(true);
     forgetAccount(account);
     expect(lendAccount(join(dir, "guest"), account)).toBe(false);
+  });
+
+  test("consumeJpegFrames extracts the latest complete JPEG across split SOI/EOI chunks", () => {
+    const f1 = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]);
+    const f2 = Buffer.from([0xff, 0xd8, 0x03, 0x04, 0x05, 0xff, 0xd9]);
+    // Junk prefix + split SOI across chunk boundary
+    let state = consumeJpegFrames(Buffer.alloc(0), Buffer.from([0x00, 0x99, 0xff]));
+    expect(state.latest).toBeNull();
+    // Rest of f1 + first half of f2
+    state = consumeJpegFrames(state.rest, Buffer.concat([f1.subarray(1), f2.subarray(0, 4)]));
+    expect(Buffer.from(state.latest!)).toEqual(f1);
+    // Rest of f2 + a complete f1 back-to-back keeps the newest complete frame
+    state = consumeJpegFrames(state.rest, Buffer.concat([f2.subarray(4), f1]));
+    expect(Buffer.from(state.latest!)).toEqual(f1);
+    expect(state.rest.length).toBe(0);
   });
 });
 

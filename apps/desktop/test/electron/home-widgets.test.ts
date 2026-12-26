@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -554,6 +555,38 @@ describe("desktop widget surfaces", () => {
     expect(manager.listDesktopWidgets(ORG, ORIGIN)[0]?.active).toBe(false);
     const raw = readFileSync(join(dir, ".config", "app.dougbot.desktop", "home-widgets-desktop.json"), "utf8");
     expect(raw).toContain(TOKEN);
+  });
+
+  test("powerMonitor lock-screen and suspend pause polling; unlock-screen and resume poll immediately", async () => {
+    const pm = new EventEmitter();
+    manager.attachPowerMonitor(pm);
+    await manager.addToDesktop(ORIGIN, ORG, WIDGET);
+    const key = manager.widgetKey(ORG, WIDGET);
+    await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+
+    const snapshots = () => fake.calls.filter((c) => c.method === "GET" && c.path.endsWith("/snapshot")).length;
+    pm.emit("lock-screen");
+    const lockedCount = snapshots();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(snapshots()).toBe(lockedCount);
+
+    fake.stateRev += 1;
+    pm.emit("unlock-screen");
+    await waitFor(() => snapshots() > lockedCount);
+    expect(manager.getSurfaceState(key).stateRev).toBe(fake.stateRev);
+
+    pm.emit("suspend");
+    const suspendedCount = snapshots();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(snapshots()).toBe(suspendedCount);
+
+    fake.stateRev += 1;
+    pm.emit("resume");
+    await waitFor(() => snapshots() > suspendedCount);
+    expect(manager.getSurfaceState(key).stateRev).toBe(fake.stateRev);
+
+    // Absent powerMonitor is ignored safely.
+    manager.attachPowerMonitor(undefined);
   });
 });
 

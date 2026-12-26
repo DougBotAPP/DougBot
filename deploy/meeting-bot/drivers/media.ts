@@ -1,44 +1,123 @@
 import type { BrowserHandle } from "../chrome";
 import type { MediaObservation } from "./types";
 
+// Lightweight observer path: skips full DOM button scans & cloneNode when direct mic selectors match.
+function observeControls(teams: boolean) {
+  const media = (window as unknown as { __dougMedia: { getState(): MediaObservation } }).__dougMedia;
+  const CONTROL_SEL =
+    'button,[role="button"],[role="menuitem"],[role="switch"],[data-tid="share-screen"],#microphone-button';
+  const EXCLUDE_SEL = '[role="log"],[data-message-id],[data-tid="chat-pane"],[data-participant-id]';
+  const ICON_SEL = "i,[class*='google-symbols'],[class*='material-icons'],[aria-hidden='true']";
+  const visible = (b: HTMLElement | null): b is HTMLElement =>
+    Boolean(b && b.getClientRects().length && !b.closest(EXCLUDE_SEL));
+  const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const directLabel = (b: HTMLElement) => (b.ariaLabel || b.dataset.tooltip || b.title || "").trim();
+  const label = (b: HTMLElement) => {
+    const direct = directLabel(b);
+    if (direct) return direct;
+    if (!b.querySelector(ICON_SEL)) return (b.textContent || b.innerText || "").replace(/\s+/g, " ").trim();
+    const copy = b.cloneNode(true) as HTMLElement;
+    for (const icon of copy.querySelectorAll(ICON_SEL)) icon.remove();
+    return (copy.textContent || b.innerText || "").replace(/\s+/g, " ").trim();
+  };
+  const isMeetMic = (b: HTMLElement, text?: string) => {
+    const fl = fold(text ?? label(b));
+    return (
+      /micro|\bmic\b/i.test(fl) &&
+      (b.hasAttribute("data-is-muted") ||
+        /^(turn (on|off)|mute|unmute|ativar|desativar|activar|desactivar|silenciar|activer|desactiver|reactiver|couper)/i.test(
+          fl,
+        ))
+    );
+  };
+  const mic = (): HTMLElement | undefined => {
+    if (teams) {
+      for (const b of document.querySelectorAll<HTMLElement>('#microphone-button,[data-tid="toggle-mute"]')) {
+        if (b.matches(CONTROL_SEL) && visible(b)) return b;
+      }
+      return undefined;
+    }
+    for (const b of document.querySelectorAll<HTMLElement>(
+      'button[data-is-muted],[role="button"][data-is-muted],[role="switch"][data-is-muted]',
+    )) {
+      if (visible(b) && isMeetMic(b)) return b;
+    }
+    // Attribute fast-path before full DOM scan + cloneNode (e.g. localized Meet without data-is-muted).
+    for (const b of document.querySelectorAll<HTMLElement>(
+      'button[aria-label],[role="button"][aria-label],button[data-tooltip],[role="button"][data-tooltip],button[title],[role="button"][title]',
+    )) {
+      const direct = directLabel(b);
+      if (direct && visible(b) && isMeetMic(b, direct)) return b;
+    }
+    for (const b of document.querySelectorAll<HTMLElement>(CONTROL_SEL)) {
+      if (visible(b) && isMeetMic(b)) return b;
+    }
+    return undefined;
+  };
+  const b = mic();
+  let micEnabled: boolean | null = null;
+  if (b) {
+    if (b.dataset.isMuted) micEnabled = b.dataset.isMuted === "false";
+    else {
+      const fl = fold(label(b));
+      if (/^(desativar\s+mudo|desactivar\s+(el\s+)?silencio|reactiver\s+le\s+(son|micro))/i.test(fl))
+        micEnabled = false;
+      else if (/^(ativar\s+mudo|silenciar|couper\s+le\s+(son|micro))/i.test(fl)) micEnabled = true;
+      else if (/^(unmute|turn on|ativar|activar|activer)/i.test(fl)) micEnabled = false;
+      else if (/^(mute|turn off|desativar|desactivar|desactiver)/i.test(fl)) micEnabled = true;
+      else {
+        const attr = b.ariaChecked ?? b.ariaPressed;
+        micEnabled = attr === null ? null : attr === "true";
+      }
+    }
+  }
+  return { ...media.getState(), micEnabled };
+}
+
 // Runs in a single document. Never replay a toggle after a navigation or while a menu is opening.
 async function controls(teams: boolean, action: "observe" | "mic" | "start" | "stop", enabled: boolean, id: string) {
   const media = (window as unknown as { __dougMedia: { getState(): MediaObservation } }).__dougMedia;
-  const buttons = () =>
-    Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'button,[role="button"],[role="menuitem"],[role="switch"],[data-tid="share-screen"],#microphone-button',
-      ),
-    ).filter(
-      (b) =>
-        b.getClientRects().length &&
-        !b.closest('[role="log"],[data-message-id],[data-tid="chat-pane"],[data-participant-id]'),
-    );
+  const CONTROL_SEL =
+    'button,[role="button"],[role="menuitem"],[role="switch"],[data-tid="share-screen"],#microphone-button';
+  const EXCLUDE_SEL = '[role="log"],[data-message-id],[data-tid="chat-pane"],[data-participant-id]';
+  const ICON_SEL = "i,[class*='google-symbols'],[class*='material-icons'],[aria-hidden='true']";
+  const visible = (b: HTMLElement | null): b is HTMLElement =>
+    Boolean(b && b.getClientRects().length && !b.closest(EXCLUDE_SEL));
+  const buttons = () => Array.from(document.querySelectorAll<HTMLElement>(CONTROL_SEL)).filter((b) => visible(b));
   const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const label = (b: HTMLElement) => {
     const direct = (b.ariaLabel || b.dataset.tooltip || b.title || "").trim();
     if (direct) return direct;
+    if (!b.querySelector(ICON_SEL)) return (b.textContent || b.innerText || "").replace(/\s+/g, " ").trim();
     const copy = b.cloneNode(true) as HTMLElement;
-    for (const icon of copy.querySelectorAll(
-      "i,[class*='google-symbols'],[class*='material-icons'],[aria-hidden='true']",
-    ))
-      icon.remove();
+    for (const icon of copy.querySelectorAll(ICON_SEL)) icon.remove();
     return (copy.textContent || b.innerText || "").replace(/\s+/g, " ").trim();
   };
   const match = (re: RegExp) => buttons().find((b) => re.test(fold(label(b))));
-  const mic = () =>
-    teams
-      ? buttons().find((b) => b.id === "microphone-button" || b.dataset.tid === "toggle-mute")
-      : buttons().find((b) => {
-          const fl = fold(label(b));
-          return (
-            /micro|\bmic\b/i.test(fl) &&
-            (b.hasAttribute("data-is-muted") ||
-              /^(turn (on|off)|mute|unmute|ativar|desativar|activar|desactivar|silenciar|activer|desactiver|reactiver|couper)/i.test(
-                fl,
-              ))
-          );
-        });
+  const isMeetMic = (b: HTMLElement) => {
+    const fl = fold(label(b));
+    return (
+      /micro|\bmic\b/i.test(fl) &&
+      (b.hasAttribute("data-is-muted") ||
+        /^(turn (on|off)|mute|unmute|ativar|desativar|activar|desactivar|silenciar|activer|desactiver|reactiver|couper)/i.test(
+          fl,
+        ))
+    );
+  };
+  const mic = () => {
+    if (teams) {
+      for (const b of document.querySelectorAll<HTMLElement>('#microphone-button,[data-tid="toggle-mute"]')) {
+        if (b.matches(CONTROL_SEL) && visible(b)) return b;
+      }
+      return undefined;
+    }
+    for (const b of document.querySelectorAll<HTMLElement>(
+      'button[data-is-muted],[role="button"][data-is-muted],[role="switch"][data-is-muted]',
+    )) {
+      if (visible(b) && isMeetMic(b)) return b;
+    }
+    return buttons().find(isMeetMic);
+  };
   function micOn() {
     const b = mic();
     if (!b) return null;
@@ -107,13 +186,15 @@ async function controls(teams: boolean, action: "observe" | "mic" | "start" | "s
 }
 
 export function mediaControls(teams: boolean) {
+  const observeSource = observeControls.toString();
+  const controlsSource = controls.toString();
   function call<T>(browser: BrowserHandle, action: Parameters<typeof controls>[1], enabled = false, id = "") {
-    return browser.callOnPage<T>(controls.toString(), [teams, action, enabled, id]);
+    return browser.callOnPage<T>(controlsSource, [teams, action, enabled, id]);
   }
   return {
     setMicrophone: (browser: BrowserHandle, enabled: boolean) => call<boolean>(browser, "mic", enabled),
     startPresentation: (browser: BrowserHandle, id: string) => call<boolean>(browser, "start", false, id),
     stopPresentation: (browser: BrowserHandle, id: string) => call<boolean>(browser, "stop", false, id),
-    observeMedia: (browser: BrowserHandle) => call<MediaObservation>(browser, "observe"),
+    observeMedia: (browser: BrowserHandle) => browser.callOnPage<MediaObservation>(observeSource, [teams]),
   };
 }
