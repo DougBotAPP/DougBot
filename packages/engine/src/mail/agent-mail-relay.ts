@@ -472,7 +472,7 @@ export async function enqueueRelayedAgentMail(
     return { outcome: "duplicate", id: other?.id ?? "" };
   }
   await deps.pubsub
-    ?.publish(AGENT_MAIL_RELAY_TOPIC, { type: "agent_mail_relay.inbox", installationId })
+    ?.publish(`${AGENT_MAIL_RELAY_TOPIC}:${installationId}`, { type: "agent_mail_relay.inbox", installationId })
     .catch(() => {});
   return { outcome: "relayed", id: row.id };
 }

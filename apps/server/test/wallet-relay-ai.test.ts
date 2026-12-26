@@ -696,3 +696,29 @@ test("a generation through the passthrough never spends what a running call hold
   expect(charge?.credits).toBe(69);
   expect(p.relay.media.balanceOf(wallet)).toBe(21);
 });
+
+test("wallet-relay AI serializes large request bodies once for both prompt estimation and upstream forwarding", async () => {
+  const { pair: p, providers, key } = await relayPair(() => sse(DEEPSEEK_EVENTS));
+  const payload = {
+    ...ask,
+    messages: [{ role: "user", content: "x".repeat(200_000) }],
+  };
+  const preSerialized = JSON.stringify(payload);
+  const origStringify = JSON.stringify;
+  let largeStringifies = 0;
+  JSON.stringify = ((value: unknown, ...rest: unknown[]) => {
+    const out = (origStringify as (...a: unknown[]) => string)(value, ...rest);
+    if (typeof out === "string" && out.length > 100_000) largeStringifies++;
+    return out;
+  }) as typeof JSON.stringify;
+  try {
+    const res = await house(p, key, preSerialized);
+    expect(res.status).toBe(200);
+    await res.text();
+  } finally {
+    JSON.stringify = origStringify;
+  }
+  await walletRelayAiSettled();
+  expect(largeStringifies).toBe(1);
+  expect((providers.calls[0]?.body.messages as { content: string }[] | undefined)?.[0]?.content.length).toBe(200_000);
+});

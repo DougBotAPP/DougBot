@@ -1,5 +1,6 @@
 import type { RateLimiter } from "@dougbot/adapters";
 import { and, type Database, eq, isNotNull, isNull, lt, ne, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled } from "../cache";
 import { randomToken, safeEqual, sha256 } from "../crypto";
 
 const { walletRelayInstallations: installations } = schema;
@@ -126,6 +127,7 @@ export async function forgetUnusedWalletRelayRegistrations(db: Database, now = n
       ),
     )
     .returning({ id: installations.id });
+  for (const row of gone) caches.walletRelayAuth.delete(row.id);
   return gone.length;
 }
 
@@ -139,6 +141,7 @@ export async function noteCraftUnlock(db: Database, installationId: string, now 
     .update(installations)
     .set({ craftUnlocks: sql`${installations.craftUnlocks} + 1`, craftUnlockedAt: now })
     .where(eq(installations.id, installationId));
+  caches.walletRelayAuth.delete(installationId);
 }
 
 /**
@@ -163,9 +166,22 @@ export async function authenticateWalletRelay(
   const id = token.slice(0, dot);
   const secret = token.slice(dot + 1);
   if (!isUuid(id) || !secret || secret.length > 200) return "unauthorized";
-  const [row] = await db.select().from(installations).where(eq(installations.id, id)).limit(1);
-  if (!row || !safeEqual(sha256(secret), row.secretHash)) return "unauthorized";
-  if (row.blockedAt) return "blocked";
+  const useCache = cachesEnabled();
+  const cached = useCache ? (caches.walletRelayAuth.get(id) as WalletRelayInstallation | undefined) : undefined;
+  let row: WalletRelayInstallation | undefined;
+  if (cached) {
+    if (!safeEqual(sha256(secret), cached.secretHash)) return "unauthorized";
+    if (cached.blockedAt) return "blocked";
+    row = cached;
+  } else {
+    const [found] = await db.select().from(installations).where(eq(installations.id, id)).limit(1);
+    if (!found || !safeEqual(sha256(secret), found.secretHash)) return "unauthorized";
+    if (found.blockedAt) {
+      if (useCache) caches.walletRelayAuth.set(id, found);
+      return "blocked";
+    }
+    row = found;
+  }
   const address = installationUrl(publicUrl);
   const moved = address !== null && address !== row.publicUrl;
   const first = row.usedAt === null && workspace !== false;
@@ -181,9 +197,13 @@ export async function authenticateWalletRelay(
       ...(back ? { succeededBy: null, succeededAt: null } : {}),
     };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
-    Object.assign(row, set);
+    const updated: WalletRelayInstallation = { ...row, ...set };
+    if (useCache) caches.walletRelayAuth.updateAndNotify(id, updated);
+    else caches.walletRelayAuth.delete(id);
+    return updated;
   }
-  return row;
+  if (useCache && !cached) caches.walletRelayAuth.set(id, row);
+  return { ...row };
 }
 
 /**
@@ -196,6 +216,7 @@ export async function noteWalletRelayWorkspace(db: Database, row: WalletRelayIns
     .update(installations)
     .set({ usedAt: row.usedAt ?? new Date(), firstOrgId: row.firstOrgId ?? orgId })
     .where(eq(installations.id, row.id));
+  caches.walletRelayAuth.delete(row.id);
 }
 
 /** One request's share of an installation's per-minute limit. */
@@ -211,6 +232,7 @@ export async function setWalletRelayBlocked(db: Database, id: string, blocked: b
     .set({ blockedAt: blocked ? new Date() : null })
     .where(eq(installations.id, id))
     .returning({ id: installations.id });
+  if (rows.length > 0) caches.walletRelayAuth.delete(id);
   return rows.length > 0;
 }
 
@@ -284,6 +306,7 @@ export async function reattachWalletRelay(
     .set({ secretHash: sha256(secret), succeededBy: null, succeededAt: null })
     .where(and(eq(installations.id, id), eq(installations.publicUrl, given)))
     .returning({ id: installations.id });
+  if (rows[0]) caches.walletRelayAuth.delete(rows[0].id);
   return rows[0] ? { ok: true, id: rows[0].id, secret, facts } : { ok: false, why: "unknown" };
 }
 

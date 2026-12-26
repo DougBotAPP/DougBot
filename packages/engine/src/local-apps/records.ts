@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, type Executor, eq, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { z } from "zod";
+import { caches, cachesEnabled } from "../cache";
 import { holdsSecret } from "../context/items";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
 import { assertStorageRoom } from "../limits";
@@ -32,7 +33,24 @@ const {
   localAppBindings: B,
 } = schema;
 type Collection = typeof C.$inferSelect;
+type AuthorizedCollection = Pick<
+  Collection,
+  "preset" | "fields" | "approvedWriteFields" | "recordsCount" | "bytesUsed"
+>;
 type Row = typeof R.$inferSelect;
+interface CachedLiveCollection extends AuthorizedCollection {
+  matchesRelease: boolean;
+}
+interface LiveReleaseSnapshot {
+  site: {
+    rev: number;
+    accessEpoch: number;
+    visibility: string;
+    authPolicy: string;
+    allowAnonInbox: boolean;
+  } | null;
+  collections: Map<string, CachedLiveCollection>;
+}
 const MAX_RECORDS = 10_000,
   MAX_BYTES = 50 * 1024 * 1024;
 const invalid = (message = "Invalid record request") => new ValidationError(message, "local_app.invalid_record");
@@ -97,6 +115,61 @@ export async function syncAppCollections(
         set: { fields, approvedWriteFields, updatedAt: new Date() },
       });
   }
+  if (env === "live") caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
+}
+
+async function loadLiveReleaseSnapshot(db: Executor, orgId: string, appId: string): Promise<LiveReleaseSnapshot> {
+  const [[current], colRows] = await Promise.all([
+    db
+      .select({
+        rev: L.rev,
+        manifest: L.manifest,
+        accessEpoch: S.accessEpoch,
+        visibility: S.visibility,
+        authPolicy: S.authPolicy,
+        allowAnonInbox: S.allowAnonInbox,
+      })
+      .from(S)
+      .innerJoin(L, and(eq(S.orgId, L.orgId), eq(S.appId, L.appId), eq(S.currentReleaseId, L.id)))
+      .where(and(eq(S.orgId, orgId), eq(S.appId, appId), isNull(S.pausedAt), isNull(S.suspendedAt))),
+    db
+      .select({
+        name: C.name,
+        preset: C.preset,
+        fields: C.fields,
+        approvedWriteFields: C.approvedWriteFields,
+      })
+      .from(C)
+      .where(and(eq(C.orgId, orgId), eq(C.appId, appId), eq(C.env, "live"))),
+  ]);
+  const specsByName = new Map(
+    ((current?.manifest as AppManifestV1 | undefined)?.collections ?? []).map((spec) => [spec.name, spec]),
+  );
+  const collections = new Map<string, CachedLiveCollection>();
+  for (const row of colRows) {
+    const spec = specsByName.get(row.name);
+    const matchesRelease = Boolean(spec && spec.preset === row.preset);
+    collections.set(row.name, {
+      preset: row.preset,
+      fields: matchesRelease && spec ? spec.fields : row.fields,
+      approvedWriteFields: row.approvedWriteFields,
+      recordsCount: 0,
+      bytesUsed: 0,
+      matchesRelease,
+    });
+  }
+  return {
+    site: current
+      ? {
+          rev: current.rev,
+          accessEpoch: current.accessEpoch,
+          visibility: current.visibility,
+          authPolicy: current.authPolicy,
+          allowAnonInbox: current.allowAnonInbox,
+        }
+      : null,
+    collections,
+  };
 }
 
 function collectionKey(c: AppRecordContext) {
@@ -118,32 +191,96 @@ async function authorize(
   agentId?: string,
 ) {
   const { orgId, appId, principal: p } = c;
-  const [col] = await db.select().from(C).where(collectionKey(c));
-  if (!col) throw new NotFoundError("Collection not found");
+  let col: AuthorizedCollection;
   let anonInbox = false,
     rev = c.rev ?? 1;
   if (c.env === "live") {
-    const [current] = await db
-      .select({ site: S, rev: L.rev, manifest: L.manifest })
-      .from(S)
-      .innerJoin(L, and(eq(S.orgId, L.orgId), eq(S.appId, L.appId), eq(S.currentReleaseId, L.id)))
-      .where(and(eq(S.orgId, orgId), eq(S.appId, appId), isNull(S.pausedAt), isNull(S.suspendedAt)));
-    if (
-      !current ||
-      (c.rev !== undefined && current.rev !== c.rev) ||
-      (c.accessEpoch !== undefined && current.site.accessEpoch !== c.accessEpoch)
-    )
-      throw new ForbiddenError();
-    rev = current.rev;
-    const spec = (current.manifest as AppManifestV1).collections?.find((s) => s.name === c.collection);
-    if (!spec || spec.preset !== col.preset) throw new ForbiddenError();
-    col.fields = spec.fields;
-    const { visibility, authPolicy, allowAnonInbox } = current.site;
-    const guest = visibility === "public" && authPolicy === "optional";
-    if (!agentId && !p && !guest) throw new ForbiddenError();
-    if (p?.kind === "external" && (visibility === "private" || visibility === "workspace")) throw new ForbiddenError();
-    anonInbox = guest && allowAnonInbox;
-  } else if (c.env !== "draft" || (!agentId && p?.kind !== "member")) throw new ForbiddenError();
+    if (op === "read" && cachesEnabled() && !("rollback" in db)) {
+      const snapshot = (await caches.localAppLiveRelease.getOrLoad(`${orgId}:${appId}`, () =>
+        loadLiveReleaseSnapshot(db, orgId, appId),
+      )) as LiveReleaseSnapshot;
+      const cached = snapshot.collections.get(c.collection);
+      if (!cached) throw new NotFoundError("Collection not found");
+      const current = snapshot.site;
+      if (
+        !current ||
+        (c.rev !== undefined && current.rev !== c.rev) ||
+        (c.accessEpoch !== undefined && current.accessEpoch !== c.accessEpoch) ||
+        !cached.matchesRelease
+      )
+        throw new ForbiddenError();
+      rev = current.rev;
+      col = cached;
+      const { visibility, authPolicy, allowAnonInbox } = current;
+      const guest = visibility === "public" && authPolicy === "optional";
+      if (!agentId && !p && !guest) throw new ForbiddenError();
+      if (p?.kind === "external" && (visibility === "private" || visibility === "workspace"))
+        throw new ForbiddenError();
+      anonInbox = guest && allowAnonInbox;
+    } else {
+      const [[colRow], [current]] = await Promise.all([
+        db
+          .select({
+            preset: C.preset,
+            fields: C.fields,
+            approvedWriteFields: C.approvedWriteFields,
+            recordsCount: C.recordsCount,
+            bytesUsed: C.bytesUsed,
+          })
+          .from(C)
+          .where(collectionKey(c)),
+        db
+          .select({
+            rev: L.rev,
+            manifest: L.manifest,
+            accessEpoch: S.accessEpoch,
+            visibility: S.visibility,
+            authPolicy: S.authPolicy,
+            allowAnonInbox: S.allowAnonInbox,
+          })
+          .from(S)
+          .innerJoin(L, and(eq(S.orgId, L.orgId), eq(S.appId, L.appId), eq(S.currentReleaseId, L.id)))
+          .where(and(eq(S.orgId, orgId), eq(S.appId, appId), isNull(S.pausedAt), isNull(S.suspendedAt))),
+      ]);
+      if (!colRow) throw new NotFoundError("Collection not found");
+      if (
+        !current ||
+        (c.rev !== undefined && current.rev !== c.rev) ||
+        (c.accessEpoch !== undefined && current.accessEpoch !== c.accessEpoch)
+      )
+        throw new ForbiddenError();
+      rev = current.rev;
+      const spec = (current.manifest as AppManifestV1).collections?.find((s) => s.name === c.collection);
+      if (!spec || spec.preset !== colRow.preset) throw new ForbiddenError();
+      col = {
+        preset: colRow.preset,
+        fields: spec.fields,
+        approvedWriteFields: colRow.approvedWriteFields,
+        recordsCount: colRow.recordsCount,
+        bytesUsed: colRow.bytesUsed,
+      };
+      const { visibility, authPolicy, allowAnonInbox } = current;
+      const guest = visibility === "public" && authPolicy === "optional";
+      if (!agentId && !p && !guest) throw new ForbiddenError();
+      if (p?.kind === "external" && (visibility === "private" || visibility === "workspace"))
+        throw new ForbiddenError();
+      anonInbox = guest && allowAnonInbox;
+    }
+  } else {
+    const [colRow] = await db
+      .select({
+        preset: C.preset,
+        fields: C.fields,
+        approvedWriteFields: C.approvedWriteFields,
+        recordsCount: C.recordsCount,
+        bytesUsed: C.bytesUsed,
+      })
+      .from(C)
+      .where(collectionKey(c));
+    if (!colRow) throw new NotFoundError("Collection not found");
+    if (c.env !== "draft" || (!agentId && p?.kind !== "member")) throw new ForbiddenError();
+    col = colRow;
+  }
   const actor = agentId ? `agent:${agentId}` : actorOf(p);
   const team = !!agentId || (!!p && (p.team || p.role === "admin"));
   let allowed = false;
@@ -168,7 +305,7 @@ async function authorize(
   const where = and(rowKey(c), col.preset === "personal" && actor ? eq(R.ownerRef, actor) : undefined);
   return { where, col, actor, rev };
 }
-function fieldType(col: Collection, key: string): AppFieldType {
+function fieldType(col: AuthorizedCollection, key: string): AppFieldType {
   if (typeof key !== "string" || !Object.hasOwn(col.fields, key)) throw invalid("Unknown field");
   const value = col.fields[key];
   if (!value) throw invalid();
@@ -195,7 +332,7 @@ function checkValue(type: AppFieldType, value: unknown) {
   )
     throw invalid("Field type mismatch");
 }
-function view(row: Row, col: Collection): AppRecordView {
+function view(row: Row, col: AuthorizedCollection): AppRecordView {
   const data = Object.fromEntries(Object.entries(row.data).filter(([field]) => Object.hasOwn(col.fields, field)));
   return {
     id: row.id,
@@ -208,7 +345,7 @@ function view(row: Row, col: Collection): AppRecordView {
 const json = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
 const field = (key: string) => sql`coalesce(${R.data}->${key}::text,'null'::jsonb)`;
 const operators = { eq: sql`=`, neq: sql`<>`, lt: sql`<`, lte: sql`<=`, gt: sql`>`, gte: sql`>=` };
-function filters(col: Collection, input: AppDbFilter[] = []) {
+function filters(col: AuthorizedCollection, input: AppDbFilter[] = []) {
   if (!Array.isArray(input) || input.length > 12) throw invalid();
   checkStorable(input);
   if (JSON.stringify(input).length > 16384) throw invalid();
@@ -363,7 +500,7 @@ function checkSecrets(key: string, v: unknown, depth = 0) {
     throw new ForbiddenError("Secrets cannot be stored", "secret_refused");
   if (v && typeof v === "object") for (const [k, item] of Object.entries(v)) checkSecrets(k, item, depth + 1);
 }
-function checkWrite(col: Collection, data: Data, agent: boolean) {
+function checkWrite(col: AuthorizedCollection, data: Data, agent: boolean) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw invalid();
   checkStorable(data);
   if (bytes(data) > 32768) throw invalid();

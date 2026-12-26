@@ -367,27 +367,44 @@ export async function authenticateIntegrationApp(
 ): Promise<IntegrationPrincipal | null> {
   const raw = /^Bearer\s+(\S+)$/i.exec(header?.trim() ?? "")?.[1] ?? "";
   if (!raw.startsWith(INTEGRATION_TOKEN_PREFIX) || raw.length > 128) return null;
-  const [row] = await db
-    .select()
+  const rows = await db
+    .select({
+      id: integrationApps.id,
+      orgId: integrationApps.orgId,
+      name: integrationApps.name,
+      color: integrationApps.color,
+      lastUsedAt: integrationApps.lastUsedAt,
+      channelId: channels.id,
+      canPost: integrationAppChannels.canPost,
+    })
     .from(integrationApps)
+    .leftJoin(integrationAppChannels, eq(integrationAppChannels.appId, integrationApps.id))
+    .leftJoin(channels, and(eq(channels.id, integrationAppChannels.channelId), isNull(channels.archivedAt)))
     .where(eq(integrationApps.tokenHash, sha256(raw)));
-  if (!row) return null;
-  await db
-    .update(integrationApps)
-    .set({ lastUsedAt: new Date() })
-    .where(
-      and(
-        eq(integrationApps.id, row.id),
-        or(isNull(integrationApps.lastUsedAt), lt(integrationApps.lastUsedAt, new Date(Date.now() - 60_000))),
-      ),
-    );
-  const list = (await channelsOf(db, [row.id])).get(row.id) ?? [];
+  const first = rows[0];
+  if (!first) return null;
+  const now = Date.now();
+  if (!first.lastUsedAt || now - first.lastUsedAt.getTime() >= 60_000) {
+    await db
+      .update(integrationApps)
+      .set({ lastUsedAt: new Date(now) })
+      .where(
+        and(
+          eq(integrationApps.id, first.id),
+          or(isNull(integrationApps.lastUsedAt), lt(integrationApps.lastUsedAt, new Date(now - 60_000))),
+        ),
+      );
+  }
+  const allowed = new Map<string, { canPost: boolean }>();
+  for (const r of rows) {
+    if (r.channelId) allowed.set(r.channelId, { canPost: r.canPost === true });
+  }
   return {
     kind: "integration",
-    appId: row.id,
-    orgId: row.orgId,
-    name: row.name,
-    color: row.color,
-    channels: new Map(list.map((c) => [c.channelId, { canPost: c.canPost }])),
+    appId: first.id,
+    orgId: first.orgId,
+    name: first.name,
+    color: first.color,
+    channels: allowed,
   };
 }

@@ -3,7 +3,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { createGoogleMailAdapter } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { completeOAuth, createRoutine, setAgentMail, startOAuth } from "@dougbot/engine";
-import { resetGoogleJwksCache } from "../src/routes/webhooks";
+import { resetGoogleJwksCache, verifyGooglePubSubJwt } from "../src/routes/webhooks";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -228,5 +228,37 @@ describe("POST /api/webhooks/google/gmail", () => {
       .from(schema.mailWatches)
       .where(eq(schema.mailWatches.routineId, routine.id));
     expect(updatedWatch?.cursor).toBe("510");
+  });
+
+  test("verifyGooglePubSubJwt caches parsed KeyObject per kid and refreshes on unknown kid or cache reset", async () => {
+    const signer1 = createRsaSigner();
+    const audience = "http://localhost:3000/api/webhooks/google/gmail";
+    const now = Math.floor(Date.now() / 1000);
+    let fetches = 0;
+    let keys = [signer1.jwk];
+    const http = (async () => {
+      fetches++;
+      return Response.json({ keys });
+    }) as unknown as typeof fetch;
+
+    const jwt1 = `Bearer ${signer1.signJwt({ iss: "https://accounts.google.com", aud: audience, exp: now + 300, email: "a@test.iam.gserviceaccount.com" })}`;
+    expect((await verifyGooglePubSubJwt(jwt1, { audience, http }))?.email).toBe("a@test.iam.gserviceaccount.com");
+    expect((await verifyGooglePubSubJwt(jwt1, { audience, http }))?.email).toBe("a@test.iam.gserviceaccount.com");
+    expect(fetches).toBe(1);
+
+    // Key rotation with new kid forces refresh and caches the new KeyObject.
+    const signer2 = createRsaSigner();
+    signer2.jwk.kid = "test-google-key-2";
+    keys = [signer1.jwk, signer2.jwk];
+    const jwt2 = `Bearer ${signer2.signJwt({ iss: "https://accounts.google.com", aud: audience, exp: now + 300, email: "b@test.iam.gserviceaccount.com" }, { kid: "test-google-key-2" })}`;
+    expect((await verifyGooglePubSubJwt(jwt2, { audience, http }))?.email).toBe("b@test.iam.gserviceaccount.com");
+    expect(fetches).toBe(2);
+    expect((await verifyGooglePubSubJwt(jwt2, { audience, http }))?.email).toBe("b@test.iam.gserviceaccount.com");
+    expect(fetches).toBe(2);
+
+    // Resetting the cache clears cached JWKS and KeyObjects.
+    resetGoogleJwksCache();
+    expect((await verifyGooglePubSubJwt(jwt1, { audience, http }))?.email).toBe("a@test.iam.gserviceaccount.com");
+    expect(fetches).toBe(3);
   });
 });

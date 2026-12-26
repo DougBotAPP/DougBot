@@ -13,6 +13,7 @@ import { agentMailModeOf, agentMailRelayServing } from "@dougbot/config";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import {
   AGENT_MAIL_RELAY_MAX_WORKSPACES,
+  AGENT_MAIL_RELAY_TOPIC,
   agentMailPartTaken,
   agentMailRelayCredentials,
   agentMailRelayRawKey,
@@ -737,5 +738,30 @@ describe("an installation without a domain", () => {
       .where(isNull(schema.agentMailRelayAddresses.revokedAt));
     expect(active.map((a) => a.address)).toEqual([address]);
     expect((await workerPost(r.server, address, plain(address, "Back"))).status).toBe(200);
+  });
+
+  test("incoming mail publishes only to the target installation's scoped pubsub topic", async () => {
+    const { b, orgId, agentId } = await ownerOf(c.server, "owner-scoped@install.example");
+    const address =
+      ((await (await b(mailboxPath(orgId, agentId), { json: {} })).json()) as View).mailbox?.address ?? "";
+    const installation = await relayInstallation(r.server);
+    expect(installation?.id).toBeTruthy();
+
+    let targetWakes = 0;
+    let otherWakes = 0;
+    const offTarget = r.server.adapters.pubsub.subscribe(`${AGENT_MAIL_RELAY_TOPIC}:${installation!.id}`, () => {
+      targetWakes++;
+    });
+    const offOther = r.server.adapters.pubsub.subscribe(`${AGENT_MAIL_RELAY_TOPIC}:unrelated-inst`, () => {
+      otherWakes++;
+    });
+    try {
+      expect((await workerPost(r.server, address, plain(address, "Scoped"))).status).toBe(200);
+      expect(targetWakes).toBe(1);
+      expect(otherWakes).toBe(0);
+    } finally {
+      offTarget();
+      offOther();
+    }
   });
 });

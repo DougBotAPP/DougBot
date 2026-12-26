@@ -324,7 +324,7 @@ export interface PushDeps {
   /** Browsers (Web Push, ADR 0071); absent = no browser push. */
   webPush?: WebPushSender | null;
   /** Who has the app open: a push not waiting on them holds `PUSH_ACTIVE_DELAY_MS` (ADR 0071 §7). */
-  presence?: Pick<Presence, "online"> | null;
+  presence?: Pick<Presence, "online" | "has"> | null;
   /**
    * This server's address (the origin of `PUBLIC_URL`), sent with every phone push as `server`: a phone signed in to
    * several servers opens the workspace on the one the push came from (ADR 0154).
@@ -443,7 +443,7 @@ export function pushPagePath(orgId: string): string {
 async function isLooking(presence: PushDeps["presence"], orgId: string, userId: string): Promise<boolean> {
   if (!presence) return false;
   try {
-    return (await presence.online(orgId)).includes(userId);
+    return presence.has ? await presence.has(orgId, userId) : (await presence.online(orgId)).includes(userId);
   } catch {
     return false;
   }

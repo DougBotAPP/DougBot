@@ -49,11 +49,13 @@ export async function authenticateAppBearer(db: Database, header: string | undef
       tokenKind: appTokens.kind,
       tokenScopes: appTokens.scopes,
       personName: users.name,
+      orgName: organizations.name,
       open: accountInUse,
     })
     .from(appTokens)
     .innerJoin(appGrants, eq(appGrants.id, appTokens.grantId))
     .innerJoin(users, eq(users.id, appGrants.userId))
+    .innerJoin(organizations, eq(organizations.id, appGrants.orgId))
     .where(
       and(
         eq(appTokens.tokenHash, sha256(raw)),
@@ -73,6 +75,7 @@ export async function appPrincipal(
 ): Promise<AppPrincipal | null> {
   const { grant } = row;
   let refusal: string | null = null;
+  let orgName = row.orgName;
   if (!row.open) {
     refusal = "This DougBot account can't be used right now.";
   } else {
@@ -81,17 +84,14 @@ export async function appPrincipal(
       await db.transaction((tx) => revokeMemberApps(tx, grant.orgId, grant.userId));
       return null;
     }
+    orgName = membership.orgName;
     if (workRefusal(membership.standing))
       refusal = "This workspace is paused in DougBot. Nothing can be read or sent through this app now.";
   }
-  const [org] = await db
-    .select({ name: organizations.name })
-    .from(organizations)
-    .where(eq(organizations.id, grant.orgId));
   return {
     grantId: grant.id,
     orgId: grant.orgId,
-    orgName: org?.name ?? "",
+    orgName,
     userId: grant.userId,
     personName: row.personName,
     // The connection's own access, within the grant's.
@@ -102,14 +102,16 @@ export async function appPrincipal(
 }
 
 /** Records a use of the grant, at most once a minute (the list shows "Usado há…"). */
-export async function touchGrant(db: Database, grantId: string) {
+export async function touchGrant(db: Database, grantId: string, lastUsedAt?: Date | null) {
+  const now = Date.now();
+  if (lastUsedAt && now - lastUsedAt.getTime() < 60_000) return;
   await db
     .update(appGrants)
-    .set({ lastUsedAt: new Date() })
+    .set({ lastUsedAt: new Date(now) })
     .where(
       and(
         eq(appGrants.id, grantId),
-        or(isNull(appGrants.lastUsedAt), lt(appGrants.lastUsedAt, new Date(Date.now() - 60_000))),
+        or(isNull(appGrants.lastUsedAt), lt(appGrants.lastUsedAt, new Date(now - 60_000))),
       ),
     );
 }

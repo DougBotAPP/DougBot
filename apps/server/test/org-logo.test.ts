@@ -201,10 +201,22 @@ test("the logo for a connected computer: machine token, ETag/304, 404 without on
   expect(bytes[0]).toBe(0xff);
   expect(bytes[1]).toBe(0xd8);
 
-  const same = await fetchLogo({ "if-none-match": etag });
-  expect(same.status).toBe(304);
-  expect(same.headers.get("etag")).toBe(etag);
-  expect((await fetchLogo({ "if-none-match": '"0000000000000000.jpg"' })).status).toBe(200);
+  const origGet = t.adapters.platformBlobs.get.bind(t.adapters.platformBlobs);
+  let blobReads = 0;
+  t.adapters.platformBlobs.get = async (...args) => {
+    blobReads++;
+    return origGet(...args);
+  };
+  try {
+    const same = await fetchLogo({ "if-none-match": etag });
+    expect(same.status).toBe(304);
+    expect(same.headers.get("etag")).toBe(etag);
+    expect(blobReads).toBe(0);
+    expect((await fetchLogo({ "if-none-match": '"0000000000000000.jpg"' })).status).toBe(200);
+    expect(blobReads).toBe(1);
+  } finally {
+    t.adapters.platformBlobs.get = origGet;
+  }
 
   // Removed logo → 404; removed computer → 401.
   expect((await owner(`/api/app/organizations/${orgId}/logo`, { method: "DELETE" })).status).toBe(204);

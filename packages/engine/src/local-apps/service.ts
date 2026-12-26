@@ -5,6 +5,7 @@ import { listApps as listIntegrationApps } from "../apps/grants";
 import { type ArtifactDeps, getArtifact } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { caches } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged } from "../events";
 import { can, type Membership, requirePermission } from "../organizations";
@@ -45,6 +46,21 @@ export interface LocalAppsDeps {
 }
 
 type LocalAppRow = typeof localApps.$inferSelect;
+const LOCAL_APP_ACCESS_COLS = {
+  id: localApps.id,
+  orgId: localApps.orgId,
+  name: localApps.name,
+  sample: localApps.sample,
+  ownerUserId: localApps.ownerUserId,
+  channelId: localApps.channelId,
+  artifactId: localApps.artifactId,
+  pinnedRev: localApps.pinnedRev,
+  agentId: localApps.agentId,
+};
+type LocalAppAccessRow = Pick<
+  LocalAppRow,
+  "id" | "orgId" | "name" | "sample" | "ownerUserId" | "channelId" | "artifactId" | "pinnedRev" | "agentId"
+>;
 type VersionMetaRow = {
   appId: string;
   rev: number;
@@ -75,7 +91,7 @@ function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-function canChangeLocalApp(membership: Membership, userId: string, row: LocalAppRow): boolean {
+function canChangeLocalApp(membership: Membership, userId: string, row: LocalAppAccessRow): boolean {
   if (can(membership, "administrator") || can(membership, "manage_channels") || can(membership, "manage_agents")) {
     return true;
   }
@@ -92,11 +108,11 @@ interface VisibilityContext {
   specialChannelReadable: Map<string, boolean>;
 }
 
-function directlyVisible(row: LocalAppRow, userId: string, membership: Membership) {
+function directlyVisible(row: LocalAppAccessRow, userId: string, membership: Membership) {
   return row.sample || row.ownerUserId === userId || can(membership, "administrator");
 }
 
-function canSeeRow(row: LocalAppRow, ctx: VisibilityContext): boolean {
+function canSeeRow(row: LocalAppAccessRow, ctx: VisibilityContext): boolean {
   if (directlyVisible(row, ctx.userId, ctx.membership)) return true;
   if (row.channelId) {
     const ch = ctx.channelsById.get(row.channelId);
@@ -117,7 +133,7 @@ async function buildVisibilityContext(
   orgId: string,
   userId: string,
   membership: Membership,
-  rows: LocalAppRow[],
+  rows: LocalAppAccessRow[],
 ): Promise<VisibilityContext> {
   const channelIds = [...new Set(rows.flatMap((r) => (r.channelId ? [r.channelId] : [])))];
   const artifactIds = [...new Set(rows.flatMap((r) => (r.artifactId ? [r.artifactId] : [])))];
@@ -307,7 +323,27 @@ async function readAppRow(
   return { membership, row };
 }
 
-/** Permission-only callers do not need version history, author details or release metadata. */
+async function readAppAccessRow(
+  deps: LocalAppsDeps,
+  userId: string,
+  orgId: string,
+  appId: string,
+  permission: "read" | "post",
+) {
+  const membership = await requirePermission(deps.db, userId, orgId, permission);
+  assertValidAppId(appId);
+  if (permission === "read" && isStarterAppId(appId)) {
+    await ensureStarterApps(deps.db, orgId);
+  }
+  const [row] = await deps.db
+    .select(LOCAL_APP_ACCESS_COLS)
+    .from(localApps)
+    .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
+  if (!row) throw new NotFoundError("Mini-app not found", "local_app.not_found");
+  return { membership, row };
+}
+
+/** Permission-only callers do not need version history, manifest JSONB, author details or release metadata. */
 export async function requireVisibleApp(
   deps: LocalAppsDeps,
   userId: string,
@@ -315,14 +351,19 @@ export async function requireVisibleApp(
   appId: string,
   permission: "read" | "post",
 ) {
-  const { membership, row } = await readAppRow(deps, userId, orgId, appId, permission);
+  const { membership, row } = await readAppAccessRow(deps, userId, orgId, appId, permission);
   if (
     !directlyVisible(row, userId, membership) &&
     !canSeeRow(row, await buildVisibilityContext(deps, orgId, userId, membership, [row]))
   ) {
     throw new NotFoundError("Mini-app not found", "local_app.not_found");
   }
-  return { membership, row, canChange: canChangeLocalApp(membership, userId, row) };
+  return {
+    membership,
+    row,
+    canChange: canChangeLocalApp(membership, userId, row),
+    canPublish: canPublishLocalApp(membership, userId, row),
+  };
 }
 
 /** Reads one Mini-App visible to `userId` in `orgId`. */
@@ -522,6 +563,7 @@ export async function removeLocalApp(
     });
   });
 
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return { removed: true };
 }
@@ -616,7 +658,7 @@ export async function requireAppPublisher(
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
   const query = deps.db
-    .select()
+    .select(LOCAL_APP_ACCESS_COLS)
     .from(localApps)
     .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
   const [app] = await (lock ? query.for("update") : query);
@@ -706,6 +748,7 @@ export async function setAppSitePaused(
       .returning();
     if (!row) throw new NotFoundError();
   });
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getAppSite(deps, userId, orgId, appId);
 }
@@ -761,6 +804,7 @@ export async function updateAppAccess(
         set: { accessEpoch: sql`${sites.accessEpoch}+1`, updatedAt: new Date() },
       });
   });
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getAppSite(deps, userId, orgId, appId);
 }

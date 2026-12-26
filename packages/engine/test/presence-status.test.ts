@@ -13,7 +13,9 @@ import {
   createJobHandlers,
   createSetStatusToolSource,
   drainOutbox,
+  enableCaches,
   followWork,
+  getMembership,
   issueFromMessage,
   listMembers,
   loadAgentStatuses,
@@ -105,6 +107,39 @@ test("while hidden, last seen stops moving and coming online tells nobody", asyn
   events.length = 0;
   await announcePresence({ db: f.db, pubsub: f.pubsub }, f.org.id, bia.id);
   expect(events.map((e) => e.event?.type)).toEqual(["member.status"]);
+
+  // With caches on, announcePresence uses cached membership (0 SQL) and setMyStatus invalidates it immediately.
+  enableCaches(true);
+  try {
+    await getMembership(f.db, bia.id, f.org.id);
+    const raw = (f.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+    const origQuery = raw.query.bind(raw);
+    let sqlCalls = 0;
+    raw.query = async (...args: unknown[]) => {
+      sqlCalls++;
+      return origQuery(...args);
+    };
+    try {
+      events.length = 0;
+      await announcePresence({ db: f.db, pubsub: f.pubsub }, f.org.id, bia.id);
+      expect(sqlCalls).toBe(0);
+      expect(events.map((e) => e.event?.type)).toEqual(["member.status"]);
+
+      events.length = 0;
+      await announcePresence({ db: f.db, pubsub: f.pubsub }, f.org.id, bia.id, "hidden");
+      expect(sqlCalls).toBe(0);
+      expect(events).toHaveLength(0);
+    } finally {
+      raw.query = origQuery;
+    }
+
+    await setMyStatus({ db: f.db }, bia.id, f.org.id, { availability: "hidden" });
+    events.length = 0;
+    await announcePresence({ db: f.db, pubsub: f.pubsub }, f.org.id, bia.id);
+    expect(events).toHaveLength(0);
+  } finally {
+    enableCaches(false);
+  }
 });
 
 /** A run of the fixture's agent in #general (the message names nobody, so it starts none of its own). */

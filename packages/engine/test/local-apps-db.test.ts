@@ -9,13 +9,17 @@ import {
   createAppRecord,
   createArtifact,
   deleteAppRecord,
+  enableCaches,
   ForbiddenError,
   getAppRecord,
   listAppRecords,
   NotFoundError,
   publishAppRelease,
   saveLocalApp,
+  setAppSitePaused,
+  setAppSuspended,
   storageUsage,
+  unpublishApp,
   updateAppRecord,
   ValidationError,
   writeAppRecordsFromAgent,
@@ -273,4 +277,50 @@ test("a numeric code under a secret's name is refused, and ordinary words and sc
   await expect(createAppRecord(deps, c, { title: "Basic dXNlcjpwYXNz" })).rejects.toMatchObject({
     code: "secret_refused",
   });
+});
+
+test("live read authorization caches parsed collection specs and invalidates on pause, suspend and unpublish", async () => {
+  const { orgId, appId, userId, deps } = await install(manifest);
+  const c = { orgId, appId, env: "live" as const, collection: "shared", principal };
+  await createAppRecord(deps, c, { title: "one", score: 1 });
+
+  enableCaches(true);
+  try {
+    // First read warms live release snapshot cache.
+    expect((await listAppRecords(deps, c)).records).toHaveLength(1);
+
+    // Subsequent live reads run only 1 SQL (records query), never re-reading local_app_releases.
+    const raw = (f.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+    const origQuery = raw.query.bind(raw);
+    const sqls: string[] = [];
+    raw.query = async (...args: unknown[]) => {
+      sqls.push(String(args[0] ?? ""));
+      return origQuery(...args);
+    };
+    try {
+      expect((await listAppRecords(deps, c)).records).toHaveLength(1);
+      expect(sqls).toHaveLength(1);
+      expect(sqls.some((q) => q.includes("local_app_releases"))).toBe(false);
+    } finally {
+      raw.query = origQuery;
+    }
+
+    // Pausing invalidates cached snapshot immediately.
+    await setAppSitePaused(deps, userId, orgId, appId, true);
+    await expect(listAppRecords(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
+    await setAppSitePaused(deps, userId, orgId, appId, false);
+    expect((await listAppRecords(deps, c)).records).toHaveLength(1);
+
+    // Suspending invalidates cached snapshot immediately.
+    await setAppSuspended(f.db, orgId, appId, true);
+    await expect(listAppRecords(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
+    await setAppSuspended(f.db, orgId, appId, false);
+    expect((await listAppRecords(deps, c)).records).toHaveLength(1);
+
+    // Unpublishing invalidates cached snapshot immediately.
+    await unpublishApp(deps, userId, orgId, appId);
+    await expect(listAppRecords(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
+  } finally {
+    enableCaches(false);
+  }
 });

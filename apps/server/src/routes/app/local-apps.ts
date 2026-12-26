@@ -14,6 +14,7 @@ import {
   createAppInvite,
   createAppRecord,
   deleteAppRecord,
+  ForbiddenError,
   getAppRecord,
   getLocalApp,
   getLocalAppDocument,
@@ -32,6 +33,7 @@ import {
   requireAppPublisher,
   requirePermission,
   requireRoutineManager,
+  requireVisibleApp,
   restoreStarterLocalApp,
   revokeAppSession,
   rollbackAppRelease,
@@ -829,9 +831,9 @@ export function localAppRoutes(deps: AppDeps) {
       const input = c.req.valid("json");
       const user = c.get("user");
       const env = input.env ?? "draft";
-      const appView = await getLocalApp(localAppsDeps(), user.id, orgId, appId);
-      if (env === "live") {
-        await requireAppPublisher(localAppsDeps(), user.id, orgId, appId);
+      const { canPublish } = await requireVisibleApp(localAppsDeps(), user.id, orgId, appId, "read");
+      if (env === "live" && !canPublish) {
+        throw new ForbiddenError("Only the app owner or an administrator can manage releases.");
       }
       const principal: AppPrincipal = {
         kind: "member",
@@ -839,7 +841,7 @@ export function localAppRoutes(deps: AppDeps) {
         memberUserId: user.id,
         email: user.email,
         name: user.name,
-        role: appView.canPublish ? "admin" : "user",
+        role: canPublish ? "admin" : "user",
         team: true,
       };
       const recordCtx = { orgId, appId, env, collection: input.collection, principal };

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { RateLimiter } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { caches } from "../cache";
 import { safeEqual, sha256 } from "../crypto";
 import { type EmailLocale, queueEmail } from "../email";
 import {
@@ -556,7 +557,10 @@ export async function setAppSuspended(
     .set({ suspendedAt: suspended ? now : null, accessEpoch: sql`${S.accessEpoch} + 1`, updatedAt: now })
     .where(and(key, suspended ? isNull(S.suspendedAt) : sql`${S.suspendedAt} is not null`))
     .returning({ suspendedAt: S.suspendedAt });
-  if (changed) return changed;
+  if (changed) {
+    caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
+    return changed;
+  }
   const [site] = await db.select({ suspendedAt: S.suspendedAt }).from(S).where(key);
   return site ?? null;
 }

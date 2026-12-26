@@ -92,10 +92,19 @@ test("memory presence tracks connections per user", async () => {
   await p.connect("o", "u1", "c1");
   await p.connect("o", "u1", "c2");
   await p.connect("o", "u2", "c3");
+  expect(await p.has?.("o", "u1")).toBe(true);
+  expect(await p.has?.("o", "u2")).toBe(true);
+  expect(await p.has?.("o", "u3")).toBe(false);
+  expect(await p.has?.("other", "u1")).toBe(false);
   await p.disconnect("o", "u1", "c1");
+  expect(await p.has?.("o", "u1")).toBe(true);
   expect(await p.online("o")).toEqual(["u1", "u2"]);
   await p.disconnect("o", "u1", "c2");
+  expect(await p.has?.("o", "u1")).toBe(false);
   expect(await p.online("o")).toEqual(["u2"]);
+  await p.disconnect("o", "u2", "c3");
+  expect(await p.has?.("o", "u2")).toBe(false);
+  expect(await p.online("o")).toEqual([]);
   expect(await p.online("other")).toEqual([]);
 });
 

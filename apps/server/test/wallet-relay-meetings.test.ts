@@ -10,6 +10,7 @@ import {
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
+  enableCaches,
   ensureRightHand,
   getMeetingSessionView,
   leaveMeetingSession,
@@ -18,6 +19,7 @@ import {
   meetingSettingsView,
   pollDueMeetingSessions,
   type SpeechSettings,
+  setWalletRelayBlocked,
   startMeetingSession,
   updateMeetingSettings,
 } from "@dougbot/engine";
@@ -441,4 +443,58 @@ test("a server that reaches no relay keeps its own bot as it was", () => {
   expect([isRelayedMeeting("relay:x"), isRelayedMeeting("http://meeting-egress:8090"), isRelayedMeeting(null)]).toEqual(
     [true, false, false],
   );
+});
+
+test("cached wallet-relay auth & meeting session run steady-state media requests with 0 SQL and invalidate on block/delete", async () => {
+  enableCaches(true);
+  try {
+    const w = await world();
+    const key = crypto.randomUUID();
+    const org = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+    expect((await ask(key, { method: "PUT", body: { meetingUrl: MEET, sessionCode: "a1b2c3" }, org })).status).toBe(
+      201,
+    );
+    // Warm installation auth + meeting session cache once.
+    expect((await ask(`${key}/media`, { org })).status).toBe(200);
+
+    // Count SQL calls on the relay DB during 5 steady-state media status/frame lookups.
+    const rawClient = (w.relay.db as unknown as { $client: { query: (...a: unknown[]) => Promise<unknown> } }).$client;
+    const origQuery = rawClient.query.bind(rawClient);
+    let sqlCalls = 0;
+    rawClient.query = async (...args: unknown[]) => {
+      sqlCalls++;
+      return origQuery(...args);
+    };
+    try {
+      for (let i = 0; i < 5; i++) {
+        expect((await ask(`${key}/media`, { org })).status).toBe(200);
+      }
+      expect(sqlCalls).toBe(0);
+    } finally {
+      rawClient.query = origQuery;
+    }
+
+    // Deleting the session ends it and evicts the meeting session cache (next read hits DB, never re-cached).
+    expect((await ask(key, { method: "DELETE", org })).status).toBe(200);
+    sqlCalls = 0;
+    rawClient.query = async (...args: unknown[]) => {
+      sqlCalls++;
+      return origQuery(...args);
+    };
+    try {
+      await ask(`${key}/media`, { org });
+      expect(sqlCalls).toBe(1);
+    } finally {
+      rawClient.query = origQuery;
+    }
+
+    // Blocking the installation invalidates the auth cache immediately.
+    const [inst] = await w.relay.db.select().from(schema.walletRelayInstallations);
+    await setWalletRelayBlocked(w.relay.db, inst!.id, true);
+    expect((await ask(key, { method: "PUT", body: { meetingUrl: MEET, sessionCode: "d4e5f6" }, org })).status).toBe(
+      403,
+    );
+  } finally {
+    enableCaches(false);
+  }
 });

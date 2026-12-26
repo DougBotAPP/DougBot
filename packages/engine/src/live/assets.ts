@@ -264,6 +264,13 @@ export type LiveAssetFile = { contentType: string; size: number; sha256: string 
   | { stream: ReadableStream<Uint8Array> }
 );
 
+function matchesIfNoneMatch(header: string | null | undefined, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (trimmed === etag || trimmed === "*") return true;
+  return trimmed.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag);
+}
+
 /** A picture of a live file the actor reads (in the trash too), or null: no such picture, or not theirs to see. */
 export async function getAsset(
   deps: ArtifactDeps,
@@ -271,7 +278,23 @@ export async function getAsset(
   orgId: string,
   fileId: string,
   assetId: string,
-): Promise<LiveAssetFile | null> {
+  options: { ifNoneMatch?: string | null },
+): Promise<LiveAssetFile | { contentType: string; size: number; sha256: string; notModified: true } | null>;
+export async function getAsset(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  fileId: string,
+  assetId: string,
+): Promise<LiveAssetFile | null>;
+export async function getAsset(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  fileId: string,
+  assetId: string,
+  options?: { ifNoneMatch?: string | null },
+): Promise<LiveAssetFile | { contentType: string; size: number; sha256: string; notModified: true } | null> {
   if (!UUID.test(assetId)) return null;
   if (!(await liveFileAccess(deps, actor, orgId, fileId))) return null;
   const [row] = await deps.db
@@ -279,9 +302,13 @@ export async function getAsset(
     .from(liveAssets)
     .where(and(eq(liveAssets.artifactId, fileId), eq(liveAssets.orgId, orgId), eq(liveAssets.id, assetId)));
   if (!row) return null;
+  const facts = { contentType: row.contentType, size: row.size, sha256: row.sha256 };
+  // Short-circuit matching If-None-Match from the DB hash before opening a blob stream or S3 GET (0 egress, 0 leaks).
+  if (matchesIfNoneMatch(options?.ifNoneMatch, `"${row.sha256}"`)) {
+    return { ...facts, notModified: true as const };
+  }
   const store = await deps.blobs.forConfig(orgId, row.storageConfigId).catch(() => null);
   if (!store) return null;
-  const facts = { contentType: row.contentType, size: row.size, sha256: row.sha256 };
   const stream = await store.stream?.(row.blobKey).catch(() => null);
   if (stream) return { ...facts, stream };
   const object = await store.get(row.blobKey).catch(() => null);

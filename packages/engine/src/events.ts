@@ -128,6 +128,7 @@ export type ChannelEvent =
   | {
       type: "message.created";
       channelId: string;
+      orgId?: string;
       messageId: string;
       message?: MessageView;
       threadId?: string | null;
@@ -892,6 +893,7 @@ export async function publishMessageCreated(
   await publishChannelEvent(pubsub, {
     type: "message.created",
     channelId: message.channelId,
+    ...(options.orgId ? { orgId: options.orgId } : {}),
     messageId: message.id,
     ...(inline ? { message } : { threadId: message.threadId, agentRunId: message.agentRunId, authorUserId }),
   });

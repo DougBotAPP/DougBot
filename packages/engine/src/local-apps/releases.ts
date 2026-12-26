@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { caches } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged } from "../events";
 import { syncAppCollections } from "./records";
@@ -160,6 +161,7 @@ export async function publishAppRelease(
     });
     return appReleaseView(release);
   });
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return result;
 }
@@ -184,6 +186,7 @@ export async function unpublishApp(deps: LocalAppsDeps, userId: string, orgId: s
       details: { releaseId: site.currentReleaseId },
     });
   });
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return { unpublished: true };
 }
@@ -237,6 +240,7 @@ export async function rollbackAppRelease(
     });
     return release;
   });
+  caches.localAppLiveRelease.delete(`${orgId}:${appId}`);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return result;
 }
