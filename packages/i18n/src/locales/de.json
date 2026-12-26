@@ -20679,6 +20679,7 @@
       "aiFailed": "Die KI der Nummer hat nicht geantwortet. Versuche es noch einmal.",
       "metaUnsupported": "Eine Nummer mit der offiziellen API von Meta kann das nicht.",
       "noPix": "Füge zuerst einen Pix-Schlüssel in den Einstellungen der Nummer hinzu.",
+      "saleAmount": "Gib einen gültigen Verkaufsbetrag größer als null ein.",
       "shortcutTaken": "Eine andere Schnellantwort verwendet dieses Kürzel bereits.",
       "voiceUnavailable": "Die Sprachfunktion ist gerade nicht verfügbar. Versuche es gleich noch einmal.",
       "suggestionStale": "Dieser Vorschlag wurde schon gesendet oder geändert."

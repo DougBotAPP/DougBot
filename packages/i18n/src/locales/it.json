@@ -21319,6 +21319,7 @@
       "aiFailed": "L'IA del numero non ha risposto. Riprova.",
       "metaUnsupported": "Un numero sull'API ufficiale di Meta non può farlo.",
       "noPix": "Aggiungi prima una chiave Pix nelle impostazioni del numero.",
+      "saleAmount": "Inserisci un importo di vendita valido maggiore di zero.",
       "shortcutTaken": "Un'altra risposta rapida usa già questa scorciatoia.",
       "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco.",
       "suggestionStale": "Questo suggerimento è già stato inviato o modificato."
