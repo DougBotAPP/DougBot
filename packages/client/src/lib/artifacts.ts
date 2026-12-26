@@ -154,24 +154,52 @@ export function toCsv(columns: string[], rows: string[][]) {
   return [columns, ...rows].map((r) => r.map((c) => q(c ?? "")).join(",")).join("\n");
 }
 
+const SORT_SPACE_RE = /\s/g;
+const SORT_NUM_RE = /^[-+]?[\d.,]+%?$/;
+const SORT_DOT_RE = /\./g;
+const COLLATOR_CACHE_MAX = 32;
+const sortCollators = new Map<string, Intl.Collator>();
+
+function baseCollator(locale: string): Intl.Collator {
+  let c = sortCollators.get(locale);
+  if (!c) {
+    if (sortCollators.size >= COLLATOR_CACHE_MAX) {
+      const oldest = sortCollators.keys().next().value;
+      if (oldest !== undefined) sortCollators.delete(oldest);
+    }
+    c = new Intl.Collator(locale, { sensitivity: "base" });
+    sortCollators.set(locale, c);
+  }
+  return c;
+}
+
+function parseSortNumber(v: string): number | null {
+  const trimmed = v.trim();
+  if (!trimmed) return null;
+  const c0 = trimmed.charCodeAt(0);
+  if (!((c0 >= 48 && c0 <= 57) || c0 === 45 || c0 === 43 || c0 === 46 || c0 === 44)) return null;
+  const s = trimmed.replace(SORT_SPACE_RE, "");
+  if (!SORT_NUM_RE.test(s)) return null;
+  const normalized = s.includes(",") ? s.replace(SORT_DOT_RE, "").replace(",", ".") : s;
+  const n = Number.parseFloat(normalized);
+  return Number.isNaN(n) ? null : n;
+}
+
 /** Number-aware sort ("1.234,5", "31", "2,6"), then text (locale). */
 export function sortRows(rows: string[][], col: number, dir: "asc" | "desc", locale: string) {
-  const num = (v: string) => {
-    const s = v.trim().replace(/\s/g, "");
-    if (!/^[-+]?[\d.,]+%?$/.test(s)) return null;
-    const normalized = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
-    const n = Number.parseFloat(normalized);
-    return Number.isNaN(n) ? null : n;
-  };
-  const sorted = [...rows].sort((a, b) => {
-    const x = a[col] ?? "";
-    const y = b[col] ?? "";
-    const nx = num(x);
-    const ny = num(y);
-    const c = nx !== null && ny !== null ? nx - ny : x.localeCompare(y, locale, { sensitivity: "base" });
-    return dir === "asc" ? c : -c;
+  if (rows.length <= 1) return [...rows];
+  const sign = dir === "asc" ? 1 : -1;
+  let collator: Intl.Collator | undefined;
+  const keyed = rows.map((row) => {
+    const text = row[col] ?? "";
+    return { row, text, num: parseSortNumber(text) };
   });
-  return sorted;
+  keyed.sort((a, b) => {
+    if (a.num !== null && b.num !== null) return sign * (a.num - b.num);
+    if (!collator) collator = baseCollator(locale);
+    return sign * collator.compare(a.text, b.text);
+  });
+  return keyed.map((k) => k.row);
 }
 
 // ── Files ────────────────────────────────────────────────────────────────────

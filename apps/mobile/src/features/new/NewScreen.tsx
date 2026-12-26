@@ -3,7 +3,7 @@ import { markTerms } from "@dougbot/client/lib/search-filters";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { type AgentPresetColor, gradientOf, mixHex } from "@dougbot/ui/agent/engine";
 import { type NativeStackNavigationOptions, useIsFocused, useNavigation } from "expo-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BackHandler,
@@ -68,23 +68,23 @@ export function NewScreen() {
   const meId = useMeId();
   const dir = useDirectory();
   const list = useConversations();
-  const busy = busyAgents(useWorkingNow());
+  const workingNow = useWorkingNow();
+  const busy = useMemo(() => busyAgents(workingNow), [workingNow]);
   const openDm = useOpenDm();
   const field = useRef<TextInputInstance>(null);
   const [q, setQ] = useState("");
   const [typing, setTyping] = useState(false);
   const typed = q.trim();
   const recent = useMemo(() => askTargets(dir.agents, list.rows), [dir.agents, list.rows]);
-  const found = useMemo(
-    () => chatMatches(typed, dir.agents, dir.memberById.values(), meId),
-    [typed, dir.agents, dir.memberById, meId],
-  );
+  const memberList = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
+  const found = useMemo(() => chatMatches(typed, dir.agents, memberList, meId), [typed, dir.agents, memberList, meId]);
   // No words: the agents in the order you talk to them; words: the matches.
   const agents = typed ? found.agents : recent;
   const people = found.people;
   // Some agent this person may make a routine for (`createsRoutinesFor`: they set up its routines and it answers them).
   const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
-  const items = createItems(org, { createsRoutines });
+  const items = useMemo(() => createItems(org, { createsRoutines }), [org, createsRoutines]);
+  const createOnly = useMemo(() => items.filter((i) => i !== "invite"), [items]);
   const invite = !typed && items.includes("invite");
 
   const talkTo = (agentId: string) => void openDm({ agentId }, { compose: true, replace: true });
@@ -109,7 +109,7 @@ export function NewScreen() {
       return true;
     });
     return () => sub.remove();
-  });
+  }, [typing, focused]);
 
   // Groups that come and go as the person types fade, and what stays slides into place.
   const moves = useOpenMotion();
@@ -174,7 +174,7 @@ export function NewScreen() {
           <View style={styles.lists}>
             {!typed ? (
               <Animated.View {...fade} layout={layout}>
-                <CreateList items={items.filter((i) => i !== "invite")} />
+                <CreateList items={createOnly} />
               </Animated.View>
             ) : null}
             {agents.length > 0 ? (
@@ -259,7 +259,7 @@ export const CREATE_LOOK: Record<Exclude<CreateItem, "invite">, { icon: IconName
  * is a group conversation, and its wiki is for its person's agents (ADR 0159). A spreadsheet, a presentation or a
  * canvas is made in the Drive at once and opens on its own screen (ADR 0196 §9).
  */
-function CreateList({ items }: { items: CreateItem[] }) {
+const CreateList = memo(function CreateList({ items }: { items: CreateItem[] }) {
   const createAgent = useCreateAgent();
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -318,7 +318,7 @@ function CreateList({ items }: { items: CreateItem[] }) {
       </GroupedList>
     </>
   );
-}
+});
 
 /** An icon on a soft tile of its color: the color's light tone over the row, its deep tone for the glyph. */
 function TintTile({ icon, color }: { icon: IconName; color: AgentPresetColor }) {

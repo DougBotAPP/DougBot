@@ -1,5 +1,6 @@
 import { can } from "@dougbot/client/lib/permissions";
 import { type Metric, rateKeys, useWorkResults } from "@dougbot/client/lib/work-results";
+import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -7,7 +8,18 @@ import { Button, fieldText, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { UsageCard } from "./parts";
 
-function Metrics({ items }: { items: Metric[] }) {
+function sameMetrics(prev: { items: Metric[] }, next: { items: Metric[] }): boolean {
+  if (prev.items === next.items) return true;
+  if (prev.items.length !== next.items.length) return false;
+  for (let i = 0; i < prev.items.length; i++) {
+    const a = prev.items[i] as Metric;
+    const b = next.items[i] as Metric;
+    if (a[0] !== b[0] || a[1] !== b[1]) return false;
+  }
+  return true;
+}
+
+const Metrics = memo(function Metrics({ items }: { items: Metric[] }) {
   return (
     <View style={styles.stack}>
       {items.map(([name, value]) => (
@@ -22,7 +34,7 @@ function Metrics({ items }: { items: Metric[] }) {
       ))}
     </View>
   );
-}
+}, sameMetrics);
 
 export function WorkResultsCard() {
   const { orgId, org } = useOrg();
@@ -31,6 +43,9 @@ export function WorkResultsCard() {
   const r = useWorkResults(orgId, i18n.language);
   const { w, query, view, data } = r;
   const configure = can(org, "configure");
+  const refetch = useCallback(() => {
+    void query.refetch();
+  }, [query]);
   if (!r.available || !can(org, "view_usage")) return null;
   return (
     <UsageCard icon="chart" title={w.title} hint={{ name: t("common.about", { label: w.title }), text: w.methodology }}>
@@ -43,7 +58,7 @@ export function WorkResultsCard() {
               <Text tone="danger" variant="small">
                 {w.failed}
               </Text>
-              <Button variant="secondary" label={w.retry} onPress={() => void query.refetch()} />
+              <Button variant="secondary" label={w.retry} onPress={refetch} />
             </>
           )}
           {view && data && (
@@ -52,13 +67,7 @@ export function WorkResultsCard() {
                 <Text style={styles.bold}>
                   {w.estimate} · {data.month} UTC
                 </Text>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={w.refresh}
-                  loading={query.isFetching}
-                  onPress={() => void query.refetch()}
-                />
+                <Button variant="secondary" size="sm" label={w.refresh} loading={query.isFetching} onPress={refetch} />
               </View>
               <Metrics items={view.totals} />
               {data.rates ? (

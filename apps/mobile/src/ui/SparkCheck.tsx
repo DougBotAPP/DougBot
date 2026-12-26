@@ -42,10 +42,17 @@ export function SparkCheck({
     });
   }, [reduced, burst, ms]);
   const check = useMemo(() => {
+    if (reduced) return null;
     const k = size / 24;
     const at = (x: number, y: number) => `${x * k} ${y * k}`;
     return Skia.Path.MakeFromSVGString(`M${at(5, 12.5)}L${at(9.5, 17)}L${at(19, 7.5)}`);
-  }, [size]);
+  }, [size, reduced]);
+  useEffect(
+    () => () => {
+      check?.dispose?.();
+    },
+    [check],
+  );
   const drawn = useDerivedValue(() => checkDrawn(ms.value));
   const piece = Math.max(2.5, size * 0.22);
   const box = size + REACH * 2;

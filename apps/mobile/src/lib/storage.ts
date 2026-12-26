@@ -37,14 +37,21 @@ export function createCachedStorage(backend: StorageBackend): CachedStorage {
   const memory = new Map<string, string | null>();
   const pending = new Map<string, Promise<void>>();
   const inFlight = new Map<string, Promise<string | null>>();
+  const failed = new Set<string>();
 
   const persist = (k: string, value: string | null): Promise<void> => {
     const before = pending.get(k) ?? Promise.resolve();
     const next = before
       .then(() => (value === null ? backend.deleteItemAsync(k) : backend.setItemAsync(k, value)))
-      .catch(() => {
-        // Storage unavailable: the app works without remembering.
-      });
+      .then(
+        () => {
+          failed.delete(k);
+        },
+        () => {
+          // Storage unavailable: the app works without remembering; allow retry on a subsequent write.
+          failed.add(k);
+        },
+      );
     pending.set(k, next);
     void next.then(() => {
       if (pending.get(k) === next) pending.delete(k);
@@ -84,12 +91,13 @@ export function createCachedStorage(backend: StorageBackend): CachedStorage {
       return promise;
     },
     writeSync(k, value) {
+      if (memory.has(k) && memory.get(k) === value && !pending.has(k) && !failed.has(k)) return;
       memory.set(k, value);
       void persist(k, value);
     },
     write(k, value) {
-      // Keys already confirmed absent in the keystore with no in-flight writes need no redundant delete IPC.
-      if (value === null && memory.has(k) && memory.get(k) === null && !pending.has(k)) {
+      // Keys already matching the keystore value with no in-flight or failed writes need no redundant IPC.
+      if (memory.has(k) && memory.get(k) === value && !pending.has(k) && !failed.has(k)) {
         return Promise.resolve();
       }
       memory.set(k, value);
