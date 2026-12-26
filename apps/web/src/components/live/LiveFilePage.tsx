@@ -27,7 +27,7 @@ import {
   useMatchMedia,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
@@ -35,9 +35,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDocumentTitle } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
-import { Canvas } from "./canvas";
 import { canvasShortcuts } from "./canvas/tools";
-import { DocumentEditor } from "./document";
 import { documentShortcuts } from "./document/shortcuts";
 import type { LiveAskRequest, LiveEditorProps, LiveEditorSearch, LiveReveal } from "./editor";
 import {
@@ -51,8 +49,6 @@ import {
 import { LiveHeader } from "./LiveHeader";
 import { FollowingIsland, usePeerLooks } from "./peers";
 import { usePageRoom } from "./room";
-import { Slides } from "./slides";
-import { Spreadsheet } from "./spreadsheet";
 import {
   FileAgentContext,
   type FileTalk,
@@ -77,20 +73,24 @@ export interface LiveFileSearch extends LiveEditorSearch {
  */
 export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
 
+const LazySpreadsheet = lazy(() => import("./spreadsheet").then((m) => ({ default: m.Spreadsheet })));
+const LazySlides = lazy(() => import("./slides").then((m) => ({ default: m.Slides })));
+const LazyCanvas = lazy(() => import("./canvas").then((m) => ({ default: m.Canvas })));
+const LazyDocumentEditor = lazy(() => import("./document").then((m) => ({ default: m.DocumentEditor })));
+
 /**
- * The editor of each kind; a kind this build has none for says so instead of opening. Read from the imports when the
- * page draws, not copied into a table when the module loads: the page's tests stand an editor in for these modules,
- * and a copy made before the stand-in (another test file loaded the page first) kept the real one.
+ * The editor of each kind; a kind this build has none for says so instead of opening. Loaded on demand so opening a
+ * document never downloads the spreadsheet, slides or canvas editors.
  */
 const editorOf = (kind: LiveKind): ComponentType<LiveEditorProps> | null =>
   kind === "spreadsheet"
-    ? Spreadsheet
+    ? LazySpreadsheet
     : kind === "slides"
-      ? Slides
+      ? LazySlides
       : kind === "canvas"
-        ? Canvas
+        ? LazyCanvas
         : kind === "document"
-          ? DocumentEditor
+          ? LazyDocumentEditor
           : null;
 
 /**
@@ -439,22 +439,31 @@ export function LiveFilePage({
                   <EmptyState size="panel" icon="file" title={t("live.shell.notHere")} />
                 ) : ready && Editor && room && artifact ? (
                   <div className="lf-editor" data-kind={kind}>
-                    <Editor
-                      key={editorKey}
-                      room={room}
-                      orgId={org.id}
-                      artifact={artifact}
-                      readOnly={previewing || readOnlyNow}
-                      locale={i18n.language}
-                      search={search}
-                      onSearch={onSearch}
-                      following={previewing ? null : following}
-                      onStopFollowing={stopFollowing}
-                      onSelection={onSelection}
-                      onAsk={previewing ? undefined : ask}
-                      reveal={previewing ? null : reveal}
-                      onVersions={() => setVersionsOpen((o) => !o)}
-                    />
+                    <Suspense
+                      fallback={
+                        <EditorSkeleton
+                          kind={kind}
+                          label={previewing ? t("live.shell.versions.opening") : t("live.shell.loading")}
+                        />
+                      }
+                    >
+                      <Editor
+                        key={editorKey}
+                        room={room}
+                        orgId={org.id}
+                        artifact={artifact}
+                        readOnly={previewing || readOnlyNow}
+                        locale={i18n.language}
+                        search={search}
+                        onSearch={onSearch}
+                        following={previewing ? null : following}
+                        onStopFollowing={stopFollowing}
+                        onSelection={onSelection}
+                        onAsk={previewing ? undefined : ask}
+                        reveal={previewing ? null : reveal}
+                        onVersions={() => setVersionsOpen((o) => !o)}
+                      />
+                    </Suspense>
                   </div>
                 ) : (
                   <EditorSkeleton

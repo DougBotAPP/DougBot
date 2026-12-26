@@ -86,6 +86,7 @@ export function DesktopView({
   onTakeBrowser,
   onSettled,
   onHeld,
+  onSurfaceState,
   preview = false,
   wake = !preview,
   onView,
@@ -106,6 +107,14 @@ export function DesktopView({
   onSettled?: () => void;
   /** Whether the held cover shows (the agent held and its screen not running), for the dialog's own pause line. */
   onHeld?: (held: boolean) => void;
+  /** Reports surface layout flags to `ComputerDialog` so `.cmp-dialog`/`.cmp-body` avoid ancestor `:has()`. */
+  onSurfaceState?: (state: {
+    inControl: boolean;
+    final: boolean;
+    hasGot: boolean;
+    hasSaid: boolean;
+    hasLine: boolean;
+  }) => void;
   /** A browser card's view: watch only, never started by it (ADR 0058 §7). */
   preview?: boolean;
   /**
@@ -582,6 +591,13 @@ export function DesktopView({
       )}
     </>
   );
+
+  const hasDskLine = inControl || (!preview && !final && !head?.full);
+  const hasGot = inControl && !said && got !== null;
+  const hasSaid = inControl && Boolean(said);
+  useEffect(() => {
+    onSurfaceState?.({ inControl, final, hasGot, hasSaid, hasLine: hasDskLine });
+  }, [onSurfaceState, inControl, final, hasGot, hasSaid, hasDskLine]);
 
   return (
     <div

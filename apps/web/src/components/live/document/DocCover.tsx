@@ -1,11 +1,6 @@
 import { useApi } from "@dougbot/client";
-import {
-  type DocBlock,
-  type DocParagraph,
-  type DocRun,
-  type DocumentPreview,
-  markdownToBlocks,
-} from "@dougbot/live/document";
+import type { DocBlock, DocParagraph, DocRun, DocumentPreview } from "@dougbot/live/document";
+import { markdownToBlocks } from "@dougbot/live/document/markdown";
 import { cx } from "@dougbot/ui";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { useOrg } from "@/components/org-context";

@@ -1461,7 +1461,7 @@ describe("the dialog's size (computer.css)", () => {
     // The wait for the workspace's computer takes the same frame, so its screen opens in place. Around the screen, the
     // body's 20 px on every side (the head's inset) and the line under it, kept whether a line shows there or not,
     // and 42 px of the page above and below, so a notice along its top stays whole.
-    const frame = rule(text, ".ac-dialog.cmp-dialog:where(:has(.dsk, .cmp-stage, .cmp-prep, .brw-ac.is-surface))");
+    const frame = rule(text, ".ac-dialog.cmp-dialog:where([data-has-frame])");
     expect(frame).toContain("--cmp-around: calc(124px + var(--cmp-line))");
     expect(frame).toContain("--cmp-room: calc(100dvh - 84px - var(--cmp-bar, 0px) - var(--cmp-around))");
     expect(frame).toContain("--cmp-screen: min(96vw - 40px, 1280px, var(--cmp-room) * 1280 / 900)");
@@ -1496,7 +1496,7 @@ describe("the dialog's size (computer.css)", () => {
     // No column of tools beside the screen any more, on any window.
     expect(text).not.toContain("--cmp-side");
     expect(text).not.toContain("min-aspect-ratio");
-    expect(rule(text, ".cmp-body:has(> .dsk.is-control) > .cmp-steps-row")).toContain("display: none");
+    expect(rule(text, ".cmp-body[data-has-dsk-control] > .cmp-steps-row")).toContain("display: none");
     const desk = await Bun.file(new URL("../src/components/desktop/desktop.css", import.meta.url).pathname).text();
     expect(rule(desk, ".dsk-line")).toContain("min-height: 22px");
     // In the window its words stay one 22 px line, whatever the window's width: what programs there can see first
@@ -1565,7 +1565,7 @@ describe("the dialog's size (computer.css)", () => {
     expect(titles).toContain("text-overflow: ellipsis");
     expect(titles).toContain("overflow: hidden");
     // A failed action's words in the line's place wrap whole instead, for the moment they show.
-    expect(await phoneRule(".cmp-dialog .ac-dialog__sub:has(> .cmp-said)")).toContain("white-space: normal");
+    expect(await phoneRule(".cmp-dialog[data-has-said] .ac-dialog__sub")).toContain("white-space: normal");
     // An icon alone sits in the middle of its square: no reaching out by its drawing's air there.
     const square2 = await phoneRule(".cmp-acts > .cmp-take");
     expect(square2).toContain("--lead-air: initial");
@@ -1622,14 +1622,14 @@ describe("the dialog's size (computer.css)", () => {
     // and under it gives: where they would run past the foot, the block rises that much. A cover keeps the screen's
     // line under it, so the screen opens in its place.
     expect(inSheet(".cmp-dialog:not(.is-screen-only) > .cmp-body")).toContain("container-type: size");
-    const over = inSheet(".cmp-dialog:not(.is-screen-only) > .cmp-body:has(> :is(.dsk, .cmp-stage))::before");
+    const over = inSheet(".cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-stage]::before");
     for (const d of ['content: ""', "flex: 1 1 0"]) expect(over).toContain(d);
     expect(over).not.toContain("max-height");
-    const under = inSheet(".cmp-dialog:not(.is-screen-only) > .cmp-body:has(> :is(.dsk, .cmp-stage))::after");
+    const under = inSheet(".cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-stage]::after");
     for (const d of ['content: ""', "order: 1", "flex: 1 1 0"]) expect(under).toContain(d);
     // Watching, the box keeps the place where it and its line's room sit in the middle, whatever the agent's steps and
     // a banner under it take: the room over it no more than that, none given to the room under it.
-    const watching = ".cmp-dialog:not(.is-screen-only) > .cmp-body:has(.dsk-line):not(:has(> .dsk.is-control))";
+    const watching = ".cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-dsk-line]:not([data-has-dsk-control])";
     expect(inSheet(`${watching}::before`)).toContain(
       "max-height: calc((100cqh - 100cqw * 900 / 1280 - 8px - var(--cmp-line) + 4px) / 2)",
     );
@@ -1644,7 +1644,7 @@ describe("the dialog's size (computer.css)", () => {
     // The phone's keyboard up, the screen rises to the sheet's top, over it; with less motion asked, it moves at once.
     const keyboard = text.split("@media (max-width: 720px) and (pointer: coarse) {")[1]?.split("\n}\n")[0] ?? "";
     expect(keyboard).toContain(
-      "\n  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(:is(.dsk-keys, .brw-ac__note):focus)::before {\n    flex-grow: 0;\n  }",
+      "\n  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-input-focus]::before {\n    flex-grow: 0;\n  }",
     );
     const glide = text.split("@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {")[1] ?? "";
     expect(glide.split("\n}\n")[0]).toContain("transition: flex-grow 0.2s var(--out)");
@@ -1663,7 +1663,7 @@ describe("the dialog's size (computer.css)", () => {
     expect(
       rule(
         text,
-        ".cmp-body:has(> .dsk) > .cmp-steps-row:empty,\n.cmp-body:has(> :is(.cmp-stage, .cmp-prep, .dsk.is-final)) > .cmp-steps-row,\n.cmp-body:has(> .cmp-steps-row > .cmp-steps) > .dsk:not(.is-control) > .dsk-line",
+        ".cmp-body[data-has-dsk] > .cmp-steps-row:empty,\n.cmp-body[data-has-cover] > .cmp-steps-row,\n.cmp-body[data-has-steps] > .dsk:not(.is-control) > .dsk-line",
       ),
     ).toContain("display: none");
     // Under a cover the screen's box is its whole stage, so the frost or the sky never shows the page round it.
@@ -1687,7 +1687,9 @@ describe("the dialog's size (computer.css)", () => {
     const middle = "margin-top: calc((var(--cmp-line) - 22px) / 2)";
     expect(inFrame(".cmp-dialog:not(.is-screen-only) .dsk-line > :first-child:not(.ac-btn)")).toContain(middle);
     const wide = text.split("\n@media (min-width: 721px) {").slice(1).join("");
-    expect(wide.split("\n  .cmp-body:has(> .dsk) > .cmp-steps-row > .cmp-steps {")[1]?.split("}")[0]).toContain(middle);
+    expect(wide.split("\n  .cmp-body[data-has-dsk] > .cmp-steps-row > .cmp-steps {")[1]?.split("}")[0]).toContain(
+      middle,
+    );
 
     // Opening, live and watching: what programs there can see, the screen opening where its cover was, without the ⓘ
     // (what may be checked in control), which comes with control.
@@ -1831,7 +1833,7 @@ describe("the dialog's size (computer.css)", () => {
     const text = await css();
     // The 48 px field and the 8 px over it, the line's place in control, taken from the page's stage: the window keeps
     // the screen's size, so nothing moves when the page opens after a cover either.
-    const room = text.split("@media (min-width: 721px) {\n  .cmp-body:has(> .brw-ac.is-surface) > .cmp-steps-row {")[1];
+    const room = text.split("@media (min-width: 721px) {\n  .cmp-body[data-has-browser] > .cmp-steps-row {")[1];
     expect(room?.split("}")[0]).toContain("height: calc(var(--control-h-lg) + 8px)");
     expect(text).not.toContain("is-surface) {\n  --cmp-line");
     expect(rule(text, ".cmp-body .brw-ac__foot")).toContain("padding: 8px 0 0");
@@ -1925,25 +1927,25 @@ describe("the dialog's size (computer.css)", () => {
     // A banner or the computer's copy waiting for the person keeps it, and so does focus a key put there; not the
     // focus a click leaves on the button it pressed.
     const keeps =
-      ".cmp-dialog:has(.cmp-banner, .dsk-got, .ac-dialog__head :focus-visible) :is(.ac-dialog__head, .cmp-asked, .dsk-line)";
+      ".cmp-dialog:is([data-has-banner], [data-has-dsk-got], [data-has-head-focus])\n:is(.ac-dialog__head, .cmp-asked, .dsk-line)";
     const keep = rule(text, keeps);
     expect(keep).toContain("opacity: 1");
     expect(keep).toContain("translate: none");
     expect(keep).toContain("pointer-events: auto");
     // What the clipboard just did shows the line alone for a moment, after the rule that hides it at the same weight.
-    const said = rule(text, ".cmp-dialog:has(.dsk-said) .dsk-line");
+    const said = rule(text, ".cmp-dialog[data-has-dsk-said] .dsk-line");
     expect(said).toContain("opacity: 1");
     expect(said).not.toContain("pointer-events");
-    expect(text.indexOf("\n.cmp-dialog:has(.dsk-said) .dsk-line {")).toBeGreaterThan(
+    expect(text.indexOf("\n.cmp-dialog[data-has-dsk-said] .dsk-line {")).toBeGreaterThan(
       text.indexOf(
         "\n.cmp-dialog.is-bar-hidden > .ac-dialog__head,\n.cmp-dialog.is-line-hidden :is(.cmp-asked, .dsk-line) {",
       ),
     );
     // An action that failed brings the bar back, its buttons live, while the head says so.
-    const failed = rule(text, ".cmp-dialog:has(.cmp-said) > .ac-dialog__head");
+    const failed = rule(text, ".cmp-dialog[data-has-said] > .ac-dialog__head");
     expect(failed).toContain("opacity: 1");
     expect(failed).toContain("pointer-events: auto");
-    expect(text.indexOf("\n.cmp-dialog:has(.cmp-said) > .ac-dialog__head {")).toBeGreaterThan(
+    expect(text.indexOf("\n.cmp-dialog[data-has-said] > .ac-dialog__head {")).toBeGreaterThan(
       text.indexOf("\n.cmp-dialog.is-bar-hidden > .ac-dialog__head,"),
     );
     expect(text).not.toContain(":focus-within");

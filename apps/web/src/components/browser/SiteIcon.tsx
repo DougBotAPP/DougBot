@@ -1,5 +1,6 @@
 import { siteName } from "@dougbot/client/lib/sites";
 import { useEffect, useState } from "react";
+import "./site-icon.css";
 
 export { siteName };
 

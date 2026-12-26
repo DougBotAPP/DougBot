@@ -51,7 +51,7 @@ test("a service's × ships in the full ink on its sky, its ink as far from the t
 
 test("a closed browser's sky takes the line's room in the computer window, steps or not, at every width", async () => {
   // Not only while the line is empty: a run's first step comes before the frame that ends the closed state.
-  const selector = ".cmp-body:has(> .brw-ac.is-surface.is-closed) > .cmp-steps-row";
+  const selector = ".cmp-body[data-has-browser-closed] > .cmp-steps-row";
   const file = "components/computer/computer.css";
   expect(await ships(file, `src/${file}`, selector)).toContain("display:none");
 });

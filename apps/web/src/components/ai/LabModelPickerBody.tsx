@@ -1,0 +1,378 @@
+import type { Agent, AgentBrain } from "@dougbot/client";
+import { keys, useApi } from "@dougbot/client";
+import { type EffortLevel, effortLevelsOf, effortTextOf, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
+import {
+  matchesModelQuery,
+  modelPickerModels,
+  modelPickerUndo,
+  type PickerAccount,
+} from "@dougbot/client/lib/brain-picker";
+import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { planMeterText } from "@dougbot/client/lib/plan-usage";
+import { providerLabel } from "@dougbot/client/lib/providers";
+import { isRightHand, thinksWithLine } from "@dougbot/client/lib/right-hand";
+import { Button, EffortSlider, Icon, InfoHint, Input, ProviderLogo, planLevel, planLine, UsageRing } from "@dougbot/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { usePlanHold } from "@/components/ai/plan-hold";
+import { useConnectAi } from "@/components/ConnectAi";
+import { useOrg } from "@/components/org-context";
+import { useToast } from "@/lib/toast";
+import { type BrainTarget, useOpenTile, usePicker } from "./ModelPicker";
+
+/** Up and down (and left and right) move focus along `selector` inside the list the key was pressed in. */
+function moveAlong(e: KeyboardEvent<HTMLElement>, selector: string, keys: readonly string[]) {
+  const step = e.key === keys[0] ? -1 : e.key === keys[1] ? 1 : 0;
+  if (!step) return null;
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>(selector)].filter((x) => !x.hasAttribute("disabled"));
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const next = items[(at + step + items.length) % items.length];
+  if (!next) return null;
+  e.preventDefault();
+  next.focus();
+  return next;
+}
+
+export function LabPickerBody({
+  agent,
+  view,
+  target,
+  onConnect,
+  onClose,
+  onChangeWorkspace,
+}: {
+  agent: Agent;
+  view: AgentBrain;
+  /** Somewhere else this agent thinks with an AI of its own (who programs a mission): the card reads and saves that. */
+  target?: BrainTarget;
+  /** "+" there: an AI is connected without the agent changing its own. */
+  onConnect?: () => void;
+  onClose: () => void;
+  onChangeWorkspace?: (() => void) | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const connect = useConnectAi();
+  const own = useMineTarget(agent, view, onClose);
+  const mine = target ? null : own;
+  const picker = usePicker(agent, view, target ?? mine?.target);
+  const { choices, apiModel, effort, pick, setEffort } = picker;
+  const busy = picker.busy || Boolean(mine?.busy);
+  // The right hand's own AI is one of the person's plans: an API key is the workspace's AI, gone back to from the foot.
+  const tiles = mine ? picker.tiles.filter((x) => x.kind !== "model") : picker.tiles;
+  const [tile, setTileKey] = useOpenTile(tiles);
+  const [q, setQ] = useState("");
+  const meterText = planMeterText(t, i18n.language);
+
+  // One group per account of a plan (its name as the heading), one for an API provider's key.
+  const groups = !tile
+    ? []
+    : (tile.kind === "model"
+        ? [{ key: "key", name: providerLabel(tile.provider ?? ""), account: undefined as PickerAccount | undefined }]
+        : tile.accounts.map((a) => ({ key: a.id ?? "own", name: a.label, account: a as PickerAccount | undefined }))
+      ).map((g) => ({
+        ...g,
+        rows: modelPickerModels(t, i18n.language, view, tile, g.account, choices, apiModel),
+      }));
+  const needle = q.trim();
+  const shown = groups
+    .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => matchesModelQuery(r, needle)) : g.rows }))
+    .filter((g) => g.rows.length);
+  // The row just picked is checked at once, before the saved brain comes back, so the effort opens under it now.
+  const [picked, setPicked] = useState<{ tile: string; key: string } | null>(null);
+  const pickedHere = picked && picked.tile === tile?.key ? picked.key : null;
+  const isChecked = (g: { key: string }, r: { value: string; checked: boolean }) =>
+    pickedHere ? pickedHere === `${g.key}:${r.value}` : r.checked;
+  const savedKey = groups.flatMap((g) => g.rows.filter((r) => r.checked).map((r) => `${g.key}:${r.value}`))[0];
+  useEffect(() => {
+    if (picked && savedKey === picked.key) setPicked(null);
+  }, [picked, savedKey]);
+  const checked = groups.flatMap((g) => g.rows.filter((r) => isChecked(g, r)))[0];
+  const effortOn = Boolean(
+    tile && (tile.current || pickedHere) && checked && !checked.auto && !modelSetsEffort(tile.kind, checked.value),
+  );
+  const effortRef = useRef<HTMLDivElement>(null);
+  const effortKey = effortOn && checked ? checked.value : null;
+  // The effort opening under a row low in the list comes into view.
+  useEffect(() => {
+    if (effortKey) effortRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [effortKey]);
+  // In the left column: the account it thinks with (or would take) and its use, as the plan reports it.
+  const inUse = tile?.accounts.find((a) => (a.id ?? null) === (view.account ?? null)) ?? tile?.accounts[0];
+  const meter = inUse?.usage ? planLine(inUse.usage, meterText) : null;
+  const sub = meter?.line ? [meter.line, meter.alert].filter(Boolean).join(" · ") : null;
+
+  return (
+    <div className="mpl__body" aria-busy={busy || undefined}>
+      {/* The left column (the owner's layout, 9 December 2026): the AIs as a grid of logos with "+" at its end, then
+          the account it thinks with and its use, and when a change applies. The right hand with no plan of the
+          person's says so in the panel, with its button there: no column. */}
+      <div className="mpl__rail" hidden={Boolean(mine && !tile)}>
+        <span className="mpl__label">{t("agentFront.ai")}</span>
+        <div
+          className="mpl__tabs"
+          role="tablist"
+          aria-orientation="horizontal"
+          aria-label={t("brain.picker.open", { agent: agent.name })}
+          onKeyDown={(e) => {
+            const to =
+              moveAlong(e, '[role="tab"]', ["ArrowLeft", "ArrowRight"]) ??
+              moveAlong(e, '[role="tab"]', ["ArrowUp", "ArrowDown"]);
+            if (to?.dataset.key) {
+              setTileKey(to.dataset.key);
+              setQ("");
+            }
+          }}
+        >
+          {tiles.map((x) => {
+            const of = x.key === tile?.key ? inUse : x.accounts[0];
+            const line = of?.usage ? planLine(of.usage, meterText) : null;
+            const used = line?.top?.used;
+            return (
+              <button
+                key={x.key}
+                type="button"
+                role="tab"
+                data-key={x.key}
+                className="mpl__tab"
+                aria-selected={x.key === tile?.key}
+                tabIndex={x.key === tile?.key ? 0 : -1}
+                aria-label={line?.line ? `${x.name}, ${line.line}` : x.name}
+                title={x.name}
+                onClick={() => {
+                  setTileKey(x.key);
+                  setQ("");
+                }}
+              >
+                <ProviderLogo id={x.mark} size="sm" />
+                {used !== undefined && <UsageRing used={used} level={planLevel(used, line?.state === "limited")} />}
+              </button>
+            );
+          })}
+          {connect && !mine?.held && (
+            <button
+              type="button"
+              className="mpl__tab mpl__add"
+              aria-label={t("brain.picker.connect")}
+              title={t("brain.picker.connect")}
+              onClick={() => {
+                onClose();
+                if (onConnect) onConnect();
+                else connect.open(mine ? { agentId: agent.id } : { agentId: agent.id, chat: true });
+              }}
+            >
+              <Icon name="plus" size={18} />
+            </button>
+          )}
+        </div>
+        {tile && inUse && tile.kind !== "model" && (
+          <div className="mpl__account">
+            <span className="mpl__label">{t("agentFront.account")}</span>
+            <span className="mpl__account-name" title={inUse.label}>
+              {inUse.label}
+            </span>
+            {sub && (
+              <span className="mpl__sub" data-state={meter?.state} title={meter?.title}>
+                {sub}
+              </span>
+            )}
+          </div>
+        )}
+        {!mine && !target && <small className="mpl__applies">{t("brain.picker.applies")}</small>}
+      </div>
+      <div className="mpl__panel" role="tabpanel" aria-label={tile?.name ?? t("rightHand.settings.mine")}>
+        {mine && !tile && (
+          <div className="mpl__head mpl__empty">
+            <b className="mpl__title">{t("rightHand.settings.mine")}</b>
+            <span className="mpl__sub">{t("rightHand.settings.mineHelp", agentGrammar(agent.name))}</span>
+            {connect && !mine.held && (
+              <Button
+                size="sm"
+                variant="default"
+                icon="plus"
+                className="mpl__connect"
+                onClick={() => {
+                  onClose();
+                  connect.open({ agentId: agent.id });
+                }}
+              >
+                {t("rightHand.settings.connectMine")}
+              </Button>
+            )}
+          </div>
+        )}
+        {tile && (
+          <div className="mpl__head">
+            <b className="mpl__title">
+              <ProviderLogo id={tile.mark} size="xs" />
+              {tile.name}
+            </b>
+          </div>
+        )}
+        {tile && (
+          <>
+            <Input
+              className="mpl__search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("brain.picker.search")}
+              aria-label={t("brain.picker.search")}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowDown") return;
+                e.preventDefault();
+                e.currentTarget.closest(".mpl__panel")?.querySelector<HTMLElement>('[role="option"]')?.focus();
+              }}
+            />
+            <div
+              className="mpl__models"
+              role="listbox"
+              aria-label={tile?.name ?? ""}
+              onKeyDown={(e) => void moveAlong(e, '[role="option"]', ["ArrowUp", "ArrowDown"])}
+            >
+              {shown.map((g) => (
+                // biome-ignore lint/a11y/useSemanticElements: a group of options inside the listbox, not a fieldset.
+                <div key={g.key} className="mpl__group" role="group" aria-label={g.name}>
+                  <div className="mpl__group-name" aria-hidden="true">
+                    {g.name}
+                  </div>
+                  {g.rows.map((r) => {
+                    const on = isChecked(g, r);
+                    const rowTitle = r.refused ? t("brain.picker.refused") : r.auto ? r.sub : undefined;
+                    const row = (
+                      <button
+                        key={r.value}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        className="mpl__model"
+                        data-refused={r.refused || undefined}
+                        disabled={busy}
+                        title={rowTitle}
+                        onClick={() => {
+                          if (!tile || on) return;
+                          setPicked({ tile: tile.key, key: `${g.key}:${r.value}` });
+                          void pick(tile, g.account, r).then((ok) => {
+                            if (!ok) setPicked(null);
+                          });
+                        }}
+                      >
+                        <span className="mpl__check" aria-hidden="true">
+                          {on && (
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <circle cx="10" cy="10" r="9" />
+                              <path d="m6 10.2 2.7 2.7L14 7.6" />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="mpl__model-name">{r.label}</span>
+                      </button>
+                    );
+                    if (!on || !effortOn || !tile) return row;
+                    // The chosen model and its effort on one plate: what the effort is of, right above it.
+                    return (
+                      <div key={r.value} className="mpl__chosen" ref={effortRef}>
+                        {row}
+                        <div className="mpl__effort">
+                          <EffortSlider<EffortLevel>
+                            label={t("agentPage.work.brain.effort")}
+                            value={effort}
+                            onValueChange={(e) => setEffort(tile, e)}
+                            disabled={busy}
+                            steps={effortLevelsOf(tile.kind).map((e) => ({
+                              value: e,
+                              label: t(`agentPage.work.brain.efforts.${e}`),
+                            }))}
+                            faster={t("agentPage.work.brain.effortEnds.faster")}
+                            smarter={t("agentPage.work.brain.effortEnds.smarter")}
+                            recommended="medium"
+                            recommendedLabel={t("agentPage.work.brain.effortEnds.recommended")}
+                            galaxy="max"
+                            unset={t("agentPage.work.brain.efforts.none")}
+                            hint={
+                              <InfoHint name={t("agentPage.work.brain.effort")} align="end">
+                                {t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, effort)}`)}
+                              </InfoHint>
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {mine && (
+          <div className="mpl__foot mpl__mine">
+            <small className="mpl__note">{t("rightHand.settings.mineOnly", agentGrammar(agent.name))}</small>
+            {view.brain !== "model" && (
+              <Button size="sm" variant="ghost" icon="undo" disabled={busy} onClick={() => void mine.toWorkspace()}>
+                {t("rightHand.settings.useWorkspace")}
+              </Button>
+            )}
+            {onChangeWorkspace && (
+              <Button size="sm" variant="ghost" icon="swap" onClick={onChangeWorkspace}>
+                {t("aiPanel.dialog.title", agentGrammar(agent.name))}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The team's right hand's picker saves the person's own AI (`scope: "mine"`, ADR 0137 §11), never the agent's model,
+ * which is the workspace's: a pick says it reached only their conversation, and "Usar a do workspace" drops their
+ * plan, with Desfazer putting it back. Null for every other agent.
+ */
+function useMineTarget(agent: Agent, view: AgentBrain, onClose: () => void) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const held = usePlanHold() !== null;
+  const [busy, setBusy] = useState(false);
+  if (!isRightHand(agent)) return null;
+  const apply = async (brain: Parameters<typeof api.agents.setBrain>[2] | null) => {
+    if (brain) await api.agents.setBrain(org.id, agent.id, { ...brain, scope: "mine" });
+  };
+  const refresh = () => {
+    for (const key of [keys.agentBrain(org.id, agent.id), keys.agents(org.id), keys.aiStatus(org.id)])
+      void qc.invalidateQueries({ queryKey: key });
+  };
+  const target: BrainTarget = {
+    view,
+    apiModel: agent.model,
+    thinks: null,
+    apply,
+    saved: (label) => thinksWithLine(t, "mine", agent.name, label),
+  };
+  const toWorkspace = async () => {
+    const back = modelPickerUndo(
+      { brain: view.brain, account: view.account, model: view.model, effort: view.effort, apiModel: agent.model },
+      { brain: { brain: "model" } },
+    );
+    setBusy(true);
+    try {
+      await apply({ brain: "model" });
+      onClose();
+      toast.show(t("brain.picker.workspaceSaved", agentGrammar(agent.name)), "success", {
+        label: t("brain.picker.undo"),
+        run: () =>
+          void apply(back.brain)
+            .catch(() => toast.show(t("agentPage.work.failed"), "error"))
+            .finally(refresh),
+      });
+    } catch {
+      toast.show(t("agentPage.work.failed"), "error");
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  return { target, busy, held, toWorkspace };
+}

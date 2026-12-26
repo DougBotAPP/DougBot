@@ -50,7 +50,7 @@ import { MenuEntries } from "@/components/DesktopMenus";
 import { NoAiChip } from "@/components/NoAi";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
-import { HOVER_OPEN_MS, ProfileTrigger } from "@/components/ProfileTrigger";
+import { HOVER_OPEN_MS } from "@/components/ProfileTrigger";
 import { useEmojiLabels } from "@/components/Reactions";
 import { RolesPicker } from "@/components/roles/RolesPicker";
 import { colorOf, ProfileSky } from "@/components/Sky";
@@ -64,7 +64,7 @@ import { useStreams } from "@/realtime/context";
 import { useAgentMenu, usePersonMenu } from "./entity-menus";
 import "./profile-card.css";
 
-export { HOVER_OPEN_MS, ProfileTrigger };
+export { HOVER_OPEN_MS };
 
 /** Discord's shape: the banner, its round buttons (a shortcut, then ⋯), the big face over its edge, then the body. */
 function CardShell({

@@ -288,6 +288,7 @@ export function BrowserCard({
   canTakeOver = true,
   onFold,
   onSettled,
+  onSurfaceState,
   runId,
   place,
   profile,
@@ -321,6 +322,8 @@ export function BrowserCard({
   onFold?: () => void;
   /** The person handed back or said it couldn't be done: the holder can fold the card away. */
   onSettled?: () => void;
+  /** Reports surface layout flags to `ComputerDialog` so `.cmp-body` avoids ancestor `:has()`. */
+  onSurfaceState?: (state: { inControl: boolean; closed: boolean }) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -977,6 +980,9 @@ export function BrowserCard({
   useEffect(() => {
     if (annotating && !canAnnotate) stopAnnotating();
   }, [annotating, canAnnotate, stopAnnotating]);
+  useEffect(() => {
+    onSurfaceState?.({ inControl, closed });
+  }, [onSurfaceState, inControl, closed]);
 
   // The agent's own request is open and mine: its card (under the request) is the control, not this one.
   if (!given && handoff?.kind === "ask" && inControl) return null;

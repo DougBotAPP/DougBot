@@ -38,9 +38,9 @@ async function ships(file: string, input: string, selector: string, block?: stri
 
 test("the window's foot is as deep as its sides: the line steps aside over the wait and a cover that stays, whose box is its stage", async () => {
   for (const selector of [
-    ".cmp-body:has(> .dsk) > .cmp-steps-row:empty",
-    ".cmp-body:has(> :is(.cmp-stage, .cmp-prep, .dsk.is-final)) > .cmp-steps-row",
-    ".cmp-body:has(> .cmp-steps-row > .cmp-steps) > .dsk:not(.is-control) > .dsk-line",
+    ".cmp-body[data-has-dsk] > .cmp-steps-row:empty",
+    ".cmp-body[data-has-cover] > .cmp-steps-row",
+    ".cmp-body[data-has-steps] > .dsk:not(.is-control) > .dsk-line",
   ]) {
     expect(await ships(COMPUTER, `src/${COMPUTER}`, selector)).toContain("display:none");
   }
@@ -66,12 +66,12 @@ test("the window's foot is as deep as its sides: the line steps aside over the w
   const middle = "margin-top:calc((var(--cmp-line)-22px)/2)";
   const words = ".cmp-dialog:not(.is-screen-only) .dsk-line > :first-child:not(.ac-btn)";
   expect(await ships(DESKTOP, `src/${DESKTOP}`, words, WINDOW)).toContain(middle);
-  const steps = ".cmp-body:has(> .dsk) > .cmp-steps-row > .cmp-steps";
+  const steps = ".cmp-body[data-has-dsk] > .cmp-steps-row > .cmp-steps";
   expect(await ships(COMPUTER, `src/${COMPUTER}`, steps, WINDOW)).toContain(middle);
 });
 
 test("the window ships on a whole pixel where the browser can round: its width even, the same size unrounded elsewhere", async () => {
-  const frame = ".ac-dialog.cmp-dialog:where(:has(.dsk, .cmp-stage, .cmp-prep, .brw-ac.is-surface))";
+  const frame = ".ac-dialog.cmp-dialog:where([data-has-frame])";
   const rounded = await ships(COMPUTER, `src/${COMPUTER}`, frame, "@supports (width: round(down, 1px, 1px))");
   expect(rounded).toEqual(["--cmp-screen:round(down,min(96vw-40px,1280px,var(--cmp-room)*1280/900),2px)"]);
   expect(await ships(COMPUTER, `src/${COMPUTER}`, frame)).toContain(
@@ -131,18 +131,18 @@ test("on a phone the screen and its covers ship as one box, one block with its l
   // comes), the same room that gives, so it sits in the middle, rising where it wouldn't fit. Neither adds a gap of its
   // own.
   const body = ".cmp-dialog:not(.is-screen-only) > .cmp-body";
-  const under = await ships(COMPUTER, `src/${COMPUTER}`, `${body}:has(> :is(.dsk, .cmp-stage))::after`, PHONE);
+  const under = await ships(COMPUTER, `src/${COMPUTER}`, `${body}[data-has-stage]::after`, PHONE);
   expect(under).toEqual(expect.arrayContaining(['content:""', "order:1", "flex:110", "margin-top:-8px"]));
   expect(
     await ships(COMPUTER, `src/${COMPUTER}`, ".cmp-dialog:not(.is-screen-only) .cmp-body > .cmp-banner", PHONE),
   ).toContain("order:1");
-  const over = await ships(COMPUTER, `src/${COMPUTER}`, `${body}:has(> :is(.dsk, .cmp-stage))::before`, PHONE);
+  const over = await ships(COMPUTER, `src/${COMPUTER}`, `${body}[data-has-stage]::before`, PHONE);
   expect(over).toEqual(expect.arrayContaining(['content:""', "flex:110", "margin-bottom:-8px"]));
   expect(over.some((d) => d.startsWith("max-height:"))).toBe(false);
   // Watching, the box holds the place where it and its line's room (`--cmp-line`, two lines on a phone held upright)
   // sit in the middle, the words' ink 4 px short of the room's foot: the run's steps in the line's place, as close as
   // the notice's lines, and a banner under it never move the screen, unless they wouldn't fit under it.
-  const watching = `${body}:has(.dsk-line):not(:has(> .dsk.is-control))`;
+  const watching = `${body}[data-has-dsk-line]:not([data-has-dsk-control])`;
   expect(await ships(COMPUTER, `src/${COMPUTER}`, `${watching}::before`, PHONE)).toEqual([
     "max-height:calc((100cqh-100cqw*900/1280-8px-var(--cmp-line)+4px)/2)",
   ]);
@@ -155,7 +155,7 @@ test("on a phone the screen and its covers ship as one box, one block with its l
   // descenders, given back where the words reach under the button (a banner after them keeps its gap).
   const keys = `${body} > .dsk.is-control > .dsk-line`;
   expect(await ships(COMPUTER, `src/${COMPUTER}`, keys, PHONE)).toEqual(["min-height:0"]);
-  const free = `${body}:not(:has(> .cmp-banner))`;
+  const free = `${body}:not([data-has-banner])`;
   expect(await ships(COMPUTER, `src/${COMPUTER}`, free, PHONE)).toEqual(["--words-end:-4px"]);
   expect(await ships(COMPUTER, `src/${COMPUTER}`, `${keys} > :last-child`, PHONE)).toEqual([
     "margin-bottom:var(--words-end,0)",
@@ -165,7 +165,7 @@ test("on a phone the screen and its covers ship as one box, one block with its l
   const typing = await ships(
     COMPUTER,
     `src/${COMPUTER}`,
-    `${body}:has(:is(.dsk-keys, .brw-ac__note):focus)::before`,
+    `${body}[data-has-input-focus]::before`,
     "@media (max-width: 720px) and (pointer: coarse)",
   );
   expect(typing).toEqual(["flex-grow:0"]);

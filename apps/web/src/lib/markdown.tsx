@@ -382,18 +382,54 @@ const STREAM_FENCE_CLOSE = /^\s*```\s*$/;
 const STREAM_TILDE_OPEN = /^\s*~~~/;
 const STREAM_TILDE_CLOSE = /^\s*~~~\s*$/;
 
+interface StreamSplitState {
+  /** Complete newline-terminated prefix already scanned. */
+  scanned: string;
+  inBacktickFence: boolean;
+  inTildeFence: boolean;
+  detailsDepth: number;
+  splitEnd: number;
+  tailStart: number;
+}
+
+const STREAM_SPLIT_CACHE_MAX = 4;
+const streamSplitCache: StreamSplitState[] = [];
+
 /**
  * Splits a streaming Markdown document at the last blank-line boundary outside any open code fence or
- * `<details>` block so completed prefix blocks stay memoized across incoming chunks.
+ * `<details>` block so completed prefix blocks stay memoized across incoming chunks. Resumes from the
+ * longest cached newline-terminated prefix so streaming stays O(delta) instead of re-scanning from byte 0.
  */
 export function splitStreamingMarkdown(source: string): [stablePrefix: string, activeTail: string] {
-  if (!source.includes("\n\n") && !source.includes("\r\n\r\n")) return ["", source];
-  let inBacktickFence = false;
-  let inTildeFence = false;
-  let detailsDepth = 0;
-  let splitEnd = -1;
-  let tailStart = -1;
-  let pos = 0;
+  let hit: StreamSplitState | undefined;
+  let hitIdx = -1;
+  for (let i = streamSplitCache.length - 1; i >= 0; i--) {
+    const entry = streamSplitCache[i];
+    if (
+      entry &&
+      entry.scanned.length <= source.length &&
+      (!hit || entry.scanned.length > hit.scanned.length) &&
+      source.startsWith(entry.scanned)
+    ) {
+      hit = entry;
+      hitIdx = i;
+    }
+  }
+  let inBacktickFence = hit ? hit.inBacktickFence : false;
+  let inTildeFence = hit ? hit.inTildeFence : false;
+  let detailsDepth = hit ? hit.detailsDepth : 0;
+  let splitEnd = hit ? hit.splitEnd : -1;
+  let tailStart = hit ? hit.tailStart : -1;
+  let pos = hit ? hit.scanned.length : 0;
+
+  if (splitEnd <= 0) {
+    const checkFrom = Math.max(0, pos - 3);
+    if (source.indexOf("\n\n", checkFrom) === -1 && source.indexOf("\r\n\r\n", checkFrom) === -1) {
+      return ["", source];
+    }
+  }
+
+  let lastCompleteEnd = pos;
   while (pos < source.length) {
     const nl = source.indexOf("\n", pos);
     const rawEnd = nl === -1 ? source.length : nl;
@@ -421,7 +457,26 @@ export function splitStreamingMarkdown(source: string): [stablePrefix: string, a
     }
     if (nl === -1) break;
     pos = nl + 1;
+    lastCompleteEnd = pos;
   }
+
+  if (lastCompleteEnd > 0) {
+    const nextState: StreamSplitState = {
+      scanned: source.slice(0, lastCompleteEnd),
+      inBacktickFence,
+      inTildeFence,
+      detailsDepth,
+      splitEnd,
+      tailStart,
+    };
+    if (hitIdx >= 0) {
+      streamSplitCache.splice(hitIdx, 1);
+    } else if (streamSplitCache.length >= STREAM_SPLIT_CACHE_MAX) {
+      streamSplitCache.shift();
+    }
+    streamSplitCache.push(nextState);
+  }
+
   if (splitEnd <= 0 || tailStart < 0 || tailStart >= source.length) return ["", source];
   return [source.slice(0, splitEnd), source.slice(tailStart)];
 }
@@ -598,7 +653,15 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
             );
           case "table":
             return (
-              <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+              <TableCard
+                key={k}
+                header={b.header}
+                rows={b.rows}
+                align={b.align}
+                inline={inline}
+                preview={message}
+                streaming={streaming}
+              />
             );
         }
         return null;

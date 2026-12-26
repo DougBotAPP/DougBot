@@ -11,11 +11,11 @@
 
 import {
   type ConversationSession,
+  messagesQuery,
   SESSION_TITLE_MAX,
   sessionOfRun,
   sessionTitle,
   useBotsUsage,
-  useMessages,
   useRenameSession,
   useReopenSession,
   useSessions,
@@ -34,6 +34,7 @@ import {
 } from "@dougbot/client/lib/session-tabs";
 import { usageLine } from "@dougbot/client/lib/usage";
 import { Icon, Menu, MenuHeading, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -132,7 +133,6 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
   const toast = useToast();
   const userId = me.user.id;
   const sessions = useSessions(org.id, channelId);
-  const loaded = useMessages(org.id, parallel?.active ?? channelId, true).data;
   const start = useStartSession(org.id, channelId);
   const reopen = useReopenSession(org.id, channelId);
   const rename = useRenameSession(org.id, channelId);
@@ -145,9 +145,23 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
     () => (parallel ? tabSessions(sessions.data ?? [], channelId, parallel) : (sessions.data ?? [])),
     [sessions.data, parallel, channelId],
   );
+  const current = list.find((s) => s.current) ?? null;
+  const activeUnused = parallel?.entries.find((t) => t.id === parallel.active)?.used === false;
+  const needsFresh = Boolean(current && current.messages === 0 && current.spans.length === 0);
+  // Narrow primitive selector: avoids subscribing the header tab strip to every streaming message delta.
+  const messageFlags = useQuery({
+    ...messagesQuery(api, org.id, parallel?.active ?? channelId),
+    enabled: activeUnused || needsFresh,
+    select: (loaded) => {
+      const hasFirstPost = activeUnused
+        ? loaded.some((m) => !m.local && !m.threadId && m.author.type === "person")
+        : false;
+      const isFresh = needsFresh ? sessionFresh(current, loaded) : false;
+      return `${hasFirstPost ? 1 : 0}:${isFresh ? 1 : 0}`;
+    },
+  }).data;
   const child = (s: ConversationSession) => (s.id && parallel?.entries.some((t) => t.id === s.id) ? s.id : null);
-  const firstPost = loaded?.find((m) => !m.local && !m.threadId && m.author.type === "person");
-  const needsTitle = parallel?.entries.find((t) => t.id === parallel.active)?.used === false && Boolean(firstPost);
+  const needsTitle = activeUnused && (messageFlags?.startsWith("1:") ?? false);
   const activeId = parallel?.active;
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh once on the first persisted message.
   useEffect(() => {
@@ -250,15 +264,28 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
       setInstantScrollLeft(el, next);
       syncMore();
     };
+    let scrollFrame: number | null = null;
+    const onScroll = () => {
+      if (typeof requestAnimationFrame === "undefined") {
+        syncMore();
+        return;
+      }
+      if (scrollFrame !== null) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        syncMore();
+      });
+    };
     lastWidthRef.current = null;
-    el.addEventListener("scroll", syncMore, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("resize", onResize);
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     if (watch) watch.observe(el);
     else onResize();
     return () => {
-      el.removeEventListener("scroll", syncMore);
+      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+      el.removeEventListener("scroll", onScroll);
       el.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", onResize);
       watch?.disconnect();
@@ -359,8 +386,7 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
     e.stopPropagation();
   };
 
-  const current = list.find((s) => s.current) ?? null;
-  const fresh = sessionFresh(current, loaded);
+  const fresh = needsFresh && (messageFlags ? messageFlags.endsWith(":1") : true);
   // A switch of tab shows at once and goes to the server in order (`useReopenSession`): only a "+" on its way holds.
   const busy = start.isPending || parallel?.busy || (parallel && !sessions.data);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");

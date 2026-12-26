@@ -196,6 +196,34 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
   const color = colorOf(agent);
   // An action that failed, in place of the sub-line for a moment (`useSayFailed`).
   const { said, say } = useSaid();
+  const [dialogFlags, setDialogFlags] = useState({ hasBanner: false, hasDskGot: false, hasDskSaid: false });
+  const [headFocus, setHeadFocus] = useState(false);
+  useEffect(() => {
+    if (!screenOnly) {
+      setHeadFocus(false);
+      return;
+    }
+    const check = () => {
+      const el = document.activeElement;
+      if (!(el instanceof Element) || !el.closest(".cmp-dialog > .ac-dialog__head")) {
+        setHeadFocus(false);
+        return;
+      }
+      let visible = false;
+      try {
+        visible = el.matches(":focus-visible");
+      } catch {
+        visible = false;
+      }
+      setHeadFocus(visible);
+    };
+    document.addEventListener("focusin", check, true);
+    document.addEventListener("focusout", check, true);
+    return () => {
+      document.removeEventListener("focusin", check, true);
+      document.removeEventListener("focusout", check, true);
+    };
+  }, [screenOnly]);
   const close = () => {
     setFull(false);
     onClose();
@@ -241,6 +269,14 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         bar === "none" && "is-bar-hidden",
         bar !== "all" && "is-line-hidden",
       )}
+      contentData={{
+        "data-has-frame": "",
+        "data-has-said": said !== null ? "" : undefined,
+        "data-has-banner": dialogFlags.hasBanner ? "" : undefined,
+        "data-has-dsk-got": dialogFlags.hasDskGot ? "" : undefined,
+        "data-has-dsk-said": dialogFlags.hasDskSaid ? "" : undefined,
+        "data-has-head-focus": headFocus ? "" : undefined,
+      }}
       onEscapeKeyDown={(e) => {
         // Keyboard Lock in control: Esc is the computer's; holding it leaves full screen, as the browser says.
         if (locked.current && document.fullscreenElement) e.preventDefault();
@@ -259,6 +295,7 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         view={view}
         surface={surface}
         slots={{ sub, actions: acts, full, setFull, setAsk, say: (text) => say(text, true), picture }}
+        onDialogFlags={setDialogFlags}
         onLeave={close}
       />
     </Dialog>
@@ -274,12 +311,14 @@ function ComputerStage({
   view,
   surface,
   slots,
+  onDialogFlags,
   onLeave,
 }: {
   agent: Agent;
   view: AgentComputerView;
   surface: ComputerSurface | null;
   slots: Omit<DialogHeadSlots, "watching">;
+  onDialogFlags: (flags: { hasBanner: boolean; hasDskGot: boolean; hasDskSaid: boolean }) => void;
   /** Going to the agent's page from here closes the dialog. */
   onLeave: () => void;
 }) {
@@ -292,6 +331,32 @@ function ComputerStage({
   const [switching, setSwitching] = useState(false);
   // The screen's own held cover says it all: no pause line over it.
   const [screenHeld, setScreenHeld] = useState(false);
+  const [dskState, setDskState] = useState({
+    inControl: false,
+    final: false,
+    hasGot: false,
+    hasSaid: false,
+    hasLine: false,
+  });
+  const [brwState, setBrwState] = useState({ inControl: false, closed: false });
+  const [inputFocus, setInputFocus] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(".dsk-keys, .brw-ac__note")) setInputFocus(true);
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(".dsk-keys, .brw-ac__note")) setInputFocus(false);
+    };
+    el.addEventListener("focusin", onFocusIn);
+    el.addEventListener("focusout", onFocusOut);
+    return () => {
+      el.removeEventListener("focusin", onFocusIn);
+      el.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
   const f = view.facts;
   const g = agentGrammar(agent.name);
   const color = colorOf(agent);
@@ -335,7 +400,16 @@ function ComputerStage({
   const notice = <ScreenNotice name={agent.name} />;
   let body: ReactNode;
   let steps: ReactNode = null;
+  let hasNotice = false;
+  let hasDsk = false;
+  let hasBrowser = false;
+  let hasStage = false;
+  let hasCover = false;
+  let hasBanner = false;
   if (!f || !view.ready) {
+    hasStage = true;
+    hasCover = true;
+    hasNotice = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -346,6 +420,8 @@ function ComputerStage({
       </>
     );
   } else if (view.forbidden) {
+    hasStage = true;
+    hasCover = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -359,6 +435,9 @@ function ComputerStage({
       </>
     );
   } else if (flashing) {
+    hasStage = true;
+    hasCover = true;
+    hasNotice = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -369,6 +448,9 @@ function ComputerStage({
       </>
     );
   } else if (surface === "held") {
+    hasStage = true;
+    hasCover = true;
+    hasNotice = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -384,6 +466,7 @@ function ComputerStage({
       </>
     );
   } else if (surface === "preparing" && f.setup) {
+    hasCover = true;
     // The head names it and says where it is; the card says only the rest.
     body = (
       <>
@@ -395,6 +478,15 @@ function ComputerStage({
       </>
     );
   } else if (surface === "screen" || surface === "page") {
+    hasDsk = surface === "screen";
+    hasBrowser = surface === "page";
+    hasStage = hasDsk;
+    hasCover = hasDsk && dskState.final;
+    const heldBanner = Boolean(f.held && !(surface === "screen" && screenHeld));
+    const browserOnlyBanner =
+      hasBrowser &&
+      Boolean((mine && view.desktop?.available && !view.desktop.canControl) || view.desktop?.reason === "browser_only");
+    hasBanner = heldBanner || Boolean(!f.held && (paused || waiting)) || browserOnlyBanner;
     body = (
       <>
         {f.held ? (
@@ -447,16 +539,23 @@ function ComputerStage({
             canTakeOver={canTakeOver}
             working={Boolean(f.working) && !mine}
             onHeld={setScreenHeld}
+            onSurfaceState={setDskState}
             {...(manages && mayBrowser && f.browser && !view.desktop?.canControl ? { onTakeBrowser: takeBrowser } : {})}
           />
         ) : (
           <>
-            {((mine && view.desktop?.available && !view.desktop.canControl) ||
-              view.desktop?.reason === "browser_only") && (
+            {browserOnlyBanner && (
               // A computer with a screen whose browser alone this person drives: the page, labeled, not the screen.
               <Banner tone="info" text={t("desktop.browserOnly.title")} help={t(browserOnlyWhy(view.desktop), g)} />
             )}
-            <BrowserCard agentId={agent.id} name={agent.name} handoff={f.handoff} surface canTakeOver={canTakeOver} />
+            <BrowserCard
+              agentId={agent.id}
+              name={agent.name}
+              handoff={f.handoff}
+              surface
+              canTakeOver={canTakeOver}
+              onSurfaceState={setBrwState}
+            />
           </>
         )}
       </>
@@ -469,6 +568,9 @@ function ComputerStage({
       </ol>
     );
   } else if (machine && !machine.online && !machine.standby) {
+    hasStage = true;
+    hasCover = true;
+    hasNotice = true;
     const since = machine.lastSeenAt ? clockAt(i18n.language, machine.lastSeenAt) : null;
     const outage = outages.data?.outages.find((o) => o.machineId === machine.id);
     body =
@@ -513,6 +615,9 @@ function ComputerStage({
         </>
       );
   } else if ((!machine && f.edition === "cloud") || (machine?.standby && !machine.online)) {
+    hasStage = true;
+    hasCover = true;
+    hasNotice = true;
     // The workspace's computer is ready and this agent gets it at its first hello, or it wakes: a moment more.
     body = (
       <>
@@ -524,6 +629,8 @@ function ComputerStage({
       </>
     );
   } else if (!machine) {
+    hasStage = true;
+    hasCover = true;
     body = (
       <>
         <DialogHead sub={t("agentComputer.status.noComputer")} />
@@ -544,6 +651,8 @@ function ComputerStage({
       </>
     );
   } else if (view.desktop?.reason === "no_desktop" && !f.browserGranted) {
+    hasStage = true;
+    hasCover = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -564,6 +673,8 @@ function ComputerStage({
       </>
     );
   } else if (computerKind(machine.os) === "mac" && view.browserSettings?.reason === "switched_off") {
+    hasStage = true;
+    hasCover = true;
     // A Mac shows no screen, only the agent's page: what's missing is its browser, which only the Mac turns on.
     body = (
       <>
@@ -580,6 +691,8 @@ function ComputerStage({
       </>
     );
   } else {
+    hasStage = true;
+    hasCover = true;
     body = (
       <>
         <DialogHead sub="" />
@@ -599,9 +712,33 @@ function ComputerStage({
       </>
     );
   }
+  const hasDskGot = hasDsk && dskState.hasGot;
+  const hasDskSaid = hasDsk && dskState.hasSaid;
+  const hasDskControl = hasDsk && dskState.inControl;
+  const hasDskLine = hasDsk ? dskState.hasLine : hasNotice;
+  const hasBrowserControl = hasBrowser && brwState.inControl;
+  const hasBrowserClosed = hasBrowser && brwState.closed;
+  const hasSteps = Boolean(steps);
+  useEffect(() => {
+    onDialogFlags({ hasBanner, hasDskGot, hasDskSaid });
+  }, [onDialogFlags, hasBanner, hasDskGot, hasDskSaid]);
   return (
     <DialogHeadContext.Provider value={head}>
-      <div className="cmp-body">
+      <div
+        ref={bodyRef}
+        className="cmp-body"
+        data-has-dsk={hasDsk ? "" : undefined}
+        data-has-cover={hasCover ? "" : undefined}
+        data-has-steps={hasSteps ? "" : undefined}
+        data-has-browser={hasBrowser ? "" : undefined}
+        data-has-browser-closed={hasBrowserClosed ? "" : undefined}
+        data-has-browser-control={hasBrowserControl ? "" : undefined}
+        data-has-dsk-control={hasDskControl ? "" : undefined}
+        data-has-stage={hasStage ? "" : undefined}
+        data-has-dsk-line={hasDskLine ? "" : undefined}
+        data-has-banner={hasBanner ? "" : undefined}
+        data-has-input-focus={inputFocus ? "" : undefined}
+      >
         {body}
         {/* Under whatever holds the screen's place, kept empty too, so nothing moves when a line comes. */}
         <div className="cmp-steps-row">{steps}</div>
@@ -623,7 +760,7 @@ function Banner({
   action?: ReactNode;
 }) {
   return (
-    <div className="cmp-banner" data-tone={tone} role="status">
+    <div className="cmp-banner" data-tone={tone} data-has-action={action ? "" : undefined} role="status">
       <span className="cmp-banner__t">
         <b>{text}</b>
         {help && <span>{help}</span>}

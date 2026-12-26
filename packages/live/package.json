@@ -12,6 +12,7 @@
     "./base64": "./src/base64.ts",
     "./canvas": "./src/canvas/index.ts",
     "./document": "./src/document/index.ts",
+    "./document/markdown": "./src/document/markdown.ts",
     "./office": "./src/office.ts",
     "./protocol": "./src/protocol.ts",
     "./rich": "./src/rich/index.ts",

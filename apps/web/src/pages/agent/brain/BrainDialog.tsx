@@ -244,16 +244,17 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
 
   const switchTo = async (row: BrainRow, withTeam: boolean) => {
     const team = withTeam ? s.team : [];
-    setBusy(true);
-    try {
-      const before: Before = {
-        brain: view.brain,
-        account: view.account,
-        model: view.model,
-        machineId: work.machineId,
-        key: saved.key,
-        apiModel: saved.model,
-      };
+    const rowAccount = row.kind === "account" ? (row.account?.id ?? null) : null;
+    const movedTo = row.moves ? s.nameOf(row.moves.name) : null;
+    const before: Before = {
+      brain: view.brain,
+      account: view.account,
+      model: view.model,
+      machineId: work.machineId,
+      key: saved.key,
+      apiModel: saved.model,
+    };
+    const applySwitch = async () => {
       // What each of the others had, read before anything changes ("Desfazer" puts it back).
       const theirs = await Promise.all(
         team.map((a) =>
@@ -271,20 +272,14 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
         // Each by the server's own rules: one it refuses keeps what it had, said by name.
         const ok =
           was &&
-          (await api.agents
-            .setBrain(org.id, a.id, {
-              brain: row.brain,
-              account: row.kind === "account" ? (row.account?.id ?? null) : null,
-            })
-            .then(
-              () => true,
-              () => false,
-            ));
+          (await api.agents.setBrain(org.id, a.id, { brain: row.brain, account: rowAccount }).then(
+            () => true,
+            () => false,
+          ));
         if (ok && was) others.push(was);
         else missed.push(a.name);
       }
       refresh(team.map((a) => a.id));
-      const movedTo = row.moves ? s.nameOf(row.moves.name) : null;
       const names = [agent.name, ...others.map((o) => o.name)];
       const line =
         names.length > 1
@@ -298,19 +293,21 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       setPicked(undefined);
       setDir("fwd");
       setTrail(["glance", "done"]);
+    };
+    setBusy(true);
+    try {
+      await applySwitch();
     } catch (e) {
       failed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   /** "Desfazer": each agent the switch changed back to what it had, this one's computer and key too. */
   const undo = async () => {
     if (!switched) return;
     const { row, before: b, others } = switched;
-    setBusy(true);
-    try {
+    const runUndo = async () => {
       if (row.moves)
         await setTarget.mutateAsync({ agentId: agent.id, machineId: b.machineId === NO_COMPUTER ? null : b.machineId });
       // Only a key picked by name changed the key (and maybe the model): those go back.
@@ -331,11 +328,14 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       setSwitched(null);
       home();
       toast.show(t("agentPage.work.brain.v2.undone"));
+    };
+    setBusy(true);
+    try {
+      await runUndo();
     } catch (e) {
       failed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   /** A row picked to switch to: its sign-in first where it needs one, whom it is for where others share the account. */
@@ -402,8 +402,7 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
   const modelChosen = modelOptions.find((o) => o.value === modelValue);
   const needs = s.planModels.find((m) => m.value === modelValue)?.needs;
   const saveModel = async () => {
-    setBusy(true);
-    try {
+    const runSaveModel = async () => {
       if (s.kind === "model") await update.mutateAsync({ model: modelValue });
       else {
         // An automatic model picks the effort too; moving from automatic effort to a fixed model uses the brain's fixed default.
@@ -418,11 +417,14 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       refresh();
       setModelPick(undefined);
       home();
+    };
+    setBusy(true);
+    try {
+      await runSaveModel();
     } catch (e) {
       failed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   // ── how it thinks ──
@@ -461,9 +463,8 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       home();
     } catch (e) {
       failed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const machineValue = machinePick ?? work.machineId;
   const machineChosen = s.runsOn.find((x) => x.machineId === machineValue);
@@ -478,9 +479,8 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       home();
     } catch (e) {
       failed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   // ── "Usar em outros agentes" (ADR 0094): what is saved, each agent taking it by its own rules ──
@@ -545,9 +545,8 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
       refresh();
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   // ── what the screens say ──

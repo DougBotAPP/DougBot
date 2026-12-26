@@ -167,13 +167,14 @@ function BandDialog({
 }) {
   const { t } = useTranslation();
   // The first screen comes with the dialog's own entrance; only a change slides.
-  const last = useRef<{ screen: string; dir?: "fwd" | "back" }>({ screen });
-  if (last.current.screen !== screen)
-    last.current = {
-      screen,
-      dir: (DEPTH[screen] ?? 0) < (DEPTH[last.current.screen] ?? 0) ? "back" : "fwd",
-    };
-  const { dir } = last.current;
+  const [nav, setNav] = useState<{ screen: string; dir?: "fwd" | "back" }>({ screen });
+  let dir = nav.dir;
+  if (nav.screen !== screen) {
+    const nextDepth = DEPTH[screen] ?? 0;
+    const prevDepth = DEPTH[nav.screen] ?? 0;
+    dir = nextDepth < prevDepth ? "back" : "fwd";
+    setNav({ screen, dir });
+  }
   const { mark } = scene;
   return (
     <Dialog
@@ -535,9 +536,10 @@ export function ConnectAiDialog({
   const [savedKey, setSavedKey] = useState<{ key: Credential; outcome: SavedKey }>();
   const [makingDefault, setMakingDefault] = useState(false);
   const settleKey = async (key: Credential) => {
+    const agent = keyAgent ? { ...keyAgent, brain: keyAgent.brain?.kind } : undefined;
+    const modelList = models.data?.models ?? [];
     try {
-      const agent = keyAgent && { ...keyAgent, brain: keyAgent.brain?.kind };
-      const outcome = await settleSavedKey(api, org.id, key, agent, models.data?.models ?? []);
+      const outcome = await settleSavedKey(api, org.id, key, agent, modelList);
       setSavedKey({ key, outcome });
       if (keyAgent) {
         void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
@@ -557,9 +559,8 @@ export function ConnectAiDialog({
       void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setMakingDefault(false);
     }
+    setMakingDefault(false);
   };
   const savedLine = savedKey ? (
     keyThinks(savedKey.key) ? (

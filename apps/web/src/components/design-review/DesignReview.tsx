@@ -34,7 +34,15 @@ import {
   Spinner,
   Textarea,
 } from "@dougbot/ui";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { usePageUrl } from "@/components/artifacts/HtmlFrame";
@@ -244,10 +252,15 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   // Whole-piece notes first, then slide by slide (a stable sort keeps the order they were written in).
   const notes = review.notes.filter((n) => n.version === version).sort((a, b) => (a.page ?? 0) - (b.page ?? 0));
   const pinned = notes.filter((n) => n.page !== null);
-  const numberOf = (n: VideoReviewNote) => {
-    const i = pinned.indexOf(n);
-    return i < 0 ? null : i + 1;
-  };
+  const pinnedIndex = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < pinned.length; i++) {
+      const item = pinned[i];
+      if (item) map.set(item.id, i + 1);
+    }
+    return map;
+  }, [pinned]);
+  const numberOf = (n: VideoReviewNote) => pinnedIndex.get(n.id) ?? null;
 
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const fit = useFit(box, size);
@@ -255,7 +268,9 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
 
   // A new version arrived while the page was open: show it (unless edits wait to be saved on this one).
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+  });
   useEffect(() => {
     if (!dirtyRef.current) setVersion(latest);
   }, [latest]);
@@ -278,7 +293,9 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
 
   // What the piece says.
   const stateRef = useRef({ mode, slide, k, d });
-  stateRef.current = { mode, slide, k, d };
+  useLayoutEffect(() => {
+    stateRef.current = { mode, slide, k, d };
+  });
   const keysRef = useRef<(key: string, shift: boolean, mod: boolean) => void>(() => {});
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -376,34 +393,33 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       }, 15_000);
     });
   const saveEdit = async () => {
+    let html: string;
     try {
-      const html = await pageHtml();
-      save.mutate(
-        { baseVersion: version, html, note: saveNote.trim() || undefined },
-        {
-          onSuccess: (r) => {
-            toast.show(
-              !approved
-                ? d.saved(r.version)
-                : review.delivery?.state && review.delivery.state !== "failed"
-                  ? d.savedOverSent(r.version)
-                  : d.savedOver(r.version),
-            );
-            setSaveNote("");
-            setHistory({ changes: 0, undo: false, redo: false });
-            setMode("comment");
-            setVersion(r.version);
-          },
-          onError: (error) =>
-            toast.show(
-              (error as { code?: string }).code === "video_review.stale_version" ? d.stale : w.failed,
-              "error",
-            ),
-        },
-      );
+      html = await pageHtml();
     } catch {
       failed();
+      return;
     }
+    save.mutate(
+      { baseVersion: version, html, note: saveNote.trim() || undefined },
+      {
+        onSuccess: (r) => {
+          toast.show(
+            !approved
+              ? d.saved(r.version)
+              : review.delivery?.state && review.delivery.state !== "failed"
+                ? d.savedOverSent(r.version)
+                : d.savedOver(r.version),
+          );
+          setSaveNote("");
+          setHistory({ changes: 0, undo: false, redo: false });
+          setMode("comment");
+          setVersion(r.version);
+        },
+        onError: (error) =>
+          toast.show((error as { code?: string }).code === "video_review.stale_version" ? d.stale : w.failed, "error"),
+      },
+    );
   };
   const discard = () => {
     setDiscarding(false);
@@ -490,6 +506,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     return runDecide(decision);
   };
 
+  const [voiceTarget, setVoiceTarget] = useState<"draft" | "whole" | "changes">("draft");
   const voiceFor = useRef<"draft" | "whole" | "changes">("draft");
   const recorder = useNoteRecorder(
     (blob, fileName) => {
@@ -531,6 +548,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     if (recorder.recording) recorder.stop();
     else {
       voiceFor.current = target;
+      setVoiceTarget(target);
       recorder.start();
     }
   };
@@ -608,11 +626,13 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     else return false;
     return true;
   };
-  keysRef.current = (key, shift, mod) => {
-    keys(key, shift, mod);
-  };
   const keysLatest = useRef(keys);
-  keysLatest.current = keys;
+  useLayoutEffect(() => {
+    keysRef.current = (key, shift, mod) => {
+      keys(key, shift, mod);
+    };
+    keysLatest.current = keys;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : null;
@@ -871,7 +891,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 >
                   {addVoice.isPending ? w.transcribing : recorder.recording ? w.stop : w.talk}
                 </Button>
-                {voiceFor.current === "draft" && <RecordingLevel recorder={recorder} />}
+                {voiceTarget === "draft" && <RecordingLevel recorder={recorder} />}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -1090,15 +1110,15 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             <AttachEditor at={wholeFiles} w={w} />
             <div className="vr-compose__acts">
               <Button
-                variant={recorder.recording && voiceFor.current === "whole" ? "danger" : "default"}
+                variant={recorder.recording && voiceTarget === "whole" ? "danger" : "default"}
                 size="sm"
-                icon={recorder.recording && voiceFor.current === "whole" ? "stop" : "mic"}
+                icon={recorder.recording && voiceTarget === "whole" ? "stop" : "mic"}
                 disabled={!!draft}
                 onClick={() => talk("whole")}
               >
-                {recorder.recording && voiceFor.current === "whole" ? w.stop : w.talk}
+                {recorder.recording && voiceTarget === "whole" ? w.stop : w.talk}
               </Button>
-              {voiceFor.current === "whole" && <RecordingLevel recorder={recorder} />}
+              {voiceTarget === "whole" && <RecordingLevel recorder={recorder} />}
               <Button
                 size="sm"
                 icon="send"
@@ -1116,20 +1136,20 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
           <div className="vr-decide">
             {!maker && <p className="vr-muted">{d.agentGone}</p>}
             <Button
-              variant={recorder.recording && voiceFor.current === "changes" ? "danger" : "default"}
-              icon={recorder.recording && voiceFor.current === "changes" ? "stop" : "mic"}
-              disabled={!maker || dirty || (recorder.recording && voiceFor.current !== "changes")}
-              loading={addVoice.isPending && voiceFor.current === "changes"}
+              variant={recorder.recording && voiceTarget === "changes" ? "danger" : "default"}
+              icon={recorder.recording && voiceTarget === "changes" ? "stop" : "mic"}
+              disabled={!maker || dirty || (recorder.recording && voiceTarget !== "changes")}
+              loading={addVoice.isPending && voiceTarget === "changes"}
               title={w.sayChangesHint}
               onClick={() => talk("changes")}
             >
-              {addVoice.isPending && voiceFor.current === "changes"
+              {addVoice.isPending && voiceTarget === "changes"
                 ? w.sendingChanges
-                : recorder.recording && voiceFor.current === "changes"
+                : recorder.recording && voiceTarget === "changes"
                   ? w.sayingChanges
                   : w.sayChanges}
             </Button>
-            {voiceFor.current === "changes" && <RecordingLevel recorder={recorder} />}
+            {voiceTarget === "changes" && <RecordingLevel recorder={recorder} />}
             <Textarea
               value={message}
               rows={1}

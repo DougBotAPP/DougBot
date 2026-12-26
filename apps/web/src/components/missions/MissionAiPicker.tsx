@@ -9,15 +9,19 @@ import { isAuto, providerLabel } from "@dougbot/client/lib/providers";
 import { BrainIcon, Icon, Popover, ProviderLogo } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { brainModelLabel } from "@/components/AgentBrain";
-import { LabPickerBody, pillWords } from "@/components/ai/LabModelPicker";
+import { pillWords } from "@/components/ai/LabModelPicker";
 import type { BrainTarget } from "@/components/ai/ModelPicker";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import "./mission-ai-picker.css";
+
+const LazyLabPickerBody = lazy(() =>
+  import("@/components/ai/LabModelPickerBody").then((m) => ({ default: m.LabPickerBody })),
+);
 
 /**
  * "Quem programa" (docs/adr/doug-0217-dev-area.md): every AI the lead can program with, each plan and account
@@ -107,18 +111,20 @@ export function MissionAiPicker({
         }
       >
         {open && target && (
-          <LabPickerBody
-            agent={agent}
-            view={target.view}
-            target={target}
-            onConnect={() =>
-              connect?.open({
-                overDraft: true,
-                onConnected: () => void qc.invalidateQueries({ queryKey: keys.missions(org.id) }),
-              })
-            }
-            onClose={() => change(false)}
-          />
+          <Suspense fallback={<div className="mpl__loading" aria-busy="true" />}>
+            <LazyLabPickerBody
+              agent={agent}
+              view={target.view}
+              target={target}
+              onConnect={() =>
+                connect?.open({
+                  overDraft: true,
+                  onConnected: () => void qc.invalidateQueries({ queryKey: keys.missions(org.id) }),
+                })
+              }
+              onClose={() => change(false)}
+            />
+          </Suspense>
         )}
       </Popover>
     </span>

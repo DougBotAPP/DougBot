@@ -7,24 +7,7 @@ import type { Plugin } from "vite";
  * styles.css, in the order the old links had (onboarding to install); here any other import of them becomes an empty
  * stylesheet, so each one is bundled once, there.
  */
-export const BOOT_STYLES = [
-  "pages/onboarding.css",
-  "components/workspace-mode.css",
-  "components/invite/invite.css",
-  "components/devices/devices.css",
-  "components/arrival/arrival.css",
-  "components/no-ai.css",
-  "components/new-agent/new-agent-card.css",
-  "components/team-plan.css",
-  "components/who-sees.css",
-  "components/blocks/blocks.css",
-  "components/widgets/widgets.css",
-  "components/blocks/spec-block.css",
-  "components/missions/missions.css",
-  "components/roles/roles.css",
-  "components/presence.css",
-  "components/install/install.css",
-];
+export const BOOT_STYLES = ["pages/onboarding.css", "components/arrival/arrival.css", "components/presence.css"];
 
 const EMPTY = "\0doug-boot-style.css";
 const OWNER = "/apps/web/src/boot-styles.ts";

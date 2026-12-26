@@ -63,8 +63,14 @@
   box-shadow: var(--e1), var(--top);
   overflow: hidden;
   outline: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
   animation: ap-in 0.5s var(--spring) both;
   transition: box-shadow 0.2s var(--out);
+}
+.ap-card:is(:hover, :focus-within, .is-selected),
+.ap-card:has([aria-expanded="true"], [data-state="open"]) {
+  content-visibility: visible;
 }
 @keyframes ap-in {
   from {
