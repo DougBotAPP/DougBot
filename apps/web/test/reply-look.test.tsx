@@ -136,7 +136,7 @@ describe("the technical view: work under a reply (showActivity on)", () => {
     expect(working.textContent).not.toContain("Em segundo plano");
     expect(within(working).getByRole("button", { name: "Passos · 1 de 4" })).toBeTruthy();
     expect(within(working).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
-    expect(within(working).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(working).getByRole("button", { name: "Parar a Ada" })).toBeTruthy();
     expect(within(working).queryByRole("button", { name: "Abrir thread" })).toBeNull();
     await act(async () => fireEvent.click(within(working).getByRole("button", { name: "Passos · 1 de 4" })));
     expect(working.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);

@@ -28,7 +28,7 @@ import {
   unpackTarGzCommand,
 } from "../../runner/apps";
 import { controlFrame, LinuxAppIdentity, nativeControls } from "../../runner/linux-app-identity";
-import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
+import { errorCode, loggedCalls, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 afterEach(() => removeDirs(dirs));
@@ -73,13 +73,7 @@ function setup(state: Record<string, unknown> = {}, opts: Partial<AppControlOpti
     ...opts,
     env: { ...(opts.env ?? process.env), FAKE_AD_LOG: log, FAKE_AD_STATE: stateFile },
   });
-  const calls = (): Logged[] =>
-    existsSync(log)
-      ? readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .map((l) => JSON.parse(l) as Logged)
-      : [];
+  const calls = () => loggedCalls<Logged>(log);
   return {
     apps,
     home,
@@ -944,6 +938,19 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect(fixture.needs).toEqual([]);
     fixture.setState({});
     ok(await fixture.apps.run(dev, shot));
+  });
+
+  test("polling a newly created log waits for complete calls and still rejects broken records", () => {
+    const { home, calls } = setup();
+    const log = path.join(home, "log.jsonl");
+    writeFileSync(log, "");
+    expect(calls()).toEqual([]);
+    const first: Logged = { pid: 1, args: ["list-apps"], home, stdin: "" };
+    const partial = `${JSON.stringify(first)}\n{"pi`;
+    writeFileSync(log, partial);
+    expect(calls()).toEqual([first]);
+    writeFileSync(log, `${partial}\n`);
+    expect(calls).toThrow(SyntaxError);
   });
 
   test("a request signal kills a running process without stopping the agent", async () => {

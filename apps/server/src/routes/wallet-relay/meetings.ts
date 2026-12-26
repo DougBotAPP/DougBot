@@ -1,4 +1,12 @@
-import { MEETING_TERMINAL_STATES, type MeetingBridge, MeetingBridgeError } from "@dougbot/adapters";
+import {
+  MEETING_MEDIA_DEFAULTS,
+  MEETING_MEDIA_VERSION,
+  MEETING_PROTOCOL_VERSION,
+  MEETING_TERMINAL_STATES,
+  type MeetingBridge,
+  MeetingBridgeError,
+  type MeetingMediaAuthHeaders,
+} from "@dougbot/adapters";
 import { and, eq, gt, gte, isNull, schema, sql } from "@dougbot/db";
 import { formatTransparencyNotice, MEETING_DEFAULT_DISPLAY_NAME, parseMeetingUrl } from "@dougbot/engine";
 import type { Context } from "hono";
@@ -8,9 +16,10 @@ import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, wall
 const { meetingRelaySessions: sessions } = schema;
 
 /**
- * DougBot's bot in other installations' Google Meet calls (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15): no
- * credit asked, so bounded instead. The bot goes in with one Google account for everybody, and a burst of knocks on
- * strangers' doors is what would end it: hence the limits per installation, per address and for all of them together.
+ * DougBot's bot in other installations' Google Meet calls (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15;
+ * V2 interactive media relay in docs/adr/doug-0238-meeting-live-assistant.md): no credit asked for the bot itself, so
+ * bounded instead. The bot goes in with one Google account for everybody, and a burst of knocks on strangers' doors is
+ * what would end it: hence the limits per installation, per address and for all of them together.
  */
 export const WALLET_RELAY_MEETINGS_LIMITS = {
   perInstallation: { limit: 6, windowMs: 3600_000 },
@@ -27,6 +36,7 @@ const FORGOTTEN_MS = 11 * 60_000;
 /** How long the workers' word on whether they have an account is believed. */
 const SERVED_TTL_MS = 60_000;
 const PULL_WAIT_MAX_SEC = 20;
+const MEDIA_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
 export interface WalletRelayMeetingsDeps {
   bridge: MeetingBridge;
@@ -34,27 +44,49 @@ export interface WalletRelayMeetingsDeps {
   atOnce: number;
 }
 
-const served = new WeakMap<MeetingBridge, { at: number; value: Promise<boolean> }>();
+interface RelayServedSnapshot {
+  listen: boolean;
+  interactive: boolean;
+}
 
-/** Whether a worker here enters Google Meet with an account: without one this server's guests fare no better. */
-export async function walletRelayMeetingsServed(deps: WalletRelayDeps): Promise<boolean> {
+const served = new WeakMap<MeetingBridge, { at: number; value: Promise<RelayServedSnapshot> }>();
+
+function readServedSnapshot(deps: WalletRelayDeps): Promise<RelayServedSnapshot> {
   const bridge = deps.services?.meetings?.bridge;
-  if (!bridge) return false;
+  if (!bridge) return Promise.resolve({ listen: false, interactive: false });
   const known = served.get(bridge);
   if (known && Date.now() - known.at < SERVED_TTL_MS) return known.value;
   const value = bridge
     .health()
     .then((workers) => {
       const signedIn = workers.some((w) => w.account);
+      const interactive =
+        Boolean(bridge.media) &&
+        workers.some(
+          (w) =>
+            w.account &&
+            w.protocolVersion === MEETING_PROTOCOL_VERSION &&
+            Boolean(w.media?.microphone && w.media?.screen),
+        );
       if (!signedIn && workers.length > 0)
         deps.log?.warn("meeting bot: no worker holds a Google sign-in; other installations aren't offered it", {
           workers: workers.length,
         });
-      return signedIn;
+      return { listen: signedIn, interactive };
     })
-    .catch(() => false);
+    .catch(() => ({ listen: false, interactive: false }));
   served.set(bridge, { at: Date.now(), value });
   return value;
+}
+
+/** Whether a worker here enters Google Meet with an account: without one this server's guests fare no better. */
+export async function walletRelayMeetingsServed(deps: WalletRelayDeps): Promise<boolean> {
+  return (await readServedSnapshot(deps)).listen;
+}
+
+/** Whether a signed-in V2 worker here supports live interactive voice & screen sharing over the relay. */
+export async function walletRelayMeetingsInteractiveServed(deps: WalletRelayDeps): Promise<boolean> {
+  return (await readServedSnapshot(deps)).interactive;
 }
 
 /**
@@ -96,6 +128,15 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
     const key = c.req.param("id");
     if (!/^[0-9a-f-]{36}$/i.test(key)) return relayError(c, 400, "invalid_session", "The session must be a uuid");
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const wantsInteractive = body.interactive === true;
+    if (wantsInteractive && !(await walletRelayMeetingsInteractiveServed(deps))) {
+      return relayError(
+        c,
+        404,
+        "meetings_interactive_unavailable",
+        "This relay's meeting bots do not support interactive mode yet",
+      );
+    }
     const meeting = parseMeetingUrl(typeof body.meetingUrl === "string" ? body.meetingUrl : "");
     if (meeting?.platform !== "google_meet")
       return relayError(c, 400, "invalid_meeting", "Only Google Meet links go through here");
@@ -175,7 +216,7 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
           platform: "google_meet",
           meetingUrl: meeting.canonicalUrl,
           displayName: MEETING_DEFAULT_DISPLAY_NAME,
-          transparencyNotice: formatTransparencyNotice(MEETING_DEFAULT_DISPLAY_NAME, sessionCode),
+          transparencyNotice: formatTransparencyNotice(MEETING_DEFAULT_DISPLAY_NAME, sessionCode, wantsInteractive),
           sessionCode,
           lobbyTimeoutSec: whole(body.lobbyTimeoutSec, 30, 900),
           maxDurationSec,
@@ -183,6 +224,9 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
           proxyUser,
           proxyPass,
           useLogoCamera: body.useLogoCamera !== false,
+          ...(wantsInteractive
+            ? { interactive: { version: MEETING_MEDIA_VERSION, microphone: true, screen: true, screenAudio: true } }
+            : {}),
         },
         { orgId: "", relay: false, signedIn: true },
       );
@@ -196,11 +240,26 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
         await meetings.bridge.cleanup(started.workerUrl, id).catch(() => {});
         return notFound(c);
       }
-      return c.json({ bootId: started.bootId, state: started.state }, 201);
+      return c.json(
+        {
+          bootId: started.bootId,
+          state: started.state,
+          ...(started.media ? { media: started.media } : {}),
+          ...(started.epoch ? { epoch: started.epoch } : {}),
+        },
+        201,
+      );
     } catch (error) {
       await over(id);
       if (error instanceof MeetingBridgeError && error.code === "busy")
         return relayError(c, 409, "meetings_busy", "DougBot's meeting bots are all in other calls right now");
+      if (error instanceof MeetingBridgeError && error.code === "unsupported")
+        return relayError(
+          c,
+          404,
+          "meetings_interactive_unavailable",
+          "This relay's meeting bots do not support interactive mode yet",
+        );
       return failed(c);
     }
   });
@@ -261,6 +320,212 @@ export function walletRelayMeetingsRoutes(deps: WalletRelayDeps) {
       return c.json({ ok: true }, 200);
     } catch {
       return failed(c);
+    }
+  });
+
+  const mediaAuthOf = (c: C): MeetingMediaAuthHeaders | null => {
+    const bootId = c.req.header("x-meeting-boot-id")?.trim() ?? "";
+    const epoch = c.req.header("x-meeting-epoch")?.trim() ?? "";
+    if (!bootId || !epoch || bootId.length > 128 || epoch.length > 128) return null;
+    return { bootId, epoch };
+  };
+
+  const mediaError = (c: C, error: unknown, id: string) => {
+    if (error instanceof MeetingBridgeError) {
+      if (error.code === "not_found") return lost(c, error, id);
+      if (error.code === "busy") return relayError(c, 409, "meeting_media_busy", error.message);
+      if (error.code === "stale") return relayError(c, 409, "meeting_media_stale", error.message);
+      if (error.code === "oversized") return relayError(c, 413, "meeting_media_oversized", error.message);
+      if (error.code === "backpressure") return relayError(c, 429, "meeting_media_backpressure", error.message);
+      if (error.code === "unsupported") return relayError(c, 501, "meeting_media_unsupported", error.message);
+      if (error.code === "auth") return relayError(c, 403, "meeting_media_auth", error.message);
+    }
+    return failed(c);
+  };
+
+  const touchPulled = async (row: { id: string; endedAt: Date | null; pulledAt: Date }) => {
+    if (!row.endedAt && Date.now() - row.pulledAt.getTime() > 30_000) {
+      await db.update(sessions).set({ pulledAt: new Date() }).where(eq(sessions.id, row.id));
+    }
+  };
+
+  app.post("/meetings/sessions/:id/speak/start", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const turnId = typeof body.turnId === "string" ? body.turnId : "";
+    if (!MEDIA_ID_RE.test(turnId)) return relayError(c, 400, "invalid_turn_id", "Invalid speech turn id");
+    await touchPulled(row);
+    try {
+      const receipt = await media.startSpeech(row.workerUrl, row.id, turnId, {
+        ...auth,
+        ...(typeof body.sampleRate === "number" ? { sampleRate: whole(body.sampleRate, 8000, 48000, 24000) } : {}),
+        ...(typeof body.channels === "number" ? { channels: whole(body.channels, 1, 2, 1) } : {}),
+        ...(typeof body.text === "string" ? { text: body.text.slice(0, 500) } : {}),
+      });
+      return c.json(receipt, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/speak/:turnId/pcm/:seq", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    const turnId = c.req.param("turnId") ?? "";
+    const seq = Number(c.req.param("seq"));
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    if (!MEDIA_ID_RE.test(turnId) || !Number.isSafeInteger(seq) || seq < 1)
+      return relayError(c, 400, "invalid_media_param", "Invalid speech turn or sequence");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    const pcm = new Uint8Array(await c.req.arrayBuffer());
+    if (pcm.byteLength > MEETING_MEDIA_DEFAULTS.maxPcmChunkBytes)
+      return relayError(c, 413, "meeting_media_oversized", "PCM chunk exceeds relay limit");
+    const final = c.req.query("final") === "1" || c.req.query("final") === "true";
+    try {
+      const receipt = await media.pushSpeechPcm(row.workerUrl, row.id, turnId, seq, pcm, {
+        ...auth,
+        ...(final ? { final: true } : {}),
+      });
+      return c.json(receipt, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/speak/:turnId/stop", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    const turnId = c.req.param("turnId") ?? "";
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    if (!MEDIA_ID_RE.test(turnId)) return relayError(c, 400, "invalid_turn_id", "Invalid speech turn id");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    try {
+      await media.stopSpeech(row.workerUrl, row.id, turnId, auth);
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/screen/start", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const shareId = typeof body.shareId === "string" ? body.shareId : "";
+    if (!MEDIA_ID_RE.test(shareId)) return relayError(c, 400, "invalid_share_id", "Invalid screen share id");
+    await touchPulled(row);
+    try {
+      const receipt = await media.startScreen(row.workerUrl, row.id, shareId, {
+        ...auth,
+        ...(typeof body.width === "number" ? { width: whole(body.width, 160, MEETING_MEDIA_DEFAULTS.maxWidth) } : {}),
+        ...(typeof body.height === "number"
+          ? { height: whole(body.height, 90, MEETING_MEDIA_DEFAULTS.maxHeight) }
+          : {}),
+        ...(typeof body.fps === "number" ? { fps: whole(body.fps, 1, MEETING_MEDIA_DEFAULTS.maxFps) } : {}),
+        ...(typeof body.audio === "boolean" ? { audio: body.audio } : {}),
+        ...(typeof body.replace === "boolean" ? { replace: body.replace } : {}),
+        ...(typeof body.label === "string" ? { label: body.label.slice(0, 120) } : {}),
+      });
+      return c.json(receipt, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/screen/:shareId/frame/:seq", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    const shareId = c.req.param("shareId") ?? "";
+    const seq = Number(c.req.param("seq"));
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    if (!MEDIA_ID_RE.test(shareId) || !Number.isSafeInteger(seq) || seq < 1)
+      return relayError(c, 400, "invalid_media_param", "Invalid screen share or sequence");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    const jpeg = new Uint8Array(await c.req.arrayBuffer());
+    if (jpeg.byteLength === 0 || jpeg.byteLength > MEETING_MEDIA_DEFAULTS.maxFrameBytes)
+      return relayError(c, 413, "meeting_media_oversized", "Screen frame exceeds relay limit");
+    const rawPts = c.req.query("ptsMs");
+    const ptsMs = rawPts != null ? whole(rawPts, 0, Number.MAX_SAFE_INTEGER, 0) : undefined;
+    try {
+      const receipt = await media.pushScreenFrame(row.workerUrl, row.id, shareId, seq, jpeg, {
+        ...auth,
+        ...(ptsMs != null ? { ptsMs } : {}),
+      });
+      return c.json(receipt, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/screen/:shareId/pcm/:seq", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    const shareId = c.req.param("shareId") ?? "";
+    const seq = Number(c.req.param("seq"));
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    if (!MEDIA_ID_RE.test(shareId) || !Number.isSafeInteger(seq) || seq < 1)
+      return relayError(c, 400, "invalid_media_param", "Invalid screen share or sequence");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    const pcm = new Uint8Array(await c.req.arrayBuffer());
+    if (pcm.byteLength > MEETING_MEDIA_DEFAULTS.maxPcmChunkBytes)
+      return relayError(c, 413, "meeting_media_oversized", "Screen PCM chunk exceeds relay limit");
+    const rawPts = c.req.query("ptsMs");
+    const ptsMs = rawPts != null ? whole(rawPts, 0, Number.MAX_SAFE_INTEGER, 0) : undefined;
+    try {
+      const receipt = await media.pushScreenPcm(row.workerUrl, row.id, shareId, seq, pcm, {
+        ...auth,
+        ...(ptsMs != null ? { ptsMs } : {}),
+      });
+      return c.json(receipt, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.post("/meetings/sessions/:id/screen/:shareId/stop", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    const shareId = c.req.param("shareId") ?? "";
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    if (!MEDIA_ID_RE.test(shareId)) return relayError(c, 400, "invalid_share_id", "Invalid screen share id");
+    const auth = mediaAuthOf(c);
+    if (!auth) return relayError(c, 400, "invalid_media_auth", "Missing meeting boot/epoch headers");
+    try {
+      await media.stopScreen(row.workerUrl, row.id, shareId, auth);
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
+    }
+  });
+
+  app.get("/meetings/sessions/:id/media", async (c) => {
+    const media = deps.services?.meetings?.bridge.media;
+    const row = await mine(c);
+    if (!row) return notFound(c);
+    if (!media) return relayError(c, 501, "meeting_media_unsupported", "Meeting media is unavailable on this relay");
+    try {
+      const status = await media.mediaStatus(row.workerUrl, row.id);
+      return c.json(status, 200);
+    } catch (error) {
+      return mediaError(c, error, row.id);
     }
   });
 

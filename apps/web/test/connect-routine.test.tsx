@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { DEFAULT_PROACTIVITY, type ProactivityView } from "@dougbot/ui/proactivity";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -123,10 +124,26 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     expect(JSON.stringify(routine?.trigger)).toContain("08:00");
   });
 
-  test("switched off, Pronto only closes", async () => {
+  test("the opt-out persists even before Done, so the background job cannot undo it", async () => {
     const { api } = workspace();
+    const view: ProactivityView = {
+      prefs: DEFAULT_PROACTIVITY,
+      items: [],
+      stats: { sent: 0, accepted: 0, dismissed: 0, ignored: 0, snoozed: 0, costUsd: 0 },
+    };
+    const declined: string[] = [];
+    api.proactivity = {
+      get: async () => view,
+      update: async (_org, patch) => {
+        if (patch.declineReview) declined.push(patch.declineReview);
+        return { ...view, declinedReviews: declined };
+      },
+      act: async () => view,
+    };
     const dialog = await connected(api);
     await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
+    await settle(6);
+    expect(declined).toEqual(["conn-stripe"]);
     expect(within(dialog).queryByRole("combobox", { name: "Quem faz" })).toBeNull();
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
     await settle(8);
@@ -147,14 +164,26 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     expect(within(dialog).getByRole("button", { name: "Pronto" })).toBeTruthy();
   });
 
-  test("an app that brings no routine ends as before", async () => {
+  test("an app without a specific template offers a private review", async () => {
     const { api } = workspace("notion");
     const before = (await api.routines.list(ORG_ID)).length;
+    const create = api.routines.create;
+    let extraRuns = 0;
+    api.routines.create = async (org, input) => {
+      expect(input.reviewId).toBe("conn-notion");
+      return { ...(await create(org, input)), reviewId: input.reviewId };
+    };
+    const runNow = api.routines.runNow;
+    api.routines.runNow = async (org, id) => {
+      extraRuns++;
+      return runNow(org, id);
+    };
     const dialog = await connected(api, "notion");
-    expect(within(dialog).queryByRole("switch")).toBeNull();
+    expect(within(dialog).getByRole("switch", { name: "Criar a rotina Resumo da conexão" })).toBeTruthy();
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
     await settle(6);
-    expect(await api.routines.list(ORG_ID)).toHaveLength(before);
+    expect(await api.routines.list(ORG_ID)).toHaveLength(before + 1);
+    expect(extraRuns).toBe(0);
   });
 });
 
@@ -203,9 +232,7 @@ describe("a mailbox's routine, where its readers are chosen", () => {
       within(within(who).getByRole("radiogroup", { name: "Nível de Ada" })).getByRole("radio", { name: "Ler" }),
     );
     expect(routineSwitch().getAttribute("aria-checked")).toBe("true");
-    expect(who.textContent).toContain(
-      "Ada lê seus emails e te manda no privado o que precisa de resposta, já com rascunho.",
-    );
+    expect(who.textContent).toContain("Ada resume seus emails no privado, destaca prazos e sugere respostas.");
     // Only who reads it may run it.
     const agents = within(who).getByRole("combobox", { name: "Quem faz" });
     expect(agents.textContent).toContain("Ada");

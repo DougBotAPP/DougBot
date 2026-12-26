@@ -242,4 +242,69 @@ describe("createFakeMeetingBridge", () => {
     await fake.ack(started.workerUrl, "s1", seq);
     await expect(fake.fetchAudio(started.workerUrl, "s1", seq)).rejects.toBeInstanceOf(MeetingBridgeError);
   });
+
+  test("records V2 speech turns and screen shares and enforces bootId/epoch", async () => {
+    const fake = createFakeMeetingBridge();
+    const started = await fake.startSession(
+      { sessionId: "s2", mode: "direct", proxyUser: "u", proxyPass: "p", ttlSec: 600 },
+      {
+        sessionId: "s2",
+        platform: "google_meet",
+        meetingUrl: "https://meet.google.com/abc-defg-hij",
+        displayName: "Doug",
+        transparencyNotice: "Notice",
+        sessionCode: "a1b2c3",
+        lobbyTimeoutSec: 600,
+        maxDurationSec: 14400,
+        emptyRoomTimeoutSec: 120,
+        proxyUser: "u",
+        proxyPass: "p",
+        interactive: { version: 2, microphone: true, screen: true, screenAudio: true },
+      },
+    );
+    expect(started.media?.version).toBe(2);
+    expect(started.epoch).toBeTruthy();
+
+    const auth = { bootId: started.bootId, epoch: started.epoch! };
+    await fake.media!.startSpeech(started.workerUrl, "s2", "turn-1", { ...auth, text: "Oi pessoal" });
+    await fake.media!.pushSpeechPcm(started.workerUrl, "s2", "turn-1", 1, new Uint8Array(9600), {
+      ...auth,
+      final: true,
+    });
+    expect(fake.speechTurns).toHaveLength(1);
+    expect(fake.speechTurns[0]?.pcmChunks).toHaveLength(1);
+
+    await fake.media!.startScreen(started.workerUrl, "s2", "share-1", { ...auth, audio: true, label: "Dashboard" });
+    await fake.media!.pushScreenFrame(started.workerUrl, "s2", "share-1", 1, new Uint8Array([0xff, 0xd8, 0xff]), auth);
+    await fake.media!.pushScreenPcm(started.workerUrl, "s2", "share-1", 1, new Uint8Array(4800), auth);
+    await fake.media!.stopScreen(started.workerUrl, "s2", "share-1", auth);
+    expect(fake.screenShares).toHaveLength(1);
+    expect(fake.screenShares[0]?.frames).toHaveLength(1);
+    expect(fake.screenShares[0]?.stopped).toBe(true);
+
+    await expect(
+      fake.media!.startSpeech(started.workerUrl, "s2", "turn-2", { bootId: "wrong", epoch: started.epoch! }),
+    ).rejects.toMatchObject({ code: "stale" });
+
+    fake.setMediaCapabilities(null);
+    await expect(
+      fake.startSession(
+        { sessionId: "s3", mode: "direct", proxyUser: "u", proxyPass: "p", ttlSec: 600 },
+        {
+          sessionId: "s3",
+          platform: "google_meet",
+          meetingUrl: "https://meet.google.com/xyz-uvwx-yzq",
+          displayName: "Doug",
+          transparencyNotice: "Notice",
+          sessionCode: "d4e5f6",
+          lobbyTimeoutSec: 600,
+          maxDurationSec: 14400,
+          emptyRoomTimeoutSec: 120,
+          proxyUser: "u",
+          proxyPass: "p",
+          interactive: { version: 2, microphone: true, screen: true, screenAudio: false },
+        },
+      ),
+    ).rejects.toMatchObject({ code: "busy" });
+  });
 });

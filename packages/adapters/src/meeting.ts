@@ -7,6 +7,74 @@ import type { EgressUpstream } from "./machine-protocol";
  */
 
 export const MEETING_PROTOCOL_VERSION = 1;
+export const MEETING_MEDIA_VERSION = 2;
+
+export const MEETING_MEDIA_DEFAULTS = {
+  sampleRate: 24_000,
+  channels: 1,
+  /** 200 ms of 24 kHz mono PCM16LE = 9,600 bytes (hard cap 16 KiB per chunk). */
+  pcmChunkBytes: 9_600,
+  maxPcmChunkBytes: 16_384,
+  maxFrameBytes: 256 * 1024,
+  maxWidth: 1280,
+  maxHeight: 720,
+  maxFps: 10,
+} as const;
+
+export interface MeetingMediaCapabilities {
+  version: 2;
+  microphone: boolean;
+  screen: boolean;
+  screenAudio: boolean;
+  maxWidth: number;
+  maxHeight: number;
+  maxFps: number;
+}
+
+export interface MeetingInteractiveRequest {
+  version: 2;
+  microphone: boolean;
+  screen: boolean;
+  screenAudio: boolean;
+}
+
+export type MeetingMediaState = "starting" | "active" | "ended" | "cancelled" | "failed";
+
+export type MeetingMediaReason =
+  | "denied"
+  | "unsupported"
+  | "timeout"
+  | "taken_over"
+  | "gate_closed"
+  | "buffer_full"
+  | "device_lost"
+  | "barge_in";
+
+export interface MeetingMediaReceipt {
+  ok: true;
+  id: string;
+  acceptedSeq?: number;
+  queuedMs?: number;
+  dropped?: boolean;
+}
+
+export interface MeetingMediaStatus {
+  epoch: string;
+  capabilities: MeetingMediaCapabilities;
+  micEnabled: boolean;
+  activeSpeechId: string | null;
+  activeScreenId: string | null;
+  speechQueuedMs: number;
+  screenFramesReceived: number;
+  /** True while a remote participant is actively speaking (real-time acoustic VAD / DOM speaker). */
+  participantSpeaking?: boolean;
+  /** Milliseconds elapsed since remote participant speech energy was last observed (null if none yet). */
+  lastParticipantSpeechMs?: number | null;
+  /** Currently active remote speaker name from DOM observation, if known. */
+  activeSpeaker?: string | null;
+  /** Terminal outcome of the most recently finished speech utterance on this worker (authoritative for drainPlayback). */
+  lastSpeech?: { id: string; state: MeetingMediaState; reason?: MeetingMediaReason } | null;
+}
 
 export const MEETING_PLATFORMS = ["google_meet", "microsoft_teams"] as const;
 export type MeetingPlatform = (typeof MEETING_PLATFORMS)[number];
@@ -89,6 +157,18 @@ export type MeetingFeedEvent =
       startMs: number;
       endMs: number;
     }
+  | {
+      seq: number;
+      at: string;
+      kind: "media_state";
+      epoch: string;
+      channel: "speech" | "screen";
+      id: string;
+      state: MeetingMediaState;
+      reason?: MeetingMediaReason;
+      /** Safe server-authored label or spoken text for transcript/UI correlation (never external untrusted text). */
+      text?: string;
+    }
   | { seq: number; at: string; kind: "ended"; durationSeconds: number }
   | { seq: number; at: string; kind: "failed"; reason: MeetingFailureReason; durationSeconds: number };
 
@@ -102,6 +182,8 @@ export interface MeetingWorkerHealth {
   platforms: MeetingPlatform[];
   /** Whether its bot enters Google Meet with an account of its own; false: as a guest, which Meet often turns down. */
   account?: boolean;
+  /** Negotiated V2 live assistant media capabilities (virtual mic + screen share); absent on listen-only V1 workers. */
+  media?: MeetingMediaCapabilities;
 }
 
 export interface MeetingTunnelRequest {
@@ -126,6 +208,8 @@ export interface MeetingStartRequest {
   proxyUser: string;
   proxyPass: string;
   useLogoCamera?: boolean;
+  /** Optional V2 interactive assistant capabilities requested for this call (voice + screen share). */
+  interactive?: MeetingInteractiveRequest;
 }
 
 /** Who asks for a call, for a bridge that may hand it to DougBot's own bot (addendum 2026-12-15, "DougBot's bot"). */
@@ -142,6 +226,10 @@ export interface MeetingStartResult {
   workerUrl: string;
   bootId: string;
   state: MeetingSessionState;
+  /** Present when V2 interactive media was negotiated with the worker. */
+  media?: MeetingMediaCapabilities;
+  /** Monotonic per-call media epoch validated on every V2 media mutation. */
+  epoch?: string;
 }
 
 export interface MeetingFeedResponse {
@@ -157,12 +245,78 @@ export interface MeetingAudioChunk {
 
 export class MeetingBridgeError extends Error {
   constructor(
-    readonly code: "unavailable" | "busy" | "not_found" | "protocol_mismatch" | "auth" | "failed",
+    readonly code:
+      | "unavailable"
+      | "busy"
+      | "not_found"
+      | "protocol_mismatch"
+      | "auth"
+      | "stale"
+      | "oversized"
+      | "backpressure"
+      | "unsupported"
+      | "failed",
     message: string,
   ) {
     super(message);
     this.name = "MeetingBridgeError";
   }
+}
+
+export interface MeetingMediaAuthHeaders {
+  bootId: string;
+  epoch: string;
+}
+
+/** Optional V2 interactive media control surface (virtual microphone + live screen presentation). */
+export interface MeetingMediaBridge {
+  startSpeech(
+    workerUrl: string,
+    sessionId: string,
+    turnId: string,
+    opts: MeetingMediaAuthHeaders & { sampleRate?: number; channels?: number; text?: string },
+  ): Promise<MeetingMediaReceipt>;
+  pushSpeechPcm(
+    workerUrl: string,
+    sessionId: string,
+    turnId: string,
+    seq: number,
+    pcm: Uint8Array,
+    opts: MeetingMediaAuthHeaders & { final?: boolean },
+  ): Promise<MeetingMediaReceipt>;
+  stopSpeech(workerUrl: string, sessionId: string, turnId: string, opts: MeetingMediaAuthHeaders): Promise<void>;
+  startScreen(
+    workerUrl: string,
+    sessionId: string,
+    shareId: string,
+    opts: MeetingMediaAuthHeaders & {
+      width?: number;
+      height?: number;
+      fps?: number;
+      audio?: boolean;
+      /** Hot-swap into the active presentation without tearing down the call's screen share. */
+      replace?: boolean;
+      label?: string;
+    },
+  ): Promise<MeetingMediaReceipt>;
+  pushScreenFrame(
+    workerUrl: string,
+    sessionId: string,
+    shareId: string,
+    seq: number,
+    jpeg: Uint8Array,
+    opts: MeetingMediaAuthHeaders & { ptsMs?: number },
+  ): Promise<MeetingMediaReceipt>;
+  pushScreenPcm(
+    workerUrl: string,
+    sessionId: string,
+    shareId: string,
+    seq: number,
+    pcm: Uint8Array,
+    opts: MeetingMediaAuthHeaders & { ptsMs?: number },
+  ): Promise<MeetingMediaReceipt>;
+  stopScreen(workerUrl: string, sessionId: string, shareId: string, opts: MeetingMediaAuthHeaders): Promise<void>;
+  mediaStatus(workerUrl: string, sessionId: string): Promise<MeetingMediaStatus>;
 }
 
 export interface MeetingBridge {
@@ -172,7 +326,13 @@ export interface MeetingBridge {
    * present on an installation that reaches DougBot's relay. `offered` reads from memory, never waiting on a relay
    * that is away. `alone`: this server runs no bot of its own.
    */
-  readonly relay?: { readonly alone: boolean; offered(): Promise<boolean> };
+  readonly relay?: {
+    readonly alone: boolean;
+    offered(): Promise<boolean>;
+    offeredInteractive?(): Promise<boolean>;
+  };
+  /** Optional V2 live media transport (speech injection + screen presentation) on workers that advertise it. */
+  readonly media?: MeetingMediaBridge;
   /** Lists configured worker endpoints' health. Unreachable workers are omitted rather than throwing. */
   health(): Promise<MeetingWorkerHealth[]>;
   /**
@@ -196,6 +356,34 @@ export interface MeetingBridge {
   cleanup(workerUrl: string, sessionId: string): Promise<void>;
 }
 
+function parseMediaCapabilities(raw: unknown): MeetingMediaCapabilities | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (obj.version !== MEETING_MEDIA_VERSION) return undefined;
+  return {
+    version: 2,
+    microphone: obj.microphone === true,
+    screen: obj.screen === true,
+    screenAudio: obj.screenAudio === true,
+    maxWidth: typeof obj.maxWidth === "number" && obj.maxWidth > 0 ? obj.maxWidth : MEETING_MEDIA_DEFAULTS.maxWidth,
+    maxHeight:
+      typeof obj.maxHeight === "number" && obj.maxHeight > 0 ? obj.maxHeight : MEETING_MEDIA_DEFAULTS.maxHeight,
+    maxFps: typeof obj.maxFps === "number" && obj.maxFps > 0 ? obj.maxFps : MEETING_MEDIA_DEFAULTS.maxFps,
+  };
+}
+
+function mapMediaHttpError(status: number, context: string): MeetingBridgeError {
+  if (status === 401 || status === 403) return new MeetingBridgeError("auth", `${context} auth failed.`);
+  if (status === 404) return new MeetingBridgeError("not_found", `${context} not found.`);
+  if (status === 409) return new MeetingBridgeError("stale", `${context} rejected as stale or unavailable.`);
+  if (status === 413) return new MeetingBridgeError("oversized", `${context} payload too large.`);
+  if (status === 415) return new MeetingBridgeError("unsupported", `${context} unsupported media type.`);
+  if (status === 429) return new MeetingBridgeError("backpressure", `${context} buffer full.`);
+  if (status === 502 || status === 503 || status === 504)
+    return new MeetingBridgeError("unavailable", `${context} worker unavailable (${status}).`);
+  return new MeetingBridgeError("failed", `${context} returned ${status}.`);
+}
+
 /**
  * HTTP client for the self-hosted `(meeting-egress, meeting-bot)` pair pool (ADR doug-0126).
  * `workerUrls` accepts one or more comma-separated base URLs (`http://meeting-egress:8090`).
@@ -211,6 +399,12 @@ export function createHttpMeetingBridge(options: {
     authorization: `Bearer ${options.apiKey}`,
     ...extra,
   });
+  const mediaHeaders = (auth: MeetingMediaAuthHeaders, extra: Record<string, string> = {}) =>
+    headers({
+      "x-meeting-boot-id": auth.bootId,
+      "x-meeting-epoch": auth.epoch,
+      ...extra,
+    });
 
   async function probeWorker(workerUrl: string): Promise<MeetingWorkerHealth | null> {
     try {
@@ -227,8 +421,10 @@ export function createHttpMeetingBridge(options: {
         activeSessionId?: string | null;
         platforms?: string[];
         account?: boolean;
+        media?: unknown;
       };
       if (typeof body.protocolVersion !== "number" || typeof body.bootId !== "string") return null;
+      const media = parseMediaCapabilities(body.media);
       return {
         workerId: body.workerId || workerUrl,
         workerUrl,
@@ -240,14 +436,147 @@ export function createHttpMeetingBridge(options: {
           (MEETING_PLATFORMS as readonly string[]).includes(p),
         ),
         account: body.account === true,
+        ...(media ? { media } : {}),
       };
     } catch {
       return null;
     }
   }
 
+  const media: MeetingMediaBridge = {
+    async startSpeech(workerUrl, sessionId, turnId, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}`,
+        {
+          method: "PUT",
+          headers: mediaHeaders(opts, { "content-type": "application/json" }),
+          body: JSON.stringify({
+            sampleRate: opts.sampleRate ?? MEETING_MEDIA_DEFAULTS.sampleRate,
+            channels: opts.channels ?? MEETING_MEDIA_DEFAULTS.channels,
+            ...(opts.text ? { text: opts.text.slice(0, 1000) } : {}),
+          }),
+          signal: AbortSignal.timeout(5_000),
+        },
+      );
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting startSpeech");
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushSpeechPcm(workerUrl, sessionId, turnId, seq, pcm, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const finalFlag = opts.final ? "1" : "0";
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}/pcm/${seq}?final=${finalFlag}`,
+        {
+          method: "PUT",
+          headers: mediaHeaders(opts, { "content-type": "application/octet-stream" }),
+          body: pcm as Uint8Array<ArrayBuffer>,
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushSpeechPcm");
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async stopSpeech(workerUrl, sessionId, turnId, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}`,
+        {
+          method: "DELETE",
+          headers: mediaHeaders(opts),
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+      if (!res.ok && res.status !== 404 && res.status !== 409) {
+        throw mapMediaHttpError(res.status, "Meeting stopSpeech");
+      }
+    },
+
+    async startScreen(workerUrl, sessionId, shareId, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}`,
+        {
+          method: "PUT",
+          headers: mediaHeaders(opts, { "content-type": "application/json" }),
+          body: JSON.stringify({
+            width: opts.width ?? MEETING_MEDIA_DEFAULTS.maxWidth,
+            height: opts.height ?? MEETING_MEDIA_DEFAULTS.maxHeight,
+            fps: opts.fps ?? MEETING_MEDIA_DEFAULTS.maxFps,
+            audio: Boolean(opts.audio),
+            ...(opts.replace ? { replace: true } : {}),
+            ...(opts.label ? { label: opts.label.slice(0, 120) } : {}),
+          }),
+          signal: AbortSignal.timeout(5_000),
+        },
+      );
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting startScreen");
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushScreenFrame(workerUrl, sessionId, shareId, seq, jpeg, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const qs = opts.ptsMs !== undefined ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}/frame/${seq}${qs}`,
+        {
+          method: "PUT",
+          headers: mediaHeaders(opts, { "content-type": "image/jpeg" }),
+          body: jpeg as Uint8Array<ArrayBuffer>,
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushScreenFrame");
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async pushScreenPcm(workerUrl, sessionId, shareId, seq, pcm, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const qs = opts.ptsMs !== undefined ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}/pcm/${seq}${qs}`,
+        {
+          method: "PUT",
+          headers: mediaHeaders(opts, { "content-type": "application/octet-stream" }),
+          body: pcm as Uint8Array<ArrayBuffer>,
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushScreenPcm");
+      return (await res.json()) as MeetingMediaReceipt;
+    },
+
+    async stopScreen(workerUrl, sessionId, shareId, opts) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const res = await http(
+        `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}`,
+        {
+          method: "DELETE",
+          headers: mediaHeaders(opts),
+          signal: AbortSignal.timeout(3_000),
+        },
+      );
+      if (!res.ok && res.status !== 404 && res.status !== 409) {
+        throw mapMediaHttpError(res.status, "Meeting stopScreen");
+      }
+    },
+
+    async mediaStatus(workerUrl, sessionId) {
+      const base = workerUrl.replace(/\/+$/, "");
+      const res = await http(`${base}/v2/sessions/${encodeURIComponent(sessionId)}/media`, {
+        headers: headers(),
+        signal: AbortSignal.timeout(3_000),
+      });
+      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting mediaStatus");
+      return (await res.json()) as MeetingMediaStatus;
+    },
+  };
+
   return {
     name: "http-meeting-bridge",
+    media,
     async health() {
       const results = await Promise.all(urls.map(probeWorker));
       return results.filter((r): r is MeetingWorkerHealth => r !== null);
@@ -270,10 +599,22 @@ export function createHttpMeetingBridge(options: {
       }
 
       let sawBusy = false;
+      let sawUnsupported = false;
       if (route?.signedIn) {
         const signedIn = candidates.filter((p) => p.health!.account);
         if (signedIn.length < candidates.length) sawBusy = true;
         candidates.splice(0, candidates.length, ...signedIn);
+      }
+      if (session.interactive) {
+        const supportsV2 = candidates.filter((p) => {
+          const m = p.health!.media;
+          if (!m || m.version !== MEETING_MEDIA_VERSION) return false;
+          if (session.interactive!.microphone && !m.microphone) return false;
+          if (session.interactive!.screen && !m.screen) return false;
+          return true;
+        });
+        if (supportsV2.length < candidates.length) sawUnsupported = true;
+        candidates.splice(0, candidates.length, ...supportsV2);
       }
       let sawProtocolMismatch = false;
       for (const candidate of candidates) {
@@ -327,17 +668,28 @@ export function createHttpMeetingBridge(options: {
           workerId?: string;
           bootId?: string;
           state?: MeetingSessionState;
+          media?: unknown;
+          epoch?: string;
         };
+        const negotiatedMedia = parseMediaCapabilities(body.media) ?? h.media;
         return {
           workerId: body.workerId || h.workerId,
           workerUrl: candidate.url,
           bootId: body.bootId || h.bootId,
           state: body.state || "joining",
+          ...(negotiatedMedia ? { media: negotiatedMedia } : {}),
+          ...(typeof body.epoch === "string" && body.epoch ? { epoch: body.epoch } : {}),
         };
       }
 
       if (sawBusy) {
         throw new MeetingBridgeError("busy", "Every meeting worker is currently running another call.");
+      }
+      if (sawUnsupported) {
+        throw new MeetingBridgeError(
+          "unsupported",
+          "No connected meeting worker supports interactive voice and screen sharing (media v2).",
+        );
       }
       if (sawProtocolMismatch) {
         throw new MeetingBridgeError(
@@ -424,21 +776,65 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 export type FakeMeetingEventInput = DistributiveOmit<MeetingFeedEvent, "seq" | "at"> & { audio?: Uint8Array };
 
+export interface FakeSpeechTurnRecord {
+  sessionId: string;
+  turnId: string;
+  sampleRate: number;
+  channels: number;
+  text?: string;
+  pcmChunks: Array<{ seq: number; bytes: Uint8Array; final: boolean }>;
+  stopped: boolean;
+}
+
+export interface FakeScreenShareRecord {
+  sessionId: string;
+  shareId: string;
+  width: number;
+  height: number;
+  fps: number;
+  audio: boolean;
+  label?: string;
+  frames: Array<{ seq: number; bytes: Uint8Array; ptsMs?: number }>;
+  pcmChunks: Array<{ seq: number; bytes: Uint8Array; ptsMs?: number }>;
+  stopped: boolean;
+}
+
 export interface FakeMeetingBridge extends MeetingBridge {
   readonly tunnels: Map<string, MeetingTunnelRequest>;
   readonly started: Map<string, MeetingStartRequest>;
   readonly ackedSeq: Map<string, number>;
   readonly leaveCalls: string[];
   readonly cleanupCalls: string[];
+  readonly speechTurns: FakeSpeechTurnRecord[];
+  readonly screenShares: FakeScreenShareRecord[];
+  readonly epochs: Map<string, string>;
   pushEvent(sessionId: string, event: FakeMeetingEventInput): number;
   setBootId(bootId: string): void;
   setBusy(busy: boolean): void;
   /** Whether its bot has an account (`MeetingWorkerHealth.account`). */
   setAccount(account: boolean): void;
+  /** Override V2 media capabilities advertised by the fake worker (null simulates a listen-only V1 worker). */
+  setMediaCapabilities(caps: MeetingMediaCapabilities | null): void;
+  /** Simulate a remote participant speaking or staying silent (tests floor-wait and barge-in). */
+  setParticipantSpeaking(
+    sessionId: string,
+    speaking: boolean,
+    opts?: { silenceMs?: number; speaker?: string | null },
+  ): void;
+  /** Simulate a remote participant interrupting Doug mid-utterance (emits media_state cancelled/barge_in). */
+  triggerBargeIn(sessionId: string): boolean;
+  /** Simulate Chrome tab reload / media epoch rotation on the fake worker. */
+  rotateEpoch(sessionId: string, epoch: string): void;
 }
 
 export function createFakeMeetingBridge(
-  options: { workerId?: string; workerUrl?: string; bootId?: string; platforms?: MeetingPlatform[] } = {},
+  options: {
+    workerId?: string;
+    workerUrl?: string;
+    bootId?: string;
+    platforms?: MeetingPlatform[];
+    media?: MeetingMediaCapabilities | null;
+  } = {},
 ): FakeMeetingBridge {
   const workerId = options.workerId ?? "fake-worker-1";
   const workerUrl = options.workerUrl ?? "http://fake-meeting-egress:8090";
@@ -446,6 +842,18 @@ export function createFakeMeetingBridge(
   let bootId = options.bootId ?? "boot-1";
   let forcedBusy = false;
   let account = false;
+  let mediaCaps: MeetingMediaCapabilities | null =
+    options.media === undefined
+      ? {
+          version: 2,
+          microphone: true,
+          screen: true,
+          screenAudio: true,
+          maxWidth: MEETING_MEDIA_DEFAULTS.maxWidth,
+          maxHeight: MEETING_MEDIA_DEFAULTS.maxHeight,
+          maxFps: MEETING_MEDIA_DEFAULTS.maxFps,
+        }
+      : options.media;
 
   const tunnels = new Map<string, MeetingTunnelRequest>();
   const started = new Map<string, MeetingStartRequest>();
@@ -455,15 +863,230 @@ export function createFakeMeetingBridge(
   const ackedSeq = new Map<string, number>();
   const leaveCalls: string[] = [];
   const cleanupCalls: string[] = [];
+  const speechTurns: FakeSpeechTurnRecord[] = [];
+  const screenShares: FakeScreenShareRecord[] = [];
+  const epochs = new Map<string, string>();
+  const activeSpeechBySession = new Map<string, string | null>();
+  const lastSpeechBySession = new Map<string, { id: string; state: MeetingMediaState; reason?: MeetingMediaReason }>();
+  const activeScreenBySession = new Map<string, string | null>();
+  const participantFloorBySession = new Map<
+    string,
+    { speaking: boolean; silenceMs: number | null; speaker: string | null }
+  >();
   let activeSessionId: string | null = null;
+  let epochSeq = 0;
+
+  const checkMediaAuth = (sessionId: string, opts: MeetingMediaAuthHeaders) => {
+    if (!mediaCaps) throw new MeetingBridgeError("unsupported", "Fake worker does not support media v2.");
+    if (!states.has(sessionId)) throw new MeetingBridgeError("not_found", "Session not found.");
+    const st = states.get(sessionId)!;
+    if (MEETING_TERMINAL_STATES.has(st) || st === "leaving") {
+      throw new MeetingBridgeError("stale", "Session is ending or ended.");
+    }
+    if (opts.bootId !== bootId || opts.epoch !== epochs.get(sessionId)) {
+      throw new MeetingBridgeError("stale", "Stale bootId or epoch.");
+    }
+  };
+
+  const media: MeetingMediaBridge = {
+    async startSpeech(_workerUrl, sessionId, turnId, opts) {
+      checkMediaAuth(sessionId, opts);
+      let rec = speechTurns.find((t) => t.sessionId === sessionId && t.turnId === turnId);
+      if (!rec) {
+        rec = {
+          sessionId,
+          turnId,
+          sampleRate: opts.sampleRate ?? MEETING_MEDIA_DEFAULTS.sampleRate,
+          channels: opts.channels ?? MEETING_MEDIA_DEFAULTS.channels,
+          text: opts.text,
+          pcmChunks: [],
+          stopped: false,
+        };
+        speechTurns.push(rec);
+        activeSpeechBySession.set(sessionId, turnId);
+        bridge.pushEvent(sessionId, {
+          kind: "media_state",
+          epoch: opts.epoch,
+          channel: "speech",
+          id: turnId,
+          state: "active",
+          ...(opts.text ? { text: opts.text } : {}),
+        });
+      }
+      return { ok: true, id: turnId, queuedMs: 0 };
+    },
+
+    async pushSpeechPcm(_workerUrl, sessionId, turnId, seq, pcm, opts) {
+      checkMediaAuth(sessionId, opts);
+      const rec = speechTurns.find((t) => t.sessionId === sessionId && t.turnId === turnId);
+      if (!rec) throw new MeetingBridgeError("not_found", "Speech turn not found.");
+      if (rec.stopped) throw new MeetingBridgeError("stale", "Speech turn already cancelled.");
+      if (pcm.byteLength > MEETING_MEDIA_DEFAULTS.maxPcmChunkBytes) {
+        throw new MeetingBridgeError("oversized", "PCM chunk too large.");
+      }
+      if (!rec.pcmChunks.some((c) => c.seq === seq)) {
+        rec.pcmChunks.push({ seq, bytes: new Uint8Array(pcm), final: Boolean(opts.final) });
+      }
+      if (opts.final) {
+        if (activeSpeechBySession.get(sessionId) === turnId) activeSpeechBySession.set(sessionId, null);
+        lastSpeechBySession.set(sessionId, { id: turnId, state: "ended" });
+        bridge.pushEvent(sessionId, {
+          kind: "media_state",
+          epoch: opts.epoch,
+          channel: "speech",
+          id: turnId,
+          state: "ended",
+          ...(rec.text ? { text: rec.text } : {}),
+        });
+      }
+      return { ok: true, id: turnId, acceptedSeq: seq, queuedMs: Math.round((pcm.byteLength / 48) * 1) };
+    },
+
+    async stopSpeech(_workerUrl, sessionId, turnId, opts) {
+      checkMediaAuth(sessionId, opts);
+      const rec = speechTurns.find((t) => t.sessionId === sessionId && t.turnId === turnId);
+      if (rec && !rec.stopped) {
+        rec.stopped = true;
+        if (activeSpeechBySession.get(sessionId) === turnId) activeSpeechBySession.set(sessionId, null);
+        lastSpeechBySession.set(sessionId, { id: turnId, state: "cancelled" });
+        bridge.pushEvent(sessionId, {
+          kind: "media_state",
+          epoch: opts.epoch,
+          channel: "speech",
+          id: turnId,
+          state: "cancelled",
+        });
+      }
+    },
+
+    async startScreen(_workerUrl, sessionId, shareId, opts) {
+      checkMediaAuth(sessionId, opts);
+      let rec = screenShares.find((s) => s.sessionId === sessionId && s.shareId === shareId);
+      if (!rec) {
+        if (opts.replace) {
+          const prevId = activeScreenBySession.get(sessionId);
+          const prev = prevId ? screenShares.find((s) => s.sessionId === sessionId && s.shareId === prevId) : null;
+          if (prev && !prev.stopped) {
+            prev.stopped = true;
+            bridge.pushEvent(sessionId, {
+              kind: "media_state",
+              epoch: opts.epoch,
+              channel: "screen",
+              id: prev.shareId,
+              state: "ended",
+            });
+          }
+        }
+        rec = {
+          sessionId,
+          shareId,
+          width: opts.width ?? MEETING_MEDIA_DEFAULTS.maxWidth,
+          height: opts.height ?? MEETING_MEDIA_DEFAULTS.maxHeight,
+          fps: opts.fps ?? MEETING_MEDIA_DEFAULTS.maxFps,
+          audio: Boolean(opts.audio),
+          label: opts.label,
+          frames: [],
+          pcmChunks: [],
+          stopped: false,
+        };
+        screenShares.push(rec);
+        activeScreenBySession.set(sessionId, shareId);
+        bridge.pushEvent(sessionId, {
+          kind: "media_state",
+          epoch: opts.epoch,
+          channel: "screen",
+          id: shareId,
+          state: "active",
+          ...(opts.label ? { text: opts.label } : {}),
+        });
+      }
+      return { ok: true, id: shareId };
+    },
+
+    async pushScreenFrame(_workerUrl, sessionId, shareId, seq, jpeg, opts) {
+      checkMediaAuth(sessionId, opts);
+      const rec = screenShares.find((s) => s.sessionId === sessionId && s.shareId === shareId);
+      if (!rec) throw new MeetingBridgeError("not_found", "Screen share not found.");
+      if (rec.stopped) throw new MeetingBridgeError("stale", "Screen share already stopped.");
+      if (jpeg.byteLength > MEETING_MEDIA_DEFAULTS.maxFrameBytes) {
+        throw new MeetingBridgeError("oversized", "Screen frame too large.");
+      }
+      if (!rec.frames.some((f) => f.seq === seq)) {
+        rec.frames.push({ seq, bytes: new Uint8Array(jpeg), ptsMs: opts.ptsMs });
+      }
+      return { ok: true, id: shareId, acceptedSeq: seq };
+    },
+
+    async pushScreenPcm(_workerUrl, sessionId, shareId, seq, pcm, opts) {
+      checkMediaAuth(sessionId, opts);
+      const rec = screenShares.find((s) => s.sessionId === sessionId && s.shareId === shareId);
+      if (!rec) throw new MeetingBridgeError("not_found", "Screen share not found.");
+      if (rec.stopped) throw new MeetingBridgeError("stale", "Screen share already stopped.");
+      if (pcm.byteLength > MEETING_MEDIA_DEFAULTS.maxPcmChunkBytes) {
+        throw new MeetingBridgeError("oversized", "Screen PCM chunk too large.");
+      }
+      if (!rec.pcmChunks.some((c) => c.seq === seq)) {
+        rec.pcmChunks.push({ seq, bytes: new Uint8Array(pcm), ptsMs: opts.ptsMs });
+      }
+      return { ok: true, id: shareId, acceptedSeq: seq };
+    },
+
+    async stopScreen(_workerUrl, sessionId, shareId, opts) {
+      checkMediaAuth(sessionId, opts);
+      const rec = screenShares.find((s) => s.sessionId === sessionId && s.shareId === shareId);
+      if (rec && !rec.stopped) {
+        rec.stopped = true;
+        if (activeScreenBySession.get(sessionId) === shareId) activeScreenBySession.set(sessionId, null);
+        bridge.pushEvent(sessionId, {
+          kind: "media_state",
+          epoch: opts.epoch,
+          channel: "screen",
+          id: shareId,
+          state: "ended",
+        });
+      }
+    },
+
+    async mediaStatus(_workerUrl, sessionId) {
+      if (!mediaCaps) throw new MeetingBridgeError("unsupported", "Fake worker does not support media v2.");
+      const epoch = epochs.get(sessionId);
+      if (!epoch) throw new MeetingBridgeError("not_found", "Session not found.");
+      const activeScreenId = activeScreenBySession.get(sessionId) ?? null;
+      const screenRec = activeScreenId
+        ? screenShares.find((s) => s.sessionId === sessionId && s.shareId === activeScreenId)
+        : null;
+      const floor = participantFloorBySession.get(sessionId);
+      return {
+        epoch,
+        capabilities: mediaCaps,
+        micEnabled: Boolean(activeSpeechBySession.get(sessionId)),
+        activeSpeechId: activeSpeechBySession.get(sessionId) ?? null,
+        activeScreenId,
+        speechQueuedMs: 0,
+        screenFramesReceived: screenRec?.frames.length ?? 0,
+        ...(floor
+          ? {
+              participantSpeaking: floor.speaking,
+              lastParticipantSpeechMs: floor.silenceMs,
+              activeSpeaker: floor.speaker,
+            }
+          : { participantSpeaking: false, lastParticipantSpeechMs: null, activeSpeaker: null }),
+        lastSpeech: lastSpeechBySession.get(sessionId) ?? null,
+      };
+    },
+  };
 
   const bridge: FakeMeetingBridge = {
     name: "fake-meeting-bridge",
+    media,
     tunnels,
     started,
     ackedSeq,
     leaveCalls,
     cleanupCalls,
+    speechTurns,
+    screenShares,
+    epochs,
     setBootId(next) {
       bootId = next;
     },
@@ -472,6 +1095,41 @@ export function createFakeMeetingBridge(
     },
     setAccount(next) {
       account = next;
+    },
+    rotateEpoch(sessionId, epoch) {
+      epochs.set(sessionId, epoch);
+      activeSpeechBySession.set(sessionId, null);
+      activeScreenBySession.set(sessionId, null);
+    },
+    setMediaCapabilities(caps) {
+      mediaCaps = caps;
+    },
+    setParticipantSpeaking(sessionId, speaking, opts = {}) {
+      participantFloorBySession.set(sessionId, {
+        speaking,
+        silenceMs: speaking ? 0 : (opts.silenceMs ?? 1500),
+        speaker: opts.speaker ?? null,
+      });
+    },
+    triggerBargeIn(sessionId) {
+      const turnId = activeSpeechBySession.get(sessionId);
+      const epoch = epochs.get(sessionId);
+      if (!turnId || !epoch) return false;
+      const rec = speechTurns.find((t) => t.sessionId === sessionId && t.turnId === turnId);
+      if (rec) rec.stopped = true;
+      activeSpeechBySession.set(sessionId, null);
+      lastSpeechBySession.set(sessionId, { id: turnId, state: "cancelled", reason: "barge_in" });
+      participantFloorBySession.set(sessionId, { speaking: true, silenceMs: 0, speaker: null });
+      bridge.pushEvent(sessionId, {
+        kind: "media_state",
+        epoch,
+        channel: "speech",
+        id: turnId,
+        state: "cancelled",
+        reason: "barge_in",
+        ...(rec?.text ? { text: rec.text } : {}),
+      });
+      return true;
     },
     pushEvent(sessionId, raw) {
       const list = eventsBySession.get(sessionId) ?? [];
@@ -505,6 +1163,7 @@ export function createFakeMeetingBridge(
           activeSessionId,
           platforms,
           account,
+          ...(mediaCaps ? { media: mediaCaps } : {}),
         },
       ];
     },
@@ -512,12 +1171,23 @@ export function createFakeMeetingBridge(
       if (forcedBusy || (activeSessionId !== null && activeSessionId !== session.sessionId)) {
         throw new MeetingBridgeError("busy", "Fake worker is busy.");
       }
+      if (session.interactive && !mediaCaps) {
+        throw new MeetingBridgeError("unsupported", "Fake worker does not support interactive media v2.");
+      }
       tunnels.set(tunnel.sessionId, tunnel);
       started.set(session.sessionId, session);
       activeSessionId = session.sessionId;
       states.set(session.sessionId, "joining");
       if (!eventsBySession.has(session.sessionId)) eventsBySession.set(session.sessionId, []);
-      return { workerId, workerUrl, bootId, state: "joining" };
+      const epoch = `epoch-${++epochSeq}`;
+      epochs.set(session.sessionId, epoch);
+      return {
+        workerId,
+        workerUrl,
+        bootId,
+        state: "joining",
+        ...(mediaCaps ? { media: mediaCaps, epoch } : {}),
+      };
     },
     async pullFeed(_workerUrl, sessionId, afterSeq) {
       const list = eventsBySession.get(sessionId);

@@ -24,7 +24,7 @@ import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
 import { blockersOf } from "./block-checks";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
@@ -767,10 +767,15 @@ async function notifyPart(
   const out: NotificationView[] = [];
   const told: string[] = [];
   const pushes: PushAsk[] = [];
+  let markedWaiting = false;
   for (const member of members) {
     const { userId } = member;
     const row = rows.get(userId);
     if (!row) continue;
+    if (row.waiting && !markedWaiting) {
+      markedWaiting = true;
+      markOrgResource(input.orgId, "waitingNotifications");
+    }
     const view = notificationView(row);
     out.push(view);
     told.push(userId);

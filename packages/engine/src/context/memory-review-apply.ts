@@ -1,4 +1,5 @@
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { caches } from "../cache";
 import type { Judge } from "../judge";
 import { enqueueIndex } from "../search";
 import { type ContextItem, changesPermissions, looksLikeSecret } from "./items";
@@ -104,7 +105,7 @@ export async function applyMemoryReview(
   const updates = validOps.filter((o): o is Extract<MemoryReviewOperation, { type: "update" }> => o.type === "update");
   const adds = validOps.filter((o): o is Extract<MemoryReviewOperation, { type: "add" }> => o.type === "add");
 
-  return deps.db.transaction(async (tx) => {
+  const result = await deps.db.transaction(async (tx) => {
     const tdb = tx as unknown as Database;
 
     // Lock agent row and check review epoch (aborts everything if memories were cleared/reverted mid-review).
@@ -311,6 +312,8 @@ export async function applyMemoryReview(
 
     return { abortedByEpoch: false, changes };
   });
+  if (result.changes.length > 0) caches.contextPresence.delete(`${snapshot.orgId}:`);
+  return result;
 }
 
 /** Increments an agent's memory review epoch so any in-flight review discards its writes. */

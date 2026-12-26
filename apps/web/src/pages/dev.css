@@ -217,6 +217,8 @@ html:not([data-pointer]) .dev-head__team:focus-visible {
 /* A column this narrow has no room to give away beside the words. */
 .devpage .dev-talk .ac-msg[data-look="bubbles"] .ac-msg__text {
   --bubble-w: 100%;
+  /* The first line below already leaves room for the actions. */
+  --reply-width: var(--bubble-w);
 }
 .devpage .dev-talk .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
   --own-max: 100%;

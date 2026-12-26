@@ -1,8 +1,8 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Segmented } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
@@ -17,7 +17,23 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
   const qc = useQueryClient();
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [interactive, setInteractive] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Whose bot goes: where it is DougBot's own, the audio crosses its site, and whoever sends it is told before.
+  const statusQuery = useQuery({
+    queryKey: ["meetings", org.id, "status"],
+    enabled: Boolean(api.meetings),
+    queryFn: () => api.meetings!.status(org.id),
+  });
+  const settings = statusQuery.data;
+  const interactiveOn = interactive ?? Boolean(settings?.interactive && settings?.interactiveAvailable);
+
+  useEffect(() => {
+    if (interactive === null && settings) {
+      setInteractive(Boolean(settings.interactive && settings.interactiveAvailable));
+    }
+  }, [interactive, settings]);
 
   const join = useMutation({
     mutationFn: () =>
@@ -25,6 +41,7 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
         meetingUrl: url.trim(),
         title: title.trim() || undefined,
         channelId,
+        ...(settings?.interactiveAvailable ? { interactive: interactiveOn } : {}),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["meetings", org.id] });
@@ -32,16 +49,13 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
     },
     onError: (e) => setError(errorText(t, e)),
   });
+  const isGoogleMeet = /^https:\/\/meet\.google\.com\//i.test(url.trim());
+  const viaDougBot = Boolean(interactiveOn ? settings?.relay?.interactiveNext : settings?.relay?.next) && isGoogleMeet;
+  const interactiveGuest = interactiveOn && !viaDougBot && settings?.hasBotAccount === false && isGoogleMeet;
 
-  // Whose bot goes: where it is DougBot's own, the audio crosses its site, and whoever sends it is told before.
-  const settings = useQuery({
-    queryKey: ["meetings", org.id, "status"],
-    enabled: Boolean(api.meetings),
-    queryFn: () => api.meetings!.status(org.id),
-  }).data;
-  const viaDougBot = Boolean(settings?.relay?.next) && /^https:\/\/meet\.google\.com\//i.test(url.trim());
-
-  const ready = /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
+  const ready =
+    !statusQuery.isPending &&
+    /^https:\/\/(meet\.google\.com|teams\.live\.com|teams\.microsoft\.com)\//i.test(url.trim());
 
   return (
     <Dialog
@@ -51,7 +65,11 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
       }}
       title={t("meetings.join.title")}
       description={
-        <Trans t={t} i18nKey="meetings.join.description" components={{ code: <code className="ac-inlinecode" /> }} />
+        <Trans
+          t={t}
+          i18nKey={interactiveOn ? "meetings.join.descriptionInteractive" : "meetings.join.description"}
+          components={{ code: <code className="ac-inlinecode" /> }}
+        />
       }
       closeLabel={t("common.close")}
       width={480}
@@ -60,7 +78,13 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
         <Field
           label={t("meetings.join.url")}
           error={error ?? undefined}
-          example={viaDougBot ? t("meetings.join.viaDougBot") : undefined}
+          example={
+            viaDougBot
+              ? t("meetings.join.viaDougBot")
+              : interactiveGuest
+                ? t("meetings.join.interactiveGuestHint")
+                : undefined
+          }
         >
           <Input
             value={url}
@@ -79,6 +103,19 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
             placeholder={t("meetings.join.namePlaceholder")}
           />
         </Field>
+        {settings?.interactiveAvailable && (
+          <Field label={t("meetings.join.interactive")} example={t("meetings.join.interactiveHint")}>
+            <Segmented
+              label={t("meetings.join.interactive")}
+              value={interactiveOn ? "on" : "off"}
+              options={[
+                { value: "on", label: t("meetings.settings.on") },
+                { value: "off", label: t("meetings.settings.off") },
+              ]}
+              onValueChange={(v) => setInteractive(v === "on")}
+            />
+          </Field>
+        )}
       </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>

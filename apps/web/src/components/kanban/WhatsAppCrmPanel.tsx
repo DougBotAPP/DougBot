@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { WhatsAppDealEditor } from "@/components/whatsapp/WhatsAppFunnel";
 import { useToast } from "@/lib/toast";
 
 /** CRM context side card inside a WhatsApp conversation: contact info, cards, suggestions, and quick card creation. */
@@ -20,13 +21,13 @@ export function WhatsAppCrmPanel({
   chatId,
   fallbackName,
   fallbackPhone,
-  fallbackJid,
+  dealAccountId,
   onClose,
 }: {
   chatId: string;
   fallbackName: string;
   fallbackPhone: string | null;
-  fallbackJid: string;
+  dealAccountId?: string;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -48,6 +49,7 @@ export function WhatsAppCrmPanel({
   const createCard = useCreateKanbanCard(org.id, chosenBoardId);
 
   const ctx = crmQuery.data;
+  const fallbackJid = ctx?.chat.jid || (fallbackPhone ? `${fallbackPhone}@s.whatsapp.net` : "");
   const contact = ctx?.contact ?? null;
   const suggested = ctx?.suggestedContacts ?? [];
   const allContacts = contactsQuery.data?.contacts ?? [];
@@ -100,6 +102,7 @@ export function WhatsAppCrmPanel({
         <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
       </header>
       <div className="wa-crm__body">
+        {dealAccountId && <WhatsAppDealEditor key={chatId} orgId={org.id} accountId={dealAccountId} chatId={chatId} />}
         {contact ? (
           <>
             <div className="wa-crm__card">
@@ -231,6 +234,7 @@ export function WhatsAppCrmPanel({
             <Button
               size="sm"
               variant="primary"
+              disabled={!fallbackJid}
               loading={createContact.isPending || link.isPending}
               onClick={createAndLink}
             >

@@ -1,5 +1,6 @@
 import type { BotSeed, SkillSeed } from "./catalog";
 import type { OperationPack, OperationSeed } from "./operation-types";
+import { sectorBots, sectorOperations } from "./sector-operations";
 
 /**
  * The curated operations of the Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-07):
@@ -1404,7 +1405,7 @@ Short, numbers first, lists rather than paragraphs.`,
 };
 
 export const OPERATIONS_PACK: OperationPack = {
-  operations: [PILOTO_AUTOMATICO],
-  bots: BOTS,
+  operations: [...sectorOperations, PILOTO_AUTOMATICO],
+  bots: [...BOTS, ...sectorBots],
   skills: SKILLS,
 };

@@ -55,9 +55,9 @@ describe("marketplace catalog", () => {
     f = await setup();
     const pt = catalogForLocale("pt-BR");
     const en = catalogForLocale("en");
-    expect(pt.bots).toHaveLength(18);
+    expect(pt.bots).toHaveLength(36);
     expect(pt.skills).toHaveLength(23);
-    expect(en.bots).toHaveLength(18);
+    expect(en.bots).toHaveLength(36);
     expect(en.skills).toHaveLength(23);
 
     // Every curated bot and skill is valid, secret-free, and free of semicolons or em dashes.

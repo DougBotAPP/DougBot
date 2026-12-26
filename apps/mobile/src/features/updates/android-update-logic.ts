@@ -129,6 +129,9 @@ export interface AndroidUpdateCopy {
   aboutUpToDateToast: string;
   aboutCheckErrorToast: string;
   aboutNoPackageSub: string;
+  /** An update over the air, downloaded and waiting for the app to start again (`live-update.ts`). */
+  liveReady: string;
+  liveRestart: string;
 }
 
 const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
@@ -154,6 +157,8 @@ const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
     aboutUpToDateToast: "Você já está na versão mais recente",
     aboutCheckErrorToast: "Não foi possível verificar atualizações agora",
     aboutNoPackageSub: "Instalação direta",
+    liveReady: "Atualização pronta",
+    liveRestart: "Reiniciar",
   },
   en: {
     title: "New DougBot version",
@@ -177,6 +182,8 @@ const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
     aboutUpToDateToast: "You're already on the latest version",
     aboutCheckErrorToast: "Could not check for updates right now",
     aboutNoPackageSub: "Direct APK install",
+    liveReady: "Update ready",
+    liveRestart: "Restart",
   },
 };
 

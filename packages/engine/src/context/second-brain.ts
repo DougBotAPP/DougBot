@@ -1,5 +1,6 @@
 import { contentWords } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "../cache";
 import { cutText } from "../format";
 import { maskCredentials } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
@@ -172,55 +173,80 @@ export function probeSecondBrain(lex = qmdLex): "qmd" | "portable" | "unavailabl
 export async function matchingActions(db: Database, orgId: string, channels: string[], text: string) {
   const { refs, words } = memoryTerms(text);
   if (!channels.length || (!refs.length && words.length < 2)) return "";
+  const [hasTeam, hasAgent] = cachesEnabled()
+    ? await Promise.all([
+        hasOrgResource(orgId, "teamActions", async () => {
+          const [row] = await db
+            .select({ id: teamActions.id })
+            .from(teamActions)
+            .where(eq(teamActions.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+        hasOrgResource(orgId, "agentActions", async () => {
+          const [row] = await db
+            .select({ id: agentActions.id })
+            .from(agentActions)
+            .where(eq(agentActions.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+      ])
+    : [true, true];
+  if (!hasTeam && !hasAgent) return "";
   const [outside, inside] = await Promise.all([
-    db
-      .select({
-        id: teamActions.id,
-        body: teamActions.summary,
-        title: teamActions.tool,
-        source: teamActions.source,
-        at: teamActions.createdAt,
-      })
-      .from(teamActions)
-      .where(
-        and(
-          eq(teamActions.orgId, orgId),
-          inArray(teamActions.channelId, channels),
-          inArray(teamActions.source, ["approval", "tool"]),
-          isNull(teamActions.ref),
-        ),
-      )
-      .orderBy(desc(teamActions.createdAt))
-      .limit(80),
+    hasTeam
+      ? db
+          .select({
+            id: teamActions.id,
+            body: teamActions.summary,
+            title: teamActions.tool,
+            source: teamActions.source,
+            at: teamActions.createdAt,
+          })
+          .from(teamActions)
+          .where(
+            and(
+              eq(teamActions.orgId, orgId),
+              inArray(teamActions.channelId, channels),
+              inArray(teamActions.source, ["approval", "tool"]),
+              isNull(teamActions.ref),
+            ),
+          )
+          .orderBy(desc(teamActions.createdAt))
+          .limit(80)
+      : [],
     // Only the labels on receipts actually published to an accessible, still live message.
-    db
-      .select({
-        id: agentActions.id,
-        title: agentActions.kind,
-        source: agentActions.kind,
-        body: sql<string>`coalesce(${agentActions.target}->>'title',${agentActions.target}->>'name','')`,
-        at: agentActions.createdAt,
-      })
-      .from(agentActions)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.id, agentActions.messageId),
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, agentActions.channelId),
-          isNull(messages.deletedAt),
-        ),
-      )
-      .where(
-        and(
-          eq(agentActions.orgId, orgId),
-          inArray(agentActions.channelId, channels),
-          isNull(agentActions.undoneAt),
-          inArray(agentActions.targetType, ["issue", "routine", "wiki_page", "thread"]),
-        ),
-      )
-      .orderBy(desc(agentActions.createdAt))
-      .limit(60),
+    hasAgent
+      ? db
+          .select({
+            id: agentActions.id,
+            title: agentActions.kind,
+            source: agentActions.kind,
+            body: sql<string>`coalesce(${agentActions.target}->>'title',${agentActions.target}->>'name','')`,
+            at: agentActions.createdAt,
+          })
+          .from(agentActions)
+          .innerJoin(
+            messages,
+            and(
+              eq(messages.id, agentActions.messageId),
+              eq(messages.orgId, orgId),
+              eq(messages.channelId, agentActions.channelId),
+              isNull(messages.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(agentActions.orgId, orgId),
+              inArray(agentActions.channelId, channels),
+              isNull(agentActions.undoneAt),
+              inArray(agentActions.targetType, ["issue", "routine", "wiki_page", "thread"]),
+            ),
+          )
+          .orderBy(desc(agentActions.createdAt))
+          .limit(60)
+      : [],
   ]);
   const rows = [...outside, ...inside].sort((a, b) => b.at.getTime() - a.at.getTime());
   const docs = rows.filter((r) => {

@@ -43,6 +43,9 @@
    portrait · name over kind · status pill over its detail · owner over who can use it · ⋯
    Every column's first line is one 22 box, so the second lines share a baseline. The columns start where two lines
    centre on the portrait, and a column that wraps grows down: its pill never rises above the portrait's top. */
+.dv-list {
+  container: device-list / inline-size;
+}
 .ac-list__row.dv-row {
   --dv-col-status: 148px;
   --dv-col-people: 172px;
@@ -122,7 +125,7 @@ a.dv-row__detail {
 }
 /* A row's name rises to the portrait's top (`.ac-captop`) only where it leads lines under it (a phone's width, a
    computer asking to join): on a wide row it centres on its status pill's line. */
-@media (width > 640px) {
+@container device-list (width > 640px) {
   .dv-row:not(.dv-row--ask) .dv-row__name.ac-captop {
     margin-block-start: 0;
   }
@@ -167,11 +170,11 @@ a.dv-row__detail {
   pointer-events: none;
 }
 
-/* Phone width: the name beside the 48 portrait, its capitals at the portrait's top, and the status pill with its detail
+/* Narrow list, including beside a widened sidebar: the name beside the 48 portrait, the status pill with its detail
    under both at the row's full width (a portrait never owns a column of three lines). A phone's narrow drawing owns
    no wide column: its pill and detail stack under its name, beside it. Kind and people live on the device's page.
    Phones indent less, the elbow keeps its 4.5 gap to the phone. */
-@media (width <= 640px) {
+@container device-list (width <= 640px) {
   .ac-list__row.dv-row {
     grid-template-columns: 48px minmax(0, 1fr) var(--control-h-sm);
     row-gap: var(--space-2);
@@ -1154,7 +1157,7 @@ a.dv-chiplink:hover {
   grid-row: 1;
   align-self: center;
 }
-@media (width <= 640px) {
+@container device-list (width <= 640px) {
   .dv-row--ask .dv-row__name {
     grid-column: 2 / -1;
   }
@@ -1166,6 +1169,8 @@ a.dv-chiplink:hover {
     grid-column: 1 / -1;
     grid-row: 3;
   }
+}
+@media (width <= 640px) {
   /* The page portrait drops to the 48 grid with the menu on its line, and the name and the chips go under it at the full
      width (a phone has no room for a name beside both). The status line wraps only its action. */
   .dv-pic--page {
