@@ -98,6 +98,21 @@ function errorMessage(t: TFunction, error: unknown) {
   return error instanceof ApiError ? t(actionErrorKey(error.code), { defaultValue: generic }) : generic;
 }
 
+async function runWithBusy(
+  setBusy: (busy: boolean) => void,
+  fn: () => Promise<void>,
+  onError: (error: unknown) => void,
+) {
+  setBusy(true);
+  try {
+    await fn();
+  } catch (error) {
+    onError(error);
+  } finally {
+    setBusy(false);
+  }
+}
+
 function Receipts({ message, list }: { message: Message; list: AgentAction[] }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -268,19 +283,17 @@ function CopyInvitationButton({ action: a }: { action: AgentAction }) {
   const [busy, setBusy] = useState(false);
   const email = invitationToCopy(a, can(org, "invite_people"));
   if (!email) return null;
-  const copy = async () => {
-    setBusy(true);
-    try {
-      const url = (await api.orgs.allInvitations(org.id)).find((i) => i.email === email)?.url;
-      // Accepted or canceled since: there is no link left to hand over.
-      if (!url) return toast.show(t("common.gone"), "error");
-      await copyText(url, () => toast.show(t("common.copied")));
-    } catch (error) {
-      toast.show(errorMessage(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const copy = () =>
+    runWithBusy(
+      setBusy,
+      async () => {
+        const url = (await api.orgs.allInvitations(org.id)).find((i) => i.email === email)?.url;
+        // Accepted or canceled since: there is no link left to hand over.
+        if (!url) return toast.show(t("common.gone"), "error");
+        await copyText(url, () => toast.show(t("common.copied")));
+      },
+      (error) => toast.show(errorMessage(t, error), "error"),
+    );
   return (
     <span className="ag-rc__extra">
       <button type="button" className="ag-rc__btn" disabled={busy} onClick={() => void copy()}>
@@ -304,17 +317,15 @@ function CopyHookButton({ action: a }: { action: AgentAction }) {
   const agent = useDirectory(org.id).agentById.get(a.agentId);
   const routineId = hookToCopy(a, { userId: me.user.id, managesRoutines: managesRoutinesOf(agent) });
   if (!routineId) return null;
-  const copy = async () => {
-    setBusy(true);
-    try {
-      const hook = await api.routines.hook(org.id, routineId);
-      await copyText(hook.url, () => toast.show(t("routines.webhookCopied")));
-    } catch (error) {
-      toast.show(errorMessage(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const copy = () =>
+    runWithBusy(
+      setBusy,
+      async () => {
+        const hook = await api.routines.hook(org.id, routineId);
+        await copyText(hook.url, () => toast.show(t("routines.webhookCopied")));
+      },
+      (error) => toast.show(errorMessage(t, error), "error"),
+    );
   return (
     <span className="ag-rc__extra">
       <button type="button" className="ag-rc__btn" disabled={busy} onClick={() => void copy()}>

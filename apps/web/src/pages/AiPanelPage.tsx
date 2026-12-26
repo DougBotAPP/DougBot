@@ -214,6 +214,22 @@ function buildRulePatch(
   return { chat: {}, brainChain: null };
 }
 
+async function runWithSaving(
+  setSavingId: (id: string | null) => void,
+  id: string,
+  fn: () => Promise<void>,
+  onError: (err: unknown) => void,
+) {
+  setSavingId(id);
+  try {
+    await fn();
+  } catch (err) {
+    onError(err);
+  } finally {
+    setSavingId(null);
+  }
+}
+
 /**
  * Surgical AI Plans Cockpit (`/org/$orgId/ai`, `docs/adr/doug-0171-surgical-plan-control.md`): numbered account
  * slots (`Conta #1 · Titular`, `Reserva #1..#N`, `Isolada`, `Pausada`), per-account ceilings & workload guardrails,
@@ -297,17 +313,16 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
     });
   };
 
-  const saveAgentUpdate = async (agent: AiCockpitAgent, input: AgentBrainInput) => {
-    setSavingAgentId(agent.agentId);
-    try {
-      await api.agents.setBrain(org.id, agent.agentId, agent.rightHand ? { ...input, scope: "workspace" } : input);
-      invalidateCockpit();
-    } catch (err) {
-      toast.show(errorText(t, err));
-    } finally {
-      setSavingAgentId(null);
-    }
-  };
+  const saveAgentUpdate = (agent: AiCockpitAgent, input: AgentBrainInput) =>
+    runWithSaving(
+      setSavingAgentId,
+      agent.agentId,
+      async () => {
+        await api.agents.setBrain(org.id, agent.agentId, agent.rightHand ? { ...input, scope: "workspace" } : input);
+        invalidateCockpit();
+      },
+      (err) => toast.show(errorText(t, err)),
+    );
 
   const handleBatchApply = async () => {
     if (selectedIds.size === 0 || !hasBatchPatch) return;

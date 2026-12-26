@@ -61,7 +61,9 @@ function getSharedObserver(): ResizeObserver | null {
 export function useOverflows(box: RefObject<HTMLElement | null>, active = true, over?: number): boolean {
   const [cut, setCut] = useState(false);
   const cutRef = useRef(false);
-  cutRef.current = cut;
+  useLayoutEffect(() => {
+    cutRef.current = cut;
+  }, [cut]);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !active) return;

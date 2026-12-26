@@ -100,7 +100,9 @@ export function QuoteSelection({
     onQuote(passages);
   };
   const latest = useRef(quote);
-  latest.current = quote;
+  useEffect(() => {
+    latest.current = quote;
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -116,29 +118,112 @@ export function QuoteSelection({
   // biome-ignore lint/correctness/useExhaustiveDependencies: placed again when the selection changes
   useLayoutEffect(() => {
     if (!open) return;
-    const place = () => {
-      const el = button.current;
-      const box = list.current?.getBoundingClientRect();
-      const origin = el?.offsetParent?.getBoundingClientRect();
-      const selection = document.getSelection();
-      if (!el || !box || !origin || !selection?.rangeCount) return;
-      const at = placeQuote(
-        selection.getRangeAt(0).getBoundingClientRect(),
-        { width: el.offsetWidth, height: el.offsetHeight },
-        box,
-        matchesNow(TOUCH),
-      );
-      el.toggleAttribute("data-away", !at);
-      if (!at) return;
-      el.style.left = `${at.left - origin.left}px`;
-      el.style.top = `${at.top - origin.top}px`;
+    type Metrics = {
+      box: { left: number; top: number; right: number; bottom: number };
+      origin: { left: number; top: number };
+      size: { width: number; height: number };
+      touch: boolean;
+      scrollEl: HTMLElement;
+      baseScrollTop: number;
+      baseScrollLeft: number;
+      baseWords: { left: number; top: number; right: number; bottom: number };
+      inList: boolean;
     };
+    let metrics: Metrics | null = null;
+    let dirty = true;
+    let raf = 0;
+    let anchored = false;
+    let lastAway: boolean | null = null;
+    let lastTransform = "";
+
+    const readMetrics = (): Metrics | null => {
+      const el = button.current;
+      const scrollEl = list.current;
+      const selection = document.getSelection();
+      if (!el || !scrollEl || !selection?.rangeCount) return null;
+      const offsetParent = el.offsetParent;
+      if (!offsetParent) return null;
+      const range = selection.getRangeAt(0);
+      const box = scrollEl.getBoundingClientRect();
+      const origin = offsetParent.getBoundingClientRect();
+      const r = range.getBoundingClientRect();
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
+      return {
+        box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+        origin: { left: origin.left, top: origin.top },
+        size,
+        touch: matchesNow(TOUCH),
+        scrollEl,
+        baseScrollTop: scrollEl.scrollTop,
+        baseScrollLeft: scrollEl.scrollLeft,
+        baseWords: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+        inList: scrollEl.contains(range.commonAncestorContainer),
+      };
+    };
+
+    const place = () => {
+      raf = 0;
+      const el = button.current;
+      if (!el) return;
+      if (dirty || !metrics) {
+        metrics = readMetrics();
+        dirty = false;
+      }
+      if (!metrics) return;
+      let words: { left: number; top: number; right: number; bottom: number };
+      if (metrics.inList) {
+        const dy = metrics.baseScrollTop - metrics.scrollEl.scrollTop;
+        const dx = metrics.baseScrollLeft - metrics.scrollEl.scrollLeft;
+        words = {
+          left: metrics.baseWords.left + dx,
+          right: metrics.baseWords.right + dx,
+          top: metrics.baseWords.top + dy,
+          bottom: metrics.baseWords.bottom + dy,
+        };
+      } else {
+        const selection = document.getSelection();
+        if (!selection?.rangeCount) return;
+        const r = selection.getRangeAt(0).getBoundingClientRect();
+        words = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      }
+      const at = placeQuote(words, metrics.size, metrics.box, metrics.touch);
+      const away = !at;
+      if (away !== lastAway) {
+        lastAway = away;
+        el.toggleAttribute("data-away", away);
+      }
+      if (!at) return;
+      if (!anchored) {
+        anchored = true;
+        el.style.left = "0px";
+        el.style.top = "0px";
+      }
+      const next = `translate3d(${at.left - metrics.origin.left}px, ${at.top - metrics.origin.top}px, 0)`;
+      if (lastTransform !== next) {
+        lastTransform = next;
+        el.style.transform = next;
+      }
+    };
+
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(place);
+    };
+    const onScroll = (e: Event) => {
+      if (!metrics || e.target !== metrics.scrollEl) dirty = true;
+      schedule();
+    };
+    const onResize = () => {
+      dirty = true;
+      schedule();
+    };
+
     place();
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onResize);
     };
   }, [open, passages, list]);
 

@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { createContext, lazy, type ReactNode, Suspense, useCallback, useContext, useMemo, useState } from "react";
 import { useOrg } from "@/components/org-context";
 
+const loadLiveOpen = () => import("@/components/live/open");
 const LazyArtifactViewer = lazy(() => import("./ArtifactViewerModal").then((m) => ({ default: m.ArtifactViewer })));
 
 /** An artifact at a version (the latest when left out). */
@@ -46,7 +47,7 @@ export function ArtifactViewerProvider({ children }: { children: ReactNode }) {
   const open = useCallback(
     (id: string, version?: number, set?: ViewerItem[], options?: ViewerOptions) => {
       // A spreadsheet, a presentation or a canvas opens on its own page (ADR 0196 §9), not in the viewer.
-      void import("@/components/live/open").then(({ knownLive, openLivePage }) => {
+      void loadLiveOpen().then(({ knownLive, openLivePage }) => {
         if (knownLive(qc, orgId, id)) openLivePage(navigate, orgId, id, { version });
         else setTarget({ id, version, set, key: id, details: options?.details });
       });

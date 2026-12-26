@@ -189,6 +189,27 @@ interface Drag {
   hole: number;
   label: HTMLElement | null;
   labelWidth: number;
+  labelWidths: Map<string, number>;
+  labelText: string;
+  labelShown: boolean;
+  labelTransform: string;
+  /** Cached layout geometry invalidated on scroll, resize, or strip height changes. */
+  scrollerBox: { left: number; top: number; right: number; bottom: number };
+  originX: number;
+  originY: number;
+  heldRestX: number;
+  heldRestY: number;
+  lastScrollTop: number;
+  geometryDirty: boolean;
+  heightUntil: number;
+  /** Dirty-check caches to avoid redundant DOM style/attribute writes. */
+  itemTransforms: string[];
+  lastLines: string;
+  lastHeight: string;
+  lastSlotX: string;
+  lastSlotY: string;
+  hasSlot: boolean;
+  lastHeldTransform: string;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -237,16 +258,38 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     return { x: o.x + at.x + d.box.face / 2, y: o.y + at.y + d.box.face / 2 };
   };
 
+  /** Batch-read all geometry needed for dragging before any DOM writes occur in the frame. */
+  const refreshGeometry = (d: Drag) => {
+    const sr = scroller.getBoundingClientRect();
+    const stripRect = d.strip.getBoundingClientRect();
+    const at = middle(d.held);
+    d.scrollerBox = { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom };
+    d.originX = stripRect.left + d.box.padLeft;
+    d.originY = stripRect.top + d.box.padTop;
+    d.heldRestX = at.x - d.tx;
+    d.heldRestY = at.y - d.ty;
+    d.lastScrollTop = scroller.scrollTop;
+    d.geometryDirty = false;
+  };
+
+  const applyHeldTransform = (d: Drag, tx: number, ty: number, scale: number) => {
+    d.tx = tx;
+    d.ty = ty;
+    d.scale = scale;
+    const next = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    if (d.lastHeldTransform !== next) {
+      d.lastHeldTransform = next;
+      d.held.style.transform = next;
+    }
+  };
+
   /**
-   * The held face with its middle at a point of the screen. From where it is now, never from where it was put: the
-   * list scrolls and the strip opens under it, and its own place moves with them.
+   * The held face with its middle at a point of the screen. Used during glide frames when the strip or row may still
+   * be transitioning underneath.
    */
   const placeAt = (d: Drag, x: number, y: number, scale: number) => {
     const at = middle(d.held);
-    d.tx += x - at.x;
-    d.ty += y - at.y;
-    d.scale = scale;
-    d.held.style.transform = `translate3d(${d.tx.toFixed(2)}px, ${d.ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    applyHeldTransform(d, d.tx + x - at.x, d.ty + y - at.y, scale);
   };
 
   const stripHeight = (d: Drag, lines: number) => {
@@ -255,103 +298,181 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     return d.box.padTop + d.box.padFoot + lines * d.box.stepY - d.box.rowGap;
   };
 
-  const say = (d: Drag, what: "pin" | "unpin" | "full" | null) => {
-    if (!what) {
-      d.label?.removeAttribute("data-shown");
-      return;
-    }
-    if (!d.label) {
-      const el = doc.createElement("span");
-      el.className = "lab-rail-label";
-      el.dataset.side = "below";
-      el.setAttribute("aria-hidden", "true");
-      doc.body.appendChild(el);
-      d.label = el;
-    }
-    d.label.textContent = options().label(what, d.key);
-    // Its width is read with its words in it, which also lays it out hidden: it then comes down from the face.
-    d.labelWidth = d.label.offsetWidth;
-    d.label.setAttribute("data-shown", "");
+  const ensureLabelEl = (d: Drag) => {
+    if (d.label) return d.label;
+    const el = doc.createElement("span");
+    el.className = "lab-rail-label";
+    el.dataset.side = "below";
+    el.setAttribute("aria-hidden", "true");
+    el.style.left = "0px";
+    el.style.top = "0px";
+    el.style.transition = still() ? "opacity var(--dur-fast) linear" : "opacity var(--dur-fast) var(--out)";
+    doc.body.appendChild(el);
+    d.label = el;
+    return el;
   };
 
-  /** The label under the held face, or over it where the window ends too soon. */
+  /** Measure a newly requested label string once (during the read phase, before scroller/strip writes). */
+  const prepareLabel = (d: Drag, what: "pin" | "unpin" | "full" | null): string | null => {
+    if (!what) return null;
+    const text = options().label(what, d.key);
+    const cached = d.labelWidths.get(text);
+    if (cached !== undefined) {
+      d.labelWidth = cached;
+      return text;
+    }
+    const el = ensureLabelEl(d);
+    if (d.labelText !== text) {
+      el.textContent = text;
+      d.labelText = text;
+    }
+    const width = el.offsetWidth;
+    d.labelWidths.set(text, width);
+    d.labelWidth = width;
+    return text;
+  };
+
+  const say = (d: Drag, text: string | null) => {
+    if (!text) {
+      if (d.labelShown) {
+        d.label?.removeAttribute("data-shown");
+        d.labelShown = false;
+      }
+      return;
+    }
+    const el = ensureLabelEl(d);
+    if (d.labelText !== text) {
+      el.textContent = text;
+      d.labelText = text;
+    }
+    if (!d.labelShown) {
+      el.setAttribute("data-shown", "");
+      d.labelShown = true;
+    }
+  };
+
+  /** The label under the held face, or over it where the window ends too soon (compositor-only translate3d). */
   const followWith = (d: Drag, x: number, y: number) => {
     if (!d.label) return;
     const { tipGap = 6, edgeRoom = 12 } = options();
     const half = d.box.face / 2;
     const under = y + half + tipGap + LABEL_H / 2;
     const fits = under + LABEL_H / 2 <= win.innerHeight - edgeRoom;
-    d.label.style.setProperty("--tip-y", `${Math.round(fits ? under : y - half - tipGap - LABEL_H / 2)}px`);
-    const left = clamp(x - d.labelWidth / 2, edgeRoom, win.innerWidth - edgeRoom - d.labelWidth);
-    d.label.style.left = `${Math.round(left)}px`;
+    const tipY = Math.round(fits ? under : y - half - tipGap - LABEL_H / 2);
+    const top = tipY - LABEL_H / 2;
+    const left = Math.round(clamp(x - d.labelWidth / 2, edgeRoom, win.innerWidth - edgeRoom - d.labelWidth));
+    const next = `translate3d(${left}px, ${top}px, 0)`;
+    if (d.labelTransform !== next) {
+      d.labelTransform = next;
+      d.label.style.transform = next;
+    }
   };
 
   /** What letting go here would do, shown: the others open the place or close up, the strip takes the lines it needs. */
-  const show = (d: Drag, zone: Zone, hole: number) => {
+  const show = (d: Drag, zone: Zone, hole: number, labelText: string | null, t: number) => {
     d.zone = zone;
     d.hole = hole;
     const count = d.items.length;
     const slots = previewSlots(count, d.from, hole);
-    d.items.forEach((el, i) => {
-      if (i === d.from) return;
+    for (let i = 0; i < count; i++) {
+      if (i === d.from) continue;
+      const el = d.items[i];
+      if (!el) continue;
       const at = slotAt(d.box, slots[i] ?? i);
       const home = slotAt(d.box, i);
       const dx = at.x - home.x;
       const dy = at.y - home.y;
-      el.style.transform = dx || dy ? `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)` : "";
-    });
+      const next = dx || dy ? `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)` : "";
+      if (d.itemTransforms[i] !== next) {
+        d.itemTransforms[i] = next;
+        el.style.transform = next;
+      }
+    }
     const shown = d.kind === "pin" ? (zone === "list" ? count - 1 : count) : hole >= 0 ? count + 1 : count;
     const lines = linesFor(shown, d.box.cols);
-    d.strip.dataset.lines = String(lines);
-    d.strip.style.height = `${stripHeight(d, lines)}px`;
+    const nextLines = String(lines);
+    if (d.lastLines !== nextLines) {
+      d.lastLines = nextLines;
+      d.strip.dataset.lines = nextLines;
+    }
+    const nextHeight = `${stripHeight(d, lines)}px`;
+    if (d.lastHeight !== nextHeight) {
+      d.lastHeight = nextHeight;
+      d.strip.style.height = nextHeight;
+      if (d.kind === "row") {
+        d.geometryDirty = true;
+        d.heightUntil = t + LAND_MS + 34;
+      }
+    }
     if (hole >= 0) {
       const at = slotAt(d.box, hole);
       // 2 past the face on every side, as the plate a face stands on (`.lab-side__pin::before`).
-      d.strip.style.setProperty("--slot-x", `${(d.box.padLeft + at.x - 2).toFixed(2)}px`);
-      d.strip.style.setProperty("--slot-y", `${(d.box.padTop + at.y - 2).toFixed(2)}px`);
-      if (!d.strip.hasAttribute("data-slot")) {
-        // Placed before it shows, so it fades in where it is instead of gliding in from where it last was.
-        void d.strip.offsetWidth;
+      const nextSlotX = `${(d.box.padLeft + at.x - 2).toFixed(2)}px`;
+      const nextSlotY = `${(d.box.padTop + at.y - 2).toFixed(2)}px`;
+      if (d.lastSlotX !== nextSlotX) {
+        d.lastSlotX = nextSlotX;
+        d.strip.style.setProperty("--slot-x", nextSlotX);
+      }
+      if (d.lastSlotY !== nextSlotY) {
+        d.lastSlotY = nextSlotY;
+        d.strip.style.setProperty("--slot-y", nextSlotY);
+      }
+      if (!d.hasSlot) {
+        d.hasSlot = true;
         d.strip.setAttribute("data-slot", "");
       }
-    } else d.strip.removeAttribute("data-slot");
-    say(d, d.kind === "pin" ? (zone === "list" ? "unpin" : null) : zone === "strip" ? (d.room ? "pin" : "full") : null);
+    } else if (d.hasSlot) {
+      d.hasSlot = false;
+      d.strip.removeAttribute("data-slot");
+    }
+    say(d, labelText);
   };
 
-  /** Where the held face's middle is, read as what letting go there would do. */
-  const look = (d: Drag, x: number, y: number) => {
-    const o = origin(d);
+  /** Compute target zone and slot from cached strip origin (zero DOM reads). */
+  const computeTarget = (d: Drag, x: number, y: number): { zone: Zone; hole: number } => {
     const count = d.items.length;
     const { cols, stepY, rowGap, face } = d.box;
     // Under the last line by half a face: a face is off the strip once it has left its line whole.
-    const foot = (lines: number) => o.y + (lines > 0 ? lines * stepY - rowGap + face / 2 : 0);
+    const foot = (lines: number) => d.originY + (lines > 0 ? lines * stepY - rowGap + face / 2 : 0);
     let zone: Zone;
     let hole = -1;
     if (d.kind === "pin") {
       zone = y < foot(d.restLines) ? "strip" : "list";
-      if (zone === "strip") hole = nearestSlot(d.box, count, x - o.x, y - o.y);
+      if (zone === "strip") hole = nearestSlot(d.box, count, x - d.originX, y - d.originY);
     } else {
       // Once on the strip it stays on it down to the line it opened: no flicker at the edge.
       const open = d.zone === "strip" && d.room ? linesFor(count + 1, cols) : d.restLines;
       zone = y < foot(open) ? "strip" : "away";
-      if (zone === "strip" && d.room) hole = nearestSlot(d.box, count + 1, x - o.x, y - o.y);
+      if (zone === "strip" && d.room) hole = nearestSlot(d.box, count + 1, x - d.originX, y - d.originY);
     }
-    if (zone !== d.zone || hole !== d.hole) show(d, zone, hole);
+    return { zone, hole };
   };
 
-  /** One frame of a held face: where the pointer has it, what that would do, the label along. */
-  const step = (d: Drag) => {
+  /** One frame of a held face: read cached/refreshed geometry first, then apply all dirty-checked writes. */
+  const step = (d: Drag, t = now(), allowRefresh = true) => {
+    if (allowRefresh && (d.geometryDirty || (d.kind === "row" && d.heightUntil > 0 && t <= d.heightUntil))) {
+      refreshGeometry(d);
+    }
     const { face } = d.box;
-    const box = scroller.getBoundingClientRect();
-    const k = still() ? 1 : ease(Math.min(1, (now() - d.liftedAt) / LIFT_MS));
+    const box = d.scrollerBox;
+    const k = still() ? 1 : ease(Math.min(1, (t - d.liftedAt) / LIFT_MS));
     // A row is taken by its face wherever it was pressed: the face comes under the pointer as it lifts.
     const grabX = d.kind === "row" ? d.grabX + (face / 2 - d.grabX) * k : d.grabX;
     const grabY = d.kind === "row" ? d.grabY + (face / 2 - d.grabY) * k : d.grabY;
     // Inside the scroller, which cuts and fades whatever leaves it.
     const x = clamp(pointer.x - grabX, box.left, box.right - face) + face / 2;
     const y = clamp(pointer.y - grabY, box.top, box.bottom - face) + face / 2;
-    look(d, x, y);
-    placeAt(d, x, y, 1 + (LIFT_SCALE - 1) * k);
+
+    const { zone, hole } = computeTarget(d, x, y);
+    const changed = zone !== d.zone || hole !== d.hole;
+    const what: "pin" | "unpin" | "full" | null =
+      d.kind === "pin" ? (zone === "list" ? "unpin" : null) : zone === "strip" ? (d.room ? "pin" : "full") : null;
+    // Read label width before any scroller/strip writes so no forced reflow occurs.
+    const labelText = changed ? prepareLabel(d, what) : null;
+
+    // Write phase only from here on.
+    if (changed) show(d, zone, hole, labelText, t);
+    applyHeldTransform(d, x - d.heldRestX, y - d.heldRestY, 1 + (LIFT_SCALE - 1) * k);
     followWith(d, x, y);
   };
 
@@ -359,9 +480,23 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     const d = drag;
     if (!d || phase !== "drag") return;
     if (!d.held.isConnected || !d.strip.isConnected) return clear();
-    const box = scroller.getBoundingClientRect();
-    if (pointer.y < box.top + EDGE && scroller.scrollTop > 0) scroller.scrollTop -= SCROLL_STEP;
-    step(d);
+    const t = now();
+    if (d.geometryDirty || (d.kind === "row" && d.heightUntil > 0 && t <= d.heightUntil)) {
+      refreshGeometry(d);
+    }
+    if (pointer.y < d.scrollerBox.top + EDGE && d.lastScrollTop > 0) {
+      const before = d.lastScrollTop;
+      const next = Math.max(0, before - SCROLL_STEP);
+      scroller.scrollTop = next;
+      const delta = next - before;
+      if (delta !== 0) {
+        d.lastScrollTop = next;
+        d.originY -= delta;
+        d.heldRestY -= delta;
+        d.geometryDirty = true;
+      }
+    }
+    step(d, t, false);
     frame = win.requestAnimationFrame(tick);
   };
 
@@ -398,7 +533,7 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
    */
   const glide = (d: Drag, to: () => { x: number; y: number } | null, scale: number, done: () => void) => {
     const started = now();
-    const from = middle(d.held);
+    const from = { x: d.heldRestX + d.tx, y: d.heldRestY + d.ty };
     const scale0 = d.scale;
     const ms = still() ? 0 : LAND_MS;
     const run = () => {
@@ -410,7 +545,8 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
       if (k < 1) frame = win.requestAnimationFrame(run);
       else done();
     };
-    run();
+    if (ms > 0) frame = win.requestAnimationFrame(run);
+    else run();
   };
 
   /** What stands under an item of the list, top to bottom: the items after it, then whatever follows their list. */
@@ -441,11 +577,13 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     const room = rowRoom(row);
     const timing = { duration: LAND_MS, easing: OUT };
     const from = `translate3d(0, ${(-room).toFixed(2)}px, 0)`;
+    const visible: HTMLElement[] = [];
     for (const el of under(row)) {
       // Where it stood, one row higher, was already past the foot: so is everything after it.
       if (el.getBoundingClientRect().top - room >= view.bottom) break;
-      el.animate([{ transform: from }, { transform: "none" }], timing);
+      visible.push(el);
     }
+    for (const el of visible) el.animate([{ transform: from }, { transform: "none" }], timing);
     row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
   };
 
@@ -460,9 +598,21 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
   const home = (d: Drag) => {
     phase = "landing";
     win.cancelAnimationFrame(frame);
-    for (const el of d.items) if (el !== d.held) el.style.transform = "";
-    d.strip.dataset.lines = String(d.restLines);
-    d.strip.style.height = `${d.restHeight}px`;
+    for (let i = 0; i < d.items.length; i++) {
+      const el = d.items[i];
+      if (!el || el === d.held) continue;
+      if (d.itemTransforms[i]) {
+        d.itemTransforms[i] = "";
+        el.style.transform = "";
+      }
+    }
+    const restLinesStr = String(d.restLines);
+    d.lastLines = restLinesStr;
+    d.strip.dataset.lines = restLinesStr;
+    const restHeightStr = `${d.restHeight}px`;
+    d.lastHeight = restHeightStr;
+    d.strip.style.height = restHeightStr;
+    d.hasSlot = false;
     d.strip.removeAttribute("data-slot");
     say(d, null);
     // Its own place on the screen now: where it is, less its own move.
@@ -479,7 +629,7 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
 
   const letGo = (d: Drag) => {
     win.cancelAnimationFrame(frame);
-    step(d);
+    step(d, now(), true);
     const { key, hole } = d;
     const o = options();
     say(d, null);
@@ -497,7 +647,8 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     phase = "landing";
     if (d.kind === "row") {
       // Its row shuts as its face lands: the list is already as it will be once the strip has the face.
-      d.item.style.setProperty("--row-out", `${rowRoom(d.item).toFixed(2)}px`);
+      const room = rowRoom(d.item);
+      d.item.style.setProperty("--row-out", `${room.toFixed(2)}px`);
       d.item.setAttribute("data-going", "");
     }
     glide(
@@ -524,12 +675,17 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     strip.dataset.lines = items.length ? "1" : "0";
     if (!items.length) strip.style.height = "0px";
     strip.setAttribute("data-drag", "");
+    // Batch all initial layout reads together before the subsequent DOM writes.
     const box = readStrip(strip);
     const restLines = linesFor(items.length, box.cols);
-    const restHeight = items.length ? strip.getBoundingClientRect().height : 0;
-    strip.dataset.lines = String(restLines);
-    strip.style.height = `${restHeight}px`;
+    const sr = scroller.getBoundingClientRect();
+    const stripRect = strip.getBoundingClientRect();
+    const restHeight = items.length ? stripRect.height : 0;
     const at = held.getBoundingClientRect();
+    const restLinesStr = String(restLines);
+    const restHeightStr = `${restHeight}px`;
+    strip.dataset.lines = restLinesStr;
+    strip.style.height = restHeightStr;
     const d: Drag = {
       kind: p.kind,
       key: p.key,
@@ -553,6 +709,25 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
       hole: -1,
       label: null,
       labelWidth: 0,
+      labelWidths: new Map(),
+      labelText: "",
+      labelShown: false,
+      labelTransform: "",
+      scrollerBox: { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom },
+      originX: stripRect.left + box.padLeft,
+      originY: stripRect.top + box.padTop,
+      heldRestX: at.left + at.width / 2,
+      heldRestY: at.top + at.height / 2,
+      lastScrollTop: scroller.scrollTop,
+      geometryDirty: false,
+      heightUntil: 0,
+      itemTransforms: items.map(() => ""),
+      lastLines: restLinesStr,
+      lastHeight: restHeightStr,
+      lastSlotX: "",
+      lastSlotY: "",
+      hasSlot: false,
+      lastHeldTransform: "",
     };
     drag = d;
     press = null;
@@ -561,6 +736,10 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     doc.body.classList.add("lab-side-dragging");
     doc.getSelection?.()?.removeAllRanges();
     tick();
+  };
+
+  const invalidateGeometry = () => {
+    if (drag) drag.geometryDirty = true;
   };
 
   /** The press that ends a drag isn't a click on what is under it. */
@@ -625,6 +804,8 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     doc.addEventListener("pointercancel", giveUp);
     doc.addEventListener("keydown", onKey, true);
     win.addEventListener("blur", giveUp);
+    win.addEventListener("resize", invalidateGeometry, { passive: true });
+    scroller.addEventListener("scroll", invalidateGeometry, { passive: true });
   }
   function unlisten() {
     doc.removeEventListener("pointermove", onMove);
@@ -632,6 +813,8 @@ export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOpt
     doc.removeEventListener("pointercancel", giveUp);
     doc.removeEventListener("keydown", onKey, true);
     win.removeEventListener("blur", giveUp);
+    win.removeEventListener("resize", invalidateGeometry);
+    scroller.removeEventListener("scroll", invalidateGeometry);
   }
 
   const onDown = (e: PointerEvent) => {

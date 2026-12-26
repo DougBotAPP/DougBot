@@ -314,33 +314,34 @@ const EMPTY_STOPS_STORE: StopsStore = {
   subscribe: () => () => {},
 };
 const StopsContext = createContext<StopsStore>(EMPTY_STOPS_STORE);
+const loadErrors = () => import("@dougbot/client/lib/errors");
 
-export function StopsProvider({ value, children }: { value: StopsHere; children: ReactNode }) {
-  const storeRef = useRef<{ current: StopsHere; store: StopsStore; listeners: Set<() => void> } | null>(null);
-  if (!storeRef.current) {
-    const listeners = new Set<() => void>();
-    const container: { current: StopsHere; store: StopsStore; listeners: Set<() => void> } = {
-      current: value,
-      listeners,
-      store: {
-        get: () => container.current,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
+class StopsContainer {
+  current: StopsHere;
+  listeners = new Set<() => void>();
+  store: StopsStore;
+  constructor(initial: StopsHere) {
+    this.current = initial;
+    this.store = {
+      get: () => this.current,
+      subscribe: (listener) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
       },
     };
-    storeRef.current = container;
-  } else {
-    storeRef.current.current = value;
   }
+  publish(next: StopsHere) {
+    this.current = next;
+    for (const listener of this.listeners) listener();
+  }
+}
+
+export function StopsProvider({ value, children }: { value: StopsHere; children: ReactNode }) {
+  const [entry] = useState(() => new StopsContainer(value));
   useLayoutEffect(() => {
-    const entry = storeRef.current;
-    if (!entry) return;
-    entry.current = value;
-    for (const listener of entry.listeners) listener();
-  }, [value]);
-  return <StopsContext.Provider value={storeRef.current.store}>{children}</StopsContext.Provider>;
+    entry.publish(value);
+  }, [entry, value]);
+  return <StopsContext.Provider value={entry.store}>{children}</StopsContext.Provider>;
 }
 
 /**
@@ -431,10 +432,7 @@ function AnswerGitHub({ messageId }: { messageId: string }) {
         setBusy(true);
         void api.chat
           .answerGitHub(org.id, messageId)
-          .catch(
-            (error: unknown) =>
-              void import("@dougbot/client/lib/errors").then((m) => toast.show(m.errorText(t, error), "error")),
-          )
+          .catch((error: unknown) => void loadErrors().then((m) => toast.show(m.errorText(t, error), "error")))
           .finally(() => setBusy(false));
       }}
     >

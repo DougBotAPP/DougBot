@@ -446,9 +446,10 @@ describe("a pinned face, taken down onto the list", () => {
     expect(tip.hasAttribute("data-shown")).toBe(true);
     expect(tip.dataset.side).toBe("below");
     expect(tip.getAttribute("aria-hidden")).toBe("true");
-    // Under the face: half a face, the gap, half the label.
-    expect(tip.style.getPropertyValue("--tip-y")).toBe("304px");
-    expect(tip.style.left).toBe("84px");
+    // Under the face: half a face (22), the gap (6), positioned via compositor translate3d from (0, 0).
+    expect(tip.style.left).toBe("0px");
+    expect(tip.style.top).toBe("0px");
+    expect(tip.style.transform).toBe("translate3d(84px, 288px, 0)");
 
     moveTo(from.x, from.y);
     c.frame();
@@ -484,12 +485,12 @@ describe("a pinned face, taken down onto the list", () => {
     moveTo(84, 156);
     moveTo(84, 260);
     c.frame();
-    expect(label()?.style.getPropertyValue("--tip-y")).toBe("308px");
+    expect(label()?.style.transform).toBe("translate3d(84px, 292px, 0)");
     w.innerHeight = 330;
     moveTo(84, 262);
     c.frame();
-    // 262 + 22 + 10 + 32 = 326 is past 330 - 16: over the face instead.
-    expect(label()?.style.getPropertyValue("--tip-y")).toBe("214px");
+    // 262 + 22 + 10 + 32 = 326 is past 330 - 16: over the face instead (262 - 22 - 10 - 32 = 198).
+    expect(label()?.style.transform).toBe("translate3d(84px, 198px, 0)");
   });
 
   test("let go there it fades where it is and is taken off; its row then comes in as the list has it", () => {

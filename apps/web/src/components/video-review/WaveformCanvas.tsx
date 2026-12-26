@@ -156,6 +156,60 @@ function resample(peaks: number[], count: number): number[] {
   });
 }
 
+const widthListeners = new WeakMap<Element, (width: number) => void>();
+let sharedWaveObserver: ResizeObserver | null = null;
+let sharedWaveObserverCtor: typeof ResizeObserver | null = null;
+
+function isNativeResizeObserver(): boolean {
+  return (
+    typeof ResizeObserver === "function" && Function.prototype.toString.call(ResizeObserver).includes("[native code]")
+  );
+}
+
+function getSharedWaveObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (!sharedWaveObserver || sharedWaveObserverCtor !== ResizeObserver) {
+    sharedWaveObserverCtor = ResizeObserver;
+    sharedWaveObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const cb = widthListeners.get(entry.target);
+        if (!cb) continue;
+        const inlineSize = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+        cb(Math.round(inlineSize));
+      }
+    });
+  }
+  return sharedWaveObserver;
+}
+
+interface WavePalette {
+  ink: string;
+  ok: string;
+  warn: string;
+}
+let cachedPaletteTheme: string | null = null;
+const paletteCache = new Map<string, WavePalette>();
+
+function readWavePalette(el: HTMLCanvasElement): WavePalette {
+  const theme = el.ownerDocument?.documentElement?.dataset.theme ?? "";
+  if (cachedPaletteTheme !== theme) {
+    cachedPaletteTheme = theme;
+    paletteCache.clear();
+  }
+  const key = el.className;
+  const hit = paletteCache.get(key);
+  if (hit) return hit;
+  const cs = getComputedStyle(el);
+  const entry: WavePalette = {
+    ink: cs.color || "currentColor",
+    ok: cs.getPropertyValue("--ok").trim(),
+    warn: cs.getPropertyValue("--warn").trim(),
+  };
+  if (paletteCache.size >= 32) paletteCache.clear();
+  paletteCache.set(key, entry);
+  return entry;
+}
+
 export interface WaveformCanvasProps {
   /** Loudness points from the editor's timeline, each 0..1, spread over the clip. */
   peaks?: number[];
@@ -189,16 +243,20 @@ export function WaveformCanvas({
   const [envelope, setEnvelope] = useState<Float32Array | null>(() => (src ? (cache.get(src) ?? null) : null));
   const own = peaks && peaks.length > 0;
 
-  // The canvas's width as laid out, for its pixels.
+  // The canvas's width as laid out, for its pixels (shared ResizeObserver reading contentBoxSize).
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const measure = () => setWidth(el.clientWidth);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    const apply = (next: number) => setWidth((prev) => (prev === next ? prev : next));
+    const ro = getSharedWaveObserver();
+    if (!ro || !isNativeResizeObserver()) apply(el.clientWidth);
+    if (!ro) return;
+    widthListeners.set(el, apply);
+    ro.observe(el);
+    return () => {
+      widthListeners.delete(el);
+      ro.unobserve(el);
+    };
   }, []);
 
   // No points: the file's sound, decoded once for every clip of it.
@@ -230,12 +288,16 @@ export function WaveformCanvas({
       ctx = null;
     }
     if (!ctx) return;
+    // Read cached CSS colors before mutating canvas attributes so no style recalc is forced.
+    const palette = !color || cutSafe !== undefined ? readWavePalette(el) : null;
+    const ink = color ?? palette?.ink ?? "currentColor";
     const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-    el.width = Math.round(width * dpr);
-    el.height = Math.round(height * dpr);
+    const pw = Math.round(width * dpr);
+    const ph = Math.round(height * dpr);
+    if (el.width !== pw) el.width = pw;
+    if (el.height !== ph) el.height = ph;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const ink = color ?? getComputedStyle(el).color ?? "currentColor";
     const count = Math.max(1, Math.min(MAX_BARS, Math.max(MIN_BARS, Math.floor(width / 3)), Math.floor(width / 2)));
     const end = totalDurationMs ? Math.min(endMs, totalDurationMs) : endMs;
     const bars = own ? resample(peaks ?? [], count) : envelope ? barsOf(envelope, startMs, end, count) : [];
@@ -248,17 +310,18 @@ export function WaveformCanvas({
     } else {
       const step = width / bars.length;
       const bar = Math.max(1, step * 0.6);
+      const pad = (step - bar) / 2;
       ctx.globalAlpha = 0.9;
-      bars.forEach((v, i) => {
-        const h = Math.max(1, v * (height - 2));
-        ctx.fillRect(i * step + (step - bar) / 2, mid - h / 2, bar, h);
-      });
+      ctx.beginPath();
+      for (let i = 0; i < bars.length; i += 1) {
+        const h = Math.max(1, (bars[i] ?? 0) * (height - 2));
+        ctx.rect(i * step + pad, mid - h / 2, bar, h);
+      }
+      ctx.fill();
     }
     // The cut's edges: a short calm mark where it falls in silence, two ticks where it may eat a word.
     if (cutSafe !== undefined) {
-      const edge = getComputedStyle(el)
-        .getPropertyValue(cutSafe ? "--ok" : "--warn")
-        .trim();
+      const edge = cutSafe ? palette?.ok : palette?.warn;
       ctx.fillStyle = edge || ink;
       ctx.globalAlpha = cutSafe ? 0.9 : 1;
       const tick = cutSafe ? height * 0.4 : height;

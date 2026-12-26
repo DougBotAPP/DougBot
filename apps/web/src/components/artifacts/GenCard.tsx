@@ -325,7 +325,9 @@ function GeneratedVideo({
 }) {
   const [frame, setFrame] = useState<HTMLVideoElement | null>(null);
   const finish = useRef(onArrived);
-  finish.current = onArrived;
+  useEffect(() => {
+    finish.current = onArrived;
+  }, [onArrived]);
   useEffect(() => {
     if (!arriving) return;
     // Release the player even if the browser only preloads metadata or can't draw the frame.
@@ -452,7 +454,7 @@ function Waiting({ kind, active }: { kind: "image" | "video"; active: boolean })
   }, [ref, words]);
   useLayoutEffect(() => {
     if (!shown || !ref.current || typeof ImageData === "undefined") return;
-    waveImage ??= new ImageData(wavePixels(), WAVE_WIDTH, WAVE_HEIGHT);
+    if (!waveImage) waveImage = new ImageData(wavePixels(), WAVE_WIDTH, WAVE_HEIGHT);
     for (const canvas of ref.current.querySelectorAll<HTMLCanvasElement>(".gen-card__wave"))
       canvas.getContext("2d")?.putImageData(waveImage, 0, 0);
   }, [ref, shown]);
@@ -511,7 +513,9 @@ async function revealSource(src: string | HTMLVideoElement) {
 function Arrival({ src, onDone }: { src: string | HTMLVideoElement; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const finish = useRef(onDone);
-  finish.current = onDone;
+  useEffect(() => {
+    finish.current = onDone;
+  }, [onDone]);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
@@ -669,12 +673,20 @@ function useNarrow(ref: React.RefObject<HTMLElement | null>) {
     const el = ref.current;
     if (!el) return;
     // Not laid out yet (width 0): the wide foot, as the card's own CSS width says it will be.
-    const read = () => {
-      const w = el.getBoundingClientRect().width;
-      setNarrow(w > 0 && w < NARROW_PX);
+    const apply = (w: number) => {
+      const next = w > 0 && w < NARROW_PX;
+      setNarrow((prev) => (prev === next ? prev : next));
     };
-    read();
-    const watch = new ResizeObserver(read);
+    if (typeof ResizeObserver === "undefined") {
+      apply(el.getBoundingClientRect().width);
+      return;
+    }
+    const watch = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      const w = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+      apply(w);
+    });
     watch.observe(el);
     return () => watch.disconnect();
   }, [ref]);

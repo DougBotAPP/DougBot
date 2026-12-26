@@ -53,7 +53,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useFilterCopy } from "@/components/filters";
@@ -85,6 +85,42 @@ const SEARCH_FROM = 8;
 
 type Kind = "requests" | "links" | "emails";
 
+const EMPTY_REQUESTS: JoinRequest[] = [];
+const EMPTY_LINKS: InviteLink[] = [];
+const EMPTY_INVITATIONS: InvitationWithStatus[] = [];
+
+type RankedRole = { name: string; rank: number };
+type RoleIndex = ReadonlyMap<string, RankedRole>;
+
+function sortedRoleNames(roleById: RoleIndex, ids: readonly string[] | undefined): string[] {
+  if (!ids || ids.length === 0) return [];
+  if (ids.length === 1) {
+    const one = roleById.get(ids[0] ?? "");
+    return one ? [one.name] : [];
+  }
+  const seen = new Set<string>();
+  const found: RankedRole[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = roleById.get(id);
+    if (entry) found.push(entry);
+  }
+  found.sort((a, b) => a.rank - b.rank);
+  return found.map((x) => x.name);
+}
+
+function foldWords(...words: (string | null | undefined)[]): string {
+  return fold(words.filter(Boolean).join(" "));
+}
+
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
 /**
  * Configurações › Pessoas › Convites (ADR 0184), for whoever may invite: who waits on them (requests through a link
  * and members' suggestions), the links, each with what it gives and its state, and the invitations by e-mail. Each
@@ -99,32 +135,77 @@ export function InvitesPage() {
   const requests = useJoinRequests(org.id);
   const links = useInviteLinks(org.id);
   const invitations = useAllInvitations(org.id);
-  const roles = useRoles(org.id).data?.roles ?? [];
+  const rolesData = useRoles(org.id).data?.roles;
+  const roles = useMemo(() => rolesData ?? [], [rolesData]);
   const channels = useChannels(org.id).data ?? [];
   const invite = useInviteDialog();
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<Kind[]>([]);
   const filterCopy = useFilterCopy();
   const look = { roles, channels, agentName: (id: string) => dir.agentById.get(id)?.name, general: true };
-  const roleNames = (ids: readonly string[] | undefined) =>
-    sortRoles(roles.filter((r) => (ids ?? []).includes(r.id)))
-      .map((r) => r.name)
-      .join(" ");
+  const roleById = useMemo<RoleIndex>(() => {
+    const sorted = sortRoles(roles);
+    const map = new Map<string, RankedRole>();
+    for (let i = 0; i < sorted.length; i += 1) {
+      const r = sorted[i];
+      if (r) map.set(r.id, { name: r.name, rank: i });
+    }
+    return map;
+  }, [roles]);
+  const memberWord = t("roles.member");
+  const allRequests = requests.data ?? EMPTY_REQUESTS;
+  const allLinks = links.data ?? EMPTY_LINKS;
+  const allInvitations = invitations.data ?? EMPTY_INVITATIONS;
+  const indexedRequests = useMemo(
+    () =>
+      allRequests.map((r) => ({
+        item: r,
+        key: foldWords(r.name, r.email, sortedRoleNames(roleById, r.link?.roleIds).join(" "), r.suggestedBy),
+      })),
+    [allRequests, roleById],
+  );
+  const indexedLinks = useMemo(
+    () =>
+      allLinks.map((l) => ({
+        item: l,
+        key: foldWords(sortedRoleNames(roleById, l.roleIds).join(" ") || memberWord, l.createdBy),
+      })),
+    [allLinks, roleById, memberWord],
+  );
+  const indexedInvitations = useMemo(
+    () =>
+      allInvitations.map((i) => ({
+        item: i,
+        key: foldWords(i.email, sortedRoleNames(roleById, i.roleIds).join(" ") || memberWord, i.invitedBy),
+      })),
+    [allInvitations, roleById, memberWord],
+  );
   const q = fold(query.trim());
-  const hit = (...words: (string | null | undefined)[]) => !q || fold(words.filter(Boolean).join(" ")).includes(q);
-  const wants = (k: Kind) => kinds.length === 0 || kinds.includes(k);
-  const allRequests = requests.data ?? [];
-  const allLinks = links.data ?? [];
-  const allInvitations = invitations.data ?? [];
-  const shownRequests = wants("requests")
-    ? allRequests.filter((r) => hit(r.name, r.email, roleNames(r.link?.roleIds), r.suggestedBy))
-    : [];
-  const shownLinks = wants("links")
-    ? allLinks.filter((l) => hit(roleNames(l.roleIds) || t("roles.member"), l.createdBy))
-    : [];
-  const shownInvitations = wants("emails")
-    ? allInvitations.filter((i) => hit(i.email, roleNames(i.roleIds) || t("roles.member"), i.invitedBy))
-    : [];
+  const wantRequests = kinds.length === 0 || kinds.includes("requests");
+  const wantLinks = kinds.length === 0 || kinds.includes("links");
+  const wantEmails = kinds.length === 0 || kinds.includes("emails");
+  const shownRequests = useMemo(
+    () =>
+      !wantRequests
+        ? EMPTY_REQUESTS
+        : !q
+          ? allRequests
+          : indexedRequests.filter((e) => e.key.includes(q)).map((e) => e.item),
+    [wantRequests, q, allRequests, indexedRequests],
+  );
+  const shownLinks = useMemo(
+    () => (!wantLinks ? EMPTY_LINKS : !q ? allLinks : indexedLinks.filter((e) => e.key.includes(q)).map((e) => e.item)),
+    [wantLinks, q, allLinks, indexedLinks],
+  );
+  const shownInvitations = useMemo(
+    () =>
+      !wantEmails
+        ? EMPTY_INVITATIONS
+        : !q
+          ? allInvitations
+          : indexedInvitations.filter((e) => e.key.includes(q)).map((e) => e.item),
+    [wantEmails, q, allInvitations, indexedInvitations],
+  );
   const total = allRequests.length + allLinks.length + allInvitations.length;
   const loaded = requests.isSuccess && links.isSuccess && invitations.isSuccess;
   const filtered = q !== "" || kinds.length > 0;
@@ -203,7 +284,7 @@ export function InvitesPage() {
             </List>
           )}
         <WaitingRequests requests={shownRequests} look={look} focus={search.request} action={search.do} />
-        <InviteLinks links={shownLinks} look={look} />
+        <InviteLinks links={shownLinks} look={look} roleById={roleById} />
         <EmailInvitations invitations={shownInvitations} look={look} loading={invitations.isLoading} />
       </div>
     </div>
@@ -538,7 +619,7 @@ const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.cr
  * gives, how many it took and until when, whose it is when not the viewer's; "Copiar link" and ⋯ (Editar, Desativar
  * link). A link made before links could be shown again can only be turned off.
  */
-function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look }) {
+function InviteLinks({ links, look, roleById }: { links: readonly InviteLink[]; look: Look; roleById: RoleIndex }) {
   const { t, i18n } = useTranslation();
   const config = useAuthConfig();
   const { org, me } = useOrg();
@@ -556,7 +637,7 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
       <GroupHeading title={t("invites.links")} count={links.length} />
       <List>
         {shown.rows.map((l) => {
-          const cargos = sortRoles(look.roles.filter((r) => (l.roleIds ?? []).includes(r.id))).map((r) => r.name);
+          const cargos = sortedRoleNames(roleById, l.roleIds);
           const title = cargos.length ? joinNames(cargos, t) : t("roles.member");
           const left = l.neverExpires ? null : timeLeft(t, l.expiresAt);
           const soon = linkNeedsAttention(l);
@@ -784,7 +865,7 @@ function EmailInvitations({
         const news = sendingNews(t, [{ email: inv.email, delivery: res.delivery }]);
         // Nothing reads as sent again that the mail server didn't take.
         if (news.notSent) {
-          setResent(({ [inv.id]: _, ...rest }) => rest);
+          setResent((prev) => omitKey(prev, inv.id));
           return toast.show(news.notSent, "error");
         }
         setResent((prev) => ({ ...prev, [inv.id]: res.expiresAt }));

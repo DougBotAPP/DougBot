@@ -1,7 +1,16 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
+
+const device = domWindow().happyDOM.settings.device;
+const motion = device.prefersReducedMotion;
+beforeAll(() => {
+  device.prefersReducedMotion = "no-preference";
+});
+afterAll(() => {
+  device.prefersReducedMotion = motion;
+});
 
 import {
   attachPartDrag,
@@ -129,8 +138,27 @@ function setup(options: Partial<PartDragOptions> = {}) {
     ...options,
   };
   const drag: PartDrag = attachPartDrag(l.scroller, () => opts);
+  const win = document.defaultView as unknown as Window & typeof globalThis;
+  let rafId = 0;
+  const rafQueue = new Map<number, FrameRequestCallback>();
+  const origRaf = win.requestAnimationFrame;
+  const origCancel = win.cancelAnimationFrame;
+  win.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    rafQueue.set(++rafId, cb);
+    return rafId;
+  }) as typeof origRaf;
+  win.cancelAnimationFrame = ((id: number) => {
+    rafQueue.delete(id);
+  }) as typeof origCancel;
+  const flushFrame = () => {
+    const due = [...rafQueue.values()];
+    rafQueue.clear();
+    for (const cb of due) cb(performance.now());
+  };
   detach = () => {
     drag.detach();
+    win.requestAnimationFrame = origRaf;
+    win.cancelAnimationFrame = origCancel;
     l.restore();
   };
   // Rows' middles: a 70, b 130 · c 234 · d 338, e 398; the parts 0–160, 164–264, 268–428.
@@ -139,9 +167,12 @@ function setup(options: Partial<PartDragOptions> = {}) {
       .row(key)
       .querySelector(".lab-side__row")
       ?.dispatchEvent(pointerEvent("pointerdown", 20, y, more));
-  const moveTo = (y: number) => document.dispatchEvent(pointerEvent("pointermove", 20, y));
+  const moveTo = (y: number) => {
+    document.dispatchEvent(pointerEvent("pointermove", 20, y));
+    flushFrame();
+  };
   const release = (y: number) => document.dispatchEvent(pointerEvent("pointerup", 20, y));
-  return { ...l, drops, holds, press, moveTo, release };
+  return { ...l, drops, holds, press, moveTo, release, flushFrame };
 }
 
 describe("a row moved to another part", () => {

@@ -28,10 +28,7 @@ export function ComputerDialogProvider({ children }: { children: ReactNode }) {
   const agent = opened ? allAgents.data?.find((a) => a.id === opened.agentId) : undefined;
   const open = useCallback<OpenComputer>((agentId, seat) => setOpened({ agentId, ...(seat ? { seat } : {}) }), []);
   const close = useCallback(() => setOpened(null), []);
-  const seatOf = useMemo(
-    () => (opened?.seat ? { agentId: opened.agentId, seat: opened.seat } : undefined),
-    [opened?.agentId, opened?.seat],
-  );
+  const seatOf = useMemo(() => (opened?.seat ? { agentId: opened.agentId, seat: opened.seat } : undefined), [opened]);
   return (
     <OpenComputerContext.Provider value={open}>
       <OpenedComputerContext.Provider value={agent ? agent.id : null}>{children}</OpenedComputerContext.Provider>
