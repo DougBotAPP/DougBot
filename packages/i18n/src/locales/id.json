@@ -9194,6 +9194,7 @@
     "sourcesHelp": "Pilih area operasional mana yang dipantau spesialis ini. Jika tidak ada yang dipilih, ia memantau semua yang bisa dilihatnya.",
     "sourcesAll": "Semua yang bisa dilihat agen",
     "sectors": {
+      "connectors": "Aplikasi dan basis data",
       "kanban": "Papan",
       "tasks": "Tugas",
       "whatsapp": "WhatsApp",
@@ -15102,6 +15103,11 @@
         "text": "Saat email masuk, agen menyiapkan balasan.",
         "prompt": "Baca email yang masuk dan katakan isinya serta seberapa mendesak. Tulis saran balasan, tetapi jangan dikirim."
       },
+      "review": {
+        "name": "Ringkasan koneksi",
+        "text": "Kabar terbaru, pekerjaan tertunda, dan peluang di akun ini.",
+        "prompt": "Rangkum perubahan di akun ini dan hal-hal yang perlu diperhatikan. Usulkan tugas atau otomatisasi untuk saya setujui."
+      },
       "inbox": {
         "name": "Email yang perlu dibalas",
         "text": "Hari kerja pukul 9 dan pukul 2 siang, yang perlu dibalas, dengan draf.",
@@ -19336,7 +19342,8 @@
       "ok": "Selesai"
     },
     "routine": {
-      "inbox": "{{name}} membaca email kamu dan mengirim lewat DM mana yang perlu dibalas, sudah dengan draf.",
+      "inbox": "{{name}} mengirimkan ringkasan email berisi tenggat dan saran balasan lewat pesan pribadi.",
+      "review": "{{name}} mengirimkan ringkasan lewat pesan pribadi dan mengusulkan tugas serta otomatisasi untuk kamu setujui.",
       "dayPlan": "{{name}} melihat kalendermu dan mengirim lewat DM rapat hari ini dan apa yang perlu disiapkan.",
       "failed": "{{name}} memeriksa penolakan, pengembalian dana, dan sengketa lalu mengirim DM ke kamu.",
       "leads": "{{name}} melihat siapa yang masuk ke CRM dan memberi tahu lewat DM harus mulai dari siapa.",
@@ -19355,6 +19362,7 @@
       "undo": "Urungkan",
       "undone": "Rutinitas diurungkan",
       "notCreated": "Rutinitas tidak bisa dibuat. Kamu bisa membuatnya di Rutinitas.",
+      "saveFailed": "Tindak lanjut tidak bisa dinonaktifkan. Periksa rutinitasmu.",
       "mailboxOnly": "Hanya kotak surat {{address}}."
     },
     "telegram": {

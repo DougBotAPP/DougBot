@@ -9556,6 +9556,7 @@
     "sourcesHelp": "Kies welke gebieden van het werk deze specialist in de gaten houdt. Als er niets is aangevinkt, kijkt hij naar alles wat hij kan zien.",
     "sourcesAll": "Alles wat de agent kan zien",
     "sectors": {
+      "connectors": "Apps en databases",
       "kanban": "Borden",
       "tasks": "Taken",
       "whatsapp": "WhatsApp",
@@ -15641,6 +15642,11 @@
         "text": "Als er een e-mail binnenkomt, maakt de agent een antwoord klaar.",
         "prompt": "Lees de binnengekomen e-mail en zeg waar die over gaat en hoe dringend die is. Schrijf een voorstel voor een antwoord, zonder het te versturen."
       },
+      "review": {
+        "name": "Overzicht van de koppeling",
+        "text": "Nieuws, openstaande taken en kansen in dit account.",
+        "prompt": "Vat samen wat er in dit account is veranderd en wat aandacht vraagt. Stel taken of automatiseringen voor die ik kan goedkeuren."
+      },
       "inbox": {
         "name": "E-mails die een antwoord nodig hebben",
         "text": "Werkdagen om 9:00 en 14:00, wat een antwoord nodig heeft, met concept.",
@@ -19969,7 +19975,8 @@
       "ok": "Klaar"
     },
     "routine": {
-      "inbox": "{{name}} leest je e-mails en stuurt je in een DM wat een antwoord nodig heeft, al met een concept.",
+      "inbox": "{{name}} stuurt je een privébericht met een samenvatting van je e-mails, deadlines en voorgestelde antwoorden.",
+      "review": "{{name}} stuurt je een samenvatting in een privébericht en legt je taken en automatiseringen ter goedkeuring voor.",
       "dayPlan": "{{name}} kijkt in je agenda en stuurt je in een DM de afspraken van vandaag en wat je moet voorbereiden.",
       "failed": "{{name}} controleert weigeringen, terugbetalingen en geschillen en stuurt je een DM.",
       "leads": "{{name}} ziet wie er in het CRM is binnengekomen en zegt je in een DM met wie je begint.",
@@ -19988,6 +19995,7 @@
       "undo": "Ongedaan maken",
       "undone": "Routine ongedaan gemaakt",
       "notCreated": "De routine kon niet worden gemaakt. Je kunt hem maken bij Routines.",
+      "saveFailed": "Het volgen kon niet worden uitgeschakeld. Controleer je routines.",
       "mailboxOnly": "Alleen de mailbox {{address}}."
     },
     "telegram": {

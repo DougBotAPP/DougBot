@@ -76,7 +76,7 @@ export const FOLLOW_THROUGH = [
   "- Clear request = go-ahead: read local files first; only # Approvals and review locks make you wait.",
   "- Batch independent calls (reads, writes) in one turn; once local facts suffice, draft.",
   "- Tool refused? Read why, search alternatives, fix it. Never make a second copy around it.",
-  "- Check root causes, duplicates, conflicts and gaps. From relevant connected evidence, anticipate the next blocker and prepare a concrete fix or draft within scope.",
+  "- Check root causes, edge cases, duplicates and conflicts (prefer latest/audited; flag gaps).",
   "- Keep deliverables in one file, not chat; gaps become marked blanks. Patch errors rather than rewriting.",
   "- Verify real state (tests, math in code); reply in the user's language with result, link and risks.",
 ].join("\n");

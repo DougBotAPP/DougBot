@@ -9886,6 +9886,7 @@
     "sourcesHelp": "Scegli quali aree di questa operazione controlla questo specialista. Se non ne selezioni nessuna, controlla tutto ciò che può vedere.",
     "sourcesAll": "Tutto ciò che l'agente può vedere",
     "sectors": {
+      "connectors": "App e database",
       "kanban": "Bacheche",
       "tasks": "Attività",
       "whatsapp": "WhatsApp",
@@ -16100,6 +16101,11 @@
         "text": "Quando arriva un'email, l'agente prepara la risposta.",
         "prompt": "Leggi l'email arrivata e di' di cosa parla e quanto è urgente. Scrivi una proposta di risposta, senza inviarla."
       },
+      "review": {
+        "name": "Riepilogo della connessione",
+        "text": "Novità, attività in sospeso e opportunità in questo account.",
+        "prompt": "Riassumi cosa è cambiato in questo account e cosa richiede attenzione. Proponimi attività o automazioni da approvare."
+      },
       "inbox": {
         "name": "Email che chiedono una risposta",
         "text": "Nei giorni feriali alle 9 e alle 14, ciò che chiede una risposta, con bozza.",
@@ -20506,7 +20512,8 @@
       "ok": "Fatto"
     },
     "routine": {
-      "inbox": "{{name}} legge le tue email e ti manda in un messaggio diretto ciò che chiede una risposta, già con la bozza.",
+      "inbox": "{{name}} ti invia in privato un riepilogo delle tue email con scadenze e risposte suggerite.",
+      "review": "{{name}} ti invia un riepilogo in privato e ti propone attività e automazioni da approvare.",
       "dayPlan": "{{name}} guarda il tuo calendario e ti manda in un messaggio diretto le riunioni del giorno e cosa preparare.",
       "failed": "{{name}} controlla rifiuti, rimborsi e contestazioni e ti scrive in un messaggio diretto.",
       "leads": "{{name}} vede chi è entrato nel CRM e ti dice in un messaggio diretto da chi cominciare.",
@@ -20525,6 +20532,7 @@
       "undo": "Annulla",
       "undone": "Routine annullata",
       "notCreated": "Non è stato possibile creare la routine. Puoi crearla in Routine.",
+      "saveFailed": "Impossibile disattivare il monitoraggio. Controlla le tue routine.",
       "mailboxOnly": "Solo la casella {{address}}."
     },
     "telegram": {

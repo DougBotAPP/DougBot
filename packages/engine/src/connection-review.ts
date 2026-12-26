@@ -253,6 +253,7 @@ export function reviewInstructions(review: ConnectionReview, first: boolean) {
       ? `Omit these disabled subjects from the entire review: ${review.disabledTopics.join(", ")}`
       : "",
     work,
+    "Anticipate the next blocker from what you verified. Prepare a concrete fix or draft for approval when useful.",
     first
       ? "Give one initial summary now, even when quiet. Cover the last seven days or the available sample, state coverage and gaps and identify the most useful next decision."
       : "Compare with your previous record. Report only changes or a newly due action. Avoid repeating suggestions. If nothing needs attention, finish quietly.",
