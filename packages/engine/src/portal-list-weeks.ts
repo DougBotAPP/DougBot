@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 
 const { portalCards, portalLists, portalPosts } = schema;
 
@@ -82,18 +82,40 @@ export async function backfillListWeeks(db: Database): Promise<number> {
     .from(portalCards)
     .leftJoin(portalPosts, eq(sql`${portalPosts.id}::text`, portalCards.item))
     .where(inArray(portalCards.list, ids));
-  for (const list of lists) {
-    let week: { from: string; to: string } | null = null;
-    if (list.kind === "plan" && !list.startsOn) {
-      const days = cards
-        .filter((c) => c.list === list.id)
-        .flatMap((c) => realDay(c.scheduledFor ? c.scheduledFor.toISOString() : c.date) ?? []);
-      week = weekOfDays(days);
+  const daysByList = new Map<string, string[]>();
+  for (const c of cards) {
+    if (!c.list) continue;
+    const day = realDay(c.scheduledFor ? c.scheduledFor.toISOString() : c.date);
+    if (!day) continue;
+    let bucket = daysByList.get(c.list);
+    if (!bucket) {
+      bucket = [];
+      daysByList.set(c.list, bucket);
     }
-    await db
-      .update(portalLists)
-      .set({ weekBackfilled: true, ...(week ? { startsOn: week.from, endsOn: week.to } : {}) })
-      .where(and(eq(portalLists.id, list.id), isNull(portalLists.weekBackfilled)));
+    bucket.push(day);
   }
+  const updates = lists.map((list) => {
+    const week = list.kind === "plan" && !list.startsOn ? weekOfDays(daysByList.get(list.id) ?? []) : null;
+    return {
+      id: list.id,
+      starts_on: week?.from ?? null,
+      ends_on: week?.to ?? null,
+      has_week: week !== null,
+    };
+  });
+  await db.execute(sql`
+    update ${portalLists} as pl
+    set
+      week_backfilled = true,
+      starts_on = case when v.has_week then v.starts_on else pl.starts_on end,
+      ends_on = case when v.has_week then v.ends_on else pl.ends_on end
+    from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(
+      id uuid,
+      starts_on text,
+      ends_on text,
+      has_week boolean
+    )
+    where pl.id = v.id and pl.week_backfilled is null
+  `);
   return lists.length;
 }

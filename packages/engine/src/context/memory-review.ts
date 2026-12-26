@@ -7,12 +7,18 @@ import { caches } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { BudgetExceededError, ForbiddenError, NotFoundError, UsageCapExceededError, ValidationError } from "../errors";
 import { publishListChanged, publishMessageCreated } from "../events";
-import { checkGuardrailPause, formatGuardrailPauseMessage, GUARDRAIL_PAUSED_ERROR } from "../guardrails";
+import {
+  checkGuardrailPause,
+  formatGuardrailPauseMessage,
+  GUARDRAIL_PAUSED_ERROR,
+  guardrailPauseOf,
+  normalizeGuardrails,
+} from "../guardrails";
 import { isMemoryReviewLine } from "../learned-words";
 import { messagePosition, messagePositionOf } from "../message-place";
 import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
-import { enqueue } from "../outbox";
+import { enqueue, enqueueBatch } from "../outbox";
 import { isRightHand } from "../right-hand";
 import { inChannelRun, mainTimelineSql } from "../run-scope";
 import { replyThreadOf } from "../runs";
@@ -536,8 +542,10 @@ export async function enqueueIdleMemoryReviews(
   const staleBefore = new Date(now.getTime() - MEMORY_REVIEW_STALE_LOCK_MS);
   const rows = await deps.db
     .select({
-      state: memoryReviewState,
-      interval: organizationSettings.memoryReviewInterval,
+      orgId: memoryReviewState.orgId,
+      agentId: memoryReviewState.agentId,
+      channelId: memoryReviewState.channelId,
+      threadId: memoryReviewState.threadId,
     })
     .from(memoryReviewState)
     .innerJoin(organizationSettings, eq(organizationSettings.orgId, memoryReviewState.orgId))
@@ -550,25 +558,67 @@ export async function enqueueIdleMemoryReviews(
       ),
     )
     .limit(200);
+  if (rows.length === 0) return 0;
 
-  let queued = 0;
-  for (const { state } of rows) {
-    if (await checkGuardrailPause(deps.db, state.orgId, { agentId: state.agentId, personWaiting: false })) {
-      continue;
-    }
-    if (await hasActiveRunInConversation(deps.db, state.orgId, state.agentId, state.channelId, state.threadId)) {
-      continue;
-    }
-    const added = await enqueueMemoryReview(deps.db, {
-      orgId: state.orgId,
-      agentId: state.agentId,
-      channelId: state.channelId,
-      threadId: state.threadId,
-      reason: "idle",
-    });
-    if (added) queued++;
+  // Load workspace guardrails once per distinct org rather than twice per candidate row.
+  const orgIds = [...new Set(rows.map((r) => r.orgId))];
+  const settingsRows = await deps.db
+    .select({ orgId: organizationSettings.orgId, guardrails: organizationSettings.guardrails })
+    .from(organizationSettings)
+    .where(inArray(organizationSettings.orgId, orgIds));
+  const guardrailsByOrg = new Map(settingsRows.map((s) => [s.orgId, normalizeGuardrails(s.guardrails)]));
+  const unpaused = rows.filter((row) => {
+    const cfg = guardrailsByOrg.get(row.orgId) ?? normalizeGuardrails(null);
+    return !guardrailPauseOf(cfg, { agentId: row.agentId, personWaiting: false });
+  });
+  if (unpaused.length === 0) return 0;
+
+  // Batch check active agent runs across all unpaused candidate conversations in one query.
+  const main = inChannelRun(sql`${agentRuns}`);
+  const activeRuns = await deps.db
+    .select({
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      inChannel: sql<boolean>`${main}`,
+    })
+    .from(agentRuns)
+    .where(
+      and(
+        inArray(agentRuns.orgId, [...new Set(unpaused.map((r) => r.orgId))]),
+        inArray(agentRuns.agentId, [...new Set(unpaused.map((r) => r.agentId))]),
+        inArray(agentRuns.channelId, [...new Set(unpaused.map((r) => r.channelId))]),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+      ),
+    );
+  const activeKeys = new Set<string>();
+  for (const r of activeRuns) {
+    const isMain = r.inChannel === true || String(r.inChannel) === "t";
+    activeKeys.add(`${r.orgId}:${r.agentId}:${r.channelId}:${isMain ? "" : r.threadRootId}`);
   }
-  return queued;
+
+  const seenDedupeKeys = new Set<string>();
+  const jobs = [];
+  for (const row of unpaused) {
+    const convKey = `${row.orgId}:${row.agentId}:${row.channelId}:${row.threadId ?? ""}`;
+    if (activeKeys.has(convKey)) continue;
+    const dedupeKey = `${MEMORY_REVIEW_JOB}:${row.orgId}:${row.agentId}`;
+    if (seenDedupeKeys.has(dedupeKey)) continue;
+    seenDedupeKeys.add(dedupeKey);
+    jobs.push({
+      orgId: row.orgId,
+      kind: MEMORY_REVIEW_JOB,
+      payload: {
+        agentId: row.agentId,
+        channelId: row.channelId,
+        threadId: row.threadId,
+        reason: "idle" as const,
+      },
+      dedupeKey,
+    });
+  }
+  return enqueueBatch(deps.db, jobs);
 }
 
 async function loadConversationMessages(

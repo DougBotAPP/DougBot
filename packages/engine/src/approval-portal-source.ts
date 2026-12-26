@@ -1,9 +1,12 @@
 import type { ApprovalPortal, ApprovalPortals, PortalProvider } from "@dougbot/adapters";
-import { asc, type Database, eq, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { withoutFinance } from "./approval-portal-private";
-import { projectManagementOn } from "./project-management";
+import { projectManagementOn, projectManagementOnSql } from "./project-management";
 
-const { instancePortalBridge, issues, organizations, portalCards, portalClients } = schema;
+const { instancePortalBridge, issues, organizationSettings, organizations, portalCards, portalClients } = schema;
+
+/** Portals whose `inUse()` already enforces `projectManagementOnSql`, so `portalsToStep` skips N per-org lookups. */
+const inUseFiltersProjectManagement = new WeakSet<ApprovalPortals>();
 
 const perWorkspace = (source: PortalProvider): source is ApprovalPortals => "forOrg" in source;
 
@@ -66,26 +69,32 @@ export function createWorkspacePortals(deps: {
   const { db, bridge } = deps;
   const bridgedTo = async () => (bridge ? await bridgeWorkspace(db) : null);
   const bridged = async (orgId: string) => (await bridgedTo()) === orgId;
-  return {
+  const portals: ApprovalPortals = {
     forOrg: async (orgId) => (bridge && (await bridged(orgId)) ? bridge : deps.own(orgId)),
     embedded: async (orgId) => !(await bridged(orgId)),
-    // A workspace that made no client, card or task has nothing to put in step: the pass would read its board for
-    // nothing, every twenty seconds. A bridge's clients aren't in this database to be asked, so it is always read.
+    // A workspace that made no client, card or task (or whose Gestão is off) has nothing to put in step: the pass
+    // would read its board for nothing, every twenty seconds. A bridge's clients aren't in this database to be asked,
+    // so it is always read while Gestão is on.
     inUse: async () => {
       const holder = await bridgedTo();
       const rows = await db
         .select({ id: organizations.id })
         .from(organizations)
         .where(
-          sql`exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${organizations.id})
-            or exists (select 1 from ${portalCards} where ${portalCards.orgId} = ${organizations.id})
-            or exists (select 1 from ${issues} where ${issues.orgId} = ${organizations.id} and ${issues.source}->>'type' = 'portal')
-            or ${organizations.id} = ${holder}`,
+          and(
+            projectManagementOnSql(organizations.id),
+            sql`(exists (select 1 from ${portalClients} where ${portalClients.orgId} = ${organizations.id})
+              or exists (select 1 from ${portalCards} where ${portalCards.orgId} = ${organizations.id})
+              or exists (select 1 from ${issues} where ${issues.orgId} = ${organizations.id} and ${issues.source}->>'type' = 'portal')
+              or ${organizations.id} = ${holder})`,
+          ),
         )
         .orderBy(asc(organizations.createdAt));
       return rows.map((row) => row.id);
     },
   };
+  inUseFiltersProjectManagement.add(portals);
+  return portals;
 }
 
 /**
@@ -107,11 +116,28 @@ export async function portalsToStep(
   db: Database,
   source: PortalProvider,
 ): Promise<{ orgId: string; portal: ApprovalPortal }[]> {
-  const orgIds = perWorkspace(source) ? await source.inUse() : [await portalWorkspace(db)];
+  if (!perWorkspace(source)) {
+    const orgId = await portalWorkspace(db);
+    if (!orgId) return [];
+    const portal = await portalOf(db, source, orgId);
+    return portal ? [{ orgId, portal }] : [];
+  }
+  let orgIds = await source.inUse();
+  if (orgIds.length === 0) return [];
+  if (!inUseFiltersProjectManagement.has(source)) {
+    const off = await db
+      .select({ orgId: organizationSettings.orgId })
+      .from(organizationSettings)
+      .where(and(inArray(organizationSettings.orgId, orgIds), eq(organizationSettings.projectManagement, false)));
+    if (off.length > 0) {
+      const offSet = new Set(off.map((r) => r.orgId));
+      orgIds = orgIds.filter((id) => !offSet.has(id));
+    }
+  }
   const found: { orgId: string; portal: ApprovalPortal }[] = [];
   for (const orgId of orgIds) {
-    const portal = orgId ? await portalOf(db, source, orgId) : null;
-    if (orgId && portal) found.push({ orgId, portal });
+    const portal = await source.forOrg(orgId);
+    if (portal) found.push({ orgId, portal });
   }
   return found;
 }
@@ -119,7 +145,7 @@ export async function portalsToStep(
 /** `withoutFinance` (ADR 9001 §21) over every workspace's portal: what agents and their tools read. */
 export function portalsWithoutFinance(source: PortalProvider): PortalProvider {
   if (!perWorkspace(source)) return withoutFinance(source);
-  return {
+  const wrapped: ApprovalPortals = {
     forOrg: async (orgId) => {
       const portal = await source.forOrg(orgId);
       return portal && withoutFinance(portal);
@@ -127,6 +153,8 @@ export function portalsWithoutFinance(source: PortalProvider): PortalProvider {
     embedded: (orgId) => source.embedded(orgId),
     inUse: () => source.inUse(),
   };
+  if (inUseFiltersProjectManagement.has(source)) inUseFiltersProjectManagement.add(wrapped);
+  return wrapped;
 }
 
 /**

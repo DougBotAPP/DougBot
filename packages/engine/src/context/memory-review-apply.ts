@@ -1,6 +1,6 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import type { Judge } from "../judge";
-import { enqueueIndex } from "../search";
+import { enqueueBatch } from "../outbox";
 import { type ContextItem, changesPermissions, looksLikeSecret } from "./items";
 import {
   ESSENTIAL_MEMORY_BUDGET_CHARS,
@@ -150,6 +150,8 @@ export async function applyMemoryReview(
       at: now.toISOString(),
     }));
 
+    // Plan all accepted operations in memory first so `agents FOR UPDATE` is held for only a handful of bulk statements.
+    const forgetIds: string[] = [];
     // 1. FORGET
     for (const op of forgets) {
       if (!snapshot.shownIds.has(op.memoryId)) continue;
@@ -160,19 +162,19 @@ export async function applyMemoryReview(
         changes.push({ action: "not_changed", itemId: item.id, text: item.content, reason: blocked });
         continue;
       }
-      await tdb
-        .update(contextItems)
-        .set({ status: "archived", updatedAt: now })
-        .where(and(eq(contextItems.id, item.id), eq(contextItems.orgId, snapshot.orgId)));
+      forgetIds.push(item.id);
       activeById.delete(item.id);
       normalizedTexts.delete(normalizeForDedupe(item.content));
       activeCount = Math.max(0, activeCount - 1);
       if (item.inclusion === "essential") essentialChars = Math.max(0, essentialChars - item.content.length);
-      touchedIds.add(item.id);
       changes.push({ action: "forgotten", itemId: item.id, text: item.content });
     }
 
     // 2. UPDATE
+    const plannedUpdates = new Map<
+      string,
+      { id: string; content: string; subject_key: string; inclusion: "essential" | "searchable"; version: number }
+    >();
     for (const op of updates) {
       if (!snapshot.shownIds.has(op.memoryId)) continue;
       const item = activeById.get(op.memoryId);
@@ -203,34 +205,38 @@ export async function applyMemoryReview(
         nextInclusion = "searchable";
       }
 
-      const [updated] = await tdb
-        .update(contextItems)
-        .set({
-          content: op.text,
-          subjectKey: subjectKeyOf(op.text),
-          inclusion: nextInclusion,
-          version: item.version + 1,
-          updatedAt: now,
-        })
-        .where(and(eq(contextItems.id, item.id), eq(contextItems.orgId, snapshot.orgId)))
-        .returning();
-      if (!updated) continue;
-
-      activeById.set(updated.id, updated);
+      const subjectKey = subjectKeyOf(op.text);
+      const nextVersion = item.version + 1;
+      const updatedItem: ContextItem = {
+        ...item,
+        content: op.text,
+        subjectKey,
+        inclusion: nextInclusion,
+        version: nextVersion,
+        updatedAt: now,
+      };
+      activeById.set(item.id, updatedItem);
+      plannedUpdates.set(item.id, {
+        id: item.id,
+        content: op.text,
+        subject_key: subjectKey,
+        inclusion: nextInclusion,
+        version: nextVersion,
+      });
       normalizedTexts.delete(prevNorm);
       normalizedTexts.add(nextNorm);
-      essentialChars = essentialChars - prevEssentialLen + (nextInclusion === "essential" ? updated.content.length : 0);
-      touchedIds.add(updated.id);
+      essentialChars = essentialChars - prevEssentialLen + (nextInclusion === "essential" ? op.text.length : 0);
       changes.push({
         action: "updated",
-        itemId: updated.id,
-        text: updated.content,
+        itemId: item.id,
+        text: op.text,
         previousText: item.content,
         inclusion: nextInclusion,
       });
     }
 
     // 3. ADD
+    const plannedAdds: (typeof contextItems.$inferInsert)[] = [];
     for (const op of adds) {
       if (activeCount >= MEMORY_ITEM_LIMIT) break;
       if (
@@ -257,56 +263,93 @@ export async function applyMemoryReview(
       // preferences/lessons follow craft rules (`reach: null`, still fenced by `separate-operation.ts`).
       const reach: "here" | null = scopeType === "person" || kind === "fact" || kind === "decision" ? "here" : null;
 
-      const [inserted] = await tdb
-        .insert(contextItems)
-        .values({
-          orgId: snapshot.orgId,
-          kind,
-          scopeType,
-          scopeId,
-          agentId: snapshot.agentId,
-          subjectKey: subjectKeyOf(op.text),
-          title: "",
-          content: op.text,
-          sourceIds: snapshot.sourceIds.slice(-5),
-          channelIds,
-          trust: snapshot.trust,
-          verified: false,
-          evidence,
-          confidence: 0.75,
-          relevance: inclusion === "essential" ? 0.9 : 0.65,
-          inclusion,
-          userControlled: false,
-          reach,
-          createdByKind: "job",
-          createdById: null,
-        })
-        .returning();
-      if (!inserted) continue;
-
-      activeById.set(inserted.id, inserted);
+      plannedAdds.push({
+        orgId: snapshot.orgId,
+        kind,
+        scopeType,
+        scopeId,
+        agentId: snapshot.agentId,
+        subjectKey: subjectKeyOf(op.text),
+        title: "",
+        content: op.text,
+        sourceIds: snapshot.sourceIds.slice(-5),
+        channelIds,
+        trust: snapshot.trust,
+        verified: false,
+        evidence,
+        confidence: 0.75,
+        relevance: inclusion === "essential" ? 0.9 : 0.65,
+        inclusion,
+        userControlled: false,
+        reach,
+        createdByKind: "job",
+        createdById: null,
+      });
       normalizedTexts.add(norm);
       activeCount++;
-      if (inclusion === "essential") essentialChars += inserted.content.length;
-      touchedIds.add(inserted.id);
-      changes.push({
-        action: "added",
-        itemId: inserted.id,
-        text: inserted.content,
-        inclusion,
-      });
+      if (inclusion === "essential") essentialChars += op.text.length;
+    }
+
+    // Execute writes in exact phase order (`forget` -> `update` -> `add`) using one bulk statement per phase.
+    if (forgetIds.length > 0) {
+      const archived = await tdb
+        .update(contextItems)
+        .set({ status: "archived", updatedAt: now })
+        .where(and(eq(contextItems.orgId, snapshot.orgId), inArray(contextItems.id, forgetIds)))
+        .returning({ id: contextItems.id });
+      for (const row of archived) touchedIds.add(row.id);
+    }
+
+    if (plannedUpdates.size > 0) {
+      const updated = rowsOf<{ id: string }>(
+        await tdb.execute(sql`
+          update ${contextItems} as ci
+          set
+            content = v.content,
+            subject_key = v.subject_key,
+            inclusion = v.inclusion,
+            version = v.version,
+            updated_at = ${now.toISOString()}::timestamptz
+          from jsonb_to_recordset(${JSON.stringify([...plannedUpdates.values()])}::jsonb) as v(
+            id uuid,
+            content text,
+            subject_key text,
+            inclusion text,
+            version integer
+          )
+          where ci.id = v.id and ci.org_id = ${snapshot.orgId}::uuid
+          returning ci.id
+        `),
+      );
+      for (const row of updated) touchedIds.add(row.id);
+    }
+
+    if (plannedAdds.length > 0) {
+      const inserted = await tdb
+        .insert(contextItems)
+        .values(plannedAdds)
+        .returning({ id: contextItems.id, content: contextItems.content, inclusion: contextItems.inclusion });
+      for (const row of inserted) {
+        touchedIds.add(row.id);
+        changes.push({
+          action: "added",
+          itemId: row.id,
+          text: row.content,
+          inclusion: row.inclusion === "essential" ? "essential" : "searchable",
+        });
+      }
     }
 
     // Re-index every added, updated or archived memory so `search_context` stays in sync.
     if (touchedIds.size > 0) {
-      const ids = [...touchedIds];
-      const existing = await tdb
-        .select({ id: contextItems.id })
-        .from(contextItems)
-        .where(and(eq(contextItems.orgId, snapshot.orgId), inArray(contextItems.id, ids)));
-      for (const row of existing) {
-        await enqueueIndex(tdb, { orgId: snapshot.orgId, kind: "context_item", sourceId: row.id });
-      }
+      await enqueueBatch(
+        tdb,
+        [...touchedIds].map((sourceId) => ({
+          orgId: snapshot.orgId,
+          kind: "search.index",
+          payload: { kind: "context_item", sourceId },
+        })),
+      );
     }
 
     return { abortedByEpoch: false, changes };

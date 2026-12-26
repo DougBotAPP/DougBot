@@ -1,7 +1,21 @@
 import { createHash } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { PERMISSION_TOOL } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { accountablePerson, messageRoot, type RunAuthority } from "./authority";
 import {
@@ -19,10 +33,11 @@ import { publishDelivery } from "./delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { cutText } from "./format";
+import { INTEGRATION_DELIVERY_ATTEMPTS, INTEGRATION_DELIVERY_JOB } from "./integrations/author";
 import type { Judge } from "./judge";
-import { insertMessage, type Message, messageView } from "./messages";
+import { insertMessage, type Message, messageView, parseChannelNames } from "./messages";
 import { requireActiveMembership } from "./organizations";
-import { enqueue } from "./outbox";
+import { type EnqueueInput, enqueue, enqueueBatch } from "./outbox";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -772,6 +787,9 @@ async function postLoopStop(
 /** A digest goes out once its oldest item waited this long. */
 export const DIGEST_AFTER_MS = 3600_000;
 
+/** Patterns that require full message-insert resolution (@mentions, #channels, [[wiki]], or Google file links). */
+const DIGEST_RICH_SYNTAX = /@\p{L}|@\w|\[\[|https?:\/\/(?:drive|docs|sheets|slides)\.google\.com\//iu;
+
 /**
  * The noise digest (§5): per agent and conversation, the items held as noise for at least `DIGEST_AFTER_MS` go out as
  * one summary line, for the agent's owner. Returns how many digests were posted.
@@ -785,32 +803,103 @@ export async function postAutonomyDigests(deps: { db: Database; pubsub?: PubSub 
       channelId: autonomySignals.channelId,
     })
     .from(autonomySignals)
-    .where(and(eq(autonomySignals.kind, "digest"), isNull(autonomySignals.doneAt)))
+    .where(
+      and(eq(autonomySignals.kind, "digest"), isNull(autonomySignals.doneAt), isNotNull(autonomySignals.channelId)),
+    )
     .groupBy(autonomySignals.orgId, autonomySignals.agentId, autonomySignals.channelId)
     .having(
       sql`min(${autonomySignals.createdAt}) <= ${new Date(now.getTime() - DIGEST_AFTER_MS).toISOString()}::timestamptz`,
     );
-  let posted = 0;
-  for (const d of due) {
-    if (!d.channelId) continue;
-    const forUserId = await ownerOfAgent(db, d.orgId, d.agentId);
-    const message = await db.transaction(async (tx) => {
-      const items = await tx
-        .update(autonomySignals)
-        .set({ doneAt: now })
-        .where(
-          and(
-            eq(autonomySignals.orgId, d.orgId),
-            eq(autonomySignals.agentId, d.agentId),
-            eq(autonomySignals.channelId, d.channelId as string),
-            eq(autonomySignals.kind, "digest"),
-            isNull(autonomySignals.doneAt),
-          ),
+  const dueRows = due.filter((d): d is { orgId: string; agentId: string; channelId: string } => Boolean(d.channelId));
+  if (dueRows.length === 0) return 0;
+
+  const agentIds = [...new Set(dueRows.map((d) => d.agentId))];
+  const channelIds = [...new Set(dueRows.map((d) => d.channelId))];
+  const [ownerRows, hookRows] = await Promise.all([
+    db
+      .select({ id: agents.id, orgId: agents.orgId, ownerUserId: agents.ownerUserId })
+      .from(agents)
+      .where(inArray(agents.id, agentIds)),
+    db
+      .select({
+        channelId: schema.integrationAppChannels.channelId,
+        appId: schema.integrationApps.id,
+      })
+      .from(schema.integrationAppChannels)
+      .innerJoin(schema.integrationApps, eq(schema.integrationApps.id, schema.integrationAppChannels.appId))
+      .where(
+        and(
+          inArray(schema.integrationAppChannels.channelId, channelIds),
+          isNotNull(schema.integrationApps.webhookUrl),
+          isNotNull(schema.integrationApps.tokenHash),
+        ),
+      ),
+  ]);
+  const ownerByAgent = new Map(ownerRows.map((a) => [`${a.orgId}:${a.id}`, a.ownerUserId ?? null]));
+  const hooksByChannel = new Map<string, string[]>();
+  for (const h of hookRows) {
+    let list = hooksByChannel.get(h.channelId);
+    if (!list) {
+      list = [];
+      hooksByChannel.set(h.channelId, list);
+    }
+    list.push(h.appId);
+  }
+
+  const dueKeys = dueRows.map((d) => ({ org_id: d.orgId, agent_id: d.agentId, channel_id: d.channelId }));
+  const postedMessages = await db.transaction(async (tx) => {
+    const claimed = rowsOf<{
+      org_id: string;
+      agent_id: string;
+      channel_id: string;
+      title: string;
+      signature: string | null;
+    }>(
+      await tx.execute(sql`
+        update ${autonomySignals} as s
+        set done_at = ${now.toISOString()}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(dueKeys)}::jsonb) as v(
+          org_id uuid,
+          agent_id uuid,
+          channel_id uuid
         )
-        .returning({ title: autonomySignals.title, signature: autonomySignals.signature });
-      if (items.length === 0) return null;
+        where s.org_id = v.org_id
+          and s.agent_id = v.agent_id
+          and s.channel_id = v.channel_id
+          and s.kind = 'digest'
+          and s.done_at is null
+        returning s.org_id, s.agent_id, s.channel_id, s.title, s.signature
+      `),
+    );
+    if (claimed.length === 0) return [] as Message[];
+
+    const byKey = new Map<
+      string,
+      { orgId: string; agentId: string; channelId: string; items: { title: string; signature: string | null }[] }
+    >();
+    for (const row of claimed) {
+      const k = `${row.org_id}:${row.agent_id}:${row.channel_id}`;
+      let group = byKey.get(k);
+      if (!group) {
+        group = { orgId: row.org_id, agentId: row.agent_id, channelId: row.channel_id, items: [] };
+        byKey.set(k, group);
+      }
+      group.items.push({ title: row.title, signature: row.signature });
+    }
+
+    type DigestDraft = {
+      orgId: string;
+      agentId: string;
+      channelId: string;
+      body: string;
+      meta: Record<string, unknown>;
+    };
+    const plainDrafts: DigestDraft[] = [];
+    const richDrafts: DigestDraft[] = [];
+
+    for (const group of byKey.values()) {
       const grouped = new Map<string, { title: string; n: number }>();
-      for (const i of items) {
+      for (const i of group.items) {
         const key = i.signature ?? i.title;
         const g = grouped.get(key);
         if (g) g.n++;
@@ -820,32 +909,110 @@ export async function postAutonomyDigests(deps: { db: Database; pubsub?: PubSub 
         .slice(0, 15)
         .map((g) => `• ${g.title}${g.n > 1 ? ` ×${g.n}` : ""}`)
         .join("\n");
+      const body = `${group.items.length} alerts looked known or harmless, so I didn't work on them:\n${lines}`;
+      const forUserId = ownerByAgent.get(`${group.orgId}:${group.agentId}`) ?? null;
+      const meta = {
+        autonomyNote: { kind: "digest", forUserId },
+        bodyCode: "autonomy_digest",
+        bodyParams: { count: String(group.items.length), lines },
+      };
+      const draft: DigestDraft = { orgId: group.orgId, agentId: group.agentId, channelId: group.channelId, body, meta };
+      if (DIGEST_RICH_SYNTAX.test(body) || parseChannelNames(body).length > 0) richDrafts.push(draft);
+      else plainDrafts.push(draft);
+    }
+
+    const created: Message[] = [];
+    const jobs: EnqueueInput[] = [];
+
+    if (plainDrafts.length > 0) {
+      const inserted: Message[] = [];
+      for (let i = 0; i < plainDrafts.length; i += 250) {
+        const rows = await tx
+          .insert(messages)
+          .values(
+            plainDrafts.slice(i, i + 250).map((d) => ({
+              orgId: d.orgId,
+              channelId: d.channelId,
+              threadId: null,
+              authorType: "agent" as const,
+              authorUserId: null,
+              authorAgentId: d.agentId,
+              agentRunId: null,
+              hop: 1,
+              stretchId: null,
+              body: d.body,
+              mentionedAgentIds: [],
+              mentionedUserIds: [],
+              meta: d.meta,
+              origin: "agent" as const,
+            })),
+          )
+          .returning();
+        inserted.push(...rows);
+      }
+      for (const m of inserted) {
+        created.push(m);
+        jobs.push(
+          {
+            orgId: m.orgId,
+            kind: "search.index",
+            payload: { kind: "message", sourceId: m.id },
+            dedupeKey: `search.index:message:${m.id}`,
+            maxAttempts: 8,
+          },
+          {
+            orgId: m.orgId,
+            kind: "message.posted",
+            payload: { messageId: m.id },
+            dedupeKey: `message.posted:${m.id}`,
+            maxAttempts: 8,
+          },
+          {
+            orgId: m.orgId,
+            kind: "notifications.message",
+            payload: { messageId: m.id },
+            dedupeKey: `notifications.message:${m.id}`,
+            maxAttempts: 4,
+          },
+        );
+        for (const appId of hooksByChannel.get(m.channelId) ?? []) {
+          jobs.push({
+            orgId: m.orgId,
+            kind: INTEGRATION_DELIVERY_JOB,
+            payload: { appId, messageId: m.id },
+            dedupeKey: `${INTEGRATION_DELIVERY_JOB}:${appId}:${m.id}`,
+            maxAttempts: INTEGRATION_DELIVERY_ATTEMPTS,
+          });
+        }
+      }
+    }
+
+    for (const d of richDrafts) {
       const m = await insertMessage(tx, {
         orgId: d.orgId,
-        channelId: d.channelId as string,
+        channelId: d.channelId,
         author: { type: "agent", agentId: d.agentId, runId: null, hop: 1, stretchId: null },
-        body: `${items.length} alerts looked known or harmless, so I didn't work on them:\n${lines}`,
-        meta: {
-          autonomyNote: { kind: "digest", forUserId },
-          bodyCode: "autonomy_digest",
-          bodyParams: { count: String(items.length), lines },
-        },
+        body: d.body,
+        meta: d.meta,
       });
-      await enqueue(tx, {
-        orgId: d.orgId,
+      created.push(m);
+      jobs.push({
+        orgId: m.orgId,
         kind: "notifications.message",
         payload: { messageId: m.id },
         dedupeKey: `notifications.message:${m.id}`,
         maxAttempts: 4,
       });
-      return m;
-    });
-    if (message) {
-      posted++;
-      if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
     }
+
+    if (jobs.length > 0) await enqueueBatch(tx, jobs);
+    return created;
+  });
+
+  if (deps.pubsub) {
+    for (const message of postedMessages) await publishMessageCreated(deps.pubsub, messageView(message));
   }
-  return posted;
+  return postedMessages.length;
 }
 
 /** Who a message's `meta.autonomyNote` is for (the digest and the loop stop): notified like an agent's answer. */

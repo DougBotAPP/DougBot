@@ -27,9 +27,9 @@ import {
   createMcpEventManager,
   createOutboxPump,
   type DesktopControl,
-  enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
+  enqueueBatch,
   enqueueIdleMemoryReviews,
   enqueueIdleReflections,
   enqueueOverdueAccountDeletions,
@@ -1149,17 +1149,7 @@ export function startWorkers(deps: WorkerDeps) {
     // One consolidation job per organization per day (dedupe key = org + date: replicas don't double it), spread
     // over hours: they share the long lane with agent runs.
     every("consolidation", WORKER_INTERVALS_MS.consolidation, async () => {
-      const now = new Date();
-      const day = now.toISOString().slice(0, 10);
-      for (const org of await db.select({ id: schema.organizations.id }).from(schema.organizations)) {
-        await enqueue(db, {
-          orgId: org.id,
-          kind: "context.consolidate",
-          payload: {},
-          dedupeKey: `context.consolidate:${org.id}:${day}`,
-          runAt: consolidateRunAt(org.id, now),
-        });
-      }
+      await enqueueDailyConsolidations(db);
     });
   }
 
@@ -1205,4 +1195,21 @@ export function startWorkers(deps: WorkerDeps) {
       return releaseJobs(db, workerId);
     },
   };
+}
+
+/** Queues one daily `context.consolidate` job per organization in a single batch, spread over hours. */
+export async function enqueueDailyConsolidations(db: Database, now = new Date()): Promise<number> {
+  const orgs = await db.select({ id: schema.organizations.id }).from(schema.organizations);
+  if (orgs.length === 0) return 0;
+  const day = now.toISOString().slice(0, 10);
+  return enqueueBatch(
+    db,
+    orgs.map((org) => ({
+      orgId: org.id,
+      kind: "context.consolidate",
+      payload: {},
+      dedupeKey: `context.consolidate:${org.id}:${day}`,
+      runAt: consolidateRunAt(org.id, now),
+    })),
+  );
 }
