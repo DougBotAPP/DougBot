@@ -11,13 +11,16 @@ import {
   createFfmpegVideoMeasurer,
   createGarageStorageHost,
   createGoogleDriveBackup,
+  createGptLiveVoice,
   createPointRecognizer,
   createSpeechEngine,
   type ErrorReporter,
+  type GptLiveVoice,
   type S3Fetch,
   type SpeechFetch,
   STREAM_CLOSE,
   type StorageHost,
+  type VoiceOut,
 } from "@dougbot/adapters";
 import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
@@ -112,8 +115,10 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingGptLiveResolver,
   createMeetingHubToolSource,
   createMeetingToolSource,
+  createMeteredMeetingVoiceOut,
   createMissionHooks,
   createMissionRunToolSource,
   createMissionToolSource,
@@ -241,6 +246,7 @@ import {
   shareSavedFile,
   smallModelFor,
   standingJudge,
+  stopOrgActiveMeetings,
   streamClosed,
   type ToolSource,
   type VaultDeps,
@@ -311,6 +317,12 @@ export interface EngineOptions {
   speechFetch?: SpeechFetch;
   /** The Meetings hub's connected calendars, in place of the connections' (tests; docs/adr/doug-0127-meetings-hub.md). */
   meetingCalendarClients?: MeetingHubDeps["calendarClients"];
+  /** Tests: override the voice or screen capture used by the interactive meeting assistant (doug-0238). */
+  meetingVoiceOut?: VoiceOut | null;
+  meetingGptLiveVoice?: GptLiveVoice | null;
+  meetingSynthesizeSpeech?: MeetingDeps["synthesizeSpeech"];
+  meetingCaptureDesktop?: MeetingDeps["captureDesktop"];
+  meetingRenderHtmlFrame?: MeetingDeps["renderHtmlFrame"];
   resolveHost?: ResolveHost;
   /** Per-run stage breakdown (debug log). */
   onRunProfile?: RunExecutorDeps["onRunProfile"];
@@ -727,6 +739,30 @@ export function buildEngine(o: EngineOptions) {
     fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
     maxDurationMin: config.MEETING_MAX_DURATION_MIN,
     lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    stitchWaitMs: 1300,
+    ...(o.meetingSynthesizeSpeech ? { synthesizeSpeech: o.meetingSynthesizeSpeech } : {}),
+    ...(o.meetingCaptureDesktop ? { captureDesktop: o.meetingCaptureDesktop } : {}),
+    ...(o.meetingRenderHtmlFrame
+      ? { renderHtmlFrame: o.meetingRenderHtmlFrame }
+      : pageWork
+        ? {
+            renderHtmlFrame: async ({ html, signal }) => {
+              if (signal.aborted) return null;
+              const work = pageWork(async (page) => {
+                if (signal.aborted) return null;
+                return (await page.open(html, false)) && !signal.aborted ? page.shot("body") : null;
+              });
+              // Race pageWork against caller abort so a cancelled screen share unblocks immediately (Opus L8).
+              return Promise.race([
+                work,
+                new Promise<null>((resolve) => {
+                  if (signal.aborted) resolve(null);
+                  else signal.addEventListener("abort", () => resolve(null), { once: true });
+                }),
+              ]);
+            },
+          }
+        : {}),
     // The minutes and follow-ups of the Meetings hub (docs/adr/doug-0127-meetings-hub.md, phase 2): the workspace's
     // small model through the Model Gateway, billed and recorded as a summary; none, and code writes them.
     completeSummary: async (orgId, system, prompt) => {
@@ -772,6 +808,7 @@ export function buildEngine(o: EngineOptions) {
   });
   // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
   media.machines = machineHub;
+  meetings.machines = machineHub;
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
   // Late-bound live voice deps so live-file presence, browser/desktop auto-share and call tools reach liveVoice
@@ -903,6 +940,7 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     vault,
     artifacts,
+    meetingBot: Boolean(meetings.bridge),
     onUseBrowser: (ctx) => {
       if (!liveVoiceRef) return;
       return maybeAutoShareCallScreen(liveVoiceRef, {
@@ -923,6 +961,7 @@ export function buildEngine(o: EngineOptions) {
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
     vault,
+    meetingBot: Boolean(meetings.bridge),
     // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09); on
     // DougBot's wallet relay, Mercury first too, where the relay runs it (doug-0135, addendum 2026-12-11): a call with
     // no way to Mercury goes on to the next model.
@@ -992,6 +1031,7 @@ export function buildEngine(o: EngineOptions) {
         machines: { hub: machineHub },
         vault,
         whatsappPage: Boolean(adapters.whatsapp),
+        meetingBot: Boolean(meetings.bridge),
       }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
@@ -1353,6 +1393,7 @@ export function buildEngine(o: EngineOptions) {
         vision,
         vault,
         navigator: webTask.navigator,
+        meetingBot: Boolean(meetings.bridge),
         // Attached below, with the engines that hear an audio file.
         speech: () => artifacts.speech?.() ?? [],
       }),
@@ -1376,6 +1417,7 @@ export function buildEngine(o: EngineOptions) {
     pubsub: adapters.pubsub,
     // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
     whatsappPage: Boolean(adapters.whatsapp),
+    meetingBot: Boolean(meetings.bridge),
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),
   });
@@ -1599,9 +1641,14 @@ export function buildEngine(o: EngineOptions) {
     walletEngine: dougWallet?.mode === "relay" ? createWalletSpeechEngine(dougWallet) : null,
   });
   // Doug Wallet's speech (doug-0135 §8.6): what the relay serves other installations, and the wallet page's hooks.
+  // Short 2.5 s idle close on the house relay pool avoids standby WebSocket billing between unrelated calls.
+  const relayGptLiveVoice = config.LIVE_VOICE_OPENAI_KEY
+    ? createGptLiveVoice(config.LIVE_VOICE_OPENAI_KEY, { idleCloseMs: 2_500 })
+    : null;
   walletRelayServices.speech = {
     engines: () => speechEnvEngines,
     voiceOut: config.ELEVENLABS_API_KEY ? whatsappVoiceOut(config.ELEVENLABS_API_KEY) : null,
+    gptLiveVoice: relayGptLiveVoice,
   };
   walletOwn.speech = async () => speech.available();
   walletOwn.tts = async () => Boolean(config.ELEVENLABS_API_KEY);
@@ -1616,6 +1663,64 @@ export function buildEngine(o: EngineOptions) {
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
   meetings.speech = speech;
+  meetings.gptLiveVoice = o.meetingGptLiveVoice !== undefined ? o.meetingGptLiveVoice : null;
+  const directMeetingHold =
+    directWallet && walletCharges
+      ? async ({ id, orgId, costNanoUsd, ttlMs }: { id: string; orgId: string; costNanoUsd: number; ttlMs: number }) =>
+          walletCharges.hold({
+            id,
+            wallet: orgId,
+            credits: Math.max(1, Math.ceil(await walletCharges.creditsFor(costNanoUsd))),
+            ttlMs,
+          })
+      : undefined;
+  const directMeetingRelease = directWallet && walletCharges ? (id: string) => walletCharges.release(id) : undefined;
+  meetings.gptLiveVoiceFor =
+    o.meetingGptLiveVoice !== undefined
+      ? null
+      : createMeetingGptLiveResolver({
+          db,
+          keyWrappers,
+          houseApiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
+          // Cloud (`directWallet`): house OpenAI key is strictly gated, atomically held, and billed to Doug Wallet.
+          // Workspaces with their own OpenAI key always bypass the wallet and use their own key directly.
+          wallet:
+            directWallet && walletCharges && dougWallet
+              ? {
+                  ready: (orgId, svc) => dougWallet.ready(orgId, svc),
+                  hold: directMeetingHold,
+                  release: directMeetingRelease,
+                  charge: ({ orgId, costNanoUsd, key }) =>
+                    walletCharges.charge({ wallet: orgId, service: "gpt-live", costNanoUsd, key }),
+                }
+              : null,
+          // Self-Host without an OpenAI key: pays via Doug Wallet through DougBot's wallet relay (`POST speech/gpt-live`).
+          relay:
+            !directWallet && dougWallet?.mode === "relay" && dougWallet.relay
+              ? {
+                  ready: (orgId) => dougWallet.ready(orgId, "gpt-live"),
+                  forget: (orgId) => dougWallet.forget(orgId),
+                  client: dougWallet.relay,
+                }
+              : null,
+          sharedOpenAiKey: speech.openaiKey,
+          log: o.log,
+        });
+  const baseMeetingVoiceOut =
+    o.meetingVoiceOut !== undefined ? o.meetingVoiceOut : whatsappVoiceOut(config.ELEVENLABS_API_KEY, dougWallet);
+  meetings.voiceOut =
+    o.meetingVoiceOut !== undefined
+      ? o.meetingVoiceOut
+      : baseMeetingVoiceOut && config.ELEVENLABS_API_KEY && directWallet && walletCharges && dougWallet
+        ? createMeteredMeetingVoiceOut(baseMeetingVoiceOut, {
+            ready: (orgId) => dougWallet.ready(orgId, "tts"),
+            hold: directMeetingHold,
+            release: directMeetingRelease,
+            charge: ({ orgId, costNanoUsd, key }) =>
+              walletCharges.charge({ wallet: orgId, service: "tts", costNanoUsd, key }),
+            log: o.log,
+          })
+        : baseMeetingVoiceOut;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
   const localSpeech = speechEnvEngines.find((engine) => engine.id === "local");
@@ -1848,6 +1953,9 @@ export function buildEngine(o: EngineOptions) {
     skills: skillDeps,
     // A workspace's deletion revokes its grants at GitHub and Composio, and leaves a line in the log.
     connectors: connectorDeps,
+    onBeforeReset: async (orgId) => {
+      await stopOrgActiveMeetings(meetings, orgId, "limit");
+    },
     githubApp: githubAppAccess,
     // External Vault sources synced every few minutes (ADR 0144).
     vault,
@@ -2010,6 +2118,12 @@ export function buildEngine(o: EngineOptions) {
     phone,
     meetings,
     meetingsHub,
+    /** Closes live meeting GPT-Live voice pools (BYOK, Cloud house key, and wallet relay) during graceful shutdown. */
+    closeMeetingResources() {
+      meetings.gptLiveVoice?.closeAll();
+      meetings.gptLiveVoiceFor?.closeAll();
+      relayGptLiveVoice?.closeAll();
+    },
     videoReviews,
     /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,

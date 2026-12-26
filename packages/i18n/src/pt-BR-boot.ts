@@ -340,6 +340,15 @@ export const ptBRBoot = {
       taskManagerPersonal: "O que seus agentes fazem agora, e parar o que precisar",
       homePersonal: "O seu dia: o que espera você e o que os seus agentes estão fazendo",
     },
+    customMode: {
+      title: "Modo custom",
+      notice:
+        "Você vai entrar no modo custom. Ao clicar em Salvar, sua interface ficará salva na sua conta para este workspace, em todos os dispositivos.",
+      hint: "Arraste as barras para trocar de lado e os ícones para mudar a ordem.",
+      avatars: "Tamanho dos avatares",
+      reset: "Reset Interface",
+      failed: "Não foi possível salvar. Tente novamente.",
+    },
     customizeSidebar: "Personalizar a barra lateral",
     launcher: {
       title: "Ferramentas",
@@ -1082,7 +1091,7 @@ export const ptBRBoot = {
       title: "Esperando por você",
       subtitle: "O que merece sua atenção agora",
       waiting: "Precisa da sua resposta",
-      unread: "Não lidas",
+      unread: "Conversas não lidas",
       review: "Em revisão",
       inReview: "Em revisão",
       working: "Agentes trabalhando",
@@ -1093,8 +1102,8 @@ export const ptBRBoot = {
       agentChat: "Conversa com agente",
       channel: "Grupo",
       reason: {
-        approval: "Pede sua aprovação",
-        question: "Fez uma pergunta",
+        approval: "Aprovação",
+        question: "Pergunta",
       },
     },
     rowOptions: "Opções de {{name}}",

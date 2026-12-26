@@ -1,12 +1,11 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
-import { useSidebarView } from "@dougbot/client/core-queries";
 import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
@@ -17,6 +16,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import type { LeavingChannel } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/LoadingPrimitives";
+import { LayoutContext, useCustomLayout, useLayoutEditor } from "@/components/lab/custom-layout";
 import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
@@ -53,6 +53,7 @@ const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then(
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
 const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
 const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyLayoutPanel = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LayoutPanel })));
 const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
@@ -82,27 +83,78 @@ const LazyShellWorkOverlays = lazy(() =>
 /** Mounts LabSidebar immediately on desktop and only once the mobile drawer opens on compact viewports. */
 function OrgLabSidebarSlot() {
   const drawer = useNavDrawer();
+  const custom = useCustomLayout();
   const dev = useRouterState({ select: (s) => DEV_PATH.test(s.location.pathname) });
   if (drawer?.compact && !drawer.open) return null;
   return (
     <Suspense fallback={drawer?.compact ? null : <nav className="sidebar lab-side" aria-hidden="true" />}>
-      {dev ? <LazyDevSidebar /> : <LazyLabSidebar />}
+      {dev && !custom?.editing ? <LazyDevSidebar /> : <LazyLabSidebar />}
     </Suspense>
   );
 }
 
-/**
- * Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints), in the one of its two places the
- * person chose (docs/adr/doug-0227-sidebar-choices.md): the keyboard meets it where the eye does.
- */
-function OrgLabRailSlot({ orgId, side }: { orgId: string; side: "left" | "right" }) {
-  const drawer = useNavDrawer();
-  const view = useSidebarView(orgId);
-  if (drawer?.compact || side !== (view.railSide ?? "right")) return null;
-  return (
-    <Suspense fallback={<nav className={railClass(view)} aria-hidden="true" />}>
+/** Keyed columns keep the conversation and the sidebar mounted when the keyboard order changes. */
+function WorkspaceColumns({
+  orgId,
+  lab,
+  focused,
+  children,
+}: {
+  orgId: string;
+  lab: boolean;
+  focused: boolean;
+  children: ReactNode;
+}) {
+  const editor = useLayoutEditor(orgId);
+  const compact = useNavDrawer()?.compact;
+  const wide = lab && !compact && !focused;
+  const { layout, editing } = editor;
+  const chatRight = wide && layout.chatSide === "right";
+  const railLeft = layout.railSide === "left";
+  const side =
+    !focused &&
+    (lab ? (
+      <OrgLabSidebarSlot key="side" />
+    ) : (
+      <Suspense key="side" fallback={null}>
+        <LazySidebar />
+      </Suspense>
+    ));
+  const rail = wide && (
+    <Suspense key="rail" fallback={<nav className={railClass(layout)} aria-hidden="true" />}>
       <LazyPageRail />
     </Suspense>
+  );
+  const edge = !focused && <SidebarResizer key="edge" shape={lab ? "lab" : "classic"} />;
+  const work = (
+    <div key="work" className={focused ? "shell__work shell__work--bare" : "shell__work"}>
+      {wide && editing && (
+        <Suspense fallback={null}>
+          <LazyLayoutPanel />
+        </Suspense>
+      )}
+      {children}
+    </div>
+  );
+  return (
+    <LayoutContext.Provider value={wide ? editor : null}>
+      {!focused && (
+        <>
+          <NavScrim />
+          <ShellBar />
+          <PlacesTabBar />
+        </>
+      )}
+      {[
+        railLeft && rail,
+        !chatRight && side,
+        !chatRight && edge,
+        work,
+        chatRight && edge,
+        chatRight && side,
+        !railLeft && rail,
+      ]}
+    </LayoutContext.Provider>
   );
 }
 
@@ -274,7 +326,8 @@ function OrgLayout() {
   const accent = membership?.chatPrefs?.accent;
   const palette = membership?.chatPrefs?.palette;
   const simpleMode = simpleModeOf(membership?.chatPrefs);
-  useLayoutEffect(() => {
+  // Install the workspace styles before the sidebar and conversation measure their boxes in layout effects.
+  useInsertionEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-simple-mode", simpleMode);
     if (lab) root.dataset.shape = "lab";
@@ -284,7 +337,7 @@ function OrgLayout() {
       delete root.dataset.shape;
     };
   }, [lab, simpleMode]);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     const root = document.documentElement;
     const action = accentColors(accent, resolved);
     const colors = simpleMode ? paletteColors(palette, resolved) : null;
@@ -382,27 +435,7 @@ function OrgLayout() {
                         <PaletteHost />
                         <LeaveChannelHost />
                         {lab && <RailSetupHost />}
-                        {!focused && (
-                          <>
-                            <NavScrim />
-                            {lab && <OrgLabRailSlot orgId={membership.id} side="left" />}
-                            {lab ? (
-                              <OrgLabSidebarSlot />
-                            ) : (
-                              <Suspense fallback={null}>
-                                <LazySidebar />
-                              </Suspense>
-                            )}
-                            {/* Its edge: dragged, the sidebar's width (the owner, 28 November 2026). */}
-                            <SidebarResizer shape={lab ? "lab" : "classic"} />
-                            <ShellBar />
-                            <PlacesTabBar />
-                          </>
-                        )}
-                        {/* The work area: notices on top (agents paused, the workspace's computer on its way, a computer
-                    the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
-                    says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
-                        <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
+                        <WorkspaceColumns orgId={membership.id} lab={lab} focused={focused}>
                           {membership.deletion && (
                             <Suspense fallback={null}>
                               <LazyDeletingBanner />
@@ -437,8 +470,7 @@ function OrgLayout() {
                               </DeferredLiveVoiceProvider>
                             </ComputerDialogProvider>
                           </div>
-                        </div>
-                        {lab && !focused && <OrgLabRailSlot orgId={membership.id} side="right" />}
+                        </WorkspaceColumns>
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>

@@ -234,6 +234,17 @@ describe("ways in and out", () => {
       placeTarget(
         decisionPlace(
           decision({
+            kind: "proposal",
+            targetId: "p-correction",
+            open: { place: "proposals", channelId: null, threadId: null, messageId: null, link: null },
+          }),
+        ),
+      ),
+    ).toEqual({ href: workspaceHref("org-a", "/proposals?proposal=p-correction") });
+    expect(
+      placeTarget(
+        decisionPlace(
+          decision({
             kind: "portal",
             open: { place: "portal", channelId: null, threadId: null, messageId: null, link: "https://p.x/p/1" },
           }),

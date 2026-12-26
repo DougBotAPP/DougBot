@@ -77,7 +77,7 @@ import { asRunWork } from "./audit-chain";
 import {
   accountablePerson,
   fedByRoutine,
-  fromApp,
+  fromOutside,
   personOfMessage,
   rememberRunHeader,
   runAuthority,
@@ -2886,7 +2886,7 @@ async function executeRunInner(
         // Only a new run reads memory, and never one an app's message started (`appRun` below).
         if (said && !transcript && deps.context && !chatOnly && !voiceCandidate) {
           const memory = deps.context;
-          void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
+          void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromOutside, () => true)).then(
             (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
           );
         }
@@ -3061,10 +3061,11 @@ async function executeRunInner(
           return;
         }
         const smallTalk = await smallTalkKnown;
-        const app = judge && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
+        const quick = smallTalk || answerFast;
+        const app = judge && question && !chatOnly && !quick ? namedAppGroup(question, granted) : null;
         const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
         const [recent, kept, live, waits] = await Promise.all([
-          !judge || smallTalk || chatOnly || lookup ? null : recentMessages(),
+          !judge || quick || chatOnly || lookup ? null : recentMessages(),
           keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
           // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
           // it (ADR 0196 §6, ADR 0199).
@@ -3086,13 +3087,15 @@ async function executeRunInner(
         // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
         const source = smallTalk
           ? "small_talk"
-          : chatOnly
-            ? "chat_only"
-            : lookup && !live
-              ? "named_app"
-              : !judge
-                ? "none"
-                : null;
+          : answerFast
+            ? "answer"
+            : chatOnly
+              ? "chat_only"
+              : lookup && !live
+                ? "named_app"
+                : !judge
+                  ? "none"
+                  : null;
         const choice: ToolGroupChoice =
           source || !judge
             ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
@@ -3629,7 +3632,7 @@ async function executeRunInner(
     const hasLoadSkill = tools.some((t) => t.name === "load_skill");
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
-    const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
+    const appRun = trigger?.authorType !== "person" && fromOutside(await authority().catch(() => null));
     const brief = scriptBrief;
     const rondaText =
       brief && contextDeps && !appRun
@@ -3827,7 +3830,7 @@ async function executeRunInner(
     await prof.time("judging", async () => judging);
     for (const entry of context.readMessages?.slice(-60).reverse() ?? [])
       evidence.push({ origin: { kind: "chat", id: entry.id }, text: entry.text });
-    evidence.push(...memoryEvidence(memory.text));
+    evidence.push(...memoryEvidence(memory.text, { retrieved: memory.itemIds }));
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
@@ -4939,7 +4942,7 @@ async function executeRunInner(
       const own =
         // The right hand's turn is locked (`RIGHT_HAND_TURN`), and so is a run an app's message started (ADR 0252):
         // a nudge toward shell or files would get it killed.
-        plan.kind === "model" || isRightHand(agent) || fromApp(auth)
+        plan.kind === "model" || isRightHand(agent) || fromOutside(auth)
           ? []
           : // The web is ours on every brain (`web_search`, `web_fetch`, in `turnMeans`).
             ["your computer's own tools: shell and files"];
@@ -10544,7 +10547,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
-        outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
+        outsider: triggerMessage?.authorType !== "person" && fromOutside(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
         wakesLater: async () =>

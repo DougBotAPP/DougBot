@@ -1,0 +1,319 @@
+.office {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.office__floor {
+  container: office-floor / inline-size;
+}
+.office__desks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr));
+  gap: var(--space-3);
+}
+.office-desk.ac-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-radius: var(--radius-section);
+  overflow-wrap: anywhere;
+}
+.office-desk--tile {
+  grid-template-rows: auto auto 1fr auto;
+}
+.office-desk--row {
+  grid-column: 1 / -1;
+}
+.office-agent {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+  align-items: flex-start;
+  line-height: 1.25;
+}
+.office-agent > div:last-child {
+  min-width: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.office-agent b {
+  font-size: 16px;
+  color: var(--ink);
+}
+.office-agent span,
+.office-desk__text,
+.office-desk__foot,
+.office-panel__page {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.office-desk > .ac-chip {
+  justify-self: end;
+}
+.office-desk > .ac-chip,
+.office-panel__state > .ac-chip {
+  padding-inline: var(--space-2);
+}
+.ac-chip.office-running {
+  color: var(--vd-accent);
+  background: color-mix(in srgb, var(--vd-green-tint) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-accent) 18%, transparent);
+}
+.office-desk__text,
+.office-desk__foot,
+.office-desk .office-monitor {
+  grid-column: 1 / -1;
+}
+.office-desk__text {
+  display: grid;
+  gap: var(--space-1);
+  align-self: start;
+  min-width: 0;
+}
+.office-desk__open {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.office-desk__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-section);
+}
+html:not([data-pointer]) .office-desk__open:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+html:not([data-pointer]) .office-desk__open:focus-visible::after,
+html:not([data-pointer]) .office-monitor__picture:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.office-desk[data-selected],
+.office-desk:has(.office-desk__open:hover) {
+  outline: 1px solid var(--line-strong);
+}
+.office-desk__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.office-desk__foot > svg {
+  flex: none;
+}
+.office-desk__metrics,
+.office-panel__state,
+.office-count,
+.office-time {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.office-count,
+.office-time {
+  gap: var(--space-1);
+}
+.office-desk--tile .office-desk__foot {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+.office-desk__foot > svg:last-child {
+  margin-inline-start: auto;
+  color: var(--faint);
+}
+.office-desk__metrics b {
+  color: var(--ink);
+}
+.office-desk__open:hover::after {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.office-monitor {
+  --office-now: var(--vd-accent);
+  min-width: 0;
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: grid;
+  height: clamp(8rem, 16cqi, 11rem);
+}
+.office-monitor__picture {
+  position: relative;
+  z-index: 1;
+  cursor: zoom-in;
+  padding: 0;
+  border: 0;
+  background: var(--vd-on-green);
+  border-radius: inherit;
+  overflow: hidden;
+  color: white;
+}
+.office-monitor__picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.office-monitor__picture > :is(span, svg) {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  background: color-mix(in srgb, var(--vd-on-green) 80%, transparent);
+  border-radius: var(--radius-sm);
+}
+.office-monitor__picture span {
+  inset-inline-start: var(--space-2);
+  font-size: 12px;
+  padding: var(--space-1) var(--space-2);
+}
+.office-monitor__picture svg {
+  inset-inline-end: var(--space-2);
+  box-sizing: content-box;
+  padding: var(--space-1);
+}
+.office-activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse at 95% 100%,
+    color-mix(in srgb, var(--vd-green-tint) 8%, transparent),
+    transparent 80%
+  );
+}
+.office-activity > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.office-activity b {
+  color: var(--ink);
+}
+.office-activity svg {
+  width: 100%;
+  height: 0;
+  flex: 1;
+  color: color-mix(in srgb, var(--vd-accent) 70%, transparent);
+}
+.office-panel > :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.office-panel > header {
+  border-bottom: 1px solid var(--line);
+}
+.office-panel .office-agent {
+  margin-inline-end: auto;
+}
+.office-panel > footer {
+  border-top: 1px solid var(--line);
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.office-panel__page {
+  --pane-x: var(--space-4);
+  padding: var(--pane-x);
+  overflow-wrap: anywhere;
+}
+.office-panel__page > * + * {
+  margin-block-start: var(--space-6);
+}
+.office-panel__page section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.office-panel__page h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.office-panel__page .office-monitor {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.office-panel__page .office-activity {
+  padding: var(--space-4);
+}
+.office-panel__page .office-monitor:has(.office-activity) {
+  aspect-ratio: auto;
+  height: 9rem;
+}
+.office-plan {
+  display: grid;
+  gap: var(--space-1);
+}
+.office-plan progress {
+  width: 100%;
+  height: var(--space-2);
+  accent-color: var(--vd-accent);
+}
+@container office-floor (min-width: 44rem) {
+  .office-desk--row.ac-card {
+    grid-template-columns: minmax(0, 1fr) 8rem minmax(0, 2fr) minmax(0, 1.25fr);
+    gap: var(--space-4);
+  }
+  .office-desk--row > .ac-chip {
+    justify-self: start;
+  }
+  .office-desk--row .office-desk__text,
+  .office-desk--row .office-desk__foot {
+    grid-column: auto;
+    align-self: center;
+  }
+  .office-desk--row .office-desk__foot {
+    justify-content: end;
+  }
+}
+@container office-floor (width < 22rem) {
+  .office-desk.ac-card {
+    --card-pad: var(--space-3);
+    gap: var(--space-2);
+  }
+  .office-agent {
+    gap: var(--space-2);
+  }
+}
+
+/* Two active desks share the whole floor even when a third would fit. A lone desk
+   keeps the task alongside its preview on wide screens. */
+@container office-floor (min-width: 42rem) {
+  .office__desks:not(:has(> .office-desk--tile:nth-child(3))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .office-desk--tile:first-child:not(:has(+ .office-desk--tile)) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 45%);
+    grid-template-rows: auto 1fr auto;
+  }
+  .office-desk--tile:first-child:not(:has(+ .office-desk--tile)) .office-monitor {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 9rem;
+  }
+  .office-desk--tile:first-child:not(:has(+ .office-desk--tile)) :is(.office-desk__text, .office-desk__foot) {
+    grid-column: 1 / 3;
+  }
+}

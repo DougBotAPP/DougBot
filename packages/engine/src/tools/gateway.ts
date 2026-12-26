@@ -35,6 +35,7 @@ import {
 import { recordAudit } from "../audit";
 import {
   fedByRoutine,
+  fromMeeting,
   MAX_AUTHORITY_CHAIN,
   type RunAuthority,
   runAuthorityById,
@@ -87,6 +88,15 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import {
+  asksForMeetingInBrowser,
+  containsMeetingCallUrl,
+  isMeetingCallUrl,
+  MEETING_BROWSER_REFUSED,
+  meetingBrowserRefusal,
+  meetingCallUrlsInText,
+  personBrowserMeetingTargets,
+} from "../meetings-web-guard";
 import { oneOffTaskOf } from "../once-tasks";
 import { recordToolRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
@@ -140,6 +150,7 @@ import {
   DEFAULT_APPROVALS_LEVEL,
   effectiveApprovalsLevel,
   isRoutineSend,
+  neverInMeeting,
   opensPullRequest,
   opensPullRequestName,
   type PolicyDecision,
@@ -377,6 +388,8 @@ export function unaskedAtNever(
   decision?: PolicyDecision,
 ): boolean {
   if (decision?.action === "approve" && isRoutineSend(tool)) return false;
+  // Someone in an external call asked: what its policy asks a person about is asked, whatever the agent's level.
+  if (decision?.action === "approve" && fromMeeting(authority)) return false;
   return level === "never" && authority !== null && !asksByChoice(tool);
 }
 
@@ -873,6 +886,8 @@ export function createToolGateway(deps: {
   pubsub?: PubSub;
   /** The server has a WhatsApp gateway: WhatsApp Web in an agent's browser is refused for its page (`whatsappPageWay`). */
   whatsappPage?: boolean;
+  /** Whether the external meeting bot is configured on this server (tunes the meeting-browser refusal wording). */
+  meetingBot?: boolean;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -2120,6 +2135,20 @@ export function createToolGateway(deps: {
           toolUseId: call.toolUseId,
           name: call.name,
           ...resultStep(output),
+          ...(authority?.kind === "routine" &&
+          authority.brief?.review &&
+          ran &&
+          tool &&
+          toolKind(tool).kind === "read" &&
+          !output.isError &&
+          !dlpFound &&
+          (authority.brief.review.kind !== "whatsapp" || tool.name === "whatsapp_read") &&
+          (authority.brief.review.kind !== "mail" ||
+            tool.connector?.tool === "search" ||
+            tool.connector?.tool === "read") &&
+          (authority.brief.review.kind !== "database" || tool.connector?.tool === "query")
+            ? { reviewRead: authority.brief.review.id }
+            : {}),
           ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),
@@ -2245,6 +2274,20 @@ export function createToolGateway(deps: {
         );
       }
       const decision: PolicyDecision = oneOffAllowed ? { action: "approve" } : policyDecision;
+      // The actions a call runs inside one tool, and a payment in a browser, by what this call does.
+      if (fromMeeting(authority)) {
+        const bare = takeWhy(tool.inputSchema, call.input).input;
+        if (tool.actions?.(bare)?.some(neverInMeeting) || paymentStepOf(tool.name, bare)) {
+          return finish(
+            {
+              content: REFUSALS.meetingNever,
+              isError: true,
+              data: { code: "tool.not_allowed", refusal: "policy" },
+            },
+            "refused",
+          );
+        }
+      }
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
         const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
@@ -2301,6 +2344,41 @@ export function createToolGateway(deps: {
       if (agentBrowser && browserOpens(tool.name, call.input).some(isWhatsAppWeb)) {
         const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
         if (way) return finish({ content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } }, "refused");
+      }
+      // Live external video meetings (Google Meet, Teams calls, Zoom calls): never opened or joined in a browser
+      // (docs/adr/doug-0126-meeting-bot.md). Prevents impersonating the person in calls/chat and bypassing the bot.
+      if (agentBrowser) {
+        const agentMeetingUrl = browserOpens(tool.name, call.input).find(isMeetingCallUrl);
+        const taskMeetingUrls = tool.name === "web_task" ? meetingCallUrlsInText(String(call.input.task ?? "")) : [];
+        const personMeetingTargets = personBrowserMeetingTargets(tool.name, call.input);
+        const personMeetingHandOver =
+          tool.name === "person_browser_hand_over" && asksForMeetingInBrowser(String(call.input.message ?? ""));
+        const meetingUrl =
+          agentMeetingUrl ??
+          taskMeetingUrls[0] ??
+          personMeetingTargets[0] ??
+          (personMeetingHandOver ? meetingCallUrlsInText(String(call.input.message ?? ""))[0] : undefined);
+        if (
+          agentMeetingUrl ||
+          taskMeetingUrls.length > 0 ||
+          (tool.name === "web_task" && containsMeetingCallUrl(String(call.input.task ?? ""))) ||
+          personMeetingTargets.length > 0 ||
+          personMeetingHandOver
+        ) {
+          const personBrowser = personMeetingTargets.length > 0 || personMeetingHandOver;
+          return finish(
+            {
+              content: meetingBrowserRefusal(ctx, {
+                botAvailable: deps.meetingBot,
+                url: meetingUrl,
+                personBrowser,
+              }),
+              isError: true,
+              data: { code: MEETING_BROWSER_REFUSED },
+            },
+            "refused",
+          );
+        }
       }
       // A page of a service we connect natively: the connector is suggested first, once per conversation. Not in the
       // person's own browser (`browserOpens` leaves it out), where they are signed in and watching (doug-0079).
@@ -2421,8 +2499,14 @@ export function createToolGateway(deps: {
           : null;
       // A tool that previews what it changes asks with its card, unless "Aprovar sempre" on that very target or an
       // agent that never asks lets it in: neither lifts the workspace's own holds.
+      // What someone said in an external call (docs/adr/doug-0238-meeting-live-assistant.md) reaches a write, a send,
+      // code or a private read only through a card: no level, rule or "Aprovar sempre" stands for that person.
+      const meetingAsks =
+        fromMeeting(authority) && decision.action === "approve"
+          ? "It was asked aloud in an external call: a person of the team approves it here."
+          : null;
       const heldByWorkspace =
-        dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
+        meetingAsks ?? dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
       const forced = heldByWorkspace ?? (tool.preview && !never ? PREVIEW_HOLD : null);
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {

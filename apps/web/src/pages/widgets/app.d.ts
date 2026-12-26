@@ -8,6 +8,7 @@ export interface WidgetsController {
   dispose(): void;
   go(hash: string): void;
   newChat(): void;
+  createWidget(): void;
 }
 export function mountWidgets(
   root: ShadowRoot,

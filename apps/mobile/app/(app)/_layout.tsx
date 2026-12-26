@@ -347,6 +347,7 @@ function AppStack() {
       <Stack.Screen name="agent-pick" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="widget-pin" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="team" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="office" options={pushed} />
       <Stack.Screen name="proposals" options={{ ...pushed, ...scrollUnder }} />
       {/* The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): pushed from Ferramentas, sheets inside it. */}
       <Stack.Screen name="marketplace" options={{ ...pushed, ...scrollUnder }} />

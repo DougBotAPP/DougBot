@@ -79,6 +79,7 @@ import {
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wallet";
+import { runOfMessage } from "./message-answer";
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -1236,6 +1237,7 @@ async function createAtOpenAI(
         model: LIVE_VOICE_MODEL,
         instructions: input.instructions,
         audio: { output: { voice } },
+        speech_eagerness: "low" as const,
         delegation: { type: "client" },
       },
       transport: { type: "webrtc", sdp: input.sdp },
@@ -3824,17 +3826,7 @@ export async function agentAnswer(
     // Looked at often while the answer is likely near, less on long work.
     await new Promise((done) => setTimeout(done, Date.now() - started < 60_000 ? 300 : 1000));
     // The run first: what it posted before it ended is then in the messages read after.
-    const [run] = await deps.db
-      .select({ status: agentRuns.status })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, brain.orgId),
-          eq(agentRuns.triggerMessageId, messageId),
-          eq(agentRuns.agentId, brain.agentId),
-        ),
-      )
-      .limit(1);
+    const run = await runOfMessage(deps.db, brain.orgId, brain.agentId, messageId);
     const rows = await deps.db
       .select({ body: messages.body, meta: messages.meta })
       .from(messages)

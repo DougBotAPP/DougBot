@@ -8,7 +8,6 @@ import type {
   MeetingHistoryHit,
   MeetingInsightRange,
   MeetingPlatformId,
-  MeetingStructuredSummary,
   MeetingSummaryTemplateId,
   MeetingsInsights,
 } from "@dougbot/ui/meeting-insights";
@@ -396,11 +395,19 @@ import type {
   McpEventSubscription,
   McpEventSubscriptionInput,
   Me,
+  MeetingAssistantState,
+  MeetingMediaCapabilitiesInfo,
+  MeetingParticipantItem,
+  MeetingScreenShareInfo,
+  MeetingScreenSource,
+  MeetingSegmentItem,
+  MeetingSessionItem,
   Member,
   Memory,
   MemoryInclusion,
   MemoryReviewInterval,
   MemoryReviewSettings,
+  MemorySource,
   Message,
   MessageCard,
   MessageCards,
@@ -555,6 +562,7 @@ import type {
   SetupStep,
   SidebarItem,
   SidebarItems,
+  SidebarLayout,
   SidebarPlace,
   SidebarSection,
   SidebarView,
@@ -648,56 +656,20 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
-export interface MeetingParticipantItem {
-  id: string | null;
-  name: string;
-}
-
-export interface MeetingSegmentItem {
-  id: string;
-  seq: number;
-  kind: "speech" | "gap" | "system";
-  speakerName: string;
-  speakerConfidence: "high" | "medium" | "low";
-  text: string;
-  startMs: number;
-  endMs: number;
-  sttProvider: string | null;
-  createdAt: string;
-}
+export type {
+  MeetingAssistantState,
+  MeetingMediaCapabilitiesInfo,
+  MeetingParticipantItem,
+  MeetingScreenShareInfo,
+  MeetingScreenSource,
+  MeetingSegmentItem,
+  MeetingSessionItem,
+};
 
 /** A recording's beat, with a piece of sound when there is one (base64 of a 16-bit mono WAV at 16 kHz). */
 export interface MeetingCaptureInput {
   elapsedMs: number;
   piece?: { seq: number; from: "me" | "meeting"; startMs: number; audio: string };
-}
-
-export interface MeetingSessionItem {
-  id: string;
-  orgId: string;
-  channelId: string;
-  threadId: string | null;
-  cardMessageId: string | null;
-  transcriptArtifactId: string | null;
-  platform: MeetingPlatformId;
-  urlLabel: string;
-  title: string;
-  displayName: string;
-  egressMode: "direct" | "fixed_ip";
-  speechMode: "local_only" | "chain";
-  status: string;
-  failureReason: string | null;
-  transparencyPostedAt: string | null;
-  lastTransparencyAt: string | null;
-  participants: MeetingParticipantItem[];
-  durationSeconds: number;
-  startedAt: string | null;
-  endedAt: string | null;
-  createdAt: string;
-  /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
-  templateId?: MeetingSummaryTemplateId;
-  summaryJson?: MeetingStructuredSummary | null;
-  recentSegments?: MeetingSegmentItem[];
 }
 
 /** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
@@ -733,7 +705,15 @@ export interface MeetingSettingsInfo {
    * DougBot's own bot for this server's Google Meet calls; null where it isn't offered. `next`: the next one goes
    * through it, so its audio crosses dougbot.app.
    */
-  relay: { on: boolean; next: boolean } | null;
+  relay: { on: boolean; next: boolean; interactiveNext?: boolean } | null;
+  /** Whether the bot answers aloud when called by name and may share a screen (doug-0238). */
+  interactive?: boolean;
+  voice?: string | null;
+  voiceEngine?: "local" | "gpt-live" | "elevenlabs" | "none";
+  voicePaidBy?: "own" | "wallet" | "none";
+  hasBotAccount?: boolean;
+  interactiveAvailable?: boolean;
+  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
   canConfigure: boolean;
 }
 
@@ -744,6 +724,8 @@ export interface MeetingSettingsPatch {
   displayName?: string;
   useLogoCamera?: boolean;
   relay?: boolean;
+  interactive?: boolean;
+  voice?: string | null;
 }
 
 export interface MeetingJoinInput {
@@ -751,6 +733,7 @@ export interface MeetingJoinInput {
   title?: string;
   channelId?: string;
   threadId?: string;
+  interactive?: boolean;
 }
 
 /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). */
@@ -1226,6 +1209,8 @@ export interface ApiClient {
     boot?(orgId: string, parts?: string[]): Promise<WorkspaceBoot>;
     /** How my sidebar shows the agents, and what I pinned, here. */
     sidebarView(orgId: string): Promise<SidebarView>;
+    /** Merges only the layout, keeping the current pins and categories. */
+    patchSidebarLayout(orgId: string, layout: SidebarLayout): Promise<SidebarView>;
     /** Replaces my sidebar view here; answers with what the server kept. */
     setSidebarView(orgId: string, view: SidebarView): Promise<SidebarView>;
     /** My profile photo: a square image (JSON only: base64), already cropped. */
@@ -2088,6 +2073,7 @@ export interface ApiClient {
     query(
       orgId: string,
       input: { q: string; kinds?: SearchKind[]; limit?: number; filters?: SearchFilterInput },
+      signal?: AbortSignal,
     ): Promise<SearchHit[]>;
   };
   sandbox: {
@@ -2357,6 +2343,13 @@ export interface ApiClient {
   };
 
   memory: {
+    source(orgId: string, messageId: string, memoryId: string): Promise<MemorySource>;
+    suggest(
+      orgId: string,
+      messageId: string,
+      memoryId: string,
+      input: { base: string; text: string },
+    ): Promise<{ proposalId: string }>;
     /** `about: "me"`: only what came from the viewer, each with `from` (the message). */
     list(orgId: string, agentId: string, filter?: { about?: "me" }): Promise<Memory[]>;
     listAll(orgId: string): Promise<Memory[]>;
@@ -2385,8 +2378,8 @@ export interface ApiClient {
     revert(orgId: string, memoryId: string): Promise<void>;
   };
   proposals: {
-    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows). */
-    list(orgId: string, filter?: { ids?: string[] }): Promise<Proposal[]>;
+    /** The newest 200, pending ones first; with `ids`, only those (a chat card's rows); `status`, only the open ones. */
+    list(orgId: string, filter?: { ids?: string[]; status?: "pending" }): Promise<Proposal[]>;
     accept(orgId: string, proposalId: string, finalText?: string): Promise<Proposal>;
     refuse(orgId: string, proposalId: string): Promise<Proposal>;
     /** "Pedir a um admin" (ADR 0137): the person who asked sends a row they can't decide to whoever may, once. */
@@ -3649,6 +3642,21 @@ export interface ApiClient {
     ): Promise<{ segment: MeetingSegmentItem | null }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    /** Live interactive assistant controls (docs/adr/doug-0238-meeting-live-assistant.md). Optional so older fakes type-check. */
+    speak?(orgId: string, sessionId: string, input: { text: string }): Promise<{ ok: true; utteranceId: string }>;
+    silence?(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    share?(
+      orgId: string,
+      sessionId: string,
+      input: {
+        source: MeetingScreenSource;
+        artifactId?: string;
+        dashboardId?: string;
+        label?: string;
+        includeAudio?: boolean;
+      },
+    ): Promise<{ ok: true; shareId: string; label: string; session: MeetingSessionItem }>;
+    stopShare?(orgId: string, sessionId: string): Promise<{ stopped: boolean; session: MeetingSessionItem }>;
     /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
     upcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
     syncUpcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;

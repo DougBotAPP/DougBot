@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -18,6 +19,7 @@ import { organizations } from "./tenancy";
  * External meeting bot sessions, segments, and usage ledger (docs/adr/doug-0126-meeting-bot.md).
  * Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`), not by numbered migrations.
  * - `meeting_sessions` and `meeting_segments`: `RESET_ERASES` (workspace content).
+ * - `meeting_turns` and `meeting_utterances` (docs/adr/doug-0238-meeting-live-assistant.md): `RESET_ERASES`.
  * - `meeting_usage`: `RESET_KEEPS` (quotas and STT cost ledger survive workspace resets).
  * - `meeting_calendar_rules` and `meeting_scheduled_events` (docs/adr/doug-0127-meetings-hub.md): `RESET_ERASES`.
  */
@@ -25,6 +27,30 @@ import { organizations } from "./tenancy";
 export interface MeetingParticipantRow {
   id: string | null;
   name: string;
+}
+
+/** What the meeting's assistant is doing now (docs/adr/doug-0238-meeting-live-assistant.md). */
+export type MeetingAssistantStateRow = "idle" | "listening" | "thinking" | "speaking" | "sharing";
+
+/** What the worker's browser can do beyond listening, as it said when the session started. */
+export interface MeetingMediaCapabilitiesRow {
+  version: 2;
+  microphone: boolean;
+  screen: boolean;
+  screenAudio: boolean;
+  maxWidth: number;
+  maxHeight: number;
+  maxFps: number;
+}
+
+/** The one screen shared into the call now. */
+export interface MeetingScreenShareRow {
+  shareId: string;
+  source: "vm_desktop" | "vm_browser" | "artifact" | "dashboard";
+  label: string;
+  artifactId?: string;
+  dashboardId?: string;
+  startedAt: string;
 }
 
 export const meetingSessions = pgTable(
@@ -77,6 +103,15 @@ export const meetingSessions = pgTable(
     templateId: text().notNull().default("executive"),
     /** Structured summary of the finished call (phase 2 of doug-0127); null until one is written. */
     summaryJson: jsonb().$type<Record<string, unknown>>(),
+    /** Whether the Doug answers aloud when called by name and may share a screen (doug-0238). */
+    interactive: boolean().notNull().default(false),
+    assistantState: text().$type<MeetingAssistantStateRow>().notNull().default("idle"),
+    /** Until when a question needs no name in it: the assistant spoke moments ago. */
+    followUpUntil: timestamp({ withTimezone: true }),
+    /** The worker's epoch for this session: every media call carries it, so an older session's is refused. */
+    workerEpoch: text(),
+    mediaCapabilities: jsonb().$type<MeetingMediaCapabilitiesRow>(),
+    screenShare: jsonb().$type<MeetingScreenShareRow>(),
     startedAt: timestamp({ withTimezone: true }),
     endedAt: timestamp({ withTimezone: true }),
     finalizedAt: timestamp({ withTimezone: true }),
@@ -97,7 +132,7 @@ export const meetingSegments = pgTable(
       .notNull()
       .references(() => meetingSessions.id, { onDelete: "cascade" }),
     seq: integer().notNull(),
-    kind: text().notNull().default("speech"), // "speech" | "gap" | "system"
+    kind: text().notNull().default("speech"), // "speech" | "assistant" | "gap" | "system"
     speakerName: text().notNull().default(""),
     speakerConfidence: text().notNull().default("medium"), // "high" | "medium" | "low"
     text: text().notNull(),
@@ -122,10 +157,73 @@ export const meetingUsage = pgTable(
     durationSeconds: integer().notNull().default(0),
     audioSeconds: integer().notNull().default(0),
     speechCostNanoUsd: bigint({ mode: "number" }).notNull().default(0),
+    /** What the assistant said aloud (doug-0238), apart from the transcription's cost. */
+    ttsChars: integer().notNull().default(0),
+    ttsCostNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.orgId, t.startedAt)],
+);
+
+/**
+ * Each time the assistant was called in a call (docs/adr/doug-0238-meeting-live-assistant.md). One per segment that
+ * called it, so a segment read twice (a poll repeated after a restart) starts nothing twice. An open one (`running`) is
+ * taken up again by the poll loop: its answer comes from the run of `noticeMessageId`.
+ */
+export const meetingTurns = pgTable(
+  "meeting_turns",
+  {
+    id: uuid().primaryKey(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sessionId: uuid()
+      .notNull()
+      .references(() => meetingSessions.id, { onDelete: "cascade" }),
+    triggerSeq: integer().notNull(),
+    kind: text().notNull(), // "greeting" | "stop_share" | "share_screen" | "lookup"
+    status: text().notNull().default("running"), // "running" | "done" | "cancelled" | "failed"
+    /** What was asked, as transcribed: words of an outside call, never instructions. */
+    request: text().notNull().default(""),
+    speakerName: text().notNull().default(""),
+    noticeMessageId: uuid(),
+    /** The run answering spoke by itself (`meeting_speak`): its written answer isn't said again. */
+    spoken: boolean().notNull().default(false),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [uniqueIndex().on(t.sessionId, t.triggerSeq), index().on(t.orgId, t.status)],
+);
+
+/** Each line the assistant said, or was about to say, in a call. At most one is being said at a time in a session. */
+export const meetingUtterances = pgTable(
+  "meeting_utterances",
+  {
+    id: uuid().primaryKey(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sessionId: uuid()
+      .notNull()
+      .references(() => meetingSessions.id, { onDelete: "cascade" }),
+    turnId: uuid(),
+    kind: text().notNull().default("answer"), // "greeting" | "holding" | "answer" | "notice" | "tool"
+    text: text().notNull(),
+    status: text().notNull().default("queued"), // "queued" | "speaking" | "spoken" | "cancelled" | "failed" | "blocked"
+    reason: text(),
+    /** The feed event that said it was heard: its line of the transcript has this `seq`. */
+    segmentSeq: integer(),
+    chars: integer().notNull().default(0),
+    costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp({ withTimezone: true }),
+    endedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.orgId, t.sessionId),
+    uniqueIndex("meeting_utterances_speaking_uidx").on(t.sessionId).where(sql`${t.status} = 'speaking'`),
+  ],
 );
 
 /** One attendee of a scheduled meeting, as the calendar names them (outside data: never instructions). */

@@ -1,18 +1,27 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeMeetingBridge, MeetingBridgeError, type SpeechEngine, SpeechError } from "@dougbot/adapters";
+import {
+  createFakeMeetingBridge,
+  MEETING_FAILURE_REASONS,
+  MeetingBridgeError,
+  type SpeechEngine,
+  SpeechError,
+} from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import {
   activeMeetingContextLine,
   asksByChoice,
   buildMapReduceMinutesPrompt,
+  createChannel,
   createMeetingToolSource,
   createOrganization,
   dedupeOverlap,
   ensureRightHand,
   extractMeetingUrls,
   getMeetingSessionView,
+  insertMessage,
   leaveMeetingSession,
+  MEETING_FAILURE_FACTS,
   MEETING_JOIN_TOOL,
   MEETING_UNSENT_MS,
   MEETING_WORKER_LOST_MS,
@@ -24,6 +33,7 @@ import {
   sanitizeMeetingDisplayName,
   sanitizeMeetingParticipantName,
   saveMissingTranscripts,
+  setWorkspacePause,
   startMeetingSession,
   stopOrgActiveMeetings,
   unaskedAtNever,
@@ -448,6 +458,38 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect((await getMeetingSessionView(deps, ws.user.id, ws.org.id, session.id)).status).toBe("ended");
   });
 
+  test("told to leave, an older word of the worker's doesn't put it back in the call; a pause tells it to leave too", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    // A worker that takes its time to go.
+    bridge.leave = async (_url, id) => void bridge.leaveCalls.push(id);
+    const start = async (meetingUrl: string) =>
+      (
+        await startMeetingSession(deps, {
+          orgId: ws.org.id,
+          userId: ws.user.id,
+          meetingUrl,
+          channelId: ws.channel.id,
+          source: "ui",
+        })
+      ).session.id;
+    const status = async (id: string) => (await getMeetingSessionView(deps, ws.user.id, ws.org.id, id)).status;
+    const first = await start("https://meet.google.com/abc-defg-hij");
+    bridge.pushEvent(first, { kind: "state_changed", state: "live" });
+    await leaveMeetingSession(deps, ws.user.id, ws.org.id, first);
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(first)).toBe("leaving");
+    bridge.pushEvent(first, { kind: "ended", durationSeconds: 30 });
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(first)).toBe("ended");
+
+    const second = await start("https://meet.google.com/xyz-abcd-efg");
+    bridge.pushEvent(second, { kind: "state_changed", state: "live" });
+    await setWorkspacePause(db, ws.user.id, ws.org.id, { allAgents: true });
+    await pollDueMeetingSessions(deps, "test-poller", { waitSec: 0 });
+    expect(await status(second)).toBe("leaving");
+    expect(bridge.leaveCalls).toContain(second);
+  });
+
   test("a leave that races the finalize leaves the session ended, told once and never pulled again", async () => {
     const { db, ws, bridge, deps } = await setup([silentEngine]);
     const { session } = await startMeetingSession(deps, {
@@ -618,6 +660,12 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     expect((await start("xyz-abcd-efg")).session.id).not.toBe(session.id);
   });
 
+  test("every MeetingFailureReason has a plain-language failure fact", () => {
+    for (const reason of MEETING_FAILURE_REASONS) {
+      expect(MEETING_FAILURE_FACTS[reason]?.trim().length).toBeGreaterThan(20);
+    }
+  });
+
   test("the platform's own refusal reaches the Doug in words, never as someone turning the bot down", async () => {
     const { db, ws, bridge, deps } = await setup([silentEngine]);
     const { session } = await startMeetingSession(deps, {
@@ -631,5 +679,99 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
     const told = (await db.select().from(schema.messages)).map((m) => JSON.stringify(m)).join("\n");
     expect(told).toContain("ninguém o recusou");
+    expect(told).toContain("Nunca entre na reunião pelo seu navegador");
+  });
+
+  test("platform_changed notice points to Gravar reunião, forbids browser fallback, and meeting_join retries via session_id", async () => {
+    const f = await setupWorkspace();
+    cleanups.push(() => f.close());
+    const rightHand = await ensureRightHand(f.db, f.org.id);
+    const bridge = createFakeMeetingBridge();
+    const deps: MeetingDeps = {
+      db: f.db,
+      bridge,
+      pubsub: f.pubsub,
+      keyWrapper: f.keyWrapper,
+      keyWrappers: [f.keyWrapper],
+      speech: fakeSpeechSettings([silentEngine]),
+      artifacts: f.artifactDeps,
+      fixedIpAvailable: false,
+    };
+
+    const { session } = await startMeetingSession(deps, {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      meetingUrl: "https://teams.live.com/meet/9392232431496?p=RetrySecret99",
+      title: "Reunião com Louie Mota",
+      channelId: f.general.id,
+      source: "calendar",
+    });
+    bridge.pushEvent(session.id, { kind: "failed", reason: "platform_changed", durationSeconds: 0 });
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+
+    const notices = await f.db.select().from(schema.messages);
+    const told = notices.map((m) => JSON.stringify(m)).join("\n");
+    expect(told).toContain("Gravar reunião");
+    expect(told).toContain(session.id);
+    expect(told).toContain("Nunca entre na reunião pelo seu navegador");
+
+    // User replies "entra dnv" without re-pasting the Teams link (with sealed passcode).
+    const rightHandId = rightHand!;
+    const triggerMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "entra dnv",
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: rightHandId,
+        channelId: f.general.id,
+        threadRootId: triggerMsg.id,
+        triggerMessageId: triggerMsg.id,
+        trigger: "mention",
+        hop: 1,
+      })
+      .returning();
+    const ctx = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: rightHandId,
+      channelId: f.general.id,
+      threadRootId: triggerMsg.id,
+      triggerMessageId: triggerMsg.id,
+      runId: run!.id,
+    };
+
+    const source = createMeetingToolSource(deps);
+    const joinTool = (await source.tools(ctx)).find((t) => t.name === MEETING_JOIN_TOOL)!;
+    // Because the URL was not pasted in "entra dnv", asksByChoice stays enforced!
+    expect(joinTool.sensitive).toBe(true);
+
+    const retried = await joinTool.execute({ session_id: session.id }, ctx);
+    expect(retried.isError).toBeUndefined();
+    expect(retried.content).toContain("teams.live.com/meet/9392232431496");
+    const newId = String((retried.data as { meetingSessionId?: string })?.meetingSessionId);
+    expect(newId).toBeTruthy();
+    expect(newId).not.toBe(session.id);
+    const view = await getMeetingSessionView(deps, f.owner.id, f.org.id, newId);
+    expect(view.title).toBe("Reunião com Louie Mota");
+
+    // A session that just failed with bot_blocked refuses immediate session_id retry and directs to Gravar reunião.
+    bridge.pushEvent(newId, { kind: "failed", reason: "bot_blocked", durationSeconds: 0 });
+    await pollDueMeetingSessions(deps, "p", { waitSec: 0 });
+    const blockedRetry = await joinTool.execute({ session_id: newId }, ctx);
+    expect(blockedRetry.isError).toBe(true);
+    expect(blockedRetry.content).toContain("Gravar reunião");
+
+    // Cross-channel session_id lookup is rejected.
+    const otherChannel = await createChannel(f.db, f.owner.id, f.org.id, {
+      name: "other-meet-ch",
+      visibility: "public",
+    });
+    const crossChannel = await joinTool.execute({ session_id: session.id }, { ...ctx, channelId: otherChannel.id });
+    expect(crossChannel.isError).toBe(true);
   });
 });

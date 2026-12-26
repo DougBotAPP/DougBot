@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   createAgent,
   createOrganization,
@@ -576,6 +577,56 @@ describe("marketplace 3-way provenance stamping & sync", () => {
     expect(row?.description).toBe("Standalone v2");
     expect(row?.body).toBe("Org B custom body");
     expect(row?.version).toBe(3); // writeSkillVersion bumped version safely
+  });
+
+  test("the skills list reads a skill's text only where the Marketplace compares it", async () => {
+    const fx = await setup();
+    f = fx;
+    const save = (name: string, body: string) =>
+      saveSkill(skillDeps(fx), fx.owner.id, fx.org.id, {
+        name,
+        description: `About ${name}`,
+        body,
+        metadata: {},
+        source: "manual",
+      });
+    const published = await save("published", "Published text");
+    const listing = await publishSkillToMarketplace(fx.db, fx.owner.id, fx.org.id, {
+      skillId: published.id,
+      visibility: "public",
+    });
+    const { organization: orgB } = await createOrganization(fx.db, fx.owner.id, { name: "Reader" });
+    const { skill: installed } = await importMarketplaceSkill(mpDeps(fx), fx.owner.id, orgB.id, listing.itemId, {
+      autoUpdate: false,
+    });
+    const listedOrigin = async () =>
+      (await listSkills(fx.db, fx.owner.id, orgB.id)).find((s) => s.id === installed.id)?.marketplace;
+    expect(await listedOrigin()).toMatchObject({ status: "up_to_date", customizedParts: [] });
+
+    await updateSkill(skillDeps(fx), fx.owner.id, orgB.id, installed.id, { body: "Edited here" });
+    expect(await listedOrigin()).toMatchObject({ customizedParts: ["instructions"] });
+
+    // The list's own statement, run again to see the rows it brings: an ordinary skill's text isn't among them.
+    const ordinary = "An ordinary skill's long text. ".repeat(300);
+    await saveSkill(skillDeps(fx), fx.owner.id, orgB.id, {
+      name: "ordinary",
+      description: "About ordinary",
+      body: ordinary,
+      metadata: {},
+      source: "manual",
+    });
+    const statements = await statementsDuring(() => listSkills(fx.db, fx.owner.id, orgB.id));
+    const [list, ...more] = statements.filter((s) => s.includes('from "skills"'));
+    if (!list) throw new Error("The list read no skills");
+    expect(more).toEqual([]);
+    const rows = await fx.db.execute(
+      sql.raw(list.replaceAll("$1", `'${orgB.id}'`).replaceAll("$2", `'${fx.owner.id}'`)),
+    );
+    const read = JSON.stringify(rows);
+    expect(read).toContain("About ordinary");
+    expect(read).toContain("Edited here");
+    expect(read).not.toContain("An ordinary skill's long text.");
+    expect(read.length).toBeLessThan(ordinary.length);
   });
 
   test("background outbox worker auto-syncs autoUpdate=true installs and respects autoUpdate=false and org visibility", async () => {

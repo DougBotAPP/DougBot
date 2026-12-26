@@ -25,6 +25,7 @@ import {
   updateIssue,
   type WorkActor,
 } from "./issues";
+import { MEETING_SCOPE_REFUSAL, meetingScopeOf, tasksInMeeting } from "./meeting-scope";
 import { fileIdsOf, getMessage } from "./messages";
 import { can, getMembership, listMembers } from "./organizations";
 import { collectTaskAttachments, formatAttachmentLines } from "./portal-attachments";
@@ -485,9 +486,16 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       },
       async execute(input, ctx) {
         try {
-          if (str(input.issue))
-            return { content: await describeIssue(deps, ctx, await find(deps, ctx, str(input.issue))) };
-          const reader = await rightHandReader(ctx);
+          // A run an external call's words started keeps to what everyone there may hear (`meeting-scope.ts`).
+          const call = await meetingScopeOf(ctx);
+          if (call && !call.sponsorId) return { content: MEETING_SCOPE_REFUSAL, isError: true };
+          if (str(input.issue)) {
+            const found = await find(deps, ctx, str(input.issue));
+            if (call && !(await tasksInMeeting(deps.db, ctx.orgId, call, [found.id])).has(found.id))
+              return { content: MEETING_SCOPE_REFUSAL, isError: true };
+            return { content: await describeIssue(deps, ctx, found) };
+          }
+          const reader = call?.sponsorId ?? (await rightHandReader(ctx));
           const list = await listIssues(
             deps.db,
             reader ? { type: "person", userId: reader } : actorOf(ctx),
@@ -501,11 +509,20 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
                   : projectOf(input)
                     ? (await projectByName(deps, ctx.orgId, projectOf(input), "list")).id
                     : undefined,
-              limit: 30,
+              limit: call ? 100 : 30,
             },
           );
-          const names = await assigneeNames(deps, ctx, list);
-          return { content: list.length ? list.map((i) => line(i, names)).join("\n") : "No issues." };
+          const heard = call
+            ? await tasksInMeeting(
+                deps.db,
+                ctx.orgId,
+                call,
+                list.map((i) => i.id),
+              )
+            : null;
+          const shown = heard ? list.filter((i) => heard.has(i.id)).slice(0, 30) : list;
+          const names = await assigneeNames(deps, ctx, shown);
+          return { content: shown.length ? shown.map((i) => line(i, names)).join("\n") : "No issues." };
         } catch (error) {
           return failed(error);
         }

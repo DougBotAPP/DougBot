@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { withLocalCopies } from "../lib/message-order";
 import { SIDEBAR_VIEW_DEFAULT } from "../lib/sidebar-view";
 import { BACK_TO_TAB, channelsQuery, unlessBooting } from "./boot-queries";
@@ -8,7 +8,7 @@ import { useApi } from "./context";
 import { keys } from "./keys";
 import { outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
-import type { Agent, Message, SearchFilterInput, SearchKind, SidebarView } from "./types";
+import type { Agent, Message, SearchFilterInput, SearchKind, SidebarLayout, SidebarView } from "./types";
 
 export { channelsQuery };
 
@@ -91,6 +91,8 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
     queryKey: [...keys.search(orgId, text, kinds.join(",")), filters ?? null],
     queryFn: () => api.search.query(orgId, { q: text, kinds, limit: filters ? 100 : 50, filters }),
     enabled: text.length > 0 || filtered,
+    // Recheck access and the count after changing or restoring a filter, even on a phone with a warm cache.
+    ...(filters ? { staleTime: 0 } : {}),
     placeholderData: (previous) => previous,
   });
 };
@@ -138,3 +140,26 @@ export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: stri
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
   });
+
+/** Resizing and explicit saves share the sidebar's write queue. Only a resize previews in the shared cache. */
+export function usePatchSidebarLayout(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = keys.sidebarView(orgId);
+  const mutationKey = ["sidebar-view", orgId];
+  return useMutation({
+    mutationKey,
+    scope: { id: `sidebar-view:${orgId}` },
+    mutationFn: ({ layout }: { layout: SidebarLayout; resize?: boolean }) => api.orgs.patchSidebarLayout(orgId, layout),
+    onMutate: ({ layout, resize }) => {
+      void qc.cancelQueries({ queryKey: key });
+      if (resize) qc.setQueryData<SidebarView>(key, (view) => view && { ...view, ...layout });
+    },
+    onError: () => {
+      if (qc.isMutating({ mutationKey }) <= 1) void qc.invalidateQueries({ queryKey: key });
+    },
+    onSuccess: (view) => {
+      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
+    },
+  });
+}

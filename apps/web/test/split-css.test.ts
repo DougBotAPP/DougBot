@@ -18,6 +18,17 @@ test("identifies critical selectors across login, home, channel, and global root
   expect(isCriticalSelector("[data-text-size=lg] body")).toBe(false);
 });
 
+test("the first layout reserves the entire chat and its dock before deferred styles arrive", () => {
+  for (const selector of [
+    ".refetch-bar",
+    ".members-side.dm-side",
+    ".shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))",
+    ".ac-composer__plus-hold",
+    ".ac-msg__stamp",
+  ])
+    expect(isCriticalSelector(selector)).toBe(true);
+});
+
 test("keeps Inter Variable @font-face subsets in critical without splitting, defers secondary fonts and grain, and deduplicates @keyframes", () => {
   const sampleCss = [
     "@layer base;",

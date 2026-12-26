@@ -1,6 +1,7 @@
 import { holdEvents, type PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { isKnownProvider, PROVIDERS } from "@dougbot/providers";
+import { accessInputOf, grantsHash, hasApp, replaceableGrants, setAgentAccess, withAccessLines } from "./access";
 import {
   type ActionRecord,
   type AgentActionTarget,
@@ -9,9 +10,10 @@ import {
   UNDO_WINDOW_MS,
 } from "./agent-actions";
 import type { AgentDeletionDeps } from "./agent-deletion";
-import { agentsByHandle } from "./agents";
+import { agentsByHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { BROWSER_SCOPE } from "./browser/types";
 import { cancelRun } from "./cancel";
 import { deleteChannel } from "./channel-deletion";
 import { setChannelOverride } from "./channel-permissions";
@@ -92,7 +94,7 @@ import { bodyCode } from "./run-tools";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
 import { toolRanker } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
-import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
+import { ALL_TOOLS, CONNECTOR_ALL, lockAgentGrants, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { releaseHeldLine } from "./unmade-claims";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
@@ -162,6 +164,8 @@ export interface ActionDone {
   after?: Record<string, unknown> | null;
   /** Nothing undoes it: its receipt is plain history. */
   final?: boolean;
+  /** Already in the requested state. No change to record or undo. */
+  unchanged?: string;
   /**
    * Words only whoever applied it reads, in the answer to their own tap: never stored on the card or its receipt,
    * which everyone in the conversation reads.
@@ -2152,6 +2156,17 @@ const grantKeyOf = (g: ScopeGrant) => `${g.connectionId ?? ""}|${g.scope}`;
 const appGrantValidator: typeof connectorGrantValidator = (db, orgId, grant) =>
   grant.scope === CONNECTOR_ALL ? Promise.resolve(null) : connectorGrantValidator(db, orgId, grant);
 
+async function saveBrowserAccess(db: Database, actorId: string, orgId: string, agentId: string, grants: ScopeGrant[]) {
+  try {
+    await setAgentAccess(db, actorId, orgId, agentId, accessInputOf(grants));
+  } catch (error) {
+    if (error instanceof ValidationError && error.code === "invalid_request")
+      throw new ValidationError(error.message, "agent.browser_access");
+    throw error;
+  }
+  return replaceableGrants(db, orgId, agentId);
+}
+
 const agentAppAction: WorkspaceAction = {
   id: "set_agent_app",
   does: "Give an agent a connected app (all of that app's tools) or one of its built-in abilities, or take it away: computer (run code and commands), browser, desktop, drive, tasks, wiki, vault, everything. What its page's \"what it can use\" does. Approvals for sensitive actions stay as they are.",
@@ -2215,8 +2230,39 @@ const agentAppAction: WorkspaceAction = {
       ? [{ connectionId, scope: CONNECTOR_ALL }]
       : (ability?.scopes ?? []).map((scope) => ({ connectionId: null, scope }));
     if (wanted.length === 0) throw new ValidationError("Nothing to give");
-    const before = await agentGrants(deps.db, orgId, agentId);
     const on = input.on !== false;
+    const words = {
+      agent: agent.name,
+      app: str(input.appLabel) || (ability?.label ?? ""),
+      ...(on ? {} : { variant: "off" }),
+    };
+    // The right hand keeps per-tool exceptions. Use the same access writer as its settings page.
+    if (!connectionId && input.ability === "browser") {
+      await requireAgentManager(deps.db, actorId, orgId, agentId);
+      await lockAgentGrants(deps.db, orgId, agentId);
+      const before = await replaceableGrants(deps.db, orgId, agentId);
+      const target = { type: "agent" as const, id: agentId, title: agent.name };
+      if (hasApp(before, BROWSER_SCOPE, !on) === on)
+        return {
+          target,
+          words,
+          unchanged: `Browser permission is already ${on ? "on" : "off"} for ${agent.name}. Nothing changed. Browser availability on the computer is separate.`,
+        };
+      const next = withAccessLines(before, [{ id: BROWSER_SCOPE, label: "browser", on }]);
+      const after = await saveBrowserAccess(deps.db, actorId, orgId, agentId, next);
+      if (hasApp(after, BROWSER_SCOPE, !on) !== on)
+        throw new ValidationError(
+          "Check browser tool restrictions in the agent's access settings",
+          "agent.browser_access",
+        );
+      return {
+        target,
+        words,
+        before: { agentId, browserGrants: before },
+        after: { agentId, browserGrants: after },
+      };
+    }
+    const before = await agentGrants(deps.db, orgId, agentId);
     const keys = new Set(wanted.map(grantKeyOf));
     const after = on
       ? [...before, ...wanted.filter((g) => !before.some((b) => grantKeyOf(b) === grantKeyOf(g)))]
@@ -2224,11 +2270,6 @@ const agentAppAction: WorkspaceAction = {
     if (after.length === before.length && after.every((g, i) => grantKeyOf(g) === grantKeyOf(before[i] as ScopeGrant)))
       throw new ValidationError(on ? "The agent already has it" : "The agent doesn't have it");
     await setAgentScopes(deps.db, actorId, orgId, agentId, after, appGrantValidator);
-    const words = {
-      agent: agent.name,
-      app: str(input.appLabel) || (ability?.label ?? ""),
-      ...(on ? {} : { variant: "off" }),
-    };
     return {
       target: { type: "agent", id: agentId, title: agent.name },
       words,
@@ -2239,6 +2280,14 @@ const agentAppAction: WorkspaceAction = {
   async revert(deps, actorId, a, direction, changedSince) {
     const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
     const agentId = str(from.agentId);
+    if (Array.isArray(from.browserGrants) && Array.isArray(to.browserGrants)) {
+      await requireAgentManager(deps.db, actorId, a.orgId, agentId);
+      await lockAgentGrants(deps.db, a.orgId, agentId);
+      const current = await replaceableGrants(deps.db, a.orgId, agentId);
+      if (grantsHash(current) !== grantsHash(from.browserGrants)) throw changedSince();
+      await saveBrowserAccess(deps.db, actorId, a.orgId, agentId, to.browserGrants);
+      return undefined;
+    }
     const now = await agentGrants(deps.db, a.orgId, agentId);
     const was = (Array.isArray(from.grants) ? from.grants : []) as ScopeGrant[];
     const same = (x: ScopeGrant[], y: ScopeGrant[]) =>
@@ -2403,7 +2452,7 @@ export async function actNow(
       ctx,
       (db) =>
         a.run({ db, pubsub: events.pubsub, server: deps.server, byAgentId: ctx.agentId }, person, ctx.orgId, input),
-      (d) => recordOf(a, d),
+      (d) => (d.unchanged ? null : recordOf(a, d)),
     );
     await events.flush();
     const mail = deps.server?.email;
@@ -2519,6 +2568,7 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
           if ((await changesThisRun(ctx)) >= MAX_ACTIONS_PER_RUN)
             return { content: `You already made ${MAX_ACTIONS_PER_RUN} changes in this turn.`, isError: true };
           const done = await actNow(deps, ctx, person, a, resolved.input);
+          if (!("refused" in done) && done.unchanged) return { content: done.unchanged };
           if (!("refused" in done))
             return {
               content: `Done at once${a.revert ? ", with Undo under your reply" : " (it can't be undone)"}: ${a.id} (${describe(done.words)}). ${mailSaid(done.words) ?? "Say it is done."}`,
@@ -2734,26 +2784,28 @@ export async function decideWorkspaceAction(
         orgId,
         current.params.input,
       );
-      const record = recordOf(a, done);
-      const now = new Date();
-      await db.insert(agentActions).values({
-        orgId,
-        runId: found.message.agentRunId,
-        agentId: found.message.authorAgentId as string,
-        channelId: found.message.channelId,
-        messageId,
-        // Whoever applied it may undo it, as may admins and its agent's owner.
-        requestedByUserId: userId,
-        kind: record.kind,
-        targetType: record.target.type,
-        targetId: record.target.id,
-        target: (({ type: _t, id: _i, ...label }) => label)(record.target),
-        params: record.params ?? {},
-        before: record.before ?? null,
-        after: record.after ?? null,
-        createdAt: now,
-        undoableUntil: new Date(now.getTime() + (record.final ? 0 : UNDO_WINDOW_MS)),
-      });
+      if (!done.unchanged) {
+        const record = recordOf(a, done);
+        const now = new Date();
+        await db.insert(agentActions).values({
+          orgId,
+          runId: found.message.agentRunId,
+          agentId: found.message.authorAgentId as string,
+          channelId: found.message.channelId,
+          messageId,
+          // Whoever applied it may undo it, as may admins and its agent's owner.
+          requestedByUserId: userId,
+          kind: record.kind,
+          targetType: record.target.type,
+          targetId: record.target.id,
+          target: (({ type: _t, id: _i, ...label }) => label)(record.target),
+          params: record.params ?? {},
+          before: record.before ?? null,
+          after: record.after ?? null,
+          createdAt: now,
+          undoableUntil: new Date(now.getTime() + (record.final ? 0 : UNDO_WINDOW_MS)),
+        });
+      }
       card.params = { ...card.params, words: { ...card.params.words, ...done.words } };
       own = done.own ?? {};
       queued = done.emails ?? [];

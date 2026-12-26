@@ -151,17 +151,40 @@ describe("Composer while an agent works", () => {
 
   test("with text: no row of options above the box; Enter joins, Ctrl+Enter stops and sends", async () => {
     const sent: Array<[string, { interrupt?: boolean } | undefined]> = [];
-    const working = { stopLabel: "Parar o Theo", onStop: () => {} };
+    let stops = 0;
+    const working = { stopLabel: "Parar o Theo", onStop: () => stops++ };
     render(<Box initial="separa por aparelho" working={working} sent={sent} />);
     const box = body().getByRole("textbox", { name: "Mensagem" });
     expect(body().queryByRole("radiogroup")).toBeNull();
     expect(body().getByRole("button", { name: "Enviar" }).getAttribute("data-mode")).toBe("send");
+    // The dedicated stop control stays visible beside Send while there is a draft (doug-0226).
+    const stop = body().getByRole("button", { name: "Parar o Theo" });
+    expect(stop.getAttribute("data-mode")).toBe("stop");
+    await act(async () => fireEvent.click(stop));
+    expect(stops).toBe(1);
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     expect(sent.at(-1)).toEqual(["separa por aparelho", { interrupt: false }]);
 
     await act(async () => fireEvent.change(box, { target: { value: "para tudo" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }));
     expect(sent.at(-1)).toEqual(["para tudo", { interrupt: true }]);
+  });
+
+  test("stop stays visible beside Send with a draft and when its conversation pane has one too", async () => {
+    let stops = 0;
+    const sent: Array<[string, { interrupt?: boolean } | undefined]> = [];
+    render(
+      <Box
+        initial="rascunho"
+        working={{ stopLabel: "Parar o Theo", onStop: () => stops++, stopInPane: true }}
+        sent={sent}
+      />,
+    );
+    expect(body().getByRole("button", { name: "Enviar" })).toBeTruthy();
+    const stop = body().getByRole("button", { name: "Parar o Theo" });
+    expect(stop.hasAttribute("data-mode")).toBe(true);
+    await act(async () => fireEvent.click(stop));
+    expect(stops).toBe(1);
   });
 
   test("without an agent at work: sends as before, no second argument", async () => {

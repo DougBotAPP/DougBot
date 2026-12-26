@@ -331,3 +331,33 @@ test("a card that can't apply answers 4xx with its reason, stays pending, and it
     "#general can't be archived.",
   );
 });
+
+test("self-host: two pending browser cards on the same agent both apply and leave one grant", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const ownerId = ((await (await owner("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const { orgId, agentId } = await seedOrg(owner);
+  const card = {
+    kind: "workspace_action",
+    forUserId: ownerId,
+    params: {
+      action: "set_agent_app",
+      input: { agentId, ability: "browser", on: true, appLabel: "browser" },
+      words: { agent: "Dev", app: "browser" },
+      needs: "manage_agents",
+      why: "Liberar navegador",
+    },
+    state: "pending",
+    decidedByUserId: null,
+    decidedAt: null,
+  };
+  const first = await lodiCard(orgId, ownerId, card);
+  const second = await lodiCard(orgId, ownerId, card);
+  for (const { messageId } of [first, second]) {
+    const response = await owner(`/api/app/organizations/${orgId}/action-cards/${messageId}/apply`, { json: {} });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ card: { state: "applied" } });
+  }
+  const grants = await t.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, agentId));
+  expect(grants.filter((g) => g.scope === "browser:use" && g.connectionId === null)).toHaveLength(1);
+});

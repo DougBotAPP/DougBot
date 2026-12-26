@@ -275,6 +275,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
   // When a background work expects to be done (`agent_works.estimate_at`, docs/adr/doug-0066-background-line.md).
   `ALTER TABLE "agent_works" ADD COLUMN IF NOT EXISTS "estimate_at" timestamp with time zone`,
+  // Review a correction of the exact item cited by an answer (ADR 0017).
+  `ALTER TYPE "proposal_target" ADD VALUE IF NOT EXISTS 'memory'`,
   // An idea that is a routine to make (`context_proposals.routine`, docs/adr/doug-0055-redesign-vidro.md).
   `ALTER TABLE "context_proposals" ADD COLUMN IF NOT EXISTS "routine" jsonb`,
   // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14); read only by the next line.
@@ -2545,6 +2547,51 @@ export const EXTRA_COLUMNS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_scheduled_events_key_uidx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "provider", "external_event_id")`,
   `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_owner_start_idx" ON "meeting_scheduled_events" ("org_id", "owner_user_id", "start_at")`,
   `CREATE INDEX IF NOT EXISTS "meeting_scheduled_events_start_idx" ON "meeting_scheduled_events" ("start_at")`,
+  // The Doug speaking and sharing a screen in a call (docs/adr/doug-0238-meeting-live-assistant.md, `schema/meetings.ts`).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_interactive" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_voice" text`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "interactive" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "assistant_state" text NOT NULL DEFAULT 'idle'`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "follow_up_until" timestamp with time zone`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "worker_epoch" text`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "media_capabilities" jsonb`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "screen_share" jsonb`,
+  `ALTER TABLE "meeting_usage" ADD COLUMN IF NOT EXISTS "tts_chars" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "meeting_usage" ADD COLUMN IF NOT EXISTS "tts_cost_nano_usd" bigint NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "meeting_turns" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "session_id" uuid NOT NULL REFERENCES "meeting_sessions"("id") ON DELETE CASCADE,
+    "trigger_seq" integer NOT NULL,
+    "kind" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'running',
+    "request" text NOT NULL DEFAULT '',
+    "speaker_name" text NOT NULL DEFAULT '',
+    "notice_message_id" uuid,
+    "spoken" boolean NOT NULL DEFAULT false,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_turns_session_seq_uidx" ON "meeting_turns" ("session_id", "trigger_seq")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_turns_org_status_idx" ON "meeting_turns" ("org_id", "status")`,
+  `CREATE TABLE IF NOT EXISTS "meeting_utterances" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "session_id" uuid NOT NULL REFERENCES "meeting_sessions"("id") ON DELETE CASCADE,
+    "turn_id" uuid,
+    "kind" text NOT NULL DEFAULT 'answer',
+    "text" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'queued',
+    "reason" text,
+    "segment_seq" integer,
+    "chars" integer NOT NULL DEFAULT 0,
+    "cost_nano_usd" bigint NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "started_at" timestamp with time zone,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "meeting_utterances_org_session_idx" ON "meeting_utterances" ("org_id", "session_id")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_utterances_speaking_uidx" ON "meeting_utterances" ("session_id") WHERE "status" = 'speaking'`,
   // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md, adapted from OpenMausBot)
   `CREATE TABLE IF NOT EXISTS "local_apps" (
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

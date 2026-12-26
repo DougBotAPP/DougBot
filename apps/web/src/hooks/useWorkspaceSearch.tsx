@@ -6,13 +6,13 @@ import {
   hasSearch,
   parseSearch,
   rememberSearch,
-  type SearchChip,
   type SearchDirectory,
   type SearchPlace,
   searchFilterInput,
   searchSortFor,
   searchWords,
 } from "@dougbot/client/lib/search-filters";
+import { SEARCH_PAGE, useSearchChange, useSearchChips } from "@dougbot/client/lib/search-recovery";
 import { linkOptions } from "@tanstack/react-router";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,8 +30,6 @@ const KINDS: Record<SearchFilter, SearchKind[]> = {
 };
 /** The team's outside actions (ADR 0064) come first: "has anyone already…?" is what they answer. */
 const ORDER: SearchKind[] = ["action", "message", "context_item"];
-/** The server's most per filtered search: a full page reads "100+". */
-export const SEARCH_PAGE = 100;
 
 /** Hits grouped by kind (the team's actions first), each group in the order the server ranked it. */
 export function groupHits(hits: SearchHit[]) {
@@ -101,11 +99,11 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     else storage.remove(recentKey);
   };
 
-  const [chips, setChips] = useState<SearchChip[]>(() =>
+  const [input, setInput] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
+  const { chips, setChips, remove, undo } = useSearchChips(org.id, input, () =>
     initial?.q ? parseSearch(initial.q, directory, words).chips : [],
   );
-  const [input, setInput] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
-  const [q, setQ] = useState(() => (initial?.q ? parseSearch(initial.q, directory, words).text : ""));
+  const [q, setQ] = useState(input);
   const [filter, setFilter] = useState<SearchFilter>(() => initial?.filter ?? "all");
   const [sort, setSort] = useState<SearchSort | null>(() => initial?.sort ?? null);
   // Search as you type, a beat after the last key; an operator still being typed isn't searched as words.
@@ -113,7 +111,9 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     const timer = setTimeout(() => setQ(parseSearch(input, directory, words).text), 250);
     return () => clearTimeout(timer);
   }, [input, directory, words]);
-  const filtered = chips.length > 0;
+  // Removing the last chip through the suggestion still shows the messages it counted.
+  const filtered = chips.length > 0 || !!undo;
+  const kindChange = useSearchChange(org.id, input, filter, setFilter, !filtered);
   const effectiveSort = searchSortFor(sort, q);
   // `lazy` (the header's field, which starts with its channel's chip): filters alone wait for the results to show,
   // so arriving in a channel runs no search.
@@ -122,6 +122,15 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
   const requestFilters = !held && (filtered || sort) ? searchFilterInput(chips, effectiveSort) : undefined;
   const limit = requestFilters ? SEARCH_PAGE : 50;
   const search = useSearch(org.id, q, filtered ? ["message"] : KINDS[filter], requestFilters);
+  const pending =
+    search.isLoading || search.isPlaceholderData || ((filtered || !!kindChange.undo) && search.isFetching);
+  const hits = pending || search.isError ? [] : (search.data ?? []);
+  const empty =
+    search.isSuccess &&
+    !search.isPlaceholderData &&
+    search.fetchStatus === "idle" &&
+    !hits.length &&
+    parseSearch(input, directory, words).text === q;
   return {
     words,
     places,
@@ -130,6 +139,10 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     saveRecent,
     chips,
     setChips,
+    remove,
+    undo: undo ?? kindChange.undo,
+    allKinds: KINDS.all,
+    removeKind: () => kindChange.apply("all"),
     input,
     setInput,
     q,
@@ -140,7 +153,9 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     setSort,
     limit,
     search,
-    hits: search.data ?? [],
+    pending,
+    empty,
+    hits,
     active: hasSearch(chips, q),
     filtered,
     setShown,
@@ -160,6 +175,7 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     clear: () => {
       setChips([]);
       setInput("");
+      setQ("");
     },
   };
 }
@@ -189,6 +205,7 @@ export const HeaderSearchBridge = memo(function HeaderSearchBridge({
       search.directory,
       search.recent,
       search.chips,
+      search.undo?.chip,
       search.input,
       search.q,
       search.filter,
@@ -198,6 +215,8 @@ export const HeaderSearchBridge = memo(function HeaderSearchBridge({
       search.search.data,
       search.search.isLoading,
       search.search.isFetching,
+      search.pending,
+      search.empty,
       search.active,
       search.filtered,
       fieldRef,

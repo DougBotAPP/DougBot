@@ -1,11 +1,11 @@
 import type { Proposal } from "@dougbot/client";
-import { ApiError, useApi, useDecideProposal, useProposals } from "@dougbot/client";
+import { ApiError, useApi, useDecideProposal, useOpenProposals } from "@dougbot/client";
 import { DECISION_FILTERS, type DecisionFilter, matchesQuery } from "@dougbot/client/lib/decisions";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { isOpen, proposalTitle, proposalWhy, proposerOf, sortProposals } from "@dougbot/client/lib/proposals";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon, type IconName, SearchField } from "@dougbot/ui";
+import { Avatar, Button, Icon, type IconName, SearchField } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -124,10 +124,12 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const proposals = useProposals(org.id);
+  const proposals = useOpenProposals(org.id);
   const agentName = (id: string) => shownName(dir.agentById.get(id)?.name ?? t("channel.unknownAgent"));
+  const by = (p: Proposal) =>
+    p.target.type === "memory" ? p.requestedBy?.name || t("proposals.memoryAuthor") : agentName(proposerOf(p));
   const list = sortProposals((proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide)).filter((p) =>
-    matchesQuery(query, [proposalTitle(t, p, org, agentName), agentName(proposerOf(p)), p.why]),
+    matchesQuery(query, [proposalTitle(t, p, org, agentName), by(p), p.why]),
   );
   if (list.length === 0) return null;
   return (
@@ -144,12 +146,8 @@ export function TeamIdeas({ query = "" }: { query?: string }) {
             key={p.id}
             p={p}
             title={ideaHeadline(p)?.title ?? proposalTitle(t, p, org, agentName)}
-            who={agentName(proposerOf(p))}
-            meta={[
-              agentName(proposerOf(p)),
-              ideaHeadline(p)?.rest ?? proposalWhy(t, p),
-              relativeTime(t, i18n.language, p.createdAt),
-            ]
+            who={by(p)}
+            meta={[by(p), ideaHeadline(p)?.rest ?? proposalWhy(t, p), relativeTime(t, i18n.language, p.createdAt)]
               .filter(Boolean)
               .join(" · ")}
           />
@@ -203,12 +201,16 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
       <Link
         to="/org/$orgId/proposals"
         params={{ orgId: org.id }}
-        search={p.agentId ? { agent: p.agentId } : {}}
+        search={p.target.type === "memory" ? { proposal: p.id } : p.agentId ? { agent: p.agentId } : {}}
         className="dc-row__main"
         title={t("decisionsPage.ideas.openTip")}
       >
         <DecisionLead icon="bulb">
-          {proposer ? <AgentAvatar agentId={proposer} name={who} size="lg" /> : undefined}
+          {p.target.type === "memory" ? (
+            <Avatar name={who} size="lg" />
+          ) : proposer ? (
+            <AgentAvatar agentId={proposer} name={who} size="lg" />
+          ) : undefined}
         </DecisionLead>
         <span className="dc-row__text">
           <b className="dc-row__title">{title}</b>
@@ -216,19 +218,34 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
         </span>
       </Link>
       <span className="dc-row__acts">
-        {/* An idea that is a routine says what pressing it does, as the mock ("Criar rotina"): it makes the routine. */}
-        <Button size="sm" className="dc-row__act" loading={decide.isPending} onClick={() => decideProposal("accept")}>
-          {p.routine ? t("decisionsPage.ideas.makeRoutine") : t("decisionsPage.ideas.accept")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="dc-row__act"
-          disabled={decide.isPending}
-          onClick={() => decideProposal("refuse")}
-        >
-          {t("decisionsPage.ideas.refuse")}
-        </Button>
+        {p.target.type === "memory" ? (
+          <Button size="sm" className="dc-row__act" asChild>
+            <Link to="/org/$orgId/proposals" params={{ orgId: org.id }} search={{ proposal: p.id }}>
+              {t("home.action.review")}
+            </Link>
+          </Button>
+        ) : (
+          <>
+            {/* An idea that is a routine says what pressing it does, as the mock ("Criar rotina"): it makes the routine. */}
+            <Button
+              size="sm"
+              className="dc-row__act"
+              loading={decide.isPending}
+              onClick={() => decideProposal("accept")}
+            >
+              {p.routine ? t("decisionsPage.ideas.makeRoutine") : t("decisionsPage.ideas.accept")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="dc-row__act"
+              disabled={decide.isPending}
+              onClick={() => decideProposal("refuse")}
+            >
+              {t("decisionsPage.ideas.refuse")}
+            </Button>
+          </>
+        )}
       </span>
     </li>
   );

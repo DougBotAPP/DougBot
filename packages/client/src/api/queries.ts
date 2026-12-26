@@ -4291,7 +4291,13 @@ export const useTeamMemories = (orgId: string) =>
 export const useStrategies = (orgId: string) =>
   useApiQuery(keys.strategies(orgId), (api) => api.memory.strategies(orgId), { meta: { quiet: true } });
 
-export const useProposals = (orgId: string) => useApiQuery(keys.proposals(orgId), (api) => api.proposals.list(orgId));
+/** The newest 200, decided ones with their whole texts: only where those are shown (`useOpenProposals` elsewhere). */
+export const useProposals = (orgId: string, options?: { enabled?: boolean }) =>
+  useApiQuery(keys.proposals(orgId), (api) => api.proposals.list(orgId), options);
+
+/** The proposals still waiting, what every screen but the full list shows. */
+export const useOpenProposals = (orgId: string) =>
+  useApiQuery(keys.openProposals(orgId), (api) => api.proposals.list(orgId, { status: "pending" }));
 
 /**
  * A proposal card's rows, in the card's order, read by id: the list only holds the newest, and a card stays whole
@@ -4315,6 +4321,11 @@ function refreshAccepted(qc: QueryClient, orgId: string, decided: Proposal[]) {
   if (accepted.length === 0) return;
   invalidate(qc, keys.agents(orgId), keys.team(orgId));
   for (const p of accepted) {
+    if (p.target.type === "memory") {
+      invalidate(qc, keys.orgMemories(orgId), keys.teamMemories(orgId));
+      if (p.agentId) invalidate(qc, keys.memory(orgId, p.agentId));
+      continue;
+    }
     void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, p.agentId) });
     if (p.target.type === "agent_access") void qc.invalidateQueries({ queryKey: keys.scopes(orgId, p.agentId) });
   }

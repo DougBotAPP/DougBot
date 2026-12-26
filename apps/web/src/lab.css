@@ -250,6 +250,7 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
 }
 /* ── The shape: conversations, the page, the rail ── */
 @media (min-width: 761px) {
+  .shell[data-shape="lab"],
   html[data-shape="lab"] .shell {
     gap: 12px;
     padding: 12px 0 12px 12px;
@@ -2123,6 +2124,7 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 /* At the window's left edge, before the conversations (docs/adr/doug-0227-sidebar-choices.md): the shell's rooms and the
    gap it reaches into, mirrored. */
 @media (min-width: 761px) {
+  .shell[data-shape="lab"]:has(> .lab-rail--left),
   html[data-shape="lab"] .shell:has(> .lab-rail--left) {
     padding-inline: 0 12px;
   }
@@ -2150,7 +2152,7 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 .channel__header.lab-head,
 html[data-shape="lab"] .channel__header.lab-head {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 66px;
@@ -2234,7 +2236,7 @@ html[data-shape="lab"] .channel__header.lab-head {
    scrolls sideways by drag, wheel, arrows or the sessions menu, while "+" and "⌄" stay. */
 .lab-sessions {
   flex: 1 1 0%;
-  min-width: 0;
+  min-width: 128px;
   container: lab-sessions / inline-size;
   display: flex;
   align-items: center;
@@ -2437,13 +2439,34 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
+/* Leave the session strip a whole row when the name and the tools need the first one. */
+@container lab-head (max-width: 520px) {
+  .lab-head__brain.mpl-trigger {
+    min-width: var(--control-h-sm);
+    width: var(--control-h-sm);
+    justify-content: center;
+    padding: 0;
+  }
+  .lab-head__brain > .mpl-trigger__track {
+    display: none;
+  }
+}
+@container lab-head (max-width: 420px) {
+  .lab-sessions {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
 .lab-head__end {
   flex: none;
-  min-width: 0;
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* In a narrow header (a docked side panel beside the chat), the expanded model pill stops short of crowding the tabs. */
+.lab-head .lab-head__brain {
+  max-width: min(300px, 45cqi);
 }
 @media (max-width: 760px) {
   .lab-sessions__title {
@@ -2452,7 +2475,8 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   .lab-head .lab-head__brain {
     display: none;
   }
-  html[data-shape="lab"] .channel__header.lab-head {
+  html[data-shape="lab"] .shell .channel__header.lab-head {
+    flex-wrap: wrap;
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
   }
   /* The name gives way by wrapping inside its pill, which keeps its place after the way back: never cut or dropped. */
@@ -2462,9 +2486,9 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     min-width: 0;
     padding: 0;
   }
-  /* With no session beside it, the name has the header but the way back and the pane's button. */
+  /* Leave room for Back, side conversations, the guide and the pane toggle. */
   html .shell[data-shape="lab"] .channel__header.lab-head:not(:has(.lab-sessions__title)) .dm-who {
-    max-width: calc(100% - 104px);
+    max-width: calc(100% - 176px);
   }
   [data-shape="lab"] .lab-head .lab-head__pill > .ac-avatar {
     margin-inline-end: 0;
@@ -2737,27 +2761,33 @@ html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
   --scroll-thumb: transparent;
 }
 
-/* An agent's reply in the lab: its bar is the same three flat icons as mine (Reagir, Responder, "…"), on its bubble's
-   first line (past the bubble's 7px top), just past the widest its bubble goes (`--bubble-w`, looks.css), so it sits in
-   the row instead of over the message above, and in one column on every reply. */
+/* Keep the three actions in the row, outside the bubble. Its limit changes with the theme and window,
+   and even a wide window can have a narrow conversation beside a docked panel. */
 @media not ((hover: none) or (pointer: coarse)) {
-  /* The bar measures from the reply's own column, as the words do, not from the row with its face. */
-  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body {
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body:has(> .ac-msg__actions) {
+    --reply-button: 28px;
+    --reply-width: min(var(--bubble-w), 100% - 3 * var(--reply-button) - var(--space-2));
     position: relative;
+  }
+  html[data-shape="lab"]
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+    > .ac-msg__body:has(> .ac-msg__actions)
+    > .ac-msg__text {
+    max-width: var(--reply-width);
   }
   html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions {
     top: calc(var(--dg-s3, 12px) + var(--msg-line) / 2 - var(--cap-mid, 0px) - 14px);
     right: auto;
-    left: calc(min(76%, 680px) + 8px);
+    left: calc(var(--reply-width) + var(--space-2));
     padding: 0;
     background: transparent;
     box-shadow: none;
     transform: none;
   }
   html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions .ac-btn--sm {
-    min-width: 28px;
-    width: 28px;
-    height: 28px;
+    min-width: var(--reply-button);
+    width: var(--reply-button);
+    height: var(--reply-button);
     border-radius: 14px;
     color: var(--faint);
   }
@@ -3125,4 +3155,183 @@ html[data-shape="lab"] .ac-dialog.table-viewer {
 }
 .lab-sessions__tab[data-active] .lab-sessions__rename {
   font-weight: 600;
+}
+
+/* The pinned grid measures --side-face too. Keep the 68px collapsed column wide enough for its largest face. */
+.lab-side[data-avatars="small"] {
+  --side-face: 34px;
+  --side-row-face: 26px;
+  --side-one-face: 22px;
+  --side-doug-face: 36px;
+  --side-one-h: var(--control-h-sm);
+}
+.lab-side[data-avatars="large"] {
+  --side-face: 52px;
+  --side-row-face: 40px;
+  --side-one-face: 34px;
+  --side-doug-face: 52px;
+  --side-one-h: var(--control-h-lg);
+}
+.lab-side[data-avatars="small"] .lab-side__rail-face {
+  height: var(--control-h-md);
+}
+
+/* Custom mode occupies the work pane while the current conversation stays mounted. */
+.layout-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  background: var(--lab-pane);
+  color: var(--ink);
+  border-radius: var(--lab-radius);
+  box-shadow: var(--lab-pane-shadow);
+  outline: none;
+  overflow: hidden;
+}
+.layout-editor ~ * {
+  visibility: hidden;
+}
+.layout-editor__body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.layout-editor__content {
+  max-width: 640px;
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+.layout-editor h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: var(--control-h-sm);
+}
+.layout-editor p {
+  margin: var(--space-1) 0 var(--space-4);
+  color: var(--muted);
+}
+.layout-editor [role="alert"] {
+  color: var(--danger);
+  margin: 0 var(--space-4) var(--space-2);
+}
+.layout-editor .settings-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.layout-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.layout-editor__actions > :first-child {
+  margin-right: auto;
+}
+@container (max-width: 540px) {
+  .layout-editor__content {
+    padding: var(--space-4);
+  }
+  .layout-editor .sidebar-setup {
+    grid-template-columns: auto 1fr auto;
+    row-gap: var(--space-2);
+  }
+  .layout-editor .sidebar-setup__row > .ac-seg {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+}
+.layout-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--control-r-sm);
+  background: var(--lab-lime-bg);
+  color: var(--lab-lime-ink);
+  font: inherit;
+  font-weight: 600;
+}
+.layout-grip,
+.lab-rail [data-layout-icon]:enabled {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.lab-rail [data-layout-icon]:enabled {
+  background: var(--lab-hover);
+}
+.lab-rail [data-layout-icon][data-layout-lifted],
+.shell > nav[data-layout-lifted] {
+  position: relative;
+  z-index: 5;
+  background: var(--lab-raised);
+  box-shadow: var(--lab-pane-shadow);
+  border-radius: var(--radius-item);
+}
+body[data-layout-drop] .layout-grip,
+.lab-rail [data-layout-icon][data-layout-lifted] {
+  cursor: grabbing;
+}
+.shell:has(.layout-editor) > .side-resize::before {
+  opacity: 1;
+}
+body[data-layout-drop] .shell::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-6);
+  width: var(--control-h-lg);
+  border-radius: var(--radius-item);
+  background: var(--lab-lime-bg);
+  opacity: 0.3;
+  pointer-events: none;
+  z-index: 4;
+}
+body[data-layout-drop="left"] .shell::after {
+  left: var(--space-1);
+}
+body[data-layout-drop="right"] .shell::after {
+  right: var(--space-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-rail [data-sorting] [data-layout-icon]:not([data-layout-lifted]) {
+    transition: translate var(--dur-fast) var(--out);
+  }
+}
+
+.layout-editor__width {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.layout-editor__width input {
+  height: var(--control-h-sm);
+  cursor: pointer;
+  accent-color: var(--ink);
+  margin: 0;
+}
+body[data-layout-drop]::after {
+  content: attr(data-layout-destination);
+  position: fixed;
+  pointer-events: none;
+  bottom: var(--space-6);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 6;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--control-r-sm);
+  color: var(--lab-lime-ink);
+  background: var(--lab-lime-bg);
 }

@@ -582,7 +582,7 @@ describe("Grupo", () => {
       await settle(2);
       expect(document.querySelector(".vd-inl--ask")).toBeNull();
       expect(document.querySelector(".ask-dock")?.textContent).toContain("Fazer um merge");
-      expect(within(bar).queryByRole("button", { name: "Parar" })).toBeNull();
+      expect(within(bar).queryByRole("button", { name: /Parar/ })).toBeNull();
       expect(document.querySelector(".vd-inl:not(.vd-inl--ask) .vd-inl__text")?.textContent).toStartWith("Ada · ");
       expect(state.calls.some((c) => c.method === "agents.cancelRun")).toBe(false);
     } finally {

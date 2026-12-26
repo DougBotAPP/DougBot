@@ -13,7 +13,7 @@ import {
   useNotificationBulkPending,
   useNotificationCount,
   useNotifications,
-  useProposals,
+  useOpenProposals,
   useRoutines,
 } from "@dougbot/client";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
@@ -26,7 +26,7 @@ import { latestText } from "@dougbot/client/lib/message-body";
 import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
-import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
+import { isOpen, proposalTitle, proposalWhy } from "@dougbot/client/lib/proposals";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
@@ -85,7 +85,7 @@ import { SmallSearchField, type TabScreenProps } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionDetailSheet } from "./DecisionDetailSheet";
 import { DecisionRow } from "./DecisionRow";
-import { decisionCount, decisionSearch, noticeThumbPath, portalThumbPath } from "./decisions";
+import { decisionCount, noticeThumbPath, portalThumbPath } from "./decisions";
 import {
   type ActivityFilter,
   activitySections,
@@ -109,6 +109,7 @@ import {
 import { NoticeSnooze } from "./NoticeSnooze";
 import { useNoticeTitle } from "./noticeTitle";
 import { QuickDecisions } from "./QuickDecisions";
+import { useDecisionSearch } from "./useDecisionSearch";
 
 interface ActivityScreenProps {
   /** The review tab owns the header and scroll view. Keep the same inbox, sheets and actions in either place. */
@@ -171,8 +172,9 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
   const [query, setQuery] = useState("");
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
-  const ideas = useProposals(orgId).data;
-  const said = useMemo(() => decisionSearch(query, ideas), [query, ideas]);
+  const inHistory = view === "history" || view === "done";
+  const ideas = useOpenProposals(orgId).data;
+  const said = useDecisionSearch(orgId, query, inHistory);
   const openIdeas = useMemo(() => (ideas ?? []).filter((p) => isOpen(p) && p.canDecide), [ideas]);
   const showsIdeasSection = asIs && view !== "done" && !lab && chip === "all" && openIdeas.length > 0;
   const listed = new Set(openIdeas.map((p) => p.id));
@@ -205,7 +207,6 @@ function ActivityPage({ renderTab }: ActivityScreenProps) {
         : t("mobile.vidro.places.chip.all")
       : t(`mobile.vidro.places.chip.${c}`);
   const deciding = view !== "done" && !lab;
-  const inHistory = view === "history" || view === "done";
   const failed = list.isError && !list.data;
   const refreshControl = (
     <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />
@@ -712,7 +713,7 @@ function TeamIdeas() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const proposals = useProposals(orgId);
+  const proposals = useOpenProposals(orgId);
   const decide = useDecideProposals(orgId);
   const toast = useToast();
   const open = (proposals.data ?? []).filter((p) => isOpen(p) && p.canDecide);
@@ -727,6 +728,19 @@ function TeamIdeas() {
       />
       <View style={styles.cards}>
         {open.slice(0, IDEAS_SHOWN).map((p) => {
+          if (p.target.type === "memory") {
+            const review = () => router.push({ pathname: "/proposals", params: { proposal: p.id } });
+            return (
+              <DecisionRow
+                key={p.id}
+                icon="sparkle"
+                title={proposalTitle(t, p, "", (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"))}
+                sub={t("proposals.memoryBy", { name: p.requestedBy?.name || t("proposals.memoryAuthor") })}
+                onPress={review}
+                action={<Button variant="secondary" size="sm" label={t("home.action.review")} onPress={review} />}
+              />
+            );
+          }
           const agent = dir.agentById.get(p.proposedByAgentId ?? p.agentId)?.name;
           return (
             <DecisionRow

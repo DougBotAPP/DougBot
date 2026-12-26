@@ -347,6 +347,15 @@ export const enBoot = {
       /** In a personal workspace's More (ADR 0159), where Início lives. */
       homePersonal: "Your day: what waits for you and what your agents are doing",
     },
+    customMode: {
+      title: "Custom mode",
+      notice:
+        "You’re about to enter custom mode. Select Save to keep your layout in your account for this workspace across devices.",
+      hint: "Drag the bars to change sides and the icons to reorder them.",
+      avatars: "Avatar size",
+      reset: "Reset interface",
+      failed: "Couldn’t save your layout. Try again.",
+    },
     customizeSidebar: "Customize sidebar",
     /** The grid of every tool, beside Go to… (DougBot's sidebar): its groups and the things it creates. */
     launcher: {
@@ -1098,7 +1107,7 @@ export const enBoot = {
       title: "Waiting for you",
       subtitle: "What deserves your attention now",
       waiting: "Needs your answer",
-      unread: "Unread",
+      unread: "Unread conversations",
       review: "In review",
       inReview: "In review",
       working: "Agents working",
@@ -1109,8 +1118,8 @@ export const enBoot = {
       agentChat: "Conversation with an agent",
       channel: "Group",
       reason: {
-        approval: "Asks for your approval",
-        question: "Asked a question",
+        approval: "Approval",
+        question: "Question",
       },
     },
     rowOptions: "Options for {{name}}",

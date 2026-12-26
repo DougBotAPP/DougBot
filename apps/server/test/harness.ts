@@ -24,6 +24,7 @@ import {
   type S3Fetch,
   type StorageHost,
   TURNSTILE_SCRIPT_URL,
+  type VoiceOut,
   type WalletRelayClient,
   type WebPushSender,
   type WhatsAppGateway,
@@ -45,6 +46,7 @@ import {
   type FakeScheduleAnswers,
   type FetchAppDocument,
   type McpConnect,
+  type MeetingDeps,
   type MeetingHubDeps,
   portalOf,
   type ResolveHost,
@@ -177,6 +179,11 @@ export async function createTestServer(
     whatsappSendQueue?: WhatsAppSendQueue;
     /** The meeting bot bridge (`createFakeMeetingBridge`); absent = none, as without `MEETING_BRIDGE_URL`. */
     meeting?: MeetingBridge | null;
+    /** Optional interactive meeting voice/capture/html hooks for tests (doug-0238). */
+    meetingVoiceOut?: VoiceOut | null;
+    meetingSynthesizeSpeech?: MeetingDeps["synthesizeSpeech"];
+    meetingCaptureDesktop?: MeetingDeps["captureDesktop"];
+    meetingRenderHtmlFrame?: MeetingDeps["renderHtmlFrame"];
     /**
      * `false`: a server that sends no email from its start, as Better Auth reads it then (no confirmation links, no
      * password reset). Flipping `t.email.delivers` later reaches only the routes that read it on each request.
@@ -286,6 +293,10 @@ export async function createTestServer(
     storageHost: options.storageHost,
     speechFetch: options.speechFetch,
     meetingCalendarClients: options.meetingCalendarClients,
+    ...(options.meetingVoiceOut !== undefined ? { meetingVoiceOut: options.meetingVoiceOut } : {}),
+    ...(options.meetingSynthesizeSpeech ? { meetingSynthesizeSpeech: options.meetingSynthesizeSpeech } : {}),
+    ...(options.meetingCaptureDesktop ? { meetingCaptureDesktop: options.meetingCaptureDesktop } : {}),
+    ...(options.meetingRenderHtmlFrame ? { meetingRenderHtmlFrame: options.meetingRenderHtmlFrame } : {}),
     resolveHost: options.resolveHost,
     github: options.github,
     judge: createFakeJudge(options.judge),
@@ -398,6 +409,7 @@ export async function createTestServer(
     ...adapters,
     machines: createMachineSockets(engine.machineHub),
     browserLive: engine.browserLive,
+    liveVoice: engine.liveVoice,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
     live,
     typing: (where) => {
