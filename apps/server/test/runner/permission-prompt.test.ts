@@ -2,17 +2,17 @@ import { afterEach, expect, test } from "bun:test";
 import {
   ASK_AFTER_TASK,
   ASK_IN_CHAT,
+  allowedBy,
   approvalMessage,
   DELETE_BRANCHES_POINTER,
+  rulesFor,
   unaskedMessage,
 } from "@dougbot/adapters/command-policy";
 import {
-  allowedBy,
   PERMISSION_PROMPT_TOOL,
   PERMISSION_TIMEOUT_MESSAGE,
   parseRunnerFrame,
   ruleMatches,
-  rulesFor,
 } from "@dougbot/adapters/machine-protocol";
 import {
   claudeMcpConfig,
@@ -61,6 +61,22 @@ test("rules: deny matches any part of a command, allow needs every part; Aprovar
   expect(rulesFor("Bash", { command: "sips -Z 800 a.png | head -3" })).toEqual(["Bash(sips *)", "Bash(head *)"]);
   expect(rulesFor("Bash", { command: "git init" })).toEqual(["Bash(git init *)"]);
   expect(rulesFor("WebFetch", { url: "https://docs.example.com/x" })).toEqual(["WebFetch(domain:docs.example.com)"]);
+});
+
+test("an allow rule never covers a second command it doesn't name, however the line brings it", () => {
+  const rules = rulesFor("Bash", { command: "git status -s" });
+  const covered = (command: string) => allowedBy(rules, "Bash", { command });
+  expect(covered("git status -s\ngit status src")).toBe(true);
+  for (const command of [
+    "git status\nrm -rf src",
+    "git status & rm -rf src",
+    "git status $(rm -rf src)",
+    "git status `rm -rf src`",
+    `git status ${"a".repeat(1100)} && rm -rf src`,
+  ]) {
+    expect(covered(command)).toBe(false);
+  }
+  expect(rulesFor("Bash", { command: "git init\nswift build" })).toEqual(["Bash(git init *)", "Bash(swift build *)"]);
 });
 
 test("the prompt tool: a deny-list command is refused at once with its kind, never asked", async () => {

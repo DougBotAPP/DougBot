@@ -222,6 +222,12 @@ export function phoneRule(
   };
 }
 
+/** The access requests for this very device: a phone's also carry the computer it is plugged into, and don't open it. */
+export const requestIsFor = (device: Pick<DeviceRule, "machineId" | "phoneId">) =>
+  device.phoneId
+    ? eq(deviceAccessRequests.phoneId, device.phoneId)
+    : and(eq(deviceAccessRequests.machineId, device.machineId), isNull(deviceAccessRequests.phoneId));
+
 /**
  * Whether `userId`'s agents may use the device now: its rule, or an `Allow once` / `Always` answer to an access
  * request still in force (`device_access_requests`). `membership` saves a lookup when the caller has it.
@@ -246,9 +252,7 @@ export async function mayUseDevice(
         eq(deviceAccessRequests.orgId, orgId),
         eq(deviceAccessRequests.requesterUserId, userId),
         eq(deviceAccessRequests.status, "once"),
-        rule.phoneId
-          ? eq(deviceAccessRequests.phoneId, rule.phoneId)
-          : eq(deviceAccessRequests.machineId, rule.machineId),
+        requestIsFor(rule),
         gt(deviceAccessRequests.expiresAt, now),
       ),
     )

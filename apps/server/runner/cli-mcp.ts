@@ -41,6 +41,8 @@ import { spawn } from "./spawn";
 const OWN_SERVERS = new Set(["agentes", CODEX_MCP_SERVER]);
 /** The largest config file read (`.claude.json` also holds the CLI's projects). */
 const CONFIG_MAX_BYTES = 4 * 1024 * 1024;
+/** Claude's file grows with every project it opened, past what is worth reading to list servers. */
+const REWRITE_MAX_BYTES = 128 * 1024 * 1024;
 const LIST_TIMEOUT_MS = 25_000;
 const PROBE_TIMEOUT_MS = 5_000;
 const MASK = "•••";
@@ -53,6 +55,8 @@ export interface CliMcpDeps {
   env: Record<string, string | undefined>;
   /** A file's text, or null (missing, too big, unreadable). */
   readFile(file: string): string | null;
+  /** The text of a file about to be rewritten: null only when there is none; one that can't be read whole throws. */
+  readToRewrite(file: string): string | null;
   /** Written whole to a temporary file (mode 600) and renamed over `file`. */
   writeFileAtomic(file: string, text: string): void;
   /** Runs a program (no shell): its exit code (null: killed or never started) and output. */
@@ -988,7 +992,7 @@ export function validateAddInput(input: CliMcpAddInput): CliMcpAddInput {
 }
 
 function updateJson(deps: CliMcpDeps, file: string, jsonc: boolean, change: (config: Json) => boolean | undefined) {
-  const text = deps.readFile(file);
+  const text = deps.readToRewrite(file);
   let config: Json = {};
   if (text?.trim()) {
     let parsed: unknown;
@@ -1080,14 +1084,14 @@ export function codexServerToml(input: CliMcpAddInput): string {
 
 export function addCodexMcp(deps: CliMcpDeps, input: CliMcpAddInput) {
   const file = codexConfigFile(deps);
-  const { text } = withoutCodexServer(deps.readFile(file) ?? "", input.name);
+  const { text } = withoutCodexServer(deps.readToRewrite(file) ?? "", input.name);
   const kept = text.replace(/\s+$/, "");
   deps.writeFileAtomic(file, `${kept ? `${kept}\n\n` : ""}${codexServerToml(input)}\n`);
 }
 
 export function removeCodexMcp(deps: CliMcpDeps, name: string): boolean {
   const file = codexConfigFile(deps);
-  const before = deps.readFile(file);
+  const before = deps.readToRewrite(file);
   if (before === null) return false;
   const { text, removed } = withoutCodexServer(before, name);
   if (removed) deps.writeFileAtomic(file, `${text.replace(/\s+$/, "")}\n`);
@@ -1292,6 +1296,22 @@ function readSmall(file: string): string | null {
   }
 }
 
+/** For a write: what isn't read here would be lost, so only a file that isn't there reads as empty. */
+function readToRewrite(file: string): string | null {
+  const refuse = (why: string) =>
+    new RunnerError("bad_request", `${file} ${why}, so nothing was changed: edit it on the computer.`);
+  try {
+    const st = statSync(file);
+    if (!st.isFile()) throw refuse("isn't a file");
+    if (st.size > REWRITE_MAX_BYTES) throw refuse("is too big to change from here");
+    return readFileSync(file, "utf8");
+  } catch (err) {
+    if (err instanceof RunnerError) throw err;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw refuse("couldn't be read");
+  }
+}
+
 function onPath(command: string, env: Record<string, string | undefined>, platform: string): boolean {
   if (command.includes("/") || command.includes("\\")) return isExec(command);
   const dirs = (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : delimiter).filter(Boolean);
@@ -1355,6 +1375,7 @@ export function defaultCliMcpDeps(runnerHome?: string): CliMcpDeps {
     platform: process.platform,
     env,
     readFile: readSmall,
+    readToRewrite,
     writeFileAtomic: (file, text) => {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
       const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;

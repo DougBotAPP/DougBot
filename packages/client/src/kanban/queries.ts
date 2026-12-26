@@ -194,11 +194,21 @@ export function useUpdateKanbanList(orgId: string, boardId: string) {
 
 export function useDeleteKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<string>(
+  return useBoardChange<{ listId: string; moveTo?: string }>(
     orgId,
     boardId,
-    (listId) => api.kanban.removeList(orgId, listId),
-    (b, listId) => ({ ...b, lists: b.lists.filter((l) => l.id !== listId) }),
+    ({ listId, moveTo }) => api.kanban.removeList(orgId, listId, moveTo ? { moveTo } : undefined),
+    (b, { listId, moveTo }) => {
+      const cards = b.lists.find((l) => l.id === listId)?.cards ?? [];
+      return {
+        ...b,
+        lists: b.lists
+          .filter((l) => l.id !== listId)
+          .map((l) =>
+            l.id === moveTo ? { ...l, cards: [...l.cards, ...cards.map((c) => ({ ...c, listId: l.id }))] } : l,
+          ),
+      };
+    },
   );
 }
 

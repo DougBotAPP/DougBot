@@ -1,5 +1,5 @@
 import path from "node:path";
-import { commandParts, ruleMatches } from "./machine-protocol";
+import { bashPattern, commandOf, commandParts, partMatches, ruleMatches } from "./machine-protocol";
 import { type OutboundCode, outboundUrlProblem } from "./outbound-url";
 
 /**
@@ -635,7 +635,6 @@ const READ_ANY = new Set([
   "echo",
   "printf",
   "true",
-  "uniq",
   "cut",
   "nl",
   "column",
@@ -647,11 +646,11 @@ const READ_ANY = new Set([
   "lipo",
   "whoami",
   "id",
-  "date",
 ]);
 /** Options that make an otherwise read-only command write or run something. */
 const WRITE_FLAGS: Record<string, RegExp> = {
-  sort: /^(-o|--output)/,
+  // In a cluster (`-uo`) and shortened (`--outp`, `--comp`) too: one writes the file, the other runs a program.
+  sort: /^-[a-zA-Z]*o|^--(o|c)(?!heck)/,
   tree: /^-o$/,
   rg: /^(--pre|--pre-glob)/,
   file: /^-C$|^--compile/,
@@ -991,6 +990,26 @@ function readOnlyGh(argv: string[]) {
   return GH_READS[group]?.has(sub) === true;
 }
 
+/** How many files `uniq` is given: `-f`, `-s` and `-w` take the next word when their number isn't glued. */
+function uniqOperands(args: string[]) {
+  let files = 0;
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (options && a === "--") options = false;
+    else if (options && /^(-[a-zA-Z]*[fsw]|--skip-(fields|chars)|--check-chars)$/.test(a)) i++;
+    else if (!options || a === "-" || !a.startsWith("-")) files++;
+  }
+  return files;
+}
+
+const DATE_VALUE = /^(-[uR]*[dr]|--date|--reference)$/;
+/** An option of `date` that only shows one, or the value of the option before it. */
+const dateReads = (a: string, before: string | undefined) =>
+  DATE_VALUE.test(before ?? "") ||
+  DATE_VALUE.test(a) ||
+  /^(-[uR]+|-[uR]*[dr].+|-I[a-z]*|-v\S+|--(utc|universal|rfc-email|iso-8601|rfc-3339|date|reference)(=.*)?)$/.test(a);
+
 function readOnlySimple(s: Simple, scope: CommandScope, plan = false): boolean {
   const [cmd, ...args] = s.argv;
   if (!cmd) return false;
@@ -1003,6 +1022,12 @@ function readOnlySimple(s: Simple, scope: CommandScope, plan = false): boolean {
   if (READ_ANY.has(cmd)) return true;
   if (READ_WITH_FLAGS.has(cmd)) return !args.some((a) => (WRITE_FLAGS[cmd] as RegExp).test(a));
   switch (cmd) {
+    // Its second operand is the file it writes.
+    case "uniq":
+      return uniqOperands(args) <= 1 && !args.some((a) => /[*?[]/.test(a));
+    // A bare word that isn't a `+format` sets the clock.
+    case "date":
+      return args.every((a, n) => a.startsWith("+") || dateReads(a, args[n - 1]));
     case "find":
       return !args.some((a) => FIND_ACTIONS.test(a));
     case "sips":
@@ -1299,6 +1324,96 @@ export function commandWords(command: string): string[][] {
   return commandParts(command).map((part) => part.split(" ").map(bareWord));
 }
 
+/** Whether one of these rules covers any part of the call: every line and part of a command, however long it is. */
+export function ruleHits(
+  rules: readonly string[],
+  toolName: string,
+  input: Record<string, unknown> | null | undefined,
+): boolean {
+  const command = typeof input?.command === "string" ? input.command : "";
+  const calls = [
+    input,
+    ...(toolName === "Bash" ? commandWords(command).map((words) => ({ command: normalizedCommand(words) })) : []),
+  ];
+  return calls.some((c) => rules.some((rule) => ruleMatches(rule, toolName, c)));
+}
+
+/**
+ * Every part of the call is covered by one of these allow rules. A command is read as its shell reads it: one that
+ * can't be followed (a background `&`, `$(…)`, backticks, a heredoc) is never covered, since its rules would allow
+ * what they don't name.
+ */
+export function allowedBy(
+  rules: readonly string[],
+  toolName: string,
+  input: Record<string, unknown> | null | undefined,
+): boolean {
+  if (toolName !== "Bash") return rules.some((r) => ruleMatches(r, toolName, input));
+  const parts = simpleCommands(typeof input?.command === "string" ? input.command.trim() : "");
+  if (!parts?.length) return false;
+  const patterns = rules.map(bashPattern).filter((p) => p !== null);
+  return parts.every(({ argv }) => patterns.some((pattern) => partMatches(pattern, argv.join(" "))));
+}
+
+/** Tools whose rules keep two words (`git init`, `npm run`): the rest keep one (`swift`, `python3`). */
+const TWO_WORD_COMMANDS = new Set([
+  "git",
+  "gh",
+  "npm",
+  "pnpm",
+  "yarn",
+  "bun",
+  "cargo",
+  "go",
+  "docker",
+  "kubectl",
+  "brew",
+  "pip",
+  "pip3",
+  "uv",
+  "xcrun",
+  "swift",
+  "eas",
+  "npx",
+]);
+
+/** The words of each part of a command; one that can't be followed is read as the single line people see. */
+function commandLines(input: Record<string, unknown> | null | undefined): string[][] {
+  const parts = simpleCommands(typeof input?.command === "string" ? input.command.trim() : "");
+  return parts ? parts.map((p) => p.argv) : commandParts(commandOf("Bash", input)).map((part) => part.split(" "));
+}
+
+/**
+ * "Aprovar sempre nesta missão": the rules that allow this call from now on,
+ * from the first word (or two) of each part (`swift build -c release` →
+ * `Bash(swift build *)`; `sips -Z 800 a.png` → `Bash(sips *)`); another
+ * tool: its name (WebFetch: its domain). At most 5.
+ */
+export function rulesFor(toolName: string, input: Record<string, unknown> | null | undefined): string[] {
+  if (toolName === "Bash") {
+    const out: string[] = [];
+    for (const part of commandLines(input)) {
+      const words = part.filter((w) => !/^[A-Z_][A-Z0-9_]*=/.test(w));
+      const first = words[0];
+      if (!first) continue;
+      const second = words[1];
+      const head = TWO_WORD_COMMANDS.has(first) && second && !second.startsWith("-") ? `${first} ${second}` : first;
+      const rule = `Bash(${head.replace(/[()*]/g, "")} *)`;
+      if (!out.includes(rule)) out.push(rule);
+      if (out.length >= 5) break;
+    }
+    return out;
+  }
+  if (toolName === "WebFetch") {
+    try {
+      return [`WebFetch(domain:${new URL(String(input?.url ?? "")).hostname})`];
+    } catch {
+      return ["WebFetch"];
+    }
+  }
+  return /^[A-Za-z_][\w]*$/.test(toolName) ? [toolName] : [];
+}
+
 /**
  * Why a call is on the deny list, as the refusal tells the agent (`how`: what it can do to ask a person);
  * null when it isn't. The rules match the command as written and each part normalized
@@ -1309,12 +1424,7 @@ export function deniedMessage(
   input: Record<string, unknown> | null | undefined,
   how: string = ASK_IN_CHAT,
 ): string | null {
-  const command = typeof input?.command === "string" ? input.command : "";
-  const calls = [
-    input,
-    ...(toolName === "Bash" ? commandWords(command).map((words) => ({ command: normalizedCommand(words) })) : []),
-  ];
-  const hit = (rules: readonly string[]) => calls.some((c) => rules.some((rule) => ruleMatches(rule, toolName, c)));
+  const hit = (rules: readonly string[]) => ruleHits(rules, toolName, input);
   if (hit(TOKEN_RULES)) return SECRET_MESSAGE;
   const kind = SENSITIVE_KINDS.find((k) => hit(k.rules));
   return kind ? approvalMessage(kind.what, how) : null;

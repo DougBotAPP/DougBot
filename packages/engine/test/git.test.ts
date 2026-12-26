@@ -160,6 +160,14 @@ describe("pack reading", () => {
     expect(readPack(body, parsed.packStart).commits).toHaveLength(2);
   });
 
+  test("push options that aren't pkt-lines are refused, never read for ever", () => {
+    const oid = "a".repeat(40);
+    const head = `${pkt(`${ZERO_OID} ${oid} refs/heads/x\0push-options`)}0000`;
+    const parse = (rest: string) => parseReceivePackRequest(new TextEncoder().encode(head + rest));
+    expect(parse(`${pkt("ci.skip")}0000PACK`)).toMatchObject({ pushOptions: true, packStart: head.length + 15 });
+    for (const rest of ["PACKxxxx", "-004-004", "0003", "00ff", "0x10", "00"]) expect(() => parse(rest)).toThrow();
+  });
+
   test("ref rules: agentes/{handle}/… goes, another existing branch needs a grant; no tags, deletes or new branches", () => {
     const c = (ref: string, newOid = "a".repeat(40), oldOid = ZERO_OID) => ({ oldOid, newOid, ref });
     const old = "b".repeat(40);

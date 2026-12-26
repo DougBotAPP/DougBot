@@ -578,6 +578,9 @@ export interface NotificationDeps {
 
 type Row = typeof notifications.$inferSelect;
 
+/** One row at a time per lasting condition (a chat waits for a person, runs fail, a plan is lent): over, it can return. */
+const RETURNING: ReadonlySet<NotificationKind> = new Set(["whatsapp_needs_person", "run_failed", "plan_lent"]);
+
 /** Kinds whose events merge into one open row of their group. */
 const MERGING: ReadonlySet<NotificationKind> = new Set([
   "thread_reply",
@@ -806,8 +809,13 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
   );
 
   if (!MERGING.has(input.kind)) {
-    // One row per event: the same key again (a retried job) changes nothing.
-    const [seen] = await db.select({ id: notifications.id }).from(notifications).where(sameGroup).limit(1);
+    // One row per event: the same key again (a retried job) changes nothing. A key that names a lasting condition
+    // counts only while its row is open: once that is over, the condition coming back is news.
+    const [seen] = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(and(sameGroup, RETURNING.has(input.kind) ? isNull(notifications.doneAt) : undefined))
+      .limit(1);
     if (seen) return null;
     const [row] = await fresh();
     return row ?? null;

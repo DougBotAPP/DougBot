@@ -89,6 +89,7 @@ type Service = {
   networks?: string[] | Record<string, unknown>;
   logging?: { driver?: string; options?: Record<string, string> };
   mem_limit?: string;
+  tmpfs?: string[];
   cpus?: string | number;
   depends_on?: Record<string, { condition?: string }> | string[];
   profiles?: string[];
@@ -536,6 +537,9 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
       expect([name, service.logging?.options?.["max-size"]]).toEqual([name, "10m"]);
       expect([name, Boolean(service.mem_limit && service.cpus !== undefined)]).toEqual([name, true]);
     }
+    // Temporary files go to the client's disk: a tmpfs is memory, counted against the limit.
+    expect(environmentOf(c.services.dougbot).TMPDIR).toBe("/data/files/.tmp");
+    expect(c.services.dougbot?.tmpfs).toEqual([`/tmp:size=\${DOUG_TMP_SIZE:-256m}`]);
     // The meeting bot's network is the client's own and has no way out.
     expect(c.networks?.["meeting-media"]).toMatchObject({ internal: true });
     expect(c.networks?.["meeting-media"]?.name).toContain(`\${DOUG_CLIENT_CODE}`);

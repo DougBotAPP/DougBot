@@ -422,7 +422,14 @@ export interface AgentMailAdapter {
   /** Lets the address go at the relay, so it is free again everywhere. */
   releaseAddress?(address: string): Promise<void>;
   /** Takes what arrived at the relay into the mailboxes here; how many were taken and how many routines fired. */
-  syncInbox?(): Promise<{ pulled: number; stored: number; fired: number; failed: number }>;
+  syncInbox?(): Promise<{
+    pulled: number;
+    stored: number;
+    fired: number;
+    failed: number;
+    /** Messages no reading can make sense of, let go after several tries. */
+    givenUp: { id: string; address: string }[];
+  }>;
   /** Tells the relay every address this server holds: the others are let go, missing ones taken again. */
   reconcile?(): Promise<{ released: string[]; claimed: string[]; conflicts: string[] }>;
 }

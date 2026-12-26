@@ -15,7 +15,7 @@ import {
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
-import { editorPosts, queueEditorFinals, syncEditorStages, taskReviewOf } from "./editor-delivery";
+import { editorPosts, queueEditorFinals, settleStuckSends, syncEditorStages, taskReviewOf } from "./editor-delivery";
 import { publishMessageCreated } from "./events";
 import { assigneesOf, assigneesOfIssue } from "./issue-assignees";
 import { projectByName } from "./issue-projects";
@@ -392,6 +392,12 @@ async function onePass(
       }
     }
   }
+  if (!only)
+    await settleStuckSends(db, orgId).catch((error) =>
+      deps.log?.warn("approval portal: posts stuck on their way could not be settled", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   const cards = only ? allCards.filter((card) => card.id === only.cardId) : allCards;
   if (cards.length === 0) return result;
   // A card the team approved and a person sent from the schedule: its review is the post's from now on.

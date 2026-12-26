@@ -203,7 +203,28 @@ const policyBlock = (content: string, data: Record<string, unknown>): ToolOutput
   data,
 });
 
-function destinationBlock(guardrails: WorkspaceGuardrailsConfig, tool: ToolDefinition, input: Record<string, unknown>) {
+/** A WhatsApp send that names a conversation, with that conversation's own address: the policy reads recipients. */
+async function withRecipient(
+  ctx: Pick<ToolContext, "db" | "orgId">,
+  tool: ToolDefinition,
+  input: Record<string, unknown>,
+) {
+  const { conversation } = input;
+  if (!tool.name.startsWith("whatsapp_") || typeof conversation !== "string" || !UUID.test(conversation)) return input;
+  const { whatsappChats } = schema;
+  const [chat] = await ctx.db
+    .select({ jid: whatsappChats.jid })
+    .from(whatsappChats)
+    .where(and(eq(whatsappChats.id, conversation), eq(whatsappChats.orgId, ctx.orgId)));
+  return chat ? { ...input, jid: chat.jid } : input;
+}
+
+async function destinationBlock(
+  ctx: Pick<ToolContext, "db" | "orgId">,
+  guardrails: WorkspaceGuardrailsConfig,
+  tool: ToolDefinition,
+  input: Record<string, unknown>,
+) {
   if (guardrails.domains.mode !== "off") {
     const urls = extractUrlsFromToolInput(tool.name, input);
     const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
@@ -219,7 +240,8 @@ function destinationBlock(guardrails: WorkspaceGuardrailsConfig, tool: ToolDefin
     }
   }
   if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
-    const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
+    const sent = guardrails.outbound.whatsappMode === "off" ? input : await withRecipient(ctx, tool, input);
+    const verdict = checkOutboundPolicy(tool.name, tool.scope, sent, guardrails.outbound);
     if (!verdict.allowed) {
       return policyBlock(
         `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
@@ -1490,7 +1512,7 @@ export function createToolGateway(deps: {
     const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
     const pause = guardrailPauseOf(guardrails, { agentId: ctx.agentId, personWaiting: false });
     if (pause) return { refused: `${formatGuardrailPauseMessage(pause)} ${GUARDRAIL_NOTE}` };
-    const destination = destinationBlock(guardrails, tool, input);
+    const destination = await destinationBlock(ctx, guardrails, tool, input);
     if (destination) return { refused: destination.content };
     let asks = false;
     if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, true)) {
@@ -1800,7 +1822,7 @@ export function createToolGateway(deps: {
       }
       if (!isAllowed(access.state))
         return `Not allowed: this agent lost the scope ${access.of.scope} since the approval. An admin can give it back on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso); then asking again runs it`;
-      const destination = destinationBlock(rules, tool, approval.params);
+      const destination = await destinationBlock(ctx, rules, tool, approval.params);
       if (destination) return destination;
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
@@ -2418,7 +2440,7 @@ export function createToolGateway(deps: {
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
       const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
-      const destination = destinationBlock(guardrails, tool, call.input);
+      const destination = await destinationBlock(ctx, guardrails, tool, call.input);
       if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
       let dlpAsks: string | null = null;

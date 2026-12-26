@@ -94,6 +94,11 @@ export async function canSeeBoardRow(
   const uid = actorUserId(actor);
   if (!uid) return false;
   if (board.createdByType === "person" && board.createdById === uid) return true;
+  // An agent's board narrowed to nobody: the workspace's administrators open it, or it would be lost to everyone.
+  if (board.createdByType !== "person" && !board.audienceUserIds.length && !board.audienceRoleIds.length) {
+    const membership = await getMembership(db, uid, board.orgId);
+    return !!membership && (membership.role === "owner" || can(membership, "administrator"));
+  }
   if (board.audienceMode === "owner") {
     return board.createdByType !== "person" && board.audienceUserIds.includes(uid);
   }

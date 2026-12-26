@@ -38,6 +38,9 @@ export function openLive(
   let closed = false;
   let attempt = 0;
   let everOpen = false;
+  /** A connection on its way (its ticket asked, its wait running): never a second one beside it. */
+  let opening = false;
+  let again: ReturnType<typeof setTimeout> | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
   let pong: ReturnType<typeof setTimeout> | undefined;
   const watched = new Set<string>();
@@ -52,13 +55,17 @@ export function openLive(
   };
 
   async function open() {
-    if (closed) return;
+    if (closed || opening || socket) return;
+    clearTimeout(again);
+    opening = true;
     let ticket: string;
     try {
       ticket = await socketTicket(api, orgId);
     } catch {
+      opening = false;
       return retry();
     }
+    opening = false;
     if (closed) return;
     const url = new URL(api.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -108,13 +115,13 @@ export function openLive(
     if (closed) return;
     const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)] ?? 8000;
     attempt++;
-    setTimeout(() => void open(), wait);
+    clearTimeout(again);
+    again = setTimeout(() => void open(), wait);
   }
 
   // Back from sleep or a network change: check the line now instead of at the next ping.
-  window.addEventListener("online", () => {
-    if (!socket) void open();
-  });
+  const online = () => void open();
+  window.addEventListener("online", online);
 
   void open();
   return {
@@ -127,6 +134,8 @@ export function openLive(
     },
     close() {
       closed = true;
+      window.removeEventListener("online", online);
+      clearTimeout(again);
       clearInterval(ping);
       clearTimeout(pong);
       socket?.close(1000, "bye");

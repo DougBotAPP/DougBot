@@ -595,13 +595,13 @@ export function kanbanRoutes(deps: AppDeps) {
   endpoints.delete(
     "/organizations/{orgId}/kanban-lists/{listId}",
     {
-      summary: "Delete a list with its cards",
-      request: { params: ListParams },
+      summary: "Delete a list with its cards, or move them all (the archived ones too) to another list first",
+      request: { params: ListParams, query: z.object({ moveTo: z.uuid().optional() }) },
       responses: { 204: noContent[204], ...errors },
     },
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
-      await deleteList(kd, me(c.get("user").id), orgId, listId);
+      await deleteList(kd, me(c.get("user").id), orgId, listId, c.req.valid("query"));
       return c.body(null, 204);
     },
   );

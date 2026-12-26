@@ -1,5 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  schema,
+  sql,
+  type Transaction,
+} from "@dougbot/db";
 import { localeInfo } from "@dougbot/i18n/locale";
 import { currentHandles, getAgent } from "./agents";
 import { zonedParts, zonedTime } from "./cron";
@@ -9,7 +22,7 @@ import { publishChannelEvent, publishListChanged, publishMessageCreated, publish
 import { assigneesOf } from "./issue-assignees";
 import { getOrgSettings } from "./management";
 import { insertMessage, messageView } from "./messages";
-import { can, requireActiveMembership, requirePermission } from "./organizations";
+import { can, getMembership, requireActiveMembership, requirePermission } from "./organizations";
 import { calendarReminders, routineSeer, routineSlots } from "./routines";
 import { endRuleBefore, localDate, normalizeRule, ruleOccurrences, type ScheduleRule } from "./rrule";
 import { bodyCode } from "./run-tools";
@@ -278,7 +291,7 @@ const proposalView = (p: ProposalRow): CalendarProposalView => ({
   rule: (p.rule as EventRule | null) ?? null,
 });
 
-async function checkParticipants(db: Database, orgId: string, participants: CalendarActor[]) {
+async function checkParticipants(db: Executor, orgId: string, participants: CalendarActor[]) {
   const people = participants.filter((p) => p.type === "person").map((p) => p.id);
   const bots = participants.filter((p) => p.type === "agent").map((p) => p.id);
   if (people.length > 0) {
@@ -522,6 +535,8 @@ export interface CalendarEventPatch {
   recurrence?: Recurrence;
   rule?: EventRule | null;
   location?: string | null;
+  /** Everyone invited from now on; who created the event stays in it, and who stays keeps their answer. */
+  participants?: CalendarActor[];
 }
 
 /** The event's creator or admins change or delete it. */
@@ -545,6 +560,62 @@ async function copyAttendees(tx: Executor, orgId: string, fromId: string, toId: 
     .insert(calendarAttendees)
     .values(rows.map(({ id: _id, eventId: _e, ...a }) => ({ ...a, orgId, eventId: toId })))
     .onConflictDoNothing();
+}
+
+/**
+ * The event's attendees as asked: who isn't named any more leaves, who is new is invited; the edited occurrences of a
+ * series follow the same change. The people invited now.
+ */
+async function setParticipants(
+  tx: Executor,
+  event: EventRow,
+  wanted: CalendarActor[],
+  editorId: string,
+): Promise<string[]> {
+  const keyOf = (type: string, id: string) => `${type}:${id}`;
+  const rows = await tx.select().from(calendarAttendees).where(eq(calendarAttendees.eventId, event.id));
+  const had = new Set(rows.map((a) => keyOf(a.attendeeType, a.attendeeId)));
+  const named = uniqueActors(wanted);
+  const keep = new Set([keyOf(event.createdByType, event.createdById), ...named.map((p) => keyOf(p.type, p.id))]);
+  const added = named.filter((p) => !had.has(keyOf(p.type, p.id)));
+  const gone = rows.filter((a) => !keep.has(keyOf(a.attendeeType, a.attendeeId)));
+  if (added.length === 0 && gone.length === 0) return [];
+  await checkParticipants(tx, event.orgId, added);
+  const edited = await tx
+    .select({ id: calendarEvents.id })
+    .from(calendarEvents)
+    .where(and(eq(calendarEvents.overrideOf, event.id), isNull(calendarEvents.deletedAt)));
+  const events = [event.id, ...edited.map((e) => e.id)];
+  for (const a of gone)
+    await tx
+      .delete(calendarAttendees)
+      .where(
+        and(
+          inArray(calendarAttendees.eventId, events),
+          eq(calendarAttendees.attendeeType, a.attendeeType),
+          eq(calendarAttendees.attendeeId, a.attendeeId),
+        ),
+      );
+  if (added.length > 0)
+    await tx
+      .insert(calendarAttendees)
+      .values(
+        events.flatMap((eventId) =>
+          added.map((p) => {
+            const self = p.type === "person" && p.id === editorId;
+            return {
+              orgId: event.orgId,
+              eventId,
+              attendeeType: p.type,
+              attendeeId: p.id,
+              status: self ? "accepted" : "needs_action",
+              respondedAt: self ? new Date() : null,
+            };
+          }),
+        ),
+      )
+      .onConflictDoNothing();
+  return added.filter((p) => p.type === "person" && p.id !== editorId).map((p) => p.id);
 }
 
 /** The occurrence an "only this one / this and following" refers to, checked against the series. */
@@ -603,7 +674,7 @@ export async function updateCalendarEvent(
   const row = await requireEventEditor(db, userId, orgId, eventId);
   const scope = patch.scope ?? "all";
   const repeating = !row.overrideOf && storedRule(row) !== null;
-  const result = await db.transaction(async (tx) => {
+  const edit = async (tx: Transaction): Promise<EventRow> => {
     // An edited occurrence, or a single event: change it in place.
     if (row.overrideOf || !repeating) {
       const fields = patched(row, patch, { start: row.startAt, end: row.endAt });
@@ -752,7 +823,13 @@ export async function updateCalendarEvent(
         .where(eq(calendarEvents.overrideOf, row.id));
     }
     return updated ?? row;
+  };
+  const { result, invited } = await db.transaction(async (tx) => {
+    const result = await edit(tx);
+    const invited = patch.participants ? await setParticipants(tx, result, patch.participants, userId) : [];
+    return { result, invited };
   });
+  await notifyInvited(deps, result, userId, invited);
   const out = view(result, await attendeesOf(db, [result.id]));
   if (result.channelId) {
     await publishChannelEvent(deps.pubsub, { type: "calendar.event_updated", channelId: result.channelId, event: out });
@@ -870,6 +947,29 @@ export async function respondToEvent(
   if (!event) throw new NotFoundError("Event not found");
   await publishListChanged(deps.pubsub, orgId, "calendar");
   return view(event, await attendeesOf(db, [eventId]));
+}
+
+/** Whether a person's calendar shows this event: they were invited to it, or read its channel (as `visibleEvents`). */
+export async function personSeesEvent(
+  db: Database,
+  userId: string,
+  event: { id: string; orgId: string; channelId: string | null },
+): Promise<boolean> {
+  if (!(await getMembership(db, userId, event.orgId))) return false;
+  const [invited] = await db
+    .select({ id: calendarAttendees.eventId })
+    .from(calendarAttendees)
+    .where(
+      and(
+        eq(calendarAttendees.eventId, event.id),
+        eq(calendarAttendees.attendeeType, "person"),
+        eq(calendarAttendees.attendeeId, userId),
+      ),
+    )
+    .limit(1);
+  if (invited) return true;
+  if (!event.channelId) return false;
+  return (await userVisibleChannels(db, event.orgId, userId, { archived: true })).includes(event.channelId);
 }
 
 /** Events a person sees: theirs (invited or created) and those of channels they read. */

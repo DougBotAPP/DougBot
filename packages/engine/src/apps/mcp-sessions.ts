@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { channelTopic, orgTopic, type PubSub, userTopic } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, gte, lt, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, gte, isNull, lt, schema } from "@dougbot/db";
 import { PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { requireChannelAccess } from "../channels";
 import { ForbiddenError, NotFoundError } from "../errors";
@@ -14,7 +14,7 @@ import { appsUrls } from "./urls";
  * ends it. Stateless JSON clients see nothing of this.
  */
 
-const { mcpSessions, appSends } = schema;
+const { mcpSessions, appGrants, appSends } = schema;
 
 /** A session not used for this long ends. */
 export const MCP_SESSION_TTL_MS = 24 * 3600_000;
@@ -178,7 +178,7 @@ const preview = (text: unknown) =>
 
 type Notify = (method: string, params: Record<string, unknown>) => void;
 
-/** The channels of the person's app tasks of the last week, newest first, still readable. */
+/** The channels of the person's app tasks of the last week, newest first; access is checked by who follows them. */
 async function taskChannels(db: Database, p: AppPrincipal) {
   const rows = await db
     .selectDistinct({ channelId: appSends.channelId, at: appSends.createdAt })
@@ -194,6 +194,10 @@ async function taskChannels(db: Database, p: AppPrincipal) {
     .limit(TASK_CHANNELS * 4);
   return [...new Set(rows.map((r) => r.channelId))].slice(0, TASK_CHANNELS);
 }
+
+/** The channel events `channelNotice` has words for; the rest never reach an access check. */
+const CHANNEL_EVENTS = new Set(["message.created", "run.finished", "question.asked", "approval.created"]);
+const ORG_EVENTS = new Set(["org.broadcast", "channel.archived"]);
 
 /** What a channel event says to an app watching it; nothing for the events it has no use for. */
 function channelNotice(
@@ -265,8 +269,8 @@ export interface McpStreamDeps {
  * The session's event stream (`GET /mcp`), as server-sent events of JSON-RPC notifications: the person's own
  * notices (an approval or a question waiting for them, a reply), and for what the session watches
  * `notifications/resources/updated` plus `notifications/dougbot/event` with ids and a short fenced preview. A comment
- * every `heartbeatMs`; it ends when the app goes, the session ends, or the person may no longer read a channel it
- * watched (that channel is dropped, the rest go on).
+ * every `heartbeatMs`; it ends when the app goes, the session ends or its connection is revoked. Access is checked
+ * again before every event is written: a channel the person may no longer read is dropped, the rest go on.
  */
 export async function createMcpEventStream(
   deps: McpStreamDeps,
@@ -299,45 +303,71 @@ export async function createMcpEventStream(
     write(`id: ${id}\nevent: message\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
-  const listen = (topic: string, handler: (event: { type: string; [key: string]: unknown }) => void) => {
-    if (offs.has(topic)) return;
-    offs.set(
-      topic,
-      deps.pubsub.subscribe(topic, (event) => handler(event as { type: string; [key: string]: unknown })),
+  /** Whether the app's connection still stands; the stream ends when it doesn't. */
+  const connected = async () => {
+    const [grant] = await deps.db
+      .select({ id: appGrants.id })
+      .from(appGrants)
+      .where(and(eq(appGrants.id, p.grantId), isNull(appGrants.revokedAt)));
+    if (!grant) end();
+    return !!grant;
+  };
+  const reads = (channelId: string) =>
+    requireChannelAccess(deps.db, p.userId, p.orgId, channelId).then(
+      () => true,
+      () => false,
     );
+  const drop = (topic: string) => {
+    offs.get(topic)?.();
+    offs.delete(topic);
+  };
+
+  // Events go out one at a time, in the order they came, each after its access is checked. One whose check fails to
+  // run is left out.
+  let turn: Promise<void> = Promise.resolve();
+  const listen = (
+    topic: string,
+    types: ReadonlySet<string>,
+    handler: (event: { type: string; [key: string]: unknown }) => void,
+    channel?: string,
+  ) => {
+    if (offs.has(topic)) return;
+    const off = deps.pubsub.subscribe(topic, (raw) => {
+      const event = raw as { type: string; [key: string]: unknown };
+      if (!types.has(event.type)) return;
+      turn = turn
+        .then(async () => {
+          if (closed || !(await connected())) return;
+          if (channel && !(await reads(channel))) return drop(topic);
+          handler(event);
+        })
+        .catch(() => {});
+    });
+    offs.set(topic, off);
   };
 
   /** What the subscribed resources need: each channel's topic (access checked again), the tasks', the org's. */
   const follow = async (uris: string[]) => {
-    const wanted = new Map<string, { uri: string | null; tasks: boolean }>();
+    const wanted = new Map<string, { id: string; uri: string | null; tasks: boolean }>();
     for (const uri of uris) {
       const channelId = CHANNEL_URI.exec(uri)?.[1]?.toLowerCase();
-      if (!channelId) continue;
-      try {
-        await requireChannelAccess(deps.db, p.userId, p.orgId, channelId);
-        wanted.set(channelTopic(channelId), { uri, tasks: false });
-      } catch {
-        // No longer theirs to read: dropped from what the stream follows.
-      }
+      // No longer theirs to read: dropped from what the stream follows.
+      if (channelId && (await reads(channelId)))
+        wanted.set(channelTopic(channelId), { id: channelId, uri, tasks: false });
     }
     if (uris.includes("dougbot://tasks"))
       for (const channelId of await taskChannels(deps.db, p)) {
         const topic = channelTopic(channelId);
         const at = wanted.get(topic);
-        wanted.set(topic, { uri: at?.uri ?? null, tasks: true });
+        if (at || (await reads(channelId))) wanted.set(topic, { id: channelId, uri: at?.uri ?? null, tasks: true });
       }
-    for (const [topic, off] of offs)
-      if (topic.startsWith("channel:") && !wanted.has(topic)) {
-        off();
-        offs.delete(topic);
-      }
+    for (const topic of [...offs.keys()]) if (topic.startsWith("channel:") && !wanted.has(topic)) drop(topic);
     for (const [topic, watching] of wanted) {
-      offs.get(topic)?.();
-      offs.delete(topic);
-      listen(topic, (event) => channelNotice(issuer, p.orgId, watching, event, notify));
+      drop(topic);
+      listen(topic, CHANNEL_EVENTS, (event) => channelNotice(issuer, p.orgId, watching, event, notify), watching.id);
     }
     if (uris.includes("dougbot://agents") || uris.includes("dougbot://channels"))
-      listen(orgTopic(p.orgId), (event) => {
+      listen(orgTopic(p.orgId), ORG_EVENTS, (event) => {
         const inner = event.type === "org.broadcast" ? (event.event as { type?: string } | undefined) : undefined;
         if ((inner?.type === "agent.status" || inner?.type === "agents.changed") && uris.includes("dougbot://agents"))
           notify("notifications/resources/updated", { uri: "dougbot://agents" });
@@ -380,8 +410,7 @@ export async function createMcpEventStream(
   signal?.addEventListener("abort", end);
 
   // The person's own notices: what waits for them, and replies to them.
-  listen(userTopic(p.orgId, p.userId), (event) => {
-    if (event.type !== "notification.upserted") return;
+  listen(userTopic(p.orgId, p.userId), new Set(["notification.upserted"]), (event) => {
     const n = event.notification as
       | { id?: string; kind?: string; waiting?: boolean; source?: { channelId?: string }; latest?: { text?: string } }
       | undefined;
@@ -405,6 +434,7 @@ export async function createMcpEventStream(
       const every = deps.heartbeatMs ?? MCP_STREAM_HEARTBEAT_MS;
       heartbeat = setInterval(() => {
         if (Date.now() - lastWrite >= every - 50) write(": keep-alive\n\n");
+        void connected().catch(() => {});
       }, every);
       (heartbeat as { unref?: () => void }).unref?.();
       if (signal?.aborted) end();

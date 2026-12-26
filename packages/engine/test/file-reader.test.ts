@@ -128,6 +128,15 @@ describe("readForModel", () => {
     fast(sheet({ "xl/workbook.xml": "<sheet/>", "xl/worksheets/sheet1.xml": '<c r="ZZZZZZZZ1"><v>1</v></c>' }));
   });
 
+  test("a sheet with empty rows, the first one included, is read whole", () => {
+    const files: Record<string, string> = {
+      "xl/workbook.xml": '<sheet name="S"/>',
+      "xl/worksheets/sheet1.xml": '<c r="A2"><v>1</v></c><c r="B2"><v>2</v></c><c r="A5"><v>3</v></c>',
+    };
+    const text = xlsxText((path) => files[path] ?? null) ?? "";
+    expect(text.split(/\r?\n/).filter((line) => /\d/.test(line))).toEqual(["1,2", "3,"]);
+  });
+
   test("the linear readers keep what the patterns read: page trees, cells that close themselves, a cell left open", () => {
     expect(pdfPages(bytesOf("%PDF-1.7\n<< /Count 7 /Kids [] /Type /Pages >>"))).toBe(7);
     expect(pdfPages(bytesOf("%PDF-1.7\n<< /Type /Pages /Count 3 >> << /Count 9 >>"))).toBe(3);

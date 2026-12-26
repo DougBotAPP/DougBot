@@ -5,6 +5,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { type AddressObject, type EmailAddress, simpleParser } from "mailparser";
+import MailComposer from "nodemailer/lib/mail-composer";
 import { htmlToText } from "./html-text";
 import { MAX_TEXT_CHARS, snippetOf, toAddress } from "./imap-parse";
 import type { MailAddress } from "./mail";
@@ -160,6 +161,32 @@ export async function inboundAttachment(
     contentType: a.contentType || "application/octet-stream",
     data: new Uint8Array(a.content),
   };
+}
+
+/** The raw source of a message the mailbox itself wrote, files included: kept as arriving mail is, so they open alike. */
+export async function composeAgentMail(mail: {
+  from: string;
+  to: string[];
+  cc: string[];
+  subject: string;
+  text: string;
+  attachments: { filename: string; contentType: string; content: Uint8Array }[];
+}): Promise<Uint8Array> {
+  const built = await new MailComposer({
+    from: mail.from,
+    to: mail.to,
+    cc: mail.cc,
+    subject: mail.subject,
+    text: mail.text,
+    attachments: mail.attachments.map((a) => ({
+      filename: a.filename,
+      contentType: a.contentType,
+      content: Buffer.from(a.content),
+    })),
+  })
+    .compile()
+    .build();
+  return new Uint8Array(built);
 }
 
 /** Replies and forwards from an agent's mailbox read like the IMAP path's (subjects, thread headers, quoted text). */

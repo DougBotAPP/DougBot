@@ -3510,6 +3510,7 @@
       "cardDeleted": "Kartu dihapus",
       "notFound": "Kartu ini sudah tidak ada.",
       "customFields": "Kolom kustom",
+      "badNumber": "Itu bukan angka",
       "archive": "Arsipkan kartu",
       "restore": "Pulihkan kartu",
       "archivedBadge": "Diarsipkan",

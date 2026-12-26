@@ -7,7 +7,7 @@
 import { currencyFormat, formatValue } from "../../format";
 import type { SheetLocale } from "../../locale";
 import type { CellError, CellValue } from "../../values";
-import { type Env, ERR, isArr, isErr, isRef, MAX_TEXT, textToNumber, toText, type Val } from "../runtime";
+import { type Env, ERR, isArr, isErr, isRef, MAX_TEXT, spend, textToNumber, toText, type Val } from "../runtime";
 import { cleanTrunc, type FnSpec, numArg, oneOf, optBool, roundTo, textArg, VARIADIC, valuesOf } from "./spec";
 
 /** Windows-1252's characters for 128–159 (the rest of 1–255 is Latin-1). */
@@ -40,19 +40,41 @@ function int(v: Val | undefined, env: Env, fallback?: number): number | CellErro
   return isErr(n) ? n : cleanTrunc(n);
 }
 
-/** Excel's wildcards inside a text (not anchored), case-insensitive. */
-function wildcardSearch(pattern: string): RegExp {
-  let src = "";
+/** A pattern's characters between its `*`s; null stands for `?`, any one character. */
+function wildcardPieces(pattern: string): (string | null)[][] {
+  let piece: (string | null)[] = [];
+  const pieces = [piece];
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern.charAt(i);
-    if (c === "~" && i + 1 < pattern.length && "*?~".includes(pattern.charAt(i + 1))) {
-      src += pattern.charAt(i + 1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      i++;
-    } else if (c === "*") src += "[\\s\\S]*?";
-    else if (c === "?") src += "[\\s\\S]";
-    else src += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (c === "~" && i + 1 < pattern.length && "*?~".includes(pattern.charAt(i + 1))) piece.push(pattern.charAt(++i));
+    else if (c === "*") {
+      piece = [];
+      pieces.push(piece);
+    } else piece.push(c === "?" ? null : c.toLowerCase());
   }
-  return new RegExp(src, "gi");
+  return pieces;
+}
+
+/**
+ * Where a text first matches Excel's wildcards from `start` on (not anchored, case ignored), or -1. Each piece is
+ * looked for once, right after the one before: its first place leaves the most room for the rest.
+ */
+function wildcardSearch(pattern: string, text: string, start: number, env: Env): number {
+  let first = -1;
+  let from = start;
+  for (const piece of wildcardPieces(pattern)) {
+    let at = from;
+    for (; at + piece.length <= text.length; at++) {
+      let n = 0;
+      while (n < piece.length && (piece[n] === null || piece[n] === text.charAt(at + n).toLowerCase())) n++;
+      spend(env, n + 1);
+      if (n === piece.length) break;
+    }
+    if (at + piece.length > text.length) return -1;
+    if (first < 0) first = at;
+    from = at + piece.length;
+  }
+  return first;
 }
 
 /**
@@ -348,10 +370,8 @@ export const TEXT: Record<string, FnSpec> = {
       const at = within.toLowerCase().indexOf(find.toLowerCase(), start - 1);
       return at < 0 ? ERR["#VALUE!"] : at + 1;
     }
-    const re = wildcardSearch(find);
-    re.lastIndex = start - 1;
-    const m = re.exec(within);
-    return m ? m.index + 1 : ERR["#VALUE!"];
+    const at = wildcardSearch(find, within, start - 1, env);
+    return at < 0 ? ERR["#VALUE!"] : at + 1;
   }),
   TEXT: textFn(["value", "format_text"], 2, ([v, f], env) => {
     const fmt = str(f, env);

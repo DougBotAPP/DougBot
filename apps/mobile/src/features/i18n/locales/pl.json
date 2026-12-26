@@ -3957,6 +3957,7 @@
       "cardDeleted": "Karta usunięta",
       "notFound": "Ta karta już nie istnieje.",
       "customFields": "Pola niestandardowe",
+      "badNumber": "To nie jest liczba",
       "archive": "Archiwizuj kartę",
       "restore": "Przywróć kartę",
       "archivedBadge": "Zarchiwizowana",

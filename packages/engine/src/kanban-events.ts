@@ -1,10 +1,15 @@
 import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { runAuthorityById } from "./authority";
 import type { KanbanActor, KanbanCardView } from "./kanban";
+import { boardReadersAmong } from "./kanban-access";
 import { RONDA_DUE_SOON_MS, RONDA_KANBAN_STALE_HOURS } from "./ronda-changes";
 import { fireRoutineEvent } from "./routines";
 
 const { routineRuns, routines } = schema;
+
+/** Only the routines of who may open the board hear about its cards. */
+const readsBoard = (db: Database, boardId: string) => async (userId: string) =>
+  (await boardReadersAmong(db, boardId, [userId])).length > 0;
 
 async function isUnattendedAgentChange(
   db: Database,
@@ -54,7 +59,7 @@ export async function fireKanbanCardCreated(
       title: card.title,
       due: card.due,
     },
-    { dedupeKey: `kanban.card_created:${card.id}` },
+    { dedupeKey: `kanban.card_created:${card.id}`, visibleTo: readsBoard(deps.db, card.boardId) },
   ).catch(() => 0);
 }
 
@@ -93,7 +98,10 @@ export async function fireKanbanCardUpdated(
         title: after.title,
         due: after.due,
       },
-      { dedupeKey: `kanban.card_moved:${after.id}:${after.listId}:${after.updatedAt}` },
+      {
+        dedupeKey: `kanban.card_moved:${after.id}:${after.listId}:${after.updatedAt}`,
+        visibleTo: readsBoard(deps.db, after.boardId),
+      },
     ).catch(() => 0);
   }
   const contentChanged =
@@ -116,7 +124,10 @@ export async function fireKanbanCardUpdated(
         due: after.due,
         done: after.done,
       },
-      { dedupeKey: `kanban.card_updated:${after.id}:${after.updatedAt}` },
+      {
+        dedupeKey: `kanban.card_updated:${after.id}:${after.updatedAt}`,
+        visibleTo: readsBoard(deps.db, after.boardId),
+      },
     ).catch(() => 0);
   }
   return fired;
@@ -203,7 +214,7 @@ export async function sweepKanbanRoutineEvents(
             title: c.title,
             due: c.due,
           },
-          { dedupeKey: `kanban.card_due_soon:${c.id}:${c.due}` },
+          { dedupeKey: `kanban.card_due_soon:${c.id}:${c.due}`, visibleTo: readsBoard(deps.db, c.board_id) },
         ).catch(() => 0);
       }
     }
@@ -230,7 +241,10 @@ export async function sweepKanbanRoutineEvents(
             title: c.title,
             staleHours: hours,
           },
-          { dedupeKey: `kanban.card_stale:${c.id}:${c.list_id}:${stageWindow}` },
+          {
+            dedupeKey: `kanban.card_stale:${c.id}:${c.list_id}:${stageWindow}`,
+            visibleTo: readsBoard(deps.db, c.board_id),
+          },
         ).catch(() => 0);
       }
     }

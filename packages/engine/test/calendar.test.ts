@@ -18,6 +18,7 @@ import {
   postPersonMessage,
   respondToEvent,
   uniqueActors,
+  updateCalendarEvent,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -134,6 +135,47 @@ describe("calendar", () => {
     expect(
       (await calendarRange(deps, outsider.id, f.org.id, "2026-10-19T00:00:00Z", "2026-10-23T00:00:00Z")).events,
     ).toEqual([]);
+  });
+
+  test("the guests of an event change: answers stay, the new ones are told, the creator never leaves", async () => {
+    f = await setup();
+    const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://chat.example.com" };
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const caio = await addMember(f.db, f.org.id, "member", "caio");
+    const event = await createCalendarEvent(deps, f.owner.id, f.org.id, {
+      title: "Semanal",
+      start: "2026-10-20T13:00:00Z",
+      end: "2026-10-20T14:00:00Z",
+      recurrence: "weekly",
+      participants: [
+        { type: "person", id: bia.id },
+        { type: "agent", id: f.agent.id },
+      ],
+    });
+    await respondToEvent(deps, bia.id, f.org.id, event.id, "accepted");
+    const told: string[] = [];
+    for (const who of [bia, caio])
+      f.pubsub.subscribe(userTopic(f.org.id, who.id), (e) => {
+        if (e.type === "calendar.invited") told.push(who.id);
+      });
+    const next = await updateCalendarEvent(deps, f.owner.id, f.org.id, event.id, {
+      participants: [
+        { type: "person", id: bia.id },
+        { type: "person", id: caio.id },
+      ],
+    });
+    expect(next.rsvp.map((r) => [r.id, r.status]).sort()).toEqual(
+      [
+        [f.owner.id, "accepted"],
+        [bia.id, "accepted"],
+        [caio.id, "needs_action"],
+      ].sort(),
+    );
+    expect(told).toEqual([caio.id]);
+    // A change that says nothing of the guests keeps them.
+    expect((await updateCalendarEvent(deps, f.owner.id, f.org.id, event.id, { title: "Outra" })).rsvp).toHaveLength(3);
+    const seen = await calendarRange(deps, caio.id, f.org.id, "2026-10-19T00:00:00Z", "2026-10-30T00:00:00Z");
+    expect(seen.events).toHaveLength(2);
   });
 
   test("the invitation email's time names its zone: the reader's, or the event's when they have none", async () => {

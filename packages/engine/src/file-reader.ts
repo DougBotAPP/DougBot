@@ -330,7 +330,9 @@ export function xlsxText(part: (path: string) => string | null): string {
         grid[row] = cells;
         cells[column] = value;
       }
-      const width = Math.max(0, ...grid.map((r) => r?.length ?? 0));
+      // A blank row is a hole in the grid (the file leaves it out): `for…of` still visits it.
+      let width = 0;
+      for (const r of grid) width = Math.max(width, r?.length ?? 0);
       const rows = Array.from(grid, (r) => Array.from({ length: width }, (_, i) => r?.[i] ?? ""));
       const csv = rows.length ? tableToCsv(rows[0] ?? [], rows.slice(1)) : "(empty)";
       return `## Sheet: ${name}\n${csv}${cut ? `\n[Only the first ${SHEET_ROWS_MAX} rows are shown.]` : ""}`;

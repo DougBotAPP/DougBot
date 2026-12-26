@@ -16,12 +16,14 @@ import {
   type Transaction,
 } from "@dougbot/db";
 import type * as Wire from "@dougbot/ui/kanban";
+import { decimalMarkOf, parseTypedNumber } from "@dougbot/ui/typed-number";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
 import { cutText, pgSafeStringify, pgSafeText } from "./format";
 import {
+  actorUserId,
   type BoardAudience,
   boardAudienceOf,
   boardReadersAmong,
@@ -1023,9 +1025,14 @@ export async function updateBoard(
   const fields = patch.fields === undefined ? undefined : cleanBoardFields(patch.fields);
   const views = patch.views === undefined ? undefined : cleanBoardViews(patch.views);
   const kind = patch.kind === undefined ? undefined : cleanBoardKind(patch.kind);
+  // An agent's board has no person of its own: who narrows it stays in it, or nobody could open it again.
+  const keeper = board.createdByType === "person" ? null : actorUserId(actor);
+  const wanted =
+    patch.audience && keeper
+      ? { ...patch.audience, userIds: [keeper, ...(patch.audience.userIds ?? [])] }
+      : patch.audience;
   const creatorUserId = board.createdByType === "person" ? board.createdById : null;
-  const audience =
-    patch.audience === undefined ? undefined : await cleanBoardAudience(db, orgId, patch.audience, creatorUserId);
+  const audience = wanted === undefined ? undefined : await cleanBoardAudience(db, orgId, wanted, creatorUserId);
 
   await db.transaction(async (tx) => {
     await tx
@@ -1278,13 +1285,89 @@ export async function updateList(
   });
 }
 
-export async function deleteList(deps: KanbanDeps, actor: KanbanActor, orgId: string, listId: string) {
-  await editBoardItems(deps, actor, orgId, { listId }, async (tx) => {
+/** Deletes a list with its cards, or, with `moveTo`, after all of them (the archived ones too) went to that list. */
+export async function deleteList(
+  deps: KanbanDeps,
+  actor: KanbanActor,
+  orgId: string,
+  listId: string,
+  options: { moveTo?: string } = {},
+) {
+  const moved = await editBoardItems(deps, actor, orgId, { listId }, async (tx, board) => {
+    const cards = options.moveTo ? await moveListCards(tx, actor, orgId, board, listId, options.moveTo) : [];
     const [removed] = await tx
       .delete(kanbanLists)
       .where(and(eq(kanbanLists.orgId, orgId), eq(kanbanLists.id, listId)))
       .returning({ id: kanbanLists.id });
     if (!removed) throw new NotFoundError("List not found", "kanban.not_found");
+    return cards;
+  });
+  const shown = moved.filter((m) => !m.after.archivedAt);
+  if (shown.length === 0) return;
+  const rels = await resolveCardRelations(
+    deps.db,
+    orgId,
+    shown.map((m) => m.after),
+  );
+  for (const m of shown) await fireKanbanCardUpdated(deps, actor, orgId, m.before, cardView(m.after, rels));
+}
+
+/** Every card of a list to the end of another of the same board, in their order. */
+async function moveListCards(
+  tx: Transaction,
+  actor: KanbanActor,
+  orgId: string,
+  board: BoardRow,
+  listId: string,
+  target: string,
+) {
+  if (target === listId) throw new ValidationError("The cards need another list to go to", "kanban.list");
+  const [from, to] = await Promise.all([listRow(tx, orgId, listId), listRow(tx, orgId, target)]);
+  if (to.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
+  const before = await tx
+    .select()
+    .from(kanbanCards)
+    .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.listId, listId)))
+    .orderBy(asc(kanbanCards.position), asc(kanbanCards.createdAt))
+    .for("update");
+  if (before.length === 0) return [];
+  const [last] = await tx
+    .select({ n: sql<number>`coalesce(max(${kanbanCards.position}) + 1, 0)::int` })
+    .from(kanbanCards)
+    .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.listId, target)));
+  const now = new Date();
+  const after = await tx
+    .update(kanbanCards)
+    .set({
+      listId: target,
+      position: sql`${kanbanCards.position} + ${Number(last?.n ?? 0)}`,
+      stageEnteredAt: now,
+      updatedAt: now,
+    })
+    .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.listId, listId)))
+    .returning();
+  await reindex(tx, orgId, { listId: target });
+  await tx.insert(kanbanCardActivity).values(
+    before.map((card) => ({
+      orgId,
+      boardId: board.id,
+      cardId: card.id,
+      actorType: actor.type,
+      actorId: actor.type === "person" ? actor.userId : actor.agentId,
+      kind: "moved" as const,
+      diff: {
+        fromListId: from.id,
+        fromListName: from.name,
+        toListId: to.id,
+        toListName: to.name,
+        stageKind: to.stageKind ?? null,
+      },
+    })),
+  );
+  const moved = new Map(after.map((card) => [card.id, card]));
+  return before.flatMap((card) => {
+    const row = moved.get(card.id);
+    return row ? [{ before: card, after: row }] : [];
   });
 }
 
@@ -1910,6 +1993,13 @@ export async function importBoardCsv(
     return "";
   };
 
+  // "1.500" is read as the rest of its column writes numbers.
+  const marks = new Map<string, ReturnType<typeof decimalMarkOf>>();
+  const markOf = (header: string) => {
+    if (!marks.has(header)) marks.set(header, decimalMarkOf(rows.map((r) => r[header] ?? "")));
+    return marks.get(header) ?? null;
+  };
+
   let created = 0;
   const errors: { row: number; message: string }[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -1930,6 +2020,7 @@ export async function importBoardCsv(
       const done = doneRaw === "true" || doneRaw === "1" || doneRaw === "sim" || doneRaw === "yes";
 
       const values: Record<string, unknown> = Object.create(null);
+      const unread: string[] = [];
       for (const [header, val] of Object.entries(r)) {
         const cleanVal = val.replace(/^'([=+\-@\t\r])/, "$1").trim();
         if (!cleanVal) continue;
@@ -1938,8 +2029,9 @@ export async function importBoardCsv(
           (board.fields ?? []).find((f) => f.id === fieldKey) ?? fieldByName.get(fieldKey.trim().toLowerCase());
         if (!def) continue;
         if (def.type === "currency" || def.type === "number") {
-          const num = Number(cleanVal.replace(/[^\d.,-]/g, "").replace(",", "."));
-          if (!Number.isNaN(num)) values[def.id] = num;
+          const num = parseTypedNumber(cleanVal, markOf(header));
+          if (num === undefined) unread.push(`${def.name}: "${cutText(cleanVal, 40)}" isn't a number`);
+          else values[def.id] = num;
         } else if (def.type === "checkbox") {
           values[def.id] = ["true", "1", "sim", "yes"].includes(cleanVal.toLowerCase());
         } else if (def.type === "multi_select") {
@@ -1961,6 +2053,7 @@ export async function importBoardCsv(
         ...(Object.keys(values).length > 0 ? { values } : {}),
       });
       created++;
+      for (const message of unread) errors.push({ row: i + 1, message });
     } catch (err) {
       errors.push({ row: i + 1, message: err instanceof Error ? err.message : "Invalid row" });
     }
