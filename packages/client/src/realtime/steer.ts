@@ -115,6 +115,31 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 /** Final: nothing later about the same run takes it back. */
 const settled = (s: Pick<LiveSteer, "state">) => s.state === "read" || s.state === "resolved";
 
+/** Lazy index over an immutable `live` map so streaming events skip scanning settled history. */
+interface LiveRunIndex {
+  waitingStarts: Set<string>;
+  unsettled: Set<string>;
+}
+
+const liveRunIndex = new WeakMap<Record<string, LiveSteer>, LiveRunIndex>();
+
+function liveIndexOf(live: Record<string, LiveSteer>): LiveRunIndex {
+  let idx = liveRunIndex.get(live);
+  if (idx) return idx;
+  const waitingStarts = new Set<string>();
+  const unsettled = new Set<string>();
+  for (const id in live) {
+    const s = live[id] as LiveSteer;
+    if (!settled(s)) {
+      unsettled.add(s.runId);
+      if (s.starts && s.state === "waiting") waitingStarts.add(s.runId);
+    }
+  }
+  idx = { waitingStarts, unsettled };
+  liveRunIndex.set(live, idx);
+  return idx;
+}
+
 /** Rewrites the live entries of one run (`fix` returns the entry itself to leave it). */
 function eachOfRun(state: SteerStoreState, runId: string, fix: (s: LiveSteer) => LiveSteer): SteerStoreState {
   let live = state.live;
@@ -135,11 +160,15 @@ function eachOfRun(state: SteerStoreState, runId: string, fix: (s: LiveSteer) =>
  * and a reconnect's active-runs list settles them if that event was missed.
  */
 const endRun = (state: SteerStoreState, runId: string) =>
-  eachOfRun(state, runId, (s) => (settled(s) ? s : { ...s, state: "read" }));
+  liveIndexOf(state.live).unsettled.has(runId)
+    ? eachOfRun(state, runId, (s) => (settled(s) ? s : { ...s, state: "read" }))
+    : state;
 
 /** The run is under way: the messages it was started with are in its conversation now. */
 const startRun = (state: SteerStoreState, runId: string) =>
-  eachOfRun(state, runId, (s) => (s.starts && s.state === "waiting" ? { ...s, state: "read" } : s));
+  liveIndexOf(state.live).waitingStarts.has(runId)
+    ? eachOfRun(state, runId, (s) => (s.starts && s.state === "waiting" ? { ...s, state: "read" } : s))
+    : state;
 
 /** Sets these messages' phase on `e.runId`, except where `keep` says that run already got further. */
 function mark(

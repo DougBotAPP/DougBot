@@ -92,7 +92,7 @@ export interface CaptionOption {
 }
 
 const OPTION_HEADER =
-  /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*((?:op[çc][ãa]o|opcao|option|legenda|caption|versão|versao|version|alternativa|alternative|sugestão|sugestao)\s*(?:\d{1,2}|[A-E])\b)[^\n:—–-]*(?:\*\*|__)?\s*[:—–-]?\s*(?:\*\*|__)?\s*(.*)$/iu;
+  /^(?:#{1,6}\s*(?:(?:\*\*|__)\s*)?|(?:\*\*|__)\s*)?((?:op[çc][ãa]o|opcao|option|legenda|caption|versão|versao|version|alternativa|alternative|sugestão|sugestao)\s*(?:\d{1,2}|[A-E])\b)[^\n:—–-]*(?:\*\*|__)?\s*[:—–-]?\s*(?:\*\*|__)?\s*(.*)$/iu;
 const OPTION_WORDS =
   /\b(?:legendas?|op[çc](?:ão|ões)|captions?|options?|versões|versions|alternativas?|alternatives)\b/iu;
 const NUMBERED = /^\s*(\d{1,2})[.)]\s+(.*)$/u;
@@ -102,11 +102,12 @@ function optionBlocks(body: string): { label: string; text: string }[] {
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   const headed: { label: string; lines: string[] }[] = [];
   for (const line of lines) {
-    const head = OPTION_HEADER.exec(line);
+    const trimmed = line.trimStart();
+    const head = OPTION_HEADER.exec(trimmed);
     if (head?.[1]) {
       // A heading's own words ("### Opção 1 — Direta", "**Opção 2 – mais curta**") name it; they aren't the caption.
       const said = (head[2] ?? "").trim();
-      const subtitle = /^\s*#/.test(line) || /(?:\*\*|__)$/.test(said) || said.length < 15;
+      const subtitle = trimmed.startsWith("#") || /(?:\*\*|__)$/.test(said) || said.length < 15;
       headed.push({ label: head[1].replace(/\s+/g, " ").trim(), lines: said && !subtitle ? [said] : [] });
     } else headed.at(-1)?.lines.push(line);
   }
