@@ -28,7 +28,11 @@ module.exports = {
     filePath,
     reasons: ["dougbot-native"],
   })),
-  ignorePaths: firebase ? [path.relative(__dirname, path.resolve(__dirname, firebase))] : [],
+  ignorePaths: [
+    // Prebuild writes the widgets' colors again from their expo-target.config, which is counted.
+    "targets/*/Assets.xcassets/*.colorset/**/*",
+    ...(firebase ? [path.relative(__dirname, path.resolve(__dirname, firebase))] : []),
+  ],
   // The Apple team is given by whoever builds (`APPLE_TEAM_ID`) and changes nothing the JavaScript can call.
   fileHookTransform: (source, chunk) => {
     if (source.type !== "contents" || source.id !== "expoConfig" || !chunk) return chunk;
