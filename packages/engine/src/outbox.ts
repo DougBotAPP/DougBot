@@ -1,5 +1,5 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
-import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
@@ -133,9 +133,8 @@ export const LONG_JOB_KINDS = [
   "team_watch.check",
 ];
 
-const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
 const LONG_KINDS = new Set(LONG_JOB_KINDS);
-/** The only kinds `backgroundJobSql` can take (all long). */
+/** The only kinds that can belong to the background lane (all in `LONG_JOB_KINDS`). */
 const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute", "doug_council.run"]);
 
 /**
@@ -144,29 +143,14 @@ const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute", "doug_coun
  */
 export const APP_JOB_KINDS = ["push.send"];
 
-/** The id under `key` in a job's payload (null for a malformed payload). */
-const payloadId = (key: "runId" | "routineRunId") => {
+/** The id under `key` in a job's payload column (null for a malformed payload). */
+const extractPayloadUuid = (payloadCol: SQL, key: "runId" | "routineRunId") => {
   const field = sql.raw(`'${key}'`);
-  return sql`case when ${outbox.payload}->>${field} ~ '^[0-9a-fA-F-]{36}$' then (${outbox.payload}->>${field})::uuid end`;
+  return sql`case when ${payloadCol}->>${field} ~ '^[0-9a-fA-F-]{36}$' then (${payloadCol}->>${field})::uuid end`;
 };
 
 /** The run an `agent_run.execute` job executes (null for a malformed payload). */
-const runOfJob = payloadId("runId");
-
-/**
- * Background work (ADR 0053 §10): a routine firing (`routine.run`), or the execution of a routine's
- * background run (`agent_run.execute` of a run with `agent_runs.background`). A person's message never
- * waits behind it: it holds at most half of a worker's long slots. Councils share that limit. All are in `LONG_JOB_KINDS`.
- * A widget's test before it is made (a draft, ADR 0135 §16) isn't: its creator watches the preview build, so its
- * routine's firing and its run take a person's slots.
- */
-const backgroundJobSql = sql`(${outbox.kind} = 'doug_council.run' or (${outbox.kind} = 'routine.run' and not exists (
-    select 1 from ${schema.routineRuns} rr join ${schema.dashboardWidgets} w on w.routine_id = rr.routine_id and w.draft
-    where rr.id = ${payloadId("routineRunId")}))
-  or (${outbox.kind} = 'agent_run.execute' and exists (
-    select 1 from ${schema.agentRuns} r where r.id = ${runOfJob} and r.background and not exists (
-      select 1 from ${schema.dashboardWidgets} w join ${schema.routineRuns} rr on rr.routine_id = w.routine_id
-      where w.org_id = r.org_id and w.draft and rr.agent_run_id = r.id))))`;
+const runOfJob = extractPayloadUuid(sql`${outbox.payload}`, "runId");
 
 /**
  * The job of a run still `running`. When its worker stops holding it without handing it back (it died, or a step
@@ -178,15 +162,57 @@ const orphanedRunJobSql = sql`(${outbox.kind} = 'agent_run.execute' and exists (
 
 const LEASE_LOST = "lease expired on the final attempt";
 
-/** Each lane's jobs, less the kinds this process leaves to the others (`ClaimOptions.skipKinds`). */
-function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
-  const mine = skipKinds.length > 0 ? sql` and not ${inArray(outbox.kind, skipKinds)}` : sql``;
-  return {
-    quick: sql`not ${longJobSql}${mine}`,
-    long: sql`${longJobSql} and not ${backgroundJobSql}${mine}`,
-    background: sql`${backgroundJobSql}${mine}`,
-  };
-}
+const kindListSql = (kinds: readonly string[]) =>
+  sql.join(
+    kinds.map((kind) => sql`${kind}`),
+    sql`, `,
+  );
+
+/**
+ * Classifies each row of a materialized `open_raw` CTE as background work (ADR 0053 §10) and/or an orphaned
+ * running agent run, probing `agent_runs` and `routine_runs` by Primary Key / index via bounded
+ * `LEFT JOIN LATERAL (... LIMIT 1)` lookups so Postgres never decorrelates subqueries into full-table Seq Scans.
+ * Draft widgets (`dashboard_widgets.draft`) are read once from their partial index; when none exist (the steady
+ * state), `routine.run` and background `agent_run.execute` rows skip `routine_runs` completely.
+ *
+ * Background work: `doug_council.run`, `routine.run` (unless its routine belongs to a draft widget, ADR 0135 §16),
+ * or `agent_run.execute` of a run with `agent_runs.background` (unless linked to a draft widget's routine).
+ */
+const draftRoutinesCteSql = sql`draft_routines as materialized (
+  select distinct org_id, routine_id
+  from ${schema.dashboardWidgets}
+  where draft and routine_id is not null
+)`;
+
+const classifyOpenJobsFrom = (sourceCte: string) => {
+  const src = sql.identifier(sourceCte);
+  return sql`select o.*,
+    (o.kind = 'doug_council.run'
+      or (o.kind = 'routine.run' and dw_rr.is_draft is null)
+      or (o.kind = 'agent_run.execute' and coalesce(r.background, false) and dw_ar.is_draft is null)) as is_bg,
+    coalesce(o.kind = 'agent_run.execute' and r.status = 'running', false) as is_orphaned
+  from ${src} o
+  left join lateral (
+    select r.org_id, r.background, r.status
+    from ${schema.agentRuns} r
+    where o.run_id is not null and r.id = o.run_id
+    limit 1
+  ) r on true
+  left join lateral (
+    select true as is_draft
+    from ${schema.routineRuns} rr
+    join draft_routines dr on dr.routine_id = rr.routine_id
+    where o.routine_run_id is not null and exists (select 1 from draft_routines) and rr.id = o.routine_run_id
+    limit 1
+  ) dw_rr on true
+  left join lateral (
+    select true as is_draft
+    from ${schema.routineRuns} rr2
+    join draft_routines dr on dr.routine_id = rr2.routine_id and dr.org_id = r.org_id
+    where coalesce(r.background, false) and exists (select 1 from draft_routines) and rr2.agent_run_id = o.run_id
+    limit 1
+  ) dw_ar on true`;
+};
 
 /**
  * Claims due jobs: pending ones whose time has come, and processing ones whose lease expired (except a dead
@@ -196,17 +222,18 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
 export async function claimJobs(db: Database, options: ProcessOptions): Promise<ClaimedJob[]> {
   const now = options.now ?? new Date();
   const batch = options.batchSize ?? 20;
-  const lanes = laneJobs(options.skipKinds);
+  const skipKinds = options.skipKinds ?? [];
   // A lane is claimed only when a job of its kinds may be due: most rounds of a pump (every job that ends starts one)
   // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
-  const due = await dueKindCounts(db, now, options.skipKinds);
+  const due = await dueKindCounts(db, now, skipKinds);
   if (due.length === 0) return [];
   const anyQuick = due.some((row) => !LONG_KINDS.has(row.kind));
   const anyLong = due.some((row) => LONG_KINDS.has(row.kind));
   let dueBgCandidates = 0;
   for (const row of due) if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
-  const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
+  const quick =
+    quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, { lane: "quick", skipKinds }, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
   // An import holds the archive and its chunks (up to 50 MiB each), plus the expanded skill.
   // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
@@ -214,18 +241,28 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const maxImports = options.maxTeamImports ?? longRoom;
   const first =
     maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
-  const long = first > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, first, true) : [];
+  const long = first > 0 && anyLong ? await claimWhere(db, options, now, { lane: "long", skipKinds }, first, true) : [];
   if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
-    const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
-    long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
+    long.push(
+      ...(await claimWhere(
+        db,
+        options,
+        now,
+        { lane: "long", skipKinds, excludeTeamImport: true },
+        longRoom - long.length,
+        true,
+      )),
+    );
   }
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
-  // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
-  // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
+  // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`, `doug_council.run`) is either long or
+  // background. If `long` already claimed as many rows of those kinds as were due, no background row can be due now.
   let claimedBgCandidates = 0;
   for (const job of long) if (BACKGROUND_KINDS.has(job.kind)) claimedBgCandidates++;
   const background =
-    room > 0 && dueBgCandidates > claimedBgCandidates ? await claimWhere(db, options, now, lanes.background, room) : [];
+    room > 0 && dueBgCandidates > claimedBgCandidates
+      ? await claimWhere(db, options, now, { lane: "background", skipKinds }, room)
+      : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -266,14 +303,23 @@ async function dueKindCounts(
   skipKinds: string[] = [],
 ): Promise<{ kind: string; n: number }[]> {
   const at = sql`${now.toISOString()}::timestamptz`;
-  const rows = await db
-    .select({ kind: outbox.kind, n: sql<number>`count(*)::int` })
-    .from(outbox)
-    .where(
-      sql`(${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql})`,
-    )
-    .groupBy(outbox.kind);
+  const rows = rowsOf<{ kind: string; n: number }>(
+    await db.execute(sql`with candidates as materialized (
+        select o.kind, o.status,
+          case when o.status = 'processing' and o.kind = 'agent_run.execute'
+            then ${extractPayloadUuid(sql`o.payload`, "runId")} end as run_id
+        from ${outbox} o
+        where (o.status = 'pending' and o.next_attempt_at <= ${at})
+           or (o.status = 'processing' and o.locked_until < ${at})
+      )
+      select c.kind, count(*)::int as n
+      from candidates c
+      left join lateral (
+        select r.status from ${schema.agentRuns} r where c.run_id is not null and r.id = c.run_id limit 1
+      ) r on true
+      where c.status = 'pending' or r.status is distinct from 'running'
+      group by c.kind`),
+  );
   return skipKinds.length === 0 ? rows : rows.filter((row) => !skipKinds.includes(row.kind));
 }
 
@@ -284,32 +330,93 @@ async function dueKindCounts(
  */
 const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`;
 
+type ClaimLaneSpec =
+  | { lane: "quick"; skipKinds: string[] }
+  | { lane: "long"; skipKinds: string[]; excludeTeamImport?: boolean }
+  | { lane: "background"; skipKinds: string[] };
+
 /**
- * One statement (no transaction round trips): lock due rows matching `filter`, skipping locked ones; lease them.
+ * One statement (no transaction round trips): lock due rows matching `spec`, skipping locked ones; lease them.
  * Workspaces take turns (ADR 0163): each one's due jobs are ranked oldest first, after the jobs of the lane it
  * already runs on any worker, so a workspace that holds more than another one waiting claims after it, and one
  * workspace's burst, however long, queues only that workspace. Ranked without locks (a window can't take
  * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
  * one up by its id, with room for the ones another worker is taking.
  */
-function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, foreground = false) {
+function claimWhere(
+  db: Database,
+  options: ClaimOptions,
+  now: Date,
+  spec: ClaimLaneSpec,
+  limit: number,
+  foreground = false,
+): Promise<OutboxJob[]> {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
-  const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-      or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql}))
-    and ${filter}`;
-  // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
-  // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
-  // backlogs like that, an index on (workspace, due) and a lateral per workspace.
+  const room = limit * 2 + 64;
+
+  if (spec.lane === "quick") {
+    // Quick jobs never include `agent_run.execute`, `routine.run`, or `doug_council.run`, so neither background
+    // classification nor orphaned-run checks apply.
+    const excluded = [...LONG_JOB_KINDS, ...spec.skipKinds];
+    const kindFilter = sql`not (${outbox.kind} in (${kindListSql(excluded)}))`;
+    const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
+        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}))
+      and ${kindFilter}`;
+    return db
+      .update(outbox)
+      .set({
+        status: "processing",
+        attempts: sql`${outbox.attempts} + 1`,
+        lockedUntil: leaseUntil,
+        lockedBy: options.workerId,
+      })
+      .where(
+        sql`${outbox.id} in (
+          with busy as materialized (
+            select ${turnKey} as key, count(*)::int as n from ${outbox}
+            where ${outbox.status} = 'processing' and ${outbox.lockedUntil} >= ${at} and ${kindFilter}
+            group by 1
+          ), turns as materialized (
+            select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
+            from (
+              select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
+                row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
+              from ${outbox} where ${due}
+            ) c left join busy b on b.key = c.key
+            where c.nth <= ${room}
+            order by turn, c.due_at
+            limit ${room}
+          )
+          select ${outbox.id} from ${outbox} join turns t on t.id = ${outbox.id}
+          where (${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
+             or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})
+          order by t.turn, t.due_at
+          limit ${limit}
+          for update of ${outbox} skip locked)`,
+      )
+      .returning();
+  }
+
+  const skipSet = new Set(spec.skipKinds);
+  const allowedKinds =
+    spec.lane === "background"
+      ? [...BACKGROUND_KINDS].filter((k) => !skipSet.has(k))
+      : LONG_JOB_KINDS.filter((k) => !skipSet.has(k) && !(spec.excludeTeamImport && k === TEAM_IMPORT));
+  if (allowedKinds.length === 0) return Promise.resolve([]);
+
   // A pinned control lookup or verified pointer resume can pass one speech pause's worth of
   // new work in its own workspace. Real due times still drive eligibility, timing
   // and ties between workspaces. Retries and expired leases get no preference.
   const rankAt = foreground
-    ? sql`case when ${outbox.kind} = 'agent_run.execute' and ${outbox.attempts} = 0
-        and (${outbox.payload}->'pointResume' = 'true'::jsonb or ${outbox.payload}->'pointLookup' = 'true'::jsonb)
-        then ${outbox.nextAttemptAt} - interval '360 milliseconds' else ${outbox.nextAttemptAt} end`
-    : sql`${outbox.nextAttemptAt}`;
-  const room = limit * 2 + 64;
+    ? sql`case when o.kind = 'agent_run.execute' and o.attempts = 0
+        and (o.payload->'pointResume' = 'true'::jsonb or o.payload->'pointLookup' = 'true'::jsonb)
+        then o.next_attempt_at - interval '360 milliseconds' else o.next_attempt_at end`
+    : sql`o.next_attempt_at`;
+  const lanePredicate = spec.lane === "background" ? sql`is_bg` : sql`not is_bg`;
+
+  // Materialize only open rows of the candidate kinds via the partial indexes first, then classify each row ONCE via
+  // PK lateral lookups so Postgres never decorrelates subqueries into Seq Scans on `agent_runs` or `routine_runs`.
   return db
     .update(outbox)
     .set({
@@ -320,23 +427,39 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
     })
     .where(
       sql`${outbox.id} in (
-        with busy as materialized (
-          select ${turnKey} as key, count(*)::int as n from ${outbox}
-          where ${outbox.status} = 'processing' and ${outbox.lockedUntil} >= ${at} and ${filter}
+        with ${draftRoutinesCteSql}, open_raw as materialized (
+          select o.id, o.kind, o.status, o.next_attempt_at, o.locked_until,
+            coalesce(o.org_id::text, o.kind) collate "C" as turn_key,
+            ${rankAt} as rank_at,
+            case when o.kind = 'agent_run.execute' then ${extractPayloadUuid(sql`o.payload`, "runId")} end as run_id,
+            case when o.kind = 'routine.run' then ${extractPayloadUuid(sql`o.payload`, "routineRunId")} end as routine_run_id
+          from ${outbox} o
+          where ((o.status = 'pending' and o.next_attempt_at <= ${at}) or o.status = 'processing')
+            and o.kind in (${kindListSql(allowedKinds)})
+        ), open_long as materialized (
+          ${classifyOpenJobsFrom("open_raw")}
+        ), busy as (
+          select turn_key as key, count(*)::int as n
+          from open_long
+          where status = 'processing' and locked_until >= ${at} and ${lanePredicate}
           group by 1
         ), turns as materialized (
           select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
           from (
-            select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
-              row_number() over (partition by ${turnKey} order by ${rankAt}, ${outbox.id}) as nth
-            from ${outbox} where ${due}
+            select id, turn_key as key, next_attempt_at as due_at,
+              row_number() over (partition by turn_key order by rank_at, id) as nth
+            from open_long
+            where ${lanePredicate}
+              and ((status = 'pending' and next_attempt_at <= ${at})
+                or (status = 'processing' and locked_until < ${at} and not is_orphaned))
           ) c left join busy b on b.key = c.key
           where c.nth <= ${room}
           order by turn, c.due_at
           limit ${room}
         )
         select ${outbox.id} from ${outbox} join turns t on t.id = ${outbox.id}
-        where ${due}
+        where (${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
+           or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})
         order by t.turn, t.due_at
         limit ${limit}
         for update of ${outbox} skip locked)`,
@@ -744,15 +867,27 @@ export async function claimLaneAlarm(db: Database, lane: Lane, now: Date): Promi
   return rows.length > 0;
 }
 
-/** How long the oldest job still due in each lane (`laneJobs`) has waited (0: none waits). */
-async function oldestDueMs(db: Database, now: Date, lanes: Record<Lane, SQL>): Promise<Record<Lane, number>> {
+/** How long the oldest job still due in each lane has waited (0: none waits). */
+async function oldestDueMs(db: Database, now: Date, skipKinds: string[] = []): Promise<Record<Lane, number>> {
   const at = sql`${now.toISOString()}::timestamptz`;
-  const age = (lane: SQL) =>
-    sql<number | null>`1000 * extract(epoch from ${at} - min(${outbox.nextAttemptAt}) filter (where ${lane}))::float8`;
-  const [row] = await db
-    .select({ quick: age(lanes.quick), long: age(lanes.long), background: age(lanes.background) })
-    .from(outbox)
-    .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}`);
+  const skipFilter = skipKinds.length > 0 ? sql` and not (o.kind in (${kindListSql(skipKinds)}))` : sql``;
+  const longList = kindListSql(LONG_JOB_KINDS);
+  const [row] = rowsOf<{ quick: number | null; long: number | null; background: number | null }>(
+    await db.execute(sql`with ${draftRoutinesCteSql}, pending_raw as materialized (
+        select o.kind, o.next_attempt_at,
+          case when o.kind = 'agent_run.execute' then ${extractPayloadUuid(sql`o.payload`, "runId")} end as run_id,
+          case when o.kind = 'routine.run' then ${extractPayloadUuid(sql`o.payload`, "routineRunId")} end as routine_run_id
+        from ${outbox} o
+        where o.status = 'pending' and o.next_attempt_at <= ${at}${skipFilter}
+      ), classified as (
+        ${classifyOpenJobsFrom("pending_raw")}
+      )
+      select
+        1000 * extract(epoch from ${at} - min(next_attempt_at) filter (where not (kind in (${longList}))))::float8 as quick,
+        1000 * extract(epoch from ${at} - min(next_attempt_at) filter (where kind in (${longList}) and not is_bg))::float8 as long,
+        1000 * extract(epoch from ${at} - min(next_attempt_at) filter (where is_bg))::float8 as background
+      from classified`),
+  );
   return { quick: Number(row?.quick ?? 0), long: Number(row?.long ?? 0), background: Number(row?.background ?? 0) };
 }
 
@@ -867,7 +1002,7 @@ export function createOutboxPump(
       lateBeats = 0,
       rssBytes = options.memoryHeld?.() ?? process.memoryUsage().rss,
     } = {}) {
-      const [due, dbMs] = [await oldestDueMs(db, now, laneJobs(options.skipKinds)), await poolMs(db)];
+      const [due, dbMs] = [await oldestDueMs(db, now, options.skipKinds), await poolMs(db)];
       const waited = (lane: Lane) => Math.max(percentile(waits[lane], 0.9), due[lane]);
       const w = { quick: waited("quick"), long: waited("long"), background: waited("background") };
       // Background work waiting for its share waits for the long lane to grow too.

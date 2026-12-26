@@ -72,7 +72,8 @@ export const pruneFinishedJobs = (db: Database, options: PruneOptions) =>
     db,
     options,
     sql`${outbox}`,
-    (cutoff) => sql`delete from ${outbox} o using page where o.id = page.id and o.status in ('done', 'failed')
+    (cutoff) => sql`delete from ${outbox} o
+      where o.id = any(array(select id from page)) and o.status in ('done', 'failed')
       and coalesce(o.completed_at, o.next_attempt_at) < ${cutoff}
       and (o.dedupe_key is null or o.kind in (${sql.join(
         JOBS_ASKED_ONCE.map((kind) => sql`${kind}`),

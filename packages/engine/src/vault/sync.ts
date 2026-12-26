@@ -23,7 +23,6 @@ import { and, type Database, type Executor, eq, inArray, isNull, lt, not, or, sc
 import { UUID } from "../authority";
 import { SealedValueError } from "../crypto";
 import { publishVaultChanged } from "../events";
-import { enqueue } from "../outbox";
 import { closedOrg } from "../standing";
 import type { ConnectionRow, ItemRow } from "./access";
 import { sourceCall, sourceConnection, sourceOf } from "./seal";
@@ -37,7 +36,7 @@ import {
 } from "./service";
 import { hostOf } from "./views";
 
-const { organizations, vaultConnections, vaultItems } = schema;
+const { organizations, outbox, vaultConnections, vaultItems } = schema;
 
 /** Outbox job: read one connection's items again (`{ connectionId }`). */
 export const VAULT_SYNC_JOB = "vault.sync";
@@ -243,15 +242,23 @@ export async function enqueueVaultSyncs(db: Database, now = new Date()): Promise
         ),
       ),
     );
+  if (due.length === 0) return 0;
   const window = Math.floor(now.getTime() / VAULT_SYNC_EVERY_MS);
-  for (const connection of due) {
-    await enqueue(db, {
-      orgId: connection.orgId,
-      kind: VAULT_SYNC_JOB,
-      payload: { connectionId: connection.id },
-      dedupeKey: `${VAULT_SYNC_JOB}:${connection.id}:${window}`,
-      maxAttempts: 1,
-    });
+  const attemptAt = new Date();
+  for (let i = 0; i < due.length; i += 500) {
+    await db
+      .insert(outbox)
+      .values(
+        due.slice(i, i + 500).map((connection) => ({
+          orgId: connection.orgId,
+          kind: VAULT_SYNC_JOB,
+          payload: { connectionId: connection.id },
+          dedupeKey: `${VAULT_SYNC_JOB}:${connection.id}:${window}`,
+          nextAttemptAt: attemptAt,
+          maxAttempts: 1,
+        })),
+      )
+      .onConflictDoNothing();
   }
   return due.length;
 }
