@@ -1,4 +1,4 @@
-# doug-0239. A sales funnel for each WhatsApp number
+# doug-0246. A sales funnel for each WhatsApp number
 
 Accepted, 2026-12-26. Extends [the number's access rules](doug-0001-whatsapp-numbers.md)
 and [ad attribution](doug-0236-whatsapp-ad-origin.md).
