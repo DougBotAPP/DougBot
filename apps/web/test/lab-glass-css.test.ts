@@ -22,8 +22,22 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(sheet, 'html[data-simple-mode][data-shape="lab"] .ac-composer', "border-radius")).toBe("10px");
     const bubble = 'html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text';
     expect(last(sheet, bubble, "padding")).toBe("10px 12px");
-    expect(last(sheet, bubble, "--bubble-w")).toBeUndefined();
-    expect(last(atRule(css, "@media (min-width: 601px)"), bubble, "--bubble-w")).toBe("var(--simple-bubble-width)");
+    const body = 'html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] > .ac-msg__body';
+    expect(last(sheet, body, "--bubble-w")).toBeUndefined();
+    expect(last(atRule(css, "@media (min-width: 601px)"), body, "--bubble-w")).toBe("var(--simple-bubble-width)");
+  });
+
+  test("received bubbles and the three action buttons share one width limit, including in simple mode", async () => {
+    const css = await builtCss("src/styles.css");
+    const body = 'html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body';
+    const withBar = `${body}:has(> .ac-msg__actions)`;
+    const bar = `${body} > .ac-msg__actions`;
+    expect(last(css, withBar, "--reply-width")).toBe(
+      "min(var(--bubble-w), 100% - 3 * var(--reply-button) - var(--space-2))",
+    );
+    expect(last(css, `${withBar} > .ac-msg__text`, "max-width")).toBe("var(--reply-width)");
+    expect(last(css, bar, "left")).toBe("calc(var(--reply-width) + var(--space-2))");
+    expect(last(css, `${bar} .ac-btn--sm`, "width")).toBe("var(--reply-button)");
   });
 
   test("simple mode removes the glass layers and keeps conversation surfaces neutral and reserves lime for actions", async () => {

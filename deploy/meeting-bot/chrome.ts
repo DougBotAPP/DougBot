@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_CHROME_FLAGS, keepAccount, lendAccount } from "./account";
 import { PULSE_ENV } from "./audio";
+import { MEDIA_PRELOAD } from "./media-preload";
 
 /**
  * Chromium launcher & CDP client for `meeting-bot` (docs/adr/doug-0126-meeting-bot.md).
@@ -95,6 +96,8 @@ export function buildMeetingChromeFlags(opts: {
   debugPort: number;
   proxyUrl: string;
   logoY4mPath?: string | null;
+  silenceWavPath?: string | null;
+  interactive?: boolean;
   lang?: string;
   /** Test-only for local loopback RTCPeerConnection fixture without TURN. Never true in production. */
   allowLocalUdpForTest?: boolean;
@@ -110,6 +113,7 @@ export function buildMeetingChromeFlags(opts: {
     "--disable-dev-shm-usage",
     "--use-fake-ui-for-media-stream",
     "--use-fake-device-for-media-stream",
+    ...(opts.silenceWavPath ? [`--use-file-for-fake-audio-capture=${opts.silenceWavPath}`] : []),
     ...(opts.logoY4mPath ? [`--use-file-for-fake-video-capture=${opts.logoY4mPath}`] : []),
     "--autoplay-policy=no-user-gesture-required",
     "--disable-notifications",
@@ -265,15 +269,32 @@ export interface BrowserHandle {
   /** Whether it opened with the bot's own Google account. */
   signedIn?: boolean;
   eval<T = unknown>(expression: string): Promise<T>;
+  callOnPage<T>(fnSource: string, args: unknown[]): Promise<T>;
   navigate(url: string): Promise<void>;
   reload(): Promise<void>;
   pssMb(): Promise<number>;
   close(): Promise<void>;
 }
 
-async function waitForPageWs(port: number, timeoutMs = 15_000): Promise<string> {
+async function waitForXvfb(displayNum: number, xvfb: Bun.Subprocess, timeoutMs = 5_000): Promise<void> {
+  const socketPath = `/tmp/.X11-unix/X${displayNum}`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (xvfb.exitCode !== null || xvfb.signalCode !== null) {
+      throw new Error(`Xvfb :${displayNum} exited before becoming ready`);
+    }
+    if (existsSync(socketPath)) return;
+    await Bun.sleep(50);
+  }
+  throw new Error(`Timed out waiting for Xvfb :${displayNum}`);
+}
+
+async function waitForPageWs(port: number, chrome?: Bun.Subprocess, timeoutMs = 15_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (chrome && (chrome.exitCode !== null || chrome.signalCode !== null)) {
+      throw new Error("Chrome exited before DevTools became ready");
+    }
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       if (res.ok) {
@@ -282,7 +303,7 @@ async function waitForPageWs(port: number, timeoutMs = 15_000): Promise<string> 
         if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
       }
     } catch {}
-    await Bun.sleep(200);
+    await Bun.sleep(150);
   }
   throw new Error("Timed out waiting for Chrome DevTools");
 }
@@ -296,6 +317,8 @@ export async function launchMeetingBrowser(opts: {
   debugPort: number;
   pulseSink?: string;
   logoY4mPath?: string | null;
+  silenceWavPath?: string | null;
+  interactive?: boolean;
   preloadScript?: string;
   /** The bot's Google sign-in, for a Meet call. A file that isn't there or has expired leaves the bot a guest. */
   accountFile?: string;
@@ -330,7 +353,16 @@ export async function launchMeetingBrowser(opts: {
     stdout: "ignore",
     stderr: "ignore",
   });
-  await Bun.sleep(400);
+  try {
+    // Wait for the X11 UNIX socket instead of a blind sleep so Chrome never starts before Xvfb under heavy CPU load.
+    await waitForXvfb(opts.displayNum, xvfb);
+  } catch (err) {
+    try {
+      xvfb.kill();
+    } catch {}
+    rmSync(userDataDir, { recursive: true, force: true });
+    throw err;
+  }
 
   const chromeBin = opts.chromeBin || process.env.CHROME_BIN || "google-chrome";
   const flags = buildMeetingChromeFlags({
@@ -338,6 +370,8 @@ export async function launchMeetingBrowser(opts: {
     debugPort: opts.debugPort,
     proxyUrl: opts.proxyUrl,
     logoY4mPath: opts.logoY4mPath,
+    silenceWavPath: opts.silenceWavPath,
+    interactive: opts.interactive,
     allowLocalUdpForTest: opts.allowLocalUdpForTest,
   });
 
@@ -356,11 +390,26 @@ export async function launchMeetingBrowser(opts: {
   });
 
   let cdp: CdpClient | null = null;
+  let context: string | undefined;
+  let closed = false;
+  const preloadScript = [opts.interactive ? MEDIA_PRELOAD : "", opts.preloadScript].filter(Boolean).join("\n");
   const attach = async () => {
+    if (closed) throw new Error("CDP closed");
     cdp?.close();
-    const wsUrl = await waitForPageWs(opts.debugPort);
+    const wsUrl = await waitForPageWs(opts.debugPort, chrome);
     const client = await CdpClient.connect(wsUrl);
     await client.send("Page.enable");
+    const { frameTree } = await client.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
+    context = undefined;
+    client.on("Runtime.executionContextCreated", (raw) => {
+      const { context: created } = raw as {
+        context: { uniqueId: string; auxData?: { isDefault: boolean; frameId: string } };
+      };
+      if (created.auxData?.isDefault && created.auxData.frameId === frameTree.frame.id) context = created.uniqueId;
+    });
+    client.on("Runtime.executionContextsCleared", () => {
+      context = undefined;
+    });
     await client.send("Runtime.enable");
     await client.send("Network.enable");
     await client.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
@@ -397,14 +446,27 @@ export async function launchMeetingBrowser(opts: {
       answer("Fetch.continueRequest", { requestId: p.requestId });
     });
     await client.send("Fetch.enable", { handleAuthRequests: true });
-    if (opts.preloadScript) {
-      await client.send("Page.addScriptToEvaluateOnNewDocument", { source: opts.preloadScript });
+    if (preloadScript) {
+      await client.send("Page.addScriptToEvaluateOnNewDocument", { source: preloadScript, runImmediately: true });
     }
     cdp = client;
     return client;
   };
 
-  await attach();
+  try {
+    await attach();
+  } catch (err) {
+    closed = true;
+    cdp?.close();
+    try {
+      chrome.kill();
+    } catch {}
+    try {
+      xvfb.kill();
+    } catch {}
+    rmSync(userDataDir, { recursive: true, force: true });
+    throw err;
+  }
 
   return {
     signedIn,
@@ -412,12 +474,27 @@ export async function launchMeetingBrowser(opts: {
       try {
         return await cdp!.eval<T>(expression);
       } catch (err) {
-        if (String(err).includes("Not attached") || String(err).includes("closed")) {
+        if (!closed && (String(err).includes("Not attached") || String(err).includes("closed"))) {
           await attach();
           return await cdp!.eval<T>(expression);
         }
         throw err;
       }
+    },
+    async callOnPage<T>(fnSource: string, args: unknown[]): Promise<T> {
+      // A context id can be reused after a renderer swap. A uniqueContextId cannot.
+      const pinned = context;
+      if (!pinned) throw new Error("No page context");
+      const reply = await cdp!.send<{ result: { value: T }; exceptionDetails?: unknown }>("Runtime.callFunctionOn", {
+        uniqueContextId: pinned,
+        functionDeclaration: fnSource,
+        arguments: args.map((value) => ({ value })),
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      });
+      if (reply.exceptionDetails || pinned !== context) throw new Error("Page call failed or document changed");
+      return reply.result.value;
     },
     async navigate(url: string) {
       await cdp!.send("Page.navigate", { url });
@@ -429,6 +506,8 @@ export async function launchMeetingBrowser(opts: {
       return getProcessTreePssMb(chrome.pid);
     },
     async close() {
+      if (closed) return;
+      closed = true;
       // Asked to close, Chrome writes its cookies down first. Told to end, it doesn't.
       if (signedIn) {
         await Promise.race([cdp?.send("Browser.close").catch(() => {}), Bun.sleep(CLOSE_MS)]);
@@ -442,6 +521,8 @@ export async function launchMeetingBrowser(opts: {
       } catch {}
       try {
         xvfb.kill();
+        await Promise.race([xvfb.exited, Bun.sleep(1_000)]);
+        if (xvfb.exitCode === null && xvfb.signalCode === null) xvfb.kill("SIGKILL");
       } catch {}
       if (signedIn) {
         try {

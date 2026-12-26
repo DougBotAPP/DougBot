@@ -16,6 +16,7 @@ import { getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
 import { accountablePerson, runAuthorityById } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { dashboardsInMeeting, meetingScopeOf } from "../meeting-scope";
 import { getMembership } from "../organizations";
 import { routineBriefOf } from "../routine-brief";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -238,7 +239,10 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
     scope: "",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async execute(_input, ctx) {
-      const { maker, routine } = await makerOf(ctx);
+      const { maker: made, routine } = await makerOf(ctx);
+      // A run an external call's words started: what its sponsor and everyone who hears it see (`meeting-scope.ts`).
+      const call = await meetingScopeOf(ctx);
+      const maker = call ? { ...made, accountableUserId: call.sponsorId } : made;
       const person = await personOf(ctx, maker);
       if (!person) return refusal(NOBODY);
       const rows = await ctx.db
@@ -248,8 +252,17 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         .orderBy(sql`${dashboards.pinned} desc`, asc(dashboards.position), asc(dashboards.title));
       // With nobody behind the run, what it says may reach a conversation that person isn't alone in: only the
       // workspace's boards and the ones this agent made are named (ADR 0135 §8).
-      const named = (b: DashboardRow) => !routine || b.audience === "workspace" || b.ownerAgentId === ctx.agentId;
-      const editable = rows.filter((b) => named(b) && mayEdit(b, person, ctx.agentId));
+      const heard = call
+        ? await dashboardsInMeeting(
+            ctx.db,
+            ctx.orgId,
+            call,
+            rows.map((b) => b.id),
+          )
+        : null;
+      const named = (b: DashboardRow) =>
+        heard ? heard.has(b.id) : !routine || b.audience === "workspace" || b.ownerAgentId === ctx.agentId;
+      const editable = rows.filter((b) => named(b) && (heard !== null || mayEdit(b, person, ctx.agentId)));
       const ids = editable.map((b) => b.id);
       const widgets =
         ids.length === 0
@@ -258,6 +271,8 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
               .select({
                 dashboardId: dashboardWidgets.dashboardId,
                 title: dashboardWidgets.title,
+                kind: dashboardWidgets.kind,
+                spec: dashboardWidgets.spec,
                 schedule: dashboardWidgets.schedule,
                 status: dashboardWidgets.status,
               })
@@ -284,7 +299,20 @@ export function createDashboardToolSource(deps: DashboardDeps): ToolSource {
         const pending = b.proposal ? `; waiting on ${person.name} to publish it wider` : "";
         const each = own.map((w) => {
           const when = SCHEDULE_WORDS[w.schedule as WidgetSchedule] ?? w.schedule;
-          return `${w.title} (${when}${w.status === "failed" ? ", failing" : ""})`;
+          const sp = w.spec as Record<string, unknown> | null;
+          let valuePart = "";
+          if (sp && sp.kind === "kpi" && sp.value !== undefined) {
+            const val =
+              `${typeof sp.prefix === "string" ? `${sp.prefix} ` : ""}${sp.value}${typeof sp.suffix === "string" ? ` ${sp.suffix}` : ""}`.trim();
+            const deltaText =
+              sp.delta && typeof sp.delta === "object" && typeof (sp.delta as { text?: unknown }).text === "string"
+                ? (sp.delta as { text: string }).text
+                : "";
+            const note = typeof sp.note === "string" ? sp.note : "";
+            const extra = [deltaText, note].filter(Boolean).join(" · ");
+            valuePart = `: ${val}${extra ? ` [${extra}]` : ""}`;
+          }
+          return `${w.title}${valuePart} (${when}${w.status === "failed" ? ", failing" : ""})`;
         });
         const list = own.length === 0 ? "no widgets yet" : `${own.length} widgets: ${each.join("; ")}`;
         lines.push(`${b.id} — ${name}: seen by ${who}${editors}${pending}; ${list}`);

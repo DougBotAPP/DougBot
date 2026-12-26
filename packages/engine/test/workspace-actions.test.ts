@@ -45,6 +45,8 @@ import {
   WORKSPACE_ACTION_TOOL,
   type WorkspaceActionCard,
 } from "../src";
+import { grantsHash, hasApp, replaceableGrants } from "../src/access";
+import { BROWSER_TOOLS } from "../src/browser/types";
 import { setNoticePref } from "../src/notice-prefs";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, gmailAccount, mailSetup } from "./mail-fixtures";
@@ -930,6 +932,79 @@ describe("the rest of the app through the right hand", () => {
     });
     expect(hers.content).toContain("They can't make this change");
     expect(await grants()).toEqual(start);
+  });
+
+  test("browser permission: a repeated grant succeeds only for someone authorized", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const request = { action: "set_agent_app", input: { agent: f.agent.handle, app: "browser" } };
+    const member = await addMember(f.db, f.org.id, "member", "Bia");
+    const ctx = await lodiRun(f, f.owner.id, "libera o navegador");
+    expect((await act(f, ctx, request)).content).toContain("Done at once");
+    expect((await act(f, ctx, request)).content).toContain("already on");
+    await act(f, await lodiRun(f, member.id, "libera o navegador"), request);
+    const theirs = await lastCard(f);
+    if (!theirs) throw new Error("no member card");
+    await expect(decideWorkspaceAction(deps, member.id, f.org.id, theirs.id, "apply")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  });
+
+  test("browser permission: the owner can approve a card after granting access in settings", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const request = { action: "set_agent_app", input: { agent: f.agent.handle, app: "browser" } };
+    await act(f, await lodiRun(f, f.owner.id, "libera o navegador", true), request);
+    const posted = await lastCard(f);
+    if (!posted) throw new Error("no card");
+    await f.db.insert(schema.agentScopes).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      scope: "browser:use",
+      grantedByUserId: f.owner.id,
+    });
+    expect((await decideWorkspaceAction(deps, f.owner.id, f.org.id, posted.id, "apply")).state).toBe("applied");
+    expect((await actionsFor(f.db, f.org.id, [posted.id])).get(posted.id) ?? []).toHaveLength(0);
+    expect(hasApp(await replaceableGrants(f.db, f.org.id, f.agent.id), "browser:use")).toBe(true);
+  });
+
+  test("browser permission: individually blocked tools stay blocked and explain the refusal", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    await f.db.insert(schema.agentScopes).values(
+      BROWSER_TOOLS.map((name) => ({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        scope: `deny:${name}`,
+        grantedByUserId: f.owner.id,
+      })),
+    );
+    const before = await replaceableGrants(f.db, f.org.id, f.agent.id);
+    const ctx = await lodiRun(f, f.owner.id, "libera o navegador", true);
+    await act(f, ctx, { action: "set_agent_app", input: { agent: f.agent.handle, app: "browser" } });
+    const posted = await lastCard(f);
+    if (!posted) throw new Error("no card");
+    await expect(decideWorkspaceAction(deps, f.owner.id, f.org.id, posted.id, "apply")).rejects.toMatchObject({
+      code: "agent.browser_access",
+    });
+    expect(await replaceableGrants(f.db, f.org.id, f.agent.id)).toEqual(before);
+  });
+
+  test("browser permission on the right hand uses its access settings and supports undo", async () => {
+    f = await setup({ rightHand: true });
+    const agent = await lodiOf(f);
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const grants = () => replaceableGrants(f.db, f.org.id, agent.id);
+    const before = await grants();
+    const on = !hasApp(before, "browser:use");
+    const ctx = await lodiRun(f, f.owner.id, "muda o navegador", true);
+    await act(f, ctx, { action: "set_agent_app", input: { agent: agent.handle, app: "browser", on } });
+    const posted = await lastCard(f);
+    if (!posted) throw new Error("no card");
+    await decideWorkspaceAction(deps, f.owner.id, f.org.id, posted.id, "apply");
+    expect(hasApp(await grants(), "browser:use")).toBe(on);
+    expect((await undoMessageActions(deps, f.owner.id, f.org.id, posted.id)).failed).toEqual([]);
+    expect(grantsHash(await grants())).toBe(grantsHash(before));
   });
 
   test("another agent's routine: deleted for who may manage it, with Undo", async () => {

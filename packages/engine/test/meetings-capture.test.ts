@@ -5,14 +5,19 @@ import {
   CAPTURE_LEASE_MS,
   capturedWavMs,
   ensureRightHand,
+  followMeetingActions,
+  generateMeetingStructuredSummary,
   getMeetingSessionView,
   keepCapturedMeeting,
   leaveMeetingSession,
   type MeetingDeps,
   pollDueMeetingSessions,
   type SpeechSettings,
+  sendMeetingActionItemToProject,
   startCapturedMeeting,
   startMeetingSession,
+  sweepMeetingActions,
+  updateMeetingHubRules,
 } from "../src";
 import { addMember, setup as setupWorkspace } from "./fixtures";
 
@@ -126,6 +131,44 @@ describe("a meeting recorded by the person's browser", () => {
     expect(done.transcriptArtifactId).toBeTruthy();
     expect(done.recentSegments?.map((s) => s.text)).toEqual(["fechamos na sexta", "combinado"]);
     await expect(keep({ elapsedMs: 11_000 })).rejects.toMatchObject({ code: "meeting.capture_over" });
+  });
+
+  test("opt-in tracks a recorded action once, keeps its words protected and reminds the assignee once", async () => {
+    const { f, deps, pass, start } = await setup(engineSaying(["Vou enviar o orçamento confidencial."]));
+    await updateMeetingHubRules(deps, f.owner.id, f.org.id, { followUpDays: 1 });
+    const session = await start();
+    pass(5000);
+    await keepCapturedMeeting(deps, f.owner.id, f.org.id, session.id, {
+      elapsedMs: 5000,
+      piece: { seq: 1, from: "me", startMs: 0, audio: wav(4000) },
+    });
+    await leaveMeetingSession(deps, f.owner.id, f.org.id, session.id);
+    await pollDueMeetingSessions(deps, "replica", { waitSec: 0 });
+    const done = await getMeetingSessionView(deps, f.owner.id, f.org.id, session.id);
+    const item = done.summaryJson?.actionItems[0];
+    if (!item) throw new Error("Missing action item");
+    expect(item.issueNumber).toBe(1);
+    expect(await followMeetingActions(deps, f.org.id, session.id, true)).toBeNull();
+    expect((await sendMeetingActionItemToProject(deps, f.owner.id, f.org.id, session.id, item.id)).created).toBe(false);
+    await generateMeetingStructuredSummary(deps, f.owner.id, f.org.id, session.id);
+    const tasks = await f.db.select().from(schema.issues);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({
+      id: item.issueId,
+      channelId: f.general.id,
+      source: { type: "meeting", sessionId: session.id },
+    });
+    expect(JSON.stringify(tasks)).not.toContain("confidencial");
+    expect(await f.db.select().from(schema.issueAssignees)).toMatchObject([
+      { assigneeId: f.owner.id, assigneeType: "person" },
+    ]);
+    const reminders = () =>
+      f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "task_reminder"));
+    await sweepMeetingActions(deps);
+    expect(await reminders()).toHaveLength(0);
+    pass(86_400_000);
+    await Promise.all([sweepMeetingActions(deps), sweepMeetingActions(deps)]);
+    expect(await reminders()).toMatchObject([{ userId: f.owner.id, source: { issueId: item.issueId } }]);
   });
 
   test("a tab that is gone ends the recording with what was said", async () => {

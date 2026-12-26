@@ -102,6 +102,13 @@
 .search-results__bar > :first-child {
   margin-right: auto;
 }
+.search-recovery__undo.ac-actline {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.search-recovery .ac-empty__actions {
+  overflow-wrap: anywhere;
+}
 /* With a face, also an .ac-iconline: the face on the first line's capitals (who and when), the text under it. */
 .search-hit {
   flex: 1 1 auto;
@@ -131,8 +138,16 @@
   padding: 8px 10px 4px;
 }
 .search-menu__filter {
-  align-items: center;
   gap: 12px;
+}
+.search-menu__filter > .ac-menu__leading {
+  align-self: flex-start;
+  translate: 0 calc(10px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .search-menu__filter > .ac-menu__leading {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .search-menu__icon {
   flex: none;

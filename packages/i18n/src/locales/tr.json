@@ -1055,7 +1055,7 @@
       "title": "Sizi bekleyenler",
       "subtitle": "Şu an dikkatinizi hak edenler",
       "waiting": "Yanıtınızı bekliyor",
-      "unread": "Okunmamış",
+      "unread": "Okunmamış konuşmalar",
       "review": "İncelemede",
       "inReview": "İncelemede",
       "working": "Çalışan ajanlar",
@@ -1066,8 +1066,8 @@
       "agentChat": "Bir ajanla sohbet",
       "channel": "Grup",
       "reason": {
-        "approval": "Onayınızı istiyor",
-        "question": "Bir soru sordu"
+        "approval": "Onay",
+        "question": "Soru"
       }
     },
     "rowOptions": "{{name}} seçenekleri",
@@ -4002,6 +4002,16 @@
       "action": "Ekip eylemleri"
     },
     "empty": "“{{q}}” için bir şey bulunamadı.",
+    "recovery": {
+      "empty": "Bu filtrelerle sonuç bulunamadı.",
+      "during": "{{period}} için sonuç bulunamadı.",
+      "show": "{{filter}} olmadan {{results}} göster",
+      "date": "tarih filtresi",
+      "kind": "tür filtresi",
+      "filter": "“{{filter}}” filtresi",
+      "removed": "“{{filter}}” filtresi kaldırıldı.",
+      "undo": "Geri al"
+    },
     "hint": "Bulunduğunuz kanallarda arar.",
     "inChannel": "#{{channel}} kanalında",
     "count_one": "{{count}} sonuç",
@@ -4900,6 +4910,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Bellek açılıyor…",
+    "unavailable": "Bu belleğe erişilemiyor.",
+    "teamMemory": "Ekip belleği",
+    "agentMemory": "{{name}} belleği",
+    "personal": "Kişisel tercih",
+    "restricted": "Yalnızca ilk konuşmayı görebilenler erişebilir",
+    "copies": "Ajanın kopyalarını da kapsar",
+    "suggest": "Düzeltme öner",
+    "newText": "Önerilen metin",
+    "review": "İnceleme iste",
+    "pending": "Düzeltme inceleniyor",
+    "approval": "Düzeltme onaylanana kadar mevcut metin geçerlidir.",
+    "replaced": "Bu sürüm artık kullanılmıyor.",
     "chat": "Bu konuşmada da var",
     "document": "Belgede bulundu",
     "web": "İnternette bulundu",
@@ -8727,6 +8750,7 @@
     "viewLabel": "Ekip görünümü",
     "view": {
       "now": "Şimdi",
+      "office": "Ofis",
       "list": "Liste",
       "chart": "Organizasyon şeması",
       "map": "Harita",
@@ -9476,6 +9500,7 @@
     "sourcesHelp": "Bu uzmanın bu operasyonda hangi alanları izleyeceğini seçin. Hiçbiri işaretli değilse görebildiği her şeyi izler.",
     "sourcesAll": "Ajanın görebildiği her şey",
     "sectors": {
+      "connectors": "Uygulamalar ve veritabanları",
       "kanban": "Panolar",
       "tasks": "Görevler",
       "whatsapp": "WhatsApp",
@@ -11641,6 +11666,42 @@
     "revokeText": "{{name}} artık {{app}} kullanmayacak. İstediğin zaman geri verebilirsin.",
     "revoke": "Al"
   },
+  "teamOffice": {
+    "search": "Ajan veya görev ara",
+    "layout": "Görünüm",
+    "grid": "Izgara",
+    "list": "Kompakt liste",
+    "running": "Çalışıyor",
+    "waiting": "Bekliyor",
+    "free": "Boşta",
+    "other": "Diğer",
+    "offline": "Kullanılamıyor",
+    "private": "Özel",
+    "noResults": "Eşleşen ajan yok",
+    "clear": "Filtreleri temizle",
+    "activity": "Son 30 dakikadaki etkinlik",
+    "calls_one": "{{count}} işlem",
+    "calls_other": "{{count}} işlem",
+    "last": "Son görev",
+    "idle": "Devam eden görev yok",
+    "since": "Geçen süre {{time}}",
+    "eta": "Yaklaşık {{time}} kaldı",
+    "soon": "1 dakikadan az kaldı",
+    "unknown": "Tahmin yok",
+    "overdue": "Tahmini süre aşıldı",
+    "plan": "{{total}} adımın {{done}} kadarı tamamlandı",
+    "screen": "Ekranı gör",
+    "execution": "Yürütme",
+    "review": "İsteği incele",
+    "previous": "Önceki ajan",
+    "next": "Sonraki ajan",
+    "profile": "Profili gör",
+    "task": "Seçilen görev",
+    "more_one": "+{{count}} görev",
+    "more_other": "+{{count}} görev",
+    "stale": "Güncellemeler kesildi",
+    "active": "Etkin"
+  },
   "teamNow": {
     "title": "Ekibiniz şu anda",
     "coordinates_one": "{{name}}, {{count}} ajanı koordine ediyor",
@@ -12739,6 +12800,12 @@
     "proposes": "<b>{{agent}}</b> öneriyor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> öneriyor · {{count}} ajanın talimatları",
     "proposesManyChanges": "<b>{{agent}}</b> öneriyor · {{count}} ajanda değişiklik",
+    "memoryTitle": "{{name}} belleğini düzelt",
+    "memoryTeamTitle": "Ekip belleğini düzelt",
+    "memoryRequest": "Sohbet yanıtının kaynağından bir düzeltme önerildi.",
+    "memoryRefuse": "Reddederseniz mevcut metin geçerli kalır.",
+    "memoryBy": "Öneren {{name}}",
+    "memoryAuthor": "Ekip üyesi",
     "targetInstructions": "{{name}} talimatları",
     "targetRole": "{{name}} rolü",
     "targetSettings": "{{name}} ayarları",
@@ -15462,6 +15529,11 @@
         "text": "Bir e-posta gelince ajan yanıtı hazırlar.",
         "prompt": "Gelen e-postayı okuyun, konusunu ve ne kadar acil olduğunu söyleyin. Bir yanıt önerisi yazın, ama göndermeyin."
       },
+      "review": {
+        "name": "Bağlantı özeti",
+        "text": "Bu hesaptaki yenilikler, bekleyen işler ve fırsatlar.",
+        "prompt": "Bu hesapta nelerin değiştiğini ve nelere dikkat etmek gerektiğini özetle. Onayıma sunmak üzere görev veya otomasyon öner."
+      },
       "inbox": {
         "name": "Yanıt bekleyen e-postalar",
         "text": "Hafta içi saat 9 ve 14'te, yanıt bekleyenler, taslakla.",
@@ -16255,6 +16327,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Doug’a öğretin",
+      "intro": "Görevi bir kez gösterin. Doug incelemeniz için kişisel bir beceri taslağı hazırlasın.",
+      "privacy": "Bildirimleri, şifreleri ve kişisel bilgileri gizleyin. Çalışma alanının yapay zekâsına yalnızca seçtiğiniz görüntüler gider.",
+      "consent": "Bu cihazda sessiz ekran görüntüsü alınmasına izin veriyorum.",
+      "share": "Ekranı paylaş",
+      "choose": "Görüntü seç",
+      "files": "Görev sırasına göre en fazla {{max}} ekran görüntüsü seçin.",
+      "waiting": "Görüntüler bekleniyor…",
+      "recording": "Ekran yakalanıyor · {{count}} / {{max}}",
+      "limit": "2 saniyede bir görüntü alınır. Bir dakika veya {{max}} farklı görüntü ile sınırlıdır.",
+      "stop": "Durdur ve incele",
+      "discard": "Vazgeç",
+      "select": "Yalnızca hassas veri içermeyen görüntüleri yapay zekâya gönderin. DougBot görüntüleri kaydetmez.",
+      "frame": "Görüntü {{n}}",
+      "send": "Yapay zekâya gönder ({{count}})",
+      "drafting": "Doug adımları düzenliyor…",
+      "preview": "Adımları inceleyip örnekleri [ay] gibi alanlarla değiştirin. Kaydetmek görevi başlatmaz.",
+      "enable": "Doug istediğimde kullanabilsin",
+      "private": "Beceri kişisel kitaplığınızda kalır. Düzenleyebildiğiniz ajanlar için açabilirsiniz.",
+      "confirm": "Talimatları inceledim ve hassas verileri kaldırdım.",
+      "save": "Beceriyi kaydet",
+      "failed": "Ekran yakalanamadı. Bir pencere seçin veya kayıtlı görüntüleri deneyin.",
+      "invalid": "Her biri en fazla 16 MB olan {{max}} adede kadar PNG, JPEG veya WebP seçin.",
+      "sensitive": "Hassas veri bulundu. İlgili görüntüyü veya metni kaldırıp yeniden deneyin.",
+      "unclear": "Adımlar belirlenemedi. Değişiklikleri gösteren görüntüleri seçip yeniden deneyin.",
+      "vision": "Yapay zekâ görüntüleri okuyabilmeli. Ayarları kontrol edip yeniden deneyin.",
+      "retry": "Beceri hazırlanamadı. Bağlantıyı ve yapay zekâyı kontrol edip yeniden deneyin.",
+      "slug": "Aksansız küçük harfler, rakamlar ve kelimeler arasında kısa çizgi kullanın.",
+      "safety": "Yalnızca talebim üzerine kullanın. Göndermeden, yayımlamadan, silmeden veya ödeme yapmadan önce onayımı alın."
+    },
     "installStep": {
       "fetching": "Beceri indiriliyor…",
       "reading": "Dosyalar okunuyor…",
@@ -19779,7 +19882,8 @@
       "ok": "Tamam"
     },
     "routine": {
-      "inbox": "{{name}} e-postalarınızı okur ve yanıt gerektirenleri taslağıyla birlikte size doğrudan mesajla gönderir.",
+      "inbox": "{{name}}, e-postalarınızın özetini son tarihler ve yanıt önerileriyle birlikte size özel mesajla gönderir.",
+      "review": "{{name}} size özel mesajla bir özet gönderir ve onayınıza görev ve otomasyon önerileri sunar.",
       "dayPlan": "{{name}} takviminize bakar ve günün toplantılarını ve neyin hazırlanacağını size doğrudan mesajla gönderir.",
       "failed": "{{name}} retleri, iadeleri ve itirazları kontrol eder ve size doğrudan mesajla yazar.",
       "leads": "{{name}} CRM'e kimlerin geldiğine bakar ve size doğrudan mesajla kimden başlayacağınızı söyler.",
@@ -19798,6 +19902,7 @@
       "undo": "Geri al",
       "undone": "Rutin geri alındı",
       "notCreated": "Rutin oluşturulamadı. Rutinler'den oluşturabilirsiniz.",
+      "saveFailed": "Takip kapatılamadı. Rutinlerinizi kontrol edin.",
       "mailboxOnly": "Yalnızca {{address}} posta kutusu."
     },
     "telegram": {
@@ -20876,6 +20981,7 @@
     "rightHand": {
       "permanent": "Sağ kol çalışma alanının bir parçasıdır ve kanalların dışında kalır. Bir @bahsetme onu herhangi bir kanalda çağırır.",
       "updateApp": "Bu uygulama bu kartı uygulamak için çok eski. Uygulamayı güncelleyin veya değişikliği Ayarlar'dan yapın.",
+      "browserAccess": "Tarayıcı erişimi değiştirilemedi. Ajanın erişim ayarlarındaki izinleri kontrol edin.",
       "nobodyNew": "Bu karttaki herkes zaten burada ya da zaten davet edilmiş. Karttan vazgeçin veya Üyeler ve davetler bölümünden daveti yeniden gönderin."
     },
     "agent": {
@@ -24837,6 +24943,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Portalı özelleştir",
+      "name": "Ajans adı",
+      "logo": "Logo seç",
+      "remove": "Logoyu kaldır",
+      "logoError": "En fazla 5 MB boyutunda bir PNG, JPG veya WebP görseli seçin.",
+      "preview": "Onaylar",
+      "primary": "Ana renk",
+      "accent": "Vurgu rengi",
+      "hex": "#174A45 gibi altı basamaklı bir kod girin.",
+      "domain": "Bağlantı alan adı",
+      "defaultHost": "{{host}} (varsayılan)",
+      "setup": "Kendi alan adımı nasıl kullanırım?",
+      "dns": "DNS üzerinde portal alt alan adını {{host}} adresine yönlendiren bir CNAME kaydı oluşturun.",
+      "tls": "Yöneticinizden alan adı sahipliğini doğrulamasını, TLS sertifikasını etkinleştirmesini ve portalı bu kuruluma yönlendirmesini isteyin.",
+      "allow": "Yönetici alan adını aşağıdaki ayara ekleyip sunucuyu yeniden başlatır. Ardından burada alan adını seçip kaydedin.",
+      "readError": "Portal ayarları yüklenemedi.",
+      "writeError": "Değişiklikler kaydedilemedi. Alan adını kontrol edip tekrar deneyin.",
+      "saved": "Portal güncellendi",
+      "copyReport": "Raporu içeren portal bağlantısını kopyala"
+    },
     "title": "Portal müşterileri",
     "lead": "Her müşteri gönderilerini kendi bağlantısından onaylar, hesap gerekmez. Bir gönderi onları beklediğinde müşterinin kişileri e-posta ve WhatsApp ile bilgilendirilir.",
     "add": "Müşteri ekle",
@@ -27060,7 +27187,11 @@
       "name": "Toplantı başlığı (isteğe bağlı)",
       "namePlaceholder": "Örn. ürün eşgüdümü",
       "submit": "Toplantıya katılın",
-      "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz."
+      "viaDougBot": "Bu aramaya DougBot’un kendi botu katılıyor. Ses buraya dougbot.app üzerinden gelir ve orada saklanmaz.",
+      "descriptionInteractive": "DougBot görünür şekilde katılır, görüşmeyi yazıya döker, adıyla seslenildiğinde sesli yanıt verir ve ekranını paylaşabilir. Başlamadan önce görüşme sohbetinde <code>notes stop</code> komutuyla bunu bildirir.",
+      "interactive": "Canlı asistan (ses ve ekran)",
+      "interactiveHint": "Adıyla çağrıldığında yanıt verir, çalışma alanı verilerini arar ve ekranını paylaşır.",
+      "interactiveGuestHint": "Etkileşimli mod bu sunucunun kendi botunu kullanır (dougbot.app değil). Worker üzerinde Google hesabı yoksa misafir olarak katılır."
     },
     "capture": {
       "action": "Toplantıyı kaydet",
@@ -27099,7 +27230,10 @@
       "showTranscript": "Dökümü görün (bölüm: {{n}})",
       "gap": "Boşluk",
       "participant": "Katılımcı",
-      "reason": "Neden: {{reason}}"
+      "reason": "Neden: {{reason}}",
+      "silence": "Sustur",
+      "stopShare": "Ekranı durdur",
+      "sharingScreen": "Paylaşılıyor: {{label}}"
     },
     "status": {
       "requested": "Katılım hazırlanıyor…",
@@ -27156,7 +27290,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Süren toplantılar ({{n}})",
       "leave": "Ayrılın",
-      "transcript": "Döküm →"
+      "transcript": "Döküm →",
+      "interactive": "Varsayılan olarak canlı asistan (ses ve ekran)",
+      "interactiveHint": "Asistanın adıyla çağrıldığında sesli yanıt vermesine, çalışma alanı verilerini aramasına ve ekranını paylaşmasına izin verir.",
+      "voice": "Çağrı sesi",
+      "voiceAuto": "Otomatik (varsayılan)",
+      "voicePaidOwn": "Kendi API anahtarınız kullanılıyor.",
+      "voicePaidWallet": "Doug Wallet üzerinden ücretlendirilir. Kredi harcamadan kendi OpenAI hesabınızı kullanmak için Ayarlar’dan API anahtarınızı ekleyin.",
+      "voiceMissing": "Çağrılarda sesi etkinleştirmek için Ayarlar’dan OpenAI API anahtarınızı ekleyin veya Doug Wallet kredisi yükleyin.",
+      "voiceLocalOnly": "Sesin bu sunucudan çıkmaması için “Yalnızca yerel” modunda canlı ses kapalıdır."
     },
     "hub": {
       "title": "Toplantılar",
@@ -27221,6 +27363,11 @@
         "rules": "Doug ne zaman katılır",
         "joinsIn": "Doug şunlara katılır",
         "skipPrivate": "Özel olanları atla",
+        "tracking": "Kararları takip et",
+        "trackingHint": "Doug toplantı notlarından görevler oluşturur ve tamamlanmamış görevleri sorumlulara bir kez hatırlatır.",
+        "trackingOff": "Takip kapalı",
+        "trackingDay": "Bir gün sonra",
+        "trackingDays": "{{n}} gün sonra",
         "skipOneOnOne": "Birebir görüşmeleri atla",
         "noBridge": "Toplantı botu burada henüz açık değil.",
         "emptyTitle": "Önümüzdeki 14 günde toplantı yok",
@@ -27311,6 +27458,12 @@
         "earlier_one": "{{count}} önceki toplantı",
         "earlier_other": "{{count}} önceki toplantı",
         "updated": "Güncellendi: {{when}}",
+        "progress": "Toplantıda alınan kararlar",
+        "counts": "{{open}} açık · {{total}} görevden {{done}} tanesi tamamlandı",
+        "less": "Daha az göster",
+        "all": "Tüm görevleri göster",
+        "minutes": "Toplantı notlarını aç",
+        "checkIn": "Toplantı takibi",
         "openSteps": "Açık sonraki adımlar",
         "dueLower": "son tarih {{when}}",
         "pastDecisions": "Önceki kararlar"
@@ -27341,6 +27494,13 @@
         "meetings_one": "{{count}} toplantı",
         "meetings_other": "{{count}} toplantı"
       }
+    },
+    "assistant": {
+      "idle": "Asistan beklemede",
+      "listening": "Adını dinliyor",
+      "thinking": "Veriler aranıyor…",
+      "speaking": "Görüşmede konuşuyor",
+      "sharing": "Ekran paylaşıyor"
     }
   },
   "presence": {
@@ -27629,6 +27789,9 @@
       "see": "Gör"
     },
     "popover": {
+      "direct": "Yan sohbetler",
+      "replyAside": "Konuda yanıtla",
+      "directEmpty": "Bir konuyu ayrı konuşmak için mesaj menüsünden “Konuda yanıtla” seçeneğini seçin.",
       "title": "İleti dizileri",
       "button_one": "İleti dizileri: bu kanalda {{count}}",
       "button_other": "İleti dizileri: bu kanalda {{count}}",
@@ -27711,6 +27874,23 @@
       "blockedText_other": "{{names}} #{{channel}} kanalında değil. Bağlam yalnızca ileti dizisini okuyan herkesin zaten okuyabildiği yere gider.",
       "someone": "Biri",
       "someAgent": "Bir ajan"
+    },
+    "settle": {
+      "button": "Temizle",
+      "action": "Çözümle",
+      "one": "{{title}} çözümle",
+      "stopOne": "{{title}} durdur ve çözümle",
+      "menuLabel": "Sohbetleri temizle",
+      "idle": "Bitenleri çözümle ({{count}})",
+      "idleHint": "Devam eden işi olmayan sohbetleri arşivler",
+      "stuck": "Aktif olanları durdur ve çözümle ({{count}})",
+      "stuckHint": "Takılan veya süren işi durdurur ve arşivler",
+      "all": "Tümünü çözümle ({{count}})",
+      "allHint": "Buradaki tüm sohbetleri arşivler",
+      "select": "Sohbet seç",
+      "selectAll": "Tümünü seç",
+      "confirm": "Çözümle ({{count}})",
+      "restoreConfirm": "Arşivden çıkar ({{count}})"
     }
   },
   "voice": {
@@ -28128,7 +28308,11 @@
     "wait": {
       "thinking": "Düşünüyor…",
       "held": "Onay bekleniyor…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "{{time}} süredir çalışıyor",
+      "opaque": "Bu model adım adım göstermiyor. Hâlâ çalışıyor.",
+      "show": "Detayları göster",
+      "hide": "Detayları gizle"
     },
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",
@@ -28479,7 +28663,9 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı"
+        "writing": "Yazdı",
+        "speakingInMeeting": "Toplantıda konuştu",
+        "sharingMeetingScreen": "Toplantıda ekran paylaştı"
       }
     },
     "activity": {
@@ -28632,7 +28818,9 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor"
+      "usingTool": "bir araç kullanıyor",
+      "speakingInMeeting": "toplantıda konuşuyor",
+      "sharingMeetingScreen": "toplantıda ekran paylaşıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",
@@ -29301,6 +29489,32 @@
     "useBackup": "{{account}} hesabını yedek yap",
     "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
     "dismiss": "Bu bildirimi gizle"
+  },
+  "dmGuide": {
+    "title": "Hızlı rehber",
+    "skip": "Rehberi atla",
+    "next": "İleri",
+    "done": "Bitti",
+    "ask": {
+      "title": "Bir istekle başlayın",
+      "text": "İhtiyacınızı ve istediğiniz biçimi belirtin. Örneğin “Tarihleri ve sorumluları içeren bir lansman planı hazırla”."
+    },
+    "attach": {
+      "title": "Örneklerinizi paylaşın",
+      "text": "Mesaj kutusunun yanındaki + ile dosya veya resim ekleyin."
+    },
+    "reply": {
+      "title": "Burada yanıtlayın",
+      "text": "Bir mesajı alıntılayıp bu sohbette devam etmek için Yanıtla seçeneğini kullanın."
+    },
+    "threads": {
+      "title": "Bir konuya geri dönün",
+      "text": "Mesaj menüsünden “Konuda yanıtla” seçeneğini seçin. Konuya dönmek için üstteki Yan sohbetler bölümünü açın."
+    },
+    "find": {
+      "title": "Ekibinizi bulun",
+      "text": "Sohbet listesinde ada göre arama yapın. Bu rehberi tekrar açmak için üstteki ? düğmesini kullanın."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · sahibi: {{owner}}",

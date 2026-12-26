@@ -2,12 +2,18 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   cleanOutside,
   type EgressUpstream,
+  type GptLiveVoice,
+  isGptLiveVoiceId,
+  isRecommendedVoice,
   isRelayedMeeting,
+  isVoiceOutId,
+  MEETING_MEDIA_VERSION,
   MEETING_PLATFORMS,
   MEETING_TERMINAL_STATES,
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFailureReason,
+  type MeetingMediaCapabilities,
   type MeetingParticipant,
   type MeetingPlatform,
   type MeetingSessionPlatform,
@@ -18,21 +24,70 @@ import {
   type SpeechEngine,
   SpeechError,
   speechEnginesFor,
+  type VoiceOut,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, gte, isNull, lte, ne, notInArray, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notInArray,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { getAgent } from "./agents";
 import { type ArtifactDeps, createDocument } from "./artifacts";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { runPerson } from "./authority";
+import { fromMeeting, runAuthorityById, runPerson, UUID } from "./authority";
 import { hasOrgResource, markOrgResource } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
+import type { DashboardDeps } from "./dashboards/types";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMeetingSegment, publishMeetingUpdated, publishMessageCreated } from "./events";
 import { cutText, pgSafeText } from "./format";
+import { checkGuardrailPause } from "./guardrails";
+import { speakable } from "./live-voice-reply";
+import type { MachineHub } from "./machine-hub";
+import { followMeetingActions } from "./meeting-actions";
+import {
+  cancelShareTurns,
+  onMeetingBargeIn,
+  onMeetingSegment,
+  quietMeetingAssistant,
+  recordMeetingScreenShown,
+  resumeMeetingTurns,
+} from "./meeting-assistant";
+import { publishMeetingSession, readMeetingSession, refreshMeetingLive } from "./meeting-live";
+import {
+  MEETING_SCREEN_SOURCES,
+  type MeetingCaptureRequest,
+  meetingRefusalWords,
+  screenShareGone,
+  startMeetingScreenShare,
+  stopMeetingScreenShare,
+} from "./meeting-screen";
+import {
+  type MeetingGptLiveResolver,
+  type MeetingSpeechSound,
+  type MeetingVoiceEngineKind,
+  type MeetingVoicePaidBy,
+  meetingVoiceAvailable,
+  meetingVoiceInfo,
+  speakInMeeting,
+  utteranceHeard,
+  utteranceStopped,
+} from "./meeting-speech";
 import {
   isMeetingSummaryTemplate,
   type MeetingStructuredSummary,
@@ -43,9 +98,10 @@ import {
 import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
+import { userVisibleChannels } from "./search";
 import type { SpeechSettings } from "./speech-settings";
 import { closedOrg, closedRefusal, orgStanding } from "./standing";
-import type { ToolDefinition, ToolSource } from "./tools/types";
+import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 
 /**
@@ -64,6 +120,9 @@ export const MEETING_JOIN_TOOL = "meeting_join";
 export const MEETING_READ_LIVE_TOOL = "meeting_read_live";
 export const MEETING_LEAVE_TOOL = "meeting_leave";
 export const MEETING_STATUS_TOOL = "meeting_status";
+export const MEETING_SPEAK_TOOL = "meeting_speak";
+export const MEETING_SHARE_SCREEN_TOOL = "meeting_share_screen";
+export const MEETING_STOP_SCREEN_TOOL = "meeting_stop_screen";
 
 export const MEETING_MAX_ACTIVE_PER_ORG = 1;
 export const MEETING_MAX_JOINS_PER_HOUR = 6;
@@ -144,6 +203,34 @@ export interface MeetingDeps {
    * the Model Gateway; absent or answering null, they are written by code from the transcript.
    */
   completeSummary?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
+  /** The voice the assistant answers with in an interactive call (docs/adr/doug-0238-meeting-live-assistant.md). */
+  voiceOut?: VoiceOut | null;
+  /** Full-duplex GPT-Live 1.2 voice streamer (single-instance injection for tests/custom setups). */
+  gptLiveVoice?: GptLiveVoice | null;
+  /** Per-workspace GPT-Live 1.2 voice resolver (BYOK + Cloud Doug Wallet billing). */
+  gptLiveVoiceFor?: MeetingGptLiveResolver | null;
+  /** Optional multi-chunk utterance stitch window in ms (default 0 in unit tests, 900 in live server). */
+  stitchWaitMs?: number;
+  /** A voice made on this server instead of `voiceOut`'s: the only one a "local only" workspace is spoken with. */
+  synthesizeSpeech?: (input: {
+    orgId: string;
+    voice: string;
+    text: string;
+    signal: AbortSignal;
+  }) => Promise<MeetingSpeechSound>;
+  /** The right hand's computers, whose screen may be shown in the call. */
+  machines?: MachineHub | null;
+  /** How a computer's screen is read; absent: `desktop.capture`/`browser.capture` through `machines`. */
+  captureDesktop?: (input: MeetingCaptureRequest) => Promise<Uint8Array | null>;
+  /** A page drawn by a browser of this server; absent: its words are drawn on a card. */
+  renderHtmlFrame?: (input: {
+    html: string;
+    width: number;
+    height: number;
+    signal: AbortSignal;
+  }) => Promise<Uint8Array | null>;
+  /** The workspace's dashboards; absent: read with `db` and `pubsub`. */
+  dashboards?: DashboardDeps | null;
   now?: () => Date;
   log?: { warn(message: string, extra?: Record<string, unknown>): void };
 }
@@ -157,6 +244,8 @@ export interface ParsedMeetingUrl {
   /** SHA-256 of `canonicalUrl` for active-call deduplication. */
   urlHash: string;
 }
+
+type SessionRow = typeof schema.meetingSessions.$inferSelect;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -305,11 +394,18 @@ export function dedupeOverlap(previousText: string, nextText: string): string {
 }
 
 /** Formats the transparency notice posted in the call chat (no `@`, so Teams mention picker never opens). */
-export function formatTransparencyNotice(displayName: string, sessionCode: string): string {
+export function formatTransparencyNotice(displayName: string, sessionCode: string, interactive = false): string {
+  if (interactive) {
+    // What it does beyond writing down is said before it does any of it (docs/adr/doug-0238-meeting-live-assistant.md).
+    return `${displayName} entrou para transcrever esta reunião. Quando alguém chama "Doug", ele responde em voz alta e pode compartilhar a tela dele. Para encerrar e remover o bot a qualquer momento, envie: notes stop [${sessionCode}]`;
+  }
   return `${displayName} entrou para transcrever esta reunião. Para encerrar e remover o bot a qualquer momento, envie: notes stop [${sessionCode}]`;
 }
 
 // ─── Settings & Views ────────────────────────────────────────────────────────
+
+export type MeetingAssistantState = SessionRow["assistantState"];
+export type MeetingScreenShare = NonNullable<SessionRow["screenShare"]>;
 
 export interface MeetingSettingsView {
   available: boolean;
@@ -330,14 +426,31 @@ export interface MeetingSettingsView {
     on: boolean;
     /** Whether the next Google Meet call goes through it, as things stand. */
     next: boolean;
+    /** Whether the next interactive Google Meet call goes through DougBot's signed-in V2 bot. */
+    interactiveNext?: boolean;
   } | null;
+  /** Whether the next call's bot answers aloud when called and may show a screen (doug-0238); each start may choose. */
+  interactive: boolean;
+  /** The voice it answers with; null: the server's usual one. */
+  voice: string | null;
+  /** Which voice engine speaks for this workspace right now under its audio rule. */
+  voiceEngine: MeetingVoiceEngineKind;
+  /** Who pays for the active meeting voice: workspace's own key (`own`), Doug Wallet (`wallet`), or `none`. */
+  voicePaidBy: MeetingVoicePaidBy;
+  /** Whether an eligible worker currently has a signed-in Google account. */
+  hasBotAccount: boolean;
+  /** Whether it could answer aloud, as things stand: a voice engine its audio rule allows, and a bot of this server's. */
+  interactiveAvailable: boolean;
+  /** Specific reason interactive mode is unavailable (`local_only`, `no_v2_worker`, `no_voice`), or null when ready. */
+  interactiveUnavailableReason?: "local_only" | "no_v2_worker" | "no_voice" | null;
   canConfigure: boolean;
 }
 
 export interface MeetingSegmentView {
   id: string;
   seq: number;
-  kind: "speech" | "gap" | "system";
+  /** `assistant`: what the bot itself said aloud (doug-0238). */
+  kind: "speech" | "assistant" | "gap" | "system";
   speakerName: string;
   speakerConfidence: MeetingSpeakerConfidence;
   text: string;
@@ -372,17 +485,24 @@ export interface MeetingSessionView {
   /** The minutes' template and the structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
   templateId: MeetingSummaryTemplateId;
   summaryJson: MeetingStructuredSummary | null;
+  /** The assistant in the call (docs/adr/doug-0238-meeting-live-assistant.md): off, the bot only listens. */
+  interactive: boolean;
+  assistantState: MeetingAssistantState;
+  /** Until when a question needs no "Doug" in it. */
+  followUpUntil: string | null;
+  mediaCapabilities: MeetingMediaCapabilities | null;
+  screenShare: MeetingScreenShare | null;
   recentSegments?: MeetingSegmentView[];
 }
 
 function defaultSpeechModeFor(chain: SpeechEngine[]): {
   mode: MeetingSpeechMode;
   localFirst: boolean;
-  available: boolean;
+  eligible: SpeechEngine[];
 } {
   const eligible = chain.filter((e) => !ASYNC_POLLING_STT_PROVIDERS.has(e.id));
   const localFirst = eligible[0]?.id === "local";
-  return { mode: localFirst ? "local_only" : "chain", localFirst, available: eligible.length > 0 };
+  return { mode: localFirst ? "local_only" : "chain", localFirst, eligible };
 }
 
 function normalizePlatforms(raw: unknown): MeetingPlatformToggles {
@@ -421,6 +541,11 @@ export function sessionRowToView(
     createdAt: row.createdAt.toISOString(),
     templateId: isMeetingSummaryTemplate(row.templateId) ? row.templateId : "executive",
     summaryJson: meetingSummaryOf(row.summaryJson),
+    interactive: row.interactive,
+    assistantState: row.assistantState,
+    followUpUntil: row.followUpUntil?.toISOString() ?? null,
+    mediaCapabilities: row.mediaCapabilities ?? null,
+    screenShare: row.screenShare ?? null,
     ...(recentSegments ? { recentSegments } : {}),
   };
 }
@@ -429,7 +554,7 @@ export function segmentRowToView(row: typeof schema.meetingSegments.$inferSelect
   return {
     id: row.id,
     seq: row.seq,
-    kind: row.kind === "gap" || row.kind === "system" ? row.kind : "speech",
+    kind: row.kind === "gap" || row.kind === "system" || row.kind === "assistant" ? row.kind : "speech",
     speakerName: row.speakerName,
     speakerConfidence:
       row.speakerConfidence === "high" || row.speakerConfidence === "low" ? row.speakerConfidence : "medium",
@@ -450,6 +575,8 @@ export async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
       meetingDisplayName: schema.organizationSettings.meetingDisplayName,
       meetingLogoCamera: schema.organizationSettings.meetingLogoCamera,
       meetingRelay: schema.organizationSettings.meetingRelay,
+      meetingInteractive: schema.organizationSettings.meetingInteractive,
+      meetingVoice: schema.organizationSettings.meetingVoice,
       fixedIp: schema.organizationSettings.fixedIp,
       fixedIpStatus: schema.organizationSettings.fixedIpStatus,
     })
@@ -459,12 +586,15 @@ export async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
   const speechInfo = defaultSpeechModeFor(await speechEnginesFor(deps.speech?.chain() ?? [], orgId));
   const speechMode: MeetingSpeechMode =
     row?.meetingSpeech === "local_only" || row?.meetingSpeech === "chain" ? row.meetingSpeech : speechInfo.mode;
+  // Compute readiness from the mode-filtered engine list so `local_only` without a local engine refuses admission cleanly.
+  const effectiveEngines =
+    speechMode === "local_only" ? speechInfo.eligible.filter((e) => e.id === "local") : speechInfo.eligible;
   const fixedIpReady = Boolean(deps.fixedIpAvailable && row?.fixedIp && row.fixedIpStatus === "on");
   const egressMode: MeetingEgressMode = row?.meetingEgressMode === "fixed_ip" && fixedIpReady ? "fixed_ip" : "direct";
   return {
     speechMode,
     defaultSpeechMode: speechInfo.mode,
-    speechAvailable: speechInfo.available,
+    speechAvailable: effectiveEngines.length > 0,
     localSpeechFirst: speechInfo.localFirst,
     egressMode,
     fixedIpAvailable: fixedIpReady,
@@ -472,6 +602,11 @@ export async function readOrgMeetingSettings(deps: MeetingDeps, orgId: string) {
     displayName: sanitizeMeetingDisplayName(row?.meetingDisplayName),
     useLogoCamera: row?.meetingLogoCamera !== false,
     relayOn: row?.meetingRelay !== false,
+    interactive: row?.meetingInteractive === true,
+    voice:
+      row?.meetingVoice && (isGptLiveVoiceId(row.meetingVoice) || isVoiceOutId(row.meetingVoice))
+        ? row.meetingVoice
+        : null,
   };
 }
 
@@ -501,14 +636,40 @@ export async function meetingSettingsView(
   const { relayOn, ...cfg } = await readOrgMeetingSettings(deps, orgId);
   const workers = deps.bridge ? await deps.bridge.health().catch(() => []) : [];
   const offered = deps.bridge?.relay ? await deps.bridge.relay.offered().catch(() => false) : false;
+  const offeredInteractive = deps.bridge?.relay?.offeredInteractive
+    ? await deps.bridge.relay.offeredInteractive().catch(() => false)
+    : false;
   const allowed = offered && relayAllowed({ ...cfg, relayOn });
+  const relayInteractiveAllowed = offeredInteractive && relayAllowed({ ...cfg, relayOn });
+  const voice = await meetingVoiceInfo(deps, orgId, cfg.speechMode);
+  const v2Workers = workers.filter((w) => w.media?.microphone && w.media?.screen);
+  const hasV2Worker = Boolean(deps.bridge?.media) && (v2Workers.length > 0 || relayInteractiveAllowed);
+  const interactiveAvailable = hasV2Worker && voice.engine !== "none";
+  const interactiveUnavailableReason = interactiveAvailable
+    ? null
+    : cfg.speechMode === "local_only"
+      ? ("local_only" as const)
+      : !hasV2Worker
+        ? ("no_v2_worker" as const)
+        : ("no_voice" as const);
   return {
     available: deps.bridge?.relay?.alone ? allowed : Boolean(deps.bridge),
     // DougBot's bot counts as one more: whether another server has it now is only known by asking for it.
     workersOnline: workers.length + (allowed ? 1 : 0),
     workersBusy: workers.filter((w) => w.busy).length,
     ...cfg,
-    relay: offered ? { on: relayOn, next: allowed && !workers.some((w) => w.account && !w.busy) } : null,
+    voiceEngine: voice.engine,
+    voicePaidBy: voice.paidBy,
+    hasBotAccount: v2Workers.length > 0 ? v2Workers.some((w) => w.account && !w.busy) : workers.some((w) => w.account),
+    relay: offered
+      ? {
+          on: relayOn,
+          next: allowed && !workers.some((w) => w.account && !w.busy),
+          interactiveNext: relayInteractiveAllowed && !v2Workers.some((w) => w.account && !w.busy),
+        }
+      : null,
+    interactiveAvailable,
+    interactiveUnavailableReason,
     canConfigure: can(membership, "configure"),
   };
 }
@@ -524,6 +685,8 @@ export async function updateMeetingSettings(
     displayName?: string;
     useLogoCamera?: boolean;
     relay?: boolean;
+    interactive?: boolean;
+    voice?: string | null;
   },
 ): Promise<MeetingSettingsView> {
   const membership = await getMembership(deps.db, userId, orgId);
@@ -545,6 +708,20 @@ export async function updateMeetingSettings(
     patch.displayName !== undefined ? sanitizeMeetingDisplayName(patch.displayName) : current.displayName;
   const nextLogo = patch.useLogoCamera ?? current.useLogoCamera;
   const nextRelay = patch.relay ?? current.relayOn;
+  const nextInteractive = patch.interactive ?? current.interactive;
+  if (patch.voice && !isGptLiveVoiceId(patch.voice) && !isVoiceOutId(patch.voice)) {
+    throw new ValidationError("That voice doesn't exist.", "meeting.voice_unknown");
+  }
+  if (patch.voice && !isGptLiveVoiceId(patch.voice) && isVoiceOutId(patch.voice)) {
+    const voiceInfo = await meetingVoiceInfo(deps, orgId, nextSpeech);
+    if (voiceInfo.paidBy === "wallet" && !isRecommendedVoice(patch.voice)) {
+      throw new ValidationError(
+        "Only recommended public voices can be used with Doug Wallet.",
+        "meeting.voice_unknown",
+      );
+    }
+  }
+  const nextVoice = patch.voice === undefined ? current.voice : patch.voice || null;
 
   await deps.db
     .insert(schema.organizationSettings)
@@ -556,6 +733,8 @@ export async function updateMeetingSettings(
       meetingDisplayName: nextDisplayName,
       meetingLogoCamera: nextLogo,
       meetingRelay: nextRelay,
+      meetingInteractive: nextInteractive,
+      meetingVoice: nextVoice,
     })
     .onConflictDoUpdate({
       target: schema.organizationSettings.orgId,
@@ -566,6 +745,8 @@ export async function updateMeetingSettings(
         meetingDisplayName: nextDisplayName,
         meetingLogoCamera: nextLogo,
         meetingRelay: nextRelay,
+        meetingInteractive: nextInteractive,
+        meetingVoice: nextVoice,
       },
     });
 
@@ -581,6 +762,8 @@ export async function updateMeetingSettings(
       displayName: nextDisplayName,
       useLogoCamera: nextLogo,
       relay: nextRelay,
+      interactive: nextInteractive,
+      voice: nextVoice,
     },
   });
   return meetingSettingsView(deps, userId, orgId);
@@ -588,10 +771,15 @@ export async function updateMeetingSettings(
 
 // ─── Starting, Listing, Reading, and Leaving Sessions ────────────────────────
 
-async function assertMeetingQuotas(deps: MeetingDeps, orgId: string, urlHash: string) {
+async function assertMeetingQuotas(
+  deps: Pick<MeetingDeps, "db" | "now">,
+  orgId: string,
+  urlHash: string,
+  db: Database = deps.db,
+) {
   const now = deps.now?.() ?? new Date();
   // Deduplicate: if this exact meeting URL is already active in this workspace, return it.
-  const [sameActive] = await deps.db
+  const [sameActive] = await db
     .select()
     .from(schema.meetingSessions)
     .where(
@@ -603,7 +791,7 @@ async function assertMeetingQuotas(deps: MeetingDeps, orgId: string, urlHash: st
     );
   if (sameActive) return { existing: sameActive };
 
-  const activeRows = await deps.db
+  const activeRows = await db
     .select({ id: schema.meetingSessions.id })
     .from(schema.meetingSessions)
     .where(
@@ -618,7 +806,7 @@ async function assertMeetingQuotas(deps: MeetingDeps, orgId: string, urlHash: st
   }
 
   const oneHourAgo = new Date(now.getTime() - 3600_000);
-  const hourRows = await deps.db
+  const hourRows = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(schema.meetingUsage)
     .where(
@@ -633,7 +821,7 @@ async function assertMeetingQuotas(deps: MeetingDeps, orgId: string, urlHash: st
   }
 
   const oneDayAgo = new Date(now.getTime() - 24 * 3600_000);
-  const dayRows = await deps.db
+  const dayRows = await db
     .select({ total: sql<number>`coalesce(sum(${schema.meetingUsage.durationSeconds}), 0)::int` })
     .from(schema.meetingUsage)
     .where(
@@ -684,6 +872,8 @@ export async function startMeetingSession(
     triggerMessageId?: string | null;
     agentId?: string | null;
     source: "tool" | "ui" | "calendar";
+    /** Whether the bot answers aloud when called and may show a screen; absent: the workspace's setting. */
+    interactive?: boolean | null;
   },
 ): Promise<{ session: MeetingSessionView; deduplicated: boolean; relayed?: boolean }> {
   if (!deps.bridge) {
@@ -717,12 +907,28 @@ export async function startMeetingSession(
     throw new ValidationError("External meeting bot is not configured on this server.", "meeting.unavailable");
   }
   if (!cfg.speechAvailable) {
-    throw new ValidationError("Configure a speech-to-text engine in Settings › Voice first.", "meeting.no_speech");
+    throw new ValidationError(
+      cfg.speechMode === "local_only"
+        ? "Local-only transcription is selected, but no local speech-to-text engine is configured. Enable a local engine or switch to cloud transcription in Settings › Voice."
+        : "Configure a speech-to-text engine in Settings › Voice first.",
+      "meeting.no_speech",
+    );
   }
 
-  const { existing } = await assertMeetingQuotas(deps, input.orgId, parsed.urlHash);
-  if (existing) {
-    return { session: sessionRowToView(existing), deduplicated: true };
+  const explicitlyInteractive = input.interactive === true;
+  if (
+    explicitlyInteractive &&
+    deps.bridge.relay?.alone &&
+    !(
+      relay &&
+      parsed.platform === "google_meet" &&
+      Boolean(await deps.bridge.relay.offeredInteractive?.().catch(() => false))
+    )
+  ) {
+    throw new ValidationError(
+      "Interactive mode requires a V2 meeting worker on this server or DougBot's interactive relay for Google Meet.",
+      "meeting.interactive_unavailable",
+    );
   }
 
   const { agentId, channelId } = await meetingPlace(deps.db, input);
@@ -743,10 +949,19 @@ export async function startMeetingSession(
   const maxDurationSec = (deps.maxDurationMin ?? 240) * 60;
   const lobbyTimeoutSec = deps.lobbyTimeoutSec ?? 600;
   const title = meetingLabel(input.title ?? "", 120);
+  // With no voice it may use, or no bot that speaks, it goes as the note-taker it always was.
+  const wanted =
+    (input.interactive ?? cfg.interactive) &&
+    Boolean(deps.bridge.media) &&
+    (await meetingVoiceAvailable(deps, input.orgId, cfg.speechMode));
   const sealedUrl = await sealSecret(deps.keyWrapper, parsed.canonicalUrl, MEETING_URL_AAD(input.orgId, sessionId));
 
-  // Insert session & usage ledger first, then start worker; roll back to failed if worker rejects.
-  await deps.db.transaction(async (tx) => {
+  // Serialize deduplication, quota checks and insertion per organization so concurrent joins cannot bypass limits or
+  // collide on the active URL unique index, and verify channel access before returning any deduplicated session.
+  const existing = await deps.db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`meeting-join:${input.orgId}`}))`);
+    const quota = await assertMeetingQuotas(deps, input.orgId, parsed.urlHash, tx as unknown as Database);
+    if (quota.existing) return quota.existing;
     await tx.insert(schema.meetingSessions).values({
       id: sessionId,
       orgId: input.orgId,
@@ -780,12 +995,27 @@ export async function startMeetingSession(
       startedAt: now,
       createdAt: now,
     });
+    return null;
   });
+  if (existing) {
+    const canRead = await requireChannelAccess(deps.db, input.userId, input.orgId, existing.channelId).then(
+      () => true,
+      () => false,
+    );
+    if (!canRead) {
+      throw new ConflictError(
+        "A meeting bot is already active for this call in another conversation.",
+        "meeting.active_elsewhere",
+      );
+    }
+    return { session: sessionRowToView(existing), deduplicated: true };
+  }
   markOrgResource(input.orgId, "meetings");
 
-  let started: Awaited<ReturnType<MeetingBridge["startSession"]>>;
-  try {
-    started = await deps.bridge.startSession(
+  const { bridge } = deps;
+  const allowRelay = relay;
+  const send = (interactive: boolean) =>
+    bridge.startSession(
       {
         sessionId,
         mode: cfg.egressMode === "fixed_ip" ? "strict_upstream" : "direct",
@@ -799,7 +1029,7 @@ export async function startMeetingSession(
         platform: parsed.platform,
         meetingUrl: parsed.canonicalUrl,
         displayName: cfg.displayName,
-        transparencyNotice: formatTransparencyNotice(cfg.displayName, sessionCode),
+        transparencyNotice: formatTransparencyNotice(cfg.displayName, sessionCode, interactive),
         sessionCode,
         lobbyTimeoutSec,
         maxDurationSec,
@@ -807,9 +1037,21 @@ export async function startMeetingSession(
         proxyUser,
         proxyPass,
         useLogoCamera: cfg.useLogoCamera,
+        ...(interactive
+          ? { interactive: { version: MEETING_MEDIA_VERSION, microphone: true, screen: true, screenAudio: true } }
+          : {}),
       },
-      { orgId: input.orgId, relay },
+      { orgId: input.orgId, relay: allowRelay },
     );
+  let started: Awaited<ReturnType<MeetingBridge["startSession"]>>;
+  let speaks = wanted;
+  try {
+    started = await send(wanted).catch((error) => {
+      if (!wanted || !(error instanceof MeetingBridgeError) || error.code !== "unsupported") throw error;
+      // No worker here speaks yet: the call is still written down, under a notice that promises no more than that.
+      speaks = false;
+      return send(false);
+    });
   } catch (error) {
     const reason: MeetingFailureReason =
       error instanceof MeetingBridgeError && error.code === "busy" ? "limit" : "bridge_lost";
@@ -860,11 +1102,21 @@ export async function startMeetingSession(
         workerId: started.workerId,
         workerUrl: started.workerUrl,
         workerBootId: started.bootId,
+        workerEpoch: started.epoch ?? null,
+        mediaCapabilities: started.media ?? null,
+        interactive: Boolean(speaks && started.media?.microphone && started.epoch),
         cardMessageId: cardMsg.id,
         updatedAt: now,
       })
-      .where(eq(schema.meetingSessions.id, sessionId))
+      .where(and(eq(schema.meetingSessions.id, sessionId), eq(schema.meetingSessions.status, "requested")))
       .returning();
+    if (!updated) {
+      // A concurrent leave, suspension or workspace reset already ended or erased the session while the worker booted.
+      throw new ConflictError(
+        "Meeting session was stopped before joining completed.",
+        "meeting.stopped_while_starting",
+      );
+    }
   } catch (error) {
     // The bot is on its way to a call nobody will read: called back, and the workspace left free to send it again.
     await deps.bridge.leave(started.workerUrl, sessionId).catch(() => {});
@@ -872,11 +1124,11 @@ export async function startMeetingSession(
     await deps.db
       .update(schema.meetingSessions)
       .set({ status: "failed", failureReason: "bridge_lost", endedAt: now, updatedAt: now })
-      .where(eq(schema.meetingSessions.id, sessionId));
+      .where(and(eq(schema.meetingSessions.id, sessionId), eq(schema.meetingSessions.status, "requested")));
     throw error;
   }
 
-  const view = sessionRowToView(updated!);
+  const view = sessionRowToView(updated);
   if (deps.pubsub) {
     await publishMessageCreated(deps.pubsub, messageView(cardMsg));
     await publishMeetingUpdated(deps.pubsub, { channelId, threadId: input.threadId ?? null, session: view });
@@ -892,6 +1144,7 @@ export async function startMeetingSession(
       urlLabel: parsed.urlLabel,
       egressMode: cfg.egressMode,
       source: input.source,
+      ...(updated?.interactive ? { interactive: true } : {}),
       // The call's audio crossed dougbot.app: said where the workspace looks back at what was done.
       ...(isRelayedMeeting(started.workerUrl) ? { relayed: true } : {}),
     },
@@ -911,14 +1164,15 @@ export async function listMeetingSessions(
   if (options.channelId) {
     await requireChannelAccess(deps.db, userId, orgId, options.channelId);
   }
+  // A call belongs to its conversation: someone who can't read that one doesn't learn the call happened.
+  const channelIds = options.channelId
+    ? [options.channelId]
+    : await userVisibleChannels(deps.db, orgId, userId, { archived: true });
+  if (channelIds.length === 0) return [];
   const rows = await deps.db
     .select()
     .from(schema.meetingSessions)
-    .where(
-      options.channelId
-        ? and(eq(schema.meetingSessions.orgId, orgId), eq(schema.meetingSessions.channelId, options.channelId))
-        : eq(schema.meetingSessions.orgId, orgId),
-    )
+    .where(and(eq(schema.meetingSessions.orgId, orgId), inArray(schema.meetingSessions.channelId, channelIds)))
     .orderBy(desc(schema.meetingSessions.createdAt))
     .limit(Math.min(50, Math.max(1, options.limit ?? 20)));
   return rows.map((r) => sessionRowToView(r));
@@ -982,12 +1236,14 @@ export async function leaveMeetingSession(
     return sessionRowToView(over ?? row);
   }
 
+  // What it was saying and showing first: a worker on its way out takes no more orders.
+  await quietMeetingAssistant(deps, updated ?? row, "leaving");
   if (deps.bridge && row.workerUrl) {
     await deps.bridge.leave(row.workerUrl, sessionId).catch((err) => {
       deps.log?.warn("meeting leave call failed", { sessionId, error: String(err) });
     });
   }
-  const view = sessionRowToView(updated);
+  const view = sessionRowToView((await readMeetingSession(deps, orgId, sessionId)) ?? updated);
   if (deps.pubsub) {
     await publishMeetingUpdated(deps.pubsub, { channelId: row.channelId, threadId: row.threadId, session: view });
   }
@@ -1000,9 +1256,12 @@ export async function leaveMeetingSession(
   return view;
 }
 
-/** Immediately asks active workers of an org to leave (called on workspace suspension, deletion, or reset). */
+/**
+ * Immediately silences and asks active workers of an org to leave (called on workspace suspension, deletion, or reset:
+ * `resetWorkspace`'s `onBeforeReset`, before the rows that say where the bots are go).
+ */
 export async function stopOrgActiveMeetings(
-  deps: Pick<MeetingDeps, "db" | "bridge" | "now" | "log">,
+  deps: Pick<MeetingDeps, "db" | "bridge" | "now" | "log" | "pubsub">,
   orgId: string,
   reason: MeetingFailureReason = "limit",
 ): Promise<number> {
@@ -1014,6 +1273,12 @@ export async function stopOrgActiveMeetings(
       and(eq(schema.meetingSessions.orgId, orgId), notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES)),
     );
   for (const row of active) {
+    // Out of `live` before anything else, so nothing new is said or shown while it is taken down.
+    await deps.db
+      .update(schema.meetingSessions)
+      .set({ status: "leaving", updatedAt: now })
+      .where(eq(schema.meetingSessions.id, row.id));
+    await quietMeetingAssistant(deps, row, "stopped").catch(() => {});
     if (deps.bridge && row.workerUrl) {
       await deps.bridge.leave(row.workerUrl, row.id).catch(() => {});
       await deps.bridge.cleanup(row.workerUrl, row.id).catch(() => {});
@@ -1078,6 +1343,12 @@ function formatMsTimestamp(ms: number): string {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
+/** A line of the transcript for a model; what the bot itself said is told apart from what people decided. */
+const segmentLine = (seg: typeof schema.meetingSegments.$inferSelect) =>
+  `[#${seg.seq} · ${formatMsTimestamp(seg.startMs)}] ${seg.speakerName || "Sistema"}${
+    seg.kind === "assistant" ? " (the assistant, aloud)" : ""
+  }: ${seg.text}`;
+
 /** Builds the full transcript Markdown saved to the Drive document (up to 1M chars). */
 export function buildMeetingTranscriptMarkdown(
   session: typeof schema.meetingSessions.$inferSelect,
@@ -1113,6 +1384,8 @@ export function buildMeetingTranscriptMarkdown(
       lines.push(`- **[#${seg.seq} · ${stamp}]** _[Lacuna na captura: ${seg.text}]_`);
     } else if (seg.kind === "system") {
       lines.push(`- **[#${seg.seq} · ${stamp}]** _${seg.text}_`);
+    } else if (seg.kind === "assistant") {
+      lines.push(`- **[#${seg.seq} · ${stamp}] ${seg.speakerName} (assistente, em voz alta):** ${seg.text}`);
     } else {
       const conf = seg.speakerConfidence === "low" ? " *(falante incerto)*" : "";
       lines.push(`- **[#${seg.seq} · ${stamp}] ${seg.speakerName}${conf}:** ${seg.text}`);
@@ -1152,7 +1425,7 @@ export function buildMapReduceMinutesPrompt(
   };
 
   for (const seg of segments) {
-    const line = `[#${seg.seq} · ${formatMsTimestamp(seg.startMs)}] ${seg.speakerName || "Sistema"}: ${seg.text}`;
+    const line = segmentLine(seg);
     if (
       currentLines.length > 0 &&
       (seg.startMs - winStart >= WINDOW_MS || currentChars + line.length + 1 > MAX_WINDOW_CHARS)
@@ -1320,6 +1593,7 @@ async function finalizeMeetingSession(
   durationSeconds: number,
 ): Promise<MeetingSessionView> {
   const now = deps.now?.() ?? new Date();
+  await quietMeetingAssistant(deps, session, "ended").catch(() => {});
   const segments = await deps.db
     .select()
     .from(schema.meetingSegments)
@@ -1336,14 +1610,29 @@ async function finalizeMeetingSession(
 
   // Single atomic transaction: mark finalized + deliver wait_result notice so crashes never drop minutes.
   const { updatedRow, delivered } = await deps.db.transaction(async (tx) => {
+    // Opt in at the ending only. Keep the work durable even if the process stops before writing minutes.
+    const rules = schema.meetingCalendarRules;
+    const [tracking] =
+      shouldWriteMinutes && session.requestedByUserId
+        ? await tx
+            .select({ days: rules.followUpDays })
+            .from(rules)
+            .where(and(eq(rules.orgId, session.orgId), eq(rules.userId, session.requestedByUserId)))
+            .for("share")
+        : [];
+
     const [updated] = await tx
       .update(schema.meetingSessions)
       .set({
         status: finalState,
+        actionCheckAt: tracking?.days ? new Date(now.getTime() + 300_000) : null,
         failureReason,
         durationSeconds,
         endedAt: session.endedAt ?? now,
         finalizedAt: now,
+        assistantState: "idle",
+        followUpUntil: null,
+        screenShare: null,
         leaseOwner: null,
         leaseExpiresAt: null,
         updatedAt: now,
@@ -1397,6 +1686,13 @@ async function finalizeMeetingSession(
         updatedRow,
         isMeetingSummaryTemplate(updatedRow.templateId) ? updatedRow.templateId : "executive",
       );
+      if (updatedRow.actionCheckAt) {
+        summarized =
+          (await followMeetingActions(deps, session.orgId, session.id, true).catch(() => {
+            deps.log?.warn("meeting action tracking will retry", { sessionId: session.id });
+            return null;
+          })) ?? summarized;
+      }
     } catch (error) {
       deps.log?.warn("failed to write the meeting's structured minutes", {
         sessionId: session.id,
@@ -1417,6 +1713,24 @@ async function finalizeMeetingSession(
     });
   }
   return finalView;
+}
+
+/** On its way out: nothing more is said or shown from here on, and the next pulls ask the worker to leave. */
+async function startLeaving(
+  deps: MeetingDeps,
+  session: SessionRow,
+  reason: string,
+  lastEventSeq = session.lastEventSeq,
+): Promise<SessionRow> {
+  const [row] = await deps.db
+    .update(schema.meetingSessions)
+    .set({ status: "leaving", lastEventSeq, updatedAt: new Date() })
+    .where(eq(schema.meetingSessions.id, session.id))
+    .returning();
+  const leaving = row ?? session;
+  await quietMeetingAssistant(deps, leaving, reason).catch(() => {});
+  await publishMeetingSession(deps, (await readMeetingSession(deps, session.orgId, session.id)) ?? leaving);
+  return leaving;
 }
 
 /**
@@ -1496,8 +1810,33 @@ export async function pollOneMeetingSession(
     return true;
   }
 
+  let current = leased;
+  // The workspace's agents were paused (docs/adr/doug-0136-guardrails-and-governance.md): the bot is one of them, so it
+  // goes. Only autonomous work paused: a person sent it to take notes, so it goes on doing that and nothing else.
+  if (current.status !== "leaving") {
+    const at = { agentId: current.agentId };
+    if (await checkGuardrailPause(deps.db, current.orgId, { ...at, personWaiting: true })) {
+      current = await startLeaving(deps, current, "paused");
+      await recordAudit(deps.db, {
+        orgId: current.orgId,
+        actor: { type: "system", id: "guardrails" },
+        action: "meeting.stopped_by_pause",
+        target: { type: "meeting_session", id: current.id },
+      });
+    } else if (
+      current.interactive &&
+      current.assistantState !== "idle" &&
+      current.assistantState !== "listening" &&
+      (await checkGuardrailPause(deps.db, current.orgId, { ...at, personWaiting: false }))
+    ) {
+      await quietMeetingAssistant(deps, current, "paused");
+    }
+  }
+
   // Asked to leave: said again on every pull until it is out. One ask lost on the way would leave it listening.
-  if (leased.status === "leaving") await deps.bridge.leave(leased.workerUrl, leased.id).catch(() => {});
+  if (current.status === "leaving") await deps.bridge.leave(leased.workerUrl, leased.id).catch(() => {});
+  // The questions a server that stopped was following.
+  else await resumeMeetingTurns(deps, current);
 
   let feed: Awaited<ReturnType<MeetingBridge["pullFeed"]>>;
   try {
@@ -1526,7 +1865,6 @@ export async function pollOneMeetingSession(
     return true;
   }
 
-  let current = leased;
   let maxSeq = current.lastEventSeq;
   let lastSpeechText = "";
   const [prevSeg] = await deps.db
@@ -1544,10 +1882,13 @@ export async function pollOneMeetingSession(
     maxSeq = Math.max(maxSeq, ev.seq);
 
     if (ev.kind === "state_changed") {
+      // Told to leave meanwhile (by a person, a pause): an older word of the worker's doesn't undo it, only the end does.
+      const over = ev.state === "leaving" || MEETING_TERMINAL_STATES.has(ev.state);
+      const { status } = schema.meetingSessions;
       const [u] = await deps.db
         .update(schema.meetingSessions)
         .set({
-          status: ev.state,
+          status: over ? ev.state : sql`case when ${status} = 'leaving' then ${status} else ${ev.state} end`,
           failureReason: ev.reason ?? current.failureReason,
           lastEventSeq: maxSeq,
           updatedAt: new Date(),
@@ -1555,12 +1896,41 @@ export async function pollOneMeetingSession(
         .where(eq(schema.meetingSessions.id, current.id))
         .returning();
       if (u) current = u;
-      if (deps.pubsub) {
-        await publishMeetingUpdated(deps.pubsub, {
-          channelId: current.channelId,
-          threadId: current.threadId,
-          session: sessionRowToView(current),
-        });
+      // It says what the assistant is doing too, and tells the apps.
+      if (current.interactive) current = (await refreshMeetingLive(deps, current.id)) ?? current;
+      else await publishMeetingSession(deps, current);
+      continue;
+    }
+
+    if (ev.kind === "media_state") {
+      const [u] = await deps.db
+        .update(schema.meetingSessions)
+        .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
+        .where(eq(schema.meetingSessions.id, current.id))
+        .returning();
+      if (u) current = u;
+      const mediaState = ev.state;
+      if (ev.channel === "speech") {
+        if (mediaState === "failed" || mediaState === "cancelled") {
+          await utteranceStopped(deps, current.id, ev.id, mediaState, ev.reason);
+          if (mediaState === "cancelled" && ev.reason === "barge_in") {
+            await onMeetingBargeIn(deps, current, ev.id, ev.text);
+          }
+        } else if (mediaState === "ended") {
+          const seg = await utteranceHeard(deps, current, ev.id, ev.seq);
+          if (seg && deps.pubsub) {
+            await publishMeetingSegment(deps.pubsub, {
+              channelId: current.channelId,
+              threadId: current.threadId,
+              sessionId: current.id,
+              segment: segmentRowToView(seg),
+            });
+          }
+        }
+      } else if (mediaState === "active" && ev.text) {
+        recordMeetingScreenShown(current.id, ev.text);
+      } else if (mediaState === "ended" || mediaState === "failed" || mediaState === "cancelled") {
+        await screenShareGone(deps, current, ev.id, ev.reason ?? mediaState);
       }
       continue;
     }
@@ -1616,10 +1986,7 @@ export async function pollOneMeetingSession(
         action: "meeting.stopped_by_participant",
         target: { type: "meeting_session", id: current.id },
       });
-      await deps.db
-        .update(schema.meetingSessions)
-        .set({ status: "leaving", lastEventSeq: maxSeq, updatedAt: new Date() })
-        .where(eq(schema.meetingSessions.id, current.id));
+      current = await startLeaving(deps, current, "participant", maxSeq);
       continue;
     }
 
@@ -1768,6 +2135,8 @@ export async function pollOneMeetingSession(
             segment: segmentRowToView(seg),
           });
         }
+        // Not waited for: what is said next goes on being written down while an answer is looked for.
+        if (seg) void onMeetingSegment(deps, current, seg);
       } else {
         await deps.db
           .update(schema.meetingSessions)
@@ -1833,6 +2202,96 @@ export async function pollDueMeetingSessions(
   return handled.filter((one) => one.status === "fulfilled" && one.value).length;
 }
 
+/**
+ * Independent per-session polling coordinator (doug-0238): each active session runs on its own task so one quiet 8 s
+ * long-poll never delays another active call's wake-word detection or cancellation reconciliation.
+ */
+export function createMeetingSessionPoller(
+  deps: MeetingDeps,
+  leaseOwner: string,
+  options: { waitSec?: number; maxConcurrent?: number; isPaused?: () => boolean } = {},
+) {
+  const maxConcurrent = options.maxConcurrent ?? 10;
+  const waitSec = options.waitSec ?? 8;
+  const inFlight = new Map<string, Promise<void>>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+
+  const startSessionLoop = (sessionId: string) => {
+    if (stopped || inFlight.has(sessionId) || inFlight.size >= maxConcurrent) return;
+    const task = (async () => {
+      try {
+        while (!stopped && !options.isPaused?.()) {
+          const worked = await pollOneMeetingSession(deps, sessionId, leaseOwner, waitSec).catch((error) => {
+            deps.log?.warn("meeting session pull failed", { sessionId, error: String(error) });
+            return false;
+          });
+          if (stopped || options.isPaused?.()) break;
+          // Stop looping locally once the session is terminal or leased elsewhere (`worked === false`).
+          if (!worked) break;
+          await Bun.sleep(100);
+        }
+      } finally {
+        inFlight.delete(sessionId);
+      }
+    })();
+    inFlight.set(sessionId, task);
+  };
+
+  const scan = async () => {
+    if (stopped || options.isPaused?.()) return;
+    const slots = maxConcurrent - inFlight.size;
+    if (slots <= 0) return;
+    const now = deps.now?.() ?? new Date();
+    const due = await deps.db
+      .select({ id: schema.meetingSessions.id })
+      .from(schema.meetingSessions)
+      .where(
+        and(
+          notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
+          deps.bridge ? undefined : eq(schema.meetingSessions.platform, CAPTURE_PLATFORM),
+          or(
+            isNull(schema.meetingSessions.leaseExpiresAt),
+            lte(schema.meetingSessions.leaseExpiresAt, now),
+            eq(schema.meetingSessions.leaseOwner, leaseOwner),
+          ),
+        ),
+      )
+      .limit(maxConcurrent);
+    for (const row of due) {
+      if (inFlight.size >= maxConcurrent) break;
+      startSessionLoop(row.id);
+    }
+  };
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (stopped) return;
+      void scan()
+        .catch((error) => deps.log?.warn("meeting poller scan failed", { error: String(error) }))
+        .finally(() => schedule(inFlight.size > 0 ? 500 : 1_500));
+    }, delayMs);
+    timer.unref?.();
+  };
+
+  return {
+    start(initialDelayMs = 1_500) {
+      if (!stopped && !timer) schedule(initialDelayMs);
+    },
+    async stopAndDrain(timeoutMs = 5_000) {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (inFlight.size === 0) return;
+      await Promise.race([Promise.allSettled([...inFlight.values()]), Bun.sleep(timeoutMs)]);
+    },
+  };
+}
+
 // ─── Context Line & Agent Tools (Control Inside the Doug) ────────────────────
 
 async function hasMeetings(db: Database, orgId: string): Promise<boolean> {
@@ -1884,7 +2343,7 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
   return {
     name: MEETING_JOIN_TOOL,
     description:
-      "Join an external Google Meet or Microsoft Teams call as a visible listen-only note-taker (`DougBot Notes`). This is the ONLY way for an agent to enter a live meeting — NEVER open or join a meeting link in your browser or the person's browser as a fallback. Announces itself in the call chat with `notes stop` before capturing audio, streams live transcript segments to this conversation's card, and publishes structured minutes plus the full transcript to the Drive when finished. To retry a recent failed or ended bot session in this conversation when the person asks to rejoin without re-pasting the URL, pass `session_id`. Only use when a person asks you to join a meeting.",
+      "Join an external Google Meet or Microsoft Teams call as a visible note-taker (`DougBot Notes`). This is the ONLY way for an agent to enter a live meeting — NEVER open or join a meeting link in your browser or the person's browser as a fallback. Announces itself in the call chat with `notes stop` before capturing audio, streams live transcript segments to this conversation's card, and publishes structured minutes plus the full transcript to the Drive when finished. With `interactive` it also answers aloud when someone in the call says \"Doug\", looks things up and can show its screen, a Drive file or a dashboard. To retry a recent failed or ended bot session in this conversation when the person asks to rejoin without re-pasting the URL, pass `session_id`. Only use when a person asks you to join a meeting.",
     scope: "",
     // Always asks via `asksByChoice` (even on "Nunca perguntar") unless the person directly pasted a meeting link in the trigger message.
     sensitive: pastedHashes.size === 0,
@@ -1901,6 +2360,11 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
             "Optional ID of a recent failed or ended meeting bot session in this conversation to retry using its original link.",
         },
         title: { type: "string", description: "Short meeting title if known (<= 120 chars)." },
+        interactive: {
+          type: "boolean",
+          description:
+            "true: takes part aloud when called by name; false: only listens and writes. Leave out for the workspace's setting; set it when the person said which.",
+        },
       },
       additionalProperties: false,
     },
@@ -1911,7 +2375,10 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
       const title = str(input.title);
       return {
         title: `Join meeting ${title ? `"${title}" (${label})` : label}`,
-        detail: `Enter as visible note-taker (listen-only, announces in call chat with "notes stop").`,
+        detail:
+          input.interactive === true
+            ? `Enter as a visible participant: writes notes, answers aloud when called "Doug" and may share a screen (announces it in the call chat with "notes stop").`
+            : `Enter as visible note-taker (announces in call chat with "notes stop").`,
       };
     },
     async execute(input, ctx) {
@@ -2015,11 +2482,12 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
           triggerMessageId: ctx.triggerMessageId,
           agentId: ctx.agentId,
           source: "tool",
+          interactive: typeof input.interactive === "boolean" ? input.interactive : null,
         });
         return {
           content: deduplicated
             ? `Already active in this meeting (${session.urlLabel}, session ${session.id}, status: ${session.status}).`
-            : `Joining ${session.urlLabel} as "${session.displayName}" (session ${session.id}). A live card was posted in this conversation.${relayed ? " This server's bot has no Google account, so DougBot's own bot goes: say in a few words that the call's audio passes through dougbot.app (it isn't kept there)." : ""}`,
+            : `Joining ${session.urlLabel} as "${session.displayName}" (session ${session.id}). A live card was posted in this conversation.${session.interactive ? ' It answers aloud when someone says "Doug".' : input.interactive === true ? " It only listens: this server has no bot or no voice that can speak in calls yet, so say that." : ""}${relayed ? " This server's bot has no Google account, so DougBot's own bot goes: say in a few words that the call's audio passes through dougbot.app (it isn't kept there)." : ""}`,
           data: { meetingSessionId: session.id, status: session.status, deduplicated },
         };
       } catch (error) {
@@ -2029,7 +2497,259 @@ function meetingJoinTool(deps: MeetingDeps, pastedHashes: Set<string>): ToolDefi
   };
 }
 
-function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
+/**
+ * The session a tool call is about: for a person's run, one of a conversation they read (this one's by default); for a
+ * run the call itself started, that call and no other. Null reads the same whether it doesn't exist or isn't theirs.
+ */
+async function toolSession(ctx: ToolContext, sessionId: string, active = false): Promise<SessionRow | null> {
+  const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId ?? "").catch(() => null);
+  if (!authority) return null;
+  if (sessionId && !UUID.test(sessionId)) return null;
+  if (fromMeeting(authority)) {
+    const own = authority.meetingSessionId;
+    if (!own || !UUID.test(own) || (sessionId && sessionId !== own)) return null;
+    const row = await readMeetingSession(ctx, ctx.orgId, own);
+    return row && active && MEETING_TERMINAL_STATES.has(row.status as MeetingSessionState) ? null : row;
+  }
+  const personId = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+  if (!personId) return null;
+  if (sessionId) {
+    const row = await readMeetingSession(ctx, ctx.orgId, sessionId);
+    if (!row) return null;
+    const reads = await requireChannelAccess(ctx.db, personId, ctx.orgId, row.channelId).then(
+      () => true,
+      () => false,
+    );
+    return reads ? row : null;
+  }
+  const [row] = await ctx.db
+    .select()
+    .from(schema.meetingSessions)
+    .where(
+      and(
+        eq(schema.meetingSessions.orgId, ctx.orgId),
+        eq(schema.meetingSessions.channelId, ctx.channelId),
+        active ? notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES) : undefined,
+      ),
+    )
+    .orderBy(desc(schema.meetingSessions.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+const SESSION_INPUT = {
+  type: "string",
+  description: "Optional meeting session ID. Defaults to this conversation's active session.",
+} as const;
+const NO_LIVE_SESSION = { content: "There is no live meeting here for that.", isError: true } as const;
+
+function meetingSpeakTool(deps: MeetingDeps): ToolDefinition {
+  return {
+    name: MEETING_SPEAK_TOOL,
+    description:
+      "Say one to three short sentences aloud in the live interactive meeting: plain spoken words in the call's language, no markdown, links or ids. Waits until finished speaking — great for narrating a screen while presenting before switching to the next view with `meeting_share_screen`. When you are answering a single ask without calling this, your final reply is said aloud automatically.",
+    scope: "",
+    sensitive: false,
+    inputSchema: {
+      type: "object",
+      required: ["text"],
+      properties: {
+        text: { type: "string", maxLength: 600, description: "What to say, as it is heard." },
+        sessionId: SESSION_INPUT,
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      const session = await toolSession(ctx, str(input.sessionId), true);
+      if (!session) return NO_LIVE_SESSION;
+      const text = speakable(str(input.text), { code: " ", link: " " }).slice(0, 600);
+      if (!text) return { content: "Say what to say, in `text`.", isError: true };
+      const [turn] = ctx.triggerMessageId
+        ? await ctx.db
+            .select({ id: schema.meetingTurns.id, status: schema.meetingTurns.status })
+            .from(schema.meetingTurns)
+            .where(
+              and(
+                eq(schema.meetingTurns.sessionId, session.id),
+                eq(schema.meetingTurns.noticeMessageId, ctx.triggerMessageId),
+              ),
+            )
+        : [];
+      if (turn && turn.status === "cancelled") {
+        return {
+          content:
+            "Superseded: a newer request or screen switch replaced this turn — stay quiet and let the newer turn speak.",
+          isError: false,
+        };
+      }
+      const said = await speakInMeeting(deps, session, {
+        text,
+        kind: "tool",
+        turnId: turn?.id ?? null,
+        screenShareId: session.screenShare?.shareId ?? null,
+      });
+      if (!said.ok) {
+        if (said.reason === "barge_in") {
+          if (turn) {
+            await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
+          }
+          return {
+            content:
+              "Interrupted: a participant started speaking over you (barge-in). Yield the floor immediately — do not call meeting_speak or repeat yourself; wait for their new request.",
+            isError: false,
+          };
+        }
+        if (said.reason === "superseded") {
+          if (turn) {
+            await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
+          }
+          return {
+            content:
+              "Superseded: the screen or request changed while this line was queued. Do not repeat the previous screen.",
+            isError: false,
+          };
+        }
+        const why =
+          said.reason === "no_voice"
+            ? "This workspace has no voice that may speak here."
+            : meetingRefusalWords(said.reason);
+        return { content: `Not said in the call: ${why}`, isError: true };
+      }
+      // Its written reply isn't said a second time.
+      if (turn) {
+        await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
+      }
+      return {
+        content: `Said aloud in the call.${turn ? " Your written reply stays in the conversation and is not said again." : ""}`,
+        data: { meetingSessionId: session.id, utteranceId: said.utteranceId },
+      };
+    },
+  };
+}
+
+function meetingShareScreenTool(deps: MeetingDeps): ToolDefinition {
+  return {
+    name: MEETING_SHARE_SCREEN_TOOL,
+    description:
+      "Show something on screen in the live interactive meeting, seamlessly switching in-place if you are already presenting (no flicker or restart): a Drive file (`artifact`: artwork, a video, a mockup, a document, a spreadsheet), a workspace `dashboard`, or your own computer's screen (`vm_desktop`) or browser (`vm_browser`). Pass `say` directly to narrate what is on screen THE INSTANT it appears (zero extra LLM delay, perfectly synced with visuals). Stays up until `meeting_stop_screen`.",
+    scope: "",
+    sensitive: false,
+    inputSchema: {
+      type: "object",
+      required: ["source"],
+      properties: {
+        source: { type: "string", enum: [...MEETING_SCREEN_SOURCES] },
+        artifactId: { type: "string", description: "artifact: the Drive file's id." },
+        dashboardId: { type: "string", description: "dashboard: its id." },
+        label: { type: "string", maxLength: 120, description: "What it is, in a few words, for the meeting's card." },
+        includeAudio: { type: "boolean", description: "A video's own sound (default true)." },
+        say: {
+          type: "string",
+          maxLength: 600,
+          description:
+            "Optional concise spoken explanation (1-3 short plain sentences, no markdown) to say aloud immediately once this screen is live. Keeps voice and screen 100% synced with zero extra delay; your written reply stays in chat and is not spoken again.",
+        },
+        sessionId: SESSION_INPUT,
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      const session = await toolSession(ctx, str(input.sessionId), true);
+      if (!session) return NO_LIVE_SESSION;
+      const [turn] = ctx.triggerMessageId
+        ? await ctx.db
+            .select({ id: schema.meetingTurns.id, status: schema.meetingTurns.status })
+            .from(schema.meetingTurns)
+            .where(
+              and(
+                eq(schema.meetingTurns.sessionId, session.id),
+                eq(schema.meetingTurns.noticeMessageId, ctx.triggerMessageId),
+              ),
+            )
+        : [];
+      if (turn && turn.status !== "running") {
+        return { content: "That screen share request was already cancelled.", isError: true };
+      }
+      const source = MEETING_SCREEN_SOURCES.find((s) => s === input.source);
+      if (!source) return { content: `source must be one of ${MEETING_SCREEN_SOURCES.join(", ")}.`, isError: true };
+      const shared = await startMeetingScreenShare(deps, {
+        session,
+        source,
+        artifactId: str(input.artifactId) || null,
+        dashboardId: str(input.dashboardId) || null,
+        label: str(input.label) || null,
+        // Null in a run the call started: then the session's sponsor stands for who may see it.
+        actorUserId: await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null),
+        includeAudio: input.includeAudio !== false,
+        turnId: turn?.id ?? null,
+      });
+      if (!shared.ok) return { content: `Not shown in the call: ${shared.message}`, isError: true };
+      const sayText = input.say ? speakable(str(input.say), { code: " ", link: " " }).slice(0, 600) : "";
+      if (sayText) {
+        const liveSession = (await readMeetingSession(deps, session.orgId, session.id)) ?? session;
+        const said = await speakInMeeting(deps, liveSession, {
+          text: sayText,
+          kind: "tool",
+          turnId: turn?.id ?? null,
+          screenShareId: shared.shareId,
+        });
+        // Only mark the turn as spoken when audio was actually delivered, barged-in, or superseded;
+        // never claim narration succeeded when voice synthesis/worker failed.
+        if (turn && (said.ok || said.reason === "barge_in" || said.reason === "superseded")) {
+          await ctx.db.update(schema.meetingTurns).set({ spoken: true }).where(eq(schema.meetingTurns.id, turn.id));
+        }
+        if (!said.ok) {
+          if (said.reason === "barge_in") {
+            return {
+              content: `On screen in the call now: ${JSON.stringify(shared.label)}. Interrupted by a participant (barge-in) while narrating — yield immediately and wait for their new request.`,
+              data: { meetingSessionId: session.id, shareId: shared.shareId },
+            };
+          }
+          if (said.reason === "superseded") {
+            return {
+              content: `Screen switched to a newer view while narrating ${JSON.stringify(shared.label)} — stop narrating this view.`,
+              data: { meetingSessionId: session.id, shareId: shared.shareId },
+            };
+          }
+          return {
+            content: `On screen in the call now: ${JSON.stringify(shared.label)}, but I could not narrate it aloud (${said.reason}).`,
+            data: { meetingSessionId: session.id, shareId: shared.shareId, speechFailed: said.reason },
+          };
+        }
+        return {
+          content: `On screen in the call now: ${JSON.stringify(shared.label)}, and narrated aloud.${turn ? " Your written reply stays in the conversation and is not said again." : ""}`,
+          data: { meetingSessionId: session.id, shareId: shared.shareId },
+        };
+      }
+      return {
+        content: `On screen in the call now: ${JSON.stringify(shared.label)}.`,
+        data: { meetingSessionId: session.id, shareId: shared.shareId },
+      };
+    },
+  };
+}
+
+function meetingStopScreenTool(deps: MeetingDeps): ToolDefinition {
+  return {
+    name: MEETING_STOP_SCREEN_TOOL,
+    description: "Stop showing your screen (or a file, or a dashboard) in the live interactive meeting.",
+    scope: "",
+    sensitive: false,
+    inputSchema: { type: "object", properties: { sessionId: SESSION_INPUT }, additionalProperties: false },
+    async execute(input, ctx) {
+      const session = await toolSession(ctx, str(input.sessionId), true);
+      if (!session) return NO_LIVE_SESSION;
+      const cancelledPending = await cancelShareTurns(deps, session.id);
+      const stopped = await stopMeetingScreenShare(deps, session);
+      return {
+        content:
+          stopped || cancelledPending ? "Nothing of yours is on screen in the call now." : "Nothing was being shown.",
+      };
+    },
+  };
+}
+
+function meetingReadLiveTool(): ToolDefinition {
   return {
     name: MEETING_READ_LIVE_TOOL,
     description:
@@ -2039,30 +2759,14 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
     inputSchema: {
       type: "object",
       properties: {
-        sessionId: {
-          type: "string",
-          description: "Optional meeting session ID. Defaults to this conversation's active session.",
-        },
+        sessionId: SESSION_INPUT,
         afterSeq: { type: "number", description: "Optional sequence cursor to read only newer segments." },
         limit: { type: "number", description: "Max segments to return (default 30, max 100)." },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
-      const sessionId = str(input.sessionId);
-      const [session] = sessionId
-        ? await ctx.db
-            .select()
-            .from(schema.meetingSessions)
-            .where(and(eq(schema.meetingSessions.orgId, ctx.orgId), eq(schema.meetingSessions.id, sessionId)))
-        : await ctx.db
-            .select()
-            .from(schema.meetingSessions)
-            .where(
-              and(eq(schema.meetingSessions.orgId, ctx.orgId), eq(schema.meetingSessions.channelId, ctx.channelId)),
-            )
-            .orderBy(desc(schema.meetingSessions.createdAt))
-            .limit(1);
+      const session = await toolSession(ctx, str(input.sessionId));
       if (!session) return { content: "No meeting session found for this conversation.", isError: true };
 
       const afterSeq =
@@ -2085,11 +2789,7 @@ function meetingReadLiveTool(deps: MeetingDeps): ToolDefinition {
         .limit(limit);
       const ordered = segs.reverse();
       const transcriptText =
-        ordered.length === 0
-          ? "(no transcript segments yet)"
-          : ordered
-              .map((s) => `[#${s.seq} · ${formatMsTimestamp(s.startMs)}] ${s.speakerName || "Sistema"}: ${s.text}`)
-              .join("\n");
+        ordered.length === 0 ? "(no transcript segments yet)" : ordered.map(segmentLine).join("\n");
       const participants = (Array.isArray(session.participants) ? session.participants : [])
         .map((p) => p.name)
         .join(", ");
@@ -2119,34 +2819,14 @@ function meetingLeaveTool(deps: MeetingDeps): ToolDefinition {
     inputSchema: {
       type: "object",
       properties: {
-        sessionId: {
-          type: "string",
-          description: "Optional meeting session ID. Defaults to this conversation's active session.",
-        },
+        sessionId: SESSION_INPUT,
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       const personId = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!personId) return { content: "A person must ask to leave a meeting.", isError: true };
-      const sessionId = str(input.sessionId);
-      const [session] = sessionId
-        ? await ctx.db
-            .select()
-            .from(schema.meetingSessions)
-            .where(and(eq(schema.meetingSessions.orgId, ctx.orgId), eq(schema.meetingSessions.id, sessionId)))
-        : await ctx.db
-            .select()
-            .from(schema.meetingSessions)
-            .where(
-              and(
-                eq(schema.meetingSessions.orgId, ctx.orgId),
-                eq(schema.meetingSessions.channelId, ctx.channelId),
-                notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
-              ),
-            )
-            .orderBy(desc(schema.meetingSessions.createdAt))
-            .limit(1);
+      const session = await toolSession(ctx, str(input.sessionId), true);
       if (!session) return { content: "There is no active meeting session to leave.", isError: true };
       const view = await leaveMeetingSession(deps, personId, ctx.orgId, session.id);
       return {
@@ -2171,21 +2851,29 @@ function meetingStatusTool(deps: MeetingDeps): ToolDefinition {
       additionalProperties: false,
     },
     async execute(input, ctx) {
+      const line = (s: MeetingSessionView) =>
+        `- ${s.id} · ${s.platform} · ${s.urlLabel} · ${s.status}${s.failureReason ? ` (${s.failureReason})` : ""} · ${Math.round(s.durationSeconds / 60)} min${s.interactive ? ` · interactive (${s.assistantState})` : ""}${s.screenShare ? ` · showing ${JSON.stringify(s.screenShare.label)}` : ""}${s.transcriptArtifactId ? ` · Drive: ${s.transcriptArtifactId}` : ""}`;
+      if (fromMeeting(await runAuthorityById(ctx.db, ctx.orgId, ctx.runId ?? ""))) {
+        const own = await toolSession(ctx, "");
+        return own
+          ? { content: line(sessionRowToView(own)), data: { count: 1 } }
+          : { content: "This call is over.", isError: true };
+      }
       const personId = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!personId) return { content: "Unavailable outside a person's conversation.", isError: true };
       const limit = typeof input.limit === "number" ? Math.min(20, Math.max(1, Math.floor(input.limit))) : 5;
       const sessions = await listMeetingSessions(deps, personId, ctx.orgId, { limit });
       if (sessions.length === 0) return { content: "No meeting bot sessions recorded in this workspace yet." };
-      const lines = sessions.map(
-        (s) =>
-          `- ${s.id} · ${s.platform} · ${s.urlLabel} · ${s.status}${s.failureReason ? ` (${s.failureReason})` : ""} · ${Math.round(s.durationSeconds / 60)} min${s.transcriptArtifactId ? ` · Drive: ${s.transcriptArtifactId}` : ""}`,
-      );
-      return { content: lines.join("\n"), data: { count: sessions.length } };
+      return { content: sessions.map(line).join("\n"), data: { count: sessions.length } };
     },
   };
 }
 
-/** Exposes meeting bot controls to agents when a person is behind the run: joining needs a `MeetingBridge`. */
+/**
+ * Exposes meeting bot controls to agents when a person is behind the run: joining needs a `MeetingBridge`. A run an
+ * external call started (`meeting`, doug-0238) gets the ones about that call alone: a question asked there may be read,
+ * answered and shown; its minutes, written after it ended, only read.
+ */
 export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {
   return {
     name: "meetings",
@@ -2193,8 +2881,32 @@ export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {
       if (!deps || !ctx.runId || ctx.background) return [];
       // With no bot, the tools about a meeting still serve what a person's browser records.
       if (!deps.bridge && !(await hasMeetings(ctx.db, ctx.orgId))) return [];
+      const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+      if (fromMeeting(authority)) {
+        if (!authority.meetingLive) return [meetingReadLiveTool(), meetingStatusTool(deps)];
+        return [
+          meetingReadLiveTool(),
+          meetingStatusTool(deps),
+          meetingSpeakTool(deps),
+          meetingShareScreenTool(deps),
+          meetingStopScreenTool(deps),
+        ];
+      }
       const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
       if (!person) return [];
+      const [talks] = deps.bridge?.media
+        ? await ctx.db
+            .select({ id: schema.meetingSessions.id })
+            .from(schema.meetingSessions)
+            .where(
+              and(
+                eq(schema.meetingSessions.orgId, ctx.orgId),
+                eq(schema.meetingSessions.interactive, true),
+                notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES),
+              ),
+            )
+            .limit(1)
+        : [];
       const pastedHashes = new Set<string>();
       if (ctx.triggerMessageId) {
         const [msg] = await ctx.db
@@ -2207,9 +2919,11 @@ export function createMeetingToolSource(deps: MeetingDeps | null): ToolSource {
       }
       return [
         ...((await meetingBotAvailable(deps, ctx.orgId)) ? [meetingJoinTool(deps, pastedHashes)] : []),
-        meetingReadLiveTool(deps),
+        meetingReadLiveTool(),
         meetingLeaveTool(deps),
         meetingStatusTool(deps),
+        // Only while a call that can be spoken in is going on: every other run's tools stay as they were.
+        ...(talks ? [meetingSpeakTool(deps), meetingShareScreenTool(deps), meetingStopScreenTool(deps)] : []),
       ];
     },
   };

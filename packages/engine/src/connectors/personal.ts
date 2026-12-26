@@ -124,8 +124,13 @@ export async function connectionFor(db: Database, actorId: string, orgId: string
  * person and grants are read only when a personal connection is among them, so the usual run pays nothing.
  */
 export async function usableConnections(ctx: ToolContext, connections: ConnectorConnection[]) {
+  const personal = connections.some((c) => c.ownerUserId);
+  const authority =
+    ctx.runId && (ctx.background || personal) ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+  // Do not even discover tools on unrelated servers during a scheduled account review.
+  const review = authority?.kind === "routine" ? authority.brief?.review : null;
+  if (review) connections = connections.filter((c) => review.kind === "connectors" && c.id === review.id);
   if (!connections.some((c) => c.ownerUserId)) return { connections, ownGrants: null };
-  const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
   const [check, keys] = await Promise.all([
     personalUseCheck(ctx, authority, { ownerOnly: true }),
     grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),

@@ -372,6 +372,7 @@ const Routine = z
       .string()
       .nullable()
       .openapi({ description: "Its creator, whose reach it has (kept on edit); null once they left." }),
+    reviewId: z.uuid().optional(),
     widget: z
       .object({ id: z.uuid(), dashboardId: z.uuid(), title: z.string() })
       .nullable()
@@ -779,6 +780,7 @@ export function routineRoutes(deps: AppDeps) {
             agentId: z.uuid(),
             prompt: z.string().min(1).max(10_000),
             target: Target,
+            reviewId: z.uuid().optional(),
             trigger: TriggerInput,
             access: Access.optional().openapi({ description: "Ignored: every routine acts (ADR 0109)." }),
             report: Report.optional().openapi({ description: "Default `when_new`." }),

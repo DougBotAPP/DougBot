@@ -135,6 +135,7 @@ import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
 import { VoiceSettingsSection } from "@/components/VoiceSettings";
 import { VaultSection } from "@/components/vault/VaultSection";
+import { WorkResultsCard } from "@/components/WorkResultsCard";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { WorkspaceToolsCard } from "@/components/WorkspaceTools";
 import { WalletEntryCard } from "@/components/wallet/WalletEntryCard";
@@ -1365,6 +1366,7 @@ function UsageSection() {
       </Card>
       <WalletEntryCard />
       <CostBreakdownCard />
+      {can(org, "view_usage") && <WorkResultsCard key={org.id} />}
       <PlanUsageCards machineId={computerId === "all" ? undefined : computerId} />
       <AccountSlotsCard computerId={computerId} onComputerChange={setComputerId} />
       <WorkspaceUsageCapsCard />

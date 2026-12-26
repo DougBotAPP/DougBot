@@ -30,6 +30,7 @@ export function ThreadPage({
   onClose,
   onGone,
   onBack,
+  backLabel,
   onSeeInChannel,
   asTask,
   escInside,
@@ -44,8 +45,10 @@ export function ThreadPage({
   onClose?: () => void;
   /** In the panel: the thread doesn't exist or isn't mine to read (an old link), so the panel gives way. */
   onGone?: () => void;
-  /** In the panel, opened from the search's results: back to them (Esc too). */
+  /** In the panel, opened from the search's results or threads list: back to them (Esc too). */
   onBack?: () => void;
+  /** Accessible label for the back button when `onBack` is set. */
+  backLabel?: string;
   /** In the panel: "Ver em #canal" jumps to this message in the channel beside it instead of navigating (false: not
    * that channel's thread). */
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
@@ -149,7 +152,13 @@ export function ThreadPage({
         ) : mission && !onClose ? (
           <MissionThreadHeader thread={thread} mission={mission} />
         ) : (
-          <ThreadHeader thread={thread} onClose={onClose} onBack={onBack} onSeeInChannel={onSeeInChannel} />
+          <ThreadHeader
+            thread={thread}
+            onClose={onClose}
+            onBack={onBack}
+            backLabel={backLabel}
+            onSeeInChannel={onSeeInChannel}
+          />
         ),
         top: bare ? undefined : isFile ? (
           file && <FileOrigin artifactId={file.artifactId} kind={file.kind} />

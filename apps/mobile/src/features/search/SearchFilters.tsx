@@ -17,10 +17,17 @@ import {
   suggestPlaces,
   typingOperator,
 } from "@dougbot/client/lib/search-filters";
+import {
+  emptySearchLabel,
+  SEARCH_PAGE,
+  useSearchAlternative,
+  type useSearchChips,
+} from "@dougbot/client/lib/search-recovery";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import {
+  ACT_LINE,
   Button,
   EmptyState,
   Filters,
@@ -251,6 +258,41 @@ export function OperatorPicker({
   );
 }
 
+type Recovery = Pick<ReturnType<typeof useSearchChips>, "remove" | "undo">;
+
+function SearchAlternative({
+  chips,
+  text,
+  sort,
+  remove,
+}: {
+  chips: SearchChip[];
+  text: string;
+  sort: SearchSort;
+  remove: Recovery["remove"];
+}) {
+  const { t, i18n } = useTranslation();
+  const alternative = useSearchAlternative(t, i18n.language, useOrgId(), text, { chips, sort });
+  const chip = alternative?.chip;
+  if (!chip) return null;
+  return <Button wide variant="primary" label={alternative.label} onPress={() => remove(chip)} />;
+}
+
+export function SearchUndo({ undo }: Pick<Recovery, "undo">) {
+  const { t, i18n } = useTranslation();
+  if (!undo) return null;
+  return (
+    <View style={[ACT_LINE.row, styles.undo]}>
+      <Text variant="subhead" tone="muted" accessibilityLiveRegion="polite" style={ACT_LINE.text}>
+        {t("searchPage.recovery.removed", {
+          filter: undo.chip ? searchChipLabel(t, i18n.language, undo.chip) : t("searchPage.filter"),
+        })}
+      </Text>
+      <Button size="sm" variant="secondary" label={t("searchPage.recovery.undo")} onPress={undo.restore} />
+    </View>
+  );
+}
+
 /**
  * Messages that pass the filters (ADR 0123), by where they were said (a thread's replies under the thread), the
  * search's words lit, with the sort; a tap opens the conversation at the message (a reply in its thread), or
@@ -258,6 +300,8 @@ export function OperatorPicker({
  */
 export function FilteredResults({
   chips,
+  remove,
+  undo,
   text,
   directory,
   sort,
@@ -265,7 +309,7 @@ export function FilteredResults({
   onClear,
   onOpen,
   onPick,
-}: {
+}: Recovery & {
   chips: SearchChip[];
   text: string;
   directory: SearchDirectory;
@@ -279,7 +323,8 @@ export function FilteredResults({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const hits = useSearch(useOrgId(), text, ["message"], searchFilterInput(chips, sort));
-  const list = hits.data ?? [];
+  const pending = hits.isPlaceholderData || hits.isFetching;
+  const list = pending || hits.isError ? [] : (hits.data ?? []);
   const place = (id: string) => directory.places.find((p) => p.id === id);
   const placeName = (id: string) => {
     const p = place(id);
@@ -299,10 +344,11 @@ export function FilteredResults({
         onChange={(s) => onSort(s as SearchSort)}
       />
       <View style={styles.res}>
+        <SearchUndo undo={undo} />
         <View style={styles.bar}>
           <Text tone="faint" accessibilityRole="text">
-            {list.length >= 100
-              ? t("searchPage.countMore", { count: 100 })
+            {list.length >= SEARCH_PAGE
+              ? t("searchPage.countMore", { count: SEARCH_PAGE })
               : list.length > 0
                 ? t("searchPage.count", { count: list.length })
                 : ""}
@@ -320,8 +366,8 @@ export function FilteredResults({
           ) : null}
         </View>
         {/* The results' own shape while they come, never a spinner. */}
-        {hits.isLoading ? <SkeletonList rows={3} /> : null}
-        {hits.isError && !hits.data ? (
+        {pending ? <SkeletonList rows={3} /> : null}
+        {hits.isError ? (
           <View style={[styles.list, styles.failed]}>
             <RetryLine onRetry={() => void hits.refetch()} />
             <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void hits.refetch()} />
@@ -343,16 +389,18 @@ export function FilteredResults({
             </View>
           </View>
         ))}
-        {hits.isSuccess && list.length === 0 ? (
-          <EmptyState
-            size="inline"
-            title={t("mobile.find.nothing", {
-              q: text.trim() || chips.map((c) => searchChipLabel(t, i18n.language, c)).join(" "),
-            })}
-            {...(onClear && chips.length > 0
-              ? { action: <Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={onClear} /> }
-              : {})}
-          />
+        {hits.isSuccess && !hits.isPlaceholderData && hits.fetchStatus === "idle" && list.length === 0 ? (
+          <View style={styles.list}>
+            <EmptyState size="inline" title={emptySearchLabel(t, i18n.language, chips, text)} />
+            <View style={styles.actions}>
+              {!undo && chips.length > 0 ? (
+                <SearchAlternative chips={chips} text={text} sort={sort} remove={remove} />
+              ) : null}
+              {onClear && chips.length > 0 ? (
+                <Button wide variant="secondary" label={t("filters.clearAll")} onPress={onClear} />
+              ) : null}
+            </View>
+          </View>
         ) : null}
       </View>
     </View>
@@ -373,6 +421,8 @@ const styles = StyleSheet.create({
   hint: { paddingHorizontal: SCREEN_X, paddingTop: 8, paddingBottom: 6 },
   res: { paddingTop: 2 },
   list: { paddingHorizontal: 16 },
+  actions: { gap: 8 },
+  undo: { alignItems: "center", gap: 8, paddingHorizontal: SCREEN_X, paddingTop: 8 },
   failed: { marginTop: 14, gap: 8 },
   bar: {
     flexDirection: "row",

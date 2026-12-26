@@ -115,6 +115,9 @@ export function TeamScreen() {
         {summary}
       </Text>
 
+      <View style={styles.page}>
+        <Button wide variant="secondary" label={t("team.view.office")} onPress={() => router.push("/office")} />
+      </View>
       <SectionHeader title={t("team.view.chart")} />
       <OrgChart lodi={lodi ? { id: lodi.id, name: lodi.name } : null} columns={chart} />
       {team.data && makesAgents(org) ? (
