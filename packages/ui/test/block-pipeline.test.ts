@@ -519,6 +519,17 @@ describe("the words (pipelineWords)", () => {
     expect(pt.actions.handoff_and_card("Rosa")).toBe("Criar card e passar para Rosa");
     expect(pipelineWords("en").createdCards(1)).toBe("1 card created");
   });
+
+  test("reuses frozen locale singletons", () => {
+    const pt = pipelineWords("pt-BR");
+    const en = pipelineWords("en-US");
+    expect(pipelineWords("pt")).toBe(pt);
+    expect(pipelineWords("es")).toBe(en);
+    expect(Object.isFrozen(pt)).toBe(true);
+    expect(Object.isFrozen(pt.actions)).toBe(true);
+    expect(Object.isFrozen(en)).toBe(true);
+    expect(Object.isFrozen(en.card)).toBe(true);
+  });
 });
 
 describe("the pipeline kept in a block's state (readPipelineState)", () => {

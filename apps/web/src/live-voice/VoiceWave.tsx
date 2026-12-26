@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { type Rgb, rgbOf, WAVE_BANDS, WavePainter } from "./voice-wave";
 
 /** The Doug's green and the text's white, if the identity's tokens can't be read. */
 const DOUG_GREEN: Rgb = [156, 250, 5];
 const INK: Rgb = [237, 237, 237];
+/** The glow canvas is heavily blurred by CSS (`filter: blur(6–10px)`): quarter-res saves 16× fill rate. */
+const GLOW_SCALE = 0.25;
 
 /** Fills one's own voice's bands into `me` and everyone else's into `them` (both zeroed first), 0 to 1. */
 export type ReadSpectrum = (me: Float32Array, them: Float32Array) => void;
@@ -20,7 +22,9 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
   const dotsRef = useRef<HTMLCanvasElement>(null);
   const glowRef = useRef<HTMLCanvasElement>(null);
   const readRef = useRef(read);
-  readRef.current = read;
+  useLayoutEffect(() => {
+    readRef.current = read;
+  });
 
   useEffect(() => {
     const el = box.current;
@@ -36,10 +40,13 @@ export function VoiceWave({ read, pitch = 10, className }: { read: ReadSpectrum;
       size.width = el.clientWidth;
       size.height = el.clientHeight;
       size.ratio = Math.min(2, window.devicePixelRatio || 1);
-      for (const canvas of [dotsRef.current, glowRef.current]) {
-        if (!canvas) continue;
-        canvas.width = Math.round(size.width * size.ratio);
-        canvas.height = Math.round(size.height * size.ratio);
+      if (dotsRef.current) {
+        dotsRef.current.width = Math.round(size.width * size.ratio);
+        dotsRef.current.height = Math.round(size.height * size.ratio);
+      }
+      if (glowRef.current) {
+        glowRef.current.width = Math.max(1, Math.round(size.width * size.ratio * GLOW_SCALE));
+        glowRef.current.height = Math.max(1, Math.round(size.height * size.ratio * GLOW_SCALE));
       }
       const css = getComputedStyle(el);
       look.off = css.getPropertyValue("--lv-wave-off").trim() || look.off;

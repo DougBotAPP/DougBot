@@ -33,7 +33,7 @@ export function Mention({
         face != null && "ac-mention--face",
         className,
       )}
-      style={vars ? { ...vars, ...style } : style}
+      style={vars ? (style ? { ...vars, ...style } : vars) : style}
       {...rest}
     >
       {face ? (
@@ -50,13 +50,24 @@ export function Mention({
   );
 }
 
+const TONE_VARS_LIMIT = 256;
+const toneVarsCache = new Map<string, CSSProperties>();
+
 function toneVars(tone: AgentColor): CSSProperties {
+  const cached = toneVarsCache.get(tone);
+  if (cached) return cached;
   const light = mentionTone(tone);
   const dark = mentionTone(tone, true);
-  return {
+  const vars = Object.freeze({
     "--mention-bg": light.background,
     "--mention-ink": light.ink,
     "--mention-bg-dark": dark.background,
     "--mention-ink-dark": dark.ink,
-  } as CSSProperties;
+  }) as CSSProperties;
+  if (toneVarsCache.size >= TONE_VARS_LIMIT) {
+    const oldest = toneVarsCache.keys().next().value;
+    if (oldest !== undefined) toneVarsCache.delete(oldest);
+  }
+  toneVarsCache.set(tone, vars);
+  return vars;
 }

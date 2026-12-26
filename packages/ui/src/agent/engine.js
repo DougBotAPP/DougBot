@@ -42,15 +42,19 @@ export function rgbOf(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+const HEX_BYTE = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+
 /** `a` → `b` by `k` (0..1), as "#rrggbb". */
 export function mixHex(a, b, k) {
-  const A = rgbOf(a);
-  const B = rgbOf(b);
-  return `#${A.map((v, i) =>
-    Math.round(v + (B[i] - v) * k)
-      .toString(16)
-      .padStart(2, "0"),
-  ).join("")}`;
+  const na = Number.parseInt(a.slice(1, 7), 16);
+  const nb = Number.parseInt(b.slice(1, 7), 16);
+  const ar = (na >> 16) & 255;
+  const ag = (na >> 8) & 255;
+  const ab = na & 255;
+  const r = Math.round(ar + (((nb >> 16) & 255) - ar) * k);
+  const g = Math.round(ag + (((nb >> 8) & 255) - ag) * k);
+  const bl = Math.round(ab + ((nb & 255) - ab) * k);
+  return `#${HEX_BYTE[r]}${HEX_BYTE[g]}${HEX_BYTE[bl]}`;
 }
 
 /** Whether `v` is a custom agent color: "#rrggbb". */
@@ -114,19 +118,55 @@ export function contrastOf(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+const COLOR_CACHE_LIMIT = 256;
+const GRADIENT_CACHE = new Map();
+const BODY_TONES_LIGHT = new Map();
+const BODY_TONES_DEEP = new Map();
+const BODY_TONES_RGB_LIGHT = new Map();
+const BODY_TONES_RGB_DEEP = new Map();
+const MENTION_TONE_LIGHT = new Map();
+const MENTION_TONE_DARK = new Map();
+
+function cachePut(map, key, value, limit = COLOR_CACHE_LIMIT) {
+  if (map.size >= limit) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+  return value;
+}
+
+function normalizeColorKey(color) {
+  if (typeof color === "string") {
+    if (Object.hasOwn(AGENT_GRADIENTS, color)) return color;
+    if (isHexColor(color)) return color.toLowerCase();
+  }
+  return "sky";
+}
+
 /**
  * An agent's @mention chip in a theme: a solid tint of its color, so the chip reads the same on a page, a row or a
  * bubble, and its own color pushed toward black (or white in the dark) until the text passes WCAG AA on that tint.
  */
 export function mentionTone(color, dark = false) {
-  const [top, bottom] = gradientOf(color);
+  const map = dark ? MENTION_TONE_DARK : MENTION_TONE_LIGHT;
+  const rawKey = color ?? "sky";
+  const hit = map.get(rawKey);
+  if (hit) return hit;
+  const norm = normalizeColorKey(color);
+  const normHit = norm !== rawKey ? map.get(norm) : undefined;
+  if (normHit) return normHit;
+  const [top, bottom] = gradientOf(norm);
   const background = dark ? mixHex("#181817", bottom, 0.34) : mixHex("#ffffff", bottom, 0.16);
   const base = dark ? top : bottom;
   let ink = base;
   for (let k = 0.05; k <= 1 && contrastOf(ink, background) < 4.5; k += 0.05) {
     ink = mixHex(base, dark ? "#ffffff" : "#000000", k);
   }
-  return { background, ink };
+  const value = Object.freeze({ background, ink });
+  cachePut(map, norm, value);
+  if (rawKey !== norm && typeof color === "string" && isHexColor(color)) cachePut(map, rawKey, value);
+  return value;
 }
 
 /**
@@ -135,7 +175,12 @@ export function mentionTone(color, dark = false) {
  * white, which also keeps it off a dark theme's background); the top is the same hue 26 points lighter.
  */
 export function customGradient(hex) {
-  const [h, s, l0] = hexToHsl(hex);
+  const hit = GRADIENT_CACHE.get(hex);
+  if (hit) return hit;
+  const key = hex.toLowerCase();
+  const cached = key !== hex ? GRADIENT_CACHE.get(key) : undefined;
+  if (cached) return cachePut(GRADIENT_CACHE, hex, cached);
+  const [h, s, l0] = hexToHsl(key);
   let l = Math.max(0.28, Math.min(0.55, l0));
   let bottom = hslToHex(h, s, l);
   while (luminance(bottom) > 0.28 && l > 0.2) {
@@ -150,7 +195,10 @@ export function customGradient(hex) {
     lt -= 0.01;
     top = hslToHex(h, s, lt);
   }
-  return [top, bottom];
+  const pair = Object.freeze([top, bottom]);
+  cachePut(GRADIENT_CACHE, key, pair);
+  if (hex !== key) cachePut(GRADIENT_CACHE, hex, pair);
+  return pair;
 }
 
 /** Where the custom color picker starts: the custom color itself, or the current preset's own tone. */
@@ -176,7 +224,15 @@ export function nearestPreset(color) {
 
 /** An agent color's [top, bottom]: a preset, a custom "#rrggbb", or sky for anything else. */
 export function gradientOf(color) {
-  return AGENT_GRADIENTS[color] ?? (isHexColor(color) ? customGradient(color.toLowerCase()) : AGENT_GRADIENTS.sky);
+  if (!color) return AGENT_GRADIENTS.sky;
+  const hit = GRADIENT_CACHE.get(color);
+  if (hit) return hit;
+  if (typeof color === "string" && Object.hasOwn(AGENT_GRADIENTS, color)) {
+    const preset = AGENT_GRADIENTS[color];
+    cachePut(GRADIENT_CACHE, color, preset);
+    return preset;
+  }
+  return isHexColor(color) ? customGradient(color) : AGENT_GRADIENTS.sky;
 }
 
 /**
@@ -184,10 +240,43 @@ export function gradientOf(color) {
  * big agent on a light halo (the landing's giant), so its top still reads.
  */
 export function bodyTones(color, deep = false) {
-  const [top, bottom] = gradientOf(color);
-  if (deep)
-    return [mixHex(bottom, "#000000", 0.5), mixHex(bottom, "#000000", 0.22), bottom, mixHex(bottom, top, 0.5), top];
-  return [mixHex(bottom, "#000000", 0.38), bottom, mixHex(bottom, top, 0.5), top, mixHex(top, "#ffffff", 0.5)];
+  const map = deep ? BODY_TONES_DEEP : BODY_TONES_LIGHT;
+  const rawKey = color ?? "sky";
+  const hit = map.get(rawKey);
+  if (hit) return hit;
+  const norm = normalizeColorKey(color);
+  const normHit = norm !== rawKey ? map.get(norm) : undefined;
+  if (normHit) return normHit;
+  const [top, bottom] = gradientOf(norm);
+  const tones = Object.freeze(
+    deep
+      ? [mixHex(bottom, "#000000", 0.5), mixHex(bottom, "#000000", 0.22), bottom, mixHex(bottom, top, 0.5), top]
+      : [mixHex(bottom, "#000000", 0.38), bottom, mixHex(bottom, top, 0.5), top, mixHex(top, "#ffffff", 0.5)],
+  );
+  cachePut(map, norm, tones);
+  if (rawKey !== norm && typeof color === "string" && isHexColor(color)) cachePut(map, rawKey, tones);
+  return tones;
+}
+
+function bodyTonesRgb(color, deep = false) {
+  const map = deep ? BODY_TONES_RGB_DEEP : BODY_TONES_RGB_LIGHT;
+  const rawKey = color ?? "sky";
+  const hit = map.get(rawKey);
+  if (hit) return hit;
+  const norm = normalizeColorKey(color);
+  const normHit = norm !== rawKey ? map.get(norm) : undefined;
+  if (normHit) return normHit;
+  const tones = bodyTones(norm, deep);
+  const rgb = new Uint8Array(15);
+  for (let i = 0; i < 5; i++) {
+    const [r, g, b] = rgbOf(tones[i]);
+    rgb[i * 3] = r;
+    rgb[i * 3 + 1] = g;
+    rgb[i * 3 + 2] = b;
+  }
+  cachePut(map, norm, rgb);
+  if (rawKey !== norm && typeof color === "string" && isHexColor(color)) cachePut(map, rawKey, rgb);
+  return rgb;
 }
 
 /** The small pixel agents' body: deep enough for white eyes (navy on the sky). */
@@ -486,6 +575,63 @@ const noise = (x, y) => {
   return s - Math.floor(s);
 };
 
+function makeOffscreen(w, h) {
+  if (typeof ImageData !== "function") return null;
+  let canvas = null;
+  if (typeof OffscreenCanvas === "function") {
+    try {
+      canvas = new OffscreenCanvas(w, h);
+    } catch {
+      canvas = null;
+    }
+  }
+  if (!canvas && typeof document !== "undefined") {
+    canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+  }
+  if (!canvas) return null;
+  const g = canvas.getContext?.("2d");
+  if (!g || typeof g.putImageData !== "function") return null;
+  return { canvas, ctx: g, img: new ImageData(w, h) };
+}
+
+const GRID_SCRATCH = new Map();
+const BODY_BITMAP_CACHE = new Map();
+const BODY_BITMAP_LIMIT = 64;
+
+function gridScratch(n) {
+  let entry = GRID_SCRATCH.get(n);
+  if (entry === undefined) {
+    entry = makeOffscreen(n, n);
+    if (entry) GRID_SCRATCH.set(n, entry);
+  }
+  return entry;
+}
+
+function staticBodyBitmap(color, deep, n) {
+  const key = `${normalizeColorKey(color)}|${deep ? 1 : 0}|${n}`;
+  const cached = BODY_BITMAP_CACHE.get(key);
+  if (cached) return cached;
+  const off = makeOffscreen(n, n);
+  if (!off) return null;
+  const rgb = bodyTonesRgb(color, deep);
+  const data = off.img.data;
+  for (let cy = 0; cy < n; cy++) {
+    const rowOff = cy * n;
+    for (let cx = 0; cx < n; cx++) {
+      const ti = toneAt(cx, cy, n) * 3;
+      const o = (rowOff + cx) * 4;
+      data[o] = rgb[ti];
+      data[o + 1] = rgb[ti + 1];
+      data[o + 2] = rgb[ti + 2];
+      data[o + 3] = 255;
+    }
+  }
+  off.ctx.putImageData(off.img, 0, 0);
+  return cachePut(BODY_BITMAP_CACHE, key, off.canvas, BODY_BITMAP_LIMIT);
+}
+
 /**
  * Draws a whole agent on a 2D canvas at (x, y), side `s` (canvas pixels).
  * Options: `color`, `eyes` (style), `pose` (see eyeShapes; `turn` and
@@ -522,10 +668,11 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
   ctx.translate(-s / 2, -s);
   if (progress >= 1 && (Math.abs(backX) > 0.5 || Math.abs(backY) > 0.5)) {
     const slices = Math.max(2, Math.round(Math.hypot(backX, backY) / (s / 24)));
+    const midSide = mixHex(tones[0], tones[1], 0.35);
     for (let k = slices; k >= 1; k--) {
       const f = k / slices;
       // Back slices darkest; the one right behind the face catches a little light (the edge).
-      ctx.fillStyle = k === 1 ? tones[1] : k % 2 && slices > 3 ? tones[0] : mixHex(tones[0], tones[1], 0.35);
+      ctx.fillStyle = k === 1 ? tones[1] : k % 2 && slices > 3 ? tones[0] : midSide;
       traceBody(ctx, fx + backX * f, fy + backY * f, fw, fh);
       ctx.fill();
     }
@@ -538,22 +685,83 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
     traceBody(ctx, 0, 0, s, s);
     ctx.clip();
   }
-  for (let cy = 0; cy < n; cy++)
-    for (let cx = 0; cx < n; cx++) {
-      const u = (cx + 0.5) / n;
-      const v = (cy + 0.5) / n;
-      const tone = tones[toneAt(cx, cy, n, pose.turn)];
-      if (progress < 1) {
-        if (!inBody(u, v)) continue;
-        const order = 0.55 * noise(cx, cy) + 0.45 * ((1 - v) * 0.6 + u * 0.4);
-        const show = progress * 1.15 - order;
-        if (show <= 0) continue;
-        ctx.fillStyle = show < 0.08 ? "#eef7ff" : tone;
-      } else ctx.fillStyle = tone;
-      const x0 = Math.round(cx * p);
-      const y0 = Math.round(cy * p);
-      ctx.fillRect(x0, y0, Math.round((cx + 1) * p) - x0 + 0.5, Math.round((cy + 1) * p) - y0 + 0.5);
+  let blitted = false;
+  if (typeof ctx.drawImage === "function") {
+    if (progress >= 1 && tx === 0 && ty === 0) {
+      const bmp = staticBodyBitmap(opts.color, opts.deep, n);
+      if (bmp) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bmp, 0, 0, n, n, 0, 0, s, s);
+        blitted = true;
+      }
+    } else {
+      const scratch = gridScratch(n);
+      if (scratch) {
+        const rgb = bodyTonesRgb(opts.color, opts.deep);
+        const data = scratch.img.data;
+        if (progress < 1) {
+          data.fill(0);
+          for (let cy = 0; cy < n; cy++) {
+            const v = (cy + 0.5) / n;
+            const rowOff = cy * n;
+            for (let cx = 0; cx < n; cx++) {
+              const u = (cx + 0.5) / n;
+              if (!inBody(u, v)) continue;
+              const order = 0.55 * noise(cx, cy) + 0.45 * ((1 - v) * 0.6 + u * 0.4);
+              const show = progress * 1.15 - order;
+              if (show <= 0) continue;
+              const o = (rowOff + cx) * 4;
+              if (show < 0.08) {
+                data[o] = 0xee;
+                data[o + 1] = 0xf7;
+                data[o + 2] = 0xff;
+              } else {
+                const ti = toneAt(cx, cy, n, pose.turn) * 3;
+                data[o] = rgb[ti];
+                data[o + 1] = rgb[ti + 1];
+                data[o + 2] = rgb[ti + 2];
+              }
+              data[o + 3] = 255;
+            }
+          }
+        } else {
+          for (let cy = 0; cy < n; cy++) {
+            const rowOff = cy * n;
+            for (let cx = 0; cx < n; cx++) {
+              const ti = toneAt(cx, cy, n, pose.turn) * 3;
+              const o = (rowOff + cx) * 4;
+              data[o] = rgb[ti];
+              data[o + 1] = rgb[ti + 1];
+              data[o + 2] = rgb[ti + 2];
+              data[o + 3] = 255;
+            }
+          }
+        }
+        scratch.ctx.putImageData(scratch.img, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(scratch.canvas, 0, 0, n, n, 0, 0, s, s);
+        blitted = true;
+      }
     }
+  }
+  if (!blitted) {
+    for (let cy = 0; cy < n; cy++)
+      for (let cx = 0; cx < n; cx++) {
+        const u = (cx + 0.5) / n;
+        const v = (cy + 0.5) / n;
+        const tone = tones[toneAt(cx, cy, n, pose.turn)];
+        if (progress < 1) {
+          if (!inBody(u, v)) continue;
+          const order = 0.55 * noise(cx, cy) + 0.45 * ((1 - v) * 0.6 + u * 0.4);
+          const show = progress * 1.15 - order;
+          if (show <= 0) continue;
+          ctx.fillStyle = show < 0.08 ? "#eef7ff" : tone;
+        } else ctx.fillStyle = tone;
+        const x0 = Math.round(cx * p);
+        const y0 = Math.round(cy * p);
+        ctx.fillRect(x0, y0, Math.round((cx + 1) * p) - x0 + 0.5, Math.round((cy + 1) * p) - y0 + 0.5);
+      }
+  }
   ctx.restore();
   if (opts.withEyes !== false && progress > 0.92) drawEyes(ctx, 0, 0, s, eyeShapes(opts.eyes, pose));
   if (opts.after && progress > 0.92) opts.after(ctx, s, frame);
@@ -733,6 +941,40 @@ export const ACCESSORY_NAMES = ["none", ...Object.keys(ACCESSORIES)];
 /** How far an accessory reaches past the body, in body fractions: room to leave around a drawn agent. */
 export const ACCESSORY_REACH = { top: 9 / 16, left: 1 / 16, right: 2 / 16, bottom: 7 / 16 };
 
+const ACCESSORY_BITMAP_CACHE = new Map();
+
+function accessoryBitmap(name, a, lit) {
+  const key = lit ? `${name}:1` : name;
+  const cached = ACCESSORY_BITMAP_CACHE.get(key);
+  if (cached) return cached;
+  let w = 0;
+  for (let j = 0; j < a.rows.length; j++) if (a.rows[j].length > w) w = a.rows[j].length;
+  const h = a.rows.length;
+  const off = makeOffscreen(w, h);
+  if (!off) return null;
+  const data = off.img.data;
+  for (let j = 0; j < h; j++) {
+    const row = a.rows[j];
+    for (let i = 0; i < row.length; i++) {
+      let ch = row[i];
+      if (ch === " ") continue;
+      const gx = a.ox + i;
+      const gy = a.oy + j;
+      if (CHECK[ch]) ch = CHECK[ch][(gx + gy) & 1];
+      const hex = ch === "A" ? (lit ? "#ffd0c9" : "#ff6b5e") : (ACCESSORY_PALETTE[ch] ?? "#000000");
+      const [r, g, b] = rgbOf(hex);
+      const o = (j * w + i) * 4;
+      data[o] = r;
+      data[o + 1] = g;
+      data[o + 2] = b;
+      data[o + 3] = 255;
+    }
+  }
+  off.ctx.putImageData(off.img, 0, 0);
+  ACCESSORY_BITMAP_CACHE.set(key, off.canvas);
+  return off.canvas;
+}
+
 /**
  * Draws an accessory on a body of side `s` in the body's own space (inside
  * drawAgent's `after`): `frame` adds the head's parallax, `t` and `active`
@@ -744,6 +986,17 @@ export function drawAccessory(ctx, s, name, frame, t = 0, active = false) {
   const u = s / 16;
   const hx = (frame?.head?.[0] ?? 0) * s;
   const hy = (frame?.head?.[1] ?? 0) * s;
+  const lit = Boolean(active && Math.floor(t * 3) % 2);
+  if (typeof ctx.drawImage === "function") {
+    const bmp = accessoryBitmap(name, a, name === "antenna" && lit);
+    if (bmp) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bmp, a.ox * u + hx, a.oy * u + hy, bmp.width * u, bmp.height * u);
+      ctx.restore();
+      return;
+    }
+  }
   for (let j = 0; j < a.rows.length; j++) {
     const row = a.rows[j];
     for (let i = 0; i < row.length; i++) {
@@ -752,8 +1005,7 @@ export function drawAccessory(ctx, s, name, frame, t = 0, active = false) {
       const gx = a.ox + i;
       const gy = a.oy + j;
       if (CHECK[ch]) ch = CHECK[ch][(gx + gy) & 1];
-      ctx.fillStyle =
-        ch === "A" ? (active && Math.floor(t * 3) % 2 ? "#ffd0c9" : "#ff6b5e") : (ACCESSORY_PALETTE[ch] ?? "#000000");
+      ctx.fillStyle = ch === "A" ? (lit ? "#ffd0c9" : "#ff6b5e") : (ACCESSORY_PALETTE[ch] ?? "#000000");
       ctx.fillRect(gx * u + hx, gy * u + hy, u + 0.6, u + 0.6);
     }
   }

@@ -604,15 +604,16 @@ function FormatBar({
   onLeave: (to: EventTarget | null, back?: boolean) => void;
 }) {
   const [focus, setFocus] = useState(0);
-  const used = useRef(false);
+  const [used, setUsed] = useState(false);
   const open = range !== null;
-  if (open) used.current = true;
+  if (open && !used) setUsed(true);
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? 0;
   const mod = modKey();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is why it runs again, the words under it moved
   useLayoutEffect(() => {
     if (!open) return;
+    let frame = 0;
     const place = () => {
       const el = barRef.current;
       const text = field.current;
@@ -626,15 +627,33 @@ function FormatBar({
       el.style.left = `${to.left - origin.left}px`;
       el.style.top = `${to.top - origin.top}px`;
     };
+    const schedule = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        place();
+        return;
+      }
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    };
+    const onScroll = (e: Event) => {
+      const ta = field.current;
+      if (!ta) return;
+      const target = e.target;
+      if (target === ta || (target instanceof Node && target.contains(ta))) schedule();
+    };
     place();
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", schedule);
     return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", schedule);
     };
   }, [open, start, end, value, field, card, barRef]);
-  if (!used.current) return null;
+  if (!used) return null;
   const move = (i: number) => {
     const next = (i + FORMAT_KINDS.length) % FORMAT_KINDS.length;
     setFocus(next);
@@ -1008,18 +1027,30 @@ export function Composer({
   const track = (text: string, caret: number) => {
     if (links) {
       const nextLink = linkQuery(text, caret);
-      if (nextLink?.start !== linkToken?.start || nextLink?.query !== linkToken?.query) {
+      const nextLinkStart = nextLink?.start;
+      const nextLinkQuery = nextLink?.query;
+      const curLinkStart = linkToken?.start;
+      const curLinkQuery = linkToken?.query;
+      if (nextLinkStart !== curLinkStart || nextLinkQuery !== curLinkQuery) {
         setLinkToken(nextLink);
         setActive(0);
       }
     }
     const nextChannel = channels ? channelQuery(text, caret) : null;
-    if (channels && (nextChannel?.start !== channelToken?.start || nextChannel?.query !== channelToken?.query)) {
+    const nextChannelStart = nextChannel?.start;
+    const nextChannelQuery = nextChannel?.query;
+    const curChannelStart = channelToken?.start;
+    const curChannelQuery = channelToken?.query;
+    if (channels && (nextChannelStart !== curChannelStart || nextChannelQuery !== curChannelQuery)) {
       setChannelToken(nextChannel);
       setActive(0);
     }
     const nextSkill = skills ? skillQuery(text, caret) : null;
-    if (skills && (nextSkill?.start !== skillToken?.start || nextSkill?.query !== skillToken?.query)) {
+    const nextSkillStart = nextSkill?.start;
+    const nextSkillQuery = nextSkill?.query;
+    const curSkillStart = skillToken?.start;
+    const curSkillQuery = skillToken?.query;
+    if (skills && (nextSkillStart !== curSkillStart || nextSkillQuery !== curSkillQuery)) {
       setSkillToken(nextSkill);
       setActive(0);
     }
@@ -1028,15 +1059,19 @@ export function Composer({
         dismissed !== null &&
         dismissed !== -1 &&
         dismissed !== -2 &&
-        nextChannel?.start !== dismissed &&
-        nextSkill?.start !== dismissed
+        nextChannelStart !== dismissed &&
+        nextSkillStart !== dismissed
       ) {
         setDismissed(null);
       }
       return;
     }
     const next = mentionQuery(text, caret);
-    if (next?.start !== token?.start || next?.query !== token?.query) {
+    const nextStart = next?.start;
+    const nextQuery = next?.query;
+    const curStart = token?.start;
+    const curQuery = token?.query;
+    if (nextStart !== curStart || nextQuery !== curQuery) {
       setToken(next);
       setActive(0);
     }
@@ -1045,9 +1080,9 @@ export function Composer({
       dismissed !== null &&
       dismissed !== -1 &&
       dismissed !== -2 &&
-      next?.start !== dismissed &&
-      nextChannel?.start !== dismissed &&
-      nextSkill?.start !== dismissed
+      nextStart !== dismissed &&
+      nextChannelStart !== dismissed &&
+      nextSkillStart !== dismissed
     ) {
       setDismissed(null);
     }
@@ -1240,28 +1275,30 @@ export function Composer({
     setAsking(false);
     if (!recording) ref.current?.focus();
   };
-  keyOwner.current = (e) => {
-    const target = e.target instanceof Element ? e.target : null;
-    if (asking) {
-      if (e.key === "Escape" || (e.key === "Enter" && !target?.closest(".ac-composer__voice-ask button"))) {
+  useLayoutEffect(() => {
+    keyOwner.current = (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (asking) {
+        if (e.key === "Escape" || (e.key === "Enter" && !target?.closest(".ac-composer__voice-ask button"))) {
+          e.preventDefault();
+          e.stopPropagation();
+          keepTake();
+        }
+        return true;
+      }
+      if (target?.closest("button, a") && e.key !== "Escape") return true;
+      const layer = target?.closest(OTHER_KEYS);
+      if (layer && layer !== ref.current && !layer.contains(box.current)) return true;
+      if (e.key === "Escape" && typed) {
         e.preventDefault();
         e.stopPropagation();
-        keepTake();
+        if (rec.phase === "rec" && !rec.hold) rec.togglePause();
+        setAsking(true);
+        return true;
       }
-      return true;
-    }
-    if (target?.closest("button, a") && e.key !== "Escape") return true;
-    const layer = target?.closest(OTHER_KEYS);
-    if (layer && layer !== ref.current && !layer.contains(box.current)) return true;
-    if (e.key === "Escape" && typed) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (rec.phase === "rec" && !rec.hold) rec.togglePause();
-      setAsking(true);
-      return true;
-    }
-    return false;
-  };
+      return false;
+    };
+  });
   const hasMic = Boolean(voice) && !disabled && !audio && voiceRecordingSupported();
   const showRecordButton = hasMic && !dictation;
   const showDictation = dictation && !disabled && !recording;
@@ -1270,7 +1307,11 @@ export function Composer({
   const emojiOn = Boolean(emoji) && !disabled;
   const morePlus = Boolean(plusItems) && !disabled;
   const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu || morePlus);
-  const attachClick = onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined);
+  const canAttach = Boolean(onAttach || onFiles);
+  const triggerAttach = () => {
+    if (onAttach) onAttach();
+    else if (onFiles) fileInput.current?.click();
+  };
   // The held "+": a pointer press is taken before the menu sees it (Radix opens on pointerdown), so a short one opens
   // it on release and a long one becomes the hold. Keys still open it as always.
   const [plusOpen, setPlusOpen] = useState(false);
@@ -1311,7 +1352,7 @@ export function Composer({
           const press = endPlusPress(false);
           if (!press || press.held) return;
           if (plusMenu) setPlusOpen(true);
-          else attachClick?.();
+          else if (canAttach) triggerAttach();
         },
         onPointerCancel: () => void endPlusPress(true),
         // The click after a pointer press was handled on release; a key's click (detail 0) goes on.
@@ -1609,8 +1650,8 @@ export function Composer({
                       icon="plus"
                       className="ac-composer__plus"
                       aria-label={attachLabel}
-                      onClick={attachClick}
-                      disabled={!attachClick || disabled}
+                      onClick={canAttach ? triggerAttach : undefined}
+                      disabled={!canAttach || disabled}
                     />
                   </PlusHold>
                 )}
@@ -1633,8 +1674,8 @@ export function Composer({
                         />
                       }
                     >
-                      {attachLabel && attachClick && (
-                        <MenuItem icon="attach" onSelect={attachClick}>
+                      {attachLabel && canAttach && (
+                        <MenuItem icon="attach" onSelect={triggerAttach}>
                           {attachLabel}
                         </MenuItem>
                       )}
@@ -1651,7 +1692,7 @@ export function Composer({
                       )}
                       {morePlus && (
                         <>
-                          {((attachLabel && attachClick) || emojiOn || recordInMenu) && <MenuSeparator />}
+                          {((attachLabel && canAttach) || emojiOn || recordInMenu) && <MenuSeparator />}
                           {plusItems}
                         </>
                       )}

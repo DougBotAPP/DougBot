@@ -75,6 +75,9 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+const GRADIENT_CACHE_LIMIT = 256;
+const gradientCache = new Map<string, [string, string]>();
+
 function customGradient(hex: string): [string, string] {
   const [h, s, l0] = hexToHsl(hex);
   let l = Math.max(0.28, Math.min(0.55, l0));
@@ -89,12 +92,35 @@ function customGradient(hex: string): [string, string] {
     lt -= 0.01;
     top = hslToHex(h, s, lt);
   }
-  return [top, bottom];
+  return Object.freeze([top, bottom]) as unknown as [string, string];
 }
 
 /** An agent color's [top, bottom]: a preset, a custom "#rrggbb", or sky for anything else. */
 export function gradientOf(color?: AgentColorName | string): [string, string] {
-  const preset = color && Object.hasOwn(AGENT_GRADIENTS, color) ? AGENT_GRADIENTS[color as AgentColorName] : undefined;
-  if (preset) return preset;
-  return isHexColor(color) ? customGradient(color.toLowerCase()) : AGENT_GRADIENTS.sky;
+  if (!color) return AGENT_GRADIENTS.sky;
+  const cached = gradientCache.get(color);
+  if (cached) return cached;
+  if (Object.hasOwn(AGENT_GRADIENTS, color)) {
+    const preset = AGENT_GRADIENTS[color as AgentColorName];
+    if (preset) {
+      gradientCache.set(color, preset);
+      return preset;
+    }
+  }
+  if (!isHexColor(color)) return AGENT_GRADIENTS.sky;
+  const lower = color.toLowerCase();
+  const pair = gradientCache.get(lower) ?? customGradient(lower);
+  if (gradientCache.size >= GRADIENT_CACHE_LIMIT) {
+    const oldest = gradientCache.keys().next().value;
+    if (oldest !== undefined) gradientCache.delete(oldest);
+  }
+  gradientCache.set(color, pair);
+  if (lower !== color) {
+    if (gradientCache.size >= GRADIENT_CACHE_LIMIT) {
+      const oldest = gradientCache.keys().next().value;
+      if (oldest !== undefined) gradientCache.delete(oldest);
+    }
+    gradientCache.set(lower, pair);
+  }
+  return pair;
 }
