@@ -82,7 +82,39 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type MessageRow = typeof agentMailMessages.$inferSelect;
 
-function summaryOf(row: MessageRow): MailSummary {
+/** Metadata columns read by `summaryOf`: skips the multi-KB `text` body TOAST on mailbox listings. */
+const MAIL_SUMMARY_COLUMNS = {
+  id: agentMailMessages.id,
+  folder: agentMailMessages.folder,
+  fromAddress: agentMailMessages.fromAddress,
+  fromName: agentMailMessages.fromName,
+  to: agentMailMessages.to,
+  cc: agentMailMessages.cc,
+  subject: agentMailMessages.subject,
+  sentAt: agentMailMessages.sentAt,
+  snippet: agentMailMessages.snippet,
+  unread: agentMailMessages.unread,
+  flagged: agentMailMessages.flagged,
+  attachments: agentMailMessages.attachments,
+};
+
+type SummaryRow = Pick<
+  MessageRow,
+  | "id"
+  | "folder"
+  | "fromAddress"
+  | "fromName"
+  | "to"
+  | "cc"
+  | "subject"
+  | "sentAt"
+  | "snippet"
+  | "unread"
+  | "flagged"
+  | "attachments"
+>;
+
+function summaryOf(row: SummaryRow): MailSummary {
   return {
     id: row.id,
     folder: row.folder,
@@ -254,7 +286,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             where.push(lt(agentMailMessages.sentAt, new Date(query.before)));
           if (query.unreadOnly) where.push(eq(agentMailMessages.unread, true));
           const rows = await db
-            .select()
+            .select(MAIL_SUMMARY_COLUMNS)
             .from(agentMailMessages)
             .where(and(...where))
             .orderBy(desc(agentMailMessages.receivedAt), desc(agentMailMessages.id))

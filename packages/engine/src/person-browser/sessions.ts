@@ -135,23 +135,36 @@ export async function panelSessions(
   }>(
     await db.execute(sql`
       select m.id, m.channel_id, m.body, m.created_at, m.meta,
-        (select r.agent_id from agent_runs r where r.org_id = m.org_id and r.thread_root_id = m.id
-          order by r.created_at limit 1) as agent_id,
-        (select max(t.created_at) from messages t where t.org_id = m.org_id and t.thread_id = m.id
-          and t.deleted_at is null) as last_at,
-        exists (select 1 from agent_runs r where r.org_id = m.org_id and r.thread_root_id = m.id
-          and r.status in ('queued', 'running')) as working,
-        exists (select 1 from agent_runs r where r.org_id = m.org_id and r.thread_root_id = m.id
-          and (r.status = 'waiting_approval' or (r.status = 'waiting_input' and r.waiting_machine_id is null))) as waiting
+        runs.agent_id,
+        replies.last_at,
+        coalesce(runs.working, false) as working,
+        coalesce(runs.waiting, false) as waiting
       from messages m
       join channels c on c.id = m.channel_id and c.org_id = m.org_id
+      left join lateral (
+        select max(t.created_at) as last_at
+        from messages t
+        where t.org_id = m.org_id
+          and t.channel_id = m.channel_id
+          and t.thread_id = m.id
+          and t.deleted_at is null
+          and t.created_at >= now() - interval '61 days'
+          and t.created_at >= m.created_at
+      ) replies on true
+      left join lateral (
+        select
+          (array_agg(r.agent_id order by r.created_at))[1] as agent_id,
+          bool_or(r.status in ('queued', 'running')) as working,
+          bool_or(r.status = 'waiting_approval' or (r.status = 'waiting_input' and r.waiting_machine_id is null)) as waiting
+        from agent_runs r
+        where r.org_id = m.org_id and r.thread_root_id = m.id
+      ) runs on true
       where m.org_id = ${input.orgId}::uuid and m.author_user_id = ${input.userId}
         and m.thread_id is null and m.deleted_at is null and m.meta->>'panelSession' = 'true'
         and m.created_at > now() - interval '60 days'
         and (exists (select 1 from channel_members cm where cm.channel_id = c.id and cm.user_id = ${input.userId})
           or (c.kind = 'channel' and c.visibility = 'public')) and c.deleted_at is null
-      order by greatest(m.created_at, coalesce((select max(t.created_at) from messages t where t.org_id = m.org_id
-        and t.thread_id = m.id and t.deleted_at is null), m.created_at)) desc
+      order by greatest(m.created_at, coalesce(replies.last_at, m.created_at)) desc
       limit ${limit}`),
   );
   const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString();

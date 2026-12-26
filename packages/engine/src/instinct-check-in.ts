@@ -1,11 +1,13 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
-import { runAuthority } from "./authority";
+import { and, type Database, desc, type Executor, eq, gte, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { fromOutside, runAuthority, steeredByOf, transcriptKeys } from "./authority";
 import { endsAsking } from "./brakes";
 import { publishDelivery } from "./delivery";
-import { stillHere } from "./follow-through";
+import { eligibleChannelAgents } from "./dispatch";
 import { cutText } from "./format";
 import { INSTINCT_DEFAULT } from "./instinct";
+import { uuidv7PartitionFloor } from "./partition-bounds";
+import { personCanPost } from "./routine-state";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 
@@ -61,22 +63,50 @@ const OPEN_PROPOSAL_WORDS =
  * The agent's last word in the run's conversation when it is a question, an open proposal card (unacted `block_actions`
  * or `meta.proactiveProposals`), or an explicit commitment waiting on the person, and nobody wrote since; else null.
  */
-async function openQuestion(db: Executor, run: AgentRun): Promise<string | null> {
+type CheckInRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "replyInThread"
+  | "hop"
+  | "trigger"
+  | "stretchId"
+  | "background"
+  | "finishedAt"
+>;
+
+async function openQuestion(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "channelId" | "agentId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
+): Promise<string | null> {
   const thread = replyThreadOf(run);
-  const [last] = await db
-    .select({ id: messages.id, authorAgentId: messages.authorAgentId, body: messages.body, meta: messages.meta })
+  const baseWhere = and(
+    eq(messages.orgId, run.orgId),
+    eq(messages.channelId, run.channelId),
+    thread ? eq(messages.threadId, thread) : isNull(messages.threadId),
+    isNull(messages.deletedAt),
+    sql`${messages.meta}->'notice' is null`,
+  );
+  const cols = { id: messages.id, authorAgentId: messages.authorAgentId, body: messages.body, meta: messages.meta };
+  const floor = uuidv7PartitionFloor(run.id);
+  let [last] = await db
+    .select(cols)
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, run.channelId),
-        thread ? eq(messages.threadId, thread) : isNull(messages.threadId),
-        isNull(messages.deletedAt),
-        sql`${messages.meta}->'notice' is null`,
-      ),
-    )
+    .where(floor ? and(baseWhere, gte(messages.createdAt, floor)) : baseWhere)
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
+  if (!last && floor) {
+    [last] = await db
+      .select(cols)
+      .from(messages)
+      .where(baseWhere)
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(1);
+  }
   if (!last || last.authorAgentId !== run.agentId || last.meta?.proactiveId) return null;
   if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return last.body;
   const meta = (last.meta ?? {}) as {
@@ -141,9 +171,24 @@ export async function sweepInstinctCheckIns(
   const maxPerDay = Math.max(1, deps.maxPerDay ?? CHECK_IN.perPersonPerDay);
   const from = new Date(now.getTime() - CHECK_IN.beforeHours * 3600_000);
   const to = new Date(now.getTime() - CHECK_IN.afterHours * 3600_000);
-  const candidates = rowsOf<{ id: string }>(
+  const candidates = rowsOf<{
+    id: string;
+    org_id: string;
+    agent_id: string;
+    channel_id: string;
+    thread_root_id: string;
+    trigger_message_id: string;
+    reply_in_thread: boolean;
+    hop: number;
+    trigger: AgentRun["trigger"];
+    stretch_id: string | null;
+    background: boolean;
+    finished_at: Date | string | null;
+  }>(
     await db.execute(sql`
-      select r.id from ${agentRuns} r
+      select r.id, r.org_id, r.agent_id, r.channel_id, r.thread_root_id, r.trigger_message_id,
+        r.reply_in_thread, r.hop, r.trigger, r.stretch_id, r.background, r.finished_at
+      from ${agentRuns} r
       left join ${organizationSettings} s on s.org_id = r.org_id
       where coalesce(s.instinct_mode, ${INSTINCT_DEFAULT})
         and r.status = 'done' and not r.background and r.work_id is null
@@ -162,18 +207,45 @@ export async function sweepInstinctCheckIns(
       limit 200`),
   );
   let sent = 0;
-  for (const { id } of candidates) {
-    const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, id));
-    if (!run?.finishedAt) continue;
+  for (const row of candidates) {
+    if (!row.finished_at) continue;
+    const finishedAt = row.finished_at instanceof Date ? row.finished_at : new Date(row.finished_at);
+    const run: CheckInRun = {
+      id: row.id,
+      orgId: row.org_id,
+      agentId: row.agent_id,
+      channelId: row.channel_id,
+      threadRootId: row.thread_root_id,
+      triggerMessageId: row.trigger_message_id,
+      replyInThread: Boolean(row.reply_in_thread),
+      hop: Number(row.hop),
+      trigger: row.trigger,
+      stretchId: row.stretch_id,
+      background: Boolean(row.background),
+      finishedAt,
+    };
     const question = await openQuestion(db, run);
     if (!question) continue;
-    const authority = await runAuthority(db, run);
+    let authority = await runAuthority(db, run);
+    // Avoid detoasting `agent_runs.transcript` for person runs; only read `steeredBy` when unattended.
+    if (authority.kind === "unattended" && !fromOutside(authority)) {
+      const [steered] = await db
+        .select({ transcript: transcriptKeys("steeredBy", "steeredRelayed") })
+        .from(agentRuns)
+        .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
+      if (steeredByOf(steered?.transcript)) {
+        authority = await runAuthority(db, { ...run, transcript: steered?.transcript });
+      }
+    }
     if (authority.kind !== "person") continue;
     const personId = authority.personId;
     if (!inCheckInWindow(await personTimezone(db, run.orgId, personId), now)) continue;
     if ((await checkInsToday(db, run.orgId, personId, now)) >= maxPerDay) continue;
-    if (!(await stillHere(db, run))) continue;
-    const hours = Math.round((now.getTime() - run.finishedAt.getTime()) / 3600_000);
+    const eligible = await eligibleChannelAgents(db, run.orgId, run.channelId, [run.agentId], {
+      requesterUserId: personId,
+    });
+    if (eligible.length === 0 || !(await personCanPost(db, run.orgId, personId, run.channelId))) continue;
+    const hours = Math.round((now.getTime() - finishedAt.getTime()) / 3600_000);
     const delivered = await db.transaction((tx) =>
       deliverNoticeToRun(tx, run, {
         kind: "instinct_check_in",

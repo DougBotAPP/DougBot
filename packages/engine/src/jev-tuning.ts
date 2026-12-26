@@ -87,6 +87,7 @@ export function noteJudgmentEvidence(db: Executor, runId: string, kind: string, 
 export async function labelJudgmentTruths(db: Executor, now = new Date()) {
   const windowEnd = new Date(now.getTime() - OUTCOME_WINDOW_MS);
   const horizon = new Date(now.getTime() - OUTCOME_HORIZON_MS);
+  const messageFloor = new Date(horizon.getTime() - 3600_000);
   const windowSql = sql.raw(`interval '${OUTCOME_WINDOW_MS / 1000} seconds'`);
   const tools = await db.execute(sql`
     WITH due AS (
@@ -115,6 +116,7 @@ export async function labelJudgmentTruths(db: Executor, now = new Date()) {
       SELECT j."id", j."answers", m."id" AS message_id, m."channel_id", m."thread_id", m."created_at" AS said_at
       FROM "jev_judgments" j
       JOIN "messages" m ON m."org_id" = j."org_id" AND m."id" = j."subject_id"
+        AND m."created_at" >= ${messageFloor}
       WHERE j."kind" = 'mention_needs_nothing' AND j."truth" IS NULL AND j."error" IS NULL
         AND j."created_at" < ${windowEnd} AND j."created_at" >= ${horizon}
       LIMIT 2000
@@ -132,6 +134,7 @@ export async function labelJudgmentTruths(db: Executor, now = new Date()) {
           SELECT 1 FROM "messages" x
           WHERE x."channel_id" = questions."channel_id"
             AND x."thread_id" IS NOT DISTINCT FROM questions."thread_id"
+            AND x."created_at" >= ${messageFloor}
             AND x."created_at" > questions.said_at AND x."created_at" <= questions.said_at + ${windowSql}
             AND x."deleted_at" IS NULL AND questions.agent_id = ANY(x."mentioned_agent_ids")
         ) AS called_again
@@ -139,7 +142,11 @@ export async function labelJudgmentTruths(db: Executor, now = new Date()) {
       LEFT JOIN LATERAL (
         SELECT bool_or(true) AS woke,
           bool_or(a."status" IN ('queued', 'running', 'waiting_approval', 'waiting_input')) AS going,
-          bool_or(EXISTS (SELECT 1 FROM "messages" y WHERE y."agent_run_id" = a."id" AND y."deleted_at" IS NULL)) AS spoke
+          bool_or(EXISTS (
+            SELECT 1 FROM "messages" y
+            WHERE y."agent_run_id" = a."id" AND y."deleted_at" IS NULL
+              AND y."created_at" >= ${messageFloor}
+          )) AS spoke
         FROM "agent_runs" a
         WHERE a."trigger_message_id" = questions.message_id AND a."agent_id" = questions.agent_id
       ) r ON true

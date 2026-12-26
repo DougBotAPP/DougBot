@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { publishChannelEvent } from "./events";
 import { FOLLOW_UP_JOB } from "./follow-through";
+import { messageBoundsSql, messageCreatedAtBounds, messageFloorSql, uuidv7PartitionFloor } from "./partition-bounds";
 import { inChannelRun } from "./run-scope";
 import { workTopic } from "./works";
 
@@ -17,7 +18,13 @@ export const TURN_THREAD_AFTER_MS = 30_000;
  * replies count as unread for them. DMs, task, file and code conversations, threads, long work and background runs are
  * never moved. Returns whether it answers under the message now, also when it already did (two callers may race).
  */
+/** Maximum age of a trigger message before a turn thread opens; covers delayed runs/retries while pruning partitions. */
+const TRIGGER_FLOOR_SLACK_MS = 7 * 24 * 3600_000;
+
 export async function openTurnThread(tx: Executor, runId: string, messageId: string): Promise<boolean> {
+  const msgBounds = messageCreatedAtBounds(messageId);
+  const triggerFloor = uuidv7PartitionFloor(runId, TRIGGER_FLOOR_SLACK_MS);
+  const triggerUpper = msgBounds ? sql`and q.created_at <= ${msgBounds.to}` : sql``;
   const rows = rowsOf<{ asker: string }>(
     await tx.execute(sql`with moved as (
         update agent_runs r set thread_root_id = m.id, reply_in_thread = true, updated_at = now()
@@ -25,14 +32,17 @@ export async function openTurnThread(tx: Executor, runId: string, messageId: str
         where r.id = ${runId}::uuid and r.status in ('queued', 'running') and r.work_id is null and not r.background
           and ${inChannelRun(sql`r`)}
           and m.org_id = r.org_id and m.id = ${messageId}::uuid
+          ${messageBoundsSql(sql`m.created_at`, msgBounds)}
           and m.channel_id = r.channel_id and m.thread_id is null
           and q.org_id = r.org_id and q.id = r.trigger_message_id and q.author_type = 'person'
+          ${messageFloorSql(sql`q.created_at`, triggerFloor)} ${triggerUpper}
           and c.id = r.channel_id and c.kind = 'channel'
-        returning r.org_id, r.channel_id, q.author_user_id as asker
+        returning r.org_id, r.channel_id, m.created_at as msg_at, q.author_user_id as asker
       ), marked as (
         update messages mm set meta = mm.meta || jsonb_build_object('turnThread', jsonb_build_object('askedBy', mv.asker))
         from moved mv
         where mm.org_id = mv.org_id and mm.id = ${messageId}::uuid
+          ${messageBoundsSql(sql`mm.created_at`, msgBounds)} and mm.created_at = mv.msg_at
         returning mm.id
       ), followed as (
         insert into thread_follows (org_id, channel_id, root_message_id, user_id, following)
@@ -80,14 +90,16 @@ export async function openTurnThreadAfterWork(db: Database, pubsub: PubSub | und
  * it is placed in the main timeline. Returns whether it went back.
  */
 export async function closeEmptyTurnThread(tx: Executor, runId: string): Promise<boolean> {
+  const floor = uuidv7PartitionFloor(runId);
   const rows = rowsOf<{ id: string }>(
     await tx.execute(sql`update agent_runs r set thread_root_id = r.trigger_message_id, reply_in_thread = false,
         updated_at = now()
       where r.id = ${runId}::uuid and r.reply_in_thread and r.thread_root_id <> r.trigger_message_id
         and exists (select 1 from messages root where root.org_id = r.org_id and root.id = r.thread_root_id
+          ${messageFloorSql(sql`root.created_at`, floor)}
           and root.meta ? 'turnThread')
         and not exists (select 1 from messages t where t.org_id = r.org_id and t.channel_id = r.channel_id
-          and t.thread_id = r.thread_root_id)
+          and t.thread_id = r.thread_root_id ${messageFloorSql(sql`t.created_at`, floor)})
       returning r.id`),
   );
   return rows.length > 0;
@@ -107,6 +119,7 @@ export async function closeDoneTurnThread(
   pubsub: PubSub | undefined,
   runId: string,
 ): Promise<{ channelId: string; threadId: string } | null> {
+  const floor = uuidv7PartitionFloor(runId, TRIGGER_FLOOR_SLACK_MS);
   const [row] = rowsOf<{ channel_id: string; root_message_id: string }>(
     await db.execute(sql`with r as (
         select r.org_id, r.channel_id, r.thread_root_id from agent_runs r
@@ -116,7 +129,7 @@ export async function closeDoneTurnThread(
       ), quiet as (
         select r.* from r
         where exists (select 1 from messages t where t.org_id = r.org_id and t.channel_id = r.channel_id
-            and t.thread_id = r.thread_root_id and t.deleted_at is null)
+            and t.thread_id = r.thread_root_id ${messageFloorSql(sql`t.created_at`, floor)} and t.deleted_at is null)
           and not exists (select 1 from agent_runs o where o.org_id = r.org_id and o.thread_root_id = r.thread_root_id
             and o.id <> ${runId}::uuid and o.status in ('queued', 'running', 'waiting_approval', 'waiting_input'))
           and not exists (select 1 from agent_questions q where q.org_id = r.org_id and q.thread_id = r.thread_root_id
@@ -127,7 +140,8 @@ export async function closeDoneTurnThread(
             where hc.org_id = r.org_id and hc.status = 'open' and ar.org_id = r.org_id
               and ar.thread_root_id = r.thread_root_id)
           and not exists (select 1 from messages fm where fm.org_id = r.org_id and fm.channel_id = r.channel_id
-            and fm.thread_id = r.thread_root_id and fm.meta->'notice'->>'kind' = 'follow_up'
+            and fm.thread_id = r.thread_root_id ${messageFloorSql(sql`fm.created_at`, floor)}
+            and fm.meta->'notice'->>'kind' = 'follow_up'
             and exists (select 1 from outbox o where o.kind = ${FOLLOW_UP_JOB} and o.status in ('pending', 'processing')
               and o.payload->>'messageId' = fm.id::text))
           and not exists (select 1 from issues i where i.org_id = r.org_id and i.thread_root_id = r.thread_root_id)

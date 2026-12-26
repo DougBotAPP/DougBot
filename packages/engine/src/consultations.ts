@@ -22,7 +22,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
@@ -52,6 +52,7 @@ import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
+import { runAuthoritiesBatch } from "./run-authority-batch";
 import { stoppedToSend, withoutInboxMessage } from "./run-inbox";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inChannelRun } from "./run-scope";
@@ -2382,7 +2383,7 @@ async function hydrateConsultations(
         r.status === "open" && r.targetRunId ? [{ runId: r.targetRunId, dmId: r.dmId, since: r.createdAt }] : [],
       ),
     ),
-    Promise.all(allTargetRunIds.map(async (id) => ((await answersAgentsOnly(db, orgId, id)) ? [id] : []))),
+    answersAgentsOnlyBatch(db, orgId, allTargetRunIds),
   ]);
   const waitOf = new Map<string, ReturnType<typeof heldOn>>();
   const durationOf = new Map<string, number>();
@@ -2393,7 +2394,7 @@ async function hydrateConsultations(
       if (ms >= 0) durationOf.set(t.id, ms);
     }
   }
-  const hidden = new Set(hiddenIds.flat());
+  const hidden = hiddenIds;
   return allRows.map((r) => {
     const kept = !!r.targetRunId && hidden.has(r.targetRunId);
     const rawUsage = r.targetRunId ? usageMap.get(r.targetRunId) : undefined;
@@ -3274,7 +3275,7 @@ export async function consultedInBackground(db: Executor, orgId: string, runId: 
  */
 export async function answersAgentsOnly(db: Executor, orgId: string, runId: string): Promise<boolean> {
   const [run] = await db
-    .select({ agent: agents })
+    .select({ agent: REACH_COLUMNS })
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
@@ -3282,6 +3283,61 @@ export async function answersAgentsOnly(db: Executor, orgId: string, runId: stri
   const authority = await runAuthorityById(db, orgId, runId);
   const person = authority.kind === "person" ? authority.personId : routineCreatorOf(authority);
   return !!person && !canTalkTo(run.agent, person, await speakerFor(db, orgId, person));
+}
+
+/**
+ * Batched `answersAgentsOnly` for a set of runs: 1 projected `inArray` join (`agent_runs` + `agents` audience cols,
+ * no `instructions` TOAST), batched authority resolution, and 1 deduplicated `speakerFor` per distinct person.
+ */
+export async function answersAgentsOnlyBatch(
+  db: Executor,
+  orgId: string,
+  runIds: readonly string[],
+): Promise<Set<string>> {
+  const unique = [...new Set(runIds.filter((id) => UUID_RE.test(id)))];
+  if (unique.length === 0) return new Set();
+
+  const rows = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      background: agentRuns.background,
+      ...REACH_COLUMNS,
+    })
+    .from(agentRuns)
+    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, unique)));
+  if (rows.length === 0) return new Set();
+
+  const authorities = await runAuthoritiesBatch(db, orgId, rows, { loadMissingSteered: true });
+  const personByRun = new Map<string, string>();
+  const distinctPeople = new Set<string>();
+  for (const row of rows) {
+    const authority = authorities.get(row.id);
+    if (!authority) continue;
+    const person = authority.kind === "person" ? authority.personId : routineCreatorOf(authority);
+    if (person) {
+      personByRun.set(row.id, person);
+      distinctPeople.add(person);
+    }
+  }
+  if (distinctPeople.size === 0) return new Set();
+
+  const speakers = new Map(
+    await Promise.all([...distinctPeople].map(async (p) => [p, await speakerFor(db, orgId, p)] as const)),
+  );
+  const hidden = new Set<string>();
+  for (const row of rows) {
+    const person = personByRun.get(row.id);
+    if (!person) continue;
+    const speaker = speakers.get(person);
+    if (speaker && !canTalkTo(row, person, speaker)) hidden.add(row.id);
+  }
+  return hidden;
 }
 
 /** Whether a consultation's consulted run answers agents only: what it wrote stays out of the people's views. */

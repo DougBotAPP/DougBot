@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
 import { publishDelivery } from "./delivery";
@@ -7,10 +7,12 @@ import { type DeviceTarget, firstNames, targetMachineId, targetName, targetRule 
 import type { MachinePhoneRow } from "./devices";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
+import { messageAt } from "./message-place";
 import { insertMessage, messageView } from "./messages";
 import { notify, resolveNotifications } from "./notifications";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { uuidv7PartitionFloor } from "./partition-bounds";
 import { deliverNoticeToRun, resumeRunWithResult, type StoredTranscript } from "./run-resume";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { personCardPlace } from "./works";
@@ -209,7 +211,7 @@ export async function startDeviceWait(
 
 /** A waiting run's open device waits, with the device each names. */
 interface OpenWait {
-  run: { id: string; orgId: string; channelId: string; agentId: string };
+  run: { id: string; orgId: string; channelId: string; agentId: string; createdAt?: Date };
   waitId: string;
   machineId: string;
   phoneId: string | null;
@@ -228,7 +230,8 @@ export async function openDeviceWaits(
       orgId: agentRuns.orgId,
       channelId: agentRuns.channelId,
       agentId: agentRuns.agentId,
-      transcript: agentRuns.transcript,
+      createdAt: agentRuns.createdAt,
+      calls: sql<NonNullable<StoredTranscript["pending"]>["calls"] | null>`${agentRuns.transcript}->'pending'->'calls'`,
     })
     .from(agentRuns)
     .where(
@@ -243,32 +246,47 @@ export async function openDeviceWaits(
     .limit(200);
   const out: OpenWait[] = [];
   for (const r of rows) {
-    const calls = (r.transcript as StoredTranscript | null)?.pending?.calls ?? [];
+    const calls = Array.isArray(r.calls) ? r.calls : [];
     for (const c of calls) {
       const named = c.waitId && !c.result ? parseDeviceWaitId(c.waitId) : null;
       if (!named || (filter.machineId && named.machineId !== filter.machineId)) continue;
-      out.push({ run: r, waitId: c.waitId as string, ...named });
+      out.push({
+        run: { id: r.id, orgId: r.orgId, channelId: r.channelId, agentId: r.agentId, createdAt: r.createdAt },
+        waitId: c.waitId as string,
+        ...named,
+      });
     }
   }
   return out;
 }
 
-/** The card message of a wait. */
+/** Lower `created_at` bound for a wait card lookup: `run.createdAt - 10m`, else the waitId's UUIDv7 floor. */
+function cardFloorOf(run: OpenWait["run"], waitId: string): Date | null {
+  if (run.createdAt) return new Date(run.createdAt.getTime() - 10 * 60_000);
+  const parts = waitId.slice(PREFIX.length).split(":");
+  return uuidv7PartitionFloor(parts[2]);
+}
+
+/** The card message of a wait (partition-pruned with unpruned fallback for legacy/backdated rows). */
 async function cardOf(db: Executor, run: OpenWait["run"], waitId: string) {
-  const [m] = await db
-    .select({ id: messages.id, threadId: messages.threadId, meta: messages.meta })
+  const baseWhere = and(
+    eq(messages.orgId, run.orgId),
+    eq(messages.channelId, run.channelId),
+    eq(messages.authorAgentId, run.agentId),
+    sql`${messages.meta}->'deviceWait'->>'waitId' = ${waitId}`,
+  );
+  const cols = { id: messages.id, threadId: messages.threadId, createdAt: messages.createdAt, meta: messages.meta };
+  const floor = cardFloorOf(run, waitId);
+  let [m] = await db
+    .select(cols)
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, run.orgId),
-        eq(messages.channelId, run.channelId),
-        eq(messages.authorAgentId, run.agentId),
-        sql`${messages.meta}->'deviceWait'->>'waitId' = ${waitId}`,
-      ),
-    )
+    .where(floor ? and(baseWhere, gte(messages.createdAt, floor)) : baseWhere)
     .limit(1);
+  if (!m && floor) {
+    [m] = await db.select(cols).from(messages).where(baseWhere).limit(1);
+  }
   const card = m?.meta?.deviceWait as DeviceWaitCard | undefined;
-  return m && card ? { id: m.id, threadId: m.threadId, card } : null;
+  return m && card ? { id: m.id, threadId: m.threadId, createdAt: m.createdAt, card } : null;
 }
 
 /** The card stops looking live: its state, the apps told, the owner's notification done. */
@@ -279,7 +297,7 @@ async function endCard(deps: DeviceWaitDeps, run: OpenWait["run"], waitId: strin
   await deps.db
     .update(messages)
     .set({ meta: sql`jsonb_set(${messages.meta}, '{deviceWait}', ${JSON.stringify(card)}::jsonb)` })
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, found.id)));
+    .where(and(eq(messages.orgId, run.orgId), messageAt(found.id, found.createdAt)));
   await publishChannelEvent(deps.pubsub, {
     type: "device_wait.updated",
     channelId: run.channelId,
