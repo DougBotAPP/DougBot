@@ -7,6 +7,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
+import { enableAutoPrepare, isPrepareDisabled, stripPoolerConnectionParams } from "./pg-prepare";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger } from "./trace";
@@ -3654,28 +3655,44 @@ export const MIGRATIONS_LOCK = 4_242_017;
 export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   const folder = pgliteFolder(options.url);
   if (folder) return createPgliteDatabase(folder);
+  const disablePrepare = isPrepareDisabled(options.url);
   const client = postgres(options.url, {
     max: options.poolMax,
     // Silence "relation already exists, skipping" notices from migrations.
     onnotice: () => {},
+    ...(disablePrepare ? { prepare: false } : {}),
     // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
     // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
     // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
     connection: { jit: "off" },
   });
+  enableAutoPrepare(client, { url: options.url });
   const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
   serializeDates(client);
+  const auxiliaryClient = () => {
+    const aux = postgres(options.url, {
+      max: 1,
+      max_lifetime: null,
+      onnotice: () => {},
+      ...(disablePrepare ? { prepare: false } : {}),
+    });
+    stripPoolerConnectionParams(aux, options.url);
+    if (isPrepareDisabled(options.url, aux.options?.prepare)) {
+      (aux.options as { prepare: boolean }).prepare = false;
+    }
+    return aux;
+  };
   return {
     db: db as unknown as Database,
     client,
     // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
     // when its own heartbeat stops coming back.
-    listenClient: () => postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} }),
+    listenClient: auxiliaryClient,
     migrate: async () => {
       // On a connection of its own: with a pool of one, the migrations need that one. Never closed for its age, as
       // postgres.js closes an idle connection after 30 to 60 minutes: the lock is its session's, and a migration that
       // builds an index concurrently can wait that long behind a dump.
-      const lock = postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} });
+      const lock = auxiliaryClient();
       try {
         // Asked for again and again, never waited for: a session waiting inside `pg_advisory_lock` holds a snapshot
         // until the lock is its own, and a concurrent index build, in the process that has the lock, ends only when
