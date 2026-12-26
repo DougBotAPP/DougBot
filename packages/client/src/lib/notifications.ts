@@ -221,6 +221,17 @@ export function groupByDay(
  */
 export const onlyRings = (kind: NotificationKind) => kind === "whatsapp_message";
 
+/** No contact name or sales details in an inbox that can outlive access to the number. */
+export function whatsAppFollowUpLine(n: AppNotification, language: string) {
+  if (n.kind !== "whatsapp_needs_person" || n.latest.reason !== "follow_up") return null;
+  const pt = language.startsWith("pt");
+  const title = pt ? "Retorno pelo WhatsApp" : "WhatsApp follow-up";
+  const due = n.latest.dueAt;
+  return due
+    ? `${title} · ${new Date(due).toLocaleString(pt ? "pt-BR" : "en", { dateStyle: "short", timeStyle: "short" })}`
+    : title;
+}
+
 /** The DM's or message's channel. */
 export const channelOf = (n: Pick<AppNotification, "source">) => n.source.channelId ?? n.source.dmId ?? null;
 

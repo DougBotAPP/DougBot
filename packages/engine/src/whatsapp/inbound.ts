@@ -215,12 +215,16 @@ export function whatsappPreview(message: Pick<WhatsAppMessage, "kind" | "text">)
 function keptByPeople(rows: (typeof schema.whatsappChats.$inferSelect)[]) {
   const first = <T>(of: (row: (typeof rows)[number]) => T | null) => rows.map(of).find((value) => value !== null);
   const ignored = rows.some((row) => row.ignored);
+  const sale = rows.find((row) => row.deal);
   const restores = rows.flatMap((row) => (row.restoredAt ? [row.restoredAt.getTime()] : []));
   const pauses = rows.flatMap((row) => (row.pausedUntil ? [row.pausedUntil.getTime()] : []));
   return {
     tags: [...new Set(rows.flatMap((row) => row.tags))],
     notes: [...new Set(rows.map((row) => row.notes.trim()).filter(Boolean))].join("\n\n"),
     checklist: rows.flatMap((row) => row.checklist),
+    deal: sale?.deal ?? null,
+    dealDueAt: sale?.dealDueAt ?? null,
+    crmContactId: first((row) => row.crmContactId) ?? null,
     dossier: first((row) => row.dossier) ?? null,
     kanbanCardId: first((row) => row.kanbanCardId) ?? null,
     pausedUntil: pauses.length > 0 ? new Date(Math.max(...pauses)) : null,

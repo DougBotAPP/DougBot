@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { MyUsage, PeopleTab } from "@/components/PeopleUsage";
 import { CostBreakdownCard } from "@/components/PlanUsage";
+import { WorkResultsCard } from "@/components/WorkResultsCard";
 
 /**
  * Equipe › Governança e uso (ADR 0148): Settings' Uso › Pessoas (ADR 0141) where the team is, the same component and
@@ -40,6 +41,7 @@ export function TeamUsage() {
       {can(org, "view_usage") ? (
         <>
           <CostBreakdownCard />
+          <WorkResultsCard key={org.id} />
           <PeopleTab />
         </>
       ) : (

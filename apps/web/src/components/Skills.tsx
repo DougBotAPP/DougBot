@@ -107,6 +107,7 @@ import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { ForWhom, type OwnerTab, OwnerTabs } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
+import { TeachSkillDialog } from "@/components/teach/TeachSkillDialog";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -220,6 +221,7 @@ export function SkillsSection({
   const skills = useSkills(org.id);
   const dir = useDirectory(org.id);
   const [installing, setInstalling] = useState(Boolean(install));
+  const [teaching, setTeaching] = useState(false);
   const [returned, setReturned] = useState(install);
   const [returnedFor] = useState(() =>
     cardInstallAgent(cardInstallOf(sessionStore.get(STORAGE_KEYS.skillInstallFor)), install, agent),
@@ -246,6 +248,11 @@ export function SkillsSection({
   const noSkills = skills.isSuccess && list.length === 0;
   const mayInstall = scope === "personal" || admin;
   const marketplaceShown = !org.hiddenTools?.includes("marketplace");
+  const teachButton = (size: "sm" | "md") => (
+    <Button size={size} icon="play" onClick={() => setTeaching(true)}>
+      {t("skills.teach.title")}
+    </Button>
+  );
   const installButton = (variant?: "primary") => (
     <Button size={variant ? undefined : "sm"} variant={variant} icon="plus" onClick={() => setInstalling(true)}>
       {t("skills.install")}
@@ -266,10 +273,10 @@ export function SkillsSection({
         title={t("skills.title")}
         action={
           !unavailable &&
-          !noSkills &&
-          (marketplaceShown || mayInstall) && (
+          !noSkills && (
             <span className="ac-acts skills-head__acts">
               {marketplaceShown && marketplaceButton("sm")}
+              {teachButton("sm")}
               {mayInstall && installButton()}
             </span>
           )
@@ -314,12 +321,11 @@ export function SkillsSection({
           agent={look}
           title={t(scope === "personal" ? "skills.personal.emptyTitle" : "skills.emptyTitle")}
           actions={
-            (marketplaceShown || mayInstall) && (
-              <>
-                {marketplaceShown && marketplaceButton("md")}
-                {mayInstall && installButton("primary")}
-              </>
-            )
+            <>
+              {marketplaceShown && marketplaceButton("md")}
+              {teachButton("md")}
+              {mayInstall && installButton("primary")}
+            </>
           }
         >
           {t(scope === "personal" ? "skills.personal.emptyText" : "skills.emptyText")}
@@ -362,6 +368,17 @@ export function SkillsSection({
           ))}
         </DialogSearchList>
       </Dialog>
+      {teaching && (
+        <TeachSkillDialog
+          key={`${org.id}:${me.user.id}`}
+          onClose={() => setTeaching(false)}
+          onSaved={(id) => {
+            setTeaching(false);
+            setPicked("personal");
+            setOpen(id);
+          }}
+        />
+      )}
       <InstallSkillDialog
         open={installing}
         onOpenChange={(o) => {

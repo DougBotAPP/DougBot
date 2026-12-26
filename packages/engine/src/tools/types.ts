@@ -68,6 +68,8 @@ export interface ToolContext {
    * when its command policy would hold it. Never set from a call's input.
    */
   approved?: boolean;
+  /** Resuming a paused conversation, outside the live tool call that normally shows a generation. */
+  resumingApproval?: boolean;
   /** The person who approved it, when one did (`executeApproved`); never from a call's input. */
   approvedBy?: string;
   /**

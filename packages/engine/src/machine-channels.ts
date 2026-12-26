@@ -1,6 +1,7 @@
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineRow, machineOnline } from "./machines";
 import { assertActiveMembership, can, getMembership, requireActiveMembership } from "./organizations";
@@ -124,6 +125,17 @@ export async function agentMachines(
 ): Promise<Map<string, TeamMachine>> {
   const ids = [...new Set(agentIds)].filter(Boolean);
   if (ids.length === 0) return new Map();
+  if (cachesEnabled() && !("rollback" in db)) {
+    const hasMachines = await hasOrgResource(orgId, "machines", async () => {
+      const [row] = await db
+        .select({ id: machines.id })
+        .from(machines)
+        .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasMachines) return new Map();
+  }
   const homes = await db
     .select({ id: agents.id, machineId: agents.machineId })
     .from(agents)

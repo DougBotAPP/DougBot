@@ -48616,6 +48616,9 @@
   "errors.whatsapp.noPix": {
     "value": "Add a Pix key in the number's settings first."
   },
+  "errors.whatsapp.saleAmount": {
+    "value": "Enter a valid sale amount greater than zero."
+  },
   "errors.whatsapp.shortcutTaken": {
     "value": "Another quick reply already uses this shortcut."
   },
@@ -58708,6 +58711,63 @@
   "mediaGen.agent.spent": {
     "value": "{{spent}} of {{monthly}} credits used this month"
   },
+  "portalClients.brand.title": {
+    "value": "Customize portal"
+  },
+  "portalClients.brand.name": {
+    "value": "Agency name"
+  },
+  "portalClients.brand.logo": {
+    "value": "Choose logo"
+  },
+  "portalClients.brand.remove": {
+    "value": "Remove logo"
+  },
+  "portalClients.brand.logoError": {
+    "value": "Choose a PNG, JPG or WebP image up to 5 MB."
+  },
+  "portalClients.brand.preview": {
+    "value": "Approvals"
+  },
+  "portalClients.brand.primary": {
+    "value": "Primary color"
+  },
+  "portalClients.brand.accent": {
+    "value": "Accent color"
+  },
+  "portalClients.brand.hex": {
+    "value": "Use six digits, like #174A45."
+  },
+  "portalClients.brand.domain": {
+    "value": "Domain for links"
+  },
+  "portalClients.brand.defaultHost": {
+    "value": "{{host}} (default)"
+  },
+  "portalClients.brand.setup": {
+    "value": "How do I use my domain?"
+  },
+  "portalClients.brand.dns": {
+    "value": "Create a DNS CNAME for your portal subdomain pointing to {{host}}."
+  },
+  "portalClients.brand.tls": {
+    "value": "Ask your administrator to verify ownership, enable the TLS certificate and route the portal to this installation."
+  },
+  "portalClients.brand.allow": {
+    "value": "The administrator adds the domain to the setting below and restarts the server. Then choose the domain here and save."
+  },
+  "portalClients.brand.readError": {
+    "value": "Couldn't load your portal settings."
+  },
+  "portalClients.brand.writeError": {
+    "value": "Couldn't save your changes. Check the domain and try again."
+  },
+  "portalClients.brand.saved": {
+    "value": "Portal updated"
+  },
+  "portalClients.brand.copyReport": {
+    "value": "Copy portal link with report"
+  },
   "portalClients.title": {
     "value": "Portal clients"
   },
@@ -64546,6 +64606,21 @@
   "meetings.hub.upcoming.skipPrivate": {
     "value": "Skip private ones"
   },
+  "meetings.hub.upcoming.tracking": {
+    "value": "Track commitments"
+  },
+  "meetings.hub.upcoming.trackingHint": {
+    "value": "Doug creates tasks from your minutes and reminds people once about unfinished work."
+  },
+  "meetings.hub.upcoming.trackingOff": {
+    "value": "Off"
+  },
+  "meetings.hub.upcoming.trackingDay": {
+    "value": "After 1 day"
+  },
+  "meetings.hub.upcoming.trackingDays": {
+    "value": "After {{n}} days"
+  },
   "meetings.hub.upcoming.skipOneOnOne": {
     "value": "Skip one-on-ones"
   },
@@ -64785,6 +64860,24 @@
   },
   "meetings.hub.briefing.updated": {
     "value": "Updated {{when}}"
+  },
+  "meetings.hub.briefing.progress": {
+    "value": "Meeting commitments"
+  },
+  "meetings.hub.briefing.counts": {
+    "value": "{{open}} open · {{done}} of {{total}} done"
+  },
+  "meetings.hub.briefing.less": {
+    "value": "Show less"
+  },
+  "meetings.hub.briefing.all": {
+    "value": "Show all tasks"
+  },
+  "meetings.hub.briefing.minutes": {
+    "value": "Open minutes"
+  },
+  "meetings.hub.briefing.checkIn": {
+    "value": "Meeting follow-up"
   },
   "meetings.hub.briefing.openSteps": {
     "value": "Open next steps"
@@ -74272,5 +74365,92 @@
   },
   "chat.body.dev_bridge_posted": {
     "value": "Summary brought from {{tool}}: “{{title}}”."
+  },
+  "skills.teach.title": {
+    "value": "Teach Doug"
+  },
+  "skills.teach.intro": {
+    "value": "Show the task once. Doug will draft a personal skill for you to review."
+  },
+  "skills.teach.privacy": {
+    "value": "Hide notifications, passwords and personal details. Only images you select go to the workspace AI."
+  },
+  "skills.teach.consent": {
+    "value": "I consent to capturing images without audio on this device."
+  },
+  "skills.teach.share": {
+    "value": "Share screen"
+  },
+  "skills.teach.choose": {
+    "value": "Choose screenshots"
+  },
+  "skills.teach.files": {
+    "value": "Choose up to {{max}} screenshots in the order of the task."
+  },
+  "skills.teach.waiting": {
+    "value": "Waiting for images…"
+  },
+  "skills.teach.recording": {
+    "value": "Capturing screen · {{count}} of {{max}}"
+  },
+  "skills.teach.limit": {
+    "value": "One image every 2 seconds, for up to a minute or {{max}} distinct images."
+  },
+  "skills.teach.stop": {
+    "value": "Stop and review"
+  },
+  "skills.teach.discard": {
+    "value": "Discard"
+  },
+  "skills.teach.select": {
+    "value": "Select only images free of sensitive data for the AI to analyze. DougBot doesn’t save the screenshots."
+  },
+  "skills.teach.frame": {
+    "value": "Screenshot {{n}}"
+  },
+  "skills.teach.send": {
+    "value": "Send to AI ({{count}})"
+  },
+  "skills.teach.drafting": {
+    "value": "Doug is putting the steps together…"
+  },
+  "skills.teach.preview": {
+    "value": "Check the steps and replace examples with fields like [month]. Saving won’t start the task."
+  },
+  "skills.teach.enable": {
+    "value": "Make available to Doug when I ask"
+  },
+  "skills.teach.private": {
+    "value": "The skill stays in your personal library. You can enable it on agents you edit."
+  },
+  "skills.teach.confirm": {
+    "value": "I reviewed the instructions and removed sensitive data."
+  },
+  "skills.teach.save": {
+    "value": "Save skill"
+  },
+  "skills.teach.failed": {
+    "value": "Couldn’t capture the screen. Choose a window or try saved screenshots."
+  },
+  "skills.teach.invalid": {
+    "value": "Choose up to {{max}} PNG, JPEG or WebP images of up to 16 MB each."
+  },
+  "skills.teach.sensitive": {
+    "value": "I found sensitive data. Remove the image or text containing it and try again."
+  },
+  "skills.teach.unclear": {
+    "value": "I couldn’t identify the steps. Choose images showing what changed and try again."
+  },
+  "skills.teach.vision": {
+    "value": "The workspace AI needs to support images. Check the AI settings and try again."
+  },
+  "skills.teach.retry": {
+    "value": "I couldn’t prepare the skill. Check the connection and workspace AI and try again."
+  },
+  "skills.teach.slug": {
+    "value": "Use lowercase letters without accents, digits and hyphens between words."
+  },
+  "skills.teach.safety": {
+    "value": "Use only at my request. Ask for my approval before sending, publishing, deleting or paying."
   }
 }

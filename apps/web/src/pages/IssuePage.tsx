@@ -89,6 +89,7 @@ import {
 import { Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
+import { MeetingTaskContext } from "@/meetings/MeetingProgress";
 import { useIssueRealtime } from "@/realtime/context";
 import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
@@ -358,6 +359,7 @@ export function IssueDetails({
         ]}
       >
         <TabPanel value="details">
+          {i.source.type === "meeting" && <MeetingTaskContext sessionId={i.source.sessionId} number={i.number} />}
           <TaskVideoDelivery issue={i} />
           <WorkBox issue={i} />
           <IssueWorkBlock issue={i} />

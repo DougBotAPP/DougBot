@@ -1630,3 +1630,67 @@ describe("with what breaks it", () => {
     }
   });
 });
+
+describe("WhatsApp sales funnel", () => {
+  test("opens the right CRM from a lead, shows its ad and saves a proposal and local reminder without sending", async () => {
+    const saved: unknown[] = [];
+    const campaign = "912345678901234567";
+    const lead = {
+      chatId: CHAT_ID,
+      name: "Ana",
+      phone: "5511988887777",
+      stage: "new",
+      firstAt: new Date().toISOString(),
+      adOrigin: { sourceId: "12345", campaignId: campaign },
+      deal: null,
+    };
+    const f = await go({
+      open: false,
+      over: {
+        funnel: async () => ({
+          leads: [lead],
+          totals: [{ stage: "new", count: 1, cents: 0 }],
+          due: 0,
+          matched: 1,
+          next: null,
+        }),
+        saveDeal: async (org: string, accountId: string, chatId: string, input: unknown) => {
+          saved.push([org, accountId, chatId, input]);
+          return input;
+        },
+      },
+    });
+    await click(button("Funil de vendas"));
+    const list = dialog("Funil de vendas");
+    expect(list.getByText(/Campanha/).textContent).toContain(campaign);
+    await click(button(/Ana/, list));
+    const crm = within(screen().getByRole("complementary", { name: "CRM do contato" }));
+    expect(crm.getByText(/Anúncio/).textContent).toContain(campaign);
+    await choose(crm.getByRole("combobox", { name: "Etapa" }), "Proposta");
+    await type(crm.getByLabelText("Valor (R$)"), "1.299,90");
+    await type(crm.getByLabelText("Detalhes da proposta"), "Contrato anual");
+    await type(crm.getByLabelText("Próximo passo"), "Revisar");
+    await type(crm.getByLabelText("Lembrar a equipe"), "2030-10-12T10:00");
+    await click(button("Salvar negociação", crm));
+    expect(saved).toEqual([
+      [
+        ORG_ID,
+        ACCOUNT_ID,
+        CHAT_ID,
+        {
+          version: null,
+          stage: "proposal",
+          amountCents: 129990,
+          proposal: "Contrato anual",
+          nextStep: "Revisar",
+          followUpAt: new Date("2030-10-12T10:00").toISOString(),
+        },
+      ],
+    ]);
+    expect(f.of("send")).toHaveLength(0);
+  });
+  test("the funnel stays off shared numbers", async () => {
+    await go({ open: false, account: { shared: true } });
+    expect(screen().queryByRole("button", { name: "Funil de vendas" })).toBeNull();
+  });
+});

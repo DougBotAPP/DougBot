@@ -33,7 +33,9 @@ import type {
   WhatsAppChatDetails,
   WhatsAppChatDossier,
   WhatsAppChatFilter,
+  WhatsAppDealEdit,
   WhatsAppFileInput,
+  WhatsAppFunnelQuery,
   WhatsAppGroupConfigInput,
   WhatsAppMediaTab,
   WhatsAppMessagePage,
@@ -76,6 +78,25 @@ export function useWhatsApp(orgId: string, enabled = true) {
     // A number waiting for its code to be read is asked again while it waits: the code changes about every 20 s.
     refetchInterval: (query) =>
       query.state.data?.accounts.some((a) => a.manage && (a.status === "pending" || a.status === "qr")) ? 5_000 : false,
+  });
+}
+
+export function useWhatsAppFunnel(orgId: string, accountId: string, options: WhatsAppFunnelQuery) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.whatsappFunnel(orgId, accountId), options],
+    queryFn: () => whatsappMethod(api, "funnel")(orgId, accountId, options),
+    // A follow-up becomes due even if this number received no messages.
+    refetchInterval: options.chatId ? false : 60000,
+  });
+}
+
+export function useSaveWhatsAppDeal(orgId: string, accountId: string, chatId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WhatsAppDealEdit) => whatsappMethod(api, "saveDeal")(orgId, accountId, chatId, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) }),
   });
 }
 

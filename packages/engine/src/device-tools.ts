@@ -12,6 +12,7 @@ import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "./agents";
 import { type ArtifactDeps, cleanFileName, getArtifact, storedFileOfArtifact } from "./artifacts";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import {
   checkDeviceUse,
   type DeviceComputer,
@@ -603,6 +604,17 @@ export async function releaseRunPhones(
   deps: { db: Executor; hub: Pick<MachineCaller, "call"> },
   run: { id: string; orgId: string; agentId: string },
 ): Promise<number> {
+  if (cachesEnabled() && !("rollback" in deps.db)) {
+    const hasPhones = await hasOrgResource(run.orgId, "machinePhones", async () => {
+      const [row] = await deps.db
+        .select({ id: machinePhones.id })
+        .from(machinePhones)
+        .where(eq(machinePhones.orgId, run.orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasPhones) return 0;
+  }
   const held = await deps.db
     .select()
     .from(machinePhones)
