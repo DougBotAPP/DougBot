@@ -2,9 +2,9 @@
 # Self-hosting runs it with docker-compose.yml; agentes.chat Cloud runs the same image.
 #
 # One Dockerfile for amd64 and arm64 (docs/adr/doug-0044-dougbot-official-repo.md, addendum 2026-11-23). Bun runs only
-# on the machine that builds: the build stage compiles there, then installs the packages for the image's platform
-# (`--cpu`), whose native parts are prebuilt per platform. The image's own stage runs no Bun at build time, so an
-# amd64 server builds the arm64 image without Bun under QEMU, which crashes (only apt runs emulated).
+# on the machine that builds: the build stage compiles there, and the server-deps stage installs the server's packages
+# for the image's platform (`--cpu`), whose native parts are prebuilt per platform. The image's own stage runs no Bun at
+# build time, so an amd64 server builds the arm64 image without Bun under QEMU, which crashes (only apt runs emulated).
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /app
 COPY . .
@@ -26,11 +26,27 @@ RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
 # carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
-# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
+# What compiled the web app doesn't ship: the image's packages come from server-deps.
+RUN find . -name node_modules -type d -prune -exec rm -rf {} +
+
+# The packages the image runs with: the server's and the customer folders' own, not the phone's, the web app's or the
+# desktop's build tools, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# The same packages must make the same layer, byte for byte, so an update downloads them only when they changed
+# (docs/adr/doug-0044-dougbot-official-repo.md, addendum 2026-12-25): dates are fixed, modes are 755 for folders
+# and programs and 644 for the rest whatever the umask of the checkout, and the `.bin` links go, which nothing the
+# server runs uses and Bun doesn't write the same way every time.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS server-deps
+WORKDIR /src
+COPY . .
 ARG TARGETARCH
-RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+RUN bun install --frozen-lockfile --production --ignore-scripts --filter @dougbot/server --filter @dougbot/clients \
+      --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")" \
+ && find . -path '*/node_modules/.bin' -type d -prune -exec rm -rf {} + \
+ && mkdir -p /server-deps/app \
+ && find . -name node_modules -type d -prune -exec cp -a --parents -t /server-deps/app {} + \
+ && chmod -R u=rwX,go=rX /server-deps \
+ && find /server-deps -exec touch -h -d @0 {} +
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
@@ -76,6 +92,9 @@ COPY scripts/sony-fonts-install.ts scripts/sony-fonts-install.ts
 RUN bun scripts/sony-fonts-install.ts --dir /sony-fonts --no-fc-cache
 
 FROM oven/bun:1.4.4
+# First, right on the base image: a layer is only reused under the same layers, and the ones below change with each
+# build. Copied to / so /app keeps the fixed date too.
+COPY --from=server-deps /server-deps/ /
 # DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 LABEL org.opencontainers.image.source="https://github.com/DougBotAPP/dougbot"
@@ -122,6 +141,7 @@ ENV SONY_FONT_DIRS=/usr/local/share/fonts/sony
 COPY --from=build /doug-texts/ /usr/local/share/dougbot/
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files
+# The code and the web app, over the packages copied first.
 COPY --from=build /app /app
 COPY --from=source-offer /offer/out /app/source-offer
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the

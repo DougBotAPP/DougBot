@@ -267,3 +267,19 @@ email for each one.
 - **The WhatsApp gateway is cross-compiled.** Go's compiler ran under emulation for arm64 and often stopped for good,
   until the 25-minute limit ended the build. Its build stage now runs on the machine's own platform with `xx`, clang and
   the target's libraries, and `xx-verify` refuses a binary of the wrong platform.
+
+## Addendum 2026-12-25: the image carries only the server's packages, in a layer of their own
+
+The image copied the whole workspace's `node_modules`, the phone's, the web app's and the desktop's build tools
+included, in the same layer as the code. Every update downloaded all of it again, changed or not.
+
+- **A stage of its own, `server-deps`,** installs what `@dougbot/server` and `@dougbot/clients` run with
+  (`--production --filter`), for the image's platform, still on the building machine and without install scripts. The
+  web app is compiled in `build`, whose packages don't ship.
+- **It is the image's first layer,** right on the base: Docker reuses a layer only under the same layers, and the ones
+  with apt are made again by each build. The code comes later, without packages.
+- **The same packages make the same bytes.** Dates are fixed, modes are 755 for folders and programs and 644 for
+  the rest, and the `node_modules/.bin` links are taken out: Bun links them in parallel and a few come and go between
+  two installs of the same lockfile.
+- So `node_modules/.bin` programs (TypeScript, Biome, drizzle-kit) and other workspaces' packages aren't in the image,
+  and what the server runs may not import a `devDependency` (`deploy/publish-image.test.ts`).
