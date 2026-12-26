@@ -97,17 +97,38 @@ export function teamsPreJoinTogglesScript(useLogoCamera: boolean): string {
 const TEAMS_DOM_HELPERS = `
   const norm = (s) => String(s || "").replace(/[\\u200B-\\u200D\\uFEFF]/g, "").replace(/\\s+/g, " ").trim();
 
+  const styleVisCache = new Map();
+  const isStyleVisible = (el) => {
+    if (!el || !(el instanceof Element)) return false;
+    if (el === document.documentElement) return true;
+    const cached = styleVisCache.get(el);
+    if (cached !== undefined) return cached;
+    if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") {
+      styleVisCache.set(el, false);
+      return false;
+    }
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) {
+      styleVisCache.set(el, false);
+      return false;
+    }
+    const ok = isStyleVisible(el.parentElement);
+    styleVisCache.set(el, ok);
+    return ok;
+  };
+
+  const visCache = new Map();
   const isVisible = (el) => {
     if (!el || !(el instanceof Element)) return false;
-    let cur = el;
-    while (cur && cur !== document.documentElement) {
-      if (cur.hasAttribute("hidden") || cur.getAttribute("aria-hidden") === "true") return false;
-      const st = getComputedStyle(cur);
-      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
-      cur = cur.parentElement;
+    const cached = visCache.get(el);
+    if (cached !== undefined) return cached;
+    let ok = false;
+    if (isStyleVisible(el)) {
+      const rect = el.getBoundingClientRect();
+      ok = rect.width > 0 && rect.height > 0;
     }
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    visCache.set(el, ok);
+    return ok;
   };
 
   const isDisabled = (el) =>
@@ -132,20 +153,28 @@ const TEAMS_DOM_HELPERS = `
     "[data-tid='chat-pane-list'] [role='listitem']",
   ];
 
+  const SKIP_TEXT_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT"]);
+
   /** Visible text of the page outside chat panes/messages and editors (for lobby/status/removal checks). */
   const visibleStatusText = () => {
     const root = document.body;
-    if (!root) return "";
+    if (!root || !isStyleVisible(root)) return "";
     const parts = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (SKIP_TEXT_TAGS.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+          if (node.matches(CHAT_PANE_SELECTOR) || node.matches(EDITOR_ANCESTOR_SELECTOR)) return NodeFilter.FILTER_REJECT;
+          if (!isStyleVisible(node)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_SKIP;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
     let node;
     while ((node = walker.nextNode())) {
       const parent = node.parentElement;
-      if (!parent) continue;
-      const tag = parent.tagName;
-      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") continue;
-      if (parent.closest(CHAT_PANE_SELECTOR) || parent.closest(EDITOR_ANCESTOR_SELECTOR)) continue;
-      if (!isVisible(parent)) continue;
+      if (!parent || !isVisible(parent)) continue;
       const t = norm(node.nodeValue);
       if (t) parts.push(t);
     }
@@ -425,12 +454,24 @@ const TEAMS_DOM_HELPERS = `
     return count;
   };
 
-  const getMessageElements = () => {
+  const getMessageElements = (maxVisible = 0) => {
     for (const sel of MESSAGE_SELECTORS) {
-      const found = [...document.querySelectorAll(sel)].filter(
-        (el) => isVisible(el) && !el.closest(EDITOR_ANCESTOR_SELECTOR),
-      );
-      if (found.length > 0) return found;
+      const nodes = document.querySelectorAll(sel);
+      if (nodes.length === 0) continue;
+      const found = [];
+      if (maxVisible > 0) {
+        for (let i = nodes.length - 1; i >= 0 && found.length < maxVisible; i--) {
+          const el = nodes[i];
+          if (!el.closest(EDITOR_ANCESTOR_SELECTOR) && isVisible(el)) found.push(el);
+        }
+        if (found.length > 0) return found.reverse();
+      } else {
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          if (!el.closest(EDITOR_ANCESTOR_SELECTOR) && isVisible(el)) found.push(el);
+        }
+        if (found.length > 0) return found;
+      }
     }
     return [];
   };
@@ -457,17 +498,22 @@ const TEAMS_DOM_HELPERS = `
     }
     // Fallback when structured message selectors are absent: scan visible text outside editors/inputs.
     const root = document.body;
-    if (!root) return 0;
+    if (!root || !isStyleVisible(root)) return 0;
     let combined = "";
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (SKIP_TEXT_TAGS.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+          if (node.matches(EDITOR_ANCESTOR_SELECTOR) || !isStyleVisible(node)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_SKIP;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
     let node;
     while ((node = walker.nextNode())) {
       const parent = node.parentElement;
-      if (!parent) continue;
-      const tag = parent.tagName;
-      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") continue;
-      if (parent.closest(EDITOR_ANCESTOR_SELECTOR)) continue;
-      if (!isVisible(parent)) continue;
+      if (!parent || !isVisible(parent)) continue;
       const t = norm(node.nodeValue);
       if (t) combined += " " + t;
     }
@@ -897,10 +943,10 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
         // Read chat messages strictly outside the editor; skip the bot's own full transparency notice
         // (which contains sessionCode inside a multi-word sentence) while keeping exact notes stop [code] commands.
         const isShortStop = (s) => /^@?\\s*notes\\s+stop(?:\\s+\\[?[a-z0-9_-]+\\]?)?$/i.test(norm(s));
-        const items = getMessageElements();
+        const items = getMessageElements(60);
         const chatMessages = [];
         if (items.length > 0) {
-          for (const el of items.slice(-60)) {
+          for (const el of items) {
             const full = String(el.innerText || "").trim();
             if (!full) continue;
             if (full.includes(${JSON.stringify(sessionCode)}) && !isShortStop(full)) {
@@ -920,11 +966,19 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
         } else {
           const pane = document.querySelector("[data-tid='chat-pane-list'], [data-tid='chat-pane'], [data-tid='message-pane']");
           if (pane && isVisible(pane)) {
-            const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
+            const walker = document.createTreeWalker(pane, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+              acceptNode(node) {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                  if (node.matches(EDITOR_ANCESTOR_SELECTOR) || !isStyleVisible(node)) return NodeFilter.FILTER_REJECT;
+                  return NodeFilter.FILTER_SKIP;
+                }
+                return NodeFilter.FILTER_ACCEPT;
+              },
+            });
             let node;
             while ((node = walker.nextNode())) {
               const parent = node.parentElement;
-              if (!parent || parent.closest(EDITOR_ANCESTOR_SELECTOR) || !isVisible(parent)) continue;
+              if (!parent || !isVisible(parent)) continue;
               const trimmed = norm(node.nodeValue);
               if (trimmed && (!trimmed.includes(${JSON.stringify(sessionCode)}) || isShortStop(trimmed))) {
                 chatMessages.push(trimmed);

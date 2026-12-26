@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 import { redactCommon } from "@dougbot/adapters/redact";
 import type { ActivityEntry, ActivitySaid } from "@dougbot/adapters/runner-control";
@@ -16,6 +16,7 @@ export const ACTIVITY_PAGE = 50;
 export const ACTIVITY_PAGE_MAX = 200;
 const SUMMARY_MAX = 300;
 const COMMAND_MAX = 2000;
+const PAGE_CHUNK_BYTES = 64 * 1024;
 
 export class ActivityLog {
   private readonly file: RotatingFile;
@@ -63,28 +64,67 @@ export class ActivityLog {
     const limit = Math.max(1, Math.min(ACTIVITY_PAGE_MAX, Math.floor(opts.limit ?? ACTIVITY_PAGE) || ACTIVITY_PAGE));
     const before = opts.before ? Date.parse(opts.before) : Number.NaN;
     const entries: ActivityEntry[] = [];
-    for (const f of this.file.files()) {
-      let text = "";
+    const pushLine = (line: string): boolean => {
+      if (!line) return false;
+      let e: ActivityEntry;
       try {
-        text = readFileSync(f, "utf8");
+        e = JSON.parse(line) as ActivityEntry;
+      } catch {
+        return false;
+      }
+      if (typeof e?.at !== "string") return false;
+      if (!Number.isNaN(before) && !(Date.parse(e.at) < before)) return false;
+      if (opts.agentId && e.agent?.id !== opts.agentId) return false;
+      entries.push(e);
+      return entries.length > limit;
+    };
+
+    const chunkBuf = Buffer.allocUnsafe(PAGE_CHUNK_BYTES);
+    for (const f of this.file.files()) {
+      let fd: number;
+      try {
+        fd = openSync(f, "r");
       } catch {
         continue;
       }
-      const lines = text.split("\n");
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const line = lines[i];
-        if (!line) continue;
-        let e: ActivityEntry;
-        try {
-          e = JSON.parse(line) as ActivityEntry;
-        } catch {
-          continue;
+      try {
+        let pos = fstatSync(fd).size;
+        if (pos <= 0) continue;
+        let carry: Buffer = Buffer.alloc(0);
+        while (pos > 0) {
+          const want = Math.min(PAGE_CHUNK_BYTES, pos);
+          pos -= want;
+          let filled = 0;
+          while (filled < want) {
+            const n = readSync(fd, chunkBuf, filled, want - filled, pos + filled);
+            if (n <= 0) break;
+            filled += n;
+          }
+          const slice = chunkBuf.subarray(0, filled);
+          const buf = carry.length > 0 ? Buffer.concat([slice, carry]) : slice;
+          let end = buf.length;
+          for (;;) {
+            const nl = end > 0 ? buf.lastIndexOf(0x0a, end - 1) : -1;
+            if (nl === -1) break;
+            if (nl + 1 < end) {
+              if (pushLine(buf.toString("utf8", nl + 1, end))) {
+                return { entries: entries.slice(0, limit), more: true };
+              }
+            }
+            end = nl;
+          }
+          if (pos > 0) {
+            carry = end > 0 ? Buffer.from(buf.subarray(0, end)) : Buffer.alloc(0);
+          } else if (end > 0) {
+            if (pushLine(buf.toString("utf8", 0, end))) {
+              return { entries: entries.slice(0, limit), more: true };
+            }
+          }
         }
-        if (typeof e?.at !== "string") continue;
-        if (!Number.isNaN(before) && !(Date.parse(e.at) < before)) continue;
-        if (opts.agentId && e.agent?.id !== opts.agentId) continue;
-        entries.push(e);
-        if (entries.length > limit) return { entries: entries.slice(0, limit), more: true };
+      } catch {
+        // Skip unreadable or concurrently rotated file.
+      } finally {
+        closeSync(fd);
       }
     }
     return { entries, more: false };

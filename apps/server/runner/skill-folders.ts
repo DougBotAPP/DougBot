@@ -39,33 +39,69 @@ async function headOf(file: string, bytes: number): Promise<string | null> {
   }
 }
 
-/** The files of a skill folder, its path inside it and size: no link followed, `LEFT_OUT` skipped. */
-async function filesIn(dir: string, limit = MAX_FILES): Promise<{ path: string; size: number }[]> {
-  const found: { path: string; size: number }[] = [];
-  const walk = async (rel: string) => {
-    let entries: import("node:fs").Dirent[];
+const IO_CONCURRENCY = 32;
+
+type Limiter = <T>(fn: () => Promise<T>) => Promise<T>;
+
+/** Bounds concurrent leaf filesystem operations without ever deadlocking recursive directory walks. */
+function createLimiter(max: number): Limiter {
+  let active = 0;
+  const queue: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= max) await new Promise<void>((r) => queue.push(r));
+    active++;
     try {
-      entries = await readdir(path.join(dir, rel), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) {
-      if (found.length >= limit) return;
-      if (LEFT_OUT.has(e.name)) continue;
-      const inside = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) await walk(inside);
-      else if (e.isFile()) {
-        const size = await lstat(path.join(dir, inside)).then(
-          (s) => s.size,
-          () => -1,
-        );
-        if (size >= 0) found.push({ path: inside, size });
-      }
+      return await fn();
+    } finally {
+      active--;
+      queue.shift()?.();
     }
   };
-  await walk("");
-  return found;
+}
+
+/** The files of a skill folder, its path inside it and size: no link followed, `LEFT_OUT` skipped, deterministic DFS sorted order. */
+async function filesIn(
+  dir: string,
+  limit = MAX_FILES,
+  run: Limiter = createLimiter(IO_CONCURRENCY),
+): Promise<{ path: string; size: number }[]> {
+  let discovered = 0;
+  const walk = async (rel: string): Promise<{ path: string; size: number }[]> => {
+    if (discovered >= limit) return [];
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = await run(() => readdir(path.join(dir, rel), { withFileTypes: true }));
+    } catch {
+      return [];
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const tasks: Promise<{ path: string; size: number }[]>[] = [];
+    for (const e of entries) {
+      if (discovered >= limit) break;
+      if (LEFT_OUT.has(e.name)) continue;
+      const inside = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        tasks.push(walk(inside));
+      } else if (e.isFile()) {
+        discovered++;
+        tasks.push(
+          run(() => lstat(path.join(dir, inside))).then(
+            (s) => [{ path: inside, size: s.size }],
+            () => [],
+          ),
+        );
+      }
+    }
+    if (tasks.length === 0) return [];
+    const nested = await Promise.all(tasks);
+    const out: { path: string; size: number }[] = [];
+    for (const part of nested) {
+      for (const item of part) out.push(item);
+    }
+    return out;
+  };
+  const found = await walk("");
+  return found.length > limit ? found.slice(0, limit) : found;
 }
 
 /** A skill folder's own place: the folder itself, or where its link leads. Null when it isn't a folder. */
@@ -81,34 +117,43 @@ async function folderAt(home: string, folder: string): Promise<string | null> {
 
 /** `skills.find`: every skill folder under the roots, with the head of its `SKILL.md`. */
 export async function findSkillFolders(home: string = os.homedir()): Promise<MachineReplies["skills.find"]> {
-  const skills: ComputerSkillFolder[] = [];
-  let truncated = false;
-  for (const { root, cli } of COMPUTER_SKILL_ROOTS) {
-    let names: string[];
-    try {
-      names = (await readdir(path.join(home, root))).sort();
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      const folder = `${root}/${name}`;
-      if (!isComputerSkillFolder(folder)) continue;
-      const real = await folderAt(home, folder);
-      if (!real) continue;
-      if (skills.length >= COMPUTER_SKILLS_MAX) {
-        truncated = true;
-        break;
+  const run = createLimiter(IO_CONCURRENCY);
+  const perRoot = await Promise.all(
+    COMPUTER_SKILL_ROOTS.map(async ({ root, cli }) => {
+      let names: string[];
+      try {
+        names = (await run(() => readdir(path.join(home, root)))).sort();
+      } catch {
+        return [] as Array<{ folder: string; cli: (typeof COMPUTER_SKILL_ROOTS)[number]["cli"]; real: string }>;
       }
-      const files = await filesIn(real);
-      skills.push({
+      const candidates = names.map((name) => `${root}/${name}`).filter((folder) => isComputerSkillFolder(folder));
+      const resolved = await Promise.all(
+        candidates.map(async (folder) => {
+          const real = await run(() => folderAt(home, folder));
+          return real ? { folder, cli, real } : null;
+        }),
+      );
+      return resolved.filter((x): x is NonNullable<typeof x> => x !== null);
+    }),
+  );
+  const all = perRoot.flat();
+  const truncated = all.length > COMPUTER_SKILLS_MAX;
+  const selected = truncated ? all.slice(0, COMPUTER_SKILLS_MAX) : all;
+  const skills: ComputerSkillFolder[] = await Promise.all(
+    selected.map(async ({ folder, cli, real }) => {
+      const [files, head] = await Promise.all([
+        filesIn(real, MAX_FILES, run),
+        run(() => headOf(path.join(real, "SKILL.md"), COMPUTER_SKILL_HEAD_BYTES)),
+      ]);
+      return {
         folder,
         cli,
-        head: await headOf(path.join(real, "SKILL.md"), COMPUTER_SKILL_HEAD_BYTES),
+        head,
         files: files.length,
         bytes: files.reduce((sum, f) => sum + f.size, 0),
-      });
-    }
-  }
+      };
+    }),
+  );
   return truncated ? { skills, truncated } : { skills };
 }
 
@@ -120,7 +165,8 @@ export async function readSkillFolder(
   if (!isComputerSkillFolder(folder)) throw new RunnerError("bad_request", "Not a skill folder");
   const real = await folderAt(home, folder);
   if (!real) throw new RunnerError("not_found", `${folder} isn't on this computer`);
-  const listed = await filesIn(real, MAX_FILES + 1);
+  const run = createLimiter(IO_CONCURRENCY);
+  const listed = await filesIn(real, MAX_FILES + 1, run);
   if (listed.length > MAX_FILES) {
     throw new RunnerError("too_large", `${folder} has more than ${MAX_FILES} files`);
   }
@@ -128,16 +174,26 @@ export async function readSkillFolder(
   if (total > COMPUTER_SKILL_BYTES) {
     throw new RunnerError("too_large", `${folder} has ${total} bytes, more than ${COMPUTER_SKILL_BYTES}`);
   }
-  const files: MachineReplies["skills.read"]["files"] = [];
   let read = 0;
-  for (const f of listed) {
-    const data = await readFile(path.join(real, f.path)).catch(() => null);
-    if (!data) continue;
-    read += data.length;
-    // Grown while being read: refused as if it had been that size.
-    if (read > COMPUTER_SKILL_BYTES)
-      throw new RunnerError("too_large", `${folder} grew past ${COMPUTER_SKILL_BYTES} bytes`);
-    files.push({ path: f.path, base64: data.toString("base64") });
+  let overflow = false;
+  const loaded = await Promise.all(
+    listed.map((f) =>
+      run(async () => {
+        if (overflow) return null;
+        const data = await readFile(path.join(real, f.path)).catch(() => null);
+        if (!data) return null;
+        read += data.length;
+        // Grown while being read: refused as if it had been that size.
+        if (read > COMPUTER_SKILL_BYTES) {
+          overflow = true;
+          return null;
+        }
+        return { path: f.path, base64: data.toString("base64") };
+      }),
+    ),
+  );
+  if (overflow) {
+    throw new RunnerError("too_large", `${folder} grew past ${COMPUTER_SKILL_BYTES} bytes`);
   }
-  return { files };
+  return { files: loaded.filter((f): f is NonNullable<typeof f> => f !== null) };
 }
