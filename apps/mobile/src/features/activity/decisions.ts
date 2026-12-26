@@ -1,13 +1,63 @@
 import type { AppNotification, PortalClientSummary, Proposal } from "@dougbot/client";
-import { matches } from "../search/logic";
+import { fold } from "../search/logic";
 import { activitySections } from "./logic";
+
+type FoldedLatest = {
+  rawTitle: string | null | undefined;
+  rawText: string | null | undefined;
+  rawQuote: string | null | undefined;
+  title: string;
+  text: string;
+  quote: string;
+};
+
+const latestFoldCache = new WeakMap<object, FoldedLatest>();
+const proposalTitleCache = new WeakMap<object, { raw: string; folded: string }>();
+
+function foldedLatest(latest: AppNotification["latest"]): FoldedLatest {
+  const cached = latestFoldCache.get(latest);
+  if (cached && cached.rawTitle === latest.title && cached.rawText === latest.text && cached.rawQuote === latest.quote)
+    return cached;
+  const entry: FoldedLatest = {
+    rawTitle: latest.title,
+    rawText: latest.text,
+    rawQuote: latest.quote,
+    title: latest.title ? fold(latest.title) : "",
+    text: latest.text ? fold(latest.text) : "",
+    quote: latest.quote ? fold(latest.quote) : "",
+  };
+  latestFoldCache.set(latest, entry);
+  return entry;
+}
+
+function foldedProposalTitle(p: Pick<Proposal, "id" | "title">): string {
+  const cached = proposalTitleCache.get(p);
+  if (cached && cached.raw === p.title) return cached.folded;
+  const folded = p.title ? fold(p.title) : "";
+  proposalTitleCache.set(p, { raw: p.title, folded });
+  return folded;
+}
 
 /** A request may carry only the reason for a change, with its title on the linked proposal. */
 export function decisionSearch(query: string, proposals?: readonly Pick<Proposal, "id" | "title">[]) {
-  if (!query.trim()) return () => true;
-  const titles = new Map(proposals?.map((p) => [p.id, p.title]));
-  return ({ latest, source }: Pick<AppNotification, "latest" | "source">) =>
-    matches(query, latest.title, latest.text, latest.quote, source.proposalId ? titles.get(source.proposalId) : null);
+  const needle = fold(query);
+  if (!needle) return () => true;
+  let titles: Map<string, string> | null = null;
+  if (proposals && proposals.length > 0) {
+    titles = new Map<string, string>();
+    for (let i = 0; i < proposals.length; i++) {
+      const p = proposals[i] as Pick<Proposal, "id" | "title">;
+      titles.set(p.id, foldedProposalTitle(p));
+    }
+  }
+  return ({ latest, source }: Pick<AppNotification, "latest" | "source">) => {
+    const f = foldedLatest(latest);
+    if (f.title.includes(needle) || f.text.includes(needle) || f.quote.includes(needle)) return true;
+    const pid = source.proposalId;
+    if (!pid || !titles) return false;
+    const title = titles.get(pid);
+    return title ? title.includes(needle) : false;
+  };
 }
 
 /**

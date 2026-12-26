@@ -1,10 +1,17 @@
 import { useLiveVoice } from "@dougbot/client";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useCallAction } from "../call/CallButton";
 import { useOrgId } from "../shared/hooks";
 import { useVoiceCredits } from "../voice/useVoiceCredits";
 import { liveVoiceReady } from "./live-voice";
+
+function useLatest(fn: () => void): () => void {
+  const ref = useRef(fn);
+  ref.current = fn;
+  return useCallback(() => ref.current(), []);
+}
 
 /**
  * The composer's green waveform button (rule 12 of the redesign, and the owner's "Voz ao vivo" must ship): it starts
@@ -18,7 +25,7 @@ export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: 
   const status = useLiveVoice(orgId).data;
   const call = useCallAction(channelId, title, dmAgentId);
   const label = dmAgentId ? t("mobile.vidro.chat.liveVoiceWith", { name: title }) : t("mobile.vidro.chat.liveVoice");
-  const onPress = () => {
+  const onPress = useLatest(() => {
     if (liveVoiceReady(status)) {
       call.run();
       return;
@@ -27,8 +34,8 @@ export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: 
       t("mobile.vidro.chat.voiceOffTitle"),
       status?.editable ? t("mobile.vidro.chat.voiceOffOwner") : t("mobile.vidro.chat.voiceOffAsk"),
     );
-  };
-  return { label, onPress };
+  });
+  return useMemo(() => ({ label, onPress }), [label, onPress]);
 }
 
 /**
@@ -41,13 +48,19 @@ export function useVoiceMessagesOffHint() {
   const { t } = useTranslation();
   const credits = useVoiceCredits();
   const label = t("voice.record");
-  if (!credits) return { label, onPress: () => Alert.alert(t("voice.settings.noEngine")) };
-  const { title, body, add } = credits;
-  const buttons = add
-    ? [
-        { text: t("common.cancel"), style: "cancel" as const },
-        { text: t("wallet.add"), onPress: add },
-      ]
-    : [{ text: t("common.close") }];
-  return { label, onPress: () => Alert.alert(title, body, buttons) };
+  const onPress = useLatest(() => {
+    if (!credits) {
+      Alert.alert(t("voice.settings.noEngine"));
+      return;
+    }
+    const { title, body, add } = credits;
+    const buttons = add
+      ? [
+          { text: t("common.cancel"), style: "cancel" as const },
+          { text: t("wallet.add"), onPress: add },
+        ]
+      : [{ text: t("common.close") }];
+    Alert.alert(title, body, buttons);
+  });
+  return useMemo(() => ({ label, onPress }), [label, onPress]);
 }

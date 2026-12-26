@@ -371,32 +371,54 @@ export function UsageDays({
       (canvas) => {
         const paint = Skia.Paint();
         paint.setAntiAlias(false);
-        days.forEach((d, i) => {
-          const x = i * (col + DAY_GAP);
-          if (d.ahead) {
-            // Dots every 3 pt over the bottom 14 pt, as the web's radial pattern.
-            paint.setColor(Skia.Color(dot));
-            for (let y = DAYS_HEIGHT - 2; y > DAYS_HEIGHT - 14; y -= 3)
-              for (let dx = 1; dx < col; dx += 3) canvas.drawRect(Skia.XYWHRect(x + dx, y, 1, 1), paint);
-            return;
+        const dotColor = Skia.Color(dot);
+        const colors = new Map<string, ReturnType<typeof Skia.Color>>();
+        const lights = new Map<string, ReturnType<typeof Skia.Color>>();
+        const colorOf = (hex: string) => {
+          let parsed = colors.get(hex);
+          if (!parsed) {
+            parsed = Skia.Color(hex);
+            colors.set(hex, parsed);
           }
-          let base = DAYS_HEIGHT;
-          for (const p of d.parts) {
-            if (p.value <= 0) continue;
-            const h = Math.max(2, (Math.min(100, p.value) / 100) * DAYS_HEIGHT);
-            const top = base - h;
-            const light = mixHex(p.color, c.raised, 0.4);
-            for (let y = top; y < base; y += 3) {
-              paint.setColor(Skia.Color(p.color));
-              canvas.drawRect(Skia.XYWHRect(x, y, col, Math.min(2, base - y)), paint);
-              if (y + 2 < base) {
-                paint.setColor(Skia.Color(light));
-                canvas.drawRect(Skia.XYWHRect(x, y + 2, col, Math.min(1, base - y - 2)), paint);
-              }
+          return parsed;
+        };
+        const lightOf = (hex: string) => {
+          let parsed = lights.get(hex);
+          if (!parsed) {
+            parsed = Skia.Color(mixHex(hex, c.raised, 0.4));
+            lights.set(hex, parsed);
+          }
+          return parsed;
+        };
+        try {
+          days.forEach((d, i) => {
+            const x = i * (col + DAY_GAP);
+            if (d.ahead) {
+              // Dots every 3 pt over the bottom 14 pt, as the web's radial pattern.
+              paint.setColor(dotColor);
+              for (let y = DAYS_HEIGHT - 2; y > DAYS_HEIGHT - 14; y -= 3)
+                for (let dx = 1; dx < col; dx += 3) canvas.drawRect(Skia.XYWHRect(x + dx, y, 1, 1), paint);
+              return;
             }
-            base = top - 1;
-          }
-        });
+            let base = DAYS_HEIGHT;
+            for (const p of d.parts) {
+              if (p.value <= 0) continue;
+              const h = Math.max(2, (Math.min(100, p.value) / 100) * DAYS_HEIGHT);
+              const top = base - h;
+              paint.setColor(colorOf(p.color));
+              canvas.drawRect(Skia.XYWHRect(x, top, col, base - top), paint);
+              if (top + 2 < base) {
+                paint.setColor(lightOf(p.color));
+                for (let y = top + 2; y < base; y += 3) {
+                  canvas.drawRect(Skia.XYWHRect(x, y, col, Math.min(1, base - y)), paint);
+                }
+              }
+              base = top - 1;
+            }
+          });
+        } finally {
+          paint.dispose?.();
+        }
       },
       { width, height: DAYS_HEIGHT },
     );

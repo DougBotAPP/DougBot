@@ -424,7 +424,7 @@ describe("the agent's computer, from the app's own pieces", () => {
     expect(screen).toContain("<AskCard");
     expect(screen).not.toContain("agentComputer.ask.banner");
     // What it did: the browser's trail, live; and the chat's composer to it.
-    expect(screen).toContain("<LiveTrail steps={steps} color={color} now={now} />");
+    expect(screen).toContain("<LiveTrail steps={steps} color={color} />");
     expect(screen).toContain("<Composer");
     // The header is the conversation's glass pill.
     expect(page).toContain("<ChatTitle");

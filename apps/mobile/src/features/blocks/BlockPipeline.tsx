@@ -16,7 +16,7 @@ import {
   readPipelineState,
 } from "@dougbot/ui/blocks/spec";
 import { randomUUID } from "expo-crypto";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, Chip, fieldText, haptics, Icon, IconButton, Text, Toggle, useToast } from "@/ui";
@@ -382,6 +382,49 @@ function NextStep({
     setPicks((old) => ({ ...old, ...next }));
   };
 
+  const planClients = plan?.options.clients;
+  const planExistingCards = plan?.options.existingCards;
+  const planRecClient = plan?.recommendation.client ?? null;
+  const resolvedClient = useMemo(() => {
+    if (!planClients) return null;
+    return (
+      (picks.client && planClients.some((x) => x.client === picks.client) ? picks.client : null) ??
+      (planRecClient && planClients.some((x) => x.client === planRecClient) ? planRecClient : null) ??
+      planClients[0]?.client ??
+      null
+    );
+  }, [planClients, picks.client, planRecClient]);
+  const clientNameBySlug = useMemo(() => new Map((planClients ?? []).map((x) => [x.client, x.name])), [planClients]);
+  const existingPool = useMemo(() => {
+    const cards = planExistingCards ?? [];
+    return resolvedClient ? cards.filter((x) => x.client === resolvedClient) : cards;
+  }, [planExistingCards, resolvedClient]);
+  const multiClient = (planClients?.length ?? 0) > 1;
+  const indexedPool = useMemo(
+    () =>
+      existingPool.map((x) => ({
+        card: x,
+        hay: `${x.title} ${multiClient ? (clientNameBySlug.get(x.client) ?? x.client) : ""} ${x.listName ?? ""}`
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, ""),
+      })),
+    [existingPool, multiClient, clientNameBySlug],
+  );
+  const cardQuery = picks.cardQuery ?? "";
+  const normalizedQuery = cardQuery
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const filteredCards = useMemo(
+    () =>
+      normalizedQuery
+        ? indexedPool.filter((entry) => entry.hay.includes(normalizedQuery)).map((entry) => entry.card)
+        : existingPool,
+    [existingPool, indexedPool, normalizedQuery],
+  );
+
   const shell = (body: ReactNode, head?: ReactNode) => (
     <View style={[styles.card, { backgroundColor: c.raised, borderColor: c.line2 }]}>
       <View style={styles.cardHead}>
@@ -423,12 +466,8 @@ function NextStep({
   if (action === "handoff_and_card" || action === "create_card_only")
     action = agent ? "handoff_and_card" : "create_card_only";
   const gestao = plan.portalEnabled && plan.canAssignWork;
-  const client =
-    (picks.client && clients.some((x) => x.client === picks.client) ? picks.client : null) ??
-    (rec.client && clients.some((x) => x.client === rec.client) ? rec.client : null) ??
-    clients[0]?.client ??
-    null;
-  const clientName = clients.find((x) => x.client === client)?.name ?? null;
+  const client = resolvedClient;
+  const clientName = client ? (clientNameBySlug.get(client) ?? null) : null;
   const lists = client ? (listsByClient[client] ?? []) : [];
   const noList = !!picks.noList;
   const newList = !noList && (picks.newList ?? lists.length === 0);
@@ -472,27 +511,8 @@ function NextStep({
   const isSingleCardAction = action === "handoff_and_card" || action === "create_card_only";
   const canPutExisting = gestao && isSingleCardAction && existingCards.length > 0;
   const inExisting = canPutExisting && !!picks.existingOpen;
-  const clientCards = client ? existingCards.filter((x) => x.client === client) : existingCards;
-  // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
-  const existingPool = clientCards;
   /** Whose a card is, said wherever cards of more than one client are listed. */
-  const clientNameOf = (slug: string) =>
-    clients.length > 1 ? (clients.find((x) => x.client === slug)?.name ?? slug) : null;
-  const cardQuery = picks.cardQuery ?? "";
-  const normalizedQuery = cardQuery
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  const filteredCards = normalizedQuery
-    ? existingPool.filter((x) => {
-        const hay = `${x.title} ${clientNameOf(x.client) ?? ""} ${x.listName ?? ""}`
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "");
-        return hay.includes(normalizedQuery);
-      })
-    : existingPool;
+  const clientNameOf = (slug: string) => (clients.length > 1 ? (clientNameBySlug.get(slug) ?? slug) : null);
   const chosenExisting = inExisting ? (existingPool.find((x) => x.id === picks.existingCardId) ?? null) : null;
   const altProducers =
     !inExisting && isSingleCardAction && gestao

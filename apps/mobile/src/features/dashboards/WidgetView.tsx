@@ -290,6 +290,29 @@ function Bars({ spec, color, big }: { spec: BarsWidgetSpec; color: AgentColorNam
     <View>
       <UnitTag unit={spec.unit} />
       <View onLayout={onLayout} style={[styles.bars, { height, gap }]}>
+        {width > 0 && bw > 1 ? (
+          <Canvas pointerEvents="none" style={[styles.barsCanvas, { width, height: room }]}>
+            {spec.values.map((v, i) => {
+              const h = Math.max(4, Math.round((Math.max(0, v) / max) * room));
+              const alert = spec.alertIndex === i;
+              const x = i * (slot + gap) + (slot - bw) / 2;
+              return (
+                <DitherShape
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the bars of one widget, in order
+                  key={i}
+                  x={x}
+                  y={room - h}
+                  width={bw}
+                  height={h}
+                  shape={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4)}
+                  outline={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4, false)}
+                  fill={tones.fill}
+                  stroke={alert ? c.warn : tones.stroke}
+                />
+              );
+            })}
+          </Canvas>
+        ) : null}
         {width > 0
           ? spec.values.map((v, i) => {
               const h = Math.max(4, Math.round((Math.max(0, v) / max) * room));
@@ -310,18 +333,7 @@ function Bars({ spec, color, big }: { spec: BarsWidgetSpec; color: AgentColorNam
                       {barValueText(v, i18n.language, slot)}
                     </Text>
                   ) : null}
-                  {bw > 1 ? (
-                    <Canvas style={{ width: bw, height: h }}>
-                      <DitherShape
-                        width={bw}
-                        height={h}
-                        shape={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4)}
-                        outline={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4, false)}
-                        fill={tones.fill}
-                        stroke={alert ? c.warn : tones.stroke}
-                      />
-                    </Canvas>
-                  ) : null}
+                  {bw > 1 ? <View style={{ width: bw, height: h }} /> : null}
                 </View>
               );
             })
@@ -367,27 +379,31 @@ function CompactBars({ spec, color }: { spec: BarsWidgetSpec; color: AgentColorN
         onLayout={(e) =>
           setBox({ width: Math.round(e.nativeEvent.layout.width), height: Math.round(e.nativeEvent.layout.height) })
         }
-        style={[styles.fill, styles.barsCompact, { gap }]}
+        style={[styles.fill, styles.barsCompact]}
       >
-        {bw > 1 && room > 4
-          ? spec.values.map((v, i) => {
+        {bw > 1 && room > 4 && box.width > 0 ? (
+          <Canvas style={{ width: box.width, height: room }}>
+            {spec.values.map((v, i) => {
               const h = Math.max(3, Math.round((Math.max(0, v) / max) * room));
               const alert = spec.alertIndex === i;
+              const x = n > 1 ? i * ((box.width - n * bw) / (n - 1) + bw) : 0;
               return (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the bars of one widget, in order
-                <Canvas key={i} style={{ width: bw, height: h }}>
-                  <DitherShape
-                    width={bw}
-                    height={h}
-                    shape={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4)}
-                    outline={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4, false)}
-                    fill={tones.fill}
-                    stroke={alert ? c.warn : tones.stroke}
-                  />
-                </Canvas>
+                <DitherShape
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the bars of one widget, in order
+                  key={i}
+                  x={x}
+                  y={room - h}
+                  width={bw}
+                  height={h}
+                  shape={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4)}
+                  outline={topRoundedPath(0.75, 0.75, bw - 1.5, h - 0.75, 4, false)}
+                  fill={tones.fill}
+                  stroke={alert ? c.warn : tones.stroke}
+                />
               );
-            })
-          : null}
+            })}
+          </Canvas>
+        ) : null}
       </View>
     </View>
   );
@@ -459,6 +475,8 @@ function BleedLine({ values, color, height }: { values: number[]; color: AgentCo
     const svg = points.length > 1 ? areaFillPath(points, height) : "";
     return svg ? Skia.Path.MakeFromSVGString(svg) : null;
   }, [points, height]);
+  useEffect(() => () => stroke?.dispose?.(), [stroke]);
+  useEffect(() => () => area?.dispose?.(), [area]);
   const ink = chartGlassTones(color, dark).stroke;
   const last = points[points.length - 1];
   // The marker stands out of the line in a ring of the card's own color.
@@ -901,6 +919,7 @@ const styles = StyleSheet.create({
   },
   unitText: { fontWeight: "600" },
   bars: { flexDirection: "row", alignItems: "flex-end", paddingTop: 18 },
+  barsCanvas: { position: "absolute", left: 0, bottom: 0 },
   bar: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "flex-end", height: "100%" },
   barValue: { fontWeight: "700", fontVariant: ["tabular-nums"], marginBottom: 3 },
   axis: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 4 },

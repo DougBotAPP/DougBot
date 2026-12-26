@@ -1,5 +1,5 @@
 import { Group, LinearGradient, Path, Skia, vec } from "@shopify/react-native-skia";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 /**
  * A shape filled as a piece of glass (ADR 0135, the web's `.wk-*` in doug.css): the color at `density`'s strength,
@@ -33,7 +33,10 @@ export function DitherShape({
   cell?: number;
 }) {
   const body = useMemo(() => Skia.Path.MakeFromSVGString(shape), [shape]);
-  const line = useMemo(() => (outline ? Skia.Path.MakeFromSVGString(outline) : body), [outline, body]);
+  const ownLine = useMemo(() => (outline ? Skia.Path.MakeFromSVGString(outline) : null), [outline]);
+  const line = outline ? ownLine : body;
+  useEffect(() => () => body?.dispose?.(), [body]);
+  useEffect(() => () => ownLine?.dispose?.(), [ownLine]);
   if (width <= 0 || height <= 0) return null;
   return (
     <Group transform={[{ translateX: x }, { translateY: y }]}>

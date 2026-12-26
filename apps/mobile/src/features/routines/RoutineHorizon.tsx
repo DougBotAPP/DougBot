@@ -36,6 +36,28 @@ const TICK = 56;
 /** Room under the lanes for the "agora" tag. */
 const BOTTOM = 30;
 
+const FMT_MAX = 32;
+const timeFmts = new Map<string, Intl.DateTimeFormat>();
+const weekdayFmts = new Map<string, Intl.DateTimeFormat>();
+function timeFormatter(locale: string): Intl.DateTimeFormat {
+  let fmt = timeFmts.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" });
+    if (timeFmts.size >= FMT_MAX) timeFmts.clear();
+    timeFmts.set(locale, fmt);
+  }
+  return fmt;
+}
+function weekdayFormatter(locale: string): Intl.DateTimeFormat {
+  let fmt = weekdayFmts.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    if (weekdayFmts.size >= FMT_MAX) weekdayFmts.clear();
+    weekdayFmts.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * "Próximas 20 horas", the web's horizon on the phone: one lane per routine on the clock, its last runs in
  * pixels, its coming runs as pixels and the agent itself on the next one (with its time, or "em 10 min"),
@@ -52,20 +74,28 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
   // The window moves with the minute; the coming runs are asked once an hour (the calendar caches by start).
   const hour = Math.floor(now / 3_600_000);
   const range = useMemo(() => horizonRange(new Date(hour * 3_600_000)), [hour]);
-  const lanes = horizonLanes(routines);
+  const lanes = useMemo(() => horizonLanes(routines), [routines]);
   const slots = useCalendar(orgId, range.from, range.to, lanes.length > 0);
+  const slotRoutines = slots.data?.routines;
+  const futureOf = useMemo(
+    () => futureRunsByRoutine(slotRoutines ?? [], new Date(now), new Date(now + HORIZON_AHEAD)),
+    [slotRoutines, now],
+  );
+  const ticks = useMemo(
+    () => horizonTicks(new Date(now - HORIZON_BACK), new Date(now + HORIZON_AHEAD), new Date(now)),
+    [now],
+  );
   if (lanes.length === 0) return null;
   const at = new Date(now);
   const from = new Date(now - HORIZON_BACK);
   const to = new Date(now + HORIZON_AHEAD);
   const track = Math.max(0, width - LABEL);
   const nowX = track * horizonPos(at, from, to);
-  const futureOf = futureRunsByRoutine(slots.data?.routines ?? [], at, to);
   const later = lanes.filter((r) => futureOf(r).length === 0).length;
-  const time = (iso: string | Date) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: clockHour(i18n.language), minute: "2-digit" }).format(new Date(iso));
-  const weekday = (d: Date) =>
-    new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "");
+  const timeFmt = timeFormatter(i18n.language);
+  const weekdayFmt = weekdayFormatter(i18n.language);
+  const time = (iso: string | Date) => timeFmt.format(iso instanceof Date ? iso : new Date(iso));
+  const weekday = (d: Date) => weekdayFmt.format(d).replace(/\./g, "");
   const sub = [
     t("routines.horizon.lanes", { count: lanes.length }),
     later > 0 ? t("routines.horizon.later", { count: later }) : null,
@@ -86,7 +116,7 @@ export function RoutineHorizon({ routines, now }: { routines: readonly Routine[]
         {track > 0 ? (
           <>
             <View style={styles.scale} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {horizonTicks(from, to, at).map((k) => (
+              {ticks.map((k) => (
                 <Text
                   key={k.at.getTime()}
                   variant="caption"
