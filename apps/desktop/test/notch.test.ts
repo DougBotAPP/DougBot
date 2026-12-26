@@ -13,7 +13,7 @@ import {
   oldestStart,
   USING_MS,
 } from "../src/control/notch";
-import { elapsedClock } from "../src/ui/time";
+import { clock, dayLabel, elapsedClock } from "../src/ui/time";
 
 const status = (over: Partial<ControlStatus> = {}): ControlStatus => ({
   paired: true,
@@ -142,6 +142,30 @@ describe("clock", () => {
     ];
     expect(oldestStart(work)).toBe(Date.parse("2026-10-20T15:00:00Z"));
     expect(oldestStart([])).toBeNull();
+  });
+  test("clock and dayLabel match native locale formatting across locales and day boundaries", () => {
+    const now = new Date("2026-10-17T15:00:00.000Z");
+    const todayIso = "2026-10-17T11:24:00.000Z";
+    const olderIso = "2026-10-14T09:05:00.000Z";
+    const prevYearSameDate = "2025-10-17T11:24:00.000Z";
+    const dayDate = new Date("2026-10-12T12:00:00.000Z");
+
+    for (const locale of ["pt-BR", "en-US", "de-DE", "ja-JP"]) {
+      const hourOpt = locale === "en-US" ? "numeric" : "2-digit";
+      expect(clock(todayIso, locale, now)).toBe(
+        new Date(todayIso).toLocaleTimeString(locale, { hour: hourOpt, minute: "2-digit" }),
+      );
+      const older = new Date(olderIso);
+      expect(clock(olderIso, locale, now)).toBe(
+        `${older.toLocaleDateString(locale, { weekday: "short" })} ${older.toLocaleTimeString(locale, { hour: hourOpt, minute: "2-digit" })}`,
+      );
+      const prevYear = new Date(prevYearSameDate);
+      expect(clock(prevYearSameDate, locale, now)).toBe(
+        `${prevYear.toLocaleDateString(locale, { weekday: "short" })} ${prevYear.toLocaleTimeString(locale, { hour: hourOpt, minute: "2-digit" })}`,
+      );
+      expect(clock("invalid", locale, now)).toBe("");
+      expect(dayLabel(dayDate, locale)).toBe(dayDate.toLocaleDateString(locale, { day: "numeric", month: "long" }));
+    }
   });
 });
 

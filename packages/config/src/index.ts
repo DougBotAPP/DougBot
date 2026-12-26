@@ -1,6 +1,6 @@
 import { createECDH } from "node:crypto";
-import { parse } from "tldts";
-import { type Config, configSchema, type EnvVarName, envVars, LEGACY_ENV_NAMES } from "./schema";
+import { createRequire } from "node:module";
+import { type Config, type EnvVarDefinition, type EnvVarName, envVars, LEGACY_ENV_NAMES } from "./schema";
 
 export {
   type ConnectorOAuthApp,
@@ -67,13 +67,24 @@ export class ConfigError extends Error {
   }
 }
 
+let domainParser: typeof import("tldts").parse | undefined;
+function parseDomain(domain: string, options: { allowPrivateDomains: boolean }) {
+  if (!domainParser) {
+    const tldts = (
+      typeof require === "function" ? require("tldts") : createRequire(import.meta.url)("tldts")
+    ) as typeof import("tldts");
+    domainParser = tldts.parse;
+  }
+  return domainParser(domain, options);
+}
+
 /**
  * Why `domain` can't hold published apps' own addresses, or null (docs/adr/doug-0191-published-apps.md). Only ICANN's
  * suffixes count here: once the domain is on the public suffix list's private part, as it should be, it is a suffix
  * itself and must stay accepted.
  */
 export function appsDomainProblem(domain: string, publicUrl: string): string | null {
-  const read = parse(domain, { allowPrivateDomains: false });
+  const read = parseDomain(domain, { allowPrivateDomains: false });
   if (read.hostname !== domain || read.isIp || !read.domain || !read.isIcann || !/^[a-z0-9.-]+$/.test(domain))
     return "must be a registered domain name (for example example.net), with no scheme, port or path";
   const site = new URL(publicUrl).hostname.toLowerCase();
@@ -94,35 +105,116 @@ export function envValue(env: Record<string, string | undefined>, key: EnvVarNam
   return old === "" ? undefined : old;
 }
 
+const ENV_KEYS = Object.keys(envVars) as EnvVarName[];
+const ENV_KEY_SET = new Set<string>(ENV_KEYS);
+const KEY_ORDER = new Map<EnvVarName, number>(ENV_KEYS.map((key, index) => [key, index]));
+const LEGACY_TO_CANONICAL = new Map<string, EnvVarName>(
+  Object.entries(LEGACY_ENV_NAMES).map(([canonical, legacy]) => [legacy, canonical as EnvVarName]),
+);
+const SECRET_KEYS = ENV_KEYS.filter((key) => (envVars[key] as EnvVarDefinition).secret === true);
+
+interface StaticDefaults {
+  base: Record<string, unknown>;
+  requiredKeys: EnvVarName[];
+  arrayDefaultKeys: EnvVarName[];
+  objectDefaultKeys: EnvVarName[];
+}
+
+let cachedDefaults: StaticDefaults | undefined;
+
+function getStaticDefaults(): StaticDefaults {
+  if (cachedDefaults) return cachedDefaults;
+  const base: Record<string, unknown> = {};
+  const requiredKeys: EnvVarName[] = [];
+  const arrayDefaultKeys: EnvVarName[] = [];
+  const objectDefaultKeys: EnvVarName[] = [];
+  for (let i = 0; i < ENV_KEYS.length; i++) {
+    const key = ENV_KEYS[i] as EnvVarName;
+    const parsed = envVars[key].schema.safeParse(undefined);
+    if (!parsed.success) {
+      base[key] = undefined;
+      requiredKeys.push(key);
+    } else {
+      const value = parsed.data;
+      base[key] = value;
+      if (Array.isArray(value)) arrayDefaultKeys.push(key);
+      else if (value !== null && typeof value === "object") objectDefaultKeys.push(key);
+    }
+  }
+  cachedDefaults = { base, requiredKeys, arrayDefaultKeys, objectDefaultKeys };
+  return cachedDefaults;
+}
+
 /**
  * Parses and validates configuration from environment variables.
  * Throws `ConfigError` listing every problem at once, so a self-hoster can fix
  * their `.env` in a single pass.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
-  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, envValue(env, key as EnvVarName)]));
-  const result = configSchema.safeParse(raw);
-  if (!result.success) {
-    throw new ConfigError(
-      result.error.issues.map((issue) => {
-        const key = String(issue.path[0]);
-        const missing = raw[key] === undefined;
-        return missing ? `${key} is required` : `${key}: ${issue.message}`;
-      }),
-    );
+  const defaults = getStaticDefaults();
+  const configRecord: Record<string, unknown> = { ...defaults.base };
+  for (let i = 0; i < defaults.arrayDefaultKeys.length; i++) {
+    const key = defaults.arrayDefaultKeys[i] as EnvVarName;
+    configRecord[key] = (defaults.base[key] as unknown[]).slice();
   }
-  const config: Config = { ...result.data };
+  for (let i = 0; i < defaults.objectDefaultKeys.length; i++) {
+    const key = defaults.objectDefaultKeys[i] as EnvVarName;
+    configRecord[key] = { ...(defaults.base[key] as Record<string, unknown>) };
+  }
+
+  // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
+  // Validate only required keys and keys actually present in `env` (or their legacy aliases), in `ENV_KEYS` order.
+  const keysToValidate: EnvVarName[] = defaults.requiredKeys.slice();
+  const envKeys = Object.keys(env);
+  const seen = envKeys.length > 16 ? new Set<EnvVarName>(keysToValidate) : null;
+  for (let i = 0; i < envKeys.length; i++) {
+    const rawKey = envKeys[i] as string;
+    const val = env[rawKey];
+    if (val === undefined || val === "") continue;
+    const canonical = ENV_KEY_SET.has(rawKey) ? (rawKey as EnvVarName) : LEGACY_TO_CANONICAL.get(rawKey);
+    if (canonical === undefined) continue;
+    if (seen) {
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+    } else if (keysToValidate.includes(canonical)) {
+      continue;
+    }
+    keysToValidate.push(canonical);
+  }
+  if (keysToValidate.length > 1) {
+    keysToValidate.sort((a, b) => (KEY_ORDER.get(a) ?? 0) - (KEY_ORDER.get(b) ?? 0));
+  }
+
+  const issues: string[] = [];
+  for (let i = 0; i < keysToValidate.length; i++) {
+    const key = keysToValidate[i] as EnvVarName;
+    const rawVal = envValue(env, key);
+    const parsed = envVars[key].schema.safeParse(rawVal);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        issues.push(rawVal === undefined ? `${key} is required` : `${key}: ${issue.message}`);
+      }
+    } else {
+      configRecord[key] = parsed.data;
+    }
+  }
+  if (issues.length > 0) {
+    throw new ConfigError(issues);
+  }
+  const config = configRecord as Config;
   // Only a real installation goes to DougBot's wallet relay without being told to (docs/adr/doug-0135-doug-wallet.md,
   // addendum 2026-12-05): a test, a harness or a development server on this machine would register itself on
   // production. Not told apart by address: an install for this machine only runs at localhost too.
-  if (raw.WALLET_RELAY_URL === undefined && config.NODE_ENV !== "production") config.WALLET_RELAY_URL = "off";
+  if (envValue(env, "WALLET_RELAY_URL") === undefined && config.NODE_ENV !== "production")
+    config.WALLET_RELAY_URL = "off";
   // The same for the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md): a test reads no catalog off the internet.
-  if (raw.MARKETPLACE_FEED_URL === undefined && config.NODE_ENV !== "production") config.MARKETPLACE_FEED_URL = "off";
+  if (envValue(env, "MARKETPLACE_FEED_URL") === undefined && config.NODE_ENV !== "production")
+    config.MARKETPLACE_FEED_URL = "off";
   // And for the models' list (docs/adr/doug-0225-model-list-feed.md).
-  if (raw.MODEL_FEED_URL === undefined && config.NODE_ENV !== "production") config.MODEL_FEED_URL = "off";
+  if (envValue(env, "MODEL_FEED_URL") === undefined && config.NODE_ENV !== "production") config.MODEL_FEED_URL = "off";
   // And for agents' mailboxes through DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11).
-  if (raw.AGENT_MAIL_RELAY_URL === undefined && config.NODE_ENV !== "production") config.AGENT_MAIL_RELAY_URL = "off";
+  if (envValue(env, "AGENT_MAIL_RELAY_URL") === undefined && config.NODE_ENV !== "production")
+    config.AGENT_MAIL_RELAY_URL = "off";
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -293,12 +385,11 @@ export function agentMailRelayServing(
 
 /** Returns a copy of the config safe to log: secret values are masked. */
 export function redactConfig(config: Config): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(config).map(([key, value]) => {
-      const def = envVars[key as keyof typeof envVars] as { secret?: boolean };
-      return [key, def.secret ? "********" : value];
-    }),
-  );
+  const copy: Record<string, unknown> = { ...config };
+  for (let i = 0; i < SECRET_KEYS.length; i++) {
+    copy[SECRET_KEYS[i] as EnvVarName] = "********";
+  }
+  return copy;
 }
 
 /**

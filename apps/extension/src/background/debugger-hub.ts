@@ -50,18 +50,25 @@ export function restore(): Promise<void> {
     if (!stored || typeof stored !== "object") return;
     const entries = Object.entries(stored as Record<string, unknown>);
     let changed = false;
+    const valid: Array<{ tabId: number; rawUrl: string }> = [];
     for (const [rawId, rawUrl] of entries) {
       const tabId = Number(rawId);
       if (!Number.isInteger(tabId) || typeof rawUrl !== "string") {
         changed = true;
         continue;
       }
-      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      valid.push({ tabId, rawUrl });
+    }
+    const tabs = await Promise.all(valid.map(({ tabId }) => chrome.tabs.get(tabId).catch(() => undefined)));
+    for (let i = 0; i < valid.length; i++) {
+      const tab = tabs[i];
       if (!tab) {
         changed = true;
         continue;
       }
-      attached.set(tabId, tab.url ?? rawUrl);
+      const entry = valid[i];
+      if (!entry) continue;
+      attached.set(entry.tabId, tab.url ?? entry.rawUrl);
     }
     if (changed) await persist();
   })();
@@ -139,10 +146,8 @@ export async function detachAll(): Promise<number[]> {
   await restore();
   const ids = Array.from(attached.keys());
   attached.clear();
-  if (chrome.debugger) {
-    for (const tabId of ids) {
-      await chrome.debugger.detach({ tabId }).catch(() => undefined);
-    }
+  if (chrome.debugger && ids.length > 0) {
+    await Promise.all(ids.map((tabId) => chrome.debugger.detach({ tabId }).catch(() => undefined)));
   }
   if (ids.length > 0) {
     recordEvent("debugger.detachedAll", { count: ids.length });
