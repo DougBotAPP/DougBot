@@ -6,7 +6,7 @@ export type Origin =
   | { kind: "document"; id: string; version?: number; page?: number }
   | { kind: "web"; url: string }
   | { kind: "integration"; label: string }
-  | { kind: "memory"; date?: string }
+  | { kind: "memory"; date?: string; id?: string }
   | { kind: "inference" };
 export type Claim = { text: string; origin: Origin };
 

@@ -1,8 +1,19 @@
-import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Executor,
+  eq,
+  getTableColumns,
+  inArray,
+  notInArray,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
-import { caches, cachesEnabled, markOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { isUniqueViolation } from "./errors";
 import { cutText, pgSafeStringify } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
@@ -52,6 +63,14 @@ export const AGENT_RUN_META_COLUMNS = {
 } as const satisfies Record<keyof AgentRunMeta, unknown>;
 
 export type RunStatus = AgentRun["status"];
+
+/** Refresh every mutable column, including inboxes and moves, without sending
+ * the conversation back to the executor that already holds it. */
+const { transcript: _transcript, ...runStateColumns } = getTableColumns(agentRuns);
+
+export { runStateColumns };
+
+type RunState = Omit<AgentRun, "transcript">;
 
 /**
  * For a select over `agent_runs`: parked on a provider outage (`transcript.outage`), it resumes by itself. The marker
@@ -665,32 +684,50 @@ export class InvalidRunTransitionError extends Error {
   }
 }
 
+interface RunPatch {
+  error?: string | null;
+  replyMessageId?: string;
+  /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
+  transcript?: Record<string, unknown> | SQL;
+  /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
+  waitingMachineId?: string | null;
+  /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
+  failure?: { code: string; cause?: string | null };
+  /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
+  skipReleaseProfiles?: boolean;
+}
+
 /**
  * Compare-and-set transition: succeeds only if the run is still in `from`.
  * Returns the updated run, or null when another worker moved it first.
  */
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch?: RunPatch,
+): Promise<AgentRun | null>;
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch: RunPatch,
+  result: "state",
+): Promise<RunState | null>;
 export async function transitionRun(
   db: Executor,
   runId: string,
   from: RunStatus,
   to: RunStatus,
-  patch: {
-    error?: string | null;
-    replyMessageId?: string;
-    /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
-    transcript?: Record<string, unknown> | SQL;
-    /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
-    waitingMachineId?: string | null;
-    /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
-    failure?: { code: string; cause?: string | null };
-    /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
-    skipReleaseProfiles?: boolean;
-  } = {},
-): Promise<AgentRun | null> {
+  patch: RunPatch = {},
+  result: "full" | "state" = "full",
+): Promise<RunState | null> {
   if (!canTransition(from, to)) throw new InvalidRunTransitionError(from, to);
   const { failure, skipReleaseProfiles, ...set } = patch;
   const now = new Date();
-  const [row] = await db
+  const update = db
     .update(agentRuns)
     .set({
       status: to,
@@ -706,8 +743,8 @@ export async function transitionRun(
       waitingMachineId: null,
       ...set,
     })
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
-    .returning();
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)));
+  const [row] = result === "state" ? await update.returning(runStateColumns) : await update.returning();
   if (row && to === "waiting_input") {
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }
@@ -787,6 +824,23 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
 
 /** Messages read between steps or live. Read only their ids, including on a resumed run. */
 export async function steeredMessageIds(db: Executor, orgId: string, scope: string[] | { workId: string }) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(orgId, "steeredSteps", async () => {
+      const [row] = await db
+        .select({ id: agentRunSteps.id })
+        .from(agentRunSteps)
+        .where(
+          and(
+            eq(agentRunSteps.orgId, orgId),
+            eq(agentRunSteps.kind, "context"),
+            sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
+          ),
+        )
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return [];
+  }
   const runs = Array.isArray(scope)
     ? inArray(agentRunSteps.runId, scope)
     : inArray(
@@ -822,6 +876,7 @@ const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, 
 /** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
 export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
+  if (kind === "context" && "steeredMessageIds" in data) markOrgResource(run.orgId, "steeredSteps");
   const step = { kind, data: pgSafeStringify(data) };
   if (kind === "tool_call" || kind === "tool_result") return appendTools(db, run.orgId, run.id, step);
   return appendSteps(db, run, [step]);

@@ -7,6 +7,7 @@ import {
   type ChannelOverride,
   channelMaySql,
   channelPermissions,
+  createAgent,
   createChannel,
   createRole,
   createRoutine,
@@ -208,6 +209,38 @@ describe("channel exceptions", () => {
     await addChannelMember(f.db, f.owner.id, f.org.id, other.id, { agentId: f.agent.id });
     const there = await postPersonMessage(deps(), bia.id, f.org.id, other.id, { body: "@dev oi" });
     expect((await f.db.select().from(schema.agentRuns)).some((r) => r.triggerMessageId === there.id)).toBe(true);
+  });
+
+  test("a shared channel lookup keeps each agent's owner exception and rechecks access on the next reply", async () => {
+    const { bia } = await world();
+    const ops = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", ownerUserId: f.owner.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: ops.id });
+    await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, f.agent.id));
+    const target = { type: "person", id: bia.id } as const;
+    const root = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "Revisão" });
+    const ask = () =>
+      postPersonMessage(deps(), bia.id, f.org.id, f.general.id, { body: "@dev @ops revisem", threadId: root.id });
+    const runs = () => f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.threadRootId, root.id));
+    await set(target, [], ["talk_to_agents"]);
+    const first = await ask();
+    expect(first.notices).toMatchObject([{ agentId: ops.id, code: "channel.agents_denied" }]);
+    expect((await runs()).map((r) => r.agentId)).toEqual([f.agent.id]);
+    await set(target, ["talk_to_agents"], []);
+    const second = await ask();
+    expect((await runs()).find((r) => r.agentId === ops.id)?.triggerMessageId).toBe(second.id);
+    await set(target, [], ["talk_to_agents"]);
+    const third = await ask();
+    expect(third.notices).toMatchObject([{ agentId: ops.id, code: "channel.agents_denied" }]);
+    const final = await runs();
+    expect(final).toHaveLength(2);
+    expect(final.find((r) => r.agentId === ops.id)?.pendingMessageIds).toEqual([]);
+    expect(final.find((r) => r.agentId === f.agent.id)?.pendingMessageIds).toEqual([second.id, third.id]);
   });
 
   test("a routine whose creator may no longer send there pauses; a new one is refused", async () => {

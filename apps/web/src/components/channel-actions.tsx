@@ -31,12 +31,10 @@ export interface ChannelActions {
   /** A message opened in place ("Ver mais"): the list stops following its end, so the reader stays on the words. */
   letGo?: () => void;
   channelAgents: Agent[];
-  /**
-   * "Responder": in a channel, that message's thread opens in the panel beside it (a reply there
-   * starts the thread); in a thread view, the next message answers this one ("Respondendo a Ana"). Absent where
-   * nothing can be written.
-   */
+  /** Quote in this DM or thread, or open a group's reply panel. */
   reply?: (message: MessageType) => void;
+  /** A DM's explicit alternative to replying in place. */
+  replyInThread?: (message: MessageType) => void;
   /**
    * A thread's line or link: the panel beside the channel (absent in a thread view: links go to its page). With
    * `focusMessageId`, it opens at that message (a pin).

@@ -1,5 +1,6 @@
 import { type BrowserHandle, isAllowedNavigationUrl, isBrowserErrorUrl } from "../chrome";
 import { isStopCommand } from "../gate";
+import { mediaControls } from "./media";
 import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
 
 /**
@@ -534,6 +535,7 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
 
   return {
     platform: "microsoft_teams",
+    ...mediaControls(true),
 
     async joinAndWaitLobby(browser, input, onState, isCancelled) {
       onState("joining");
@@ -892,13 +894,23 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
         const editor = findChatEditor();
         const chatReadable = Boolean(editor && !chatDisabled);
 
-        // Read chat messages strictly outside the editor; skip any message containing our own sessionCode.
+        // Read chat messages strictly outside the editor; skip the bot's own full transparency notice
+        // (which contains sessionCode inside a multi-word sentence) while keeping exact notes stop [code] commands.
+        const isShortStop = (s) => /^@?\\s*notes\\s+stop(?:\\s+\\[?[a-z0-9_-]+\\]?)?$/i.test(norm(s));
         const items = getMessageElements();
         const chatMessages = [];
         if (items.length > 0) {
           for (const el of items.slice(-60)) {
             const full = String(el.innerText || "").trim();
-            if (!full || full.includes(${JSON.stringify(sessionCode)})) continue;
+            if (!full) continue;
+            if (full.includes(${JSON.stringify(sessionCode)}) && !isShortStop(full)) {
+              const lines = full.split("\\n").map(norm).filter(Boolean);
+              if (!lines.some((line) => isShortStop(line))) continue;
+              for (const line of lines) {
+                if (isShortStop(line)) chatMessages.push(line);
+              }
+              continue;
+            }
             chatMessages.push(full);
             for (const line of full.split("\\n")) {
               const trimmed = norm(line);
@@ -914,7 +926,9 @@ export function createMicrosoftTeamsDriver(partialTimings: Partial<TeamsTimings>
               const parent = node.parentElement;
               if (!parent || parent.closest(EDITOR_ANCESTOR_SELECTOR) || !isVisible(parent)) continue;
               const trimmed = norm(node.nodeValue);
-              if (trimmed && !trimmed.includes(${JSON.stringify(sessionCode)})) chatMessages.push(trimmed);
+              if (trimmed && (!trimmed.includes(${JSON.stringify(sessionCode)}) || isShortStop(trimmed))) {
+                chatMessages.push(trimmed);
+              }
             }
           }
         }

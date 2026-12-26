@@ -411,4 +411,32 @@ describe("the wallet relay's client (§7)", () => {
     expect([error.status, error.code, error.needed, error.balance]).toEqual([402, "insufficient_credits", 10, 2]);
     expect(r.asked.at(-1)?.path).toBe(`wallet/v1/wallets/${ORG}/balance`);
   });
+
+  test("caller abort cancels request before headers without marking the relay away", async () => {
+    let fetchAborted = false;
+    let calls = 0;
+    const r = relayed((_url, init) => {
+      calls++;
+      if (calls === 1) return Response.json({ ok: true });
+      if (calls === 2) {
+        return new Promise<Response>((_res, rej) => {
+          init?.signal?.addEventListener("abort", () => {
+            fetchAborted = true;
+            rej(new DOMException("Aborted", "AbortError"));
+          });
+        });
+      }
+      return Response.json({ recovered: true });
+    });
+    expect((await r.client.request("ping", { org: ORG })).ok).toBe(true);
+    expect(r.client.available()).toBe(true);
+
+    const ac = new AbortController();
+    const pending = r.client.request("speech/gpt-live", { method: "POST", org: ORG, signal: ac.signal });
+    setTimeout(() => ac.abort(), 15);
+    await expect(pending).rejects.toThrow();
+    expect(fetchAborted).toBe(true);
+    expect(r.client.available()).toBe(true);
+    expect((await r.client.request("ping", { org: ORG })).ok).toBe(true);
+  });
 });

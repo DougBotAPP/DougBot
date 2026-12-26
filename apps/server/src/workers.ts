@@ -39,6 +39,7 @@ import {
   enqueueVaultSyncs,
   enqueueWaitingResets,
   enqueueWaitlistContacts,
+  ensureConnectionReviews,
   ensureRightHandRondas,
   ensureRightHandSkills,
   expireAgentProposalAsks,
@@ -112,6 +113,7 @@ import {
   releaseSecretWaits,
   remindInitiatives,
   remindPlannedTasks,
+  remindWhatsAppDeals,
   renewGoogleMailWatches,
   resweepReclaimedCredits,
   revisitOpenWork,
@@ -435,6 +437,7 @@ export const WORKER_INTERVALS_MS = {
   jevOutcomes: 5 * 60_000,
   /** Time-based proactive routine events (calendar starting/ended, overdue tasks, stale/due-soon cards, unanswered WhatsApp). */
   proactiveEvents: 5 * 60_000,
+  connectionReviews: 30_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
   opsReport: 3600_000,
   /** AI apps' expired requests, tokens and unused registrations (ADR 0119). */
@@ -703,6 +706,7 @@ export function startWorkers(deps: WorkerDeps) {
   every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
     await remindInitiatives({ db, pubsub: deps.pubsub });
     const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    await remindWhatsAppDeals({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("task reminders sent", { sent });
   });
 
@@ -1044,6 +1048,11 @@ export function startWorkers(deps: WorkerDeps) {
     if (fired + cooled > 0) log.info("routines fired", { fired, cooled });
   });
 
+  const reviewCursor = { after: undefined as string | undefined };
+  every("connectionReviews", WORKER_INTERVALS_MS.connectionReviews, async () => {
+    const made = await ensureConnectionReviews({ db, pubsub: deps.pubsub }, new Date(), reviewCursor);
+    if (made) log.info("connection reviews started", { made });
+  });
   every("proactiveEvents", WORKER_INTERVALS_MS.proactiveEvents, async () => {
     const r = await sweepProactiveRoutineEvents({ db });
     const total =

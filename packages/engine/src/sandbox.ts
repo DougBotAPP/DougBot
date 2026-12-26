@@ -10,6 +10,7 @@ import { getAgent, getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches, cachesEnabled } from "./cache";
 import type { WorkspaceComputer } from "./context";
 import { checkDeviceUse, noteDeviceInUse, pickDevice, seenAgo, waitHint, workspaceDevices } from "./device-resolve";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -112,11 +113,15 @@ export class SandboxUnavailableError extends Error {
 
 /** The organization's settings (no row: the defaults). */
 export async function getSandboxSettings(db: Database, orgId: string): Promise<SandboxSettings> {
-  const [row] = await onceInListing(`sandbox:${orgId}`, () =>
-    db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId)),
-  );
-  if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
-  return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
+  const load = async (): Promise<SandboxSettings> => {
+    const [row] = await db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId));
+    if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
+    return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
+  };
+  if (cachesEnabled()) {
+    return caches.orgResources.getOrLoad(`${orgId}:sandboxSettings`, load) as Promise<SandboxSettings>;
+  }
+  return onceInListing(`sandbox:${orgId}`, load);
 }
 
 /**
@@ -143,6 +148,7 @@ export async function updateSandboxSettings(
     .insert(orgSandboxSettings)
     .values({ orgId, ...next })
     .onConflictDoUpdate({ target: orgSandboxSettings.orgId, set: { ...next, updatedAt: new Date() } });
+  caches.orgResources.delete(`${orgId}:sandboxSettings`);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
@@ -408,4 +414,72 @@ export function truncateOutput(text: string, max: number) {
   const head = Math.floor(max * 0.6);
   const tail = max - head;
   return `${cutText(text, head)}\n[… ${text.length - max} characters cut …]\n${cutTextEnd(text, tail)}`;
+}
+
+/** Stack traces and build warnings often repeat as a whole. Try a bounded
+ * number of line boundaries and require byte-for-byte identical blocks. */
+function repeatedBlock(text: string, start: number, line: string) {
+  const limit = Math.min(start + 4096, start + Math.floor((text.length - start) / 3));
+  let next = start + line.length;
+  for (let lines = 2; lines <= 24 && next < limit; lines++) {
+    next = text.indexOf("\n", next) + 1;
+    if (!next || next > limit) break;
+    if (!text.startsWith(line, next)) continue;
+    const block = text.slice(start, next);
+    if (!text.startsWith(block, next) || !text.startsWith(block, next + block.length) || !block.trim()) continue;
+    let end = next + 2 * block.length;
+    while (text.startsWith(block, end)) end += block.length;
+    if (end - next >= 128) return { lines, next, end, repeats: (end - next) / block.length };
+  }
+}
+
+/** A recurring warning with just stack frames. Keep any block with a
+ * diagnostic of its own or an unrecognized continuation. */
+function warningBlock(block: string) {
+  if (!/^\s*(?:warning|warn)[: ]/i.test(block) || /\b(?:fail\w*|err\w*|exception|fatal|panic|abort\w*)\b/i.test(block))
+    return false;
+  return block
+    .split("\n")
+    .slice(1)
+    .every((line) => !line.trim() || /^\s+at\s+\S/.test(line));
+}
+
+/** Fold adjacent identical log lines before applying the output cap, keeping isolated diagnostics in the middle.
+ * The marker is part of the untrusted log. File reads and the raw command result never go through this. */
+export function foldLog(text: string, failuresOnly = false) {
+  if (text.length < 512) return text;
+  let start = 0;
+  let copied = 0;
+  let out = "";
+  while (start < text.length) {
+    const nl = text.indexOf("\n", start);
+    if (nl < 0) break;
+    const line = text.slice(start, nl + 1);
+    let end = nl + 1;
+    while (text.startsWith(line, end)) end += line.length;
+    const repeats = (end - nl - 1) / line.length;
+    if (repeats >= 2 && end - nl - 1 >= 128 && line.trim()) {
+      out +=
+        failuresOnly && warningBlock(line)
+          ? text.slice(copied, start)
+          : `${text.slice(copied, nl + 1)}[previous line repeated ${repeats} more times]\n`;
+      copied = end;
+    } else if (line.length <= 4096 && text.length - end >= 128) {
+      const block = repeatedBlock(text, start, line);
+      if (block) {
+        out +=
+          failuresOnly && warningBlock(text.slice(start, block.next))
+            ? text.slice(copied, start)
+            : `${text.slice(copied, block.next)}[previous ${block.lines} lines repeated ${block.repeats} more times]\n`;
+        end = block.end;
+        copied = end;
+      }
+    }
+    start = end;
+  }
+  return out + text.slice(copied);
+}
+
+export function logOutput(text: string, max: number) {
+  return truncateOutput(foldLog(text), max);
 }

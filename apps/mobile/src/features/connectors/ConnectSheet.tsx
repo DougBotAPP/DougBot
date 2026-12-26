@@ -17,6 +17,7 @@ import {
   useStartOAuth,
 } from "@dougbot/client";
 import { composioConnectText } from "@dougbot/client/lib/composio";
+import { reviewApp } from "@dougbot/client/lib/connect-routines";
 import {
   type ConnectedItem,
   connectedItems,
@@ -362,10 +363,14 @@ function DoneStep({
   const servers = useCustomServers(orgId);
   const { save } = useCustomServerAction(orgId);
   const [failed, setFailed] = useState<string | null>(null);
-  const summary = doneSummary(t, reviewTarget(connectionId, def, servers.data, servers.isFetching));
+  const target = reviewTarget(connectionId, def, servers.data, servers.isFetching);
+  const summary = doneSummary(t, target);
   const waiting = summary?.waiting ?? null;
-  // The routine it brings (ADR 0242); a server still waiting for its tools brings none yet.
-  const offer = useRoutineOffer(waiting ? null : def?.id);
+  const offer = useRoutineOffer(
+    connectionId,
+    reviewApp(t, def, target.kind === "server" ? target.server : null),
+    personal,
+  );
   const startRoutine = useStartRoutine();
   const apply = (server: CustomServer) => {
     setFailed(null);
@@ -374,6 +379,7 @@ function DoneStep({
       {
         onSuccess: () => {
           successHaptic();
+          startRoutine(offer);
           sheet.close();
         },
         onError: () => {
@@ -391,14 +397,14 @@ function DoneStep({
       />
       {summary?.unreadable ? <Problem text={t("toolReview.unreadable", { reason: summary.unreadable })} /> : null}
       {failed ? <Problem key={failed} text={failed} /> : null}
-      {summary && !waiting ? <RoutineOfferGroup offer={offer} /> : null}
+      {summary ? <RoutineOfferGroup offer={offer} /> : null}
       <Button
         variant="primary"
         wide
         label={waiting ? t("connectFlow.next") : t("connectFlow.done.ok")}
         disabled={!summary}
         // Done waits for the routine's rows to load: pressed now, it would make nothing.
-        loading={save.isPending || (!waiting && offer.loading)}
+        loading={save.isPending || offer.loading}
         onPress={() => {
           if (waiting) return apply(waiting);
           startRoutine(offer);

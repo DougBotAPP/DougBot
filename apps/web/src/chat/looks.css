@@ -94,8 +94,10 @@
   padding-left: calc(8px + (var(--name-face) - 18px) / 2 - 10px);
 }
 /* Everyone's words in a bubble, as wide as what they say, up to 76% of the column; cards stay out, on its left edge. */
-.ac-msg[data-look="bubbles"] .ac-msg__text {
+.ac-msg[data-look="bubbles"] > .ac-msg__body {
   --bubble-w: min(76%, 680px);
+}
+.ac-msg[data-look="bubbles"] .ac-msg__text {
   position: relative;
   display: flow-root;
   box-sizing: border-box;
@@ -389,8 +391,7 @@
 }
 /* A narrow window: any bubble may take the row. */
 @media (max-width: 600px) {
-  .ac-msg[data-look="bubbles"] .ac-msg__text,
-  .ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
+  .ac-msg[data-look="bubbles"] > .ac-msg__body {
     --bubble-w: 100%;
   }
   .ac-msg--own[data-look="bubbles"] {

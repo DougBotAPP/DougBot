@@ -1,6 +1,8 @@
 import { contentWords } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "../cache";
 import { cutText } from "../format";
+import { normalSql, numberedNamePattern } from "../search-normalization";
 import { maskCredentials } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
 import { looksLikeSecret } from "./items";
@@ -12,7 +14,11 @@ const clean = (s: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-export const memoryReferences = (s: string): string[] => clean(s).match(/\b[a-z]{2,16}-\d{3,12}\b/g) ?? [];
+const MEMORY_REFERENCE = /\b[a-z]{2,16}-\d{3,12}\b/gi;
+// In a question, Filial1 and Filial10 name different entities. Keep the stricter case format for
+// deciding what can wake a routine or identify an open commitment.
+export const QUESTION_REFERENCE = /\b[a-z]{2,16}(?:-\d{3,12}|\d{1,12})\b/gi;
+export const memoryReferences = (s: string, pattern = MEMORY_REFERENCE): string[] => clean(s).match(pattern) ?? [];
 
 /** Keep event evidence local. The embedding provider still sees only the original request. */
 export async function rondaRecall(db: Database, orgId: string, runId: string, slotId: string) {
@@ -25,15 +31,14 @@ export async function rondaRecall(db: Database, orgId: string, runId: string, sl
 }
 
 /** Remove row identifiers and timestamps before picking search terms. Keep case references even late in a long brief. */
-export function memoryTerms(text: string) {
+export function memoryTerms(text: string, pattern = MEMORY_REFERENCE) {
   const plain = maskCredentials(text.slice(0, 20000))
     .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, " ")
     .replace(/\b\d{4}-\d\d-\d\d(?:T[\d:.]+Z)?/g, " ");
-  const refs = [...new Set(memoryReferences(plain))].slice(0, 12);
-  const words = contentWords(plain.replace(/\b[a-z]{2,16}-\d{3,12}\b/gi, " "), 24).filter(
-    (w) => w.length <= 64 && !/^\d+$/.test(w),
-  );
-  return { refs, words };
+  const allRefs = [...new Set(memoryReferences(plain, pattern))];
+  const refs = allRefs.slice(0, 12);
+  const words = contentWords(plain.replace(pattern, " "), 24).filter((w) => w.length <= 64 && !/^\d+$/.test(w));
+  return { refs, words, complete: allRefs.length === refs.length && text.length <= 20000 };
 }
 
 /** Exact CPU evaluation of the SWAP test in eval/second-brain/swap.qasm.
@@ -86,8 +91,18 @@ export function recallRank(
 ) {
   const { refs, words } = memoryTerms(text);
   if (!docs.length || !(refs.length || words.length)) return hybrid;
-  const byId = new Map(docs.map((d) => [d.id, d]));
   const pool = docs.filter((d) => !looksLikeSecret(`${d.title} ${d.body}`));
+  // A single authorized, exact hit needs no in-memory index. Keep the normal ranking when a semantic
+  // hit could compete, even if it is missing from this lexical pool.
+  const only = pool.length === 1 ? pool[0] : undefined;
+  if (
+    only &&
+    refs.length &&
+    hybrid.every((id) => id === only.id) &&
+    memoryReferences(`${only.title} ${only.body}`).some((ref) => refs.includes(ref))
+  )
+    return [only.id];
+  const byId = new Map(docs.map((d) => [d.id, d]));
   const baseline = hybrid.map((file) => ({ file, score: 0 }));
   let lists: ReturnType<typeof qmdLex>;
   try {
@@ -97,6 +112,9 @@ export function recallRank(
     lists = portableLex(pool, words, refs);
   }
   const [lexical = [], anchors = []] = lists;
+  const fused = reciprocalRankFusion([baseline, lexical, anchors], [1, 1, 2]);
+  // Coverage can change the order only when there is a choice.
+  if (fused.length < 2) return fused.map((hit) => hit.file);
   const exact = new Set(
     anchors
       .filter((h) => {
@@ -105,7 +123,6 @@ export function recallRank(
       })
       .map((h) => h.file),
   );
-  const fused = reciprocalRankFusion([baseline, lexical, anchors], [1, 1, 2]);
   // The eight most informative query terms form two three-qubit states. A term in the title
   // receives more amplitude. Fidelity rewards coverage of distinct terms over repetition.
   const normalized = pool.map((d) => ({ id: d.id, title: clean(d.title), body: clean(d.body) }));
@@ -172,55 +189,80 @@ export function probeSecondBrain(lex = qmdLex): "qmd" | "portable" | "unavailabl
 export async function matchingActions(db: Database, orgId: string, channels: string[], text: string) {
   const { refs, words } = memoryTerms(text);
   if (!channels.length || (!refs.length && words.length < 2)) return "";
+  const [hasTeam, hasAgent] = cachesEnabled()
+    ? await Promise.all([
+        hasOrgResource(orgId, "teamActions", async () => {
+          const [row] = await db
+            .select({ id: teamActions.id })
+            .from(teamActions)
+            .where(eq(teamActions.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+        hasOrgResource(orgId, "agentActions", async () => {
+          const [row] = await db
+            .select({ id: agentActions.id })
+            .from(agentActions)
+            .where(eq(agentActions.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+      ])
+    : [true, true];
+  if (!hasTeam && !hasAgent) return "";
   const [outside, inside] = await Promise.all([
-    db
-      .select({
-        id: teamActions.id,
-        body: teamActions.summary,
-        title: teamActions.tool,
-        source: teamActions.source,
-        at: teamActions.createdAt,
-      })
-      .from(teamActions)
-      .where(
-        and(
-          eq(teamActions.orgId, orgId),
-          inArray(teamActions.channelId, channels),
-          inArray(teamActions.source, ["approval", "tool"]),
-          isNull(teamActions.ref),
-        ),
-      )
-      .orderBy(desc(teamActions.createdAt))
-      .limit(80),
+    hasTeam
+      ? db
+          .select({
+            id: teamActions.id,
+            body: teamActions.summary,
+            title: teamActions.tool,
+            source: teamActions.source,
+            at: teamActions.createdAt,
+          })
+          .from(teamActions)
+          .where(
+            and(
+              eq(teamActions.orgId, orgId),
+              inArray(teamActions.channelId, channels),
+              inArray(teamActions.source, ["approval", "tool"]),
+              isNull(teamActions.ref),
+            ),
+          )
+          .orderBy(desc(teamActions.createdAt))
+          .limit(80)
+      : [],
     // Only the labels on receipts actually published to an accessible, still live message.
-    db
-      .select({
-        id: agentActions.id,
-        title: agentActions.kind,
-        source: agentActions.kind,
-        body: sql<string>`coalesce(${agentActions.target}->>'title',${agentActions.target}->>'name','')`,
-        at: agentActions.createdAt,
-      })
-      .from(agentActions)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.id, agentActions.messageId),
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, agentActions.channelId),
-          isNull(messages.deletedAt),
-        ),
-      )
-      .where(
-        and(
-          eq(agentActions.orgId, orgId),
-          inArray(agentActions.channelId, channels),
-          isNull(agentActions.undoneAt),
-          inArray(agentActions.targetType, ["issue", "routine", "wiki_page", "thread"]),
-        ),
-      )
-      .orderBy(desc(agentActions.createdAt))
-      .limit(60),
+    hasAgent
+      ? db
+          .select({
+            id: agentActions.id,
+            title: agentActions.kind,
+            source: agentActions.kind,
+            body: sql<string>`coalesce(${agentActions.target}->>'title',${agentActions.target}->>'name','')`,
+            at: agentActions.createdAt,
+          })
+          .from(agentActions)
+          .innerJoin(
+            messages,
+            and(
+              eq(messages.id, agentActions.messageId),
+              eq(messages.orgId, orgId),
+              eq(messages.channelId, agentActions.channelId),
+              isNull(messages.deletedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(agentActions.orgId, orgId),
+              inArray(agentActions.channelId, channels),
+              isNull(agentActions.undoneAt),
+              inArray(agentActions.targetType, ["issue", "routine", "wiki_page", "thread"]),
+            ),
+          )
+          .orderBy(desc(agentActions.createdAt))
+          .limit(60)
+      : [],
   ]);
   const rows = [...outside, ...inside].sort((a, b) => b.at.getTime() - a.at.getTime());
   const docs = rows.filter((r) => {
@@ -240,16 +282,35 @@ export async function matchingActions(db: Database, orgId: string, channels: str
 }
 
 // An old reference must still be a candidate after hundreds of newer memories. The terms are
-// constrained to letter-digit references before building the parameterized LIKE patterns.
+// constrained to letter-digit references by memoryTerms. A longer order number cannot take an exact match's slot.
+const referencePattern = (refs: string[]) => String.raw`\m(${refs.join("|")})\M`;
+const referenceSource = sql`${schema.contextItems.title} || ' ' || ${schema.contextItems.content}`;
+const referenceText = sql`lower(${referenceSource})`;
 export function referenceMatch(refs: string[]) {
-  const c = schema.contextItems;
-  return sql`lower(${c.title} || ' ' || ${c.content}) like any(array[${sql.join(
-    refs.map((ref) => sql`${`%${ref}%`}`),
-    sql`,`,
-  )}]::text[])`;
+  const exact = sql`${referenceText} ~ ${referencePattern(refs)}`;
+  // Most rows do not even contain the number. Check boundaries only for the few that do.
+  return refs.length === 1
+    ? sql`case when strpos(${referenceText}, ${refs[0]}) > 0 then ${exact} else false end`
+    : exact;
 }
 
-export function referenceOrder(text: string) {
-  const { refs } = memoryTerms(text);
-  return refs.length ? [desc(referenceMatch(refs))] : [];
+export function referenceOrder(text: string, options: { compare?: boolean } = {}) {
+  const { refs } = memoryTerms(text, options.compare ? QUESTION_REFERENCE : MEMORY_REFERENCE);
+  if (!refs.length) return [];
+  if (!options.compare) return [desc(referenceMatch(refs))];
+  // A numbered name in a question can have a different accent spelling in the note.
+  // Only test rows containing one of the requested numbers.
+  const numbers = [...new Set(refs.map((ref) => ref.replace(/^\D+/, "")))];
+  const candidate = sql.join(
+    numbers.map((n) => sql`strpos(${referenceSource}, ${n}) > 0`),
+    sql` or `,
+  );
+  const ref = sql`case when ${candidate} then substring(${referenceSource} from ${numberedNamePattern(refs)}) end`;
+  const exact = desc(sql`${ref} is not null`);
+  if (refs.length === 1) return [exact];
+  // Interleave requested cases before LIMIT so an older case survives a newer one's entire history.
+  return [
+    exact,
+    sql`row_number() over (partition by ${normalSql(ref)} order by ${schema.contextItems.updatedAt} desc)`,
+  ];
 }

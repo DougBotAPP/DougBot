@@ -1,6 +1,7 @@
 import type { PromptSkillEntry } from "../context/skill-rules";
 import { skillWords } from "../skill-name";
 import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
+import { MEDIA_DIRECTION_KNOWLEDGE } from "./media-direction";
 import { TRADE_KNOWLEDGE } from "./trades";
 import type { DefaultKnowledge } from "./types";
 import { VIDEO_FRAME_CRAFT_KNOWLEDGE } from "./video-frame-craft";
@@ -14,6 +15,7 @@ import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
  */
 
 export { LOCAL_SCRIPTS_KNOWLEDGE, matchesLocalScripts } from "./local-scripts";
+export { MEDIA_DIRECTION_KNOWLEDGE, matchesMediaDirection } from "./media-direction";
 export { TRADE_KNOWLEDGE } from "./trades";
 export type { DefaultKnowledge } from "./types";
 export { matchesVideoFrameCraft, VIDEO_FRAME_CRAFT_KNOWLEDGE } from "./video-frame-craft";
@@ -27,6 +29,7 @@ export const DEFAULT_KNOWLEDGE_BODY_MAX = 64 * 1024;
 export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [
   WEB_SCRAPING_KNOWLEDGE,
   LOCAL_SCRIPTS_KNOWLEDGE,
+  MEDIA_DIRECTION_KNOWLEDGE,
   VIDEO_FRAME_CRAFT_KNOWLEDGE,
   ...TRADE_KNOWLEDGE,
 ];
