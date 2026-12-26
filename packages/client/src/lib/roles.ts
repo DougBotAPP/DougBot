@@ -221,6 +221,12 @@ export const roleSees = (
   c: { visibility: string; audienceRoleIds?: readonly string[] },
 ) => c.visibility === "public" || (!isEveryone(role) && (c.audienceRoleIds ?? []).includes(role.id));
 
+function holdsAnyRole(roles: Set<string> | null, kept: readonly string[]): boolean {
+  if (!roles) return false;
+  for (let i = 0; i < kept.length; i++) if (roles.has(kept[i] as string)) return true;
+  return false;
+}
+
 /**
  * Who deleting a role takes out of channels (the server's `dropRoleLeavers`, ADR 0125): the members of a channel
  * limited to it who hold none of its other roles, its creator aside. Only the channels the viewer sees.
@@ -236,21 +242,65 @@ export function deleteLeavers<P extends Pick<Person, "userId" | "roleIds">>(
   membersOf: (channelId: string) => readonly string[],
   people: readonly P[],
 ) {
-  const out = new Set<P>();
+  const relevant: { id: string; createdByUserId?: string | null; kept: string[] }[] = [];
   for (const c of channels) {
-    const ids = c.audienceRoleIds ?? [];
-    if (c.visibility !== "private" || !ids.includes(role.id)) continue;
-    const kept = ids.filter((id) => id !== role.id);
-    const members = new Set(membersOf(c.id));
-    for (const p of people) {
-      const mine = p.roleIds ?? [];
-      if (
-        members.has(p.userId) &&
-        p.userId !== c.createdByUserId &&
-        mine.includes(role.id) &&
-        !kept.some((id) => mine.includes(id))
-      )
-        out.add(p);
+    const ids = c.audienceRoleIds;
+    if (c.visibility !== "private" || !ids?.includes(role.id)) continue;
+    relevant.push({ id: c.id, createdByUserId: c.createdByUserId, kept: ids.filter((id) => id !== role.id) });
+  }
+  if (relevant.length === 0) return [];
+
+  interface RoleHolder {
+    person: P;
+    roles: Set<string> | null;
+    order: number;
+  }
+  const holders: RoleHolder[] = [];
+  const holdersByUserId = new Map<string, RoleHolder>();
+  let uniqueUsers = true;
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i] as P;
+    const mine = p.roleIds;
+    if (!mine?.includes(role.id)) continue;
+    const otherRoles = mine.length > 1 ? new Set(mine) : null;
+    const holder: RoleHolder = { person: p, roles: otherRoles, order: i };
+    holders.push(holder);
+    if (uniqueUsers) {
+      if (holdersByUserId.has(p.userId)) uniqueUsers = false;
+      else holdersByUserId.set(p.userId, holder);
+    }
+  }
+  if (holders.length === 0) return [];
+
+  const out = new Set<P>();
+  for (const c of relevant) {
+    if (out.size === holders.length) break;
+    const memberIds = membersOf(c.id);
+    if (memberIds.length === 0) continue;
+    if (uniqueUsers && memberIds.length <= holders.length) {
+      const matched: RoleHolder[] = [];
+      for (let i = 0; i < memberIds.length; i++) {
+        const uid = memberIds[i] as string;
+        if (uid === c.createdByUserId) continue;
+        const h = holdersByUserId.get(uid);
+        if (!h || out.has(h.person)) continue;
+        if (c.kept.length > 0 && holdsAnyRole(h.roles, c.kept)) continue;
+        matched.push(h);
+      }
+      if (matched.length > 1) matched.sort((a, b) => a.order - b.order);
+      for (const h of matched) out.add(h.person);
+    } else {
+      const members = new Set(memberIds);
+      for (const h of holders) {
+        if (out.has(h.person)) continue;
+        if (
+          members.has(h.person.userId) &&
+          h.person.userId !== c.createdByUserId &&
+          !(c.kept.length > 0 && holdsAnyRole(h.roles, c.kept))
+        ) {
+          out.add(h.person);
+        }
+      }
     }
   }
   return [...out];

@@ -1717,6 +1717,21 @@ export function useOlderPages(orgId: string, channelId: string): OlderPages {
 
 const NO_MESSAGES: readonly Message[] = [];
 
+/** Per-list ID → index map so `useCachedMessages` resolves wanted IDs in O(1) while preserving list order. */
+const messageIndexCache = new WeakMap<readonly Message[], Map<string, number>>();
+
+function messageIndexOf(list: readonly Message[]): Map<string, number> {
+  let index = messageIndexCache.get(list);
+  if (index) return index;
+  index = new Map<string, number>();
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i];
+    if (m && !index.has(m.id)) index.set(m.id, i);
+  }
+  messageIndexCache.set(list, index);
+  return index;
+}
+
 /**
  * These messages as their conversation's cached lists hold them (its channel's latest page and, in a thread, the
  * thread's), for a row that shows a piece of another message. The reader draws again when one of them arrives or
@@ -1730,6 +1745,8 @@ export function useCachedMessages(
 ): readonly Message[] {
   const cache = useQueryClient().getQueryCache();
   const wanted = ids.join(" ");
+  const wantedIds = useMemo(() => (wanted ? [...new Set(wanted.split(" "))] : []), [wanted]);
+  const hasWanted = wantedIds.length > 0;
   const hashes = useMemo(
     () => [
       hashKey(keys.messages(orgId, channelId)),
@@ -1739,19 +1756,35 @@ export function useCachedMessages(
   );
   const subscribe = useCallback(
     (changed: () => void) => {
-      if (!wanted) return () => {};
+      if (!hasWanted) return () => {};
       const stops = hashes.map((h) => onQueryEvent(cache, h, ["added", "updated", "removed"], changed));
       return () => {
         for (const stop of stops) stop();
       };
     },
-    [cache, hashes, wanted],
+    [cache, hashes, hasWanted],
   );
   const last = useRef(NO_MESSAGES);
   const read = () => {
-    if (!wanted) return NO_MESSAGES;
-    const set = new Set(wanted.split(" "));
-    const found = hashes.flatMap((h) => (cache.get<Message[]>(h)?.state.data ?? []).filter((m) => set.has(m.id)));
+    if (!hasWanted) return NO_MESSAGES;
+    const found: Message[] = [];
+    for (const h of hashes) {
+      const list = cache.get<Message[]>(h)?.state.data;
+      if (!list || list.length === 0) continue;
+      const index = messageIndexOf(list);
+      if (wantedIds.length === 1) {
+        const pos = index.get(wantedIds[0] as string);
+        if (pos !== undefined) found.push(list[pos] as Message);
+      } else {
+        const positions: number[] = [];
+        for (const id of wantedIds) {
+          const pos = index.get(id);
+          if (pos !== undefined) positions.push(pos);
+        }
+        if (positions.length > 1) positions.sort((a, b) => a - b);
+        for (const pos of positions) found.push(list[pos] as Message);
+      }
+    }
     const before = last.current;
     if (found.length === before.length && found.every((m, i) => m === before[i])) return before;
     last.current = found;
@@ -3797,7 +3830,7 @@ export const useReactions = (orgId: string, messageId: string, enabled: boolean)
     staleTime: 30_000,
   });
 
-export function useToggleReaction(orgId: string, messageId: string) {
+export function useToggleReaction(orgId: string, messageId: string, channelId?: string) {
   const api = useApi();
   const onAgentReaction = useAgentReaction();
   const qc = useQueryClient();
@@ -3812,8 +3845,8 @@ export function useToggleReaction(orgId: string, messageId: string) {
     onMutate: ({ reaction, on }) => {
       if (!meId) return undefined;
       void qc.cancelQueries({ queryKey });
-      const before = knownReactions(qc, orgId, messageId);
-      applyReactions(qc, orgId, messageId, setMyReaction(before, reaction, meId, on), onAgentReaction);
+      const before = knownReactions(qc, orgId, messageId, channelId);
+      applyReactions(qc, orgId, messageId, setMyReaction(before, reaction, meId, on), onAgentReaction, channelId);
       return { before };
     },
     onError: (_error, _input, context) => {
@@ -3821,18 +3854,40 @@ export function useToggleReaction(orgId: string, messageId: string) {
     },
     // An earlier answer mustn't undo a later tap (👍 then 👎 is two calls): only the last one in flight is the truth.
     onSuccess: (reactions) => {
-      if (qc.isMutating({ mutationKey }) <= 1) applyReactions(qc, orgId, messageId, reactions, onAgentReaction);
+      if (qc.isMutating({ mutationKey }) <= 1)
+        applyReactions(qc, orgId, messageId, reactions, onAgentReaction, channelId);
     },
   });
 }
 
+function findMessageFromTail(list: readonly Message[], messageId: string): Message | undefined {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (m && m.id === messageId) return m;
+  }
+  return undefined;
+}
+
 /** A message's reactions as this client knows them: the reactions cache, else the message in a cached list. */
-function knownReactions(qc: ReturnType<typeof useQueryClient>, orgId: string, messageId: string) {
+function knownReactions(qc: ReturnType<typeof useQueryClient>, orgId: string, messageId: string, channelId?: string) {
   const cached = qc.getQueryData<ReactionCount[]>(keys.reactions(orgId, messageId));
   if (cached) return cached;
+  if (channelId) {
+    const latest = qc.getQueryData<Message[]>(keys.messages(orgId, channelId));
+    if (Array.isArray(latest)) {
+      const m = findMessageFromTail(latest, messageId);
+      if (m) return m.reactions ?? [];
+    }
+    for (const [, data] of qc.getQueriesData({ queryKey: ["org", orgId, "channel", channelId] })) {
+      if (!Array.isArray(data) || data === latest) continue;
+      const m = findMessageFromTail(data as Message[], messageId);
+      if (m) return m.reactions ?? [];
+    }
+    return [];
+  }
   for (const [, data] of qc.getQueriesData({ queryKey: ["org", orgId, "channel"] })) {
     if (!Array.isArray(data)) continue;
-    const m = (data as Message[]).find((x) => x && x.id === messageId);
+    const m = findMessageFromTail(data as Message[], messageId);
     if (m) return m.reactions ?? [];
   }
   return [];
@@ -3851,15 +3906,27 @@ export function applyReactions(
   messageId: string,
   next: ReactionCount[],
   onAgentReaction?: AgentReactionEffect,
+  channelId?: string,
 ) {
-  const before = knownReactions(qc, orgId, messageId);
-  for (const [reaction, kind] of [
-    ["+1", "up"],
-    ["-1", "down"],
-  ] as const) {
-    const had = new Set(before.find((r) => r.reaction === reaction)?.userIds ?? []);
-    if (onAgentReaction && next.find((r) => r.reaction === reaction)?.userIds.some((u) => !had.has(u)))
-      onAgentReaction(messageId, kind);
+  if (onAgentReaction) {
+    const up = next.find((r) => r.reaction === "+1");
+    const down = next.find((r) => r.reaction === "-1");
+    if ((up && up.userIds.length > 0) || (down && down.userIds.length > 0)) {
+      const before = knownReactions(qc, orgId, messageId, channelId);
+      for (const [row, reaction, kind] of [
+        [up, "+1", "up"],
+        [down, "-1", "down"],
+      ] as const) {
+        if (!row || row.userIds.length === 0) continue;
+        const prevUsers = before.find((r) => r.reaction === reaction)?.userIds;
+        if (!prevUsers || prevUsers.length === 0) {
+          onAgentReaction(messageId, kind);
+        } else {
+          const had = new Set(prevUsers);
+          if (row.userIds.some((u) => !had.has(u))) onAgentReaction(messageId, kind);
+        }
+      }
+    }
   }
   qc.setQueryData(keys.reactions(orgId, messageId), next);
 }
@@ -3937,7 +4004,70 @@ export function useSetFileComment(orgId: string, channelId: string) {
   }));
 }
 
-const sameWorkView = (a: WorkView | undefined, b: WorkView) => Boolean(a && JSON.stringify(a) === JSON.stringify(b));
+function sameWorkView(a: WorkView | undefined, b: WorkView): boolean {
+  if (a === b) return true;
+  if (!a) return false;
+  if (
+    a.status !== b.status ||
+    a.state !== b.state ||
+    a.finishedAt !== b.finishedAt ||
+    a.nextUpdateAt !== b.nextUpdateAt ||
+    a.estimateAt !== b.estimateAt ||
+    a.resultMessageId !== b.resultMessageId ||
+    a.queuePosition !== b.queuePosition ||
+    a.pausedUntil !== b.pausedUntil ||
+    a.errorCode !== b.errorCode ||
+    Boolean(a.retrying) !== Boolean(b.retrying) ||
+    a.id !== b.id ||
+    a.agentId !== b.agentId ||
+    a.channelId !== b.channelId ||
+    a.title !== b.title ||
+    a.how !== b.how ||
+    a.anchorMessageId !== b.anchorMessageId ||
+    a.threadId !== b.threadId ||
+    a.homeThreadId !== b.homeThreadId ||
+    a.runId !== b.runId ||
+    a.requestedByUserId !== b.requestedByUserId ||
+    a.startedAt !== b.startedAt ||
+    a.canceledByUserId !== b.canceledByUserId ||
+    (a.canceledByAgentId ?? null) !== (b.canceledByAgentId ?? null)
+  ) {
+    return false;
+  }
+  const luA = a.lastUpdate;
+  const luB = b.lastUpdate;
+  if (luA !== luB && (!luA || !luB || luA.seq !== luB.seq || luA.at !== luB.at || luA.text !== luB.text)) {
+    return false;
+  }
+  const qA = a.question ?? null;
+  const qB = b.question ?? null;
+  if (
+    qA !== qB &&
+    (!qA ||
+      !qB ||
+      qA.text !== qB.text ||
+      qA.messageId !== qB.messageId ||
+      (qA.requestedForUserId ?? null) !== (qB.requestedForUserId ?? null))
+  ) {
+    return false;
+  }
+  const iA = a.issue;
+  const iB = b.issue;
+  if (iA !== iB && (!iA || !iB || iA.id !== iB.id || iA.number !== iB.number)) {
+    return false;
+  }
+  const pA = a.plan;
+  const pB = b.plan;
+  if (pA !== pB) {
+    if (pA.length !== pB.length) return false;
+    for (let i = 0; i < pA.length; i++) {
+      const sa = pA[i];
+      const sb = pB[i];
+      if (!sa || !sb || sa.id !== sb.id || sa.state !== sb.state || sa.text !== sb.text) return false;
+    }
+  }
+  return true;
+}
 
 /** A long work changed (`agent.work`, ADR 0121): its anchor's cached message carries the new view (including older pages). */
 export function cacheMessageWork(

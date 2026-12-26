@@ -3,12 +3,24 @@ import { formatTime, uses12h } from "./format";
 
 export { uses12h };
 
+const shortDayFormats = new Map<string, Intl.DateTimeFormat>();
+const hourLabelFormats = new Map<string, Intl.DateTimeFormat>();
+
+function utcCalendarDate(d: Date): Date {
+  const utc = new Date(0);
+  utc.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+  return utc;
+}
+
 /** "ter, 20 out": a day as the calendar writes it, in the reader's language. */
-export const shortDay = (locale: string, d: Date) =>
-  new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
-    .format(d)
-    .replace(/\./g, "")
-    .replace(/ de /g, " ");
+export const shortDay = (locale: string, d: Date) => {
+  let fmt = shortDayFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+    shortDayFormats.set(locale, fmt);
+  }
+  return fmt.format(utcCalendarDate(d)).replace(/\./g, "").replace(/ de /g, " ");
+};
 
 /** "ter, 20 out, 15:00–15:30": an event's or a proposal's day and times. */
 export const slotText = (locale: string, start: string, end: string) =>
@@ -525,22 +537,142 @@ export interface DayEntry {
   day?: { at: Date; count: number };
 }
 
+const MAX_INDEXED_SPAN_DAYS = 62;
+
+interface DayEntryIndex {
+  nonRoutines: Map<string, { item: CalItem; order: number }[]>;
+  routines: Map<string, DayEntry[]>;
+  longSpan: { item: CalItem; order: number }[];
+  sorted: Map<string, DayEntry[]>;
+}
+
+const dayEntryIndexCache = new WeakMap<readonly CalItem[], DayEntryIndex>();
+
+function dayEntryIndexOf(items: readonly CalItem[]): DayEntryIndex {
+  const cached = dayEntryIndexCache.get(items);
+  if (cached) return cached;
+  const nonRoutines = new Map<string, { item: CalItem; order: number }[]>();
+  const routines = new Map<string, DayEntry[]>();
+  const longSpan: { item: CalItem; order: number }[] = [];
+  const pushNonRoutine = (key: string, entry: { item: CalItem; order: number }) => {
+    const bucket = nonRoutines.get(key);
+    if (bucket) bucket.push(entry);
+    else nonRoutines.set(key, [entry]);
+  };
+  const pushRoutine = (key: string, entry: DayEntry) => {
+    const bucket = routines.get(key);
+    if (bucket) bucket.push(entry);
+    else routines.set(key, [entry]);
+  };
+  for (let order = 0; order < items.length; order++) {
+    const it = items[order] as CalItem;
+    if (it.kind === "routine") {
+      if (!it.runs) {
+        pushRoutine(toYmdLocal(it.start), { key: it.key, item: it, at: it.start, day: undefined });
+        continue;
+      }
+      const grouped = new Map<string, { first: Date; count: number }>();
+      for (const r of it.runs) {
+        const k = toYmdLocal(r);
+        const existing = grouped.get(k);
+        if (existing) existing.count++;
+        else grouped.set(k, { first: r, count: 1 });
+      }
+      for (const [k, g] of grouped) {
+        pushRoutine(k, {
+          key: `${it.key}@${k}`,
+          item: it,
+          at: g.first,
+          day: { at: g.first, count: g.count },
+        });
+      }
+      continue;
+    }
+    const sTime = it.start.getTime();
+    const eTime = it.end.getTime();
+    if (Number.isNaN(sTime) || Number.isNaN(eTime)) continue;
+    const sDay = startOfDay(it.start);
+    if (eTime <= sDay.getTime()) continue;
+    const nextMidnight = addDays(sDay, 1);
+    if (eTime <= nextMidnight.getTime()) {
+      pushNonRoutine(toYmdLocal(sDay), { item: it, order });
+      continue;
+    }
+    const approxDays = Math.ceil((eTime - sDay.getTime()) / 86_400_000);
+    if (approxDays > MAX_INDEXED_SPAN_DAYS) {
+      longSpan.push({ item: it, order });
+      continue;
+    }
+    let cur = sDay;
+    let steps = 0;
+    while (cur.getTime() < eTime && steps <= MAX_INDEXED_SPAN_DAYS) {
+      pushNonRoutine(toYmdLocal(cur), { item: it, order });
+      cur = addDays(cur, 1);
+      steps++;
+    }
+    if (cur.getTime() < eTime) longSpan.push({ item: it, order });
+  }
+  const index: DayEntryIndex = { nonRoutines, routines, longSpan, sorted: new Map() };
+  dayEntryIndexCache.set(items, index);
+  return index;
+}
+
+const isAllDayEntry = (it: CalItem) => it.allDay && !it.runs;
+
 /** One day's items and routine runs as one list of rows: all day first, then by time. */
 export function dayEntries(items: CalItem[], day: Date): DayEntry[] {
-  const allDay = (it: CalItem) => it.allDay && !it.runs;
-  return [
-    ...items
-      .filter((it) => it.kind !== "routine" && onDay(it, day))
-      .map((item): DayEntry => ({ key: item.key, item, at: item.start })),
-    ...dayRuns(items, day).map(
-      (r): DayEntry => ({
-        key: r.key,
-        item: r.item,
-        at: r.at,
-        day: r.item.runs ? { at: r.at, count: r.count } : undefined,
-      }),
-    ),
-  ].sort((a, b) => Number(allDay(b.item)) - Number(allDay(a.item)) || a.at.getTime() - b.at.getTime());
+  if (items.length === 0) return [];
+  const index = dayEntryIndexOf(items);
+  const key = toYmdLocal(day);
+  const cached = index.sorted.get(key);
+  if (cached) return cached.slice();
+  const bucketNonRoutines = index.nonRoutines.get(key);
+  const bucketRoutines = index.routines.get(key);
+  let extraNonRoutines: { item: CalItem; order: number }[] | null = null;
+  if (index.longSpan.length > 0) {
+    const dayStart = startOfDay(day).getTime();
+    const dayEnd = addDays(new Date(dayStart), 1).getTime();
+    for (const entry of index.longSpan) {
+      if (entry.item.start.getTime() < dayEnd && entry.item.end.getTime() > dayStart) {
+        if (!extraNonRoutines) extraNonRoutines = [];
+        extraNonRoutines.push(entry);
+      }
+    }
+  }
+  if (!bucketNonRoutines && !bucketRoutines && !extraNonRoutines) {
+    index.sorted.set(key, []);
+    return [];
+  }
+  const combined: DayEntry[] = [];
+  if (bucketNonRoutines && extraNonRoutines) {
+    const merged = [...bucketNonRoutines, ...extraNonRoutines].sort((a, b) => a.order - b.order);
+    let lastOrder = -1;
+    for (const { item, order } of merged) {
+      if (order === lastOrder) continue;
+      lastOrder = order;
+      combined.push({ key: item.key, item, at: item.start });
+    }
+  } else if (bucketNonRoutines) {
+    for (const { item } of bucketNonRoutines) combined.push({ key: item.key, item, at: item.start });
+  } else if (extraNonRoutines) {
+    for (const { item } of extraNonRoutines) combined.push({ key: item.key, item, at: item.start });
+  }
+  if (bucketRoutines) {
+    const sortedRoutines =
+      bucketRoutines.length > 1
+        ? bucketRoutines
+            .slice()
+            .sort((a, b) => a.at.getTime() - b.at.getTime() || a.item.title.localeCompare(b.item.title))
+        : bucketRoutines;
+    for (const r of sortedRoutines) combined.push(r);
+  }
+  if (combined.length > 1) {
+    combined.sort(
+      (a, b) => Number(isAllDayEntry(b.item)) - Number(isAllDayEntry(a.item)) || a.at.getTime() - b.at.getTime(),
+    );
+  }
+  index.sorted.set(key, combined);
+  return combined.slice();
 }
 
 export interface Bar {
@@ -553,14 +685,72 @@ export interface Bar {
 
 /** All-day and multi-day items as bars over the visible days, stacked in lanes. */
 export function layoutBars(items: CalItem[], days: Date[]): Bar[] {
+  const dayCount = days.length;
+  if (dayCount === 0 || items.length === 0) return [];
+  const dayStarts = new Float64Array(dayCount);
+  const dayEnds = new Float64Array(dayCount);
+  let monotonic = true;
+  for (let i = 0; i < dayCount; i++) {
+    const s = startOfDay(days[i] as Date);
+    const sMs = s.getTime();
+    dayStarts[i] = sMs;
+    dayEnds[i] = addDays(s, 1).getTime();
+    if (i > 0 && sMs < (dayStarts[i - 1] as number)) monotonic = false;
+  }
   const bars: Bar[] = [];
-  const lanes: number[][] = [];
   const sorted = items.filter(isBarItem).sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (monotonic) {
+    const firstStart = dayStarts[0] as number;
+    const lastEnd = dayEnds[dayCount - 1] as number;
+    const laneEnd: number[] = [];
+    for (const item of sorted) {
+      const s = item.start.getTime();
+      const e = item.end.getTime();
+      if (e <= firstStart || s >= lastEnd) continue;
+      let from = -1;
+      let last = -1;
+      for (let i = 0; i < dayCount; i++) {
+        if (s < (dayEnds[i] as number) && e > (dayStarts[i] as number)) {
+          if (from < 0) from = i;
+          last = i;
+        } else if (from >= 0) {
+          break;
+        }
+      }
+      if (from < 0) continue;
+      const span = last - from + 1;
+      const end = from + span;
+      let lane = -1;
+      for (let l = 0; l < laneEnd.length; l++) {
+        if ((laneEnd[l] as number) <= from) {
+          lane = l;
+          break;
+        }
+      }
+      if (lane < 0) {
+        lane = laneEnd.length;
+        laneEnd.push(end);
+      } else {
+        laneEnd[lane] = end;
+      }
+      bars.push({ item, from, span, lane });
+    }
+    return bars;
+  }
+  const lanes: number[][] = [];
   for (const item of sorted) {
-    const idx = days.map((d, i) => (onDay(item, d) ? i : -1)).filter((i) => i >= 0);
-    if (idx.length === 0) continue;
-    const from = idx[0] as number;
-    const span = (idx[idx.length - 1] as number) - from + 1;
+    const s = item.start.getTime();
+    const e = item.end.getTime();
+    let from = -1;
+    let last = -1;
+    for (let i = 0; i < dayCount; i++) {
+      if (s < (dayEnds[i] as number) && e > (dayStarts[i] as number)) {
+        if (from < 0) from = i;
+        last = i;
+      }
+    }
+    if (from < 0) continue;
+    const span = last - from + 1;
     let lane = lanes.findIndex((used) => used.every((u) => u < from || u >= from + span));
     if (lane < 0) {
       lane = lanes.length;
@@ -615,6 +805,13 @@ export function upcomingItems(items: CalItem[], now: Date, n = 5) {
 
 /** The grid's hour label: "1 AM" … "12 PM" in 12-hour locales, "01:00" … "23:00" otherwise. */
 export function hourLabel(locale: string, h: number) {
-  if (uses12h(locale)) return new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, h));
+  if (uses12h(locale)) {
+    let fmt = hourLabelFormats.get(locale);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" });
+      hourLabelFormats.set(locale, fmt);
+    }
+    return fmt.format(new Date(Date.UTC(2000, 0, 1, h)));
+  }
   return `${String(h).padStart(2, "0")}:00`;
 }

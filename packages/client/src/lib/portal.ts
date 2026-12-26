@@ -448,6 +448,25 @@ export function portalErrorText(t: TFunction, error: unknown, locale?: string): 
   return errorText(t, error, locale);
 }
 
+const portalDayFormats = new Map<string, Intl.DateTimeFormat>();
+const portalDayYearFormats = new Map<string, Intl.DateTimeFormat>();
+const portalMonthFormats = new Map<string, Intl.DateTimeFormat>();
+
+function portalWhenFormat(locale: string, withYear: boolean): Intl.DateTimeFormat {
+  const cache = withYear ? portalDayYearFormats : portalDayFormats;
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(withYear ? { year: "numeric" } : {}),
+      timeZone: "UTC",
+    });
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /**
  * A date of the portal's as people read it ("20 de nov., 14:00"), in the portal's own clock: the day and the time
  * are read as written, never moved to this browser's time zone. Text it can't read shows as it came; null: none.
@@ -456,11 +475,7 @@ export function portalWhen(locale: string, date: string | null | undefined, now 
   const day = portalDayOf(date);
   if (!day) return date?.trim() || null;
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  const text = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    ...(y === now.getFullYear() ? {} : { year: "numeric" }),
-  }).format(new Date(y, m - 1, d));
+  const text = portalWhenFormat(locale, y !== now.getFullYear()).format(new Date(Date.UTC(y, m - 1, d)));
   const time = portalTimeOf(date);
   return time ? `${text}, ${time}` : text;
 }
@@ -468,7 +483,12 @@ export function portalWhen(locale: string, date: string | null | undefined, now 
 /** A month (`YYYY-MM`) as a heading ("novembro de 2026"). */
 export function portalMonthName(locale: string, month: string): string {
   const [y = 0, m = 1] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+  let fmt = portalMonthFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+    portalMonthFormats.set(locale, fmt);
+  }
+  return fmt.format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 /** A link the portal sent, only when it is a web address: outside text never becomes another kind of link. */

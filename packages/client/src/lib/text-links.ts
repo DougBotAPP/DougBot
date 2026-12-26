@@ -8,7 +8,7 @@ export type TextPart = { text: string; href?: string };
 
 // Addresses as WhatsApp underlines them: with a scheme, starting "www.", or an e-mail. Punctuation that ends a
 // sentence or closes a bracket stays outside the link.
-const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi;
+const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi;
 const TRAIL_RE = /[.,;:!?…'"”’)\]}>]+$/;
 
 /** A message's words split into plain text and the addresses in it, in order. */
