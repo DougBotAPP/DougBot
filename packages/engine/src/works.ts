@@ -1588,6 +1588,17 @@ export async function dropWorkNotices(db: Executor, runId: string) {
 
 /** Live and queued works of an agent in one conversation (channel), newest first. */
 export async function liveWorksHere(db: Executor, run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(run.orgId, "agentWorks", async () => {
+      const [row] = await db
+        .select({ id: agentWorks.id })
+        .from(agentWorks)
+        .where(eq(agentWorks.orgId, run.orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return [];
+  }
   return db
     .select()
     .from(agentWorks)
@@ -1796,6 +1807,7 @@ export async function steerWork(
       return true;
     });
     if (!taken) return { ok: false, reason: "That work already ended." };
+    if (asker) markOrgResource(from.orgId, "steeredMessages");
     // Passed on: this run doesn't answer it as its own.
     await deps.db
       .update(agentRuns)
@@ -1838,6 +1850,13 @@ export async function workRunId(db: Executor, orgId: string, agentId: string, wo
 /** Live works per agent (for the status line and presence), newest first. */
 export async function liveWorksByAgent(db: Executor, orgId: string, agentIds?: string[]) {
   if (agentIds?.length === 0) return new Map<string, WorkView[]>();
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(orgId, "agentWorks", async () => {
+      const [row] = await db.select({ id: agentWorks.id }).from(agentWorks).where(eq(agentWorks.orgId, orgId)).limit(1);
+      return Boolean(row);
+    });
+    if (!any) return new Map<string, WorkView[]>();
+  }
   const rows = await db
     .select({ id: agentWorks.id, agentId: agentWorks.agentId })
     .from(agentWorks)

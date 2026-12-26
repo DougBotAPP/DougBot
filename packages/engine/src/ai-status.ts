@@ -1,8 +1,8 @@
-import { and, asc, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
-import type { Agent } from "./agents";
+import { type Agent, getAgentCached } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
 import { brainOf } from "./brain-settings";
 import { effectiveFallbackMode, hasReadyCustomFallback } from "./brains/fallback-chain";
@@ -27,6 +27,7 @@ import {
   type ComputerBrainKind,
   isComputerBrain,
 } from "./brains/types";
+import { cachesEnabled } from "./cache";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
@@ -532,9 +533,12 @@ export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: st
 
 /** These agents' states (`agentAiState`) by id; archived agents and other organizations' are left out. */
 export async function agentAiStates(deps: AiStatusDeps, orgId: string, agentIds: string[]) {
+  if (agentIds.length === 0) return new Map();
   const rows =
-    agentIds.length === 0
-      ? []
+    cachesEnabled() && !("rollback" in deps.db)
+      ? (await Promise.all(agentIds.map((id) => getAgentCached(deps.db as Database, orgId, id)))).filter(
+          (a): a is Agent => Boolean(a && !a.archivedAt && !a.deletedAt),
+        )
       : await deps.db
           .select(agentFields)
           .from(schema.agents)

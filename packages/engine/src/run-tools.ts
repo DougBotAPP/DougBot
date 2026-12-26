@@ -6,7 +6,7 @@ import { openApprovalCard, publishApproval, supersedeApprovals } from "./approva
 import { runAuthorityById } from "./authority";
 import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { toolGroupLabel } from "./capabilities";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
@@ -1319,6 +1319,7 @@ async function postRuleCard(deps: { db: Database; pubsub?: PubSub }, ran: Approv
 /** After the commit: the cards show up with their receipts, and who decides or answers hears them. */
 export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub }, run: AgentRun, posted: PostedPause) {
   const { db, pubsub } = deps;
+  if (posted.questions.length > 0) markOrgResource(run.orgId, "agentQuestions");
   if (pubsub) {
     for (const m of await withWikiLinks(db, run.orgId, posted.messages.map(messageView))) {
       await publishMessageCreated(pubsub, m);

@@ -5,6 +5,7 @@ import {
   type Database,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNull,
@@ -15,6 +16,7 @@ import {
   type SQL,
   schema,
   sql,
+  unionAll,
 } from "@dougbot/db";
 import type { ContentBlock, ModelMessage } from "@dougbot/providers";
 import { resolveApps } from "../access";
@@ -22,7 +24,7 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
-import { caches, cachesEnabled } from "../cache";
+import { caches, cachesEnabled, teamMemoryPresenceKey } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
@@ -2242,23 +2244,31 @@ export async function retrieveForRun(
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   const freshness = sql`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`;
-  const [pinned, holders, said, personal, often, team, own, essential] = await Promise.all([
-    db
-      .select()
-      .from(contextItems)
-      .where(and(base, eq(contextItems.pinned, true)))
-      .orderBy(desc(contextItems.updatedAt))
-      .limit(20),
-    // Who holds which access, in every run whatever it is about: an agent never tells people nobody has it.
-    db
-      .select()
-      .from(contextItems)
-      .where(and(base, accessSql()))
-      .orderBy(desc(contextItems.updatedAt))
-      .limit(ACCESS_IN_PROMPT),
+  const hasQuery = Boolean(query.trim());
+  const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
+  const cols = getTableColumns(contextItems);
+  type MemoryBucket = "pinned" | "holders" | "said" | "personal" | "often" | "team" | "own" | "essential" | "recent";
+  const bucketSelect = (name: MemoryBucket) => ({
+    bucket: sql<MemoryBucket>`${sql.raw(`'${name}'`)}`.as("bucket"),
+    ...cols,
+  });
+  const pinnedQuery = db
+    .select(bucketSelect("pinned"))
+    .from(contextItems)
+    .where(and(base, eq(contextItems.pinned, true)))
+    .orderBy(desc(contextItems.updatedAt))
+    .limit(20);
+  // Who holds which access, in every run whatever it is about: an agent never tells people nobody has it.
+  const holdersQuery = db
+    .select(bucketSelect("holders"))
+    .from(contextItems)
+    .where(and(base, accessSql()))
+    .orderBy(desc(contextItems.updatedAt))
+    .limit(ACCESS_IN_PROMPT);
+  const extraBucketQueries = [
     // How people told it to work, in their own words (ADR 0167): in every run, whatever it is about.
     db
-      .select()
+      .select(bucketSelect("said"))
       .from(contextItems)
       .where(
         and(
@@ -2271,24 +2281,16 @@ export async function retrieveForRun(
       )
       .orderBy(desc(contextItems.updatedAt))
       .limit(SAID_IN_PROMPT),
-    people.length
-      ? db
-          .select()
-          .from(contextItems)
-          .where(and(base, eq(contextItems.scopeType, "person")))
-          .orderBy(desc(freshness))
-          .limit(5)
-      : Promise.resolve([] as ContextItem[]),
     // The rest of its own memory comes in when the request matches it; its most used are named in one line.
     db
-      .select()
+      .select(bucketSelect("often"))
       .from(contextItems)
       .where(and(base, eq(contextItems.agentId, input.agentId), sql`not ${howToSql()}`))
       .orderBy(desc(contextItems.useCount), desc(freshness))
       .limit(ALSO_SHOWN * 3),
     // What people asked every agent to keep in this conversation (ADR 0167).
     db
-      .select()
+      .select(bucketSelect("team"))
       .from(contextItems)
       .where(
         and(
@@ -2302,52 +2304,111 @@ export async function retrieveForRun(
       )
       .orderBy(asc(contextItems.createdAt))
       .limit(10),
-    input.withOwn && !input.reviewActive
-      ? db
-          .select()
-          .from(contextItems)
-          .where(and(base, eq(contextItems.agentId, input.agentId), sql`not ${howToSql()}`))
-          .orderBy(desc(contextItems.verified), desc(freshness))
-          .limit(15)
-      : Promise.resolve([] as ContextItem[]),
+    ...(people.length
+      ? [
+          db
+            .select(bucketSelect("personal"))
+            .from(contextItems)
+            .where(and(base, eq(contextItems.scopeType, "person")))
+            .orderBy(desc(freshness))
+            .limit(5),
+        ]
+      : []),
+    ...(input.withOwn && !input.reviewActive
+      ? [
+          db
+            .select(bucketSelect("own"))
+            .from(contextItems)
+            .where(and(base, eq(contextItems.agentId, input.agentId), sql`not ${howToSql()}`))
+            .orderBy(desc(contextItems.verified), desc(freshness))
+            .limit(15),
+        ]
+      : []),
     // Essential memories (docs/adr/doug-0096-memory-reviewer.md): always injected whole (up to 8 KB), no holdout split.
-    input.reviewActive
-      ? db
-          .select()
-          .from(contextItems)
-          .where(and(base, eq(contextItems.agentId, input.agentId), eq(contextItems.inclusion, "essential")))
-          .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
-          .limit(100)
-      : Promise.resolve([] as ContextItem[]),
-  ]);
-  let searched: ContextItem[] = [];
-  if (query.trim()) {
-    // The local branch sees recent writes before search.index runs. Both branches re-check the live audience
-    // before ranking, including when a stale index entry points at an item that has since moved.
-    const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
-    const [hits, recent] = await Promise.all([
-      searchVisible(deps, {
-        orgId: input.orgId,
-        text: memoryQueryOf(input.text),
-        visibleChannelIds: allowed,
-        kinds: ["context_item"],
-        limit: 40,
-        match: "any",
-      }).catch(() => {
-        recallWarning("search");
-        return [];
-      }),
-      db
-        .select()
-        .from(contextItems)
-        .where(and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`))
-        .orderBy(...referenceOrder(query), desc(contextItems.updatedAt))
-        .limit(96)
-        .catch(() => {
-          recallWarning("recent");
+    ...(input.reviewActive
+      ? [
+          db
+            .select(bucketSelect("essential"))
+            .from(contextItems)
+            .where(and(base, eq(contextItems.agentId, input.agentId), eq(contextItems.inclusion, "essential")))
+            .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
+            .limit(100),
+        ]
+      : []),
+    // The local branch sees recent writes before search.index runs.
+    ...(hasQuery
+      ? [
+          db
+            .select(bucketSelect("recent"))
+            .from(contextItems)
+            .where(
+              and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`),
+            )
+            .orderBy(...referenceOrder(query), desc(contextItems.updatedAt))
+            .limit(96),
+        ]
+      : []),
+  ];
+  // Single UNION ALL round-trip for all context_items buckets, running in parallel with hybrid search.
+  const [bucketRows, hits] = await Promise.all([
+    unionAll(pinnedQuery, holdersQuery, ...extraBucketQueries),
+    hasQuery
+      ? searchVisible(deps, {
+          orgId: input.orgId,
+          text: memoryQueryOf(input.text),
+          visibleChannelIds: allowed,
+          kinds: ["context_item"],
+          limit: 40,
+          match: "any",
+        }).catch(() => {
+          recallWarning("search");
           return [];
-        }),
-    ]);
+        })
+      : Promise.resolve([]),
+  ]);
+  const pinned: ContextItem[] = [];
+  const holders: ContextItem[] = [];
+  const said: ContextItem[] = [];
+  const personal: ContextItem[] = [];
+  const often: ContextItem[] = [];
+  const team: ContextItem[] = [];
+  const own: ContextItem[] = [];
+  const essential: ContextItem[] = [];
+  const recent: ContextItem[] = [];
+  for (const row of bucketRows) {
+    const { bucket, ...item } = row;
+    switch (bucket) {
+      case "pinned":
+        pinned.push(item);
+        break;
+      case "holders":
+        holders.push(item);
+        break;
+      case "said":
+        said.push(item);
+        break;
+      case "personal":
+        personal.push(item);
+        break;
+      case "often":
+        often.push(item);
+        break;
+      case "team":
+        team.push(item);
+        break;
+      case "own":
+        own.push(item);
+        break;
+      case "essential":
+        essential.push(item);
+        break;
+      case "recent":
+        recent.push(item);
+        break;
+    }
+  }
+  let searched: ContextItem[] = [];
+  if (hasQuery) {
     const ids = hits.map((h) => h.sourceId);
     const indexed = ids.length
       ? await db
@@ -2461,6 +2522,23 @@ const orgHasMemory = async (db: Database, orgId: string) =>
     return Boolean(row);
   })) as boolean;
 
+const orgHasTeamMemory = async (db: Database, orgId: string) =>
+  (await caches.contextPresence.getOrLoad(teamMemoryPresenceKey(orgId), async () => {
+    const [row] = await db
+      .select({ id: contextItems.id })
+      .from(contextItems)
+      .where(
+        and(
+          eq(contextItems.orgId, orgId),
+          eq(contextItems.status, "active"),
+          isNull(contextItems.supersededBy),
+          teamWideSql(),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  })) as boolean;
+
 /**
  * "# Team memory" for every run's cached prompt, under the org's context (ADR 0167): the team's rules and preferences
  * for the whole workspace, in their givers' words with who and when, the oldest first so a new one only adds to the
@@ -2468,6 +2546,7 @@ const orgHasMemory = async (db: Database, orgId: string) =>
  */
 export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<string> {
   if (!(await orgHasMemory(db, orgId))) return "";
+  if (!(await orgHasTeamMemory(db, orgId))) return "";
   const items = await db
     .select()
     .from(contextItems)

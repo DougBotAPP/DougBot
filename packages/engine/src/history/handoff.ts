@@ -1,6 +1,7 @@
 import { and, asc, desc, type Executor, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { BRAIN_NAMES, type ComputerBrainKind } from "../brains/types";
+import { caches, cachesEnabled } from "../cache";
 import { runInSessionSql } from "../conversation-sessions";
 import { goalOf } from "../run-goal";
 import { inChannelRun } from "../run-scope";
@@ -793,6 +794,47 @@ function brainLabel(brain: string, model: string | null | undefined): string {
   return model ? (modelInfo(model)?.label ?? model) : "API";
 }
 
+type CachedLastBrain = { runId: string; label: string };
+
+const lastBrainKey = (run: {
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  threadRootId: string;
+  triggerMessageId: string;
+}) => `${run.orgId}:lastBrain:${run.agentId}:${replyThreadOf(run) ?? run.channelId}`;
+
+/** Records this run's AI label for the conversation so subsequent turns skip querying `agent_runs` and `usage_records`. */
+export function recordConversationBrain(
+  run: {
+    id: string;
+    orgId: string;
+    agentId: string;
+    channelId: string;
+    threadRootId: string;
+    triggerMessageId: string;
+  },
+  now: { kind: string; model?: string | null },
+) {
+  if (!cachesEnabled()) return;
+  caches.orgResources.updateAndNotify(lastBrainKey(run), {
+    runId: run.id,
+    label: brainLabel(now.kind, now.model),
+  } satisfies CachedLastBrain);
+}
+
+/** Clears the cached last-brain label for this conversation (e.g. when a run's brain is reset to null). */
+export function forgetConversationBrain(run: {
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  threadRootId: string;
+  triggerMessageId: string;
+}) {
+  if (!cachesEnabled()) return;
+  caches.orgResources.delete(lastBrainKey(run));
+}
+
 /**
  * The AI this conversation's last run of the agent thought with, when it is another than this turn's: the hand-off a
  * person sees under the reply (`meta.handoff`, docs/adr/doug-0092-history-recall-and-session-handoff.md, addendum
@@ -810,6 +852,13 @@ export async function brainSwitchOf(
   },
   now: { kind: string; model?: string | null },
 ): Promise<{ from: string; to: string } | null> {
+  const to = brainLabel(now.kind, now.model);
+  if (cachesEnabled() && !("rollback" in db)) {
+    const cached = caches.orgResources.get(lastBrainKey(run)) as CachedLastBrain | undefined;
+    if (cached && cached.runId !== run.id) {
+      return cached.label === to ? null : { from: cached.label, to };
+    }
+  }
   const conversation = replyThreadOf(run) ?? run.channelId;
   const { agentRuns } = schema;
   const [prev] = await db
@@ -830,6 +879,8 @@ export async function brainSwitchOf(
   if (!prev?.brain) return null;
   const prevModel = prev.brain === "model" ? (await lastModelCall(db, run.orgId, prev.id))?.model : null;
   const from = brainLabel(prev.brain, prevModel);
-  const to = brainLabel(now.kind, now.model);
+  if (cachesEnabled() && !("rollback" in db)) {
+    caches.orgResources.set(lastBrainKey(run), { runId: prev.id, label: from } satisfies CachedLastBrain);
+  }
   return from === to ? null : { from, to };
 }
