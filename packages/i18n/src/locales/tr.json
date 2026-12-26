@@ -20619,6 +20619,7 @@
       "aiFailed": "Numaranın yapay zekası yanıt vermedi. Tekrar deneyin.",
       "metaUnsupported": "Meta resmi API kullanan bir numara bunu yapamaz.",
       "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
+      "saleAmount": "Sıfırdan büyük, geçerli bir satış tutarı girin.",
       "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
       "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin.",
       "suggestionStale": "Bu öneri zaten gönderildi veya değişti."

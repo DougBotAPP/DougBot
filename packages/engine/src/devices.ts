@@ -21,6 +21,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { markOrgResource } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { usesFixedIp } from "./fixed-ip";
@@ -1054,6 +1055,7 @@ export async function syncMachinePhones(
           deletedAt: sql`null`,
         },
       });
+    markOrgResource(machine.orgId, "machinePhones");
   }
   const current = await db
     .select()

@@ -1512,6 +1512,7 @@ export async function insertMessageWithRuns(
     await syncWikiLinks(tx, input.orgId, { type: "message", id: message.id, channelId: input.channelId }, body);
   }
   const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
+  const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
   if (cachesEnabled() && !("rollback" in tx)) {
     caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
     if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
@@ -1519,6 +1520,7 @@ export async function insertMessageWithRuns(
     if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
       markOrgResource(message.orgId, "followUps");
     }
+    if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
     for (const r of createdRuns) {
       caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
     }
@@ -1527,7 +1529,7 @@ export async function insertMessageWithRuns(
     message,
     runs: createdRuns,
     blocked: parseJson(row.blocked ?? null, [] as string[]),
-    steered: parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]),
+    steered: steeredRuns,
     answered: parseJson<{ id: string | null; agentId: string } | null>(row.answered ?? null, null),
     reopened: row.reopened === true || (row.reopened as unknown) === "t",
     duplicate: false,

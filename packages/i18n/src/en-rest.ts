@@ -17895,6 +17895,7 @@ export const enRest = {
       aiFailed: "The number's AI didn't answer. Try again.",
       metaUnsupported: "A number on Meta's official API can't do this.",
       noPix: "Add a Pix key in the number's settings first.",
+      saleAmount: "Enter a valid sale amount greater than zero.",
       shortcutTaken: "Another quick reply already uses this shortcut.",
       voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
       suggestionStale: "This suggestion was already sent or changed.",
