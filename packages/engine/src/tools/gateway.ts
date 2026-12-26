@@ -121,7 +121,6 @@ import {
 } from "../team-actions";
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
-import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "../web-tools";
 import { isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp/web-first";
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
@@ -891,31 +890,159 @@ export function createToolGateway(deps: {
 }) {
   const now = deps.now ?? (() => new Date());
 
+  const sourceOrder = new Map<ToolSource, number>();
+  const staticByName = new Map<string, ToolSource[]>();
+  const declaredNames = new Map<ToolSource, Set<string>>();
+  const dynamicSources: ToolSource[] = [];
+  const connectedOnlySources = new Set<ToolSource>();
+  const directoryOwners: ToolSource[] = [];
+
+  const registerStatic = (toolName: string, source: ToolSource) => {
+    const list = staticByName.get(toolName);
+    if (!list) {
+      staticByName.set(toolName, [source]);
+      return;
+    }
+    if (list.includes(source)) return;
+    list.push(source);
+    list.sort((a, b) => (sourceOrder.get(a) ?? 0) - (sourceOrder.get(b) ?? 0));
+  };
+
+  for (let i = 0; i < deps.sources.length; i++) {
+    const source = deps.sources[i] as ToolSource;
+    sourceOrder.set(source, i);
+    if (source.connectedOnly) connectedOnlySources.add(source);
+    if (source.names !== undefined) {
+      const set = new Set(source.names);
+      declaredNames.set(source, set);
+      for (const toolName of set) registerStatic(toolName, source);
+      if (set.has(ON_DEMAND_USE) || set.has(ON_DEMAND_FIND)) directoryOwners.push(source);
+    } else {
+      dynamicSources.push(source);
+      if (!deps.fixedNames?.has(source)) directoryOwners.push(source);
+    }
+  }
+
   async function allTools(ctx: ToolContext, listing?: ToolListing) {
     return withListingMemo(() => listAllTools(ctx, listing));
   }
 
-  /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
+  /**
+   * Routes exact tool lookups straight to the owning source(s) when sources declare `names`:
+   * - Built-in/static names query only their declared owner(s) (plus any earlier dynamic source
+   *   that isn't `connectedOnly`, and directory-collision sources when called via `use_tool`).
+   * - Unknown/connector names query only dynamic sources, skipping unrelated static built-in sources.
+   * - Any miss, ambiguity, collision, or harness alias falls back to `allTools` so precedence,
+   *   shadowing, and typo/fuzzy suggestions match `allTools` identically.
+   */
   async function toolsForNames(ctx: ToolContext, names: string[], invokedAs?: string) {
     const listing: ToolListing = { names };
-    // A built-in from the first source wins every subsequent collision. For use_tool, first
-    // check every source that can own either directory name. A collision needs the full list.
-    const first = deps.sources[0];
-    const [name] = names;
-    const indirect = invokedAs === ON_DEMAND_USE && deps.fixedNames;
-    if (
-      (invokedAs === name || indirect) &&
-      first?.name === "web" &&
-      (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)
-    ) {
-      const sources = indirect ? deps.sources.filter((s) => s === first || !indirect.has(s)) : [first];
-      const web = await withListingMemo(() => listAllTools(ctx, { names }, sources));
-      const tool = web.get(name);
-      if (tool && !tool.connectionId && (!indirect || (!web.has(ON_DEMAND_USE) && !web.has(ON_DEMAND_FIND))))
-        return web;
+    if (ctx.personalControl || staticByName.size === 0 || names.length === 0) {
+      const found = await allTools(ctx, listing);
+      return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
     }
-    const found = await allTools(ctx, listing);
-    return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+    const indirect = invokedAs === ON_DEMAND_USE;
+    if (invokedAs !== undefined && !indirect && (names.length !== 1 || invokedAs !== names[0])) {
+      const found = await allTools(ctx, listing);
+      return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+    }
+
+    const selectedSet = new Set<ToolSource>();
+    let needsDynamic = false;
+    for (const n of names) {
+      const owners = staticByName.get(n);
+      if (owners && owners.length > 0) {
+        const lastOwnerIdx = sourceOrder.get(owners[owners.length - 1] as ToolSource) ?? 0;
+        for (const s of owners) selectedSet.add(s);
+        // Any non-connectedOnly dynamic source appearing earlier could shadow this static owner with an own tool.
+        for (const d of dynamicSources) {
+          if (!connectedOnlySources.has(d) && (sourceOrder.get(d) ?? 0) < lastOwnerIdx) selectedSet.add(d);
+        }
+      } else {
+        needsDynamic = true;
+      }
+    }
+    if (needsDynamic) {
+      for (const d of dynamicSources) selectedSet.add(d);
+    }
+    if (indirect) {
+      for (const s of directoryOwners) selectedSet.add(s);
+    }
+
+    if (selectedSet.size >= deps.sources.length) {
+      const found = await allTools(ctx, listing);
+      return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+    }
+
+    const selected = deps.sources.filter((s) => selectedSet.has(s));
+    const found = await withListingMemo(() => listAllTools(ctx, listing, selected));
+
+    if (indirect && (found.has(ON_DEMAND_USE) || found.has(ON_DEMAND_FIND))) {
+      const full = await allTools(ctx, listing);
+      return listing.deferred && names.some((n) => !full.has(n)) ? allTools(ctx) : full;
+    }
+
+    // Retry deferred dynamic sources without `listing` before falling back to unrelated static sources.
+    if (listing.deferred && needsDynamic && names.some((n) => !found.has(n))) {
+      const retry = await withListingMemo(() => listAllTools(ctx, undefined, selected));
+      if (
+        (!indirect || (!retry.has(ON_DEMAND_USE) && !retry.has(ON_DEMAND_FIND))) &&
+        names.every((n) => retry.has(n))
+      ) {
+        return retry;
+      }
+    }
+
+    const unqueriedDynamic = dynamicSources.filter((s) => !selectedSet.has(s));
+    let safe = true;
+    for (const n of names) {
+      const tool = found.get(n);
+      if (!tool) {
+        safe = false;
+        break;
+      }
+      if (unqueriedDynamic.length === 0) continue;
+      const owners = staticByName.get(n);
+      const maxOwnerIdx = owners?.length ? (sourceOrder.get(owners[owners.length - 1] as ToolSource) ?? 0) : -1;
+      if (!tool.connectionId) {
+        if (unqueriedDynamic.some((d) => !connectedOnlySources.has(d) && (sourceOrder.get(d) ?? 0) < maxOwnerIdx)) {
+          safe = false;
+          break;
+        }
+      } else if (ownTool(tool)) {
+        if (unqueriedDynamic.some((d) => !connectedOnlySources.has(d))) {
+          safe = false;
+          break;
+        }
+      } else if (
+        unqueriedDynamic.some((d) => (sourceOrder.get(d) ?? 0) < maxOwnerIdx || !connectedOnlySources.has(d))
+      ) {
+        safe = false;
+        break;
+      }
+    }
+    if (safe) return found;
+
+    // Connected tools from static sources after connectors (e.g. `git_clone`, `open_pull_request`)
+    // only need dynamic sources alongside their owner, never unrelated static built-in sources.
+    if (
+      unqueriedDynamic.length > 0 &&
+      names.every((n) => found.has(n)) &&
+      selectedSet.size + unqueriedDynamic.length < deps.sources.length
+    ) {
+      const withDynSet = new Set([...selectedSet, ...unqueriedDynamic]);
+      const withDyn = deps.sources.filter((s) => withDynSet.has(s));
+      const merged = await withListingMemo(() => listAllTools(ctx, listing, withDyn));
+      if (
+        (!indirect || (!merged.has(ON_DEMAND_USE) && !merged.has(ON_DEMAND_FIND))) &&
+        names.every((n) => merged.has(n))
+      ) {
+        return merged;
+      }
+    }
+
+    const full = await allTools(ctx, listing);
+    return listing.deferred && names.some((n) => !full.has(n)) ? allTools(ctx) : full;
   }
 
   async function personalAppTools(ctx: ToolContext) {
@@ -933,9 +1060,21 @@ export function createToolGateway(deps: {
       Promise.all(sources.map((source) => source.tools(ctx, listing))),
     ]);
     const rightHand = isRightHand(agent);
-    for (const list of lists) {
-      for (const tool of list) {
+    for (let i = 0; i < lists.length; i++) {
+      const source = sources[i] as ToolSource;
+      const declared = declaredNames.get(source);
+      for (const tool of lists[i] ?? []) {
         if (!TOOL_NAME.test(tool.name)) continue;
+        // Self-heal routing metadata if a source emits a name outside `source.names` or an own tool under `connectedOnly`.
+        if (declared && !declared.has(tool.name)) {
+          declared.add(tool.name);
+          registerStatic(tool.name, source);
+          if ((tool.name === ON_DEMAND_USE || tool.name === ON_DEMAND_FIND) && !directoryOwners.includes(source)) {
+            directoryOwners.push(source);
+            directoryOwners.sort((a, b) => (sourceOrder.get(a) ?? 0) - (sourceOrder.get(b) ?? 0));
+          }
+        }
+        if (connectedOnlySources.has(source) && ownTool(tool)) connectedOnlySources.delete(source);
         if (ctx.personalControl && !personalSurface(tool)) continue;
         if (rightHand && RIGHT_HAND_NOT_OFFERED.has(tool.name)) continue;
         const current = byName.get(tool.name);
@@ -959,9 +1098,9 @@ export function createToolGateway(deps: {
 
   /** Every source's tools, `name` among them when a source that lost it could read it again. */
   async function allToolsWith(ctx: ToolContext, name: string) {
-    const all = await allTools(ctx);
-    if (all.has(name) || !(await reread(ctx, [name])).reloaded) return all;
-    return allTools(ctx);
+    const found = await toolsForNames(ctx, [name]);
+    if (found.has(name) || !(await reread(ctx, [name])).reloaded) return found;
+    return toolsForNames(ctx, [name]);
   }
 
   /**
@@ -1186,13 +1325,19 @@ export function createToolGateway(deps: {
     const queries = (asked.queries ?? []).filter((q) => q.trim() !== "");
     const names = (asked.names ?? []).filter(Boolean);
     const search = names.length ? undefined : searchListing(queries);
-    const found =
-      names.length && !queries.length ? await toolsForNames(ctx, names.map(bareName)) : await allTools(ctx, search);
+    const byNames = names.length > 0 && queries.length === 0;
+    const found = byNames ? await toolsForNames(ctx, names.map(bareName)) : await allTools(ctx, search);
     const { all: listed, problems, waiting } = await askedApps(ctx, found, { queries, names }, search);
-    const { all, usable: tools } = await grantedSearch(ctx, authority, listed, search);
+    let { all, usable: tools } = await grantedSearch(ctx, authority, listed, search);
     const unknown = names.filter((n) => !closestTool(tools, n));
     const why = new Map<string, string>();
     if (queries.length === 0 && unknown.length === 0) return { tools, notes: [], why };
+    // `lacking()` checks `usable` for `request_permission` and `whatsapp_conversations`; load the full set
+    // when a routed name lookup had any blocked or missing tool.
+    if (byNames && staticByName.size > 0) {
+      all = await allTools(ctx);
+      tools = await grantedFor(ctx, authority, all);
+    }
     const blocked = await lacking(ctx, authority, all, tools);
     for (const name of unknown) {
       const tool = closestTool(
@@ -1924,6 +2069,8 @@ export function createToolGateway(deps: {
     list,
     granted,
     reach,
+    toolsForNames,
+    sources: deps.sources as readonly ToolSource[],
 
     invoke: async function invoke(ctx: ToolContext, raw: ToolCall): Promise<InvokeResult> {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
@@ -1941,6 +2088,7 @@ export function createToolGateway(deps: {
         FIND_TOOLS.test(target) ||
         /(^|_)use_tool$/.test(target) ||
         target === RUN_APPROVED_ACTION ||
+        (viaUse && !(args && typeof args === "object" && !Array.isArray(args))) ||
         (deps.catalog &&
           (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
       const search =

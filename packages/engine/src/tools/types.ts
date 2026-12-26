@@ -322,6 +322,17 @@ export interface ToolListing {
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  /**
+   * Exact tool names this source can ever emit. When set, `ToolGateway.toolsForNames` routes exact
+   * lookups straight to the owning source(s) without querying unrelated sources.
+   */
+  readonly names?: readonly string[];
+  /**
+   * Every tool this source emits belongs to an external connection (`connectionId` truthy and never
+   * a built-in/own tool). Allows `toolsForNames` to prove a later own-tool source wins without
+   * querying this source.
+   */
+  readonly connectedOnly?: true;
   readonly personalApps?: true;
   readonly personalControlSource?: true;
   tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;

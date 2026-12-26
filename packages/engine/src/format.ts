@@ -72,8 +72,12 @@ export const wholeIn = (value: unknown, min: number, max: number): number | null
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
 
 /** `JSON.stringify` with every string and key in it `pgSafeText`, for a jsonb write that must never fail on its text. */
-export const pgSafeStringify = (value: unknown) =>
-  JSON.stringify(value, (_key, v) => {
+export const pgSafeStringify = (value: unknown) => {
+  const fast = JSON.stringify(value);
+  // ES2019 `JSON.stringify` escapes NUL as `\u0000` and lone UTF-16 surrogates as `\ud800`..`\udfff`.
+  // When neither appears in the output, no serialized key or string needs `pgSafeText`.
+  if (fast === undefined || (!fast.includes("\\u0000") && !fast.includes("\\ud"))) return fast;
+  return JSON.stringify(value, (_key, v) => {
     if (typeof v === "string") return pgSafeText(v);
     if (!v || typeof v !== "object" || Array.isArray(v)) return v;
     const keys = Object.keys(v);
@@ -82,6 +86,7 @@ export const pgSafeStringify = (value: unknown) =>
       ? v
       : Object.fromEntries(keys.map((k) => [pgSafeText(k), (v as Record<string, unknown>)[k]]));
   });
+};
 
 /** A JSON value as `pgSafeStringify` writes it. */
 export const pgSafeJson = <T>(value: T): T => {

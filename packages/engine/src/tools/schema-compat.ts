@@ -17,11 +17,30 @@ import { canonicalJson, inlineRefs, type JsonSchema } from "./json-schema";
  *
  * The Tool Gateway still validates the call against the tool's real schema.
  */
-export function toBrainSchema(schema: JsonSchema): JsonSchema {
-  const root = flattenTop(inlineRefs(isObject(schema) ? schema : {}).schema);
+const brainSchemas = new WeakMap<object, JsonSchema>();
+
+/** Rewrites an already-`inlineRefs`-expanded schema into the top-level object shape coding CLIs accept. */
+export function toBrainSchemaFromInlined(inlined: JsonSchema): JsonSchema {
+  const root = flattenTop(isObject(inlined) ? inlined : {});
   const { $defs: _d, definitions: _defs, $schema: _s, $id: _i, ...rest } = root;
   const out: JsonSchema = { ...rest, type: "object" };
   if (!isObject(out.properties)) out.properties = {};
+  Object.freeze(out);
+  brainSchemas.set(out, out);
+  return out;
+}
+
+/** Seeds the `toBrainSchema` WeakMap when a caller already ran `inlineRefs(schema)` (avoids a second expansion). */
+export function cacheBrainSchema(schema: JsonSchema, brain: JsonSchema): void {
+  if (isObject(schema) && isObject(brain)) brainSchemas.set(schema, brain);
+}
+
+export function toBrainSchema(schema: JsonSchema): JsonSchema {
+  if (!isObject(schema)) return toBrainSchemaFromInlined({});
+  const cached = brainSchemas.get(schema);
+  if (cached) return cached;
+  const out = toBrainSchemaFromInlined(inlineRefs(schema).schema);
+  brainSchemas.set(schema, out);
   return out;
 }
 
