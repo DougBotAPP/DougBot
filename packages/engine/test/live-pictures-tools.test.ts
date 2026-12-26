@@ -302,3 +302,75 @@ describe("on a slide and in a document", () => {
     });
   });
 });
+
+describe("concurrent picture batches: dedupe, order, concurrency bound and error-first semantics", () => {
+  test("dedupes repeated URLs, fetches concurrently up to bound 6, preserves note order, and reports earliest failing op", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetched: string[] = [];
+    source = createLiveFileToolSource({
+      artifacts: f.artifactDeps,
+      live: docs,
+      web: {
+        fetch: async (url: string) => {
+          fetched.push(url);
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          try {
+            if (url.endsWith("/slow-fail.png")) {
+              await Bun.sleep(45);
+              return new Response("slow fail", { status: 404 });
+            }
+            if (url.endsWith("/fast-fail.png")) {
+              await Bun.sleep(5);
+              return new Response("fast fail", { status: 500 });
+            }
+            await Bun.sleep(20);
+            const idx = url.match(/img-(\d+)\.png/)?.[1] ?? "0";
+            return new Response(fakeImagePng(`pic-${idx}`, "16:9") as Uint8Array<ArrayBuffer>, {
+              headers: { "content-type": "image/png" },
+            });
+          } finally {
+            inFlight--;
+          }
+        },
+        resolveHost: async () => ["93.184.216.34"],
+      },
+    });
+    const run = await runFor();
+    const canvas = artifactOf(await ok(run, "create_canvas", { title: "Gallery" }));
+    const ops = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        op: "add_image",
+        url: `https://pics.example.com/img-${i}.png`,
+        alt: `pic-${i}`,
+        x: i * 100,
+        y: 0,
+      })),
+      // Duplicate URL must be deduplicated upfront and never fetched twice.
+      { op: "add_image", url: "https://pics.example.com/img-0.png", alt: "dup-0", x: 1000, y: 0 },
+    ];
+    const out = await ok(run, "edit_canvas", { file: canvas.id, ops });
+    expect(fetched).toHaveLength(10);
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(6);
+    const shapes = await readHead(canvas.id, (doc) => readShapes(doc, { text: false }));
+    expect(shapes).toHaveLength(11);
+    const firstShape = shapes.find((s) => s.alt === "pic-0");
+    const dupShape = shapes.find((s) => s.alt === "dup-0");
+    expect(dupShape?.asset).toBe(firstShape?.asset);
+    expect(out.content).toContain("Pictures:");
+
+    // Error-first: op 1 fails slower (45ms) than op 2 (5ms), yet OpError must report ops[1].
+    const failed = await call(run, "edit_canvas", {
+      file: canvas.id,
+      ops: [
+        { op: "add_image", url: "https://pics.example.com/img-0.png", x: 0, y: 200 },
+        { op: "add_image", url: "https://pics.example.com/slow-fail.png", x: 100, y: 200 },
+        { op: "add_image", url: "https://pics.example.com/fast-fail.png", x: 200, y: 200 },
+      ],
+    });
+    expect(failed.isError).toBe(true);
+    expect(failed.content).toContain("ops[1] (add_image)");
+  });
+});

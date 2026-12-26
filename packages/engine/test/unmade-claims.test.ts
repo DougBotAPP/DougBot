@@ -664,3 +664,49 @@ describe("a reply in Spanish on a Portuguese account", () => {
     expect(replyLocale("No puedo hoy.", "de")).toBe("de");
   });
 });
+
+describe("ABOUT_THE_CARD and ADDRESS linear-time parity", () => {
+  const card: Unmade = {
+    waiting: new Set(["send", "invite", "add", "create", "change", "done"]),
+    applies: true,
+    failed: [],
+    unsent: [],
+  };
+  const mail: Unmade = { waiting: new Set(), applies: false, failed: ["helena@x.com"], unsent: [] };
+
+  test("multilingual card-verb phrases stay allowed, including prefix-overlapping fillers and auxiliaries", () => {
+    for (const truth of [
+      "I sent you the card above.",
+      "I sent you a new card above.",
+      "Sent them the card.",
+      "The card was sent.",
+      "The card has been created.",
+      "Criei o cartão acima para você.",
+      "O cartão foi enviado.",
+      "Die Karte wurde erstellt.",
+      "Die Karte ist gesendet.",
+      "La carte a été créée.",
+      "La scheda è stata creata.",
+      "De kaart is aangemaakt.",
+      "Карточка отправлена.",
+    ]) {
+      expect(heldToTruth(truth, card, "en")).toBe(truth);
+    }
+    // A non-auxiliary word between card and verb, or a separate claim verb, is still held.
+    expect(heldToTruth("Card is already sent.", card, "en")).not.toContain("Card is already sent.");
+    expect(heldToTruth("I sent the invitation and created the card.", card, "en")).not.toContain(
+      "I sent the invitation",
+    );
+  });
+
+  test("long auxiliary/filler chains and long non-email runs finish in linear time", () => {
+    const started = performance.now();
+    const longAux = `card ${"is ".repeat(2000)}sent`;
+    expect(heldToTruth(longAux, card, "en")).toBe(longAux);
+    const longFiller = `sent${" the".repeat(2000)} card`;
+    expect(heldToTruth(longFiller, card, "en")).toBe(longFiller);
+    const longNoAt = `${"a".repeat(50_000)}!`;
+    expect(heldToTruth(longNoAt, mail, "en")).toBe(longNoAt);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});

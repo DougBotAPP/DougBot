@@ -647,3 +647,81 @@ test("a person's file in the shared Drive: every agent reaches it, so it changes
   await ok(run, "edit_spreadsheet", { file: file.id, ops: [{ op: "set", range: "A1", values: [["hi"]] }] });
   expect(await shown(file.id, "A1")).toBe("hi");
 });
+
+test("read_spreadsheet paging starts at offset, preserves footer and whole-cell multiline blocks", async () => {
+  const run = await runFor();
+  const rows = Array.from({ length: 600 }, (_, r) => [
+    `Row_${r + 1}`,
+    `ColB_${"x".repeat(40)}_${r + 1}`,
+    `ColC_${"y".repeat(40)}_${r + 1}`,
+  ]);
+  const wide = artifactOf(await ok(run, "create_spreadsheet", { title: "Wide", sheets: [{ name: "Data", rows }] }));
+  const firstPage = await ok(run, "read_spreadsheet", { file: wide.id, offset: 0 });
+  const footer = /\[(\d+) rows more: read on with offset (\d+)\]/.exec(firstPage.content);
+  expect(footer).not.toBeNull();
+  const nextOffset = Number(footer?.[2]);
+  const remaining = Number(footer?.[1]);
+  expect(nextOffset + remaining).toBe(600);
+  expect(firstPage.content).toContain("1\tRow_1\t");
+  expect(firstPage.content).not.toContain(`\n${nextOffset + 1}\tRow_${nextOffset + 1}\t`);
+
+  const secondPage = await ok(run, "read_spreadsheet", { file: wide.id, offset: nextOffset });
+  expect(secondPage.content).toContain(`${nextOffset + 1}\tRow_${nextOffset + 1}\t`);
+  expect(secondPage.content).toContain("600\tRow_600\t");
+  expect(secondPage.content).not.toContain("read on with offset");
+
+  // Past the end returns no rows and no footer.
+  const pastEnd = await ok(run, "read_spreadsheet", { file: wide.id, offset: 9999 });
+  expect(pastEnd.content).not.toContain("Row_");
+  expect(pastEnd.content).not.toContain("read on with offset");
+
+  // Small read (<= 60 cells) includes multiline `in full:` blocks on offset=0 only.
+  const small = artifactOf(
+    await ok(run, "create_spreadsheet", {
+      title: "Small",
+      sheets: [{ name: "Notes", rows: [["Line 1\nLine 2"], ["Second row"]] }],
+    }),
+  );
+  const full0 = await ok(run, "read_spreadsheet", { file: small.id, offset: 0 });
+  expect(full0.content).toContain("A1 in full:\nLine 1\nLine 2");
+  const full1 = await ok(run, "read_spreadsheet", { file: small.id, offset: 1 });
+  expect(full1.content).not.toContain("A1 in full:");
+  expect(full1.content).toContain("2\tSecond row");
+});
+
+test("edit_canvas frame name cache tracks add_frame, rename_frame, and delete within a batch", async () => {
+  const run = await runFor();
+  const board = artifactOf(await ok(run, "create_canvas", { title: "Frames" }));
+  await ok(run, "edit_canvas", {
+    file: board.id,
+    ops: [
+      { op: "add_frame", ref: "f1", name: "Alpha" },
+      { op: "add_note", text: "In Alpha by name", frame: "alpha" },
+      { op: "add_frame", ref: "f2", name: "Beta" },
+      { op: "add_note", text: "In Beta after cache built", frame: "BETA" },
+      { op: "rename_frame", frame: "Alpha", name: "Gamma" },
+      { op: "add_note", text: "In Gamma after rename", frame: "gamma" },
+    ],
+  });
+  const shapes = await headOf(board.id, (doc) => readShapes(doc, { text: false }));
+  const gamma = shapes.find((s) => s.type === "frame" && s.name === "Gamma");
+  const beta = shapes.find((s) => s.type === "frame" && s.name === "Beta");
+  expect(gamma).toBeDefined();
+  expect(beta).toBeDefined();
+  const notes = shapes.filter((s) => s.type === "note");
+  expect(notes.filter((n) => n.parent === gamma?.id)).toHaveLength(2);
+  expect(notes.filter((n) => n.parent === beta?.id)).toHaveLength(1);
+
+  if (!beta) throw new Error("no beta frame");
+  // Deleting a frame invalidates the cache so referencing it later in the same batch fails cleanly.
+  const deletedRef = await call(run, "edit_canvas", {
+    file: board.id,
+    ops: [
+      { op: "add_note", text: "Warm cache", frame: "Beta" },
+      { op: "delete", shapes: [beta.id] },
+      { op: "add_note", text: "Should fail", frame: "Beta" },
+    ],
+  });
+  expect(deletedRef.isError).toBe(true);
+  expect(deletedRef.content).toContain('There is no frame "Beta"');
+});

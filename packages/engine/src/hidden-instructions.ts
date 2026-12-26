@@ -314,7 +314,7 @@ function phrasesOf(part: ConcealedPart): string[] {
 
 /** A phrase as it is looked for, a long one in stretches that cover it. */
 function needlesOf(phrase: string): string[] {
-  const whole = Array.from(phrase.slice(0, PHRASE_MAX_CHARS * 20), comparable).join("");
+  const whole = foldComparable(phrase.slice(0, PHRASE_MAX_CHARS * 20));
   if (whole.length < PHRASE_CHARS) return [];
   const out: string[] = [];
   for (let at = 0; at < whole.length; at += PHRASE_MAX_CHARS) {
@@ -330,6 +330,31 @@ const comparable = (ch: string) =>
     .normalize("NFD")
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
+const COMPARABLE_CACHE_MAX = 4096;
+const comparableCache = new Map<string, string>();
+function comparableCached(ch: string): string {
+  const cached = comparableCache.get(ch);
+  if (cached !== undefined) return cached;
+  const value = comparable(ch);
+  if (comparableCache.size >= COMPARABLE_CACHE_MAX) comparableCache.clear();
+  comparableCache.set(ch, value);
+  return value;
+}
+
+const NON_ASCII_TEST = /\P{ASCII}/u;
+const NON_ASCII_GLOBAL = /\P{ASCII}/gu;
+const ASCII_NON_ALNUM = /[^a-z0-9]+/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matches non-alphanumeric ASCII code points 0x00-0x7F
+const ASCII_SKIP = /[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\x7f]+/g;
+const ASCII_UPPER = /[A-Z]+/g;
+const toLowerAscii = (s: string) => s.toLowerCase();
+
+/** Exact string-level equivalent of `Array.from(text, comparable).join("")`. */
+function foldComparable(text: string): string {
+  if (!NON_ASCII_TEST.test(text)) return text.toLowerCase().replace(ASCII_NON_ALNUM, "");
+  return text.replace(NON_ASCII_GLOBAL, comparableCached).replace(ASCII_SKIP, "").replace(ASCII_UPPER, toLowerAscii);
+}
+
 /** `text` with every copy of each phrase cut out, whatever spaces, punctuation or markup marks differ. */
 function cutPhrases(text: string, phrases: readonly string[]): string {
   const unique = [...new Set(phrases)];
@@ -344,28 +369,58 @@ function cutPhrases(text: string, phrases: readonly string[]): string {
     if (needles.size >= PHRASES_MAX) break;
   }
   if (needles.size === 0) return text;
-  let folded = "";
-  const from: number[] = [];
-  const to: number[] = [];
-  let i = 0;
-  for (const ch of text) {
-    const end = i + ch.length;
-    const f = comparable(ch);
-    folded += f;
-    for (let k = 0; k < f.length; k++) {
-      from.push(i);
-      to.push(end);
-    }
-    i = end;
-  }
-  const found: { start: number; end: number }[] = [];
+  const folded = foldComparable(text);
+  const rawHits: { start: number; end: number }[] = [];
   for (const needle of needles) {
     let at = folded.indexOf(needle);
     for (let copies = 0; at >= 0 && copies < COPIES_MAX; copies++) {
-      found.push({ start: from[at] as number, end: to[at + needle.length - 1] as number });
+      rawHits.push({ start: at, end: at + needle.length - 1 });
       at = folded.indexOf(needle, at + needle.length);
     }
   }
+  if (rawHits.length === 0) return text;
+  // Only map folded indices that actually matched back to source UTF-16 spans.
+  const needed = new Set<number>();
+  for (const hit of rawHits) {
+    needed.add(hit.start);
+    needed.add(hit.end);
+  }
+  const targets = [...needed].sort((a, b) => a - b);
+  const fromMap = new Map<number, number>();
+  const toMap = new Map<number, number>();
+  let ti = 0;
+  let target = targets[0] as number;
+  let fi = 0;
+  let i = 0;
+  while (i < text.length && ti < targets.length) {
+    const code = text.charCodeAt(i);
+    let end: number;
+    let fLen: number;
+    if (code < 0x80) {
+      end = i + 1;
+      fLen = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ? 1 : 0;
+    } else {
+      const cp = text.codePointAt(i) as number;
+      const ch = cp > 0xffff ? text.slice(i, i + 2) : (text[i] as string);
+      end = i + ch.length;
+      fLen = comparableCached(ch).length;
+    }
+    if (fLen > 0) {
+      const nextFi = fi + fLen;
+      while (ti < targets.length && target < nextFi) {
+        fromMap.set(target, i);
+        toMap.set(target, end);
+        ti++;
+        target = targets[ti] as number;
+      }
+      fi = nextFi;
+    }
+    i = end;
+  }
+  const found = rawHits.map((hit) => ({
+    start: fromMap.get(hit.start) as number,
+    end: toMap.get(hit.end) as number,
+  }));
   found.sort((a, b) => a.start - b.start || b.end - a.end);
   const spans: { start: number; end: number }[] = [];
   for (const span of found) {

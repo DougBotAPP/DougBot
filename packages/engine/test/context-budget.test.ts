@@ -26,6 +26,7 @@ import {
   CHARS_PER_TOKEN,
   compactToolResults,
   contextBudgetTokens,
+  cutOldToolSteps,
   dropOldImages,
   estimateRequestTokens,
   fitContextWindow,
@@ -341,5 +342,97 @@ describe("in a run", () => {
     );
     expect(summaryCall).toBeDefined();
     expect(String(summaryCall?.request.messages[0]?.content)).toContain(`[id:${root.id}]`);
+  });
+});
+
+describe("estimateRequestTokens and cutOldToolSteps caching and prefix-sum parity", () => {
+  test("exact token estimate across plain base64, escaped strings, surrogate pairs, lone surrogates, and cached schemas", () => {
+    const payloads = [
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=",
+      'quote"backslash\\newline\ncontrol\u0001end',
+      "emoji 😀 surrogate pair",
+      "lone\ud800surrogate",
+      { type: "thinking", thinking: "step by step", signature: "sig-123" },
+    ];
+    const tool = {
+      name: "search",
+      description: "Search docs",
+      inputSchema: { type: "object", properties: { q: { type: "string" } } },
+    };
+    for (const data of payloads) {
+      const msg: ModelMessage = {
+        role: "assistant",
+        content: [{ type: "opaque", provider: "test", data: data as Record<string, unknown> }],
+      };
+      const expectedChars =
+        (system[0]?.text.length ?? 0) +
+        16 +
+        16 +
+        JSON.stringify(data).length +
+        16 +
+        tool.name.length +
+        tool.description.length +
+        JSON.stringify(tool.inputSchema).length;
+      const expected = Math.ceil(expectedChars / CHARS_PER_TOKEN);
+      // Cold and warm calls agree exactly.
+      expect(estimateRequestTokens({ system, messages: [msg], tools: [tool] })).toBe(expected);
+      expect(estimateRequestTokens({ system, messages: [msg], tools: [tool] })).toBe(expected);
+    }
+  });
+
+  test("cutOldToolSteps keeps distinct expand ids for shared input objects and scales linearly over 150 steps", () => {
+    const sharedInput = { path: "big.txt", body: "a".repeat(2000) };
+    const messages: ModelMessage[] = [{ role: "user", content: "Run many steps" }];
+    for (let i = 0; i < 150; i++) {
+      messages.push({
+        role: "assistant",
+        content: [
+          {
+            type: "tool_use",
+            id: `call_${i}`,
+            name: i === 0 ? "ask_user" : "write_file",
+            input: i < 2 ? sharedInput : { path: `f_${i}.txt`, body: "b".repeat(2000) },
+          },
+        ],
+      });
+      messages.push({
+        role: "user",
+        content: [{ type: "tool_result", toolUseId: `call_${i}`, content: "r".repeat(2500) }],
+      });
+    }
+    const tools = [{ name: "expand" }];
+    const started = performance.now();
+    const first = cutOldToolSteps(messages, tools);
+    const second = cutOldToolSteps(messages, tools);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(second).toEqual(first);
+
+    // Step 0 (`ask_user`) is kept whole even though it shares `sharedInput` with step 1 (`write_file`).
+    const blockAt = (list: ModelMessage[], idx: number) => {
+      const content = list[idx]?.content;
+      return Array.isArray(content) ? content[0] : undefined;
+    };
+    const step0Use = blockAt(first, 1);
+    const step1Use = blockAt(first, 3);
+    expect(step0Use?.type === "tool_use" && step0Use.input).toBe(sharedInput);
+    expect(step1Use?.type === "tool_use" && String(step1Use.input.body)).toContain("expand call_1 reopens the call");
+
+    // Verify two cut steps sharing the exact same `input` object each keep their own `expand <id>`.
+    const dupMessages: ModelMessage[] = [{ role: "user", content: "Dup inputs" }];
+    for (let i = 0; i < 16; i++) {
+      dupMessages.push({
+        role: "assistant",
+        content: [{ type: "tool_use", id: `dup_${i}`, name: "write_file", input: sharedInput }],
+      });
+      dupMessages.push({
+        role: "user",
+        content: [{ type: "tool_result", toolUseId: `dup_${i}`, content: "r".repeat(2500) }],
+      });
+    }
+    const dupCut = cutOldToolSteps(dupMessages, tools);
+    const u0 = blockAt(dupCut, 1);
+    const u1 = blockAt(dupCut, 3);
+    expect(u0?.type === "tool_use" && String(u0.input.body)).toContain("expand dup_0 reopens the call");
+    expect(u1?.type === "tool_use" && String(u1.input.body)).toContain("expand dup_1 reopens the call");
   });
 });
