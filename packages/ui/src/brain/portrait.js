@@ -57,6 +57,71 @@ const MINT = "#6fd6bf";
 const ICE = "#9cc0d8";
 const SLATE = "#5f7b90";
 
+const IS_LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+const hexCache = new Map();
+function hexToU32(hex) {
+  let v = hexCache.get(hex);
+  if (v !== undefined) return v;
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  v = IS_LE ? (0xff000000 | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | 0xff) >>> 0;
+  if (hexCache.size >= 256) hexCache.clear();
+  hexCache.set(hex, v);
+  return v;
+}
+
+/** Checks for native 2D canvas or explicit own `putImageData`/`createImageData` without triggering Proxy `get` traps. */
+function isNativeCanvasCtx(ctx) {
+  return (
+    (typeof CanvasRenderingContext2D !== "undefined" && ctx instanceof CanvasRenderingContext2D) ||
+    (typeof OffscreenCanvasRenderingContext2D !== "undefined" && ctx instanceof OffscreenCanvasRenderingContext2D)
+  );
+}
+
+function canPutImageData(ctx) {
+  if (!ctx || typeof ctx !== "object") return false;
+  if (isNativeCanvasCtx(ctx)) return true;
+  return (
+    Object.hasOwn(ctx, "putImageData") &&
+    Object.hasOwn(ctx, "createImageData") &&
+    typeof ctx.putImageData === "function" &&
+    typeof ctx.createImageData === "function"
+  );
+}
+
+function u32Painter(u32) {
+  const set = (x, y, c) => {
+    if (c && x >= 0 && y >= 0 && x < N && y < N) u32[y * N + x] = hexToU32(c);
+  };
+  const box = (x, y, w, h, c) => {
+    if (!c) return;
+    const v = hexToU32(c);
+    const x0 = x < 0 ? 0 : x;
+    const y0 = y < 0 ? 0 : y;
+    const x1 = x + w > N ? N : x + w;
+    const y1 = y + h > N ? N : y + h;
+    for (let j = y0; j < y1; j++) {
+      const row = j * N;
+      for (let i = x0; i < x1; i++) u32[row + i] = v;
+    }
+  };
+  const clear = (...pts) => {
+    for (const [x, y] of pts) if (x >= 0 && y >= 0 && x < N && y < N) u32[y * N + x] = 0;
+  };
+  const bits = (x, y, rows, colors) => {
+    for (let j = 0; j < rows.length; j++) {
+      const r = rows[j];
+      for (let i = 0; i < r.length; i++) {
+        const c = colors[r[i]];
+        if (c) set(x + i, y + j, c);
+      }
+    }
+  };
+  return { set, box, clear, bits };
+}
+
 function painter(ctx) {
   const set = (x, y, c) => {
     if (c && x >= 0 && y >= 0 && x < N && y < N) {
@@ -116,10 +181,10 @@ function windowFrame(p, x, y, w, h, tones) {
 const screenFill = (p, s, tones, state) =>
   p.ramp(s.sx, s.sy, s.sw, s.sh, tones, (u, v) => (state === "off" ? 0.04 : 0.1 + 0.8 * u * v));
 
-/* Claude Code's screen: a prompt, some output, and a line written by hand (it grows while working). */
-function ccScreen(p, s, state, t) {
-  screenFill(p, s, WSCR, state);
-  if (state === "off") return;
+/* Claude Code's screen: static prompt and output lines, then the animated cursor and hand-written line. */
+function ccScreenStatic(p, s, isOff) {
+  screenFill(p, s, WSCR, isOff ? "off" : "idle");
+  if (isOff) return;
   const x = s.sx + 2;
   const y = s.sy + 2;
   p.set(x, y, CLAY.mid);
@@ -128,6 +193,12 @@ function ccScreen(p, s, state, t) {
   p.box(x + 3, y + 1, Math.min(9, s.sw - 9), 1, "rgba(245,237,226,.72)");
   p.box(x, y + 5, Math.min(15, s.sw - 6), 1, "rgba(174,151,125,.55)");
   p.box(x, y + 7, Math.min(11, s.sw - 6), 1, "rgba(174,151,125,.55)");
+}
+
+function ccScreenDynamic(p, s, state, t) {
+  if (state === "off") return;
+  const x = s.sx + 2;
+  const y = s.sy + 2;
   if (state === "idle" && t % 1.6 < 0.9) p.box(x + 4 + Math.min(9, s.sw - 9), y, 2, 3, CLAY.mid);
   const base = s.sy + s.sh - 5;
   const full = s.sw - 7;
@@ -141,37 +212,44 @@ function ccScreen(p, s, state, t) {
   if (state === "working" && t % 0.5 < 0.3) p.box(tip[0] + 2, base - 1, 1, 3, CLAY.mid);
 }
 
-/* Codex's screen: braces, indented code that types in while working, a cursor. */
+/* Codex's screen: static fill and braces, then indented code that types in while working and a cursor. */
 const BRACE_L = ["..XX", ".X..", ".X..", ".X..", ".X..", "X...", ".X..", ".X..", ".X..", ".X..", "..XX"];
 const BRACE_R = BRACE_L.map((r) => [...r].reverse().join(""));
-function cxScreen(p, s, state, t) {
-  screenFill(p, s, CSCR, state);
-  if (state === "off") return;
+const CX_LINES = [
+  [0, 9, ICE],
+  [2, 11, SLATE],
+  [2, 7, MINT],
+  [4, 8, SLATE],
+  [0, 5, ICE],
+];
+
+function cxScreenStatic(p, s, isOff) {
+  screenFill(p, s, CSCR, isOff ? "off" : "idle");
+  if (isOff) return;
   const top = s.sy + Math.floor((s.sh - 11) / 2);
   p.bits(s.sx + 2, top, BRACE_L, { X: MINT });
   p.bits(s.sx + s.sw - 6, top, BRACE_R, { X: MINT });
-  const lines = [
-    [0, 9, ICE],
-    [2, 11, SLATE],
-    [2, 7, MINT],
-    [4, 8, SLATE],
-    [0, 5, ICE],
-  ];
+}
+
+function cxScreenDynamic(p, s, state, t) {
+  if (state === "off") return;
+  const top = s.sy + Math.floor((s.sh - 11) / 2);
   const x0 = s.sx + 8;
   const maxw = s.sw - 16;
-  const typed = (t * 3.2) % (lines.length + 2);
+  const typed = (t * 3.2) % (CX_LINES.length + 2);
   let end = null;
-  lines.forEach(([ind, len, c], i) => {
+  for (let i = 0; i < CX_LINES.length; i++) {
+    const [ind, len, c] = CX_LINES[i];
     let L = Math.min(len, maxw - ind);
     if (state === "working") {
       const k = typed - i;
-      if (k <= 0) return;
+      if (k <= 0) continue;
       if (k < 1) L = Math.max(1, Math.round(L * k));
     }
     const y = top + 1 + i * 2;
     p.box(x0 + ind, y, L, 1, c);
     end = [x0 + ind + L + 1, y];
-  });
+  }
   if (end && (state === "working" || t % 1.6 < 0.9)) p.box(end[0], end[1] - 1, 1, 2, MINT);
 }
 
@@ -284,27 +362,92 @@ function bubble(p, x, y, state, t, color) {
 
 const bobAt = (state, t, phase = 0) => (state === "working" && Math.sin(t * 5 + phase) > 0.5 ? -1 : 0);
 
-const DRAW = {
-  claude_code(p, state, dark, t, me) {
+const CC_SCREEN = { sx: 4, sy: 12, sw: 29, sh: 24 };
+const CX_SCREEN = { sx: 4, sy: 13, sw: 28, sh: 23 };
+
+const DRAW_BG = {
+  claude_code(p, isOff, dark) {
     shadow(p, 23, 40, 21, dark);
     const s = windowFrame(p, 2, 7, 33, 31, WARM);
-    ccScreen(p, s, state, t);
-    pixAgent(p, 33, 27 + bobAt(state, t), 13, me, lookFor(state, t, me.eyes, 2, [-1, -0.3]), t, state === "working");
+    ccScreenStatic(p, s, isOff);
   },
-  codex(p, state, dark, t, me) {
+  codex(p, isOff, dark) {
     shadow(p, 23, 40, 21, dark);
     windowFrame(p, 6, 3, 31, 28, COOL_BACK);
     const s = windowFrame(p, 2, 8, 32, 30, COOL);
-    cxScreen(p, s, state, t);
+    cxScreenStatic(p, s, isOff);
+  },
+  agent(p, isOff, dark, color) {
+    if (!isOff) halo(p, 22, 25, 20, dark, color);
+    shadow(p, 23, 39, 14, dark);
+  },
+};
+
+const DRAW_FG = {
+  claude_code(p, state, t, me) {
+    ccScreenDynamic(p, CC_SCREEN, state, t);
+    pixAgent(p, 33, 27 + bobAt(state, t), 13, me, lookFor(state, t, me.eyes, 2, [-1, -0.3]), t, state === "working");
+  },
+  codex(p, state, t, me) {
+    cxScreenDynamic(p, CX_SCREEN, state, t);
     pixAgent(p, 33, 27 + bobAt(state, t, 1), 13, me, lookFor(state, t, me.eyes, 3, [-1, -0.3]), t, state === "working");
   },
-  agent(p, state, dark, t, me) {
-    if (state !== "off") halo(p, 22, 25, 20, dark, me.color);
-    shadow(p, 23, 39, 14, dark);
+  agent(p, state, t, me) {
     pixAgent(p, 12, 16 + bobAt(state, t), 21, me, lookFor(state, t, me.eyes, 1), t, state === "working");
     bubble(p, 33, 2, state, t, me.color);
   },
 };
+
+const BG_CACHE_MAX = 32;
+const bgCache = new Map();
+let offCtx;
+let scratchImg = null;
+let scratchU32 = null;
+
+function getOffscreenCtx() {
+  if (offCtx !== undefined) return offCtx;
+  try {
+    if (typeof OffscreenCanvas !== "undefined") {
+      const c = new OffscreenCanvas(N, N);
+      const g = c.getContext("2d", { willReadFrequently: true });
+      if (g && typeof g.getImageData === "function") {
+        const probe = g.getImageData(0, 0, 1, 1);
+        if (probe?.data?.length === 4) {
+          offCtx = g;
+          return offCtx;
+        }
+      }
+    }
+    if (typeof document !== "undefined" && typeof document.createElement === "function") {
+      const c = document.createElement("canvas");
+      c.width = N;
+      c.height = N;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      if (g && canPutImageData(g) && typeof g.getImageData === "function") {
+        const probe = g.getImageData(0, 0, 1, 1);
+        if (probe?.data?.length === 4) {
+          offCtx = g;
+          return offCtx;
+        }
+      }
+    }
+  } catch {}
+  offCtx = null;
+  return offCtx;
+}
+
+function backdropFor(kind, isOff, dark, color, off) {
+  const key = `${kind}|${isOff ? 1 : 0}|${dark ? 1 : 0}|${kind === "agent" && !isOff ? (color ?? "") : ""}`;
+  let bg = bgCache.get(key);
+  if (bg) return bg;
+  off.clearRect(0, 0, N, N);
+  DRAW_BG[kind](painter(off), isOff, dark, color);
+  const data = off.getImageData(0, 0, N, N).data;
+  bg = new Uint32Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+  if (bgCache.size >= BG_CACHE_MAX) bgCache.delete(bgCache.keys().next().value);
+  bgCache.set(key, bg);
+  return bg;
+}
 
 /**
  * Draws an engine's portrait on a 48×48 context (one cell per canvas pixel).
@@ -312,8 +455,41 @@ const DRAW = {
  * it, the default agent (sky, round eyes).
  */
 export function drawBrain(ctx, kind, state, { dark = false, t = 0, agentLook } = {}) {
-  ctx.clearRect(0, 0, N, N);
-  const draw = DRAW[kind] ?? DRAW.agent;
+  const k = kind in DRAW_BG ? kind : "agent";
   const st = BRAIN_STATES.includes(state) ? state : "idle";
-  draw(painter(ctx), st, dark, t, agentLook ?? {});
+  const me = agentLook ?? {};
+  if (canPutImageData(ctx)) {
+    const off = getOffscreenCtx();
+    if (off) {
+      const bg = backdropFor(k, st === "off", dark, me.color, off);
+      let img;
+      let u32;
+      if (isNativeCanvasCtx(ctx)) {
+        if (!scratchImg) {
+          scratchImg = off.createImageData(N, N);
+          scratchU32 = new Uint32Array(scratchImg.data.buffer);
+        }
+        img = scratchImg;
+        u32 = scratchU32;
+      } else {
+        img = ctx.createImageData(N, N);
+        if (!img?.data?.buffer) {
+          ctx.clearRect(0, 0, N, N);
+          const p = painter(ctx);
+          DRAW_BG[k](p, st === "off", dark, me.color);
+          DRAW_FG[k](p, st, t, me);
+          return;
+        }
+        u32 = new Uint32Array(img.data.buffer, img.data.byteOffset, N * N);
+      }
+      u32.set(bg);
+      DRAW_FG[k](u32Painter(u32), st, t, me);
+      ctx.putImageData(img, 0, 0);
+      return;
+    }
+  }
+  ctx.clearRect(0, 0, N, N);
+  const p = painter(ctx);
+  DRAW_BG[k](p, st === "off", dark, me.color);
+  DRAW_FG[k](p, st, t, me);
 }

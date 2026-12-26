@@ -14,13 +14,29 @@ export const alertAlone = (n: Pick<AppNotification, "kind" | "source">): boolean
   !n.source.boardId &&
   !n.source.artifactId;
 
+const MAX_ALERT_FORMATS = 32;
+const nearDayFormats = new Map<string, Intl.DateTimeFormat>();
+
+function nearDayFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = nearDayFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" });
+    if (nearDayFormats.size >= MAX_ALERT_FORMATS) {
+      const oldest = nearDayFormats.keys().next().value;
+      if (oldest !== undefined) nearDayFormats.delete(oldest);
+    }
+    nearDayFormats.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /** A day near now in words ("hoje", "amanhã"), else the weekday and its number. */
 export function nearDay(t: TFunction, locale: string, day: string, today: string): string {
   const away = daysBetween(today, day);
   if (away === 0) return t("home.agenda.todayShort");
   if (away === 1) return t("home.agenda.tomorrowShort");
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(new Date(y, m - 1, d));
+  return nearDayFormat(locale).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
 /** By when an alert must be dealt with ("Até hoje", "Era para qua., 10"); null with no deadline. */

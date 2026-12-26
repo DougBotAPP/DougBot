@@ -191,24 +191,45 @@ export function teamWeekRowPlace(row: TeamWeekRow): TeamWeekPlace | null {
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MAX_WEEK_FORMATS = 32;
+const weekDayFormats = new Map<string, Intl.DateTimeFormat>();
+const hourTextFormats = new Map<string, Intl.DateTimeFormat>();
+const dayTextFormats = new Map<string, Intl.DateTimeFormat>();
+
+function cachedWeekFormat(
+  cache: Map<string, Intl.DateTimeFormat>,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    if (cache.size >= MAX_WEEK_FORMATS) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
 
 /** "28 out." — a card's day, in the reader's language; the date is the workspace's, never shifted by the device. */
 export function weekDay(locale: string, ymd: string) {
   const m = DATE.exec(ymd);
   if (!m) return ymd;
   const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(at);
+  return cachedWeekFormat(weekDayFormats, locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(at);
 }
 
 /** "17:00" / "5:00 PM": an hour of the day in the reader's language. */
 export const hourText = (locale: string, hour: number) =>
-  new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
+  cachedWeekFormat(hourTextFormats, locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
     new Date(Date.UTC(2026, 10, 1, hour)),
   );
 
 /** "Monday": a day of the week (0 = Sunday) in the reader's language. */
 export const dayText = (locale: string, day: number) =>
-  new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(
+  cachedWeekFormat(dayTextFormats, locale, { weekday: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(2026, 10, 1 + day, 12)),
   );
 

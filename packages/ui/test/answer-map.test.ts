@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { AnswerCard } from "../src/answer/cards";
+import { type AnswerCard, ratingText, reviewsText } from "../src/answer/cards";
 import { fitView, PIN_BUBBLE, PIN_DOT, placedPins } from "../src/answer/map";
 
 /** A reply's map (docs/adr/doug-0054-rich-answers.md): nothing on it covers anything else. */
@@ -54,5 +54,15 @@ describe("placedPins", () => {
     const pins = placedPins(points, view, { w: 268, h: 278 }, "p0");
     expect(pins.find((p) => p.p.card.id === "p0")?.shape).toBe("bubble");
     expect(pins.find((p) => p.p.card.id === "p1")?.shape).not.toBe("bubble");
+  });
+
+  test("ratingText and reviewsText match toLocaleString across locales", () => {
+    for (const lng of ["pt-BR", "en-US", "de", "ja", "fr", "es"]) {
+      expect(ratingText(4.6, lng)).toBe(
+        (4.6).toLocaleString(lng, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+      );
+      expect(ratingText(5, lng)).toBe((5).toLocaleString(lng, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+      expect(reviewsText(2830, lng)).toBe((2830).toLocaleString(lng));
+    }
   });
 });

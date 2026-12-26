@@ -450,6 +450,53 @@ describe("dashboard events", () => {
     expect(applyDashboardEvent(qc, "o1", deleted)).toBe(true);
     expect(qc.getQueryData(keys.dashboard("o1", "d1"))).toBeUndefined();
   });
+
+  test("skips list/unrelated-home invalidations and coalesces burst board refreshes", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(keys.dashboardHome("o1"), { id: "home-1", widgets: [] } as unknown as Dashboard);
+    qc.setQueryData(keys.dashboard("o1", "d1"), { id: "d1", widgets: [] } as unknown as Dashboard);
+    qc.setQueryData(keys.dashboardList("o1"), []);
+
+    const calls: string[] = [];
+    const orig = qc.invalidateQueries.bind(qc);
+    qc.invalidateQueries = ((filters?: { queryKey?: readonly unknown[] }, opts?: never) => {
+      calls.push(JSON.stringify(filters?.queryKey));
+      return orig(filters, opts);
+    }) as typeof qc.invalidateQueries;
+
+    const listKey = JSON.stringify(keys.dashboardList("o1"));
+    const homeKey = JSON.stringify(keys.dashboardHome("o1"));
+    const boardKey = JSON.stringify(keys.dashboard("o1", "d1"));
+
+    // 20 non-structural widget updates on d1 (not home-1): 0 list, 0 home, 1 leading board invalidation immediately.
+    for (let i = 0; i < 20; i++) {
+      applyDashboardEvent(qc, "o1", {
+        type: "dashboard.widget",
+        orgId: "o1",
+        dashboardId: "d1",
+        widgetId: `w${i % 5}`,
+        status: i % 2 === 0 ? "updating" : "ok",
+      } as { type: string });
+    }
+    expect(calls.filter((k) => k === listKey)).toHaveLength(0);
+    expect(calls.filter((k) => k === homeKey)).toHaveLength(0);
+    expect(calls.filter((k) => k === boardKey)).toHaveLength(1);
+
+    // After the 150ms coalesce window, exactly 1 trailing board invalidation fires (2 total instead of 20).
+    await new Promise((r) => setTimeout(r, 180));
+    expect(calls.filter((k) => k === boardKey)).toHaveLength(2);
+
+    // Structural widget event ("building") on the home board invalidates list + home.
+    applyDashboardEvent(qc, "o1", {
+      type: "dashboard.widget",
+      orgId: "o1",
+      dashboardId: "home-1",
+      widgetId: "w-home",
+      status: "building",
+    } as { type: string });
+    expect(calls.filter((k) => k === listKey)).toHaveLength(1);
+    expect(calls.filter((k) => k === homeKey)).toHaveLength(1);
+  });
 });
 
 describe("a build's step line", () => {

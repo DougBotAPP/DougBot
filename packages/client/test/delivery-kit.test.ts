@@ -100,6 +100,28 @@ describe("a delivered file's name", () => {
       expect({ s, generic: isGenericName(s) }).toEqual({ s, generic: false });
   });
 
+  test("isGenericName matches linearly on adversarial inputs with exact regex parity", () => {
+    const start = performance.now();
+    expect(isGenericName(`image${"1".repeat(60)}x`)).toBe(false);
+    expect(isGenericName(`img${"_".repeat(10_000)}x`)).toBe(false);
+    expect(isGenericName(`photo${" ".repeat(10_000)}a`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(200);
+
+    const oldCamera =
+      /^(img|dsc|dscn|pxl|mvimg|vid|screenshot|screen[ _-]?shot|captura de tela|photo|foto)[\s_-]*[\d\s._-]*$/;
+    const oldGeneric =
+      /^(image|imagem|img|picture|pic|photo|foto|file|arquivo|download|output|out|result|resultado|untitled|sem[ _-]?t[ií]tulo|generated|generated[ _-]?image|gen|render|video|vídeo|clip|audio|áudio|document|documento|doc|export|final|new|novo|temp|tmp|blob|asset)([\s_-]*\d*)*$/;
+    const prefixes = ["img", "image", "photo", "screenshot", "output", "file", "sem titulo", "generated-image"];
+    const suffixes = ["", "1", " 2", "_3", "-4", "1_2-3", " . 9", ".2024", "x", "_1x", " - 01 02"];
+    for (const p of prefixes) {
+      for (const suf of suffixes) {
+        const s = p + suf;
+        const expected = oldCamera.test(s) || oldGeneric.test(s);
+        expect([s, isGenericName(s)]).toEqual([s, expected]);
+      }
+    }
+  });
+
   test("names in one folder never overwrite each other, whatever their case", () => {
     expect(uniqueNames(["Logo.png", "logo.png", "Logo.png", "Capa"])).toEqual([
       "Logo.png",

@@ -49,10 +49,14 @@ const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime())
 const mondayOf = (d: Date) => plusDays(d, -weekdayIndex(d));
 const lastDayOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 
-/** Offset (ms) of `timeZone` from UTC at `at`. */
-function zoneOffset(timeZone: string, at: number) {
+const MAX_ZONE_FORMATS = 64;
+const zoneFormats = new Map<string, Intl.DateTimeFormat | null>();
+
+function zoneFormat(timeZone: string): Intl.DateTimeFormat | null {
+  let fmt = zoneFormats.get(timeZone);
+  if (fmt !== undefined) return fmt;
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
+    fmt = new Intl.DateTimeFormat("en-US", {
       timeZone,
       hourCycle: "h23",
       year: "numeric",
@@ -61,9 +65,53 @@ function zoneOffset(timeZone: string, at: number) {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-    }).formatToParts(new Date(at));
-    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-    const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second"));
+    });
+  } catch {
+    fmt = null;
+  }
+  if (zoneFormats.size >= MAX_ZONE_FORMATS) {
+    const oldest = zoneFormats.keys().next().value;
+    if (oldest !== undefined) zoneFormats.delete(oldest);
+  }
+  zoneFormats.set(timeZone, fmt);
+  return fmt;
+}
+
+/** Offset (ms) of `timeZone` from UTC at `at`. */
+function zoneOffset(timeZone: string, at: number) {
+  const fmt = zoneFormat(timeZone);
+  if (!fmt) return 0;
+  try {
+    const parts = fmt.formatToParts(at);
+    let year = 0;
+    let month = 0;
+    let dayNum = 0;
+    let hour = 0;
+    let minute = 0;
+    let second = 0;
+    for (const p of parts) {
+      switch (p.type) {
+        case "year":
+          year = Number(p.value);
+          break;
+        case "month":
+          month = Number(p.value);
+          break;
+        case "day":
+          dayNum = Number(p.value);
+          break;
+        case "hour":
+          hour = Number(p.value);
+          break;
+        case "minute":
+          minute = Number(p.value);
+          break;
+        case "second":
+          second = Number(p.value);
+          break;
+      }
+    }
+    const asUtc = Date.UTC(year, month - 1, dayNum, hour % 24, minute, second);
     return asUtc - Math.floor(at / 1000) * 1000;
   } catch {
     return 0;
@@ -129,12 +177,30 @@ export function nextOccurrences(rule: RecurrenceRule, from: Date, n = 3): Date[]
   const start = day(rule.start);
   const until = rule.until ? day(rule.until) : null;
   const times = (rule.times.length ? [...rule.times] : ["09:00"]).sort();
+  const slots = rule.freq === "hourly" ? hourlySlots(times[0] ?? "00:00", Math.max(1, rule.interval || 1)) : times;
+  let maxSlotMs = 86_400_000;
+  for (const hm of slots) {
+    const [h, m] = hm.split(":").map(Number);
+    const ms = ((h ?? 0) * 60 + (m ?? 0)) * 60_000;
+    if (ms > maxSlotMs) maxSlotMs = ms;
+  }
+  // Any day more than 1 day + max slot time before `from` cannot land at or after `from` in any IANA time zone.
+  const skipBefore = from.getTime() - maxSlotMs - 86_400_000;
+  const startI =
+    !rule.count && rule.freq !== "once" && Number.isFinite(skipBefore) && start.getTime() < skipBefore
+      ? Math.floor((skipBefore - start.getTime()) / 86_400_000)
+      : 0;
   let seen = 0;
-  for (let i = 0; i < MAX_DAYS && out.length < n; i++) {
+  for (let i = startI; i < MAX_DAYS && out.length < n; i++) {
     const d = plusDays(start, i);
     if (until && d > until) break;
     if (!matches(rule, d, start)) continue;
-    const slots = rule.freq === "hourly" ? hourlySlots(times[0] ?? "00:00", Math.max(1, rule.interval || 1)) : times;
+    if (d.getTime() < skipBefore) {
+      seen += slots.length;
+      if (slots.length && rule.count && seen >= rule.count) return out;
+      if (rule.freq === "once") break;
+      continue;
+    }
     for (const hm of slots) {
       seen++;
       if (rule.count && seen > rule.count) return out;
