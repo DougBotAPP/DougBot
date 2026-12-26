@@ -21,6 +21,7 @@ import { publishUserEvent } from "./events";
 import { assigneesOf } from "./issue-assignees";
 import {
   agentWorkOnIssues,
+  announceUpdatedIssues,
   createIssue,
   type IssueDeps,
   type IssuePriority,
@@ -31,6 +32,7 @@ import { isValidTimeZone } from "./management";
 import { freshExternalCalendars, type MeetingHubDeps } from "./meetings-hub";
 import { notify } from "./notifications";
 import { requirePermission } from "./organizations";
+import { enqueueIndexes } from "./search";
 import { taskSeenSql } from "./task-access";
 import { queueJoin, queueOrder } from "./task-queue";
 import { cleanRepeat, type RepeatRule } from "./task-repeat";
@@ -406,10 +408,15 @@ export async function planTasks(deps: AgendaDeps, userId: string, orgId: string,
   if (byId.size === 0) return;
   const now = deps.now?.() ?? new Date();
   const rows = await db
-    .select(taskFields)
+    .select({
+      id: issues.id,
+      dueDate: issues.dueDate,
+      createdByType: issues.createdByType,
+      createdById: issues.createdById,
+      day: issueAssignees.planDay,
+    })
     .from(issues)
     .innerJoin(issueAssignees, queueJoin)
-    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
     .where(
       and(
         eq(issues.orgId, orgId),
@@ -420,29 +427,89 @@ export async function planTasks(deps: AgendaDeps, userId: string, orgId: string,
       ),
     );
   if (rows.length !== byId.size) throw new ValidationError("Only a task you have can be on your agenda");
+  const plans = rows.map((r) => {
+    const move = byId.get(r.id) as AgendaMove;
+    return { row: r, move, plan: planOf(move, now) };
+  });
   const assignees = await assigneesOf(
     db,
     rows.map((r) => r.id),
   );
-  const plans = rows.map((r) => ({ row: r, plan: planOf(byId.get(r.id) as AgendaMove, now) }));
-  await db.transaction(async (tx) => {
-    for (const { row, plan } of plans)
-      await tx
-        .update(issueAssignees)
-        .set(plan)
-        .where(
-          and(
-            eq(issueAssignees.issueId, row.id),
-            eq(issueAssignees.assigneeType, "person"),
-            eq(issueAssignees.assigneeId, userId),
-          ),
-        );
-  });
-  for (const { row, plan } of plans) {
+  const dueUpdates = plans.filter(({ row, plan }) => {
     const own =
       (assignees.get(row.id)?.length ?? 0) === 1 && row.createdByType === "person" && row.createdById === userId;
-    if (own && row.day && row.dueDate === row.day && plan.planDay !== row.day)
-      await updateIssue(deps, { type: "person", userId }, orgId, row.id, { dueDate: plan.planDay });
+    return own && row.day && row.dueDate === row.day && plan.planDay !== row.day;
+  });
+  await db.transaction(async (tx) => {
+    const planRows = plans.map(({ row, move, plan }) => ({
+      issue_id: row.id,
+      plan_day: plan.planDay,
+      plan_at: plan.planAt ? plan.planAt.toISOString() : null,
+      set_minutes: move.minutes !== undefined,
+      plan_minutes: "planMinutes" in plan ? (plan.planMinutes ?? null) : null,
+      plan_reminded_at: plan.planRemindedAt ? plan.planRemindedAt.toISOString() : null,
+    }));
+    await tx.execute(sql`
+      update ${issueAssignees} ia
+      set
+        plan_day = v.plan_day,
+        plan_at = v.plan_at,
+        plan_minutes = case when v.set_minutes then v.plan_minutes else ia.plan_minutes end,
+        plan_reminded_at = v.plan_reminded_at
+      from jsonb_to_recordset(${JSON.stringify(planRows)}::jsonb)
+        as v(issue_id uuid, plan_day date, plan_at timestamptz, set_minutes boolean, plan_minutes int, plan_reminded_at timestamptz)
+      where ia.issue_id = v.issue_id
+        and ia.assignee_type = 'person'
+        and ia.assignee_id = ${userId}
+    `);
+    if (dueUpdates.length > 0) {
+      const updatedAt = new Date();
+      const dueRows = dueUpdates.map(({ row, plan }) => ({
+        id: row.id,
+        due_date: plan.planDay,
+      }));
+      await tx.execute(sql`
+        update ${issues} i
+        set
+          due_date = v.due_date,
+          updated_at = ${updatedAt.toISOString()}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(dueRows)}::jsonb) as v(id uuid, due_date date)
+        where i.id = v.id and i.org_id = ${orgId}::uuid
+      `);
+      await tx.insert(issueActivity).values(
+        dueUpdates.map(({ row, plan }) => ({
+          orgId,
+          issueId: row.id,
+          kind: "event" as const,
+          authorType: "person" as const,
+          authorId: userId,
+          text: plan.planDay ? `set the due date to ${plan.planDay}` : "removed the due date",
+          event: "due_date",
+          data: { dueDate: plan.planDay || null },
+        })),
+      );
+      await enqueueIndexes(
+        tx,
+        orgId,
+        "issue",
+        dueUpdates.map(({ row }) => row.id),
+      );
+    }
+  });
+  if (dueUpdates.length > 0 && deps.pubsub) {
+    const updatedIssues = await db
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          inArray(
+            issues.id,
+            dueUpdates.map(({ row }) => row.id),
+          ),
+        ),
+      );
+    await announceUpdatedIssues(deps, orgId, updatedIssues);
   }
   // The person's other screens: the plan is theirs, so nobody else hears it.
   await publishUserEvent(deps.pubsub, orgId, userId, { type: "calendar.changed" });

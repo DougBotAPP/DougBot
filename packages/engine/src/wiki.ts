@@ -29,7 +29,7 @@ import { cutText } from "./format";
 import { getMessage } from "./messages";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
-import { enqueueIndex, type SearchDeps, searchVisible } from "./search";
+import { enqueueIndex, enqueueIndexes, type SearchDeps, searchVisible } from "./search";
 import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
 import { type Audience, adminChannelSql, taskSeenSql } from "./task-access";
 import {
@@ -581,20 +581,109 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
 
 // ── Views ────────────────────────────────────────────────────────────────────
 
-async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary[]> {
+/**
+ * Projects only the bounded prefix of `body` needed by `plainExcerpt` (220 chars), skipping arbitrarily long
+ * frontmatter and fenced code blocks so list/tree/suggest queries never transfer 30 KB+ bodies over the wire.
+ */
+const EXCERPT_PREFIX_CHARS = 2000;
+const excerptBodySql = sql<string>`(
+  select case
+    when strpos(left(s.after_fm, ${EXCERPT_PREFIX_CHARS}), '\`\`\`') > 0
+      then s.marker || left(regexp_replace(s.after_fm, '\`\`\`.*?\`\`\`', ' ', 'g'), ${EXCERPT_PREFIX_CHARS})
+    else s.marker || left(s.after_fm, ${EXCERPT_PREFIX_CHARS})
+  end
+  from (
+    select
+      case when fm.pos > 0 then '---' || chr(10) || chr(10) || '---' || chr(10) else '' end as marker,
+      case
+        when fm.pos > 0 then substring(${wikiPages.body} from (
+          fm.pos + 8 + case when substring(${wikiPages.body} from (fm.pos + 8) for 1) = chr(10) then 1 else 0 end
+        ))
+        else ${wikiPages.body}
+      end as after_fm
+    from (
+      select case
+        when left(${wikiPages.body}, 4) = ('---' || chr(10))
+          then strpos(substring(${wikiPages.body} from 5), chr(10) || '---')
+        else 0
+      end as pos
+    ) fm
+  ) s
+)`;
+
+const SUMMARY_COLUMNS = {
+  id: wikiPages.id,
+  slug: wikiPages.slug,
+  title: wikiPages.title,
+  folder: wikiPages.folder,
+  tags: wikiPages.tags,
+  version: wikiPages.version,
+  locked: wikiPages.locked,
+  pinned: wikiPages.pinned,
+  restricted: wikiPages.restricted,
+  audienceRoleIds: wikiPages.audienceRoleIds,
+  audienceUserIds: wikiPages.audienceUserIds,
+  agentsLimited: wikiPages.agentsLimited,
+  audienceAgentIds: wikiPages.audienceAgentIds,
+  editorsLimited: wikiPages.editorsLimited,
+  editorRoleIds: wikiPages.editorRoleIds,
+  editorUserIds: wikiPages.editorUserIds,
+  agentEditorsLimited: wikiPages.agentEditorsLimited,
+  agentEditorIds: wikiPages.agentEditorIds,
+  audienceFolder: wikiPages.audienceFolder,
+  body: excerptBodySql,
+  source: wikiPages.source,
+  agentContext: wikiPages.agentContext,
+  updatedAt: wikiPages.updatedAt,
+  deletedAt: wikiPages.deletedAt,
+  updatedByType: wikiPages.updatedByType,
+  updatedById: wikiPages.updatedById,
+};
+
+type SummaryRow = Pick<
+  PageRow,
+  | "id"
+  | "slug"
+  | "title"
+  | "folder"
+  | "tags"
+  | "version"
+  | "locked"
+  | "pinned"
+  | "restricted"
+  | "audienceRoleIds"
+  | "audienceUserIds"
+  | "agentsLimited"
+  | "audienceAgentIds"
+  | "editorsLimited"
+  | "editorRoleIds"
+  | "editorUserIds"
+  | "agentEditorsLimited"
+  | "agentEditorIds"
+  | "audienceFolder"
+  | "body"
+  | "source"
+  | "agentContext"
+  | "updatedAt"
+  | "deletedAt"
+  | "updatedByType"
+  | "updatedById"
+>;
+
+async function summaries(db: Executor, rows: SummaryRow[]): Promise<WikiPageSummary[]> {
   if (rows.length === 0) return [];
-  const latest = await db
-    .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
-    .from(wikiPageVersions)
-    .where(
-      and(
-        inArray(
-          wikiPageVersions.pageId,
-          rows.map((r) => r.id),
-        ),
-        sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
-      ),
-    );
+  const agentPageIds = rows.filter((r) => r.updatedByType === "agent").map((r) => r.id);
+  const latest = agentPageIds.length
+    ? await db
+        .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
+        .from(wikiPageVersions)
+        .where(
+          and(
+            inArray(wikiPageVersions.pageId, agentPageIds),
+            sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
+          ),
+        )
+    : [];
   const behalf = new Map(latest.map((l) => [l.pageId, l.requestedBy]));
   return rows.map((r) => ({
     id: r.id,
@@ -971,6 +1060,29 @@ async function claimLinks(tx: Executor, page: Pick<PageRow, "id" | "orgId" | "sl
         inArray(wikiLinks.toSlug, [page.slug, ...page.aliases]),
       ),
     );
+}
+
+/** Bulk `claimLinks` for many restored pages in one UPDATE statement. */
+async function claimLinksMany(tx: Executor, orgId: string, pages: readonly Pick<PageRow, "id" | "slug" | "aliases">[]) {
+  if (pages.length === 0) return;
+  const pairs: { to_slug: string; page_id: string }[] = [];
+  const seen = new Set<string>();
+  for (const page of pages) {
+    for (const slug of [page.slug, ...page.aliases]) {
+      if (seen.has(slug)) continue;
+      seen.add(slug);
+      pairs.push({ to_slug: slug, page_id: page.id });
+    }
+  }
+  if (pairs.length === 0) return;
+  await tx.execute(sql`
+    update ${wikiLinks} wl
+    set to_page_id = v.page_id
+    from jsonb_to_recordset(${JSON.stringify(pairs)}::jsonb) as v(to_slug text, page_id uuid)
+    where wl.org_id = ${orgId}::uuid
+      and wl.to_page_id is null
+      and wl.to_slug = v.to_slug
+  `);
 }
 
 async function announce(
@@ -1733,7 +1845,17 @@ async function pagesToChange(
   const actor: WikiActor = { type: "person", userId };
   const membership = await requireWriter(db, actor, orgId);
   const rows = await db
-    .select()
+    .select({
+      id: wikiPages.id,
+      orgId: wikiPages.orgId,
+      slug: wikiPages.slug,
+      aliases: wikiPages.aliases,
+      title: wikiPages.title,
+      locked: wikiPages.locked,
+      editorsLimited: wikiPages.editorsLimited,
+      editorRoleIds: wikiPages.editorRoleIds,
+      editorUserIds: wikiPages.editorUserIds,
+    })
     .from(wikiPages)
     .where(
       and(
@@ -1744,9 +1866,19 @@ async function pagesToChange(
       ),
     )
     .limit(5000);
-  const admin = membership !== null && can(membership, "configure");
-  const mine: PageRow[] = [];
-  for (const row of rows) if ((!row.locked || admin) && (await edits(db, userId, row))) mine.push(row);
+  const canConfigure = membership !== null && can(membership, "configure");
+  const isAdmin = membership !== null && can(membership, "administrator");
+  const heldRoles = new Set(membership?.roleIds ?? []);
+  const mine: (typeof rows)[number][] = [];
+  for (const row of rows) {
+    if (row.locked && !canConfigure) continue;
+    const mayEdit =
+      !row.editorsLimited ||
+      row.editorUserIds.includes(userId) ||
+      isAdmin ||
+      row.editorRoleIds.some((roleId) => heldRoles.has(roleId));
+    if (mayEdit) mine.push(row);
+  }
   return { mine, kept: rows.length - mine.length };
 }
 
@@ -1776,7 +1908,7 @@ export async function deleteWikiPages(deps: WikiDeps, userId: string, orgId: str
       .set({ deletedAt: now, updatedAt: now, agentContext: false })
       .where(inArray(wikiPages.id, ids));
     await tx.update(wikiLinks).set({ toPageId: null }).where(inArray(wikiLinks.toPageId, ids));
-    for (const id of ids) await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: id });
+    await enqueueIndexes(tx, orgId, "wiki", ids);
     await recordAudit(tx, {
       orgId,
       ...actingFor(userId),
@@ -1801,28 +1933,52 @@ export async function restoreWikiPages(deps: WikiDeps, userId: string, orgId: st
   const { db } = deps;
   const { mine, kept } = await pagesToChange(db, userId, orgId, { ids }, true);
   const failed: { id: string; title: string; code: string }[] = [];
+  if (mine.length === 0) return { restored: 0, kept, failed };
   let restored = 0;
   await db.transaction(async (tx) => {
+    const slugs = [...new Set(mine.map((p) => p.slug))];
+    const takenRows = await tx
+      .select({ slug: wikiPages.slug })
+      .from(wikiPages)
+      .where(and(eq(wikiPages.orgId, orgId), inArray(wikiPages.slug, slugs), isNull(wikiPages.deletedAt)));
+    const takenSlugs = new Set(takenRows.map((r) => r.slug));
+    const toRestore: typeof mine = [];
     for (const page of mine) {
-      const [taken] = await tx
-        .select({ id: wikiPages.id })
-        .from(wikiPages)
-        .where(and(eq(wikiPages.orgId, orgId), eq(wikiPages.slug, page.slug), isNull(wikiPages.deletedAt)));
-      if (taken) {
+      if (takenSlugs.has(page.slug)) {
         failed.push({ id: page.id, title: page.title, code: "wiki.restore_slug_taken" });
         continue;
       }
-      const [row] = await tx
-        .update(wikiPages)
-        .set({ deletedAt: null, updatedAt: new Date() })
-        .where(and(eq(wikiPages.id, page.id), sql`${wikiPages.deletedAt} is not null`))
-        .returning();
-      if (!row) continue;
-      await claimLinks(tx, row);
-      await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: row.id });
-      restored++;
+      takenSlugs.add(page.slug);
+      toRestore.push(page);
     }
-    if (restored > 0)
+    if (toRestore.length === 0) return;
+    const now = new Date();
+    const restoredRows = await tx
+      .update(wikiPages)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(
+        and(
+          inArray(
+            wikiPages.id,
+            toRestore.map((p) => p.id),
+          ),
+          sql`${wikiPages.deletedAt} is not null`,
+        ),
+      )
+      .returning({
+        id: wikiPages.id,
+        slug: wikiPages.slug,
+        aliases: wikiPages.aliases,
+      });
+    restored = restoredRows.length;
+    if (restored > 0) {
+      await claimLinksMany(tx, orgId, restoredRows);
+      await enqueueIndexes(
+        tx,
+        orgId,
+        "wiki",
+        restoredRows.map((r) => r.id),
+      );
       await recordAudit(tx, {
         orgId,
         ...actingFor(userId),
@@ -1830,6 +1986,7 @@ export async function restoreWikiPages(deps: WikiDeps, userId: string, orgId: st
         target: { type: "wiki", id: orgId },
         details: { count: restored },
       });
+    }
   });
   if (restored > 0) await announceMany(deps, orgId, "restored");
   return { restored, kept, failed };
@@ -2369,7 +2526,7 @@ export async function listWikiPages(
   const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
   const q = filters.q?.trim();
   const rows = await db
-    .select()
+    .select(SUMMARY_COLUMNS)
     .from(wikiPages)
     .where(
       and(
@@ -2417,7 +2574,7 @@ export async function suggestWikiPages(db: Database, actor: WikiActor, orgId: st
   const q = text.trim().split("/").pop()?.trim() ?? "";
   const esc = q.replace(/[%_\\]/g, "\\$&");
   const rows = await db
-    .select()
+    .select(SUMMARY_COLUMNS)
     .from(wikiPages)
     .where(
       and(

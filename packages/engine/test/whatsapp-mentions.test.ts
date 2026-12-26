@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   createAgent,
   createArtifact,
@@ -8,6 +9,7 @@ import {
   handleWhatsAppEvent,
   handoffWhatsAppChat,
   listWhatsAppAccountFiles,
+  listWhatsAppChatMedia,
   listWhatsAppChats,
   listWhatsAppMessages,
   sendWhatsAppDriveFile,
@@ -353,5 +355,68 @@ describe("WhatsApp mentions, group participants, files and handoff", () => {
     });
     expect(res.text).toContain("dia 15");
     expect(res.suggestion?.agentId).toBe(finance.id);
+  });
+
+  test("listWhatsAppChatMedia and listWhatsAppAccountFiles strip inline JPEGThumbnail blobs in SQL with full parity", async () => {
+    f = await setup();
+    const { deps, account, post } = await connected();
+    const bigThumb = Buffer.alloc(16 * 1024, 0x42).toString("base64");
+    await post(
+      ev("Message", {
+        Info: { Chat: JOAO, Sender: JOAO, IsFromMe: false, ID: "m-img", PushName: "João", Timestamp: AT },
+        Message: {
+          imageMessage: {
+            mimetype: "image/jpeg",
+            caption: "Foto grande",
+            width: 1280,
+            height: 720,
+            directPath: "/v/t62/img.enc",
+            JPEGThumbnail: bigThumb,
+          },
+        },
+      }),
+    );
+    await post(
+      ev("Message", {
+        Info: { Chat: JOAO, Sender: JOAO, IsFromMe: false, ID: "m-doc", PushName: "João", Timestamp: AT },
+        Message: {
+          documentMessage: {
+            mimetype: "application/pdf",
+            fileName: "proposta.pdf",
+            caption: "Proposta",
+            directPath: "/v/t62/doc.enc",
+            jpegThumbnail: bigThumb,
+          },
+        },
+      }),
+    );
+    const { chats } = await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id);
+    const chat = chats[0];
+    if (!chat) throw new Error("chat missing");
+
+    let mediaResult: Awaited<ReturnType<typeof listWhatsAppChatMedia>> | undefined;
+    const mediaStmts = await statementsDuring(async () => {
+      mediaResult = await listWhatsAppChatMedia(deps, f.owner.id, f.org.id, account.id, chat.id, "media");
+    });
+    expect(mediaResult?.items).toHaveLength(1);
+    expect(mediaResult?.items[0]).toMatchObject({
+      kind: "image",
+      body: "Foto grande",
+      file: true,
+      size: { width: 1280, height: 720 },
+    });
+    expect(mediaStmts.some((s) => s.includes("JPEGThumbnail") && s.includes("#-"))).toBe(true);
+
+    let filesResult: Awaited<ReturnType<typeof listWhatsAppAccountFiles>> | undefined;
+    const filesStmts = await statementsDuring(async () => {
+      filesResult = await listWhatsAppAccountFiles(deps, f.owner.id, f.org.id, account.id);
+    });
+    expect(filesResult?.items).toHaveLength(2);
+    expect(filesResult?.items.find((i) => i.fileName === "proposta.pdf")).toMatchObject({
+      kind: "document",
+      mimeType: "application/pdf",
+      caption: "Proposta",
+    });
+    expect(filesStmts.some((s) => s.includes("JPEGThumbnail") && s.includes("#-"))).toBe(true);
   });
 });

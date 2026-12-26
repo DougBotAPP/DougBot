@@ -53,6 +53,27 @@ export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolea
   return rows.length > 0;
 }
 
+/** Enqueues several jobs in one INSERT (returning how many rows were written). */
+export async function enqueueMany(db: Executor, inputs: readonly EnqueueInput[]): Promise<number> {
+  if (inputs.length === 0) return 0;
+  const now = new Date();
+  const rows = await db
+    .insert(outbox)
+    .values(
+      inputs.map((input) => ({
+        orgId: input.orgId,
+        kind: input.kind,
+        payload: input.payload,
+        dedupeKey: input.dedupeKey,
+        nextAttemptAt: input.runAt ?? now,
+        maxAttempts: input.maxAttempts ?? 8,
+      })),
+    )
+    .onConflictDoNothing()
+    .returning({ id: outbox.id });
+  return rows.length;
+}
+
 /**
  * A claimed job is invisible to other workers for this long; `runJob` renews it every third of it while the handler
  * runs. Also how late the jobs of a worker that died come back.

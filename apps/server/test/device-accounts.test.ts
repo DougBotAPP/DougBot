@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { countQueries, eq, schema } from "@dougbot/db";
 import { sha256 } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
@@ -181,5 +182,75 @@ describe("accounts signed in on one browser", () => {
     }
     const active = await b("/api/auth/multi-session/set-active", { json: { sessionToken: "x" } });
     expect(active.status).toBe(404);
+  });
+
+  test("GET /me and /device-accounts keep portal parity from Membership and bounded query count across workspaces", async () => {
+    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, approvalPortalEmbedded: true });
+    const b = browser(t);
+    await signUp(b, "ana@example.com");
+    const orgIds: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const created = await b("/api/app/organizations", { json: { name: `WS ${i}` } });
+      const orgId = ((await created.json()) as { organization: { id: string } }).organization.id;
+      orgIds.push(orgId);
+      await t.db
+        .update(schema.organizations)
+        .set({ onboardedAt: new Date() })
+        .where(eq(schema.organizations.id, orgId));
+    }
+    // Turn Gestão off in workspace 1 so `portal` and `portalEmbedded` read false for it alone.
+    await t.db
+      .insert(schema.organizationSettings)
+      .values({ orgId: orgIds[1] as string, projectManagement: false })
+      .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { projectManagement: false } });
+    // First verify `/me` for ana (6 workspaces, one with Gestão off): O(1) SQL, zero per-org portal queries.
+    const { result: meRes, queries: meQueries } = await countQueries(async () => {
+      const res = await b("/api/app/me");
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        user: { email: string; hasPassword: boolean; emailVerified: boolean };
+        organizations: { id: string; projectManagement: boolean; portal: boolean; portalEmbedded: boolean }[];
+      };
+    });
+    expect(meRes.user.email).toBe("ana@example.com");
+    expect(meRes.user.hasPassword).toBe(true);
+    expect(meRes.organizations).toHaveLength(6);
+    expect(meRes.organizations.find((o) => o.id === orgIds[1])).toMatchObject({
+      projectManagement: false,
+      portal: false,
+      portalEmbedded: false,
+    });
+    expect(meRes.organizations.find((o) => o.id === orgIds[0])).toMatchObject({
+      projectManagement: true,
+      portal: true,
+      portalEmbedded: true,
+    });
+    expect(meQueries).toBeLessThanOrEqual(6);
+
+    // Sign in a second account on the same browser sharing workspace 0.
+    await joinByInvitation(t, b, orgIds[0] as string, "bia@example.com");
+    await b("/api/auth/sign-in/email", { json: { email: "bia@example.com", password: PASSWORD } });
+
+    const { result: devRes, queries: devQueries } = await countQueries(async () => {
+      const res = await b("/api/app/device-accounts");
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        accounts: {
+          current: boolean;
+          user: { email: string };
+          organizations: { id: string; projectManagement: boolean; portal: boolean; portalEmbedded: boolean }[];
+          unread: { orgId: string; unread: number; waiting: number }[];
+        }[];
+      };
+    });
+    const ana = devRes.accounts.find((a) => a.user.email === "ana@example.com");
+    expect(ana?.organizations).toHaveLength(6);
+    const offOrg = ana?.organizations.find((o) => o.id === orgIds[1]);
+    const onOrg = ana?.organizations.find((o) => o.id === orgIds[0]);
+    expect(offOrg).toMatchObject({ projectManagement: false, portal: false, portalEmbedded: false });
+    expect(onOrg).toMatchObject({ projectManagement: true, portal: true, portalEmbedded: true });
+    expect(ana?.unread).toHaveLength(6);
+    // Bounded by account count (auth multi-session + batched route queries), never O(accounts * orgs).
+    expect(devQueries).toBeLessThanOrEqual(18);
   });
 });

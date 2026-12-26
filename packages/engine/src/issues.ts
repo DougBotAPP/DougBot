@@ -934,6 +934,29 @@ export async function publishToTaskReaders(
 const announce = (deps: IssueDeps, orgId: string, issue: IssueView, type: "issue.created" | "issue.updated") =>
   publishToTaskReaders(deps, orgId, issue, { type, issue });
 
+/** Batched `announce(..., "issue.updated")` for many updated issues (builds views and loads admins once). */
+export async function announceUpdatedIssues(deps: IssueDeps, orgId: string, rows: IssueRow[]) {
+  if (!deps.pubsub || rows.length === 0) return;
+  const list = await views(deps.db, rows);
+  const needsAdmins = list.some((issue) => issue.audience.mode !== "everyone");
+  const admins = needsAdmins
+    ? rowsOf<{ user_id: string }>(await deps.db.execute(membersWhoMaySql(sql`${orgId}::uuid`, "administrator"))).map(
+        (r) => r.user_id,
+      )
+    : [];
+  for (const issue of list) {
+    const event = { type: "issue.updated" as const, issue };
+    if (issue.audience.mode === "everyone") {
+      await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event });
+      continue;
+    }
+    if (issue.channelId) await publishChannelEvent(deps.pubsub, { ...event, channelId: issue.channelId });
+    for (const userId of new Set([...admins, ...issue.audience.userIds])) {
+      await publishUserEvent(deps.pubsub, orgId, userId, event);
+    }
+  }
+}
+
 /**
  * A task's place on its board column, set by the code that owns its order (a portal card's task follows the client's
  * schedule, ADR 9001 addendum 2026-11-18): only `board_rank`, so it leaves no activity and doesn't count as a change

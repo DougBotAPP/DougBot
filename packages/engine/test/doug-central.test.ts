@@ -616,4 +616,62 @@ describe("Doug Central", () => {
       dougCentralChapterAudio({ ...deps, voice, cache }, w.ana.id, stranger.organization.id),
     ).rejects.toMatchObject({ code: "doug_central.not_member" });
   });
+
+  test("overview, activity, and briefing stay O(1) queries across many workspaces with full parity", async () => {
+    const opened = await createTestDatabase();
+    close = opened.close;
+    const { db } = opened;
+    const pubsub = createMemoryPubSub();
+    const ana = await addUser(db, "ana");
+    const orgIds: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const { organization: org, general } = await createOrganization(db, ana.id, { name: `Central ${i}` });
+      orgIds.push(org.id);
+      const doug = (await rightHandId(db, org.id)) as string;
+      await approval(db, org.id, { tool: "github.create_issue", title: `Task ${i}`, expiresIn: (i + 1) * HOUR });
+      await proposeChange(
+        { db, pubsub },
+        {
+          orgId: org.id,
+          agentId: doug,
+          target: "org_context",
+          change: `Policy ${i}`,
+          rationale: `Reason ${i}`,
+          requesterId: ana.id,
+        },
+      );
+      await db.insert(schema.agentRuns).values({
+        orgId: org.id,
+        agentId: doug,
+        channelId: general.id,
+        threadRootId: crypto.randomUUID(),
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "mention",
+        hop: 1,
+        status: "running",
+      });
+    }
+    const deps = { db, pubsub };
+    const { result: overview, queries: overviewQueries } = await countQueries(() =>
+      getDougCentralOverview(deps, ana.id),
+    );
+    expect(overview.workspaces).toHaveLength(6);
+    expect(overview.workspaces.every((w) => w.state === "ok" && w.decisions === 2)).toBe(true);
+    expect(overview.decisions).toHaveLength(12);
+    expect(overviewQueries).toBeLessThanOrEqual(12);
+
+    const { result: activity, queries: activityQueries } = await countQueries(() =>
+      getDougCentralActivity(deps, ana.id),
+    );
+    expect(activity.workspaces).toHaveLength(6);
+    expect(activity.workspaces.every((w) => w.state === "ok" && w.inProgress.length === 1)).toBe(true);
+    expect(activityQueries).toBeLessThanOrEqual(5);
+
+    const { result: briefing, queries: briefingQueries } = await countQueries(() =>
+      getDougCentralBriefing(deps, ana.id),
+    );
+    expect(briefing.chapters).toHaveLength(6);
+    expect(briefing.chapters.every((c) => c.facts.decisions === 2 && c.facts.inProgress === 1)).toBe(true);
+    expect(briefingQueries).toBeLessThanOrEqual(14);
+  });
 });

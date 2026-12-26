@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { userTopic } from "@dougbot/adapters";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   createAgendaTask,
   createCalendarEvent,
@@ -208,4 +209,66 @@ test("a task with a time is said once, ten minutes before, and again only at a n
   // One set for a few minutes from now is on the person's mind already.
   await planTasks(deps(), diego.id, f.org.id, [{ issueId: made.id, day, at: "2026-12-21T13:25:00.000Z" }]);
   expect(await at("13:21")).toBe(0);
+});
+
+test("planTasks batches assignee updates, due-date syncs, activity, outbox, and pubsub in O(1) queries", async () => {
+  f = await setup();
+  const diego = await addMember(f.db, f.org.id, "member", "Diego");
+  const ownIds: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const task = await createAgendaTask(deps(), diego.id, f.org.id, {
+      title: `Own ${i}`,
+      day: "2026-12-21",
+      minutes: 25,
+    });
+    ownIds.push(task.id);
+  }
+  const team = await createIssue(deps(), person(f.owner.id), f.org.id, {
+    title: "Team task",
+    assignees: [{ type: "person", id: diego.id }],
+    dueDate: "2026-12-28",
+  });
+  const events: { type: string; issue?: { id: string; dueDate: string | null } }[] = [];
+  f.pubsub.subscribe(userTopic(f.org.id, diego.id), (e) => events.push(e as (typeof events)[number]));
+
+  const moves = [
+    // 8 own tasks moving day (syncing dueDate) — half omit `minutes` (must keep 25), half change/clear `minutes`
+    ...ownIds.slice(0, 4).map((issueId) => ({ issueId, day: "2026-12-22", at: "2026-12-22T15:00:00.000Z" })),
+    ...ownIds.slice(4, 6).map((issueId) => ({ issueId, day: "2026-12-23", at: null, minutes: 60 })),
+    ...ownIds.slice(6, 8).map((issueId) => ({ issueId, day: null, at: null, minutes: null })),
+    // 2 own tasks keeping their original day (no dueDate update)
+    ...ownIds.slice(8, 10).map((issueId) => ({ issueId, day: "2026-12-21", at: "2026-12-21T16:00:00.000Z" })),
+    // 1 team task (dueDate must stay untouched)
+    { issueId: team.id, day: "2026-12-22", at: null, minutes: 45 },
+  ];
+
+  const { queries } = await countQueries(() => planTasks(deps(), diego.id, f.org.id, moves));
+  expect(queries).toBeLessThanOrEqual(16);
+
+  const tasks = new Map((await read(diego.id)).tasks.map((t) => [t.id, t]));
+  expect(tasks.get(ownIds[0] as string)).toMatchObject({ day: "2026-12-22", dueDate: "2026-12-22", minutes: 25 });
+  expect(tasks.get(ownIds[4] as string)).toMatchObject({ day: "2026-12-23", dueDate: "2026-12-23", minutes: 60 });
+  expect(tasks.get(ownIds[6] as string)).toMatchObject({ day: null, dueDate: null, minutes: null });
+  expect(tasks.get(ownIds[8] as string)).toMatchObject({ day: "2026-12-21", dueDate: "2026-12-21", minutes: 25 });
+  expect(tasks.get(team.id)).toMatchObject({ day: "2026-12-22", dueDate: "2026-12-28", minutes: 45 });
+
+  // Activity rows written for the 8 dueDate changes (including due-date removal for day: null).
+  const dueEvents = await f.db
+    .select()
+    .from(schema.issueActivity)
+    .where(and(eq(schema.issueActivity.orgId, f.org.id), eq(schema.issueActivity.event, "due_date")));
+  expect(dueEvents).toHaveLength(8);
+  expect(dueEvents.filter((e) => e.text === "removed the due date")).toHaveLength(2);
+
+  // Search index outbox jobs queued for the 8 updated issues.
+  const indexJobs = await f.db
+    .select()
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, "search.index")));
+  const indexedIds = new Set(indexJobs.map((j) => (j.payload as { sourceId?: string }).sourceId));
+  for (const id of ownIds.slice(0, 8)) expect(indexedIds.has(id)).toBe(true);
+
+  // Pubsub emitted `issue.updated` for the 8 due-date changes plus `calendar.changed`.
+  expect(events.filter((e) => e.type === "issue.updated")).toHaveLength(8);
+  expect(events.some((e) => e.type === "calendar.changed")).toBe(true);
 });

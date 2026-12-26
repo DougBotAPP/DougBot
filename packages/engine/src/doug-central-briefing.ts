@@ -8,17 +8,17 @@ import {
   type DougCentralDeps,
   type DougCentralOnly,
   type DougCentralWorkspace,
-  dougCentralLang,
   dougCentralMemberships,
+  dougCentralPerson,
   getDougCentralOverview,
   withinTime,
 } from "./doug-central";
 import { NotFoundError, TooManyError } from "./errors";
 import { cutText } from "./format";
-import { can } from "./organizations";
-import type { CardLang } from "./sector-cards/words";
+import { can, type Membership } from "./organizations";
+import { type CardLang, cardLang } from "./sector-cards/words";
 import { readRefusal, workspaceStatus } from "./standing";
-import { centralTasks, type TaskStatus } from "./task-manager";
+import { centralTasks, centralTasksByOrgs, type TaskStatus } from "./task-manager";
 
 /**
  * In progress, done, and the narrated round of Doug Central (docs/adr/doug-0212-doug-central.md §3, §7): what each
@@ -40,28 +40,44 @@ const DAY_MS = 24 * 3600_000;
 export async function getDougCentralActivity(
   deps: DougCentralDeps,
   userId: string,
-  options: DougCentralOnly = {},
+  options: DougCentralOnly & { prefetched?: { memberships?: Membership[] } } = {},
 ): Promise<DougCentralActivity> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
-  const all = await dougCentralMemberships(deps, userId);
+  const all = options.prefetched?.memberships ?? (await dougCentralMemberships(deps, userId));
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
   const since = new Date(now.getTime() - DAY_MS);
-  const workspaces = await Promise.all(
-    memberships.map(async (m): Promise<DougCentralWorkspaceActivity> => {
+  const readableIds = memberships.filter((m) => !readRefusal(m.standing) && can(m, "read")).map((m) => m.orgId);
+  const batched = readableIds.length
+    ? await withinTime(centralTasksByOrgs(db, userId, readableIds, since), timeoutMs).catch(() => null)
+    : new Map<string, Awaited<ReturnType<typeof centralTasks>>>();
+  let workspaces: DougCentralWorkspaceActivity[];
+  if (batched !== null) {
+    workspaces = memberships.map((m): DougCentralWorkspaceActivity => {
       const orgId = m.orgId;
       const standing = workspaceStatus(m.standing);
       const empty = { inProgress: [], done: [], hidden: 0 };
       if (readRefusal(m.standing) || !can(m, "read")) return { orgId, standing, state: "ok", ...empty };
-      try {
-        const view = await withinTime(centralTasks(db, userId, orgId, since), timeoutMs);
-        return { orgId, standing, state: "ok", ...view };
-      } catch {
-        return { orgId, standing, state: "unavailable", ...empty };
-      }
-    }),
-  );
+      const view = batched.get(orgId) ?? empty;
+      return { orgId, standing, state: "ok", ...view };
+    });
+  } else {
+    workspaces = await Promise.all(
+      memberships.map(async (m): Promise<DougCentralWorkspaceActivity> => {
+        const orgId = m.orgId;
+        const standing = workspaceStatus(m.standing);
+        const empty = { inProgress: [], done: [], hidden: 0 };
+        if (readRefusal(m.standing) || !can(m, "read")) return { orgId, standing, state: "ok", ...empty };
+        try {
+          const view = await withinTime(centralTasks(db, userId, orgId, since), timeoutMs);
+          return { orgId, standing, state: "ok", ...view };
+        } catch {
+          return { orgId, standing, state: "unavailable", ...empty };
+        }
+      }),
+    );
+  }
   return { workspaces, generatedAt: now.toISOString() };
 }
 
@@ -138,10 +154,14 @@ export async function getDougCentralBriefing(
   userId: string,
   options: DougCentralOnly = {},
 ): Promise<DougCentralBriefing> {
-  const [overview, activity, lang] = await Promise.all([
-    getDougCentralOverview(deps, userId, { ...options, skipInitiatives: true }),
-    getDougCentralActivity(deps, userId, options),
-    dougCentralLang(deps.db, userId),
+  const [memberships, person] = await Promise.all([
+    dougCentralMemberships(deps, userId),
+    dougCentralPerson(deps.db, userId),
+  ]);
+  const lang = cardLang(person?.locale);
+  const [overview, activity] = await Promise.all([
+    getDougCentralOverview(deps, userId, { ...options, skipInitiatives: true, prefetched: { memberships, person } }),
+    getDougCentralActivity(deps, userId, { ...options, prefetched: { memberships } }),
   ]);
   const activityOf = new Map(activity.workspaces.map((a) => [a.orgId, a]));
   const chapters = await Promise.all(

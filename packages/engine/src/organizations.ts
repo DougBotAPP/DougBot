@@ -188,6 +188,51 @@ const ROLE_COLUMNS = {
   roleIds: MEMBER_ROLE_IDS,
 };
 
+const MEMBERSHIP_SELECT = {
+  orgId: organizations.id,
+  orgName: organizations.name,
+  role: organizationMembers.role,
+  orgLogo: organizations.logo,
+  orgCreatedAt: organizations.createdAt,
+  standing: STANDING_COLUMNS,
+  startPage: organizationMembers.startPage,
+  startChannelId: organizationMembers.startChannelId,
+  showActivity: organizationMembers.showActivity,
+  agentStyle: organizationMembers.agentStyle,
+  chatPrefs: organizationMembers.chatPrefs,
+  mode: schema.organizationSettings.mode,
+  hiddenTools: schema.organizationSettings.hiddenTools,
+  projectManagement: schema.organizationSettings.projectManagement,
+  ...ROLE_COLUMNS,
+};
+
+function mapMembershipRow({
+  startPage,
+  startChannelId,
+  chatPrefs,
+  mode,
+  hiddenTools,
+  projectManagement,
+  ...row
+}: Omit<Membership, "permissions" | "start" | "chatPrefs" | "mode" | "hiddenTools" | "projectManagement"> & {
+  keys: string[];
+  startPage: StartPage;
+  startChannelId: string | null;
+  chatPrefs: unknown;
+  mode: string | null;
+  hiddenTools: unknown;
+  projectManagement: boolean | null;
+}): Membership {
+  return {
+    ...withPermissions(row),
+    hiddenTools: hiddenToolsOf(hiddenTools),
+    projectManagement: projectManagement ?? true,
+    chatPrefs: chatPrefsOf(chatPrefs),
+    mode: isWorkspaceMode(mode) ? mode : "team",
+    start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
+  };
+}
+
 export async function listMemberships(
   db: Database,
   userId: string,
@@ -203,37 +248,33 @@ export async function listMemberships(
         ]
       : [asc(organizations.createdAt)];
   const rows = await db
-    .select({
-      orgId: organizations.id,
-      orgName: organizations.name,
-      role: organizationMembers.role,
-      orgLogo: organizations.logo,
-      orgCreatedAt: organizations.createdAt,
-      standing: STANDING_COLUMNS,
-      startPage: organizationMembers.startPage,
-      startChannelId: organizationMembers.startChannelId,
-      showActivity: organizationMembers.showActivity,
-      agentStyle: organizationMembers.agentStyle,
-      chatPrefs: organizationMembers.chatPrefs,
-      mode: schema.organizationSettings.mode,
-      hiddenTools: schema.organizationSettings.hiddenTools,
-      projectManagement: schema.organizationSettings.projectManagement,
-      ...ROLE_COLUMNS,
-    })
+    .select(MEMBERSHIP_SELECT)
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
     .orderBy(...sort);
-  return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, projectManagement, ...row }) => ({
-    ...withPermissions(row),
-    hiddenTools: hiddenToolsOf(hiddenTools),
-    projectManagement: projectManagement ?? true,
-    chatPrefs: chatPrefsOf(chatPrefs),
-    mode: isWorkspaceMode(mode) ? mode : "team",
-    start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
-  }));
+  return rows.map(mapMembershipRow);
+}
+
+/** `listMemberships` for several accounts in one query, grouped by user id (device accounts list, ADR 0183). */
+export async function listMembershipsForUsers(db: Database, userIds: string[]): Promise<Map<string, Membership[]>> {
+  const unique = [...new Set(userIds)];
+  const out = new Map<string, Membership[]>(unique.map((id) => [id, []]));
+  if (unique.length === 0) return out;
+  const rows = await db
+    .select({ userId: organizationMembers.userId, ...MEMBERSHIP_SELECT })
+    .from(organizationMembers)
+    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
+    .where(and(inArray(organizationMembers.userId, unique), accountInUse))
+    .orderBy(asc(organizations.createdAt));
+  for (const { userId, ...row } of rows) {
+    out.get(userId)?.push(mapMembershipRow(row));
+  }
+  return out;
 }
 
 /**
@@ -447,6 +488,34 @@ export async function unfinishedWorkspaces(db: Executor, userId: string) {
       ),
     )
     .orderBy(asc(organizations.createdAt));
+}
+
+/** `unfinishedWorkspaces` for several accounts in one query, grouped by owner user id. */
+export async function unfinishedWorkspacesForUsers(
+  db: Executor,
+  userIds: string[],
+): Promise<Map<string, Awaited<ReturnType<typeof unfinishedWorkspaces>>>> {
+  const unique = [...new Set(userIds)];
+  const out = new Map<string, Awaited<ReturnType<typeof unfinishedWorkspaces>>>(unique.map((id) => [id, []]));
+  if (unique.length === 0) return out;
+  const rows = await db
+    .select({ userId: organizationMembers.userId, organization: organizations, general: channels })
+    .from(organizationMembers)
+    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+    .innerJoin(channels, and(eq(channels.orgId, organizations.id), eq(channels.name, "general")))
+    .where(
+      and(
+        inArray(organizationMembers.userId, unique),
+        eq(organizationMembers.role, "owner"),
+        isNull(organizations.onboardedAt),
+        not(closedOrg),
+      ),
+    )
+    .orderBy(asc(organizations.createdAt));
+  for (const { userId, organization, general } of rows) {
+    out.get(userId)?.push({ organization, general });
+  }
+  return out;
 }
 
 /**
@@ -1018,19 +1087,22 @@ export async function setMyWorkArea(db: Database, userId: string, area: string) 
 }
 
 /**
- * The person's name and photo as saved, their language and whether it follows each device's, and their area.
+ * The person's name and photo as saved, their language and whether it follows each device's, their area,
+ * email verification state (null once the account is gone), and whether they sign in with a password.
  */
 export async function myAccount(db: Database, userId: string) {
   const [row] = await db
     .select({
       name: users.name,
       image: users.image,
+      emailVerified: users.emailVerified,
       locale: users.locale,
       localeAuto: users.localeAuto,
       workArea: users.workArea,
       deletionDueAt: users.deletionDueAt,
       deletionRequestedAt: users.deletionRequestedAt,
       dougCentral: users.dougCentral,
+      hasPassword: sql<boolean>`exists (select 1 from ${accounts} a where a.user_id = ${userId} and a.provider_id = 'credential' and a.password is not null)`,
     })
     .from(users)
     .where(eq(users.id, userId));
@@ -1041,10 +1113,27 @@ export async function myAccount(db: Database, userId: string) {
     deletionRequestedAt: row?.deletionRequestedAt ?? null,
     name: row?.name ?? null,
     image: row?.image ?? null,
+    /** Null once the account is gone, matching `isEmailVerified`. */
+    emailVerified: row ? row.emailVerified === true : null,
+    hasPassword: row ? row.hasPassword === true || String(row.hasPassword) === "t" : false,
     locale: row?.locale ?? null,
     localeAuto: row?.localeAuto ?? true,
     workArea: row?.workArea ?? null,
   };
+}
+
+/** Existing accounts among `userIds` with their saved name and image (one query for `/device-accounts`). */
+export async function accountSummariesForUsers(
+  db: Executor,
+  userIds: string[],
+): Promise<Map<string, { id: string; name: string | null; image: string | null }>> {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select({ id: users.id, name: users.name, image: users.image })
+    .from(users)
+    .where(inArray(users.id, unique));
+  return new Map(rows.map((r) => [r.id, r]));
 }
 
 /**

@@ -563,6 +563,30 @@ type MessageViewRow = Pick<
   | "at"
 >;
 
+/** Strips inline base64 JPEG thumbnails from `whatsapp_messages.raw` so list queries never transfer 20 KB+ blobs. */
+const lightWhatsAppRaw = sql<unknown>`${schema.whatsappMessages.raw} #- '{imageMessage,JPEGThumbnail}' #- '{imageMessage,jpegThumbnail}' #- '{videoMessage,JPEGThumbnail}' #- '{videoMessage,jpegThumbnail}' #- '{documentMessage,JPEGThumbnail}' #- '{documentMessage,jpegThumbnail}' #- '{extendedTextMessage,JPEGThumbnail}' #- '{extendedTextMessage,jpegThumbnail}'`;
+
+/** Skip unused large columns (`seen`) and inline base64 thumbnails inside `raw` that `messageViews` never reads. */
+const messageViewColumns = {
+  id: schema.whatsappMessages.id,
+  chatId: schema.whatsappMessages.chatId,
+  fromMe: schema.whatsappMessages.fromMe,
+  senderJid: schema.whatsappMessages.senderJid,
+  senderName: schema.whatsappMessages.senderName,
+  kind: schema.whatsappMessages.kind,
+  body: schema.whatsappMessages.body,
+  replyToWaId: schema.whatsappMessages.replyToWaId,
+  media: schema.whatsappMessages.media,
+  raw: lightWhatsAppRaw,
+  status: schema.whatsappMessages.status,
+  errorText: schema.whatsappMessages.errorText,
+  sentByUserId: schema.whatsappMessages.sentByUserId,
+  sentByAgentId: schema.whatsappMessages.sentByAgentId,
+  reactions: schema.whatsappMessages.reactions,
+  mentions: schema.whatsappMessages.mentions,
+  at: schema.whatsappMessages.at,
+};
+
 /** A conversation's messages, the latest first. `before`: the `at` of the page before's last one. */
 export async function listWhatsAppMessages(
   deps: WhatsAppDeps,
@@ -579,28 +603,8 @@ export async function listWhatsAppMessages(
   const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
   const messages = schema.whatsappMessages;
   const queryStart = performance.now();
-  // Skip unused large columns (`seen`) and inline base64 thumbnails inside `raw` that `messageViews` never reads.
-  const lightRaw = sql<unknown>`${messages.raw} #- '{imageMessage,JPEGThumbnail}' #- '{imageMessage,jpegThumbnail}' #- '{videoMessage,JPEGThumbnail}' #- '{videoMessage,jpegThumbnail}'`;
   const rows = await deps.db
-    .select({
-      id: messages.id,
-      chatId: messages.chatId,
-      fromMe: messages.fromMe,
-      senderJid: messages.senderJid,
-      senderName: messages.senderName,
-      kind: messages.kind,
-      body: messages.body,
-      replyToWaId: messages.replyToWaId,
-      media: messages.media,
-      raw: lightRaw,
-      status: messages.status,
-      errorText: messages.errorText,
-      sentByUserId: messages.sentByUserId,
-      sentByAgentId: messages.sentByAgentId,
-      reactions: messages.reactions,
-      mentions: messages.mentions,
-      at: messages.at,
-    })
+    .select(messageViewColumns)
     .from(messages)
     .where(and(eq(messages.chatId, chatId), page.before ? lt(messages.at, new Date(page.before)) : undefined))
     .orderBy(desc(messages.at), desc(messages.id))
@@ -1996,7 +2000,7 @@ export async function listWhatsAppChatMedia(
         ? eq(messages.kind, "document")
         : sql`${messages.body} ~* ${LINK}`;
   const rows = await deps.db
-    .select()
+    .select(messageViewColumns)
     .from(messages)
     .where(and(eq(messages.chatId, chatId), of))
     .orderBy(desc(messages.at), desc(messages.id))
@@ -2089,7 +2093,7 @@ export async function listWhatsAppAccountFiles(
       kind: messages.kind,
       body: messages.body,
       media: messages.media,
-      raw: messages.raw,
+      raw: lightWhatsAppRaw,
       at: messages.at,
     })
     .from(messages)
