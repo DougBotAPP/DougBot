@@ -206,7 +206,8 @@ type ThreadRow = typeof threads.$inferSelect;
  * as the channel's messages). Returns the root, its row (if any), the channel
  * and the actor's membership.
  */
-async function requireThread(db: Database, userId: string, orgId: string, rootId: string) {
+export async function requireThread(db: Database, userId: string, orgId: string, rootId: string) {
+  if (!UUID.test(rootId)) throw new NotFoundError("Thread not found");
   const [found] = await db
     .select({ root: messages, row: threads })
     .from(messages)

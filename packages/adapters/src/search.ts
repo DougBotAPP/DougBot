@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, eq, gte, inArray, lt, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gte, inArray, lt, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { contentWords } from "./stopwords";
 
 export type SearchKind = "message" | "context_item" | "issue" | "file" | "wiki" | "action";
@@ -270,33 +270,99 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
       return {
         backend: "postgres",
         async upsert(docs) {
+          if (docs.length === 0) return;
+          // Deduplicate within a batch (last wins, matching sequential upserts) so ON CONFLICT never updates a row twice.
+          const dedup = new Map<string, SearchDocument>();
           for (const d of docs) {
             if (d.orgId !== orgId) throw new Error("document belongs to another organization");
-            // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
-            const title = d.keywords?.trim()
-              ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}`
-              : (d.title ?? "");
-            // The channel may have been purged while the message was being embedded. FOR SHARE makes deletion
-            // wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
-            const messageChannel =
-              d.kind === "message"
-                ? sql`from ${schema.channels} c where c.org_id = ${orgId} and c.id = ${d.channelIds[0] ?? null}
-                    and c.deleted_at is null for share`
-                : sql``;
-            await db.execute(sql`insert into ${t}
-              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
-              select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${title}, ${d.body},
-                ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
-                ${d.createdAt.toISOString()}::timestamptz ${messageChannel}
-              on conflict (kind, source_id) do update set
-                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
-                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
-                source_created_at = excluded.source_created_at, updated_at = now()`);
+            const key = `${d.kind}:${d.sourceId}`;
+            dedup.delete(key);
+            dedup.set(key, d);
+          }
+          const unique = [...dedup.values()];
+          const BATCH = 200;
+          for (let i = 0; i < unique.length; i += BATCH) {
+            const batch = unique.slice(i, i + BATCH);
+            const hasMessages = batch.some((d) => d.kind === "message");
+            const msgChannelIds = hasMessages
+              ? [
+                  ...new Set(
+                    batch.filter((d) => d.kind === "message" && d.channelIds[0]).map((d) => d.channelIds[0] as string),
+                  ),
+                ]
+              : [];
+            const titleOf = (d: SearchDocument) =>
+              d.keywords?.trim() ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}` : (d.title ?? "");
+            if (hasMessages) {
+              const rows = batch.map((d) => {
+                const vec = d.embedding ? sql`${vectorLiteral(d.embedding)}::vector` : sql`null::vector`;
+                const model = d.embedding ? (d.embeddingModel ?? null) : null;
+                const msgChannel = d.kind === "message" ? (d.channelIds[0] ?? null) : null;
+                return sql`(${d.kind}::text, ${d.sourceId}::uuid, ${uuids(d.channelIds)}, ${titleOf(d)}::text,
+                  ${d.body}::text, ${vec}, ${model}::text, ${d.createdAt.toISOString()}::timestamptz, ${msgChannel}::uuid)`;
+              });
+              // The channel may have been purged while messages were being embedded. FOR SHARE in `locked_channels`
+              // makes deletion wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
+              await db.execute(sql`with input (
+                  kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at, msg_channel_id
+                ) as (values ${sql.join(rows, sql`, `)}),
+                locked_channels as materialized (
+                  select c.id from ${schema.channels} c
+                  where c.org_id = ${orgId}::uuid and c.id = any(${uuids(msgChannelIds)}) and c.deleted_at is null
+                  order by c.id
+                  for share
+                )
+                insert into ${t}
+                  (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+                select ${orgId}::uuid, i.kind, i.source_id, i.channel_ids, i.title, i.body,
+                  i.embedding, i.embedding_model, i.source_created_at
+                from input i
+                where i.kind <> 'message' or exists (select 1 from locked_channels lc where lc.id = i.msg_channel_id)
+                on conflict (kind, source_id) do update set
+                  org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
+                  body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+                  source_created_at = excluded.source_created_at, updated_at = now()`);
+            } else {
+              const rows = batch.map((d) => {
+                const vec = d.embedding ? sql`${vectorLiteral(d.embedding)}::vector` : sql`null::vector`;
+                const model = d.embedding ? (d.embeddingModel ?? null) : null;
+                return sql`(${orgId}::uuid, ${d.kind}::text, ${d.sourceId}::uuid, ${uuids(d.channelIds)},
+                  ${titleOf(d)}::text, ${d.body}::text, ${vec}, ${model}::text, ${d.createdAt.toISOString()}::timestamptz)`;
+              });
+              await db.execute(sql`insert into ${t}
+                (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+                values ${sql.join(rows, sql`, `)}
+                on conflict (kind, source_id) do update set
+                  org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
+                  body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+                  source_created_at = excluded.source_created_at, updated_at = now()`);
+            }
           }
         },
         async delete(refs) {
+          if (refs.length === 0) return;
+          const byKind = new Map<SearchKind, Set<string>>();
           for (const r of refs) {
-            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, r.kind), eq(t.sourceId, r.sourceId)));
+            let ids = byKind.get(r.kind);
+            if (!ids) {
+              ids = new Set();
+              byKind.set(r.kind, ids);
+            }
+            ids.add(r.sourceId);
+          }
+          const clauses: SQL[] = [];
+          const BATCH = 500;
+          for (const [kind, ids] of byKind) {
+            const list = [...ids];
+            for (let i = 0; i < list.length; i += BATCH) {
+              const chunk = list.slice(i, i + BATCH);
+              clauses.push(and(eq(t.kind, kind), sql`${t.sourceId} = any(${uuids(chunk)})`) as SQL);
+            }
+          }
+          for (let i = 0; i < clauses.length; i += 20) {
+            const group = clauses.slice(i, i + 20);
+            const predicate = group.length === 1 ? group[0] : or(...group);
+            await db.delete(t).where(and(eq(t.orgId, orgId), predicate));
           }
         },
         async query(q) {

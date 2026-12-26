@@ -337,9 +337,14 @@ export interface PortalState {
   queued: number;
 }
 
+export interface PortalItemsFilter {
+  /** Limit returned posts to one or more raw portal statuses. */
+  status?: PortalStatus | readonly PortalStatus[];
+}
+
 export interface ApprovalPortal {
   state(): Promise<PortalState>;
-  items(): Promise<PortalItem[]>;
+  items(filter?: PortalItemsFilter): Promise<PortalItem[]>;
   cards(client?: string): Promise<PortalCard[]>;
   createCard(client: string, input: PortalCardInput & { title: string }, by?: string): Promise<PortalCard>;
   updateCard(id: string, input: PortalCardInput, by?: string): Promise<PortalCard>;
@@ -787,22 +792,29 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
       const answer = await request("/estado");
       return { ...read, queued: list(answer.fila).length };
     },
-    items: async () => {
+    items: async (filter) => {
       const last = kept;
       const fresh = readItems();
-      if (!last || Date.now() - last.at > ITEMS_KEPT_MS) return [...(await fresh)];
-      fresh.catch(() => {});
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), waitMs);
-      });
-      try {
-        const first = await Promise.race([fresh.catch(() => null), late]);
-        // The kept answer only while no change was sent since it was read.
-        return [...(first ?? (kept === last ? last.items : await fresh))];
-      } finally {
-        clearTimeout(timer);
+      let listItems: PortalItem[];
+      if (!last || Date.now() - last.at > ITEMS_KEPT_MS) {
+        listItems = [...(await fresh)];
+      } else {
+        fresh.catch(() => {});
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), waitMs);
+        });
+        try {
+          const first = await Promise.race([fresh.catch(() => null), late]);
+          // The kept answer only while no change was sent since it was read.
+          listItems = [...(first ?? (kept === last ? last.items : await fresh))];
+        } finally {
+          clearTimeout(timer);
+        }
       }
+      if (!filter?.status) return listItems;
+      const allowed = Array.isArray(filter.status) ? new Set(filter.status) : new Set([filter.status]);
+      return listItems.filter((item) => allowed.has(item.status));
     },
     cards: async (client) =>
       list((await request(`/cartoes${client ? `?tenant=${encodeURIComponent(client)}` : ""}`)).cartoes).map(cardOf),
@@ -1024,9 +1036,11 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
   let state: PortalState = { stale: false, readAt: null, queued: 0 };
   const portal: ApprovalPortal = {
     state: async () => state,
-    items: async () => {
+    items: async (filter) => {
       check();
-      return [...items];
+      if (!filter?.status) return [...items];
+      const allowed = Array.isArray(filter.status) ? new Set(filter.status) : new Set([filter.status]);
+      return items.filter((item) => allowed.has(item.status));
     },
     cards: async (client) => {
       check();

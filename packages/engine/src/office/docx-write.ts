@@ -3,6 +3,7 @@ import { DOCX_STYLES, docxCore } from "../docx";
 import { imageSize } from "../image-size";
 import { zip } from "../zip";
 import { imageTypeOf } from "./package";
+import { prefetchMap } from "./prefetch";
 
 /**
  * A live document as a Word file (ADR 0200): headings, paragraphs with their alignment and indent, bullet and
@@ -238,15 +239,26 @@ function contentTypes(exts: ReadonlySet<string>): string {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${images}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
 }
 
+function collectDocxAssets(blocks: readonly DocBlock[], out: string[] = []): string[] {
+  for (const block of blocks) {
+    if (block.type === "image") out.push(block.asset);
+    else if (block.type === "blockquote") collectDocxAssets(block.blocks, out);
+  }
+  return out;
+}
+
 /** A live document's blocks as a `.docx`, its title first when given. */
 export async function writeDocx(
   blocks: readonly DocBlock[],
   options: { title?: string; media: DocxMediaReader },
 ): Promise<Uint8Array> {
+  const prefetched = await prefetchMap(collectDocxAssets(blocks), (asset) => options.media(asset).catch(() => null));
+  const media: DocxMediaReader = async (asset) =>
+    prefetched.has(asset) ? (prefetched.get(asset) ?? null) : options.media(asset);
   const w: Writer = { links: [], images: [], media: new Map(), ordered: 0, orderedOpen: false, drawings: 0 };
   const body: string[] = [];
   if (options.title) body.push(paragraphXml(runXml({ text: options.title }, w), { style: "Title" }));
-  for (const block of blocks) body.push(await blockXml(block, options.media, w, false));
+  for (const block of blocks) body.push(await blockXml(block, media, w, false));
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}"><w:body>${body.join("")}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const links = w.links.map(

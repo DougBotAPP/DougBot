@@ -21,3 +21,12 @@ export const extraSources = new Map<SearchKind, (db: Database, orgId: string) =>
 export function registerReindexSource(kind: SearchKind, list: (db: Database, orgId: string) => Promise<string[]>) {
   extraSources.set(kind, list);
 }
+
+/** Bulk document loader for `reindexOrg`: fetches and builds documents in one query instead of per-id builders. */
+export const extraBulkSources = new Map<SearchKind, (db: Database, orgId: string) => Promise<SearchDocument[]>>();
+export function registerBulkReindexSource(
+  kind: SearchKind,
+  list: (db: Database, orgId: string) => Promise<SearchDocument[]>,
+) {
+  extraBulkSources.set(kind, list);
+}

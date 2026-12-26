@@ -97,6 +97,16 @@ const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
 /** Ephemeral presence ping (`POST …/typing`): mutates zero DB state and must never wipe the org's read cache. */
 const WHATSAPP_TYPING_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing$/;
+/**
+ * Non-workspace writes that mutate no cached GET route (telemetry, Live Activity presence/end, stale push checks,
+ * WebSocket tickets, read-only login/routing probes): leave both auth session caches and user read caches intact.
+ */
+const NO_CACHE_EFFECT_APP_WRITE =
+  /^\/api\/app\/(?:client-vitals|realtime\/ticket|sign-in-options|push\/(?:stale|live-activities\/(?:presence|end))|doug-central\/route)$/;
+/** Non-workspace writes that can affect any account's sessions on the browser or server (device accounts, email undo, setup). */
+const AUTH_GLOBAL_APP_WRITE = /^\/api\/app\/(?:device-accounts(?:\/|$)|email-undo(?:\/|$)|setup(?:\/|$))/;
+/** Non-workspace writes that alter or revoke only the acting user's sessions or account identity. */
+const AUTH_USER_APP_WRITE = /^\/api\/app\/(?:account(?:\/|$)|me\/password(?:\/|$))/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -638,10 +648,14 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (path.startsWith("/api/app/")) {
+      if (NO_CACHE_EFFECT_APP_WRITE.test(path)) return;
       const who = (c.var as { user?: SessionUser }).user ?? user;
-      // Outside a workspace: the account, its sessions, invitations, a new workspace. Rare, so every kept session
-      // goes too (signing another account of the browser out, deleting the account).
-      invalidateAuthSessionCache(auth);
+      if (AUTH_GLOBAL_APP_WRITE.test(path)) {
+        invalidateAuthSessionCache(auth);
+      } else if (AUTH_USER_APP_WRITE.test(path)) {
+        if (who) invalidateAuthSessionCache(auth, who.id);
+        else if (c.res.status !== 401 && c.res.status !== 403) invalidateAuthSessionCache(auth);
+      }
       if (who) invalidateUser(who.id);
       else invalidateAllPrivate();
       return;

@@ -15,6 +15,7 @@ import type { TrueTypeFont } from "../ttf";
 import { type ChartMark, chartMarks } from "./chart-draw";
 import { type PdfImage, pdfImage } from "./pdf-images";
 import type { DeckMediaReader } from "./pptx-write";
+import { prefetchMap } from "./prefetch";
 
 /**
  * A presentation as a PDF, one page per slide (hidden ones left out), in pure TypeScript (ADR 0198): backgrounds,
@@ -631,8 +632,25 @@ async function drawSlide(doc: PdfDoc, theme: SlideTheme, slide: SlideView, read:
   return page.ops;
 }
 
+function collectVisibleDeckAssets(slides: readonly SlideView[]): string[] {
+  const assets: string[] = [];
+  for (const slide of slides) {
+    if (slide.hidden) continue;
+    if (slide.bg && typeof slide.bg === "object") assets.push(slide.bg.asset);
+    for (const el of slide.elements) {
+      if (el.type === "image" && el.asset) assets.push(el.asset);
+    }
+  }
+  return assets;
+}
+
 /** A presentation as a PDF; `media` reads its pictures by asset id (a missing one is left out). */
 export async function slidesPdf(deck: DeckView, media: DeckMediaReader, title = "Presentation"): Promise<Uint8Array> {
+  const prefetched = await prefetchMap(collectVisibleDeckAssets(deck.slides), (asset) =>
+    media(asset).catch(() => null),
+  );
+  const cachedMedia: DeckMediaReader = async (asset) =>
+    prefetched.has(asset) ? (prefetched.get(asset) ?? null) : media(asset);
   const doc = new PdfDoc();
   const theme = themeOf(deck.theme);
   const pages: string[][] = [];
@@ -640,7 +658,7 @@ export async function slidesPdf(deck: DeckView, media: DeckMediaReader, title = 
   const scale = Math.min(1920 / (deck.w || 1920), 1080 / (deck.h || 1080));
   for (const slide of deck.slides) {
     if (slide.hidden) continue;
-    const ops = await drawSlide(doc, theme, slide, media);
+    const ops = await drawSlide(doc, theme, slide, cachedMedia);
     if (scale !== 1) {
       const ox = (1920 - (deck.w || 1920) * scale) / 2;
       const oy = (1080 - (deck.h || 1080) * scale) / 2;
@@ -650,6 +668,8 @@ export async function slidesPdf(deck: DeckView, media: DeckMediaReader, title = 
   }
   // A deck with every slide hidden still gives a page.
   if (pages.length === 0)
-    pages.push(await drawSlide(doc, theme, { id: "", index: 0, layout: "blank", notes: "", elements: [] }, media));
+    pages.push(
+      await drawSlide(doc, theme, { id: "", index: 0, layout: "blank", notes: "", elements: [] }, cachedMedia),
+    );
   return doc.bytes(pages, title);
 }

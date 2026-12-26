@@ -237,6 +237,8 @@ export const sessionRecheckPeriod = (base: number, random = Math.random) => base
 /** Incoming frames recheck at most once this often, to avoid a database query per mouse event. */
 const SESSION_FRAME_RECHECK_MS = 2_000;
 const MEMBERSHIP_CHECK_TIMEOUT_MS = 5_000;
+/** Max unique session tokens validated per batched SQL query on the hub-level recheck tick. */
+const SESSION_BATCH_SIZE = 500;
 
 /**
  * The checks before a person's socket opens (`/api/ws`, and the desktop and
@@ -426,6 +428,123 @@ export function createRealtime(deps: RealtimeDeps) {
   // Indexed per org so fanout stays O(org sockets) and orgs with no open sockets skip the audience lookup entirely.
   const browsers = new Set<BrowserSocket>();
   const browsersByOrg = new Map<string, Set<BrowserSocket>>();
+  interface BrowserRecheckState {
+    ticks: number;
+    checkingMembership: boolean;
+    drop: (channelId: string, reason: string) => void;
+  }
+  const browserStates = new WeakMap<BrowserSocket, BrowserRecheckState>();
+  let hubSessionTimer: ReturnType<typeof setInterval> | null = null;
+  let hubRechecking = false;
+
+  const checkSocketMembership = (ws: BrowserSocket, state: BrowserRecheckState) => {
+    if (state.checkingMembership || ws.readyState !== 1) return;
+    state.checkingMembership = true;
+    const { orgId, user } = ws.data;
+    void (async () => {
+      try {
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("membership check timed out")), MEMBERSHIP_CHECK_TIMEOUT_MS);
+          timeout.unref?.();
+        });
+        // Only these are judged: a channel subscribed while the query runs passed its own check, and isn't in
+        // `allowed` only because nobody asked about it.
+        const checked = [...ws.data.subscriptions.keys(), ...ws.data.pending.keys()];
+        let allowed: Set<string> | null;
+        try {
+          allowed = await Promise.race([currentSubscriptions(deps.db, user.id, orgId, checked), deadline]);
+        } finally {
+          if (timeout) clearTimeout(timeout);
+        }
+        if (ws.readyState !== 1) return;
+        if (!allowed) {
+          ws.close(4403, "membership revoked");
+          return;
+        }
+        for (const channelId of checked) if (!allowed.has(channelId)) state.drop(channelId, "revoked");
+      } catch {
+        // A failed durable check must not leave a private subscription open.
+        if (ws.readyState === 1) ws.close(1011, "membership unavailable");
+      } finally {
+        state.checkingMembership = false;
+      }
+    })();
+  };
+
+  /**
+   * One hub-level periodic tick validates every open socket's session in batched queries (up to `SESSION_BATCH_SIZE`
+   * unique tokens per query) instead of running one timer and one query per socket.
+   */
+  const recheckHubSessions = async () => {
+    if (hubRechecking) return;
+    const active: BrowserSocket[] = [];
+    for (const ws of browsers) if (ws.readyState === 1) active.push(ws);
+    if (active.length === 0) return;
+    hubRechecking = true;
+    try {
+      const tokens = [...new Set(active.map((ws) => ws.data.sessionToken))];
+      const found = new Map<string, { userId: string; expiresAt: Date }>();
+      try {
+        for (let i = 0; i < tokens.length; i += SESSION_BATCH_SIZE) {
+          const chunk = tokens.slice(i, i + SESSION_BATCH_SIZE);
+          const rows = await deps.db
+            .select({
+              token: schema.sessions.token,
+              userId: schema.sessions.userId,
+              expiresAt: schema.sessions.expiresAt,
+            })
+            .from(schema.sessions)
+            .where(inArray(schema.sessions.token, chunk));
+          for (const row of rows) found.set(row.token, { userId: row.userId, expiresAt: row.expiresAt });
+        }
+      } catch {
+        // If the session store cannot be checked, stop forwarding private events.
+        for (const ws of active) if (ws.readyState === 1) ws.close(1011, "session unavailable");
+        return;
+      }
+      const validated = Date.now();
+      const nowDate = new Date(validated);
+      for (const ws of active) {
+        if (ws.readyState !== 1) continue;
+        const token = ws.data.sessionToken;
+        const row = found.get(token);
+        if (!row || row.userId !== ws.data.user.id || row.expiresAt <= nowDate) {
+          tokenValidatedAt.delete(token);
+          ws.close(4401, "session revoked");
+          continue;
+        }
+        ws.data.sessionValidatedAt = validated;
+        if (!tokenValidatedAt.has(token) && tokenValidatedAt.size >= 4_000) {
+          const oldest = tokenValidatedAt.keys().next().value;
+          if (oldest !== undefined) tokenValidatedAt.delete(oldest);
+        }
+        tokenValidatedAt.set(token, validated);
+        const state = browserStates.get(ws);
+        if (state && ++state.ticks % MEMBERSHIP_RECHECK_TICKS === 0) {
+          checkSocketMembership(ws, state);
+        }
+      }
+    } finally {
+      hubRechecking = false;
+    }
+  };
+
+  const ensureHubTimer = () => {
+    if (hubSessionTimer !== null) return;
+    const period = deps.sessionRecheckMs ?? SESSION_RECHECK_MS;
+    hubSessionTimer = setInterval(() => {
+      void recheckHubSessions();
+    }, period);
+    hubSessionTimer.unref?.();
+  };
+
+  const stopHubTimerIfIdle = () => {
+    if (browsers.size > 0 || hubSessionTimer === null) return;
+    clearInterval(hubSessionTimer);
+    hubSessionTimer = null;
+  };
+
   const addBrowser = (ws: BrowserSocket) => {
     browsers.add(ws);
     let orgSet = browsersByOrg.get(ws.data.orgId);
@@ -434,6 +553,7 @@ export function createRealtime(deps: RealtimeDeps) {
       browsersByOrg.set(ws.data.orgId, orgSet);
     }
     orgSet.add(ws);
+    ensureHubTimer();
   };
   const removeBrowser = (ws: BrowserSocket) => {
     browsers.delete(ws);
@@ -442,6 +562,7 @@ export function createRealtime(deps: RealtimeDeps) {
       orgSet.delete(ws);
       if (orgSet.size === 0) browsersByOrg.delete(ws.data.orgId);
     }
+    stopHubTimerIfIdle();
   };
   /** Shared non-forced session validation across multiple tabs/devices of the same session token. */
   const tokenValidatedAt = new Map<string, number>();
@@ -1017,7 +1138,6 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isWalletVoice(socket)) return deps.walletRelayVoice?.open(socket);
         const ws = socket as BrowserSocket;
         if (!(await liveSession(ws, false))) return;
-        addBrowser(ws);
         const { orgId, user } = ws.data;
         const drop = (channelId: string, reason: string) => {
           const pending = ws.data.pending.get(channelId);
@@ -1028,47 +1148,8 @@ export function createRealtime(deps: RealtimeDeps) {
           ws.data.subscriptions.delete(channelId);
           if (ws.readyState === 1) send(ws, { type: "unsubscribed", channelId, reason });
         };
-        let rechecking = false;
-        let ticks = 0;
-        const period = sessionRecheckPeriod(deps.sessionRecheckMs ?? SESSION_RECHECK_MS);
-        ws.data.sessionTimer = setInterval(() => {
-          if (rechecking || ws.readyState !== 1) return;
-          rechecking = true;
-          void (async () => {
-            try {
-              if (!(await liveSession(ws, true))) return;
-              if (++ticks % MEMBERSHIP_RECHECK_TICKS !== 0) return;
-              let timeout: ReturnType<typeof setTimeout> | undefined;
-              const deadline = new Promise<never>((_, reject) => {
-                timeout = setTimeout(
-                  () => reject(new Error("membership check timed out")),
-                  MEMBERSHIP_CHECK_TIMEOUT_MS,
-                );
-                timeout.unref?.();
-              });
-              // Only these are judged: a channel subscribed while the query runs passed its own check, and isn't in
-              // `allowed` only because nobody asked about it.
-              const checked = [...ws.data.subscriptions.keys(), ...ws.data.pending.keys()];
-              let allowed: Set<string> | null;
-              try {
-                allowed = await Promise.race([currentSubscriptions(deps.db, user.id, orgId, checked), deadline]);
-              } finally {
-                if (timeout) clearTimeout(timeout);
-              }
-              if (ws.readyState !== 1) return;
-              if (!allowed) {
-                ws.close(4403, "membership revoked");
-                return;
-              }
-              for (const channelId of checked) if (!allowed.has(channelId)) drop(channelId, "revoked");
-            } catch {
-              // A failed durable check must not leave a private subscription open.
-              if (ws.readyState === 1) ws.close(1011, "membership unavailable");
-            } finally {
-              rechecking = false;
-            }
-          })();
-        }, period);
+        browserStates.set(ws, { ticks: 0, checkingMembership: false, drop });
+        addBrowser(ws);
         ws.data.system.push(
           deps.pubsub.subscribe(orgTopic(orgId), (raw) => {
             const event = raw as unknown as OrgEvent;
