@@ -97,6 +97,9 @@ export function PersonMessageActions({
   );
 }
 
+const EMPTY_ENTRIES: MenuEntry[] = [];
+const NOOP_CONTEXT_MENU = () => {};
+
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
  * emoji, Responder, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
@@ -108,7 +111,13 @@ export function PersonMessageActions({
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { feedback?: boolean; agentName?: string; readOnly?: boolean; onSaveSkill?: () => void } = {},
+  options: {
+    feedback?: boolean;
+    agentName?: string;
+    readOnly?: boolean;
+    disabled?: boolean;
+    onSaveSkill?: () => void;
+  } = {},
 ) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -129,14 +138,17 @@ export function useMessageMenu(
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   const chart = useMemo(
     () =>
-      message.author.type === "agent" && message.author.id && !message.local && !options.readOnly
+      !options.disabled && message.author.type === "agent" && message.author.id && !message.local && !options.readOnly
         ? (chartBlocksOf(message.body).find((b) => chartBlockToWidgetSpec(b) !== null) ?? null)
         : null,
-    [message.author.type, message.author.id, message.local, message.body, options.readOnly],
+    [options.disabled, message.author.type, message.author.id, message.local, message.body, options.readOnly],
   );
   const [pinningChart, setPinningChart] = useState(false);
+  if (options.disabled) {
+    return { onContextMenu: NOOP_CONTEXT_MENU, touch: EMPTY_ENTRIES, more: EMPTY_ENTRIES, dialog: null };
+  }
   const entries = (selected: string): MenuEntry[] => {
-    if (message.local) return [];
+    if (message.local) return EMPTY_ENTRIES;
     const copy = (text: string, id: string, label: string): MenuEntry => ({
       kind: "item",
       id,
@@ -353,7 +365,7 @@ export function useMessageMenu(
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
-  const more = tidy(entries(""));
+  const more = message.local ? EMPTY_ENTRIES : tidy(entries(""));
   // A tap on touch opens the same menu the bar's "…" does.
   const touch = more;
   const dialog = (

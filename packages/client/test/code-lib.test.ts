@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { type CodeToken, codeLabel, codePreview, formatJson, highlightCode } from "../src/lib/code";
+import {
+  type CodeToken,
+  codeLabel,
+  codeLineTokenizer,
+  codePreview,
+  formatJson,
+  highlightCode,
+  highlightCodeIncremental,
+} from "../src/lib/code";
 
 const kinds = (line: CodeToken[] | undefined, kind: CodeToken["kind"]) =>
   (line ?? []).filter((t) => t.kind === kind).map((t) => t.text.trim());
@@ -134,5 +142,96 @@ describe("a code preview", () => {
     expect(codePreview(source, "ts", 3)).toEqual({ count: 5, shown: all });
     expect(codePreview(source, "ts", 2)).toEqual({ count: 5, shown: all.slice(0, 2) });
     expect(codePreview("", "js", 14)).toEqual({ count: 1, shown: [[]] });
+  });
+});
+
+describe("highlightCodeIncremental", () => {
+  const SAMPLES: Record<string, string> = {
+    ts: [
+      "/* multi-line block comment",
+      " * line 2 with `template` and 'str'",
+      " */ const a = 42; // trailing",
+      "export async function run(x: number) {",
+      `  const tpl = \`hello \${x} \\\`escaped\\\`\`;`,
+      "  /* open again",
+      "  still comment",
+      "  end */ return tpl;",
+      "}",
+    ].join("\n"),
+    js: ["const msg = 'it\\'s fine';", "/* start", "mid */ const n = 0xFF + 1_000;", "callFn(msg, n);"].join("\n"),
+    py: ["# heading comment", "def greet(name):", "    msg = 'hello\\'world' # inline", "    return len(msg)"].join(
+      "\n",
+    ),
+    json: ["{", '  "key": "val\\"ue",', '  "count": 123,', '  "ok": true', "}"].join("\n"),
+    bash: ["#!/usr/bin/env bash", 'echo "$#" args # count', "for f in *.ts; do", '  echo "$f"', "done"].join("\n"),
+    sql: ["-- line comment", "/* block", "   comment */ SELECT count(*) FROM users WHERE id = 1;"].join("\n"),
+    diff: ["@@ -1,3 +1,3 @@", "-old line", "+new line", " unchanged"].join("\n"),
+    "": ["plain text line 1", "const notHighlighted = 123;"].join("\n"),
+  };
+
+  test("bit-exact parity with highlightCode across streaming prefixes for every language family", () => {
+    for (const [lang, source] of Object.entries(SAMPLES)) {
+      let prev = highlightCodeIncremental("", lang, null);
+      expect(prev.tokens).toEqual(highlightCode("", lang));
+      for (let i = 1; i <= source.length; i += 3) {
+        const prefix = source.slice(0, i);
+        const next = highlightCodeIncremental(prefix, lang, prev);
+        expect(next.tokens).toEqual(highlightCode(prefix, lang));
+        // Every completed line before the previous tail keeps its exact token array reference.
+        for (let line = 0; line < prev.lines.length - 1; line++) {
+          expect(next.tokens[line]).toBe(prev.tokens[line]);
+        }
+        prev = next;
+      }
+      const finalState = highlightCodeIncremental(source, lang, prev);
+      expect(finalState.tokens).toEqual(highlightCode(source, lang));
+      // Identical input returns the same cache object in O(1).
+      expect(highlightCodeIncremental(source, lang, finalState)).toBe(finalState);
+    }
+  });
+
+  test("mid-block edits propagate block-comment lexer state and resume reusing unchanged tail lines", () => {
+    const base = ["const a = 1;", "const b = 2;", "const c = 3;", "const d = 4;", "const e = 5;"].join("\n");
+    const s0 = highlightCodeIncremental(base, "ts");
+    expect(s0.tokens).toEqual(highlightCode(base, "ts"));
+
+    // Open an unclosed block comment on line 1 -> lines 1..4 all re-tokenize as comment; line 0 is reused.
+    const opened = ["const a = 1;", "/* const b = 2;", "const c = 3;", "const d = 4;", "const e = 5;"].join("\n");
+    const s1 = highlightCodeIncremental(opened, "ts", s0);
+    expect(s1.tokens).toEqual(highlightCode(opened, "ts"));
+    expect(s1.tokens[0]).toBe(s0.tokens[0]);
+    expect(s1.inStates).toEqual([0, 0, 1, 1, 1]);
+    expect(s1.outStates).toEqual([0, 1, 1, 1, 1]);
+
+    // Close the block comment on line 2 -> lines 3..4 revert to normal code; line 0 reused, line 1 reused.
+    const closed = ["const a = 1;", "/* const b = 2;", "const c = 3; */", "const d = 4;", "const e = 5;"].join("\n");
+    const s2 = highlightCodeIncremental(closed, "ts", s1);
+    expect(s2.tokens).toEqual(highlightCode(closed, "ts"));
+    expect(s2.tokens[0]).toBe(s1.tokens[0]);
+    expect(s2.tokens[1]).toBe(s1.tokens[1]);
+    expect(s2.inStates).toEqual([0, 0, 1, 0, 0]);
+
+    // Edit line 3 only -> lines 0, 1, 2 and 4 all keep exact cached token arrays.
+    const edited = ["const a = 1;", "/* const b = 2;", "const c = 3; */", "const d = 40;", "const e = 5;"].join("\n");
+    const s3 = highlightCodeIncremental(edited, "ts", s2);
+    expect(s3.tokens).toEqual(highlightCode(edited, "ts"));
+    expect(s3.tokens[0]).toBe(s2.tokens[0]);
+    expect(s3.tokens[1]).toBe(s2.tokens[1]);
+    expect(s3.tokens[2]).toBe(s2.tokens[2]);
+    expect(s3.tokens[4]).toBe(s2.tokens[4]);
+
+    // Language switch invalidates previous tokens cleanly.
+    const asPlain = highlightCodeIncremental(edited, "", s3);
+    expect(asPlain.tokens).toEqual(highlightCode(edited, ""));
+  });
+
+  test("codeLineTokenizer reports stateful flag accurately per language", () => {
+    expect(codeLineTokenizer("ts").stateful).toBe(true);
+    expect(codeLineTokenizer("sql").stateful).toBe(true);
+    expect(codeLineTokenizer("py").stateful).toBe(false);
+    expect(codeLineTokenizer("json").stateful).toBe(false);
+    expect(codeLineTokenizer("bash").stateful).toBe(false);
+    expect(codeLineTokenizer("diff").stateful).toBe(false);
+    expect(codeLineTokenizer("").stateful).toBe(false);
   });
 });
