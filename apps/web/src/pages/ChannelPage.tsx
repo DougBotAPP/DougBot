@@ -553,6 +553,7 @@ import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { useDocumentTitle } from "@/lib/desktop";
+import { useAncestorAttr, useAncestorFlag } from "@/lib/dom-flag";
 import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
@@ -4196,6 +4197,10 @@ function ChannelView({
       : undefined;
   const docShown =
     !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen && !threadsOpen ? docPanel : null;
+  const dmDocked = !panelDocked && Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
+  const rightPane = panelDocked ? "thread" : dmDocked ? "dm" : null;
+  useAncestorAttr(root, ".shell__pages", "data-right-pane", !chrome?.panel ? rightPane : null);
+  useAncestorFlag(root, ".shell", "data-channel-header", !chrome?.panel);
   const docControl =
     chrome?.panel && outerDocPanel
       ? outerDocPanel
@@ -4238,6 +4243,7 @@ function ChannelView({
                   <Tag
                     ref={root}
                     className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}
+                    data-right-pane={rightPane ?? undefined}
                   >
                     {/* A page's own header (a DM's) gets the agent's tasks for its pill (`AgentTasksPill`). */}
                     {chrome?.header ? (

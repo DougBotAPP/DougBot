@@ -26,7 +26,7 @@ describe("the phone's browser", () => {
   test("a live file's page ends above the tab bar, its versions' Salvar versão with it", () => {
     const vidro = read("packages/ui/src/styles/vidro.css");
     expect(vidro).toMatch(
-      /\n {2}\[data-theme\] \.shell:has\(\.vd-tabbar\) \.shell__main:is\(:not\(\.shell__main--chat\), \.lf-main\) \{\s*padding-bottom: var\(--vd-tabbar-room\);/,
+      /\n {2}\[data-theme\] \.shell\[data-vd-tabbar\] \.shell__main:is\(:not\(\.shell__main--chat\), \.lf-main\) \{\s*padding-bottom: var\(--vd-tabbar-room\);/,
     );
     expect(read("apps/web/src/routes/org.$orgId.drive_.$fileId.tsx")).toContain("shell__main--chat lf-main");
   });

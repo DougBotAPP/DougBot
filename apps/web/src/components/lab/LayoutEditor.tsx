@@ -3,6 +3,7 @@ import { placeAmong } from "@dougbot/client/lib/sidebar-view";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Segmented } from "@dougbot/ui";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useAncestorFlag } from "@/lib/dom-flag";
 import { useSidebarLimits, useSidebarWidth } from "@/lib/sidebar-width";
 import { DEFAULT_LAYOUT, useCustomLayout } from "./custom-layout";
 import { RailCaption } from "./RailLabel";
@@ -46,6 +47,7 @@ export function LayoutEditor({ pages, byDefault }: Pages) {
   const width = useSidebarWidth("lab", editor?.layout.chatWidth);
   const limits = useSidebarLimits("lab");
   const panel = useRef<HTMLElement>(null);
+  useAncestorFlag(panel, ".shell", "data-layout-editing", Boolean(editor));
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
   }, []);

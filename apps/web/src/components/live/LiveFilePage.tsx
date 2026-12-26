@@ -34,6 +34,7 @@ import { useFileShare } from "@/components/artifacts/ShareDialog";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDocumentTitle } from "@/lib/desktop";
+import { useAncestorFlag } from "@/lib/dom-flag";
 import { useToast } from "@/lib/toast";
 import { Canvas } from "./canvas";
 import { canvasShortcuts } from "./canvas/tools";
@@ -243,6 +244,7 @@ export function LiveFilePage({
   const column = useFileTalkColumn(artifact);
   const talkOpen = column.open && Boolean(artifact && kind) && !presenting;
   const docked = talkOpen && wide;
+  useAncestorFlag(pageRef, ".shell__work", "data-lf-talk", docked);
   // Its own width decides the header's folding (the conversation beside it takes its part) and, docked, whether the
   // sidebar folds to its rail to give the file room.
   const pageRoom = usePageRoom(pageEl, docked);

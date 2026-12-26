@@ -27,6 +27,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDockPanels } from "@/hooks/useDockPanels";
 import { useEscClose } from "@/hooks/useEscClose";
+import { useAncestorFlag } from "@/lib/dom-flag";
 import { useToast } from "@/lib/toast";
 import "@/components/threads/threads.css";
 import "./google-doc.css";
@@ -69,11 +70,17 @@ export const SEAL_MS = 8000;
  */
 export function GoogleDocPanel(props: FileProps) {
   const [expanded, setExpanded] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const docked = useDockPanels();
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-docked", docked);
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-expanded", expanded);
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-open", true);
   const { t } = useTranslation();
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   return (
     <SidePanel
       dock
+      panelRef={panelRef}
       resize="editor"
       className={cx("gdoc-panel", expanded && "gdoc-panel--expanded")}
       label={tt("approval.googleDoc.label", { title: props.target.title ?? "" })}
@@ -140,7 +147,11 @@ export function GoogleDocTabs({
     pendingByFile.set(key, waiting);
   }
   const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const docked = useDockPanels();
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-docked", docked && visible);
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-expanded", expanded && visible);
+  useAncestorFlag(panelRef, ".shell__main--chat", "data-gdoc-open", visible);
   const withTabs = files.length > 1;
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<Record<string, FileStatus>>({});
@@ -221,6 +232,7 @@ export function GoogleDocTabs({
   return (
     <SidePanel
       dock
+      panelRef={panelRef}
       resize="editor"
       visible={visible}
       className={cx("gdoc-panel", expanded && "gdoc-panel--expanded")}

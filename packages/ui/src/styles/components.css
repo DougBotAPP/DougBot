@@ -2907,12 +2907,12 @@ html:not([data-pointer]) .ac-radio:focus-visible {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111110' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8.5'/%3E%3C/svg%3E");
 }
 html:not([data-pointer]) .ac-option:focus-visible,
-html:not([data-pointer]) .ac-option:has(:focus-visible) {
+html:not([data-pointer]) .ac-option:focus-within {
   outline: none;
   box-shadow: var(--e1), var(--field-ring);
 }
-html:not([data-pointer]) .ac-option[aria-pressed="true"]:has(:focus-visible),
-html:not([data-pointer]) .ac-option[data-state="checked"]:has(:focus-visible),
+html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-within,
+html:not([data-pointer]) .ac-option[data-state="checked"]:focus-within,
 html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
   box-shadow: var(--pressed), var(--field-ring);
 }
@@ -2987,10 +2987,10 @@ html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
 .ac-pill .ac-check {
   margin: 0;
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) {
+html:not([data-pointer]) .ac-pill:focus-within {
   box-shadow: var(--focus-ring);
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) .ac-check {
+html:not([data-pointer]) .ac-pill:focus-within .ac-check {
   box-shadow: none;
 }
 

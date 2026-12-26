@@ -46,8 +46,11 @@ test("a client's row on a phone gives its words the width: the badge goes under 
 
 test("the phone's tab bar takes its room once: where a page scrolls in its own box, only there", () => {
   const css = read("packages/ui/src/styles/vidro.css");
-  const once = /\.shell__main:has\(> \* :is\(([^)]*)\)[^{]*\{\s*padding-bottom: 0;/.exec(css)?.[1];
-  for (const box of [".wiki__body", ".lab-home", ".lab-page"]) expect(once).toContain(box);
+  expect(css).toMatch(
+    /\[data-theme\] \.shell\[data-vd-tabbar\] \.shell__main\[data-own-scroll-pad\] \{\s*padding-bottom: 0;/,
+  );
+  expect(read("apps/web/src/routes/org.$orgId.home.tsx")).toContain("ownScrollPad=");
+  expect(read("apps/web/src/routes/org.$orgId.portal.tsx")).toContain("ownScrollPad=");
 });
 
 test("words on a solid accent read in both themes: never the lime's dark ink on the light stage's deep green", () => {
@@ -77,8 +80,8 @@ test("what floats at the foot of a page stands over the phone's tab bar, and the
   expect(read("apps/web/src/layout.css")).toContain(room);
   expect(read("apps/web/src/pages/drive.css")).toContain(room);
   const glass = read("packages/ui/src/styles/vidro.css");
-  expect(glass).toContain("[data-theme] body:has(.drive-selbar) .ac-toasts {");
-  expect(glass).toContain("[data-theme] body:has(.vd-tabbar) .ac-toasts {");
+  expect(glass).toContain("[data-theme] body[data-drive-selbar] .ac-toasts {");
+  expect(glass).toContain("[data-theme] body[data-vd-tabbar] .ac-toasts {");
 });
 
 test("the decisions stand two across only while each keeps room for its words", () => {

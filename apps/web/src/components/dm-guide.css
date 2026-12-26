@@ -30,12 +30,10 @@
 .dm-guide .ac-acts {
   margin-inline-start: auto;
 }
-.shell__main--chat:has(> .channel__body > .channel__col > .dm-guide[data-step="threads"])
-  > .channel__header
-  .dm-threads,
-.channel__col:has(> .dm-guide[data-step="ask"]) .ac-composer,
-.channel__col:has(> .dm-guide[data-step="attach"]) .ac-composer__plus,
-.shell:has(.dm-guide[data-step="find"]) .lab-side__find {
+.shell__main--chat[data-dm-guide="threads"] > .channel__header .dm-threads,
+.channel__col[data-dm-guide="ask"] .ac-composer,
+.channel__col[data-dm-guide="attach"] .ac-composer__plus,
+.shell[data-dm-guide="find"] .lab-side__find {
   outline: 2px solid var(--attention);
   outline-offset: 2px;
 }

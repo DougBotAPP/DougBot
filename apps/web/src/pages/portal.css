@@ -2819,10 +2819,10 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
    glass button at its top right; both segmented pairs sharing one row; the lists from the page's edge. "+ Lista" is
    the board's own "Adicionar lista" and "···" › "Nova lista" there. */
 @media (max-width: 760px) {
-  [data-theme] .shell:has(.page.portal .portal-tabs) :is(.shell__bar, .vd-tabbar) {
+  [data-theme] .shell[data-portal-tabs] :is(.shell__bar, .vd-tabbar) {
     display: none;
   }
-  [data-theme] .shell.shell:has(.page.portal .portal-tabs) :is(.shell__work, .shell__pages) {
+  [data-theme] .shell.shell[data-portal-tabs] :is(.shell__work, .shell__pages) {
     padding-bottom: 0;
   }
   [data-theme] .page.portal:has(> .ac-pagehead .portal-tabs) {

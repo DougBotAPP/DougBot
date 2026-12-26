@@ -120,6 +120,7 @@ import { StepRail } from "@/components/StepRail";
 import { useFlowExit } from "@/hooks/useFlowExit";
 import { useKeeperName, usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { useDomFlag } from "@/lib/dom-flag";
 import { showAgentMade } from "@/lib/doug-moments";
 import { flowReturn } from "@/lib/flow-return";
 import { CARD_MARK, IMPORT_CARDS } from "@/lib/import-flow";
@@ -348,6 +349,7 @@ function NewAgentFlow({
   const exit = useFlowExit(org.id);
   const mood = useDraftMood();
   const root = useRef<HTMLDivElement>(null);
+  useDomFlag("html", "data-onb", true);
   const heading = useRef<HTMLHeadingElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const phone = useMediaQuery("(max-width: 820px)");

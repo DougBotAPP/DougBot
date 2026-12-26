@@ -17,6 +17,7 @@ export const Route = createFileRoute("/org/$orgId/portal")({
     // full one, which holds its board, schedule, materials and posts.
     const { org } = useOrg();
     const { client } = Route.useSearch();
-    return <Main>{labShape(org) && !client ? <LabPortal /> : <PortalPage />}</Main>;
+    const labList = labShape(org) && !client;
+    return <Main ownScrollPad={labList}>{labList ? <LabPortal /> : <PortalPage />}</Main>;
   },
 });

@@ -276,13 +276,12 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
   /* The page and the docked pane beside the chat are solid: vidro.css's glass layer (a ::before with the grain, the
      diagonal sheen and a 40px backdrop blur) painted over the solid pane, so a dark chat showed the sheen's steps as
      diagonal bands, the grain, and the blur's tile seams in the Mac app's WebKit. */
-  html[data-shape="lab"]
-  :is(.shell__pages, .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)))::before {
+  html[data-shape="lab"] :is(.shell__pages, .shell__main--chat[data-right-pane="dm"])::before {
     content: none;
   }
   /* The conversation beside a docked pane is a panel as the pane is: solid, drawn once behind its header and messages,
      the header inside its top corners. */
-  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
+  html[data-shape="lab"] .shell__main--chat[data-right-pane="dm"]::before {
     content: "";
     box-sizing: border-box;
     border: 1px solid transparent;
@@ -295,7 +294,7 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .channel__header.lab-head,
-  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
+  html[data-shape="lab"] .shell__main--chat[data-right-pane="dm"] > .channel__header {
     border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
   }
   html[data-shape="lab"] [data-theme] .dm-side:not(.dm-side--float),
@@ -306,7 +305,7 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
   }
 }
 @media (min-width: 1280px) {
-  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+  html[data-shape="lab"] .shell__main--chat[data-right-pane="thread"]::before {
     content: "";
     box-sizing: border-box;
     border: 1px solid transparent;
@@ -318,7 +317,7 @@ html[data-shape="lab"] .lab-side__item:has(> .lab-side__row:not(.lab-side__row--
     backdrop-filter: none;
     box-shadow: var(--lab-pane-shadow);
   }
-  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
+  html[data-shape="lab"] .shell__main--chat[data-right-pane="thread"] > .channel__header {
     border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
   }
   html[data-shape="lab"] [data-theme] .thread-panel--docked,
@@ -2124,8 +2123,8 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 /* At the window's left edge, before the conversations (docs/adr/doug-0227-sidebar-choices.md): the shell's rooms and the
    gap it reaches into, mirrored. */
 @media (min-width: 761px) {
-  .shell[data-shape="lab"]:has(> .lab-rail--left),
-  html[data-shape="lab"] .shell:has(> .lab-rail--left) {
+  .shell[data-shape="lab"][data-rail-side="left"],
+  html[data-shape="lab"] .shell[data-rail-side="left"] {
     padding-inline: 0 12px;
   }
   .lab-rail.lab-rail--left {
@@ -3284,7 +3283,7 @@ body[data-layout-drop] .layout-grip,
 .lab-rail [data-layout-icon][data-layout-lifted] {
   cursor: grabbing;
 }
-.shell:has(.layout-editor) > .side-resize::before {
+.shell[data-layout-editing] > .side-resize::before {
   opacity: 1;
 }
 body[data-layout-drop] .shell::after {

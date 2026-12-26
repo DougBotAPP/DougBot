@@ -22,6 +22,7 @@ import { type Query, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { usePageSplitRef } from "@/lib/dom-flag";
 import {
   BOARD,
   columnIdOf,
@@ -281,12 +282,14 @@ export function Board({
   const widths = (ids: string[]) =>
     ({ "--n": ids.filter((id) => !folded(id)).length, "--f": ids.filter(folded).length }) as CSSProperties;
 
+  const pageSplitRef = usePageSplitRef();
+
   return (
     <>
       {/* As Trello's: the board fills the window under the page's head (under a tall one, a window's height the page
           scrolls down to), its scrollbar along the window's bottom, each column scrolling on its own (`.page-split`,
           over-pages.css); a press on its empty space and a drag slides it. */}
-      <div className="issues-boardframe page-split">
+      <div ref={pageSplitRef} className="issues-boardframe page-split">
         <div ref={wrap} className="issues-boardwrap" data-scroll-restoration-id="issues-board">
           <div className={cx("issues-board", grouped && "is-grouped")}>
             {stages ? (

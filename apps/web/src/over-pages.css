@@ -16,7 +16,7 @@
  * zoomed-in one). `.shell__main` in each selector: it outranks the pages' own rules for these boxes.
  */
 @media (min-width: 941px) and (min-height: 560px) {
-  .shell__main:has(.page-split) {
+  .shell__main[data-page-split] {
     display: flex;
     flex-direction: column;
     overflow: hidden auto;
@@ -24,30 +24,24 @@
        measures the work area. */
     container-type: size;
   }
-  .shell__main:not(.shell__main--chat) > :is(:has(.page-split), .page-split) {
+  .shell__main[data-page-split]:not(.shell__main--chat) > :is([data-page-split-wrap], .page-split) {
     flex: 1 1 auto;
     width: 100%;
     min-height: 0;
     padding-bottom: 0;
   }
-  .shell__main:not(.shell__main--chat) :has(.page-split) {
+  .shell__main[data-page-split]:not(.shell__main--chat) [data-page-split-wrap] {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     min-height: 0;
   }
-  /* Asked of the element itself and of its neighbours, not of what holds them: see test/has-cost.ts. */
-  .shell__main.shell__main:not(.shell__main--chat) * > :is(.page-split, :has(.page-split)) {
+  .shell__main.shell__main[data-page-split]:not(.shell__main--chat) * > :is(.page-split, [data-page-split-wrap]) {
     flex: 1 1 auto;
   }
-  .shell__main:not(.shell__main--chat)
-    *
-    > :where(:not(.page-split, :has(.page-split))):is(
-      .page-split ~ *,
-      :has(.page-split) ~ :where([class]),
-      :has(~ .page-split),
-      :has(~ * .page-split)
-    ) {
+  .shell__main[data-page-split]:not(.shell__main--chat)
+    [data-page-split-wrap]
+    > :where(:not(.page-split, [data-page-split-wrap])) {
     flex-shrink: 0;
   }
   /* The columns reach the work area's foot; a list under the split (Aprovações' missions) keeps the page's room

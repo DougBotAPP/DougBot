@@ -101,6 +101,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { TYPED_VALUES } from "@/i18n";
+import { usePageSplitRef } from "@/lib/dom-flag";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
@@ -342,6 +343,7 @@ export function ApprovalsPage({
   const commands = pendingCommandCount(missions);
   const missionWaiting = missionsWaiting(missions).length > 0;
   const missionsBelow = filter === "pending" && (commands > 0 || missionWaiting);
+  const pageSplitRef = usePageSplitRef(!missionsBelow);
   const waitingYou = mine.length + commands;
 
   // J/K (and ↑/↓ inside the list) walk the requests, A approves the open one (high risk: focuses the hold), R
@@ -468,7 +470,7 @@ export function ApprovalsPage({
 
           {(shownOpen.length > 0 || shownDecided.length > 0) && (
             // A split ends its page (over-pages.css): with the missions listed under it, the page scrolls as one.
-            <div className={cx("ap-split", !missionsBelow && "page-split")}>
+            <div ref={pageSplitRef} className={cx("ap-split", !missionsBelow && "page-split")}>
               <nav
                 className="ap-list"
                 data-scroll-restoration-id="approvals-list"

@@ -39,6 +39,7 @@ import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { usePageSplitRef } from "@/lib/dom-flag";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
 
@@ -134,6 +135,8 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
       <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={open(p) ? "waiting" : "idle"} />
     );
 
+  const pageSplitRef = usePageSplitRef(Boolean(current));
+
   return (
     <div className="page page--list ap">
       <div className="ap__main">
@@ -158,7 +161,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
 
         {current && (
           // The requests' own split (approvals.css): the list's rows on the left, what is open beside them.
-          <div className="ap-split page-split">
+          <div ref={pageSplitRef} className="ap-split page-split">
             <nav className="ap-list" data-scroll-restoration-id="proposals-list" aria-label={t("proposals.list")}>
               <div className="ap-list__rows">
                 {list.map((p) => (
@@ -375,6 +378,7 @@ function DecideAll({ proposals }: { proposals: Proposal[] }) {
       },
     );
   };
+
   return (
     // biome-ignore lint/a11y/useSemanticElements: a pair of buttons, not form fields
     <div className="proposals-all" role="group" aria-label={t("proposals.all.label")}>

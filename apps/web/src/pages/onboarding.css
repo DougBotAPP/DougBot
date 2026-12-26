@@ -284,7 +284,7 @@
   .onb__actions {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
   }
-  html:has(.onb) {
+  html[data-onb] {
     scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px);
   }
 }

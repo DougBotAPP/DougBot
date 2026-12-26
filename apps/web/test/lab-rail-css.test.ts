@@ -196,12 +196,12 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     const wide = atRule(LAB, "@media (min-width: 761px)");
     const simple = atRule(read("apps/web/src/simple-mode.css"), "@media (min-width: 761px)");
     const right = sides(last(wide, 'html[data-shape="lab"] .shell', "padding"));
-    expect(last(wide, 'html[data-shape="lab"] .shell:has(> .lab-rail--left)', "padding-inline")).toBe(
+    expect(last(wide, 'html[data-shape="lab"] .shell[data-rail-side="left"]', "padding-inline")).toBe(
       `${right.right} ${right.left}px`,
     );
     expect(last(wide, ".lab-rail.lab-rail--left", "margin")).toBe("0 calc(-1 * var(--rail-air)) 0 0");
     const inSimple = 'html[data-shape="lab"][data-simple-mode] .shell';
-    expect(last(simple, `${inSimple}:has(> .lab-rail--left)`, "padding-inline")).toBe(
+    expect(last(simple, `${inSimple}[data-rail-side="left"]`, "padding-inline")).toBe(
       `0 ${last(simple, inSimple, "padding-left")}`,
     );
     expect(last(simple, "html[data-simple-mode] .lab-rail.lab-rail--left", "margin-inline")).toBe(

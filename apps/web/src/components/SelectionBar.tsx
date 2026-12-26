@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useDomFlag } from "@/lib/dom-flag";
 
 /**
  * The glass bar of a multi-select (Drive, Threads): fixed at the bottom of the work area, centered on it.
@@ -8,6 +9,7 @@ import { createPortal } from "react-dom";
  * `fixed` reaches the bottom on a short list).
  */
 export function SelectionBar({ label, children }: { label: string; children: ReactNode }) {
+  useDomFlag("body", "data-drive-selbar", true);
   return createPortal(
     <div className="drive-selbar" role="toolbar" aria-label={label}>
       {children}

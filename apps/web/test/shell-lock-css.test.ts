@@ -3,7 +3,7 @@ import { builtCss, declarations, topLevel } from "./built-css";
 
 test("the workspace shell locks the viewport like an app without affecting scrollable public pages", async () => {
   const css = topLevel(await builtCss("src/styles.css"));
-  for (const selector of ["html:has(.shell)", "html:has(.shell) body"]) {
+  for (const selector of ["html[data-shell]", "html[data-shell] body"]) {
     const decls = declarations(css, selector);
     expect(decls).toContainEqual(["overflow", "hidden"]);
     expect(decls).toContainEqual(["overscroll-behavior", "none"]);

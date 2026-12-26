@@ -17,6 +17,7 @@ import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { ConversationsGhost } from "@/components/lab/ConversationsGhost";
 import { railClass } from "@/components/lab/rail-class";
 import { inDesktopApp } from "@/lib/desktop-env";
+import { useDomFlag } from "@/lib/dom-flag";
 import { useSidebarWidth } from "@/lib/sidebar-width";
 
 let ghostsOnScreen = 0;
@@ -52,6 +53,7 @@ export function ShellGhost() {
   useLayoutEffect(() => {
     if (lab) document.documentElement.dataset.shape = "lab";
   }, [lab]);
+  useDomFlag("html", "data-shell", lab);
   useEffect(() => {
     ghostsOnScreen += 1;
     return () => {
@@ -130,7 +132,12 @@ export function ShellGhost() {
           </div>
         </div>
       )}
-      <SkeletonGroup label={t("sky.boot")} delayMs={0} className="shell shell-ghost">
+      <SkeletonGroup
+        label={t("sky.boot")}
+        delayMs={0}
+        className="shell shell-ghost"
+        data-rail-side={railLeft ? "left" : undefined}
+      >
         {railLeft && rail}
         {!chatRight && side}
         <div className="shell__work">

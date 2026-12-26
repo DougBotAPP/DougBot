@@ -1,6 +1,8 @@
 import { cx, Skeleton, SkeletonConversationRows, SkeletonGroup } from "@dougbot/ui/boot";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { NavToggle } from "@/components/nav-id";
+import { useAncestorFlag } from "@/lib/dom-flag";
 
 // Its own module, not the conversation's: a page change shows it while the conversation's code still loads (the
 // router's pending page, components/PagePending.tsx), so it must not bring that code with it.
@@ -23,9 +25,11 @@ export function ChannelSkeleton({
   dm?: "agent" | "person";
 } = {}) {
   const { t } = useTranslation();
+  const root = useRef<HTMLElement>(null);
+  useAncestorFlag(root, ".shell", "data-channel-header", !panel);
   const Tag = panel ? "section" : "main";
   return (
-    <Tag className={cx("shell__main shell__main--chat", panel && "thread-panel__chat")}>
+    <Tag ref={root} className={cx("shell__main shell__main--chat", panel && "thread-panel__chat")}>
       <SkeletonGroup label={t("common.loadingMessages")} className="channel__skeleton" delayMs={delayMs}>
         {dm ? (
           <header className="channel__header">
