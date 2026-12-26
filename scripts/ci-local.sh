@@ -29,7 +29,17 @@ need bun "https://bun.sh"
 need shellcheck "brew install shellcheck, or apt-get install shellcheck"
 need gitleaks "brew install gitleaks, or https://github.com/gitleaks/gitleaks/releases"
 
-echo "local CI on $(git rev-parse --short HEAD), log: $log"
+# The tests run as CI runs them, each file in a process of its own (--parallel), but with fewer workers on a busy
+# computer: three for every four cores, as CI's web job, and at most one for every 3 GB of available memory (a
+# worker holds about 1.2 GB). One process for a whole step, as before, grew to 12-17 GB and was killed for memory
+# on a shared server. TEST_WORKERS overrides.
+cores=$(nproc 2> /dev/null || sysctl -n hw.ncpu 2> /dev/null || echo 4)
+mem_gb=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2> /dev/null)
+workers=$((cores * 3 / 4))
+[ -n "$mem_gb" ] && [ $((mem_gb / 3)) -lt "$workers" ] && workers=$((mem_gb / 3))
+[ "$workers" -ge 1 ] || workers=1
+workers=${TEST_WORKERS:-$workers}
+echo "local CI on $(git rev-parse --short HEAD), log: $log, $workers test workers"
 step "install" "bun install --frozen-lockfile"
 step "lint and format" "bun run lint"
 step "shell scripts" "shellcheck install.sh deploy/*.sh deploy/backup/*.sh scripts/*.sh"
@@ -44,16 +54,16 @@ step "build web and server" "bun run build"
 step "migrations up to date with the schema" \
   "bun run db:generate ci-drift-check < /dev/null; s=\$(git status --porcelain -- packages/db/migrations); echo \"\$s\"; if [ -n \"\$s\" ]; then git checkout -- packages/db/migrations; git clean -fdq -- packages/db/migrations; exit 1; fi"
 step "migrations keep the running version working" "bun test scripts/check-migrations.test.ts && bun run check:migrations"
-step "deploy and backup scripts" "bun test ./deploy"
-step "test backend 1/3" "bun test packages/engine/test/[a-m]*.test.ts"
-step "test backend 2/3" "bun test packages/engine/test/[!a-m]*.test.ts packages/engine/test/autonomy packages/engine/test/conformance packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli"
-step "test backend 3/3" "bun test apps/server apps/extension"
+step "deploy and backup scripts" "bun test --parallel=$workers ./deploy"
+step "test backend 1/3" "bun test --parallel=$workers packages/engine/test/[a-m]*.test.ts"
+step "test backend 2/3" "bun test --parallel=$workers packages/engine/test/[!a-m]*.test.ts packages/engine/test/autonomy packages/engine/test/conformance packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli"
+step "test backend 3/3" "bun test --parallel=$workers apps/server apps/extension"
 geometry=$(mktemp -d "${TMPDIR:-/tmp}/agentes-geometry.XXXXXX")
-step "test web and design system" "GEOMETRY_OUT=$geometry bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui"
+step "test web and design system" "GEOMETRY_OUT=$geometry bun test --parallel=$workers --preload ./scripts/geometry/capture.ts apps/web packages/ui"
 step "geometry" "bun run check:geometry $geometry --text-size xs,xl"
 rm -rf "$geometry"
 step "test new event dialog alone" "RUN_NEW_EVENT=1 bun test --timeout 20000 apps/web/test/new-event.test.tsx"
-step "test phone and desktop apps" "bun test apps/mobile/test apps/desktop/test"
+step "test phone and desktop apps" "bun test --parallel=$workers apps/mobile/test apps/desktop/test"
 # This branch's own history: other local branches' commits are theirs to scan.
 step "secret scan" "gitleaks git --config .gitleaks.toml --log-opts=HEAD --no-banner --redact --exit-code 1 ."
 step "boundaries" "bun run check:boundaries"
