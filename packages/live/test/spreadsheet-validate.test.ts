@@ -85,6 +85,16 @@ describe("validateSpreadsheet", () => {
       [{ s: { glow: 1 } }, 'an unknown style "glow"'],
       [{ s: { fc: "red" } }, 'a style "fc" out of shape'],
       [{ s: { nf: "0".repeat(300) } }, "a number format past the limit"],
+      // Error priority preserved: unknown style beats bad value; long nf beats bad value; empty nf / bad bd / fs bounds caught.
+      [{ s: { fc: "red", glow: 1 } }, 'an unknown style "glow"'],
+      [{ s: { fc: "red", nf: "0".repeat(300) } }, "a number format past the limit"],
+      [{ s: { nf: "" } }, 'a style "nf" out of shape'],
+      [{ s: { fs: 2 } }, 'a style "fs" out of shape'],
+      [{ s: { fs: 200 } }, 'a style "fs" out of shape'],
+      [{ s: { bd: {} } }, 'a style "bd" out of shape'],
+      [{ s: { bd: { t: { w: 9 } } } }, 'a style "bd" out of shape'],
+      [{ s: { ha: "x" } }, 'a style "ha" out of shape'],
+      [{ s: { va: "x" } }, 'a style "va" out of shape'],
     ];
     for (const [raw, words] of cases) {
       const { doc, sheet } = sheetDoc();
@@ -94,6 +104,14 @@ describe("validateSpreadsheet", () => {
       expect(problems).toHaveLength(1);
       expect(problems[0]).toContain(words);
     }
+    // Valid edge styles (General nf, 3-char hex, boolean 1/true, valid border) pass cleanly.
+    const { doc, sheet } = sheetDoc();
+    const cells = sheetMap(doc, sheet)?.get("cells") as Y.Map<unknown>;
+    cells.set(cellKey(rowIds(doc, sheet)[0] as string, colIds(doc, sheet)[0] as string), {
+      v: 1,
+      s: { b: true, fc: "#abc", bg: "#123456", nf: "General", fs: 6, ha: "l", va: "t", bd: { t: { w: 1 } } },
+    });
+    expect(validateSpreadsheet(doc)).toEqual([]);
   });
 
   test("limits", () => {

@@ -62,6 +62,43 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("additive partial indexes for active/open hot paths install cleanly", async () => {
+    const wanted = [
+      "live_voice_sessions_open_started_idx",
+      "live_voice_sessions_open_org_agent_idx",
+      "live_voice_sessions_open_user_idx",
+      "voice_clips_live_audio_created_idx",
+      "voice_clips_live_audio_org_idx",
+      "agents_twin_id_idx",
+      "connector_connections_active_connector_exp_idx",
+      "connector_connections_active_account_idx",
+      "mcp_event_subscriptions_active_conn_idx",
+      "mcp_event_subscriptions_active_poll_due_idx",
+      "outbox_active_org_msg_id_idx",
+    ];
+    const rows = rowsOf<{ indexname: string; indexdef: string }>(
+      await db.execute(sql`
+        select indexname, indexdef from pg_indexes
+        where schemaname = 'public'
+          and indexname in (
+            'live_voice_sessions_open_started_idx',
+            'live_voice_sessions_open_org_agent_idx',
+            'live_voice_sessions_open_user_idx',
+            'voice_clips_live_audio_created_idx',
+            'voice_clips_live_audio_org_idx',
+            'agents_twin_id_idx',
+            'connector_connections_active_connector_exp_idx',
+            'connector_connections_active_account_idx',
+            'mcp_event_subscriptions_active_conn_idx',
+            'mcp_event_subscriptions_active_poll_due_idx',
+            'outbox_active_org_msg_id_idx'
+          )
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+    for (const row of rows) expect(row.indexdef).toContain(" WHERE ");
+  });
 });
 
 describe("agents", () => {

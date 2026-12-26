@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -70,7 +71,13 @@ export const liveVoiceSessions = pgTable(
     stageFileId: uuid(),
     stageKind: text().$type<"spreadsheet" | "document" | "slides" | "canvas">(),
   },
-  (t) => [index().on(t.orgId, t.startedAt), index().on(t.userId, t.startedAt)],
+  (t) => [
+    index().on(t.orgId, t.startedAt),
+    index().on(t.userId, t.startedAt),
+    index("live_voice_sessions_open_started_idx").on(t.startedAt).where(sql`${t.endedAt} is null`),
+    index("live_voice_sessions_open_org_agent_idx").on(t.orgId, t.agentId).where(sql`${t.endedAt} is null`),
+    index("live_voice_sessions_open_user_idx").on(t.userId).where(sql`${t.endedAt} is null`),
+  ],
 );
 
 export interface LiveRoomPerson {

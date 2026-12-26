@@ -32,6 +32,15 @@ export function newLiveDoc(kind: LiveKind, opts: { sheetName?: string } = {}): Y
   return doc;
 }
 
+/** The preview of a document of `kind`, without rendering a document's full Markdown. */
+export function livePreviewOf(
+  doc: Y.Doc,
+  kind: LiveKind,
+  opts: Omit<live.LiveReadOptions, "kind"> = {},
+): live.LivePreview {
+  return live.livePreview(doc, { ...opts, kind });
+}
+
 /** The preview of a document of `kind` (the file's kind, whatever the document says of itself). */
 export function liveContentOf(doc: Y.Doc, kind: LiveKind): LiveContent {
   if (kind === "document") {
@@ -76,8 +85,8 @@ export function snapshotContent(kind: LiveKind, snapshot: Uint8Array, contentTyp
 }
 
 /** What search finds a live file by: sheet names and cells, slides' text and notes, a canvas's or a document's words. */
-export function liveExcerpt(doc: Y.Doc): string {
-  return live.liveText(doc).replace(/\s+/g, " ").trim().slice(0, EXCERPT_CHARS);
+export function liveExcerpt(doc: Y.Doc, opts?: live.LiveReadOptions): string {
+  return live.liveText(doc, opts).replace(/\s+/g, " ").trim().slice(0, EXCERPT_CHARS);
 }
 
 /** What breaks the document's rules of shape or its limits, as sentences (empty: nothing). */

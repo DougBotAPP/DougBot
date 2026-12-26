@@ -1,9 +1,9 @@
 import * as Y from "yjs";
 import { LIVE_LIMITS } from "../limits";
 import { overwriteMap } from "../restore";
-import { richLength, richText } from "../rich/text";
+import { richLength } from "../rich/text";
 import { readRich } from "../rich/yjs";
-import { arrowPath, union } from "./geometry";
+import { arrowPath } from "./geometry";
 import {
   canvasBackground,
   canvasMapOf,
@@ -42,9 +42,37 @@ function thinPoints(points: readonly number[], max: number): number[] {
   return out;
 }
 
-/** The words a shape shows: its text, a frame's name, an arrow's label, an image's description or prompt. */
-function wordsOf(shape: ShapeView): string {
-  if (shape.text) return richText(shape.text);
+/** Extracts plain text directly from a rich `Y.XmlFragment` without normalizing marks or allocating run arrays. */
+function inlinePlainText(node: Y.XmlElement | Y.XmlText): string {
+  if (node instanceof Y.XmlText) return Y.Text.prototype.toString.call(node);
+  let out = "";
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child instanceof Y.XmlText) out += Y.Text.prototype.toString.call(child);
+    else if (child instanceof Y.XmlElement) {
+      out += child.nodeName === "hard_break" ? "\n" : inlinePlainText(child);
+    }
+  }
+  return out;
+}
+
+function plainFragmentText(fragment: Y.XmlFragment): string {
+  let out = "";
+  let first = true;
+  for (let child = fragment.firstChild; child; child = child.nextSibling) {
+    if (!(child instanceof Y.XmlElement || child instanceof Y.XmlText)) continue;
+    const text = inlinePlainText(child);
+    if (!first) out += "\n";
+    first = false;
+    out += text;
+  }
+  return out.includes("\r") ? out.replace(/\r\n?/g, "\n") : out;
+}
+
+/** The words a shape shows: reads its rich text lazily from `shapesMap` only when needed. */
+function shapeWords(shape: ShapeView, shapesMap: Y.Map<Y.Map<unknown>>): string {
+  const raw = shapesMap.get(shape.id);
+  const fragment = raw instanceof Y.Map ? raw.get("text") : undefined;
+  if (fragment instanceof Y.XmlFragment) return plainFragmentText(fragment);
   return shape.name ?? shape.label ?? shape.alt ?? shape.gen?.prompt ?? shape.prompt ?? "";
 }
 
@@ -54,16 +82,25 @@ function wordsOf(shape: ShapeView): string {
  * words; an arrow its line, route and heads; a pen stroke a few of its points.
  */
 export function canvasPreview(doc: Y.Doc): CanvasPreview {
-  const all = readShapes(doc);
+  const all = readShapes(doc, { text: false });
   const byId = shapeIndex(all);
-  const shapes = all.filter((shape) => !shape.hidden);
-  const bounds = union(shapes.map((shape) => shapeBounds(shape, byId)));
-  const area = new Map(
-    shapes.map((shape) => {
-      const box = shapeBounds(shape, byId);
-      return [shape.id, box.w * box.h] as const;
-    }),
-  );
+  const shapes: ShapeView[] = [];
+  const area = new Map<string, number>();
+  let x1 = Number.POSITIVE_INFINITY;
+  let y1 = Number.POSITIVE_INFINITY;
+  let x2 = Number.NEGATIVE_INFINITY;
+  let y2 = Number.NEGATIVE_INFINITY;
+  for (const shape of all) {
+    if (shape.hidden) continue;
+    shapes.push(shape);
+    const box = shapeBounds(shape, byId);
+    x1 = Math.min(x1, box.x, box.x + box.w);
+    y1 = Math.min(y1, box.y, box.y + box.h);
+    x2 = Math.max(x2, box.x, box.x + box.w);
+    y2 = Math.max(y2, box.y, box.y + box.h);
+    area.set(shape.id, box.w * box.h);
+  }
+  const bounds = Number.isFinite(x1) ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null;
   const chosen = new Set(
     [...shapes]
       .sort(
@@ -73,6 +110,7 @@ export function canvasPreview(doc: Y.Doc): CanvasPreview {
       .slice(0, PREVIEW_SHAPES)
       .map((shape) => shape.id),
   );
+  const shapesMap = shapesMapOf(doc);
   const out: CanvasPreviewShape[] = [];
   for (const shape of shapes) {
     if (!chosen.has(shape.id)) continue;
@@ -85,7 +123,7 @@ export function canvasPreview(doc: Y.Doc): CanvasPreview {
     if (shape.kind) item.kind = shape.kind;
     if (shape.asset) item.asset = shape.asset;
     if (shape.crop) item.crop = shape.crop;
-    const words = wordsOf(shape).replace(/\s+/g, " ").trim();
+    const words = shapeWords(shape, shapesMap).replace(/\s+/g, " ").trim();
     if (words) item.text = words.slice(0, PREVIEW_TEXT);
     if (shape.type === "arrow") {
       const from = resolveEnd(shape.from, byId);
@@ -108,13 +146,16 @@ const TEXT_CHARS = 20_000;
 
 /** The canvas's words: frame by frame (each frame's name, then what's in it, top to bottom), then the rest. */
 export function canvasText(doc: Y.Doc): string {
-  const shapes = readShapes(doc);
+  const shapes = readShapes(doc, { text: false });
+  const shapesMap = shapesMapOf(doc);
+  const ids = new Set<string>();
   const children = new Map<string, ShapeView[]>();
   for (const shape of shapes) {
+    ids.add(shape.id);
     const key = shape.parent ?? "";
-    const list = children.get(key) ?? [];
-    list.push(shape);
-    children.set(key, list);
+    const list = children.get(key);
+    if (list) list.push(shape);
+    else children.set(key, [shape]);
   }
   const lines: string[] = [];
   let length = 0;
@@ -122,15 +163,17 @@ export function canvasText(doc: Y.Doc): string {
   const visit = (shape: ShapeView) => {
     if (seen.has(shape.id) || length >= TEXT_CHARS) return;
     seen.add(shape.id);
-    const words = wordsOf(shape).trim();
+    const words = shapeWords(shape, shapesMap).trim();
     if (words) {
       lines.push(words);
       length += words.length + 1;
     }
-    const inside = [...(children.get(shape.id) ?? [])].sort((a, b) => a.y - b.y || a.x - b.x);
+    const list = children.get(shape.id);
+    if (!list) return;
+    const inside = [...list].sort((a, b) => a.y - b.y || a.x - b.x);
     for (const child of inside) visit(child);
   };
-  const top = shapes.filter((shape) => !shape.parent || !shapes.some((s) => s.id === shape.parent));
+  const top = shapes.filter((shape) => !shape.parent || !ids.has(shape.parent));
   for (const shape of top.sort((a, b) => a.y - b.y || a.x - b.x)) visit(shape);
   for (const shape of shapes) visit(shape);
   return lines.join("\n").slice(0, TEXT_CHARS);

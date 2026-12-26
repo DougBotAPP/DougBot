@@ -75,6 +75,9 @@ export const outbox = pgTable(
       .on(t.dedupeKey.op("text_pattern_ops"))
       .where(sql`${t.kind} = 'agent_run.execute'`)
       .concurrently(),
+    index("outbox_active_org_msg_id_idx")
+      .on(t.orgId, t.kind, sql`(${t.payload}->>'messageId')`)
+      .where(sql`${t.status} in ('pending', 'processing')`),
   ],
 );
 

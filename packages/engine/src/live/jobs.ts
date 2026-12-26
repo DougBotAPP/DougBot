@@ -1,10 +1,11 @@
 import { liveTopic, type PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { SheetEngine } from "@dougbot/live";
 import * as Y from "yjs";
 import { type ArtifactAuthor, type ArtifactDeps, isLiveArtifactKind, touchLiveArtifact } from "../artifacts";
 import { enqueue, type JobHandlers, type OutboxJob } from "../outbox";
 import { idleDecision, LIVE_CHECKPOINTS, writeCheckpoint } from "./checkpoints";
-import { liveContentOf, liveExcerpt, liveProblems } from "./preview";
+import { liveExcerpt, livePreviewOf, liveProblems } from "./preview";
 import { docOf, liveDocMeta, loadStored, writeCompacted } from "./store";
 
 /**
@@ -82,8 +83,13 @@ export async function compactLiveDoc(deps: LiveJobDeps, orgId: string, fileId: s
   let excerpt: string;
   try {
     state = Y.encodeStateAsUpdate(doc);
-    preview = liveContentOf(doc, kind).preview as unknown as Record<string, unknown>;
-    excerpt = liveExcerpt(doc);
+    const engine = kind === "spreadsheet" ? new SheetEngine(doc) : undefined;
+    try {
+      preview = livePreviewOf(doc, kind, { engine }) as unknown as Record<string, unknown>;
+      excerpt = liveExcerpt(doc, { kind, engine });
+    } finally {
+      engine?.destroy();
+    }
     // Counts are checked on every change; the rest of the rules of shape here, where reading the whole is affordable.
     const problems = liveProblems(doc);
     if (problems.length > 0) {

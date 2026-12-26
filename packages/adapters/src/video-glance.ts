@@ -126,9 +126,12 @@ async function run(binary: string, args: string[]) {
   return { code, err };
 }
 
+/** Maximum concurrent ffmpeg frame/audio extractions per glance. */
+const GLANCE_CONCURRENCY = 4;
+
 const readOrNull = (path: string) =>
   readFile(path).then(
-    (b) => (b.byteLength > 0 ? new Uint8Array(b) : null),
+    (b) => (b.byteLength > 0 ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null),
     () => null,
   );
 
@@ -147,17 +150,33 @@ export function createFfmpegVideoGlance(binary = findFfmpeg()): GlanceVideo | nu
         reachedOf(
           (await run(binary, ["-hide_banner", "-i", input, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"])).err,
         );
-      const frames: Uint8Array[] = [];
-      for (const [i, at] of glanceTimes(seconds, options.frames ?? framesFor(seconds)).entries()) {
-        const out = join(dir, `f${i}.jpg`);
-        await run(binary, frameArgs(input, at, out));
-        const frame = await readOrNull(out);
-        if (frame) frames.push(frame);
-      }
+      const times = glanceTimes(seconds, options.frames ?? framesFor(seconds));
+      const rawFrames = new Array<Uint8Array | null>(times.length).fill(null);
+      let audio: Uint8Array | null = null;
       const sound = join(dir, "sound.mp3");
-      // A video with no sound ends with an error and writes nothing: no audio.
-      await run(binary, soundArgs(input, sound));
-      return { frames, audio: await readOrNull(sound), seconds };
+      // Start audio extraction alongside frame seeks (audio often takes longest) in a bounded pool.
+      const tasks: (() => Promise<void>)[] = [
+        async () => {
+          // A video with no sound ends with an error and writes nothing: no audio.
+          await run(binary, soundArgs(input, sound));
+          audio = await readOrNull(sound);
+        },
+        ...times.map((at, i) => async () => {
+          const out = join(dir, `f${i}.jpg`);
+          await run(binary, frameArgs(input, at, out));
+          rawFrames[i] = await readOrNull(out);
+        }),
+      ];
+      let next = 0;
+      const worker = async () => {
+        while (next < tasks.length) {
+          const task = tasks[next++];
+          if (task) await task();
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(GLANCE_CONCURRENCY, tasks.length) }, worker));
+      const frames = rawFrames.filter((f): f is Uint8Array => f !== null);
+      return { frames, audio, seconds };
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }

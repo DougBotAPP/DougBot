@@ -4,6 +4,7 @@ import { agentOrigin, SYSTEM } from "@dougbot/live";
 import * as Y from "yjs";
 import {
   compactLiveDoc,
+  createArtifact,
   getArtifact,
   idleDecision,
   LIVE_CHECKPOINT_JOB,
@@ -211,5 +212,24 @@ describe("compaction", () => {
 
   test("a file with no live document, or gone, compacts nothing", async () => {
     expect(await compactLiveDoc(f.artifactDeps, f.org.id, crypto.randomUUID())).toBeNull();
+  });
+
+  test("compacting a live document refreshes its preview and excerpt without rendering Markdown", async () => {
+    const file = await createArtifact(f.artifactDeps, personActor(f.owner.id), f.org.id, {
+      title: "Spec",
+      content: { kind: "document", markdown: "# Initial" },
+    });
+    await docs.edit(f.org.id, file.id, SYSTEM, (doc) => {
+      const body = doc.getXmlFragment("body");
+      const p = new Y.XmlElement("paragraph");
+      const t = new Y.XmlText("Compacted document body");
+      p.insert(0, [t]);
+      body.insert(body.length, [p]);
+    });
+    expect(await compactLiveDoc(f.artifactDeps, f.org.id, file.id)).toMatchObject({ compacted: true, seq: 1 });
+    const [row] = await f.db.select().from(schema.liveDocs).where(eq(schema.liveDocs.artifactId, file.id));
+    expect(JSON.stringify(row?.preview)).toContain("Compacted document body");
+    const [artifact] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, file.id));
+    expect(artifact?.excerpt).toContain("Compacted document body");
   });
 });

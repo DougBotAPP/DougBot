@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { appGrants } from "./apps";
 import { users } from "./auth";
@@ -60,7 +61,14 @@ export const mcpEventSubscriptions = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.routineId), index().on(t.connectionId, t.active)],
+  (t) => [
+    index().on(t.orgId, t.routineId),
+    index().on(t.connectionId, t.active),
+    index("mcp_event_subscriptions_active_conn_idx").on(t.connectionId).where(sql`${t.active} = true`),
+    index("mcp_event_subscriptions_active_poll_due_idx")
+      .on(t.pollDueAt)
+      .where(sql`${t.active} = true and ${t.pollTool} is not null`),
+  ],
 );
 
 /**

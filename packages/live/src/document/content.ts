@@ -1,11 +1,11 @@
 import * as Y from "yjs";
 import { LIVE_LIMITS } from "../limits";
 import { overwriteXml } from "../restore";
-import { blocksText, clipBlocks, isAssetId } from "./blocks";
+import { blockText, clipBlocks, isAssetId } from "./blocks";
 import { documentBody, documentChars, documentSource, documentTableCells } from "./ops";
 import { DOC_BODY, isDocBlockName } from "./schema";
-import type { DocumentPreview } from "./types";
-import { readBlocks } from "./yjs";
+import type { DocBlock, DocumentPreview } from "./types";
+import { readBlockNode } from "./yjs";
 
 /**
  * A document as a whole (ADR 0200, ADR 0196 §7): its preview (what cards and the Drive draw), its text (what search
@@ -21,21 +21,14 @@ const TEXT_CHARS = 20_000;
 /** A document's first blocks, clipped, with its size and where it came from (no title: the file has one). */
 export function documentPreview(doc: Y.Doc): DocumentPreview {
   const body = documentBody(doc);
-  const head = new Y.Doc();
-  let blocks: ReturnType<typeof readBlocks>;
-  try {
-    // Only the first blocks are read into plain data, however long the document is.
-    const fragment = head.getXmlFragment("x");
-    fragment.insert(
-      0,
-      body
-        .slice(0, PREVIEW_BLOCKS)
-        .filter((n): n is Y.XmlElement | Y.XmlText => n instanceof Y.XmlElement || n instanceof Y.XmlText)
-        .map((n) => n.clone()),
-    );
-    blocks = readBlocks(fragment);
-  } finally {
-    head.destroy();
+  const blocks: DocBlock[] = [];
+  // Only the first blocks are read directly from the live fragment, avoiding temporary Y.Doc clones.
+  let seen = 0;
+  for (let node = body.firstChild; node !== null && seen < PREVIEW_BLOCKS; node = node.nextSibling, seen++) {
+    if (node instanceof Y.XmlElement || node instanceof Y.XmlText) {
+      const block = readBlockNode(node, true);
+      if (block) blocks.push(block);
+    }
   }
   const preview: DocumentPreview = {
     blocks: clipBlocks(blocks, PREVIEW_CHARS),
@@ -49,7 +42,20 @@ export function documentPreview(doc: Y.Doc): DocumentPreview {
 
 /** The document's words, block by block (at most 20,000 characters). */
 export function documentText(doc: Y.Doc): string {
-  return blocksText(readBlocks(documentBody(doc))).slice(0, TEXT_CHARS);
+  const body = documentBody(doc);
+  const parts: string[] = [];
+  let len = 0;
+  for (let node = body.firstChild; node !== null; node = node.nextSibling) {
+    if (!(node instanceof Y.XmlElement || node instanceof Y.XmlText)) continue;
+    const block = readBlockNode(node, true);
+    if (!block) continue;
+    const text = blockText(block);
+    if (parts.length > 0) len += 1;
+    parts.push(text);
+    len += text.length;
+    if (len >= TEXT_CHARS) break;
+  }
+  return parts.join("\n").slice(0, TEXT_CHARS);
 }
 
 /** What breaks the document's rules of shape or `LIVE_LIMITS` (sentences for the logs; empty when nothing does). */

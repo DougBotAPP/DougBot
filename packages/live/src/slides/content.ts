@@ -1,10 +1,22 @@
 import * as Y from "yjs";
+import { compareStack } from "../fractional";
 import { LIVE_LIMITS } from "../limits";
 import { overwriteArray, overwriteMap } from "../restore";
-import { clipRich, richLength, richText } from "../rich/text";
+import { clipRich, richLength } from "../rich/text";
 import { readRich } from "../rich/yjs";
 import { addSlide } from "./ops";
-import { coord, deckMapOf, deckTheme, readSlide, slideIdsOf, slideOrderOf, slidesMapOf } from "./store";
+import {
+  cleanChart,
+  cleanTable,
+  coord,
+  deckMapOf,
+  deckTheme,
+  elementsMapOf,
+  readSlide,
+  slideIdsOf,
+  slideOrderOf,
+  slidesMapOf,
+} from "./store";
 import { DEFAULT_THEME, SLIDE_H, SLIDE_W } from "./themes";
 import { type ElementView, isElementType, isSlideLayout, type SlidesPreview, type SlideView } from "./types";
 
@@ -72,27 +84,87 @@ export function slidesPreview(doc: Y.Doc): SlidesPreview {
 /** The most text `slidesText` gives (search reads the first 20,000 characters). */
 const TEXT_CHARS = 20_000;
 
-function elementText(el: ElementView): string {
-  if (el.text) return richText(el.text);
-  if (el.table) return el.table.rows.map((row) => row.join(" | ")).join("\n");
-  if (el.chart) {
-    const parts = [el.chart.title, el.chart.subtitle ?? "", el.chart.labels.join(", ")];
-    parts.push(el.chart.series.map((s) => s.name).join(", "));
+/** Extracts plain text directly from a rich `Y.XmlFragment` without normalizing marks or allocating run arrays. */
+function inlinePlainText(node: Y.XmlElement | Y.XmlText): string {
+  if (node instanceof Y.XmlText) return Y.Text.prototype.toString.call(node);
+  let out = "";
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child instanceof Y.XmlText) out += Y.Text.prototype.toString.call(child);
+    else if (child instanceof Y.XmlElement) {
+      out += child.nodeName === "hard_break" ? "\n" : inlinePlainText(child);
+    }
+  }
+  return out;
+}
+
+function plainFragmentText(fragment: Y.XmlFragment): string {
+  let out = "";
+  let first = true;
+  for (let child = fragment.firstChild; child; child = child.nextSibling) {
+    if (!(child instanceof Y.XmlElement || child instanceof Y.XmlText)) continue;
+    const text = inlinePlainText(child);
+    if (!first) out += "\n";
+    first = false;
+    out += text;
+  }
+  return out.includes("\r") ? out.replace(/\r\n?/g, "\n") : out;
+}
+
+/** Extracts the searchable text directly from an element map without validating styles or layout geometry. */
+function rawElementText(type: string, el: Y.Map<unknown>): string {
+  if (type === "text" || type === "shape") {
+    const frag = el.get("text");
+    return frag instanceof Y.XmlFragment ? plainFragmentText(frag) : "";
+  }
+  if (type === "table") {
+    const table = cleanTable(el.get("table"));
+    return table ? table.rows.map((row) => row.join(" | ")).join("\n") : "";
+  }
+  if (type === "chart") {
+    const chart = cleanChart(el.get("chart"));
+    if (!chart) return "";
+    const parts = [chart.title, chart.subtitle ?? "", chart.labels.join(", ")];
+    parts.push(chart.series.map((s) => s.name).join(", "));
     return parts.filter(Boolean).join("\n");
   }
-  return el.alt ?? "";
+  if (type === "image") {
+    const alt = el.get("alt");
+    return typeof alt === "string" && alt ? alt.slice(0, 1000) : "";
+  }
+  return "";
 }
 
 /** The words of the presentation, slide by slide in reading order (top to bottom, left to right), with the notes. */
 export function slidesText(doc: Y.Doc): string {
   const out: string[] = [];
   let length = 0;
+  const slides = slidesMapOf(doc);
   for (const id of slideIdsOf(doc)) {
-    const slide = readSlide(doc, id);
-    if (!slide) continue;
-    const elements = [...slide.elements].sort((a, b) => a.y - b.y || a.x - b.x);
-    const words = [...elements.map(elementText), slide.notes].filter((text) => text.trim()).join("\n");
-    if (!words) continue;
+    const slide = slides.get(id);
+    if (!(slide instanceof Y.Map)) continue;
+    const items: { id: string; x: number; y: number; z: string; text: string }[] = [];
+    elementsMapOf(slide)?.forEach((value, elId) => {
+      if (!(value instanceof Y.Map)) return;
+      const type = value.get("type");
+      if (!isElementType(type) || type === "line") return;
+      const text = rawElementText(type, value);
+      if (!text.trim()) return;
+      const rawZ = value.get("z");
+      items.push({
+        id: elId,
+        x: coord(value.get("x")) ?? 0,
+        y: coord(value.get("y")) ?? 0,
+        z: typeof rawZ === "string" ? rawZ : "",
+        text,
+      });
+    });
+    if (items.length > 1) items.sort((a, b) => a.y - b.y || a.x - b.x || compareStack(a, b));
+    const parts = items.map((item) => item.text);
+    const rawNotes = slide.get("notes");
+    const notes = rawNotes instanceof Y.Text ? rawNotes.toString() : typeof rawNotes === "string" ? rawNotes : "";
+    if (notes.trim()) parts.push(notes);
+    if (parts.length === 0) continue;
+    const words = parts.join("\n");
     out.push(words);
     length += words.length + 2;
     if (length >= TEXT_CHARS) break;

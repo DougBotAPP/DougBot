@@ -99,15 +99,15 @@ export class StatementCachePGlite extends PGlite {
     options: QueryOptions | undefined,
     inTransaction: boolean,
   ): Promise<Results<T>> {
-    let replies: Reply[];
+    let executed: Executed;
     try {
-      replies = await this.#execute(query, params, options, inTransaction);
+      executed = await this.#execute(query, params, options, inTransaction);
     } catch (error) {
       // As PGlite's `query` throws it (`makePGliteError`).
       if (error instanceof messages.DatabaseError) Object.assign(error, { query, params, queryOptions: options });
       throw error;
     }
-    const result = resultOf<T>(replies, this.parsers, options);
+    const result = resultOf<T>(executed.replies, this.parsers, options, executed.statement);
     if (!inTransaction && !(result.command === "SELECT" && !WRITE_HINT.test(query))) await this.syncToFs();
     return result;
   }
@@ -117,15 +117,18 @@ export class StatementCachePGlite extends PGlite {
     params: unknown[],
     options: QueryOptions | undefined,
     inTransaction: boolean,
-  ): Promise<Reply[]> {
+  ): Promise<Executed> {
     const notices = { syncToFs: false, onNotice: options?.onNotice };
     const kept = this.#stale ? undefined : this.#kept.get(query);
     if (kept) {
       this.#kept.delete(query);
       this.#kept.set(query, kept);
-      if (params.length !== kept.types.length) return this.#unnamed(query, params, options);
+      if (params.length !== kept.types.length) return { replies: await this.#unnamed(query, params, options) };
       try {
-        return await this.execProtocolStream(this.#bindAndRun(kept, params, options), notices);
+        return {
+          replies: await this.execProtocolStream(this.#bindAndRun(kept, params, options), notices),
+          statement: kept,
+        };
       } catch (error) {
         if (!lost(error)) throw error;
         // It went away or its columns changed under it, which nothing here did: it is prepared again, as PGlite would
@@ -164,10 +167,13 @@ export class StatementCachePGlite extends PGlite {
       });
       throw error;
     }
-    const statement: Kept = { name, types: parse.parseDescribeStatementResults(described) };
+    const statement = describeOf(name, described);
     this.#kept.set(query, statement);
-    if (params.length !== statement.types.length) return this.#unnamed(query, params, options);
-    return this.execProtocolStream(this.#bindAndRun(statement, params, options), notices);
+    if (params.length !== statement.types.length) return { replies: await this.#unnamed(query, params, options) };
+    return {
+      replies: await this.execProtocolStream(this.#bindAndRun(statement, params, options), notices),
+      statement,
+    };
   }
 
   /**
@@ -192,10 +198,10 @@ export class StatementCachePGlite extends PGlite {
     return replies;
   }
 
-  /** Bind, describe the portal, execute and sync, in one message: PGlite's last steps of `query`. */
+  /** Bind, execute and sync, in one message: result column metadata was cached from `Describe Statement`. */
   #bindAndRun(statement: Kept, params: unknown[], options: QueryOptions | undefined): Uint8Array {
-    const values = this.#values(statement.types, params, options);
-    return joined([protocol.serialize.bind({ statement: statement.name, values }), DESCRIBE_PORTAL, EXECUTE, SYNC]);
+    const values = params.length === 0 ? EMPTY_VALUES : this.#values(statement.types, params, options);
+    return joined([protocol.serialize.bind({ statement: statement.name, values }), EXECUTE_SYNC]);
   }
 
   /** Each value as PGlite's `query` sends it: by its parameter's type, the query's serializer before the database's. */
@@ -216,10 +222,26 @@ interface Kept {
   name: string;
   /** Its parameters' types, as Postgres described them when it was prepared. */
   types: number[];
+  /** Its result columns, as Postgres described them when it was prepared (empty on NoData). */
+  fields: { name: string; dataTypeID: number }[];
+  fieldNames: string[];
+  fieldTypes: number[];
+}
+
+interface Executed {
+  replies: Reply[];
+  statement?: Kept;
 }
 
 type Reply = Awaited<ReturnType<PGlite["execProtocolStream"]>>[number];
 type Parsers = PGlite["parsers"];
+type TypeParser = (value: string, typeId: number) => unknown;
+
+const EMPTY_VALUES: (string | null)[] = [];
+const EMPTY_FIELDS: { name: string; dataTypeID: number }[] = [];
+const EMPTY_NAMES: string[] = [];
+const EMPTY_TYPES: number[] = [];
+const FALLBACK_PARSERS = types.parsers as Record<number, TypeParser | undefined>;
 
 /** Blanks, comments and opening parentheses (a union's first part) before a statement's first word. */
 const LEAD = String.raw`^(?:\s|--[^\n]*(?:\n|$)|/\*[\s\S]*?\*/|\()*`;
@@ -242,6 +264,36 @@ const COUNTED = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
 const SYNC = protocol.serialize.sync();
 const DESCRIBE_PORTAL = protocol.serialize.describe({ type: "P" });
 const EXECUTE = protocol.serialize.execute({});
+const EXECUTE_SYNC = joined([EXECUTE, SYNC]);
+
+/** Extracts parameter OIDs and result column metadata from `Describe Statement` replies. */
+function describeOf(name: string, described: Reply[]): Kept {
+  let paramTypes: number[] = EMPTY_TYPES;
+  let fields = EMPTY_FIELDS;
+  let fieldNames = EMPTY_NAMES;
+  let fieldTypes = EMPTY_TYPES;
+  for (let i = 0; i < described.length; i++) {
+    const reply = described[i];
+    if (!reply) continue;
+    if (reply.name === "parameterDescription") {
+      paramTypes = (reply as messages.ParameterDescriptionMessage).dataTypeIDs;
+    } else if (reply.name === "rowDescription") {
+      const desc = (reply as messages.RowDescriptionMessage).fields;
+      const len = desc.length;
+      fields = new Array(len);
+      fieldNames = new Array(len);
+      fieldTypes = new Array(len);
+      for (let j = 0; j < len; j++) {
+        const f = desc[j];
+        if (!f) continue;
+        fields[j] = { name: f.name, dataTypeID: f.dataTypeID };
+        fieldNames[j] = f.name;
+        fieldTypes[j] = f.dataTypeID;
+      }
+    }
+  }
+  return { name, types: paramTypes, fields, fieldNames, fieldTypes };
+}
 
 /** A kept statement that is gone, or whose result's columns changed since it was prepared. */
 const lost = (error: unknown) =>
@@ -261,15 +313,22 @@ function joined(parts: Uint8Array[]): Uint8Array {
 }
 
 /**
- * The first result of `replies`, as PGlite's `parseResults` reads it. The query's own parsers come before the
- * database's, looked up through a prototype instead of a copy of every type's parser on each call.
+ * The first result of `replies`, as PGlite's `parseResults` reads it. Column metadata comes from the cached
+ * `Describe Statement` when available (or `rowDescription` on unnamed fallback), and per-column parsers are
+ * resolved once before iterating `dataRow` cells.
  */
-function resultOf<T>(replies: Reply[], defaults: Parsers, options: QueryOptions | undefined): Results<T> {
-  const parsers: Parsers = options?.parsers ? Object.assign(Object.create(defaults), options.parsers) : defaults;
+function resultOf<T>(
+  replies: Reply[],
+  defaults: Parsers,
+  options: QueryOptions | undefined,
+  statement?: Kept,
+): Results<T> {
+  const customParsers = options?.parsers;
   const rows: unknown[] = [];
-  let fields: { name: string; dataTypeID: number }[] = [];
-  let fieldNames: string[] = [];
-  let fieldTypes: number[] = [];
+  let fields: { name: string; dataTypeID: number }[] = statement ? statement.fields.slice() : [];
+  let fieldNames: string[] = statement ? statement.fieldNames : EMPTY_NAMES;
+  let fieldTypes: number[] = statement ? statement.fieldTypes : EMPTY_TYPES;
+  let colParsers: (TypeParser | undefined)[] | null = null;
   const arrayMode = options?.rowMode === "array";
   let affectedRows = 0;
   for (let r = 0; r < replies.length; r++) {
@@ -281,6 +340,7 @@ function resultOf<T>(replies: Reply[], defaults: Parsers, options: QueryOptions 
       fields = new Array(len);
       fieldNames = new Array(len);
       fieldTypes = new Array(len);
+      colParsers = null;
       for (let i = 0; i < len; i++) {
         const f = desc[i];
         if (!f) continue;
@@ -291,14 +351,35 @@ function resultOf<T>(replies: Reply[], defaults: Parsers, options: QueryOptions 
     } else if (reply.name === "dataRow") {
       const values = (reply as messages.DataRowMessage).fields;
       const len = values.length;
+      if (colParsers === null) {
+        colParsers = new Array(len);
+        for (let i = 0; i < len; i++) {
+          const oid = fieldTypes[i] as number;
+          colParsers[i] = (customParsers?.[oid] ?? defaults[oid] ?? FALLBACK_PARSERS[oid]) as TypeParser | undefined;
+        }
+      }
       if (arrayMode) {
         const row = new Array(len);
-        for (let i = 0; i < len; i++) row[i] = types.parseType(values[i] ?? null, fieldTypes[i] as number, parsers);
+        for (let i = 0; i < len; i++) {
+          const raw = values[i];
+          if (raw === null || raw === undefined) {
+            row[i] = null;
+          } else {
+            const fn = colParsers[i];
+            row[i] = fn ? fn(raw, fieldTypes[i] as number) : raw;
+          }
+        }
         rows.push(row);
       } else {
         const obj: Record<string, unknown> = {};
         for (let i = 0; i < len; i++) {
-          obj[fieldNames[i] as string] = types.parseType(values[i] ?? null, fieldTypes[i] as number, parsers);
+          const raw = values[i];
+          if (raw === null || raw === undefined) {
+            obj[fieldNames[i] as string] = null;
+          } else {
+            const fn = colParsers[i];
+            obj[fieldNames[i] as string] = fn ? fn(raw, fieldTypes[i] as number) : raw;
+          }
         }
         rows.push(obj);
       }

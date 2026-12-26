@@ -88,15 +88,33 @@ export function spreadsheetPreview(doc: Y.Doc, engine: SheetValues, locale: Shee
   };
 }
 
+/** Whether a stored cell carries a valid value or formula (same predicate as `readCell`, without cleaning styles). */
+function hasCellContent(raw: unknown): boolean {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw) || raw instanceof Uint8Array) return false;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.f === "string" && r.f.length > 0) return true;
+  const v = r.v;
+  if (typeof v === "number") return Number.isFinite(v);
+  if (typeof v === "string") return v.length > 0;
+  return typeof v === "boolean";
+}
+
 /** How many rows hold a value or a formula. */
 function filledRows(map: ReturnType<typeof cellsMap>): number {
-  if (!map) return 0;
+  if (!map || map.size === 0) return 0;
   const rows = new Set<string>();
-  for (const [key, raw] of map.entries()) {
-    const ids = parseCellKey(key);
-    const cell = readCell(raw);
-    if (ids && cell && (cell.v !== undefined || cell.f !== undefined)) rows.add(ids[0]);
-  }
+  let lastPrefix = "";
+  map.forEach((raw, key) => {
+    // Any key starting with `<countedRowId>:` either belongs to that already-counted row or has a second colon
+    // (malformed), so skipping it avoids inspecting the cell or slicing the key again.
+    if (lastPrefix.length > 0 && key.startsWith(lastPrefix)) return;
+    if (!hasCellContent(raw)) return;
+    const colon = key.indexOf(":");
+    if (colon <= 0 || colon === key.length - 1 || key.indexOf(":", colon + 1) >= 0) return;
+    const rowId = key.slice(0, colon);
+    rows.add(rowId);
+    lastPrefix = `${rowId}:`;
+  });
   return rows.size;
 }
 
@@ -112,30 +130,51 @@ export function spreadsheetText(doc: Y.Doc, engine: SheetValues, locale: SheetLo
     const map = cellsMap(doc, sheet);
     if (!map || map.size === 0) continue;
     const rows = rowIds(doc, sheet);
-    const rowAt = indexOf(rows);
-    const colAt = indexOf(colIds(doc, sheet));
-    const byRow = new Map<number, { col: number; rowId: string; colId: string }[]>();
-    for (const [key, raw] of map.entries()) {
-      const ids = parseCellKey(key);
-      if (!ids) continue;
-      const r = rowAt.get(ids[0]);
-      const c = colAt.get(ids[1]);
-      const cell = readCell(raw);
-      if (r === undefined || c === undefined || !cell || (cell.v === undefined && cell.f === undefined)) continue;
-      const list = byRow.get(r);
-      const entry = { col: c, rowId: ids[0], colId: ids[1] };
-      if (list) list.push(entry);
-      else byRow.set(r, [entry]);
-    }
-    for (const r of [...byRow.keys()].sort((a, b) => a - b)) {
-      const line = (byRow.get(r) ?? [])
-        .sort((a, b) => a.col - b.col)
-        .map((e) => engine.display(sheet, e.rowId, e.colId, locale))
-        .filter((t) => t.length > 0)
-        .join("\t");
-      if (line.length === 0) continue;
-      out += `${line}\n`;
-      if (out.length >= SPREADSHEET_TEXT_MAX) break;
+    const cols = colIds(doc, sheet);
+    // When the grid is dense relative to stored cells, stream directly in grid order so we stop at 20,000 chars
+    // without scanning and sorting every cell in the sheet.
+    if (rows.length * cols.length <= map.size * 8) {
+      for (let r = 0; r < rows.length; r++) {
+        const rowId = rows[r] as string;
+        const prefix = `${rowId}:`;
+        let line = "";
+        for (let c = 0; c < cols.length; c++) {
+          const colId = cols[c] as string;
+          const raw = map.get(prefix + colId);
+          if (!hasCellContent(raw)) continue;
+          const shown = engine.display(sheet, rowId, colId, locale);
+          if (shown.length > 0) line = line.length > 0 ? `${line}\t${shown}` : shown;
+        }
+        if (line.length === 0) continue;
+        out += `${line}\n`;
+        if (out.length >= SPREADSHEET_TEXT_MAX) break;
+      }
+    } else {
+      const rowAt = indexOf(rows);
+      const colAt = indexOf(cols);
+      const byRow = new Map<number, { col: number; rowId: string; colId: string }[]>();
+      for (const [key, raw] of map.entries()) {
+        if (!hasCellContent(raw)) continue;
+        const ids = parseCellKey(key);
+        if (!ids) continue;
+        const r = rowAt.get(ids[0]);
+        const c = colAt.get(ids[1]);
+        if (r === undefined || c === undefined) continue;
+        const list = byRow.get(r);
+        const entry = { col: c, rowId: ids[0], colId: ids[1] };
+        if (list) list.push(entry);
+        else byRow.set(r, [entry]);
+      }
+      for (const r of [...byRow.keys()].sort((a, b) => a - b)) {
+        const line = (byRow.get(r) ?? [])
+          .sort((a, b) => a.col - b.col)
+          .map((e) => engine.display(sheet, e.rowId, e.colId, locale))
+          .filter((t) => t.length > 0)
+          .join("\t");
+        if (line.length === 0) continue;
+        out += `${line}\n`;
+        if (out.length >= SPREADSHEET_TEXT_MAX) break;
+      }
     }
     if (out.length >= SPREADSHEET_TEXT_MAX) break;
   }

@@ -534,6 +534,36 @@ describe("preview, text and rules of shape", () => {
     expect(slidesText(doc)).toBe("Top line\nSecond line\nSpoken words\n\nName | Score\nAda | 10");
   });
 
+  test("slidesText extracts charts, image alts, tie-breaks identically and truncates at 20,000 chars", () => {
+    const doc = deck();
+    const first = slideIdsOf(doc)[0] as string;
+    addElement(
+      doc,
+      first,
+      {
+        type: "chart",
+        box: { x: 100, y: 700, w: 400, h: 200 },
+        chart: {
+          type: "bar",
+          title: "ARR",
+          subtitle: "Quarterly",
+          labels: ["Q1", "Q2"],
+          series: [{ name: "Actual", values: [10, 20] }],
+        },
+      },
+      LOCAL,
+    );
+    addElement(doc, first, { type: "image", box: { x: 600, y: 700, w: 200, h: 200 }, asset: "a1", alt: "Logo" }, LOCAL);
+    addElement(doc, first, { type: "line", box: { x: 0, y: 0, w: 100, h: 0 } }, LOCAL);
+    expect(slidesText(doc)).toBe("ARR\nQuarterly\nQ1, Q2\nActual\nLogo");
+    doc.transact(() => {
+      for (let i = 0; i < 80; i++) {
+        addSlide(doc, { layout: "title-body", title: `Slide ${i}`, body: "x".repeat(350) }, LOCAL);
+      }
+    });
+    expect(slidesText(doc).length).toBe(20_000);
+  });
+
   test("a sound deck has no problems; a broken one says what", () => {
     const doc = deck();
     expect(validateSlides(doc)).toEqual([]);

@@ -22,8 +22,48 @@ const MAX_DIGITS = 15;
 
 const CURRENCIES = ["US$", "R$", "CHF", "zł", "Rp", "kr", "$", "€", "£", "¥", "₩", "₹", "₺", "₽"];
 
+interface CurrencyList {
+  signs: readonly string[];
+  /** True when none of `signs` starts or ends with an ASCII digit (allows skipping currency scan for digit-bounded text). */
+  digitFree: boolean;
+}
+
+const CURRENCY_SIGNS = new WeakMap<SheetLocale, CurrencyList>();
+
+function currencyListFor(locale: SheetLocale): CurrencyList {
+  let entry = CURRENCY_SIGNS.get(locale);
+  if (!entry) {
+    const signs = CURRENCIES.includes(locale.currency)
+      ? [locale.currency, ...CURRENCIES.filter((c) => c !== locale.currency)]
+      : [locale.currency, ...CURRENCIES];
+    const digitFree = !signs.some((sign) => {
+      if (sign.length === 0) return false;
+      const a = sign.charCodeAt(0);
+      const b = sign.charCodeAt(sign.length - 1);
+      return (a >= 48 && a <= 57) || (b >= 48 && b <= 57);
+    });
+    entry = { signs, digitFree };
+    CURRENCY_SIGNS.set(locale, entry);
+  }
+  return entry;
+}
+
+function hasDigit(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 48 && c <= 57) return true;
+  }
+  return false;
+}
+
 function normalizeSpaces(text: string): string {
-  return text.replace(/[   ]/g, " ").replace(/−/g, "-");
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 160 && (c === 0x00a0 || c === 0x202f || c === 0x2007 || c === 0x2212)) {
+      return text.replace(/[\u00a0\u202f\u2007]/g, " ").replace(/\u2212/g, "-");
+    }
+  }
+  return text;
 }
 
 interface NumberRead {
@@ -56,52 +96,61 @@ function coreFor(locale: SheetLocale): RegExp {
   return re;
 }
 
-function readNumber(raw: string, locale: SheetLocale): NumberRead | null {
-  let s = normalizeSpaces(raw).trim();
+function readNumber(raw: string, locale: SheetLocale, normalized = false): NumberRead | null {
+  let s = normalized ? raw : normalizeSpaces(raw).trim();
   if (s.length === 0 || s.length > 64) return null;
+  if (!normalized && !hasDigit(s)) return null;
   let negative = false;
-  if (s.startsWith("(") && s.endsWith(")")) {
-    negative = true;
-    s = s.slice(1, -1).trim();
-  }
   let currency: string | null = null;
   let after = false;
   let percent = false;
-  const signs = [locale.currency, ...CURRENCIES];
-  const takeSign = () => {
-    if (s.startsWith("-") || s.startsWith("+")) {
-      if (s.startsWith("-")) negative = !negative;
-      s = s.slice(1).trim();
-      return true;
+  const first = s.charCodeAt(0);
+  const last = s.charCodeAt(s.length - 1);
+  const currencies = currencyListFor(locale);
+  const digitBounded = first >= 48 && first <= 57 && last >= 48 && last <= 57 && currencies.digitFree;
+  if (!digitBounded) {
+    if (first === 40 && last === 41) {
+      negative = true;
+      s = s.slice(1, -1).trim();
     }
-    return false;
-  };
-  const takeCurrency = () => {
-    if (currency) return false;
-    for (const sign of signs) {
-      if (s.startsWith(sign)) {
-        currency = sign;
-        s = s.slice(sign.length).trim();
+    const signs = currencies.signs;
+    const takeSign = () => {
+      const c = s.charCodeAt(0);
+      if (c === 45 || c === 43) {
+        if (c === 45) negative = !negative;
+        s = s.slice(1).trim();
         return true;
       }
-      if (s.endsWith(sign)) {
-        currency = sign;
-        after = true;
-        s = s.slice(0, -sign.length).trim();
-        return true;
+      return false;
+    };
+    const takeCurrency = () => {
+      if (currency) return false;
+      for (let i = 0; i < signs.length; i++) {
+        const sign = signs[i] as string;
+        if (s.startsWith(sign)) {
+          currency = sign;
+          s = s.slice(sign.length).trim();
+          return true;
+        }
+        if (s.endsWith(sign)) {
+          currency = sign;
+          after = true;
+          s = s.slice(0, -sign.length).trim();
+          return true;
+        }
       }
+      return false;
+    };
+    takeSign();
+    takeCurrency();
+    takeSign();
+    if (s.endsWith("%")) {
+      percent = true;
+      s = s.slice(0, -1).trim();
     }
-    return false;
-  };
-  takeSign();
-  takeCurrency();
-  takeSign();
-  if (s.endsWith("%")) {
-    percent = true;
-    s = s.slice(0, -1).trim();
+    if (!currency) takeCurrency();
+    if (percent && currency) return null;
   }
-  if (!currency) takeCurrency();
-  if (percent && currency) return null;
   const m = coreFor(locale).exec(s);
   if (!m || s.length === 0) return null;
   const grouped = m[1] !== undefined;
@@ -125,27 +174,49 @@ export function parseNumber(text: string, locale: SheetLocale): number | null {
 }
 
 function fold(text: string): string {
-  return text
-    .toLowerCase()
+  const end = text.endsWith(".") ? text.length - 1 : text.length;
+  let nonAscii = false;
+  for (let i = 0; i < end; i++) {
+    if (text.charCodeAt(i) >= 128) {
+      nonAscii = true;
+      break;
+    }
+  }
+  const base = (end === text.length ? text : text.slice(0, end)).toLowerCase();
+  if (!nonAscii) return base;
+  return base
     .replace(/[áàâãä]/g, "a")
     .replace(/[éèêë]/g, "e")
     .replace(/[íìîï]/g, "i")
     .replace(/[óòôõö]/g, "o")
     .replace(/[úùûü]/g, "u")
-    .replace(/ç/g, "c")
-    .replace(/\.$/, "");
+    .replace(/ç/g, "c");
+}
+
+const MONTHS = new WeakMap<SheetLocale, Map<string, number>>();
+
+function monthsFor(locale: SheetLocale): Map<string, number> {
+  let map = MONTHS.get(locale);
+  if (!map) {
+    map = new Map<string, number>();
+    for (const names of [localeNames(locale), ENGLISH_NAMES]) {
+      for (let i = 0; i < 12; i++) {
+        const full = fold(names.months[i] ?? "");
+        if (full.length >= 3 && !map.has(full)) map.set(full, i + 1);
+        const short = fold(names.monthsShort[i] ?? "");
+        if (short.length >= 3 && !map.has(short)) map.set(short, i + 1);
+      }
+    }
+    MONTHS.set(locale, map);
+  }
+  return map;
 }
 
 /** A month's number (1–12) from its name or abbreviation in the locale's language or English. */
 function monthOf(name: string, locale: SheetLocale): number | null {
   const wanted = fold(name);
   if (wanted.length < 3) return null;
-  for (const names of [localeNames(locale), ENGLISH_NAMES]) {
-    for (let i = 0; i < 12; i++) {
-      if (fold(names.months[i] ?? "") === wanted || fold(names.monthsShort[i] ?? "") === wanted) return i + 1;
-    }
-  }
-  return null;
+  return monthsFor(locale).get(wanted) ?? null;
 }
 
 function fullYear(text: string): number | null {
@@ -238,8 +309,7 @@ function withTime(
   return { v: serial + t.value, nf: t.seconds ? `${nf}:ss` : nf };
 }
 
-function readDate(text: string, locale: SheetLocale, now: Date): ParsedInput | null {
-  const s = normalizeSpaces(text).trim();
+function readDate(s: string, locale: SheetLocale, now: Date | undefined): ParsedInput | null {
   const dateNf = NUMBER_FORMATS.date(locale);
   let m = ISO.exec(s);
   if (m) return withTime(validDate(Number(m[1]), Number(m[2]), Number(m[3])), m[4], "yyyy-mm-dd", locale);
@@ -262,21 +332,21 @@ function readDate(text: string, locale: SheetLocale, now: Date): ParsedInput | n
   if (m) {
     const a = Number(m[1]);
     const b = Number(m[2]);
-    const year = now.getFullYear();
+    const year = (now ?? new Date()).getFullYear();
     const serial = locale.dateOrder === "dmy" ? validDate(year, b, a) : validDate(year, a, b);
     return withTime(serial, m[3], dateNf, locale);
   }
   m = DAY_NAME.exec(s);
   if (m) {
     const month = monthOf(m[2] ?? "", locale);
-    const year = m[3] === undefined ? now.getFullYear() : fullYear(m[3]);
+    const year = m[3] === undefined ? (now ?? new Date()).getFullYear() : fullYear(m[3]);
     if (month === null || year === null) return null;
     return withTime(validDate(year, month, Number(m[1])), m[4], dateNf, locale);
   }
   m = NAME_DAY.exec(s);
   if (m) {
     const month = monthOf(m[1] ?? "", locale);
-    const year = m[3] === undefined ? now.getFullYear() : Number(m[3]);
+    const year = m[3] === undefined ? (now ?? new Date()).getFullYear() : Number(m[3]);
     if (month === null) return null;
     return withTime(validDate(year, month, Number(m[2])), m[4], dateNf, locale);
   }
@@ -291,13 +361,20 @@ const MIXED_FRACTION = /^([+-]?)(\d{1,9})\s+(\d{1,4})\/(\d{1,4})$/;
  */
 export function parseInput(text: string, locale: SheetLocale, opts?: { now?: Date }): ParsedInput {
   if (text.length === 0) return {};
-  if (text.startsWith("'")) return text.length > 1 ? { v: text.slice(1) } : {};
-  if (text.startsWith("=") && text.trim().length > 1) return { f: text.trim() };
+  const first = text.charCodeAt(0);
+  if (first === 39) return text.length > 1 ? { v: text.slice(1) } : {};
+  if (first === 61 && text.trim().length > 1) return { f: text.trim() };
   const trimmed = text.trim();
-  if (trimmed.length === 0) return { v: text };
-  const bool = booleanFromText(trimmed);
-  if (bool !== null) return { v: bool };
-  const n = readNumber(trimmed, locale);
+  const len = trimmed.length;
+  if (len === 0) return { v: text };
+  if (len === 4 || len === 5 || len === 10) {
+    const bool = booleanFromText(trimmed);
+    if (bool !== null) return { v: bool };
+  }
+  // Numbers, fractions, dates and times all require at least one ASCII digit.
+  if (!hasDigit(trimmed)) return { v: text };
+  const normalized = normalizeSpaces(trimmed);
+  const n = readNumber(normalized, locale, true);
   if (n) {
     if (n.currency) {
       const zero = n.currency === "¥" || n.currency === "₩";
@@ -317,9 +394,9 @@ export function parseInput(text: string, locale: SheetLocale, opts?: { now?: Dat
       return { v: value, nf: `# ${"?".repeat(width)}/${"?".repeat(width)}` };
     }
   }
-  const date = readDate(trimmed, locale, opts?.now ?? new Date());
+  const date = readDate(normalized, locale, opts?.now);
   if (date) return date;
-  const time = readTime(normalizeSpaces(trimmed));
+  const time = readTime(normalized);
   if (time) return { v: time.value, nf: timeCode(time) };
   return { v: text };
 }

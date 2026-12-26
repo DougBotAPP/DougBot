@@ -120,4 +120,35 @@ describe("the search text", () => {
     expect(text.startsWith("Sheet 1\ncell 0-0 ")).toBe(true);
     engine.destroy();
   });
+
+  test("filledRows ignores style-only cells and dense vs sparse spreadsheetText agree", () => {
+    const { doc, sheet } = sheetDoc("Dense");
+    // Fill 40 rows x 10 cols (dense path: 100*26 <= 400*8) plus style-only row
+    setValues(
+      doc,
+      { sheet, row: 0, col: 0 },
+      Array.from({ length: 40 }, (_, r) => Array.from({ length: 10 }, (_, c) => `R${r}C${c}`)),
+      EN,
+      LOCAL,
+    );
+    formatRange(doc, range(sheet, "A50:D50"), { b: 1 }, LOCAL);
+    const engine = new SheetEngine(doc);
+    const preview = spreadsheetPreview(doc, engine, EN);
+    expect(preview.filled).toBe(40);
+    const text = spreadsheetText(doc, engine, EN);
+    expect(text).toContain("R0C0\tR0C1");
+    expect(text).toContain("R39C0\tR39C1");
+    expect(text.split("\n")).toHaveLength(41); // sheet name + 40 rows
+    engine.destroy();
+
+    // Sparse path: 100x26 grid with only 2 cells far apart
+    const sparse = sheetDoc("Sparse");
+    setValues(sparse.doc, { sheet: sparse.sheet, row: 90, col: 20 }, [["tail"]], EN, LOCAL);
+    setValues(sparse.doc, { sheet: sparse.sheet, row: 2, col: 3 }, [["head"]], EN, LOCAL);
+    formatRange(sparse.doc, range(sparse.sheet, "A1"), { bg: "#ff0000" }, LOCAL);
+    const sparseEngine = new SheetEngine(sparse.doc);
+    expect(spreadsheetPreview(sparse.doc, sparseEngine, EN).filled).toBe(2);
+    expect(spreadsheetText(sparse.doc, sparseEngine, EN)).toBe("Sparse\nhead\ntail");
+    sparseEngine.destroy();
+  });
 });

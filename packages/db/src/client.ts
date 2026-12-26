@@ -3645,6 +3645,18 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Additive partial indexes for active/open/unrevoked hot-path lookups and periodic sweeps.
+  `CREATE INDEX IF NOT EXISTS "live_voice_sessions_open_started_idx" ON "live_voice_sessions" ("started_at") WHERE "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_voice_sessions_open_org_agent_idx" ON "live_voice_sessions" ("org_id", "agent_id") WHERE "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "live_voice_sessions_open_user_idx" ON "live_voice_sessions" ("user_id") WHERE "ended_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "voice_clips_live_audio_created_idx" ON "voice_clips" ("created_at", "id") WHERE "audio_deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "voice_clips_live_audio_org_idx" ON "voice_clips" ("org_id") WHERE "audio_deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "agents_twin_id_idx" ON "agents" ("twin_id") WHERE "twin_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "connector_connections_active_connector_exp_idx" ON "connector_connections" ("connector", "token_expires_at") WHERE "revoked_at" IS NULL AND "status" = 'active'`,
+  `CREATE INDEX IF NOT EXISTS "connector_connections_active_account_idx" ON "connector_connections" ("account_id", "connector") WHERE "revoked_at" IS NULL AND "account_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_active_conn_idx" ON "mcp_event_subscriptions" ("connection_id") WHERE "active" = true`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_active_poll_due_idx" ON "mcp_event_subscriptions" ("poll_due_at") WHERE "active" = true AND "poll_tool" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "outbox_active_org_msg_id_idx" ON "outbox" ("org_id", "kind", ("payload"->>'messageId')) WHERE "status" IN ('pending', 'processing')`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

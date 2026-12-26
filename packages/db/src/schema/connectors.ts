@@ -138,6 +138,12 @@ export const connectorConnections = pgTable(
     index().on(t.orgId),
     index().on(t.composioAccountId),
     index().on(t.signInId),
+    index("connector_connections_active_connector_exp_idx")
+      .on(t.connector, t.tokenExpiresAt)
+      .where(sql`${t.revokedAt} is null and ${t.status} = 'active'`),
+    index("connector_connections_active_account_idx")
+      .on(t.accountId, t.connector)
+      .where(sql`${t.revokedAt} is null and ${t.accountId} is not null`),
   ],
 );
 

@@ -510,7 +510,8 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
         throw new WhatsAppGatewayError(502, "The WhatsApp gateway answered without a file");
       }
       const mimeType = address.slice(5, comma).split(";")[0] || "application/octet-stream";
-      return { mimeType, bytes: new Uint8Array(Buffer.from(address.slice(comma + 1), "base64")) };
+      const buf = Buffer.from(address.slice(comma + 1), "base64");
+      return { mimeType, bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) };
     },
   };
 }
@@ -625,10 +626,36 @@ export function whatsappFileMessage(raw: unknown): Record<string, unknown> | nul
  * file, or one meant to be seen once, which a quote must never hand over again.
  */
 export function whatsappQuotedFile(raw: unknown): Record<string, unknown> | null {
-  if (/"viewOnceMessage/.test(JSON.stringify(raw ?? null))) return null;
-  const [field, part] = Object.entries(whatsappFileMessage(raw) ?? {})[0] ?? [];
+  let current = rec(raw);
+  for (let depth = 0; depth < 4; depth++) {
+    if (
+      current.viewOnceMessage !== undefined ||
+      current.viewOnceMessageV2 !== undefined ||
+      current.viewOnceMessageV2Extension !== undefined
+    ) {
+      return null;
+    }
+    const wrapper =
+      current.ephemeralMessage !== undefined
+        ? "ephemeralMessage"
+        : current.documentWithCaptionMessage !== undefined
+          ? "documentWithCaptionMessage"
+          : undefined;
+    if (!wrapper) break;
+    const inner = rec(rec(current[wrapper]).message);
+    if (Object.keys(inner).length === 0) break;
+    current = inner;
+  }
+  if (
+    current.viewOnceMessage !== undefined ||
+    current.viewOnceMessageV2 !== undefined ||
+    current.viewOnceMessageV2Extension !== undefined
+  ) {
+    return null;
+  }
+  const field = MEDIA_FIELDS.find(([name]) => current[name] !== undefined)?.[0];
   if (!field) return null;
-  const { contextInfo: _context, ...file } = rec(part);
+  const { contextInfo: _context, ...file } = withMediaAddress(rec(current[field]));
   return file.viewOnce === true ? null : { [field]: file };
 }
 

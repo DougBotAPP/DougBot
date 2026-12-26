@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { bigint, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
@@ -57,5 +58,7 @@ export const voiceClips = pgTable(
     index().on(t.orgId, t.createdAt),
     index().on(t.userId, t.createdAt),
     index().on(t.createdAt),
+    index("voice_clips_live_audio_created_idx").on(t.createdAt, t.id).where(sql`${t.audioDeletedAt} is null`),
+    index("voice_clips_live_audio_org_idx").on(t.orgId).where(sql`${t.audioDeletedAt} is null`),
   ],
 );
