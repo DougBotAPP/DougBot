@@ -80,7 +80,10 @@ export function Tabs<V extends string>({
     0,
     items.findIndex((i) => i.value === value),
   );
-  // As in Segmented: measured after every render, and again when the chosen tab resizes (a badge arriving).
+  let itemsKey = "";
+  for (let i = 0; i < items.length; i++) itemsKey += `${i ? "\0" : ""}${items[i]?.value}`;
+  // As in Segmented: measured when the choice or tab list changes, and again when any tab resizes (a badge arriving).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a replaced tab button needs its own observation
   useLayoutEffect(() => {
     if (!seg) return;
     const el = refs.current[index];
@@ -92,9 +95,10 @@ export function Tabs<V extends string>({
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    if (listRef.current) ro.observe(listRef.current);
+    for (const button of refs.current) if (button?.isConnected) ro.observe(button);
     return () => ro.disconnect();
-  });
+  }, [seg, index, itemsKey]);
 
   useEffect(
     () => () => {

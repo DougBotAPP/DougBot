@@ -35,22 +35,7 @@ export function filterPalette(items: PaletteItem[], query: string): PaletteItem[
   });
 }
 
-/**
- * ⌘K: go anywhere or ask an agent. Glass over the app; type to filter,
- * arrows to move, Enter to go, Esc to close. `extra(q)` adds items built from
- * the query ("Pedir à Ada: …"), after the filtered ones.
- */
-export function CommandPalette({
-  open,
-  onOpenChange,
-  items,
-  extra,
-  label,
-  placeholder,
-  listLabel,
-  emptyText,
-  closeHint = "esc",
-}: {
+interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   items: PaletteItem[];
@@ -60,7 +45,31 @@ export function CommandPalette({
   listLabel: string;
   emptyText: (query: string) => ReactNode;
   closeHint?: string;
-}) {
+}
+
+/**
+ * ⌘K: go anywhere or ask an agent. Glass over the app; type to filter,
+ * arrows to move, Enter to go, Esc to close. `extra(q)` adds items built from
+ * the query ("Pedir à Ada: …"), after the filtered ones.
+ */
+export function CommandPalette(props: CommandPaletteProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened && !props.open) return null;
+  return <CommandPaletteInner {...props} />;
+}
+
+function CommandPaletteInner({
+  open,
+  onOpenChange,
+  items,
+  extra,
+  label,
+  placeholder,
+  listLabel,
+  emptyText,
+  closeHint = "esc",
+}: CommandPaletteProps) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   // The Doug in the field looks at what is typed, or at the row chosen with the arrows (docs/adr/doug-0060-animations.md).
@@ -76,7 +85,10 @@ export function CommandPalette({
       viaKey.current = false;
     }
   }, [open]);
-  const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
+  const shown = useMemo(
+    () => (open ? [...filterPalette(items, q), ...(extra ? extra(q) : [])] : []),
+    [open, items, extra, q],
+  );
   const current = Math.min(active, Math.max(0, shown.length - 1));
   const choose = (item: PaletteItem | undefined) => {
     if (!item) return;

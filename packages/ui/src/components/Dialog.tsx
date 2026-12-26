@@ -91,7 +91,14 @@ export interface DialogProps {
  * Modal dialog (Radix Dialog: focus trap, Esc, focus returns to the trigger,
  * portal, `aria-modal`). Our visuals: radius-lg, overlay shadow, scrim.
  */
-export function Dialog({
+export function Dialog(props: DialogProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened && !props.open) return null;
+  return <DialogInner {...props} />;
+}
+
+function DialogInner({
   open,
   onOpenChange,
   title,
