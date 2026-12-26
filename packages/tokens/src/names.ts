@@ -71,8 +71,18 @@ export const isSecretFile = (path: string) => isSecretPath(path) || SECRET_NOTE.
 const CREDENTIAL_SET =
   /(?:\b|_)(?:password|senha|passwd|secret(?:[_-]?(?:access[_-]?)?key)?|api[_ -]?key|token)["']?\s*[:=]\s*["']?([^\s"',;]{6,})/gi;
 const NOT_A_VALUE = /your|xxx|changeme|example|placeholder|[<>${}()[\]]|^(?:os|process|env|self|this|config)\./i;
-export const setsCredential = (text: string) =>
-  [...text.matchAll(CREDENTIAL_SET)].some(([, value = ""]) => !/^[A-Z0-9_]+$/.test(value) && !NOT_A_VALUE.test(value));
+const ALL_CAPS_VALUE = /^[A-Z0-9_]+$/;
+export function setsCredential(text: string): boolean {
+  CREDENTIAL_SET.lastIndex = 0;
+  for (let match = CREDENTIAL_SET.exec(text); match !== null; match = CREDENTIAL_SET.exec(text)) {
+    const value = match[1] ?? "";
+    if (!ALL_CAPS_VALUE.test(value) && !NOT_A_VALUE.test(value)) {
+      CREDENTIAL_SET.lastIndex = 0;
+      return true;
+    }
+  }
+  return false;
+}
 
 /** The Drive folder an imported agent's files go in: its name, with no `/` to read as a deeper folder. */
 export const driveFolder = (agentName: string) => agentName.replace(/[\\/]+/g, "-").trim() || "agent";

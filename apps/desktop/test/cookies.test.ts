@@ -150,6 +150,44 @@ describe("what the app asks of the jar", () => {
     expect(await cookiesHeaderFor(new URL("https://a.example.com/"))).toBe("");
     await expect(dropForOrigin("https://a.example.com")).resolves.toBeUndefined();
   });
+
+  test("removeWhere removes matching cookies concurrently and isolates individual failures", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const removed: string[] = [];
+    const list = [
+      SESSION("a.example.com", true),
+      { name: "c2", value: "2", domain: ".example.com", path: "/", secure: true },
+      { name: "c3", value: "3", domain: "a.example.com", path: "/api", secure: true },
+      SESSION("other.net", true),
+    ];
+    setCookieJar({
+      get: async () => list,
+      remove: async (_url, name) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 10));
+        inFlight--;
+        if (name === "c2") throw new Error("locked");
+        removed.push(name);
+      },
+    });
+    await removeWhere((c) => c.domain?.includes("example.com") === true);
+    expect(maxInFlight).toBe(3);
+    expect(removed.sort()).toEqual(["c3", "session-a.example.com"]);
+  });
+
+  test("cookiesHeaderFor matches parent domains, IPv6 loopback, and __Host- rules with precomputed URL target", async () => {
+    jarWith([
+      { name: "__Host-sid", value: "ok", domain: "app.example.com", path: "/", secure: true },
+      { name: "__Host-bad", value: "no", domain: ".example.com", path: "/", secure: true },
+      { name: "parent", value: "yes", domain: "..example.com", path: "/", secure: true },
+      { name: "evil", value: "no", domain: "xample.com", path: "/", secure: true },
+      { name: "v6", value: "loop", domain: "::1", path: "/", secure: true },
+    ]);
+    expect(await cookiesHeaderFor(new URL("https://app.example.com/chat"))).toBe("__Host-sid=ok; parent=yes");
+    expect(await cookiesHeaderFor(new URL("http://[::1]:4310/"))).toBe("v6=loop");
+  });
 });
 
 describe("a server on this computer keeps its cookies when it leaves the list or signs out, and erasing takes them", () => {

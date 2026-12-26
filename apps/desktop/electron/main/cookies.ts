@@ -90,32 +90,77 @@ function isIpHost(hostname: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
 }
 
+interface CookieUrlTarget {
+  hostname: string;
+  host: string;
+  isIp: boolean;
+  isHttps: boolean;
+  allowSecure: boolean;
+  pathname: string;
+}
+
+function stripHostBrackets(hostname: string): string {
+  const start = hostname.charCodeAt(0) === 91 ? 1 : 0; // '['
+  const end = hostname.charCodeAt(hostname.length - 1) === 93 ? hostname.length - 1 : hostname.length; // ']'
+  return start === 0 && end === hostname.length ? hostname : hostname.slice(start, end);
+}
+
+function cookieUrlTarget(url: URL): CookieUrlTarget {
+  const hostname = url.hostname;
+  const host = stripHostBrackets(hostname).toLowerCase();
+  const isHttps = url.protocol === "https:";
+  return {
+    hostname,
+    host,
+    isIp: isIpHost(hostname),
+    isHttps,
+    allowSecure: isHttps || isLoopbackHost(hostname),
+    pathname: url.pathname,
+  };
+}
+
+function cookieMatchesTarget(
+  domain: string | undefined,
+  secure: boolean,
+  path: string | undefined,
+  target: CookieUrlTarget,
+): boolean {
+  if (!target.hostname || !domain) return false;
+  if (secure && !target.allowSecure) return false;
+  if (path && !target.pathname.startsWith(path)) return false;
+  let start = 0;
+  while (start < domain.length && domain.charCodeAt(start) === 46) start++;
+  const wanted = (start === 0 ? domain : domain.slice(start)).toLowerCase();
+  if (target.host === wanted) return true;
+  if (target.isIp) return false;
+  const diff = target.host.length - wanted.length;
+  return diff > 0 && target.host.charCodeAt(diff - 1) === 46 && target.host.endsWith(wanted);
+}
+
+function sentToTarget(cookie: CookieEntry, target: CookieUrlTarget): boolean {
+  if (cookie.name.startsWith("__Host-")) {
+    return (
+      cookie.secure === true &&
+      cookie.path === "/" &&
+      cookie.domain?.toLowerCase() === target.hostname &&
+      target.isHttps
+    );
+  }
+  return cookieMatchesTarget(cookie.domain, cookie.secure === true, cookie.path, target);
+}
+
 /**
  * The browser's rule, enough for our servers: the same host (an IP address too) or a parent domain the cookie names
  * (".example.com"), a path the request's starts with, and a secure cookie only over https or on this computer.
  */
 export function cookieFor(domain: string | undefined, secure: boolean, path: string | undefined, url: URL): boolean {
   if (!url.hostname || !domain) return false;
-  const host = url.hostname.replace(/^\[/, "").replace(/\]$/, "").toLowerCase();
-  const wanted = domain.replace(/^\.+/, "").toLowerCase();
-  const hostOk = host === wanted || (!isIpHost(url.hostname) && host.endsWith(`.${wanted}`));
-  const here = isLoopbackHost(url.hostname);
-  const secureOk = !secure || url.protocol === "https:" || here;
-  const pathOk = !path || url.pathname.startsWith(path);
-  return hostOk && secureOk && pathOk;
+  return cookieMatchesTarget(domain, secure, path, cookieUrlTarget(url));
 }
 
 /** Whether the window's cookie goes with a request to `url`. */
 export function sentTo(cookie: CookieEntry, url: URL): boolean {
-  if (cookie.name.startsWith("__Host-")) {
-    return (
-      cookie.secure === true &&
-      cookie.path === "/" &&
-      cookie.domain?.toLowerCase() === url.hostname &&
-      url.protocol === "https:"
-    );
-  }
-  return cookieFor(cookie.domain, cookie.secure === true, cookie.path, url);
+  return sentToTarget(cookie, cookieUrlTarget(url));
 }
 
 /** The `Cookie` header for a server from the window's cookies for it. */
@@ -131,7 +176,14 @@ export function cookieHeader(cookies: Iterable<readonly [string, string]>): stri
 /** The `Cookie` header the window's session sends to `url` (empty when it has none there). */
 export async function cookiesHeaderFor(url: URL): Promise<string> {
   const all = await readAll(url.origin);
-  return cookieHeader(all.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
+  if (all.length === 0) return "";
+  const target = cookieUrlTarget(url);
+  const matching: Array<readonly [string, string]> = [];
+  for (let i = 0; i < all.length; i++) {
+    const cookie = all[i];
+    if (cookie && sentToTarget(cookie, target)) matching.push([cookie.name, cookie.value]);
+  }
+  return cookieHeader(matching);
 }
 
 /** The address a cookie answers to, for removing it. */
@@ -146,14 +198,15 @@ export async function removeWhere(gone: (cookie: CookieEntry) => boolean, origin
   const partition = partitionOfOrigin(origin);
   const cookies = await theJar(partition);
   if (!cookies) return;
-  for (const cookie of await readJar(partition)) {
-    if (!gone(cookie)) continue;
-    try {
-      await cookies.remove(cookieUrl(cookie), cookie.name);
-    } catch {
-      // A cookie that won't go stays; the next sign-in replaces it.
-    }
-  }
+  const matching = (await readJar(partition)).filter(gone);
+  if (matching.length === 0) return;
+  await Promise.all(
+    matching.map((cookie) =>
+      cookies.remove(cookieUrl(cookie), cookie.name).catch(() => {
+        // A cookie that won't go stays; the next sign-in replaces it.
+      }),
+    ),
+  );
 }
 
 /**
@@ -167,5 +220,6 @@ export async function dropForOrigin(origin: string): Promise<void> {
   } catch {
     return;
   }
-  await removeWhere((cookie) => sentTo(cookie, url), url.origin);
+  const target = cookieUrlTarget(url);
+  await removeWhere((cookie) => sentToTarget(cookie, target), url.origin);
 }

@@ -68,6 +68,40 @@ describe("activity paging across organizations", () => {
     const { cursor } = mergePages([{ homeId: "a", entries: [entry(1)], more: true }], startCursor(["a"]), 40);
     expect(cursor.a?.more).toBe(true);
   });
+
+  test("handles zero/negative limits, ties, invalid timestamps, and multi-home leftovers consistently", () => {
+    const sameTs = at(10);
+    const pages = [
+      {
+        homeId: "a",
+        entries: [
+          { at: sameTs, kind: "file" as const, summary: "a-tie" },
+          { at: "invalid-date", kind: "file" as const, summary: "a-bad" },
+        ],
+        more: false,
+      },
+      {
+        homeId: "b",
+        entries: [
+          { at: sameTs, kind: "file" as const, summary: "b-tie" },
+          { at: at(2), kind: "file" as const, summary: "b-new" },
+        ],
+        more: false,
+      },
+    ];
+    const zero = mergePages(pages, startCursor(["a", "b"]), 0);
+    expect(zero.entries).toEqual([]);
+    expect(zero.cursor.a).toEqual({ before: undefined, more: true });
+    expect(zero.cursor.b).toEqual({ before: undefined, more: true });
+
+    const neg = mergePages(pages, startCursor(["a", "b"]), -5);
+    expect(neg.entries).toEqual([]);
+
+    const merged = mergePages(pages, startCursor(["a", "b"]), 3);
+    expect(merged.entries.map((e) => `${e.homeId}:${e.summary}`)).toEqual(["b:b-new", "a:a-tie", "b:b-tie"]);
+    expect(merged.cursor.a).toEqual({ before: sameTs, more: true });
+    expect(merged.cursor.b).toEqual({ before: sameTs, more: false });
+  });
 });
 
 describe("groupByDay", () => {

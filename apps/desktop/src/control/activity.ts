@@ -48,17 +48,42 @@ export function mergePages(
   cursor: ActivityCursor,
   limit: number,
 ): { entries: HomeEntry[]; cursor: ActivityCursor } {
-  const all: HomeEntry[] = pages.flatMap((p) => p.entries.map((e) => ({ ...e, homeId: p.homeId })));
-  all.sort((a, b) => time(b.at) - time(a.at));
-  const shown = all.slice(0, Math.max(0, limit));
+  const pairs: Array<[HomeEntry, number]> = [];
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (!p) continue;
+    for (let j = 0; j < p.entries.length; j++) {
+      const e = p.entries[j];
+      if (!e) continue;
+      pairs.push([{ ...e, homeId: p.homeId }, time(e.at)]);
+    }
+  }
+  pairs.sort((a, b) => b[1] - a[1]);
+  const take = Math.min(pairs.length, Math.max(0, Math.trunc(limit)));
+  const shown: HomeEntry[] = new Array(take);
+  const shownByHome = new Map<string, { count: number; lastAt: string }>();
+  for (let i = 0; i < take; i++) {
+    const pair = pairs[i];
+    if (!pair) continue;
+    const entry = pair[0];
+    shown[i] = entry;
+    const stat = shownByHome.get(entry.homeId);
+    if (stat) {
+      stat.count += 1;
+      stat.lastAt = entry.at;
+    } else {
+      shownByHome.set(entry.homeId, { count: 1, lastAt: entry.at });
+    }
+  }
   const next: ActivityCursor = { ...cursor };
-  for (const p of pages) {
-    const mine = shown.filter((e) => e.homeId === p.homeId);
-    const last = mine[mine.length - 1];
-    const leftOver = p.entries.length > mine.length;
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (!p) continue;
+    const stat = shownByHome.get(p.homeId);
+    const shownCount = stat ? stat.count : 0;
     next[p.homeId] = {
-      before: last ? last.at : cursor[p.homeId]?.before,
-      more: p.more || leftOver,
+      before: stat ? stat.lastAt : cursor[p.homeId]?.before,
+      more: p.more || p.entries.length > shownCount,
     };
   }
   return { entries: shown, cursor: next };

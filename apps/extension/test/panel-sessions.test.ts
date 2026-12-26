@@ -143,4 +143,58 @@ describe("panel sessions menu formatting and rendering", () => {
     expect(vdBlock).toContain("-webkit-line-clamp: 2;");
     expect(vdBlock).toContain("overflow-wrap: anywhere;");
   });
+
+  it("animates .connecting__face glow via composited ::after opacity and disables it under reduced motion", () => {
+    const panelCss = readFileSync(join(import.meta.dir, "../static/panel.css"), "utf8");
+    const faceIdx = panelCss.indexOf(".connecting__face {");
+    const afterIdx = panelCss.indexOf(".connecting__face::after {");
+    const glowIdx = panelCss.indexOf("@keyframes connecting-glow {");
+    const reducedIdx = panelCss.indexOf("@media (prefers-reduced-motion: reduce) {", glowIdx);
+
+    expect(faceIdx).toBeGreaterThan(-1);
+    expect(afterIdx).toBeGreaterThan(faceIdx);
+    expect(glowIdx).toBeGreaterThan(afterIdx);
+    expect(reducedIdx).toBeGreaterThan(glowIdx);
+
+    const faceBlock = panelCss.slice(faceIdx, afterIdx);
+    expect(faceBlock).toContain("position: relative;");
+    expect(faceBlock).toContain("box-shadow: 0 8px 24px rgba(197, 255, 82, 0.12);");
+    expect(faceBlock).not.toContain("connecting-glow");
+
+    const afterBlock = panelCss.slice(afterIdx, panelCss.indexOf(".connecting__face > img"));
+    expect(afterBlock).toContain("inset: 0;");
+    expect(afterBlock).toContain("border-radius: inherit;");
+    expect(afterBlock).toContain("pointer-events: none;");
+    expect(afterBlock).toContain("connecting-glow");
+
+    const glowBlock = panelCss.slice(glowIdx, panelCss.indexOf("@keyframes connecting-dot"));
+    expect(glowBlock).not.toContain("box-shadow");
+    expect(glowBlock).toContain("opacity: 0;");
+    expect(glowBlock).toContain("opacity: 1;");
+
+    const reducedBlock = panelCss.slice(reducedIdx, panelCss.indexOf("}", reducedIdx + 40) + 1);
+    expect(reducedBlock).toContain(".connecting__face::after");
+    expect(reducedBlock).toContain("animation: none;");
+  });
+
+  it("formats sessionWhen identically to native locale formatting across languages and dates", () => {
+    const now = new Date("2026-12-16T15:00:00.000Z");
+    const today = "2026-12-16T10:45:00.000Z";
+    const earlier = "2026-12-14T10:45:00.000Z";
+    const prevYearSameDay = "2025-12-16T10:45:00.000Z";
+    for (const lang of ["pt-BR", "en-US", ""]) {
+      document.documentElement.lang = lang;
+      const loc = lang || undefined;
+      expect(sessionWhen(today, now)).toBe(
+        new Date(today).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }),
+      );
+      expect(sessionWhen(earlier, now)).toBe(
+        new Date(earlier).toLocaleDateString(loc, { day: "numeric", month: "short" }),
+      );
+      expect(sessionWhen(prevYearSameDay, now)).toBe(
+        new Date(prevYearSameDay).toLocaleDateString(loc, { day: "numeric", month: "short" }),
+      );
+      expect(sessionWhen("not-a-date", now)).toBe("");
+    }
+  });
 });

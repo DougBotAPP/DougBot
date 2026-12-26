@@ -10,19 +10,55 @@ export function since(iso: string, t: TFunction, now: number = Date.now()): stri
   return t("desktop.common.hours", { count: Math.floor(min / 60) });
 }
 
+const MAX_LOCALE_CACHE = 32;
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+const weekdayFormats = new Map<string, Intl.DateTimeFormat>();
+const dayLabelFormats = new Map<string, Intl.DateTimeFormat>();
+
+function cachedDateFormat(
+  cache: Map<string, Intl.DateTimeFormat>,
+  locale: string,
+  create: (loc: string) => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let fmt = cache.get(locale);
+  if (!fmt) {
+    fmt = create(locale);
+    if (cache.size >= MAX_LOCALE_CACHE) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /** "16:24" (today) or "sex., 9:00" (another day), in the app's language. */
 export function clock(iso: string, locale: string, now: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const sameDay = d.toDateString() === now.toDateString();
-  const time = d.toLocaleTimeString(locale, { hour: clockHour(locale), minute: "2-digit" });
+  const sameDay =
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const time = cachedDateFormat(
+    timeFormats,
+    locale,
+    (loc) => new Intl.DateTimeFormat(loc, { hour: clockHour(loc), minute: "2-digit" }),
+  ).format(d);
   if (sameDay) return time;
-  return `${d.toLocaleDateString(locale, { weekday: "short" })} ${time}`;
+  const weekday = cachedDateFormat(
+    weekdayFormats,
+    locale,
+    (loc) => new Intl.DateTimeFormat(loc, { weekday: "short" }),
+  ).format(d);
+  return `${weekday} ${time}`;
 }
 
 /** A day heading for dates older than yesterday: "12 de outubro". */
 export function dayLabel(day: Date, locale: string): string {
-  return day.toLocaleDateString(locale, { day: "numeric", month: "long" });
+  return cachedDateFormat(
+    dayLabelFormats,
+    locale,
+    (loc) => new Intl.DateTimeFormat(loc, { day: "numeric", month: "long" }),
+  ).format(day);
 }
 
 /** "0:41", "2:14", "1:05:09": how long, ticking. */
