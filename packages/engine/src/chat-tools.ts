@@ -158,7 +158,7 @@ export async function findMember(
 
 /** What `send_dm` does, as the model reads it. */
 const SEND_DM_DESCRIPTION =
-  'Send a direct message to a person in the organization, e.g. "avisa a Ana na DM". `person` is their name, @handle or email. It goes in your DM with them (they get a notification); say in the text who asked and why, in their language, unless they asked in a DM: then only what they told you to say. Attach files (a video, a PDF, an image, a document) with `artifact_ids`: from list_artifacts, files you made, or files attached in this conversation; a file from another DM goes as a copy. Never send only a file\'s name when the person should get the file. Only when someone asked you. If several people match, ask which one. Then reply here saying you sent it.';
+  "Send a direct message to a person in the organization, only when asked. Resolve person by name, @handle or email. Ask which if ambiguous. They get notified. Say who asked and why in their language. For requests made in a DM, send only the specified text. Send files via artifact_ids (list_artifacts, new files or attachments, copied from other DMs), never just filenames. Confirm here.";
 /** `send_dm` as a personal workspace's agents read it (ADR 0159): the people here are the person and their family. */
 const SEND_DM_PERSONAL = {
   [SEND_DM_TOOL]: SEND_DM_DESCRIPTION.replace(
@@ -188,7 +188,7 @@ export function createChatToolSource(deps: {
     {
       name: POST_MESSAGE_TOOL,
       description:
-        'Post a new message in another channel, e.g. "manda no #geral". `channel`: its name. `move_here`: asked to continue in a channel or out of a thread (its own channel too): your replies and background work go on at its top level, and a line here links there. Files: `artifact_ids`; one from a DM goes as a copy. Only channels the person who asked is in (when nobody asked, yours). Then say where you posted. For this conversation, just reply.',
+        "Post by channel name where the requester belongs (your channels if unprompted). Files via artifact_ids, copied from DMs. Use move_here when asked to move replies and background work to channel level, even from its own thread. A link remains here. Confirm where posted. For this chat just reply.",
       scope: "",
       inputSchema: {
         type: "object",
@@ -668,7 +668,7 @@ export function createReactToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const tool: ToolDefinition = {
     name: REACT_TOOL,
     description:
-      'React with one emoji instead of replying when a message only acknowledges, thanks or waits ("thanks", "perfect", "ok, go ahead", "I\'ll wait"; in Portuguese "valeu", "perfeito", "ok, pode seguir", "aguardo"), or when asked to react. Reacts to the message you answer; for another one, `to` its author ("@caio", "Ana"), plus `quote` (a few of its words) if not their latest. Then end with an empty reply: no text at all, not even the emoji again. If something new needs saying, reply instead of reacting.',
+      'React with one emoji instead of replying when a message only acknowledges, thanks or waits ("thanks", "perfect", "ok, go ahead", "I\'ll wait"; in Portuguese "valeu", "perfeito", "ok, pode seguir", "aguardo"), or when asked to react. Defaults to current message. Else use message_id or `to` author (@caio, Ana) plus exact `quote` for older messages. End with an empty reply, not even the emoji again. If something new needs saying, reply instead of reacting.',
     scope: "",
     inputSchema: {
       type: "object",

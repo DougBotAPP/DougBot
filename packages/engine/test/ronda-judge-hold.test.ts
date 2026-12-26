@@ -54,7 +54,9 @@ test("a relay never reached and no Jev key is no judge: the ronda runs", async (
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const codes: (string | null)[] = [];
   for (const m of [-3, -2, -1]) codes.push((await fire(f, routineId ?? "", minutesFromNow(m), "schedule")).code);
@@ -82,7 +84,9 @@ test("after the day's hold ends, the rest of the same outage runs too, never ano
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const first = await fire(f, routineId ?? "", minutesFromNow(-3), "schedule");
   expect(first.code).toBe("ronda_judge_down");

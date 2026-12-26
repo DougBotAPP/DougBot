@@ -160,6 +160,7 @@ if (args[0] === "usage" && args.includes("--json")) {
     process.stdout.write(`${env.FAKE_AGY_USAGE_JSON}\n`);
     process.exit(0);
   }
+  process.stderr.write("unknown command: usage");
   process.exit(2);
 }
 if (args[0] === "-p" && args[1] === "/usage") {

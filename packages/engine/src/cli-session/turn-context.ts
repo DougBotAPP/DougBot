@@ -27,7 +27,6 @@ import {
   ESSENTIAL_HEADING,
   essentialMemory,
   jobSkills,
-  leanHandoff,
   leanSystem,
   opensConversation,
   SKILLS_MAX_PER_AGENT,
@@ -214,6 +213,7 @@ export const resendContext = (delivered: CliSessionDelivered): CliSessionDeliver
   sections: sectionHashes(wholeOf(delivered)),
   ...(delivered.readAnswer ? { readAnswer: true } : {}),
   ...(delivered.shortText ? { shortText: true } : {}),
+  ...(delivered.references ? { references: delivered.references } : {}),
 });
 
 /** A function: `lean.ts` and this file load each other. */
@@ -241,7 +241,7 @@ async function memoryTold(
   const had = before.memory;
   if (!had) return section ? { held: heldIn(lines, section) } : {};
   const mine = await savedHere(db, { ...turn, conversation: binding.conversation }, new Date(had.at));
-  const current = await currentMemoryLines(db, turn.orgId, [...Object.keys(had.held), ...mine]);
+  const current = await currentMemoryLines(db, turn, [...Object.keys(had.held), ...mine], lines);
   const holds = holding(had.held, mine, current);
   // With no essential block there is nowhere to say what changed: the next recall of the item says it.
   if (!section)
@@ -291,6 +291,7 @@ type TurnText = {
   handoff?: string;
   thisTurnFound?: string;
   thisTurnRecall?: string;
+  thisTurnReferences?: readonly StandingText[];
   /** The blocks of the fixed part that hold until they change (`ContextBlock.standing`). */
   thisTurnStanding?: readonly StandingText[];
   session?: BrainSession;
@@ -335,6 +336,7 @@ export async function cliSessionTurn<T extends TurnText>(
     readAnswer?: boolean;
     /** The turn's system text is a quick answer's short one, not the agent's full one. */
     shortText?: boolean;
+    references?: CliSessionDelivered["references"];
     /** The CLI compacts before it reads this turn: earlier updates are gone from the conversation. */
     compactFirst?: boolean;
     /** The turn is for someone the agent's workings were kept from (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). */
@@ -425,9 +427,10 @@ export async function cliSessionTurn<T extends TurnText>(
   // A brain that folds its history without saying so may have lost what an earlier turn said: it reads all of it.
   const saysCompaction = SAYS_COMPACTION.has(binding.brain);
   const at = new Date();
-  const known = saysCompaction
-    ? await memoryTold(db, turn, binding, held, session.resume, memory?.lines ?? [], lean.text)
-    : null;
+  const known =
+    saysCompaction && !options?.withheldFrom
+      ? await memoryTold(db, turn, binding, held, session.resume, memory?.lines ?? [], lean.text)
+      : null;
   const plan = planTurnContext(
     held,
     lean.text,
@@ -440,16 +443,29 @@ export async function cliSessionTurn<T extends TurnText>(
   const conversation = [plan.opening, turn.conversation].filter(Boolean).join("\n\n");
   if (readAnswer) plan.delivered.readAnswer = true;
   if (shortSession) plan.delivered.shortText = true;
-  // "# This turn" keeps the time, the place and why it was called: what a search on the trigger found is left to the
-  // agent's own search_context (its essentials are in its system text).
+  const previous = session.resume ? held?.references : undefined;
+  if (previous || options?.references) {
+    plan.delivered.references = {
+      rules: [...new Set([...(previous?.rules ?? []), ...(options?.references?.rules ?? [])])],
+      wiki: [...new Set([...(previous?.wiki ?? []), ...(options?.references?.wiki ?? [])])],
+    };
+  }
+  // Keep the authorized recall and named references, selected by block metadata only. The rest of the
+  // search results stay available through search_context.
   const found = turn.thisTurnFound?.trim() ?? "";
   const now = turn.thisTurn?.trim() ?? "";
-  const whole = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
-  const recalled = (found && now.endsWith(found) ? turn.thisTurnRecall : undefined) ?? "";
+  const hasFound = found && now.endsWith(found);
+  const whole = hasFound ? now.slice(0, -found.length).trim() : now;
+  const recalled = hasFound ? (turn.thisTurnRecall ?? "") : "";
+  const references = hasFound ? (turn.thisTurnReferences ?? []) : [];
   const told = session.resume ? held?.said : undefined;
   const { head, recall, said } = saysCompaction
-    ? unsaid(whole, turn.thisTurnStanding ?? [], recalled, told, new Set(Object.keys(known?.held ?? {})))
-    : { head: whole, recall: recalled, said: undefined };
+    ? unsaid(whole, turn.thisTurnStanding ?? [], recalled, told, new Set(Object.keys(known?.held ?? {})), references)
+    : {
+        head: whole,
+        recall: [recalled, ...references.map((r) => r.text)].filter(Boolean).join("\n\n"),
+        said: undefined,
+      };
   const keep = (delivered: CliSessionDelivered | null) => keepDelivered(db, binding, delivered);
   // Built-in knowledge (docs/adr/doug-0162-default-agent-knowledge.md): a skill folder for Claude Code, and for the
   // other CLIs a line in this turn when its words call for one. A workspace skill of the same slug takes its place.
@@ -472,17 +488,11 @@ export async function cliSessionTurn<T extends TurnText>(
   const {
     thisTurnFound: _found,
     thisTurnRecall: _recall,
+    thisTurnReferences: _references,
     thisTurnStanding: _standing,
     keepSkillsList: _keepSkills,
     ...rest
   } = turn;
-  const handoff =
-    turn.handoff &&
-    !session.resume &&
-    turn.tools?.some((t) => t.name === "history_search") &&
-    turn.tools.some((t) => t.name === "history_read")
-      ? leanHandoff(turn.handoff)
-      : turn.handoff;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,
     sections: Object.fromEntries([...contextSections(plan.system)].map(([h, text]) => [h, text.length])),
@@ -491,14 +501,13 @@ export async function cliSessionTurn<T extends TurnText>(
     ...(plan.opening ? { openingChars: plan.opening.length } : {}),
     updateChars: plan.update.length,
     thisTurnChars: thisTurn.length,
-    ...(handoff ? { handoffChars: handoff.length } : {}),
+    ...(turn.handoff ? { handoffChars: turn.handoff.length } : {}),
   };
   return {
     turn: {
       ...(rest as T),
       system: plan.system,
       ...(conversation ? { conversation } : {}),
-      ...(handoff ? { handoff } : {}),
       cliSession: true,
       skills,
       thisTurn,

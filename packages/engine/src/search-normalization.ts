@@ -10,3 +10,24 @@ export const normalSql = (column: ReturnType<typeof sql>) =>
  */
 export const normalLiteralSql = (expr: ReturnType<typeof sql>) =>
   sql`translate(lower(${expr}), '${sql.raw(SEARCH_NORMAL_ACCENTED)}', '${sql.raw(SEARCH_NORMAL_PLAIN)}')`;
+
+// For long notes, let Postgres match the few letters in an identifier instead of
+// translating every character in the note. Use the same alphabet as normalSql,
+// including decomposed accents and upper case under the C locale.
+const marks = SEARCH_NORMAL_ACCENTED.slice(SEARCH_NORMAL_PLAIN.length);
+const variants = new Map<string, string>();
+for (const [i, letter] of [...SEARCH_NORMAL_PLAIN].entries()) {
+  variants.set(letter, (variants.get(letter) ?? "") + SEARCH_NORMAL_ACCENTED[i]);
+}
+const separator = `[^[:alnum:]_${SEARCH_NORMAL_ACCENTED}]`;
+export function numberedNamePattern(names: readonly string[]) {
+  const patterns = names.map((name) => {
+    if (!/^[a-z]{2,16}-?\d{1,12}$/.test(name)) throw new Error("Invalid numbered name");
+    return name.replace(/[a-z]/g, (c) => {
+      const accents = variants.get(c);
+      return accents ? `[${c}${c.toUpperCase()}${accents}][${marks}]*` : `[${c}${c.toUpperCase()}]`;
+    });
+  });
+  // substring returns the first capturing group, excluding the surrounding separators.
+  return `(?:^|${separator})(${patterns.join("|")})(?:$|${separator})`;
+}

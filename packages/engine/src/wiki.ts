@@ -23,6 +23,8 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
+import { memoryFocus } from "./context/memory-focus";
+import { redactForReview } from "./context/memory-review-prompt";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { cutText } from "./format";
@@ -2830,13 +2832,15 @@ export async function retrieveWikiForRun(
   const channelNamed = channelLinks.flatMap((l) => resolved.get(l.slug)?.id ?? []);
   // The message, then the topic, then "Sempre no contexto": one budget, each page only once.
   const named = [...new Set([...namedLinks, ...channelNamed, ...known.always])];
-  const namedRows = named.length
-    ? await db
-        .select()
-        .from(wikiPages)
-        .where(and(inArray(wikiPages.id, named), isNull(wikiPages.deletedAt), visibleTo(wide)))
-    : [];
-  const hits = await searchPages(deps, wide, input.orgId, input.text, 5, WIKI_MIN_RANK).catch(() => [] as PageRow[]);
+  const [namedRows, hits] = await Promise.all([
+    named.length
+      ? db
+          .select()
+          .from(wikiPages)
+          .where(and(inArray(wikiPages.id, named), isNull(wikiPages.deletedAt), visibleTo(wide)))
+      : [],
+    searchPages(deps, wide, input.orgId, input.text, 5, WIKI_MIN_RANK).catch(() => [] as PageRow[]),
+  ]);
   const seen = await visibleIds(db, actor, [...new Set([...namedRows, ...hits].map((p) => p.id))]);
   // What the message names, or the best match, kept from this conversation only: it goes to the person's DM. A page
   // named only by the topic or always in context that this conversation may not read just stays out.
@@ -2861,9 +2865,19 @@ export async function retrieveWikiForRun(
     if (room < 120) break;
     const body = p.body.trim();
     const where = `${p.folder ? `${p.folder}/` : ""}${p.slug}, v${p.version}`;
-    const text = full.has(p.id)
-      ? `## [[${p.title}]] (${where})\n${body.length > room ? `${cutText(body, room)}\n[… continues: read it with read_wiki_page]` : body}`
-      : `- [[${p.title}]] (${where}): ${cutText(body.replace(/\s+/g, " "), room)}${body.length > room ? "… [read it with read_wiki_page]" : ""}`;
+    // Curated pages keep their opening instructions. For an automatic hit, give the passage that matched.
+    let text: string;
+    if (full.has(p.id)) {
+      let excerpt = body;
+      if (body.length > room) {
+        excerpt = order.has(p.id)
+          ? `${cutText(body, room)}\n[… continues: read it with read_wiki_page]`
+          : `${memoryFocus(input.text).excerpt(redactForReview(body), room)}\n[Excerpt. Full page with read_wiki_page]`;
+      }
+      text = `## [[${p.title}]] (${where})\n${excerpt}`;
+    } else {
+      text = `- [[${p.title}]] (${where}): ${cutText(body.replace(/\s+/g, " "), room)}${body.length > room ? "… [read it with read_wiki_page]" : ""}`;
+    }
     lines.push(text);
     ids.push(p.id);
     used += text.length;

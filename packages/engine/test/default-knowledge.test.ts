@@ -14,6 +14,7 @@ import {
   drainOutbox,
   enabledSkills,
   jobSkills,
+  MEDIA_DIRECTION_KNOWLEDGE,
   matchingDefaultKnowledge,
   postPersonMessage,
   SKILL_NAME,
@@ -302,6 +303,13 @@ describe("in a run", () => {
     expect(quiet?.skills?.[0]?.body).toBe(WEB_SCRAPING_KNOWLEDGE.body);
     expect(quiet?.thisTurn ?? "").not.toContain("# Built-in knowledge");
 
+    await post(f, "@dev faz um vídeo promo dos nossos óculos");
+    await drainOutbox(f.db, handlers);
+    const promo = seen.at(-1);
+    expect(promo?.skills).toEqual(quiet?.skills);
+    expect(promo?.thisTurn ?? "").toContain(defaultKnowledgeTurnHint([MEDIA_DIRECTION_KNOWLEDGE]));
+    expect(promo?.thisTurn ?? "").not.toContain("video-frame-craft");
+
     await post(f, "@dev raspa os preços do portal https://precos.example");
     await drainOutbox(f.db, handlers);
     const scraping = seen.at(-1);
@@ -315,6 +323,94 @@ describe("in a run", () => {
     const trade = seen.at(-1);
     expect(trade?.skills).toEqual(quiet?.skills ?? []);
     expect(trade?.thisTurn ?? "").toContain("`oficio-loja`");
+  });
+});
+
+describe("image and video direction", () => {
+  const slugs = (text: string) => matchingDefaultKnowledge(text).map((k) => k.slug);
+  const guide = MEDIA_DIRECTION_KNOWLEDGE;
+
+  test("short prompts and detailed briefs get direction without a footage editing workflow", () => {
+    for (const text of [
+      "@doug faz um vídeo promo dos nossos óculos",
+      "@rosa cria uma imagem desse perfume",
+      "@sony gera um vídeo com motion blur",
+      "faz um comercial de 8 segundos pro nosso café em grãos, vertical e sem som",
+      "faz pra mim um comercial do café",
+      "cria uma imagem do time comercial",
+      "faz uma foto da garrafa pra campanha com a frase “Leve a sua.”",
+      "gera um video de um barquinho de papel, plano fixo, sem som",
+      "anima essa foto",
+      "quero uma imagem desse perfume",
+      "preciso de um vídeo de lançamento",
+      "um teaser do app",
+      "@rosa, um comercial de 12s dos nossos óculos",
+      "vídeo pra minha marca",
+      "uma foto do nosso café",
+      "geração de vídeo por IA",
+      "cria uma ilustração da mascote",
+      "gera um vídeo em montagem rápida com legendas",
+      "create a product video with a match cut",
+      "só o prompt para uma imagem em aquarela",
+      "Create a 12-second, 16:9 luxury eyewear commercial",
+      "Make a video from this photo",
+      "generate two product images",
+    ]) {
+      expect(slugs(text), text).toContain(guide.slug);
+      expect(slugs(text), text).not.toContain("video-frame-craft");
+    }
+    expect(slugs("gera um vídeo e edita o reel com ele")).toEqual([guide.slug, "video-frame-craft"]);
+    expect(slugs("edita esse vídeo\ncria uma imagem pra capa")).toEqual([guide.slug, "video-frame-craft"]);
+  });
+
+  test("does not turn reading, editing, business and programming requests into generation briefs", () => {
+    for (const text of [
+      "oi",
+      "transcreve o vídeo",
+      "quero ver o vídeo de ontem",
+      "edita o vídeo que mandei",
+      "cria uma legenda para essa foto",
+      "faz uma montagem do vídeo de ontem",
+      "faz a análise da foto",
+      "gera um resumo do vídeo",
+      "faz uma proposta comercial",
+      "cria uma estratégia para o time comercial",
+      "o que faz o gerente comercial?",
+      "gera a imagem Docker",
+      "make a transcript of this video",
+      "crie uma tarefa\nveja a imagem",
+      "x ".repeat(100_000),
+    ]) {
+      expect(guide.matches(text), text.slice(0, 100)).toBe(false);
+    }
+  });
+
+  test("bounded, replaceable by the workspace and available on a fresh and a resumed turn", () => {
+    const text = "cria uma foto de produto";
+    expect(Buffer.byteLength(guide.body)).toBeLessThanOrEqual(4096);
+    expect(defaultKnowledgeTurnHint(matchingDefaultKnowledge(text), text)).toContain(guide.body);
+    expect(defaultKnowledgeTurnHint(matchingDefaultKnowledge(text))).toContain(guide.slug);
+    const own = [{ name: guide.slug, description: "Da agência." }];
+    expect(withMatchingDefaultKnowledge(own, text)).toEqual(own);
+    expect(defaultKnowledgeCliSkills(new Set([guide.slug]), text).map((k) => k.slug)).not.toContain(guide.slug);
+  });
+
+  test("a plain agent can read the direction behind a short request without installing anything", async () => {
+    let step = 0;
+    f = await setup({
+      skillTools: true,
+      reply: () =>
+        ++step === 1
+          ? { chunks: [], toolUses: [{ name: "load_skill", input: { name: guide.slug } }] }
+          : { chunks: ["ok"] },
+    });
+    await post(f, "@dev faz um vídeo promo dos nossos óculos");
+    await drainOutbox(f.db, f.handlers);
+    const first = promptOf(f.provider.calls[0]?.request);
+    expect(first).toContain(`- ${guide.slug}:`);
+    expect(first).not.toContain("- video-frame-craft:");
+    expect((await toolResults())[0]?.content).toContain(guide.body);
+    expect(await enabledSkills(f.db, f.org.id, f.agent.id)).toEqual([]);
   });
 });
 

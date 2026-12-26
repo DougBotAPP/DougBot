@@ -64,17 +64,16 @@ export function useReviewChoice(orgId: string, reviewId: string, source: "mail" 
   const api = useApi();
   const view = useProactivity(orgId);
   const save = useUpdateProactivity(orgId);
-  const [picked, setPicked] = useState<boolean>();
+  const [picked, setPicked] = useState<{ orgId: string; reviewId: string }>();
   const prefs = view.data?.prefs;
   return {
     enabled: !prefs || (prefs.enabled && prefs.sources.includes(source)),
     pending: !!api.proactivity && (view.isLoading || save.isPending),
-    on: picked ?? !view.data?.declinedReviews?.includes(reviewId),
+    on: picked?.orgId === orgId && picked.reviewId === reviewId,
     setOn: (on: boolean) => {
-      setPicked(on);
+      setPicked(on ? { orgId, reviewId } : undefined);
       if (!on && api.proactivity)
         void save.mutateAsync({ declineReview: reviewId }).catch(() => {
-          setPicked(true);
           onError();
         });
     },

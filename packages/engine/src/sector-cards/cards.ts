@@ -12,7 +12,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishMessageCreated } from "../events";
 import type { Judge } from "../judge";
 import { OFFER_ACT_KINDS } from "../learned-words";
-import { insertMessage, type MessageView, messageView } from "../messages";
+import { insertMessageWithRuns, type MessageView, messageView } from "../messages";
 import { noticeOn, readNoticePrefs } from "../notice-prefs";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
@@ -154,17 +154,22 @@ export async function postSectorCards(
     items.push({ sector: card.sector, key: card.key, artifactId: a.id });
   }
   const message = await deps.db.transaction(async (tx) => {
-    const m = await insertMessage(tx, {
-      orgId: input.orgId,
-      channelId: input.channelId,
-      threadId: null,
-      author: { type: "agent", agentId: input.agentId, runId: null, hop: 0, stretchId: null },
-      body: input.body,
-      meta: {
-        ...(links.length ? { artifacts: links } : {}),
-        [SECTOR_CARDS_META]: { day: input.day, why: input.why, items },
+    const { message: m } = await insertMessageWithRuns(
+      tx,
+      {
+        orgId: input.orgId,
+        channelId: input.channelId,
+        threadId: null,
+        author: { type: "agent", agentId: input.agentId, runId: null, hop: 0, stretchId: null },
+        body: input.body,
+        meta: {
+          ...(input.notify ? { forUserId: input.personId } : {}),
+          ...(links.length ? { artifacts: links } : {}),
+          [SECTOR_CARDS_META]: { day: input.day, why: input.why, items },
+        },
       },
-    });
+      { startRuns: false, localReport: input.why !== "asked" },
+    );
     if (input.notify) {
       await enqueue(tx, {
         orgId: input.orgId,
@@ -228,6 +233,7 @@ export async function deliverSectorCards(
     opening: boolean;
     since: Date;
     sources?: RondaSources;
+    onPosted?: (messageId: string) => void;
   },
 ): Promise<Sector[]> {
   try {
@@ -259,7 +265,15 @@ export async function deliverSectorCards(
     if (input.opening && !shown.brief) {
       const cards = (await readSectors(q, watched)).filter(fresh);
       if (cards.length === 0) return [];
-      await postSectorCards(deps, { ...input, body: q.words.briefToday, cards, why: "brief", day, notify: true });
+      const message = await postSectorCards(deps, {
+        ...input,
+        body: q.words.briefToday,
+        cards,
+        why: "brief",
+        day,
+        notify: true,
+      });
+      input.onPosted?.(message.id);
       return cards.map((c) => c.sector);
     }
     if (shown.arrived >= CARDS_PER_DAY) return [];
@@ -270,7 +284,15 @@ export async function deliverSectorCards(
       )
     ).filter((c) => c.urgent && fresh(c));
     if (cards.length === 0) return [];
-    await postSectorCards(deps, { ...input, body: q.words.arrived, cards, why: "arrived", day, notify: true });
+    const message = await postSectorCards(deps, {
+      ...input,
+      body: q.words.arrived,
+      cards,
+      why: "arrived",
+      day,
+      notify: true,
+    });
+    input.onPosted?.(message.id);
     return cards.map((c) => c.sector);
   } catch {
     return [];

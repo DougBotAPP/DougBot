@@ -143,6 +143,21 @@ export function planWindows<W extends PlanMeterWindow>(usage: { windows: readonl
  */
 export const planOwn = (w: Pick<PlanMeterWindow, "kind">) => w.kind !== "other";
 
+/** Compact indicators show only account-wide quotas. An undated reading can't outlive its entire window. */
+export function planSummaryWindows<W extends PlanMeterWindow>(
+  usage: { at?: string; windows: readonly W[] },
+  now = Date.now(),
+) {
+  const age = now - Date.parse(usage.at ?? "");
+  return planWindows(usage, now).filter((w) => {
+    if (!planOwn(w)) return false;
+    if (w.resetsAt || !Number.isFinite(age)) return true;
+    if (w.kind === "five_hour") return age < 5 * 3600_000;
+    if (w.kind.startsWith("seven_day")) return age < 7 * 86400_000;
+    return w.kind !== "monthly" || age < 31 * 86400_000;
+  });
+}
+
 /** A window of the whole plan is full now. */
 export const planFull = (usage: { windows: readonly PlanMeterWindow[] }, now = Date.now()) =>
   planWindows(usage, now).some((w) => planOwn(w) && w.used >= 100);
