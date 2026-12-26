@@ -1,6 +1,5 @@
 import { type Message, useApi } from "@dougbot/client";
 import { type ConsultNoticeFold, pairItemOf } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { consultationOfNotice, noticeOf, stoppedNoticeOf } from "@dougbot/client/lib/notices";
 import { routineReportOf } from "@dougbot/client/lib/routines";
@@ -68,7 +67,7 @@ export const EventLine = memo(function EventLine({
   const consulted = consultationOfNotice(message.meta);
   const line = eventLineOf(message, {
     author: dir.nameOf(message.author) || t("channel.unknownAgent"),
-    agentByHandle: (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle.toLowerCase())?.name ?? null,
+    agentByHandle: (handle) => dir.agentByHandle.get(handle.toLowerCase())?.name ?? null,
   });
   if (consulted)
     return calm ? null : (

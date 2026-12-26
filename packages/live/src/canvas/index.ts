@@ -19,6 +19,7 @@ export {
   routeArrow,
   type Segment,
   snapLines,
+  strokeChunkPath,
   strokePath,
   union,
 } from "./geometry";

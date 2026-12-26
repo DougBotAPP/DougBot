@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { array, forAll, int, mulberry32, pick, record } from "../../../packages/ui/testing/property";
 
 // The native modules the files under test import, so they load outside a phone.
@@ -320,6 +321,26 @@ describe("one directory for every row", () => {
     const other = directoryOf("o3", agents, undefined, members, true, false);
     expect(other).not.toBe(loading);
     expect(directoryOf("o2", agents, undefined, [...(members as unknown[])] as never, true, false)).not.toBe(loading);
+  });
+
+  test("agentByHandle precomputes current and previous handles with O(1) lookup and stable map identity", () => {
+    const team = Array.from({ length: 100 }, (_, i) => ({
+      id: `a-${i}`,
+      name: `agent ${i}`,
+      handle: `Agent_${i}`,
+      previousHandles: [`Old_${i}`, `Legacy_${i}`],
+      listed: true,
+    })) as never;
+    const dir1 = directoryOf("o-handles", team, undefined, members, false, false);
+    const dir2 = directoryOf("o-handles", team, undefined, members, false, false);
+    expect(dir2).toBe(dir1);
+    expect(dir2.agentByHandle).toBe(dir1.agentByHandle);
+    const expected = agentsByAnyHandle([...dir1.agentById.values()]);
+    expect(dir1.agentByHandle.size).toBe(expected.size);
+    for (const [k, v] of expected) expect(dir1.agentByHandle.get(k)).toBe(v);
+    expect(dir1.agentByHandle.get("agent_42")?.id).toBe("a-42");
+    expect(dir1.agentByHandle.get("old_42")?.id).toBe("a-42");
+    expect(dir1.agentByHandle.get("agent_42")?.name).toBe("Agent 42");
   });
 });
 

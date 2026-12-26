@@ -25,7 +25,7 @@ export const formerById = (former: FormerAgent[] = []) => new Map(former.map((a)
  */
 export function agentsByAnyHandle<A extends { handle: string; previousHandles?: string[] }>(agents: readonly A[]) {
   const out = new Map<string, A>();
-  for (const a of agents) for (const h of a.previousHandles ?? []) out.set(h.toLowerCase(), a);
-  for (const a of agents) out.set(a.handle.toLowerCase(), a);
+  for (const a of agents) for (const h of a.previousHandles ?? []) if (h) out.set(h.toLowerCase(), a);
+  for (const a of agents) if (a.handle) out.set(a.handle.toLowerCase(), a);
   return out;
 }
