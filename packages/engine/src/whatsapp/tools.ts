@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from 
 import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { fedByRoutine, runAuthorityById, runPerson } from "../authority";
+import { cachesEnabled, hasOrgResource } from "../cache";
 import { can, getMembership, listMembers, requirePermission } from "../organizations";
 import { routineCreatorOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
@@ -1425,6 +1426,17 @@ function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
  */
 async function listedNumbers(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const { whatsappAccounts } = schema;
+  if (cachesEnabled() && !("rollback" in ctx.db)) {
+    const any = await hasOrgResource(ctx.orgId, "whatsappAccounts", async () => {
+      const [row] = await ctx.db
+        .select({ id: whatsappAccounts.id })
+        .from(whatsappAccounts)
+        .where(eq(whatsappAccounts.orgId, ctx.orgId))
+        .limit(1);
+      return Boolean(row);
+    }).catch(() => true);
+    if (!any) return [];
+  }
   const read = () =>
     ctx.db
       .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })

@@ -1,5 +1,7 @@
 import { and, eq, isNull, schema, sql } from "@dougbot/db";
 import { grantBrowserProfile, onSingleModeMachine } from "../browser/profiles";
+import { cachesEnabled, hasOrgResource } from "../cache";
+import { activeConnections } from "../connectors/connections";
 import {
   ALL_TOOLS,
   BUILTIN_SCOPES,
@@ -41,17 +43,9 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     if (all && !NOT_IN_ALL.has(scope)) continue;
     out.push({ id: scope, label: info.label, connectionId: null, scope });
   }
-  const connections = await ctx.db
-    .select({ id: schema.connectorConnections.id, label: schema.connectorConnections.label })
-    .from(schema.connectorConnections)
-    .where(
-      and(
-        eq(schema.connectorConnections.orgId, ctx.orgId),
-        isNull(schema.connectorConnections.revokedAt),
-        // A person's own connection reaches an agent only from that person, never through a card.
-        isNull(schema.connectorConnections.ownerUserId),
-      ),
-    );
+  const connections = (await activeConnections(ctx.db, ctx.orgId))
+    .filter((c) => c.ownerUserId === null)
+    .map((c) => ({ id: c.id, label: c.label }));
   const own = await mailConnectionIds(
     ctx.db,
     ctx.orgId,
@@ -63,17 +57,29 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
   }
   const { browserProfiles: p, browserProfileGrants: g } = schema;
-  const profiles = await ctx.db
-    .select({ id: p.id, name: p.name })
-    .from(p)
-    .where(
-      and(
-        eq(p.orgId, ctx.orgId),
-        isNull(p.deletedAt),
-        onSingleModeMachine,
-        sql`not exists (select 1 from ${g} where ${g.profileId} = ${p.id} and ${g.agentId} = ${ctx.agentId})`,
-      ),
-    );
+  const hasProfiles = cachesEnabled()
+    ? await hasOrgResource(ctx.orgId, "browserProfiles", async () => {
+        const [row] = await ctx.db
+          .select({ id: p.id })
+          .from(p)
+          .where(and(eq(p.orgId, ctx.orgId), isNull(p.deletedAt)))
+          .limit(1);
+        return Boolean(row);
+      })
+    : true;
+  const profiles = hasProfiles
+    ? await ctx.db
+        .select({ id: p.id, name: p.name })
+        .from(p)
+        .where(
+          and(
+            eq(p.orgId, ctx.orgId),
+            isNull(p.deletedAt),
+            onSingleModeMachine,
+            sql`not exists (select 1 from ${g} where ${g.profileId} = ${p.id} and ${g.agentId} = ${ctx.agentId})`,
+          ),
+        )
+    : [];
   for (const pr of profiles) {
     out.push({
       id: `browser-profile:${pr.id}`,

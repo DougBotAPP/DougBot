@@ -18,7 +18,7 @@ import {
 import { setsCredential } from "@dougbot/ui/names";
 import { getAgent } from "../agents";
 import { agentIdsSeen, isPlaybook, readsPlaybook, seesAgentDetails } from "../audience";
-import { caches, rulesPresenceKey, strategiesPresenceKey } from "../cache";
+import { caches, howToPresenceKey, rulesPresenceKey, strategiesPresenceKey, teamMemoryPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type Judge, triesToChangePermissions } from "../judge";
@@ -404,6 +404,15 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
   caches.contextPresence.delete(`${input.orgId}:`);
   if (row.kind === "rule" && row.agentId) caches.contextPresence.delete(rulesPresenceKey(row.orgId, row.agentId));
   if (row.strategy) caches.contextPresence.delete(strategiesPresenceKey(row.orgId));
+  if (
+    row.agentId === null &&
+    row.createdByKind === "person" &&
+    (row.kind === "rule" || row.kind === "preference") &&
+    row.channelIds.length === 0
+  ) {
+    caches.contextPresence.delete(teamMemoryPresenceKey(row.orgId));
+  }
+  if (isHowTo(row)) caches.contextPresence.delete(howToPresenceKey(row.orgId));
   return row;
 }
 
@@ -1082,6 +1091,7 @@ export async function makeTeamMemory(db: Database, actorId: string, orgId: strin
       await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: c.id });
       if (c.kind === "rule" && c.agentId) caches.contextPresence.delete(rulesPresenceKey(orgId, c.agentId));
     }
+    caches.contextPresence.delete(teamMemoryPresenceKey(orgId));
     return team;
   });
 }
@@ -1136,15 +1146,15 @@ export async function revertMemoryChange(
     .where(and(eq(contextItems.orgId, orgId), eq(contextItems.supersededBy, item.id)))
     .orderBy(desc(contextItems.createdAt))
     .limit(1);
-  return db.transaction(async (tx) => {
-    let restored: ContextItem;
+  const restored = await db.transaction(async (tx) => {
+    let next: ContextItem;
     if (item.status === "archived" && !item.supersededBy) {
       const [row] = await tx
         .update(contextItems)
         .set({ status: "active", updatedAt: new Date() })
         .where(eq(contextItems.id, item.id))
         .returning();
-      restored = row ?? item;
+      next = row ?? item;
     } else if (previous) {
       const [row] = await tx
         .update(contextItems)
@@ -1155,17 +1165,20 @@ export async function revertMemoryChange(
         .update(contextItems)
         .set({ status: "archived", updatedAt: new Date() })
         .where(eq(contextItems.id, item.id));
-      restored = row ?? previous;
+      next = row ?? previous;
     } else {
       const [row] = await tx
         .update(contextItems)
         .set({ status: "archived", updatedAt: new Date() })
         .where(eq(contextItems.id, item.id))
         .returning();
-      restored = row ?? item;
+      next = row ?? item;
     }
-    for (const id of new Set([item.id, restored.id]))
-      await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: id });
-    return restored;
+    for (const id of new Set([item.id, next.id])) await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: id });
+    return next;
   });
+  caches.contextPresence.delete(`${orgId}:`);
+  caches.contextPresence.delete(teamMemoryPresenceKey(orgId));
+  caches.contextPresence.delete(howToPresenceKey(orgId));
+  return restored;
 }

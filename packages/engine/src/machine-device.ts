@@ -3,7 +3,7 @@ import { type MachineOs, MIN_RUNNER_PROTOCOL, type PubSub } from "@dougbot/adapt
 import { and, count, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import type { DeviceAudience } from "./devices";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
@@ -532,6 +532,7 @@ export async function confirmPendingCode(
     return { row, restored, ip: claimed.requesterIp, location: claimed.approxLocation };
   });
   if (!machine) throw notFound();
+  markOrgResource(orgId, "machines");
   const { row, restored } = machine;
   const where = {
     name: row.name,

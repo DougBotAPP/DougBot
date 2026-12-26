@@ -522,6 +522,7 @@ export async function createAgent(
     throw error;
   }
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   await publishAgentsChanged(options.pubsub, orgId);
   return agent;
 }
@@ -739,6 +740,7 @@ export async function updateAgent(
   if (!agent) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   if (before && before.ownerUserId !== agent.ownerUserId) {
     // What its old owner approved for good was theirs to decide: the new owner is asked again.
     await dropAgentRules(db, orgId, [agentId], { type: "person", id: actorId });
@@ -928,6 +930,7 @@ export async function editAgent(
 function forgetAgentCaches(orgId: string, agentId: string) {
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   caches.agents.delete(`${orgId}:archived`);
   caches.agents.delete(`${orgId}:old-handles`);
   caches.channelMembers.deletePrefix(`${orgId}:`);

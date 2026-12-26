@@ -8,7 +8,7 @@ import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { mapInBatches } from "./batches";
-import { markOrgResource } from "./cache";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
@@ -2290,6 +2290,13 @@ const hasText = (skill: { houseSkill: string | null }, own: boolean) =>
 
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
+  if (cachesEnabled()) {
+    const hasSkills = await hasOrgResource(orgId, "skills", async () => {
+      const [row] = await db.select({ id: skills.id }).from(skills).where(eq(skills.orgId, orgId)).limit(1);
+      return Boolean(row);
+    });
+    if (!hasSkills) return [];
+  }
   const rows = await db
     .select({
       id: skills.id,

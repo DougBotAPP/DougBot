@@ -26,7 +26,7 @@ import { canTalkTo, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
@@ -1213,12 +1213,24 @@ async function handleOf(db: Executor, orgId: string, agentId: string) {
 
 type Deps = { db: Database; pubsub?: PubSub; judge?: Judge | null };
 
-/** Whether a run works in a private DM between agents (it answers another agent there); a routine's room isn't one. */
-async function inAgentsDm(db: Executor, run: Pick<AgentRun, "orgId" | "channelId">) {
+async function cachedChannelKind(db: Executor, orgId: string, channelId: string) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const cached = caches.channels.get(`${orgId}:${channelId}`) as
+      | { kind: "channel" | "dm" | "file"; dmKey: string | null }
+      | null
+      | undefined;
+    if (cached !== undefined) return cached;
+  }
   const [channel] = await db
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
-    .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId)));
+  return channel ?? null;
+}
+
+/** Whether a run works in a private DM between agents (it answers another agent there); a routine's room isn't one. */
+async function inAgentsDm(db: Executor, run: Pick<AgentRun, "orgId" | "channelId">) {
+  const channel = await cachedChannelKind(db, run.orgId, run.channelId);
   return Boolean(channel && isAgentOnlyDm(channel) && !isRoutineRoomKey(channel.dmKey));
 }
 
@@ -1999,10 +2011,7 @@ export async function onConsultedRunStopped(
   run: { id: string; orgId: string; channelId: string },
   reason: string,
 ) {
-  const [channel] = await deps.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+  const channel = await cachedChannelKind(deps.db, run.orgId, run.channelId);
   if (!channel) return [];
   // A task's thread in an ordinary channel answers the hand-off that started it (`owesTaskHandOff`).
   if (!answersHandOffs(channel) && !(await owesTaskHandOff(deps.db, run))) return [];
@@ -3308,10 +3317,7 @@ export async function cardPlace(
     db: Executor;
   },
 ): Promise<{ channelId: string; threadId: string | null } | null> {
-  const [here] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
+  const here = await cachedChannelKind(ctx.db, ctx.orgId, ctx.channelId);
   if (!here || !isAgentOnlyDm(here)) return personCardPlace(ctx.db, ctx);
   const origin = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   return origin ? { channelId: origin.channelId, threadId: origin.threadId } : null;

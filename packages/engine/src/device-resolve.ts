@@ -2,7 +2,7 @@ import type { PhoneReason, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthorityById } from "./authority";
-import { caches } from "./cache";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import {
   type ComputerDevice,
   type DeviceRule,
@@ -71,15 +71,41 @@ export function workspaceDevices(db: Executor, orgId: string): Promise<Workspace
 }
 
 async function readWorkspaceDevices(db: Executor, orgId: string): Promise<WorkspaceDevices> {
+  const skip = cachesEnabled() && !("rollback" in db);
+  const [hasComputers, hasPhones] = skip
+    ? await Promise.all([
+        hasOrgResource(orgId, "machines", async () => {
+          const [row] = await db
+            .select({ id: machines.id })
+            .from(machines)
+            .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+            .limit(1);
+          return Boolean(row);
+        }),
+        hasOrgResource(orgId, "machinePhones", async () => {
+          const [row] = await db
+            .select({ id: machinePhones.id })
+            .from(machinePhones)
+            .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
+            .limit(1);
+          return Boolean(row);
+        }),
+      ])
+    : [true, true];
+  if (!hasComputers && !hasPhones) return { computers: [], phones: [] };
   const [computers, phones] = await Promise.all([
-    db
-      .select(deviceComputerColumns)
-      .from(machines)
-      .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt))),
-    db
-      .select()
-      .from(machinePhones)
-      .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt))),
+    hasComputers
+      ? db
+          .select(deviceComputerColumns)
+          .from(machines)
+          .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+      : [],
+    hasPhones
+      ? db
+          .select()
+          .from(machinePhones)
+          .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
+      : [],
   ]);
   return { computers, phones };
 }
@@ -501,6 +527,27 @@ export interface DeviceRoster {
 }
 
 async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const [hasComputers, hasPhones] = await Promise.all([
+      hasOrgResource(orgId, "machines", async () => {
+        const [row] = await db
+          .select({ id: machines.id })
+          .from(machines)
+          .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+          .limit(1);
+        return Boolean(row);
+      }),
+      hasOrgResource(orgId, "machinePhones", async () => {
+        const [row] = await db
+          .select({ id: machinePhones.id })
+          .from(machinePhones)
+          .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
+          .limit(1);
+        return Boolean(row);
+      }),
+    ]);
+    if (!hasComputers && !hasPhones) return { computers: [], phones: [] };
+  }
   const rows = rowsOf<{ kind: string; id: string; name: string; os: string }>(
     await db.execute(sql`select 'computer' as kind, m.id::text as id, m.name, m.os from machines m
       where m.org_id = ${orgId}::uuid and m.deleted_at is null
