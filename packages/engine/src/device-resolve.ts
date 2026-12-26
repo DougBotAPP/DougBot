@@ -527,26 +527,13 @@ export interface DeviceRoster {
 }
 
 async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const [hasComputers, hasPhones] = await Promise.all([
-      hasOrgResource(orgId, "machines", async () => {
-        const [row] = await db
-          .select({ id: machines.id })
-          .from(machines)
-          .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
-          .limit(1);
-        return Boolean(row);
-      }),
-      hasOrgResource(orgId, "machinePhones", async () => {
-        const [row] = await db
-          .select({ id: machinePhones.id })
-          .from(machinePhones)
-          .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
-          .limit(1);
-        return Boolean(row);
-      }),
-    ]);
-    if (!hasComputers && !hasPhones) return { computers: [], phones: [] };
+  const canCache = cachesEnabled() && !("rollback" in db);
+  if (
+    canCache &&
+    caches.orgResources.get(`${orgId}:machines`) === false &&
+    caches.orgResources.get(`${orgId}:machinePhones`) === false
+  ) {
+    return { computers: [], phones: [] };
   }
   const rows = rowsOf<{ kind: string; id: string; name: string; os: string }>(
     await db.execute(sql`select 'computer' as kind, m.id::text as id, m.name, m.os from machines m
@@ -555,10 +542,13 @@ async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
       select 'phone', p.id::text, p.name, p.platform from machine_phones p
       where p.org_id = ${orgId}::uuid and p.deleted_at is null`),
   );
-  return {
-    computers: rows.filter((r) => r.kind === "computer").map(({ id, name, os }) => ({ id, name, os })),
-    phones: rows.filter((r) => r.kind === "phone").map(({ id, name, os }) => ({ id, name, platform: os })),
-  };
+  const computers = rows.filter((r) => r.kind === "computer").map(({ id, name, os }) => ({ id, name, os }));
+  const phones = rows.filter((r) => r.kind === "phone").map(({ id, name, os }) => ({ id, name, platform: os }));
+  if (canCache) {
+    caches.orgResources.set(`${orgId}:machines`, computers.length > 0);
+    caches.orgResources.set(`${orgId}:machinePhones`, phones.length > 0);
+  }
+  return { computers, phones };
 }
 
 /**
