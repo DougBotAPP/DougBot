@@ -270,6 +270,9 @@ function eyeStrokeWidthOf(eye: BotEyeRect): number {
  * SVG once and animates the body pose, blinking/wandering eyes, and `pedindo` seal strictly via Reanimated UI-thread
  * transforms — zero Skia `<Canvas>` GPU surfaces or per-frame rasterization inside scrolling lists.
  */
+const BASE_EYE_W = [8, 14, 10, 14.6, 11];
+const BASE_EYE_H = [14, 8, 10, 11.1, 20.8];
+
 const BotLiveLayer = memo(function BotLiveLayer({
   spec,
   estado,
@@ -294,22 +297,24 @@ const BotLiveLayer = memo(function BotLiveLayer({
   const olhoCode = isDoug ? 4 : olhoCodeOf(spec.olho);
   const pal = useMemo(() => kitPalette(spec.cor, estado === "dormindo", claro), [spec.cor, estado, claro]);
 
-  // Keep state transition timestamp on the UI thread for work turns & asking pulses.
+  // Keep state code and transition timestamp on the UI thread for work turns & asking pulses.
+  const prevEstado = useRef(estadoCode);
+  const estadoSv = useSharedValue(estadoCode);
   const stateStart = useSharedValue(clock.value);
-  const prevEstado = useRef(estado);
   useEffect(() => {
-    if (prevEstado.current !== estado) {
-      prevEstado.current = estado;
+    if (prevEstado.current !== estadoCode) {
+      prevEstado.current = estadoCode;
+      estadoSv.value = estadoCode;
       stateStart.value = clock.value;
     }
-  }, [estado, clock, stateStart]);
+  }, [estadoCode, clock, estadoSv, stateStart]);
 
   const pose = useDerivedValue(() => {
     "worklet";
     const t = finiteOr(clock.value, 0);
     const start = finiteOr(stateStart.value, t);
-    return botPoseAt(t, seed, estadoCode, Math.max(0, t - start), false);
-  });
+    return botPoseAt(estadoSv.value, seed, t, Math.max(0, t - start), false);
+  }, [seed]);
 
   // Whole-face breathing, lift, roll, and squash-stretch on the UI thread.
   const pxScale = size / 100;
@@ -344,6 +349,40 @@ const BotLiveLayer = memo(function BotLiveLayer({
   // Non-Doug sleeping eyelids are curved slits best kept in the cached SVG while the body breathes softly.
   const keepStaticEyes = estado === "dormindo" && !isDoug;
 
+  // Fixed base eye box + pure GPU compositor transforms (0 Yoga layout passes per frame).
+  const isHalfMoon = olhoCode === 3;
+  const eyeScaleMult = isDoug ? 1 : ek;
+  const baseEyeW = BASE_EYE_W[olhoCode] ?? 8;
+  const baseEyeH = BASE_EYE_H[olhoCode] ?? 14;
+  const baseWpx = Math.max(1, baseEyeW * eyeScaleMult * eyeScale);
+  const baseHpx = Math.max(1, baseEyeH * eyeScaleMult * eyeScale);
+  const staticEyeBoxStyle = useMemo(
+    () =>
+      isHalfMoon
+        ? {
+            position: "absolute" as const,
+            left: 0,
+            top: 0,
+            width: baseWpx,
+            height: baseHpx,
+            borderTopLeftRadius: 0,
+            borderTopRightRadius: 0,
+            borderBottomLeftRadius: baseWpx * 0.5,
+            borderBottomRightRadius: baseWpx * 0.5,
+            backgroundColor: eyeInk,
+          }
+        : {
+            position: "absolute" as const,
+            left: 0,
+            top: 0,
+            width: baseWpx,
+            height: baseHpx,
+            borderRadius: Math.min(baseWpx, baseHpx) * 0.5,
+            backgroundColor: eyeInk,
+          },
+    [isHalfMoon, baseWpx, baseHpx, eyeInk],
+  );
+
   const leftEyeStyle = useAnimatedStyle(() => {
     "worklet";
     const g = botEyeGeometry(olhoCode, leftBaseX, baseY, ek, pose.value, 0);
@@ -354,28 +393,28 @@ const BotLiveLayer = memo(function BotLiveLayer({
       const topOff = Math.max(0, (finiteOr(g.cy, baseY) - finiteOr(g.y0, baseY)) * eyeScale);
       const wPx = rPx * 2;
       const hPx = rPx + topOff;
+      const centerY = cyPx - topOff + hPx * 0.5;
       return {
-        width: wPx,
-        height: hPx,
-        borderTopLeftRadius: 0,
-        borderTopRightRadius: 0,
-        borderBottomLeftRadius: rPx,
-        borderBottomRightRadius: rPx,
-        transform: [{ translateX: cxPx - rPx }, { translateY: cyPx - topOff }, { rotate: "0deg" }],
+        transform: [
+          { translateX: cxPx - baseWpx * 0.5 },
+          { translateY: centerY - baseHpx * 0.5 },
+          { rotate: "0deg" },
+          { scaleX: wPx / baseWpx },
+          { scaleY: hPx / baseHpx },
+        ],
       };
     }
     const wPx = Math.max(1, finiteOr(g.w, 6) * eyeScale);
     const hPx = Math.max(1, finiteOr(g.h, 10) * eyeScale);
-    const rad = Math.min(wPx, hPx) * 0.5;
     const rotDeg = (finiteOr(g.rot, 0) * 180) / Math.PI;
     return {
-      width: wPx,
-      height: hPx,
-      borderTopLeftRadius: rad,
-      borderTopRightRadius: rad,
-      borderBottomLeftRadius: rad,
-      borderBottomRightRadius: rad,
-      transform: [{ translateX: cxPx - wPx * 0.5 }, { translateY: cyPx - hPx * 0.5 }, { rotate: `${rotDeg}deg` }],
+      transform: [
+        { translateX: cxPx - baseWpx * 0.5 },
+        { translateY: cyPx - baseHpx * 0.5 },
+        { rotate: `${rotDeg}deg` },
+        { scaleX: wPx / baseWpx },
+        { scaleY: hPx / baseHpx },
+      ],
     };
   });
 
@@ -389,28 +428,28 @@ const BotLiveLayer = memo(function BotLiveLayer({
       const topOff = Math.max(0, (finiteOr(g.cy, baseY) - finiteOr(g.y0, baseY)) * eyeScale);
       const wPx = rPx * 2;
       const hPx = rPx + topOff;
+      const centerY = cyPx - topOff + hPx * 0.5;
       return {
-        width: wPx,
-        height: hPx,
-        borderTopLeftRadius: 0,
-        borderTopRightRadius: 0,
-        borderBottomLeftRadius: rPx,
-        borderBottomRightRadius: rPx,
-        transform: [{ translateX: cxPx - rPx }, { translateY: cyPx - topOff }, { rotate: "0deg" }],
+        transform: [
+          { translateX: cxPx - baseWpx * 0.5 },
+          { translateY: centerY - baseHpx * 0.5 },
+          { rotate: "0deg" },
+          { scaleX: wPx / baseWpx },
+          { scaleY: hPx / baseHpx },
+        ],
       };
     }
     const wPx = Math.max(1, finiteOr(g.w, 6) * eyeScale);
     const hPx = Math.max(1, finiteOr(g.h, 10) * eyeScale);
-    const rad = Math.min(wPx, hPx) * 0.5;
     const rotDeg = (finiteOr(g.rot, 0) * 180) / Math.PI;
     return {
-      width: wPx,
-      height: hPx,
-      borderTopLeftRadius: rad,
-      borderTopRightRadius: rad,
-      borderBottomLeftRadius: rad,
-      borderBottomRightRadius: rad,
-      transform: [{ translateX: cxPx - wPx * 0.5 }, { translateY: cyPx - hPx * 0.5 }, { rotate: `${rotDeg}deg` }],
+      transform: [
+        { translateX: cxPx - baseWpx * 0.5 },
+        { translateY: cyPx - baseHpx * 0.5 },
+        { rotate: `${rotDeg}deg` },
+        { scaleX: wPx / baseWpx },
+        { scaleY: hPx / baseHpx },
+      ],
     };
   });
 
@@ -439,14 +478,8 @@ const BotLiveLayer = memo(function BotLiveLayer({
       <SvgXml xml={xml} width={size} height={size} />
       {!keepStaticEyes ? (
         <>
-          <Animated.View
-            style={[{ position: "absolute", left: 0, top: 0, backgroundColor: eyeInk }, leftEyeStyle]}
-            pointerEvents="none"
-          />
-          <Animated.View
-            style={[{ position: "absolute", left: 0, top: 0, backgroundColor: eyeInk }, rightEyeStyle]}
-            pointerEvents="none"
-          />
+          <Animated.View style={[staticEyeBoxStyle, leftEyeStyle]} pointerEvents="none" />
+          <Animated.View style={[staticEyeBoxStyle, rightEyeStyle]} pointerEvents="none" />
         </>
       ) : null}
       {showChama ? (

@@ -28,17 +28,19 @@ import {
   usePathValue,
   vec,
 } from "@shopify/react-native-skia";
-import { cloneElement, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PixelRatio, Platform, type RefreshControlProps, StyleSheet } from "react-native";
 import {
   Easing,
   type SharedValue,
+  useAnimatedReaction,
   useDerivedValue,
   useFrameCallback,
   useSharedValue,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "../haptics";
 import { usePane } from "../pane";
 import { useReducedMotion, useTheme } from "../theme";
@@ -176,13 +178,77 @@ export interface PullDougProps {
  * the canvas below. The canvas is some two dozen hooks (derived values, Skia path values, a frame callback for the
  * reload's clock); nothing that decides "not here" should pay for them on every tab root that pulls.
  */
+/** How far a pull must open before mounting the Skia canvas and rasterizing the head SVG. */
+const ENGAGE_PULL_Y = -2;
+/** Brief settle grace before unmounting the canvas once the list returns to rest. */
+const DISENGAGE_SETTLE_MS = 250;
+
 export function PullDoug(props: PullDougProps) {
-  const dark = useTheme().scheme === "dark";
-  const image = useMemo(
-    () => (PULL_WITH_DOUG ? headImage(dark, Math.round(PULL_HEAD * PixelRatio.get())) : null),
-    [dark],
+  if (!PULL_WITH_DOUG) return null;
+  return <PullDougGate {...props} />;
+}
+
+function PullDougGate(props: PullDougProps) {
+  const busy = props.refreshing || props.done;
+  const [engaged, setEngaged] = useState(busy);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const busySv = useSharedValue(busy);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSettle = useCallback(() => {
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
+  }, []);
+
+  const engage = useCallback(() => {
+    clearSettle();
+    setEngaged(true);
+  }, [clearSettle]);
+
+  const scheduleDisengage = useCallback(() => {
+    clearSettle();
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      if (!busyRef.current) setEngaged(false);
+    }, DISENGAGE_SETTLE_MS);
+  }, [clearSettle]);
+
+  useEffect(() => {
+    busySv.value = busy;
+    if (busy) engage();
+    else scheduleDisengage();
+  }, [busy, busySv, engage, scheduleDisengage]);
+
+  useEffect(() => clearSettle, [clearSettle]);
+
+  useAnimatedReaction(
+    () => {
+      "worklet";
+      const v = props.y.value;
+      return (Number.isFinite(v) && v < ENGAGE_PULL_Y) || busySv.value;
+    },
+    (active, prev) => {
+      "worklet";
+      if (active && !prev) {
+        scheduleOnRN(engage);
+      } else if (!active && prev) {
+        scheduleOnRN(scheduleDisengage);
+      }
+    },
+    [engage, scheduleDisengage],
   );
-  return PULL_WITH_DOUG && image ? <PullDougCanvas {...props} image={image} dark={dark} /> : null;
+
+  if (!engaged) return null;
+  return <PullDougEngaged {...props} />;
+}
+
+function PullDougEngaged(props: PullDougProps) {
+  const dark = useTheme().scheme === "dark";
+  const image = useMemo(() => headImage(dark, Math.round(PULL_HEAD * PixelRatio.get())), [dark]);
+  return image ? <PullDougCanvas {...props} image={image} dark={dark} /> : null;
 }
 
 function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps & { image: SkImage; dark: boolean }) {

@@ -1,5 +1,5 @@
 import { useLinkingURL } from "expo-linking";
-import { usePathname } from "expo-router";
+import { useNavigationContainerRef } from "expo-router";
 import { ShareIntentModule, useShareIntent } from "expo-share-intent";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
@@ -31,12 +31,12 @@ export const shareLinkKind = (url: string) => url.split("#")[1] ?? "";
  * (`resetOnBackground`): a share arrives across exactly such a change, and nothing else here needs that clearing.
  * A share that never arrives is reported with what the library said and the link's kind, never its content.
  */
+const SHARE_ROUTE_NAME = SHARE_ROUTE.replace(/^\//, "");
+
 export function ShareInbox() {
   const { hasShareIntent, shareIntent, resetShareIntent, error } = useShareIntent({ resetOnBackground: false });
   const url = useLinkingURL();
-  const pathname = usePathname();
-  const where = useRef(pathname);
-  where.current = pathname;
+  const container = useNavigationContainerRef();
   const link = useRef(url);
   link.current = url;
   // The link whose share was taken (or reported lost): it is asked for no more.
@@ -48,8 +48,14 @@ export function ShareInbox() {
     if (!shared) return;
     settled.current = link.current;
     receiveShare(shared);
-    if (where.current !== SHARE_ROUTE) router.push(SHARE_ROUTE);
-  }, [hasShareIntent, shareIntent, resetShareIntent]);
+    const route = container.isReady() ? (container.getCurrentRoute() as { name?: string } | undefined) : undefined;
+    const activeRoute = route?.name;
+    const onShareRoute =
+      activeRoute === SHARE_ROUTE_NAME ||
+      activeRoute === SHARE_ROUTE ||
+      (typeof activeRoute === "string" && activeRoute.endsWith(SHARE_ROUTE));
+    if (!onShareRoute) router.push(SHARE_ROUTE);
+  }, [hasShareIntent, shareIntent, resetShareIntent, container]);
 
   useEffect(() => {
     if (Platform.OS !== "ios" || !isShareLink(url) || settled.current === url) return;

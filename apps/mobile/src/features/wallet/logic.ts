@@ -86,7 +86,27 @@ export function walletShows(view: WalletView, billing: boolean, addable = true) 
   };
 }
 
-const brl = (lang: string, n: number) => n.toLocaleString(lang, { style: "currency", currency: "BRL" });
+const numFormats = new Map<string, Intl.NumberFormat>();
+const brlFormats = new Map<string, Intl.NumberFormat>();
+const monthFormats = new Map<string, Intl.DateTimeFormat>();
+
+function fmtNumber(lang: string, n: number): string {
+  let fmt = numFormats.get(lang);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(lang);
+    numFormats.set(lang, fmt);
+  }
+  return fmt.format(n);
+}
+
+function brl(lang: string, n: number): string {
+  let fmt = brlFormats.get(lang);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(lang, { style: "currency", currency: "BRL" });
+    brlFormats.set(lang, fmt);
+  }
+  return fmt.format(n);
+}
 
 export const paceWords = (t: TFunction, pace: WalletPace) =>
   pace.unit === "year" ? t("wallet.pace.year") : t(`wallet.pace.${pace.unit}`, { count: pace.count });
@@ -111,7 +131,7 @@ export function walletFacts(
   lang: string,
 ): { label: string; value: string }[] {
   return [
-    { label: t("wallet.facts.month"), value: view.month.credits.toLocaleString(lang) },
+    { label: t("wallet.facts.month"), value: fmtNumber(lang, view.month.credits) },
     ...(topup
       ? [
           {
@@ -128,12 +148,18 @@ export function walletFacts(
 }
 
 /** "dezembro" of the wallet's UTC month, whatever the phone's time zone. */
-export const monthName = (lang: string, iso: string) =>
-  new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" }).format(new Date(iso));
+export function monthName(lang: string, iso: string): string {
+  let fmt = monthFormats.get(lang);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" });
+    monthFormats.set(lang, fmt);
+  }
+  return fmt.format(new Date(iso));
+}
 
 /** A service's price in words, or null where it has none the apps can say. */
 export function priceWords(t: TFunction, price: WalletServiceView["price"], lang: string): string | null {
-  return sayablePrice(price) ? t(`wallet.price.${price.unit}`, { credits: price.credits.toLocaleString(lang) }) : null;
+  return sayablePrice(price) ? t(`wallet.price.${price.unit}`, { credits: fmtNumber(lang, price.credits) }) : null;
 }
 
 /**
@@ -168,7 +194,7 @@ export function serviceRowWords(
             sayablePrice(s?.price ?? null)
             ? null
             : t("wallet.count.monthly")
-          : t(`wallet.count.${unit}`, { count: row.calls, formatted: row.calls.toLocaleString(lang) });
+          : t(`wallet.count.${unit}`, { count: row.calls, formatted: fmtNumber(lang, row.calls) });
   const toggle =
     opts.editable && s
       ? {
@@ -177,7 +203,7 @@ export function serviceRowWords(
           label: t("wallet.switchLabel", { name }),
         }
       : null;
-  return { name, line, credits: row.credits.toLocaleString(lang), count, toggle };
+  return { name, line, credits: fmtNumber(lang, row.credits), count, toggle };
 }
 
 type Pack = WalletView["packs"][number];
@@ -189,7 +215,7 @@ export function packOptions(t: TFunction, packs: readonly Pack[], lang: string) 
     const bonus = packBonus(packs, p);
     return {
       key: p.id,
-      label: t("wallet.creditsCount", { count: p.credits, formatted: p.credits.toLocaleString(lang) }),
+      label: t("wallet.creditsCount", { count: p.credits, formatted: fmtNumber(lang, p.credits) }),
       sub: [
         brl(lang, p.brl),
         bonus > 0 ? t("wallet.packs.bonus", { percent: bonus }) : null,
@@ -206,8 +232,7 @@ export function packOptions(t: TFunction, packs: readonly Pack[], lang: string) 
 /** The history's lines: the top-ups still waiting first, then the ledger, newest first, as the web's. */
 export function historyLines(t: TFunction, history: WalletHistory, lang: string) {
   const when = (iso: string) => `${formatShortDate(lang, iso)} ${formatTime(lang, iso)}`;
-  const signed = (n: number) =>
-    n > 0 ? `+${n.toLocaleString(lang)}` : n < 0 ? `−${Math.abs(n).toLocaleString(lang)}` : "0";
+  const signed = (n: number) => (n > 0 ? `+${fmtNumber(lang, n)}` : n < 0 ? `−${fmtNumber(lang, Math.abs(n))}` : "0");
   const what = (row: WalletHistory["ledger"][number]) => {
     if (row.kind !== "usage" || !row.service) return t(`wallet.history.kinds.${ledgerKindWord(row.kind)}`);
     const id = isWalletServiceId(row.service) ? row.service : (WALLET_SPEND_HOME[row.service] ?? "other");
@@ -229,7 +254,7 @@ export function historyLines(t: TFunction, history: WalletHistory, lang: string)
       what: what(row),
       when: when(row.createdAt),
       credits: signed(row.credits),
-      after: t("wallet.history.balance", { balance: row.balanceAfter.toLocaleString(lang) }),
+      after: t("wallet.history.balance", { balance: fmtNumber(lang, row.balanceAfter) }),
       waiting: false,
     })),
   ];
@@ -239,11 +264,11 @@ export function historyLines(t: TFunction, history: WalletHistory, lang: string)
 export function entryWords(t: TFunction, view: WalletView | undefined, lang: string) {
   if (!view) return { value: null, sub: null };
   if (!view.available || view.balance === null) return { value: null, sub: t("wallet.unavailable") };
-  const value = t("wallet.creditsCount", { count: view.balance, formatted: view.balance.toLocaleString(lang) });
+  const value = t("wallet.creditsCount", { count: view.balance, formatted: fmtNumber(lang, view.balance) });
   // Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): said in the attention colour.
   const alert = walletAlert(view);
   if (alert) return { value, sub: t(`wallet.alert.${alert}`), alert };
-  return { value, sub: `${t("wallet.facts.month")} ${view.month.credits.toLocaleString(lang)}` };
+  return { value, sub: `${t("wallet.facts.month")} ${fmtNumber(lang, view.month.credits)}` };
 }
 
 /**

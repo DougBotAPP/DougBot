@@ -1,5 +1,5 @@
-import { eyeShape, eyeStroke, SOLTA } from "@dougbot/ui/motion/doug-face";
-import { type DougPose, WALK, type WalkFrame } from "@dougbot/ui/motion/doug-walk";
+import { eyeShape, eyeStroke } from "@dougbot/ui/motion/doug-face";
+import type { WalkFrame } from "@dougbot/ui/motion/doug-walk";
 import {
   BlurMask,
   Canvas,
@@ -11,13 +11,13 @@ import {
   type SkImage,
   Skia,
   Image as SkiaImage,
-  type SkMatrix,
   usePathValue,
 } from "@shopify/react-native-skia";
 import { useMemo } from "react";
 import { PixelRatio, StyleSheet } from "react-native";
 import { type SharedValue, useDerivedValue } from "react-native-reanimated";
 import { headArt, logoGround } from "./doug-art";
+import { EYES_IN_MATRIX, walkAllMatrix, walkPoseMatrix, walkTileMatrix, ZERO_MATRIX } from "./walk-matrix";
 
 /**
  * The Doug walking into his tile on the phone (docs/adr/doug-0060-animations.md, addendum 2026-11-29): the frames of
@@ -61,23 +61,6 @@ function picture(key: string, svgText: string, px: number): SkImage | null {
   return image;
 }
 
-/** His pose as a matrix in tile units, from his 120 box: the squash about his base, then his turn and size. */
-function poseMatrix(p: DougPose): SkMatrix {
-  "worklet";
-  const off = p.size * WALK.base;
-  const m = Skia.Matrix();
-  m.translate(p.x, p.y + off);
-  m.scale(p.squashX, p.squashY);
-  m.translate(0, -off);
-  m.rotate((p.turn * Math.PI) / 180);
-  m.scale(p.size / 120, p.size / 120);
-  m.translate(-60, -60);
-  return m;
-}
-
-/** From his 120 box to the drawer's inner coordinates, where his eyes are drawn (`SOLTA`). */
-const EYES_IN = Skia.Matrix().translate(SOLTA.tx, SOLTA.ty).scale(SOLTA.scale, SOLTA.scale);
-
 export interface StageBox {
   x: number;
   y: number;
@@ -106,26 +89,9 @@ export function DougWalkStage({
   const unit = useMemo(() => rrect(Skia.XYWHRect(0, 0, 1, 1), CORNER, CORNER), []);
 
   // The whole: the tile's place and side, then the way out (landing on the header's logo, or lifting).
-  const allMatrix = useDerivedValue(() => {
-    const f = frame.value;
-    const m = Skia.Matrix();
-    m.translate(tile.x, tile.y - (raise ? raise.value : 0));
-    m.scale(T, T);
-    m.translate(f.landX, f.landY);
-    m.translate(0.5, 0.5);
-    m.scale(f.shrink, f.shrink);
-    m.translate(0, f.lift);
-    m.translate(-0.5, -0.5);
-    return m;
-  });
-  const tileMatrix = useDerivedValue(() => {
-    const f = frame.value;
-    const m = Skia.Matrix();
-    m.translate(0.5, 0.5);
-    m.scale(f.tile * f.tileTurn, f.tile);
-    m.translate(-0.5, -0.5);
-    return m;
-  });
+  // Pure 3×3 Matrix3 tuples avoid allocating 3 native Skia.Matrix() JSI host objects per frame.
+  const allMatrix = useDerivedValue(() => walkAllMatrix(tile.x, tile.y, T, raise ? raise.value : 0, frame.value));
+  const tileMatrix = useDerivedValue(() => walkTileMatrix(frame.value));
   const tileOpacity = useDerivedValue(() => frame.value.tileOpacity);
   const glow = useDerivedValue(() => frame.value.glow);
   const shown = (f: WalkFrame) => {
@@ -143,7 +109,7 @@ export function DougWalkStage({
   );
   const pose = useDerivedValue(() => {
     const f = frame.value;
-    return f.doug ? poseMatrix(f.doug) : Skia.Matrix().scale(0, 0);
+    return f.doug ? walkPoseMatrix(f.doug) : ZERO_MATRIX;
   });
   const greenOpacity = useDerivedValue(() => {
     const f = frame.value;
@@ -186,7 +152,7 @@ export function DougWalkStage({
   const rightWidth = useDerivedValue(() => right.value.width);
 
   const eyes = (ink: string) => (
-    <Group matrix={EYES_IN}>
+    <Group matrix={EYES_IN_MATRIX}>
       <Path path={leftPath} style="stroke" strokeWidth={leftWidth} strokeCap="round" color={ink} />
       <Path path={rightPath} style="stroke" strokeWidth={rightWidth} strokeCap="round" color={ink} />
     </Group>

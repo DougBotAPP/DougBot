@@ -11,6 +11,7 @@ import {
 } from "@dougbot/client";
 import { choiceLetter, questionParts, questionWaitsOn } from "@dougbot/client/lib/agent-questions";
 import {
+  type ThreadWorkState,
   threadWorkState,
   threadWorkTone,
   threadWorkWord,
@@ -48,7 +49,7 @@ import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { unreadReplies } from "@dougbot/client/lib/unread-threads";
 import { importantApproval } from "@dougbot/ui/motion/micro";
-import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -105,32 +106,65 @@ import { WaitMark } from "./WaitMark";
 
 // ── Approval ─────────────────────────────────────────────────────────────────
 
+const approvalIndexCache = new WeakMap<
+  readonly Approval[],
+  { byId: Set<string>; byMessage: Map<string, Approval[]> }
+>();
+
+function indexApprovals(list: readonly Approval[]) {
+  const cached = approvalIndexCache.get(list);
+  if (cached) return cached;
+  const byId = new Set<string>();
+  const byMessage = new Map<string, Approval[]>();
+  for (const item of list) {
+    byId.add(item.id);
+    if (item.messageId) {
+      const bucket = byMessage.get(item.messageId);
+      if (bucket) bucket.push(item);
+      else byMessage.set(item.messageId, [item]);
+    }
+  }
+  const built = { byId, byMessage };
+  approvalIndexCache.set(list, built);
+  return built;
+}
+
 /**
  * An approval in the conversation: the request card (`ApprovalAsk`), waiting or decided (the same card then says
  * how it ended where its buttons were). Requests the agent asked later in this conversation join its card
  * (`messageId`): then one card lists them all (`ApprovalGroupAsk`).
  */
 export function ApprovalInline({ approvalId, messageId }: { approvalId: string; messageId: string }) {
+  return <ApprovalInlineMemo approvalId={approvalId} messageId={messageId} />;
+}
+
+const ApprovalInlineMemo = memo(function ApprovalInlineMemo({
+  approvalId,
+  messageId,
+}: {
+  approvalId: string;
+  messageId: string;
+}) {
   const orgId = useOrgId();
   const approval = useApproval(orgId, approvalId);
   const approvals = useApprovals(orgId);
+  const indexed = approvals.data ? indexApprovals(approvals.data) : null;
   // Older than the list reaches: its card's requests by the card (the list holds everything newer than the first).
-  const card = useCardApprovals(
-    orgId,
-    messageId,
-    approvals.isSuccess && !approvals.data.some((x) => x.id === approvalId),
-  );
+  const card = useCardApprovals(orgId, messageId, approvals.isSuccess && !indexed?.byId.has(approvalId));
   const a = approval.data;
   if (!a) return null;
-  const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, a).map((x) =>
-    asOfNow(x),
-  );
+  const fromList = indexed?.byMessage.get(messageId);
+  let combined = fromList;
+  if (card.data && card.data.length > 0) {
+    combined = fromList ? [...fromList, ...card.data] : card.data;
+  }
+  const items = approvalCardItems(combined, messageId, a).map((x) => asOfNow(x));
   // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
   const drafts = postDraftsOf(items.length > 1 ? items : [a]);
   if (drafts) return <PostDraftsAsk items={drafts} />;
   if (items.length > 1) return <ApprovalGroupAsk items={items} />;
   return <ApprovalAsk approval={a} />;
-}
+});
 
 /** Approvals whose burst already played: a pill scrolling back into view, or remounted, stays quiet. */
 const celebrated = new Set<string>();
@@ -998,13 +1032,15 @@ function CalmQuestion({
     if (!store || !el) return;
     return store.register(id, el);
   }, [store, id]);
-  const { title, body } = questionParts(text);
+  const { title, body } = useMemo(() => questionParts(text), [text]);
+  const parsedTitle = useMemo(() => parseInline(title), [title]);
+  const parsedBody = useMemo(() => (body ? parseInline(body) : null), [body]);
   return (
     <View style={styles.qWrap}>
       <View ref={slot} style={[styles.qCard, { backgroundColor: card.cardBg }, card.cardRim]}>
         <View style={styles.qHead}>
           <Text variant="body" tone="ink" style={styles.qTitle}>
-            <Spans inline={parseInline(title)} />
+            <Spans inline={parsedTitle} />
           </Text>
           <Pressable
             onPress={onSkip}
@@ -1018,9 +1054,9 @@ function CalmQuestion({
             {skipping ? <PixelOrbit color="sky" size={14} /> : <Icon name="x" size={18} color={c.muted} />}
           </Pressable>
         </View>
-        {body ? (
+        {parsedBody ? (
           <Text variant="callout" tone="muted">
-            <Spans inline={parseInline(body)} />
+            <Spans inline={parsedBody} />
           </Text>
         ) : null}
         {choices.length > 0 ? (
@@ -1080,22 +1116,62 @@ function CalmQuestion({
 
 // ── Thread link ──────────────────────────────────────────────────────────────
 
+/** Live elapsed work chip mounted ONLY while a thread is actively working/waiting (0 timer ticks for idle/closed threads). */
+function ActiveThreadWork({
+  state,
+  since,
+  laterAt,
+  worker,
+}: {
+  state: Exclude<ThreadWorkState, "later">;
+  since: string | null | undefined;
+  laterAt: string | null | undefined;
+  worker: string | null | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
+  const now = useNow(WORK_TICK_MS);
+  const tone = threadWorkTone(state);
+  const held = workTime(i18n.language, since, now);
+  return (
+    <>
+      <View style={styles.tstate}>
+        {tone === "working" ? (
+          <PixelOrbit color={agentLook(dir.agentById.get(worker ?? "")).color} size={14} />
+        ) : tone === "you" ? (
+          <WaitMark size={8} still />
+        ) : (
+          <Icon name="clock" size={14} color={c.faint} />
+        )}
+        <Text
+          variant="small"
+          numberOfLines={1}
+          style={[styles.bold, { color: tone === "working" ? c.agent : tone === "you" ? c.amberInk : c.muted }]}
+        >
+          {threadWorkWord(t, state, { at: laterAt, locale: i18n.language, now })}
+        </Text>
+      </View>
+      {held ? (
+        <Text variant="small" tone="faint" numberOfLines={1} style={styles.shrink}>
+          {` · ${held}`}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 /** "3 respostas" with who wrote; opens the thread. */
 export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const dir = useDirectory();
   const surface = useSurface();
   const when = useWhen();
-  const now = useNow(WORK_TICK_MS);
   const faces = threadFaces(thread.participants, 2);
   const unread = unreadReplies(thread);
   const replies = t("mobile.chat.replies", { count: thread.replyCount });
   // How its work stands, as the web's chip says it (ADR 0084 addendum): one state, and how long in place of the time.
   const state = thread.state === "open" ? threadWorkState(thread) : null;
-  const tone = state ? threadWorkTone(state) : null;
-  // A return says when it comes ("Retorno às 00:32"), never for how long.
-  const held = state && state !== "later" ? workTime(i18n.language, thread.since, now) : null;
   return (
     <Pressable
       onPress={() => router.push(chatHref(thread.channelId, thread.id))}
@@ -1126,33 +1202,20 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
           {t("mobile.chat.thread")}
         </Text>
       )}
-      {state ? (
+      {state === "later" ? (
         <View style={styles.tstate}>
-          {tone === "working" ? (
-            <PixelOrbit color={agentLook(dir.agentById.get(thread.worker ?? "")).color} size={14} />
-          ) : tone === "you" ? (
-            <WaitMark size={8} still />
-          ) : (
-            <Icon name="clock" size={14} color={c.faint} />
-          )}
-          <Text
-            variant="small"
-            numberOfLines={1}
-            style={[styles.bold, { color: tone === "working" ? c.agent : tone === "you" ? c.amberInk : c.muted }]}
-          >
-            {threadWorkWord(t, state, { at: thread.laterAt, locale: i18n.language, now })}
+          <Icon name="clock" size={14} color={c.faint} />
+          <Text variant="small" numberOfLines={1} style={[styles.bold, { color: c.muted }]}>
+            {threadWorkWord(t, state, { at: thread.laterAt, locale: i18n.language })}
           </Text>
         </View>
-      ) : null}
-      <Text variant="small" tone="faint" numberOfLines={1} style={styles.shrink}>
-        {thread.state === "closed"
-          ? ` · ${t("mobile.chat.closed")}`
-          : state
-            ? held
-              ? ` · ${held}`
-              : ""
-            : ` · ${when.short(thread.lastActivityAt)}`}
-      </Text>
+      ) : state ? (
+        <ActiveThreadWork state={state} since={thread.since} laterAt={thread.laterAt} worker={thread.worker} />
+      ) : (
+        <Text variant="small" tone="faint" numberOfLines={1} style={styles.shrink}>
+          {thread.state === "closed" ? ` · ${t("mobile.chat.closed")}` : ` · ${when.short(thread.lastActivityAt)}`}
+        </Text>
+      )}
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );

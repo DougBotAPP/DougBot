@@ -6,7 +6,17 @@ import { plainLine } from "@dougbot/ui/markdown";
 import { insertQuotes, quotesIn, removeQuote } from "@dougbot/ui/quote";
 import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { GlassView } from "expo-glass-effect";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   Platform,
@@ -253,12 +263,16 @@ const HOLD_SEND_MS = 600;
  */
 const RING_DELAY_MS = 120;
 const RING = SEND + 8;
-const RING_PATH = (() => {
-  // Paths are immutable in this Skia: they are made with a builder.
-  const path = Skia.PathBuilder.Make();
-  path.addCircle(RING / 2, RING / 2, RING / 2 - 2);
-  return path.build();
-})();
+let ringPathCache: ReturnType<ReturnType<typeof Skia.PathBuilder.Make>["build"]> | null = null;
+function getRingPath() {
+  if (!ringPathCache) {
+    // Paths are immutable in this Skia: they are made with a builder, created lazily only when hold-to-stop mounts.
+    const path = Skia.PathBuilder.Make();
+    path.addCircle(RING / 2, RING / 2, RING / 2 - 2);
+    ringPathCache = path.build();
+  }
+  return ringPathCache;
+}
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /**
  * The send button comes in from 0.85 and fading, on the strong ease-out with no overshoot, and leaves the same way:
@@ -369,8 +383,8 @@ export function Composer({
   // The format bar, the stickers' button and the hold hint come and go as the person types: the open fades.
   const shows = useOpenMotion();
   const simple = useSimpleMode();
-  const rim = glassLook(scheme, "clear", simple);
-  const card = glassLook(scheme, "card", simple);
+  const rim = useMemo(() => glassLook(scheme, "clear", simple), [scheme, simple]);
+  const card = useMemo(() => glassLook(scheme, "card", simple), [scheme, simple]);
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -393,6 +407,31 @@ export function Composer({
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [focused, setFocused] = useState(false);
   const [taught, setTaught] = useState(() => readValueSync(STORED.stopSendTaught) === "1");
+  const textRef = useRef(text);
+  textRef.current = text;
+  const caretRef = useRef(caret);
+  const mentionAtRef = useRef(mention && mentionAt ? mentionAt : null);
+  mentionAtRef.current = mention && mentionAt ? mentionAt : null;
+  const tokenActiveRef = useRef(false);
+  const updateRange = useCallback((next: { start: number; end: number }) => {
+    setRange((prev) => {
+      // Collapsed -> collapsed selection changes never toggle the formatting bar: bail out to avoid a 2nd commit per key.
+      if (prev.start === prev.end && next.start === next.end) return prev;
+      if (prev.start === next.start && prev.end === next.end) return prev;
+      return next;
+    });
+  }, []);
+  const handleSelection = useCallback(
+    (sel: { start: number; end: number }) => {
+      caretRef.current = sel.end;
+      const detect = mentionAtRef.current;
+      if (detect && (tokenActiveRef.current || detect(textRef.current, sel.end) !== null)) {
+        setCaret(sel.end);
+      }
+      updateRange(sel);
+    },
+    [updateRange],
+  );
   const input = useRef<TextInputInstance | null>(null);
   // iOS 26's own field (`NATIVE_FIELD`): the words live in it too, and what the composer puts in goes through it.
   const native = useRef<NativeFieldHandle | null>(null);
@@ -422,8 +461,6 @@ export function Composer({
     if (focusAt) focusField();
   }, [focusAt]);
   const insertAt = insert?.at;
-  const caretRef = useRef(caret);
-  caretRef.current = caret;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), wherever the caret is
   useEffect(() => {
     const words = insert?.text.trim();
@@ -451,6 +488,7 @@ export function Composer({
   const dictating = Boolean(dictation?.active);
   const holding = Boolean(dictation?.overlay);
   const token = focused && mention && mentionAt ? mentionAt(text, caret) : null;
+  tokenActiveRef.current = token !== null;
   const stopMode = Boolean(working?.stop) && !has && !dictating;
   // After a send the button stays for its pop (`SendPop`), then gives way.
   const sendPop = useSendPop();
@@ -465,8 +503,13 @@ export function Composer({
   const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;
 
   const put = (next: string, at = next.length) => {
+    textRef.current = next;
+    caretRef.current = at;
     setText(next);
-    setCaret(at);
+    const detect = mentionAtRef.current;
+    if (detect && (tokenActiveRef.current || detect(next, at) !== null)) {
+      setCaret(at);
+    }
     setSelection({ start: at, end: at });
     if (NATIVE_FIELD) native.current?.set(next, at);
   };
@@ -497,6 +540,9 @@ export function Composer({
     haptics.firm();
     working.stop.onStop();
   };
+  const pressRef = useRef(press);
+  pressRef.current = press;
+  const stablePress = useCallback(() => pressRef.current(), []);
   // The button held while an agent works here: it stops and reads this at once. The haptic is the hold's own.
   const holdSend = () => {
     send("now");
@@ -504,14 +550,24 @@ export function Composer({
     setTaught(true);
     writeValueSync(STORED.stopSendTaught, "1");
   };
-  const hold = working && has && !tooLong ? { hint: t("mobile.composer.holdToStop"), onHold: holdSend } : null;
+  const holdSendRef = useRef(holdSend);
+  holdSendRef.current = holdSend;
+  const stableHoldSend = useCallback(() => holdSendRef.current(), []);
+  const hasWorking = Boolean(working);
+  const holdHint = hasWorking && has && !tooLong ? t("mobile.composer.holdToStop") : null;
+  const hold = useMemo(
+    () => (holdHint ? { hint: holdHint, onHold: stableHoldSend } : null),
+    [holdHint, stableHoldSend],
+  );
 
   const formatting = focused && range.end > range.start && !holding;
   const format = (kind: FormatKind) => {
     haptics.selection();
     const next = applyFormat(text, range.start, range.end, kind, { link: t("composer.format.linkText") });
+    textRef.current = next.value;
+    caretRef.current = next.end;
     setText(next.value);
-    setCaret(next.end);
+    if (mentionAtRef.current) setCaret(next.end);
     setRange({ start: next.start, end: next.end });
     setSelection({ start: next.start, end: next.end });
     if (NATIVE_FIELD) {
@@ -526,61 +582,86 @@ export function Composer({
     const next = insertMention(text, token, handle);
     put(next.text, next.caret);
   };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const stablePick = useCallback((handle: string) => pickRef.current(handle), []);
+  const putRef = useRef(put);
+  putRef.current = put;
 
   // The picker while "@…" or "#…" is typed, else the pills while the field is empty: above the field, in the screen's
-  // slot when it gives one.
-  const floating =
-    token && mention ? (
-      mention({ query: token.query, sigil: token.sigil, pick })
-    ) : suggestions && suggestions.length > 0 && !typed && !sendEmpty && !holding ? (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        style={styles.pillsBleed}
-        contentContainerStyle={styles.pills}
-      >
-        {suggestions.map((s) => (
-          <PressScale
-            key={s.label}
-            onPress={() => (s.onPress ? s.onPress() : put(s.text ?? s.label))}
-            accessibilityRole="button"
-            // 32 tall: the slop reaches 44 without pushing the field down.
-            hitSlop={{ top: 6, bottom: 6 }}
-            style={[
-              styles.pill,
-              simple && styles.simpleButton,
-              { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" },
-            ]}
-          >
-            <Glass liquid style={[styles.pillGlass, simple && styles.simpleButton]} />
-            <View style={styles.pillIn}>
-              {s.mark ?? <Icon name={s.icon} size={17} color={colors.muted} />}
-              <RNText
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[systemText("subhead", weights.medium), { color: colors.ink }]}
-              >
-                {s.label}
-              </RNText>
-              {s.count ? (
-                <View style={[styles.pillCount, { backgroundColor: colors.line2 }]}>
-                  <RNText
-                    maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                    style={[systemText("caption", weights.semibold), { color: colors.ink }]}
-                  >
-                    {s.count > 99 ? "99+" : s.count}
-                  </RNText>
-                </View>
-              ) : null}
-            </View>
-          </PressScale>
-        ))}
-      </ScrollView>
-    ) : null;
-  // Handed to the slot after every draw, in the same frame (a layout effect), and taken back when the field goes.
+  // slot when it gives one. Memoized so normal collapsed typing never rebuilds JSX or triggers `float?.set(...)`.
+  const tokenQuery = token?.query ?? null;
+  const tokenSigil = token?.sigil;
+  const showSuggestions = Boolean(suggestions && suggestions.length > 0 && !typed && !sendEmpty && !holding);
+  const floating = useMemo(() => {
+    if (tokenQuery !== null && mention) {
+      return mention({ query: tokenQuery, sigil: tokenSigil, pick: stablePick });
+    }
+    if (showSuggestions && suggestions) {
+      return (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.pillsBleed}
+          contentContainerStyle={styles.pills}
+        >
+          {suggestions.map((s) => (
+            <PressScale
+              key={s.label}
+              onPress={() => (s.onPress ? s.onPress() : putRef.current(s.text ?? s.label))}
+              accessibilityRole="button"
+              // 32 tall: the slop reaches 44 without pushing the field down.
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={[
+                styles.pill,
+                simple && styles.simpleButton,
+                { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" },
+              ]}
+            >
+              <Glass liquid style={[styles.pillGlass, simple && styles.simpleButton]} />
+              <View style={styles.pillIn}>
+                {s.mark ?? <Icon name={s.icon} size={17} color={colors.muted} />}
+                <RNText
+                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                  style={[systemText("subhead", weights.medium), { color: colors.ink }]}
+                >
+                  {s.label}
+                </RNText>
+                {s.count ? (
+                  <View style={[styles.pillCount, { backgroundColor: colors.line2 }]}>
+                    <RNText
+                      maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                      style={[systemText("caption", weights.semibold), { color: colors.ink }]}
+                    >
+                      {s.count > 99 ? "99+" : s.count}
+                    </RNText>
+                  </View>
+                ) : null}
+              </View>
+            </PressScale>
+          ))}
+        </ScrollView>
+      );
+    }
+    return null;
+  }, [
+    tokenQuery,
+    tokenSigil,
+    mention,
+    stablePick,
+    showSuggestions,
+    suggestions,
+    simple,
+    rim,
+    colors.muted,
+    colors.ink,
+    colors.line2,
+  ]);
+  // Handed to the slot only when `floating` actually changes, in the same frame (a layout effect), and cleared on unmount.
   useLayoutEffect(() => {
     float?.set(floating);
-  });
+  }, [float, floating]);
   useLayoutEffect(() => () => float?.set(null), [float]);
 
   return (
@@ -779,13 +860,11 @@ export function Composer({
                 hidden={holding}
                 minHeight={SEND}
                 onChange={(next, echo) => {
+                  textRef.current = next;
                   setText(next);
                   if (!echo && next.trim()) onType?.(next);
                 }}
-                onSelection={(sel) => {
-                  setCaret(sel.end);
-                  setRange(sel);
-                }}
+                onSelection={handleSelection}
                 onFocusChange={setFocused}
               />
             ) : (
@@ -806,13 +885,13 @@ export function Composer({
                   {...(inputNativeID ? { nativeID: inputNativeID } : {})}
                   value={text}
                   onChangeText={(next) => {
+                    textRef.current = next;
                     setText(next);
                     if (next.trim()) onType?.(next);
                   }}
                   {...(selection ? { selection } : {})}
                   onSelectionChange={(e) => {
-                    setCaret(e.nativeEvent.selection.end);
-                    setRange(e.nativeEvent.selection);
+                    handleSelection(e.nativeEvent.selection);
                     if (selection) setSelection(undefined);
                   }}
                   multiline
@@ -867,7 +946,7 @@ export function Composer({
               popped={sendPop.count}
               stop={stopMode}
               label={stopMode && working?.stop ? working.stop.label : t("mobile.a11y.send")}
-              onPress={press}
+              onPress={stablePress}
               hold={hold}
               instantExit={showMic}
             />
@@ -901,10 +980,18 @@ export function Composer({
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
 /** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
-function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
+const GreenCircleButton = memo(function GreenCircleButton({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: "mic" | "waveform";
+  onPress: () => void;
+}) {
   const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple, colors);
+  const look = useMemo(() => glassLook(scheme, "green", simple, colors), [scheme, simple, colors]);
   return (
     <PressScale
       to={0.9}
@@ -919,9 +1006,9 @@ function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic
       </View>
     </PressScale>
   );
-}
+});
 
-function SendButton({
+const SendButton = memo(function SendButton({
   stop,
   label,
   onPress,
@@ -940,9 +1027,10 @@ function SendButton({
   const { colors, motion, scheme } = useTheme();
   // The press, the send turning into stop and the button coming and going are light motion: one-shot, on the UI thread.
   const light = useLightMotion();
-  const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
+  const press = useMemo(() => ({ ...motion.press, reduceMotion: ReduceMotion.Never }), [motion.press]);
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple, colors);
+  const look = useMemo(() => glassLook(scheme, "green", simple, colors), [scheme, simple, colors]);
+  const ringPath = hold ? getRingPath() : null;
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -1035,13 +1123,13 @@ function SendButton({
         radius={simple ? SIMPLE_LAYOUT.buttonRadius : BUTTON_RADIUS}
         reduced={!light}
       >
-        {hold ? (
+        {hold && ringPath ? (
           <>
             <Canvas style={styles.ring} pointerEvents="none">
               <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
-                <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
+                <Path path={ringPath} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
                 <Path
-                  path={RING_PATH}
+                  path={ringPath}
                   style="stroke"
                   strokeWidth={5.5}
                   strokeCap="round"
@@ -1051,7 +1139,7 @@ function SendButton({
                   opacity={trackOpacity}
                 />
                 <Path
-                  path={RING_PATH}
+                  path={ringPath}
                   style="stroke"
                   strokeWidth={2.5}
                   strokeCap="round"
@@ -1096,7 +1184,7 @@ function SendButton({
       </SendPop>
     </Animated.View>
   );
-}
+});
 
 /**
  * The field's text: one line is exactly the send button's height, so text, "+" and send share a center

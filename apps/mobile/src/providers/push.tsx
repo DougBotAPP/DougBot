@@ -97,7 +97,10 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const markOffered = useCallback(() => {
     setOffers((n) => n + 1);
   }, []);
+  const persistedOffers = useRef(offers);
   useEffect(() => {
+    if (persistedOffers.current === offers) return;
+    persistedOffers.current = offers;
     void writeValue(STORED.pushOffers, String(offers));
   }, [offers]);
 

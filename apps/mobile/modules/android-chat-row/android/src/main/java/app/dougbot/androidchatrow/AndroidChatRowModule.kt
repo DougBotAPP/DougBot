@@ -65,6 +65,10 @@ class AndroidChatRowModule : Module() {
       Prop("chromeTextScale") { view: AndroidChatRowView, value: Double? -> view.setChromeTextScale(value) }
       Prop("longClickable") { view: AndroidChatRowView, value: Boolean? -> view.setRowLongClickable(value) }
       Prop("a11yLabel") { view: AndroidChatRowView, value: String? -> view.setA11yLabel(value) }
+
+      OnViewDidUpdateProps { view: AndroidChatRowView ->
+        view.flushPropUpdates()
+      }
     }
   }
 }

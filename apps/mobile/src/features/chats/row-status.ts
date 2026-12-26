@@ -40,9 +40,21 @@ export function actionWord(title: string): string | null {
   return first.charAt(0).toLocaleUpperCase() + first.slice(1);
 }
 
-/** The agents an AI limit alert says stopped on it. */
-export const stoppedByLimit = (alerts: readonly Pick<AiLimit, "agents">[] | undefined) =>
-  new Set((alerts ?? []).flatMap((a) => a.agents.map((x) => x.id)));
+const EMPTY_LIMIT_SET = new Set<string>();
+const stoppedByLimitCache = new WeakMap<readonly Pick<AiLimit, "agents">[], Set<string>>();
+
+/** The agents an AI limit alert says stopped on it. Cached per `alerts` reference so row renders are O(1). */
+export function stoppedByLimit(alerts: readonly Pick<AiLimit, "agents">[] | undefined): Set<string> {
+  if (!alerts || alerts.length === 0) return EMPTY_LIMIT_SET;
+  const cached = stoppedByLimitCache.get(alerts);
+  if (cached) return cached;
+  const set = new Set<string>();
+  for (const a of alerts) {
+    for (const x of a.agents) set.add(x.id);
+  }
+  stoppedByLimitCache.set(alerts, set);
+  return set;
+}
 
 /**
  * The row's status, in this order: what waits on you, then what stopped it (its account's limit, its status line's

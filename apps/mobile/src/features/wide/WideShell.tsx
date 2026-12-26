@@ -10,10 +10,6 @@ import { setColumnPush } from "@/ui/navigation";
 import { PaneRoom } from "@/ui/pane";
 import { type Form, shellOf } from "@/ui/pane-layout";
 import { Stage } from "@/ui/Stage";
-import { ChatsScreen } from "../chats/ChatsScreen";
-import { PortalScreen } from "../portal/PortalScreen";
-import { ReviewsScreen } from "../review/ReviewsScreen";
-import { ToolsScreen } from "../shell/ToolsScreen";
 import { BookBar } from "./BookBar";
 import { useDeskKeys } from "./desk-keys";
 import { useLevelBars } from "./level-bars";
@@ -24,13 +20,31 @@ import { OVER, SPREAD } from "./rooms";
 import { useWhere } from "./useWhere";
 import { CHATS_ROUTE } from "./where";
 
-/** What the book's left page shows of each place. */
-const PAGES: Record<string, ComponentType> = {
-  [CHATS_ROUTE]: ChatsScreen,
-  portal: PortalScreen,
-  reviews: () => <ReviewsScreen tab />,
-  tools: ToolsScreen,
+/**
+ * What the book's left page shows of each place. Resolved lazily when `Column` mounts on tablets/foldables
+ * (`shell.form !== "phone"`), keeping Portal/Reviews/Tools off phone cold-boot evaluation.
+ */
+const PAGE_LOADERS: Record<string, () => ComponentType> = {
+  [CHATS_ROUTE]: () => (require("../chats/ChatsScreen") as typeof import("../chats/ChatsScreen")).ChatsScreen,
+  portal: () => (require("../portal/PortalScreen") as typeof import("../portal/PortalScreen")).PortalScreen,
+  reviews: () => {
+    const { ReviewsScreen } = require("../review/ReviewsScreen") as typeof import("../review/ReviewsScreen");
+    return function ReviewsColumn() {
+      return <ReviewsScreen tab />;
+    };
+  },
+  tools: () => (require("../shell/ToolsScreen") as typeof import("../shell/ToolsScreen")).ToolsScreen,
 };
+const resolvedPages: Record<string, ComponentType> = {};
+function resolvePage(name: string): ComponentType | undefined {
+  const cached = resolvedPages[name];
+  if (cached) return cached;
+  const load = PAGE_LOADERS[name];
+  if (!load) return undefined;
+  const page = load();
+  resolvedPages[name] = page;
+  return page;
+}
 
 /**
  * How the signed-in app stands on this device (`pane-layout.ts`, docs/adr/doug-0237-big-screens.md): the navigation's
@@ -121,8 +135,8 @@ function Column({ form, place, width, height }: { form: Form; place: string; wid
   // Its last width while it is away, so what is kept isn't laid out again at none.
   const [last, setLast] = useState(width);
   if (width > 0 && last !== width) setLast(width);
-  if (width > 0 && PAGES[place] && !seen.includes(place)) setSeen([...seen, place]);
-  const pages = useMemo(() => seen.map((name) => [name, PAGES[name]] as const), [seen]);
+  if (width > 0 && PAGE_LOADERS[place] && !seen.includes(place)) setSeen([...seen, place]);
+  const pages = useMemo(() => seen.map((name) => [name, resolvePage(name)] as const), [seen]);
   const away = width === 0;
   if (seen.length === 0) return null;
   return (

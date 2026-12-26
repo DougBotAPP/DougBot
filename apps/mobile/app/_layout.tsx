@@ -8,7 +8,7 @@ import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
@@ -296,6 +296,7 @@ const GateContent = memo(function GateContent({
   const covered = baseCovered || appLock.locked || appLock.privacyCurtain;
   const [intent, setIntent] = useState<CoverIntent | null>(null);
   const [choice, choose] = useState<LayoutChoice>("auto");
+  const foldSession = useMemo(() => ({ choice, choose }), [choice]);
   const previousOwner = useRef(owner);
   const consumed = useRef<CoverIntent | null>(null);
   const blocked =
@@ -326,7 +327,7 @@ const GateContent = memo(function GateContent({
         accessibilityElementsHidden={covered || summary}
         importantForAccessibility={covered || summary ? "no-hide-descendants" : "auto"}
       >
-        <FoldSession.Provider value={{ choice, choose }}>
+        <FoldSession.Provider value={foldSession}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
             <Stack.Protected guard={inApp} redirectTo="/sign-in">
               <Stack.Screen name="(app)" />
