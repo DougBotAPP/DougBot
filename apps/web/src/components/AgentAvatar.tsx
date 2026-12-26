@@ -59,7 +59,10 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
 export const AgentAvatar = memo(function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
   if (id) {
-    if (props.state !== undefined && props.presence !== true) {
+    if (props.state !== undefined) {
+      if (props.presence === true) {
+        return <StaticPresentAgentAvatar {...props} agentId={id} />;
+      }
       return <StaticAgentAvatar {...props} agentId={id} />;
     }
     return <SubscribedAgentAvatar {...props} agentId={id} />;
@@ -201,9 +204,61 @@ function StaticAgentAvatar({
           : { name: rest.name }
       }
       imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
+      imageMoods={
+        (known as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | undefined)?.photoMoods ??
+        (agent as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | null | undefined)?.photoMoods ??
+        null
+      }
       initials={dir.agentInitials(agentId)}
       presence={resolvedPresence}
       presenceLabel={presenceLabel}
+      {...rest}
+      staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
+      parado={simpleModeOf(org.chatPrefs) || rest.parado}
+    />
+  );
+}
+
+/**
+ * Historical/fixed-state agent avatar that still displays a live presence badge without subscribing to
+ * `useStreamsStructural` or `finishTracker` (used by every historical agent row in the channel timeline).
+ */
+function StaticPresentAgentAvatar({
+  agentId,
+  agent,
+  appearance,
+  channelId: _c,
+  state,
+  running: _r,
+  presence: _p,
+  asleep: _a,
+  presenceLabel,
+  ...rest
+}: AgentAvatarProps & { agentId: string }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const known = dir.anyAgent(agentId);
+  const shown = useAgentPresence(agentId);
+  return (
+    <Avatar
+      kind="agent"
+      state={state}
+      appearance={appearance ?? lookOf(known ?? agent)}
+      who={
+        known
+          ? { name: known.name, handle: known.handle, role: known.role, builtin: known.builtin }
+          : { name: rest.name }
+      }
+      imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
+      imageMoods={
+        (known as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | undefined)?.photoMoods ??
+        (agent as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | null | undefined)?.photoMoods ??
+        null
+      }
+      initials={dir.agentInitials(agentId)}
+      presence={shown?.presence ?? null}
+      presenceLabel={presenceLabel ?? (shown ? agentFaceWord(t, shown.presence) : undefined)}
       {...rest}
       staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
       parado={simpleModeOf(org.chatPrefs) || rest.parado}

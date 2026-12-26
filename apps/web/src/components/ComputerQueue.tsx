@@ -44,7 +44,7 @@ import {
   useNow,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useDevices, useUpdateComputer } from "@/components/devices/queries";
@@ -53,7 +53,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useLive, useLiveSlice } from "@/realtime/context";
+import { useLiveSlice, useStreamsStructural } from "@/realtime/context";
 import { useAgentMachineId, useAgentsMachineId } from "./computer/agent-machine";
 import "./computer-queue.css";
 
@@ -354,8 +354,7 @@ export function QueuedWords({ message, fallback }: { message: Message; fallback:
   return <span>{next ? queuedNextText(t, next) : fallback}</span>;
 }
 
-const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
-  a.length === b.length && a.every((w, i) => w.agentId === b[i]?.agentId && w.runId === b[i]?.runId);
+const EMPTY_RUN_IDS: ReadonlySet<string> = new Set();
 
 /**
  * Where "thinking" shows, at the end of the conversation, for each run of these messages that waits in line for its
@@ -363,7 +362,12 @@ const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
  * waits, and its computer's line only adds to it.
  */
 export function QueueWaitTurns({ channelId, messages }: { channelId: string; messages: readonly Message[] }) {
-  const waits = useLive((s) => conversationWaits(messages, s.receipts, (id) => id in s.streams.runs), sameWaits);
+  const receipts = useLiveSlice("receipts", (r) => r);
+  const runIdsKey = useStreamsStructural((s) => Object.keys(s.runs).join(" "));
+  const waits = useMemo(() => {
+    const activeRuns = runIdsKey ? new Set(runIdsKey.split(" ")) : EMPTY_RUN_IDS;
+    return conversationWaits(messages, receipts, (id) => activeRuns.has(id));
+  }, [messages, receipts, runIdsKey]);
   return (
     <>
       {waits.map((w) => (

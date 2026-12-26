@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { approvalCardItems, approvalCardSettled, approvalSettled } from "../lib/approval-card";
+import { approvalCardSettled, approvalSettled } from "../lib/approval-card";
 import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type ComputerBatch, newerSetup } from "../lib/computer";
 import {
@@ -141,7 +141,19 @@ export function useHiddenApprovals(
         : [],
     [calm, messages],
   );
-  const listed = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
+  const { listed, byMessageId } = useMemo(() => {
+    const byId = new Map<string, Approval>();
+    const byMsg = new Map<string, Approval[]>();
+    for (const a of approvals.data ?? []) {
+      byId.set(a.id, a);
+      if (a.messageId) {
+        const list = byMsg.get(a.messageId);
+        if (list) list.push(a);
+        else byMsg.set(a.messageId, [a]);
+      }
+    }
+    return { listed: byId, byMessageId: byMsg };
+  }, [approvals.data]);
   // Older than the list reaches: its first request by id (a page of messages brings it), then, only when that one is
   // settled, the others on its card. The same reads its card makes (`useApproval`, `useCardApprovals`).
   const older = cards.filter((c) => !listed.has(c.approvalId));
@@ -171,7 +183,22 @@ export function useHiddenApprovals(
     const rest = at === undefined ? undefined : rests[at];
     const first = listed.get(approvalId) ?? read?.data;
     if (!first) return [{ messageId, approvalId, reading: read?.isPending ?? false }];
-    const items = approvalCardItems([...(approvals.data ?? []), ...(rest?.data ?? [])], messageId, first);
+    const items: Approval[] = [];
+    const seen = new Set<string>();
+    const pushIfNew = (a: Approval) => {
+      if (!seen.has(a.id)) {
+        seen.add(a.id);
+        items.push(a);
+      }
+    };
+    const grouped = byMessageId.get(messageId);
+    if (grouped) {
+      for (const a of grouped) pushIfNew(a);
+    }
+    if (rest?.data) {
+      for (const a of rest.data) if (a.messageId === messageId) pushIfNew(a);
+    }
+    pushIfNew(first);
     if (!approvalCardSettled(items)) return [];
     return [{ messageId, approvalId, reading: rest?.isPending ?? false }];
   });

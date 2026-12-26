@@ -52,7 +52,7 @@ import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
-import { clientRoomOf, groupsAreClients } from "@dougbot/client/lib/portal";
+import { clientRoomMatcher } from "@dougbot/client/lib/portal";
 import { agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { recentDms } from "@dougbot/client/lib/recent";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
@@ -101,8 +101,10 @@ import {
   type DragEvent,
   Fragment,
   type HTMLAttributes,
+  memo,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -552,7 +554,6 @@ export function Sidebar() {
   // Only the middle scrolls: the workspace card on top and the foot stay put. The active item
   // paints its own background (no sliding pill).
   const navRef = useRef<HTMLDivElement>(null);
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
   useScrollEdges(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
   // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
@@ -562,8 +563,6 @@ export function Sidebar() {
   // closes first), a press outside it and focus leaving it (Tab past its end would
   // land on the page under it).
   const sideRef = useRef<HTMLElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it
-  useEffect(() => closeTabletSidebar(), [pathname, tablet]);
   useEffect(() => {
     if (!float) return;
     const onKey = (e: KeyboardEvent) => {
@@ -619,21 +618,6 @@ export function Sidebar() {
     sideRef.current?.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
   }, [rail]);
 
-  // The open conversation stays in sight: once per navigation (as soon as its row exists), a row
-  // hidden past the list's edge is brought to the middle. Later scrolling is the person's. A pinned agent's face
-  // counts too: the pinned row leads the list and scrolls away with it.
-  const shownFor = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry when the lists load
-  useLayoutEffect(() => {
-    const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>(':is(.sidebar__item, .sidebar__hero-link)[data-status="active"]');
-    if (!nav || !active || shownFor.current === pathname) return;
-    shownFor.current = pathname;
-    const n = nav.getBoundingClientRect();
-    const a = active.getBoundingClientRect();
-    if (a.top < n.top || a.bottom > n.bottom) nav.scrollTop += a.top - n.top - (nav.clientHeight - a.height) / 2;
-  }, [pathname, channels.data, directs.length, shownAgents.length, rail]);
-
   // The person's order of the sections (SidebarOrder.tsx); a section with nothing to show leaves no line.
   const sectionOrder = useSectionOrder(orgId, personal, useTeamFirst(orgId, personal));
   // A team's groups go by the name the person gave them ("Clientes", "Projetos"), "Grupos" until then; their header's
@@ -682,10 +666,18 @@ export function Sidebar() {
   // The channels the sidebar lists. A personal workspace (ADR 0159) leaves out #general while no one else is in it
   // (unless it is open or something new waits there). With none to list, its group conversations show only for who
   // may create one: the section then holds a "New group conversation" row, the way to the first.
-  const quietGeneral = (c: Channel) =>
-    c.name === "general" && !looksUnread(c) && !c.mentionCount && !pathname.endsWith(`/c/${c.id}`);
-  const listedChannels = (channels.data ?? []).filter(
-    (c) => !dmChannels.has(c.id) && !(personal && alone && quietGeneral(c)),
+  const personalGeneralId = personal && alone ? (channels.data?.find((c) => c.name === "general")?.id ?? null) : null;
+  const onPersonalGeneral = useRouterState({
+    select: (s) => (personalGeneralId ? s.location.pathname.endsWith(`/c/${personalGeneralId}`) : false),
+  });
+  const listedChannels = useMemo(
+    () =>
+      (channels.data ?? []).filter(
+        (c) =>
+          !dmChannels.has(c.id) &&
+          !(personal && alone && c.name === "general" && !looksUnread(c) && !c.mentionCount && !onPersonalGeneral),
+      ),
+    [channels.data, dmChannels, personal, alone, onPersonalGeneral],
   );
   const channelsShown = !personal || listedChannels.length > 0 || newChannelItem.length > 0;
   // A tool's link keeps the browser's menu, from the mouse and the keyboard alike.
@@ -776,6 +768,15 @@ export function Sidebar() {
       {fixed.map(agentRow)}
     </section>
   );
+  const handleNewChannel = useCallback((categoryId: string | null) => setCreatingChannel(categoryId ?? true), []);
+  const handleNewCategory = useCallback(
+    (withChannel?: string) => setNewCategory(withChannel ? { withChannel } : {}),
+    [],
+  );
+  const channelFaces = useMemo(
+    () => (!personal ? { rightHandId: rightHand?.id ?? null } : undefined),
+    [personal, rightHand?.id],
+  );
   const blocks: Record<SectionKey, ReactNode> = {
     // A personal workspace's list is its conversations (ADR 0159): a tool comes into sight only while something
     // waits in it, or once the person put it there; Início, Go to… and the other tools are in More at the end.
@@ -791,13 +792,13 @@ export function Sidebar() {
         channels={listedChannels}
         loading={channels.isLoading}
         sections={sections}
-        onNewChannel={(categoryId) => setCreatingChannel(categoryId ?? true)}
-        onNewCategory={(withChannel) => setNewCategory(withChannel ? { withChannel } : {})}
+        onNewChannel={handleNewChannel}
+        onNewCategory={handleNewCategory}
         onPrefetch={prefetch}
         headProps={sectionMenu("channels")}
         addEntries={[...newChannelItem, ...newCategoryItem, ...archivedItem]}
         pinned={pins.channels}
-        faces={!personal ? { rightHandId: rightHand?.id ?? null } : undefined}
+        faces={channelFaces}
       />
     ),
     agents: (dir.loading ||
@@ -1141,6 +1142,14 @@ export function Sidebar() {
         onKeyDown={(e) => spaceEvent(e) && sidebarMenu.onKeyDown(e)}
         onContextMenu={(e) => spaceEvent(e) && sidebarMenu.onContextMenu(e)}
       >
+        <SidebarNavigationEffects
+          navRef={navRef}
+          tablet={tablet}
+          channels={channels.data}
+          directsCount={directs.length}
+          agentsCount={shownAgents.length}
+          rail={rail}
+        />
         {/* DougBot: the pinned faces lead the list and scroll away with it (like a chat app's pinned chats), so the
             list below gets the room. */}
         {heroRow}
@@ -1422,12 +1431,183 @@ interface CategoryAction {
 const CATEGORY_KEY = "category:";
 
 /**
+ * Isolates navigation-only effects (closing tablet overlay and scrolling a newly active row into sight) so switching
+ * channels never re-renders the entire Sidebar tree or forces unnecessary `getBoundingClientRect()` layout reads.
+ */
+function SidebarNavigationEffects({
+  navRef,
+  tablet,
+  channels,
+  directsCount,
+  agentsCount,
+  rail,
+}: {
+  navRef: RefObject<HTMLDivElement | null>;
+  tablet: boolean;
+  channels: Channel[] | undefined;
+  directsCount: number;
+  agentsCount: number;
+  rail: boolean;
+}) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it
+  useEffect(() => closeTabletSidebar(), [pathname, tablet]);
+
+  const shownFor = useRef<string | null>(null);
+  const lastActive = useRef<HTMLElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry when the lists load
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || shownFor.current === pathname) return;
+    const active = nav.querySelector<HTMLElement>(':is(.sidebar__item, .sidebar__hero-link)[data-status="active"]');
+    if (!active) return;
+    shownFor.current = pathname;
+    if (active === lastActive.current) return;
+    lastActive.current = active;
+    const n = nav.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    if (a.top < n.top || a.bottom > n.bottom) nav.scrollTop += a.top - n.top - (nav.clientHeight - a.height) / 2;
+  }, [pathname, channels, directsCount, agentsCount, rail, navRef]);
+
+  return null;
+}
+
+/**
+ * One channel row in the sidebar. Isolated behind `memo` so switching channels only updates the two TanStack Router
+ * `<Link>` rows whose active state actually flips instead of reconciling all 250+ rows.
+ */
+const ChannelRow = memo(function ChannelRow({
+  channel: c,
+  orgId,
+  top,
+  isClientRoom,
+  faces,
+  myUserId,
+  mayChange,
+  canDrag,
+  dropMark,
+  onPrefetch,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  onOpenAction,
+  channelMenu,
+}: {
+  channel: Channel;
+  orgId: string;
+  top: boolean;
+  isClientRoom: boolean;
+  faces?: { rightHandId: string | null };
+  myUserId: string;
+  mayChange: boolean;
+  canDrag: boolean;
+  dropMark: "before" | "after" | "into" | undefined;
+  onPrefetch: (channelId: string) => void;
+  onDragStart: (e: DragEvent, channelId: string) => void;
+  onDragEnd: () => void;
+  onDragOver: (e: DragEvent, channel: Channel) => void;
+  onDrop: (e: DragEvent) => void;
+  onOpenAction: (channelId: string, ask: "details" | "add") => void;
+  channelMenu: (c: Channel) => HTMLAttributes<HTMLElement>;
+}) {
+  const { t } = useTranslation();
+  const unread = looksUnread(c);
+  const mentions = c.mentionCount ?? 0;
+  const lastLineText = (() => {
+    const m = c.lastMessage;
+    if (!faces || !m) return null;
+    const body = previewBody(t, m.preview, m.meta ?? null, m.mediaKind);
+    const mine = m.authorType === "person" && m.authorId === myUserId;
+    const who = mine ? t("shell.you") : m.authorName ? shownName(m.authorName) : null;
+    return who ? `${who}: ${body}` : body;
+  })();
+  const link = (
+    <Link
+      to="/org/$orgId/c/$channelId"
+      params={{ orgId, channelId: c.id }}
+      className="sidebar__item"
+      title={c.displayName ? `${channelTitle(c)} · #${c.name}` : `#${c.name}`}
+      data-kind="channel"
+      data-unread={unread}
+      data-muted={c.muted || undefined}
+      {...(top
+        ? {}
+        : {
+            "data-drop": dropMark,
+            draggable: canDrag,
+            onDragStart: (e: DragEvent) => onDragStart(e, c.id),
+            onDragEnd,
+            onDragOver: (e: DragEvent) => onDragOver(e, c),
+            onDrop,
+          })}
+      onMouseEnter={() => onPrefetch(c.id)}
+      onFocus={() => onPrefetch(c.id)}
+      onClick={() => markOpen(c.id)}
+      {...channelMenu(c)}
+    >
+      {/* Who spoke last stands for a client's room only: any other group is its photo or the "#", never a person's
+          face (`groupFaces`). */}
+      {faces && c.lastMessage && isClientRoom ? (
+        <ClientFaces last={c.lastMessage} rightHandId={faces.rightHandId} />
+      ) : c.icon ? (
+        // Its photo, like a group's picture, where the "#" goes (and on the rail, where its initials go).
+        <ChannelPhoto icon={c.icon} className="sidebar__channel-photo" />
+      ) : (
+        <>
+          <Icon name="channel" className="sidebar__channel-icon" />
+          <span className="sidebar__channel-abbr" aria-hidden="true">
+            {channelInitials(channelTitle(c))}
+          </span>
+        </>
+      )}
+      {lastLineText !== null ? (
+        <span className="sidebar__item-text">
+          <span className="sidebar__item-label ac-captop">{channelTitle(c)}</span>
+          <span className="sidebar__item-role">{lastLineText}</span>
+        </span>
+      ) : (
+        <span className="sidebar__item-label">{channelTitle(c)}</span>
+      )}
+      {mentions > 0 ? (
+        <UnreadCount count={mentions} mentions />
+      ) : unread ? (
+        <UnreadCount count={c.unreadCount ?? 0} quiet />
+      ) : (
+        top && <PinnedMark />
+      )}
+    </Link>
+  );
+  // On hover or focus, like Discord's invite and settings: who manages the channel adds members or opens its details.
+  if (!mayChange) return link;
+  return (
+    <div className="sidebar__row" data-unread={unread} data-acts={2}>
+      {link}
+      <span className="sidebar__row-acts">
+        <RowAction
+          icon="personAdd"
+          label={t("shell.sidebarMenu.addMembers")}
+          onClick={() => onOpenAction(c.id, "add")}
+        />
+        <RowAction
+          icon="cog"
+          label={t("shell.sidebarMenu.channelSettings")}
+          onClick={() => onOpenAction(c.id, "details")}
+        />
+      </span>
+    </div>
+  );
+});
+
+const EMPTY_CHANNEL_LIST: Channel[] = [];
+
+/**
  * The channels (ADR 0080): the "Canais" part, its channels with no category first, then one section per category
  * (closed, "Canais" hides them too, but the open channel's); closed, a category keeps the open channel and the unread
  * ones in sight (CSS). Who may manage channels arranges the categories; they and a channel's creator move it by
  * dragging, from its right click ("Mover para…") or in its details.
  */
-function SidebarChannels({
+const SidebarChannels = memo(function SidebarChannels({
   channels: all,
   loading,
   sections,
@@ -1466,8 +1646,13 @@ function SidebarChannels({
   const navigate = useNavigate();
   const categories = useChannelCategories(orgId);
   const sectionUsage = useSectionUsage(orgId);
+  const usageByCategory = useMemo(() => {
+    const map = new Map<string | null, NonNullable<typeof sectionUsage.data>["sections"][number]["usage"]>();
+    for (const s of sectionUsage.data?.sections ?? []) map.set(s.categoryId, s.usage);
+    return map;
+  }, [sectionUsage.data]);
   const usageOf = (categoryId: string | null) => {
-    const usage = sectionUsage.data?.sections.find((s) => s.categoryId === categoryId)?.usage;
+    const usage = usageByCategory.get(categoryId);
     return usage && usage.tokens > 0 ? (
       <UsageLine usage={usage} compact period="today" className="sidebar__section-usage" />
     ) : undefined;
@@ -1478,9 +1663,31 @@ function SidebarChannels({
   const recreate = useCreateChannelCategory(orgId);
   const manages = can(org, "manage_channels");
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait under one row, not in the list.
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const channels = all.filter((c) => !c.seenAsAdmin || path.endsWith(`/c/${c.id}`));
-  const others = all.filter((c) => !channels.includes(c));
+  // Only subscribe to whether an admin-only channel is active so normal channel switches never re-render this list.
+  const adminChannelIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of all) if (c.seenAsAdmin) ids.add(c.id);
+    return ids;
+  }, [all]);
+  const activeAdminChannelId = useRouterState({
+    select: (s) => {
+      if (adminChannelIds.size === 0) return null;
+      const p = s.location.pathname;
+      const idx = p.lastIndexOf("/c/");
+      if (idx < 0) return null;
+      const id = p.slice(idx + 3);
+      return adminChannelIds.has(id) ? id : null;
+    },
+  });
+  const { channels, others } = useMemo(() => {
+    const visible: Channel[] = [];
+    const rest: Channel[] = [];
+    for (const c of all) {
+      if (!c.seenAsAdmin || c.id === activeAdminChannelId) visible.push(c);
+      else rest.push(c);
+    }
+    return { channels: visible, others: rest };
+  }, [all, activeAdminChannelId]);
   const mayCreate = can(org, "create_channels");
   const mayChange = (c: Channel) => managesChannel(c, me.user.id, org);
   const [renaming, setRenaming] = useState<ChannelCategory | null>(null);
@@ -1488,25 +1695,8 @@ function SidebarChannels({
   const drag = useRef<Dragging | null>(null);
   const [mark, setMark] = useState<DropMark>(null);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
-  // "Rosa: Prontas. Qual delas…": who spoke last, by their shown name ("Você" for me, as the mock), and what they said.
-  const lastLine = (m: NonNullable<Channel["lastMessage"]>) => {
-    const body = previewBody(t, m.preview, m.meta ?? null, m.mediaKind);
-    const mine = m.authorType === "person" && m.authorId === me.user.id;
-    const who = mine ? t("shell.you") : m.authorName ? shownName(m.authorName) : null;
-    return who ? `${who}: ${body}` : body;
-  };
 
   const list = categories.data ?? [];
-  const known = new Set(list.map((c) => c.id));
-  // A channel whose category isn't loaded yet (or is gone) shows with the ones with none. So nothing drags until
-  // the categories load: a drop would take the channel out of its category.
-  const categoryOf = (c: Channel) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null);
-  const pinnedChannels = pinned.flatMap((id) => channels.filter((c) => c.id === id && c.isMember));
-  const unpinned = channels.filter((c) => !pinnedChannels.includes(c));
-  const loose = unpinned.filter((c) => categoryOf(c) === null);
-  // "Clientes" holds the clients' rooms only (docs/adr/doug-0055-redesign-vidro.md): a group matched to one of this
-  // workspace's portal clients (`clientRoomOf`). With none the section is the team's "Grupos" (#general, its HQs); with
-  // both, the other groups follow the clients' under a "Grupos" line. While the clients load, nothing moves.
   const portalOn = usePortalOn();
   const team = !isPersonal(org);
   const overview = usePortalOverview(orgId, team && portalOn);
@@ -1514,11 +1704,65 @@ function SidebarChannels({
   // A read that failed is known too: the groups show as "Grupos" until a later read (every minute, unless the portal
   // is off) brings the clients; the bar never stays.
   const clientsKnown = !team || !portalOn || clients !== undefined || overview.isError;
-  const isClientRoom = (c: Channel) => Boolean(clients && clientRoomOf(c, clients));
-  const hasClients = groupsAreClients(channels, { team, portalOn, clients, failed: overview.isError });
-  const looseClients = clientsKnown && hasClients ? loose.filter(isClientRoom) : loose;
-  const looseGroups = clientsKnown && hasClients ? loose.filter((c) => !isClientRoom(c)) : [];
-  const inCategory = (id: string) => unpinned.filter((c) => categoryOf(c) === id);
+  const matchClient = useMemo(() => (clients ? clientRoomMatcher(clients) : null), [clients]);
+  const { known, pinnedChannels, loose, byCategory, clientRoomIds, looseClients, looseGroups, mentions } =
+    useMemo(() => {
+      const knownIds = new Set<string>();
+      for (const cat of list) knownIds.add(cat.id);
+      const byId = new Map<string, Channel>();
+      for (const c of channels) byId.set(c.id, c);
+      const pinnedList: Channel[] = [];
+      const pinnedSet = new Set<string>();
+      for (const id of pinned) {
+        const c = byId.get(id);
+        if (c?.isMember && !pinnedSet.has(c.id)) {
+          pinnedSet.add(c.id);
+          pinnedList.push(c);
+        }
+      }
+      const looseList: Channel[] = [];
+      const grouped = new Map<string, Channel[]>();
+      const clientIds = new Set<string>();
+      let mentionTotal = 0;
+      for (const c of channels) {
+        if (c.isMember) mentionTotal += c.mentionCount ?? 0;
+        if (matchClient && matchClient(c) !== null) clientIds.add(c.id);
+        if (pinnedSet.has(c.id)) continue;
+        const catId = c.categoryId && knownIds.has(c.categoryId) ? c.categoryId : null;
+        if (catId === null) {
+          looseList.push(c);
+        } else {
+          const bucket = grouped.get(catId);
+          if (bucket) bucket.push(c);
+          else grouped.set(catId, [c]);
+        }
+      }
+      const hasClientsNow = team && (!clientsKnown || clientIds.size > 0);
+      let looseClientList: Channel[] = looseList;
+      let looseGroupList: Channel[] = EMPTY_CHANNEL_LIST;
+      if (clientsKnown && hasClientsNow) {
+        looseClientList = [];
+        looseGroupList = [];
+        for (const c of looseList) {
+          if (clientIds.has(c.id)) looseClientList.push(c);
+          else looseGroupList.push(c);
+        }
+      }
+      return {
+        known: knownIds,
+        pinnedChannels: pinnedList,
+        loose: looseList,
+        byCategory: grouped,
+        clientRoomIds: clientIds,
+        looseClients: looseClientList,
+        looseGroups: looseGroupList,
+        mentions: mentionTotal,
+      };
+    }, [list, channels, pinned, matchClient, team, clientsKnown]);
+  // A channel whose category isn't loaded yet (or is gone) shows with the ones with none. So nothing drags until
+  // the categories load: a drop would take the channel out of its category.
+  const categoryOf = (c: Channel) => (c.categoryId && known.has(c.categoryId) ? c.categoryId : null);
+  const inCategory = (id: string) => byCategory.get(id) ?? EMPTY_CHANNEL_LIST;
   // A category shows while it holds a channel I can see; who manages channels keeps the empty ones to drop channels in.
   const shown = manages ? list : list.filter((c) => inCategory(c.id).length > 0);
   const categoryIds = shown.map((c) => `${CATEGORY_KEY}${c.id}` as SectionId);
@@ -1528,12 +1772,12 @@ function SidebarChannels({
     drag.current = null;
     setMark(null);
   };
-  const startDrag = (e: DragEvent, what: Dragging) => {
+  const startDrag = useCallback((e: DragEvent, what: Dragging) => {
     drag.current = what;
     e.dataTransfer.effectAllowed = "move";
     // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
     e.dataTransfer.setData(`application/x-dougbot-${what.kind}`, what.id);
-  };
+  }, []);
   const half = (e: DragEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     return e.clientY > r.top + r.height / 2 ? "after" : "before";
@@ -1705,86 +1949,40 @@ function SidebarChannels({
     return actions;
   };
 
+  const openChannelAction = useCallback(
+    (channelId: string, ask: "details" | "add") => {
+      requestChannelDetails(channelId, ask);
+      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId } });
+    },
+    [navigate, orgId],
+  );
+  const startChannelDrag = useCallback(
+    (e: DragEvent, channelId: string) => startDrag(e, { kind: "channel", id: channelId }),
+    [startDrag],
+  );
+
   // A pinned row stays put: it doesn't drag, and nothing drops on it.
-  const row = (c: Channel, top = false) => {
-    // Discord's marks: something new lights the row (a pill on its left edge, the name in full ink) with how many
-    // messages wait, in a quiet count; only a mention of me gets the red one. Muted, it rests dim whatever comes, but a
-    // mention still shows.
-    const unread = looksUnread(c);
-    const mentions = c.mentionCount ?? 0;
-    const link = (
-      <Link
-        key={c.id}
-        to="/org/$orgId/c/$channelId"
-        params={{ orgId, channelId: c.id }}
-        className="sidebar__item"
-        title={c.displayName ? `${channelTitle(c)} · #${c.name}` : `#${c.name}`}
-        data-kind="channel"
-        data-unread={unread}
-        data-muted={c.muted || undefined}
-        {...(top
-          ? {}
-          : {
-              "data-drop": dropMark(`channel:${c.id}`),
-              draggable: categories.data !== undefined && mayChange(c),
-              onDragStart: (e: DragEvent) => startDrag(e, { kind: "channel", id: c.id }),
-              onDragEnd: endDrag,
-              onDragOver: (e: DragEvent) => overChannel(e, c),
-              onDrop: drop,
-            })}
-        onMouseEnter={() => onPrefetch(c.id)}
-        onFocus={() => onPrefetch(c.id)}
-        onClick={() => markOpen(c.id)}
-        {...channelMenu(c)}
-      >
-        {/* Who spoke last stands for a client's room only: any other group is its photo or the "#", never a person's
-            face (`groupFaces`). */}
-        {faces && c.lastMessage && isClientRoom(c) ? (
-          <ClientFaces last={c.lastMessage} rightHandId={faces.rightHandId} />
-        ) : c.icon ? (
-          // Its photo, like a group's picture, where the "#" goes (and on the rail, where its initials go).
-          <ChannelPhoto icon={c.icon} className="sidebar__channel-photo" />
-        ) : (
-          <>
-            <Icon name="channel" className="sidebar__channel-icon" />
-            <span className="sidebar__channel-abbr" aria-hidden="true">
-              {channelInitials(channelTitle(c))}
-            </span>
-          </>
-        )}
-        {faces && c.lastMessage ? (
-          <span className="sidebar__item-text">
-            <span className="sidebar__item-label ac-captop">{channelTitle(c)}</span>
-            <span className="sidebar__item-role">{lastLine(c.lastMessage)}</span>
-          </span>
-        ) : (
-          <span className="sidebar__item-label">{channelTitle(c)}</span>
-        )}
-        {mentions > 0 ? (
-          <UnreadCount count={mentions} mentions />
-        ) : unread ? (
-          <UnreadCount count={c.unreadCount ?? 0} quiet />
-        ) : (
-          top && <PinnedMark />
-        )}
-      </Link>
-    );
-    // On hover or focus, like Discord's invite and settings: who manages the channel adds members or opens its details.
-    if (!mayChange(c)) return link;
-    const open = (ask: "details" | "add") => () => {
-      requestChannelDetails(c.id, ask);
-      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId: c.id } });
-    };
-    return (
-      <div key={c.id} className="sidebar__row" data-unread={unread} data-acts={2}>
-        {link}
-        <span className="sidebar__row-acts">
-          <RowAction icon="personAdd" label={t("shell.sidebarMenu.addMembers")} onClick={open("add")} />
-          <RowAction icon="cog" label={t("shell.sidebarMenu.channelSettings")} onClick={open("details")} />
-        </span>
-      </div>
-    );
-  };
+  const row = (c: Channel, top = false) => (
+    <ChannelRow
+      key={c.id}
+      channel={c}
+      orgId={orgId}
+      top={top}
+      isClientRoom={clientRoomIds.has(c.id)}
+      faces={faces}
+      myUserId={me.user.id}
+      mayChange={mayChange(c)}
+      canDrag={categories.data !== undefined && mayChange(c)}
+      dropMark={top ? undefined : dropMark(`channel:${c.id}`)}
+      onPrefetch={onPrefetch}
+      onDragStart={startChannelDrag}
+      onDragEnd={endDrag}
+      onDragOver={overChannel}
+      onDrop={drop}
+      onOpenAction={openChannelAction}
+      channelMenu={channelMenu}
+    />
+  );
   const addButton = (categoryId: string | null, label: string) =>
     mayCreate ? (
       <Button
@@ -1804,7 +2002,6 @@ function SidebarChannels({
       <MoveChannelDialog channel={moving} onOpenChange={(open) => !open && setMoving(null)} canCreate={manages} />
     </>
   );
-  const mentions = channels.reduce((n, c) => n + (c.isMember ? (c.mentionCount ?? 0) : 0), 0);
 
   return (
     <>
@@ -1943,7 +2140,7 @@ function SidebarChannels({
       {dialogs}
     </>
   );
-}
+});
 
 /** The tools whose line in More has a personal workspace's words (ADR 0159); the others' fit both. */
 type PersonalWhat = Exclude<SidebarItem, "routines" | "drive" | "waiting" | "portal">;

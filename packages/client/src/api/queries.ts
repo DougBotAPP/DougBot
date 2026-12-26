@@ -204,6 +204,8 @@ import type {
   ThreadPatch,
   ToolDecision,
   UnreadEvent,
+  UnreadFile,
+  UnreadTask,
   UsageCapLimits,
   WorkspaceActionCard,
   WorkspaceActionCardView,
@@ -1649,6 +1651,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
           reopened(client).delete(`${orgId}:${channelId}`);
           syncOlderPageWorks(client, orgId, channelId, newer);
           const now = client.getQueryData<Message[]>(queryKey);
+          releaseEchoedLocalVoices(newer);
           return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
         }
       }
@@ -1657,6 +1660,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       servedLists(client).add(`${orgId}:${channelId}`);
       reopened(client).delete(`${orgId}:${channelId}`);
       syncOlderPageWorks(client, orgId, channelId, read);
+      releaseEchoedLocalVoices(read);
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
       return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
@@ -1664,6 +1668,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
+    structuralSharing: false,
   });
 
 /**
@@ -1929,6 +1934,7 @@ export function useAddChannelMember(orgId: string) {
 export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, message: Message) {
   strategiesMoved(qc, orgId, message.actions ?? []);
   cacheWorkEnd(qc, orgId, message);
+  if (!message.local && message.clientId) revokeLocalVoice(message.clientId);
   const channelKey = keys.messages(orgId, message.channelId);
   const key = message.threadId ? keys.thread(orgId, message.channelId, message.threadId) : channelKey;
   const withoutLocal = (list: Message[] | undefined) =>
@@ -2270,6 +2276,34 @@ export function cacheReceipts(
 }
 
 /**
+ * Updates one message by id across all loaded message/thread lists of a channel using a narrow predicate,
+ * single `findIndex`, and shallow `slice()` copy.
+ */
+function updateCachedMessage(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  channelId: string,
+  messageId: string,
+  update: (message: Message) => Message | null,
+) {
+  qc.setQueriesData<Message[]>(
+    { queryKey: ["org", orgId, "channel", channelId], predicate: (q) => isMessageList(q.queryKey) },
+    (list) => {
+      if (!Array.isArray(list)) return list;
+      const idx = list.findIndex((m) => m && m.id === messageId);
+      if (idx < 0) return list;
+      const current = list[idx];
+      if (!current) return list;
+      const next = update(current);
+      if (!next || next === current) return list;
+      const copy = list.slice();
+      copy[idx] = next;
+      return copy;
+    },
+  );
+}
+
+/**
  * A card's meta changed (`patch` gives the keys that change, from the meta it has): that message in every loaded
  * list of its channel.
  */
@@ -2280,12 +2314,10 @@ export function cacheMessageMeta(
   messageId: string,
   patch: (meta: Record<string, unknown>) => Record<string, unknown>,
 ) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, meta: { ...(m.meta ?? {}), ...patch(m.meta ?? {}) } } : m));
-  });
+  updateCachedMessage(qc, orgId, channelId, messageId, (m) => ({
+    ...m,
+    meta: { ...(m.meta ?? {}), ...patch(m.meta ?? {}) },
+  }));
 }
 
 /**
@@ -2472,9 +2504,39 @@ export function postMessageMutation(
 /** How long a send waits for the server's answer before it counts as unanswered (`answerWithin`). */
 export const SEND_ANSWER_MS = 20_000;
 
-/** Local copies of recordings on their way, to play before the server has them: `clientId` → object URL. */
-const voiceLocal = new Map<string, string>();
-export const voiceLocalUrl = (clientId: string | null | undefined) => (clientId ? voiceLocal.get(clientId) : undefined);
+/** Local copies of recordings on their way, to play before the server has them: `clientId` → object URL + fallback timer. */
+type VoiceLocalEntry = { url: string; timer?: ReturnType<typeof setTimeout> };
+const VOICE_LOCAL_TTL_MS = 120_000;
+const VOICE_LOCAL_MAX = 32;
+const voiceLocal = new Map<string, VoiceLocalEntry>();
+export const voiceLocalUrl = (clientId: string | null | undefined) =>
+  clientId ? voiceLocal.get(clientId)?.url : undefined;
+
+function revokeLocalVoice(clientId: string) {
+  const entry = voiceLocal.get(clientId);
+  if (!entry) return;
+  if (entry.timer !== undefined) clearTimeout(entry.timer);
+  voiceLocal.delete(clientId);
+  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(entry.url);
+}
+
+function scheduleLocalVoiceRelease(clientId: string, delayMs = VOICE_LOCAL_TTL_MS) {
+  const entry = voiceLocal.get(clientId);
+  if (!entry) return;
+  if (entry.timer !== undefined) clearTimeout(entry.timer);
+  const timer = setTimeout(() => revokeLocalVoice(clientId), delayMs);
+  if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+    timer.unref();
+  }
+  entry.timer = timer;
+}
+
+function releaseEchoedLocalVoices(messages: readonly Message[]) {
+  if (voiceLocal.size === 0) return;
+  for (const m of messages) {
+    if (!m.local && m.clientId && voiceLocal.has(m.clientId)) revokeLocalVoice(m.clientId);
+  }
+}
 
 /** Client-only key on a recording's optimistic meta: it waits for a connection. */
 export const VOICE_WAITING = "voiceWaiting";
@@ -2497,9 +2559,7 @@ function voiceRetryWait(attempt: number) {
 
 /** A recording that won't become a message: its bubble goes, and its local copy with it. */
 export function dropLocalVoice(qc: QueryClient, orgId: string, channelId: string, clientId: string) {
-  const url = voiceLocal.get(clientId);
-  if (url) URL.revokeObjectURL(url);
-  voiceLocal.delete(clientId);
+  revokeLocalVoice(clientId);
   const without = (list: Message[] | undefined) => list?.filter((m) => !(m.local && m.clientId === clientId));
   qc.setQueryData<Message[]>(keys.messages(orgId, channelId), without);
 }
@@ -2538,7 +2598,11 @@ export function useSendVoice(
       const text = input.text?.trim() ?? "";
       const attachments = artifactRefs(meta).map((r) => r.id);
       const clientId = newClientId();
-      voiceLocal.set(clientId, URL.createObjectURL(blob));
+      if (voiceLocal.size >= VOICE_LOCAL_MAX) {
+        const oldest = voiceLocal.keys().next().value;
+        if (oldest !== undefined) revokeLocalVoice(oldest);
+      }
+      voiceLocal.set(clientId, { url: URL.createObjectURL(blob) });
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -2574,6 +2638,9 @@ export function useSendVoice(
             ...(review ? { review } : {}),
           });
           waiting(false);
+          const stillLocal = qc.getQueryData<Message[]>(key)?.some((m) => m.local && m.clientId === clientId);
+          if (stillLocal) scheduleLocalVoiceRelease(clientId);
+          else revokeLocalVoice(clientId);
           return true;
         } catch (error) {
           if (!sendWaits(error)) {
@@ -3246,6 +3313,7 @@ export function useAudit(orgId: string, query: AuditQuery, enabled = true) {
     getNextPageParam: (page) => page.next ?? undefined,
     placeholderData: (prev) => prev,
     staleTime: 15_000,
+    structuralSharing: false,
   });
 }
 
@@ -3790,18 +3858,40 @@ export function cacheDmRead(
 
 // ── Knowledge (phase 5) ─────────────────────────────────────────────────────
 
+const REACTION_CACHE_EVENTS = ["added", "updated", "removed"] as const;
+const NOOP_UNSUB = () => {};
+
 /** Reactions on one message, loaded when its actions are shown or used. */
-export const useReactions = (orgId: string, messageId: string, enabled: boolean) =>
-  useApiQuery(keys.reactions(orgId, messageId), (api) => api.chat.reactions(orgId, messageId), {
-    enabled,
-    staleTime: 30_000,
-  });
+export function useReactions(orgId: string, messageId: string, enabled: boolean) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const cache = qc.getQueryCache();
+  const key = useMemo(() => keys.reactions(orgId, messageId), [orgId, messageId]);
+  const hash = useMemo(() => hashKey(key), [key]);
+  const subscribe = useCallback(
+    (changed: () => void) => (messageId ? onQueryEvent(cache, hash, REACTION_CACHE_EVENTS, changed) : NOOP_UNSUB),
+    [cache, hash, messageId],
+  );
+  const snapshot = useCallback(
+    () => (messageId ? cache.get<ReactionCount[]>(hash)?.state.data : undefined),
+    [cache, hash, messageId],
+  );
+  const data = useSyncExternalStore(subscribe, snapshot, snapshot);
+  useEffect(() => {
+    if (!enabled || !messageId) return;
+    void qc.prefetchQuery({
+      queryKey: key,
+      queryFn: () => api.chat.reactions(orgId, messageId),
+      staleTime: 30_000,
+    });
+  }, [api, qc, orgId, messageId, enabled, key]);
+  return { data };
+}
 
 export function useToggleReaction(orgId: string, messageId: string) {
   const api = useApi();
   const onAgentReaction = useAgentReaction();
   const qc = useQueryClient();
-  const meId = useMe().data?.user.id;
   const mutationKey = ["reaction", orgId, messageId];
   const queryKey = keys.reactions(orgId, messageId);
   return useMutation({
@@ -3810,6 +3900,7 @@ export function useToggleReaction(orgId: string, messageId: string) {
       on ? api.chat.react(orgId, messageId, reaction) : api.chat.unreact(orgId, messageId, reaction),
     // The pill shows at once; a refused reaction goes back to what was there.
     onMutate: ({ reaction, on }) => {
+      const meId = qc.getQueryData<Me>(keys.me)?.user.id;
       if (!meId) return undefined;
       void qc.cancelQueries({ queryKey });
       const before = knownReactions(qc, orgId, messageId);
@@ -3875,12 +3966,7 @@ export function cachePinned(
   messageId: string,
   pinned: boolean,
 ) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, pinned } : m));
-  });
+  updateCachedMessage(qc, orgId, channelId, messageId, (m) => (m.pinned === pinned ? m : { ...m, pinned }));
 }
 
 /**
@@ -3894,12 +3980,7 @@ export function cacheMessageActions(
   messageId: string,
   actions: AgentAction[],
 ) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
-  });
+  updateCachedMessage(qc, orgId, channelId, messageId, (m) => ({ ...m, actions }));
   strategiesMoved(qc, orgId, actions);
 }
 
@@ -3919,12 +4000,10 @@ export function cacheMessageComment(
   messageId: string,
   comment: FileComment,
 ) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === messageId)) return data;
-    return list.map((m) => (m.id === messageId ? { ...m, meta: { ...(m.meta ?? {}), comment } } : m));
-  });
+  updateCachedMessage(qc, orgId, channelId, messageId, (m) => ({
+    ...m,
+    meta: { ...(m.meta ?? {}), comment },
+  }));
 }
 
 /** "Resolver" / "Reabrir" a comment on a live file (doug-0152): the mark changes at once, the server's word wins. */
@@ -3946,18 +4025,19 @@ export function cacheMessageWork(
   channelId: string,
   work: WorkView,
 ) {
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    const list = data as Message[];
-    if (!list.some((m) => m && m.id === work.anchorMessageId && !sameWorkView(m.longWork, work))) return data;
-    return list.map((m) => (m.id === work.anchorMessageId ? { ...m, longWork: work } : m));
-  });
+  updateCachedMessage(qc, orgId, channelId, work.anchorMessageId, (m) =>
+    sameWorkView(m.longWork, work) ? m : { ...m, longWork: work },
+  );
   qc.setQueryData<OlderPages>(keys.olderPages(orgId, channelId), (data) => {
-    if (!data?.pages?.some((m) => m && m.id === work.anchorMessageId && !sameWorkView(m.longWork, work))) return data;
-    return {
-      ...data,
-      pages: data.pages.map((m) => (m.id === work.anchorMessageId ? { ...m, longWork: work } : m)),
-    };
+    const pages = data?.pages;
+    if (!pages) return data;
+    const idx = pages.findIndex((m) => m && m.id === work.anchorMessageId);
+    if (idx < 0) return data;
+    const current = pages[idx];
+    if (!current || sameWorkView(current.longWork, work)) return data;
+    const copy = pages.slice();
+    copy[idx] = { ...current, longWork: work };
+    return { ...data, pages: copy };
   });
 }
 
@@ -3967,10 +4047,13 @@ export function cacheWorkEnd(qc: ReturnType<typeof useQueryClient>, orgId: strin
   const end = workEndOf(message.meta);
   if (!end || end.continuedRunId) return;
   const ends = [message];
-  qc.setQueriesData({ queryKey: ["org", orgId, "channel", message.channelId] }, (data: unknown) => {
-    if (!Array.isArray(data)) return data;
-    return reconcileListWorkEnds(data as Message[], ends);
-  });
+  qc.setQueriesData<Message[]>(
+    { queryKey: ["org", orgId, "channel", message.channelId], predicate: (q) => isMessageList(q.queryKey) },
+    (data) => {
+      if (!Array.isArray(data)) return data;
+      return reconcileListWorkEnds(data, ends);
+    },
+  );
   qc.setQueryData<OlderPages>(keys.olderPages(orgId, message.channelId), (data) => {
     if (!data?.pages?.length) return data;
     const next = reconcileListWorkEnds(data.pages, ends);
@@ -4635,6 +4718,10 @@ export function useBlockPipelineExecute(orgId: string, id: string) {
 /** How long a block's changes gather before they go: a dragged slider sends a few values, not one per step. */
 const BLOCK_SEND_MS = 250;
 
+const EMPTY_SET: ReadonlySet<string> = new Set();
+const EMPTY_BLOCK_STATE: Record<string, unknown> = {};
+const EMPTY_BLOCK_CHANGES: BlockState["changes"] = {};
+
 /**
  * A live block's state, one for everyone in the conversation (ADR 0113): what the person changes in the page goes
  * to the server, what others change arrives over the socket (`block.state`), and a random pick is the server's
@@ -4651,6 +4738,17 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
   const queued = useRef<Record<string, unknown>>({});
   const sending = useRef<Record<string, unknown>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [changing, setChanging] = useState<ReadonlySet<string>>(EMPTY_SET);
+
+  const syncChanging = useCallback(() => {
+    const qKeys = Object.keys(queued.current);
+    const sKeys = Object.keys(sending.current);
+    if (qKeys.length === 0 && sKeys.length === 0) {
+      setChanging((prev) => (prev.size === 0 ? prev : EMPTY_SET));
+      return;
+    }
+    setChanging(new Set([...qKeys, ...sKeys]));
+  }, []);
 
   const keep = useCallback(
     (next: BlockState) =>
@@ -4667,6 +4765,7 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
     Object.assign(sending.current, values);
     const done = () => {
       for (const key of Object.keys(values)) if (sending.current[key] === values[key]) delete sending.current[key];
+      syncChanging();
     };
     api.artifacts.setBlockState(orgId, id, version, values).then(
       (next) => {
@@ -4679,7 +4778,7 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
         invalidate(qc, keys.blockState(orgId, id, version));
       },
     );
-  }, [api, qc, keep, orgId, id, version]);
+  }, [api, qc, keep, syncChanging, orgId, id, version]);
 
   useEffect(() => () => flush(), [flush]);
 
@@ -4691,9 +4790,10 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
       const changes = stateChanges(local, { ...shared.state, ...sending.current, ...queued.current });
       if (!changes) return;
       Object.assign(queued.current, changes);
-      timer.current ??= setTimeout(flush, BLOCK_SEND_MS);
+      syncChanging();
+      if (!timer.current) timer.current = setTimeout(flush, BLOCK_SEND_MS);
     },
-    [qc, flush, orgId, id, version],
+    [qc, flush, syncChanging, orgId, id, version],
   );
 
   const draw = useCallback(
@@ -4703,12 +4803,12 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
   );
 
   const block = query.data;
-  const changing = new Set([...Object.keys(queued.current), ...Object.keys(sending.current)]);
+  const forPage = useMemo(() => (block ? stateForPage(block, changing) : null), [block, changing]);
   return {
     block,
     /** The state came, or can't: a page waits for it, so it never starts from its own defaults over everyone's. */
     loaded: query.isSuccess || query.isError,
-    forPage: block ? stateForPage(block, changing) : null,
+    forPage,
     /** Values this person changed that the server hasn't taken yet. */
     changing,
     fromPage,
@@ -4732,11 +4832,15 @@ export function useBlockValues(orgId: string, id: string, version: number) {
     [fromPage],
   );
   const base = block?.state;
-  const state: Record<string, unknown> = { ...(base ?? {}) };
-  for (const [key, value] of Object.entries(mine)) if (changing.has(key)) state[key] = value;
+  const state = useMemo<Record<string, unknown>>(() => {
+    if (changing.size === 0) return base ?? EMPTY_BLOCK_STATE;
+    const next: Record<string, unknown> = { ...(base ?? EMPTY_BLOCK_STATE) };
+    for (const [key, value] of Object.entries(mine)) if (changing.has(key)) next[key] = value;
+    return next;
+  }, [base, mine, changing]);
   return {
     state,
-    changes: block?.changes ?? {},
+    changes: block?.changes ?? EMPTY_BLOCK_CHANGES,
     rev: block?.rev ?? 0,
     loaded: shared.loaded,
     set,
@@ -4894,6 +4998,7 @@ export function useThreadList(orgId: string, filters: ThreadFilters, enabled = t
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
     staleTime: 15_000,
+    structuralSharing: false,
   });
 }
 
@@ -5195,6 +5300,7 @@ export function useNotifications(orgId: string, filter: NotificationFilter) {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: (prev) => prev,
     staleTime: 30_000,
+    structuralSharing: false,
   });
 }
 
@@ -5765,7 +5871,23 @@ export function useThreadActivity(orgId: string, channelId: string): number {
   return useSyncExternalStore(subscribe, read, read);
 }
 
+const RECENTLY_MARKED_READ_TTL_MS = 5_000;
+const RECENTLY_MARKED_READ_MAX = 200;
 const recentlyMarkedRead = new Map<string, number>();
+
+function recordMarkedRead(key: string, now: number) {
+  recentlyMarkedRead.delete(key);
+  recentlyMarkedRead.set(key, now);
+  if (recentlyMarkedRead.size > 64) {
+    for (const [k, ts] of recentlyMarkedRead) {
+      if (now - ts >= RECENTLY_MARKED_READ_TTL_MS || recentlyMarkedRead.size > RECENTLY_MARKED_READ_MAX) {
+        recentlyMarkedRead.delete(k);
+      } else {
+        break;
+      }
+    }
+  }
+}
 
 /** Marks a channel or DM read now; the channel and DM lists show it with no unread at once. */
 export function useMarkChannelRead(orgId: string) {
@@ -5781,7 +5903,7 @@ export function useMarkChannelRead(orgId: string) {
       const hadUnread = Boolean(
         (ch && ((ch.unreadCount ?? 0) > 0 || (ch.mentionCount ?? 0) > 0)) || (dm && unreadOf(dm) > 0),
       );
-      recentlyMarkedRead.set(`${orgId}:${channelId}`, Date.now());
+      recordMarkedRead(`${orgId}:${channelId}`, Date.now());
       clearUnread(qc, orgId, channelId);
       return { hadUnread, isChannel: Boolean(ch), isDm: Boolean(dm) };
     },
@@ -5940,10 +6062,35 @@ export function useUnreadTasks(orgId: string) {
   });
 }
 
+const ZERO_UNREAD = { unread: 0, mentions: 0 } as const;
+const taskUnreadIndex = new WeakMap<readonly UnreadTask[], Map<string, UnreadTask>>();
+const fileUnreadIndex = new WeakMap<readonly UnreadFile[], Map<string, UnreadFile>>();
+
+function taskUnreadMap(list: readonly UnreadTask[]) {
+  let map = taskUnreadIndex.get(list);
+  if (!map) {
+    map = new Map<string, UnreadTask>();
+    for (const u of list) map.set(u.issueId, u);
+    taskUnreadIndex.set(list, map);
+  }
+  return map;
+}
+
+function fileUnreadMap(list: readonly UnreadFile[]) {
+  let map = fileUnreadIndex.get(list);
+  if (!map) {
+    map = new Map<string, UnreadFile>();
+    for (const u of list) map.set(u.artifactId, u);
+    fileUnreadIndex.set(list, map);
+  }
+  return map;
+}
+
 /** One task's unread replies and mentions of me in its conversation; none: zeros. */
 export function useTaskUnread(orgId: string, issueId: string) {
-  const found = useUnreadTasks(orgId).data?.find((u) => u.issueId === issueId);
-  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+  const data = useUnreadTasks(orgId).data;
+  const found = data ? taskUnreadMap(data).get(issueId) : undefined;
+  return found ? { unread: found.unread, mentions: found.mentions } : ZERO_UNREAD;
 }
 
 /**
@@ -5962,8 +6109,9 @@ export function useUnreadFiles(orgId: string) {
 
 /** One live file's unread replies and mentions of me in its conversation (its "Conversation" toggle); none: zeros. */
 export function useFileUnread(orgId: string, artifactId: string) {
-  const found = useUnreadFiles(orgId).data?.find((u) => u.artifactId === artifactId);
-  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+  const data = useUnreadFiles(orgId).data;
+  const found = data ? fileUnreadMap(data).get(artifactId) : undefined;
+  return found ? { unread: found.unread, mentions: found.mentions } : ZERO_UNREAD;
 }
 
 /**
@@ -6118,8 +6266,10 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     }
   } else if (e.type === "channel.read") {
     clearUnread(qc, orgId, e.channelId);
-    const markedAt = recentlyMarkedRead.get(`${orgId}:${e.channelId}`) ?? 0;
-    if (Date.now() - markedAt >= 5_000) {
+    const readKey = `${orgId}:${e.channelId}`;
+    const markedAt = recentlyMarkedRead.get(readKey) ?? 0;
+    if (Date.now() - markedAt >= RECENTLY_MARKED_READ_TTL_MS) {
+      if (markedAt) recentlyMarkedRead.delete(readKey);
       invalidate(qc, keys.channels(orgId), keys.dms(orgId), keys.unreadThreads(orgId));
     }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);

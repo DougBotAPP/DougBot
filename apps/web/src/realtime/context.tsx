@@ -215,7 +215,9 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.provisional !== b.provisional ||
     a.triggerMessageId !== b.triggerMessageId ||
     a.steerNow !== b.steerNow ||
-    a.mediaAsked !== b.mediaAsked
+    a.mediaAsked !== b.mediaAsked ||
+    a.startedAt !== b.startedAt ||
+    a.workingSince !== b.workingSince
   );
 }
 
@@ -297,7 +299,9 @@ export function createStreamsStore(
       const prevRuns = state.streams.runs;
       const nextRuns = next.streams.runs;
       let structural =
-        next.streams.finished !== state.streams.finished || next.streams.landing !== state.streams.landing;
+        next.streams.finished !== state.streams.finished ||
+        next.streams.landing !== state.streams.landing ||
+        next.streams.background !== state.streams.background;
       for (const id in nextRuns) {
         const nr = nextRuns[id];
         const pr = prevRuns[id];
@@ -832,7 +836,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       timer = setTimeout(flush, 120);
     };
 
-    const off = streams.subscribe(sync);
+    const off = streams.subscribeSlice("streamsStructural", sync);
     sync();
     return () => {
       off();
@@ -937,7 +941,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         timer = null;
       }
     };
-    const off = streams.subscribe(syncSweep);
+    const off = streams.subscribeSlice("streamsStructural", syncSweep);
     syncSweep();
     return () => {
       off();

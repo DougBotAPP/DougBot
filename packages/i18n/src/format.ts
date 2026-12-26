@@ -3,6 +3,27 @@
  * is an Intl tag (`intlLocale`) or an app code: both work.
  */
 
+const MAX_INTL_CACHE = 64;
+
+function cached<V>(map: Map<string, V>, key: string, create: () => V): V {
+  let value = map.get(key);
+  if (value !== undefined) return value;
+  if (map.size >= MAX_INTL_CACHE) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  value = create();
+  map.set(key, value);
+  return value;
+}
+
+const pluralRulesCache = new Map<string, Intl.PluralRules>();
+const listFormatCache = new Map<string, Intl.ListFormat>();
+const moneyUsdCache = new Map<string, Intl.NumberFormat>();
+const dateTimeCache = new Map<string, Intl.DateTimeFormat>();
+const relativeTimeCache = new Map<string, Intl.RelativeTimeFormat>();
+const dayMonthOrderCache = new Map<string, "dm" | "md">();
+
 /** A plural form from `forms`: `zero` at 0 when given, else the language's category, else `other`. */
 export function plural(
   locale: string,
@@ -10,7 +31,8 @@ export function plural(
   forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
 ): string {
   if (n === 0 && forms.zero !== undefined) return forms.zero;
-  return forms[new Intl.PluralRules(locale).select(n)] ?? forms.other;
+  const rules = cached(pluralRulesCache, locale, () => new Intl.PluralRules(locale));
+  return forms[rules.select(n)] ?? forms.other;
 }
 
 /** "Ada, Atlas and Theo", "Ada、Atlas、Theo". */
@@ -18,7 +40,10 @@ export const formatList = (
   locale: string,
   items: readonly string[],
   type: Intl.ListFormatType = "conjunction",
-): string => new Intl.ListFormat(locale, { type, style: "long" }).format(items);
+): string =>
+  cached(listFormatCache, `${locale}|${type}`, () => new Intl.ListFormat(locale, { type, style: "long" })).format(
+    items,
+  );
 
 /**
  * US dollars in the language's own way ("$0.42", "US$ 0,42", "0,42 $"), with more decimals for tiny amounts: 3 under
@@ -27,16 +52,23 @@ export const formatList = (
 export function formatMoneyUsd(locale: string, n: number): string {
   const abs = Math.abs(n);
   const digits = abs === 0 || abs >= 0.01 ? 2 : abs >= 0.001 ? 3 : 4;
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(n);
+  return cached(
+    moneyUsdCache,
+    `${locale}|${digits}`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }),
+  ).format(n);
 }
 
 export const formatDate = (locale: string, d: Date | string | number, opts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(locale, opts).format(new Date(d));
+  cached(dateTimeCache, `${locale}|${JSON.stringify(opts)}`, () => new Intl.DateTimeFormat(locale, opts)).format(
+    new Date(d),
+  );
 
 /** "10:42", "10:42 AM", by the language's own clock. */
 export const formatTime = (locale: string, d: Date | string | number) =>
@@ -54,17 +86,23 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 /** "2 min ago", "yesterday", "in 3 days", "now" (under a minute). */
 export function relativeTime(locale: string, d: Date | string | number, now: Date = new Date()): string {
   const diff = new Date(d).getTime() - now.getTime();
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const rtf = cached(
+    relativeTimeCache,
+    locale,
+    () => new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }),
+  );
   for (const [unit, ms] of UNITS) if (Math.abs(diff) >= ms) return rtf.format(Math.trunc(diff / ms), unit);
   return rtf.format(0, "second");
 }
 
 /** Whether the language writes the day before the month ("24/10") or after it ("10/24", "10月24日"). */
 export function dayMonthOrder(locale: string): "dm" | "md" {
-  const parts = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric" }).formatToParts(
-    new Date(2026, 9, 24),
-  );
-  const day = parts.findIndex((p) => p.type === "day");
-  const month = parts.findIndex((p) => p.type === "month");
-  return day < month ? "dm" : "md";
+  return cached(dayMonthOrderCache, locale, () => {
+    const parts = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric" }).formatToParts(
+      new Date(2026, 9, 24),
+    );
+    const day = parts.findIndex((p) => p.type === "day");
+    const month = parts.findIndex((p) => p.type === "month");
+    return day < month ? "dm" : "md";
+  });
 }

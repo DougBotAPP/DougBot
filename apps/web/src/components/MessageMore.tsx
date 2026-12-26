@@ -1,4 +1,4 @@
-import { type Message, useMe, usePinMessage, useTaskFromMessage } from "@dougbot/client";
+import { keys, type Message, useApi } from "@dougbot/client";
 import { deliveryOf } from "@dougbot/client/lib/copy-craft";
 import { errorText } from "@dougbot/client/lib/errors";
 import { messagePath } from "@dougbot/client/lib/message-links";
@@ -7,6 +7,7 @@ import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
 import { Button, Menu } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
-import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
+import { DOWN, type MessageReactionsState, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
 
 const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
 const LazyPinToDashboard = lazy(() =>
@@ -43,17 +44,25 @@ export const messageLink = (
   m: Pick<Message, "id" | "channelId"> & { threadId?: string | null },
 ) => `${origin}${messagePath(orgId, m)}`;
 
-/** "…" on any message: the same list as its right click (`useMessageMenu`'s `more`). */
-export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
+/** Evaluates menu entries lazily only once mounted inside an open menu (`Message` touch menu / `MessageMoreMenu`). */
+export function LazyMenuEntries({ getEntries }: { getEntries: () => MenuEntry[] }) {
+  return <MenuEntries entries={getEntries()} />;
+}
+
+/** "…" on any message: the same list as its right click (`useMessageMenu`'s `getMore`), built lazily on open. */
+export function MessageMoreMenu({ entries }: { entries: MenuEntry[] | (() => MenuEntry[]) | null }) {
   const { t } = useTranslation();
-  if (!entries.length) return null;
+  const [open, setOpen] = useState(false);
+  if (!entries || (Array.isArray(entries) && entries.length === 0)) return null;
   return (
     <Menu
+      open={open}
+      onOpenChange={setOpen}
       align="end"
       label={t("channel.more")}
       trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
     >
-      <MenuEntries entries={entries} />
+      {open ? <MenuEntries entries={typeof entries === "function" ? entries() : entries} /> : null}
     </Menu>
   );
 }
@@ -81,16 +90,48 @@ export function PersonMessageActions({
   message,
   authorName,
   more,
+  reactions,
 }: {
   message: Message;
   authorName: string;
-  more: MenuEntry[];
+  more: MenuEntry[] | (() => MenuEntry[]) | null;
+  /** Shared reactions state lifted to the row so the timeline avoids redundant subscriptions. */
+  reactions?: MessageReactionsState;
+}) {
+  if (reactions) {
+    return <PersonMessageActionsBar message={message} authorName={authorName} more={more} toggle={reactions.toggle} />;
+  }
+  return <OwnPersonMessageActions message={message} authorName={authorName} more={more} />;
+}
+
+function OwnPersonMessageActions({
+  message,
+  authorName,
+  more,
+}: {
+  message: Message;
+  authorName: string;
+  more: MenuEntry[] | (() => MenuEntry[]) | null;
+}) {
+  const reactions = useMessageReactions(message.id, message.reactions);
+  return <PersonMessageActionsBar message={message} authorName={authorName} more={more} toggle={reactions.toggle} />;
+}
+
+function PersonMessageActionsBar({
+  message,
+  authorName,
+  more,
+  toggle,
+}: {
+  message: Message;
+  authorName: string;
+  more: MenuEntry[] | (() => MenuEntry[]) | null;
+  toggle: (reaction: string) => void;
 }) {
   const { t } = useTranslation();
-  const reactions = useMessageReactions(message.id, message.reactions);
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
-      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
+      <ReactButton onPick={(emoji) => toggle(reactionOf(emoji))} />
       <ReplyButton message={message} />
       <MessageMoreMenu entries={more} />
     </div>
@@ -98,33 +139,41 @@ export function PersonMessageActions({
 }
 
 /**
- * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
+ * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`getMore`): reactions with every
  * emoji, Responder, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
- * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a tap on
- * touch, where it stands in for the bar. An agent's reply (`feedback`) has Ajudou, Não ajudou and Corrigir resposta in
+ * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `getMore` is evaluated lazily
+ * only when the menu or touch sheet opens. An agent's reply (`feedback`) has Ajudou, Não ajudou and Corrigir resposta in
  * it, on every screen: the bar keeps one way to react. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
  * read only.
  */
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { feedback?: boolean; agentName?: string; readOnly?: boolean; onSaveSkill?: () => void } = {},
+  options: {
+    feedback?: boolean;
+    loadReactions?: boolean;
+    agentName?: string;
+    readOnly?: boolean;
+    onSaveSkill?: () => void;
+  } = {},
 ) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
   const toast = useToast();
   const actions = useChannelActions();
   const live = useLiveVoiceActions();
-  const reactions = useMessageReactions(message.id, message.reactions, { feedback: options.feedback });
+  const reactions = useMessageReactions(message.id, message.reactions, {
+    feedback: options.feedback,
+    load: options.loadReactions,
+  });
   // What Salvar na wiki saves: the selection when it was asked, else the whole message.
   const [saving, setSaving] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [picking, setPicking] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const meId = useMe().data?.user.id ?? null;
-  const pin = usePinMessage(org.id);
-  // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves.
-  const toTask = useTaskFromMessage(org.id);
+  const meId = me.user.id;
   const navigate = useNavigate();
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   const chart = useMemo(
@@ -135,6 +184,56 @@ export function useMessageMenu(
     [message.author.type, message.author.id, message.local, message.body, options.readOnly],
   );
   const [pinningChart, setPinningChart] = useState(false);
+  const runPin = (pinned: boolean) => {
+    const onSuccess = () => toast.show(t(pinned ? "contextMenu.unpinned" : "contextMenu.pinned"));
+    const input = { channelId: message.channelId, messageId: message.id, pinned: !pinned };
+    if (actions?.pinMessage) {
+      actions.pinMessage(input, { onSuccess });
+      return;
+    }
+    const pins = api.pins;
+    if (!pins) return;
+    void (
+      input.pinned
+        ? pins.pin(org.id, input.channelId, input.messageId)
+        : pins.unpin(org.id, input.channelId, input.messageId)
+    ).then(
+      () => {
+        void qc.invalidateQueries({ queryKey: keys.pins(org.id, input.channelId) });
+        void qc.invalidateQueries({ queryKey: keys.messages(org.id, input.channelId) });
+        void qc.invalidateQueries({ queryKey: ["org", org.id, "channel", input.channelId, "thread"] });
+        onSuccess();
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+    );
+  };
+  const runToTask = () => {
+    const onSuccess = (task: { number: number; created: boolean }) => {
+      toast.show(
+        t(task.created ? "contextMenu.taskMade" : "contextMenu.taskHeld", { number: task.number }),
+        "success",
+        {
+          label: t("contextMenu.openTask"),
+          run: () =>
+            void navigate({
+              to: "/org/$orgId/issues",
+              params: { orgId: org.id },
+              search: { open: String(task.number) } as never,
+            }),
+        },
+      );
+    };
+    const onError = (error: unknown) => toast.show(errorText(t, error), "error");
+    if (actions?.taskFromMessage) {
+      actions.taskFromMessage(message.id, { onSuccess, onError });
+      return;
+    }
+    void api.issues.fromMessage(org.id, message.id).then((task) => {
+      void qc.invalidateQueries({ queryKey: keys.issues(org.id) });
+      void qc.invalidateQueries({ queryKey: keys.threads(org.id) });
+      onSuccess(task);
+    }, onError);
+  };
   const entries = (selected: string): MenuEntry[] => {
     if (message.local) return [];
     const copy = (text: string, id: string, label: string): MenuEntry => ({
@@ -220,11 +319,7 @@ export function useMessageMenu(
             id: "pin",
             label: t(pinned ? "contextMenu.unpin" : "contextMenu.pin"),
             icon: "pin",
-            run: () =>
-              pin.mutate(
-                { channelId: message.channelId, messageId: message.id, pinned: !pinned },
-                { onSuccess: () => toast.show(t(pinned ? "contextMenu.unpinned" : "contextMenu.pinned")) },
-              ),
+            run: () => runPin(pinned),
           };
     // Only where people may post: the task is made by the person, from what they can read.
     const taskEntry: MenuEntry | null =
@@ -235,25 +330,7 @@ export function useMessageMenu(
             id: "task",
             label: t("contextMenu.makeTask"),
             icon: "issues",
-            run: () =>
-              toTask.mutate(message.id, {
-                onSuccess: (task) => {
-                  toast.show(
-                    t(task.created ? "contextMenu.taskMade" : "contextMenu.taskHeld", { number: task.number }),
-                    "success",
-                    {
-                      label: t("contextMenu.openTask"),
-                      run: () =>
-                        void navigate({
-                          to: "/org/$orgId/issues",
-                          params: { orgId: org.id },
-                          search: { open: String(task.number) } as never,
-                        }),
-                    },
-                  );
-                },
-                onError: (error) => toast.show(errorText(t, error), "error"),
-              }),
+            run: runToTask,
           };
     return [
       {
@@ -353,9 +430,8 @@ export function useMessageMenu(
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
-  const more = tidy(entries(""));
-  // A tap on touch opens the same menu the bar's "…" does.
-  const touch = more;
+  const hasMore = !message.local;
+  const getMore = () => tidy(entries(""));
   const dialog = (
     <>
       {saving !== null && (
@@ -410,5 +486,5 @@ export function useMessageMenu(
       )}
     </>
   );
-  return { onContextMenu, touch, more, dialog };
+  return { onContextMenu, hasMore, getMore, dialog, reactions };
 }

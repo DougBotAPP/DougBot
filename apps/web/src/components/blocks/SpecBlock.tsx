@@ -1,4 +1,4 @@
-import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues, useMe } from "@dougbot/client";
+import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues } from "@dougbot/client";
 import { blockOpenWeb } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import { formatTime } from "@dougbot/client/lib/format";
@@ -95,16 +95,35 @@ const CurrentUser = createContext<{ id: string; name: string } | null>(null);
 const INLINE_HEIGHT = 420;
 
 type Sent = { text: string; at: string };
-/** What this person sent from a block and whether they opened it whole, kept while the conversation is open. */
-const kept = new Map<string, { sent?: Sent; open?: boolean; said?: Set<string> }>();
+type KeptEntry = { sent?: Sent; open?: boolean; said?: Set<string> };
+const KEPT_MAX = 200;
+/** What this person sent from a block and whether they opened it whole, kept while the conversation is open (LRU-capped). */
+const kept = new Map<string, KeptEntry>();
 const keptOf = (key: string) => {
   let k = kept.get(key);
-  if (!k) {
-    k = {};
+  if (k) {
+    kept.delete(key);
     kept.set(key, k);
+    return k;
   }
+  if (kept.size >= KEPT_MAX) {
+    const oldest = kept.keys().next().value;
+    if (oldest !== undefined) kept.delete(oldest);
+  }
+  k = {};
+  kept.set(key, k);
   return k;
 };
+
+/** Runs an async approval guard without try/finally inside the component so React Compiler compiles SpecBlock. */
+async function runApprovalGuarded(guard: { current: boolean }, fn: () => Promise<void>): Promise<void> {
+  guard.current = true;
+  try {
+    await fn();
+  } finally {
+    guard.current = false;
+  }
+}
 
 /**
  * A live block drawn by the app itself (ADR 0113): the parts the agent described, with the app's own controls, over
@@ -128,8 +147,7 @@ export function SpecBlock({
   big?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const org = useOrg().org;
-  const me = useMe().data;
+  const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.anyAgent(agentId);
   const toast = useToast();
@@ -159,9 +177,9 @@ export function SpecBlock({
   });
   // A press on its way (the approval first, then the message): a second press in between does nothing.
   const saying = useRef(false);
-  const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
-  const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(keptOf(blockKey).said));
+  const [sent, setSent] = useState<Sent | null>(() => kept.get(blockKey)?.sent ?? null);
+  const [open, setOpen] = useState(() => kept.get(blockKey)?.open ?? false);
+  const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(kept.get(blockKey)?.said));
   const dark = useDarkTheme();
   const tones = widgetTones(chartColorOf(agent), dark);
   const shown = useRef<HTMLDivElement>(null);
@@ -216,14 +234,10 @@ export function SpecBlock({
   const same = sent !== null && sent.text === view.send?.text;
   const say: SayFn = async (key, text, label, approves, openingIndex) => {
     if (reply.isPending || saying.current) return;
-    saying.current = true;
-    try {
-      // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
-      // message starts already reads that the panel has the next step. The message goes either way.
-      if (pipe.applicable && (approves ?? isApprovalAction(label ?? "", text)))
-        await pipe.approve(label ?? "", text, key);
-    } finally {
-      saying.current = false;
+    // An approval is kept first (the next step opens at once for whoever pressed), so the agent's run that the
+    // message starts already reads that the panel has the next step. The message goes either way.
+    if (pipe.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
+      await runApprovalGuarded(saying, () => pipe.approve(label ?? "", text, key));
     }
     reply.mutate(
       {
