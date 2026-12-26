@@ -3,7 +3,7 @@ import { aiGovernanceLine } from "@dougbot/client/lib/ai-governance-notice";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
 import { formatUsd } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { restrictionOf, workspaceHeadline } from "@dougbot/client/lib/notifications";
+import { restrictionOf, whatsAppFollowUpLine, workspaceHeadline } from "@dougbot/client/lib/notifications";
 import { teamWatchLine } from "@dougbot/client/lib/team-watch";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
@@ -59,13 +59,14 @@ export function useNoticeTitle(n: AppNotification) {
   const orgName = useOrg().org?.name ?? "";
   // What the right hand found (ADR 0177 §1): the problem itself, in the reader's language. Who found it is the face.
   const problem = teamWatchLine(t, n);
+  const notice = whatsAppFollowUpLine(n, i18n.language) ?? problem;
   // An AI governance notice (docs/adr/doug-0152-auditable-ai-governance.md): its own words, the names inside them.
   const governance = aiGovernanceLine(t, n);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })
-    : problem !== null
-      ? problem
+    : notice !== null
+      ? notice
       : governance !== null
         ? governance
         : device

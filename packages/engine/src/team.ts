@@ -590,7 +590,7 @@ export async function teammatesNowPrompt(
   if (ids.length === 0) return "";
   const [ai, presence, personal, machines] = await Promise.all([
     agentAiStates(deps, orgId, ids),
-    loadAgentStatuses(deps.db, orgId, new Date(), ids),
+    loadAgentStatuses(deps.db, orgId, new Date(), ids, { skipLastRunAt: true }),
     isPersonalWorkspace(deps.db, orgId),
     rosterMachines ??
       (ids.length > 1

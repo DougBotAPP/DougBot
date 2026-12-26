@@ -69,6 +69,7 @@ import { Meter, PlanMeter, PlanModels, Tag, UsageCard, usePlanTone } from "./par
 import { MyUsageCard, PeopleList } from "./people";
 import { emailStart, sharedOwner, shareWords } from "./sheet-logic";
 import { WorkspaceUsageCapsCard } from "./UsageCapsCard";
+import { WorkResultsCard } from "./WorkResultsCard";
 
 /*
  * IA e uso, as the web's Configurações › IA e uso (ADR 0063): the workspace's plan accounts, each a row that opens to
@@ -133,6 +134,7 @@ export function UsageScreen() {
         <LayoutAnimationConfig skipEntering>
           {/* Doug Wallet first: what pays for everything that isn't an agent's brain (doug-0135 §9). */}
           {view === "summary" ? <WalletEntry /> : null}
+          {view === "summary" && allowed ? <WorkResultsCard key={orgId} /> : null}
           {view === "people" ? <Loaded>{allowed ? <PeopleList /> : <MyUsageCard />}</Loaded> : null}
           {view === "people" ? null : usage.isLoading ? <ActivityIndicator color={c.muted} /> : null}
           {view === "people" ? null : !usage.isLoading && !data ? (

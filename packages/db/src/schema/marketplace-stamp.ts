@@ -26,6 +26,14 @@ export interface MarketplaceBundledSkillStamp {
 }
 
 export interface AgentMarketplaceStamp {
+  /** A sector team's receipt lives on its lead and survives a bot sync (doug-0245). */
+  operation?: {
+    itemId: string;
+    project: string;
+    agents: { id: string; name: string; handle: string; key: string; lead: boolean }[];
+    routineIds: string[];
+    folderId: string | null;
+  };
   stampVersion: 1;
   itemKey: string;
   listingId: string | null;

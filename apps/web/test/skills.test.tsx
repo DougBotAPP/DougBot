@@ -48,9 +48,9 @@ const withExtras = async (count: number) => {
 describe("Configurações → Skills", () => {
   test("the library: name, description, source, version and how many agents use it", async () => {
     const { section } = await settings();
-    // The card's head is its title, Marketplace and Install: what a skill is lives in Settings' own line above it.
+    // The card's head holds the library's actions.
     expect(section().querySelector("#sec-skills")?.closest(".ac-card__head")?.textContent).toBe(
-      "HabilidadesMarketplaceInstalar habilidade",
+      "HabilidadesMarketplaceEnsinar ao DougInstalar habilidade",
     );
     const rows = within(section()).getAllByRole("button", { name: /Revisão de PR|Relatório semanal|Atendimento/ });
     expect(rows.map((r) => r.textContent)).toEqual(["Revisão de PR", "Relatório semanal", "Atendimento"]);

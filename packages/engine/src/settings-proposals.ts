@@ -7,7 +7,7 @@ import { type AppearanceInput, setAgentAppearance, validateAppearance, withItsFo
 import { agentEditorIds, agentManagerIds, editsAgent, managesAgent, OPEN_AUDIENCE } from "./audience";
 import { normalizeBrainModel, setAgentBrain } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
-import { invalidateOrg } from "./cache";
+import { invalidateOrg, markOrgResource } from "./cache";
 import { addChannelMember, removeChannelMember, setChannelAgentAutoReply } from "./channels";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -685,6 +685,7 @@ export async function recordSettingsReceipt(
     createdAt: now,
     undoableUntil: new Date(now.getTime() + undoWindowMs),
   });
+  markOrgResource(p.orgId, "agentActions");
 }
 
 /** Undo (back to each `from`, last line first) or Redo, as `userId`; refused when a setting moved since. */

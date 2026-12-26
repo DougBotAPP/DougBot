@@ -23,6 +23,7 @@ import {
   type WhatsAppDeps,
 } from "./accounts";
 import { keepWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX, WHATSAPP_FILE_KINDS } from "./files";
+import { resolveWhatsAppFollowUps } from "./funnel";
 import { storeWhatsAppMessage } from "./inbound";
 import { isAccountAvailableToOrg } from "./shared";
 import { startWhatsAppTyping } from "./typing";
@@ -72,6 +73,7 @@ export async function forgetCustomerHandoff(
   account: Pick<WhatsAppAccountRow, "orgId" | "teamDoug">,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "group" | "memberUserId" | "needsPerson">,
 ) {
+  if (chat.memberUserId) await resolveWhatsAppFollowUps(deps, account.orgId, chat.id).catch(() => {});
   if (!chat.needsPerson || !teamDougHere(account, chat)) return;
   await deps.db
     .update(schema.whatsappChats)
