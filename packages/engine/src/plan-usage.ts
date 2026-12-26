@@ -185,6 +185,9 @@ async function readUsage(
     when ${usageRecords.runId} is null then 'people'
     when exists (select 1 from ${agentConsultations} where ${agentConsultations.targetRunId} = ${usageRecords.runId}) then 'handoffs'
     when ${agentRuns.background} and ${agentRuns.workId} is null then 'routines'
+    when exists (select 1 from ${schema.messages} where ${schema.messages.id} = ${agentRuns.triggerMessageId}
+      and ${schema.messages.orgId} = ${agentRuns.orgId} and ${schema.messages.authorType} = 'agent'
+      and ${schema.messages.meta} #>> '{notice,kind}' = 'routine_handoff') then 'routines'
     else 'people' end`;
   const rows = await db
     .select({

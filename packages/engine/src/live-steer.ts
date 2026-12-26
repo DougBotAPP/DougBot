@@ -288,8 +288,8 @@ export interface LiveSteering {
   steerable(steer: Steer | null): void;
   /** The CLI emitted `turn_started`: cancel retry backoff and flush any messages queued during startup. */
   turnStarted(): void;
-  /** `steer_read` from the turn. */
-  read(uuids: string[]): void;
+  /** Resolves once the confirmed messages are applied, before the receipt needs to reach subscribers. */
+  read(uuids: string[]): Promise<void> | void;
   /** The turn ended: no more handoffs; what it never confirmed goes back to the inbox. Returns those ids. */
   endTurn(): Promise<string[]>;
   /** The run is done here. */
@@ -443,13 +443,15 @@ export function listenLiveSteering(
         return row ? [row] : [];
       });
       if (rows.length === 0) return;
-      const done = Promise.resolve(hooks.onRead(rows))
+      const applied = Promise.resolve(hooks.onRead(rows));
+      const done = applied
         .then(() =>
           publishChannelEvent(deps.pubsub, { type: "agent.run.read", ...where, messageIds: rows.map((r) => r.id) }),
         )
         .catch(() => {});
       reads.add(done);
       done.finally(() => reads.delete(done));
+      return applied.catch(() => {});
     },
     async endTurn() {
       steer = null;

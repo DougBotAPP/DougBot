@@ -73,7 +73,9 @@ test("the wallet relay going away keeps Jev there: every slot of the outage is j
   expect(key.forOrg(f.org.id).there()).toBe(true);
   away = true; // the relay goes away (an outage, as a 429 is for a key)
   clock.now += 20_000;
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
   clock.now += 20_000;
@@ -91,7 +93,9 @@ test("right after a restart (cold memo) Jev through the wallet that fails is jud
   await key.ready();
   // Nothing asked the wallet yet in this process: not known before, read again after the call fills it.
   expect(key.forOrg(f.org.id).there()).toBe(false);
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(calls()).toBe(1); // Jev WAS asked (through the relay) and failed with a 503
@@ -135,7 +139,9 @@ test("a judge down that never ends holds the ronda a day at most, then §3's abs
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC", undefined, {
+    scheduledAi: true,
+  });
   await said("o checkout do site caiu de novo, alguém olha?");
   const codes: (string | null)[] = [];
   for (const m of [-6, -5, -4, -3, -2, -1])

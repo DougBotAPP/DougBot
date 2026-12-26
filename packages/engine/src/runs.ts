@@ -1,4 +1,15 @@
-import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Executor,
+  eq,
+  getTableColumns,
+  inArray,
+  notInArray,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
@@ -16,6 +27,14 @@ const { agentRuns, agentRunSteps } = schema;
 export type AgentRun = typeof agentRuns.$inferSelect;
 
 export type RunStatus = AgentRun["status"];
+
+/** Refresh every mutable column, including inboxes and moves, without sending
+ * the conversation back to the executor that already holds it. */
+const { transcript: _transcript, ...runStateColumns } = getTableColumns(agentRuns);
+
+export { runStateColumns };
+
+type RunState = Omit<AgentRun, "transcript">;
 
 /**
  * For a select over `agent_runs`: parked on a provider outage (`transcript.outage`), it resumes by itself. The marker
@@ -629,34 +648,52 @@ export class InvalidRunTransitionError extends Error {
   }
 }
 
+interface RunPatch {
+  error?: string | null;
+  replyMessageId?: string;
+  /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
+  transcript?: Record<string, unknown> | SQL;
+  /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
+  waitingMachineId?: string | null;
+  /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
+  failure?: { code: string; cause?: string | null };
+  /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
+  skipReleaseProfiles?: boolean;
+  /** Narrow `transcript` returned by `RETURNING` to avoid shipping multi-MB transcripts over the wire. */
+  transcriptExpr?: SQL<Record<string, unknown> | null>;
+}
+
 /**
  * Compare-and-set transition: succeeds only if the run is still in `from`.
  * Returns the updated run, or null when another worker moved it first.
  */
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch?: RunPatch,
+): Promise<AgentRun | null>;
+export function transitionRun(
+  db: Executor,
+  runId: string,
+  from: RunStatus,
+  to: RunStatus,
+  patch: RunPatch,
+  result: "state",
+): Promise<RunState | null>;
 export async function transitionRun(
   db: Executor,
   runId: string,
   from: RunStatus,
   to: RunStatus,
-  patch: {
-    error?: string | null;
-    replyMessageId?: string;
-    /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
-    transcript?: Record<string, unknown> | SQL;
-    /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
-    waitingMachineId?: string | null;
-    /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */
-    failure?: { code: string; cause?: string | null };
-    /** Skip releasing browser profile turns when the caller knows this run never invoked any tools. */
-    skipReleaseProfiles?: boolean;
-    /** Narrow `transcript` returned by `RETURNING` to avoid shipping multi-MB transcripts over the wire. */
-    transcriptExpr?: SQL<Record<string, unknown> | null>;
-  } = {},
-): Promise<AgentRun | null> {
+  patch: RunPatch = {},
+  result: "full" | "state" = "full",
+): Promise<RunState | null> {
   if (!canTransition(from, to)) throw new InvalidRunTransitionError(from, to);
   const { failure, skipReleaseProfiles, transcriptExpr, ...set } = patch;
   const now = new Date();
-  const updated = db
+  const update = db
     .update(agentRuns)
     .set({
       status: to,
@@ -673,42 +710,45 @@ export async function transitionRun(
       ...set,
     })
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)));
-  const [row] = transcriptExpr
-    ? await updated.returning({
-        id: agentRuns.id,
-        orgId: agentRuns.orgId,
-        agentId: agentRuns.agentId,
-        channelId: agentRuns.channelId,
-        threadRootId: agentRuns.threadRootId,
-        replyInThread: agentRuns.replyInThread,
-        triggerMessageId: agentRuns.triggerMessageId,
-        trigger: agentRuns.trigger,
-        hop: agentRuns.hop,
-        stretchId: agentRuns.stretchId,
-        status: agentRuns.status,
-        error: agentRuns.error,
-        replyMessageId: agentRuns.replyMessageId,
-        transcript: transcriptExpr,
-        turns: agentRuns.turns,
-        pendingMessageIds: agentRuns.pendingMessageIds,
-        afterMessageIds: agentRuns.afterMessageIds,
-        issueId: agentRuns.issueId,
-        browserProfileId: agentRuns.browserProfileId,
-        browserProfileOwn: agentRuns.browserProfileOwn,
-        browserProfileTurnAt: agentRuns.browserProfileTurnAt,
-        heartbeatAt: agentRuns.heartbeatAt,
-        workingSince: agentRuns.workingSince,
-        waitingMachineId: agentRuns.waitingMachineId,
-        brainSessionId: agentRuns.brainSessionId,
-        background: agentRuns.background,
-        brain: agentRuns.brain,
-        workId: agentRuns.workId,
-        createdAt: agentRuns.createdAt,
-        startedAt: agentRuns.startedAt,
-        finishedAt: agentRuns.finishedAt,
-        updatedAt: agentRuns.updatedAt,
-      })
-    : await updated.returning();
+  const [row] =
+    result === "state"
+      ? await update.returning(runStateColumns)
+      : transcriptExpr
+        ? await update.returning({
+            id: agentRuns.id,
+            orgId: agentRuns.orgId,
+            agentId: agentRuns.agentId,
+            channelId: agentRuns.channelId,
+            threadRootId: agentRuns.threadRootId,
+            replyInThread: agentRuns.replyInThread,
+            triggerMessageId: agentRuns.triggerMessageId,
+            trigger: agentRuns.trigger,
+            hop: agentRuns.hop,
+            stretchId: agentRuns.stretchId,
+            status: agentRuns.status,
+            error: agentRuns.error,
+            replyMessageId: agentRuns.replyMessageId,
+            transcript: transcriptExpr,
+            turns: agentRuns.turns,
+            pendingMessageIds: agentRuns.pendingMessageIds,
+            afterMessageIds: agentRuns.afterMessageIds,
+            issueId: agentRuns.issueId,
+            browserProfileId: agentRuns.browserProfileId,
+            browserProfileOwn: agentRuns.browserProfileOwn,
+            browserProfileTurnAt: agentRuns.browserProfileTurnAt,
+            heartbeatAt: agentRuns.heartbeatAt,
+            workingSince: agentRuns.workingSince,
+            waitingMachineId: agentRuns.waitingMachineId,
+            brainSessionId: agentRuns.brainSessionId,
+            background: agentRuns.background,
+            brain: agentRuns.brain,
+            workId: agentRuns.workId,
+            createdAt: agentRuns.createdAt,
+            startedAt: agentRuns.startedAt,
+            finishedAt: agentRuns.finishedAt,
+            updatedAt: agentRuns.updatedAt,
+          })
+        : await update.returning();
   if (row && to === "waiting_input") {
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }
