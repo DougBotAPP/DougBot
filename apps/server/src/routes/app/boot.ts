@@ -30,8 +30,16 @@ export const BOOT_PARTS = {
 export type BootPart = keyof typeof BOOT_PARTS;
 const PART_NAMES = Object.keys(BOOT_PARTS) as BootPart[];
 
-/** The request's headers a part's request carries: the session and the app's own, never a body's or an encoding. */
-const DROPPED_HEADERS = ["accept-encoding", "content-length", "content-type", "transfer-encoding", "connection"];
+/** The request's headers a part's request carries: the session and the app's own, never a body's, validator's or encoding. */
+const DROPPED_HEADERS = [
+  "accept-encoding",
+  "content-length",
+  "content-type",
+  "transfer-encoding",
+  "connection",
+  "if-none-match",
+  "if-modified-since",
+];
 
 /**
  * `GET …/boot` (ADR 0268): a workspace's first screen in one round trip. Each part is read in-process through the
@@ -62,6 +70,10 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
             .max(400)
             .optional()
             .openapi({ description: "Comma-separated part names; all when absent.", example: "channels,dms,agents" }),
+          summary: z.stringbool().optional().openapi({
+            description:
+              "When true (`summary=1`), request summary agent rows (shortened instructions) for the `agents` part.",
+          }),
         }),
       },
       responses: {
@@ -91,10 +103,11 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
       const headers = new Headers(c.req.raw.headers);
       for (const name of DROPPED_HEADERS) headers.delete(name);
       const base = new URL(c.req.url);
+      const { surface, summary } = c.req.valid("query");
       const read = async (part: BootPart) => {
         const url = new URL(`/api/app/organizations/${encodeURIComponent(orgId)}${BOOT_PARTS[part]}`, base);
-        const { surface } = c.req.valid("query");
         if (part === "dms" && surface) url.searchParams.set("surface", surface);
+        if (part === "agents" && summary) url.searchParams.set("summary", "1");
         try {
           const sub = new Request(url.href, { method: "GET", headers });
           shareRequestSession(c.req.raw.headers, sub.headers);

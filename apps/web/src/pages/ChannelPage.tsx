@@ -40,8 +40,10 @@ import {
   keys,
   type LiveRun,
   lateRepliesIn,
-  MESSAGES_PAGE,
   messageLiveRef,
+  messagesPageHasMore,
+  messagesPageLimit,
+  messagesServed,
   type OlderPages,
   OPEN_THREAD,
   QUIET_AFTER_MS,
@@ -1795,13 +1797,21 @@ function ChannelView({
   // The conversation's opening card (an agent's greeting, its first card) belongs to its first session: a new one
   // starts clean, as a new chat (docs/adr/doug-0056-conversation-sessions.md).
   const intro = session?.id ? undefined : chrome?.intro;
+  const topServed = messagesServed(qc, org.id, channel.id);
+  const pageLimit = messagesPageLimit(qc, org.id, channel.id);
+  const topHasMore = messagesPageHasMore(qc, org.id, channel.id);
   const loadOlder = (limit = OLDER_PAGE, force = false) => {
     // A thread view loads its whole conversation at once.
     if (thread || !messages.data) return;
     if (olderState === "loading" || olderState === "done" || (olderState === "error" && !force)) return;
     const oldest = older[0] ?? messages.data[0];
-    if (!oldest || messages.data.length < MESSAGES_PAGE || (sessionFloor && oldest.createdAt <= sessionFloor)) {
+    if (oldest && sessionFloor && oldest.createdAt <= sessionFloor) {
       setOlderState("done");
+      return;
+    }
+    if (!oldest || (!topHasMore && older.length === 0 && messages.data.length < pageLimit)) {
+      // Only a page fetched from the server marks the conversation's start; a trimmed disk snapshot waits for refetch.
+      if (topServed) setOlderState("done");
       return;
     }
     setOlderState("loading");
@@ -1828,7 +1838,7 @@ function ChannelView({
   // the older ones, so it never opens without its conversation.
   const carriedFor = useRef<string | null>(null);
   const oldestLoaded = older[0]?.createdAt ?? channelMessages.data?.[0]?.createdAt ?? null;
-  const pageFull = (channelMessages.data?.length ?? 0) >= MESSAGES_PAGE;
+  const pageFull = topHasMore || older.length > 0 || (channelMessages.data?.length ?? 0) >= pageLimit;
   useEffect(() => {
     if (thread || !session?.id || !session.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
     // A tab shown before the server answered (`reopenedLocally`) carries what the session it reopens owns: read that.

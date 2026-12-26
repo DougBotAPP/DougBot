@@ -340,7 +340,7 @@ function AgentProfile({
       handle: agent.handle,
       role: agent.role ?? "",
       look: fullLook(lookOf(agent)),
-      instructions: agent.instructions,
+      instructions: d ? d.instructions : agent.instructionsTruncated ? undefined : agent.instructions,
       skipCommonInstructions: Boolean(agent.skipCommonInstructions),
       model: agent.model,
       key:
@@ -368,7 +368,7 @@ function AgentProfile({
     handle: handleAfterRename(saved, edits.name ?? saved.name, edits.handle),
     role: edits.role ?? saved.role,
     look: edits.look ?? saved.look,
-    instructions: edits.instructions ?? saved.instructions,
+    instructions: edits.instructions ?? saved.instructions ?? "",
     skipCommonInstructions: edits.skipCommonInstructions ?? Boolean(saved.skipCommonInstructions),
     model: edits.model ?? saved.model,
     key: edits.key ?? saved.key,
@@ -457,7 +457,7 @@ function AgentProfile({
       case "look":
         return { ...base, label: label("look"), was: lookText(saved.look), now: lookText(draft.look) };
       case "instructions": {
-        const { added, removed } = lineChanges(saved.instructions, draft.instructions);
+        const { added, removed } = lineChanges(saved.instructions ?? "", draft.instructions);
         const parts = [
           added ? t("agentPage.lines.added", { count: added }) : "",
           removed ? t("agentPage.lines.removed", { count: removed }) : "",
@@ -626,15 +626,25 @@ function AgentProfile({
         const next = await update.mutateAsync(patch);
         // Show the saved values at once (the lists refetch behind).
         qc.setQueryData<Agent[]>(keys.agents(org.id), (list) =>
-          list?.map((a) => (a.id === agent.id ? { ...a, ...next } : a)),
+          list?.map((a) => {
+            if (a.id !== agent.id) return a;
+            const merged: Agent = { ...a, ...next };
+            delete merged.instructionsTruncated;
+            return merged;
+          }),
         );
-        if (patch.credentialId !== undefined || patch.monthlyBudgetUsd !== undefined) {
+        if (
+          patch.credentialId !== undefined ||
+          patch.monthlyBudgetUsd !== undefined ||
+          patch.instructions !== undefined
+        ) {
           qc.setQueryData<AgentDetail>(keys.agentDetail(org.id, agent.id), (old) =>
             old
               ? {
                   ...old,
                   ...(patch.credentialId !== undefined ? { credentialId: patch.credentialId } : {}),
                   ...(patch.monthlyBudgetUsd !== undefined ? { monthlyBudgetUsd: patch.monthlyBudgetUsd } : {}),
+                  ...(patch.instructions !== undefined ? { instructions: next.instructions } : {}),
                 }
               : old,
           );

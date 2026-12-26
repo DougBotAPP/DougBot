@@ -57,7 +57,9 @@ test("each step but thinking is a pushed screen, registered in the stack; thinki
 test("its greeting as the web's: its own role, no help asked over a card all done, apps skipped for the team", async () => {
   const card = src("agents/setup/SetupCard.tsx");
   // A template agent greets in the role it was given, never saying back what it was asked.
-  expect(card).toContain("const asked = role || own ? null : askedLine(agent.instructions);");
+  expect(card).toContain(
+    "const asked = role || own || agent.instructionsTruncated ? null : askedLine(agent.instructions);",
+  );
   // It asks for help only while something is left, latched once the checklist is read.
   expect(card).toContain("if (asks === null && progress.ready) setAsks(!progress.all);");
   expect(card).toContain('asks && !agent.setup?.closed ? t("agentSetup.lead") : null');

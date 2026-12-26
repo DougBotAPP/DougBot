@@ -210,7 +210,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       get: (orgId) => request<Organization>(org(orgId)),
       boot: (orgId, parts) =>
         request<WorkspaceBoot>(`${org(orgId)}/boot`, {
-          query: { parts: parts?.length ? parts.join(",") : undefined, surface: dmSurface },
+          query: { parts: parts?.length ? parts.join(",") : undefined, surface: dmSurface, summary: "1" },
           askAgainAfterMs: ASK_AGAIN_MS,
         }),
       members: async (orgId) => (await request<{ members: Member[] }>(`${org(orgId)}/members`)).members,
@@ -275,7 +275,8 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       },
     }),
     agents: lazyNamespace(loadFeatures, "agents", {
-      list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
+      list: async (orgId) =>
+        (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`, { query: { summary: "1" } })).agents,
       former: async (orgId) => (await request<{ agents: FormerAgent[] }>(`${org(orgId)}/former-agents`)).agents,
       statuses: async (orgId) => (await request<{ agents: AgentStatus[] }>(`${org(orgId)}/agent-status`)).agents,
       models: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models"),
@@ -326,7 +327,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
         };
         const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, {
           query,
-          askAgainAfterMs: ASK_AGAIN_MS,
+          ...(options.background ? {} : { askAgainAfterMs: ASK_AGAIN_MS }),
         });
         getRealtimeSeedHooks().seedMessages?.(channelId, messages);
         if (cards) options.onCards?.(cards);

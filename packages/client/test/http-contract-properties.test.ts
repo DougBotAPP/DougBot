@@ -77,7 +77,8 @@ test("afb5fd2aa7 b5200e6d0b: boot, list, tabs and agent DMs agree on the surface
   for (const surface of [undefined, "chrome"] as const) {
     const { api, sent } = capture(surface);
     const where: Record<string, string> = surface ? { surface } : {};
-    expect((await sent(api.orgs.boot?.("o"), "GET", "/boot")).query).toEqual(where);
+    expect((await sent(api.orgs.boot?.("o"), "GET", "/boot")).query).toEqual({ ...where, summary: "1" });
+    expect((await sent(api.agents.list("o"), "GET", "/agents")).query).toEqual({ summary: "1" });
     expect((await sent(api.dms.list("o"), "GET", "/dms")).query).toEqual(where);
     for (const id of ids) {
       expect((await sent(api.dms.tabs?.("o", id), "GET", `/dms/${encodeURIComponent(id)}/tabs`)).query).toEqual(where);

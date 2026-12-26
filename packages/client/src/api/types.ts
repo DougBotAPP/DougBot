@@ -1204,6 +1204,8 @@ export interface Agent {
   previousHandles?: string[];
   role: string;
   instructions: string;
+  /** True on summary list/boot reads when `instructions` was shortened to a preview; load `AgentDetail` for full text. */
+  instructionsTruncated?: boolean;
   /** When true, opts out of workspace-wide common instructions. */
   skipCommonInstructions?: boolean;
   model: string;

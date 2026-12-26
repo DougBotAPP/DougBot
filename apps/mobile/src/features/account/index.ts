@@ -1,4 +1,4 @@
-import type { DeletionProofInput } from "@dougbot/client";
+import { clearEtagCache, type DeletionProofInput } from "@dougbot/client";
 import { authClient, authedFetch } from "@/lib/auth";
 import { outboxStoreFor } from "@/lib/outbox";
 import { SIGN_OUT_WAIT_MS, unregisterPush, unregisterPushOn } from "@/lib/push";
@@ -36,6 +36,7 @@ export async function signOut(): Promise<void> {
  * chats, its waiting messages). `last`: no server is left, so the phone's own remembered values go as well.
  */
 export async function signOutOf(server: string, last = false): Promise<void> {
+  clearEtagCache();
   if (last) await unregisterPush({ optOut: false });
   else await unregisterPushOn(server);
   await authClient(server)
@@ -45,6 +46,7 @@ export async function signOutOf(server: string, last = false): Promise<void> {
 }
 
 async function forgetServer(server: string, last: boolean) {
+  clearEtagCache();
   markSignedOut(server);
   forgetAccount(server);
   await writeValue(orgValueName(server), null);

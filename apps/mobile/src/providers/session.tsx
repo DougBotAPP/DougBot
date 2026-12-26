@@ -1,3 +1,4 @@
+import { clearEtagCache } from "@dougbot/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createApi } from "@/lib/api";
@@ -103,6 +104,7 @@ export function SessionProvider({
       });
     } else {
       sessionStateRef.current = { server, signedIn: false };
+      clearEtagCache();
       queryClient.clear();
     }
   }, [answered, signedIn, queryClient, server]);

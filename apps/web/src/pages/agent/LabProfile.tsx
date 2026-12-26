@@ -336,8 +336,8 @@ export function LabProfile({
             value={
               houseAway
                 ? t("dougTeam.away.row")
-                : agent.instructions
-                  ? excerpt(agent.instructions, 60)
+                : (detail.data?.instructions ?? agent.instructions)
+                  ? excerpt(detail.data?.instructions ?? agent.instructions, 60)
                   : // A Doug team agent's own instructions are protected, never none (doug-0063).
                     t(agent.houseInstructions ? "skills.source.house" : "lab.agent.none")
             }
