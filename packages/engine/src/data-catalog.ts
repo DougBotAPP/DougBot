@@ -151,13 +151,39 @@ export async function getDataCatalog(db: Executor, orgId: string): Promise<DataC
   })) as DataCatalog;
 }
 
+const catalogIndexes = new WeakMap<
+  DataCatalog,
+  {
+    entries: DataCatalogEntry[];
+    length: number;
+    bySourceId: Map<string, DataCatalogEntry>;
+    byKindSource: Map<string, DataCatalogEntry>;
+  }
+>();
+
+function catalogIndexOf(catalog: DataCatalog) {
+  let hit = catalogIndexes.get(catalog);
+  if (!hit || hit.entries !== catalog.entries || hit.length !== catalog.entries.length) {
+    const bySourceId = new Map<string, DataCatalogEntry>();
+    const byKindSource = new Map<string, DataCatalogEntry>();
+    for (const e of catalog.entries) {
+      if (!bySourceId.has(e.sourceId)) bySourceId.set(e.sourceId, e);
+      const ks = `${e.kind}:${e.sourceId}`;
+      if (!byKindSource.has(ks)) byKindSource.set(ks, e);
+    }
+    hit = { entries: catalog.entries, length: catalog.entries.length, bySourceId, byKindSource };
+    catalogIndexes.set(catalog, hit);
+  }
+  return hit;
+}
+
 /**
  * The entry of the source a tool reaches: a database's tools and a connection's tools both carry the source's id as
  * `connectionId` (the two id spaces are separate uuids, so the first match is the only one).
  */
 export function catalogEntryOf(catalog: DataCatalog, connectionId: string | null | undefined): DataCatalogEntry | null {
   if (!connectionId) return null;
-  return catalog.entries.find((e) => e.sourceId === connectionId) ?? null;
+  return catalogIndexOf(catalog).bySourceId.get(connectionId) ?? null;
 }
 
 /** Whether what this source answers is masked before a model reads it. */
@@ -265,8 +291,8 @@ export async function dataSourcesOf(db: Executor, orgId: string): Promise<DataSo
       .from(dbConnections)
       .where(and(eq(dbConnections.orgId, orgId), isNull(dbConnections.revokedAt))),
   ]);
-  const entry = (kind: DataSourceKind, id: string) =>
-    catalog.entries.find((e) => e.kind === kind && e.sourceId === id) ?? null;
+  const byKindSource = catalogIndexOf(catalog).byKindSource;
+  const entry = (kind: DataSourceKind, id: string) => byKindSource.get(`${kind}:${id}`) ?? null;
   const views: DataSourceView[] = [
     ...connections.map((c) => ({
       kind: "connection" as const,

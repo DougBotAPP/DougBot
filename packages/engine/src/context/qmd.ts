@@ -18,12 +18,20 @@ const DOCUMENTS_FTS_DDL = `
   )
 `;
 
+function maybeHasCjk(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) >= 0x1100) return true;
+  }
+  return false;
+}
+
 export function normalizeCjkForFTS(text: string): string {
+  if (!maybeHasCjk(text) || !CJK_CHAR_PATTERN.test(text)) return text;
   return text.replace(CJK_RUN_PATTERN, (run) => ` ${Array.from(run).join(" ")} `);
 }
 
 function containsCjk(text: string): boolean {
-  return CJK_CHAR_PATTERN.test(text);
+  return maybeHasCjk(text) && CJK_CHAR_PATTERN.test(text);
 }
 
 function sanitizeFTS5Phrase(phrase: string): string {
@@ -189,37 +197,97 @@ export interface MemoryDocument {
   body: string;
 }
 
-/** QMD searchFTS adapted for ephemeral rows. One MATCH per list, with optional alternatives. */
-export function qmdLex(docs: MemoryDocument[], lists: string[][]): RankedResult[][] {
+const QMD_LRU_MAX = 16;
+
+type FtsSearchStatement = ReturnType<Database["prepare"]>;
+interface CachedFtsIndex {
+  db: Database;
+  search: FtsSearchStatement;
+  ids: string[];
+}
+
+const ftsIndexCache = new Map<string, CachedFtsIndex>();
+
+/** Content hash of an authorized document slice, keying in-memory FTS5 and corpus caches with zero cross-tenant bleed. */
+export function hashMemoryDocs(docs: readonly MemoryDocument[]): string {
+  const hasher = new Bun.CryptoHasher("blake2b256");
+  hasher.update(`${docs.length}\0`);
+  for (let i = 0; i < docs.length; i++) {
+    const d = docs[i] as MemoryDocument;
+    hasher.update(d.id);
+    hasher.update("\0");
+    hasher.update(d.title);
+    hasher.update("\0");
+    hasher.update(d.body);
+    hasher.update("\0");
+  }
+  return hasher.digest("hex");
+}
+
+function getOrBuildFtsIndex(docs: readonly MemoryDocument[], key: string): CachedFtsIndex {
+  const hit = ftsIndexCache.get(key);
+  if (hit && hit.ids.length === docs.length) {
+    ftsIndexCache.delete(key);
+    ftsIndexCache.set(key, hit);
+    return hit;
+  }
   const db = new Database(":memory:");
   try {
     db.exec("PRAGMA temp_store=MEMORY");
     db.exec(DOCUMENTS_FTS_DDL);
     const insert = db.prepare("INSERT INTO documents_fts(filepath, title, body) VALUES(?, ?, ?)");
+    const ids = new Array<string>(docs.length);
     db.transaction(() => {
       // Synthetic paths are never evidence. Use fixed-length ordinals for stable document lengths and ties.
-      for (const [i, doc] of docs.entries())
+      for (let i = 0; i < docs.length; i++) {
+        const doc = docs[i] as MemoryDocument;
+        ids[i] = doc.id;
         insert.run(
           `memory/${String(i).padStart(6, "0")}.md`,
           normalizeCjkForFTS(doc.title),
           normalizeCjkForFTS(doc.body),
         );
+      }
     })();
     const search = db.prepare<
       { idx: number; rank: number },
       [string]
     >(`SELECT rowid - 1 AS idx, bm25(documents_fts, 1.5, 4.0, 1.0) AS rank
       FROM documents_fts WHERE documents_fts MATCH ? ORDER BY rank ASC, filepath ASC LIMIT 50`);
-    return lists.map((list) => {
-      const match = list.map(buildFTS5Query).filter(Boolean).join(" OR ");
-      if (!match) return [];
-      return search.all(`{title body} : (${match})`).map((row) => {
-        const doc = docs[row.idx];
-        if (!doc) throw Error("Unexpected QMD row");
-        return { file: doc.id, score: Math.abs(row.rank) / (1 + Math.abs(row.rank)) };
-      });
-    });
-  } finally {
+    const entry: CachedFtsIndex = { db, search, ids };
+    ftsIndexCache.set(key, entry);
+    while (ftsIndexCache.size > QMD_LRU_MAX) {
+      const oldestKey = ftsIndexCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const evicted = ftsIndexCache.get(oldestKey);
+      ftsIndexCache.delete(oldestKey);
+      evicted?.db.close();
+    }
+    return entry;
+  } catch (error) {
     db.close();
+    throw error;
   }
+}
+
+/** QMD searchFTS over a bounded LRU of in-memory FTS5 indexes keyed by the exact content hash of `docs`. */
+export function qmdLexWithKey(docs: MemoryDocument[], lists: string[][], key: string): RankedResult[][] {
+  if (docs.length === 0) return lists.map(() => []);
+  const index = getOrBuildFtsIndex(docs, key);
+  return lists.map((list) => {
+    const match = list.map(buildFTS5Query).filter(Boolean).join(" OR ");
+    if (!match) return [];
+    const rows = index.search.all(`{title body} : (${match})`) as { idx: number; rank: number }[];
+    return rows.map((row) => {
+      const id = index.ids[row.idx];
+      if (!id) throw Error("Unexpected QMD row");
+      return { file: id, score: Math.abs(row.rank) / (1 + Math.abs(row.rank)) };
+    });
+  });
+}
+
+/** QMD searchFTS adapted for ephemeral rows. One MATCH per list, with optional alternatives. */
+export function qmdLex(docs: MemoryDocument[], lists: string[][]): RankedResult[][] {
+  if (docs.length === 0) return lists.map(() => []);
+  return qmdLexWithKey(docs, lists, hashMemoryDocs(docs));
 }

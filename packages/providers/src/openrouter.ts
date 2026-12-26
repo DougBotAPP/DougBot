@@ -565,17 +565,42 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string, session
   };
 }
 
-/** Streamed `reasoning_details`, merged by `index`: text pieces joined, the signature and ids kept as they come. */
-function mergeDetail(into: Raw[], d: Raw) {
-  const at = typeof d.index === "number" ? into.find((x) => x.index === d.index && x.type === d.type) : undefined;
+/** Streamed `reasoning_details`, merged by `index` in one pass, returning approximate JSON char length of `d`. */
+function mergeDetail(into: Raw[], byKey: Map<string, Raw>, d: Raw): number {
+  const key = typeof d.index === "number" ? `${d.index}\0${typeof d.type}\0${String(d.type)}` : undefined;
+  const at = key !== undefined ? byKey.get(key) : undefined;
+  let chars = 2;
+  const keys = Object.keys(d);
   if (!at) {
-    into.push({ ...d });
-    return;
+    const copy: Raw = {};
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]!;
+      const v = d[k];
+      copy[k] = v;
+      if (v === undefined) continue;
+      chars += k.length + 4;
+      if (typeof v === "string") chars += v.length + 2;
+      else if (typeof v === "number" || typeof v === "boolean") chars += 6;
+      else if (v === null) chars += 4;
+      else chars += JSON.stringify(v).length;
+    }
+    into.push(copy);
+    if (key !== undefined) byKey.set(key, copy);
+    return chars;
   }
-  for (const [k, v] of Object.entries(d)) {
-    if (v === null || v === undefined || v === "") continue;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]!;
+    const v = d[k];
+    if (v === undefined) continue;
+    chars += k.length + 4;
+    if (typeof v === "string") chars += v.length + 2;
+    else if (typeof v === "number" || typeof v === "boolean") chars += 6;
+    else if (v === null) chars += 4;
+    else chars += JSON.stringify(v).length;
+    if (v === null || v === "") continue;
     at[k] = (k === "text" || k === "summary" || k === "data") && typeof at[k] === "string" ? `${at[k]}${v}` : v;
   }
+  return chars;
 }
 
 function usageOf(u: Usage): ModelUsage {
@@ -678,7 +703,9 @@ export function createOpenRouterProvider(
       let finish: string | undefined;
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
+      const callsById = new Map<string, number>();
       const details: Raw[] = [];
+      const detailsByKey = new Map<string, Raw>();
       /** The server took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
@@ -749,12 +776,19 @@ export function createOpenRouterProvider(
           }
           for (const tc of delta?.tool_calls ?? []) {
             // Some compatible servers leave out `index`: a new id is a new call, else the last one goes on.
-            const byId = tc.id ? calls.findIndex((c) => c?.id === tc.id) : -1;
+            const byId = tc.id ? (callsById.get(tc.id) ?? -1) : -1;
             const i =
               tc.index ?? (byId >= 0 ? byId : tc.id && calls.length > 0 ? calls.length : Math.max(calls.length - 1, 0));
-            const at = calls[i] ?? { id: "", name: "", args: "" };
-            calls[i] = at;
-            if (tc.id) at.id = tc.id;
+            let at = calls[i];
+            if (!at) {
+              at = { id: "", name: "", args: "" };
+              calls[i] = at;
+            }
+            if (tc.id) {
+              if (at.id && at.id !== tc.id && callsById.get(at.id) === i) callsById.delete(at.id);
+              at.id = tc.id;
+              if (!callsById.has(tc.id)) callsById.set(tc.id, i);
+            }
             if (tc.function?.name) at.name = tc.function.name;
             // A few send the arguments as an object instead of JSON text.
             const args = tc.function?.arguments as unknown;
@@ -767,8 +801,7 @@ export function createOpenRouterProvider(
           }
           for (const d of delta?.reasoning_details ?? []) {
             if (!obj(d)) continue;
-            mergeDetail(details, d);
-            partial.outputChars += JSON.stringify(d).length;
+            partial.outputChars += mergeDetail(details, detailsByKey, d);
             if (!reasoningText) {
               const piece =
                 d.type === "reasoning.text" && typeof d.text === "string"

@@ -5,7 +5,7 @@ import { cutText } from "../format";
 import { maskCredentials } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
 import { looksLikeSecret } from "./items";
-import { type MemoryDocument, qmdLex, reciprocalRankFusion } from "./qmd";
+import { hashMemoryDocs, type MemoryDocument, qmdLex, qmdLexWithKey, reciprocalRankFusion } from "./qmd";
 
 const { routineRuns, teamActions, agentActions, messages } = schema;
 const clean = (s: string) =>
@@ -78,7 +78,52 @@ function portableLex(pool: MemoryDocument[], words: string[], refs: string[]) {
   return [lexical.sort((a, b) => b.score - a.score), anchors];
 }
 
-/** Rank only currently readable documents. No cross-request index or file cache. */
+const CORPUS_LRU_MAX = 16;
+
+interface NormalizedDoc {
+  id: string;
+  title: string;
+  body: string;
+}
+
+interface CachedCorpus {
+  pool: MemoryDocument[];
+  poolHash: string;
+  normalized: NormalizedDoc[];
+  normalizedById: Map<string, NormalizedDoc>;
+}
+
+const corpusCache = new Map<string, CachedCorpus>();
+
+function preparedCorpus(docs: readonly MemoryDocument[]): CachedCorpus {
+  const key = hashMemoryDocs(docs);
+  const hit = corpusCache.get(key);
+  if (hit) {
+    corpusCache.delete(key);
+    corpusCache.set(key, hit);
+    return hit;
+  }
+  const pool = docs.filter((d) => !looksLikeSecret(`${d.title} ${d.body}`));
+  const poolHash = pool.length === docs.length ? key : hashMemoryDocs(pool);
+  const normalized = new Array<NormalizedDoc>(pool.length);
+  const normalizedById = new Map<string, NormalizedDoc>();
+  for (let i = 0; i < pool.length; i++) {
+    const d = pool[i] as MemoryDocument;
+    const item: NormalizedDoc = { id: d.id, title: clean(d.title), body: clean(d.body) };
+    normalized[i] = item;
+    normalizedById.set(d.id, item);
+  }
+  const entry: CachedCorpus = { pool, poolHash, normalized, normalizedById };
+  corpusCache.set(key, entry);
+  while (corpusCache.size > CORPUS_LRU_MAX) {
+    const oldest = corpusCache.keys().next().value;
+    if (oldest !== undefined) corpusCache.delete(oldest);
+    else break;
+  }
+  return entry;
+}
+
+/** Rank only currently readable documents. Corpus entries are keyed by exact content hash of the authorized slice. */
 export function recallRank(
   docs: (MemoryDocument & { humanLesson?: boolean })[],
   text: string,
@@ -88,54 +133,60 @@ export function recallRank(
   const { refs, words } = memoryTerms(text);
   if (!docs.length || !(refs.length || words.length)) return hybrid;
   const byId = new Map(docs.map((d) => [d.id, d]));
-  const pool = docs.filter((d) => !looksLikeSecret(`${d.title} ${d.body}`));
+  const corpus = preparedCorpus(docs);
+  const { pool, normalized, normalizedById } = corpus;
   const baseline = hybrid.map((file) => ({ file, score: 0 }));
   let lists: ReturnType<typeof qmdLex>;
   try {
-    lists = lex(pool, [words, refs]);
+    lists = lex === qmdLex ? qmdLexWithKey(pool, [words, refs], corpus.poolHash) : lex(pool, [words, refs]);
   } catch {
     recallWarning("qmd");
     lists = portableLex(pool, words, refs);
   }
   const [lexical = [], anchors = []] = lists;
-  const exact = new Set(
-    anchors
-      .filter((h) => {
-        const row = byId.get(h.file);
-        return row && memoryReferences(`${row.title} ${row.body}`).some((ref) => refs.includes(ref));
-      })
-      .map((h) => h.file),
-  );
+  const refSet = refs.length > 0 ? new Set(refs) : null;
+  const exact = new Set<string>();
+  if (refSet) {
+    for (const h of anchors) {
+      const row = byId.get(h.file);
+      if (row && memoryReferences(`${row.title} ${row.body}`).some((ref) => refSet.has(ref))) {
+        exact.add(h.file);
+      }
+    }
+  }
   const fused = reciprocalRankFusion([baseline, lexical, anchors], [1, 1, 2]);
   // The eight most informative query terms form two three-qubit states. A term in the title
   // receives more amplitude. Fidelity rewards coverage of distinct terms over repetition.
-  const normalized = pool.map((d) => ({ id: d.id, title: clean(d.title), body: clean(d.body) }));
   const terms = words
     .map(clean)
     .map((term) => {
-      const n = normalized.filter((d) => d.title.includes(term) || d.body.includes(term)).length;
+      let n = 0;
+      for (let i = 0; i < normalized.length; i++) {
+        const d = normalized[i] as NormalizedDoc;
+        if (d.title.includes(term) || d.body.includes(term)) n++;
+      }
       return { term, weight: n ? 1 + Math.log((1 + pool.length) / (1 + n)) : 0 };
     })
     .filter((t) => t.weight)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 8);
   const query = terms.map((t) => t.weight);
-  const states = new Map(
-    normalized.map((d) => [
-      d.id,
-      terms.map(({ term, weight }) => (d.title.includes(term) ? weight : d.body.includes(term) ? 0.8 * weight : 0)),
-    ]),
-  );
   return fused
-    .map((h) => ({
-      id: h.file,
-      // Give a verified human lesson a second coverage vote. No match earns
-      // nothing, and an exact case reference still outweighs both votes.
-      score:
-        h.score +
-        (exact.has(h.file) ? 1 : 0) +
-        (byId.get(h.file)?.humanLesson ? 0.08 : 0.04) * swapFidelity(query, states.get(h.file) ?? []),
-    }))
+    .map((h) => {
+      const d = normalizedById.get(h.file);
+      const state = d
+        ? terms.map(({ term, weight }) => (d.title.includes(term) ? weight : d.body.includes(term) ? 0.8 * weight : 0))
+        : [];
+      return {
+        id: h.file,
+        // Give a verified human lesson a second coverage vote. No match earns
+        // nothing, and an exact case reference still outweighs both votes.
+        score:
+          h.score +
+          (exact.has(h.file) ? 1 : 0) +
+          (byId.get(h.file)?.humanLesson ? 0.08 : 0.04) * swapFidelity(query, state),
+      };
+    })
     .sort((a, b) => b.score - a.score)
     .map((h) => h.id);
 }
@@ -249,11 +300,18 @@ export async function matchingActions(db: Database, orgId: string, channels: str
       : [],
   ]);
   const rows = [...outside, ...inside].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const cleanWords = words.map(clean);
+  const refSet = refs.length ? new Set(refs) : null;
   const docs = rows.filter((r) => {
+    const ids = refSet ? memoryReferences(r.body) : [];
+    if (refSet && ids.length) return ids.some((ref) => refSet.has(ref));
+    if (cleanWords.length < 2) return false;
     const wordsInRow = new Set(contentWords(r.body).map(clean));
-    const ids = memoryReferences(r.body);
-    if (refs.length && ids.length) return ids.some((ref) => refs.includes(ref));
-    return words.filter((w) => wordsInRow.has(clean(w))).length >= 2;
+    let matched = 0;
+    for (let i = 0; i < cleanWords.length; i++) {
+      if (wordsInRow.has(cleanWords[i] as string) && ++matched >= 2) return true;
+    }
+    return false;
   });
   const lines = recallRank(docs, text)
     .slice(0, 3)

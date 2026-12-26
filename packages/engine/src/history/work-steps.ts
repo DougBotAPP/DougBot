@@ -1,4 +1,4 @@
-import { and, asc, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { and, asc, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import type { AgentsDmReads } from "../agents-dm-reads";
 import { UUID } from "../authority";
 import { promptPoll, redactCredentials, scrubSignIns, toolCommand, toolDetail } from "../tool-detail";
@@ -207,12 +207,83 @@ export async function loadCapturedWorkSteps(
     if (allowedRunIds.length === 0) return new Map();
   }
 
+  const withCode = format.withCode === true;
+  const d = agentRunSteps.data;
+  const errorStrSql = (field: "shownContent" | "content" | "error" | "message" | "detail") => {
+    const key = sql.raw(`'${field}'`);
+    return sql`case
+      when jsonb_typeof(${d}->${key}) = 'string' then to_jsonb(left(ltrim(${d}->>${key}, E' \\t\\r\\n'), 4096))
+      when jsonb_typeof(${d}->${key}) is not null and jsonb_typeof(${d}->${key}) <> 'null' then 'false'::jsonb
+      else null
+    end`;
+  };
+  const notOutsideSql = sql`${d}->'outside' is distinct from 'true'::jsonb and ${d}->'external' is distinct from 'true'::jsonb and ${d}->'data'->'outside' is distinct from 'true'::jsonb`;
+  const toolResultErrSql = sql`${d}->'isError' = 'true'::jsonb and ${d}->'personal' is distinct from 'true'::jsonb and ${notOutsideSql}`;
+  const projectedData = sql<Record<string, unknown>>`jsonb_strip_nulls(case ${agentRunSteps.kind}
+    when 'tool_call' then jsonb_build_object(
+      'toolUseId', ${d}->'toolUseId',
+      'name', ${d}->'name',
+      'personal', ${d}->'personal',
+      'command', ${d}->'command',
+      'detail', ${d}->'detail',
+      'input', case when jsonb_typeof(${d}->'input') = 'object' then jsonb_build_object(
+        'request_id', ${d}->'input'->'request_id',
+        'tool_name', ${d}->'input'->'tool_name',
+        'command', ${d}->'input'->'command',
+        'cmd', ${d}->'input'->'cmd',
+        'name', ${d}->'input'->'name',
+        'stage', ${d}->'input'->'stage',
+        'path', ${d}->'input'->'path',
+        'visibility', ${d}->'input'->'visibility',
+        'skill_name', ${d}->'input'->'skill_name',
+        'title', ${d}->'input'->'title',
+        'issue', ${d}->'input'->'issue',
+        'language', ${d}->'input'->'language',
+        'skill', ${d}->'input'->'skill',
+        'url', ${d}->'input'->'url',
+        'workspace_root', ${d}->'input'->'workspace_root',
+        'pending_request_id', ${d}->'input'->'pending_request_id',
+        'thread_id', ${d}->'input'->'thread_id',
+        'mode', ${d}->'input'->'mode',
+        'query', ${d}->'input'->'query',
+        'action', ${d}->'input'->'action',
+        'tool', ${d}->'input'->'tool',
+        'file_path', ${d}->'input'->'file_path',
+        'notebook_path', ${d}->'input'->'notebook_path',
+        'code', ${withCode ? sql`case when ${d}->>'name' = 'run_code' then ${d}->'input'->'code' else null end` : sql`null`},
+        'input', case when ${d}->>'name' = 'permission_prompt' then ${d}->'input'->'input' else null end
+      ) else null end
+    )
+    when 'tool_result' then jsonb_build_object(
+      'toolUseId', ${d}->'toolUseId',
+      'name', ${d}->'name',
+      'personal', ${d}->'personal',
+      'isError', ${d}->'isError',
+      'outside', ${d}->'outside',
+      'external', ${d}->'external',
+      'data', case when ${d}->'data'->'outside' = 'true'::jsonb then '{"outside":true}'::jsonb else null end,
+      'shownContent', case when ${toolResultErrSql} then ${errorStrSql("shownContent")} else null end,
+      'content', case when ${toolResultErrSql} then ${errorStrSql("content")} else null end,
+      'error', case when ${toolResultErrSql} then ${errorStrSql("error")} else null end
+    )
+    when 'error' then jsonb_build_object(
+      'outside', ${d}->'outside',
+      'external', ${d}->'external',
+      'data', case when ${d}->'data'->'outside' = 'true'::jsonb then '{"outside":true}'::jsonb else null end,
+      'reason', ${d}->'reason',
+      'code', ${d}->'code',
+      'message', case when ${notOutsideSql} then ${errorStrSql("message")} else null end,
+      'detail', case when ${notOutsideSql} then ${errorStrSql("detail")} else null end
+    )
+    else '{}'::jsonb
+  end)`;
+
   const rows = await db
     .select({
       runId: agentRunSteps.runId,
       seq: agentRunSteps.seq,
       kind: agentRunSteps.kind,
-      data: agentRunSteps.data,
+      data: projectedData,
     })
     .from(agentRunSteps)
     .innerJoin(

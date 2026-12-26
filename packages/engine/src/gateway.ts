@@ -619,8 +619,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     model: string,
     info: ModelInfo,
     billedTo: "org" | "wallet" | "house",
+    preloadedGuardrails?: Awaited<ReturnType<typeof getGuardrailsConfig>>,
   ) {
-    const { aiSources } = await getGuardrailsConfig(db, orgId).catch(() => DEFAULT_GUARDRAILS);
+    const { aiSources } = preloadedGuardrails ?? (await getGuardrailsConfig(db, orgId).catch(() => DEFAULT_GUARDRAILS));
     const paidBill = billedTo === "house" || billedTo === "wallet";
     const free = !paidBill && isFreeApiModel(orgId, model, info);
     if (!free && aiSources.blockPaidApis) {
@@ -1082,31 +1083,114 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
     /** An agent's model call (runs). Streams deltas through `onDelta`. */
     stream: releasingHolds(async (keep, call: GatewayCall): Promise<GatewayResult> => {
-      await assertCanWork(db, call.orgId, call.agentId);
-      const row =
-        call.agent && call.agent.id === call.agentId && call.agent.orgId === call.orgId
-          ? call.agent
-          : await getAgent(db, call.orgId, call.agentId);
-      if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
-      // Every agent has a budget: its own, else the organization's default.
-      const budgeted = await withEffectiveBudget(db, row);
+      const providedRow =
+        call.agent && call.agent.id === call.agentId && call.agent.orgId === call.orgId ? call.agent : null;
       const navigator = call.navigator;
       const mercury = navigator ? modelProvider(navigator.model) === "inception" : false;
-      if (navigator && !mercury && !isOpenRouterModel(navigator.model))
-        throw new ValidationError(`The navigator runs on OpenRouter models or Mercury, not ${navigator.model}`);
-      // The navigator's call: the agent's budget at the navigator's model, never the agent's own key.
-      const agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
-      const providerId = modelProvider(agent.model);
-      if (!providerId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
-      const provider = providerFor(providerId);
-      const key = !navigator
-        ? await agentKey(agent, providerId)
-        : mercury
-          ? await inceptionKeyFor(agent.orgId)
-          : await navigatorKeyFor(agent.orgId);
-      const info = await infoFor(agent.orgId, agent.model);
-      const streamBilledTo = key.house ? "house" : key.relayed || key.walletPaid ? "wallet" : "org";
-      await assertAiSourceAllowed(agent.orgId, agent.model, info, streamBilledTo);
+      const personId = call.personId ?? null;
+      const guardrailsPromise = getGuardrailsConfig(db, call.orgId).catch(() => DEFAULT_GUARDRAILS);
+      const personLimitPromise = personId ? assertPersonUnderLimit(db, call.orgId, personId, now()) : Promise.resolve();
+
+      let row: Agent | null;
+      let budgeted: Agent;
+      let agent: Agent;
+      let providerId: string;
+      let provider: ModelProvider;
+      let key: Key;
+      let info: ModelInfo;
+
+      if (providedRow && !providedRow.archivedAt) {
+        row = providedRow;
+        const navInvalid = Boolean(navigator && !mercury && !isOpenRouterModel(navigator.model));
+        const targetModel = navigator ? navigator.model : row.model;
+        const targetProviderId = modelProvider(targetModel);
+        const canResolveKey = !navInvalid && Boolean(targetProviderId && deps.providers[targetProviderId]);
+        const keyAgent = navigator ? { ...row, model: navigator.model, credentialId: null } : row;
+        const [canWorkRes, budgetRes, keyRes, infoRes, guardrailsRes, personRes] = await Promise.allSettled([
+          assertCanWork(db, call.orgId, call.agentId),
+          withEffectiveBudget(db, row),
+          canResolveKey
+            ? !navigator
+              ? agentKey(keyAgent, targetProviderId as string)
+              : mercury
+                ? inceptionKeyFor(row.orgId)
+                : navigatorKeyFor(row.orgId)
+            : Promise.resolve(null),
+          canResolveKey && !isOpenRouterModel(targetModel) ? infoFor(row.orgId, targetModel) : Promise.resolve(null),
+          guardrailsPromise,
+          personLimitPromise,
+        ]);
+        if (canWorkRes.status === "rejected") throw canWorkRes.reason;
+        if (budgetRes.status === "rejected") throw budgetRes.reason;
+        budgeted = budgetRes.value;
+        if (navInvalid) {
+          throw new ValidationError(`The navigator runs on OpenRouter models or Mercury, not ${navigator!.model}`);
+        }
+        agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
+        if (!targetProviderId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
+        providerId = targetProviderId;
+        provider = providerFor(providerId);
+        if (keyRes.status === "rejected") throw keyRes.reason;
+        key = keyRes.value as Key;
+        if (isOpenRouterModel(agent.model)) {
+          info = await infoFor(agent.orgId, agent.model);
+        } else {
+          if (infoRes.status === "rejected") throw infoRes.reason;
+          info = infoRes.value as ModelInfo;
+        }
+        const streamBilledTo = key.house ? "house" : key.relayed || key.walletPaid ? "wallet" : "org";
+        const guardrails = guardrailsRes.status === "fulfilled" ? guardrailsRes.value : DEFAULT_GUARDRAILS;
+        await assertAiSourceAllowed(agent.orgId, agent.model, info, streamBilledTo, guardrails);
+        if (personRes.status === "rejected") throw personRes.reason;
+      } else {
+        const [canWorkRes, rowRes, guardrailsRes, personRes] = await Promise.allSettled([
+          assertCanWork(db, call.orgId, call.agentId),
+          providedRow ? Promise.resolve(providedRow) : getAgent(db, call.orgId, call.agentId),
+          guardrailsPromise,
+          personLimitPromise,
+        ]);
+        if (canWorkRes.status === "rejected") throw canWorkRes.reason;
+        if (rowRes.status === "rejected") throw rowRes.reason;
+        row = rowRes.value;
+        if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
+        const navInvalid = Boolean(navigator && !mercury && !isOpenRouterModel(navigator.model));
+        const targetModel = navigator ? navigator.model : row.model;
+        const targetProviderId = modelProvider(targetModel);
+        const canResolveKey = !navInvalid && Boolean(targetProviderId && deps.providers[targetProviderId]);
+        const keyAgent = navigator ? { ...row, model: navigator.model, credentialId: null } : row;
+        const [budgetRes, keyRes, infoRes] = await Promise.allSettled([
+          withEffectiveBudget(db, row),
+          canResolveKey
+            ? !navigator
+              ? agentKey(keyAgent, targetProviderId as string)
+              : mercury
+                ? inceptionKeyFor(row.orgId)
+                : navigatorKeyFor(row.orgId)
+            : Promise.resolve(null),
+          canResolveKey && !isOpenRouterModel(targetModel) ? infoFor(row.orgId, targetModel) : Promise.resolve(null),
+        ]);
+        if (budgetRes.status === "rejected") throw budgetRes.reason;
+        budgeted = budgetRes.value;
+        if (navInvalid) {
+          throw new ValidationError(`The navigator runs on OpenRouter models or Mercury, not ${navigator!.model}`);
+        }
+        agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
+        if (!targetProviderId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
+        providerId = targetProviderId;
+        provider = providerFor(providerId);
+        if (keyRes.status === "rejected") throw keyRes.reason;
+        key = keyRes.value as Key;
+        if (isOpenRouterModel(agent.model)) {
+          info = await infoFor(agent.orgId, agent.model);
+        } else {
+          if (infoRes.status === "rejected") throw infoRes.reason;
+          info = infoRes.value as ModelInfo;
+        }
+        const streamBilledTo = key.house ? "house" : key.relayed || key.walletPaid ? "wallet" : "org";
+        const guardrails = guardrailsRes.status === "fulfilled" ? guardrailsRes.value : DEFAULT_GUARDRAILS;
+        await assertAiSourceAllowed(agent.orgId, agent.model, info, streamBilledTo, guardrails);
+        if (personRes.status === "rejected") throw personRes.reason;
+      }
 
       const request: ModelRequest = {
         model: agent.model,
@@ -1124,27 +1208,34 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const promptTokens = Math.ceil(promptChars(request) / 3);
       // Only Claude's own API is asked for (and bills) 1-hour writes at our catalog prices; OpenRouter reports its cost.
       const longCache = request.cacheTtl === "1h" && providerId === "anthropic";
-      // ponytail: the person's month is checked, not reserved, so calls in flight together can pass the limit by
-      // one step each (as a plan's can, ADR 0141); a reservation like the agent's would close it.
-      const personId = call.personId ?? null;
-      if (personId) await assertPersonUnderLimit(db, agent.orgId, personId, now());
       const enforceCaps = !call.runId || call.checkUsageCap === true;
       // A prompt only being cached (`prewarm`, no output) holds nothing: the turn that follows does.
-      if (enforceCaps || (call.personWaiting !== undefined && call.maxTokens > 0)) {
-        keep(await holdCaps(agent.orgId, agent.id, request, longCache, call.personWaiting ?? false, enforceCaps));
+      const needCaps = enforceCaps || (call.personWaiting !== undefined && call.maxTokens > 0);
+      const [capRes, reserveRes] = await Promise.allSettled([
+        needCaps
+          ? holdCaps(agent.orgId, agent.id, request, longCache, call.personWaiting ?? false, enforceCaps).then(
+              (release) => {
+                keep(release);
+                return release;
+              },
+            )
+          : Promise.resolve(),
+        reserve(agent, agent.model, promptTokens, request.maxTokens, longCache),
+      ]);
+      if (capRes.status === "rejected") {
+        if (reserveRes.status === "fulfilled" && reserveRes.value.reservation) {
+          await db.transaction((tx) => settle(tx, reserveRes.value.reservation, 0)).catch(() => {});
+        }
+        throw capRes.reason;
       }
-      const { reservation, maxTokens } = await reserve(
-        agent,
-        agent.model,
-        promptTokens,
-        request.maxTokens,
-        longCache,
-      ).catch(async (error: unknown) => {
+      if (reserveRes.status === "rejected") {
+        const error: unknown = reserveRes.reason;
         // The refusal itself is when the budget ran out for the owner (spend rarely crosses it on a call).
         if (error instanceof BudgetExceededError && !error.byReservations)
           await budgetExhausted(agent, error.spentNanoUsd).catch(() => {});
         throw error;
-      });
+      }
+      const { reservation, maxTokens } = reserveRes.value;
       request.maxTokens = maxTokens;
 
       // The deadline aborts the stream itself, through the signal the adapter's connection holds.
@@ -1213,42 +1304,46 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           }
           await settle(tx, reservation, actual, agent);
         });
-        if (houseRecord && usage) await houseCharge(agent, houseRecord, usage);
-        if (paidRecord) await navigatorCharge(agent.orgId, paidRecord, actual);
-        if (personId && usage)
-          await addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() });
-        if (usage) await recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log });
-        await noteKeyAnswer(db, agent.orgId, key.credentialId, error);
+        await Promise.all([
+          houseRecord && usage ? houseCharge(agent, houseRecord, usage) : Promise.resolve(),
+          paidRecord ? navigatorCharge(agent.orgId, paidRecord, actual) : Promise.resolve(),
+          personId && usage
+            ? addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() })
+            : Promise.resolve(),
+          usage ? recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log }) : Promise.resolve(),
+          noteKeyAnswer(db, agent.orgId, key.credentialId, error),
+        ]);
         throw masked(error, label(providerId), key);
       }
-      await noteKeyAnswer(db, agent.orgId, key.credentialId);
 
-      const { record, spent, personSpent } = await settleCall({
-        agent,
-        reservation,
-        runId: call.runId,
-        personId,
-        credentialId: key.credentialId,
-        provider: providerId,
-        model: result.model,
-        usage: result.usage,
-        reportedCost: result.costNanoUsd,
-        ...(key.house
-          ? { billedTo: "house" as const }
-          : key.relayed || key.walletPaid
-            ? { billedTo: "wallet" as const }
-            : {}),
-      });
-      if (key.house && deps.house) await houseCharge(agent, record.id, result.usage);
-      if (key.walletPaid) await navigatorCharge(agent.orgId, record.id, record.cost);
-      await checkThresholds(agent, spent, record.cost);
-      if (personId && personSpent !== null)
-        await personSpendAdded(
-          db,
-          { orgId: agent.orgId, personId, amountNanoUsd: record.cost, at: now() },
-          personSpent,
-        );
-      await recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log });
+      const [, { record, spent, personSpent }] = await Promise.all([
+        noteKeyAnswer(db, agent.orgId, key.credentialId),
+        settleCall({
+          agent,
+          reservation,
+          runId: call.runId,
+          personId,
+          credentialId: key.credentialId,
+          provider: providerId,
+          model: result.model,
+          usage: result.usage,
+          reportedCost: result.costNanoUsd,
+          ...(key.house
+            ? { billedTo: "house" as const }
+            : key.relayed || key.walletPaid
+              ? { billedTo: "wallet" as const }
+              : {}),
+        }),
+      ]);
+      await Promise.all([
+        key.house && deps.house ? houseCharge(agent, record.id, result.usage) : Promise.resolve(),
+        key.walletPaid ? navigatorCharge(agent.orgId, record.id, record.cost) : Promise.resolve(),
+        checkThresholds(agent, spent, record.cost),
+        personId && personSpent !== null
+          ? personSpendAdded(db, { orgId: agent.orgId, personId, amountNanoUsd: record.cost, at: now() }, personSpent)
+          : Promise.resolve(),
+        recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log }),
+      ]);
       const refused = result.thinking?.refused;
       return {
         ...result,
@@ -1442,13 +1537,29 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
     /** A call for the organization (router, summaries). Not streamed to anyone; no agent budget. */
     complete: releasingHolds(async (keep, call: OrgCall): Promise<GatewayResult> => {
-      await assertCanWork(db, call.orgId);
-      const providerId = modelProvider(call.model);
-      if (!providerId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
+      const targetProviderId = modelProvider(call.model);
+      const canResolve = Boolean(targetProviderId && deps.providers[targetProviderId]);
+      const [canWorkRes, keyRes, infoRes, guardrailsRes] = await Promise.allSettled([
+        assertCanWork(db, call.orgId),
+        canResolve ? orgKey(call.orgId, targetProviderId as string, call.model) : Promise.resolve(null),
+        canResolve && !isOpenRouterModel(call.model) ? infoFor(call.orgId, call.model) : Promise.resolve(null),
+        getGuardrailsConfig(db, call.orgId).catch(() => DEFAULT_GUARDRAILS),
+      ]);
+      if (canWorkRes.status === "rejected") throw canWorkRes.reason;
+      if (!targetProviderId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
+      const providerId = targetProviderId;
       const provider = providerFor(providerId);
-      const key = await orgKey(call.orgId, providerId, call.model);
-      const info = await infoFor(call.orgId, call.model);
-      await assertAiSourceAllowed(call.orgId, call.model, info, "org");
+      if (keyRes.status === "rejected") throw keyRes.reason;
+      const key = keyRes.value as Key;
+      let info: ModelInfo;
+      if (isOpenRouterModel(call.model)) {
+        info = await infoFor(call.orgId, call.model);
+      } else {
+        if (infoRes.status === "rejected") throw infoRes.reason;
+        info = infoRes.value as ModelInfo;
+      }
+      const guardrails = guardrailsRes.status === "fulfilled" ? guardrailsRes.value : DEFAULT_GUARDRAILS;
+      await assertAiSourceAllowed(call.orgId, call.model, info, "org", guardrails);
       const request: ModelRequest = {
         model: call.model,
         system: call.system,
@@ -1481,19 +1592,25 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
         if (usage) {
           await recordUsage(db, { ...base, model: call.model, usage, partial: true });
-          await recordUsageCapActivity(db, call.orgId, call.agentId ?? null, { now: now(), log: deps.log });
+          await Promise.all([
+            recordUsageCapActivity(db, call.orgId, call.agentId ?? null, { now: now(), log: deps.log }),
+            noteKeyAnswer(db, call.orgId, key.credentialId, error),
+          ]);
+        } else {
+          await noteKeyAnswer(db, call.orgId, key.credentialId, error);
         }
-        await noteKeyAnswer(db, call.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
-      await noteKeyAnswer(db, call.orgId, key.credentialId);
-      const record = await recordUsage(db, {
-        ...base,
-        model: result.model,
-        usage: result.usage,
-        reportedCost: result.costNanoUsd,
-        partial: false,
-      });
+      const [, record] = await Promise.all([
+        noteKeyAnswer(db, call.orgId, key.credentialId),
+        recordUsage(db, {
+          ...base,
+          model: result.model,
+          usage: result.usage,
+          reportedCost: result.costNanoUsd,
+          partial: false,
+        }),
+      ]);
       await recordUsageCapActivity(db, call.orgId, call.agentId ?? null, { now: now(), log: deps.log });
       return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
     }),
@@ -1504,41 +1621,104 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * `org_id` and `agent_id`, and never passes tools.
      */
     completeForAgent: releasingHolds(async (keep, call: AgentCompleteCall): Promise<GatewayResult> => {
-      await assertCanWork(db, call.orgId, call.agentId);
-      const row =
-        call.agent && call.agent.id === call.agentId && call.agent.orgId === call.orgId
-          ? call.agent
-          : await getAgent(db, call.orgId, call.agentId);
-      if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
-      const budgeted = await withEffectiveBudget(db, row);
-      const providerId = modelProvider(call.model);
-      if (!providerId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
-      const provider = providerFor(providerId);
+      const providedRow =
+        call.agent && call.agent.id === call.agentId && call.agent.orgId === call.orgId ? call.agent : null;
       const explicitCred = call.credentialId !== undefined ? call.credentialId : undefined;
-      const effectiveAgent: Agent = {
-        ...budgeted,
-        model: call.model,
-        ...(explicitCred !== undefined ? { credentialId: explicitCred } : {}),
-      };
-      let key: Key;
-      if (explicitCred !== undefined) {
-        key = await resolveKey(call.orgId, providerId, pinnedKey(call.model) ?? explicitCred);
-      } else {
-        const ownCred = pinnedKey(call.model) ?? budgeted.credentialId;
+      const targetProviderId = modelProvider(call.model);
+      const canResolve = Boolean(targetProviderId && deps.providers[targetProviderId]);
+      const guardrailsPromise = getGuardrailsConfig(db, call.orgId).catch(() => DEFAULT_GUARDRAILS);
+
+      const resolveForAgent = async (r: Agent, pId: string): Promise<Key> => {
+        if (explicitCred !== undefined) {
+          return resolveKey(call.orgId, pId, pinnedKey(call.model) ?? explicitCred);
+        }
+        const ownCred = pinnedKey(call.model) ?? r.credentialId;
         if (ownCred) {
           try {
-            key = await resolveKey(call.orgId, providerId, ownCred);
+            return await resolveKey(call.orgId, pId, ownCred);
           } catch (error) {
-            if (error instanceof MissingCredentialError) key = await orgKey(call.orgId, providerId, call.model);
-            else throw error;
+            if (error instanceof MissingCredentialError) return orgKey(call.orgId, pId, call.model);
+            throw error;
           }
-        } else {
-          key = await orgKey(call.orgId, providerId, call.model);
         }
+        return orgKey(call.orgId, pId, call.model);
+      };
+
+      let budgeted: Agent;
+      let effectiveAgent: Agent;
+      let providerId: string;
+      let provider: ModelProvider;
+      let key: Key;
+      let info: ModelInfo;
+
+      if (providedRow && !providedRow.archivedAt) {
+        const [canWorkRes, budgetRes, keyRes, infoRes, guardrailsRes] = await Promise.allSettled([
+          assertCanWork(db, call.orgId, call.agentId),
+          withEffectiveBudget(db, providedRow),
+          canResolve ? resolveForAgent(providedRow, targetProviderId as string) : Promise.resolve(null),
+          canResolve && !isOpenRouterModel(call.model) ? infoFor(call.orgId, call.model) : Promise.resolve(null),
+          guardrailsPromise,
+        ]);
+        if (canWorkRes.status === "rejected") throw canWorkRes.reason;
+        if (budgetRes.status === "rejected") throw budgetRes.reason;
+        budgeted = budgetRes.value;
+        if (!targetProviderId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
+        providerId = targetProviderId;
+        provider = providerFor(providerId);
+        effectiveAgent = {
+          ...budgeted,
+          model: call.model,
+          ...(explicitCred !== undefined ? { credentialId: explicitCred } : {}),
+        };
+        if (keyRes.status === "rejected") throw keyRes.reason;
+        key = keyRes.value as Key;
+        if (isOpenRouterModel(call.model)) {
+          info = await infoFor(call.orgId, call.model);
+        } else {
+          if (infoRes.status === "rejected") throw infoRes.reason;
+          info = infoRes.value as ModelInfo;
+        }
+        const agentCompleteBilledTo = key.house ? "house" : key.relayed ? "wallet" : "org";
+        const guardrails = guardrailsRes.status === "fulfilled" ? guardrailsRes.value : DEFAULT_GUARDRAILS;
+        await assertAiSourceAllowed(call.orgId, call.model, info, agentCompleteBilledTo, guardrails);
+      } else {
+        const [canWorkRes, rowRes, guardrailsRes] = await Promise.allSettled([
+          assertCanWork(db, call.orgId, call.agentId),
+          providedRow ? Promise.resolve(providedRow) : getAgent(db, call.orgId, call.agentId),
+          guardrailsPromise,
+        ]);
+        if (canWorkRes.status === "rejected") throw canWorkRes.reason;
+        if (rowRes.status === "rejected") throw rowRes.reason;
+        const row = rowRes.value;
+        if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
+        const [budgetRes, keyRes, infoRes] = await Promise.allSettled([
+          withEffectiveBudget(db, row),
+          canResolve ? resolveForAgent(row, targetProviderId as string) : Promise.resolve(null),
+          canResolve && !isOpenRouterModel(call.model) ? infoFor(call.orgId, call.model) : Promise.resolve(null),
+        ]);
+        if (budgetRes.status === "rejected") throw budgetRes.reason;
+        budgeted = budgetRes.value;
+        if (!targetProviderId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
+        providerId = targetProviderId;
+        provider = providerFor(providerId);
+        effectiveAgent = {
+          ...budgeted,
+          model: call.model,
+          ...(explicitCred !== undefined ? { credentialId: explicitCred } : {}),
+        };
+        if (keyRes.status === "rejected") throw keyRes.reason;
+        key = keyRes.value as Key;
+        if (isOpenRouterModel(call.model)) {
+          info = await infoFor(call.orgId, call.model);
+        } else {
+          if (infoRes.status === "rejected") throw infoRes.reason;
+          info = infoRes.value as ModelInfo;
+        }
+        const agentCompleteBilledTo = key.house ? "house" : key.relayed ? "wallet" : "org";
+        const guardrails = guardrailsRes.status === "fulfilled" ? guardrailsRes.value : DEFAULT_GUARDRAILS;
+        await assertAiSourceAllowed(call.orgId, call.model, info, agentCompleteBilledTo, guardrails);
       }
-      const info = await infoFor(call.orgId, call.model);
-      const agentCompleteBilledTo = key.house ? "house" : key.relayed ? "wallet" : "org";
-      await assertAiSourceAllowed(call.orgId, call.model, info, agentCompleteBilledTo);
+
       const request: ModelRequest = {
         model: call.model,
         system: call.system,
@@ -1548,19 +1728,27 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         ...(call.outputSchema ? { outputSchema: call.outputSchema } : {}),
         signal: call.signal,
       };
-      keep(await holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false));
       const promptTokens = Math.ceil(promptChars(request) / 3);
-      const { reservation, maxTokens } = await reserve(
-        effectiveAgent,
-        call.model,
-        promptTokens,
-        request.maxTokens,
-        false,
-      ).catch(async (error: unknown) => {
+      const [capRes, reserveRes] = await Promise.allSettled([
+        holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false).then((release) => {
+          keep(release);
+          return release;
+        }),
+        reserve(effectiveAgent, call.model, promptTokens, request.maxTokens, false),
+      ]);
+      if (capRes.status === "rejected") {
+        if (reserveRes.status === "fulfilled" && reserveRes.value.reservation) {
+          await db.transaction((tx) => settle(tx, reserveRes.value.reservation, 0)).catch(() => {});
+        }
+        throw capRes.reason;
+      }
+      if (reserveRes.status === "rejected") {
+        const error: unknown = reserveRes.reason;
         if (error instanceof BudgetExceededError && !error.byReservations)
           await budgetExhausted(effectiveAgent, error.spentNanoUsd).catch(() => {});
         throw error;
-      });
+      }
+      const { reservation, maxTokens } = reserveRes.value;
       request.maxTokens = maxTokens;
       const usageKind = call.kind ?? "summary";
 
@@ -1597,27 +1785,35 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           }
           await settle(tx, reservation, actual, effectiveAgent);
         });
-        if (houseRecord && usage) await houseCharge(effectiveAgent, houseRecord, usage);
-        if (usage) await recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log });
-        await noteKeyAnswer(db, call.orgId, key.credentialId, error);
+        await Promise.all([
+          houseRecord && usage ? houseCharge(effectiveAgent, houseRecord, usage) : Promise.resolve(),
+          usage
+            ? recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log })
+            : Promise.resolve(),
+          noteKeyAnswer(db, call.orgId, key.credentialId, error),
+        ]);
         throw masked(error, label(providerId), key);
       }
-      await noteKeyAnswer(db, call.orgId, key.credentialId);
 
-      const { record, spent } = await settleCall({
-        agent: effectiveAgent,
-        reservation,
-        credentialId: key.credentialId,
-        provider: providerId,
-        model: result.model,
-        usage: result.usage,
-        reportedCost: result.costNanoUsd,
-        kind: usageKind,
-        ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
-      });
-      if (key.house && deps.house) await houseCharge(effectiveAgent, record.id, result.usage);
-      await checkThresholds(effectiveAgent, spent, record.cost);
-      await recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log });
+      const [, { record, spent }] = await Promise.all([
+        noteKeyAnswer(db, call.orgId, key.credentialId),
+        settleCall({
+          agent: effectiveAgent,
+          reservation,
+          credentialId: key.credentialId,
+          provider: providerId,
+          model: result.model,
+          usage: result.usage,
+          reportedCost: result.costNanoUsd,
+          kind: usageKind,
+          ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
+        }),
+      ]);
+      await Promise.all([
+        key.house && deps.house ? houseCharge(effectiveAgent, record.id, result.usage) : Promise.resolve(),
+        checkThresholds(effectiveAgent, spent, record.cost),
+        recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log }),
+      ]);
       return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
     }),
   };

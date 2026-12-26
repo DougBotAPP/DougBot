@@ -36,7 +36,7 @@ import { buildIntegrationMcpServer } from "../integrations/mcp";
 import type { Judge } from "../judge";
 import { getMessage, listMessages, type MessageView, postPersonMessage } from "../messages";
 import { getMembership } from "../organizations";
-import { outageParkedOf } from "../runs";
+import { outageParkedSql } from "../runs";
 import { listWorkingRuns } from "../working";
 import { registerDevTools } from "./dev-tools";
 import type { AppPrincipal } from "./grants";
@@ -251,7 +251,47 @@ const matches = (query: string | undefined, ...values: (string | null | undefine
 
 // ── Tasks ────────────────────────────────────────────────────────────────────
 
-type RunRow = typeof agentRuns.$inferSelect;
+export const APP_RUN_COLUMNS = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  replyInThread: agentRuns.replyInThread,
+  triggerMessageId: agentRuns.triggerMessageId,
+  status: agentRuns.status,
+  error: agentRuns.error,
+  replyMessageId: agentRuns.replyMessageId,
+  waitingMachineId: agentRuns.waitingMachineId,
+  pendingMessageIds: agentRuns.pendingMessageIds,
+  afterMessageIds: agentRuns.afterMessageIds,
+  createdAt: agentRuns.createdAt,
+  startedAt: agentRuns.startedAt,
+  finishedAt: agentRuns.finishedAt,
+  outage: outageParkedSql,
+};
+
+export type AppRunRow = Pick<
+  typeof agentRuns.$inferSelect,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "replyInThread"
+  | "triggerMessageId"
+  | "status"
+  | "error"
+  | "replyMessageId"
+  | "waitingMachineId"
+  | "pendingMessageIds"
+  | "afterMessageIds"
+  | "createdAt"
+  | "startedAt"
+  | "finishedAt"
+> & { outage: boolean };
+
+type RunRow = AppRunRow;
 type Message = NonNullable<Awaited<ReturnType<typeof getMessage>>>;
 
 /**
@@ -261,14 +301,14 @@ type Message = NonNullable<Awaited<ReturnType<typeof getMessage>>>;
 async function runFor(db: Database, message: Message, agentId: string | null): Promise<RunRow | null> {
   const byAgent = agentId ? eq(agentRuns.agentId, agentId) : undefined;
   const [started] = await db
-    .select()
+    .select(APP_RUN_COLUMNS)
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.triggerMessageId, message.id), byAgent))
     .orderBy(desc(agentRuns.createdAt))
     .limit(1);
   if (started) return started;
   const [joined] = await db
-    .select()
+    .select(APP_RUN_COLUMNS)
     .from(agentRuns)
     .where(
       and(
@@ -343,7 +383,7 @@ async function taskState(deps: AppsToolDeps, p: AppPrincipal, message: Message, 
     case "waiting_input": {
       // Also held, with nobody to answer, while its computer is away or its AI provider is down: it carries on
       // by itself, and an "answer" sent now would land in the middle of it.
-      const wait = consultationWait({ ...run, outage: outageParkedOf(run) });
+      const wait = consultationWait(run);
       if (wait === "computer" || wait === "outage")
         return {
           status: "still_running" as TaskStatus,
@@ -531,24 +571,63 @@ export function appsInstructions(p: AppPrincipal) {
     .slice(0, 900);
 }
 
+type ListedSchema = {
+  "~standard": Record<string, unknown> & {
+    jsonSchema: { input: (o: unknown) => Record<string, unknown>; output: (o: unknown) => Record<string, unknown> };
+  };
+};
+
+const listedSchemaCache = new WeakMap<z.ZodObject, ListedSchema>();
+
 /**
  * A tool's input schema as `tools/list` shows it: the zod schema's own validation, its JSON Schema without the
- * `$schema` key every tool would repeat (clients' tool lists have a size budget).
+ * `$schema` key every tool would repeat (clients' tool lists have a size budget). Memoized per `(schema, target)`.
  */
-export function listed(schema: z.ZodObject) {
+export function listed(schema: z.ZodObject): ListedSchema {
+  const hit = listedSchemaCache.get(schema);
+  if (hit) return hit;
   const standard = schema["~standard"] as unknown as {
     jsonSchema: { input: (o: unknown) => Record<string, unknown>; output: (o: unknown) => Record<string, unknown> };
   };
   const drop = ({ $schema: _drop, ...rest }: Record<string, unknown>) => rest;
-  return {
+  const inputCache = new Map<string, Record<string, unknown>>();
+  const outputCache = new Map<string, Record<string, unknown>>();
+  const keyOf = (o: unknown) => {
+    if (o == null) return "";
+    if (typeof o === "object") {
+      const rec = o as Record<string, unknown>;
+      const keys = Object.keys(rec);
+      if (keys.length === 1 && keys[0] === "target" && typeof rec.target === "string") return rec.target;
+    }
+    return JSON.stringify(o);
+  };
+  const wrapped: ListedSchema = {
     "~standard": {
       ...standard,
       jsonSchema: {
-        input: (o: unknown) => drop(standard.jsonSchema.input(o)),
-        output: (o: unknown) => drop(standard.jsonSchema.output(o)),
+        input: (o: unknown) => {
+          const k = keyOf(o);
+          let cached = inputCache.get(k);
+          if (!cached) {
+            cached = drop(standard.jsonSchema.input(o));
+            inputCache.set(k, cached);
+          }
+          return cached;
+        },
+        output: (o: unknown) => {
+          const k = keyOf(o);
+          let cached = outputCache.get(k);
+          if (!cached) {
+            cached = drop(standard.jsonSchema.output(o));
+            outputCache.set(k, cached);
+          }
+          return cached;
+        },
       },
     },
   };
+  listedSchemaCache.set(schema, wrapped);
+  return wrapped;
 }
 
 export type ToolConfig<S extends z.ZodObject> = {
@@ -706,8 +785,10 @@ const SEND_LIMITS = [
 
 /** One send of the person's from apps (a message, a steer, a task started), refused past the limits. */
 async function spendSend(deps: AppsToolDeps, p: AppPrincipal) {
-  for (const [i, rule] of SEND_LIMITS.entries()) {
-    const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
+  const results = await Promise.all(
+    SEND_LIMITS.map((rule, i) => deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule)),
+  );
+  for (const r of results) {
     if (!r.allowed)
       throw new AppToolError("Too many messages sent from apps. Try again later.", {
         retry_after: Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000)),
@@ -1160,11 +1241,15 @@ async function agentNamesOf(db: Database, orgId: string, ids: string[]) {
 async function namesOf(db: Database, orgId: string, list: MessageView[]) {
   const userIds = [...new Set(list.flatMap((m) => (m.author.type === "person" && m.author.id ? [m.author.id] : [])))];
   const agentIds = list.flatMap((m) => (m.author.type === "agent" && m.author.id ? [m.author.id] : []));
+  const [userRows, agentMap] = await Promise.all([
+    userIds.length > 0
+      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
+      : Promise.resolve([]),
+    agentNamesOf(db, orgId, agentIds),
+  ]);
   const names = new Map<string, string>();
-  if (userIds.length > 0)
-    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)))
-      names.set(u.id, u.name);
-  for (const [id, a] of await agentNamesOf(db, orgId, agentIds)) names.set(id, a.name);
+  for (const u of userRows) names.set(u.id, u.name);
+  for (const [id, a] of agentMap) names.set(id, a.name);
   return names;
 }
 

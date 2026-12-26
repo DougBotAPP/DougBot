@@ -78,7 +78,15 @@ export type BlockedTools = () => Promise<{
   notes?: string[];
 }>;
 
-const sizeOf = (t: ToolDefinition) => t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
+const schemaSizeCache = new WeakMap<object, number>();
+const sizeOf = (t: ToolDefinition) => {
+  let schemaLen = schemaSizeCache.get(t.inputSchema);
+  if (schemaLen === undefined) {
+    schemaLen = JSON.stringify(t.inputSchema).length;
+    schemaSizeCache.set(t.inputSchema, schemaLen);
+  }
+  return t.name.length + t.description.length + schemaLen;
+};
 
 /** The first word all the tools' names share (`tiktok_ad_create`, `tiktok_report_get` → `tiktok`), or "". */
 function sharedFirstWord(tools: ToolDefinition[]) {
@@ -1063,29 +1071,93 @@ export function toolNameHints<T extends Pick<Searchable, "name" | "description">
   };
 }
 
-// A listing may reuse definitions. Only reuse words while the searchable fields, including nested inputs, agree.
+// A listing may reuse definitions. Only reuse words while the searchable fields, including inputSchema reference, agree.
 // Keep the vocabulary and scores local to each listing so omitted tools can never affect another search.
-const documents = new WeakMap<Searchable, { name: string; description: string; input: string; words: string[] }>();
+const documents = new WeakMap<
+  Searchable,
+  { prefix: string; name: string; description: string; inputSchema: Record<string, unknown>; words: string[] }
+>();
 
 /** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
 function docOf(t: Searchable, prefix: string) {
+  const cached = documents.get(t);
+  if (
+    cached &&
+    cached.prefix === prefix &&
+    cached.name === t.name &&
+    cached.description === t.description &&
+    cached.inputSchema === t.inputSchema
+  ) {
+    return cached.words;
+  }
   const name = t.name.startsWith(`${prefix}_`) ? t.name.slice(prefix.length + 1) : t.name;
   const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
-  const cached = documents.get(t);
-  const description = t.description;
-  if (cached && cached.name === name && cached.description === description && cached.input === input)
-    return cached.words;
   const said = toolWords(name);
-  const words = [...said, ...said, ...said, ...toolWords(description), ...toolWords(input)];
-  documents.set(t, { name, description, input, words });
+  const words = [...said, ...said, ...said, ...toolWords(t.description), ...toolWords(input)];
+  documents.set(t, { prefix, name: t.name, description: t.description, inputSchema: t.inputSchema, words });
   return words;
 }
 
+const INDEX_CACHE_MAX = 16;
+const toolIds = new WeakMap<Searchable, number>();
+let nextToolId = 1;
+const toolIdentity = (t: Searchable): number => {
+  let id = toolIds.get(t);
+  if (id === undefined) {
+    id = nextToolId++;
+    toolIds.set(t, id);
+  }
+  return id;
+};
+
+type CompiledIndexEntry = {
+  prefix: string;
+  tools: Searchable[];
+  names: string[];
+  descriptions: string[];
+  schemas: Record<string, unknown>[];
+  search: (terms: Set<string>) => Searchable[];
+};
+const indexCache = new Map<string, CompiledIndexEntry>();
+
+function indexCacheKey(tools: readonly Searchable[], prefix: string): string {
+  let h1 = 2166136261 >>> 0;
+  let h2 = 0x811c9dc5 ^ tools.length;
+  for (let i = 0; i < tools.length; i++) {
+    const id = toolIdentity(tools[i] as Searchable);
+    h1 = Math.imul(h1 ^ id, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ (id + i * 2654435761), 2246822519) >>> 0;
+  }
+  return `${prefix}\0${tools.length}\0${h1.toString(36)}\0${h2.toString(36)}`;
+}
+
 /** BM25 over one listing. Build postings once for a batch, never share a run's tools across permission checks. */
-function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
+function indexTools<T extends Searchable>(tools: readonly T[], prefix: string): (terms: Set<string>) => T[] {
+  const key = indexCacheKey(tools, prefix);
+  const hit = indexCache.get(key);
+  if (hit && hit.prefix === prefix && hit.tools.length === tools.length) {
+    let same = true;
+    for (let i = 0; i < tools.length; i++) {
+      const t = tools[i] as T;
+      if (
+        hit.tools[i] !== t ||
+        hit.names[i] !== t.name ||
+        hit.descriptions[i] !== t.description ||
+        hit.schemas[i] !== t.inputSchema
+      ) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      indexCache.delete(key);
+      indexCache.set(key, hit);
+      return hit.search as (terms: Set<string>) => T[];
+    }
+  }
   const postings = new Map<string, Map<number, number>>();
   const lengths = tools.map((t, i) => {
     const doc = docOf(t, prefix);
@@ -1106,7 +1178,8 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
   const norm = lengths.map((n) => k1 * (1 - b + (b * n) / (avg || 1)));
   const weights: number[] = [];
   const rarity = (n: number) => (weights[n] ??= Math.log(1 + (tools.length - n + 0.5) / (n + 0.5)));
-  return (terms: Set<string>) => {
+  const snapshot = [...tools];
+  const search = (terms: Set<string>) => {
     const scores = new Map<number, number>();
     for (const term of terms) {
       const own = postings.get(term);
@@ -1125,10 +1198,25 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
       for (const [i, score] of best) scores.set(i, (scores.get(i) ?? 0) + score);
     }
     return [...scores]
-      .map(([i, score]) => ({ tool: tools[i] as T, score }))
+      .map(([i, score]) => ({ tool: snapshot[i] as T, score }))
       .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
       .map((s) => s.tool);
   };
+  indexCache.delete(key);
+  indexCache.set(key, {
+    prefix,
+    tools: snapshot,
+    names: snapshot.map((t) => t.name),
+    descriptions: snapshot.map((t) => t.description),
+    schemas: snapshot.map((t) => t.inputSchema),
+    search,
+  });
+  while (indexCache.size > INDEX_CACHE_MAX) {
+    const oldest = indexCache.keys().next().value;
+    if (oldest !== undefined) indexCache.delete(oldest);
+    else break;
+  }
+  return search;
 }
 
 export function toolRanker<T extends Searchable>(tools: readonly T[], prefix: string) {

@@ -62,9 +62,10 @@ export const hasToolImages = (messages: ModelMessage[]) =>
  * only (another company's Anthropic-compatible API, OpenRouter), where one would fail the whole request. The note
  * names the AI (`model`) and the way out, so the agent tells the person the real cause.
  */
-export const withoutImages = (messages: ModelMessage[], model?: string): ModelMessage[] =>
-  messages.map((m) =>
-    typeof m.content === "string"
+export const withoutImages = (messages: ModelMessage[], model?: string): ModelMessage[] => {
+  if (!hasToolImages(messages)) return messages;
+  return messages.map((m) =>
+    typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result" && b.images?.length)
       ? m
       : {
           ...m,
@@ -82,6 +83,7 @@ export const withoutImages = (messages: ModelMessage[], model?: string): ModelMe
           }),
         },
   );
+};
 
 export interface ModelMessage {
   role: "user" | "assistant";

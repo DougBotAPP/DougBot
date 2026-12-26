@@ -83,8 +83,38 @@ export const pgSafeStringify = (value: unknown) =>
       : Object.fromEntries(keys.map((k) => [pgSafeText(k), (v as Record<string, unknown>)[k]]));
   });
 
-/** A JSON value as `pgSafeStringify` writes it. */
+const isPgSafeString = (s: string): boolean => {
+  if (s.includes("\0")) return false;
+  const wellFormed = (s as string & { isWellFormed?: () => boolean }).isWellFormed;
+  return typeof wellFormed === "function" ? wellFormed.call(s) : !/[\uD800-\uDFFF]/.test(s);
+};
+
+function isPgSafeValue(v: unknown, depth = 0): boolean {
+  if (depth > 64) return false;
+  if (typeof v === "string") return isPgSafeString(v);
+  if (typeof v === "number") return Number.isFinite(v) && !Object.is(v, -0);
+  if (typeof v === "boolean" || v === null) return true;
+  if (typeof v !== "object") return false;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      if (!(i in v) || !isPgSafeValue(v[i], depth + 1)) return false;
+    }
+    return true;
+  }
+  const proto = Object.getPrototypeOf(v);
+  if (proto !== Object.prototype && proto !== null) return false;
+  if (typeof (v as { toJSON?: unknown }).toJSON === "function") return false;
+  const rec = v as Record<string, unknown>;
+  for (const k in rec) {
+    if (!Object.hasOwn(rec, k)) continue;
+    if (!isPgSafeString(k) || !isPgSafeValue(rec[k], depth + 1)) return false;
+  }
+  return true;
+}
+
+/** A JSON value as `pgSafeStringify` writes it, returning clean values unchanged without cloning. */
 export const pgSafeJson = <T>(value: T): T => {
+  if (isPgSafeValue(value)) return value;
   const json = pgSafeStringify(value);
   return json === undefined ? value : JSON.parse(json);
 };

@@ -16,23 +16,45 @@ const ADDRESS = /url|uri\b|link/i;
 const FILE =
   /media|image|imagem|video|vídeo|audio|áudio|file|arquivo|photo|foto|anexo|attachment|thumbnail|picture|logo|avatar/i;
 
+const takesFileUrlCache = new WeakMap<object, boolean>();
+
 /** Whether a tool asks somewhere for the address of a file. */
 export function takesFileUrl(schema: unknown, depth = 0): boolean {
   if (depth > 8 || typeof schema !== "object" || schema === null) return false;
-  if (Array.isArray(schema)) return schema.some((s) => takesFileUrl(s, depth + 1));
-  const node = schema as Record<string, unknown>;
-  const props = node.properties;
-  if (typeof props === "object" && props !== null) {
-    for (const [name, sub] of Object.entries(props as Record<string, unknown>)) {
-      const said =
-        typeof (sub as { description?: unknown } | null)?.description === "string"
-          ? (sub as { description: string }).description
-          : "";
-      const words = `${name} ${said}`;
-      if (ADDRESS.test(words) && FILE.test(words)) return true;
+  if (depth === 0) {
+    const cached = takesFileUrlCache.get(schema);
+    if (cached !== undefined) return cached;
+  }
+  let found = false;
+  if (Array.isArray(schema)) {
+    found = schema.some((s) => takesFileUrl(s, depth + 1));
+  } else {
+    const node = schema as Record<string, unknown>;
+    const props = node.properties;
+    if (typeof props === "object" && props !== null) {
+      for (const [name, sub] of Object.entries(props as Record<string, unknown>)) {
+        const said =
+          typeof (sub as { description?: unknown } | null)?.description === "string"
+            ? (sub as { description: string }).description
+            : "";
+        const words = `${name} ${said}`;
+        if (ADDRESS.test(words) && FILE.test(words)) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) {
+      for (const v of Object.values(node)) {
+        if (takesFileUrl(v, depth + 1)) {
+          found = true;
+          break;
+        }
+      }
     }
   }
-  return Object.values(node).some((v) => takesFileUrl(v, depth + 1));
+  if (depth === 0) takesFileUrlCache.set(schema, found);
+  return found;
 }
 
 /** Every `drive:<id>` of a call as a link the server can open; refused when the agent may not read the file. */

@@ -367,6 +367,7 @@ async function openOverHttp(
 }
 
 const JSONRPC_MEMBERS = ["jsonrpc", "id", "method", "params", "result", "error"];
+const JSONRPC_MEMBER_SET = new Set(JSONRPC_MEMBERS);
 
 /** A JSON-RPC message (or batch) with only the members JSON-RPC defines; anything else is returned as it is. */
 export function jsonRpcMembers(value: unknown): unknown {
@@ -375,6 +376,22 @@ export function jsonRpcMembers(value: unknown): unknown {
   return Object.fromEntries(
     JSONRPC_MEMBERS.filter((k) => k in value).map((k) => [k, k === "result" ? textBlocks(value[k]) : value[k]]),
   );
+}
+
+/** Whether `jsonRpcMembers` would leave `value` untouched: lets clean JSON/SSE pass through without re-stringifying. */
+function isCleanJsonRpcValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.every(isCleanJsonRpcValue);
+  if (!isRecord(value) || !("jsonrpc" in value)) return true;
+  for (const k in value) {
+    if (!JSONRPC_MEMBER_SET.has(k)) return false;
+  }
+  const result = value.result;
+  if (isRecord(result) && Array.isArray(result.content)) {
+    for (const block of result.content) {
+      if (isRecord(block) && block.type === "text" && typeof block.text !== "string") return false;
+    }
+  }
+  return true;
 }
 
 /** A tool's answer whose text isn't text (an object, nothing), written as text: the SDK refuses the whole answer. */
@@ -390,52 +407,21 @@ function textBlocks(result: unknown): unknown {
   };
 }
 
-/** The JSON text normalized by `jsonRpcMembers`; null when it isn't JSON. */
-function jsonRpcText(text: string): string | null {
+/** Parses JSON once and reports whether `jsonRpcMembers` needs to rewrite it; `valid: false` when not JSON. */
+function parseJsonRpc(text: string): { valid: true; parsed: unknown; clean: boolean } | { valid: false } {
   try {
-    return JSON.stringify(jsonRpcMembers(JSON.parse(text)));
+    const parsed: unknown = JSON.parse(text);
+    return { valid: true, parsed, clean: isCleanJsonRpcValue(parsed) };
   } catch {
-    return null;
+    return { valid: false };
   }
 }
 
-/**
- * Rewrites each SSE event whose data is JSON as one `data:` line; every other line passes as it came. An event's data
- * may span several `data:` lines (joined with \n) and lines may end in \r\n, \r or \n, as SSE allows.
- */
-function sseJsonRpcEvents(): TransformStream<string, string> {
-  let rest = "";
-  let data: string[] = [];
-  let raw: string[] = [];
-  const line = (l: string, out: TransformStreamDefaultController<string>) => {
-    if (l.startsWith("data:")) {
-      data.push(l.slice(l.startsWith("data: ") ? 6 : 5));
-      raw.push(l);
-      return;
-    }
-    if (l === "") {
-      const json = data.length > 0 ? jsonRpcText(data.join("\n")) : null;
-      for (const r of json === null ? raw : [`data: ${json}`]) out.enqueue(`${r}\n`);
-      data = [];
-      raw = [];
-    }
-    out.enqueue(`${l}\n`);
-  };
-  return new TransformStream({
-    transform(chunk, out) {
-      const text = rest + chunk;
-      // A trailing \r may be the first half of \r\n: wait for the next chunk to tell.
-      const cut = text.endsWith("\r") ? text.length - 1 : text.length;
-      const lines = text.slice(0, cut).split(/\r\n|\r|\n/);
-      rest = (lines.pop() ?? "") + text.slice(cut);
-      for (const l of lines) line(l, out);
-    },
-    flush(out) {
-      if (rest.endsWith("\r")) line(rest.slice(0, -1), out);
-      else if (rest) raw.push(rest);
-      for (const r of raw) out.enqueue(`${r}\n`);
-    },
-  });
+/** The JSON text normalized by `jsonRpcMembers`, returning `text` untouched when clean; null when not JSON. */
+function jsonRpcText(text: string): string | null {
+  const res = parseJsonRpc(text);
+  if (!res.valid) return null;
+  return res.clean ? text : JSON.stringify(jsonRpcMembers(res.parsed));
 }
 
 /** The id of the JSON-RPC request a POST carries; null for anything else. */
@@ -450,51 +436,129 @@ function requestId(init: RequestInit | undefined): string | number | null {
   }
 }
 
-/** Whether an event's data is the answer to request `id`. */
+/** Whether a parsed JSON-RPC event payload is the answer to request `id`. */
+function isAnswerTo(said: unknown, id: string | number): boolean {
+  return isRecord(said) && said.id === id && ("result" in said || "error" in said);
+}
+
+/** Whether an event's raw `data` text is the answer to request `id`. */
 function answers(data: string, id: string | number) {
   try {
-    const said: unknown = JSON.parse(data);
-    return isRecord(said) && said.id === id && ("result" in said || "error" in said);
+    return isAnswerTo(JSON.parse(data), id);
   } catch {
     return false;
   }
 }
 
 /**
- * A request's event stream, one line a chunk (`sseJsonRpcEvents`), answering "Connection closed" for it when the stream
- * ends or breaks without its answer and nothing in it can be resumed (no event `id`). The SDK only reports such a
- * stream and leaves the request waiting its whole minute, to end as a timeout
- * (docs/adr/doug-0132-mcp-mid-turn-recovery.md).
+ * Single-pass SSE sanitizer + unanswered-close detector: decodes bytes, normalizes each JSON-RPC event (passing
+ * single-line clean `data:` lines through untouched without `JSON.stringify`), tracks resumability and request
+ * completion on the already-parsed payload, and emits a synthetic `ConnectionClosed` JSON-RPC error when the stream
+ * ends or breaks without an answer and nothing in it can be resumed.
  */
-function closedWhenUnanswered(events: ReadableStream<string>, id: string | number, signal?: AbortSignal | null) {
-  const reader = events.getReader();
+function tolerantSseStream(
+  source: ReadableStream<Uint8Array>,
+  asked: string | number | null,
+  signal?: AbortSignal | null,
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let rest = "";
+  let data: string[] = [];
+  let raw: string[] = [];
   let answered = false;
   let resumable = false;
-  const lost = (out: ReadableStreamDefaultController<string>) => {
+
+  const lostFrame = () => {
     const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
     // The blank lines first end whatever event the stream was cut in the middle of.
-    out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
-    out.close();
+    return `\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: asked, error })}\n\n`;
   };
-  return new ReadableStream<string>({
+
+  const processLine = (l: string, outParts: string[]) => {
+    if (l.startsWith("data:")) {
+      data.push(l.slice(l.startsWith("data: ") ? 6 : 5));
+      raw.push(l);
+      return;
+    }
+    if (l === "") {
+      if (data.length > 0) {
+        const joined = data.length === 1 ? (data[0] as string) : data.join("\n");
+        const parsed = parseJsonRpc(joined);
+        if (parsed.valid) {
+          if (asked !== null && !answered && isAnswerTo(parsed.parsed, asked)) answered = true;
+          if (parsed.clean && raw.length === 1) {
+            outParts.push(`${raw[0]}\n`);
+          } else {
+            const outJson = parsed.clean
+              ? JSON.stringify(parsed.parsed)
+              : JSON.stringify(jsonRpcMembers(parsed.parsed));
+            outParts.push(`data: ${outJson}\n`);
+          }
+        } else {
+          for (const r of raw) outParts.push(`${r}\n`);
+        }
+        data = [];
+        raw = [];
+      }
+      outParts.push("\n");
+      return;
+    }
+    if (asked !== null && !resumable && /^id: ?[^\r\n]/.test(l)) resumable = true;
+    outParts.push(`${l}\n`);
+  };
+
+  const processText = (chunk: string, outParts: string[]) => {
+    const text = rest + chunk;
+    // A trailing \r may be the first half of \r\n: wait for the next chunk to tell.
+    const cut = text.endsWith("\r") ? text.length - 1 : text.length;
+    const lines = text.slice(0, cut).split(/\r\n|\r|\n/);
+    rest = (lines.pop() ?? "") + text.slice(cut);
+    for (const l of lines) processLine(l, outParts);
+  };
+
+  return new ReadableStream<Uint8Array>({
     async pull(out) {
-      let next: Awaited<ReturnType<typeof reader.read>>;
-      try {
-        next = await reader.read();
-      } catch (error) {
-        // Our own side closing the session isn't the server's connection dropping.
-        if (answered || resumable || signal?.aborted) out.error(error);
-        else lost(out);
-        return;
+      const outParts: string[] = [];
+      for (;;) {
+        let next: Awaited<ReturnType<typeof reader.read>>;
+        try {
+          next = await reader.read();
+        } catch (error) {
+          // Our own side closing the session isn't the server's connection dropping.
+          if (asked === null || answered || resumable || signal?.aborted) {
+            out.error(error);
+          } else {
+            outParts.push(lostFrame());
+            out.enqueue(encoder.encode(outParts.join("")));
+            out.close();
+          }
+          return;
+        }
+        if (next.done) {
+          const tail = decoder.decode();
+          if (tail) processText(tail, outParts);
+          if (rest.endsWith("\r")) processLine(rest.slice(0, -1), outParts);
+          else if (rest) raw.push(rest);
+          for (const r of raw) {
+            if (asked !== null) {
+              if (!resumable && /^id: ?[^\r\n]/.test(r)) resumable = true;
+              else if (!answered && r.startsWith("data:") && answers(r.slice(5), asked)) answered = true;
+            }
+            outParts.push(`${r}\n`);
+          }
+          if (asked !== null && !answered && !resumable) outParts.push(lostFrame());
+          if (outParts.length > 0) out.enqueue(encoder.encode(outParts.join("")));
+          out.close();
+          return;
+        }
+        processText(decoder.decode(next.value, { stream: true }), outParts);
+        if (outParts.length > 0) {
+          out.enqueue(encoder.encode(outParts.join("")));
+          return;
+        }
       }
-      if (next.done) {
-        if (answered || resumable) out.close();
-        else lost(out);
-        return;
-      }
-      if (/^id: ?[^\r\n]/.test(next.value)) resumable = true;
-      else if (next.value.startsWith("data:") && answers(next.value.slice(5), id)) answered = true;
-      out.enqueue(next.value);
     },
     cancel: (reason) => reader.cancel(reason),
   });
@@ -505,7 +569,7 @@ function closedWhenUnanswered(events: ReadableStream<string>, id: string | numbe
  * reads them: the SDK refuses a whole response for one extra top-level member (some servers add their own, like a
  * `fonte` beside `result`), where other MCP clients ignore it. `result` and `error` pass untouched, so their shapes are
  * still checked; redirects and failed responses pass as they came. The event stream answering a request also says so
- * when it is lost before the answer (`closedWhenUnanswered`).
+ * when it is lost before the answer (`tolerantSseStream`).
  */
 export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
   return async (url, init) => {
@@ -517,10 +581,7 @@ export function tolerantMcpFetch(base: FetchLike = fetch): FetchLike {
       const text = await res.text();
       body = jsonRpcText(text) ?? text;
     } else if (type.includes("text/event-stream")) {
-      const events = res.body.pipeThrough(new TextDecoderStream()).pipeThrough(sseJsonRpcEvents());
-      const asked = requestId(init);
-      const heard = asked === null ? events : closedWhenUnanswered(events, asked, init?.signal);
-      body = heard.pipeThrough(new TextEncoderStream());
+      body = tolerantSseStream(res.body, requestId(init), init?.signal);
     } else {
       return res;
     }
@@ -690,6 +751,38 @@ export function createConnectorToolSource(
    * ran out of the listing's time is tried again after `CLOUDFLARE_PROBE_RETRY_MS`.
    */
   const cloudflareAccounts = new Map<string, { accounts: string | null; until: number }>();
+  type BuiltCustomEntry = {
+    listed: McpTool[];
+    classified: {
+      name: string;
+      access: string | null;
+      label: string;
+      sensitive: boolean;
+      destructiveHint: boolean | null;
+    }[];
+    accounts: string | null;
+    named: string;
+    prefix: string;
+    serverUrl: string;
+    icon: string | null;
+    ownerUserId: string | null;
+    composioAccountId: string | null;
+    connBox: { conn: ConnectorConnection };
+    entries: { tool: ToolDefinition; read: boolean }[];
+    baseTools: ToolDefinition[];
+  };
+  type BuiltCatalogEntry = {
+    listed: McpTool[];
+    named: string;
+    prefix: string;
+    connector: string;
+    ownerUserId: string | null;
+    connBox: { conn: ConnectorConnection };
+    entries: { tool: ToolDefinition; read: boolean }[];
+    baseTools: ToolDefinition[];
+  };
+  const builtCustomCache = new Map<string, BuiltCustomEntry>();
+  const builtCatalogCache = new Map<string, BuiltCatalogEntry>();
   /** How many times a listing found changed tools and worked out a custom server's levels again. */
   let reclassified = 0;
   const github = { fetch: deps.http ?? fetch, apiUrl: "https://api.github.com", ...deps.githubApp?.http };
@@ -1214,17 +1307,49 @@ export function createConnectorToolSource(
     if (offered && (await takeNewActions(connection, listed, known))) {
       classified = await classifiedTools(deps.db, connection.id);
     }
+    const prefix = toolPrefixOfConnection(connection);
+    const named = auditLabel(connection);
+    const accounts = cloudflareAccounts.get(connection.id)?.accounts ?? null;
+    const hit = builtCustomCache.get(connection.id);
+    if (
+      hit &&
+      hit.listed === listed &&
+      hit.accounts === accounts &&
+      hit.named === named &&
+      hit.prefix === prefix &&
+      hit.serverUrl === connection.serverUrl &&
+      hit.icon === (connection.icon ?? null) &&
+      hit.ownerUserId === (connection.ownerUserId ?? null) &&
+      hit.composioAccountId === (connection.composioAccountId ?? null) &&
+      hit.classified.length === classified.length &&
+      hit.classified.every((prev, i) => {
+        const cur = classified[i];
+        return (
+          cur !== undefined &&
+          prev.name === cur.name &&
+          prev.access === cur.access &&
+          prev.label === cur.label &&
+          prev.sensitive === cur.sensitive &&
+          prev.destructiveHint === cur.destructiveHint
+        );
+      })
+    ) {
+      hit.connBox.conn = connection;
+      if (!connection.ownerUserId) return hit.baseTools;
+      return hit.entries.flatMap((e) => {
+        const held = personalTool(e.tool, connection, run, e.read);
+        return held ? [held] : [];
+      });
+    }
     const byName = new Map(listed.map((t) => [t.name, t]));
     const preset = presetForServer(connection.serverUrl)?.id;
     const composio = composioServiceOf(connection.serverUrl);
-    const prefix = toolPrefixOfConnection(connection);
     const exposed = exposedToolNames(
       prefix,
       listed.map((t) => t.name),
     );
-    const named = auditLabel(connection);
-    const accounts = cloudflareAccounts.get(connection.id)?.accounts;
-    const build = (row: (typeof classified)[number]): ToolDefinition[] => {
+    const connBox = { conn: connection };
+    const build = (row: (typeof classified)[number]): { tool: ToolDefinition; read: boolean }[] => {
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;
       if (!tool || tool.appOnly) return [];
@@ -1289,6 +1414,7 @@ export function createConnectorToolSource(
           };
         },
         execute: async (input, ctx) => {
+          const current = connBox.conn;
           const readOnly = access === "read" && !row.sensitive && tool.destructiveHint !== true && !executor;
           let result: McpCallResult & Pick<McpSession, "redact">;
           try {
@@ -1309,12 +1435,12 @@ export function createConnectorToolSource(
               args = linked.input;
             }
             result = await heard(
-              connection,
+              current,
               withSession(
-                connection,
+                current,
                 // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
                 // for each try: a server may take each one once.
-                async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(connection, ctx)),
+                async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(current, ctx)),
                 // Composio's executions aren't ours to send again: its session isn't a connection that drops.
                 composio
                   ? { again: () => false }
@@ -1323,17 +1449,17 @@ export function createConnectorToolSource(
             );
           } catch (error) {
             if (!composio) throw error;
-            return composioFailure(deps, connection, error);
+            return composioFailure(deps, current, error);
           }
           if (!composio && result.files) {
             result = { ...result, content: await keepMcpFiles(deps.artifacts, ctx, result, named) };
           }
           if (
             result.isError &&
-            connection.serverUrl.startsWith("https://mcp.frame.io/") &&
+            current.serverUrl.startsWith("https://mcp.frame.io/") &&
             NO_ADOBE_ID.test(result.content)
           ) {
-            await markToReconnect(deps.db, connection, oneLineOf(result.content));
+            await markToReconnect(deps.db, current, oneLineOf(result.content));
           }
           if (composio && deps.composio && !result.isError) {
             const kept = await keepComposioFiles(
@@ -1349,25 +1475,25 @@ export function createConnectorToolSource(
               orgId: ctx.orgId,
               actor: { type: "agent", id: ctx.agentId },
               action: "connector.tool_changed",
-              target: { type: "connector_connection", id: connection.id },
+              target: { type: "connector_connection", id: current.id },
               details: {
                 tool: tool.name,
                 runId: ctx.runId,
                 isError: result.isError,
-                ...(connection.ownerUserId ? { label: named, personalOf: connection.ownerUserId } : {}),
+                ...(current.ownerUserId ? { label: named, personalOf: current.ownerUserId } : {}),
               },
             }).catch(() => {});
           }
           const view = await viewOf(
             ctx,
-            connection,
+            current,
             result,
             {
               server: named,
               tool: tool.name,
               title: tool.title ?? row.label,
               service: preset,
-              icon: connection.icon ?? undefined,
+              icon: current.icon ?? undefined,
             },
             input,
           );
@@ -1376,7 +1502,7 @@ export function createConnectorToolSource(
             isError: result.isError,
             data: {
               connector: "custom",
-              serverId: connection.id,
+              serverId: current.id,
               tool: tool.name,
               isError: result.isError,
               ...view.data,
@@ -1384,14 +1510,39 @@ export function createConnectorToolSource(
           };
         },
       };
-      const held = personalTool(built, connection, run, access === "read");
-      return held ? [held] : [];
+      return [{ tool: built, read: access === "read" }];
     };
-    return classified.flatMap((row) => oneTool(connection, row.name, () => build(row)));
+    const entries = classified.flatMap((row) => oneTool(connection, row.name, () => build(row)));
+    const baseTools = entries.map((e) => e.tool);
+    builtCustomCache.set(connection.id, {
+      listed,
+      classified: classified.map((r) => ({
+        name: r.name,
+        access: r.access,
+        label: r.label,
+        sensitive: r.sensitive,
+        destructiveHint: r.destructiveHint,
+      })),
+      accounts,
+      named,
+      prefix,
+      serverUrl: connection.serverUrl,
+      icon: connection.icon ?? null,
+      ownerUserId: connection.ownerUserId ?? null,
+      composioAccountId: connection.composioAccountId ?? null,
+      connBox,
+      entries,
+      baseTools,
+    });
+    if (!connection.ownerUserId) return baseTools;
+    return entries.flatMap((e) => {
+      const held = personalTool(e.tool, connection, run, e.read);
+      return held ? [held] : [];
+    });
   }
 
   /** One tool of a connection, built by itself: one that can't be is left out, and no other with it. */
-  function oneTool(connection: ConnectorConnection, tool: string, build: () => ToolDefinition[]): ToolDefinition[] {
+  function oneTool<T>(connection: ConnectorConnection, tool: string, build: () => T[]): T[] {
     try {
       return build();
     } catch (error) {
@@ -1547,10 +1698,28 @@ export function createConnectorToolSource(
     } catch {
       return out; // an unreachable server hides its tools for this turn
     }
+    const hit = builtCatalogCache.get(connection.id);
+    if (
+      hit &&
+      hit.listed === listed &&
+      hit.named === named &&
+      hit.prefix === prefix &&
+      hit.connector === connection.connector &&
+      hit.ownerUserId === (connection.ownerUserId ?? null)
+    ) {
+      hit.connBox.conn = connection;
+      if (!connection.ownerUserId) return hit.baseTools;
+      return hit.entries.flatMap((e) => {
+        const held = personalTool(e.tool, connection, run, e.read);
+        return held ? [held] : [];
+      });
+    }
     const exposed = exposedToolNames(
       prefix,
       listed.map((t) => t.name),
     );
+    const connBox = { conn: connection };
+    const entries: { tool: ToolDefinition; read: boolean }[] = [];
     for (const tool of listed) {
       const mapped = def.tools[tool.name];
       if (!mapped || mapped.ours || tool.appOnly) continue; // not in our catalog, ours, or its view's alone
@@ -1575,11 +1744,12 @@ export function createConnectorToolSource(
             .join(" · ")}`,
         }),
         execute: async (input, ctx) => {
+          const current = connBox.conn;
           let auth: Record<string, string> | undefined;
           let args = input;
           if (def.id === "github") {
             const call = { tool: tool.name, scope: mapped.scope, input };
-            const how = await githubCallAuth(deps, deps.githubApp, ctx, connection, call);
+            const how = await githubCallAuth(deps, deps.githubApp, ctx, current, call);
             if ("refused" in how) {
               return {
                 content: how.refused,
@@ -1591,8 +1761,8 @@ export function createConnectorToolSource(
             args = await signed(input, mapped.sign, { ...ctx, token: how.token });
           }
           const result = await heard(
-            connection,
-            withSession(connection, (s) => callWithView(s, tool, args), {
+            current,
+            withSession(current, (s) => callWithView(s, tool, args), {
               auth,
               again: (f) => recalls(f, readOnly),
               call: { label: named, readOnly },
@@ -1606,7 +1776,7 @@ export function createConnectorToolSource(
           if (item) await recordGitHubItem(ctx, item).catch(() => {});
           const view = await viewOf(
             ctx,
-            connection,
+            current,
             result,
             { server: named, tool: tool.name, title: tool.title ?? toolWords(tool.name), service: def.id },
             input,
@@ -1627,14 +1797,24 @@ export function createConnectorToolSource(
           };
         },
       });
-      out.push(
-        ...oneTool(connection, tool.name, () => {
-          const held = personalTool(build(), connection, run, mapped.scope.endsWith(".read"));
-          return held ? [held] : [];
-        }),
-      );
+      entries.push(...oneTool(connection, tool.name, () => [{ tool: build(), read: mapped.scope.endsWith(".read") }]));
     }
-    return out;
+    const baseTools = entries.map((e) => e.tool);
+    builtCatalogCache.set(connection.id, {
+      listed,
+      named,
+      prefix,
+      connector: connection.connector,
+      ownerUserId: connection.ownerUserId ?? null,
+      connBox,
+      entries,
+      baseTools,
+    });
+    if (!connection.ownerUserId) return baseTools;
+    return entries.flatMap((e) => {
+      const held = personalTool(e.tool, connection, run, e.read);
+      return held ? [held] : [];
+    });
   }
 }
 
@@ -1718,6 +1898,46 @@ export async function composioAnswerFile(
   return null;
 }
 
+const FILE_KEEP_CONCURRENCY = 4;
+
+/** Runs async work with bounded concurrency while preserving output order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** Bounds concurrent async tasks across a recursive walk (e.g. sibling files in a Composio JSON tree). */
+function createSemaphore(limit: number) {
+  let active = 0;
+  const waiters: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= limit) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      const wake = waiters.shift();
+      if (wake) wake();
+    }
+  };
+}
+
 /**
  * Files in a Composio answer, downloaded now: the link expires, and it never reaches the model. A text file that fits
  * the result comes back as text; anything else is kept in the workspace's Drive as untrusted content, and the answer
@@ -1731,33 +1951,35 @@ export async function keepComposioFiles(
 ): Promise<string> {
   const { artifacts } = deps;
   const client = guardedFiles(deps);
-  const keep = async (file: Record<string, unknown>) => {
-    const named = ["name", "file_name", "fileName", "filename"].map((k) => file[k]).find((v) => typeof v === "string");
-    const name = typeof named === "string" && named.trim() ? named.trim().slice(0, 200) : "file";
-    let bytes: { data: Uint8Array; contentType?: string };
-    try {
-      bytes = await composioFile(client, file);
-    } catch (error) {
-      if (error instanceof FileTooLargeError) {
-        return { file: name, error: `The file is over ${error.maxBytes / 1024 / 1024} MB, too large to keep.` };
+  const runLimited = createSemaphore(FILE_KEEP_CONCURRENCY);
+  const keep = (file: Record<string, unknown>) =>
+    runLimited(async () => {
+      const named = ["name", "file_name", "fileName", "filename"]
+        .map((k) => file[k])
+        .find((v) => typeof v === "string");
+      const name = typeof named === "string" && named.trim() ? named.trim().slice(0, 200) : "file";
+      let bytes: { data: Uint8Array; contentType?: string };
+      try {
+        bytes = await composioFile(client, file);
+      } catch (error) {
+        if (error instanceof FileTooLargeError) {
+          return { file: name, error: `The file is over ${error.maxBytes / 1024 / 1024} MB, too large to keep.` };
+        }
+        return { file: name, error: "The file couldn't be downloaded. Try again." };
       }
-      return { file: name, error: "The file couldn't be downloaded. Try again." };
-    }
-    return keepFile(artifacts, ctx, { name, data: bytes.data, type: bytes.contentType ?? "" }, from);
-  };
+      return keepFile(artifacts, ctx, { name, data: bytes.data, type: bytes.contentType ?? "" }, from);
+    });
   // Past this depth nothing is shown: a link down there would otherwise reach the model.
   const walk = async (value: unknown, depth: number): Promise<unknown> => {
     if (depth > 12) return "…";
     if (Array.isArray(value)) {
-      const out: unknown[] = [];
-      for (const item of value) out.push(await walk(item, depth + 1));
-      return out;
+      return Promise.all(value.map((item) => walk(item, depth + 1)));
     }
     if (!isRecord(value)) return value;
     if (isFile(value)) return keep(value);
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) out[key] = await walk(item, depth + 1);
-    return out;
+    const entries = Object.entries(value);
+    const resolved = await Promise.all(entries.map(async ([key, item]) => [key, await walk(item, depth + 1)] as const));
+    return Object.fromEntries(resolved);
   };
   return JSON.stringify(await walk(result.data ?? {}, 0));
 }
@@ -1830,22 +2052,19 @@ export async function keepMcpFiles(
   result: McpCallResult,
   from: string,
 ): Promise<string> {
-  const lines = [result.content];
-  for (const [i, f] of (result.files ?? []).entries()) {
+  const kept = await mapLimit(result.files ?? [], FILE_KEEP_CONCURRENCY, async (f, i) => {
     const type = f.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
     const name = (f.name ?? `file-${i + 1}${EXTENSION[type] ? `.${EXTENSION[type]}` : ""}`).slice(0, 200);
     const tooLarge = f.base64.length * 0.75 > ARTIFACT_LIMITS.heldFileBytes;
-    lines.push(
-      JSON.stringify(
-        tooLarge
-          ? { file: name, error: "The file is too large to keep." }
-          : await once(`${ctx.runId}:${Bun.hash(f.base64)}`, () =>
-              keepFile(artifacts, ctx, { name, data: Buffer.from(f.base64, "base64"), type }, from),
-            ),
-      ),
+    return JSON.stringify(
+      tooLarge
+        ? { file: name, error: "The file is too large to keep." }
+        : await once(`${ctx.runId}:${Bun.hash(f.base64)}`, () =>
+            keepFile(artifacts, ctx, { name, data: Buffer.from(f.base64, "base64"), type }, from),
+          ),
     );
-  }
-  return lines.filter(Boolean).join("\n");
+  });
+  return [result.content, ...kept].filter(Boolean).join("\n");
 }
 
 /** Frame.io signs in an account its server then refuses in every call. */

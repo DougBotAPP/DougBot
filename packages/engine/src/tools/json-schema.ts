@@ -32,8 +32,29 @@ export function validateJson(schema: JsonSchema, value: unknown, path = "input",
   if (types.length > 0 && !types.some((t) => matchesType(String(t), value))) {
     return [`${path}: expected ${types.join(" or ")}`];
   }
-  if (Array.isArray(schema.enum) && !schema.enum.some((e) => JSON.stringify(e) === JSON.stringify(value))) {
-    errors.push(`${path}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
+  if (Array.isArray(schema.enum)) {
+    const primitive = value === null || typeof value !== "object";
+    let matched = false;
+    if (primitive) {
+      for (let i = 0; i < schema.enum.length; i++) {
+        if (schema.enum[i] === value) {
+          matched = true;
+          break;
+        }
+      }
+    } else {
+      const serialized = JSON.stringify(value);
+      for (let i = 0; i < schema.enum.length; i++) {
+        const e = schema.enum[i];
+        if (e !== null && typeof e === "object" && JSON.stringify(e) === serialized) {
+          matched = true;
+          break;
+        }
+      }
+    }
+    if (!matched) {
+      errors.push(`${path}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
+    }
   }
   if (typeof value === "string") {
     if (typeof schema.minLength === "number" && value.length < schema.minLength)

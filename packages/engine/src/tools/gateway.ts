@@ -1947,16 +1947,19 @@ export function createToolGateway(deps: {
         name === ON_DEMAND_FIND && ctx.loadedGroups != null
           ? searchListing(directoryQueries(requested.input))
           : undefined;
-      const [listed, authority] = await Promise.all([
+      const [listed, authority, preloadedFreshKeys, preloadedGuardrails, preloadedCatalog] = await Promise.all([
         nativeVoice
           ? personalAppTools(ctx)
           : full
             ? allTools(ctx, search)
             : toolsForNames(ctx, [target], requested.name),
         authorityOf(ctx),
+        freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
+        getGuardrailsConfig(ctx.db, ctx.orgId),
+        getDataCatalog(ctx.db, ctx.orgId),
       ]);
       let all = listed;
-      const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
+      const levelPromise = effectiveApprovalsLevel(ctx.db, ctx, authority);
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
       // below (steps, policy, scope, schema, checks, approval) is that tool's; `find_tools` runs as is. Any tool goes
       // through any `use_tool`, a directory's own and one already listed too: a computer brain's harness may still
@@ -2054,20 +2057,23 @@ export function createToolGateway(deps: {
           : null;
       const detail = toolDetail(call.name, call.input);
       const command = toolCommand(call.name, call.input);
-      await record(ctx.db, step, "tool_call", {
-        toolUseId: call.toolUseId,
-        name: call.name,
-        input: call.input,
-        ...(ctx.routineRead ? { scripted: true } : {}),
-        ...(detail ? { detail } : {}),
-        ...(command ? { command } : {}),
-        // What the name was resolved to, kept with the call: the same name may be a connected server's another day.
-        ...(tool && ownTool(tool) ? { builtIn: true } : {}),
-        ...(tool?.connectorLabel ? { connector: tool.connectorLabel } : {}),
-        ...(tool?.service ? { service: tool.service } : {}),
-        ...(tool?.serviceIcon ? { serviceIcon: tool.serviceIcon } : {}),
-        ...(tool?.ownerUserId ? { personal: true, personalOf: tool.ownerUserId } : {}),
-      });
+      const [level] = await Promise.all([
+        levelPromise,
+        record(ctx.db, step, "tool_call", {
+          toolUseId: call.toolUseId,
+          name: call.name,
+          input: call.input,
+          ...(ctx.routineRead ? { scripted: true } : {}),
+          ...(detail ? { detail } : {}),
+          ...(command ? { command } : {}),
+          // What the name was resolved to, kept with the call: the same name may be a connected server's another day.
+          ...(tool && ownTool(tool) ? { builtIn: true } : {}),
+          ...(tool?.connectorLabel ? { connector: tool.connectorLabel } : {}),
+          ...(tool?.service ? { service: tool.service } : {}),
+          ...(tool?.serviceIcon ? { serviceIcon: tool.serviceIcon } : {}),
+          ...(tool?.ownerUserId ? { personal: true, personalOf: tool.ownerUserId } : {}),
+        }),
+      ]);
       /** The rules ("Aprovar sempre") this call ran under instead of asking. */
       let approvedBy: string[] | null = null;
       /** The yes in words (`approval_grants`) this call ran under instead of asking. */
@@ -2083,6 +2089,8 @@ export function createToolGateway(deps: {
       // delivers, never to its room.
       const actionChannel =
         authority?.kind === "routine" ? (authority.brief?.deliverTo.channelId ?? ctx.channelId) : ctx.channelId;
+      /** Preloaded data catalog for this call, shared between policy checks and `audit()`. */
+      const loadedCatalog = preloadedCatalog;
       const audit = (
         outcome: AuditOutcome,
         extra: {
@@ -2097,7 +2105,7 @@ export function createToolGateway(deps: {
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
         const at = tool;
-        return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
+        return (loadedCatalog ? Promise.resolve(loadedCatalog) : getDataCatalog(ctx.db, ctx.orgId)).then((catalog) =>
           recordToolCall(ctx.db, {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
@@ -2218,24 +2226,29 @@ export function createToolGateway(deps: {
       const { why: saidWhy, ...bare } = call.input;
       const ownWhy = "why" in ((tool.inputSchema.properties as object | undefined) ?? {});
       const given = ownWhy ? call.input : bare;
+      const pass1OriginalInput = call.input;
+      let pass1Valid = false;
+      let whyStrippedInput: Record<string, unknown> | undefined;
       if (validateJson(tool.inputSchema, given).length > 0) {
         const repaired = repairInput(tool.inputSchema, given);
         const whole = repaired || tool.connectionId ? null : madeWhole(tool, toolKind(tool).kind === "read", given);
         const input = repaired ?? whole?.input;
         if (input) call = { ...call, input: ownWhy || saidWhy === undefined ? input : { ...input, why: saidWhy } };
         putRight = whole?.said ?? [];
+      } else {
+        pass1Valid = true;
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.
-      let freshKeys: Set<string> | undefined;
+      const freshKeys = preloadedFreshKeys;
       if (tool.actions && tool.readScope) {
         const bare = takeWhy(tool.inputSchema, call.input).input;
         const actions = tool.actions(bare);
         if (actions?.length && actions.every((a) => actionLevel(a) === "read")) {
           const read: ToolDefinition = { ...tool, scope: tool.readScope, sensitive: false };
-          freshKeys = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
           if (isAllowed(accessWithNeeds(freshKeys, read).state)) {
             tool = read;
+            if (pass1Valid && !ownWhy && call.input === pass1OriginalInput) whyStrippedInput = bare;
             call = { ...call, input: bare };
           }
         }
@@ -2247,19 +2260,21 @@ export function createToolGateway(deps: {
       }
       if (tool.sensitive && tool.asksNobody?.(call.input)) tool = { ...tool, sensitive: false };
       const builtIn = isBuiltIn(tool);
-      const decides = level === "risky" && (await creatorDecides(ctx, authority));
+      const [decides, rightHand, otherSend] = await Promise.all([
+        level === "risky" ? creatorDecides(ctx, authority) : Promise.resolve(false),
+        rightHandRoutine(ctx, authority, level),
+        otherOneOffSend(ctx, authority, tool),
+      ]);
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
       const byPolicy = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
-        await rightHandRoutine(ctx, authority, level),
+        rightHand,
       );
       const policyDecision: PolicyDecision =
-        byPolicy.action !== "refuse" && (await otherOneOffSend(ctx, authority, tool))
-          ? { action: "refuse", reason: REFUSALS.oneOffSend }
-          : byPolicy;
+        byPolicy.action !== "refuse" && otherSend ? { action: "refuse", reason: REFUSALS.oneOffSend } : byPolicy;
       // A one-off task's send its creator approved ahead for this very run goes the way an approved call goes (the
       // approval below is the one they gave); without that approval, it stays refused like any routine's.
       const oneOffAllowed =
@@ -2290,7 +2305,7 @@ export function createToolGateway(deps: {
       }
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
-        const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
+        const granted = freshKeys;
         const access = accessWithNeeds(granted, tool);
         if (!isAllowed(access.state)) {
           const refusal = await refusalOf(ctx, tool, access, granted);
@@ -2315,6 +2330,7 @@ export function createToolGateway(deps: {
         const taken = takeWhy(tool.inputSchema, call.input);
         why = taken.why ?? "";
         whyMissing = !taken.why && !unasked;
+        if (pass1Valid && !ownWhy && call.input === pass1OriginalInput) whyStrippedInput = taken.input;
         call = { ...call, input: taken.input };
       }
       // Team actions (ADR 0064): an outside call repeated after the agent was told the team already did it
@@ -2325,6 +2341,7 @@ export function createToolGateway(deps: {
       if (outside && !asksPerson(tool, decision) && "why" in call.input && schemaProps?.why === undefined) {
         const { why: given, ...rest } = call.input;
         repeatWhy = typeof given === "string" ? given : null;
+        if (pass1Valid && !ownWhy && call.input === pass1OriginalInput) whyStrippedInput = rest;
         call = { ...call, input: rest };
       }
       // A key for a service we connect natively opens no card: the agent gets the way in. `person_said` is only ever
@@ -2393,7 +2410,11 @@ export function createToolGateway(deps: {
           });
         }
       }
-      const problems = validateJson(tool.inputSchema, call.input);
+      const skipValidate2 =
+        pass1Valid &&
+        ((call.input === pass1OriginalInput && (ownWhy || saidWhy === undefined)) ||
+          (whyStrippedInput !== undefined && call.input === whyStrippedInput));
+      const problems = skipValidate2 ? [] : validateJson(tool.inputSchema, call.input);
       if (problems.length > 0) {
         // Always include the complete typed schema on validation failure so the model fixes every field in 1 hop.
         const listed = asListed(tool, decision, never);
@@ -2417,11 +2438,17 @@ export function createToolGateway(deps: {
       }
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
-      const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
+      const guardrails = preloadedGuardrails;
+      const catalog = preloadedCatalog;
+      const initialCheckSettled = await checkToolCall(tool, call.input, ctx).then(
+        (value) => ({ ok: true as const, value }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
       const destination = destinationBlock(guardrails, tool, call.input);
       if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
       let dlpAsks: string | null = null;
+      let dlpRedacted = false;
       if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, outside)) {
         const scan = scanDlpInput(call.input, guardrails.dlp);
         if (scan.matched) {
@@ -2446,7 +2473,10 @@ export function createToolGateway(deps: {
             channelId: actionChannel || null,
             onBehalfOfUserId: authority?.personId ?? null,
           }).catch(() => {});
-          if (guardrails.dlp.mode === "redact") call = { ...call, input: scan.redactedInput };
+          if (guardrails.dlp.mode === "redact") {
+            call = { ...call, input: scan.redactedInput };
+            dlpRedacted = true;
+          }
           if (guardrails.dlp.mode === "approve") dlpAsks = `The workspace's DLP policy asks a person first (${found}).`;
         }
       }
@@ -2472,10 +2502,17 @@ export function createToolGateway(deps: {
        * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
        */
       // A source the data catalog classifies sensitive: a person approves every access (docs/adr/doug-0152-data-foundation.md).
-      const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
+      const catalogAsks = asksForAccess(catalogEntryOf(catalog, tool.connectionId))
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
-      const check = await checkToolCall(tool, call.input, ctx);
+      let check: Awaited<ReturnType<typeof checkToolCall>>;
+      if (dlpRedacted) {
+        check = await checkToolCall(tool, call.input, ctx);
+      } else if (initialCheckSettled.ok) {
+        check = initialCheckSettled.value;
+      } else {
+        throw initialCheckSettled.error;
+      }
       if (!check.ok) return finish({ content: check.message, isError: true, data: check.data ?? {} }, "refused");
       const personalMachineId =
         !tool.connectionId && (tool.name === "apps_act" || tool.name === "desktop_do")
