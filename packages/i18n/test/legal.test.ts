@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { en, ptBR } from "../src/index";
 import { type LegalKind, legalDocument, legalDocuments, legalInline } from "../src/legal";
+import { cachedLegalLocale, loadLegalDocument, loadLegalLocale } from "../src/legal/load";
 import { leaves } from "./leaves";
 
 describe("legal pages", () => {
@@ -124,4 +125,17 @@ describe("legal pages in every language", () => {
 test("legal pages in every language: no semicolon", () => {
   const found = leaves(legalDocuments).filter(([, text]) => typeof text === "string" && /[;；]/.test(text));
   expect(found).toEqual([]);
+});
+
+test("loadLegalLocale / loadLegalDocument dynamically match legalDocuments and cache per locale", async () => {
+  const p1 = loadLegalLocale("de-DE");
+  const p2 = loadLegalLocale("de");
+  expect(p1).toBe(p2);
+  const de = await p1;
+  expect(cachedLegalLocale("de")).toBe(de);
+  expect(de.terms).toBe(legalDocuments.terms.de);
+  expect(de.privacy).toBe(legalDocuments.privacy.de);
+  expect(await loadLegalDocument("terms", "pt-PT")).toBe(legalDocument("terms", "pt-BR"));
+  expect(await loadLegalDocument("privacy", "en-GB")).toBe(legalDocument("privacy", "en"));
+  expect(await loadLegalDocument("terms", "xx-YY")).toBe(legalDocument("terms", "en"));
 });
