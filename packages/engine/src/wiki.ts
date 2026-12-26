@@ -1166,6 +1166,26 @@ const SOURCE_NAME: Record<WikiImportInput["source"]["type"], string> = {
  * `importId`, a note that import already brought (same folder and title) isn't
  * made again: it comes back in `created`, so sending a batch twice is safe.
  */
+/** Batches search indexing outbox rows in a single statement inside `tx` (matches `enqueueIndex`). */
+async function enqueueWikiIndexBatch(tx: Executor, orgId: string, sourceIds: readonly string[]) {
+  if (sourceIds.length === 0) return;
+  const now = new Date();
+  for (let i = 0; i < sourceIds.length; i += 500) {
+    await tx
+      .insert(schema.outbox)
+      .values(
+        sourceIds.slice(i, i + 500).map((sourceId) => ({
+          orgId,
+          kind: "search.index",
+          payload: { kind: "wiki", sourceId },
+          nextAttemptAt: now,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+}
+
 export async function importWikiPages(
   deps: WikiDeps,
   userId: string,
@@ -1190,7 +1210,6 @@ export async function importWikiPages(
   const failed: { title: string; reason: "title" | "too_long" }[] = [];
   const note = `imported from "${sourceName}"`;
   const rows = await db.transaction(async (tx) => {
-    const made: PageRow[] = [];
     // A batch sent again (its answer was lost, or "Tentar de novo") finds its notes already in: they count as in, once.
     const mine = input.importId
       ? await tx
@@ -1207,7 +1226,20 @@ export async function importWikiPages(
       : [];
     const already = new Map(mine.map((p) => [`${p.folder}\n${p.title}`, p]));
     const again: PageRow[] = [];
+    const againIds = new Set<string>();
     const rules = await tx.select().from(wikiFolderAudiences).where(eq(wikiFolderAudiences.orgId, orgId));
+
+    // Pass 1: validate notes and collect candidate slugs in memory.
+    type ValidatedNote = {
+      note: WikiImportNote;
+      raw: string;
+      wanted: string;
+      altTitle: string;
+      altSlug: string;
+      folder: string;
+    };
+    const valid: ValidatedNote[] = [];
+    const candidateSlugs: string[] = [];
     for (const n of input.notes) {
       const raw = importTitle(n.title);
       const wanted = wikiSlug(raw);
@@ -1225,64 +1257,228 @@ export async function importWikiPages(
       } catch {
         folder = base;
       }
-      const sent =
-        already.get(`${folder}\n${raw}`) ?? already.get(`${folder}\n${importTitle(`${raw} (${sourceName})`)}`);
+      const altTitle = importTitle(`${raw} (${sourceName})`);
+      const sent = already.get(`${folder}\n${raw}`) ?? already.get(`${folder}\n${altTitle}`);
       if (sent) {
-        if (!again.includes(sent)) again.push(sent);
+        if (!againIds.has(sent.id)) {
+          againIds.add(sent.id);
+          again.push(sent);
+        }
         continue;
       }
-      const taken = (await pagesBySlug(tx, orgId, [wanted])).get(wanted);
-      const before = taken && !made.some((m) => m.id === taken.id);
+      const altSlug = wikiSlug(altTitle);
+      valid.push({ note: n, raw, wanted, altTitle, altSlug, folder });
+      candidateSlugs.push(wanted);
+      if (altSlug) candidateSlugs.push(altSlug);
+    }
+
+    // Pass 2: pre-fetch pre-existing slugs/aliases in 1 query and check if any colliding slug needs `-2`, `-3`…
+    const preExisting = valid.length > 0 ? await pagesBySlug(tx, orgId, candidateSlugs) : new Map();
+    const existingExactSlugs = new Set<string>();
+    for (const p of preExisting.values()) existingExactSlugs.add(p.slug);
+
+    type PlannedNote = {
+      note: WikiImportNote;
+      title: string;
+      slugWanted: string;
+      folder: string;
+    };
+    const planned: PlannedNote[] = [];
+    const wantedCounts = new Map<string, number>();
+    const allNoteAliases = new Set<string>();
+    for (const v of valid) {
+      const before = preExisting.has(v.wanted);
       if (before && input.onConflict === "skip") {
-        skipped.push(raw);
+        skipped.push(v.raw);
         continue;
       }
       // A clash with a page that was there before: "Glossário (Acme Vault)". Within the vault, `-2`.
-      const title = before ? importTitle(`${raw} (${sourceName})`) : raw;
-      const slugWanted = wikiSlug(title);
-      const slug = (await pagesBySlug(tx, orgId, [slugWanted])).has(slugWanted)
-        ? await freeSlug(tx, orgId, slugWanted)
-        : slugWanted;
-      const aliases = [...new Set((n.aliases ?? []).map((a) => wikiSlug(a)).filter((a) => a && a !== slug))].slice(
+      const title = before ? v.altTitle : v.raw;
+      const slugWanted = before ? v.altSlug : v.wanted;
+      planned.push({ note: v.note, title, slugWanted, folder: v.folder });
+      wantedCounts.set(slugWanted, (wantedCounts.get(slugWanted) ?? 0) + 1);
+      for (const a of v.note.aliases ?? []) {
+        const s = wikiSlug(a);
+        if (s) allNoteAliases.add(s);
+      }
+    }
+
+    const collidingPrefixes = [
+      ...new Set(
+        planned
+          .filter(
+            (p) =>
+              preExisting.has(p.slugWanted) ||
+              (wantedCounts.get(p.slugWanted) ?? 0) > 1 ||
+              allNoteAliases.has(p.slugWanted),
+          )
+          .map((p) => `${(p.slugWanted || "pagina").slice(0, 76)}-`),
+      ),
+    ];
+    if (collidingPrefixes.length > 0) {
+      const prefixArray = `{${collidingPrefixes.map((p) => `"${p}"`).join(",")}}`;
+      const prefixed = await tx
+        .select({ slug: wikiPages.slug })
+        .from(wikiPages)
+        .where(
+          and(
+            eq(wikiPages.orgId, orgId),
+            isNull(wikiPages.deletedAt),
+            sql`exists (select 1 from unnest(${prefixArray}::text[]) as pref where starts_with(${wikiPages.slug}, pref))`,
+          ),
+        );
+      for (const r of prefixed) existingExactSlugs.add(r.slug);
+    }
+
+    // Pass 3: allocate unique slugs in memory (exact parity with `freeSlug`) and prepare batch rows.
+    const batchSlugs = new Set<string>();
+    const batchAliases = new Set<string>();
+    const pageValues: (typeof wikiPages.$inferInsert)[] = [];
+    for (const p of planned) {
+      const slugTaken = preExisting.has(p.slugWanted) || batchSlugs.has(p.slugWanted) || batchAliases.has(p.slugWanted);
+      let slug = p.slugWanted;
+      if (slugTaken) {
+        const prefix = p.slugWanted || "pagina";
+        let found: string | null = null;
+        for (let n = 1; n < 200; n++) {
+          const cand = n === 1 ? prefix : `${prefix.slice(0, 76)}-${n}`;
+          if (!existingExactSlugs.has(cand) && !batchSlugs.has(cand)) {
+            found = cand;
+            break;
+          }
+        }
+        if (!found) throw new ConflictError("No free address for this page", "wiki.no_free_slug");
+        slug = found;
+      }
+      const aliases = [...new Set((p.note.aliases ?? []).map((a) => wikiSlug(a)).filter((a) => a && a !== slug))].slice(
         0,
         20,
       );
+      batchSlugs.add(slug);
+      for (const a of aliases) batchAliases.add(a);
       const attachments = Object.fromEntries(
-        Object.entries(n.attachments ?? {})
+        Object.entries(p.note.attachments ?? {})
           .filter(([name]) => name.length <= 300)
           .slice(0, 200),
       );
-      const [page] = await tx
-        .insert(wikiPages)
-        .values({
-          orgId,
-          slug,
-          aliases,
-          title,
-          body: n.body,
-          folder,
-          tags: cleanTags(n.tags) ?? [],
-          ...inherited(closestRule(rules, folder)),
-          source: {
-            type: input.source.type,
-            id: sourceName,
-            ...(input.importId ? { importId: input.importId } : {}),
-            ...(Object.keys(attachments).length ? { attachments } : {}),
-          },
-          createdByType: "person",
-          createdById: userId,
-          updatedByType: "person",
-          updatedById: userId,
-        })
-        .returning();
-      if (!page) throw new Error("wiki insert returned nothing");
-      if (page.restricted || page.editorsLimited) await requireStaysVisible(tx, actor, page);
-      await addVersion(tx, page, actor, note);
-      await syncWikiLinks(tx, orgId, { type: "page", id: page.id }, page.body);
-      await claimLinks(tx, page);
-      await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: page.id });
-      made.push(page);
+      pageValues.push({
+        orgId,
+        slug,
+        aliases,
+        title: p.title,
+        body: p.note.body,
+        folder: p.folder,
+        tags: cleanTags(p.note.tags) ?? [],
+        ...inherited(closestRule(rules, p.folder)),
+        source: {
+          type: input.source.type,
+          id: sourceName,
+          ...(input.importId ? { importId: input.importId } : {}),
+          ...(Object.keys(attachments).length ? { attachments } : {}),
+        },
+        createdByType: "person",
+        createdById: userId,
+        updatedByType: "person",
+        updatedById: userId,
+      });
     }
+
+    const made: PageRow[] = [];
+    if (pageValues.length > 0) {
+      for (let i = 0; i < pageValues.length; i += 500) {
+        const inserted = await tx
+          .insert(wikiPages)
+          .values(pageValues.slice(i, i + 500))
+          .returning();
+        made.push(...inserted);
+      }
+      if (made.length !== pageValues.length) throw new Error("wiki insert returned nothing");
+
+      // Check visibility once per distinct restricted/editor-limited inherited folder rule.
+      const checkedFolders = new Set<string>();
+      for (const page of made) {
+        if (!page.restricted && !page.editorsLimited) continue;
+        const folderKey = page.audienceFolder ?? page.id;
+        if (checkedFolders.has(folderKey)) continue;
+        checkedFolders.add(folderKey);
+        await requireStaysVisible(tx, actor, page);
+      }
+
+      // Multi-row version history insert.
+      const author = authorCols(actor);
+      const cleanNote = note.slice(0, 500);
+      for (let i = 0; i < made.length; i += 500) {
+        await tx.insert(wikiPageVersions).values(
+          made.slice(i, i + 500).map((page) => ({
+            orgId: page.orgId,
+            pageId: page.id,
+            version: page.version,
+            title: page.title,
+            body: page.body,
+            folder: page.folder,
+            tags: page.tags,
+            authorType: author.type,
+            authorId: author.id,
+            requestedByUserId: author.requestedBy,
+            note: cleanNote,
+          })),
+        );
+      }
+
+      // Multi-row wiki_links insert for brand-new pages (no DELETE needed since pages are new).
+      const parsedLinks = made.map((page) => ({
+        pageId: page.id,
+        slugs: [...new Set(parseWikiLinks(page.body).map((r) => r.slug))],
+      }));
+      const allLinkSlugs = [...new Set(parsedLinks.flatMap((p) => p.slugs))];
+      if (allLinkSlugs.length > 0) {
+        const resolvedTargets = await pagesBySlug(tx, orgId, allLinkSlugs);
+        const linkRows = parsedLinks.flatMap((p) =>
+          p.slugs.map((slug) => ({
+            orgId,
+            fromType: "page" as const,
+            fromId: p.pageId,
+            fromPageId: p.pageId,
+            channelId: null,
+            toSlug: slug,
+            toPageId: resolvedTargets.get(slug)?.id ?? null,
+          })),
+        );
+        for (let i = 0; i < linkRows.length; i += 1000) {
+          await tx
+            .insert(wikiLinks)
+            .values(linkRows.slice(i, i + 1000))
+            .onConflictDoNothing();
+        }
+      }
+
+      // Bulk claimLinks: resolve pre-existing dangling links pointing to any newly imported slug/alias.
+      const claimMap = new Map<string, string>();
+      for (const page of made) {
+        for (const k of [page.slug, ...page.aliases]) {
+          if (!claimMap.has(k)) claimMap.set(k, page.id);
+        }
+      }
+      if (claimMap.size > 0) {
+        const claimRecords = [...claimMap.entries()].map(([to_slug, page_id]) => ({ to_slug, page_id }));
+        await tx.execute(sql`
+          update ${wikiLinks} wl
+          set to_page_id = v.page_id
+          from jsonb_to_recordset(${JSON.stringify(claimRecords)}::jsonb) as v(to_slug text, page_id uuid)
+          where wl.org_id = ${orgId}::uuid
+            and wl.to_page_id is null
+            and wl.to_slug = v.to_slug
+        `);
+      }
+
+      // Multi-row outbox insert for search indexing.
+      await enqueueWikiIndexBatch(
+        tx,
+        orgId,
+        made.map((p) => p.id),
+      );
+    }
+
     await recordAudit(tx, {
       orgId,
       ...actingFor(userId),
@@ -1543,29 +1739,85 @@ export async function renameWikiPage(
             .select({ id: wikiLinks.fromId })
             .from(wikiLinks)
             .where(and(eq(wikiLinks.orgId, orgId), eq(wikiLinks.fromType, "page"), eq(wikiLinks.toPageId, page.id)));
+    const linkingIds = [...new Set(linking.map((l) => l.id))];
     const touched: string[] = [];
-    for (const { id } of linking) {
-      const [other] = await tx
+    if (linkingIds.length > 0) {
+      const others = await tx
         .select()
         .from(wikiPages)
-        .where(and(eq(wikiPages.id, id), isNull(wikiPages.deletedAt)));
-      if (!other) continue;
-      const body = rewriteLinks(other.body, oldSlugs, title);
-      if (body === other.body) continue;
-      const [saved] = await tx
-        .update(wikiPages)
-        .set({ body, version: sql`${wikiPages.version} + 1`, updatedAt: new Date() })
-        .where(eq(wikiPages.id, other.id))
-        .returning();
-      if (!saved) continue;
-      await addVersion(tx, saved, actor, `link updated: "${current.title}" → "${title}"`);
-      await syncWikiLinks(tx, orgId, { type: "page", id: saved.id }, saved.body);
-      await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: saved.id });
-      touched.push(saved.id);
+        .where(and(inArray(wikiPages.id, linkingIds), isNull(wikiPages.deletedAt)));
+      const rewrites = others.flatMap((other) => {
+        const body = rewriteLinks(other.body, oldSlugs, title);
+        return body === other.body ? [] : [{ other, body }];
+      });
+      if (rewrites.length > 0) {
+        const now = new Date();
+        const updateRecords = rewrites.map(({ other, body }) => ({ id: other.id, body }));
+        const savedRows = rowsOf<{ id: string; version: number }>(
+          await tx.execute(sql`
+            update ${wikiPages} wp
+            set body = v.body,
+                version = wp.version + 1,
+                updated_at = ${now}
+            from jsonb_to_recordset(${JSON.stringify(updateRecords)}::jsonb) as v(id uuid, body text)
+            where wp.id = v.id
+            returning wp.id, wp.version
+          `),
+        );
+        const versionById = new Map(savedRows.map((r) => [r.id, Number(r.version)]));
+        const savedRewrites = rewrites.filter(({ other }) => versionById.has(other.id));
+        const linkNote = `link updated: "${current.title}" → "${title}"`.slice(0, 500);
+        for (let i = 0; i < savedRewrites.length; i += 500) {
+          await tx.insert(wikiPageVersions).values(
+            savedRewrites.slice(i, i + 500).map(({ other, body }) => ({
+              orgId,
+              pageId: other.id,
+              version: versionById.get(other.id) ?? other.version + 1,
+              title: other.title,
+              body,
+              folder: other.folder,
+              tags: other.tags,
+              authorType: author.type,
+              authorId: author.id,
+              requestedByUserId: author.requestedBy,
+              note: linkNote,
+            })),
+          );
+        }
+        for (const { other } of savedRewrites) touched.push(other.id);
+        await tx.delete(wikiLinks).where(and(eq(wikiLinks.fromType, "page"), inArray(wikiLinks.fromId, touched)));
+        const parsed = savedRewrites.map(({ other, body }) => ({
+          pageId: other.id,
+          slugs: [...new Set(parseWikiLinks(body).map((r) => r.slug))],
+        }));
+        const allLinkSlugs = [...new Set(parsed.flatMap((p) => p.slugs))];
+        if (allLinkSlugs.length > 0) {
+          const resolvedPages = await pagesBySlug(tx, orgId, allLinkSlugs);
+          const linkRows = parsed.flatMap((p) =>
+            p.slugs.map((s) => ({
+              orgId,
+              fromType: "page" as const,
+              fromId: p.pageId,
+              fromPageId: p.pageId,
+              channelId: null,
+              toSlug: s,
+              toPageId: resolvedPages.get(s)?.id ?? null,
+            })),
+          );
+          for (let i = 0; i < linkRows.length; i += 1000) {
+            await tx
+              .insert(wikiLinks)
+              .values(linkRows.slice(i, i + 1000))
+              .onConflictDoNothing();
+          }
+        }
+      }
     }
-    // The page's own row, re-read in case it linked to itself.
-    const [fresh] = await tx.select().from(wikiPages).where(eq(wikiPages.id, page.id));
-    await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: page.id });
+    // The page's own row, re-read only if it linked to itself.
+    const fresh = touched.includes(page.id)
+      ? (await tx.select().from(wikiPages).where(eq(wikiPages.id, page.id)))[0]
+      : page;
+    await enqueueWikiIndexBatch(tx, orgId, [...new Set([...touched, page.id])]);
     await recordAudit(tx, {
       orgId,
       actor: auditActor(actor),
@@ -2334,6 +2586,7 @@ async function reapplyFolder(tx: Executor, orgId: string, path: string) {
     })
     .from(wikiPages)
     .where(and(eq(wikiPages.orgId, orgId), under));
+  const groups = new Map<string, { set: AudienceCols & { audienceFolder: string | null }; ids: string[] }>();
   let changed = 0;
   for (const page of pages) {
     const rule = closestRule(rules, page.folder);
@@ -2342,11 +2595,15 @@ async function reapplyFolder(tx: Executor, orgId: string, path: string) {
     const cols = rule ? clampTo(base, rule, await heldBy(rule)) : page.audienceFolder !== null ? OPEN : colsOf(page);
     const audienceFolder = rule && sameAudience(cols, rule) ? rule.folder : null;
     if (sameAudience(cols, page) && audienceFolder === page.audienceFolder) continue;
-    await tx
-      .update(wikiPages)
-      .set({ ...colsOf(cols), audienceFolder })
-      .where(eq(wikiPages.id, page.id));
+    const next = { ...colsOf(cols), audienceFolder };
+    const key = JSON.stringify(next);
+    const group = groups.get(key);
+    if (group) group.ids.push(page.id);
+    else groups.set(key, { set: next, ids: [page.id] });
     changed++;
+  }
+  for (const { set, ids } of groups.values()) {
+    await tx.update(wikiPages).set(set).where(inArray(wikiPages.id, ids));
   }
   return changed;
 }

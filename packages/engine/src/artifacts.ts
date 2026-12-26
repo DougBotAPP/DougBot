@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type BlobStore,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
@@ -40,7 +41,7 @@ import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
-import { runAuthorityById, runPerson, UUID } from "./authority";
+import { type RunAuthority, runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
 import { caches, cachesEnabled } from "./cache";
@@ -97,12 +98,13 @@ export { tableToCsv };
 
 import { assertStorageRoom } from "./limits";
 import { fileLinkLine } from "./message-links";
-import { can, getMembership, requireActiveMembership } from "./organizations";
+import { can, getMembership, type Membership, requireActiveMembership } from "./organizations";
 import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { isTeamWorkAttachment, teamWorkAttachmentSql, teamWorkScope } from "./portal-attachments";
 import { routineCreatorOf } from "./requester";
+import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { agentSearchChannels, enqueueIndex, isRightHandAgent } from "./search";
 import { registerDocumentBuilder } from "./search-sources";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
@@ -3319,6 +3321,26 @@ export async function shareArtifact(
   return { artifact: shared, copied, from: { channelId: a.channelId, kind: origin?.kind ?? null } };
 }
 
+/** Batches search indexing outbox rows in a single statement inside `tx` (matches `enqueueIndex`). */
+async function enqueueIndexBatch(tx: Executor, orgId: string, kind: "file", sourceIds: readonly string[]) {
+  if (sourceIds.length === 0) return;
+  const now = new Date();
+  for (let i = 0; i < sourceIds.length; i += 500) {
+    await tx
+      .insert(schema.outbox)
+      .values(
+        sourceIds.slice(i, i + 500).map((sourceId) => ({
+          orgId,
+          kind: "search.index",
+          payload: { kind, sourceId },
+          nextAttemptAt: now,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+}
+
 /**
  * Files saved before `placeFile` still sit in rooms no person reads, written by agents told nobody reads them. Each goes
  * to the one person its runs worked for, in their DM with the agent, however wide the place its routine reports to: a
@@ -3340,47 +3362,190 @@ export async function surfaceRoomFiles(db: Database) {
         isNull(artifacts.deletedAt),
       ),
     );
-  let moved = 0;
+  if (stuck.length === 0) return 0;
+
+  // Batch-load versions + projected run/agent/trigger fields across all stuck files (avoids full transcript JSONB).
+  const versionRows = await db
+    .select({
+      artifactId: artifactVersions.artifactId,
+      version: artifactVersions.version,
+      note: artifactVersions.note,
+      runId: schema.agentRuns.id,
+      runOrgId: schema.agentRuns.orgId,
+      agentId: schema.agentRuns.agentId,
+      background: schema.agentRuns.background,
+      agentExists: schema.agents.id,
+      agentOwnerUserId: schema.agents.ownerUserId,
+      triggerAuthorType: schema.messages.authorType,
+      triggerAuthorUserId: schema.messages.authorUserId,
+      triggerMeta: schema.messages.meta,
+    })
+    .from(artifactVersions)
+    .leftJoin(schema.agentRuns, eq(schema.agentRuns.id, artifactVersions.runId))
+    .leftJoin(schema.agents, eq(schema.agents.id, schema.agentRuns.agentId))
+    .leftJoin(
+      schema.messages,
+      and(eq(schema.messages.id, schema.agentRuns.triggerMessageId), eq(schema.messages.orgId, schema.agentRuns.orgId)),
+    )
+    .where(
+      inArray(
+        artifactVersions.artifactId,
+        stuck.map((a) => a.id),
+      ),
+    );
+
+  type VersionJoinRow = (typeof versionRows)[number];
+  const versionsByArtifact = new Map<string, VersionJoinRow[]>();
+  for (const row of versionRows) {
+    const list = versionsByArtifact.get(row.artifactId);
+    if (list) list.push(row);
+    else versionsByArtifact.set(row.artifactId, [row]);
+  }
+
+  // Keep only files with >= 1 version, no "From …" connector/email note, and a backing agent run on every version.
+  const candidates: { a: (typeof stuck)[number]; made: VersionJoinRow[] }[] = [];
+  const uniqueRuns = new Map<string, { orgId: string; row: VersionJoinRow }>();
   for (const a of stuck) {
-    const made = await db
-      .select({ run: schema.agentRuns, note: artifactVersions.note })
-      .from(artifactVersions)
-      .leftJoin(schema.agentRuns, eq(schema.agentRuns.id, artifactVersions.runId))
-      .where(eq(artifactVersions.artifactId, a.id));
+    const made = versionsByArtifact.get(a.id) ?? [];
+    if (made.length === 0) continue;
     // "From …": what a connector or an email brought in, which nobody may have meant for people.
     if (made.some((m) => m.note?.startsWith("From "))) continue;
-    const runs = made.flatMap((m) => (m.run ? [m.run] : []));
-    const [run] = runs;
-    if (!run || runs.length !== made.length) continue;
-    const people = await Promise.all(
-      runs.map(async (r) => {
-        const authority = await runAuthorityById(db, a.orgId, r.id);
-        return (await answersAgentsOnly(db, a.orgId, r.id))
-          ? null
-          : (authority.personId ?? routineCreatorOf(authority));
-      }),
-    );
+    if (made.some((m) => !m.runId || !m.agentId)) continue;
+    candidates.push({ a, made });
+    for (const m of made) {
+      const key = `${a.orgId}:${m.runId}`;
+      if (!uniqueRuns.has(key)) uniqueRuns.set(key, { orgId: a.orgId, row: m });
+    }
+  }
+  if (candidates.length === 0) return 0;
+
+  // Resolve who each unique run worked for (fast-path direct person/routine triggers; fall back to runAuthorityById).
+  const runPersonRaw = new Map<string, string | null>();
+  const authorityCache = new Map<string, Promise<RunAuthority>>();
+  const talkChecksByOrg = new Map<string, Set<string>>();
+  for (const [key, { orgId, row }] of uniqueRuns) {
+    let person: string | null;
+    if (row.background) {
+      person = routineBriefOf(row.triggerMeta)?.creatorUserId ?? null;
+    } else if (
+      row.triggerAuthorType === "person" &&
+      !routineBriefOf(row.triggerMeta) &&
+      row.triggerMeta?.background !== true &&
+      row.triggerAuthorUserId
+    ) {
+      person = row.triggerAuthorUserId;
+    } else {
+      let pending = authorityCache.get(key);
+      if (!pending) {
+        pending = runAuthorityById(db, orgId, row.runId as string);
+        authorityCache.set(key, pending);
+      }
+      const authority = await pending;
+      person = authority.personId ?? routineCreatorOf(authority);
+    }
+    runPersonRaw.set(key, person);
+    if (person && row.agentExists && row.agentOwnerUserId !== person) {
+      let set = talkChecksByOrg.get(orgId);
+      if (!set) {
+        set = new Set();
+        talkChecksByOrg.set(orgId, set);
+      }
+      set.add(person);
+    }
+  }
+
+  // Batch-check `talk_to_agents` once per org for non-owner candidates (matches `answersAgentsOnly` → `canTalkTo`).
+  const talkersByOrg = new Map<string, Set<string>>();
+  for (const [orgId, personSet] of talkChecksByOrg) {
+    const personIds = [...personSet];
+    const rows = await db
+      .select({ userId: schema.organizationMembers.userId })
+      .from(schema.organizationMembers)
+      .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
+      .where(
+        and(
+          eq(schema.organizationMembers.orgId, orgId),
+          inArray(schema.organizationMembers.userId, personIds),
+          accountInUse,
+          maySql(sql`${orgId}::uuid`, schema.organizationMembers.userId, "talk_to_agents"),
+        ),
+      );
+    talkersByOrg.set(orgId, new Set(rows.map((r) => r.userId)));
+  }
+
+  const runEffectivePerson = new Map<string, string | null>();
+  for (const [key, { orgId, row }] of uniqueRuns) {
+    const person = runPersonRaw.get(key) ?? null;
+    if (!person) {
+      runEffectivePerson.set(key, null);
+      continue;
+    }
+    const agentsOnly =
+      Boolean(row.agentExists) && row.agentOwnerUserId !== person && !(talkersByOrg.get(orgId)?.has(person) ?? false);
+    runEffectivePerson.set(key, agentsOnly ? null : person);
+  }
+
+  // Deduplicate `openDm` per `(orgId, person, agentId)` and group moves per org for 1 transaction per org.
+  type PlannedMove = { id: string; roomId: string; dmId: string; person: string };
+  const dmCache = new Map<string, Promise<typeof channels.$inferSelect | null>>();
+  const movesByOrg = new Map<string, PlannedMove[]>();
+  for (const { a, made } of candidates) {
+    const people = made.map((m) => runEffectivePerson.get(`${a.orgId}:${m.runId}`) ?? null);
     const person = people[0];
     if (!person || people.some((p) => p !== person)) continue;
-    // Refused for someone who left or whom the agent no longer answers: the file stays.
-    const dm = await openDm(db, person, a.orgId, { agentId: run.agentId }).catch(() => null);
+    const agentId = made[0]?.agentId;
+    if (!agentId) continue;
+    const dmKey = `${a.orgId}:${person}:${agentId}`;
+    let dmPromise = dmCache.get(dmKey);
+    if (!dmPromise) {
+      // Refused for someone who left or whom the agent no longer answers: the file stays.
+      dmPromise = openDm(db, person, a.orgId, { agentId }).catch(() => null);
+      dmCache.set(dmKey, dmPromise);
+    }
+    const dm = await dmPromise;
     if (!dm) continue;
-    await db.transaction(async (tx) => {
-      await tx
-        .update(artifacts)
-        .set({ channelId: dm.id, threadId: null })
-        .where(and(eq(artifacts.id, a.id), eq(artifacts.channelId, a.roomId)));
-      await enqueueIndex(tx, { orgId: a.orgId, kind: "file", sourceId: a.id });
-      await recordAudit(tx, {
-        orgId: a.orgId,
-        actor: { type: "system", id: null },
-        action: "artifact.surfaced",
-        target: { type: "artifact", id: a.id },
-        details: { fromChannelId: a.roomId, toChannelId: dm.id, personId: person },
-      });
+    const list = movesByOrg.get(a.orgId);
+    const move: PlannedMove = { id: a.id, roomId: a.roomId, dmId: dm.id, person };
+    if (list) list.push(move);
+    else movesByOrg.set(a.orgId, [move]);
+  }
+
+  let moved = 0;
+  for (const [orgId, items] of movesByOrg) {
+    const movedItems = await db.transaction(async (tx) => {
+      const records = items.map((item) => ({ id: item.id, room_id: item.roomId, dm_id: item.dmId }));
+      const updated = rowsOf<{ id: string }>(
+        await tx.execute(sql`
+          update ${artifacts} a
+          set channel_id = v.dm_id, thread_id = null
+          from jsonb_to_recordset(${JSON.stringify(records)}::jsonb) as v(id uuid, room_id uuid, dm_id uuid)
+          where a.id = v.id and a.channel_id = v.room_id
+          returning a.id
+        `),
+      );
+      const updatedIds = new Set(updated.map((r) => r.id));
+      const actual = items.filter((i) => updatedIds.has(i.id));
+      if (actual.length === 0) return actual;
+      await enqueueIndexBatch(
+        tx,
+        orgId,
+        "file",
+        actual.map((i) => i.id),
+      );
+      await recordAuditBatch(
+        tx,
+        orgId,
+        actual.map((i) => ({
+          actor: { type: "system" as const, id: null },
+          action: "artifact.surfaced",
+          target: { type: "artifact", id: i.id },
+          details: { fromChannelId: i.roomId, toChannelId: i.dmId, personId: i.person },
+        })),
+      );
+      return actual;
     });
-    caches.artifacts.delete(`${a.orgId}:${a.id}`);
-    moved++;
+    for (const item of movedItems) caches.artifacts.delete(`${orgId}:${item.id}`);
+    moved += movedItems.length;
   }
   return moved;
 }
@@ -4476,6 +4641,34 @@ export async function writeLiveAssetBlob(
   return { storageConfigId: location.storageConfigId, key };
 }
 
+const BLOB_CONCURRENCY = 8;
+
+/** Runs `fn` over `items` with bounded concurrency, preserving input order and propagating the first error. */
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed) {
+      const idx = next++;
+      if (idx >= items.length) return;
+      try {
+        results[idx] = await fn(items[idx] as T, idx);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /**
  * Copies a live file's pictures to another, keeping their ids (the copied document points at them): blobs first,
  * rows for the caller's transaction. A picture missing from storage is left out (the copy draws its placeholder).
@@ -4486,14 +4679,22 @@ async function copyLiveAssets(deps: ArtifactDeps, orgId: string, fromId: string,
   const location = await deps.blobs.forOrg(orgId);
   const total = rows.reduce((n, r) => n + r.size, 0);
   if (location.storageConfigId === null) await assertStorageRoom(deps.db, orgId, total);
-  const copies: (typeof schema.liveAssets.$inferInsert)[] = [];
-  for (const r of rows) {
-    const source = await deps.blobs.forConfig(orgId, r.storageConfigId).catch(() => null);
+  const sources = new Map<string | null, Promise<BlobStore | null>>();
+  const sourceFor = (storageConfigId: string | null) => {
+    let pending = sources.get(storageConfigId);
+    if (!pending) {
+      pending = deps.blobs.forConfig(orgId, storageConfigId).catch(() => null);
+      sources.set(storageConfigId, pending);
+    }
+    return pending;
+  };
+  const copies = await mapConcurrent(rows, BLOB_CONCURRENCY, async (r) => {
+    const source = await sourceFor(r.storageConfigId);
     const object = await source?.get(r.blobKey).catch(() => null);
-    if (!object) continue;
+    if (!object) return null;
     const key = `${location.prefix}artifacts/${toId}/assets/${r.id}-${Bun.randomUUIDv7()}`;
     await location.store.put(key, object.body, { contentType: r.contentType });
-    copies.push({
+    return {
       id: r.id,
       orgId,
       artifactId: toId,
@@ -4509,9 +4710,9 @@ async function copyLiveAssets(deps: ArtifactDeps, orgId: string, fromId: string,
       createdByType: r.createdByType,
       createdById: r.createdById,
       runId: r.runId,
-    });
-  }
-  return copies;
+    } satisfies typeof schema.liveAssets.$inferInsert;
+  });
+  return copies.filter((c): c is NonNullable<typeof c> => c !== null);
 }
 
 /** A picture a new live file starts with: its id (what the document names), bytes and what they are. */
@@ -4531,16 +4732,16 @@ async function storeLivePictures(
   fileId: string,
   pictures: readonly LivePicture[],
 ) {
+  if (pictures.length === 0) return [];
   const location = await deps.blobs.forOrg(orgId);
   const total = pictures.reduce((n, p) => n + p.bytes.byteLength, 0);
   if (location.storageConfigId === null) await assertStorageRoom(deps.db, orgId, total);
   const by = actor.type === "person" ? { type: "person", id: actor.userId } : { type: "agent", id: actor.agentId };
   const runId = actor.type === "agent" && actor.runId && UUID.test(actor.runId) ? actor.runId : null;
-  const rows: (typeof schema.liveAssets.$inferInsert)[] = [];
-  for (const p of pictures) {
+  return mapConcurrent(pictures, BLOB_CONCURRENCY, async (p) => {
     const key = `${location.prefix}artifacts/${fileId}/assets/${p.id}-${Bun.randomUUIDv7()}`;
     await location.store.put(key, p.bytes, { contentType: p.contentType });
-    rows.push({
+    return {
       id: p.id,
       orgId,
       artifactId: fileId,
@@ -4555,9 +4756,8 @@ async function storeLivePictures(
       createdByType: by.type,
       createdById: by.id,
       runId,
-    });
-  }
-  return rows;
+    } satisfies typeof schema.liveAssets.$inferInsert;
+  });
 }
 
 /**
@@ -4976,6 +5176,228 @@ export async function countByFolder(
 /** At most this many files are filed, kept or trashed in one call. */
 export const FILE_BATCH_MAX = 200;
 
+/** Batch-loads and verifies `writable` across `unique` artifact ids, preserving exact per-id refusal semantics. */
+async function loadWritableBatch(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  unique: string[],
+  membership: Membership | null,
+): Promise<ArtifactRow[]> {
+  const validIds = unique.filter((id) => UUID.test(id));
+  const loaded = validIds.length
+    ? await deps.db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, validIds), isNull(artifacts.deletedAt)))
+    : [];
+  const byId = new Map(loaded.map((a) => [a.id, a]));
+  const rows: ArtifactRow[] = [];
+  for (const id of unique) {
+    const a = byId.get(id);
+    if (!a) {
+      if (actor.type === "agent") throw await agentRefusal(deps.db, actor, orgId, id);
+      throw new NotFoundError("Artifact not found");
+    }
+    rows.push(a);
+  }
+
+  if (actor.type === "person") {
+    const m = membership ?? (await requireActiveMembership(deps.db, actor.userId, orgId));
+    const isAdmin = can(m, "administrator");
+    const roleSet = new Set(m.roleIds);
+    const needsChannel: ArtifactRow[] = [];
+    const needsTeamWork: ArtifactRow[] = [];
+    for (const a of rows) {
+      if (a.share === "everyone") continue;
+      if (
+        a.share === "people" &&
+        (a.shareUserIds.includes(actor.userId) || isAdmin || a.shareRoleIds.some((r) => roleSet.has(r)))
+      ) {
+        continue;
+      }
+      if (!a.channelId) {
+        if (madeByPerson(a, actor.userId) || isAdmin) continue;
+        needsTeamWork.push(a);
+        continue;
+      }
+      needsChannel.push(a);
+    }
+    if (needsChannel.length > 0) {
+      const chanIds = [...new Set(needsChannel.map((a) => a.channelId as string))];
+      const readableChans = await deps.db
+        .select({ id: channels.id })
+        .from(channels)
+        .leftJoin(
+          channelMembers,
+          and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, actor.userId)),
+        )
+        .where(
+          and(
+            eq(channels.orgId, orgId),
+            inArray(channels.id, chanIds),
+            or(
+              and(eq(channels.kind, "task"), taskReaderSql(sql`${channels.id}`, sql`${actor.userId}::text`)),
+              and(
+                eq(channels.kind, "file"),
+                fileConversationReaderSql(sql`${channels.id}`, sql`${actor.userId}::text`),
+              ),
+              and(
+                sql`${channels.kind} not in ('task', 'file')`,
+                or(
+                  isNotNull(channelMembers.id),
+                  and(eq(channels.visibility, "public"), eq(channels.kind, "channel")),
+                  isAdmin ? eq(channels.kind, "channel") : undefined,
+                ),
+              ),
+            ),
+          ),
+        );
+      const readableChanSet = new Set(readableChans.map((c) => c.id));
+      for (const a of needsChannel) {
+        if (!readableChanSet.has(a.channelId as string)) needsTeamWork.push(a);
+      }
+    }
+    if (needsTeamWork.length > 0) {
+      const [portalIds, scope] = await Promise.all([
+        portalCardFiles ? portalCardFiles(deps.db, orgId).catch(() => null) : Promise.resolve(null),
+        teamWorkScope(deps.db, orgId),
+      ]);
+      for (const a of needsTeamWork) {
+        const ok =
+          (portalIds?.has(a.id) ?? false) ||
+          scope.files.has(a.id) ||
+          (a.channelId !== null && scope.conversations.has(a.channelId));
+        if (!ok) throw new NotFoundError("Artifact not found");
+      }
+    }
+    return rows;
+  }
+
+  // Agent actor: the right hand reaches and changes every live file in its workspace.
+  if (await isRightHandAgent(deps.db, orgId, actor.agentId)) return rows;
+
+  const searchChanSet = new Set(
+    await agentSearchChannels(deps.db, orgId, actor.agentId, actor.channelId, { files: true }),
+  );
+  const inSearch: ArtifactRow[] = [];
+  const outsideSearch: ArtifactRow[] = [];
+  const failedIds = new Set<string>();
+
+  for (const a of rows) {
+    if (a.conversationChannelId && a.conversationChannelId === actor.channelId) continue;
+    if (!a.channelId) {
+      if (!(a.share === "everyone" || (a.createdByType === "agent" && a.createdById === actor.agentId))) {
+        failedIds.add(a.id);
+      }
+      continue;
+    }
+    if (searchChanSet.has(a.channelId)) inSearch.push(a);
+    else outsideSearch.push(a);
+  }
+
+  let callerReaderPromise: Promise<string | null> | null = null;
+  const callerReaderOf = () => {
+    if (!callerReaderPromise) callerReaderPromise = readerOfRun(deps.db, orgId, actor.runId).catch(() => null);
+    return callerReaderPromise;
+  };
+  const checkMadeForSamePerson = async (targets: ArtifactRow[]) => {
+    if (targets.length === 0) return;
+    const callerReader = await callerReaderOf();
+    const versions = await deps.db
+      .select({ artifactId: artifactVersions.artifactId, runId: artifactVersions.runId })
+      .from(artifactVersions)
+      .where(
+        inArray(
+          artifactVersions.artifactId,
+          targets.map((a) => a.id),
+        ),
+      );
+    const byArt = new Map<string, (string | null)[]>();
+    for (const v of versions) {
+      const list = byArt.get(v.artifactId);
+      if (list) list.push(v.runId);
+      else byArt.set(v.artifactId, [v.runId]);
+    }
+    const runReaders = new Map<string, Promise<string | null>>();
+    const readerFor = (runId: string) => {
+      let p = runReaders.get(runId);
+      if (!p) {
+        p = readerOfRun(deps.db, orgId, runId);
+        runReaders.set(runId, p);
+      }
+      return p;
+    };
+    for (const a of targets) {
+      const runs = byArt.get(a.id) ?? [];
+      if (runs.length === 0 || runs.some((r) => !r)) {
+        failedIds.add(a.id);
+        continue;
+      }
+      const matched = await Promise.all(runs.map(async (r) => (await readerFor(r as string)) === callerReader));
+      if (!matched.every(Boolean)) failedIds.add(a.id);
+    }
+  };
+
+  if (inSearch.length > 0) {
+    const chanIds = [...new Set(inSearch.map((a) => a.channelId as string))];
+    const chanRows = await deps.db
+      .select({ id: channels.id, kind: channels.kind, dmKey: channels.dmKey })
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), inArray(channels.id, chanIds)));
+    const agentsDmSet = new Set(
+      chanRows.filter((c) => isAgentOnlyDm(c) && !isRoutineRoomKey(c.dmKey)).map((c) => c.id),
+    );
+    if (agentsDmSet.size > 0) {
+      await checkMadeForSamePerson(inSearch.filter((a) => agentsDmSet.has(a.channelId as string)));
+    }
+  }
+
+  if (outsideSearch.length > 0) {
+    const person = await runPerson(deps.db, orgId, actor.runId ?? undefined);
+    const sharedChanSet =
+      person !== null
+        ? new Set(await requesterSharedChannels(deps.db, orgId, actor.agentId, person))
+        : new Set<string>();
+    const needOwnRoom = outsideSearch.filter((a) => !sharedChanSet.has(a.channelId as string));
+    if (needOwnRoom.length > 0) {
+      const room = await agentRoom(deps.db, orgId, actor.channelId);
+      if (!room) {
+        for (const a of needOwnRoom) failedIds.add(a.id);
+      } else {
+        const madeIn = await deps.db
+          .selectDistinct({ artifactId: artifactVersions.artifactId })
+          .from(artifactVersions)
+          .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, artifactVersions.runId))
+          .where(
+            and(
+              inArray(
+                artifactVersions.artifactId,
+                needOwnRoom.map((a) => a.id),
+              ),
+              eq(schema.agentRuns.channelId, actor.channelId),
+            ),
+          );
+        const madeInSet = new Set(madeIn.map((r) => r.artifactId));
+        const inRoom: ArtifactRow[] = [];
+        for (const a of needOwnRoom) {
+          if (madeInSet.has(a.id)) inRoom.push(a);
+          else failedIds.add(a.id);
+        }
+        if (inRoom.length > 0 && !isRoutineRoomKey(room.dmKey)) {
+          await checkMadeForSamePerson(inRoom);
+        }
+      }
+    }
+  }
+
+  if (failedIds.size > 0) {
+    const firstFailed = rows.find((a) => failedIds.has(a.id));
+    if (firstFailed) await writable(deps, actor, orgId, firstFailed.id);
+  }
+  return rows;
+}
+
 /**
  * Files these files in a folder (null: the top of the Drive). A person needs `upload_files` and to read each file; an
  * agent, to reach where each lives (`writable`). Filing never changes who sees a file. Every file is checked before any
@@ -4991,8 +5413,9 @@ export async function fileArtifacts(
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
   if (unique.length > FILE_BATCH_MAX) throw new ValidationError(`At most ${FILE_BATCH_MAX} files at a time`);
+  let membership: Membership | null = null;
   if (actor.type === "person") {
-    const membership = await requireActiveMembership(deps.db, actor.userId, orgId);
+    membership = await requireActiveMembership(deps.db, actor.userId, orgId);
     if (!can(membership, "upload_files")) throw new ForbiddenError();
   }
   if (folderId !== null) {
@@ -5004,8 +5427,7 @@ export async function fileArtifacts(
       : [];
     if (!folder) throw new NotFoundError("Folder not found", "drive.folder_not_found");
   }
-  const rows: ArtifactRow[] = [];
-  for (const id of unique) rows.push(await writable(deps, actor, orgId, id));
+  const rows = await loadWritableBatch(deps, actor, orgId, unique, membership);
   const moved = await deps.db.transaction(async (tx) => {
     const out = await tx
       .update(artifacts)
@@ -5021,15 +5443,17 @@ export async function fileArtifacts(
         ),
       )
       .returning();
-    for (const a of out) {
-      await recordAudit(tx, {
-        orgId,
-        ...auditActor(authorOf(actor)),
+    const who = auditActor(authorOf(actor));
+    await recordAuditBatch(
+      tx,
+      orgId,
+      out.map((a) => ({
+        ...who,
         action: "artifact.filed",
         target: { type: "artifact", id: a.id },
         details: { title: a.title, folderId },
-      });
-    }
+      })),
+    );
     return out;
   });
   for (const a of moved) caches.artifacts.delete(`${orgId}:${a.id}`);
