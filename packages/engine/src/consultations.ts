@@ -2972,9 +2972,8 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
       version: sql<string>`${agentConsultations}.xmin::text`,
       target: agentRuns.status,
       handedOn: handedOnSql,
-      code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
-      resetsAt: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'resetsAt'`,
-      until: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'until'`,
+      waitBrain: sql<{ code?: unknown; resetsAt?: unknown; until?: unknown } | null>`case
+        when ${agentRuns.status} = 'waiting_input' then ${agentRuns.transcript}->'waitingForBrain' end`,
       outage: outageParkedSql,
       waitingMachineId: agentRuns.waitingMachineId,
       machine: { online: machines.online, lastSeenAt: machines.lastSeenAt, deletedAt: machines.deletedAt },
@@ -2993,20 +2992,11 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
     .limit(200);
   let closed = 0;
   const announced = new Set<string>();
-  for (const {
-    row,
-    version,
-    target,
-    handedOn,
-    code,
-    resetsAt,
-    until,
-    outage,
-    waitingMachineId,
-    machine,
-    since,
-    wake,
-  } of rows) {
+  for (const { row, version, target, handedOn, waitBrain, outage, waitingMachineId, machine, since, wake } of rows) {
+    const wb = waitBrain && typeof waitBrain === "object" && !Array.isArray(waitBrain) ? waitBrain : null;
+    const code = wb?.code != null ? String(wb.code) : null;
+    const resetsAt = wb?.resetsAt != null ? String(wb.resetsAt) : null;
+    const until = wb?.until != null ? String(wb.until) : null;
     const unchanged = sql`${agentConsultations}.xmin::text = ${version}`;
     const started = target ? Number(since) : row.createdAt.getTime();
     const computerOnline = machine ? machineOnline(machine, now) : false;

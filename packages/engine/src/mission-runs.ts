@@ -32,7 +32,8 @@ export async function enqueueRunJob(
       id: agentRuns.id,
       orgId: agentRuns.orgId,
       status: agentRuns.status,
-      waitCode: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
+      waitCode: sql<string | null>`case when ${agentRuns.status} = 'waiting_input'
+        then ${agentRuns.transcript}->'waitingForBrain'->>'code' end`,
     })
     .from(agentRuns)
     .where(

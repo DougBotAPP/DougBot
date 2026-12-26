@@ -14,7 +14,7 @@ import {
   sql,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
-import { outageIn, waitSinceIn, workStateOf } from "./agent-work";
+import { outageFromRecord, waitSinceFromRecord, waitTranscriptJoin, workStateOf } from "./agent-work";
 import { decidableBySql } from "./approvals";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -1038,18 +1038,20 @@ const threadWorkRunsSql = (orgId: string) => sql`(select coalesce(json_agg(json_
     'status', x.status, 'machine', x.machine, 'outage', x.outage, 'code', x.code, 'started', x.started,
     'waited', x.waited)), '[]'::json)
   from (
-    select ar.agent_id as agent, ar.status, ar.waiting_machine_id is not null as machine, ${outageIn("ar")} as outage,
-      ar.transcript->'waitingForBrain'->>'code' as code, coalesce(ar.started_at, ar.created_at) as started,
-      ${waitSinceIn("ar")} as waited
+    select ar.agent_id as agent, ar.status, ar.waiting_machine_id is not null as machine, ${outageFromRecord("ar", "atr")} as outage,
+      case when ar.status = 'waiting_input' then atr."waitingForBrain"->>'code' end as code, coalesce(ar.started_at, ar.created_at) as started,
+      ${waitSinceFromRecord("ar", "atr")} as waited
     from ${schema.agentRuns} ar
+    ${waitTranscriptJoin("ar", "atr")}
     where ar.org_id = ${orgId}::uuid and ar.thread_root_id = l.id and ar.status in ${ACTIVE_RUN}
     union all
-    select hr.agent_id, hr.status, hr.waiting_machine_id is not null, ${outageIn("hr")},
-      hr.transcript->'waitingForBrain'->>'code',
-      hc.created_at, ${waitSinceIn("hr")}
+    select hr.agent_id, hr.status, hr.waiting_machine_id is not null, ${outageFromRecord("hr", "htr")},
+      case when hr.status = 'waiting_input' then htr."waitingForBrain"->>'code' end,
+      hc.created_at, ${waitSinceFromRecord("hr", "htr")}
     from ${schema.agentRuns} ar
     join ${schema.agentConsultations} hc on hc.org_id = ${orgId}::uuid and hc.asker_run_id = ar.id and hc.status = 'open'
     join ${schema.agentRuns} hr on hr.id = hc.target_run_id and hr.status in ${ACTIVE_RUN}
+    ${waitTranscriptJoin("hr", "htr")}
     where ar.org_id = ${orgId}::uuid and ar.thread_root_id = l.id
   ) x)`;
 

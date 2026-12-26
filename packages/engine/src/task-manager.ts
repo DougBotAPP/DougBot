@@ -6,12 +6,13 @@ import {
   type AgentWorkState,
   agentsOnlyIn,
   anchorsSql,
-  outageIn,
-  outageQuotaIn,
+  outageFromRecord,
+  outageQuotaFromRecord,
   type QuotaWait,
   quotaWaitOf,
-  waitSinceIn,
+  waitSinceFromRecord,
   waitsOnViewerIn,
+  waitTranscriptJoin,
   workStateOf,
 } from "./agent-work";
 import { ACCESS_COLUMNS, managesAgentSql } from "./audience";
@@ -395,22 +396,24 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
         su.name as stopper_name,
         ${
           // An ended run's wait is never read, and reading it would detoast every candidate's transcript (a large
-          // jsonb) before the sort keeps the last few.
+          // jsonb) before the sort keeps the last few. Active runs reuse the single-detoast lateral `tr`.
           which.active
-            ? sql`coalesce(r.transcript->'waitingForBrain', case when r.status = 'running' and r.waiting_machine_id is not null
-          then '{"code":"busy"}'::jsonb end)`
+            ? sql`case when r.status = 'waiting_input' then tr."waitingForBrain"
+          when r.status = 'running' and r.waiting_machine_id is not null
+          then coalesce(tr."waitingForBrain", '{"code":"busy"}'::jsonb) end`
             : sql`null`
         } as wait, pause.data as wait_pause, r.waiting_machine_id,
         rt.created_by_user_id as routine_creator, ${managesSql(userId)} as manages,
         ${which.active ? waitsOnViewerIn("r", userId) : sql`false`} as you,
-        ${which.active ? outageIn("r") : sql`false`} as outage,
-        ${which.active ? outageQuotaIn("r") : sql`null`} as outage_quota,
-        ${which.active ? waitSinceIn("r") : sql`null`} as wait_since,
+        ${which.active ? outageFromRecord("r") : sql`false`} as outage,
+        ${which.active ? outageQuotaFromRecord("r") : sql`null`} as outage_quota,
+        ${which.active ? waitSinceFromRecord("r") : sql`null`} as wait_since,
         ${which.active ? CARD_OF_RUN : sql`null`} as card_id,
         ${which.active ? HANDED_AT : sql`null`} as handed_at`;
   const extra = central
     ? sql``
     : sql`
+      ${which.active ? waitTranscriptJoin("r") : sql``}
       left join ${machines} mc on mc.org_id = ${orgId}::uuid and mc.id = a.machine_id
       left join lateral (
         select m.author_user_id, m.author_agent_id from ${messages} m
@@ -432,7 +435,7 @@ function visibleRunsSql(userId: string, orgId: string, which: TaskList, central 
         select s.data->'pause' as data from ${agentRunSteps} s
         where s.run_id = r.id and s.kind = 'error' and s.data->>'reason' = 'usage_wait'
         order by s.seq desc limit 1
-      ) pause on ${which.active ? sql`r.transcript->'waitingForBrain'->>'code' = 'usage_pause'` : sql`false`}`;
+      ) pause on ${which.active ? sql`r.status = 'waiting_input' and tr."waitingForBrain"->>'code' = 'usage_pause'` : sql`false`}`;
   return sql`select r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id,
         r.reply_in_thread, r.started_at, r.created_at, r.finished_at, c.kind, c.dm_key, t.title, r.background,
         rt.id as routine_id, rt.name as routine_name, w.title as work_title,

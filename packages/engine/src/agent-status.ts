@@ -12,7 +12,7 @@ import { requirePermission } from "./organizations";
 import { type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
-import { computerWaitOf, outageParkedOf, outageParkedSql, outageQuotaSql, usageWaitOf } from "./runs";
+import { computerWaitOf, outageParkedOf, usageWaitOf } from "./runs";
 import { SECRET_HOLD_MS } from "./secret-hold";
 import { toolGroupKey } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
@@ -255,20 +255,43 @@ export async function loadAgentStatuses(
         heartbeatAt: agentRuns.heartbeatAt,
         updatedAt: agentRuns.updatedAt,
         waitingMachineId: agentRuns.waitingMachineId,
-        outage: outageParkedSql,
-        quota: outageQuotaSql,
-        // A long-work pause (ADR 0118) reads as the wait on what it paused on.
-        waitCode: sql<string | null>`case when ${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause'
-          then (case when ${agentRuns.transcript}->'waitingForBrain'->>'source' = 'budget' then 'budget' else 'plan_limit' end)
-          else ${agentRuns.transcript}->'waitingForBrain'->>'code' end`,
-        /** A conversation's catch-up: waiting on its plan or budget itself (not long work paused near one). */
-        catchUp: sql<"plan_limit" | "budget" | null>`case when ${agentRuns.status} = 'waiting_input'
-          and ${agentRuns.transcript}->'waitingForBrain'->>'code' in ('plan_limit', 'budget')
-          then ${agentRuns.transcript}->'waitingForBrain'->>'code' end`,
-        resetsAt: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'resetsAt'`,
+        // Transcript is a large TOASTed jsonb: detoast at most once, only for waiting_input runs.
+        waitInfo: sql<{ wait: unknown; outage: unknown } | null>`case
+          when ${agentRuns.status} = 'waiting_input' and ${agentRuns.transcript} is not null
+          then (select jsonb_build_object(
+            'wait', tr."waitingForBrain",
+            'outage', case when ${agentRuns.waitingMachineId} is null then tr."outage" end
+          ) from jsonb_to_record(${agentRuns.transcript}) as tr("waitingForBrain" jsonb, "outage" jsonb)) end`,
       })
       .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.status, [...ACTIVE, ...WAITING]), ...ofRuns)),
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.status, [...ACTIVE, ...WAITING]), ...ofRuns))
+      .then((rows) =>
+        rows.map(({ waitInfo, ...r }) => {
+          const rawWait = r.status === "waiting_input" ? (waitInfo?.wait ?? null) : null;
+          const waitObj =
+            rawWait !== null && typeof rawWait === "object" && !Array.isArray(rawWait)
+              ? (rawWait as Record<string, unknown>)
+              : null;
+          const rawCode = waitObj?.code != null ? String(waitObj.code) : null;
+          const source = waitObj?.source != null ? String(waitObj.source) : null;
+          // A long-work pause (ADR 0118) reads as the wait on what it paused on.
+          const waitCode = rawCode === "usage_pause" ? (source === "budget" ? "budget" : "plan_limit") : rawCode;
+          // A conversation's catch-up: waiting on its plan or budget itself (not long work paused near one).
+          const catchUp: "plan_limit" | "budget" | null =
+            rawCode === "plan_limit" || rawCode === "budget" ? rawCode : null;
+          const resetsAt = waitObj?.resetsAt != null ? String(waitObj.resetsAt) : null;
+          const rawOutage = r.status === "waiting_input" ? (waitInfo?.outage ?? null) : null;
+          const outage =
+            r.status === "waiting_input" &&
+            !r.waitingMachineId &&
+            rawOutage !== null &&
+            typeof rawOutage === "object" &&
+            !Array.isArray(rawOutage) &&
+            rawWait == null;
+          const quota = outage ? ((rawOutage as { quota?: unknown }).quota ?? null) : null;
+          return { ...r, outage, quota, waitCode, catchUp, resetsAt };
+        }),
+      ),
   ]);
   const [works, outs] = await Promise.all([liveWorksByAgent(db, orgId, ids), outOfOffice(db, orgId, list, { now })]);
   const publicIds = await publicChannelIds(
@@ -1024,7 +1047,15 @@ export async function loadDelegatorAgentStats(
         updatedAt: agentRuns.updatedAt,
         createdAt: agentRuns.createdAt,
         waitingMachineId: agentRuns.waitingMachineId,
-        transcript: agentRuns.transcript,
+        // Only the wait markers of waiting_input runs without a waitingMachineId are read (`usageWaitOf`,
+        // `outageParkedOf`); avoid shipping or detoasting full transcripts for running/queued/approval runs.
+        transcript: sql<Record<string, unknown> | null>`case
+          when ${agentRuns.status} = 'waiting_input' and ${agentRuns.waitingMachineId} is null
+            and ${agentRuns.transcript} is not null
+          then (select jsonb_build_object(
+            'waitingForBrain', tr."waitingForBrain",
+            'outage', tr."outage"
+          ) from jsonb_to_record(${agentRuns.transcript}) as tr("waitingForBrain" jsonb, "outage" jsonb)) end`,
       })
       .from(agentRuns)
       .where(

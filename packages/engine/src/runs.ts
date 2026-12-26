@@ -24,9 +24,10 @@ export type RunStatus = AgentRun["status"];
  */
 export function outageIn(alias: string) {
   const r = sql.identifier(alias);
-  return sql<boolean>`(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
-    and jsonb_typeof(${r}.transcript -> 'outage') is not distinct from 'object'
-    and ${r}.transcript ->> 'waitingForBrain' is null)`;
+  return sql<boolean>`(case when ${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
+    then jsonb_typeof(${r}.transcript -> 'outage') is not distinct from 'object'
+      and ${r}.transcript ->> 'waitingForBrain' is null
+    else false end)`;
 }
 
 export const outageParkedSql = outageIn("agent_runs");

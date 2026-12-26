@@ -958,14 +958,16 @@ test("a view reads the transcript only of a run that waits on input, and says th
     question: { text: "Qual janela?" },
   });
 
-  // Each of the three reads sits under the CASE: outside it, PostgreSQL unpacks every run's transcript.
+  // The single transcript projection sits under a CASE on `status = 'waiting_input'` in the outer query over
+  // `DISTINCT ON (work_id)`, so historical runs and non-waiting statuses never unpack the TOASTed transcript.
   const reads = (await statementsDuring(() => workView(f.db, f.org.id, work.id))).filter((s) =>
     s.includes('"transcript"'),
   );
   expect(reads).toHaveLength(1);
-  const guarded = /case when "status" = 'waiting_input' then .*? end/g;
-  expect(reads[0]?.match(guarded)).toHaveLength(3);
-  expect(reads[0]?.replace(guarded, "")).not.toContain('"transcript"');
+  const outer = reads[0]?.split(" from (select distinct on ")[0] ?? "";
+  const guarded = /case\s+when\s+"status" = 'waiting_input'[\s\S]*?jsonb_to_record\("transcript"\)[\s\S]*?\)\s*end/;
+  expect(outer).toMatch(guarded);
+  expect(outer.replace(guarded, "")).not.toContain('"transcript"');
 });
 
 test("cards: none for a quick run nor a short auto work; card: true makes one; a named issue is reused untouched", async () => {

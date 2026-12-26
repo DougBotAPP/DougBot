@@ -294,87 +294,124 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
     .from(agentWorks)
     .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, unique)));
   if (rows.length === 0) return out;
-  const runs = await db
-    .select({
-      id: agentRuns.id,
-      workId: agentRuns.workId,
-      status: agentRuns.status,
-      error: agentRuns.error,
-      waitingMachineId: agentRuns.waitingMachineId,
-      finishedAt: agentRuns.finishedAt,
-      replyMessageId: agentRuns.replyMessageId,
-      // Only a run that waits on input is read for these, so only its transcript is opened: it is stored out of line,
-      // and any look inside unpacks it whole.
-      code: sql<
-        string | null
-      >`case when ${agentRuns.status} = 'waiting_input' then ${agentRuns.transcript}->'waitingForBrain'->>'code' end`,
-      hasRecovery: sql<boolean>`case when ${agentRuns.status} = 'waiting_input' then coalesce((${agentRuns.transcript} ? 'workRecovery') or (${agentRuns.transcript}->'waitingForBrain'->>'code' = 'machine_dropped'), false) else false end`,
-      until: sql<
-        string | null
-      >`case when ${agentRuns.status} = 'waiting_input' then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'resetsAt', ${agentRuns.transcript}->'waitingForBrain'->>'until') end`,
-      createdAt: agentRuns.createdAt,
-    })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, orgId),
-        inArray(
-          agentRuns.workId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    )
-    .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id));
-  const asking = runs.filter((r) => r.status === "waiting_input" && !r.code && !r.waitingMachineId).map((r) => r.id);
-  const questions = asking.length
-    ? await db
-        .select({
-          runId: agentQuestions.runId,
-          channelId: agentQuestions.channelId,
-          text: agentQuestions.text,
-          messageId: agentQuestions.messageId,
-          requestedForUserId: agentQuestions.requestedForUserId,
-        })
-        .from(agentQuestions)
-        .where(
-          and(
-            eq(agentQuestions.orgId, orgId),
-            inArray(agentQuestions.runId, asking),
-            eq(agentQuestions.status, "open"),
-          ),
-        )
-        .orderBy(asc(agentQuestions.createdAt))
-    : [];
+  const workIds = rows.map((r) => r.id);
+  const liveWorkIds = new Set(rows.filter((r) => r.status === "live").map((r) => r.id));
   const queued = rows.filter((r) => r.status === "queued");
-  const lines = queued.length
-    ? await db
-        .select({ id: agentWorks.id, agentId: agentWorks.agentId })
-        .from(agentWorks)
-        .where(
-          and(
-            eq(agentWorks.orgId, orgId),
-            eq(agentWorks.status, "queued"),
-            inArray(agentWorks.agentId, [...new Set(queued.map((q) => q.agentId))]),
-          ),
-        )
-        .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id))
-    : [];
   const issueIds = rows.flatMap((r) => (r.issueId ? [r.issueId] : []));
-  const numbers = issueIds.length
-    ? new Map(
-        (
-          await db
-            .select({ id: schema.issues.id, number: schema.issues.number })
-            .from(schema.issues)
-            .where(inArray(schema.issues.id, issueIds))
-        ).map((i) => [i.id, i.number]),
-      )
-    : new Map<string, number>();
+
+  type WorkWaitInfo = {
+    wait: { code?: unknown; resetsAt?: unknown; until?: unknown } | null;
+    hasRecovery: boolean;
+  };
+  const loadLatestRuns = async () => {
+    if (liveWorkIds.size === 0) {
+      const latest = await db
+        .selectDistinctOn([agentRuns.workId], {
+          id: agentRuns.id,
+          workId: agentRuns.workId,
+          status: agentRuns.status,
+          error: agentRuns.error,
+          waitingMachineId: agentRuns.waitingMachineId,
+          finishedAt: agentRuns.finishedAt,
+          replyMessageId: agentRuns.replyMessageId,
+          createdAt: agentRuns.createdAt,
+        })
+        .from(agentRuns)
+        .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.workId, workIds)))
+        .orderBy(agentRuns.workId, desc(agentRuns.createdAt), desc(agentRuns.id));
+      return latest.map((r) => ({
+        ...r,
+        code: null as string | null,
+        hasRecovery: false,
+        until: null as string | null,
+      }));
+    }
+    // Select only the latest run per work before projecting transcript fields: historical runs and non-waiting
+    // statuses never detoast the large TOASTed jsonb, and a waiting_input latest run detoasts it at most once.
+    const latest = db
+      .selectDistinctOn([agentRuns.workId], {
+        id: agentRuns.id,
+        workId: agentRuns.workId,
+        status: agentRuns.status,
+        error: agentRuns.error,
+        waitingMachineId: agentRuns.waitingMachineId,
+        finishedAt: agentRuns.finishedAt,
+        replyMessageId: agentRuns.replyMessageId,
+        createdAt: agentRuns.createdAt,
+        transcript: agentRuns.transcript,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.workId, workIds)))
+      .orderBy(agentRuns.workId, desc(agentRuns.createdAt), desc(agentRuns.id))
+      .as("latest_work_runs");
+    const list = await db
+      .select({
+        id: latest.id,
+        workId: latest.workId,
+        status: latest.status,
+        error: latest.error,
+        waitingMachineId: latest.waitingMachineId,
+        finishedAt: latest.finishedAt,
+        replyMessageId: latest.replyMessageId,
+        createdAt: latest.createdAt,
+        waitInfo: sql<WorkWaitInfo | null>`case
+          when ${latest.status} = 'waiting_input' and ${latest.transcript} is not null
+            and ${inArray(latest.workId, [...liveWorkIds])}
+          then (select jsonb_build_object(
+            'wait', tr."waitingForBrain",
+            'hasRecovery', tr."workRecovery" is not null
+          ) from jsonb_to_record(${latest.transcript}) as tr("waitingForBrain" jsonb, "workRecovery" jsonb)) end`,
+      })
+      .from(latest);
+    return list.map(({ waitInfo, ...r }) => {
+      const w =
+        waitInfo?.wait && typeof waitInfo.wait === "object" && !Array.isArray(waitInfo.wait) ? waitInfo.wait : null;
+      const code = w?.code != null ? String(w.code) : null;
+      const until = w?.resetsAt != null ? String(w.resetsAt) : w?.until != null ? String(w.until) : null;
+      const hasRecovery = Boolean(waitInfo?.hasRecovery) || code === "machine_dropped";
+      return { ...r, code, hasRecovery, until };
+    });
+  };
+
+  const [runs, lines, numbers] = await Promise.all([
+    loadLatestRuns(),
+    queued.length
+      ? db
+          .select({ id: agentWorks.id, agentId: agentWorks.agentId })
+          .from(agentWorks)
+          .where(
+            and(
+              eq(agentWorks.orgId, orgId),
+              eq(agentWorks.status, "queued"),
+              inArray(agentWorks.agentId, [...new Set(queued.map((q) => q.agentId))]),
+            ),
+          )
+          .orderBy(asc(agentWorks.createdAt), asc(agentWorks.id))
+      : Promise.resolve([]),
+    issueIds.length
+      ? db
+          .select({ id: schema.issues.id, number: schema.issues.number })
+          .from(schema.issues)
+          .where(inArray(schema.issues.id, issueIds))
+          .then((list) => new Map(list.map((i) => [i.id, i.number])))
+      : Promise.resolve(new Map<string, number>()),
+  ]);
+
   // A run that ended `done` with a work that didn't finish (out of steps, stuck, cut off) says why on its report.
   // Also inspect the reply of a live/queued work whose latest run already reached a terminal state so views never report
   // a finished task as still running while `endWork` catches up.
   const latestRunByWork = new Map<string, (typeof runs)[number]>();
   for (const r of runs) if (r.workId && !latestRunByWork.has(r.workId)) latestRunByWork.set(r.workId, r);
+  const asking = runs
+    .filter(
+      (r) =>
+        r.workId !== null &&
+        liveWorkIds.has(r.workId) &&
+        r.status === "waiting_input" &&
+        !r.code &&
+        !r.waitingMachineId,
+    )
+    .map((r) => r.id);
   const reportIds = [
     ...new Set(
       rows.flatMap((r) => {
@@ -387,21 +424,41 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       }),
     ),
   ];
-  const reports = reportIds.length
-    ? new Map(
-        (
-          await db
-            .select({
-              id: messages.id,
-              workId: sql<string | null>`${messages.meta}->'workEnd'->>'id'`,
-              status: sql<string | null>`${messages.meta}->'workEnd'->>'status'`,
-              code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
-            })
-            .from(messages)
-            .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds)))
-        ).map((m) => [m.id, m]),
-      )
-    : new Map<string, { id: string; workId: string | null; status: string | null; code: string | null }>();
+  const [questions, reports] = await Promise.all([
+    asking.length
+      ? db
+          .select({
+            runId: agentQuestions.runId,
+            channelId: agentQuestions.channelId,
+            text: agentQuestions.text,
+            messageId: agentQuestions.messageId,
+            requestedForUserId: agentQuestions.requestedForUserId,
+          })
+          .from(agentQuestions)
+          .where(
+            and(
+              eq(agentQuestions.orgId, orgId),
+              inArray(agentQuestions.runId, asking),
+              eq(agentQuestions.status, "open"),
+            ),
+          )
+          .orderBy(asc(agentQuestions.createdAt))
+      : Promise.resolve([]),
+    reportIds.length
+      ? db
+          .select({
+            id: messages.id,
+            workId: sql<string | null>`${messages.meta}->'workEnd'->>'id'`,
+            status: sql<string | null>`${messages.meta}->'workEnd'->>'status'`,
+            code: sql<string | null>`${messages.meta}->'workEnd'->>'errorCode'`,
+          })
+          .from(messages)
+          .where(and(eq(messages.orgId, orgId), inArray(messages.id, reportIds)))
+          .then((list) => new Map(list.map((m) => [m.id, m])))
+      : Promise.resolve(
+          new Map<string, { id: string; workId: string | null; status: string | null; code: string | null }>(),
+        ),
+  ]);
   for (const w of rows) {
     const run = latestRunByWork.get(w.id);
     const rawStatus = w.status as WorkStatus;
