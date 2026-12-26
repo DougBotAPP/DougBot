@@ -40,8 +40,12 @@ export const panelSessionRootSql = (orgId: string | SQL, id: string | SQL) =>
 export function mainTimelineSql(includeReplies = false): SQL {
   const m = schema.messages;
   const root = sql`${m.meta}->>'panelSession' is distinct from 'true'`;
+  // A count, not an EXISTS: for a column of the outer row the planner turned the EXISTS into a hashed subplan, built by
+  // reading every message of every partition for panel-session roots, once per partition the outer read touched. A
+  // correlated count is a primary-key lookup per reply read, and true exactly when the EXISTS was.
   return includeReplies
-    ? sql`(${root} and (${m.threadId} is null or not ${panelSessionRootSql(sql`${m.orgId}`, sql`${m.threadId}`)}))`
+    ? sql`(${root} and (${m.threadId} is null or (select count(*) from messages psr where psr.org_id = ${m.orgId}
+      and psr.id = ${m.threadId} and psr.meta->>'panelSession' = 'true') = 0))`
     : sql`(${m.threadId} is null and ${root})`;
 }
 

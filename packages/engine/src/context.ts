@@ -1,5 +1,19 @@
 import { grantedTo, type MachineDisk, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { ModelMessage, SystemBlock } from "@dougbot/providers";
 import type { Agent } from "./agents";
@@ -861,6 +875,34 @@ export function skillBlurb(description: string): string {
 }
 
 /**
+ * The newest `max` messages of a thread (replies to `rootId`) and of the chat around it (`surrounding`), all of them
+ * under `where`: the thread's first, then the chat's, each newest first; never more than `max - 1` of the chat. A run
+ * asked in the main timeline reads its history so (`buildRunContext`).
+ *
+ * Two reads, each walking the channel's date index newest first under its own LIMIT, in one statement. One read
+ * ordered by "is it the thread" first could walk no index: it read every message of the channel to keep 30 (about
+ * 0.2 s at 150,000 messages, 1.9 s spread over 24 monthly partitions). The outer order and LIMIT are that read's, so
+ * the rows are the same.
+ */
+export function threadAndChatRead(db: Database, where: SQL | undefined, rootId: string, surrounding: SQL, max: number) {
+  const part = (which: SQL | undefined) =>
+    db
+      .select()
+      .from(messages)
+      .where(and(where, ne(messages.id, rootId), which))
+      .orderBy(desc(messages.createdAt), desc(messages.id));
+  const both = part(eq(messages.threadId, rootId))
+    .limit(max)
+    .unionAll(part(surrounding).limit(Math.max(1, max - 1)))
+    .as("history");
+  return db
+    .select()
+    .from(both)
+    .orderBy(sql`(${both.threadId} is not distinct from ${rootId}::uuid) desc`, desc(both.createdAt), desc(both.id))
+    .limit(max);
+}
+
+/**
  * Builds the fixed context of a run (ADR 0008): organization context,
  * agent instructions, channel and members, and the recent conversation up to
  * the trigger message. Search, memory and summaries (layers 2–4) come later as
@@ -1115,33 +1157,22 @@ export async function buildRunContext(
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
   const [rootRows, thread, before] =
     !background && !range && rootIsTrigger
-      ? await db
-          .select()
-          .from(messages)
-          .where(
-            and(
-              scope,
-              upToTrigger,
-              ne(messages.id, run.threadRootId),
-              or(eq(messages.threadId, run.threadRootId), surroundingChat),
-            ),
-          )
-          .orderBy(
-            sql`(${messages.threadId} is not distinct from ${run.threadRootId}::uuid) desc`,
-            desc(messages.createdAt),
-            desc(messages.id),
-          )
-          .limit(options.maxMessages)
-          .then((rows) => {
-            const t: Message[] = [];
-            const b: Message[] = [];
-            const beforeCap = Math.max(1, options.maxMessages - 1);
-            for (const row of rows) {
-              if (row.threadId === run.threadRootId) t.push(row);
-              else if (b.length < beforeCap) b.push(row);
-            }
-            return [[trigger] as Message[], t, b] as const;
-          })
+      ? await threadAndChatRead(
+          db,
+          and(scope, upToTrigger),
+          run.threadRootId,
+          surroundingChat ?? sql`false`,
+          options.maxMessages,
+        ).then((rows) => {
+          const t: Message[] = [];
+          const b: Message[] = [];
+          const beforeCap = Math.max(1, options.maxMessages - 1);
+          for (const row of rows) {
+            if (row.threadId === run.threadRootId) t.push(row);
+            else if (b.length < beforeCap) b.push(row);
+          }
+          return [[trigger] as Message[], t, b] as const;
+        })
       : await Promise.all([
           rootIsTrigger || background
             ? Promise.resolve([trigger])
