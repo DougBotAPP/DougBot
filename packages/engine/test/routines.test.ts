@@ -121,14 +121,69 @@ describe("schedule phrases", () => {
       type: "once",
       at: new Date("2026-10-16T12:00:00Z"),
     });
-    // Without a reader only cron is read, and the refusal says so: an agent retries with cron, never the same words.
-    const unread = await parseSchedule(null, { orgId: "org", phrase: "weekdays at 9am", timezone: sp });
+    // Without a reader, common PT/EN recurring phrases still parse deterministically; complex phrases ask for cron.
+    expect(await parseSchedule(null, { orgId: "org", phrase: "dias úteis às 9h", timezone: sp })).toMatchObject({
+      ok: true,
+      cron: "0 9 * * 1-5",
+    });
+    expect(await parseSchedule(null, { orgId: "org", phrase: "weekdays at 9am", timezone: sp })).toMatchObject({
+      ok: true,
+      cron: "0 9 * * 1-5",
+    });
+    expect(await parseSchedule(null, { orgId: "org", phrase: "todo dia às 8h30", timezone: sp })).toMatchObject({
+      ok: true,
+      cron: "30 8 * * *",
+    });
+    expect(
+      await parseSchedule(null, { orgId: "org", phrase: "toda segunda e quarta às 9h", timezone: sp }),
+    ).toMatchObject({
+      ok: true,
+      cron: "0 9 * * 1,3",
+    });
+    expect(await parseSchedule(null, { orgId: "org", phrase: "every hour", timezone: sp })).toMatchObject({
+      ok: true,
+      cron: "0 * * * *",
+    });
+    expect(await parseSchedule(null, { orgId: "org", phrase: "a cada 15 minutos", timezone: sp })).toMatchObject({
+      ok: true,
+      cron: "*/15 * * * *",
+    });
+    // One-offs, invalid times and complex schedules stay unreadable without a reader, pointing agents to 5-field cron.
+    expect(await parseSchedule(null, { orgId: "org", phrase: "amanhã às 9h", timezone: sp })).toMatchObject({
+      ok: false,
+      code: "schedule.unreadable",
+    });
+    expect(await parseSchedule(null, { orgId: "org", phrase: "todo dia às 25h", timezone: sp })).toMatchObject({
+      ok: false,
+      code: "schedule.unreadable",
+    });
+    const unread = await parseSchedule(null, {
+      orgId: "org",
+      phrase: "last business day of the quarter",
+      timezone: sp,
+    });
     expect(unread).toMatchObject({ ok: false, code: "schedule.unreadable" });
     expect(unread.ok ? "" : unread.error).toContain('"0 9 * * 1-5"');
     expect(unread.ok ? "" : unread.error).not.toContain('Try "weekdays at 9am"');
     expect(await parseSchedule(null, { orgId: "org", phrase: "0 9 * * 1-5", timezone: sp })).toMatchObject({
       ok: true,
       cron: "0 9 * * 1-5",
+    });
+  });
+
+  test("falls back to common recurrence parsing when the schedule reader throws or returns null", async () => {
+    const failing = createFakeScheduleReader({});
+    expect(await parseSchedule(failing, { orgId: "org", phrase: "dias úteis às 9h", timezone: sp, now })).toMatchObject(
+      {
+        ok: true,
+        cron: "0 9 * * 1-5",
+      },
+    );
+    expect(
+      await parseSchedule(failing, { orgId: "org", phrase: "every weekday at 6:30pm", timezone: sp, now }),
+    ).toMatchObject({
+      ok: true,
+      cron: "30 18 * * 1-5",
     });
   });
 });

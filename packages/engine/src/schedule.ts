@@ -8,8 +8,9 @@ import {
   ruleToCron,
   type ScheduleRule,
   timezoneName,
+  type Weekday,
 } from "./rrule";
-import { type ScheduleReader, splitLocalDateTime } from "./schedule-reader";
+import { type RecurrenceReading, type ScheduleReader, splitLocalDateTime } from "./schedule-reader";
 
 /**
  * Schedules and moments people write ("toda segunda às 9h", "amanhã às 9h",
@@ -62,6 +63,87 @@ const UNREADABLE = {
 function asCron(text: string) {
   const cron = text.trim().replace(/\s+/g, " ");
   return cron.split(" ").length === 5 && isValidCron(cron) ? cron : null;
+}
+
+const ONE_OFF_OR_COMPLEX =
+  /\b(hoje|amanha|ontem|proxima|proximo|tomorrow|today|next|this|quinzen|every\s+(?:other|[2-9]\d*)\s+(?:week|day|month|year|hour)|a\s+cada\s+[2-9]\d*\s+(?:seman|di|mes|ano|hor)|ultimo|ultima|primeiro|primeira|last|first|business\s+day|dia\s+\d+|month|mes|ano|year|fevereiro|february|janeiro|january|marco|march|abril|april|maio|may|junho|june|julho|july|agosto|august|setembro|september|outubro|october|novembro|november|dezembro|december)\b/;
+
+const WEEKDAY_TOKENS: readonly [RegExp, Weekday][] = [
+  [/\b(?:domingos?|sundays?|sun)\b/, "SU"],
+  [/\b(?:segundas?(?:-feiras?)?|mondays?|mon)\b/, "MO"],
+  [/\b(?:tercas?(?:-feiras?)?|tuesdays?|tue|tues)\b/, "TU"],
+  [/\b(?:quartas?(?:-feiras?)?|wednesdays?|wed)\b/, "WE"],
+  [/\b(?:quintas?(?:-feiras?)?|thursdays?|thu|thur|thurs)\b/, "TH"],
+  [/\b(?:sextas?(?:-feiras?)?|fridays?|fri)\b/, "FR"],
+  [/\b(?:sabados?|saturdays?|sat)\b/, "SA"],
+];
+
+const WEEKDAYS_MON_FRI: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
+
+const stripAccents = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Reads a single unambiguous local time of day ("9h", "9h30", "09:30", "6:30pm", "9am"); null when missing or invalid. */
+function extractTime(norm: string): string | null {
+  const ampm = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/.exec(norm);
+  if (ampm) {
+    const rawH = Number(ampm[1]);
+    const m = Number(ampm[2] ?? "0");
+    if (rawH < 1 || rawH > 12 || m > 59) return null;
+    const h = (rawH % 12) + (ampm[3] === "pm" ? 12 : 0);
+    return hhmm([h, m]);
+  }
+  const hm = /\b(\d{1,2})\s*(?:h\s*(\d{2})?|:\s*(\d{2})|\s+horas?(?:\s+e\s+(\d{1,2}))?)\b/.exec(norm);
+  if (hm) {
+    const h = Number(hm[1]);
+    const m = Number(hm[2] ?? hm[3] ?? hm[4] ?? "0");
+    if (h > 23 || m > 59) return null;
+    return hhmm([h, m]);
+  }
+  return null;
+}
+
+/**
+ * Deterministic fallback for common recurring schedule phrases in Portuguese and English when no LLM
+ * `ScheduleReader` is configured or when the reader fails. Keeps `SCHEDULE_INPUT`'s own examples
+ * ("dias úteis às 9h", "toda segunda às 9h", "every hour") working without a model round-trip; returns
+ * null for one-offs, complex rules or ambiguous wording so callers keep their normal refusal.
+ */
+function commonRecurrence(phrase: string, timezone: string): RecurrenceReading | null {
+  const norm = stripAccents(phrase);
+  if (!norm || ONE_OFF_OR_COMPLEX.test(norm)) return null;
+
+  const everyMin = /^(?:a\s+cada|every)\s+(\d{1,2})\s*(?:minutos?|minutes?|mins?)$/.exec(norm);
+  if (everyMin) {
+    const every = Number(everyMin[1]);
+    return every >= 1 && every <= 59 ? { type: "minutes", every } : null;
+  }
+
+  if (/^(?:toda\s+(?:a\s+)?hora|de\s+hora\s+em\s+hora|a\s+cada\s+hora|every\s+hour|hourly)$/.test(norm)) {
+    return { type: "rule", rule: { freq: "hourly", times: ["00:00"], timezone } };
+  }
+
+  const time = extractTime(norm);
+  if (!time) return null;
+
+  if (
+    /\b(?:dias?\s+uteis|dia\s+util|weekdays?|segunda\s+a\s+sexta|mon(?:day)?\s*(?:-|to|through)\s*fri(?:day)?)\b/.test(
+      norm,
+    )
+  ) {
+    return { type: "rule", rule: { freq: "weekly", byWeekday: WEEKDAYS_MON_FRI, times: [time], timezone } };
+  }
+
+  if (/\b(?:todo\s+(?:o\s+)?dia|todos?\s+os\s+dias|diariamente|every\s+day|daily)\b/.test(norm)) {
+    return { type: "rule", rule: { freq: "daily", times: [time], timezone } };
+  }
+
+  const days = WEEKDAY_TOKENS.filter(([re]) => re.test(norm)).map(([, code]) => code);
+  if (days.length > 0 && /\b(?:tod[ao]s?|every|cada|semanal(?:mente)?|weekly)\b/.test(norm)) {
+    return { type: "rule", rule: { freq: "weekly", byWeekday: days, times: [time], timezone } };
+  }
+
+  return null;
 }
 
 const failure = (error: unknown) => ({
@@ -131,10 +213,12 @@ export async function readSchedule(
     if (!next) return { ok: false, error: "This schedule never happens", code: "schedule.never" };
     return { ok: true, type: "cron", cron, description: `cron ${cron} (${timezoneName(input.timezone)})`, next };
   }
-  if (!reader) return UNREADABLE;
-  const reading = await reader
-    .readRecurrence({ orgId: input.orgId, phrase: phrase.slice(0, 300), timezone: input.timezone, now })
-    .catch(() => null);
+  const reading =
+    (reader
+      ? await reader
+          .readRecurrence({ orgId: input.orgId, phrase: phrase.slice(0, 300), timezone: input.timezone, now })
+          .catch(() => null)
+      : null) ?? commonRecurrence(phrase, input.timezone);
   if (!reading) return UNREADABLE;
   if (reading.type === "minutes") {
     const every = `*/${reading.every} * * * *`;
