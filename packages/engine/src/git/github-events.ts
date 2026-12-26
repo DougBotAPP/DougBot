@@ -16,6 +16,7 @@ import type { Notice } from "../notices";
 import { getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { RIGHT_HAND } from "../right-hand";
+import { noteGitHubPull } from "../ronda-connectors";
 import { forPeople } from "../run-resume";
 import { replyThreadOf } from "../runs";
 import { closedRefusal, orgStanding } from "../standing";
@@ -222,6 +223,8 @@ export async function queueGitHubAppEvent(
   input: { event: string | null; delivery: string | null; payload: Record<string, unknown>; slug?: string },
 ): Promise<boolean> {
   const event = githubAppEventOf(input.event, input.payload, input.slug);
+  // An ordinary PR is news for its installer, even when nobody called an agent.
+  if (input.event === "pull_request" && !event?.mentioned) await noteGitHubPull(db, input.payload);
   if (!event) return false;
   const [bound] = await db
     .select({ orgId: githubAppInstallations.orgId })
