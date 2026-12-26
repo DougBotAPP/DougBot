@@ -144,17 +144,32 @@ export const planCard = (
 const byOrder = (a: Pick<PortalCard, "order" | "createdAt">, b: Pick<PortalCard, "order" | "createdAt">) =>
   a.order - b.order || a.createdAt - b.createdAt;
 
+async function pMap<T, R>(items: readonly T[], concurrency: number, fn: (item: T, index: number) => Promise<R>) {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        out[index] = await fn(items[index] as T, index);
+      }
+    }),
+  );
+  return out;
+}
+
 export async function portalPlan(
   portal: ApprovalPortal,
   client: string,
   reviewsOf: ReviewsOf = noReviews,
   workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<PortalPlan> {
-  const [items, cards, lists, labels] = await Promise.all([
+  const [items, cards, lists, labels, state] = await Promise.all([
     portal.items(),
     portal.cards(client),
     portal.lists(client),
     portal.labels(),
+    portal.state(),
   ]);
   const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
   const mine = new Map(items.filter((item) => item.client === client).map((item) => [item.id, item]));
@@ -162,12 +177,26 @@ export async function portalPlan(
   const sorted = [...cards]
     .sort(byOrder)
     .map((card) => planCard(card, mine, reviews.get(card.id) ?? null, workflows.get(card.id) ?? null));
+  const cardsByList = new Map<string, PlanCard[]>();
+  const unlisted: PlanCard[] = [];
+  for (const card of sorted) {
+    if (card.list && known.has(card.list)) {
+      let bucket = cardsByList.get(card.list);
+      if (!bucket) {
+        bucket = [];
+        cardsByList.set(card.list, bucket);
+      }
+      bucket.push(card);
+    } else {
+      unlisted.push(card);
+    }
+  }
   const carded = new Set(cards.map((card) => card.item).filter(Boolean));
   return {
     client,
-    state: await portal.state(),
-    lists: lists.map((list) => ({ ...list, cards: sorted.filter((card) => card.list === list.id) })),
-    unlisted: sorted.filter((card) => !card.list || !known.has(card.list)),
+    state,
+    lists: lists.map((list) => ({ ...list, cards: cardsByList.get(list.id) ?? [] })),
+    unlisted,
     loose: [...mine.values()].filter((item) => !carded.has(item.id)),
     labels,
   };
@@ -268,7 +297,12 @@ export async function schedulePlace(
   const groups = new Map<string, typeof cards>();
   for (const card of cards) {
     const key = `${card.client}/${card.list ?? ""}`;
-    groups.set(key, [...(groups.get(key) ?? []), card]);
+    let group = groups.get(key);
+    if (!group) {
+      group = [];
+      groups.set(key, group);
+    }
+    group.push(card);
   }
   const place = new Map<string, number>();
   for (const [key, group] of groups) {
@@ -284,16 +318,57 @@ export async function schedulePlace(
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Label ids by name; a name the team doesn't have is refused with the ones it has. */
-export async function labelIdsByName(portal: ApprovalPortal, names: string[]): Promise<string[]> {
-  if (!names.length) return [];
-  const labels = await portal.labels();
-  return names.map((name) => {
+function resolveLabelIds(labels: readonly PortalLabel[], wanted: readonly string[]): string[] {
+  if (!wanted.length) return [];
+  return wanted.map((name) => {
     const label = labels.find((l) => same(l.name, name));
     if (!label) {
       throw new ValidationError(`no label "${name}". The labels are: ${labels.map((l) => l.name).join(", ")}`);
     }
     return label.id;
+  });
+}
+
+/** Label ids by name; a name the team doesn't have is refused with the ones it has. */
+export async function labelIdsByName(portal: ApprovalPortal, names: string[]): Promise<string[]> {
+  if (!names.length) return [];
+  return resolveLabelIds(await portal.labels(), names);
+}
+
+interface PlanMemberRoster {
+  people: { id: string; names: string[]; shown: string }[];
+  bots: { id: string; names: string[]; shown: string }[];
+  all: { id: string; names: string[]; shown: string }[];
+}
+
+async function loadPlanMemberRoster(db: Database, orgId: string): Promise<PlanMemberRoster> {
+  const [memberRows, agentRows] = await Promise.all([
+    listMembers(db, orgId),
+    db
+      .select({ id: schema.agents.id, name: schema.agents.name, handle: schema.agents.handle })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt))),
+  ]);
+  const people = memberRows.map((m) => ({ id: m.userId, names: [m.name], shown: m.name }));
+  const bots = agentRows.map((a) => ({ id: a.id, names: [a.name, a.handle], shown: `${a.name} (@${a.handle})` }));
+  return { people, bots, all: [...people, ...bots] };
+}
+
+function resolveMemberIds(roster: PlanMemberRoster, wanted: readonly string[]): string[] {
+  if (!wanted.length) return [];
+  const low = (text: string) => text.trim().toLowerCase();
+  return wanted.map((name) => {
+    const target = low(name).replace(/^@/, "");
+    const exact = roster.all.filter((m) => m.names.some((n) => low(n) === target));
+    const found = exact.length ? exact : roster.all.filter((m) => m.names.some((n) => low(n).startsWith(target)));
+    if (!target || found.length !== 1) {
+      throw new ValidationError(
+        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}". The people are: ${roster.people
+          .map((m) => m.shown)
+          .join(", ")}. The agents are: ${roster.bots.map((m) => m.shown).join(", ")}`,
+      );
+    }
+    return (found[0] as (typeof roster.all)[number]).id;
   });
 }
 
@@ -304,28 +379,7 @@ export async function labelIdsByName(portal: ApprovalPortal, names: string[]): P
  */
 export async function memberIdsByName(db: Database, orgId: string, names: string[]): Promise<string[]> {
   if (!names.length) return [];
-  const people = (await listMembers(db, orgId)).map((m) => ({ id: m.userId, names: [m.name], shown: m.name }));
-  const bots = (
-    await db
-      .select({ id: schema.agents.id, name: schema.agents.name, handle: schema.agents.handle })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)))
-  ).map((a) => ({ id: a.id, names: [a.name, a.handle], shown: `${a.name} (@${a.handle})` }));
-  const all = [...people, ...bots];
-  const low = (text: string) => text.trim().toLowerCase();
-  return names.map((name) => {
-    const wanted = low(name).replace(/^@/, "");
-    const exact = all.filter((m) => m.names.some((n) => low(n) === wanted));
-    const found = exact.length ? exact : all.filter((m) => m.names.some((n) => low(n).startsWith(wanted)));
-    if (!wanted || found.length !== 1) {
-      throw new ValidationError(
-        `${found.length > 1 ? "more than one member is" : "no member is"} called "${name}". The people are: ${people
-          .map((m) => m.shown)
-          .join(", ")}. The agents are: ${bots.map((m) => m.shown).join(", ")}`,
-      );
-    }
-    return (found[0] as (typeof all)[number]).id;
-  });
+  return resolveMemberIds(await loadPlanMemberRoster(db, orgId), names);
 }
 
 export const PORTAL_PLAN_TOOL = "portal_plan";
@@ -395,6 +449,13 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
         const total = lists.reduce((sum, list) => sum + list.posts.length, 0);
         if (total > PORTAL_PLAN_POSTS) throw new ValidationError(`a plan takes at most ${PORTAL_PLAN_POSTS} posts`);
         // Every name is resolved before the first card is made: a typo stops the plan with nothing written.
+        const hasLabels = lists.some((list) => list.posts.some((p) => names(p.labels).length > 0));
+        const hasMembers = lists.some((list) => list.posts.some((p) => names(p.members).length > 0));
+        const [allLabels, memberRoster, person] = await Promise.all([
+          hasLabels ? portal.labels() : Promise.resolve<PortalLabel[]>([]),
+          hasMembers ? loadPlanMemberRoster(ctx.db as Database, ctx.orgId) : Promise.resolve(null),
+          personBehindCall(ctx),
+        ]);
         const resolved = [];
         for (const list of lists) {
           for (const p of list.posts) {
@@ -403,19 +464,35 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
               cardDayRefusal("produce_on", str(p.produce_on), "day") ??
               cardDayRefusal("post_on", str(p.post_on), "date");
             if (refusal) throw new ValidationError(refusal);
+            const postLabels = names(p.labels);
+            const postMembers = names(p.members);
             resolved.push({
               list: list.name,
               post: p,
-              labels: await labelIdsByName(portal, names(p.labels)),
-              members: await memberIdsByName(ctx.db as Database, ctx.orgId, names(p.members)),
+              labels: postLabels.length ? resolveLabelIds(allLabels, postLabels) : [],
+              members: postMembers.length && memberRoster ? resolveMemberIds(memberRoster, postMembers) : [],
             });
           }
         }
-        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const ids = new Map<string, string>();
-        for (const list of lists) ids.set(list.name, (await portal.createList(client, list.name.trim())).id);
-        let order = Date.now() / 1000;
-        for (const { list, post: p, labels, members } of resolved) {
+        const by = person ?? `agent:${ctx.agentId}`;
+        const seenListKeys = new Set<string>();
+        const uniqueLists: { key: string; trimmed: string }[] = [];
+        for (const list of lists) {
+          const trimmed = list.name.trim();
+          const key = trimmed.toLowerCase();
+          if (seenListKeys.has(key)) continue;
+          seenListKeys.add(key);
+          uniqueLists.push({ key, trimmed });
+        }
+        const ids = new Map(
+          await pMap(
+            uniqueLists,
+            8,
+            async ({ key, trimmed }) => [key, (await portal.createList(client, trimmed)).id] as const,
+          ),
+        );
+        const baseOrder = Date.now() / 1000;
+        await pMap(resolved, 8, async ({ list, post: p, labels, members }, index) => {
           await portal.createCard(
             client,
             {
@@ -425,14 +502,14 @@ export function planTool(portal: ApprovalPortal): ToolDefinition {
               caption: str(p.caption),
               date: str(p.post_on) || null,
               produceOn: str(p.produce_on) || null,
-              list: ids.get(list) ?? null,
-              order: order++,
+              list: ids.get(list.trim().toLowerCase()) ?? null,
+              order: baseOrder + index,
               labels,
               members,
             },
             by,
           );
-        }
+        });
         return {
           content: `Put ${total} post(s) on ${client}'s schedule, in ${lists.length} list(s): ${lists
             .map((l) => `"${l.name}" (${l.posts.length})`)
@@ -486,7 +563,7 @@ export async function portalPipeline(
   reviewsOf: ReviewsOf = noReviews,
   workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<{ day: string; state: PortalState; entries: PipelineEntry[] }> {
-  const [items, cards] = await Promise.all([portal.items(), portal.cards()]);
+  const [items, cards, state] = await Promise.all([portal.items(), portal.cards(), portal.state()]);
   const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
   const day = portalDay(now, timeZone);
   const byKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
@@ -545,5 +622,5 @@ export async function portalPipeline(
       updatedAt: item.updatedAt ? Date.parse(item.updatedAt) || 0 : 0,
     });
   }
-  return { day, state: await portal.state(), entries };
+  return { day, state, entries };
 }

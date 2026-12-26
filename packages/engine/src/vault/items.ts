@@ -44,9 +44,10 @@ import {
   connectionOf,
   connectionView,
   contactOf,
+  effectiveAccess,
   hostOf,
   itemView,
-  loadVault,
+  loadVaultMeta,
   readContact,
   sourceInfos,
   sourceNameOf,
@@ -280,9 +281,9 @@ function auditItem(
  */
 export async function listVault(deps: VaultDeps, userId: string, orgId: string): Promise<VaultOverview> {
   const viewer = await vaultViewer(deps.db, userId, orgId);
-  const state = await loadVault(deps.db, orgId);
+  const state = await loadVaultMeta(deps.db, orgId);
   const visible = state.items.filter((item) =>
-    viewerSees(item.ownerUserId, effectiveColumns(item, connectionOf(state, item)), viewer),
+    viewerSees(item.ownerUserId, effectiveAccess(item, connectionOf(state, item)), viewer),
   );
   const items = await Promise.all(
     visible.map((item) => itemView(deps, item, connectionOf(state, item), viewer, { contact: false })),

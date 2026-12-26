@@ -25,6 +25,7 @@ import {
   type RawPresentation,
   readPresentation,
   requestsBack,
+  type SlideText,
   slideImagePosition,
   slidePreview,
   stillThere,
@@ -260,6 +261,24 @@ async function readTool(input: Record<string, unknown>, reach: Reach): Promise<T
     (l) => `${l.objectId} (${l.layoutProperties?.displayName ?? l.layoutProperties?.name ?? "?"})`,
   );
   if (layouts.length > 0) lines.push(`Layouts: ${layouts.join(", ")}`);
+  const textsByObjectId = new Map<string, SlideText[]>();
+  const notesByPageId = new Map<string, SlideText[]>();
+  for (const t of model.texts.values()) {
+    let byObject = textsByObjectId.get(t.objectId);
+    if (!byObject) {
+      byObject = [];
+      textsByObjectId.set(t.objectId, byObject);
+    }
+    byObject.push(t);
+    if (t.role === "NOTES") {
+      let notes = notesByPageId.get(t.pageId);
+      if (!notes) {
+        notes = [];
+        notesByPageId.set(t.pageId, notes);
+      }
+      notes.push(t);
+    }
+  }
   for (const [i, page] of (raw.slides ?? []).entries()) {
     if (only && only !== i + 1) continue;
     lines.push(`\n## Slide ${i + 1}: ${page.objectId}`);
@@ -267,18 +286,15 @@ async function readTool(input: Record<string, unknown>, reach: Reach): Promise<T
       const pad = "  ".repeat(depth);
       const said = el.description || el.title ? ` (${[el.title, el.description].filter(Boolean).join(": ")})` : "";
       lines.push(`${pad}- ${el.objectId} ${elementType(el)}${boxOf(el)}${said}`);
-      for (const t of model.texts.values()) {
-        if (t.objectId !== el.objectId) continue;
+      for (const t of (el.objectId !== undefined ? textsByObjectId.get(el.objectId) : undefined) ?? []) {
         const cell = t.cell ? `cell ${t.cell.row},${t.cell.column} ` : "";
         lines.push(`${pad}  ${cell}${t.text ? JSON.stringify(t.text) : "(no text)"}`);
       }
       for (const child of el.elementGroup?.children ?? []) told(child, depth + 1);
     };
     for (const el of page.pageElements ?? []) told(el, 0);
-    for (const t of model.texts.values()) {
-      if (t.pageId === page.objectId && t.role === "NOTES") {
-        lines.push(`- ${t.objectId} speaker notes\n  ${t.text ? JSON.stringify(t.text) : "(no text)"}`);
-      }
+    for (const t of (page.objectId !== undefined ? notesByPageId.get(page.objectId) : undefined) ?? []) {
+      lines.push(`- ${t.objectId} speaker notes\n  ${t.text ? JSON.stringify(t.text) : "(no text)"}`);
     }
   }
   const all = lines.join("\n");

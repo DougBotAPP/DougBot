@@ -1,8 +1,9 @@
-import { and, type Database, eq, isNotNull, ne, schema } from "@dougbot/db";
+import { and, type Database, eq, isNotNull, ne, rowsOf, schema, sql } from "@dougbot/db";
 import { personOpensArtifact } from "./artifacts";
 import { cachesEnabled } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { publicHttpsFetch } from "./net-guard";
+import { fileSeenSql } from "./task-access";
 
 /**
  * "Na pele do cliente": the links of a message about to go, opened as whoever reads it would, before it is sent.
@@ -197,6 +198,9 @@ export interface LinkCheckDeps {
   now?: () => number;
 }
 
+const pgTextArray = (values: readonly string[]) =>
+  `{${values.map((v) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+
 /**
  * The links of `text` as the others in that conversation would open them. The caller must be able to read the
  * conversation; a file of this workspace they can't open themselves comes back `unchecked`, never told apart.
@@ -210,33 +214,92 @@ export async function checkLinksAsRecipient(
   const urls = [...new Set(input.urls)].slice(0, LINK_CHECK_LIMITS.urls);
   const open = deps.fetch ?? publicHttpsFetch();
   const now = deps.now ?? Date.now;
-  let others: string[] | null = null;
-  const othersHere = async () => {
-    others ??= (
-      await db
-        .select({ userId: schema.channelMembers.userId })
-        .from(schema.channelMembers)
-        .where(
-          and(
-            eq(schema.channelMembers.channelId, input.channelId),
-            isNotNull(schema.channelMembers.userId),
-            ne(schema.channelMembers.userId, input.userId),
-          ),
-        )
-    ).flatMap((r) => (r.userId ? [r.userId] : []));
-    return others;
+  const parsed = urls.map((url) => ({ url, file: driveFileOf(url, deps.publicUrl) }));
+  const localIds = [
+    ...new Set(parsed.flatMap(({ file }) => (file && file.orgId === input.orgId ? [file.artifactId] : []))),
+  ];
+  let othersPromise: Promise<string[]> | null = null;
+  const othersHere = () => {
+    othersPromise ??= db
+      .select({ userId: schema.channelMembers.userId })
+      .from(schema.channelMembers)
+      .where(
+        and(
+          eq(schema.channelMembers.channelId, input.channelId),
+          isNotNull(schema.channelMembers.userId),
+          ne(schema.channelMembers.userId, input.userId),
+        ),
+      )
+      .then((rows) => rows.flatMap((r) => (r.userId ? [r.userId] : [])));
+    return othersPromise;
   };
+  const localAccessPromise =
+    localIds.length > 0
+      ? (async () => {
+          const others = await othersHere();
+          const allUsers = [input.userId, ...new Set(others)];
+          const rows = rowsOf<{ id: string; uid: string; ok: boolean | string; is_member: boolean | string }>(
+            await db.execute(sql`
+              select ${schema.artifacts}."id" as id,
+                     u.uid,
+                     (${fileSeenSql(sql`u.uid`)}) as ok,
+                     exists (select 1 from ${schema.organizationMembers} om
+                       where om.org_id = ${input.orgId}::uuid and om.user_id = u.uid) as is_member
+              from ${schema.artifacts}
+              cross join unnest(${pgTextArray(allUsers)}::text[]) as u(uid)
+              where ${schema.artifacts}."org_id" = ${input.orgId}::uuid
+                and ${schema.artifacts}."id" = any(${`{${localIds.join(",")}}`}::uuid[])
+                and ${schema.artifacts}."deleted_at" is null
+            `),
+          );
+          const readersByArtifact = new Map<string, Set<string>>();
+          const orgMembers = new Set<string>();
+          const failedMemberProbe = new Map<string, string>();
+          for (const r of rows) {
+            const isMember = r.is_member === true || r.is_member === "t";
+            if (isMember) orgMembers.add(r.uid);
+            if (r.ok === true || r.ok === "t") {
+              let set = readersByArtifact.get(r.id);
+              if (!set) {
+                set = new Set();
+                readersByArtifact.set(r.id, set);
+              }
+              set.add(r.uid);
+            } else if (isMember && !failedMemberProbe.has(r.id)) {
+              failedMemberProbe.set(r.id, r.uid);
+            }
+          }
+          if (failedMemberProbe.size > 0) {
+            // Files attached to team work (portal card, open task, review) open to every org member: probe once per file.
+            const teamWork = await Promise.all(
+              [...failedMemberProbe.entries()].map(
+                async ([artifactId, probeUid]) =>
+                  [artifactId, await personOpensArtifact(db, probeUid, input.orgId, artifactId)] as const,
+              ),
+            );
+            for (const [artifactId, allowed] of teamWork) {
+              if (!allowed) continue;
+              let set = readersByArtifact.get(artifactId);
+              if (!set) {
+                set = new Set();
+                readersByArtifact.set(artifactId, set);
+              }
+              for (const uid of orgMembers) set.add(uid);
+            }
+          }
+          return { others, readersByArtifact };
+        })()
+      : null;
   return Promise.all(
-    urls.map(async (url): Promise<LinkCheck> => {
-      const file = driveFileOf(url, deps.publicUrl);
+    parsed.map(async ({ url, file }): Promise<LinkCheck> => {
       if (file) {
-        if (file.orgId !== input.orgId) return { url, verdict: "unchecked" };
-        if (!(await personOpensArtifact(db, input.userId, input.orgId, file.artifactId))) {
-          return { url, verdict: "unchecked" };
-        }
+        if (file.orgId !== input.orgId || !localAccessPromise) return { url, verdict: "unchecked" };
+        const { others, readersByArtifact } = await localAccessPromise;
+        const readers = readersByArtifact.get(file.artifactId);
+        if (!readers?.has(input.userId)) return { url, verdict: "unchecked" };
         let blocked = 0;
-        for (const id of await othersHere()) {
-          if (!(await personOpensArtifact(db, id, input.orgId, file.artifactId))) blocked++;
+        for (const id of others) {
+          if (!readers.has(id)) blocked++;
         }
         return blocked > 0 ? { url, verdict: "asks_access", blocked } : { url, verdict: "open" };
       }
