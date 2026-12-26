@@ -18,8 +18,6 @@ import { SiteIcon } from "@/components/browser/SiteIcon";
 import { CopyCode } from "@/components/CodeBlock";
 import { besideClick } from "@/lib/extension";
 import { useGrowFrom } from "@/lib/grow";
-// The site's icon tile in a link cell (`.brw-site-icon`), in a document too, where no browser card loads it.
-import "./browser/browser.css";
 
 /** How a cell's Markdown shows as words (the message's or the document's own inline renderer). */
 type TableInline = (text: string, key: string) => ReactNode;
@@ -44,33 +42,42 @@ export function TableCard({
   align,
   inline,
   preview = false,
+  streaming = false,
 }: {
   header: string[];
   rows: string[][];
   align: TableAlign[];
   inline: TableInline;
   preview?: boolean;
+  streaming?: boolean;
 }) {
   const { t } = useTranslation();
-  // From every row, the hidden ones too: the card and its full screen lay the columns out the same way.
-  const kinds = useMemo(
-    () =>
-      tableColumnKinds(
-        rows.map((r) => r.map(tableCellRead)),
-        header.length,
-      ),
-    [rows, header.length],
-  );
-  const tsv = useMemo(
-    () =>
-      tableTsv(
-        header.map(copiedCell),
-        rows.map((r) => r.map(copiedCell)),
-      ),
-    [header, rows],
-  );
+  // While streaming past the preview threshold, rows 0..TABLE_PREVIEW_ROWS-1 are already complete: key column-kind
+  // inference on their content so chunks 9..N skip re-classifying every cell until streaming settles.
+  const streamingSample = streaming && rows.length > TABLE_PREVIEW_ROWS;
+  const sampleKey = streamingSample
+    ? `${header.length}:${rows
+        .slice(0, TABLE_PREVIEW_ROWS)
+        .map((r) => r.join("\0"))
+        .join("\x01")}`
+    : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: while streaming past the preview rows, sampleKey captures the stable prefix
+  const kinds = useMemo(() => {
+    const sample = streamingSample ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows;
+    return tableColumnKinds(
+      sample.map((r) => r.map(tableCellRead)),
+      header.length,
+    );
+  }, [sampleKey ?? rows, header.length, streamingSample]);
+  const getTsv = () =>
+    tableTsv(
+      header.map(copiedCell),
+      rows.map((r) => r.map(copiedCell)),
+    );
   const cut = preview && tablePreviewed(rows.length);
   const [open, setOpen] = useState(false);
+  const [dialogMounted, setDialogMounted] = useState(false);
+  if (open && !dialogMounted) setDialogMounted(true);
   const card = useRef<HTMLDivElement>(null);
   const remember = useGrowFrom(open, card, ".table-viewer");
   const expand = () => {
@@ -84,7 +91,7 @@ export function TableCard({
       <div className="table-card__top ac-actline">
         <span className="table-card__label">{t("common.tableRows", { count: rows.length })}</span>
         <span className="ac-acts">
-          <CopyCode text={tsv} />
+          <CopyCode text={getTsv} />
           <Button
             variant="ghost"
             size="sm"
@@ -96,27 +103,31 @@ export function TableCard({
           />
         </span>
       </div>
-      <TableScroll {...grid} rows={cut ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows} />
+      <TableScroll {...grid} rows={cut ? rows.slice(0, TABLE_PREVIEW_ROWS) : rows} streaming={streaming} />
       {cut && (
         <button type="button" className="table-card__more" onClick={expand}>
           {t("common.tableSeeAll", { count: rows.length })}
           <Icon name="chevronRight" size={16} inline />
         </button>
       )}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("common.table")}
-        subtitle={t("common.tableRowCount", { count: rows.length })}
-        closeLabel={t("common.close")}
-        width={1100}
-        className="table-viewer"
-        actions={<CopyCode text={tsv} />}
-      >
-        <DialogBody className="table-viewer__body">
-          <TableScroll {...grid} rows={rows} />
-        </DialogBody>
-      </Dialog>
+      {dialogMounted && (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title={t("common.table")}
+          subtitle={t("common.tableRowCount", { count: rows.length })}
+          closeLabel={t("common.close")}
+          width={1100}
+          className="table-viewer"
+          actions={open ? <CopyCode text={getTsv} /> : undefined}
+        >
+          {open && (
+            <DialogBody className="table-viewer__body">
+              <TableScroll {...grid} rows={rows} />
+            </DialogBody>
+          )}
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -134,12 +145,14 @@ function TableScroll({
   align,
   kinds,
   inline,
+  streaming = false,
 }: {
   header: string[];
   rows: string[][];
   align: TableAlign[];
   kinds: TableColumnKind[];
   inline: TableInline;
+  streaming?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -150,6 +163,7 @@ function TableScroll({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: again when it starts or stops overflowing (its scrollbar)
   useLayoutEffect(() => {
+    if (streaming) return;
     const el = scroller.current;
     if (!el) return;
     const standing = Array.from(el.querySelectorAll<HTMLElement>("thead th")).slice(0, stick);
@@ -167,7 +181,7 @@ function TableScroll({
     resize.observe(el);
     for (const th of standing) resize.observe(th);
     return () => resize.disconnect();
-  }, [stick, more]);
+  }, [stick, more, streaming]);
 
   const cell = (j: number) => cx(j < stick && "table-card__stick", j === stick - 1 && "table-card__edge") || undefined;
   const side = (j: number) => (kinds[j] === "index" ? "right" : align[j]);

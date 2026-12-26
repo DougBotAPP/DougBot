@@ -66,7 +66,7 @@ import {
   SettingsPath,
   useNow,
 } from "@dougbot/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
@@ -588,6 +588,8 @@ function NeedsComputer({ text, onConnect }: { text: string; onConnect: () => voi
  * same steps there, where buttons open each setting. Over Wi-Fi: the computer shows Android's pairing QR (or takes the
  * six-digit code), then finds, pairs and connects the phone by itself.
  */
+const EMPTY_PHONE_IDS = new Set<string>();
+
 export function AndroidFlow({
   onClose,
   onBack,
@@ -608,10 +610,11 @@ export function AndroidFlow({
   const pairedId = wifi.pairing?.phoneId;
   const paired = pairedId ? host?.phones.find((p) => p.id === pairedId) : undefined;
   // The phones each computer had when the dialog opened: only a new one (or one still asking) is the one being plugged.
-  const known = useRef<Set<string> | null>(null);
-  if (!known.current && devices.data)
-    known.current = new Set(devices.data.devices.flatMap((d) => d.phones.map((p) => p.id)));
-  const stage = androidStage(host, known.current ?? new Set());
+  const [known, setKnown] = useState<Set<string> | null>(null);
+  if (!known && devices.data) {
+    setKnown(new Set(devices.data.devices.flatMap((d) => d.phones.map((p) => p.id))));
+  }
+  const stage = androidStage(host, known ?? EMPTY_PHONE_IDS);
   useLookForPhones(
     org.id,
     host?.id ?? null,

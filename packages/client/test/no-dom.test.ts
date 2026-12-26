@@ -44,7 +44,7 @@ const SHARED: [string, string[]][] = [
   ["approval-title.ts", ["@dougbot/tokens/text"]],
   ["meeting-insights.ts", []],
   ["app-api.ts", []],
-  ["brand/doug-colors.ts", ["./doug-logos.gen"]],
+  ["brand/doug-colors.ts", ["./doug-logo.gen", "./doug-logos.gen"]],
   ["plan-state.ts", []],
   ["mcp-apps/index.ts", []],
   ["message-file.ts", []],
@@ -58,6 +58,7 @@ const INTERNAL: [string, string[]][] = [
   ["blocks/creative-review.ts", ["./expr", "./spec"]],
   ["blocks/impact-review.ts", ["./expr", "./spec"]],
   ["blocks/card-sheet.ts", ["./spec"]],
+  ["brand/doug-logo.gen.ts", []],
   ["brand/doug-logos.gen.ts", []],
 ];
 const uiModules = new Set(SHARED.map(([file]) => file.replace(/(?:\/index)?\.ts$/, "")));

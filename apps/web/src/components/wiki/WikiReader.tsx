@@ -149,11 +149,19 @@ function Embed({ id, name, block }: { id: string; name: string; block: boolean }
 function useEmbedRenderer(attachments: Record<string, string> | undefined): EmbedRenderer {
   const { t } = useTranslation();
   const wikiLink = useWikiLinkRenderer();
+  const attachmentByLeaf = useMemo(() => {
+    const map = new Map<string, string>();
+    if (attachments) {
+      for (const [k, v] of Object.entries(attachments)) {
+        const leaf = leafTitle(k).toLowerCase();
+        if (!map.has(leaf)) map.set(leaf, v);
+      }
+    }
+    return map;
+  }, [attachments]);
   return (target, key, block) => {
     const name = leafTitle(target);
-    const id =
-      attachments?.[target] ??
-      Object.entries(attachments ?? {}).find(([k]) => leafTitle(k).toLowerCase() === name.toLowerCase())?.[1];
+    const id = attachments?.[target] ?? attachmentByLeaf.get(name.toLowerCase());
     if (id) return <Embed key={key} id={id} name={name} block={block} />;
     if (!isAttachmentName(target)) return wikiLink(target, name, key);
     return (
@@ -216,6 +224,17 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
   );
 }
 
+const listFormatters = new Map<string, Intl.ListFormat>();
+
+function formatConjunction(locale: string, items: string[]): string {
+  let fmt = listFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.ListFormat(locale, { type: "conjunction" });
+    listFormatters.set(locale, fmt);
+  }
+  return fmt.format(items);
+}
+
 /** Who sees the page, in a few words: "Todo o workspace", "Diretoria e Theo", "Diretoria e todos os agentes". */
 function useAccessLabel(p: WikiPageData) {
   const { t, i18n } = useTranslation();
@@ -224,7 +243,7 @@ function useAccessLabel(p: WikiPageData) {
   const dir = useDirectory(org.id);
   const list = (names: string[]) => {
     const shown = names.length > 3 ? [...names.slice(0, 2), t("wiki.access.more", { count: names.length - 2 })] : names;
-    return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(shown);
+    return formatConjunction(i18n.language, shown);
   };
   const known = (names: (string | undefined)[]) => names.filter((n): n is string => Boolean(n));
   const people = p.audience
@@ -666,7 +685,7 @@ export function WikiReader({
   const [accessOpen, setAccessOpen] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const embed = useEmbedRenderer(page.data?.source?.attachments);
-  const folders = [...new Set(pages.map((x) => x.folder).filter(Boolean))].sort();
+  const folders = useMemo(() => [...new Set(pages.map((x) => x.folder).filter(Boolean))].sort(), [pages]);
   const look = useRightHandLook();
   // Who edits pages (and pins, moves and deletes them); a locked page, and locking it, only who configures.
   const writes = can(org, "edit_wiki") && p?.canEdit !== false;
@@ -779,24 +798,27 @@ export function WikiReader({
       return;
     }
     if (!p) return;
+    const folder = draft.folder.trim();
+    const changed = body !== p.body || folder !== p.folder || tags.join(" ") !== p.tags.join(" ");
+    const resolvedBaseVersion = baseVersion ?? base ?? p.version;
+    const renamed = title !== p.title;
+    const savedToast = renamed ? t("wiki.renamed") : t("wiki.saved");
     try {
       let current = p;
-      const folder = draft.folder.trim();
-      const changed = body !== p.body || folder !== p.folder || tags.join(" ") !== p.tags.join(" ");
       if (changed) {
         current = await action.mutateAsync({
           type: "update",
           slug: p.slug,
-          input: { body, baseVersion: baseVersion ?? base ?? p.version, folder, tags },
+          input: { body, baseVersion: resolvedBaseVersion, folder, tags },
         });
       }
-      if (title !== p.title) {
+      if (renamed) {
         current = await action.mutateAsync({ type: "rename", slug: current.slug, title });
         void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId: org.id, slug: current.slug } });
       }
       stopEdit();
       setConflict(null);
-      toast.show(title !== p.title ? t("wiki.renamed") : t("wiki.saved"));
+      toast.show(savedToast);
     } catch (e) {
       if (e instanceof ApiError && e.code === "version_conflict") {
         const latest = await api.wiki.get(org.id, p.slug);
@@ -1141,9 +1163,8 @@ export function WikiReader({
                   void navigate({ to: "/org/$orgId/wiki", params: { orgId: org.id } });
                 } catch (e) {
                   toast.show(errorText(t, e, i18n.language), "error");
-                } finally {
-                  setDeleting(false);
                 }
+                setDeleting(false);
               }}
             >
               {t("wiki.delete")}

@@ -128,7 +128,7 @@ describe("a route's page loads beside the app (vite-route-preload.ts)", () => {
   });
 });
 
-test("the first screen's files are all listed, its pages' own included; another large page lists only its own", () => {
+test("only the first screen's routes are listed in ROUTE_FILES, its pages' own included; secondary routes are omitted", () => {
   const parts = Array.from({ length: 60 }, (_, i) => ({
     type: "chunk",
     fileName: `part-${i}.js`,
@@ -176,7 +176,7 @@ test("the first screen's files are all listed, its pages' own included; another 
   expect(new Set(of("org.$orgId.c.$channelId"))).toEqual(
     new Set([...all, "/org.$orgId.c.$channelId.js", "/ChannelPage.js"]),
   );
-  expect(of("org.$orgId.settings")).toEqual(["/org.$orgId.settings.js"]);
+  expect(of("org.$orgId.settings")).toEqual([]);
 });
 
 test("a direct conversation's messages are asked for as soon as the boot says which it is", async () => {

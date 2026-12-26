@@ -116,23 +116,29 @@ export function OnboardingPage() {
   const [account, setAccount] = useOpenParam("account");
   const titleRef = useRef<HTMLHeadingElement>(null);
   // Which way the last step went: forward slides the next screen in from the end, back from the start.
-  const moved = useRef<{ screen: string; at: number; dir: "fwd" | "back" }>({ screen: "", at: -1, dir: "fwd" });
+  const [navDir, setNavDir] = useState<{ screen: string; at: number; dir: "fwd" | "back" }>({
+    screen: "",
+    at: -1,
+    dir: "fwd",
+  });
 
   const me = useQuery({ ...meQuery(api), refetchOnWindowFocus: "always" });
   const config = useAuthConfig();
   const authConfig = config.data;
   const unfinished = me.data?.organizations.find(settingUp);
   // Finished and on its way into the workspace, `/me` no longer says a step: the workspace stays until it opens.
-  const leaving = useRef(false);
-  const lastTarget = useRef<{ orgId: string; generalChannelId: string } | null>(null);
-  const target =
-    created ??
-    (unfinished?.onboarding
-      ? { orgId: unfinished.id, generalChannelId: unfinished.onboarding.generalChannelId }
-      : leaving.current
-        ? lastTarget.current
-        : null);
-  lastTarget.current = target;
+  const [leavingState, setLeavingState] = useState<{
+    target: { orgId: string; generalChannelId: string };
+    screen: Screen | "open";
+  } | null>(null);
+  const leaving = leavingState !== null;
+  let target: { orgId: string; generalChannelId: string } | null = null;
+  if (created) target = created;
+  else if (unfinished?.onboarding) {
+    target = { orgId: unfinished.id, generalChannelId: unfinished.onboarding.generalChannelId };
+  } else if (leavingState) {
+    target = leavingState.target;
+  }
   const orgId = target?.orgId ?? null;
   const mine = me.data?.organizations.find((o) => o.id === orgId);
   const personal = isPersonal(mine);
@@ -199,14 +205,17 @@ export function OnboardingPage() {
     lodi !== undefined && thinks === undefined && !status.isError && (rail.at === "ai" || rail.at === "open");
   const screenOf = (at: typeof rail.at): Screen | "open" =>
     at === "name" ? (orgId === null && !pro ? "type" : "company") : at === "team" ? "template" : at;
-  const lastScreen = useRef<Screen | "open" | null>(null);
-  const screen = deciding || leaving.current ? (lastScreen.current ?? screenOf(rail.at)) : screenOf(rail.at);
+  const [lastScreen, setLastScreen] = useState<Screen | "open" | null>(null);
+  const computedScreen = screenOf(rail.at);
+  let screen: Screen | "open" = computedScreen;
+  if (leavingState) screen = leavingState.screen;
+  else if (deciding && lastScreen !== null) screen = lastScreen;
   useEffect(() => {
-    if (loaded && !deciding && !leaving.current) lastScreen.current = screen;
-  });
+    if (loaded && !deciding && !leaving) setLastScreen(screen);
+  }, [loaded, deciding, leaving, screen]);
   useEffect(() => setPolling(screen === "ai"), [screen]);
   const plans = usePlanOffer(i18n.language);
-  const known = loaded && !(deciding && lastScreen.current === null) && !(screen === "plan" && plans.loading);
+  const known = loaded && !(deciding && lastScreen === null) && !(screen === "plan" && plans.loading);
 
   // The ready-made teams: the gallery for this workspace's mode, and a company's whole Doug team.
   const onTemplates = orgId !== null && screen === "template";
@@ -289,9 +298,12 @@ export function OnboardingPage() {
         if (mode === "team") await api.orgs.updateSettings(existingId, { name: name.trim() });
       }
       const id = made?.orgId ?? existingId ?? "";
+      const updateCompanyContext = mode === "team" ? companyContext(t, company) : null;
+      const saveAgentsStep = choice !== "team";
       try {
-        if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
-        const saved = choice === "team" ? null : await api.orgs.saveOnboarding(id, { step: "agents" });
+        if (updateCompanyContext !== null) await api.orgs.updateSettings(id, { context: updateCompanyContext });
+        let saved: { step: OnboardingStepId } | null = null;
+        if (saveAgentsStep) saved = await api.orgs.saveOnboarding(id, { step: "agents" });
         await Promise.all([
           qc.prefetchQuery({ queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
           qc.prefetchQuery({ queryKey: keys.agents(id), queryFn: () => api.agents.list(id) }),
@@ -312,7 +324,7 @@ export function OnboardingPage() {
     // "invited": the people's invitations sent; anything else lands the same way.
     mutationFn: async (how: "done" | "later" | "invited" | "skipped") => {
       if (!target) return;
-      leaving.current = true;
+      setLeavingState({ target, screen });
       if (how === "invited") await api.orgs.saveOnboarding(target.orgId, { step: "team" });
       const done = await finishOnboarding(api, target.orgId);
       sessionStore.remove(STORAGE_KEYS.confirmationSent);
@@ -332,7 +344,7 @@ export function OnboardingPage() {
         });
     },
     onError: (e, how) => {
-      leaving.current = false;
+      setLeavingState(null);
       if (how !== "done") toast.show(errorText(t, e), "error");
     },
   });
@@ -422,8 +434,11 @@ export function OnboardingPage() {
       ? undefined
       : { at, total: flow.length, label: t("onboarding.flow.stepOf", { n: at + 1, total: flow.length }) };
   // Kept per screen, so a render on the same screen never turns its entrance around.
-  if (moved.current.screen !== screen)
-    moved.current = { screen, at, dir: at >= moved.current.at || moved.current.at < 0 ? "fwd" : "back" };
+  let dir: "fwd" | "back" = navDir.dir;
+  if (navDir.screen !== screen) {
+    dir = at >= navDir.at || navDir.at < 0 ? "fwd" : "back";
+    setNavDir({ screen, at, dir });
+  }
   const back =
     screen === "company" && orgId === null
       ? () => setPro(false)
@@ -537,7 +552,7 @@ export function OnboardingPage() {
 
       <FirstRunHead screen={screen} big={screen === "type"} dots={dots} />
 
-      <main className="frun__main" key={screen} data-dir={moved.current.dir}>
+      <main className="frun__main" key={screen} data-dir={dir}>
         {screen === "type" && (
           <FirstRunStep title={t("onboarding.first.title")} lead={t("onboarding.first.lead")} big titleRef={titleRef}>
             <TypeCards

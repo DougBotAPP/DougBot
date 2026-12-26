@@ -255,13 +255,14 @@ function CodeLines({
 }
 
 /** Copy, then "Copied" with a check for a moment. A Markdown table's card (`TableCard`) copies its cells with it. */
-export function CopyCode({ text }: { text: string }) {
+export function CopyCode({ text }: { text: string | (() => string) }) {
   const { t } = useTranslation();
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
-    navigator.clipboard.writeText(text).then(
+    const value = typeof text === "function" ? text() : text;
+    navigator.clipboard.writeText(value).then(
       () => {
         setDone(true);
         clearTimeout(timer.current);

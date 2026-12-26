@@ -27,7 +27,7 @@ export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    babel({ presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /[\\/]packages[\\/]i18n[\\/]/] }),
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
@@ -134,10 +134,10 @@ export default defineConfig({
               priority: 15,
             },
             {
-              // Coalesce tiny universal boot leaves (Logo + SVG data, navigate) shared by login and app shell into one chunk.
+              // Coalesce tiny universal boot leaves (Logo + SVG data, FieldCore, BootChip, navigate) shared by login and app shell into one chunk.
               name: "boot-shared",
               includeDependenciesRecursively: false,
-              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/]Logo|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
+              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/](?:Logo|FieldCore|BootChip)|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
               priority: 15,
             },
             {
@@ -162,7 +162,11 @@ export default defineConfig({
             },
             {
               name: "vendor-radix",
-              test: /node_modules[\\/](?:@radix-ui[\\/](?!react-slot|react-compose-refs)|@floating-ui)[\\/]/,
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                /node_modules[\\/](?:@radix-ui|radix-ui|@floating-ui|aria-hidden|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-sidecar|use-callback-ref|get-nonce|detect-node-es|tslib)[\\/]/.test(
+                  id,
+                ) && !/node_modules[\\/]@radix-ui[\\/](?:react-slot|react-compose-refs)[\\/]/.test(id),
               priority: 12,
             },
             {
@@ -187,7 +191,7 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               test: (id) =>
                 !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/](?:AuthPage|auth-redirect)|components[\\/](?:AuthLayout|SocialButtons|GitHubMark)|lib[\\/]human-check)|packages[\\/]client[\\/]src[\\/]lib[\\/](?:human-check|legal-links|auth-text)|packages[\\/]ui[\\/]src[\\/]components[\\/](?:FieldCore|BootChip))\.(?:ts|tsx)(?:\?|$)/.test(
+                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/](?:AuthPage|auth-redirect)|components[\\/](?:AuthLayout|SocialButtons|GitHubMark)|lib[\\/]human-check))\.(?:ts|tsx)(?:\?|$)/.test(
                   id,
                 ),
               priority: 10,

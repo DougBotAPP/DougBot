@@ -62,6 +62,8 @@ export interface DialogProps {
   width?: number;
   children: ReactNode;
   className?: string;
+  /** Optional `data-*` attributes forwarded to the dialog content element. */
+  contentData?: Record<`data-${string}`, string | undefined>;
   /** Esc pressed: call `preventDefault()` to keep the dialog open (e.g. close an inner pane first). */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Before the title (an avatar). */
@@ -101,6 +103,7 @@ export function Dialog({
   width = 600,
   children,
   className,
+  contentData,
   onEscapeKeyDown,
   leading,
   subtitle,
@@ -136,6 +139,7 @@ export function Dialog({
         <RDialog.Overlay className="ac-dialog__scrim" />
         <RDialog.Content
           className={cx("ac-dialog", className)}
+          {...contentData}
           style={{ "--ac-dialog-width": `${width}px` } as CSSProperties}
           onEscapeKeyDown={(e) => {
             onEscapeKeyDown?.(e);

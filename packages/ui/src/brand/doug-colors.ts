@@ -1,4 +1,5 @@
-import { DOUG_LOGOS } from "./doug-logos.gen";
+import { DOUG_LOGO_SVG } from "./doug-logo.gen";
+import { DOUG_LOGO_SLOTS, DOUG_LOGO_SWAPS } from "./doug-logos.gen";
 
 /**
  * The Doug's colors in Doug Central (docs/adr/doug-0212-doug-central.md): each workspace's Doug is the official logo in
@@ -68,8 +69,27 @@ export function assignDougColors(
   return out;
 }
 
+const svgs = new Map<DougColor, string>([["green", DOUG_LOGO_SVG]]);
+
 /** The official logo (the Doug peeking from the piece's corner) in `color`, as an SVG document. */
-export const dougLogoSvg = (color: DougColor): string => DOUG_LOGOS[isDougColor(color) ? color : "green"];
+export function dougLogoSvg(color: DougColor): string {
+  const key: DougColor = isDougColor(color) ? color : "green";
+  const cached = svgs.get(key);
+  if (cached) return cached;
+  const swaps = DOUG_LOGO_SWAPS[key as Exclude<DougColor, "green">];
+  let out = "";
+  let pos = 0;
+  for (let i = 0; i < DOUG_LOGO_SLOTS.length; i++) {
+    const slot = DOUG_LOGO_SLOTS[i];
+    const swap = swaps[i];
+    if (!slot || swap === undefined) continue;
+    out += DOUG_LOGO_SVG.slice(pos, slot[0]) + swap;
+    pos = slot[1];
+  }
+  out += DOUG_LOGO_SVG.slice(pos);
+  svgs.set(key, out);
+  return out;
+}
 
 const urls = new Map<DougColor, string>();
 

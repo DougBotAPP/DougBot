@@ -68,7 +68,7 @@
  * helped with, the hand-back bar) takes the screen's room, never the window's: the stage shrinks the screen inside
  * it, keeping its shape.
  */
-.ac-dialog.cmp-dialog:where(:has(.dsk, .cmp-stage, .cmp-prep, .brw-ac.is-surface)) {
+.ac-dialog.cmp-dialog:where([data-has-frame]) {
   --cmp-around: calc(124px + var(--cmp-line));
   --cmp-room: calc(100dvh - 84px - var(--cmp-bar, 0px) - var(--cmp-around));
   --cmp-screen: min(96vw - 40px, 1280px, var(--cmp-room) * 1280 / 900);
@@ -80,7 +80,7 @@
  * shows by up to a pixel, the raised pills' edges among them, differently at each size.
  */
 @supports (width: round(down, 1px, 1px)) {
-  .ac-dialog.cmp-dialog:where(:has(.dsk, .cmp-stage, .cmp-prep, .brw-ac.is-surface)) {
+  .ac-dialog.cmp-dialog:where([data-has-frame]) {
     --cmp-screen: round(down, min(96vw - 40px, 1280px, var(--cmp-room) * 1280 / 900), 2px);
   }
 }
@@ -110,14 +110,14 @@
  * else what programs there can see (`.dsk-line`). The wait and a cover that stays (`.is-final`) take its room, steps or
  * not. The dialog's own covers never get steps: a cover the screen opens from brings the screen's line itself.
  */
-.cmp-body:has(> .dsk) > .cmp-steps-row:empty,
-.cmp-body:has(> :is(.cmp-stage, .cmp-prep, .dsk.is-final)) > .cmp-steps-row,
-.cmp-body:has(> .cmp-steps-row > .cmp-steps) > .dsk:not(.is-control) > .dsk-line {
+.cmp-body[data-has-dsk] > .cmp-steps-row:empty,
+.cmp-body[data-has-cover] > .cmp-steps-row,
+.cmp-body[data-has-steps] > .dsk:not(.is-control) > .dsk-line {
   display: none;
 }
 /* A tablet's taller line: the steps on its middle, as the line's words are (desktop.css). */
 @media (min-width: 721px) {
-  .cmp-body:has(> .dsk) > .cmp-steps-row > .cmp-steps {
+  .cmp-body[data-has-dsk] > .cmp-steps-row > .cmp-steps {
     margin-top: calc((var(--cmp-line) - 22px) / 2);
   }
 }
@@ -130,15 +130,15 @@
  * with the page.
  */
 @media (min-width: 721px) {
-  .cmp-body:has(> .brw-ac.is-surface) > .cmp-steps-row {
+  .cmp-body[data-has-browser] > .cmp-steps-row {
     height: calc(var(--control-h-lg) + 8px);
   }
 }
-.cmp-body:has(> .brw-ac.is-surface.is-closed) > .cmp-steps-row {
+.cmp-body[data-has-browser-closed] > .cmp-steps-row {
   display: none;
 }
 /* In control the line under the screen is the keys' (`.dsk-line`), and the steps don't show. */
-.cmp-body:has(> .dsk.is-control) > .cmp-steps-row {
+.cmp-body[data-has-dsk-control] > .cmp-steps-row {
   display: none;
 }
 .ac-dialog.cmp-dialog.is-full {
@@ -259,18 +259,19 @@
  * What waits for the person (a banner, the computer's copy) keeps them, and so does focus a key put in the bar: a
  * click leaves the browser's focus on the button it pressed.
  */
-.cmp-dialog:has(.cmp-banner, .dsk-got, .ac-dialog__head :focus-visible) :is(.ac-dialog__head, .cmp-asked, .dsk-line) {
+.cmp-dialog:is([data-has-banner], [data-has-dsk-got], [data-has-head-focus])
+:is(.ac-dialog__head, .cmp-asked, .dsk-line) {
   opacity: 1;
   translate: none;
   pointer-events: auto;
 }
 /* What the clipboard just did shows its line for a moment, without the bar over the computer's own top. */
-.cmp-dialog:has(.dsk-said) .dsk-line {
+.cmp-dialog[data-has-dsk-said] .dsk-line {
   opacity: 1;
   translate: none;
 }
 /* An action that failed brings the bar back for as long as the head says so. */
-.cmp-dialog:has(.cmp-said) > .ac-dialog__head {
+.cmp-dialog[data-has-said] > .ac-dialog__head {
   opacity: 1;
   translate: none;
   pointer-events: auto;
@@ -445,7 +446,7 @@
   margin: 0;
   border-radius: 10px;
 }
-.cmp-body:has(> .brw-ac.is-control) > .cmp-steps-row {
+.cmp-body[data-has-browser-control] > .cmp-steps-row {
   display: none;
 }
 .cmp-stage__box {
@@ -495,15 +496,15 @@
 }
 /* Its button beside words that wrap (a request's whole ask): on their first line, not the middle of the lines. The
    words start as far down as the small button (32) centres a line, so their first runs through its middle. */
-.cmp-banner:has(> .ac-btn) {
+.cmp-banner[data-has-action] {
   --cmp-banner-btn: var(--control-h-sm);
   align-items: flex-start;
 }
-.cmp-banner:has(> .ac-btn) > .cmp-banner__t {
+.cmp-banner[data-has-action] > .cmp-banner__t {
   margin-top: calc((var(--cmp-banner-btn) - 22px) / 2);
 }
 @supports (top: 1lh) {
-  .cmp-banner:has(> .ac-btn) > .cmp-banner__t {
+  .cmp-banner[data-has-action] > .cmp-banner__t {
     margin-top: calc((var(--cmp-banner-btn) - 1lh) / 2);
   }
 }
@@ -677,12 +678,12 @@
   .cmp-dialog:not(.is-screen-only) > .cmp-body {
     container-type: size;
   }
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(> :is(.dsk, .cmp-stage))::before {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-stage]::before {
     content: "";
     flex: 1 1 0;
     margin-bottom: -8px;
   }
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(> :is(.dsk, .cmp-stage))::after {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-stage]::after {
     content: "";
     order: 1;
     flex: 1 1 0;
@@ -694,10 +695,10 @@
    * and a banner goes under it, so what the agent does never moves the screen, unless it wouldn't fit under it, the
    * block then rising as much as that needs.
    */
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(.dsk-line):not(:has(> .dsk.is-control))::before {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-dsk-line]:not([data-has-dsk-control])::before {
     max-height: calc((100cqh - 100cqw * 900 / 1280 - 8px - var(--cmp-line) + 4px) / 2);
   }
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(.dsk-line):not(:has(> .dsk.is-control))::after {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-dsk-line]:not([data-has-dsk-control])::after {
     flex-grow: 0;
   }
   /*
@@ -707,7 +708,7 @@
   .cmp-dialog:not(.is-screen-only) > .cmp-body > .dsk.is-control > .dsk-line {
     min-height: 0;
   }
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:not(:has(> .cmp-banner)) {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body:not([data-has-banner]) {
     --words-end: -4px;
   }
   .cmp-dialog:not(.is-screen-only) > .cmp-body > .dsk.is-control > .dsk-line > :last-child {
@@ -741,7 +742,7 @@
  * Its share of the room glides, not a bound: it rests at its share, under any bound, which a glide would reach early.
  */
 @media (max-width: 720px) and (pointer: coarse) {
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:has(:is(.dsk-keys, .brw-ac__note):focus)::before {
+  .cmp-dialog:not(.is-screen-only) > .cmp-body[data-has-input-focus]::before {
     flex-grow: 0;
   }
 }
@@ -768,7 +769,7 @@
     text-overflow: ellipsis;
   }
   /* An action that failed says why in full, for the moment it shows: its words wrap. */
-  .cmp-dialog .ac-dialog__sub:has(> .cmp-said) {
+  .cmp-dialog[data-has-said] .ac-dialog__sub {
     white-space: normal;
   }
   .cmp-acts > .ac-btn:has(> .ac-icon) {

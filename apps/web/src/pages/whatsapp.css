@@ -228,6 +228,11 @@ html:not([data-pointer]) .wa-side__number:focus-visible {
   font: inherit;
   text-align: start;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+.wa-chat:is(:hover, :focus-within, [data-active="true"]) {
+  content-visibility: visible;
 }
 .wa-chat > .ac-avatar {
   grid-column: 1;
@@ -594,6 +599,12 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 /* A message: ours on the right, theirs on the left, each as wide as its words up to most of the column. */
 .wa-msg {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+.wa-msg:is(:hover, :focus-within),
+.wa-msg:nth-last-of-type(-n + 3) {
+  content-visibility: visible;
 }
 /* "Reply" beside the bubble: there on hover or focus, always on touch. */
 .wa-msg {

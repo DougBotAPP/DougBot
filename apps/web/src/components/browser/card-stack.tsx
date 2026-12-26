@@ -16,7 +16,6 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useOrg } from "../org-context";
 import { botColorOf, colorOf } from "../Sky";
 import { SiteIcon } from "./SiteIcon";
-import "./browser.css";
 
 /**
  * One agent has one browser, so a conversation shows its page once: each turn that used it has a live card, and only
