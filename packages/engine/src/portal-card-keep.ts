@@ -94,6 +94,18 @@ export interface KeepDeps {
   writer: IssueActor;
 }
 
+/** Bounded-concurrency runner for portal recovery API calls. */
+async function runBounded<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>) {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++;
+      await fn(items[idx] as T);
+    }
+  });
+  await Promise.all(workers);
+}
+
 /**
  * Puts back every watched card that is gone: its task is not canceled (a person who deletes a card cancels it), its card
  * id is no longer at the portal, and its client still has cards there (a portal that answered with none is not
@@ -108,8 +120,20 @@ export async function restoreVanishedCards(
   allItems: PortalItem[],
 ): Promise<number> {
   const { db } = deps;
+  const present = new Set(allCards.map((c) => c.id));
+  const clientsWithCards = new Set(allCards.map((c) => c.client).filter(Boolean));
+  if (clientsWithCards.size === 0) return 0;
+  const clientList = [...clientsWithCards];
+  const presentList = [...present];
   const rows = await db
-    .select()
+    .select({
+      id: issues.id,
+      title: issues.title,
+      description: issues.description,
+      dueDate: issues.dueDate,
+      source: issues.source,
+      createdAt: issues.createdAt,
+    })
     .from(issues)
     .where(
       and(
@@ -117,87 +141,143 @@ export async function restoreVanishedCards(
         sql`${issues.source}->>'type' = 'portal'`,
         ne(issues.status, "canceled"),
         gt(issues.createdAt, new Date(Date.now() - RESTORE_WITHIN_MS)),
+        sql`coalesce(${issues.source}->>'shelved', 'false') <> 'true'`,
+        sql`${issues.source}->>'cardId' is not null and ${issues.source}->>'cardId' <> ''`,
+        sql`${issues.source}->>'client' in (${sql.join(
+          clientList.map((c) => sql`${c}`),
+          sql`, `,
+        )})`,
+        presentList.length > 0
+          ? sql`${issues.source}->>'cardId' not in (${sql.join(
+              presentList.map((id) => sql`${id}`),
+              sql`, `,
+            )})`
+          : undefined,
       ),
-    );
-  const present = new Set(allCards.map((c) => c.id));
-  const clientsWithCards = new Set(allCards.map((c) => c.client));
-  const lists = new Map<string, PortalList[]>();
-  const listsOf = async (client: string) => {
-    let found = lists.get(client);
-    if (!found) {
-      found = await portal.lists(client);
-      lists.set(client, found);
-    }
-    return found;
-  };
-  const point = async (rowId: string, source: KeptSource, cardId: string) => {
-    await db
-      .update(issues)
-      .set({ source: { ...source, cardId } })
-      .where(eq(issues.id, rowId));
-  };
+    )
+    .limit(RESTORE_PER_PASS);
+  if (rows.length === 0) return 0;
 
-  let restored = 0;
+  const cardByTask = new Map<string, PortalCard>();
+  const cardByClientItem = new Map<string, PortalCard>();
+  for (const c of allCards) {
+    if (c.task && !cardByTask.has(c.task)) cardByTask.set(c.task, c);
+    if (c.item && !cardByClientItem.has(`${c.client}\0${c.item}`)) cardByClientItem.set(`${c.client}\0${c.item}`, c);
+  }
+  const itemsByClient = new Map<string, PortalItem[]>();
+  for (const item of allItems) {
+    const bucket = itemsByClient.get(item.client);
+    if (bucket) bucket.push(item);
+    else itemsByClient.set(item.client, [item]);
+  }
+
+  const points: { id: string; source: KeptSource }[] = [];
+  interface WorkItem {
+    row: (typeof rows)[number];
+    source: KeptSource;
+    client: string;
+    kept: NonNullable<KeptSource["synced"]>["card"] | undefined;
+    item: PortalItem | undefined;
+    standing: PortalCard | undefined;
+  }
+  const standingWork: WorkItem[] = [];
+  const createWork: WorkItem[] = [];
+  const clientsNeedingLists = new Set<string>();
+
   for (const row of rows) {
-    if (restored >= RESTORE_PER_PASS) break;
     const source = row.source as KeptSource;
     const client = source.client;
     if (!client || !source.cardId || source.shelved || present.has(source.cardId)) continue;
     if (!clientsWithCards.has(client)) continue;
+    // Made again already (a pass that stopped before pointing the task at it): the task follows it.
+    const own = cardByTask.get(row.id);
+    if (own) {
+      points.push({ id: row.id, source: { ...source, cardId: own.id } });
+      continue;
+    }
+    const kept = source.synced?.card;
+    const posts = itemsByClient.get(client) ?? [];
+    let item = kept?.item ? posts.find((i) => i.id === kept.item) : undefined;
+    if (!item && !kept?.item) {
+      // Gone as it was sent, before any pass saw its post: the one post of that title from around the task's time.
+      const since = row.createdAt.getTime() - RESTORE_WITHIN_MS;
+      const same = posts.filter(
+        (i) => plain(i.title) === plain(row.title) && (!i.createdAt || (Date.parse(i.createdAt) || 0) >= since),
+      );
+      if (same.length === 1) item = same[0];
+    }
+    const standing = item ? cardByClientItem.get(`${client}\0${item.id}`) : undefined;
+    clientsNeedingLists.add(client);
+    const work: WorkItem = { row, source, client, kept, item, standing };
+    if (standing) standingWork.push(work);
+    else createWork.push(work);
+  }
+
+  const lists = new Map<string, PortalList[]>();
+  const listErrors = new Map<string, unknown>();
+  await Promise.all(
+    [...clientsNeedingLists].map(async (client) => {
+      try {
+        lists.set(client, await portal.lists(client));
+      } catch (error) {
+        listErrors.set(client, error);
+      }
+    }),
+  );
+
+  let restored = 0;
+
+  for (const { row, source, client, kept, standing, item } of standingWork) {
+    if (restored >= RESTORE_PER_PASS) break;
     try {
-      // Made again already (a pass that stopped before pointing the task at it): the task follows it.
-      const own = allCards.find((c) => c.task === row.id);
-      if (own) {
-        await point(row.id, source, own.id);
-        continue;
-      }
-      const kept = source.synced?.card;
-      const posts = allItems.filter((i) => i.client === client);
-      let item = kept?.item ? posts.find((i) => i.id === kept.item) : undefined;
-      if (!item && !kept?.item) {
-        // Gone as it was sent, before any pass saw its post: the one post of that title from around the task's time.
-        const since = row.createdAt.getTime() - RESTORE_WITHIN_MS;
-        const same = posts.filter(
-          (i) => plain(i.title) === plain(row.title) && (!i.createdAt || (Date.parse(i.createdAt) || 0) >= since),
-        );
-        if (same.length === 1) item = same[0];
-      }
+      if (listErrors.has(client)) throw listErrors.get(client);
       const day = dayOf(kept?.date) ?? dayOf(item?.scheduledFor) ?? dayOf(row.dueDate);
-      const list = listFor(kept, day, await listsOf(client));
-      const standing = item ? allCards.find((c) => c.client === client && c.item === item.id) : undefined;
-      if (standing) {
-        // The pass gave the post a card of its own: that card is this one, put where this one was.
-        if (standing.task && standing.task !== row.id) {
-          const [twin] = await db.select().from(issues).where(eq(issues.id, standing.task));
-          const twinSource = twin?.source as KeptSource | undefined;
-          if (twin && twinSource?.cardId === standing.id) {
-            if (twin.status !== "canceled") {
-              await updateIssue({ db, pubsub: deps.pubsub }, deps.writer, orgId, twin.id, { status: "canceled" });
-            }
-            await db
-              .update(issues)
-              .set({ source: { ...twinSource, cardId: `merged:${standing.id}`, mergedInto: row.id } })
-              .where(eq(issues.id, twin.id));
+      const list = listFor(kept, day, lists.get(client) ?? []);
+      const target = standing as PortalCard;
+      // The pass gave the post a card of its own: that card is this one, put where this one was.
+      if (target.task && target.task !== row.id) {
+        const [twin] = await db.select().from(issues).where(eq(issues.id, target.task));
+        const twinSource = twin?.source as KeptSource | undefined;
+        if (twin && twinSource?.cardId === target.id) {
+          if (twin.status !== "canceled") {
+            await updateIssue({ db, pubsub: deps.pubsub }, deps.writer, orgId, twin.id, { status: "canceled" });
           }
+          await db
+            .update(issues)
+            .set({ source: { ...twinSource, cardId: `merged:${target.id}`, mergedInto: row.id } })
+            .where(eq(issues.id, twin.id));
         }
-        const updated = await portal.updateCard(
-          standing.id,
-          {
-            task: row.id,
-            ...(standing.list ? {} : list ? { list, ...(kept?.order !== undefined ? { order: kept.order } : {}) } : {}),
-            ...(standing.description ? {} : { description: row.description }),
-            ...(standing.members.length || !kept?.members?.length ? {} : { members: kept.members }),
-            ...(standing.labels.length || !kept?.labels?.length ? {} : { labels: kept.labels }),
-            ...(standing.produceOn || !row.dueDate ? {} : { produceOn: row.dueDate }),
-          },
-          "sync",
-        );
-        const at = allCards.findIndex((c) => c.id === standing.id);
-        if (at >= 0) allCards[at] = updated;
-        await point(row.id, source, standing.id);
-        restored++;
-        continue;
       }
+      const updated = await portal.updateCard(
+        target.id,
+        {
+          task: row.id,
+          ...(target.list ? {} : list ? { list, ...(kept?.order !== undefined ? { order: kept.order } : {}) } : {}),
+          ...(target.description ? {} : { description: row.description }),
+          ...(target.members.length || !kept?.members?.length ? {} : { members: kept.members }),
+          ...(target.labels.length || !kept?.labels?.length ? {} : { labels: kept.labels }),
+          ...(target.produceOn || !row.dueDate ? {} : { produceOn: row.dueDate }),
+        },
+        "sync",
+      );
+      const at = allCards.findIndex((c) => c.id === target.id);
+      if (at >= 0) allCards[at] = updated;
+      points.push({ id: row.id, source: { ...source, cardId: target.id } });
+      restored++;
+    } catch (error) {
+      deps.log?.warn("approval portal: a vanished card could not be put back", {
+        task: row.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  const remaining = Math.max(0, RESTORE_PER_PASS - restored);
+  await runBounded(createWork.slice(0, remaining), 5, async ({ row, source, client, kept, item }) => {
+    try {
+      if (listErrors.has(client)) throw listErrors.get(client);
+      const day = dayOf(kept?.date) ?? dayOf(item?.scheduledFor) ?? dayOf(row.dueDate);
+      const list = listFor(kept, day, lists.get(client) ?? []);
       const kind = KINDS.includes(kept?.kind as KindOf) ? (kept?.kind as KindOf) : "image";
       const members = kept?.members ?? (kept?.lead ? [kept.lead] : []);
       const made = await portal.createCard(
@@ -221,7 +301,7 @@ export async function restoreVanishedCards(
       );
       allCards.push(made);
       present.add(made.id);
-      await point(row.id, source, made.id);
+      points.push({ id: row.id, source: { ...source, cardId: made.id } });
       restored++;
     } catch (error) {
       deps.log?.warn("approval portal: a vanished card could not be put back", {
@@ -229,6 +309,15 @@ export async function restoreVanishedCards(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  });
+
+  if (points.length > 0) {
+    await db.execute(sql`update ${issues} as i set source = v.source::jsonb
+      from (values ${sql.join(
+        points.map((p) => sql`(${p.id}::uuid, ${JSON.stringify(p.source)})`),
+        sql`, `,
+      )}) as v(id, source)
+      where i.id = v.id`);
   }
   return restored;
 }
