@@ -680,12 +680,22 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     }
     if (op === "sessions-open") {
       const all = await tabSessions();
-      const sessions: { tabId: number; root: string | null; color: string }[] = [];
-      for (const [id, s] of Object.entries(all)) {
-        const tab = await chrome.tabs.get(Number(id)).catch(() => undefined);
+      const entries = Object.entries(all);
+      const tabs = await Promise.all(entries.map(([id]) => chrome.tabs.get(Number(id)).catch(() => undefined)));
+      const open: { tabId: number; s: (typeof all)[string]; windowId: number }[] = [];
+      for (let i = 0; i < entries.length; i++) {
+        const tab = tabs[i];
         if (!tab || tab.windowId === undefined) continue;
-        sessions.push({ tabId: Number(id), root: s.root, color: await sessionColor(s.key, tab.windowId) });
+        const [id, s] = entries[i] as [string, (typeof all)[string]];
+        open.push({ tabId: Number(id), s, windowId: tab.windowId });
       }
+      const sessions = await Promise.all(
+        open.map(async ({ tabId, s, windowId }) => ({
+          tabId,
+          root: s.root,
+          color: await sessionColor(s.key, windowId),
+        })),
+      );
       return { ok: true, sessions };
     }
     if (op === "focus-tab") {

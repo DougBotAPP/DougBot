@@ -230,29 +230,56 @@ export function spreadsheetFromData(doc: Y.Doc, data: WorkbookData, origin: Live
       if (list) list.push(item);
       else bySheet.set(item.sheet, [item]);
     }
+    // Resolve all formulas in a read-only pass (keeping `txVersion` constant), grow once if needed, then write all.
+    type ResolvedFormula = {
+      row: number;
+      col: number;
+      cell: SheetCellData;
+      text: string;
+      s: CellStyle | undefined;
+      f: string | null;
+      retry: boolean;
+    };
+    const resolvedBySheet = new Map<string, ResolvedFormula[]>();
+    const needs: SheetNeeds = new Map();
     for (const [sheet, list] of bySheet) {
-      const parts = sheetParts(doc, sheet);
-      let rows = parts.rows.toArray();
-      let cols = parts.cols.toArray();
+      const out: ResolvedFormula[] = [];
       for (const { row, col, cell } of list) {
         const typed = (cell.f as string).trim();
         const text = typed.startsWith("=") ? typed : `=${typed}`;
-        const key = cellKey(rows[row] as string, cols[col] as string);
         const s = cleanCellStyle(cell.s);
         let f: string | null = null;
+        let retry = false;
         if (text.length <= SHEET_LIMITS.formulaChars) {
-          let result = toCanonical(text, { doc, sheetId: sheet, locale: EN });
-          if (result.ok && (result.needs || result.needsSheets)) {
-            const needs: SheetNeeds = new Map();
-            addNeeds(needs, sheet, result);
-            if (growSheets(doc, needs)) {
-              rows = parts.rows.toArray();
-              cols = parts.cols.toArray();
-              result = toCanonical(text, { doc, sheetId: sheet, locale: EN });
+          const result = toCanonical(text, { doc, sheetId: sheet, locale: EN });
+          if (result.ok) {
+            if (result.needs || result.needsSheets) {
+              addNeeds(needs, sheet, result);
+              retry = true;
+            } else if (result.f.length <= CANONICAL_FORMULA_MAX) {
+              f = result.f;
             }
           }
-          if (result.ok && result.f.length <= CANONICAL_FORMULA_MAX) f = result.f;
         }
+        out.push({ row, col, cell, text, s, f, retry });
+      }
+      resolvedBySheet.set(sheet, out);
+    }
+    if (needs.size > 0 && growSheets(doc, needs)) {
+      for (const [sheet, list] of resolvedBySheet) {
+        for (const item of list) {
+          if (!item.retry) continue;
+          const result = toCanonical(item.text, { doc, sheetId: sheet, locale: EN });
+          if (result.ok && result.f.length <= CANONICAL_FORMULA_MAX) item.f = result.f;
+        }
+      }
+    }
+    for (const [sheet, list] of resolvedBySheet) {
+      const parts = sheetParts(doc, sheet);
+      const rows = parts.rows.toArray();
+      const cols = parts.cols.toArray();
+      for (const { row, col, cell, text, s, f } of list) {
+        const key = cellKey(rows[row] as string, cols[col] as string);
         if (f !== null) {
           writeCell(parts.cells, key, s ? { f, s } : { f });
           continue;

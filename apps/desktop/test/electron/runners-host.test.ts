@@ -323,6 +323,47 @@ describe("where a server may be", () => {
       instance.stop(true);
     }
   });
+
+  test("servedHere probes candidate loopback ports concurrently and resolves early on a match", async () => {
+    configurePaths({ home: root, platform: "linux", env: {}, resources: null });
+    const servers: ReturnType<typeof Bun.serve>[] = [];
+    try {
+      for (let i = 0; i < 4; i++) {
+        const slow = Bun.serve({
+          port: 0,
+          hostname: "127.0.0.1",
+          async fetch() {
+            await Bun.sleep(250);
+            return new Response("no", { status: 404 });
+          },
+        });
+        servers.push(slow);
+        const dir = join(root, `.agentes-runner/host/orgs/0192a6b0-0000-7000-8000-00000000001${i}`);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, "config.json"),
+          JSON.stringify({ managedBy: "host", server: `http://127.0.0.1:${slow.port}` }),
+        );
+      }
+      const fast = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch: () => Response.json({ name: "dougbot", url: "https://concurrent.tail1234.ts.net" }),
+      });
+      servers.push(fast);
+      const fastDir = join(root, ".agentes-runner/host/orgs/0192a6b0-0000-7000-8000-000000000019");
+      mkdirSync(fastDir, { recursive: true });
+      writeFileSync(
+        join(fastDir, "config.json"),
+        JSON.stringify({ managedBy: "host", server: `http://127.0.0.1:${fast.port}` }),
+      );
+      const t0 = performance.now();
+      expect(await servedHere(root, "https://concurrent.tail1234.ts.net")).toBe(true);
+      expect(performance.now() - t0).toBeLessThan(200);
+    } finally {
+      for (const s of servers) s.stop(true);
+    }
+  });
 });
 
 describe("Tailscale", () => {

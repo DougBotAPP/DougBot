@@ -40,19 +40,121 @@ function int(v: Val | undefined, env: Env, fallback?: number): number | CellErro
   return isErr(n) ? n : cleanTrunc(n);
 }
 
-/** Excel's wildcards inside a text (not anchored), case-insensitive. */
-function wildcardSearch(pattern: string): RegExp {
-  let src = "";
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern.charAt(i);
-    if (c === "~" && i + 1 < pattern.length && "*?~".includes(pattern.charAt(i + 1))) {
-      src += pattern.charAt(i + 1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      i++;
-    } else if (c === "*") src += "[\\s\\S]*?";
-    else if (c === "?") src += "[\\s\\S]";
-    else src += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SEARCH_QMARK = -2;
+interface WildcardSeg {
+  tokens: Int32Array;
+  anchorIdx: number;
+  anchorChar: string;
+}
+interface CompiledSearch {
+  leadingStar: boolean;
+  segs: WildcardSeg[];
+}
+const searchCache = new Map<string, CompiledSearch>();
+
+/** Compiles an Excel wildcard pattern for unanchored case-insensitive search (no regex backtracking). */
+function compileWildcardSearch(pattern: string): CompiledSearch {
+  const hit = searchCache.get(pattern);
+  if (hit) return hit;
+  const lower = pattern.toLowerCase();
+  let leadingStar = false;
+  const segs: WildcardSeg[] = [];
+  let cur: number[] = [];
+  const flush = () => {
+    if (cur.length === 0) return;
+    const tokens = Int32Array.from(cur);
+    let anchorIdx = -1;
+    let anchorChar = "";
+    for (let k = 0; k < tokens.length; k++) {
+      if ((tokens[k] as number) >= 0) {
+        anchorIdx = k;
+        anchorChar = String.fromCharCode(tokens[k] as number);
+        break;
+      }
+    }
+    segs.push({ tokens, anchorIdx, anchorChar });
+    cur = [];
+  };
+  for (let i = 0; i < lower.length; i++) {
+    const c = lower.charCodeAt(i);
+    if (c === 126 /* ~ */ && i + 1 < lower.length) {
+      const next = lower.charCodeAt(i + 1);
+      if (next === 42 /* * */ || next === 63 /* ? */ || next === 126 /* ~ */) {
+        cur.push(next);
+        i++;
+        continue;
+      }
+    }
+    if (c === 42 /* * */) {
+      if (segs.length === 0 && cur.length === 0) leadingStar = true;
+      flush();
+    } else if (c === 63 /* ? */) {
+      cur.push(SEARCH_QMARK);
+    } else {
+      cur.push(c);
+    }
   }
-  return new RegExp(src, "gi");
+  flush();
+  const compiled: CompiledSearch = { leadingStar, segs };
+  if (searchCache.size > 500) searchCache.clear();
+  searchCache.set(pattern, compiled);
+  return compiled;
+}
+
+function findSegment(s: string, seg: WildcardSeg, from: number): number {
+  const len = seg.tokens.length;
+  const n = s.length;
+  if (from + len > n) return -1;
+  if (seg.anchorIdx < 0) return from;
+  const tokens = seg.tokens;
+  const anchorIdx = seg.anchorIdx;
+  const anchorChar = seg.anchorChar;
+  let pos = from;
+  while (pos + len <= n) {
+    const at = s.indexOf(anchorChar, pos + anchorIdx);
+    if (at < 0) return -1;
+    const cand = at - anchorIdx;
+    if (cand + len > n) return -1;
+    let ok = true;
+    for (let k = 0; k < len; k++) {
+      const tok = tokens[k] as number;
+      if (tok !== SEARCH_QMARK && tok !== s.charCodeAt(cand + k)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return cand;
+    pos = cand + 1;
+  }
+  return -1;
+}
+
+/** Earliest 0-based index `>= start` where Excel wildcard `pattern` matches inside `within`, or -1. */
+function wildcardSearchIndex(pattern: string, within: string, start: number): number {
+  const { leadingStar, segs } = compileWildcardSearch(pattern);
+  if (segs.length === 0) return start;
+  const s = within.toLowerCase();
+  if (leadingStar) {
+    let cursor = start;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i] as WildcardSeg;
+      const at = findSegment(s, seg, cursor);
+      if (at < 0) return -1;
+      cursor = at + seg.tokens.length;
+    }
+    return start;
+  }
+  const first = segs[0] as WildcardSeg;
+  const pos0 = findSegment(s, first, start);
+  if (pos0 < 0) return -1;
+  let cursor = pos0 + first.tokens.length;
+  for (let i = 1; i < segs.length; i++) {
+    const seg = segs[i] as WildcardSeg;
+    const at = findSegment(s, seg, cursor);
+    if (at < 0) return -1;
+    cursor = at + seg.tokens.length;
+  }
+  return pos0;
 }
 
 /**
@@ -348,10 +450,8 @@ export const TEXT: Record<string, FnSpec> = {
       const at = within.toLowerCase().indexOf(find.toLowerCase(), start - 1);
       return at < 0 ? ERR["#VALUE!"] : at + 1;
     }
-    const re = wildcardSearch(find);
-    re.lastIndex = start - 1;
-    const m = re.exec(within);
-    return m ? m.index + 1 : ERR["#VALUE!"];
+    const at = wildcardSearchIndex(find, within, start - 1);
+    return at < 0 ? ERR["#VALUE!"] : at + 1;
   }),
   TEXT: textFn(["value", "format_text"], 2, ([v, f], env) => {
     const fmt = str(f, env);

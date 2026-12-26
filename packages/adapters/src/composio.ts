@@ -961,10 +961,19 @@ function outlookProvider(client: ComposioClient, account: ComposioAccount): Mail
       cc_recipients: mail.cc,
       bcc_recipients: mail.bcc,
     });
-    // A draft made from a message takes its files one by one.
+    // A draft made from a message takes its files individually; upload with bounded concurrency.
     const { attachment = [] } = await files("OUTLOOK_ADD_MAIL_ATTACHMENT", mail);
-    for (const file of attachment) {
-      await exec("OUTLOOK_ADD_MAIL_ATTACHMENT", { message_id: id, name: file.name, attachment: file });
+    if (attachment.length > 0) {
+      let next = 0;
+      const workers = Math.min(6, attachment.length);
+      await Promise.all(
+        Array.from({ length: workers }, async () => {
+          while (next < attachment.length) {
+            const file = attachment[next++] as Obj;
+            await exec("OUTLOOK_ADD_MAIL_ATTACHMENT", { message_id: id, name: file.name, attachment: file });
+          }
+        }),
+      );
     }
     return id;
   }

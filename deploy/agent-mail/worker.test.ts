@@ -36,8 +36,8 @@ function bucket() {
       const o = objects.get(key);
       return o ? { customMetadata: o.customMetadata, arrayBuffer: async () => o.body.buffer } : null;
     },
-    async delete(key: string) {
-      objects.delete(key);
+    async delete(keys: string | string[]) {
+      for (const key of Array.isArray(keys) ? keys : [keys]) objects.delete(key);
     },
     async list({ prefix }: { prefix: string }) {
       return {
@@ -110,4 +110,36 @@ test("a kept message goes once the server is back, and is let go after three day
   const up = server(["doug@agents.example.com"]);
   expect(await retryPending(env({ PENDING: pending }), up.fetcher, now)).toEqual({ delivered: 1, kept: 0, dropped: 0 });
   expect(pending.objects.size).toBe(0);
+});
+
+test("retryPending processes pending messages with bounded concurrency and batch-deletes delivered keys", async () => {
+  const pending = bucket();
+  const deleteCalls: Array<string | string[]> = [];
+  const baseDelete = pending.delete.bind(pending);
+  pending.delete = async (keys: string | string[]) => {
+    deleteCalls.push(keys);
+    await baseDelete(keys);
+  };
+  const now = Date.now();
+  for (let i = 0; i < 16; i++) {
+    await pending.put(`pending/msg-${i}`, raw, {
+      customMetadata: { to: "doug@agents.example.com", from: "", first: String(now) },
+    });
+  }
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const fetcher = async () => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await Bun.sleep(10);
+    inFlight--;
+    return new Response(null, { status: 200 });
+  };
+  const res = await retryPending(env({ PENDING: pending }), fetcher, now);
+  expect(res).toEqual({ delivered: 16, kept: 0, dropped: 0 });
+  expect(pending.objects.size).toBe(0);
+  expect(maxInFlight).toBeGreaterThan(1);
+  expect(maxInFlight).toBeLessThanOrEqual(8);
+  expect(deleteCalls.length).toBe(1);
+  expect(Array.isArray(deleteCalls[0]) && deleteCalls[0].length).toBe(16);
 });

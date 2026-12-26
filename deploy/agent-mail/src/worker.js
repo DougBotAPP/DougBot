@@ -73,6 +73,8 @@ async function keep(env, message) {
   });
 }
 
+const RETRY_CONCURRENCY = 8;
+
 /** Tries again every message kept, oldest first; one the server took, bounced or that is too old is let go. */
 export async function retryPending(env, fetcher = fetch, now = Date.now()) {
   if (!env.PENDING) return { delivered: 0, kept: 0, dropped: 0 };
@@ -80,23 +82,38 @@ export async function retryPending(env, fetcher = fetch, now = Date.now()) {
   let cursor;
   do {
     const page = await env.PENDING.list({ prefix: PREFIX, cursor, include: ["customMetadata"] });
-    for (const item of page.objects) {
-      const object = await env.PENDING.get(item.key);
-      if (!object) continue;
-      const meta = object.customMetadata ?? item.customMetadata ?? {};
-      const raw = new Uint8Array(await object.arrayBuffer());
-      const delivery = item.key.slice(PREFIX.length);
-      const outcome = await deliver(env, { delivery, to: meta.to ?? "", from: meta.from ?? "", raw }, fetcher);
-      if (outcome === "failed" && now - Number(meta.first ?? now) < KEEP_MS) {
-        counts.kept++;
-        continue;
+    const objects = page.objects;
+    const toDelete = [];
+    let next = 0;
+    const workers = Math.min(RETRY_CONCURRENCY, objects.length);
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (next < objects.length) {
+          const item = objects[next++];
+          const object = await env.PENDING.get(item.key);
+          if (!object) continue;
+          const meta = object.customMetadata ?? item.customMetadata ?? {};
+          const raw = new Uint8Array(await object.arrayBuffer());
+          const delivery = item.key.slice(PREFIX.length);
+          const outcome = await deliver(env, { delivery, to: meta.to ?? "", from: meta.from ?? "", raw }, fetcher);
+          if (outcome === "failed" && now - Number(meta.first ?? now) < KEEP_MS) {
+            counts.kept++;
+            continue;
+          }
+          if (outcome === "delivered") counts.delivered++;
+          else {
+            counts.dropped++;
+            console.log("agent mail: let go", delivery, outcome);
+          }
+          toDelete.push(item.key);
+        }
+      }),
+    );
+    if (toDelete.length > 0) {
+      // R2 supports deleting up to 1,000 keys per call (matches list page size).
+      for (let i = 0; i < toDelete.length; i += 1000) {
+        await env.PENDING.delete(toDelete.slice(i, i + 1000));
       }
-      if (outcome === "delivered") counts.delivered++;
-      else {
-        counts.dropped++;
-        console.log("agent mail: let go", delivery, outcome);
-      }
-      await env.PENDING.delete(item.key);
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);

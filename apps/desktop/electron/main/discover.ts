@@ -130,19 +130,42 @@ export async function servedHere(home: string, origin: string, now: number = Dat
   const key = `${home}\u0000${origin}`;
   const known = served.get(key);
   if (known && now - known.at < SERVED_HERE_TTL_MS) return known.value;
+  const ports = localPorts(home);
   let value = false;
-  for (const port of localPorts(home)) {
-    const answer = await httpWithin(port, "GET", "/api/instance", null, PROBE_WAIT_MS);
-    if (answer?.status !== 200) continue;
-    try {
-      const instance: unknown = JSON.parse(answer.body);
-      if (isRecord(instance) && instance.url === origin) {
-        value = true;
-        break;
+  if (ports.length > 0) {
+    value = await new Promise<boolean>((resolve) => {
+      let remaining = ports.length;
+      let settled = false;
+      for (const port of ports) {
+        void httpWithin(port, "GET", "/api/instance", null, PROBE_WAIT_MS)
+          .then((answer) => {
+            if (settled) return;
+            if (answer?.status === 200) {
+              try {
+                const instance: unknown = JSON.parse(answer.body);
+                if (isRecord(instance) && instance.url === origin) {
+                  settled = true;
+                  resolve(true);
+                  return;
+                }
+              } catch {
+                // Not a server.
+              }
+            }
+            if (--remaining === 0) {
+              settled = true;
+              resolve(false);
+            }
+          })
+          .catch(() => {
+            if (settled) return;
+            if (--remaining === 0) {
+              settled = true;
+              resolve(false);
+            }
+          });
       }
-    } catch {
-      // Not a server.
-    }
+    });
   }
   served.set(key, { at: now, value });
   return value;

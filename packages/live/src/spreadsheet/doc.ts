@@ -410,10 +410,11 @@ export function readMerge(raw: unknown): Merge | null {
  */
 export function readMerges(doc: Y.Doc, sheetId: string): MergeRange[] {
   const raw = mergesMap(doc, sheetId);
-  if (!raw) return [];
+  if (!raw || raw.size === 0) return [];
   const rows = indexOf(rowIds(doc, sheetId));
   const cols = indexOf(colIds(doc, sheetId));
   const found: MergeRange[] = [];
+  const buckets = new Map<number, MergeRange[]>();
   for (const key of [...raw.keys()].sort()) {
     const m = readMerge(raw.get(key));
     if (!m) continue;
@@ -424,8 +425,30 @@ export function readMerges(doc: Y.Doc, sheetId: string): MergeRange[] {
     if (a === undefined || b === undefined || c === undefined || d === undefined) continue;
     const range = { key, r1: Math.min(a, b), r2: Math.max(a, b), c1: Math.min(c, d), c2: Math.max(c, d) };
     if (range.r1 === range.r2 && range.c1 === range.c2) continue;
-    if (found.some((f) => f.r1 <= range.r2 && range.r1 <= f.r2 && f.c1 <= range.c2 && range.c1 <= f.c2)) continue;
+    const b1 = range.r1 >> 5;
+    const b2 = range.r2 >> 5;
+    let overlaps = false;
+    for (let bucket = b1; bucket <= b2 && !overlaps; bucket++) {
+      const list = buckets.get(bucket);
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i] as MergeRange;
+        if (f.r1 <= range.r2 && range.r1 <= f.r2 && f.c1 <= range.c2 && range.c1 <= f.c2) {
+          overlaps = true;
+          break;
+        }
+      }
+    }
+    if (overlaps) continue;
     found.push(range);
+    for (let bucket = b1; bucket <= b2; bucket++) {
+      let list = buckets.get(bucket);
+      if (!list) {
+        list = [];
+        buckets.set(bucket, list);
+      }
+      list.push(range);
+    }
   }
   return found;
 }

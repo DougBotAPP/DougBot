@@ -127,7 +127,10 @@ export function fromBase64(text: string): Uint8Array | null {
   return out;
 }
 
+const hasBuffer = typeof Buffer !== "undefined";
+
 export function toBase64(bytes: Uint8Array): string {
+  if (hasBuffer) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
@@ -135,6 +138,7 @@ export function toBase64(bytes: Uint8Array): string {
 
 /** Lowercase hex encoding (used for Bitwarden's 32-char `KeyId` values). */
 export function toHex(bytes: Uint8Array): string {
+  if (hasBuffer) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
