@@ -1,4 +1,5 @@
 import type { Message } from "../api/types";
+import { isChronoOrdered } from "./message-order";
 
 /*
  * An agent's options among the files its reply offers (three covers, two versions): which one it would use
@@ -14,23 +15,42 @@ import type { Message } from "../api/types";
  */
 export function offersOptions(meta: Message["meta"] | null | undefined): boolean {
   const m = meta as { artifacts?: unknown; pick?: { artifactId?: unknown } } | null | undefined;
-  const files = Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : [];
   const pick = m?.pick?.artifactId;
-  return files.length >= 2 && typeof pick === "string" && files.some((f) => f?.id === pick);
+  if (typeof pick !== "string") return false;
+  const files = m?.artifacts;
+  return Array.isArray(files) && files.length >= 2 && (files as { id?: unknown }[]).some((f) => f?.id === pick);
 }
 
 /**
  * The conversation's open offer: the newest agent message that offers its files as options (`offersOptions`) that no person has answered since. Only
  * it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
-export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
-  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const m = sorted[i] as (typeof sorted)[number];
-    if (m.author.type === "person") return null;
-    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
+export function openPickOf(
+  messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[],
+  options?: { ordered?: boolean },
+): string | null {
+  if (options?.ordered || isChronoOrdered(messages)) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i] as (typeof messages)[number];
+      if (m.author.type === "person") return null;
+      if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
+    }
+    return null;
   }
-  return null;
+  // Single backwards pass with zero allocations: equivalent to stable-sorting ascending by `createdAt` (`localeCompare`)
+  // and scanning backwards for the latest person message or agent offer (later array index wins ties).
+  let bestAt: string | null = null;
+  let bestId: string | null = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as (typeof messages)[number];
+    const isPerson = m.author.type === "person";
+    if (!isPerson && !(m.author.type === "agent" && offersOptions(m.meta))) continue;
+    const at = m.createdAt;
+    if (bestAt !== null && (at === bestAt || at.localeCompare(bestAt) <= 0)) continue;
+    bestAt = at;
+    bestId = isPerson ? null : m.id;
+  }
+  return bestId;
 }
 
 /** The file an agent marked among its options (`meta.pick`); null: the apps take the first one. */

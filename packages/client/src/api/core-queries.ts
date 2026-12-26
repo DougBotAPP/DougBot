@@ -1,5 +1,5 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { withLocalCopies } from "../lib/message-order";
+import { queryOptions, replaceEqualDeep, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getMessageAppendLineage, withLocalCopies } from "../lib/message-order";
 import { SIDEBAR_VIEW_DEFAULT } from "../lib/sidebar-view";
 import { BACK_TO_TAB, channelsQuery, unlessBooting } from "./boot-queries";
 import { cardsInto } from "./cards-seed";
@@ -139,6 +139,10 @@ export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: stri
     staleTime: 30_000,
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
+    structuralSharing: (oldData, newData) =>
+      Array.isArray(newData) && getMessageAppendLineage(newData as Message[])?.base === oldData
+        ? newData
+        : replaceEqualDeep(oldData, newData),
   });
 
 /** Resizing and explicit saves share the sidebar's write queue. Only a resize previews in the shared cache. */

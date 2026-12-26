@@ -280,12 +280,21 @@ export function noticeView(
  */
 export function settledNotices(messages: readonly { id: string; meta?: Meta | null }[]): Set<string> {
   const out = new Set<string>();
-  const byId = new Map(messages.map((m) => [m.id, m]));
-  for (const m of messages) {
-    const notice = noticeOf(m.meta ?? undefined);
+  let byId: Map<string, { id: string; meta?: Meta | null }> | null = null;
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i] as { id: string; meta?: Meta | null };
+    if (!m.meta?.notice) continue;
+    const notice = noticeOf(m.meta);
     if (!notice) continue;
     if (notice.kind === "follow_up") out.add(m.id);
     else if (notice.kind === "wake_skipped") {
+      if (!byId) {
+        byId = new Map();
+        for (let j = 0; j < messages.length; j++) {
+          const item = messages[j] as { id: string; meta?: Meta | null };
+          byId.set(item.id, item);
+        }
+      }
       const named = byId.get(notice.refs.messageId ?? "");
       const told = new Set(reachOf(named?.meta).map((e) => e.handle.toLowerCase()));
       const handles = skippedHandles(notice);
