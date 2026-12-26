@@ -559,7 +559,12 @@ export async function keepMissionGoing(deps: MissionDeps, missionId: string) {
   if (await keepGoingBlocker(deps.db, mission)) return false;
   // It counts in the stretch of the thread's last run: past its limit, the pause card instead (its Continuar goes on).
   const [last] = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      hop: agentRuns.hop,
+      stretchId: agentRuns.stretchId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
     .from(agentRuns)
     .where(
       and(
@@ -679,7 +684,13 @@ async function cancelThreadRuns(
   },
 ) {
   const active = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      status: agentRuns.status,
+    })
     .from(agentRuns)
     .where(
       and(

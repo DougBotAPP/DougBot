@@ -19,6 +19,7 @@ import {
 } from "./context/summaries";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { NotFoundError } from "./errors";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { can } from "./organizations";
 import { closedRefusal } from "./standing";
 
@@ -149,18 +150,21 @@ async function resolveConversationAgent(
 }
 
 async function assertThreadExists(db: Database, orgId: string, channelId: string, threadId: string) {
-  const [root] = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.channelId, channelId),
-        eq(messages.id, threadId),
-        isNull(messages.deletedAt),
-      ),
-    )
-    .limit(1);
+  const root = await selectOneMessagePruned(threadId, (bound) =>
+    db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channelId, channelId),
+          eq(messages.id, threadId),
+          isNull(messages.deletedAt),
+          bound,
+        ),
+      )
+      .limit(1),
+  );
   if (!root) throw new NotFoundError("Thread not found");
 }
 

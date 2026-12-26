@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
+import { selectOneMessagePruned } from "./message-partition-query";
 
 const { channels, messages } = schema;
 
@@ -25,19 +26,22 @@ export interface HeldRun {
  */
 export async function sendHeldToDm(deps: { db: Database; pubsub?: PubSub }, run: HeldRun): Promise<boolean> {
   const { db } = deps;
-  const [asked] = await db
-    .select({
-      authorType: messages.authorType,
-      authorUserId: messages.authorUserId,
-      body: messages.body,
-      hop: messages.hop,
-      stretchId: messages.stretchId,
-      where: channels.name,
-      kind: channels.kind,
-    })
-    .from(messages)
-    .innerJoin(channels, eq(channels.id, messages.channelId))
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const asked = await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+    db
+      .select({
+        authorType: messages.authorType,
+        authorUserId: messages.authorUserId,
+        body: messages.body,
+        hop: messages.hop,
+        stretchId: messages.stretchId,
+        where: channels.name,
+        kind: channels.kind,
+      })
+      .from(messages)
+      .innerJoin(channels, eq(channels.id, messages.channelId))
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+      .limit(1),
+  );
   if (asked?.authorType !== "person" || !asked.authorUserId || asked.kind === "dm") return false;
   const userId = asked.authorUserId;
   const delivered = await db.transaction(async (tx) => {

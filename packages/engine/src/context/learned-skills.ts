@@ -10,7 +10,7 @@ import type { Judge } from "../judge";
 import { enqueueLearnedLine } from "../learned-words";
 import { notifySkillUpdate } from "../notification-producers";
 import { requirePermission } from "../organizations";
-import { enqueue } from "../outbox";
+import { enqueue, enqueueMany } from "../outbox";
 import { skillWords } from "../skill-name";
 import { restoreSkillSnapshot, type SkillSnapshot } from "../skill-updates";
 import {
@@ -930,8 +930,10 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
             group.map((g) => g.id),
           ),
         );
-      for (const g of group)
-        await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: g.id } });
+      await enqueueMany(
+        tx,
+        group.map((g) => ({ orgId, kind: "search.index", payload: { kind: "context_item", sourceId: g.id } })),
+      );
     });
     shared++;
   }

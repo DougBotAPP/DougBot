@@ -29,7 +29,7 @@ import {
   validateAppearance,
   withItsForm,
 } from "./appearance";
-import { managesAgent } from "./audience";
+import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { setAgentBrain } from "./brain-settings";
@@ -52,6 +52,7 @@ import { queuePlanWaiting } from "./email";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishChannelEvent, publishMessageCreated } from "./events";
 import { setAgentComputerTarget } from "./machines";
+import { updateMessageByIdPruned } from "./message-partition-query";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import type { Notice } from "./notices";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -442,21 +443,27 @@ export async function postTeamCard(
 /** Writes the card if it is still in state `from` (two clicks at once: one wins), and tells the conversation. */
 export async function writeCard(
   deps: { db: Database; pubsub?: PubSub },
-  message: Pick<Message, "id" | "orgId" | "channelId" | "threadId">,
+  message: Pick<Message, "id" | "orgId" | "channelId" | "threadId"> & { createdAt?: Date },
   card: TeamProposalCard,
   from: TeamProposalState,
 ) {
-  const [row] = await deps.db
-    .update(messages)
-    .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(card)}::jsonb)` })
-    .where(
-      and(
-        eq(messages.id, message.id),
-        eq(messages.orgId, message.orgId),
-        sql`${messages.meta}->'actionCard'->>'state' = ${from}`,
-      ),
-    )
-    .returning({ id: messages.id });
+  const [row] = await updateMessageByIdPruned(
+    message.id,
+    (bound) =>
+      deps.db
+        .update(messages)
+        .set({ meta: sql`jsonb_set(${messages.meta}, '{actionCard}', ${JSON.stringify(card)}::jsonb)` })
+        .where(
+          and(
+            eq(messages.id, message.id),
+            eq(messages.orgId, message.orgId),
+            sql`${messages.meta}->'actionCard'->>'state' = ${from}`,
+            bound,
+          ),
+        )
+        .returning({ id: messages.id }),
+    message.createdAt,
+  );
   if (row) {
     await publishChannelEvent(deps.pubsub, {
       type: "team.proposal.updated",
@@ -485,7 +492,19 @@ const decided = () => new ConflictError("This team was already decided", "team_p
 async function tellProposer(deps: { db: Database; pubsub?: PubSub }, message: Message, text: string) {
   const [run] = message.agentRunId
     ? await deps.db
-        .select()
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          agentId: agentRuns.agentId,
+          channelId: agentRuns.channelId,
+          threadRootId: agentRuns.threadRootId,
+          triggerMessageId: agentRuns.triggerMessageId,
+          replyInThread: agentRuns.replyInThread,
+          hop: agentRuns.hop,
+          trigger: agentRuns.trigger,
+          stretchId: agentRuns.stretchId,
+          background: agentRuns.background,
+        })
         .from(agentRuns)
         .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)))
     : [];
@@ -833,7 +852,7 @@ export async function undoTeam(deps: TeamDeps, userId: string, orgId: string, me
   // Someone else's team: only who manages each of its agents (`managesAgent`, ADR 0085 addendum of 2026-11-17).
   if (!mine && made.agentIds.length > 0) {
     const rows = await deps.db
-      .select()
+      .select(REACH_COLUMNS)
       .from(agents)
       .where(and(eq(agents.orgId, orgId), inArray(agents.id, made.agentIds)));
     if (rows.some((a) => !managesAgent(a, userId, membership))) {
@@ -1210,7 +1229,7 @@ export function teamTools(deps: {
 /** The right hand's DM with this person, where a template's card goes. */
 export async function rightHandDm(db: Database, orgId: string, userId: string) {
   const [lodi] = await db
-    .select()
+    .select({ id: agents.id })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.builtin, RIGHT_HAND), isNull(agents.archivedAt)));
   if (!lodi) throw new NotFoundError("This workspace has no right hand", "right_hand.missing");

@@ -6,6 +6,7 @@ import { cachesEnabled, hasOrgResource } from "./cache";
 import { ownWords } from "./context/learn";
 import { delegatedWithoutWords } from "./doug-central-prefs";
 import { ForbiddenError } from "./errors";
+import { selectOneMessagePruned } from "./message-partition-query";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
 const { agents, approvalGrants, approvals, messages, users } = schema;
@@ -212,10 +213,13 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
       const aheadTools = requestedTools.filter((name) => name !== "apps_act");
       const nextToo = decision === "approve" && input.next_too === true;
       const reason = typeof input.reason === "string" ? input.reason.trim() : "";
-      const [trigger] = await db
-        .select({ createdAt: messages.createdAt, meta: messages.meta })
-        .from(messages)
-        .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
+      const trigger = await selectOneMessagePruned(ctx.triggerMessageId, (bound) =>
+        db
+          .select({ createdAt: messages.createdAt, meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId), bound))
+          .limit(1),
+      );
       if (delegatedWithoutWords(trigger?.meta))
         return { content: DELEGATED_NOT_A_YES, isError: true, data: { code: "approvals.delegated_not_a_yes" } };
       // What waited when they spoke: a card that came after it is one they haven't seen.

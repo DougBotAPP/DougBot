@@ -1,7 +1,7 @@
 import { and, asc, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
 import { planState, planWindows } from "@dougbot/ui/plan-state";
 import { planTitle } from "./ai-account-match";
-import { listsAgentTo } from "./audience";
+import { ACCESS_COLUMNS, listsAgentTo } from "./audience";
 import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
@@ -132,7 +132,16 @@ export async function aiInspection(db: Database, orgId: string, personId: string
       .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.status, ["active", "signed_out"])))
       .orderBy(asc(machineAccounts.createdBy), asc(machineAccounts.useOrder), asc(machineAccounts.label)),
     db
-      .select()
+      .select({
+        handle: agents.handle,
+        name: agents.name,
+        model: agents.model,
+        brain: agents.brain,
+        brainModel: agents.brainModel,
+        brainAccountId: agents.brainAccountId,
+        brainAccountPinned: agents.brainAccountPinned,
+        ...ACCESS_COLUMNS,
+      })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)))
       .orderBy(asc(agents.createdAt)),

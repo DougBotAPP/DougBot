@@ -288,7 +288,7 @@ export async function runTeamWatch(deps: JobDeps, orgId: string, now: Date = new
  * (`outsideRoutineFailure`) and whose agent can think now is resumed, once between two good runs. A routine that
  * fails for its own reasons, or pauses again after this, stays paused: its pause notice already told its people.
  */
-async function resumeCleared(deps: JobDeps, orgId: string, lodi: Agent, now: Date): Promise<number> {
+async function resumeCleared(deps: JobDeps, orgId: string, lodi: Pick<Agent, "id">, now: Date): Promise<number> {
   const { db } = deps;
   const paused = await db
     .select({ id: routines.id, agentId: routines.agentId })
@@ -609,7 +609,7 @@ export const teamWatchNames = (names: readonly string[], locale: AppLocale) =>
  * not return, and at most `TEAM_WATCH_DAILY_ROWS` new rows a person a day. What another notice of theirs says of the
  * same thing (`saidElsewhere`) is left to that notice, whichever came first.
  */
-async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, now: Date): Promise<void> {
+async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Pick<Agent, "id">, now: Date): Promise<void> {
   const { db } = deps;
   const problems = await problemsOf(db, orgId, now);
   const members = new Map<string, Membership | null>();

@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { selectOneMessagePruned } from "./message-partition-query";
 
 const { messages } = schema;
 
@@ -14,10 +15,13 @@ export async function cardVia(
   names: (params: Record<string, unknown>) => boolean,
 ): Promise<string | null> {
   if (!messageId || !/^[0-9a-f-]{36}$/i.test(messageId)) return null;
-  const [row] = await db
-    .select({ agentId: messages.authorAgentId, meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  const row = await selectOneMessagePruned(messageId, (bound) =>
+    db
+      .select({ agentId: messages.authorAgentId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), bound))
+      .limit(1),
+  );
   const card = row?.meta.actionCard as { kind?: unknown; params?: unknown } | undefined;
   if (!row?.agentId || card?.kind !== kind || !card.params || typeof card.params !== "object") return null;
   return names(card.params as Record<string, unknown>) ? row.agentId : null;

@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { fedByRoutine, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { publishMessageCreated } from "./events";
+import { updateMessageByIdPruned } from "./message-partition-query";
 import { getMessage, type Message, messageView } from "./messages";
 import { notifyAgentUnreached } from "./notification-producers";
 import { routineCreatorOf } from "./requester";
@@ -123,10 +124,16 @@ export async function settleReach(
   );
   if (entries.length === 0) return [];
   await recordReach(db, message, entries);
-  await db
-    .update(messages)
-    .set({ meta: sql`jsonb_set(${messages.meta}, '{reach}', ${JSON.stringify(entries)}::jsonb)` })
-    .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)));
+  await updateMessageByIdPruned(
+    message.id,
+    (bound) =>
+      db
+        .update(messages)
+        .set({ meta: sql`jsonb_set(${messages.meta}, '{reach}', ${JSON.stringify(entries)}::jsonb)` })
+        .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id), bound))
+        .returning({ id: messages.id }),
+    message.createdAt,
+  );
   const updated = await getMessage(db, message.orgId, message.id);
   if (updated && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(updated));
   // Only a routine its creator's reach kept out: the agent's owner may let its creator in.

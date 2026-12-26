@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { withdrawHandoff } from "./browser/handoff";
 import { hasOpenRequest, openRequestsOf, WITHDRAW_REQUEST_TOOL, WITHDRAW_RULE } from "./open-requests";
 import { quietEnd, withdrawMoot } from "./parked-asks";
@@ -42,7 +43,14 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
       // Another of its runs still waits on it: nobody answered, so that run owes nobody for it and may stay quiet.
       const [waiting] =
         open.runId && open.runId !== ctx.runId
-          ? await ctx.db.select().from(agentRuns).where(eq(agentRuns.id, open.runId))
+          ? await ctx.db
+              .select({
+                id: agentRuns.id,
+                agentId: agentRuns.agentId,
+                transcript: transcriptKeys("passListed"),
+              })
+              .from(agentRuns)
+              .where(eq(agentRuns.id, open.runId))
           : [];
       const moot =
         waiting &&

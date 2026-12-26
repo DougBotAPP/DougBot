@@ -4,7 +4,7 @@ import { issueDiff, issueSnapshot } from "./agent-undo";
 import { currentHandles } from "./agents";
 import { portalOf } from "./approval-portal-source";
 import { type ArtifactDeps, fileRefOf, shareArtifact } from "./artifacts";
-import { canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
 import { UUID } from "./authority";
 import { callableAgents, notCallableText } from "./brakes";
 import { projectByName } from "./issue-projects";
@@ -289,7 +289,15 @@ async function rightHandTaskRefusal(
     return "A task you make stays with the person who asked: they open it to others on the task.";
   for (const assignee of assignees) {
     if (assignee.type !== "agent") continue;
-    const [agent] = await deps.db.select().from(schema.agents).where(eq(schema.agents.id, assignee.id));
+    const [agent] = await deps.db
+      .select({
+        id: schema.agents.id,
+        handle: schema.agents.handle,
+        builtin: schema.agents.builtin,
+        ...REACH_COLUMNS,
+      })
+      .from(schema.agents)
+      .where(eq(schema.agents.id, assignee.id));
     if (!agent || isRightHand(agent)) return "A task isn't yours to take: assign it to the agent whose job it is.";
     // The first one starts on it at once, in the task's conversation the person reads: only agents they may talk to.
     if (!canTalkTo(agent, person, await speakerFor(deps.db, ctx.orgId, person)))

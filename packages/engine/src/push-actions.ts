@@ -12,6 +12,7 @@ import { type ArtifactDeps, blockSpecAt } from "./artifacts";
 import { drawBlock, getBlockState, setBlockState } from "./block-state";
 import { replyToBlock } from "./blocks";
 import { NotFoundError, ValidationError } from "./errors";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { fileIdsOf } from "./messages";
 
 const { artifacts, blockStates, messageClientIds, messages, users } = schema;
@@ -143,10 +144,13 @@ export async function pushBlockOf(
   messageId: string,
   locale?: string | null,
 ): Promise<PushBlock | null> {
-  const [message] = await deps.db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  const message = await selectOneMessagePruned(messageId, (bound) =>
+    deps.db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), bound))
+      .limit(1),
+  );
   const ids = fileIdsOf(message?.meta);
   if (ids.length === 0) return null;
   for (const id of ids.slice(0, 5)) {

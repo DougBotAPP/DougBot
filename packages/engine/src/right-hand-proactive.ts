@@ -3,10 +3,11 @@ import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { Agent } from "./agents";
-import { canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
 import { openPersonAgentDm } from "./dms";
 import { NotFoundError } from "./errors";
 import { publishMessageCreated } from "./events";
+import { updateMessageByIdPruned } from "./message-partition-query";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { personLocale } from "./requester";
@@ -21,14 +22,19 @@ import { closedRefusal, orgStanding } from "./standing";
 
 const { agents, messages, organizationSettings, outbox } = schema;
 
+export type LodiAgent = Pick<
+  Agent,
+  "id" | "builtin" | "ownerUserId" | "audienceMode" | "audienceUserIds" | "audienceRoleIds"
+>;
+
 /**
  * The workspace's right hand, or null when it may not act: the workspace is closed to changes, it is archived, or
  * (with `userId`) it may not talk to that person.
  */
-export async function lodiFor(db: Database, orgId: string, userId?: string): Promise<Agent | null> {
+export async function lodiFor(db: Database, orgId: string, userId?: string): Promise<LodiAgent | null> {
   if (closedRefusal(await orgStanding(db, orgId))) return null;
   const [lodi] = await db
-    .select()
+    .select({ id: agents.id, builtin: agents.builtin, ...REACH_COLUMNS })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.builtin, "right_hand"), isNull(agents.archivedAt)));
   if (!lodi || !isRightHand(lodi)) return null;
@@ -52,7 +58,7 @@ export interface LodiPost {
   /** True when it was already said: asked once more inside the transaction, so two workers post one message. */
   posted?: (tx: Executor, lodiId: string) => Promise<boolean>;
   /** What `lodiFor` just answered the caller for this person, so it is not asked twice. */
-  lodi?: Agent;
+  lodi?: Pick<Agent, "id">;
 }
 
 /**
@@ -138,11 +144,16 @@ export async function setCardOnMessage(
 ): Promise<void> {
   const message = await getMessage(deps.db, orgId, messageId);
   if (!message) throw new NotFoundError("Card not found");
-  const [updated] = await deps.db
-    .update(messages)
-    .set({ meta: { ...message.meta, actionCard: card } })
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
-    .returning();
+  const [updated] = await updateMessageByIdPruned(
+    messageId,
+    (bound) =>
+      deps.db
+        .update(messages)
+        .set({ meta: { ...message.meta, actionCard: card } })
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), bound))
+        .returning(),
+    message.createdAt,
+  );
   if (updated && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(updated));
 }
 

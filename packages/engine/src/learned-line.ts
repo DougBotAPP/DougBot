@@ -86,8 +86,18 @@ export function meaningfulChange(before: string, after: string, files: readonly 
 const bodyOf = (v: unknown) =>
   v && typeof v === "object" && typeof (v as { body?: unknown }).body === "string" ? (v as { body: string }).body : "";
 
+type LearnedRun = Pick<
+  typeof agentRuns.$inferSelect,
+  "id" | "orgId" | "agentId" | "triggerMessageId" | "replyMessageId" | "background" | "status" | "createdAt"
+>;
+
+type LearnedSkill = Pick<
+  typeof skills.$inferSelect,
+  "id" | "slug" | "name" | "description" | "useCount" | "learnedSaidAt"
+>;
+
 /** The answer the line goes under: the run's reply, else its latest message people read. Null when it said nothing. */
-async function answerOf(db: Database, run: typeof agentRuns.$inferSelect): Promise<Message | null> {
+async function answerOf(db: Database, run: LearnedRun): Promise<Message | null> {
   const said = (m: Message | null) =>
     !!m &&
     !m.deletedAt &&
@@ -128,12 +138,12 @@ async function answerOf(db: Database, run: typeof agentRuns.$inferSelect): Promi
 }
 
 interface Found {
-  skill: typeof skills.$inferSelect;
+  skill: LearnedSkill;
   how: LearnedHow;
 }
 
 /** The first skill this run made or meaningfully changed that no line spoke of yet, or why there is none. */
-async function learnedIn(db: Database, run: typeof agentRuns.$inferSelect): Promise<Found | LearnedSkip> {
+async function learnedIn(db: Database, run: LearnedRun): Promise<Found | LearnedSkip> {
   const receipts = await db
     .select()
     .from(agentActions)
@@ -154,7 +164,14 @@ async function learnedIn(db: Database, run: typeof agentRuns.$inferSelect): Prom
     // An update from the skill's link is someone else's writing, not something the agent learned.
     if (params.fromLink) continue;
     const [skill] = await db
-      .select()
+      .select({
+        id: skills.id,
+        slug: skills.slug,
+        name: skills.name,
+        description: skills.description,
+        useCount: skills.useCount,
+        learnedSaidAt: skills.learnedSaidAt,
+      })
       .from(skills)
       .where(and(eq(skills.orgId, run.orgId), eq(skills.id, r.targetId), isNull(skills.deletedAt)));
     if (!skill || skill.learnedSaidAt) continue;
@@ -184,7 +201,16 @@ export async function announceLearned(
   const now = deps.now?.() ?? new Date();
   const skip = (skipped: LearnedSkip): LearnedOutcome => ({ skipped });
   const [run] = await db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyMessageId: agentRuns.replyMessageId,
+      background: agentRuns.background,
+      status: agentRuns.status,
+      createdAt: agentRuns.createdAt,
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, input.orgId), eq(agentRuns.id, input.runId)));
   if (!run) return skip("missing");
@@ -279,7 +305,7 @@ export async function announceLearned(
 }
 
 /** Whether to offer a routine, and with which cadence (null: ask which). Null: no offer. */
-async function offerFor(db: Database, run: typeof agentRuns.$inferSelect, found: Found, person: string) {
+async function offerFor(db: Database, run: LearnedRun, found: Found, person: string) {
   try {
     await requireRoutineManager(db, person, run.orgId, run.agentId);
   } catch {

@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { personBehindCall } from "./requester";
 import type { ToolContext } from "./tools/types";
 
@@ -257,10 +258,13 @@ export async function actionsFor(
 /** Everyone in the channel hears `message.actions` with the message's receipts now. */
 export async function publishMessageActions(deps: { db: Database; pubsub?: PubSub }, orgId: string, messageId: string) {
   if (!deps.pubsub) return;
-  const [m] = await deps.db
-    .select({ channelId: messages.channelId, threadId: messages.threadId })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+  const m = await selectOneMessagePruned(messageId, (bound) =>
+    deps.db
+      .select({ channelId: messages.channelId, threadId: messages.threadId })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), bound))
+      .limit(1),
+  );
   if (!m) return;
   const actions = (await actionsFor(deps.db, orgId, [messageId])).get(messageId) ?? [];
   await publishChannelEvent(deps.pubsub, {

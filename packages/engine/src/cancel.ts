@@ -368,10 +368,15 @@ async function endOutageNote(deps: { db: Database; pubsub?: PubSub }, run: typeo
  * hears it couldn't: by the worker executing it once it has posted the stop
  * (it may restart from a "Parar e mandar"), else here.
  */
+export type StopRunStart = Pick<
+  typeof agentRuns.$inferSelect,
+  "id" | "orgId" | "agentId" | "status" | "waitingMachineId"
+> & { transcript: Record<string, unknown> | null };
+
 export async function stopRun(
   deps: { db: Database; pubsub?: PubSub },
   orgId: string,
-  start: typeof agentRuns.$inferSelect,
+  start: StopRunStart,
   channelKind: string | null,
   actor: StopActor,
   /** `forAll`: the person stops a conversation's catch-up for everyone in it (the agent's owner, an admin). */
@@ -380,19 +385,20 @@ export async function stopRun(
     sendMessageId?: string;
     forAll?: boolean;
     /** A delegator must own even the requests that arrived after it listed the run. */
-    beforeStop?: (tx: Transaction, current: typeof start) => Promise<void>;
+    beforeStop?: (tx: Transaction, current: typeof agentRuns.$inferSelect) => Promise<void>;
   } = {},
 ): Promise<{ id: string; status: RunStatus; previousStatus: RunStatus; joined?: string[] }> {
   const { db } = deps;
   const error = stopError(actor);
-  let run = start;
-  let previous: RunStatus = run.status;
+  let target: StopRunStart = start;
+  let run!: typeof agentRuns.$inferSelect;
+  let previous: RunStatus = target.status;
   let line: string | null = null;
   for (let attempt = 0; ; attempt++) {
-    if (isTerminal(run.status)) throw new ConflictError("This task already ended", "run_finished");
-    previous = run.status;
-    line = lineMachineOf(run);
-    const status = run.status;
+    if (isTerminal(target.status)) throw new ConflictError("This task already ended", "run_finished");
+    previous = target.status;
+    line = lineMachineOf(target);
+    const status = target.status;
     let closedSecrets: SecretRequestRow[] = [];
     let closedQuestions: AgentQuestionRow[] = [];
     let closedApprovals: (typeof approvals.$inferSelect)[] = [];
@@ -402,12 +408,12 @@ export async function stopRun(
         const [current] = await tx
           .select()
           .from(agentRuns)
-          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, run.id), eq(agentRuns.status, status)))
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, target.id), eq(agentRuns.status, status)))
           .for("update");
         if (!current) return null;
         await options.beforeStop(tx, current);
       }
-      const moved = await transitionRun(tx, run.id, status, "canceled", { error });
+      const moved = await transitionRun(tx, target.id, status, "canceled", { error });
       if (!moved) return null;
       // Parked with a reply held for its wording, nobody runs its worker's stop (`stopCanceled`): that finished answer
       // is posted here, already as the run would publish it, or the person never sees it. Stopped to read a message
@@ -451,12 +457,12 @@ export async function stopRun(
       }
       // The "stop" itself needs no answer: it never gets a run of its own.
       if (options.stopMessageId) {
-        await tx.update(agentRuns).set(withoutInboxMessage(options.stopMessageId)).where(eq(agentRuns.id, run.id));
+        await tx.update(agentRuns).set(withoutInboxMessage(options.stopMessageId)).where(eq(agentRuns.id, target.id));
         // A turn that took it live gives it back when it ends: marked, so it is not handed on then (`returnToInbox`).
         await tx
           .update(messages)
           .set({
-            meta: sql`jsonb_set(${messages.meta}, '{stopOfRunIds}', coalesce(${messages.meta}->'stopOfRunIds', '[]'::jsonb) || to_jsonb(${run.id}::text))`,
+            meta: sql`jsonb_set(${messages.meta}, '{stopOfRunIds}', coalesce(${messages.meta}->'stopOfRunIds', '[]'::jsonb) || to_jsonb(${target.id}::text))`,
           })
           .where(and(eq(messages.orgId, orgId), eq(messages.id, options.stopMessageId)));
       }
@@ -465,7 +471,7 @@ export async function stopRun(
         await tx
           .update(messages)
           .set({
-            meta: sql`jsonb_set(${messages.meta}, '{stoppedRunIds}', coalesce(${messages.meta}->'stoppedRunIds', '[]'::jsonb) || to_jsonb(${run.id}::text))`,
+            meta: sql`jsonb_set(${messages.meta}, '{stoppedRunIds}', coalesce(${messages.meta}->'stoppedRunIds', '[]'::jsonb) || to_jsonb(${target.id}::text))`,
           })
           .where(and(eq(messages.orgId, orgId), eq(messages.id, options.sendMessageId)));
       }
@@ -473,17 +479,17 @@ export async function stopRun(
       closedApprovals = await tx
         .update(approvals)
         .set({ status: "canceled", decidedAt: now })
-        .where(and(eq(approvals.runId, run.id), eq(approvals.status, "pending")))
+        .where(and(eq(approvals.runId, target.id), eq(approvals.status, "pending")))
         .returning();
       // Their cards close too, or "Responder" would stay offered on a question nobody can answer anymore.
       closedQuestions = await tx
         .update(agentQuestions)
         .set({ status: "canceled" })
-        .where(and(eq(agentQuestions.runId, run.id), eq(agentQuestions.status, "open")))
+        .where(and(eq(agentQuestions.runId, target.id), eq(agentQuestions.status, "open")))
         .returning();
       for (const q of closedQuestions) await syncQuestionMessage(tx, q);
       // Its secret requests close too; each terminal row queues runner key cleanup.
-      closedSecrets = await cancelSecretRequests(tx, run.id);
+      closedSecrets = await cancelSecretRequests(tx, target.id);
       for (const r of closedSecrets) await syncSecretMessage(tx, r);
       // Jobs of this run that haven't started never will.
       await tx
@@ -492,7 +498,7 @@ export async function stopRun(
           and(
             eq(outbox.kind, "agent_run.execute"),
             eq(outbox.status, "pending"),
-            sql`${outbox.payload}->>'runId' = ${run.id}`,
+            sql`${outbox.payload}->>'runId' = ${target.id}`,
           ),
         );
       // A person's own stop is theirs even when it reaches a run a job is executing, if they pressed it in their own
@@ -508,8 +514,12 @@ export async function stopRun(
               ? { actor: { type: "agent" as const, id: actor.agentId }, onBehalfOfUserId: actor.id }
               : actingFor(actor.id)),
           action: "run.canceled",
-          target: { type: "agent_run", id: run.id },
-          details: { agentId: run.agentId, from: status, ...(actor.type === "system" ? { reason: actor.reason } : {}) },
+          target: { type: "agent_run", id: target.id },
+          details: {
+            agentId: target.agentId,
+            from: status,
+            ...(actor.type === "system" ? { reason: actor.reason } : {}),
+          },
         });
       await (byPerson ? byHand(actor.id, audit) : audit());
       return moved;
@@ -528,9 +538,9 @@ export async function stopRun(
       break;
     }
     if (attempt >= 3) throw new ConflictError("This task changed state. Try again.", "run.state_changed");
-    const [fresh] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+    const [fresh] = await db.select().from(agentRuns).where(eq(agentRuns.id, target.id));
     if (!fresh) throw new NotFoundError("Run not found");
-    run = fresh;
+    target = fresh;
   }
 
   await endOutageNote(deps, run);

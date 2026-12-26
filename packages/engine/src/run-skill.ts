@@ -5,6 +5,7 @@ import { requireChannelAccess } from "./channels";
 import { slugifySkillName } from "./context/learned-skills";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { can, requirePermission } from "./organizations";
 import {
   applyDraftChoices,
@@ -43,7 +44,11 @@ export async function draftRunSkill(
   runId: string,
 ): Promise<RunSkillDraft> {
   const [run] = await db
-    .select()
+    .select({
+      channelId: agentRuns.channelId,
+      agentId: agentRuns.agentId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
   if (!run) throw new NotFoundError("Run not found");
@@ -83,10 +88,13 @@ export async function draftRunSkill(
     return true;
   });
 
-  const [trigger] = await db
-    .select({ body: messages.body })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId)));
+  const trigger = await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+    db
+      .select({ body: messages.body })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerMessageId), bound))
+      .limit(1),
+  );
 
   const activeForScope = await db
     .select({

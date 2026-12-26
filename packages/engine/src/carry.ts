@@ -4,7 +4,7 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
-import { recordAudit } from "./audit";
+import { type AuditEntry, recordAudit, recordAuditBatch } from "./audit";
 import { actingFor, lockAuditChains } from "./audit-chain";
 import { caches } from "./cache";
 import {
@@ -569,7 +569,7 @@ export async function carrySkill(
   options: { replace?: boolean } = {},
 ) {
   const [existing] = await deps.db
-    .select()
+    .select({ id: skills.id, sourceUrl: skills.sourceUrl })
     .from(skills)
     .where(
       and(eq(skills.orgId, targetOrgId), eq(skills.slug, s.slug), isNull(skills.deletedAt), isNull(skills.ownerUserId)),
@@ -790,13 +790,40 @@ export async function carryOver(
     }
   }
 
+  const [taken, allAgentSkills] =
+    team.length > 0
+      ? await Promise.all([
+          takenHandles(db, targetOrgId),
+          db
+            .select({ agentId: agentSkills.agentId, skill: skills })
+            .from(agentSkills)
+            .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+            .where(
+              and(
+                inArray(
+                  agentSkills.agentId,
+                  team.map((a) => a.id),
+                ),
+                eq(agentSkills.enabled, true),
+                isNull(skills.deletedAt),
+              ),
+            )
+            .orderBy(asc(skills.name)),
+        ])
+      : [new Set<string>(), []];
+  const skillsByAgent = new Map<string, SkillRow[]>();
+  for (const row of allAgentSkills) {
+    const list = skillsByAgent.get(row.agentId);
+    if (list) list.push(row.skill);
+    else skillsByAgent.set(row.agentId, [row.skill]);
+  }
+  const agentAudits: Omit<AuditEntry, "orgId">[] = [];
   for (const a of team) {
     const source = sources.get(a.orgId);
     if (!source || isRightHand(a) || !mayBringAgent(source, actorId, a)) {
       result.skipped.push({ kind: "agent", id: a.id, label: a.name, reason: "not_yours" });
       continue;
     }
-    const taken = await takenHandles(db, targetOrgId);
     if (taken.has(a.handle)) {
       // The same agent is here already: from now on the two are trained as one (ADR doug-0013).
       const [there] = await db
@@ -826,10 +853,16 @@ export async function carryOver(
       NEW_AGENT_DEFAULTS,
       { pubsub: deps.pubsub },
     );
-    if (a.houseTemplate) await db.update(agents).set({ houseTemplate: a.houseTemplate }).where(eq(agents.id, made.id));
-    if (a.appearance) {
-      await db.update(agents).set({ appearance: a.appearance }).where(eq(agents.id, made.id));
-      caches.agents.delete(`${targetOrgId}:team`);
+    taken.add(made.handle);
+    if (a.houseTemplate || a.appearance) {
+      await db
+        .update(agents)
+        .set({
+          ...(a.houseTemplate ? { houseTemplate: a.houseTemplate } : {}),
+          ...(a.appearance ? { appearance: a.appearance } : {}),
+        })
+        .where(eq(agents.id, made.id));
+      if (a.appearance) caches.agents.delete(`${targetOrgId}:team`);
     }
     // Its access to what came with it, at the level it had: a server's own scopes name the connection they are of.
     const access = grants.flatMap((g) => {
@@ -840,27 +873,32 @@ export async function carryOver(
         : [];
     });
     await grantScopes(db, targetOrgId, made.id, access, actorId);
-    const theirs = await db
-      .select({ skill: skills })
-      .from(agentSkills)
-      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-      .where(and(eq(agentSkills.agentId, a.id), eq(agentSkills.enabled, true), isNull(skills.deletedAt)))
-      .orderBy(asc(skills.name));
-    for (const { skill } of theirs) {
+    const theirs = skillsByAgent.get(a.id) ?? [];
+    const carriedSkillIds: string[] = [];
+    for (const skill of theirs) {
       try {
         const { id, copied } = await carrySkill(deps.skills(), actorId, targetOrgId, skill);
-        await db
-          .insert(agentSkills)
-          .values({ orgId: targetOrgId, agentId: made.id, skillId: id, enabled: true })
-          .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
+        carriedSkillIds.push(id);
         if (copied) result.skills++;
       } catch (error) {
         if (!(error instanceof ValidationError) && !(error instanceof ForbiddenError)) throw error;
         result.skipped.push({ kind: "skill", id: skill.id, label: skill.name, reason: error.code });
       }
     }
-    await recordAudit(db, {
-      orgId: targetOrgId,
+    if (carriedSkillIds.length > 0) {
+      await db
+        .insert(agentSkills)
+        .values(
+          [...new Set(carriedSkillIds)].map((skillId) => ({
+            orgId: targetOrgId,
+            agentId: made.id,
+            skillId,
+            enabled: true,
+          })),
+        )
+        .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
+    }
+    agentAudits.push({
       ...actingFor(actorId),
       action: "agent.carried",
       target: { type: "agent", id: made.id },
@@ -870,6 +908,7 @@ export async function carryOver(
     await linkTwins(db, actorId, [a.id, made.id]);
     result.agents.push({ sourceId: a.id, id: made.id, name: made.name, handle: made.handle });
   }
+  if (agentAudits.length > 0) await recordAuditBatch(db, targetOrgId, agentAudits);
   caches.scopes.deletePrefix(`${targetOrgId}:`);
   return result;
 }

@@ -12,6 +12,7 @@ import { actingFor } from "../audit-chain";
 import { UUID } from "../authority";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
+import { updateMessageByIdPruned } from "../message-partition-query";
 import { can, getMembership } from "../organizations";
 import { secretLabelOf } from "../secrets";
 import { cleanAccess, effectiveColumns, runAccess } from "./access";
@@ -132,12 +133,15 @@ export async function validateSecretRequestVaultSave(
 /** Records on the request message that its delivered secret was persisted to the Vault. */
 async function markMessageVaultSaved(tx: Executor, orgId: string, messageId: string | null) {
   if (!messageId) return;
-  await tx
-    .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{secretRequest}', coalesce(${messages.meta}->'secretRequest', '{}'::jsonb) || '{"vaultSaved":true}'::jsonb)`,
-    })
-    .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
+  await updateMessageByIdPruned(messageId, (bound) =>
+    tx
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{secretRequest}', coalesce(${messages.meta}->'secretRequest', '{}'::jsonb) || '{"vaultSaved":true}'::jsonb)`,
+      })
+      .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId), bound))
+      .returning({ id: messages.id }),
+  );
 }
 
 export async function saveSecretRequestToVault(

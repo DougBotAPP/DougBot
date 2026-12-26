@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import type { AgentRun } from "./runs";
 
@@ -16,10 +17,13 @@ export async function routineOfRun(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "triggerMessageId">,
 ): Promise<RoutineOfRun | null> {
-  const [m] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const m = await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+    db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+      .limit(1),
+  );
   const r = m?.meta.routine as { id?: unknown; name?: unknown; runId?: unknown } | undefined;
   if (!r || typeof r.id !== "string") return null;
   return {
@@ -34,9 +38,12 @@ export async function routineBriefOfRun(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "triggerMessageId">,
 ): Promise<RoutineBrief | null> {
-  const [m] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const m = await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+    db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+      .limit(1),
+  );
   return routineBriefOf(m?.meta);
 }

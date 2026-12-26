@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { selectOneMessagePruned } from "./message-partition-query";
 
 /**
  * Two asks that are never put to a person (`ask_user`, `ask_choices`), decided in code before any card: the person who
@@ -13,10 +14,13 @@ const NO_ASK =
 /** The person's own words that started the run tell it not to ask. */
 export async function toldNotToAsk(db: Executor, orgId: string, triggerMessageId: string): Promise<boolean> {
   if (!/^[0-9a-f-]{36}$/i.test(triggerMessageId)) return false;
-  const [trigger] = await db
-    .select({ body: schema.messages.body, authorType: schema.messages.authorType })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.id, triggerMessageId)));
+  const trigger = await selectOneMessagePruned(triggerMessageId, (bound) =>
+    db
+      .select({ body: schema.messages.body, authorType: schema.messages.authorType })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, orgId), eq(schema.messages.id, triggerMessageId), bound))
+      .limit(1),
+  );
   return trigger?.authorType === "person" && NO_ASK.test(trigger.body);
 }
 

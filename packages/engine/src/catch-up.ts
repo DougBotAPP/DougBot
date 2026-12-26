@@ -2,6 +2,7 @@ import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { catchUpPosts, releasedOf, type WaitingConversation } from "./catch-up-news";
 import { ago } from "./context";
 import { andList, cutText, possessive } from "./format";
+import { selectMessagesByIdsPruned } from "./message-partition-query";
 
 export { writtenSince } from "./catch-up-news";
 
@@ -58,11 +59,13 @@ export async function catchUpText(
   const released = releasedOf(run);
   const [rows, askers] = await Promise.all([
     catchUpPosts(db, run, trigger.createdAt, askIds, CATCH_UP_MESSAGES, false),
-    db
-      .select({ id: messages.id, name: users.name })
-      .from(messages)
-      .leftJoin(users, eq(users.id, messages.authorUserId))
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, askIds))),
+    selectMessagesByIdsPruned(askIds, (batchIds, bound) =>
+      db
+        .select({ id: messages.id, name: users.name })
+        .from(messages)
+        .leftJoin(users, eq(users.id, messages.authorUserId))
+        .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, batchIds), bound)),
+    ),
   ]);
   const askerOf = new Map(askers.map((a) => [a.id, a.name]));
   const where = (r: (typeof rows)[number]) =>

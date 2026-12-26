@@ -6,6 +6,7 @@ import { openDm } from "./dms";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { Judge } from "./judge";
+import { selectOneMessagePruned } from "./message-partition-query";
 import { postPersonMessage } from "./messages";
 import {
   type NotificationDeps,
@@ -404,11 +405,13 @@ export async function resolveRoutineAlertRef(
 
   if (ref.kind === "message") {
     if (!UUID_RE.test(id)) return {};
-    const [row] = await db
-      .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
-      .from(messages)
-      .where(and(eq(messages.id, id), eq(messages.orgId, orgId), isNull(messages.deletedAt)))
-      .limit(1);
+    const row = await selectOneMessagePruned(id, (bound) =>
+      db
+        .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
+        .from(messages)
+        .where(and(eq(messages.id, id), eq(messages.orgId, orgId), isNull(messages.deletedAt), bound))
+        .limit(1),
+    );
     if (!row) return {};
     const readable = await readableChannelIds(db, orgId, userId, [row.channelId]);
     if (!readable.has(row.channelId)) return {};

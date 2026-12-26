@@ -2,10 +2,12 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { pgTextPrefix } from "@dougbot/tokens/text";
 import { currentHandles } from "./agents";
+import { transcriptKeys } from "./authority";
 import { stopRun } from "./cancel";
 import { interruptConsultation } from "./consultations";
 import { agentDmKey, isAgentOnlyDm, openAgentDm } from "./dms";
 import { ConflictError } from "./errors";
+import { selectMessagesByIdsPruned, selectOneMessagePruned } from "./message-partition-query";
 import { insertMessage } from "./messages";
 import { isRoutineRoomKey } from "./routine-brief";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
@@ -68,14 +70,17 @@ export async function isRunOwnedSolelyBy(
     return { owned: false, reason: "channel_or_person_turn" };
   }
 
-  const [trigger] = await db
-    .select({
-      authorType: messages.authorType,
-      authorAgentId: messages.authorAgentId,
-      meta: messages.meta,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+  const trigger = await selectOneMessagePruned(run.triggerMessageId, (bound) =>
+    db
+      .select({
+        authorType: messages.authorType,
+        authorAgentId: messages.authorAgentId,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId), bound))
+      .limit(1),
+  );
   if (!trigger) return { owned: false, reason: "other_agent_turn" };
   if (trigger.meta?.routine) return { owned: false, reason: "routine_turn" };
   if (trigger.authorType === "person") return { owned: false, reason: "person_turn" };
@@ -105,14 +110,17 @@ export async function isRunOwnedSolelyBy(
   inspectedIds.delete(run.triggerMessageId);
 
   if (inspectedIds.size > 0) {
-    const extra = await db
-      .select({
-        authorType: messages.authorType,
-        authorAgentId: messages.authorAgentId,
-        meta: messages.meta,
-      })
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...inspectedIds])));
+    const extra = await selectMessagesByIdsPruned([...inspectedIds], (batchIds, bound) =>
+      db
+        .select({
+          id: messages.id,
+          authorType: messages.authorType,
+          authorAgentId: messages.authorAgentId,
+          meta: messages.meta,
+        })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, batchIds), bound)),
+    );
     if (extra.length !== inspectedIds.size) return { owned: false, reason: "shared_run" };
     for (const m of extra) {
       if (m.meta?.routine) return { owned: false, reason: "routine_turn" };
@@ -172,7 +180,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
       const [handle = rawHandle] = await currentHandles(db, ctx.orgId, [rawHandle]);
 
       const [target] = await db
-        .select()
+        .select({ id: agents.id })
         .from(agents)
         .where(and(eq(agents.orgId, ctx.orgId), eq(agents.handle, handle), isNull(agents.archivedAt)));
       if (!target) return refuse(await noAgentText(ctx, [handle]));
@@ -191,7 +199,17 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
 
       const open = await db.select().from(agentConsultations).where(mine);
       const runs = await db
-        .select()
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          agentId: agentRuns.agentId,
+          status: agentRuns.status,
+          triggerMessageId: agentRuns.triggerMessageId,
+          pendingMessageIds: agentRuns.pendingMessageIds,
+          afterMessageIds: agentRuns.afterMessageIds,
+          waitingMachineId: agentRuns.waitingMachineId,
+          transcript: transcriptKeys("roomAsk", "waitingForBrain"),
+        })
         .from(agentRuns)
         .where(
           and(
@@ -203,7 +221,8 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
       // Withdraw only our unread asks from shared turns. Recheck under the row lock,
       // in case the worker took its inbox since the list above. Never take a consult_reply.
       const byId = new Map(runs.map((r) => [r.id, r]));
-      const unread = (r: AgentRun, id: string) => r.pendingMessageIds.includes(id) || r.afterMessageIds.includes(id);
+      const unread = (r: Pick<AgentRun, "pendingMessageIds" | "afterMessageIds">, id: string) =>
+        r.pendingMessageIds.includes(id) || r.afterMessageIds.includes(id);
       const triggers = new Set<string>();
       for (const ask of open) {
         const run = ask.targetRunId ? byId.get(ask.targetRunId) : null;
@@ -213,7 +232,10 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
         const report = await db.transaction(async (tx) => {
           if (run) {
             const [current] = await tx
-              .select()
+              .select({
+                pendingMessageIds: agentRuns.pendingMessageIds,
+                afterMessageIds: agentRuns.afterMessageIds,
+              })
               .from(agentRuns)
               .where(
                 and(

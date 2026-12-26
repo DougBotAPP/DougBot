@@ -333,39 +333,72 @@ export async function inviteEarlyAccess(
   if (input.emails.length > EARLY_ACCESS_INVITE_MAX)
     throw new ValidationError(`At most ${EARLY_ACCESS_INVITE_MAX} addresses at a time`);
   const seen = new Set<string>();
-  const results: EarlyAccessResult[] = [];
+  const entries: Array<{ raw: string; email: string | null }> = [];
+  const validEmails: string[] = [];
   for (const raw of input.emails) {
     const email = earlyAccessEmail(raw);
     if (!email) {
-      results.push({ email: raw.trim(), outcome: "invalid_email" });
+      entries.push({ raw: raw.trim(), email: null });
       continue;
     }
     if (seen.has(email)) continue;
     seen.add(email);
-    const answer = await db.transaction(async (tx): Promise<Omit<EarlyAccessResult, "email">> => {
-      const [row] = await tx
-        .select({
-          id: invitations.id,
-          usedAt: invitations.usedAt,
-          sentAt: invitations.sentAt,
-          locale: invitations.locale,
-        })
-        .from(invitations)
-        .where(eq(invitations.email, email));
-      const id = row ? { invitationId: row.id } : {};
-      if (row?.usedAt) return { outcome: "signed_up", ...id };
-      const account = await accountOf(tx, email);
-      if (row && !account) {
-        if (!input.resend) return { outcome: "already_invited", ...id };
-        if (sentLately(row.sentAt, now)) return { outcome: "recent", ...id };
+    entries.push({ raw, email });
+    validEmails.push(email);
+  }
+  const [existingRows, existingUsers, existingWaitlist] = validEmails.length
+    ? await Promise.all([
+        db
+          .select({
+            id: invitations.id,
+            email: invitations.email,
+            usedAt: invitations.usedAt,
+            sentAt: invitations.sentAt,
+            locale: invitations.locale,
+          })
+          .from(invitations)
+          .where(inArray(invitations.email, validEmails)),
+        db
+          .select({ id: users.id, email: users.email, locale: users.locale, blockedAt: users.blockedAt })
+          .from(users)
+          .where(inArray(users.email, validEmails)),
+        db
+          .select({ email: waitlistEntries.email, locale: waitlistEntries.locale })
+          .from(waitlistEntries)
+          .where(inArray(waitlistEntries.email, validEmails)),
+      ])
+    : [[], [], []];
+  const invitationByEmail = new Map(existingRows.map((r) => [r.email, r]));
+  const accountByEmail = new Map(existingUsers.map((u) => [u.email, u]));
+  const waitlistByEmail = new Map(existingWaitlist.map((w) => [w.email, w]));
+
+  const results: EarlyAccessResult[] = [];
+  for (const item of entries) {
+    if (!item.email) {
+      results.push({ email: item.raw, outcome: "invalid_email" });
+      continue;
+    }
+    const email = item.email;
+    const row = invitationByEmail.get(email);
+    const id = row ? { invitationId: row.id } : {};
+    if (row?.usedAt) {
+      results.push({ email, outcome: "signed_up", ...id });
+      continue;
+    }
+    const account = accountByEmail.get(email);
+    if (row && !account) {
+      if (!input.resend) {
+        results.push({ email, outcome: "already_invited", ...id });
+        continue;
       }
-      const [entry] = row
-        ? []
-        : await tx
-            .select({ locale: waitlistEntries.locale })
-            .from(waitlistEntries)
-            .where(eq(waitlistEntries.email, email));
-      const locale = emailLocale(account?.locale ?? row?.locale ?? entry?.locale ?? input.locale);
+      if (sentLately(row.sentAt, now)) {
+        results.push({ email, outcome: "recent", ...id });
+        continue;
+      }
+    }
+    const waitlist = row ? undefined : waitlistByEmail.get(email);
+    const locale = emailLocale(account?.locale ?? row?.locale ?? waitlist?.locale ?? input.locale);
+    const answer = await db.transaction(async (tx): Promise<Omit<EarlyAccessResult, "email">> => {
       if (account) {
         const allowed = await allowAccount(tx, email, account, locale, input.publicUrl, now);
         return allowed ? { outcome: "allowed", invitationId: allowed.id } : { outcome: "signed_up", ...id };

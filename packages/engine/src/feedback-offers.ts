@@ -3,6 +3,8 @@ import { and, type Database, desc, type Executor, eq, gt, isNull, schema, sql } 
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { FEEDBACK_MAX, FEEDBACK_PER_HOUR, type Feedback, queueFeedback } from "./feedback";
+import { messagesCreatedAtIn } from "./message-partition";
+import { messageTimestampBounds, selectOneMessagePruned } from "./message-partition-query";
 import { getMembership } from "./organizations";
 
 const { agents, messages, organizationMembers, users } = schema;
@@ -168,10 +170,13 @@ export async function decideFeedbackOffer(
   input: { orgId: string; messageId: string; userId: string; decision: "send" | "dismiss" },
 ): Promise<FeedbackOfferView> {
   const { db } = deps;
-  const [message] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId), isNull(messages.deletedAt)));
+  const message = await selectOneMessagePruned(input.messageId, (bound) =>
+    db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId), isNull(messages.deletedAt), bound))
+      .limit(1),
+  );
   const offer = message ? feedbackOfferOf(message.meta) : null;
   if (!message || !offer) throw new NotFoundError("No report was offered on this message");
   if (offer.forUserId !== input.userId) throw new ForbiddenError("This report is someone else's to send");
@@ -213,6 +218,7 @@ export async function decideFeedbackOffer(
         and(
           eq(messages.orgId, input.orgId),
           eq(messages.id, input.messageId),
+          messagesCreatedAtIn(messageTimestampBounds(message.createdAt)),
           sql`coalesce(${messages.meta}->'feedbackOffer'->>'state', 'offered') = 'offered'`,
         ),
       )
@@ -223,10 +229,16 @@ export async function decideFeedbackOffer(
     return true;
   });
   if (!done) {
-    const [now] = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId)));
+    const now = await selectOneMessagePruned(
+      input.messageId,
+      (bound) =>
+        db
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId), bound))
+          .limit(1),
+      message.createdAt,
+    );
     return feedbackOfferOf(now?.meta) ?? next;
   }
   await publishChannelEvent(deps.pubsub, {

@@ -1,6 +1,6 @@
 import { and, eq, gt, schema, sql } from "@dougbot/db";
 import { approverIds, deciderName, namesLabel, namesOf } from "./approvals";
-import { findMember, plainName } from "./chat-tools";
+import { listFindableMembers, matchMember, plainName } from "./chat-tools";
 import { cutText } from "./format";
 import { MISSION_TOOL_RATES } from "./missions";
 import { maySql } from "./permissions";
@@ -29,17 +29,48 @@ export async function resolveApprovers(
   requestedBy: string | null,
 ): Promise<Resolved> {
   const { db, orgId } = ctx;
-  const [recent] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, orgId),
-        eq(approvals.agentId, ctx.agentId),
-        eq(approvals.tool, REQUEST_APPROVAL_TOOL),
-        gt(approvals.createdAt, sql`now() - interval '1 hour'`),
+  const roleName = input.role?.trim();
+  const peopleInput = input.people ?? [];
+  const willFallbackDefault = !roleName && peopleInput.length === 0;
+  // Parallelize all independent reads (rate check, requester admin check, roles, org members, and fallback agent owner).
+  const [[recent], [requesterAdmin], roles, orgMembers, [fallbackAgent]] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.orgId, orgId),
+          eq(approvals.agentId, ctx.agentId),
+          eq(approvals.tool, REQUEST_APPROVAL_TOOL),
+          gt(approvals.createdAt, sql`now() - interval '1 hour'`),
+        ),
       ),
-    );
+    requestedBy
+      ? db
+          .select({ userId: organizationMembers.userId })
+          .from(organizationMembers)
+          .where(
+            and(
+              eq(organizationMembers.orgId, orgId),
+              eq(organizationMembers.userId, requestedBy),
+              maySql(orgId, organizationMembers.userId, "approve_actions"),
+            ),
+          )
+      : Promise.resolve([]),
+    roleName
+      ? db
+          .select({ id: orgRoles.id, name: orgRoles.name })
+          .from(orgRoles)
+          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom")))
+      : Promise.resolve([]),
+    peopleInput.length > 0 ? listFindableMembers(ctx) : Promise.resolve([]),
+    willFallbackDefault
+      ? db
+          .select({ ownerUserId: agents.ownerUserId })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), eq(agents.id, ctx.agentId)))
+      : Promise.resolve([]),
+  ]);
   if ((recent?.n ?? 0) >= REQUESTS_PER_HOUR) {
     return {
       ok: false,
@@ -49,25 +80,8 @@ export async function resolveApprovers(
   const ids = new Set<string>();
   const labels: string[] = [];
   // An admin decides any approval, their own request too: the card says so (ADR 0126).
-  const [requesterAdmin] = requestedBy
-    ? await db
-        .select({ userId: organizationMembers.userId })
-        .from(organizationMembers)
-        .where(
-          and(
-            eq(organizationMembers.orgId, orgId),
-            eq(organizationMembers.userId, requestedBy),
-            maySql(orgId, organizationMembers.userId, "approve_actions"),
-          ),
-        )
-    : [];
   let requesterDecides = !!requesterAdmin;
-  const roleName = input.role?.trim();
   if (roleName) {
-    const roles = await db
-      .select({ id: orgRoles.id, name: orgRoles.name })
-      .from(orgRoles)
-      .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom")));
     const role = roles.find((r) => plainName(r.name) === plainName(roleName));
     if (!role) {
       return {
@@ -91,9 +105,8 @@ export async function resolveApprovers(
     requesterDecides ||= !!requestedBy && ids.has(requestedBy);
     labels.push(role.name);
   }
-  const named: string[] = [];
-  for (const who of input.people ?? []) {
-    const found = await findMember(ctx, who);
+  for (const who of peopleInput) {
+    const found = matchMember(orgMembers, who);
     if (found.length === 0) return { ok: false, message: `Nobody in this workspace is named "${who}".` };
     if (found.length > 1) {
       return {
@@ -104,18 +117,21 @@ export async function resolveApprovers(
     const [person] = found;
     if (person && !ids.has(person.userId)) {
       ids.add(person.userId);
-      named.push(person.userId);
+      if (person.name) labels.push(person.name);
     }
   }
-  if (named.length > 0) labels.push(...(await namesOf(db, named)));
   if (requestedBy && ids.has(requestedBy) && !requesterDecides) ids.delete(requestedBy);
   const approvers: schema.ApprovalApprovers = { userIds: [...ids], label: "", requestedBy, requesterDecides };
   if (labels.length > 0 && ids.size > 0) return { ok: true, approvers: { ...approvers, label: namesLabel(labels) } };
   // Nobody named (or only the requester): the agent's owner and admins.
-  const [agent] = await db
-    .select({ ownerUserId: agents.ownerUserId })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, ctx.agentId)));
+  const agent = willFallbackDefault
+    ? fallbackAgent
+    : (
+        await db
+          .select({ ownerUserId: agents.ownerUserId })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), eq(agents.id, ctx.agentId)))
+      )[0];
   const asked = await approverIds(db, {
     orgId,
     ownerUserId: agent?.ownerUserId ?? null,

@@ -4,6 +4,7 @@ import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import { createLlmJudge, type Judge } from "../judge";
 import { ownTyped } from "../message-origin";
+import { selectOneMessagePruned } from "../message-partition-query";
 import type { Message } from "../messages";
 import { enqueue } from "../outbox";
 import { cheapModelForOrg } from "../router";
@@ -106,10 +107,13 @@ export async function loadThread(
   threadRootId: string,
   limit = 400,
 ): Promise<ThreadView | null> {
-  const [root] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), isNull(messages.deletedAt)));
+  const root = await selectOneMessagePruned(threadRootId, (bound) =>
+    db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), isNull(messages.deletedAt), bound))
+      .limit(1),
+  );
   if (!root) return null;
   const replies = await db
     .select()

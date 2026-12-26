@@ -302,7 +302,7 @@ export async function deliverSectorCards(
 /** The right hand of the workspace, when `agentId` is it. */
 async function rightHandRow(db: Database, orgId: string, agentId: string) {
   const [row] = await db
-    .select()
+    .select({ id: agents.id, builtin: agents.builtin })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId), isNull(agents.deletedAt)));
   if (!row || !isRightHand(row)) throw new NotFoundError("Agent not found");

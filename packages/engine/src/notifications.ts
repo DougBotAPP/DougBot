@@ -1273,6 +1273,56 @@ export async function clearChannelNotifications(
   return rows.length;
 }
 
+/**
+ * Channel deleted: everyone's notifications from `channelId` go in bulk (routine alerts keep their words without the
+ * deleted channel; non-approval notifications are deleted and live inbox events + counts go out to every affected user).
+ */
+export async function clearAllChannelNotifications(
+  deps: NotificationDeps,
+  orgId: string,
+  channelId: string,
+): Promise<number> {
+  const kept = sql`${notifications.source} - 'channelId' - 'threadId' - 'messageId' - 'dmId'`;
+  const alerts = await deps.db
+    .update(notifications)
+    .set({ source: sql`(${kept}) || '{}'::jsonb` })
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.kind, "routine_alert"),
+        sql`${notifications.source}->>'channelId' = ${channelId}`,
+      ),
+    )
+    .returning();
+  for (const row of alerts) {
+    if (!row.doneAt) {
+      await publishUserEvent(deps.pubsub, orgId, row.userId, {
+        type: "notification.upserted",
+        notification: notificationView(row),
+        alert: false,
+      });
+    }
+  }
+  const rows = await deps.db
+    .delete(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        sql`${notifications.source}->>'channelId' = ${channelId}`,
+        ne(notifications.kind, "approval"),
+      ),
+    )
+    .returning({ id: notifications.id, userId: notifications.userId });
+  for (const r of rows) {
+    await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
+  }
+  const affectedUsers = [...new Set(rows.map((r) => r.userId))];
+  if (affectedUsers.length > 0 && deps.pubsub) {
+    await publishCountsForUsers(deps, orgId, affectedUsers);
+  }
+  return rows.length;
+}
+
 /** A task is gone: everyone's notifications about it go too, live. */
 export async function clearIssueNotifications(deps: NotificationDeps, orgId: string, issueIds: readonly string[]) {
   if (issueIds.length === 0) return;
@@ -1699,6 +1749,44 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
       unread: c.unread,
       waiting: c.waiting,
     });
+}
+
+async function publishCountsForUsers(deps: NotificationDeps, orgId: string, userIds: readonly string[]) {
+  if (!deps.pubsub || userIds.length === 0) return;
+  const now = nowOf(deps);
+  const grouped = await deps.db
+    .select({
+      userId: notifications.userId,
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+      approvals: sql<number>`(count(*) filter (where ${notifications.kind} = 'approval'))::int`,
+    })
+    .from(notifications)
+    .where(
+      and(
+        listed,
+        eq(notifications.orgId, orgId),
+        inArray(notifications.userId, [...userIds]),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+      ),
+    )
+    .groupBy(notifications.userId)
+    .catch(() => null);
+  if (!grouped) return;
+  const byUser = new Map(grouped.map((r) => [r.userId, r]));
+  for (const userId of userIds) {
+    const row = byUser.get(userId);
+    if (row && Number(row.approvals) > 0) {
+      await publishCounts(deps, orgId, userId);
+      continue;
+    }
+    await publishUserEvent(deps.pubsub, orgId, userId, {
+      type: "notification.counts",
+      unread: Number(row?.unread ?? 0),
+      waiting: Number(row?.waiting ?? 0),
+    });
+  }
 }
 
 // ── The person's actions ──────────────────────────────────────────────────────
