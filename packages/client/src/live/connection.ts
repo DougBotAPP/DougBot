@@ -157,6 +157,8 @@ interface Pending {
   sentAt: number | null;
   /** The server refused something sent with it: kept as unsent until a new socket offers it again. */
   refused: boolean;
+  /** Compaction tier for unsent waiting edits: 0 = raw, 1 = batch-merged, 2 = size-capped chunk. */
+  level: 0 | 1 | 2;
 }
 
 /** Something waiting its turn to go out, in order. */
@@ -263,6 +265,8 @@ export class LiveConnection {
   /** Bumped to forget an HTTP load still on its way. */
   private loadToken = 0;
   private pending: Pending[] = [];
+  /** Unsent, unrefused level-0 entries waiting in `pending`. */
+  private rawWaiting = 0;
   /** Change frames sent on this socket. */
   private frames = 0;
   /** The ping on its way (one at a time), whether one waits in the queue, and whether another is wanted after. */
@@ -617,6 +621,7 @@ export class LiveConnection {
       e.sentAt = null;
       e.refused = false;
     }
+    this.recountRawWaiting();
     for (const name of ["ready", "ping", "pong", "flush", "awareness", "settle", "drain", "pingWait"] as const) {
       this.clear(name);
     }
@@ -734,6 +739,7 @@ export class LiveConnection {
     if (this.snapshot.error === "too_large") this.set({ error: null });
     if (reply && reply.byteLength <= LIVE_MAX_FRAME_BYTES) {
       // Everything waiting is in it (the server's state vector says what it lacks; ours holds it all).
+      this.rawWaiting = 0;
       this.sendChange(reply, [...this.pending]);
       return;
     }
@@ -742,6 +748,7 @@ export class LiveConnection {
       e.frame = 0;
       e.sentAt = null;
     }
+    this.recountRawWaiting();
     this.flush();
   }
 
@@ -776,6 +783,7 @@ export class LiveConnection {
       e.frame = 0;
       e.sentAt = null;
     }
+    this.recountRawWaiting();
     this.flush();
   }
 
@@ -804,8 +812,9 @@ export class LiveConnection {
 
   private readonly onDocUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === REMOTE || this.stopped) return;
-    this.pending.push({ update, frame: 0, sentAt: null, refused: false });
-    this.mergeWaiting();
+    this.pending.push({ update, frame: 0, sentAt: null, refused: false, level: 0 });
+    this.rawWaiting++;
+    if (this.rawWaiting > MERGE_PAST) this.mergeWaiting();
     this.syncUnsent();
     if (this.timer.flush === null) {
       this.timer.flush = this.timers.setTimeout(() => {
@@ -815,17 +824,62 @@ export class LiveConnection {
     }
   };
 
-  /** Many changes waiting (offline for long): merged into one, so the list stays short. */
-  private mergeWaiting() {
-    const waiting = this.pending.filter((e) => e.frame === 0 && !e.refused);
-    if (waiting.length <= MERGE_PAST) return;
-    const merged: Pending = {
-      update: Y.mergeUpdates(waiting.map((e) => e.update)),
-      frame: 0,
-      sentAt: null,
-      refused: false,
+  private recountRawWaiting() {
+    let count = 0;
+    for (const e of this.pending) {
+      if (e.frame === 0 && !e.refused && e.level === 0) count++;
+    }
+    this.rawWaiting = count;
+  }
+
+  /** Merges `entries` into chunks capped at `FRAME_TARGET` so compacted offline bursts still fit wire frames. */
+  private compactChunks(entries: readonly Pending[], level: 1 | 2): Pending[] {
+    const out: Pending[] = [];
+    let group: Uint8Array[] = [];
+    let size = 0;
+    const emit = () => {
+      if (group.length === 0) return;
+      const update = group.length === 1 ? (group[0] as Uint8Array) : Y.mergeUpdates(group);
+      out.push({ update, frame: 0, sentAt: null, refused: false, level });
+      group = [];
+      size = 0;
     };
-    this.pending = [...this.pending.filter((e) => e.frame !== 0 || e.refused), merged];
+    for (const e of entries) {
+      const bytes = e.update.byteLength;
+      if (group.length > 0 && size + bytes > FRAME_TARGET) emit();
+      if (bytes >= FRAME_TARGET) {
+        out.push({ update: e.update, frame: 0, sentAt: null, refused: false, level });
+        continue;
+      }
+      group.push(e.update);
+      size += bytes;
+    }
+    emit();
+    return out;
+  }
+
+  /** Many changes waiting (offline for long): two-tier compaction capped at `FRAME_TARGET` keeps the list short. */
+  private mergeWaiting() {
+    if (this.rawWaiting <= MERGE_PAST) return;
+    const other: Pending[] = [];
+    const l2: Pending[] = [];
+    const l1: Pending[] = [];
+    const raw: Pending[] = [];
+    for (const e of this.pending) {
+      if (e.frame !== 0 || e.refused) other.push(e);
+      else if (e.level === 2) l2.push(e);
+      else if (e.level === 1) l1.push(e);
+      else raw.push(e);
+    }
+    this.rawWaiting = 0;
+    if (raw.length === 0) return;
+    for (const c of this.compactChunks(raw, 1)) l1.push(c);
+    if (l1.length > MERGE_PAST) {
+      const compacted2 = this.compactChunks(l1, 2);
+      this.pending = [...other, ...l2, ...compacted2];
+    } else {
+      this.pending = [...other, ...l2, ...l1];
+    }
   }
 
   private canSend() {
@@ -863,13 +917,14 @@ export class LiveConnection {
         tooLarge = true;
         continue;
       }
-      const entry: Pending = { update, frame: 0, sentAt: null, refused: false };
+      const entry: Pending = { update, frame: 0, sentAt: null, refused: false, level: 1 };
       for (const e of g) sent.add(e);
       merged.push(entry);
       this.sendChange(message, [entry]);
     }
     // The sent ones as one entry per frame, after the rest.
     this.pending = [...this.pending.filter((e) => !sent.has(e)), ...merged];
+    this.rawWaiting = 0;
     if (tooLarge) {
       this.set({ error: "too_large" });
       this.emitError("too_large");

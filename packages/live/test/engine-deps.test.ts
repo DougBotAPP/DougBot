@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { type SheetChange, SheetEngine } from "../src/spreadsheet/engine";
 import { toCanonical } from "../src/spreadsheet/formula";
+import { sheetIdByName } from "../src/spreadsheet/formula/grid";
 import {
   book,
   cellsOf,
@@ -385,5 +386,134 @@ describe("what the apps show", () => {
     expect(engine.valueAt("s0", 0, 1)).toBe(9);
     const f = toCanonical("=A1+B1", { doc, sheetId: "s0", locale: EN });
     expect(f.ok).toBe(true);
+  });
+});
+
+describe("sheet name cache, wide ranges, sweep batching and sparse blocks", () => {
+  test("sheetIdByName caches between edits and invalidates on rename, reorder, add, delete and open tx", () => {
+    const b = book(["Alpha", "Beta", "Gamma"], { rows: 3, cols: 3 });
+    expect(sheetIdByName(b.doc, "alpha")).toBe(b.ids.Alpha as string);
+    expect(sheetIdByName(b.doc, "  BETA ")).toBe(b.ids.Beta as string);
+    expect(sheetIdByName(b.doc, "missing")).toBeNull();
+    // Cell edits keep cached names intact.
+    put(b, "A1", 10);
+    expect(sheetIdByName(b.doc, "gamma")).toBe(b.ids.Gamma as string);
+
+    // Uncommitted renames inside an open transaction are immediately visible, never stale.
+    const seenInTx: (string | null)[] = [];
+    b.doc.transact(() => {
+      const beta = b.doc.getMap<Y.Map<unknown>>("sheets").get(b.ids.Beta as string) as Y.Map<unknown>;
+      beta.set("name", "Delta");
+      seenInTx.push(sheetIdByName(b.doc, "Beta"), sheetIdByName(b.doc, "Delta"));
+      beta.set("name", "Epsilon");
+      seenInTx.push(sheetIdByName(b.doc, "Delta"), sheetIdByName(b.doc, "Epsilon"));
+    });
+    expect(seenInTx).toEqual([null, b.ids.Beta as string, null, b.ids.Beta as string]);
+    expect(sheetIdByName(b.doc, "epsilon")).toBe(b.ids.Beta as string);
+
+    // Duplicate sheet names: first in sheetOrder wins, and reordering updates the winner.
+    b.doc.transact(() => {
+      const gamma = b.doc.getMap<Y.Map<unknown>>("sheets").get(b.ids.Gamma as string) as Y.Map<unknown>;
+      gamma.set("name", "Alpha");
+    });
+    expect(sheetIdByName(b.doc, "alpha")).toBe(b.ids.Alpha as string);
+    b.doc.transact(() => {
+      const order = b.doc.getArray<string>("sheetOrder");
+      order.delete(0, order.length);
+      order.push([b.ids.Gamma as string, b.ids.Alpha as string, b.ids.Beta as string]);
+    });
+    expect(sheetIdByName(b.doc, "alpha")).toBe(b.ids.Gamma as string);
+  });
+
+  test("wide ranges (>128 buckets and >128 columns) invalidate accurately without touching other columns", () => {
+    // 140 cols x 300 rows -> A1:EJ300 spans 2 * 140 = 280 buckets (>128) and >128 cols;
+    // A1:AZ300 spans 2 * 52 = 104... use 600 rows so 3 * 52 = 156 > 128 buckets with <= 128 cols.
+    const b = book(["Sheet1"], { rows: 600, cols: 145 });
+    const cells = cellsOf(b);
+    b.doc.transact(() => {
+      cells.set("r0:c0", { v: 1 });
+      cells.set("r599:c50", { v: 2 });
+      cells.set("r1:c139", { v: 3 });
+      // Wide in buckets (>128) and <=128 cols: cols 0..51, rows 0..599 (52 * 3 = 156 buckets).
+      cells.set("r0:c141", { f: "SUM({r0,c0}:{r599,c51})" });
+      // Wide in columns (>128 cols): cols 0..139, rows 0..1.
+      cells.set("r0:c142", { f: "SUM({r0,c0}:{r1,c139})" });
+      // Narrow range on col 140 only.
+      cells.set("r0:c143", { f: "SUM({r0,c140}:{r10,c140})" });
+    });
+    expect(b.engine.valueAt(b.first, 0, 141)).toBe(3);
+    expect(b.engine.valueAt(b.first, 0, 142)).toBe(4);
+    expect(b.engine.valueAt(b.first, 0, 143)).toBe(0);
+
+    // Edit inside the >128-col wide range only (col 139, row 1).
+    const before1 = b.engine.computations();
+    b.doc.transact(() => cells.set("r1:c139", { v: 13 }));
+    expect(b.engine.valueAt(b.first, 0, 142)).toBe(14);
+    expect(b.engine.valueAt(b.first, 0, 141)).toBe(3);
+    expect(b.engine.valueAt(b.first, 0, 143)).toBe(0);
+    expect(b.engine.computations() - before1).toBe(1);
+
+    // Edit inside the >128-bucket <=128-col wide range only (col 50, row 599).
+    const before2 = b.engine.computations();
+    b.doc.transact(() => cells.set("r599:c50", { v: 22 }));
+    expect(b.engine.valueAt(b.first, 0, 141)).toBe(23);
+    expect(b.engine.valueAt(b.first, 0, 142)).toBe(14);
+    expect(b.engine.computations() - before2).toBe(1);
+  });
+
+  test("propagate batches large fanout (>SWEEP_AT) through sweep and invalidates downstream ranges", () => {
+    const n = 400;
+    const b = book(["Sheet1"], { rows: n, cols: 5 });
+    const cells = cellsOf(b);
+    b.doc.transact(() => {
+      cells.set("r0:c0", { v: 2 });
+      for (let i = 0; i < n; i++) cells.set(`r${i}:c1`, { f: `{r0,c0}+${i}` });
+      cells.set("r0:c2", { f: `SUM({r0,c1}:{r${n - 1},c1})` });
+      cells.set("r0:c3", { f: "{r0,c2}*10" });
+      // Unrelated range on col 4.
+      cells.set("r0:c4", { v: 99 });
+      cells.set("r1:c4", { f: "SUM({r0,c4}:{r0,c4})" });
+    });
+    for (let i = 0; i < n; i++) b.engine.valueAt(b.first, i, 1);
+    expect(b.engine.valueAt(b.first, 0, 3)).toBe((2 * n + (n * (n - 1)) / 2) * 10);
+    expect(b.engine.valueAt(b.first, 1, 4)).toBe(99);
+
+    const before = b.engine.computations();
+    put(b, "A1", 5);
+    expect(b.engine.valueAt(b.first, 0, 3)).toBe((5 * n + (n * (n - 1)) / 2) * 10);
+    expect(b.engine.valueAt(b.first, 1, 4)).toBe(99);
+    // All 400 formulas in column B plus the two summary formulas; column E never recomputed.
+    expect(b.engine.computations() - before).toBe(n + 2);
+  });
+
+  test("sparse lazy blocks avoid false circularity on A1=SUM(A2:A100) and preserve cycle detection", () => {
+    const b = book(["Sheet1"], { rows: 120, cols: 4 });
+    const cells = cellsOf(b);
+    b.doc.transact(() => {
+      cells.set("r0:c0", { f: "SUM({r1,c0}:{r99,c0})" });
+      for (let i = 1; i <= 99; i++) cells.set(`r${i}:c0`, { v: i });
+      // Rolling windows W=5 across rows 5..100 (< 256 rows).
+      for (let i = 5; i < 100; i++) cells.set(`r${i}:c1`, { f: `SUM({r${i - 4},c0}:{r${i},c0})` });
+    });
+    // Must not falsely trigger circularity by reading r0:c0 while filling block 0.
+    expect(val(b, "A1")).toBe((99 * 100) / 2);
+    expect(b.engine.valueAt(b.first, 10, 1)).toBe(6 + 7 + 8 + 9 + 10);
+    // Editing one cell invalidates its block and dependent rolling windows.
+    b.doc.transact(() => cells.set("r8:c0", { v: 108 }));
+    expect(val(b, "A1")).toBe((99 * 100) / 2 + 100);
+    expect(b.engine.valueAt(b.first, 10, 1)).toBe(6 + 7 + 108 + 9 + 10);
+
+    // Sibling IFERROR formulas sharing a cyclic range must all resolve as circular (#REF!).
+    const c = book(["Sheet1"], { rows: 10, cols: 3 });
+    putAll(c, {
+      A1: "=SUM(A2:A4)",
+      A2: "=IFERROR(SUM(A1:A4),7)",
+      A3: "=IFERROR(SUM(A1:A4),8)",
+      A4: 1,
+    });
+    expect(val(c, "A1")).toEqual(err("#REF!"));
+    expect(val(c, "A2")).toEqual(err("#REF!"));
+    expect(val(c, "A3")).toEqual(err("#REF!"));
+    expect(c.engine.errorInfo(c.first, "r2", "c0")).toEqual({ code: "#REF!", circular: true });
   });
 });

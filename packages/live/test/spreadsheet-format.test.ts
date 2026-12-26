@@ -355,3 +355,46 @@ describe("presets and kinds", () => {
     expect(changeDecimals("dd/mm/yyyy", 1)).toBe("dd/mm/yyyy");
   });
 });
+
+describe("fast-path edge-case parity", () => {
+  test("formatGeneral handles -0, scientific boundaries, clean decimals and precision edges", () => {
+    expect(formatGeneral(-0, EN)).toBe("0");
+    expect(formatGeneral(-0, PT)).toBe("0");
+    expect(formatGeneral(99999999999, EN)).toBe("99999999999");
+    expect(formatGeneral(-99999999999, EN)).toBe("-99999999999");
+    expect(formatGeneral(1e11, EN)).toBe("1E+11");
+    expect(formatGeneral(-1e11, EN)).toBe("-1E+11");
+    expect(formatGeneral(1e-6, EN)).toBe("0.000001");
+    expect(formatGeneral(1e-6, PT)).toBe("0,000001");
+    expect(formatGeneral(1e-7, EN)).toBe("0.0000001");
+    expect(formatGeneral(0.000009999, EN)).toBe("0.000009999");
+    expect(formatGeneral(0.000099999, EN)).toBe("0.000099999");
+    expect(formatGeneral(999999999.9, EN)).toBe("999999999.9");
+    expect(formatGeneral(999999999.9, PT)).toBe("999999999,9");
+    expect(formatGeneral(0.1 + 0.2, EN)).toBe("0.3");
+    expect(formatGeneral(0.1 + 0.2, PT)).toBe("0,3");
+  });
+
+  test("simple number plans match exact decimal rounding at half-integers, -0, scaling and custom masks", () => {
+    expect(en(-0, "#,##0.00")).toBe("0.00");
+    expect(pt(-0, '"R$" #,##0.00')).toBe("R$ 0,00");
+    expect(en(-0, "0%")).toBe("0%");
+    expect(en(1.005, "#,##0.00")).toBe("1.01");
+    expect(en(-1.005, "#,##0.00")).toBe("-1.01");
+    expect(en(2.675, "#,##0.00")).toBe("2.68");
+    expect(pt(2.675, '"R$" #,##0.00')).toBe("R$ 2,68");
+    expect(en(0.1 + 0.2, "#,##0.00")).toBe("0.30");
+    expect(en(0.005, "0.00")).toBe("0.01");
+    expect(en(-0.0049, "0.00")).toBe("0.00");
+    expect(en(99999999.995, "#,##0.00")).toBe("100,000,000.00");
+    expect(en(1234567890.12, "#,##0.00")).toBe("1,234,567,890.12");
+    expect(en(0.5, ".00")).toBe(".50");
+    expect(en(-0.5, ".00")).toBe("-.50");
+    expect(en(0, ".00")).toBe(".00");
+    expect(en(7, "0,000")).toBe("0,007");
+    expect(en(1234567, "000-0000")).toBe("123-4567");
+    expect(en(0.1255, "0.0%")).toBe("12.6%");
+    expect(en(0.12345, "0.00%")).toBe("12.35%");
+    expect(en(1500, '0.0,"K"')).toBe("1.5K");
+  });
+});
