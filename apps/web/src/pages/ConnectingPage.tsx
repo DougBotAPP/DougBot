@@ -1,7 +1,7 @@
 import type { MachineAccountKind } from "@dougbot/client";
-import { Avatar } from "@dougbot/ui";
 import { Button } from "@dougbot/ui/boot";
 import { useTranslation } from "react-i18next";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { AuthShell } from "@/components/AuthLayout";
 
 /** Closes the popup. A browser closes no tab a link or the person opened: that one goes to the app instead. */
@@ -20,7 +20,7 @@ export function ConnectingPage({ kind }: { kind?: MachineAccountKind }) {
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <Avatar kind="agent" name="DougBot" who={{ name: "DougBot" }} size="lg" state="writing" />
+          <AgentAvatarView name="DougBot" size="lg" state="writing" />
           <div className="auth__bubble" aria-live="polite">
             <h1 className="auth__title">
               {kind ? t("connectAi.popup.title", { name: t(`aiAccounts.connect.${kind}`) }) : t("connectAi.popup.any")}

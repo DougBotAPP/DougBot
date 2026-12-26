@@ -2,16 +2,16 @@ import type { ImportSharedMarketplaceItemInput, SharedMarketplaceItem } from "@d
 import { invalidate, keys, useApi, useAuthConfig, useMe } from "@dougbot/client/boot";
 import { signInPath } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
-import { Avatar, PixelSpinner, Select } from "@dougbot/ui";
+import { PixelSpinner, Select } from "@dougbot/ui";
 import { Button, Icon, Input } from "@dougbot/ui/boot";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { coverOf, MoreInMarketplace } from "@/components/marketplace/PublicCard";
 import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
-import { lookOf } from "@/lib/look";
 import { LandingBar, LandingFoot } from "./SharedItemFrame";
 import "./shared-item.css";
 
@@ -192,13 +192,7 @@ export function ItemCard({
       <header className="share-card__head">
         <span className="share-card__face">
           {item.bot ? (
-            <Avatar
-              kind="agent"
-              who={{ name: item.name, handle: item.bot.handle, role: item.bot.role }}
-              appearance={lookOf(item.bot)}
-              name={item.name}
-              size="xl"
-            />
+            <AgentAvatarView agent={{ ...item.bot, name: item.name }} name={item.name} size="xl" />
           ) : (
             <span className="share-card__tile">
               <Icon name="bulb" size={20} />

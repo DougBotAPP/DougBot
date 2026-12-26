@@ -1,12 +1,12 @@
 import { ApiError } from "@dougbot/client/boot";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
-import { Avatar } from "@dougbot/ui";
 import { BRAND_NAME, Button, Icon, Locked } from "@dougbot/ui/boot";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { AuthShell } from "@/components/AuthLayout";
 
 /**
@@ -45,10 +45,8 @@ export function EmailUndoPage({ token }: { token?: string }) {
     <AuthShell>
       <form className="auth__form" onSubmit={submit} noValidate>
         <header className="auth__ask">
-          <Avatar
-            kind="agent"
+          <AgentAvatarView
             name={BRAND_NAME}
-            who={{ name: BRAND_NAME }}
             size="lg"
             state={undo.isPending ? "writing" : undefined}
             expression={back ? "happy" : undefined}

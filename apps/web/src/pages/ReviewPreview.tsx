@@ -21,6 +21,7 @@ import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import type { ReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
 import "@/components/video-review/timeline-studio.css";
+import "./review-home.css";
 
 /** `48000` → `0:48`: the mock's short clock (the full page keeps frames). */
 export function clock(ms: number) {

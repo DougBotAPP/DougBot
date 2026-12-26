@@ -23,7 +23,7 @@ import {
   webmailOf,
 } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Avatar, type Expression, PixelSpinner, type TextLimit } from "@dougbot/ui";
+import { type Expression, PixelSpinner, type TextLimit } from "@dougbot/ui";
 import { Button, cx, FieldContext, Icon, Input, Locked, useFieldControl } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -41,6 +41,7 @@ import {
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { AuthShell } from "@/components/AuthLayout";
 import { OwnerPasswordCommand } from "@/components/OwnerPasswordCommand";
 import { OrgMark } from "@/components/ProfilePhotoView";
@@ -339,21 +340,8 @@ function InviteScreen({
 /** The host: the workspace's first agent, as it looks there; the product's own face when it has none. */
 function Host({ agent, expression, busy }: { agent?: Agentish | null; expression?: Expression; busy?: boolean }) {
   const state = busy ? "writing" : undefined;
-  if (!agent)
-    return (
-      <Avatar kind="agent" name="DougBot" who={{ name: "DougBot" }} size="lg" expression={expression} state={state} />
-    );
-  return (
-    <Avatar
-      kind="agent"
-      name={agent.name}
-      who={{ name: agent.name }}
-      appearance={lookOf(agent)}
-      size="lg"
-      expression={expression}
-      state={state}
-    />
-  );
+  if (!agent) return <AgentAvatarView name="DougBot" size="lg" expression={expression} state={state} />;
+  return <AgentAvatarView agent={agent} name={agent.name} size="lg" expression={expression} state={state} />;
 }
 
 /** The workspace: its logo (else its initial), its name, who invited, and the faces and names of who works there. */
@@ -398,7 +386,7 @@ function OrgLine({ org }: { org: OrgFacts }) {
           <span className="invite__crew">
             <span className="invite__faces" aria-hidden="true">
               {agents.map((a) => (
-                <Avatar kind="agent" key={a.id} name={a.name} who={{ name: a.name }} appearance={lookOf(a)} size="xs" />
+                <AgentAvatarView key={a.id} agent={a} name={a.name} size="xs" />
               ))}
             </span>
             <span>{crew}</span>

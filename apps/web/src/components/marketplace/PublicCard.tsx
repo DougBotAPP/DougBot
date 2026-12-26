@@ -1,12 +1,12 @@
 import type { PublicMarketplaceCard } from "@dougbot/client";
 import { useApi, useMe } from "@dougbot/client/boot";
-import { AGENT_GRADIENTS, Avatar } from "@dougbot/ui";
+import { AGENT_GRADIENTS } from "@dougbot/ui";
 import { Icon } from "@dougbot/ui/boot";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { lookOf } from "@/lib/look";
+import { AgentAvatarView } from "@/components/AgentAvatarView";
 import { categoryName, useMarketplaceWords } from "./words";
 import "@/pages/public-marketplace.css";
 
@@ -44,13 +44,7 @@ export function PublicCard({ item }: { item: PublicMarketplaceCard }) {
       <span className="pm-card__band" aria-hidden="true" />
       <span className="pm-card__face">
         {item.bot ? (
-          <Avatar
-            kind="agent"
-            who={{ name: item.name, handle: item.bot.handle, role: item.bot.role }}
-            appearance={lookOf(item.bot)}
-            name={item.name}
-            size="lg"
-          />
+          <AgentAvatarView agent={{ ...item.bot, name: item.name }} name={item.name} size="lg" />
         ) : (
           <span className="pm-card__tile">
             <Icon name="bulb" size={20} />
