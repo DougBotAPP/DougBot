@@ -385,10 +385,12 @@ export function ApprovalsPage({
     f === "all" ? all.length : all.filter((a) => bucketOf(phaseOf(a)) === f).length + (f === "pending" ? commands : 0);
   const waiters = [...new Set(mine.map((a) => a.agentId))];
 
+  const hasSplit = (shownOpen.length > 0 || shownDecided.length > 0) && !missionsBelow;
+
   return (
     <LinesContext.Provider value={lines}>
-      <div className="page page--list ap">
-        <div className="ap__main">
+      <div className={cx("page page--list ap", hasSplit && "page-split-host")}>
+        <div className={cx("ap__main", hasSplit && "page-split-host")}>
           <PageHeader
             title={t("approvals.title")}
             meta={waitingYou > 0 ? t("approvals.summary", { count: waitingYou }) : t("approvals.nothing")}

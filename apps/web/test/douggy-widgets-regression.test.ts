@@ -537,9 +537,10 @@ test("M-1 needs_ai with no_computer shows the reason and Resolve in chat and wid
 test("R-1 conversations and active chat are persisted for reloads", async () => {
   go("#/chat?c=c-reuniao");
   await flushUntil(() => !!appDocument.querySelector(".artpane"));
-  const convs = JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:convs`) || "null") as Record<string, unknown> | null;
-  expect(convs).not.toBeNull();
-  expect(convs).toHaveProperty("c-reuniao");
+  await flushUntil(() => {
+    const raw = localStorage.getItem(`douggy:${ORG}:u1:cache`);
+    return Boolean(raw && JSON.parse(raw).active === "c-reuniao");
+  }, 1000);
   expect(JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:activeConv`) || "null")).toBe("c-reuniao");
   const cached = JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:cache`) || "{}") as {
     active?: string;
@@ -547,6 +548,8 @@ test("R-1 conversations and active chat are persisted for reloads", async () => 
   };
   expect(cached.active).toBe("c-reuniao");
   expect(cached.convs).toHaveProperty("c-reuniao");
+  // Duplicate `convs` key is dropped once consolidated into `cache`.
+  expect(localStorage.getItem(`douggy:${ORG}:u1:convs`)).toBeNull();
 });
 
 test("R-2 permission toasts name the widget instead of only the connector", async () => {
@@ -964,7 +967,14 @@ function agentSays(id: string, body: string) {
   agentMessages.push({ id, channelId: AGENT_CHANNEL, author, body, createdAt: new Date().toISOString() });
 }
 type Kept = { agentBusy?: boolean; msgs: { text?: string }[] };
-const keptConvs = () => Object.values(JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:convs`) ?? "{}") as Kept[]);
+const keptConvs = () => {
+  const cached = JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:cache`) ?? "{}") as {
+    convs?: Record<string, Kept>;
+  };
+  const convs =
+    cached.convs ?? (JSON.parse(localStorage.getItem(`douggy:${ORG}:u1:convs`) ?? "{}") as Record<string, Kept>);
+  return Object.values(convs);
+};
 const reads = () => calls.filter((c) => c.method === "GET" && c.url.endsWith("/home-widgets")).length;
 
 test("a routine refreshing another widget is not the agent's work; the widget it makes is", async () => {
@@ -988,7 +998,10 @@ test("a new conversation while the agent works: the answer reaches the one that 
   tab.newChat();
   await flushUntil(() => !appDocument.querySelector(".progress"));
   agentSays("late-reply", "Resposta tardia");
-  await flushUntil(() => !keptConvs().some((c) => c.agentBusy), 8000);
+  await flushUntil(
+    () => keptConvs().some((c) => !c.agentBusy && c.msgs.some((m) => m.text === "Resposta tardia")),
+    8000,
+  );
   const asked = keptConvs().filter((c) => c.msgs.some((m) => m.text === "Resposta tardia"));
   expect(asked).toHaveLength(1);
   expect(asked[0]?.msgs[0]?.text).toBe("Crie um widget para a Tela de Início.");

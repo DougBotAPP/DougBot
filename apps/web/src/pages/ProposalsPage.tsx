@@ -134,9 +134,11 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
       <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={open(p) ? "waiting" : "idle"} />
     );
 
+  const hasSplit = Boolean(current);
+
   return (
-    <div className="page page--list ap">
-      <div className="ap__main">
+    <div className={cx("page page--list ap", hasSplit && "page-split-host")}>
+      <div className={cx("ap__main", hasSplit && "page-split-host")}>
         {backAgent && (
           <Link
             to="/org/$orgId/agents/$agentId/memory"

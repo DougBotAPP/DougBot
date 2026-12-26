@@ -199,20 +199,9 @@ pre,
 [data-theme] .ac-menu__item[data-state="checked"] > .ac-icon {
   color: var(--agent);
 }
-/* The lens: on Chromium the floating pieces' rims bend the backdrop (packages/ui/src/brand/liquid-glass.ts sets
-   `--dg-lens` and `<html data-glass-lens>`); a no-op stands in until a piece has its filter. */
-[data-theme][data-glass-lens]:not([data-shape="lab"])
-:is(
-  .dg-glass,
-  .channel__head-text,
-  .channel__acts,
-  .dm-who,
-  .ac-composer,
-  .ac-composer__plus,
-  .sidebar__dock,
-  .sidebar__jump,
-  .sidebar__me
-) {
+/* The lens: on Chromium floating glass pills bend the backdrop (packages/ui/src/brand/liquid-glass.ts sets
+   `--dg-lens` and `<html data-glass-lens>`); scroll-overlapping overlays keep CSS blur + saturate alone. */
+[data-theme][data-glass-lens]:not([data-shape="lab"]) .dg-glass {
   -webkit-backdrop-filter: var(--dg-lens, blur(0px)) blur(var(--dg-blur)) saturate(var(--dg-saturate));
   backdrop-filter: var(--dg-lens, blur(0px)) blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
@@ -2953,50 +2942,58 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 /* ── The live screen's edge (SkyStrip): green glass, not pixels. A hairline of the identity's green that fades at both
    ends, a soft glow under it; while the agent works a brighter light runs along it. ── */
 [data-theme] .ac-sky-strip {
+  position: relative;
   display: block;
   width: 100%;
   height: 2px;
   flex: none;
-  background:
-    linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--db-verde-acento) 90%, white) 50%, transparent 100%)
-    0 0 / 40% 100% no-repeat,
-    linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--db-verde-acento) 45%, transparent) 20%,
-      color-mix(in srgb, var(--db-verde-acento) 45%, transparent) 80%,
-      transparent 100%
-    );
-  background-position:
-    -60% 0,
-    0 0;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--db-verde-acento) 45%, transparent) 20%,
+    color-mix(in srgb, var(--db-verde-acento) 45%, transparent) 80%,
+    transparent 100%
+  );
   box-shadow: 0 1px 10px color-mix(in srgb, var(--db-verde-acento) 28%, transparent);
   -webkit-backdrop-filter: blur(var(--dg-blur, 20px)) saturate(var(--dg-saturate, 140%));
   backdrop-filter: blur(var(--dg-blur, 20px)) saturate(var(--dg-saturate, 140%));
 }
-[data-theme] .ac-sky-strip[data-moving] {
+[data-theme] .ac-sky-strip[data-moving]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--db-verde-acento) 90%, white) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  pointer-events: none;
   animation: dg-strip-run 2.6s var(--dg-ease, ease-in-out) infinite;
 }
 [data-theme] .ac-sky-strip.is-muted {
   filter: saturate(0.2);
   opacity: 0.6;
+}
+[data-theme] .ac-sky-strip.is-muted::after {
   animation: none;
+  opacity: 0;
 }
 @keyframes dg-strip-run {
   from {
-    background-position:
-      -60% 0,
-      0 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position:
-      160% 0,
-      0 0;
+    transform: translateX(350%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-theme] .ac-sky-strip[data-moving] {
+  [data-theme] .ac-sky-strip[data-moving]::after {
     animation: none;
+    opacity: 0;
   }
 }
 /* With the tools fixed at the foot, the list no longer meets the window's corner: it runs to the dock, 8 over it, and

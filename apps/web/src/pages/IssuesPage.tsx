@@ -236,10 +236,13 @@ export function IssuesPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [adds]);
+  const hasSplit =
+    ((issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) && view.layout === "board") ||
+    (!viewLoading && filtered.length > 0 && Boolean(columns));
   return (
     <IssueDeleteProvider onDeleted={() => setOpenParam(null)}>
-      <div className="page issues">
-        <div className="issues__main">
+      <div className={cx("page issues", hasSplit && "page-split-host")}>
+        <div className={cx("issues__main", hasSplit && "page-split-host")}>
           <PageHeader
             className="issues-head"
             title={
@@ -676,7 +679,7 @@ function IssuesBody({
     />
   );
   return (
-    <div ref={dnd.root} className="issues-body">
+    <div ref={dnd.root} className="issues-body page-split-host">
       <p id={helpId} className="ac-visually-hidden">
         {t("issues.drag.help")}
       </p>

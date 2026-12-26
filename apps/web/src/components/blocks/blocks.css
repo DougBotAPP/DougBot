@@ -39,8 +39,18 @@
 }
 .live-block__skel-chips span,
 .live-block__skel-cards div {
-  background: linear-gradient(90deg, var(--sunken), color-mix(in srgb, var(--line2) 70%, var(--sunken)), var(--sunken));
-  background-size: 200% 100%;
+  position: relative;
+  overflow: hidden;
+  background: var(--sunken);
+}
+.live-block__skel-chips span::after,
+.live-block__skel-cards div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--line2) 70%, var(--sunken)), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
   animation: live-block-shimmer 1.3s infinite linear;
 }
 .live-block__skel-chips span {
@@ -67,11 +77,8 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 @keyframes live-block-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
+  to {
+    transform: translateX(100%);
   }
 }
 @media (max-width: 520px) {
@@ -80,8 +87,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live-block__skel-chips span,
-  .live-block__skel-cards div {
+  .live-block__skel-chips span::after,
+  .live-block__skel-cards div::after {
     animation: none;
   }
 }

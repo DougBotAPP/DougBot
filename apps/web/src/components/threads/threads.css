@@ -261,10 +261,16 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   border-radius: var(--radius-lg);
   background: var(--plate-soft);
   box-shadow: inset 0 0 0 1px var(--line);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
   transition:
     background-color 0.14s ease,
     box-shadow 0.14s ease,
     opacity 0.14s ease;
+}
+.threads-panel__card:is(:hover, :focus-within, [data-picked]),
+.threads-panel__card:nth-child(-n + 12) {
+  content-visibility: visible;
 }
 .threads-panel__card:hover {
   background: var(--plate);

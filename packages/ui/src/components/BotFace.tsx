@@ -58,9 +58,9 @@ export function BotFace({
   const claro = useDocumentFundo() === "claro";
   const box = useRef<HTMLSpanElement>(null);
   const px = useFaceWidth(box) ?? guess;
-  // At work its body bobs (doug.css): the drawing itself in the page. Otherwise a picture of it: the browser draws it
-  // once and every face alike shares it. From 44 px it stays drawn in the page, crisp while it is scaled.
-  const live = estado === "trabalhando" || px >= 44;
+  // At work its body bobs (doug.css): the drawing itself in the page. Otherwise a vector SVG image: the browser
+  // decodes it once and every face alike shares it with far fewer DOM nodes at every size.
+  const live = estado === "trabalhando";
   // Ids inside the SVG are per drawing when it is in the page (two bots never share a gradient); a picture keeps its
   // own, so one id makes every picture of the same face one and the same.
   const ownId = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;

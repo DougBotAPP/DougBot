@@ -33,7 +33,7 @@ type Result = Portrait | "failed";
 type Listener = (result: Result) => void;
 const portraits = new Map<string, Result>();
 const waiting = new Map<string, Set<Listener>>();
-const queue: { key: string; run: () => "async" | Portrait | null }[] = [];
+const queue: { key: string; run: () => Portrait | null }[] = [];
 let kitLoading: Promise<Kit | null> | null = null;
 let frame = 0;
 /** At most this long of drawing per frame: a page of new faces fills in over a few frames, never in one long task. */
@@ -69,18 +69,20 @@ export function portraitKey(
 }
 
 let sharedStage: HTMLDivElement | null = null;
-let sharedScratch: HTMLCanvasElement | null = null;
-let encodingAsync = false;
-let drawEpoch = 0;
+let sharedStagePx = 0;
 
 function ensureStage(px: number): HTMLDivElement {
   if (!sharedStage?.isConnected) {
     sharedStage = document.createElement("div");
     sharedStage.setAttribute("aria-hidden", "true");
     document.body.append(sharedStage);
+    sharedStagePx = 0;
   }
   sharedStage.replaceChildren();
-  sharedStage.style.cssText = `position:fixed;left:-10000px;top:0;width:${px}px;height:${px}px;pointer-events:none;contain:strict`;
+  if (sharedStagePx !== px) {
+    sharedStage.style.cssText = `position:fixed;left:-10000px;top:0;width:${px}px;height:${px}px;pointer-events:none;contain:strict`;
+    sharedStagePx = px;
+  }
   return sharedStage;
 }
 
@@ -94,16 +96,15 @@ function revokePortrait(entry: Portrait | "failed" | undefined): void {
 }
 
 /**
- * Draws one still face with the kit in a reused offscreen box of `px` and keeps its encoded image.
- * Prefers async `toBlob` + object URL so large avatar bursts don't stall the main thread with sync base64 encoding,
- * falling back to `toDataURL` where `toBlob` / `URL.createObjectURL` are unavailable.
+ * Draws one still face with the kit in a reused offscreen box of `px` and encodes it synchronously inside `drain()`'s
+ * `FRAME_BUDGET_MS` loop. The still canvas uses `{ willReadFrequently: true }`, avoiding GPU readback stalls so bursts
+ * batch many portraits per frame instead of stalling at one per rAF on async `toBlob`.
  */
 function drawPortrait(
   k: Kit,
-  key: string,
   bot: DougBotOpcoes,
   o: { estado: EstadoDoKit; px: number; fundo: FundoDoKit; material: MaterialDoKit },
-): "async" | Portrait | null {
+): Portrait | null {
   if (typeof document === "undefined" || !document.body) return null;
   const host = ensureStage(o.px);
   const avatar = k.montarAvatar(host, {
@@ -122,29 +123,6 @@ function drawPortrait(
     const top = Number.parseFloat(canvas.style.top) || 0;
     const width = Number.parseFloat(canvas.style.width) || canvas.width;
     const height = Number.parseFloat(canvas.style.height) || canvas.height;
-
-    if (!sharedScratch) sharedScratch = document.createElement("canvas");
-    const scratchCtx = sharedScratch.getContext?.("2d") as CanvasRenderingContext2D | null;
-    if (scratchCtx && typeof sharedScratch.toBlob === "function" && typeof URL.createObjectURL === "function") {
-      sharedScratch.width = canvas.width;
-      sharedScratch.height = canvas.height;
-      scratchCtx.clearRect(0, 0, canvas.width, canvas.height);
-      scratchCtx.drawImage(canvas, 0, 0);
-      const epoch = drawEpoch;
-      encodingAsync = true;
-      sharedScratch.toBlob((blob) => {
-        if (epoch !== drawEpoch) return;
-        encodingAsync = false;
-        if (blob) {
-          settle(key, { src: URL.createObjectURL(blob), left, top, width, height });
-        } else {
-          settle(key, "failed");
-        }
-        if (queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
-      }, "image/png");
-      return "async";
-    }
-
     return { src: canvas.toDataURL("image/png"), left, top, width, height };
   } finally {
     avatar.destruir();
@@ -173,21 +151,19 @@ function settle(key: string, result: Portrait | "failed"): void {
 
 function drain(): void {
   frame = 0;
-  if (encodingAsync) return;
   const start = performance.now();
   while (queue.length > 0 && performance.now() - start < FRAME_BUDGET_MS) {
     const next = queue.shift();
     if (!next || portraits.has(next.key)) continue;
-    let made: "async" | Portrait | null = null;
+    let made: Portrait | null = null;
     try {
       made = next.run();
     } catch {
       made = null;
     }
-    if (made === "async") break;
     settle(next.key, made ?? "failed");
   }
-  if (!encodingAsync && queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
+  if (queue.length > 0 && !frame) frame = requestAnimationFrame(drain);
 }
 
 /**
@@ -218,8 +194,8 @@ function portraitFor(
         settle(key, "failed");
         return;
       }
-      queue.push({ key, run: () => drawPortrait(k, key, bot, o) });
-      if (!frame && !encodingAsync) frame = requestAnimationFrame(drain);
+      queue.push({ key, run: () => drawPortrait(k, bot, o) });
+      if (!frame) frame = requestAnimationFrame(drain);
     });
   }
   return () => {
@@ -298,8 +274,6 @@ export function BotPortrait({
 
 /** Forgets every portrait: for the tests. */
 export function resetBotPortraits(): void {
-  drawEpoch += 1;
-  encodingAsync = false;
   for (const entry of portraits.values()) revokePortrait(entry);
   portraits.clear();
   waiting.clear();
@@ -308,7 +282,7 @@ export function resetBotPortraits(): void {
   frame = 0;
   sharedStage?.remove();
   sharedStage = null;
-  sharedScratch = null;
+  sharedStagePx = 0;
 }
 
 /** Puts a portrait in place as if the kit drew it: for the tests. */
