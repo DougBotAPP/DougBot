@@ -593,11 +593,76 @@ const ANY_VERB = Object.values(VERBS).flat().join("|");
 const FILLER =
   "(?:o|a|os|as|um|uma|este|esse|aqui|ali|novo|the|an|this|you|te|lhe|her|him|them|new|la|el|una|un|une|le|il|nuova|die|eine|den|einen|de|het|een)";
 const AUX = "(?:foi|está|já|was|is|has been|fue|a été|è stata|wurde|ist)";
-/** "I sent the card", "criei um cartão": the verb is about the card itself, never the action on it. */
-const ABOUT_THE_CARD = new RegExp(
-  `${word(ANY_VERB)}(?=(?:\\s+${FILLER})*\\s+(?:${CARD_NOUN}))|(?<=(?:${CARD_NOUN})(?:\\s+${AUX})*\\s+)${word(ANY_VERB)}`,
-  "giu",
-);
+const CARD_NOUN_RE = new RegExp(CARD_NOUN, "iu");
+const CARD_NOUN_G = new RegExp(CARD_NOUN, "giu");
+const VERB_G = new RegExp(word(ANY_VERB), "giu");
+const WS_Y = /\s+/uy;
+const AUX_WS_Y = new RegExp(`(?:${AUX})\\s+`, "iyu");
+const WS_CARD_Y = new RegExp(`\\s+(?:${CARD_NOUN})`, "iyu");
+const WS_FILLER_Y = new RegExp(`\\s+(?:${FILLER})(?=\\s)`, "iyu");
+
+/**
+ * "I sent the card", "criei um cartão": drops verbs that are about the card itself, never the action on it.
+ * Linear-time equivalent of replacing:
+ * `word(ANY_VERB)(?=(?:\s+FILLER)*\s+(?:CARD_NOUN))|(?<=(?:CARD_NOUN)(?:\s+AUX)*\s+)word(ANY_VERB)`.
+ */
+function withoutAboutTheCard(said: string): string {
+  if (!CARD_NOUN_RE.test(said)) return said;
+  const afterCard = new Set<number>();
+  CARD_NOUN_G.lastIndex = 0;
+  for (let m = CARD_NOUN_G.exec(said); m; m = CARD_NOUN_G.exec(said)) {
+    WS_Y.lastIndex = m.index + m[0].length;
+    if (!WS_Y.exec(said)) continue;
+    let pos = WS_Y.lastIndex;
+    while (!afterCard.has(pos)) {
+      afterCard.add(pos);
+      AUX_WS_Y.lastIndex = pos;
+      if (!AUX_WS_Y.exec(said)) break;
+      pos = AUX_WS_Y.lastIndex;
+    }
+  }
+  const memo = new Map<number, boolean>();
+  const leadsToCard = (start: number): boolean => {
+    const cached = memo.get(start);
+    if (cached !== undefined) return cached;
+    const trail: number[] = [];
+    let pos = start;
+    let result = false;
+    while (true) {
+      const hit = memo.get(pos);
+      if (hit !== undefined) {
+        result = hit;
+        break;
+      }
+      trail.push(pos);
+      WS_CARD_Y.lastIndex = pos;
+      if (WS_CARD_Y.exec(said)) {
+        result = true;
+        break;
+      }
+      WS_FILLER_Y.lastIndex = pos;
+      if (!WS_FILLER_Y.exec(said)) {
+        result = false;
+        break;
+      }
+      pos = WS_FILLER_Y.lastIndex;
+    }
+    for (const p of trail) memo.set(p, result);
+    return result;
+  };
+  let out = "";
+  let from = 0;
+  VERB_G.lastIndex = 0;
+  for (let m = VERB_G.exec(said); m; m = VERB_G.exec(said)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (afterCard.has(start) || leadsToCard(end)) {
+      out += said.slice(from, start);
+      from = end;
+    }
+  }
+  return from === 0 ? said : out + said.slice(from);
+}
 
 /** A sentence that is only "Feito!" or "Pronto ✅". */
 const BARE_DONE =
@@ -615,8 +680,7 @@ function claims(sentence: string, families: ReadonlySet<Family>): boolean {
   if (BARE_DONE.test(said)) return true;
   if (AFTER_THE_TAP.test(said)) return false;
   const claim = claimOf(families);
-  return said
-    .replace(ABOUT_THE_CARD, "")
+  return withoutAboutTheCard(said)
     .split(CLAUSE)
     .some((clause) => claim.test(clause) && !NOT_YET.test(clause));
 }
@@ -675,7 +739,7 @@ const NOTHING: Unmade = { waiting: new Set(), applies: false, failed: [], unsent
 
 const MAIL_WORDS =
   /convite|invit|e-?mail|\bmail\b|link|einladung|uitnodiging|zaproszen|приглашени|письм|davet|undangan|招待|メール|초대|메일|邀请|邮件|链接/iu;
-const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const ADDRESS = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 /** "O sistema entrega automaticamente": a promise that an email goes by itself, never true of one that was refused. */
 const SENDING =

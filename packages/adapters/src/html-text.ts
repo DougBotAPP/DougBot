@@ -484,6 +484,9 @@ function replaceImages(html: string): string {
   let out = "";
   let from = 0;
   for (let m = open.exec(html); m; m = open.exec(html)) {
+    // No `>` after this `<img`: neither this tag nor any later one can close.
+    const gt = html.indexOf(">", m.index + 4);
+    if (gt < 0) break;
     IMG_WITH_ALT.lastIndex = m.index;
     const hit = IMG_WITH_ALT.exec(html);
     if (hit) {
@@ -494,8 +497,6 @@ function replaceImages(html: string): string {
       continue;
     }
     // No `alt` before this tag's first `>`: a later `<img` before that `>` has none either.
-    const gt = html.indexOf(">", m.index + 4);
-    if (gt < 0) break;
     open.lastIndex = gt + 1;
   }
   return out + html.slice(from);
