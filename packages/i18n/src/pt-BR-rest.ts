@@ -17842,6 +17842,7 @@ export const ptBRRest = {
       aiFailed: "A IA do número não respondeu. Tente de novo.",
       metaUnsupported: "Um número na API oficial da Meta não faz isso.",
       noPix: "Cadastre antes uma chave Pix nas configurações do número.",
+      saleAmount: "Informe um valor de venda válido maior que zero.",
       shortcutTaken: "Outra resposta rápida já usa este atalho.",
       voiceUnavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
       suggestionStale: "Esta sugestão já foi enviada ou mudou.",

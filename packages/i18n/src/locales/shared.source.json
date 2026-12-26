@@ -48616,6 +48616,9 @@
   "errors.whatsapp.noPix": {
     "value": "Add a Pix key in the number's settings first."
   },
+  "errors.whatsapp.saleAmount": {
+    "value": "Enter a valid sale amount greater than zero."
+  },
   "errors.whatsapp.shortcutTaken": {
     "value": "Another quick reply already uses this shortcut."
   },

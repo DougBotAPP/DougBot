@@ -20129,6 +20129,7 @@
       "aiFailed": "AI nomor ini tidak menjawab. Coba lagi.",
       "metaUnsupported": "Nomor dengan API resmi Meta tidak dapat melakukan ini.",
       "noPix": "Tambahkan kunci Pix di pengaturan nomor terlebih dahulu.",
+      "saleAmount": "Masukkan nilai penjualan yang valid dan lebih besar dari nol.",
       "shortcutTaken": "Balasan cepat lain sudah menggunakan pintasan ini.",
       "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi.",
       "suggestionStale": "Saran ini sudah dikirim atau diubah."
