@@ -371,6 +371,7 @@ export const routineRuns = pgTable(
     // The sweeps and a run's checks look for runs by state, in a workspace or across them (`status = 'queued'`, the
     // open ones, the failed ones since): without it each read every row (production: 64 thousand scans of the table).
     index().on(t.status, t.orgId),
+    index("routine_runs_org_created_run_idx").on(t.orgId, t.createdAt).where(sql`${t.agentRunId} is not null`),
   ],
 );
 

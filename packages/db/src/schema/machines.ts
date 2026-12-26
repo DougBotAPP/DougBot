@@ -592,6 +592,7 @@ export const machineDeviceCodes = pgTable(
   },
   (t) => [
     uniqueIndex("machine_device_codes_pending_user_code").on(t.userCode).where(sql`${t.status} = 'pending'`),
+    index("machine_device_codes_machine_confirmed_idx").on(t.machineId).where(sql`${t.status} = 'confirmed'`),
     index().on(t.requesterIp, t.createdAt),
   ],
 );
@@ -739,6 +740,9 @@ export const machinePhones = pgTable(
   (t) => [
     uniqueIndex("machine_phones_serial").on(t.orgId, t.platform, t.serial),
     index().on(t.orgId, t.machineId),
+    index("machine_phones_stuck_setup_idx")
+      .on(t.stateSince)
+      .where(sql`${t.deletedAt} is null and ${t.stuckReportedAt} is null and ${t.state} in ('needs_you', 'preparing')`),
     check("machine_phones_platform", sql`${t.platform} in ('android', 'ios')`),
     check("machine_phones_kind", sql`${t.kind} in ('device', 'emulator', 'simulator')`),
   ],

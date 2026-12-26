@@ -923,6 +923,10 @@ export const agentActions = pgTable(
     index().on(t.runId),
     // A skill's page lists the agents' changes to it.
     index().on(t.orgId, t.targetId),
+    // Per-person "For You" action feed (`agentForYou`, `EXTRA_COLUMNS`).
+    index("agent_actions_for_you_idx")
+      .on(t.orgId, t.agentId, t.requestedByUserId, t.createdAt)
+      .where(sql`${t.undoneAt} is null and ${t.requestedByUserId} is not null`),
   ],
 );
 

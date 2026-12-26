@@ -104,5 +104,9 @@ export const companyRequests = pgTable(
     index("company_requests_created").on(t.createdAt, t.id),
     // The retention sweep (`sweepCompanyRequests`): the rows it may delete, by when they last moved.
     index("company_requests_retention").on(t.status, t.updatedAt),
+    index("company_requests_resend_token_idx").on(t.resendTokenHash).where(sql`${t.resendTokenHash} is not null`),
+    index("company_requests_unconfirmed_sent_idx")
+      .on(t.confirmSentAt)
+      .where(sql`${t.confirmedAt} is null and ${t.confirmSentAt} is not null`),
   ],
 );

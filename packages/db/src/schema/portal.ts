@@ -90,6 +90,7 @@ export const portalClientLinks = pgTable(
   (t) => [
     uniqueIndex("portal_client_links_token").on(t.tokenHash),
     index("portal_client_links_client").on(t.orgId, t.clientId),
+    index("portal_client_links_client_created_idx").on(t.clientId, t.createdAt),
   ],
 );
 

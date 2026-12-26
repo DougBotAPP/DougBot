@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { channels } from "./chat";
@@ -47,6 +48,9 @@ export const teamIncidents = pgTable(
     index("team_incidents_org_thread_idx").on(t.orgId, t.channelId, t.threadRootId, t.createdAt),
     index("team_incidents_org_created_idx").on(t.orgId, t.createdAt),
     index("team_incidents_org_run_idx").on(t.orgId, t.runId),
+    index("team_incidents_org_retried_run_idx")
+      .on(t.orgId, t.retriedRunId, t.createdAt)
+      .where(sql`${t.retriedRunId} is not null`),
   ],
 );
 
