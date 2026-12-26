@@ -11,26 +11,40 @@ export function readLines(stream: Readable, max: number, onLine: (line: string) 
   let size = 0;
   let skipping = false;
   stream.on("data", (data: Buffer | string) => {
-    let chunk = typeof data === "string" ? Buffer.from(data) : data;
-    for (let nl = chunk.indexOf(10); nl >= 0; nl = chunk.indexOf(10)) {
-      const head = chunk.subarray(0, nl);
-      if (!skipping && size + head.length <= max) onLine(Buffer.concat([...parts, head]).toString("utf8"));
-      else if (!skipping) onTooLong();
-      parts = [];
+    const chunk = typeof data === "string" ? Buffer.from(data) : data;
+    let start = 0;
+    for (let nl = chunk.indexOf(10, start); nl >= 0; nl = chunk.indexOf(10, start)) {
+      const len = nl - start;
+      if (!skipping) {
+        if (size + len <= max) {
+          if (parts.length === 0) {
+            onLine(chunk.toString("utf8", start, nl));
+          } else if (len === 0 && parts.length === 1) {
+            onLine((parts[0] as Buffer).toString("utf8"));
+          } else {
+            if (len > 0) parts.push(chunk.subarray(start, nl));
+            onLine(Buffer.concat(parts, size + len).toString("utf8"));
+          }
+        } else {
+          onTooLong();
+        }
+      }
+      if (parts.length > 0) parts = [];
       size = 0;
       skipping = false;
-      chunk = chunk.subarray(nl + 1);
+      start = nl + 1;
     }
-    if (skipping || chunk.length === 0) return;
-    if (size + chunk.length > max) {
-      parts = [];
+    const rem = chunk.length - start;
+    if (skipping || rem === 0) return;
+    if (size + rem > max) {
+      if (parts.length > 0) parts = [];
       size = 0;
       skipping = true;
       onTooLong();
       return;
     }
-    parts.push(chunk);
-    size += chunk.length;
+    parts.push(start === 0 ? chunk : chunk.subarray(start));
+    size += rem;
   });
 }
 
