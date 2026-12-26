@@ -244,6 +244,12 @@ test("a post is completed at the portal; the portal's refusal comes back in its 
   }
   expect(portal.edits).toHaveLength(1);
 
+  // Let the first PATCH's unawaited background `stepSoon` task sync finish before arming the one-shot `portal.fail`,
+  // otherwise fast auth lets `portal.fail` run while `onePass` is still calling `createCard` / `lists` / `updateCard`.
+  for (let i = 0; i < 50 && !(await portal.cards("acme")).some((c) => c.item === "up-9" && c.task); i++) {
+    await Bun.sleep(10);
+  }
+
   portal.fail(400, "status must be one of the portal's");
   const refused = await api("/portal/clients/acme/items/up-9", { method: "PATCH", json: { status: "approved" } });
   expect(refused.status).toBe(400);
