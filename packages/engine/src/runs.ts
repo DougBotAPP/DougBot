@@ -643,6 +643,11 @@ export async function transitionRun(
     replyMessageId?: string;
     /** A plain object, or `storedTranscript` (keeps what the bridge left on the row). */
     transcript?: Record<string, unknown> | SQL;
+    /** Hot metadata mirrored from `transcript` (written alongside `storedRunTranscript`). */
+    promptKey?: string | null;
+    standingKey?: string | null;
+    repo?: string | null;
+    deniedRepo?: string | null;
     /** Waiting for this computer (ADR 0032 §5), or asking it from its line; cleared by any move that doesn't name it. */
     waitingMachineId?: string | null;
     /** A failure: the brain's code and the provider's cause (`run.finished`; not stored on the run). */

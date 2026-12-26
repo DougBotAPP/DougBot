@@ -3645,6 +3645,28 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Additive hot-metadata columns mirrored from `agent_runs.transcript` so reads (`listRuns`, `resolveBrain`,
+  // `sessionFor`, `workAnalytics`) and bridge updates never detoast/rewrite large JSONB transcripts.
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "prompt_key" text`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "standing_key" text`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "bridge_calls" integer`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "bridge_effects" jsonb`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "usage_grant" jsonb`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "profiles" jsonb`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "repo" text`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "denied_repo" text`,
+  // Partial/composite indexes for outbox run lookups, retention sweeps, trash/expiry purges, routine polls,
+  // browser handoff recovery, open background works, and thread prompt-key lookups.
+  `CREATE INDEX IF NOT EXISTS "outbox_run_id_open_idx" ON "outbox" USING btree (("payload"->>'runId')) WHERE "kind" = 'agent_run.execute' AND "status" IN ('pending', 'processing')`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_created_id_idx" ON "agent_run_steps" USING btree ("created_at", "id")`,
+  `CREATE INDEX IF NOT EXISTS "wiki_pages_deleted_at_idx" ON "wiki_pages" USING btree ("deleted_at") WHERE "deleted_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_deleted_at_idx" ON "artifacts" USING btree ("deleted_at") WHERE "deleted_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "feedback_files_expires_at_idx" ON "feedback_files" USING btree ("expires_at")`,
+  `CREATE INDEX IF NOT EXISTS "home_widget_routines_next_run_idx" ON "home_widget_routines" USING btree ("next_run_at") WHERE "paused_reason" IS NULL AND "next_run_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "browser_handoffs_resolved_at_idx" ON "browser_handoffs" USING btree ("resolved_at") WHERE "resolved_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_waiting_status_idx" ON "agent_runs" USING btree ("status") WHERE "status" IN ('waiting_input', 'waiting_approval')`,
+  `CREATE INDEX IF NOT EXISTS "agent_works_open_created_idx" ON "agent_works" USING btree ("created_at") WHERE "status" IN ('live', 'queued')`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_org_agent_thread_prompt_key_idx" ON "agent_runs" USING btree ("org_id", "agent_id", "thread_root_id", "created_at" DESC) WHERE "standing_key" IS NOT NULL OR "prompt_key" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

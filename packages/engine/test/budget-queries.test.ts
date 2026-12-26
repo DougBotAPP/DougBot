@@ -149,13 +149,13 @@ test("with tools, as every production run has them (find_agent among them): with
   expect(run.total).toBeLessThanOrEqual(60);
 });
 
-test("the run keeps its stage profile in its transcript, for the operator's analytics, and adds no step", async () => {
+test("the run keeps its stage profile in its profiles column, for the operator's analytics, and adds no step", async () => {
   const run = await mentionRun();
   const [row] = await f.db
-    .select({ transcript: schema.agentRuns.transcript })
+    .select({ profiles: schema.agentRuns.profiles, transcript: schema.agentRuns.transcript })
     .from(schema.agentRuns)
     .where(eq(schema.agentRuns.id, run.runId));
-  const kept = row?.transcript?.profiles as { stages: StageTiming[] }[] | undefined;
+  const kept = (row?.profiles ?? row?.transcript?.profiles) as { stages: StageTiming[] }[] | undefined;
   expect(kept?.map((p) => p.stages.map((s) => s.stage))).toEqual([
     ["claim", "context", "model#1", "turn_end#1", "persist", "events"],
   ]);

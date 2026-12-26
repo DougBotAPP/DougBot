@@ -83,16 +83,18 @@ export const pruneFinishedJobs = (db: Database, options: PruneOptions) =>
 
 /**
  * Deletes the steps of runs that ended past their time, never of one whose long work still goes on. The run, its
- * message, its usage and its audit rows stay. Returns how many steps went.
+ * message, its usage and its audit rows stay. Sweeps `agent_run_steps` directly by `(created_at, id)` so steady-state
+ * passes stop in one indexed check instead of re-walking every historical row in `agent_runs`. Returns how many steps
+ * went.
  */
 export const pruneRunSteps = (db: Database, options: PruneOptions) =>
   sweep(
     db,
-    // A run can have thousands of steps.
-    { batch: 200, ...options },
-    sql`${agentRuns}`,
-    (cutoff) => sql`delete from ${agentRunSteps} s using page join ${agentRuns} r on r.id = page.id
-      where s.run_id = page.id and r.status in ('done', 'failed', 'canceled')
+    options,
+    sql`${agentRunSteps}`,
+    (cutoff) => sql`delete from ${agentRunSteps} s using ${agentRuns} r
+      where s.id = any(array(select id from page)) and r.id = s.run_id
+        and r.status in ('done', 'failed', 'canceled')
         and coalesce(r.finished_at, r.updated_at) < ${cutoff}
         and not exists (select 1 from ${agentWorks} w where w.id = r.work_id and w.status in ('queued', 'live'))
       returning 1`,

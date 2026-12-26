@@ -27,5 +27,5 @@ export const feedbackFiles = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.userId)],
+  (t) => [index().on(t.userId), index("feedback_files_expires_at_idx").on(t.expiresAt)],
 );

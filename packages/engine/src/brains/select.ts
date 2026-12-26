@@ -19,6 +19,7 @@ import {
   type Executor,
   eq,
   isNotNull,
+  isNull,
   type MachineAccountPolicy,
   ne,
   rowsOf,
@@ -1748,8 +1749,8 @@ async function sessionFor(
         id: agentRuns.id,
         sessionId: agentRuns.brainSessionId,
         brain: agentRuns.brain,
-        promptKey: sql<string | null>`${agentRuns.transcript}->>'promptKey'`,
-        standingKey: sql<string | null>`${agentRuns.transcript}->>'standingKey'`,
+        promptKey: sql<string | null>`coalesce(${agentRuns.promptKey}, ${agentRuns.transcript}->>'promptKey')`,
+        standingKey: sql<string | null>`coalesce(${agentRuns.standingKey}, ${agentRuns.transcript}->>'standingKey')`,
         boundary: sql<boolean>`"agent_runs"."created_at" < coalesce((select max(cs.started_at) from ${schema.conversationSessions} cs
           where cs.org_id = ${run.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
             and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz), '-infinity'::timestamptz)`,
@@ -2269,12 +2270,14 @@ export async function resolveBrain(
     unavailable = aiSourceUnavailability("paid_api_blocked", unavailable.resetsAt);
   }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
+  // Fast path uses `agent_runs_org_agent_thread_prompt_key_idx` without detoasting `transcript`; falls back to
+  // pre-migration rows (where both scalar columns are null) only when no post-migration run exists in the thread.
   const settingsChanged =
     mission?.session?.resume && (options.standingKey !== undefined || options.promptKey !== undefined)
       ? await deps.db
           .select({
-            standingKey: sql<string | null>`${schema.agentRuns.transcript}->>'standingKey'`,
-            promptKey: sql<string | null>`${schema.agentRuns.transcript}->>'promptKey'`,
+            standingKey: schema.agentRuns.standingKey,
+            promptKey: schema.agentRuns.promptKey,
           })
           .from(schema.agentRuns)
           .where(
@@ -2283,12 +2286,35 @@ export async function resolveBrain(
               eq(schema.agentRuns.agentId, run.agentId),
               eq(schema.agentRuns.threadRootId, run.threadRootId),
               ne(schema.agentRuns.id, run.id),
-              sql`coalesce(${schema.agentRuns.transcript}->>'standingKey', ${schema.agentRuns.transcript}->>'promptKey') is not null`,
+              sql`(${schema.agentRuns.standingKey} is not null or ${schema.agentRuns.promptKey} is not null)`,
             ),
           )
           .orderBy(desc(schema.agentRuns.createdAt))
           .limit(1)
-          .then(([last]) => {
+          .then(async ([indexed]) => {
+            const last =
+              indexed ??
+              (
+                await deps.db
+                  .select({
+                    standingKey: sql<string | null>`${schema.agentRuns.transcript}->>'standingKey'`,
+                    promptKey: sql<string | null>`${schema.agentRuns.transcript}->>'promptKey'`,
+                  })
+                  .from(schema.agentRuns)
+                  .where(
+                    and(
+                      eq(schema.agentRuns.orgId, run.orgId),
+                      eq(schema.agentRuns.agentId, run.agentId),
+                      eq(schema.agentRuns.threadRootId, run.threadRootId),
+                      ne(schema.agentRuns.id, run.id),
+                      isNull(schema.agentRuns.standingKey),
+                      isNull(schema.agentRuns.promptKey),
+                      sql`coalesce(${schema.agentRuns.transcript}->>'standingKey', ${schema.agentRuns.transcript}->>'promptKey') is not null`,
+                    ),
+                  )
+                  .orderBy(desc(schema.agentRuns.createdAt))
+                  .limit(1)
+              )[0];
             if (!last) return false;
             if (options.standingKey !== undefined && last.standingKey !== null) {
               return last.standingKey !== options.standingKey;

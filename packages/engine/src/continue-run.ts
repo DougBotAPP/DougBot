@@ -18,6 +18,7 @@ import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, takeInbox } from "./run-inbox";
 import { placeAfter } from "./run-scope";
+import { transcriptMeta } from "./run-tools";
 import { continuableEnd, replyThreadOf } from "./runs";
 import { withoutSteerNote } from "./steer-framing";
 import { announceWork, reopenWork, updatesThreadOf } from "./works";
@@ -266,6 +267,9 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
         hop: c.stretch ? c.stretch.hop : 1,
         stretchId: c.stretch ? (c.stretch.id ?? newRunId) : newRunId,
         transcript: transcript as unknown as Record<string, unknown>,
+        ...transcriptMeta(transcript),
+        bridgeCalls: 0,
+        profiles: [],
         issueId: stopped.issueId,
         // A computer brain resumes the session it was stopped in.
         brainSessionId: stopped.brainSessionId,
@@ -447,6 +451,9 @@ export async function restartAfterStopAndSend(
           hop: 1,
           stretchId: said.id,
           transcript: continuedTranscript(transcript, line) as unknown as Record<string, unknown>,
+          ...transcriptMeta(transcript),
+          bridgeCalls: 0,
+          profiles: [],
           issueId: stopped.issueId,
           brainSessionId: stopped.brainSessionId,
         })

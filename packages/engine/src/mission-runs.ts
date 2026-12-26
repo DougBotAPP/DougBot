@@ -67,6 +67,8 @@ export async function enqueueRunJob(
       // mission's stuck guard holds them).
       hop: message.hop + 1,
       stretchId: message.stretchId ?? message.id,
+      bridgeCalls: 0,
+      profiles: [],
     })
     .onConflictDoNothing()
     .returning();
