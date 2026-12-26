@@ -92,19 +92,46 @@ export type MeetScreen =
 const PAGE = String.raw`
   const vis = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   const clean = (t) => (t || "").replace(/[’ʼ]/g, "'").replace(/\s+/g, " ").trim();
-  const label = (el) => clean(el.getAttribute("aria-label") || el.innerText);
+  let _cacheButtons = false;
+  let _docButtons = null;
+  let _labelCache = null;
+  const resetButtons = () => { _docButtons = null; _labelCache = null; };
+  const label = (el) => {
+    if (_labelCache) {
+      const cached = _labelCache.get(el);
+      if (cached !== undefined) return cached;
+      const val = clean(el.getAttribute("aria-label") || el.innerText);
+      _labelCache.set(el, val);
+      return val;
+    }
+    return clean(el.getAttribute("aria-label") || el.innerText);
+  };
+  const ICON_SEL = "i, [class*='google-symbols'], [class*='material-icons'], [aria-hidden='true']";
   // What a button says, without its icon: Meet draws icons as words ("arrow_forward") inside the same text.
   const words = (el) => {
+    if (!el.firstElementChild || !el.querySelector(ICON_SEL)) return clean(el.textContent) || label(el);
     const copy = el.cloneNode(true);
-    for (const icon of copy.querySelectorAll("i, [class*='google-symbols'], [class*='material-icons'], [aria-hidden='true']")) icon.remove();
+    for (const icon of copy.querySelectorAll(ICON_SEL)) icon.remove();
     return clean(copy.textContent) || label(el);
   };
-  const buttons = (root) => [...(root || document).querySelectorAll("button, [role=button]")].filter(vis);
+  const buttons = (root) => {
+    if (!root && _cacheButtons) {
+      if (!_docButtons) {
+        _docButtons = [...document.querySelectorAll("button, [role=button]")].filter(vis);
+        _labelCache = new Map();
+      }
+      return _docButtons;
+    }
+    return [...(root || document).querySelectorAll("button, [role=button]")].filter(vis);
+  };
   const pageText = () => clean(document.body ? document.body.innerText : "");
   const LEAVE = /^(leave call|sair da chamada|salir de la llamada|abandonar la llamada|quitter l'appel)/i;
   const leaveButton = () => buttons().find((b) => LEAVE.test(label(b)));
   const CHAT = /^(chat with everyone|conversar com todos|bate-papo com todos|chat com todos|chatear con todos|chat con todos|chatear con todo el mundo|discuter avec tous|discuter avec tout le monde|chat avec tout le monde|in-call messages|mensagens na chamada)/i;
-  const chatButton = () => buttons().find((b) => b.getAttribute("data-panel-id") === "2") || buttons().find((b) => CHAT.test(label(b)));
+  const chatButton = () => {
+    const all = buttons();
+    return all.find((b) => b.getAttribute("data-panel-id") === "2") || all.find((b) => CHAT.test(label(b)));
+  };
   const SHARE = /^(share screen|present now|apresentar agora|compartilhar tela|presentar ahora|compartir pantalla|présenter maintenant|partager l'écran)/i;
   const shareButton = () => buttons().find((b) => SHARE.test(label(b)));
   // What Meet puts on the tile of who is talking (its own class names, as Vexa reads them): only a hint for the transcript.
@@ -126,9 +153,10 @@ const PAGE = String.raw`
     if (!b || chatBox() || since < (opening ? 30000 : 3000)) return;
     window.__dougChatPress = Date.now();
     b.click();
+    resetButtons();
   };
-  const chatPanel = () => {
-    const box = chatBox();
+  const chatPanel = (knownBox) => {
+    const box = knownBox === undefined ? chatBox() : knownBox;
     if (!box) return null;
     const leave = leaveButton();
     let panel = box;
@@ -160,17 +188,17 @@ const PAGE = String.raw`
       if (d.querySelector("[role=menu], [role=menuitem]") || /\b(present now|choose what to share|your entire screen|a window|a tab|compartilhar a tela|escolher o que compartilhar|tela inteira|uma janela|uma guia)\b/i.test(label(d) + " " + d.innerText)) continue;
       // "Someone is taking notes", "shared with <notetaker>" and recording notices ask newcomers to confirm joining.
       const enter = consentContext.test(clean(d.innerText)) && buttons(d).find((x) => consentEnter.test(words(x)));
-      if (enter) { enter.click(); entered = true; continue; }
+      if (enter) { enter.click(); resetButtons(); entered = true; continue; }
       const b = buttons(d).find((x) => ok.test(words(x)) || ok.test(label(x)));
-      if (b) b.click();
+      if (b) { b.click(); resetButtons(); }
     }
     // Some Meet overlays ("Continue without microphone and camera") render outside role=dialog.
     const noDevice = buttons().find((x) => /^(continue without (microphone and camera|microphone|camera|audio or video)|continuar sem (microfone e c[âa]mera|microfone|c[âa]mera)|continuar sin micr[oó]fono ni c[aá]mara|continuer sans micro ni cam[eé]ra)$/i.test(words(x)));
-    if (noDevice) noDevice.click();
+    if (noDevice) { noDevice.click(); resetButtons(); }
     // Google's cookie consent interstitial (consent.google.com) before redirecting back to Meet.
     if (/^consent\.google\.com$/i.test(location.hostname)) {
       const consent = buttons().find((x) => /^(reject all|accept all|i agree|rejeitar tudo|aceitar tudo|concordo|rechazar todo|aceptar todo|tout refuser|tout accepter)$/i.test(words(x)));
-      if (consent) consent.click();
+      if (consent) { consent.click(); resetButtons(); }
     }
     return entered;
   };
@@ -203,25 +231,38 @@ const PAGE = String.raw`
   };
   const screen = () => {
     if (/^accounts\.google\.com$/i.test(location.hostname)) return "signin";
-    const text = pageText();
-    const challenge = [...document.querySelectorAll("iframe[src*='recaptcha'][src*='bframe']")].some((f) => vis(f) && f.getBoundingClientRect().height > 150);
-    const leave = leaveButton();
-    if (leave) {
-      // Once inside, a chat line that says "asking to be let in" takes nobody out.
-      if (window.__dougAdmitted) return "in_call";
-      if (!SAYS.waiting.test(text) && (chatButton() || shareButton())) return "in_call";
-      return "waiting";
+    const ownsCache = !_cacheButtons;
+    if (ownsCache) {
+      _cacheButtons = true;
+      resetButtons();
     }
-    if (challenge || SAYS.human.test(text)) return "captcha";
-    if (joinButton() || guestButton() || otherWaysButton()) return "prejoin";
-    if (SAYS.person.test(text)) return "refused_by_person";
-    if (SAYS.noAnswer.test(text)) return "no_answer";
-    if (SAYS.refused.test(text)) return "refused_by_meet";
-    if (SAYS.waiting.test(text)) return "waiting";
-    if (SAYS.ended.test(text)) return "ended";
-    if (SAYS.callError.test(text)) return "call_error";
-    if (SAYS.signin.test(text)) return "signin";
-    return "loading";
+    try {
+      // Check leave button + admitted flag before serializing document.body.innerText.
+      const leave = leaveButton();
+      if (leave) {
+        // Once inside, a chat line that says "asking to be let in" takes nobody out.
+        if (window.__dougAdmitted) return "in_call";
+        if ((chatButton() || shareButton()) && !SAYS.waiting.test(pageText())) return "in_call";
+        return "waiting";
+      }
+      const text = pageText();
+      const challenge = [...document.querySelectorAll("iframe[src*='recaptcha'][src*='bframe']")].some((f) => vis(f) && f.getBoundingClientRect().height > 150);
+      if (challenge || SAYS.human.test(text)) return "captcha";
+      if (joinButton() || guestButton() || otherWaysButton()) return "prejoin";
+      if (SAYS.person.test(text)) return "refused_by_person";
+      if (SAYS.noAnswer.test(text)) return "no_answer";
+      if (SAYS.refused.test(text)) return "refused_by_meet";
+      if (SAYS.waiting.test(text)) return "waiting";
+      if (SAYS.ended.test(text)) return "ended";
+      if (SAYS.callError.test(text)) return "call_error";
+      if (SAYS.signin.test(text)) return "signin";
+      return "loading";
+    } finally {
+      if (ownsCache) {
+        _cacheButtons = false;
+        resetButtons();
+      }
+    }
   };
 `;
 
@@ -590,12 +631,14 @@ export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): Meet
         total: number;
       }>(
         inPage(`
+        _cacheButtons = true;
+        resetButtons();
         const at = screen();
         if (at === "in_call") closeNotices();
         const box = chatBox();
         // Someone's press or a new layout can close the panel: the chat is opened again, its notices must be readable.
-        if (at === "in_call") openChat();
-        const panel = chatPanel();
+        if (at === "in_call" && !box) openChat();
+        const panel = chatPanel(box);
         const said = panel ? [...panel.querySelectorAll("[data-message-id], [jsname='dTKtvb']")].filter(vis) : [];
         const lines = (said.length > 0 ? said.map((m) => m.innerText || "").join("\\n") : chatText()).split("\\n").map((l) => l.trim());
         const stopLines = lines.filter((l) => l.length < 64 && /notes\\s+stop/i.test(l));

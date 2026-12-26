@@ -352,7 +352,7 @@ function compose(
 }
 
 /** One server: signed out (no session, or it refused it) lists nothing; null when it couldn't be reached. */
-async function ask(
+export async function ask(
   server: string,
   cookie: string,
   logos: Map<string, string | null>,
@@ -362,17 +362,29 @@ async function ask(
   const me = await getJson(`${server}/api/app/me`, cookie);
   if (me.kind === "signedOut") return signedOut;
   if (me.kind === "error") return null;
+  const parsed = parseMe(me.value);
+  // Fetch unread counts, accounts and unique org logos concurrently (bounded pool of 8 for logos).
+  const unreadPromise = getJson(`${server}/api/app/me/unread`, cookie);
+  const listedPromise = getJson(`${server}/api/app/device-accounts`, cookie);
+  const uniqueLogos = [...new Set(parsed.map((o) => o.logo).filter((l): l is string => Boolean(l)))];
+  const logoResults = new Map<string, string | null>();
+  const LOGO_CONCURRENCY = 8;
+  let nextLogo = 0;
+  const logoWorkers = Array.from({ length: Math.min(LOGO_CONCURRENCY, uniqueLogos.length) }, async () => {
+    while (nextLogo < uniqueLogos.length) {
+      const logoPath = uniqueLogos[nextLogo++];
+      if (logoPath) logoResults.set(logoPath, await logoData(server, logoPath, cookie, logos));
+    }
+  });
+  const [unreadRead, listed] = await Promise.all([unreadPromise, listedPromise, ...logoWorkers]);
   // A server from before the unread counts has no `/me/unread`: its workspaces show without counts.
-  const unreadRead = await getJson(`${server}/api/app/me/unread`, cookie);
   const counts = unreadRead.kind === "ok" ? parseUnread(unreadRead.value) : (new Map() as Counts);
-  const orgs: Org[] = [];
-  for (const o of parseMe(me.value)) {
+  const orgs: Org[] = parsed.map((o) => {
     const [unread, waiting] = counts.get(o.id) ?? [0, 0];
-    const logo = o.logo ? await logoData(server, o.logo, cookie, logos) : null;
-    orgs.push({ id: o.id, name: o.name, logo, unread, waiting, pair: o.pair });
-  }
+    const logo = o.logo ? (logoResults.get(o.logo) ?? null) : null;
+    return { id: o.id, name: o.name, logo, unread, waiting, pair: o.pair };
+  });
   // A server from before several accounts has no `/device-accounts`: only the window's own account is known there.
-  const listed = await getJson(`${server}/api/app/device-accounts`, cookie);
   const accounts: Account[] = (listed.kind === "ok" ? parseAccounts(listed.value) : []).map((a) => ({
     userId: a.userId,
     name: a.name,

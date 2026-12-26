@@ -312,21 +312,51 @@ type PageStatusPayload =
     glow.className = tone === "none" ? "" : `glow glow--${tone}`;
   }
 
+  function maybeEvictFrame(frame: HTMLIFrameElement) {
+    const src = frame.getAttribute("src") ?? "";
+    if (!src.startsWith("chrome-extension://") || src.startsWith(SELF_ORIGIN)) return;
+    if (!hiddenFrames.has(frame)) {
+      hiddenFrames.set(frame, frame.style.display);
+      frame.style.setProperty("display", "none", "important");
+    }
+  }
+
+  function evictInSubtree(node: Node) {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as Element;
+    if (el.localName === "iframe") {
+      maybeEvictFrame(el as HTMLIFrameElement);
+      return;
+    }
+    if (el.firstElementChild) {
+      const frames = el.querySelectorAll<HTMLIFrameElement>(FOREIGN_FRAME_SELECTOR);
+      for (const frame of frames) maybeEvictFrame(frame);
+    }
+  }
+
   function evictForeignFrames() {
     const frames = document.querySelectorAll<HTMLIFrameElement>(FOREIGN_FRAME_SELECTOR);
-    for (const frame of frames) {
-      const src = frame.getAttribute("src") ?? "";
-      if (!src || src.startsWith(SELF_ORIGIN)) continue;
-      if (!hiddenFrames.has(frame)) {
-        hiddenFrames.set(frame, frame.style.display);
-        frame.style.setProperty("display", "none", "important");
-      }
-    }
+    for (const frame of frames) maybeEvictFrame(frame);
     if (!evictObserver && document.documentElement) {
-      evictObserver = new MutationObserver(() => {
-        if (currentMode === "working") evictForeignFrames();
+      evictObserver = new MutationObserver((records) => {
+        if (currentMode !== "working") return;
+        for (const record of records) {
+          if (record.type === "attributes") {
+            const target = record.target;
+            if (target.nodeType === Node.ELEMENT_NODE && (target as Element).localName === "iframe") {
+              maybeEvictFrame(target as HTMLIFrameElement);
+            }
+          } else {
+            for (const node of record.addedNodes) evictInSubtree(node);
+          }
+        }
       });
-      evictObserver.observe(document.documentElement, { childList: true, subtree: true });
+      evictObserver.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["src"],
+      });
     }
   }
 

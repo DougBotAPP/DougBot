@@ -22,32 +22,49 @@ interface Proc {
   cwd: string | null;
 }
 
-/** The computer's processes (`/proc`); none where there is no `/proc`. */
-export function listProcesses(proc = "/proc"): Proc[] {
+function readProcStat(proc: string, pid: number | string): { state: string; ppid: number; started: string } | null {
+  try {
+    const stat = readFileSync(path.join(proc, String(pid), "stat"), "utf8");
+    // After the parenthesized name, which may hold spaces.
+    const close = stat.lastIndexOf(")");
+    if (close === -1) return null;
+    const fields = stat.slice(close + 2).split(" ");
+    if (!fields[19]) return null;
+    return { state: fields[0] ?? "", ppid: Number(fields[1]), started: fields[19] };
+  } catch {
+    return null;
+  }
+}
+
+/** The computer's processes (`/proc`); none where there is no `/proc`. Optional `filterUids` skips unrelated UIDs before reading `stat`/`cwd`. */
+export function listProcesses(proc = "/proc", filterUids?: ReadonlySet<number>): Proc[] {
   let names: string[];
   try {
-    names = readdirSync(proc).filter((n) => /^\d+$/.test(n));
+    names = readdirSync(proc);
   } catch {
     return [];
   }
-  return names.flatMap((name) => {
+  const out: Proc[] = [];
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
     try {
       const dir = path.join(proc, name);
-      const stat = readFileSync(path.join(dir, "stat"), "utf8");
-      // After the parenthesized name, which may hold spaces.
-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-      if (fields[0] === "Z" || !fields[19]) return [];
+      const uid = statSync(dir).uid;
+      if (filterUids && !filterUids.has(uid)) continue;
+      const st = readProcStat(proc, name);
+      if (!st || st.state === "Z") continue;
       let cwd: string | null = null;
       try {
         cwd = readlinkSync(path.join(dir, "cwd"));
       } catch {
         // Another user's, or it has just ended.
       }
-      return [{ pid: Number(name), ppid: Number(fields[1]), uid: statSync(dir).uid, started: fields[19], cwd }];
+      out.push({ pid: Number(name), ppid: st.ppid, uid, started: st.started, cwd });
     } catch {
-      return [];
+      // Process exited during scan.
     }
-  });
+  }
+  return out;
 }
 
 const GONE = " (deleted)";
@@ -60,6 +77,7 @@ export interface GoneServersOptions {
   uids: () => Set<number>;
   log: (line: string) => void;
   list?: () => Proc[];
+  proc?: string;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
   now?: () => number;
   self?: number;
@@ -74,7 +92,7 @@ export interface GoneServersOptions {
 export function goneServers(o: GoneServersOptions) {
   const since = new Map<string, number>();
   const kill = o.kill ?? ((pid, signal) => void process.kill(pid, signal));
-  const list = o.list ?? listProcesses;
+  const procDir = o.proc ?? "/proc";
   const now = o.now ?? Date.now;
   const self = o.self ?? process.pid;
   const key = (p: Proc) => `${p.pid}:${p.started}`;
@@ -86,22 +104,83 @@ export function goneServers(o: GoneServersOptions) {
       return false;
     }
   };
-  return (): number => {
-    const all = list();
-    const byPid = new Map(all.map((p) => [p.pid, p]));
-    const ours = (p: Proc) => {
-      const seen = new Set<number>();
-      for (let at: Proc | undefined = p; at && !seen.has(at.pid); at = byPid.get(at.ppid)) {
-        if (at.pid === self) return true;
-        seen.add(at.pid);
+  /** Fast `/proc` scan: prefilters by UID and deleted `cwd` under `roots` before reading `stat` or lazily walking `ppid`. */
+  const scanProc = (uids: ReadonlySet<number>, roots: readonly string[]): Proc[] => {
+    if (uids.size === 0 || roots.length === 0) return [];
+    let names: string[];
+    try {
+      names = readdirSync(procDir);
+    } catch {
+      return [];
+    }
+    const ppidCache = new Map<number, number>();
+    const oursLazy = (pid: number, ppid: number): boolean => {
+      if (pid === self) return true;
+      const seen = new Set<number>([pid]);
+      let cur = ppid;
+      while (cur > 0 && !seen.has(cur)) {
+        if (cur === self) return true;
+        if (cur === 1) return false;
+        seen.add(cur);
+        let next = ppidCache.get(cur);
+        if (next === undefined) {
+          const st = readProcStat(procDir, cur);
+          next = st ? st.ppid : 0;
+          ppidCache.set(cur, next);
+        }
+        cur = next;
       }
       return false;
     };
+    const matched: Proc[] = [];
+    for (const name of names) {
+      if (!/^\d+$/.test(name)) continue;
+      const dir = path.join(procDir, name);
+      let uid: number;
+      try {
+        uid = statSync(dir).uid;
+      } catch {
+        continue;
+      }
+      if (!uids.has(uid)) continue;
+      let cwd: string;
+      try {
+        cwd = readlinkSync(path.join(dir, "cwd"));
+      } catch {
+        continue;
+      }
+      if (!cwd.endsWith(GONE) || !roots.some((root) => under(root, cwd))) continue;
+      const st = readProcStat(procDir, name);
+      if (!st || st.state === "Z") continue;
+      const pid = Number(name);
+      ppidCache.set(pid, st.ppid);
+      if (oursLazy(pid, st.ppid)) continue;
+      matched.push({ pid, ppid: st.ppid, uid, started: st.started, cwd });
+    }
+    return matched;
+  };
+  return (): number => {
     const uids = o.uids();
     const roots = o.roots();
-    const found = all.filter(
-      (p) => uids.has(p.uid) && p.cwd?.endsWith(GONE) && roots.some((root) => under(root, p.cwd as string)) && !ours(p),
-    );
+    let found: Proc[];
+    if (o.list) {
+      const all = o.list();
+      const byPid = new Map(all.map((p) => [p.pid, p]));
+      const ours = (p: Proc) => {
+        const seen = new Set<number>();
+        for (let at: Proc | undefined = p; at && !seen.has(at.pid); at = byPid.get(at.ppid)) {
+          if (at.pid === self) return true;
+          seen.add(at.pid);
+        }
+        return false;
+      };
+      found = all.filter(
+        (p) =>
+          uids.has(p.uid) && p.cwd?.endsWith(GONE) && roots.some((root) => under(root, p.cwd as string)) && !ours(p),
+      );
+    } else {
+      found = scanProc(uids, roots);
+    }
     const keys = new Set(found.map(key));
     for (const k of since.keys()) if (!keys.has(k)) since.delete(k);
     const due = found.filter((p) => {
@@ -113,8 +192,15 @@ export function goneServers(o: GoneServersOptions) {
     if (ended.length === 0) return 0;
     o.log(`stopped ${ended.length} process(es) whose folder is gone: ${ended.map((p) => p.pid).join(", ")}`);
     const timer = setTimeout(() => {
-      const left = new Set(list().map(key));
-      for (const p of ended) if (left.has(key(p))) end(p, "SIGKILL");
+      if (o.list) {
+        const left = new Set(o.list().map(key));
+        for (const p of ended) if (left.has(key(p))) end(p, "SIGKILL");
+      } else {
+        for (const p of ended) {
+          const st = readProcStat(procDir, p.pid);
+          if (st && st.state !== "Z" && st.started === p.started) end(p, "SIGKILL");
+        }
+      }
     }, o.killAfterMs ?? KILL_AFTER_MS);
     timer.unref?.();
     return ended.length;

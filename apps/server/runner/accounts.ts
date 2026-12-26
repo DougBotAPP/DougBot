@@ -1000,21 +1000,52 @@ type Chown = (file: string, uid: number, gid: number) => Promise<void>;
  * read, so its last owner can't swap what is read next. To an agent it is
  * bottom-up from a tree only root can change, its top last.
  */
+const CHOWN_CONCURRENCY = 32;
+
 async function chownTree(dir: string, uid: number, chown: Chown) {
   const toRoot = uid === 0;
-  const walk = async (d: string) => {
+  const gid = toRoot ? 0 : -1;
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const run = async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= CHOWN_CONCURRENCY) await new Promise<void>((r) => queue.push(r));
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      queue.shift()?.();
+    }
+  };
+  const walk = async (d: string): Promise<void> => {
     if (toRoot) {
-      await chown(d, 0, 0);
-      await chmod(d, 0o700);
+      await run(() => chown(d, 0, 0));
+      await run(() => chmod(d, 0o700));
     }
-    for (const name of await readdir(d)) {
-      const p = path.join(d, name);
-      const st = await lstat(p);
-      if (st.isDirectory()) await walk(p);
-      else if (st.isSymbolicLink() || (st.isFile() && st.nlink === 1)) await chown(p, uid, toRoot ? 0 : -1);
-      else await rm(p, { force: true });
-    }
-    if (!toRoot) await chown(d, uid, -1);
+    const entries = await run(() => readdir(d, { withFileTypes: true }));
+    await Promise.all(
+      entries.map(async (entry) => {
+        const p = path.join(d, entry.name);
+        if (entry.isDirectory()) {
+          await walk(p);
+        } else if (entry.isSymbolicLink()) {
+          await run(() => chown(p, uid, gid));
+        } else if (entry.isFile()) {
+          const st = await run(() => lstat(p));
+          if (st.isFile() && st.nlink === 1) await run(() => chown(p, uid, gid));
+          else await run(() => rm(p, { force: true }));
+        } else if (entry.isFIFO() || entry.isSocket() || entry.isBlockDevice() || entry.isCharacterDevice()) {
+          await run(() => rm(p, { force: true }));
+        } else {
+          // Filesystem returned DT_UNKNOWN: fall back to lstat.
+          const st = await run(() => lstat(p));
+          if (st.isDirectory()) await walk(p);
+          else if (st.isSymbolicLink() || (st.isFile() && st.nlink === 1)) await run(() => chown(p, uid, gid));
+          else await run(() => rm(p, { force: true }));
+        }
+      }),
+    );
+    if (!toRoot) await run(() => chown(d, uid, -1));
   };
   await walk(dir);
   if (!toRoot) await chmod(dir, 0o700);

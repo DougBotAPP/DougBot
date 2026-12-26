@@ -3,6 +3,9 @@ export const KEY_SHAPES =
   /\b(sk-[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9._-]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,})/g;
 /** Credential shapes that signed and presigned addresses carry by design (an AWS key id, a JWT). */
 export const SIGNED_SHAPES = /\b(AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,})/g;
+/** Precompiled non-global matchers so `outboundUrlReview` never recompiles per call. */
+const KEY_SHAPES_TEST = new RegExp(KEY_SHAPES.source);
+const SIGNED_SHAPES_TEST = new RegExp(SIGNED_SHAPES.source);
 /** A private key, by its first line. */
 export const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
@@ -57,12 +60,18 @@ export function urlsIn(text: string): string[] {
   return out;
 }
 
+/** Fast single-class ASCII/non-ASCII guard + exact Unicode check for characters changed by `foldText`. */
+const MAY_NEED_FOLD = /[A-Z\t\n\r\f\v\x80-\uffff]/;
+const UNICODE_NEEDS_FOLD = /[^\S ]|\p{Changes_When_Lowercased}/u;
+
 /** Collapsed whitespace, case-folded: how query text and private text compare. */
-export const foldText = (s: string) => s.replace(/\s+/g, " ").toLowerCase();
+export const foldText = (s: string) =>
+  (MAY_NEED_FOLD.test(s) && UNICODE_NEEDS_FOLD.test(s)) || s.includes("  ") ? s.replace(/\s+/g, " ").toLowerCase() : s;
 
 const decode = (s: string) => {
+  if (!s.includes("%") && !s.includes("+")) return s;
   try {
-    return decodeURIComponent(s.replace(/\+/g, " "));
+    return decodeURIComponent(s.includes("+") ? s.replace(/\+/g, " ") : s);
   } catch {
     return s;
   }
@@ -96,11 +105,7 @@ export function outboundUrlReview(url: string, checkPrivate = true) {
   const problem = (code: OutboundCode) => ({ code, message: OUTBOUND_MESSAGES[code] });
   const decoded = carried(u);
   const whole = `${decode(u.href)} ${decoded}`;
-  if (
-    new RegExp(KEY_SHAPES.source).test(whole) ||
-    PRIVATE_KEY.test(whole) ||
-    (checkPrivate && new RegExp(SIGNED_SHAPES.source).test(whole))
-  ) {
+  if (KEY_SHAPES_TEST.test(whole) || PRIVATE_KEY.test(whole) || (checkPrivate && SIGNED_SHAPES_TEST.test(whole))) {
     return () => problem("outbound.credential");
   }
   if (decoded.length > MAX_QUERY || u.pathname.split("/").some((s) => s.length > MAX_SEGMENT)) {
@@ -115,7 +120,14 @@ export function outboundUrlReview(url: string, checkPrivate = true) {
 
 /** The text an address carries for its server: its query values and fragment, decoded. */
 function carried(u: URL) {
-  return [...u.searchParams.values(), decode(u.hash.slice(1))].filter(Boolean).join(" ");
+  if (!u.search && u.hash.length <= 1) return "";
+  const out: string[] = [];
+  for (const v of u.searchParams.values()) if (v) out.push(v);
+  if (u.hash.length > 1) {
+    const h = decode(u.hash.slice(1));
+    if (h) out.push(h);
+  }
+  return out.join(" ");
 }
 
 /** Whether an address's query or fragment copies a private text (`outboundUrlProblem`'s private-text rule alone). */
@@ -127,14 +139,51 @@ export function urlCopiesPrivateText(url: string, privateText: string[]): boolea
   }
 }
 
+/** Pigeonhole anchor size: stride `WINDOW - ANCHOR + 1` (13) guarantees >= 1 anchor strictly inside every 24-char match. */
+const ANCHOR = 12;
+const ANCHOR_STRIDE = WINDOW - ANCHOR + 1;
+
 /** Whether some `WINDOW`-long run of `query` appears in a private text (both folded). */
 function copiesPrivateText(query: string, privateText: string[]) {
   if (query.length < WINDOW) return false;
-  const windows = new Set<string>();
-  for (let i = 0; i + WINDOW <= query.length; i++) windows.add(query.slice(i, i + WINDOW));
+  const byNeedle = new Map<string, number[]>();
+  for (let a = 0; a + ANCHOR <= query.length; a += ANCHOR_STRIDE) {
+    const needle = query.slice(a, a + ANCHOR);
+    const list = byNeedle.get(needle);
+    if (list) list.push(a);
+    else byNeedle.set(needle, [a]);
+  }
+  const anchors = [...byNeedle];
+  const need = WINDOW - ANCHOR;
+  const qLen = query.length;
   for (const raw of privateText) {
+    if (!raw) continue;
     const text = foldText(raw);
-    for (let i = 0; i + WINDOW <= text.length; i++) if (windows.has(text.slice(i, i + WINDOW))) return true;
+    const tLen = text.length;
+    if (tLen < WINDOW) continue;
+    for (let k = 0; k < anchors.length; k++) {
+      const entry = anchors[k]!;
+      const needle = entry[0];
+      const offsets = entry[1];
+      let pos = text.indexOf(needle);
+      while (pos !== -1) {
+        for (let j = 0; j < offsets.length; j++) {
+          const a = offsets[j]!;
+          let left = 0;
+          const maxLeft = Math.min(need, a, pos);
+          while (left < maxLeft && query.charCodeAt(a - 1 - left) === text.charCodeAt(pos - 1 - left)) left++;
+          const rem = need - left;
+          const qRight = a + ANCHOR;
+          const tRight = pos + ANCHOR;
+          if (qRight + rem <= qLen && tRight + rem <= tLen) {
+            let right = 0;
+            while (right < rem && query.charCodeAt(qRight + right) === text.charCodeAt(tRight + right)) right++;
+            if (right === rem) return true;
+          }
+        }
+        pos = text.indexOf(needle, pos + 1);
+      }
+    }
   }
   return false;
 }

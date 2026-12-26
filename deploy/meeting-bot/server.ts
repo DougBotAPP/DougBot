@@ -475,7 +475,7 @@ async function runSession(run: ActiveRun, req: MeetingStartRequest, fixture?: Wo
 
       // Memory watchdog: reload tab once if PSS crosses threshold
       const checkMemory = !reloadedOnce && !pendingNotice && now >= nextMemoryCheck;
-      if (checkMemory) nextMemoryCheck = now + 1000;
+      if (checkMemory) nextMemoryCheck = now + 5000;
       const pss = checkMemory ? await browser.pssMb() : 0;
       if (checkMemory && pss >= MEMORY_RELOAD_MB && !run.cancelled) {
         reloadedOnce = true;

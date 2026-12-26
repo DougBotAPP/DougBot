@@ -249,10 +249,13 @@ async function logout(ctx: Ctx): Promise<number> {
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /** The project a command is about: the folder it runs in, the one named, or a GitHub repository. */
-function projectAsked(ctx: Ctx): { local: Project | null; repo: string | null; folder: string } {
+function projectAsked(
+  ctx: Ctx,
+  opts?: { includeLoose?: boolean },
+): { local: Project | null; repo: string | null; folder: string } {
   const asked = ctx.args.values.project;
   const folder = real(resolve(ctx.io.cwd, asked ?? "."));
-  const local = projectAt(folder);
+  const local = projectAt(folder, opts);
   if (local) return { local, repo: local.repo, folder };
   return { local: null, repo: asked && REPO.test(asked) ? asked : null, folder };
 }
@@ -527,7 +530,7 @@ async function requestId(ctx: Ctx, client: Client): Promise<string> {
         { read: true },
       )
     ).requests;
-  const project = given ? null : projectAsked(ctx);
+  const project = given ? null : projectAsked(ctx, { includeLoose: false });
   for (const closed of [false, true]) {
     const all = await lists(closed);
     const fits = given

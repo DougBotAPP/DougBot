@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_CHROME_FLAGS, keepAccount, lendAccount } from "./account";
@@ -234,31 +235,56 @@ export class CdpClient {
   }
 }
 
+async function childPidsOf(pid: number): Promise<number[]> {
+  let tids: string[];
+  try {
+    tids = await readdir(`/proc/${pid}/task`);
+  } catch {
+    return [];
+  }
+  const texts = await Promise.all(
+    tids.map((tid) => readFile(`/proc/${pid}/task/${tid}/children`, "utf8").catch(() => "")),
+  );
+  const out: number[] = [];
+  for (const text of texts) {
+    if (!text) continue;
+    for (const tok of text.trim().split(/\s+/)) {
+      const n = Number(tok);
+      if (n > 0) out.push(n);
+    }
+  }
+  return out;
+}
+
 export async function getProcessTreePssMb(rootPid: number): Promise<number> {
-  const proc = Bun.spawn(["ps", "-eo", "pid,ppid"], { stdout: "pipe" });
-  const text = await new Response(proc.stdout).text();
-  const children = new Map<number, number[]>();
-  for (const line of text.trim().split("\n").slice(1)) {
-    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
-    if (!pid) continue;
-    const list = children.get(ppid ?? 0) ?? [];
-    list.push(pid);
-    children.set(ppid ?? 0, list);
+  const seen = new Set<number>([rootPid]);
+  let frontier = [rootPid];
+  while (frontier.length > 0) {
+    const nested = await Promise.all(frontier.map(childPidsOf));
+    const next: number[] = [];
+    for (const children of nested) {
+      for (const c of children) {
+        if (!seen.has(c)) {
+          seen.add(c);
+          next.push(c);
+        }
+      }
+    }
+    frontier = next;
   }
+  const pssKbList = await Promise.all(
+    [...seen].map(async (p) => {
+      try {
+        const smaps = await readFile(`/proc/${p}/smaps_rollup`, "utf8");
+        const m = /^Pss:\s+(\d+)\s+kB/m.exec(smaps);
+        return m?.[1] ? Number(m[1]) : 0;
+      } catch {
+        return 0;
+      }
+    }),
+  );
   let totalPssKb = 0;
-  const stack = [rootPid];
-  const seen = new Set<number>();
-  while (stack.length > 0) {
-    const p = stack.pop()!;
-    if (seen.has(p)) continue;
-    seen.add(p);
-    try {
-      const smaps = readFileSync(`/proc/${p}/smaps_rollup`, "utf8");
-      const m = /^Pss:\s+(\d+)\s+kB/m.exec(smaps);
-      if (m?.[1]) totalPssKb += Number(m[1]);
-    } catch {}
-    for (const c of children.get(p) ?? []) stack.push(c);
-  }
+  for (const kb of pssKbList) totalPssKb += kb;
   return Math.round((totalPssKb / 1024) * 10) / 10;
 }
 
@@ -411,7 +437,6 @@ export async function launchMeetingBrowser(opts: {
       context = undefined;
     });
     await client.send("Runtime.enable");
-    await client.send("Network.enable");
     await client.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
     // Register Fetch handlers BEFORE enabling interception so re-attach never drops paused requests.
     // A request the page gave up on meanwhile has no answer to take: nothing to do about it, and nothing to crash for.
@@ -445,7 +470,12 @@ export async function launchMeetingBrowser(opts: {
       }
       answer("Fetch.continueRequest", { requestId: p.requestId });
     });
-    await client.send("Fetch.enable", { handleAuthRequests: true });
+    await client.send(
+      "Fetch.enable",
+      opts.fixturePages
+        ? { handleAuthRequests: true }
+        : { handleAuthRequests: true, patterns: [{ resourceType: "Document" }] },
+    );
     if (preloadScript) {
       await client.send("Page.addScriptToEvaluateOnNewDocument", { source: preloadScript, runImmediately: true });
     }
