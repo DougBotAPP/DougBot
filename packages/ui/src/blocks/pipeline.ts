@@ -715,6 +715,9 @@ function utcDay(text: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const WEEK_MONTH_PT = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
+const WEEK_MONTH_EN = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+
 /** A week list's name with its days ("Semana 2 · 08 a 14 dez"), unless the name already says them. */
 export function formatPortalWeekLabel(
   list: { name: string; week?: { from: string; to: string } | null },
@@ -724,8 +727,8 @@ export function formatPortalWeekLabel(
   const to = list.week ? utcDay(list.week.to) : null;
   if (!from || !to) return list.name;
   const pt = locale.toLowerCase().startsWith("pt");
-  const month = (d: Date) =>
-    new Intl.DateTimeFormat(pt ? "pt-BR" : "en-US", { month: "short", timeZone: "UTC" }).format(d).replace(/\.$/, "");
+  const monthFmt = pt ? WEEK_MONTH_PT : WEEK_MONTH_EN;
+  const month = (d: Date) => monthFmt.format(d).replace(/\.$/, "");
   const sameMonth = from.getUTCMonth() === to.getUTCMonth() && from.getUTCFullYear() === to.getUTCFullYear();
   let range: string;
   if (pt) {
@@ -742,10 +745,15 @@ export function formatPortalWeekLabel(
   return list.name.includes(range) ? list.name : `${list.name} · ${range}`;
 }
 
-/** The words the apps and the card use for a block's next step, in Portuguese or English. */
-export function pipelineWords(locale: string) {
-  const pt = locale.toLowerCase().startsWith("pt");
-  if (pt)
+function freezeWords<T extends Record<string, unknown>>(obj: T): T {
+  for (const v of Object.values(obj)) {
+    if (v && typeof v === "object") Object.freeze(v);
+  }
+  return Object.freeze(obj);
+}
+
+function buildPipelineWords(pt: boolean) {
+  if (pt) {
     return {
       title: "Próximo passo",
       loading: "Pensando no próximo passo…",
@@ -868,6 +876,7 @@ export function pipelineWords(locale: string) {
         postsCount: (n: number) => `${n} ${n === 1 ? "post" : "posts"}`,
       },
     };
+  }
   return {
     title: "Next step",
     loading: "Working out the next step…",
@@ -990,6 +999,14 @@ export function pipelineWords(locale: string) {
       postsCount: (n: number) => `${n} ${n === 1 ? "post" : "posts"}`,
     },
   };
+}
+
+const PIPELINE_WORDS_PT = freezeWords(buildPipelineWords(true));
+const PIPELINE_WORDS_EN = freezeWords(buildPipelineWords(false));
+
+/** The words the apps and the card use for a block's next step, in Portuguese or English. */
+export function pipelineWords(locale: string) {
+  return locale.toLowerCase().startsWith("pt") ? PIPELINE_WORDS_PT : PIPELINE_WORDS_EN;
 }
 
 export type PipelineWords = ReturnType<typeof pipelineWords>;

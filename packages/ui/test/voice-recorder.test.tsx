@@ -59,3 +59,32 @@ test("“gravando áudio…”: told when it starts and each second it records, 
   await wait(50);
   expect(told).toBeGreaterThan(paused);
 }, 10_000);
+
+test("paused idle recording stops spinning requestAnimationFrame until resumed", async () => {
+  restore = fakeMicrophone();
+  const realRaf = globalThis.requestAnimationFrame;
+  let rafCalls = 0;
+  globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    rafCalls++;
+    return realRaf(cb);
+  }) as typeof requestAnimationFrame;
+  try {
+    render(<Recorder onRecording={() => {}} />);
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Gravar" }), { button: 0 });
+      fireEvent.pointerUp(window);
+    });
+    await wait(80);
+    expect(screen.getByRole("status").textContent).toBe("rec");
+    expect(rafCalls).toBeGreaterThan(0);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pausar" })));
+    expect(screen.getByRole("status").textContent).toBe("paused");
+    await wait(40);
+    const pausedRafs = rafCalls;
+    await wait(160);
+    expect(rafCalls).toBe(pausedRafs);
+  } finally {
+    globalThis.requestAnimationFrame = realRaf;
+  }
+}, 10_000);

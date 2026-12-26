@@ -74,7 +74,7 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, lazy, Suspense, useContext, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -121,15 +121,38 @@ const dateOf = (day: string) => {
   return new Date(y, m - 1, d);
 };
 
+const DATE_FMT_CACHE_LIMIT = 64;
+const dateFmtCache = new Map<string, Intl.DateTimeFormat>();
+
+function getDateFmt(kind: "shortDay" | "chipDay" | "headerDate", locale: string): Intl.DateTimeFormat {
+  const key = `${kind}|${locale}`;
+  let fmt = dateFmtCache.get(key);
+  if (!fmt) {
+    const opts: Intl.DateTimeFormatOptions =
+      kind === "shortDay"
+        ? { day: "numeric", month: "short" }
+        : kind === "chipDay"
+          ? { weekday: "short", day: "numeric" }
+          : { weekday: "long", day: "numeric", month: "short" };
+    fmt = new Intl.DateTimeFormat(locale, opts);
+    if (dateFmtCache.size >= DATE_FMT_CACHE_LIMIT) {
+      const oldest = dateFmtCache.keys().next().value;
+      if (oldest !== undefined) dateFmtCache.delete(oldest);
+    }
+    dateFmtCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 function shortDay(locale: string, day: string) {
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(dateOf(day));
+  return getDateFmt("shortDay", locale).format(dateOf(day));
 }
 
 function chipDay(t: TFunction, locale: string, day: string, today: string) {
   const away = daysBetween(today, day);
   if (away === 0) return t("home.agenda.todayChip");
   if (away === 1) return t("home.agenda.tomorrowChip");
-  return capitalize(new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(dateOf(day)), locale);
+  return capitalize(getDateFmt("chipDay", locale).format(dateOf(day)), locale);
 }
 
 export function LabHome() {
@@ -223,10 +246,7 @@ export function LabHome() {
   const todayTotal = admin && agenda ? agendaToday : portalToday;
   const waitingTotal = waitRows.length + toSchedule.length;
 
-  const dateLabel = capitalize(
-    new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" }).format(new Date(now)),
-    i18n.language,
-  );
+  const dateLabel = capitalize(getDateFmt("headerDate", i18n.language).format(new Date(now)), i18n.language);
   const summaryParts = [
     dateLabel,
     lateTotal > 0 ? t("home.agenda.lateCount", { count: lateTotal }) : "",
@@ -509,18 +529,27 @@ function TeamAgendaMural({
   const shownDay = day === WEEK || !days.includes(day) ? null : day;
 
   const weekList = agendaView(whose, { today, from, day: null });
-  const weekTotal = weekList.reduce((sum, p) => sum + p.count, 0);
+  let weekTotal = 0;
+  let weekNow = 0;
+  let weekLate = 0;
+  for (const p of weekList) {
+    weekTotal += p.count;
+    weekNow += p.now;
+    weekLate += p.late;
+  }
   const dayCounts = tasksByDay(weekList);
-  const list = agendaView(whose, { today, from, day: shownDay });
+  const list = shownDay === null ? weekList : agendaView(whose, { today, from, day: shownDay });
   const total = list.reduce((sum, p) => sum + p.count, 0);
 
-  const countForDay = (d: string) => agendaView(whose, { today, from, day: d }).reduce((sum, p) => sum + p.count, 0);
+  // For weeks === 0, today's view holds tasks due today plus active ("now") and late tasks; tomorrow holds due tomorrow.
+  const todayCount = (dayCounts.get(today) ?? 0) + weekNow + weekLate;
+  const tomorrowCount = dayCounts.get(tomorrow) ?? 0;
 
   const dayOptions =
     weeks === 0
       ? [
-          { value: today, label: t("home.agenda.todayChip"), hint: countForDay(today) || undefined },
-          { value: tomorrow, label: t("home.agenda.tomorrowChip"), hint: countForDay(tomorrow) || undefined },
+          { value: today, label: t("home.agenda.todayChip"), hint: todayCount || undefined },
+          { value: tomorrow, label: t("home.agenda.tomorrowChip"), hint: tomorrowCount || undefined },
           { value: WEEK, label: t("home.agenda.thisWeek"), hint: weekTotal || undefined },
         ]
       : [
@@ -549,7 +578,9 @@ function TeamAgendaMural({
     const number = shown.tasks.find((i) => i.task.id === id)?.task.number ?? 0;
     setSaid(t("home.agenda.queue.moved", { number, place: Math.min(index, others.length) + 1, count: shown.count }));
   };
-  dropTo.current = moveTo;
+  useLayoutEffect(() => {
+    dropTo.current = moveTo;
+  });
 
   return (
     <section className="lab-mural__tile lab-mural__hero" aria-label={t("home.agenda.title")}>

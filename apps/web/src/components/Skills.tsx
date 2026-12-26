@@ -95,7 +95,7 @@ import {
   useUnsavedInDialog,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type DragEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
@@ -123,16 +123,41 @@ const SOURCE_ICON: Record<Skill["source"], IconName> = {
   manual: "edit",
 };
 
+const EMPTY_SKILLS: Skill[] = [];
+
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+interface FoldedSkill {
+  name: string;
+  description: string;
+  nameKey: string;
+  fullKey: string;
+}
+
+const foldedSkillCache = new WeakMap<Skill, FoldedSkill>();
+
+function foldedSkillKey(skill: Skill, nameOnly: boolean): string {
+  let entry = foldedSkillCache.get(skill);
+  if (!entry || entry.name !== skill.name || entry.description !== skill.description) {
+    const nameKey = fold(skill.name);
+    const fullKey = `${nameKey} ${fold(skill.description)}`;
+    entry = { name: skill.name, description: skill.description, nameKey, fullKey };
+    foldedSkillCache.set(skill, entry);
+  }
+  return nameOnly ? entry.nameKey : entry.fullKey;
+}
 
 export function searchSkills(skills: Skill[], query: string, { nameOnly = false } = {}) {
   const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(nameOnly ? s.name : `${s.name} ${s.description}`).includes(q)) : skills;
+  return q ? skills.filter((s) => foldedSkillKey(s, nameOnly).includes(q)) : skills;
 }
+
+type Uint8ArrayWithBase64 = Uint8Array & { toBase64?: () => string };
 
 /** A .zip as base64 (writes are JSON only). */
 export async function fileToBase64(file: Blob): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = new Uint8Array(await file.arrayBuffer()) as Uint8ArrayWithBase64;
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
@@ -232,11 +257,19 @@ export function SkillsSection({
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(skill ?? null);
   const [picked, setPicked] = useState<SkillScope | null>(null);
-  const everything = skills.data ?? [];
-  const scopes = skillScopes(everything, me.user.id);
+  const everything = skills.data ?? EMPTY_SKILLS;
+  const scopes = useMemo(() => skillScopes(everything, me.user.id), [everything, me.user.id]);
   const split = skillsSplit(dir.members.length, everything);
   const scope: SkillScope = ownerTabOf(split, picked, admin, { team: scopes.team.length, mine: scopes.mine.length });
   const list = scope === "team" ? scopes.team : scopes.mine;
+  const indexedList = useMemo(() => list.map((skill) => ({ skill, searchKey: foldedSkillKey(skill, false) })), [list]);
+  const filteredList = useMemo(() => {
+    const query = fold(q.trim());
+    if (!query) return list;
+    const matched: Skill[] = [];
+    for (const item of indexedList) if (item.searchKey.includes(query)) matched.push(item.skill);
+    return matched;
+  }, [indexedList, list, q]);
   const usage = useSkillUsage(org.id, admin && everything.length > 0);
   const settings = useSkillSettings(org.id, admin);
   const action = useSkillAction(org.id);
@@ -346,10 +379,10 @@ export function SkillsSection({
           onQueryChange={setQ}
           searchLabel={t("skills.search")}
           searchPlaceholder={t("skills.search")}
-          isEmpty={searchSkills(list, q).length === 0}
+          isEmpty={filteredList.length === 0}
           emptyText={t("skills.noResults", { q })}
         >
-          {searchSkills(list, q).map((s) => (
+          {filteredList.map((s) => (
             <SkillRow
               key={s.id}
               skill={s}

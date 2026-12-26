@@ -9,6 +9,7 @@ import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  type CSSProperties,
   lazy,
   type ReactNode,
   Suspense,
@@ -255,9 +256,9 @@ function useCall(call: RoomCall) {
   return useSyncExternalStore(call.subscribe, call.getState);
 }
 
-function elapsed(since: string | undefined, now: number) {
-  if (!since) return "0:00";
-  const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+function elapsedMs(since: number | null, now: number) {
+  if (since === null || Number.isNaN(since)) return "0:00";
+  const s = Math.max(0, Math.floor((now - since) / 1000));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, "0");
@@ -265,12 +266,57 @@ function elapsed(since: string | undefined, now: number) {
 }
 
 function useNow(ms = 1000) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), ms);
     return () => clearInterval(t);
   }, [ms]);
   return now;
+}
+
+/** Isolates the 1 Hz elapsed clock so call stages and participant tiles never re-render every second. */
+function ElapsedClock({ startedAt, className }: { startedAt: string | number | undefined; className?: string }) {
+  const now = useNow();
+  const since = typeof startedAt === "number" ? startedAt : startedAt ? Date.parse(startedAt) : null;
+  const text = elapsedMs(since, now);
+  return className ? <span className={className}>{text}</span> : <>{text}</>;
+}
+
+const CAPTION_TTL_MS = 9000;
+
+/** Isolates caption expiry timers so the call stage and tiles never re-render while captions age out. */
+function LiveCaptions({
+  captions,
+  enabled,
+  nameOf,
+}: {
+  captions: readonly Caption[];
+  enabled: boolean;
+  nameOf: (who: Who) => string;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const latestAt = captions.at(-1)?.at ?? 0;
+  const refNow = latestAt > now ? latestAt : now;
+  const recent = enabled ? captions.filter((c) => refNow - c.at < CAPTION_TTL_MS).slice(-2) : [];
+  const oldestAt = recent[0]?.at ?? null;
+  useEffect(() => {
+    if (oldestAt === null) return;
+    const wait = Math.max(0, oldestAt + CAPTION_TTL_MS - Date.now()) + 20;
+    const id = setTimeout(() => setNow(Date.now()), wait);
+    return () => clearTimeout(id);
+  }, [oldestAt]);
+  return (
+    <div className="lv-captions" aria-live="polite">
+      {recent.map((c: Caption) => (
+        <p
+          key={c.n ?? `${c.who}-${c.at}`}
+          className={c.live ? "lv-captions__line lv-captions__line--live" : "lv-captions__line"}
+        >
+          <b>{nameOf(c.who)}</b> {c.text}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 /** Writes how loud `who` is into the tile's `--lv-level` each frame: the glow follows the voice without re-renders. */
@@ -416,7 +462,6 @@ export function RoomStage({
   const openComputer = useOpenComputer();
   const navigate = useNavigate();
   const state = useCall(call);
-  const now = useNow();
   const [captionsOn, setCaptionsOn] = useState(true);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -482,7 +527,7 @@ export function RoomStage({
       <section className="lv-pill" aria-label={t("liveVoice.room.title")}>
         <span className="lv-pill__dot" aria-hidden="true" />
         <span className="lv-pill__text">
-          {t("liveVoice.room.inCall")} · {elapsed(room?.startedAt, now)}
+          {t("liveVoice.room.inCall")} · <ElapsedClock startedAt={room?.startedAt} />
         </span>
         <button
           type="button"
@@ -518,7 +563,6 @@ export function RoomStage({
 
   const tiles = ordered.length + agents.length;
   const columns = tiles <= 1 ? 1 : tiles <= 4 ? 2 : tiles <= 9 ? 3 : 4;
-  const recent = captionsOn ? state.captions.filter((c) => now - c.at < 9000).slice(-2) : [];
   const spotlightAgent =
     focus.spotlight?.kind === "screen" ? (dir.agentById.get(focus.spotlight.agentId) ?? null) : null;
 
@@ -603,7 +647,7 @@ export function RoomStage({
       <header className="lv-top ac-actline">
         <span className="lv-top__title">
           {title || t("liveVoice.room.title")}
-          <span className="lv-top__time">{elapsed(room?.startedAt, now)}</span>
+          <ElapsedClock startedAt={room?.startedAt} className="lv-top__time" />
           {focus.hasBoth && focus.spotlight && (
             <StageSwitcher mode={focus.spotlight.kind} onSelect={focus.selectMode} />
           )}
@@ -701,7 +745,7 @@ export function RoomStage({
               <div className="lv-spotlight__rail">{participantTiles(true)}</div>
             </div>
           ) : (
-            <div className="lv-grid" style={{ ["--lv-cols" as string]: columns }}>
+            <div className="lv-grid" style={{ "--lv-cols": columns } as CSSProperties}>
               {participantTiles(false)}
             </div>
           )}
@@ -726,16 +770,7 @@ export function RoomStage({
         )}
       </div>
       <VoiceWave read={call.spectrum} className="lv-wave--stage" />
-      <div className="lv-captions" aria-live="polite">
-        {recent.map((c: Caption) => (
-          <p
-            key={c.n ?? `${c.who}-${c.at}`}
-            className={c.live ? "lv-captions__line lv-captions__line--live" : "lv-captions__line"}
-          >
-            <b>{nameOf(c.who)}</b> {c.text}
-          </p>
-        ))}
-      </div>
+      <LiveCaptions captions={state.captions} enabled={captionsOn} nameOf={nameOf} />
       <footer className="lv-bar">
         <span className="lv-bar__side">
           {state.holder
@@ -1483,7 +1518,6 @@ export function AgentCallStage({
   const openComputer = useOpenComputer();
   const navigate = useNavigate();
   const state = useSyncExternalStore(call.subscribe, call.getState);
-  const now = useNow();
   const [captionsOn, setCaptionsOn] = useState(true);
   const [sideTab, setSideTab] = useState<"chat" | "people" | null>(() =>
     typeof window !== "undefined" && window.innerWidth >= 1024 ? "chat" : null,
@@ -1535,9 +1569,8 @@ export function AgentCallStage({
   }
 
   const mePerson = dir.memberById.get(me.user.id);
-  const recent = captionsOn ? state.captions.filter((c) => now - c.at < 9000).slice(-2) : [];
   const inSpotlight = focus.spotlight?.kind === "screen" && focus.spotlight.agentId === agentId;
-  const startedIso = new Date(state.startedAt).toISOString();
+  const captionWho = (who: Who) => (who.startsWith("agent:") ? name : t("liveVoice.you"));
 
   const panelPeople: CallPanelPerson[] = [
     {
@@ -1597,7 +1630,7 @@ export function AgentCallStage({
       <header className="lv-top ac-actline">
         <span className="lv-top__title">
           {t("liveVoice.agentCall.title", { name })}
-          {state.phase === "live" && <span className="lv-top__time">{elapsed(startedIso, now)}</span>}
+          {state.phase === "live" && <ElapsedClock startedAt={state.startedAt} className="lv-top__time" />}
           {focus.hasBoth && focus.spotlight && (
             <StageSwitcher mode={focus.spotlight.kind} onSelect={focus.selectMode} />
           )}
@@ -1673,7 +1706,7 @@ export function AgentCallStage({
             <div
               className="lv-grid lv-grid--duo"
               data-has-screen={state.screenOn || undefined}
-              style={{ ["--lv-cols" as string]: 1 }}
+              style={{ "--lv-cols": 1 } as CSSProperties}
             >
               {participantTiles(false)}
             </div>
@@ -1695,16 +1728,7 @@ export function AgentCallStage({
         )}
       </div>
       <VoiceWave read={call.spectrum} className="lv-wave--stage" />
-      <div className="lv-captions" aria-live="polite">
-        {recent.map((c: Caption) => (
-          <p
-            key={c.n ?? `${c.who}-${c.at}`}
-            className={c.live ? "lv-captions__line lv-captions__line--live" : "lv-captions__line"}
-          >
-            <b>{c.who.startsWith("agent:") ? name : t("liveVoice.you")}</b> {c.text}
-          </p>
-        ))}
-      </div>
+      <LiveCaptions captions={state.captions} enabled={captionsOn} nameOf={captionWho} />
       <footer className="lv-bar">
         <span className="lv-bar__side">
           {state.phase === "connecting"
@@ -1789,7 +1813,6 @@ export function AgentCallBar({
   const dir = useDirectory(org.id);
   const state = useSyncExternalStore(call.subscribe, call.getState);
   const ref = useGlow(call, "agent:call");
-  const now = useNow();
   const float = useFloatDrag<HTMLElement>("dougbot.callbar.offset");
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
@@ -1828,9 +1851,7 @@ export function AgentCallBar({
       </div>
       <span className="ac-mediarow__head">
         <b>{name}</b>
-        {state.phase === "live" && (
-          <span className="lv-callbar__time">{elapsed(new Date(state.startedAt).toISOString(), now)}</span>
-        )}
+        {state.phase === "live" && <ElapsedClock startedAt={state.startedAt} className="lv-callbar__time" />}
       </span>
       <span className="ac-mediarow__end">
         {!done && onExpand && (
