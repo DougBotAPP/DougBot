@@ -19,8 +19,9 @@ import { matchAiAccount } from "./ai-account-match";
 import type { AiStatusDeps } from "./ai-status";
 import { LOOK_INPUT_SCHEMA } from "./appearance";
 import { listApprovals } from "./approvals";
+import { caches, cachesEnabled } from "./cache";
 import { addChannelMember, createChannel, listChannels } from "./channels";
-import { findMember } from "./chat-tools";
+import { findMember, listOrgMembers, matchOrgMember } from "./chat-tools";
 import { connectsViaComposio, unavailableWhy } from "./connectors/apps-catalog";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { connectorListing, type ServerCatalog } from "./connectors/listing";
@@ -1143,14 +1144,25 @@ async function postCard(
   return message.id;
 }
 
-/** A custom role by name, or the names there are. */
-async function rolesByName(ctx: ToolContext, wanted: string[]): Promise<string[] | string> {
-  if (wanted.length === 0) return [];
-  const rows = await ctx.db
+type CustomRole = { id: string; name: string };
+
+/** Loads all custom roles of the workspace once for batch member-change validation. */
+async function loadCustomRoles(ctx: ToolContext): Promise<CustomRole[]> {
+  return ctx.db
     .select({ id: orgRoles.id, name: orgRoles.name })
     .from(orgRoles)
     .where(and(eq(orgRoles.orgId, ctx.orgId), eq(orgRoles.kind, "custom")));
-  const picked = wanted.map((r) => rows.find((x) => x.name.toLowerCase() === r.toLowerCase()));
+}
+
+/** A custom role by name against preloaded rows, or the names there are. */
+function matchRolesByName(rows: readonly CustomRole[], wanted: string[]): string[] | string {
+  if (wanted.length === 0) return [];
+  const byLower = new Map<string, CustomRole>();
+  for (const r of rows) {
+    const key = r.name.toLowerCase();
+    if (!byLower.has(key)) byLower.set(key, r);
+  }
+  const picked = wanted.map((r) => byLower.get(r.toLowerCase()));
   return picked.every(Boolean)
     ? picked.map((r) => r?.id ?? "")
     : `No role ${wanted.filter((_, i) => !picked[i]).join(", ")}. Roles here: ${rows.map((r) => r.name).join(", ") || "none"}.`;
@@ -1268,26 +1280,35 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
           if (!forUserId) return { content: "Only a person's request can propose changing people.", isError: true };
           const changes = (Array.isArray(input.changes) ? input.changes : []) as Record<string, unknown>[];
           const rows: MemberChangeRow[] = [];
-          for (const change of changes) {
-            const found = await findMember(ctx, str(change.person), { includeBlocked: true });
-            if (found.length !== 1)
-              return {
-                content: found.length
-                  ? `Several people match "${str(change.person)}": ask which one.`
-                  : `No one called "${str(change.person)}" in this workspace.`,
-                isError: true,
-              };
-            const [person] = found;
-            if (!person) continue;
-            const who = { userId: person.userId, name: person.name };
-            if (change.remove === true) rows.push({ ...who, remove: true });
-            else {
-              if (typeof change.owner === "boolean") rows.push({ ...who, role: change.owner ? "owner" : "member" });
-              const add = await rolesByName(ctx, names(change.add_roles));
-              if (typeof add === "string") return { content: add, isError: true };
-              const take = await rolesByName(ctx, names(change.remove_roles));
-              if (typeof take === "string") return { content: take, isError: true };
-              if (add.length || take.length) rows.push({ ...who, addRoleIds: add, removeRoleIds: take });
+          if (changes.length > 0) {
+            const needsRoles = changes.some(
+              (c) => c.remove !== true && (names(c.add_roles).length > 0 || names(c.remove_roles).length > 0),
+            );
+            const [orgMembers, customRoles] = await Promise.all([
+              listOrgMembers(ctx, { includeBlocked: true }),
+              needsRoles ? loadCustomRoles(ctx) : Promise.resolve<CustomRole[]>([]),
+            ]);
+            for (const change of changes) {
+              const found = matchOrgMember(orgMembers, str(change.person));
+              if (found.length !== 1)
+                return {
+                  content: found.length
+                    ? `Several people match "${str(change.person)}": ask which one.`
+                    : `No one called "${str(change.person)}" in this workspace.`,
+                  isError: true,
+                };
+              const [person] = found;
+              if (!person) continue;
+              const who = { userId: person.userId, name: person.name };
+              if (change.remove === true) rows.push({ ...who, remove: true });
+              else {
+                if (typeof change.owner === "boolean") rows.push({ ...who, role: change.owner ? "owner" : "member" });
+                const add = matchRolesByName(customRoles, names(change.add_roles));
+                if (typeof add === "string") return { content: add, isError: true };
+                const take = matchRolesByName(customRoles, names(change.remove_roles));
+                if (typeof take === "string") return { content: take, isError: true };
+                if (add.length || take.length) rows.push({ ...who, addRoleIds: add, removeRoleIds: take });
+              }
             }
           }
           if (rows.length === 0)
@@ -1539,6 +1560,154 @@ const NANO_PER_USD = 1_000_000_000;
 const NAMES_SHOWN = 20;
 const names = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x).trim()).filter(Boolean) : []);
 
+type OrgMemberRow = Awaited<ReturnType<typeof listOrgMembers>>[number];
+type MachineAccountRow = typeof machineAccounts.$inferSelect;
+type AgentsByHandleResult = Awaited<ReturnType<typeof agentsByHandle>>;
+
+/**
+ * Strictly per-call lazy cache for `wantedLines` (scoped to a single tool invocation, never shared across requests).
+ */
+interface WantedLinesCache {
+  members?: Promise<OrgMemberRow[]>;
+  machineAccounts?: Promise<MachineAccountRow[]>;
+  channelsByName?: Promise<Map<string, { id: string; name: string }>>;
+  skills?: Promise<{ id: string; name: string }[]>;
+  agentGroupsByLower?: Promise<Map<string, { name: string }[]>>;
+  reportsTo?: Promise<AgentsByHandleResult>;
+}
+
+const repliesOf = (change: SettingsChangeInput) =>
+  (Array.isArray(change.replies) ? change.replies : []) as {
+    channel?: unknown;
+    without_mention?: unknown;
+  }[];
+
+const wantedChannelNamesOf = (change: SettingsChangeInput) =>
+  [...names(change.join), ...names(change.leave), ...repliesOf(change).map((r) => str(r.channel))].map((n) =>
+    n.replace(/^#/, "").toLowerCase(),
+  );
+
+const loadActiveMachineAccounts = async (ctx: ToolContext): Promise<MachineAccountRow[]> =>
+  ctx.db
+    .select()
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, ctx.orgId), eq(machineAccounts.status, "active")));
+
+const loadOrgSkills = async (ctx: ToolContext): Promise<{ id: string; name: string }[]> =>
+  ctx.db
+    .select({ id: skills.id, name: skills.name })
+    .from(skills)
+    .where(and(eq(skills.orgId, ctx.orgId), isNull(skills.deletedAt), isNull(skills.ownerUserId)))
+    .orderBy(skills.name);
+
+/**
+ * Loads every org-wide lookup referenced across `changes` in one concurrent wave, scoped strictly to this call.
+ */
+async function primeWantedLinesCache(
+  ctx: ToolContext,
+  changes: readonly SettingsChangeInput[],
+  aiOwnerAgentIds: readonly string[],
+  knownOwners: Map<string, string | null>,
+): Promise<{ cache: WantedLinesCache; ownersByAgentId: Map<string, string | null> }> {
+  const cache: WantedLinesCache = {};
+  const ownersByAgentId = new Map(knownOwners);
+  const pending: Promise<unknown>[] = [];
+
+  if (changes.some((c) => typeof c.owner === "string")) {
+    cache.members = listOrgMembers(ctx);
+    pending.push(cache.members);
+  }
+  if (changes.some((c) => typeof c.ai_account === "string")) {
+    cache.machineAccounts = loadActiveMachineAccounts(ctx);
+    pending.push(cache.machineAccounts);
+  }
+  const missingOwnerIds: string[] = [];
+  for (const id of aiOwnerAgentIds) {
+    if (ownersByAgentId.has(id)) continue;
+    if (cachesEnabled()) {
+      const cached = caches.agents.get(`${ctx.orgId}:${id}`) as { ownerUserId?: string | null } | null | undefined;
+      if (cached !== undefined) {
+        ownersByAgentId.set(id, cached?.ownerUserId ?? null);
+        continue;
+      }
+    }
+    missingOwnerIds.push(id);
+  }
+  if (missingOwnerIds.length > 0) {
+    pending.push(
+      ctx.db
+        .select({ id: schema.agents.id, ownerUserId: schema.agents.ownerUserId })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, ctx.orgId), inArray(schema.agents.id, missingOwnerIds)))
+        .then((rows) => {
+          for (const r of rows) ownersByAgentId.set(r.id, r.ownerUserId);
+        }),
+    );
+  }
+  const allChannels = [...new Set(changes.flatMap(wantedChannelNamesOf))];
+  if (allChannels.length > 0) {
+    cache.channelsByName = ctx.db
+      .select({ id: channels.id, name: channels.name })
+      .from(channels)
+      .where(
+        and(
+          eq(channels.orgId, ctx.orgId),
+          eq(channels.kind, "channel"),
+          inArray(channels.name, allChannels),
+          isNull(channels.archivedAt),
+          isNull(channels.deletedAt),
+        ),
+      )
+      .then((rows) => new Map(rows.map((c) => [c.name, c])));
+    pending.push(cache.channelsByName);
+  }
+  if (changes.some((c) => names(c.add_skills).length > 0 || names(c.remove_skills).length > 0)) {
+    cache.skills = loadOrgSkills(ctx);
+    pending.push(cache.skills);
+  }
+  const allGroups = [
+    ...new Set(
+      changes.flatMap((c) => {
+        if (typeof c.group !== "string") return [];
+        const wanted = c.group.trim().toLowerCase();
+        return wanted === "none" ? [] : [wanted];
+      }),
+    ),
+  ];
+  if (allGroups.length > 0) {
+    cache.agentGroupsByLower = ctx.db
+      .select({ name: agentGroups.name })
+      .from(agentGroups)
+      .where(and(eq(agentGroups.orgId, ctx.orgId), inArray(sql`lower(${agentGroups.name})`, allGroups)))
+      .then((rows) => {
+        const byLower = new Map<string, { name: string }[]>();
+        for (const r of rows) {
+          const key = r.name.toLowerCase();
+          const bucket = byLower.get(key);
+          if (bucket) bucket.push(r);
+          else byLower.set(key, [r]);
+        }
+        return byLower;
+      });
+    pending.push(cache.agentGroupsByLower);
+  }
+  const allReportsTo = [
+    ...new Set(
+      changes.flatMap((c) => {
+        if (typeof c.reports_to !== "string") return [];
+        const wanted = c.reports_to.trim().replace(/^@/, "").toLowerCase();
+        return wanted === "none" ? [] : [wanted];
+      }),
+    ),
+  ];
+  if (allReportsTo.length > 0) {
+    cache.reportsTo = agentsByHandle(ctx.db, ctx.orgId, allReportsTo);
+    pending.push(cache.reportsTo);
+  }
+  if (pending.length > 0) await Promise.all(pending);
+  return { cache, ownersByAgentId };
+}
+
 /**
  * Each change's names read as ids (people, channels, roles, AI accounts), or why one can't be. `ownerId`: the agent's
  * owner, whose plan is the one an AI account named loosely ("o Gemini") means when several answer to it.
@@ -1547,6 +1716,7 @@ async function wantedLines(
   ctx: ToolContext,
   change: SettingsChangeInput,
   ownerId: string | null = null,
+  cache: WantedLinesCache = {},
 ): Promise<WantedLine[] | string> {
   const lines: WantedLine[] = [];
   if (typeof change.model === "string") lines.push({ field: "model", to: change.model.trim() });
@@ -1554,7 +1724,9 @@ async function wantedLines(
   else if (typeof change.budget_usd === "number")
     lines.push({ field: "budget", to: Math.round(change.budget_usd * NANO_PER_USD) });
   if (typeof change.owner === "string") {
-    const found = await findMember(ctx, change.owner);
+    cache.members ??= listOrgMembers(ctx);
+    const orgMembers = await cache.members;
+    const found = matchOrgMember(orgMembers, change.owner);
     if (found.length !== 1)
       return found.length
         ? `Several people match "${change.owner}": ask which one.`
@@ -1563,10 +1735,8 @@ async function wantedLines(
     if (person) lines.push({ field: "owner", to: person.userId, label: { to: person.name } });
   }
   if (typeof change.ai_account === "string") {
-    const rows = await ctx.db
-      .select()
-      .from(machineAccounts)
-      .where(and(eq(machineAccounts.orgId, ctx.orgId), eq(machineAccounts.status, "active")));
+    cache.machineAccounts ??= loadActiveMachineAccounts(ctx);
+    const rows = await cache.machineAccounts;
     // Any plan signed in here (Claude, ChatGPT, Gemini, OpenCode Go, Z.ai, Kimi, Cursor, Grok, Devin) by its name or
     // its plan's, or "model" for the API; a name that answers to none or to several lists the ones there.
     const found = matchAiAccount(change.ai_account, rows, ownerId);
@@ -1580,28 +1750,29 @@ async function wantedLines(
         label: { to: found.account.label },
       });
   }
-  const replies = (Array.isArray(change.replies) ? change.replies : []) as {
-    channel?: unknown;
-    without_mention?: unknown;
-  }[];
-  const wantedChannels = [...names(change.join), ...names(change.leave), ...replies.map((r) => str(r.channel))].map(
-    (n) => n.replace(/^#/, "").toLowerCase(),
-  );
-  const found = wantedChannels.length
-    ? await ctx.db
-        .select({ id: channels.id, name: channels.name })
-        .from(channels)
-        .where(
-          and(
-            eq(channels.orgId, ctx.orgId),
-            eq(channels.kind, "channel"),
-            inArray(channels.name, wantedChannels),
-            isNull(channels.archivedAt),
-            isNull(channels.deletedAt),
-          ),
-        )
-    : [];
-  const channelOf = (n: string) => found.find((c) => c.name === n.replace(/^#/, "").toLowerCase());
+  const replies = repliesOf(change);
+  const wantedChannels = wantedChannelNamesOf(change);
+  let channelByName: Map<string, { id: string; name: string }>;
+  if (wantedChannels.length === 0) {
+    channelByName = new Map();
+  } else if (cache.channelsByName) {
+    channelByName = await cache.channelsByName;
+  } else {
+    const found = await ctx.db
+      .select({ id: channels.id, name: channels.name })
+      .from(channels)
+      .where(
+        and(
+          eq(channels.orgId, ctx.orgId),
+          eq(channels.kind, "channel"),
+          inArray(channels.name, wantedChannels),
+          isNull(channels.archivedAt),
+          isNull(channels.deletedAt),
+        ),
+      );
+    channelByName = new Map(found.map((c) => [c.name, c]));
+  }
+  const channelOf = (n: string) => channelByName.get(n.replace(/^#/, "").toLowerCase());
   const missing = wantedChannels.filter((n) => !channelOf(n));
   if (missing.length > 0) return `No channel ${missing.map((n) => `#${n}`).join(", ")}.`;
   const seat = (field: WantedLine["field"], name: string, to: boolean | null) => {
@@ -1617,11 +1788,8 @@ async function wantedLines(
       seat("reply_mode", str(r.channel), r.without_mention === true);
   const wantedSkills = [...names(change.add_skills), ...names(change.remove_skills)];
   if (wantedSkills.length > 0) {
-    const installed = await ctx.db
-      .select({ id: skills.id, name: skills.name })
-      .from(skills)
-      .where(and(eq(skills.orgId, ctx.orgId), isNull(skills.deletedAt), isNull(skills.ownerUserId)))
-      .orderBy(skills.name);
+    cache.skills ??= loadOrgSkills(ctx);
+    const installed = await cache.skills;
     // Exactly as written first: the slug drops hyphens, so "pdftools" would also match "pdf-tools".
     const skillOf = (n: string) =>
       installed.find((k) => k.name === n.trim().toLowerCase()) ?? installed.find((k) => slug(k.name) === slug(n));
@@ -1654,21 +1822,26 @@ async function wantedLines(
     // "none" takes the agent out of every sector; any other name is stored as the workspace writes it, so the card,
     // its apply and Undo all find the same sector however the model typed its case.
     // Two names that differ only in case: the one typed exactly, else the name as typed (the card refuses a guess).
+    const lower = wanted.toLowerCase();
     const found =
-      wanted.toLowerCase() === "none"
+      lower === "none"
         ? []
-        : await ctx.db
-            .select({ name: agentGroups.name })
-            .from(agentGroups)
-            .where(and(eq(agentGroups.orgId, ctx.orgId), sql`lower(${agentGroups.name}) = ${wanted.toLowerCase()}`));
+        : cache.agentGroupsByLower
+          ? ((await cache.agentGroupsByLower).get(lower) ?? [])
+          : await ctx.db
+              .select({ name: agentGroups.name })
+              .from(agentGroups)
+              .where(and(eq(agentGroups.orgId, ctx.orgId), sql`lower(${agentGroups.name}) = ${lower}`));
     const group = found.find((g) => g.name === wanted) ?? (found.length === 1 ? found[0] : undefined);
-    lines.push({ field: "group", to: group?.name ?? (wanted.toLowerCase() === "none" ? null : wanted) });
+    lines.push({ field: "group", to: group?.name ?? (lower === "none" ? null : wanted) });
   }
   if (typeof change.reports_to === "string") {
     const wanted = change.reports_to.trim().replace(/^@/, "").toLowerCase();
     if (wanted === "none") lines.push({ field: "reports_to", to: null });
     else {
-      const sup = (await agentsByHandle(ctx.db, ctx.orgId, [wanted])).rowOf(wanted);
+      const sup = (cache.reportsTo ? await cache.reportsTo : await agentsByHandle(ctx.db, ctx.orgId, [wanted])).rowOf(
+        wanted,
+      );
       if (!sup) return `No agent @${wanted} here.`;
       lines.push({ field: "reports_to", to: sup.id, label: { to: sup.name } });
     }
@@ -1906,14 +2079,23 @@ function settingsTool(deps: { pubsub?: PubSub }, own = false): ToolDefinition {
           changes.map((c) => c.agent),
         );
         if (named.missing.length > 0) return noAgents(ctx, named.missing);
+        const aiOwnerAgentIds = [
+          ...new Set(
+            changes.flatMap((c) => {
+              const id = named.rowOf(c.agent)?.id;
+              return id && typeof c.ai_account === "string" ? [id] : [];
+            }),
+          ),
+        ];
+        const knownOwners = new Map<string, string | null>(self ? [[self.id, self.ownerUserId]] : []);
+        const { cache, ownersByAgentId } = await primeWantedLinesCache(ctx, changes, aiOwnerAgentIds, knownOwners);
         const targets: { agentId: string; lines: WantedLine[] }[] = [];
         for (const change of changes) {
           const id = named.rowOf(change.agent)?.id;
-          const owner =
-            id && typeof change.ai_account === "string" ? await getAgentCached(ctx.db, ctx.orgId, id) : null;
-          const lines = await wantedLines(ctx, change, owner?.ownerUserId ?? null);
+          const ownerId = id && typeof change.ai_account === "string" ? (ownersByAgentId.get(id) ?? null) : null;
+          const lines = await wantedLines(ctx, change, ownerId, cache);
           if (typeof lines === "string") return { content: lines, isError: true };
-          targets.push({ agentId: named.rowOf(change.agent)?.id ?? "", lines });
+          targets.push({ agentId: id ?? "", lines });
         }
         return await postSettingsCard(deps, ctx, {
           forUserId,

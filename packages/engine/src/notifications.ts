@@ -912,8 +912,73 @@ export async function resolveNotifications(
     users.add(r.userId);
     await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
   }
-  for (const userId of users) await publishCounts(deps, orgId, userId);
+  await publishCountsBatch(
+    deps,
+    [...users].map((userId) => ({ orgId, userId })),
+  );
   return rows.length;
+}
+
+/**
+ * Emits `notification.removed` and refreshed counts for notifications already marked done in bulk.
+ */
+export async function publishResolvedNotifications(
+  deps: NotificationDeps,
+  rows: readonly { id: string; orgId: string; userId: string }[],
+): Promise<void> {
+  if (rows.length === 0 || !deps.pubsub) return;
+  const pairs = new Map<string, { orgId: string; userId: string }>();
+  for (const r of rows) {
+    pairs.set(`${r.orgId}:${r.userId}`, { orgId: r.orgId, userId: r.userId });
+    await publishUserEvent(deps.pubsub, r.orgId, r.userId, { type: "notification.removed", id: r.id });
+  }
+  await publishCountsBatch(deps, [...pairs.values()]);
+}
+
+/**
+ * Auto-resolves open notifications across multiple `(orgId, groupKey)` pairs in bulk (chunked for large sets),
+ * emitting `notification.removed` and batched unread/waiting counts.
+ */
+export async function resolveNotificationGroups(
+  deps: NotificationDeps,
+  groups: readonly { orgId: string; groupKey: string }[],
+): Promise<number> {
+  if (groups.length === 0) return 0;
+  const unique = new Map<string, { orgId: string; groupKey: string }>();
+  for (const g of groups) unique.set(`${g.orgId}\0${g.groupKey}`, g);
+  const entries = [...unique.values()];
+  const orgIds = [...new Set(entries.map((e) => e.orgId))];
+  const now = nowOf(deps);
+  const resolved: { id: string; orgId: string; userId: string }[] = [];
+  const CHUNK = 250;
+  for (let i = 0; i < entries.length; i += CHUNK) {
+    const chunk = entries.slice(i, i + CHUNK);
+    const where =
+      orgIds.length === 1 && orgIds[0]
+        ? and(
+            eq(notifications.orgId, orgIds[0]),
+            isNull(notifications.doneAt),
+            inArray(
+              notifications.groupKey,
+              chunk.map((c) => c.groupKey),
+            ),
+          )
+        : and(
+            isNull(notifications.doneAt),
+            sql`(${notifications.orgId}, ${notifications.groupKey}) in (${sql.join(
+              chunk.map((c) => sql`(${c.orgId}::uuid, ${c.groupKey}::text)`),
+              sql`, `,
+            )})`,
+          );
+    const rows = await deps.db
+      .update(notifications)
+      .set({ doneAt: now })
+      .where(where)
+      .returning({ id: notifications.id, orgId: notifications.orgId, userId: notifications.userId });
+    resolved.push(...rows);
+  }
+  await publishResolvedNotifications(deps, resolved);
+  return resolved.length;
 }
 
 /** What people (or an agent on its own) said to me in a conversation, read there like in the inbox. */
@@ -1699,6 +1764,70 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
       unread: c.unread,
       waiting: c.waiting,
     });
+}
+
+/**
+ * Publishes refreshed unread/waiting counts for many `(orgId, userId)` pairs in one grouped query;
+ * falls back to exact `countsOf` only for pairs that have open approval notifications requiring `decidableBySql`.
+ */
+async function publishCountsBatch(
+  deps: NotificationDeps,
+  pairs: readonly { orgId: string; userId: string }[],
+): Promise<void> {
+  if (!deps.pubsub || pairs.length === 0) return;
+  const unique = new Map<string, { orgId: string; userId: string }>();
+  for (const p of pairs) unique.set(`${p.orgId}:${p.userId}`, p);
+  const list = [...unique.values()];
+  if (list.length === 1) {
+    const only = list[0];
+    if (only) await publishCounts(deps, only.orgId, only.userId);
+    return;
+  }
+  const now = nowOf(deps);
+  const CHUNK = 250;
+  for (let i = 0; i < list.length; i += CHUNK) {
+    const chunk = list.slice(i, i + CHUNK);
+    const rows = await deps.db
+      .select({
+        orgId: notifications.orgId,
+        userId: notifications.userId,
+        waiting: sql<number>`(count(*) filter (where ${notifications.waiting} and ${notifications.kind} <> 'approval'))::int`,
+        unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null and ${notifications.kind} <> 'approval'))::int`,
+        approvals: sql<number>`(count(*) filter (where ${notifications.kind} = 'approval'))::int`,
+      })
+      .from(notifications)
+      .where(
+        and(
+          listed,
+          sql`(${notifications.orgId}, ${notifications.userId}) in (${sql.join(
+            chunk.map((p) => sql`(${p.orgId}::uuid, ${p.userId}::text)`),
+            sql`, `,
+          )})`,
+          isNull(notifications.doneAt),
+          or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+        ),
+      )
+      .groupBy(notifications.orgId, notifications.userId)
+      .catch(() => null);
+    if (!rows) continue;
+    const byKey = new Map(rows.map((r) => [`${r.orgId}:${r.userId}`, r]));
+    const needExact: { orgId: string; userId: string }[] = [];
+    for (const p of chunk) {
+      const hit = byKey.get(`${p.orgId}:${p.userId}`);
+      if (hit && Number(hit.approvals) > 0) {
+        needExact.push(p);
+        continue;
+      }
+      await publishUserEvent(deps.pubsub, p.orgId, p.userId, {
+        type: "notification.counts",
+        unread: Number(hit?.unread ?? 0),
+        waiting: Number(hit?.waiting ?? 0),
+      });
+    }
+    if (needExact.length > 0) {
+      await Promise.all(needExact.map((p) => publishCounts(deps, p.orgId, p.userId)));
+    }
+  }
 }
 
 // ── The person's actions ──────────────────────────────────────────────────────

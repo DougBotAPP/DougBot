@@ -12,7 +12,7 @@ import {
   TASKS_PROTOCOL,
   type TaskExecutor,
 } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { isAutoModel } from "@dougbot/providers";
@@ -1144,33 +1144,73 @@ export async function cancelOrgTasks(
     .where(
       and(eq(machineTasks.orgId, orgId), liveTaskWhere(), agentId ? eq(machineTasks.agentId, agentId) : undefined),
     );
-  await Promise.all(
-    rows.map(async ({ task, handle }) => {
-      await deps.db.update(machineTasks).set({ canceledBy, updatedAt: new Date() }).where(eq(machineTasks.id, task.id));
-      // A task with a start request still waits in our queue: its computer never had it.
-      const reply =
-        deps.call && !task.startRequest
-          ? await deps
-              .call<"task.cancel">(task.machineId, {
-                agent: taskScope(task, handle),
-                op: "task.cancel",
-                taskId: task.id,
-              })
-              .catch(() => null)
-          : null;
-      if (reply?.canceled) return;
-      const now = new Date();
-      const [ended] = await deps.db
-        .update(machineTasks)
-        .set({ status: "canceled", endedAt: now, wokeAt: now, updatedAt: now })
-        .where(and(eq(machineTasks.id, task.id), isNull(machineTasks.endedAt)))
-        .returning();
-      if (ended) {
-        await recordTaskFinished(deps.db, ended);
-        await publishTaskEvent(deps.pubsub, ended);
+  if (rows.length === 0) return 0;
+  // A task with a start request still waits in our queue: its computer never had it.
+  const toCall = deps.call ? rows.filter(({ task }) => !task.startRequest) : [];
+  if (canceledBy.startsWith("agent:") && toCall.length > 0) {
+    await deps.db
+      .update(machineTasks)
+      .set({ canceledBy, updatedAt: new Date() })
+      .where(
+        inArray(
+          machineTasks.id,
+          toCall.map(({ task }) => task.id),
+        ),
+      );
+  }
+  const runnerCanceled = new Set<string>();
+  if (deps.call && toCall.length > 0) {
+    const call = deps.call;
+    await Promise.all(
+      toCall.map(async ({ task, handle }) => {
+        const reply = await call<"task.cancel">(task.machineId, {
+          agent: taskScope(task, handle),
+          op: "task.cancel",
+          taskId: task.id,
+        }).catch(() => null);
+        if (reply?.canceled) runnerCanceled.add(task.id);
+      }),
+    );
+  }
+  const allIds = rows.map(({ task }) => task.id);
+  const endNowSet = new Set(allIds.filter((id) => !runnerCanceled.has(id)));
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const ended: MachineTaskRow[] = [];
+  const CHUNK = 500;
+  for (let i = 0; i < allIds.length; i += CHUNK) {
+    const chunkIds = allIds.slice(i, i + CHUNK);
+    const chunkEndIds = chunkIds.filter((id) => endNowSet.has(id));
+    const updated = await deps.db
+      .update(machineTasks)
+      .set({
+        canceledBy,
+        updatedAt: now,
+        ...(chunkEndIds.length > 0
+          ? {
+              status: sql`case when ${inArray(machineTasks.id, chunkEndIds)} and ${isNull(machineTasks.endedAt)} then 'canceled'::machine_task_status else ${machineTasks.status} end`,
+              endedAt: sql`case when ${inArray(machineTasks.id, chunkEndIds)} and ${isNull(machineTasks.endedAt)} then ${nowIso}::timestamptz else ${machineTasks.endedAt} end`,
+              wokeAt: sql`case when ${inArray(machineTasks.id, chunkEndIds)} and ${isNull(machineTasks.endedAt)} then ${nowIso}::timestamptz else ${machineTasks.wokeAt} end`,
+            }
+          : {}),
+      })
+      .where(inArray(machineTasks.id, chunkIds))
+      .returning();
+    for (const row of updated) {
+      if (
+        endNowSet.has(row.id) &&
+        row.status === "canceled" &&
+        row.endedAt?.getTime() === now.getTime() &&
+        row.wokeAt?.getTime() === now.getTime()
+      ) {
+        ended.push(row);
       }
-    }),
-  );
+    }
+  }
+  if (ended.length > 0) {
+    await recordTaskFinished(deps.db, ...ended);
+    await Promise.all(ended.map((row) => publishTaskEvent(deps.pubsub, row)));
+  }
   return rows.length;
 }
 
@@ -1192,17 +1232,21 @@ export async function reconcileMachineTasks(
       and(eq(machineTasks.machineId, machineId), inArray(machineTasks.status, ACTIVE), isNull(machineTasks.endedAt)),
     );
   const byId = new Map(reported.map((t) => [t.taskId, t]));
+  const toMarkRunning: { row: MachineTaskRow; there: RunnerTask }[] = [];
+  const toCutCheck: MachineTaskRow[] = [];
+  const toInterrupt: MachineTaskRow[] = [];
+  const nowMs = Date.now();
   for (const row of rows) {
     const there = byId.get(row.id);
     // A start cut by a drop: this list may come before the runner has written it down, and a supervisor lists
     // every task it handed a worker, started or not. Only the agent's own journal settles it, once its start
     // can't still be underway (`checkCutTaskStart`).
     if (isCutStart(row)) {
-      if (Date.now() - row.updatedAt.getTime() >= TASK_START_GRACE_MS) await enqueueStartCheck(deps.db, row, 0);
+      if (nowMs - row.updatedAt.getTime() >= TASK_START_GRACE_MS) toCutCheck.push(row);
       continue;
     }
     if (there?.status === "running") {
-      if (row.status !== "running") await markRunning(deps, row, there);
+      if (row.status !== "running") toMarkRunning.push({ row, there });
       continue;
     }
     if (there) continue;
@@ -1210,25 +1254,58 @@ export async function reconcileMachineTasks(
     if (row.status === "queued" && row.startRequest) continue;
     // Being started right now (its `task.start` may still be on the way). One from our queue began when it was
     // taken from there, not when it was queued.
-    if (row.status === "queued" && Date.now() - row.updatedAt.getTime() < TASK_START_GRACE_MS) continue;
-    await settleInterruptedTask(deps, row);
+    if (row.status === "queued" && nowMs - row.updatedAt.getTime() < TASK_START_GRACE_MS) continue;
+    toInterrupt.push(row);
   }
+  if (toMarkRunning.length > 0) await markRunningBatch(deps, toMarkRunning);
+  for (const row of toCutCheck) await enqueueStartCheck(deps.db, row, 0);
+  for (const row of toInterrupt) await settleInterruptedTask(deps, row);
+}
+
+/** Running there: running here, since when its journal says (batched via `UPDATE ... FROM (VALUES ...)`). */
+async function markRunningBatch(deps: TaskDeps, items: readonly { row: MachineTaskRow; there: RunnerTask }[]) {
+  if (items.length === 0) return;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const byId = new Map(items.map((item) => [item.row.id, item.row]));
+  const updatedRows: MachineTaskRow[] = [];
+  const CHUNK = 200;
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const chunk = items.slice(i, i + CHUNK);
+    const values = sql.join(
+      chunk.map(({ row, there }) => {
+        const at = new Date(there.startedAt);
+        const startIso = row.startedAt || Number.isNaN(at.getTime()) ? null : at.toISOString();
+        return sql`(${row.id}::uuid, ${startIso}::timestamptz)`;
+      }),
+      sql`, `,
+    );
+    const returned = rowsOf<{ id: string; started_at: Date | string | null }>(
+      await deps.db.execute(sql`
+        update ${machineTasks} as t
+        set
+          status = 'running',
+          started_at = coalesce(t.started_at, v.started_at),
+          last_event_at = ${nowIso}::timestamptz,
+          updated_at = ${nowIso}::timestamptz
+        from (values ${values}) as v(id, started_at)
+        where t.id = v.id and t.ended_at is null
+        returning t.id, t.started_at
+      `),
+    );
+    for (const r of returned) {
+      const base = byId.get(r.id);
+      if (!base) continue;
+      const startedAt = r.started_at instanceof Date ? r.started_at : r.started_at ? new Date(r.started_at) : null;
+      updatedRows.push({ ...base, status: "running", startedAt, lastEventAt: now, updatedAt: now });
+    }
+  }
+  for (const back of updatedRows) await publishTaskEvent(deps.pubsub, back);
 }
 
 /** Running there: running here, since when its journal says (a start whose answer was lost has no time). */
 async function markRunning(deps: TaskDeps, row: MachineTaskRow, there: RunnerTask) {
-  const at = new Date(there.startedAt);
-  const [back] = await deps.db
-    .update(machineTasks)
-    .set({
-      status: "running",
-      ...(row.startedAt || Number.isNaN(at.getTime()) ? {} : { startedAt: at }),
-      lastEventAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(machineTasks.id, row.id), isNull(machineTasks.endedAt)))
-    .returning();
-  if (back) await publishTaskEvent(deps.pubsub, back);
+  await markRunningBatch(deps, [{ row, there }]);
 }
 
 /**

@@ -127,6 +127,37 @@ export const plainName = (v: string) =>
     .trim()
     .replace(/^@/, "");
 
+/** All members of the workspace (`includeBlocked`: also blocked or deleting accounts, for acting on membership). */
+export async function listOrgMembers(
+  ctx: Pick<ToolContext, "db" | "orgId">,
+  options: { includeBlocked?: boolean } = {},
+) {
+  return ctx.db
+    .select({
+      userId: schema.organizationMembers.userId,
+      handle: schema.organizationMembers.handle,
+      name: schema.users.name,
+      email: schema.users.email,
+    })
+    .from(schema.organizationMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
+    .where(and(eq(schema.organizationMembers.orgId, ctx.orgId), options.includeBlocked ? undefined : accountInUse));
+}
+
+/** Matches `who` against preloaded workspace members (@handle, email, full name, or unique first name). */
+export function matchOrgMember<T extends { userId: string; handle: string | null; name: string; email: string }>(
+  people: readonly T[],
+  who: string,
+): T[] {
+  const q = plainName(who);
+  if (!q) return [];
+  const exact = people.filter(
+    (p) => (p.handle && plainName(p.handle) === q) || plainName(p.email) === q || plainName(p.name) === q,
+  );
+  if (exact.length > 0) return exact;
+  return people.filter((p) => plainName(p.name).split(/\s+/)[0] === q.split(/\s+/)[0] && !q.includes(" "));
+}
+
 /**
  * Who in the organization `who` names: their @handle, email, full name, or a first name only one person
  * has. Several: the agent asks which one. A blocked account or one waiting for its deletion is nobody, as for
@@ -137,23 +168,7 @@ export async function findMember(
   who: string,
   options: { includeBlocked?: boolean } = {},
 ) {
-  const people = await ctx.db
-    .select({
-      userId: schema.organizationMembers.userId,
-      handle: schema.organizationMembers.handle,
-      name: schema.users.name,
-      email: schema.users.email,
-    })
-    .from(schema.organizationMembers)
-    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
-    .where(and(eq(schema.organizationMembers.orgId, ctx.orgId), options.includeBlocked ? undefined : accountInUse));
-  const q = plainName(who);
-  if (!q) return [];
-  const exact = people.filter(
-    (p) => (p.handle && plainName(p.handle) === q) || plainName(p.email) === q || plainName(p.name) === q,
-  );
-  if (exact.length > 0) return exact;
-  return people.filter((p) => plainName(p.name).split(/\s+/)[0] === q.split(/\s+/)[0] && !q.includes(" "));
+  return matchOrgMember(await listOrgMembers(ctx, options), who);
 }
 
 /** What `send_dm` does, as the model reads it. */
