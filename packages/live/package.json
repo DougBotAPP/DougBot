@@ -19,7 +19,7 @@
     "./spreadsheet": "./src/spreadsheet/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/tsconfig.tsbuildinfo"
   },
   "dependencies": {
     "fractional-indexing": "4.0.0",
