@@ -1,9 +1,7 @@
-import type { ArtifactDetail } from "@dougbot/client";
-import { useApproveDelivery, useApprovedDeliveries, useDeliveryApprovals } from "@dougbot/client";
+import { useApprovedDeliveries } from "@dougbot/client";
 import { approvedKit, kitArchiveName } from "@dougbot/client/lib/delivery-kit";
-import { errorText } from "@dougbot/client/lib/errors";
 import { type ZipFile, ZipLimitError, zipLimit, zipStore } from "@dougbot/client/lib/zip-store";
-import { Button, Chip, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -13,76 +11,10 @@ import { fileSaver, saveSpaced } from "./fileSaver";
 import "./delivery-kit.css";
 
 /*
- * The delivery kit on the web and the desktop (docs/adr/doug-0195-delivery-kit.md): approve the version shown, see
- * which versions are approved, and take every approved version of a conversation home as one ZIP, in delivery order.
+ * The delivery kit on the web and the desktop (docs/adr/doug-0195-delivery-kit.md): take every approved version of a
+ * conversation home as one ZIP, in delivery order. Per-version approval controls live in `DeliveryApproval.tsx` so the
+ * artifact viewer does not pull the conversation chunk.
  */
-
-/** Whether a file's versions can be approved here: an uploaded or generated file, on a server that knows approvals. */
-export function approvable(a: Pick<ArtifactDetail, "kind">, api: ReturnType<typeof useApi>) {
-  return a.kind === "file" && Boolean(api.artifacts.approve);
-}
-
-/** "Aprovar" for the version shown: pressed once it is approved, pressed again takes it back. */
-export function ApproveVersion({ artifact, compact = false }: { artifact: ArtifactDetail; compact?: boolean }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const api = useApi();
-  const toast = useToast();
-  const approvals = useDeliveryApprovals(org.id, approvable(artifact, api) ? artifact.id : null);
-  const approve = useApproveDelivery(org.id, artifact.id);
-  if (!approvable(artifact, api)) return null;
-  const version = artifact.shownVersion;
-  const mine = approvals.data?.find((a) => a.version === version);
-  const approved = Boolean(mine);
-  const label = approved
-    ? t("deliveryKit.unapproveVersion", { version })
-    : artifact.version > 1
-      ? t("deliveryKit.approveVersion", { version })
-      : t("deliveryKit.approve");
-  return (
-    <Button
-      size="sm"
-      variant={approved ? "default" : "ghost"}
-      icon={approved ? "checks" : "approve"}
-      className={approved ? "delivery-approve delivery-approve--on" : "delivery-approve"}
-      aria-pressed={approved}
-      iconOnly={compact}
-      aria-label={label}
-      title={mine?.approvedBy ? t("deliveryKit.approvedBy", { name: mine.approvedBy.name }) : label}
-      loading={approve.isPending}
-      disabled={approvals.isLoading || approve.isPending}
-      onClick={() =>
-        approve.mutate(
-          { version, approved: !approved },
-          { onError: (err) => toast.show(errorText(t, err, i18n.language) || t("deliveryKit.approveFailed"), "error") },
-        )
-      }
-    >
-      {compact ? null : (
-        <span className="artifact-action__label">
-          {approved ? t("deliveryKit.approved") : t("deliveryKit.approve")}
-        </span>
-      )}
-    </Button>
-  );
-}
-
-/** The approved versions of a file, for its history: a chip beside each one. */
-export function useApprovedVersions(artifact: ArtifactDetail): Set<number> {
-  const { org } = useOrg();
-  const api = useApi();
-  const approvals = useDeliveryApprovals(org.id, approvable(artifact, api) ? artifact.id : null);
-  return new Set((approvals.data ?? []).map((a) => a.version));
-}
-
-export function ApprovedChip() {
-  const { t } = useTranslation();
-  return (
-    <Chip icon="approve" tone="done">
-      {t("deliveryKit.approved")}
-    </Chip>
-  );
-}
 
 /**
  * "Baixar os N aprovados": every approved version of the conversation's deliveries, fetched in order and saved as one

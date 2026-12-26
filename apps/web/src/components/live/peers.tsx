@@ -5,10 +5,12 @@ import { sheetName } from "@dougbot/live/spreadsheet";
 import { AvatarStack, Button, cx, gradientOf, Popover, useDarkTheme } from "@dougbot/ui";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
+import { PeerFace, usePeerName } from "./peer-face";
+
+export { PeerFace, usePeerName };
 
 /**
  * Who is in a live file, as every editor draws them (ADR 0196 §5): a name, a color and a face for each person and
@@ -78,49 +80,6 @@ export function usePeerLook(user: PeerUser | null | undefined): PeerLook | null 
 /** An agent at work in the file (editing): its face is alive, writing. */
 export const peerWorking = (peer: Pick<Peer, "user" | "state">) =>
   peer.user.kind === "agent" && peer.state.mode === "editing";
-
-/**
- * A peer's face: a person's photo or initials in a circle, an agent's living symbol (writing while it works in the
- * file). `ring` draws the 2 px ring in their color around the surface's own (the header's stack).
- */
-export function PeerFace({
-  user,
-  name,
-  color,
-  size = "sm",
-  working = false,
-  ring = false,
-  labelled = false,
-  className,
-}: {
-  user: PeerUser;
-  name: string;
-  color?: string;
-  size?: "xs" | "sm";
-  working?: boolean;
-  ring?: boolean;
-  /** No name beside it: screen readers read the face's. */
-  labelled?: boolean;
-  className?: string;
-}) {
-  const style = color ? ({ "--peer": color } as CSSProperties) : undefined;
-  const cls = cx("lf-face", ring && "lf-face--ring", className);
-  if (user.kind === "agent") {
-    return (
-      <AgentAvatar
-        agentId={user.id}
-        name={name}
-        size={size}
-        state={working ? "writing" : "idle"}
-        running={working}
-        labelled={labelled}
-        className={cls}
-        style={style}
-      />
-    );
-  }
-  return <PersonAvatar id={user.id} name={name} size={size} labelled={labelled} className={cls} style={style} />;
-}
 
 /** A sheet's range by its row and column ids as A1 ("B4:E10"), or null when those rows or columns are gone. */
 function rangeOf(room: LiveRoom, sel: NonNullable<NonNullable<PeerState["sel"]>["sheet"]>): string | null {

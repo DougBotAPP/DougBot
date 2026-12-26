@@ -1,18 +1,23 @@
 import type { Artifact, LiveCallStageWork, LiveKind } from "@dougbot/client";
 import { useLivePeers } from "@dougbot/client/live";
 import { Button, Icon, Skeleton } from "@dougbot/ui";
-import { type ComponentType, useCallback, useMemo, useState } from "react";
+import { type ComponentType, lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { Canvas } from "@/components/live/canvas";
-import { DocumentEditor } from "@/components/live/document";
 import type { LiveEditorProps, LiveEditorSearch } from "@/components/live/editor";
 import { FollowingIsland } from "@/components/live/peers";
-import { Slides } from "@/components/live/slides";
-import { Spreadsheet } from "@/components/live/spreadsheet";
 import { useLiveRoomWeb } from "@/components/live/useLiveRoomWeb";
 import { useOrg } from "@/components/org-context";
 import "@/components/live/live.css";
+
+const Canvas = lazy(() => import("@/components/live/canvas/Canvas").then((m) => ({ default: m.Canvas })));
+const DocumentEditor = lazy(() =>
+  import("@/components/live/document/DocumentEditor").then((m) => ({ default: m.DocumentEditor })),
+);
+const Slides = lazy(() => import("@/components/live/slides/Slides").then((m) => ({ default: m.Slides })));
+const Spreadsheet = lazy(() =>
+  import("@/components/live/spreadsheet/Spreadsheet").then((m) => ({ default: m.Spreadsheet })),
+);
 
 const editorOf = (kind: LiveKind): ComponentType<LiveEditorProps> | null =>
   kind === "spreadsheet"
@@ -113,21 +118,30 @@ export function CallWorkView({
       <div className="lv-work__body">
         {following && <FollowingIsland peer={following} onStop={onStopFollowing} />}
         {ready && Editor && live.room ? (
-          <div className="lf-editor lv-work__editor" data-kind={kind}>
-            <Editor
-              key={work.fileId}
-              room={live.room}
-              orgId={org.id}
-              artifact={artifact}
-              readOnly
-              locale={i18n.language}
-              search={search}
-              onSearch={onSearch}
-              following={following}
-              onStopFollowing={onStopFollowing}
-              onSelection={noopSelection}
-            />
-          </div>
+          <Suspense
+            fallback={
+              <div className="lv-work__loading">
+                <Skeleton height={24} width="40%" />
+                <Skeleton height={180} width="100%" />
+              </div>
+            }
+          >
+            <div className="lf-editor lv-work__editor" data-kind={kind}>
+              <Editor
+                key={work.fileId}
+                room={live.room}
+                orgId={org.id}
+                artifact={artifact}
+                readOnly
+                locale={i18n.language}
+                search={search}
+                onSearch={onSearch}
+                following={following}
+                onStopFollowing={onStopFollowing}
+                onSelection={noopSelection}
+              />
+            </div>
+          </Suspense>
         ) : (
           <div className="lv-work__loading">
             <Skeleton height={24} width="40%" />

@@ -1,10 +1,14 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliDecompressSync, gunzipSync, zstdDecompressSync } from "node:zlib";
 
 // All pages pay for the static imports of main, even sign-in. Count bytes the browser must parse.
 const ENTRY_JS_LIMIT = 850 * 1024;
+const SERVER_SDK_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["openai", /OpenAI-Organization|APIConnectionTimeoutError|chat\.completions\.create/],
+  ["@anthropic-ai/sdk", /Anthropic-Version|AnthropicError|anthropic-dangerous-direct-browser-access/],
+];
 const ROOT_MARKER_RE = /getElementById\(\s*["'`]root["'`]\s*\)|\bcreateRoot\b/;
 const SCREEN_FORBIDDEN_CODE_RE = /\b(?:createRoot|RouterProvider)\b|getElementById\(\s*["'`]root["'`]\s*\)/;
 const APP_STYLESHEET_RE = /\/assets\/(?:app-critical-|app-deferred-|main-[^/]+\.css)/;
@@ -220,6 +224,19 @@ export function checkWebDist(distDir: string): string[] {
       }
       if (!page.app && SCREEN_FORBIDDEN_CODE_RE.test(merged)) {
         problems.push(`${page.html}'s entry script graph pulls in the main web app (ADR 0098).`);
+      }
+    }
+  }
+
+  const assetsDir = join(distDir, "assets");
+  if (existsSync(assetsDir)) {
+    for (const file of readdirSync(assetsDir)) {
+      if (!file.endsWith(".js")) continue;
+      const code = readFileSync(join(assetsDir, file), "utf8");
+      for (const [sdk, pattern] of SERVER_SDK_PATTERNS) {
+        if (pattern.test(code)) {
+          problems.push(`assets/${file} bundles server-only SDK "${sdk}".`);
+        }
       }
     }
   }

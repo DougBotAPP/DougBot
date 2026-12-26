@@ -197,35 +197,57 @@ export const WikiRichEditor = forwardRef<
     [],
   );
 
-  const inside = (node: Node | null) => Boolean(node && box.current?.contains(node));
+  const onAskRef = useRef(onAsk);
+  useEffect(() => {
+    onAskRef.current = onAsk;
+  }, [onAsk]);
 
   // Where the caret is: the selector, the marks, the agent button over a selection, the table's buttons.
   useEffect(() => {
     const onSel = () => {
       const sel = getSelection();
       const root = box.current;
-      if (!sel?.rangeCount || !root || !inside(sel.anchorNode)) {
-        setSelection(null);
+      if (!sel?.rangeCount || !root || !sel.anchorNode || !root.contains(sel.anchorNode)) {
+        setSelection((prev) => (prev === null ? prev : null));
         return;
       }
       lastRange.current = sel.getRangeAt(0).cloneRange();
       setKind(kindAt(sel.anchorNode, root));
       const state = (c: string) => typeof document.queryCommandState === "function" && document.queryCommandState(c);
-      setMarks({ bold: state("bold"), italic: state("italic"), strike: state("strikeThrough") });
-      const r = sel.getRangeAt(0).getBoundingClientRect();
-      setSelection(!sel.isCollapsed && onAsk && r.width > 0 ? { x: r.left + r.width / 2, y: r.top } : null);
+      const bold = state("bold");
+      const italic = state("italic");
+      const strike = state("strikeThrough");
+      setMarks((prev) =>
+        prev.bold === bold && prev.italic === italic && prev.strike === strike ? prev : { bold, italic, strike },
+      );
+      if (!sel.isCollapsed && onAskRef.current) {
+        const r = sel.getRangeAt(0).getBoundingClientRect();
+        if (r.width > 0) {
+          const x = r.left + r.width / 2;
+          const y = r.top;
+          setSelection((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+        } else {
+          setSelection((prev) => (prev === null ? prev : null));
+        }
+      } else {
+        setSelection((prev) => (prev === null ? prev : null));
+      }
       const anchor = sel.anchorNode;
-      const table = (anchor?.nodeType === 1 ? (anchor as Element) : anchor?.parentElement)?.closest(".md__table");
+      const table = (anchor.nodeType === 1 ? (anchor as Element) : anchor.parentElement)?.closest(".md__table");
       const wrap = wrapRef.current;
       if (table && wrap) {
         const tr = table.getBoundingClientRect();
         const wr = wrap.getBoundingClientRect();
-        setTableAt({ left: tr.left - wr.left, top: tr.bottom - wr.top + 6 });
-      } else setTableAt(null);
+        const left = tr.left - wr.left;
+        const top = tr.bottom - wr.top + 6;
+        setTableAt((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
+      } else {
+        setTableAt((prev) => (prev === null ? prev : null));
+      }
     };
     document.addEventListener("selectionchange", onSel);
     return () => document.removeEventListener("selectionchange", onSel);
-  });
+  }, []);
 
   /** Puts the caret back where it was (a toolbar click or a menu took the focus), then runs the command. */
   const restore = () => {

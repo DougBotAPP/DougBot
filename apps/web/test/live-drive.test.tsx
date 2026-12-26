@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -17,20 +17,37 @@ import { mockForFile } from "./mock-for-file";
 function Stub() {
   return <div data-testid="editor" />;
 }
+const WorkbookViewStub = (props: WorkbookViewProps) => (
+  <div data-testid="workbook">
+    <div className="sheet-quiet">{props.notice}</div>
+    {props.workbook.sheets.map((s) => s.name).join(", ")}
+  </div>
+);
+const DeckViewStub = () => <div data-testid="deck" />;
+// Snapshot leaf modules before any mock runs so restoring barrel and leaf never captures a stub.
+const realWorkbookView = { ...(await import("../src/components/live/spreadsheet/WorkbookView")) };
+const realDeckView = { ...(await import("../src/components/live/slides/DeckView")) };
 await mockForFile("../src/components/live/spreadsheet", () => ({
   Spreadsheet: Stub,
-  WorkbookView: (props: WorkbookViewProps) => (
-    <div data-testid="workbook">
-      <div className="sheet-quiet">{props.notice}</div>
-      {props.workbook.sheets.map((s) => s.name).join(", ")}
-    </div>
-  ),
+  WorkbookView: WorkbookViewStub,
 }));
 await mockForFile("../src/components/live/slides", () => ({
   Slides: Stub,
   SlideThumb: () => <span data-testid="slide-thumb" />,
-  DeckView: () => <div data-testid="deck" />,
+  DeckView: DeckViewStub,
 }));
+mock.module("../src/components/live/spreadsheet/WorkbookView", () => ({
+  ...realWorkbookView,
+  WorkbookView: WorkbookViewStub,
+}));
+mock.module("../src/components/live/slides/DeckView", () => ({
+  ...realDeckView,
+  DeckView: DeckViewStub,
+}));
+afterAll(() => {
+  mock.module("../src/components/live/spreadsheet/WorkbookView", () => realWorkbookView);
+  mock.module("../src/components/live/slides/DeckView", () => realDeckView);
+});
 await mockForFile("../src/components/live/canvas", () => ({
   Canvas: Stub,
   CanvasMini: () => <span data-testid="canvas-mini" />,

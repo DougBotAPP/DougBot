@@ -42,7 +42,6 @@ import { connectedItems, itemName, personalAllowed } from "@dougbot/client/lib/c
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames, whenAt } from "@dougbot/client/lib/format";
-import { hostOf } from "@dougbot/client/lib/import/shared";
 import { choiceOf } from "@dougbot/client/lib/mail";
 import { can } from "@dougbot/client/lib/permissions";
 import { sentToText } from "@dougbot/client/lib/proposals";
@@ -59,29 +58,13 @@ import { useConnectedById } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { useConnectAi } from "@/components/ConnectAi";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
-import { CostlyProposalCardView } from "@/components/CostlyProposalCard";
-import { CalendarProposalCardView } from "@/components/calendar/ProposalCard";
+import type { FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { MailIcon } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { useOrg } from "@/components/org-context";
-import { PersonLimitCardView } from "@/components/PeopleUsage";
 import { type RequestAnswer, RequestCard, RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
-import { ApprovalsCardView } from "@/components/RightHandApprovalsCard";
-import {
-  MemberChangesCardView,
-  OpenPageCardView,
-  SettingsProposalCardView,
-  WorkspaceActionCardView,
-} from "@/components/RightHandCards";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
-import { SignDocumentCardView } from "@/components/SignDocumentCard";
-import { InstallSkillDialog, SkillSheet } from "@/components/Skills";
-import { StretchCardView } from "@/components/StretchCard";
-import { TeamPlanCardView } from "@/components/TeamPlan";
-import { TeamWeekCardView } from "@/components/TeamWeekCard";
-import { TextAction, UsagePauseCardView } from "@/components/UsagePauseCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
@@ -89,11 +72,55 @@ import { inPlaceClick } from "@/lib/navigate";
 import { proposedRoutineWhen } from "@/lib/recurrence";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { MeetingLiveCard } from "@/meetings/MeetingLiveCard";
-import { PhoneCallCardView } from "./PhoneCallCard";
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
 
 /** "Criar agente" in the card's review, loaded when it opens. */
 const NewAgentPage = lazy(() => import("@/pages/NewAgentPage").then((m) => ({ default: m.NewAgentPage })));
+const ConnectFlow = lazy(() => import("@/components/ConnectFlow").then((m) => ({ default: m.ConnectFlow })));
+const CostlyProposalCardView = lazy(() =>
+  import("@/components/CostlyProposalCard").then((m) => ({ default: m.CostlyProposalCardView })),
+);
+const CalendarProposalCardView = lazy(() =>
+  import("@/components/calendar/ProposalCard").then((m) => ({ default: m.CalendarProposalCardView })),
+);
+const PersonLimitCardView = lazy(() =>
+  import("@/components/PeopleUsage").then((m) => ({ default: m.PersonLimitCardView })),
+);
+const ApprovalsCardView = lazy(() =>
+  import("@/components/RightHandApprovalsCard").then((m) => ({ default: m.ApprovalsCardView })),
+);
+const MemberChangesCardView = lazy(() =>
+  import("@/components/RightHandCards").then((m) => ({ default: m.MemberChangesCardView })),
+);
+const OpenPageCardView = lazy(() =>
+  import("@/components/RightHandCards").then((m) => ({ default: m.OpenPageCardView })),
+);
+const SettingsProposalCardView = lazy(() =>
+  import("@/components/RightHandCards").then((m) => ({ default: m.SettingsProposalCardView })),
+);
+const WorkspaceActionCardView = lazy(() =>
+  import("@/components/RightHandCards").then((m) => ({ default: m.WorkspaceActionCardView })),
+);
+const SignDocumentCardView = lazy(() =>
+  import("@/components/SignDocumentCard").then((m) => ({ default: m.SignDocumentCardView })),
+);
+const InstallSkillDialog = lazy(() => import("@/components/Skills").then((m) => ({ default: m.InstallSkillDialog })));
+const SkillSheet = lazy(() => import("@/components/Skills").then((m) => ({ default: m.SkillSheet })));
+const StretchCardView = lazy(() => import("@/components/StretchCard").then((m) => ({ default: m.StretchCardView })));
+const TeamPlanCardView = lazy(() => import("@/components/TeamPlan").then((m) => ({ default: m.TeamPlanCardView })));
+const TeamWeekCardView = lazy(() => import("@/components/TeamWeekCard").then((m) => ({ default: m.TeamWeekCardView })));
+const UsagePauseCardView = lazy(() =>
+  import("@/components/UsagePauseCard").then((m) => ({ default: m.UsagePauseCardView })),
+);
+const MeetingLiveCard = lazy(() => import("@/meetings/MeetingLiveCard").then((m) => ({ default: m.MeetingLiveCard })));
+const PhoneCallCardView = lazy(() => import("./PhoneCallCard").then((m) => ({ default: m.PhoneCallCardView })));
 
 /**
  * An agent's action card (ADR 0061, `meta.actionCard`) in place of its text: what needs a person's credentials or
@@ -113,35 +140,107 @@ export function ActionCard({ message }: { message: Message }) {
   if (!card) return null;
   if (card.kind === "agent_proposal")
     return <AgentProposalCardView messageId={message.id} proposerId={message.author.id} card={card} />;
-  if (card.kind === "team_proposal") return <TeamPlanCardView message={message} card={card} />;
-  if (card.kind === "settings_proposal") return <SettingsProposalCardView message={message} card={card} />;
-  if (card.kind === "approvals") return <ApprovalsCardView message={message} card={card} />;
-  if (card.kind === "member_changes") return <MemberChangesCardView message={message} card={card} />;
-  if (card.kind === "open_page") return <OpenPageCardView card={card} />;
+  if (card.kind === "team_proposal")
+    return (
+      <Suspense fallback={null}>
+        <TeamPlanCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "settings_proposal")
+    return (
+      <Suspense fallback={null}>
+        <SettingsProposalCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "approvals")
+    return (
+      <Suspense fallback={null}>
+        <ApprovalsCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "member_changes")
+    return (
+      <Suspense fallback={null}>
+        <MemberChangesCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "open_page")
+    return (
+      <Suspense fallback={null}>
+        <OpenPageCardView card={card} />
+      </Suspense>
+    );
   if (card.kind === "workspace_action")
     return (
-      <WorkspaceActionCardView
-        where={{ messageId: message.id, channelId: message.channelId }}
-        agentId={message.author.id ?? null}
-        card={card}
-        actions={message.actions}
-      />
+      <Suspense fallback={null}>
+        <WorkspaceActionCardView
+          where={{ messageId: message.id, channelId: message.channelId }}
+          agentId={message.author.id ?? null}
+          card={card}
+          actions={message.actions}
+        />
+      </Suspense>
     );
-  if (card.kind === "stretch_paused") return <StretchCardView message={message} card={card} />;
-  if (card.kind === "usage_paused") return <UsagePauseCardView message={message} card={card} />;
-  if (card.kind === "person_limit") return <PersonLimitCardView message={message} card={card} />;
+  if (card.kind === "stretch_paused")
+    return (
+      <Suspense fallback={null}>
+        <StretchCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "usage_paused")
+    return (
+      <Suspense fallback={null}>
+        <UsagePauseCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "person_limit")
+    return (
+      <Suspense fallback={null}>
+        <PersonLimitCardView message={message} card={card} />
+      </Suspense>
+    );
   if (card.kind === "connect_app") return <ConnectAppCardView card={card} />;
-  if (card.kind === "sign_document") return <SignDocumentCardView message={message} card={card} />;
+  if (card.kind === "sign_document")
+    return (
+      <Suspense fallback={null}>
+        <SignDocumentCardView message={message} card={card} />
+      </Suspense>
+    );
   if (card.kind === "invite_people") return <InviteCardView card={card} />;
   if (card.kind === "install_skill") {
     return <InstallSkillCardView card={card} agentId={message.author.id} postedAt={message.createdAt} />;
   }
   if (card.kind === "update_skills") return <UpdateSkillsCardView message={message} card={card} />;
-  if (card.kind === "autonomy_proposal") return <CostlyProposalCardView message={message} card={card} />;
-  if (card.kind === "team_week") return <TeamWeekCardView message={message} card={card} />;
-  if (card.kind === "calendar_proposal") return <CalendarProposalCardView message={message} card={card} />;
-  if (card.kind === "phone_call") return <PhoneCallCardView card={card} />;
-  if (card.kind === "meeting") return <MeetingLiveCard card={card} />;
+  if (card.kind === "autonomy_proposal")
+    return (
+      <Suspense fallback={null}>
+        <CostlyProposalCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "team_week")
+    return (
+      <Suspense fallback={null}>
+        <TeamWeekCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "calendar_proposal")
+    return (
+      <Suspense fallback={null}>
+        <CalendarProposalCardView message={message} card={card} />
+      </Suspense>
+    );
+  if (card.kind === "phone_call")
+    return (
+      <Suspense fallback={null}>
+        <PhoneCallCardView card={card} />
+      </Suspense>
+    );
+  if (card.kind === "meeting")
+    return (
+      <Suspense fallback={null}>
+        <MeetingLiveCard card={card} />
+      </Suspense>
+    );
   const done = connectAiDone(card, status.data, dir.agentById);
   const agents = joinNames(
     card.agentIds.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
@@ -256,7 +355,11 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
             </Button>
           ) : null}
         </section>
-        <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+        {flow && (
+          <Suspense fallback={null}>
+            <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -267,7 +370,11 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
         <RequestDone done label={title}>
           {t(state === "continuing" ? "actionCard.connect_app.continuing" : "actionCard.connected")}: <b>{title}</b>
         </RequestDone>
-        <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+        {flow && (
+          <Suspense fallback={null}>
+            <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -313,7 +420,11 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
       >
         {title}
       </RequestOpen>
-      <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+      {flow && (
+        <Suspense fallback={null}>
+          <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -378,15 +489,19 @@ function InstallSkillCardView({
       >
         {title}
       </RequestOpen>
-      <InstallSkillDialog
-        open={open}
-        onOpenChange={setOpen}
-        onInstalled={() => {}}
-        initialUrl={open ? card.url : undefined}
-        initialFile={card.file}
-        forAgentId={agentId ?? undefined}
-        scope={admin ? undefined : "personal"}
-      />
+      {open && (
+        <Suspense fallback={null}>
+          <InstallSkillDialog
+            open={open}
+            onOpenChange={setOpen}
+            onInstalled={() => {}}
+            initialUrl={card.url}
+            initialFile={card.file}
+            forAgentId={agentId ?? undefined}
+            scope={admin ? undefined : "personal"}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -453,11 +568,19 @@ function UpdateSkillsCardView({ message, card }: { message: Message; card: Updat
                       <>
                         {" · "}
                         {r.state === "waiting" ? (
-                          <TextAction onClick={() => setOpen(r.id)}>{t("actionCard.update_skills.review")}</TextAction>
+                          <button type="button" className="cq-link" onClick={() => setOpen(r.id)}>
+                            {t("actionCard.update_skills.review")}
+                          </button>
                         ) : (
-                          <TextAction pending={action.isPending} onClick={() => update(r)}>
+                          <button
+                            type="button"
+                            className="cq-link"
+                            disabled={action.isPending}
+                            aria-busy={action.isPending || undefined}
+                            onClick={() => update(r)}
+                          >
                             {t("actionCard.update_skills.update")}
-                          </TextAction>
+                          </button>
                         )}
                       </>
                     )}
@@ -471,7 +594,11 @@ function UpdateSkillsCardView({ message, card }: { message: Message; card: Updat
       >
         {title}
       </RequestOpen>
-      {open && <SkillSheet id={open} users={usage.get(open) ?? []} onClose={() => setOpen(null)} />}
+      {open && (
+        <Suspense fallback={null}>
+          <SkillSheet id={open} users={usage.get(open) ?? []} onClose={() => setOpen(null)} />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -1,12 +1,14 @@
 import { widgetTones } from "@dougbot/ui";
 import type { SheetPiece } from "@dougbot/ui/blocks/card-sheet";
-import type { CSSProperties } from "react";
+import { type CSSProperties, lazy, Suspense } from "react";
 import { useOrg } from "@/components/org-context";
 import { chartColorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDarkTheme } from "@/lib/grow";
 import { Markdown } from "@/lib/markdown";
-import { Part, type Values } from "./SpecBlock";
+import type { Values } from "./SpecBlock";
+
+const Part = lazy(() => import("./SpecBlock").then((m) => ({ default: m.Part })));
 
 /** A card's work only reads: nothing on it is a vote, a pick or an edit of the block it came from. */
 const STILL: Values = { state: {}, changes: {}, rev: 0, loaded: true, set: () => {}, draw: async () => undefined };
@@ -28,7 +30,9 @@ export function CardSheet({ pieces, members }: { pieces: readonly SheetPiece[]; 
     >
       {pieces.map((p) =>
         "part" in p ? (
-          <Part key={p.key} part={p.part} values={STILL} />
+          <Suspense key={p.key} fallback={null}>
+            <Part part={p.part} values={STILL} />
+          </Suspense>
         ) : (
           <div key={p.key} className="card-sheet__words">
             <Markdown source={p.source} variant="message" />

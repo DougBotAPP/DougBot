@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { modelProvider as providerModelProvider } from "@dougbot/providers";
+import { customModelId, MODEL_CATALOG } from "@dougbot/providers/catalog";
 import type { TFunction } from "i18next";
 import type { AgentFallbackSlot, AiAccounts, BrainMachine } from "../src/api/types";
 import {
@@ -6,7 +8,10 @@ import {
   draftSlotFromCandidate,
   fallbackPlanDisplay,
   fallbackSlotDisplay,
+  fallbackSlotKey,
+  fallbackSlotPrimaryKey,
   fallbackToInputs,
+  modelProvider,
 } from "../src/lib/agent-fallback";
 
 const words: Record<string, string> = {
@@ -117,4 +122,45 @@ test("API keys keep their own names and never receive a plan or computer label",
   });
   expect(display.title).toBe("OpenAI");
   expect(display.subtitle).toBe("Test key");
+});
+
+test("modelProvider matches @dougbot/providers across catalog, custom, OpenRouter and commandcode models", () => {
+  const custom1 = customModelId("00000000-0000-0000-0000-000000000001", "llama-3");
+  const custom2 = customModelId("00000000-0000-0000-0000-000000000002", "org/model-v2");
+  const samples = [
+    ...Object.keys(MODEL_CATALOG),
+    custom1,
+    custom2,
+    "custom:not-a-uuid:org/model",
+    "z-ai/glm-5.3",
+    "~z-ai/glm-latest",
+    "anthropic/claude-sonnet-4",
+    "openai/gpt-4o",
+    "commandcode:anthropic/claude-sonnet",
+    "commandcode:unknown-model",
+    "auto",
+    "unknown-bare-model",
+    "",
+  ];
+  for (const model of samples) {
+    expect(modelProvider(model)).toBe(providerModelProvider(model));
+  }
+  expect(modelProvider(custom1)).toBe("custom");
+  expect(modelProvider(custom2)).toBe("custom");
+  expect(
+    fallbackSlotKey({
+      kind: "api",
+      provider: null,
+      credentialId: "cred-1",
+      machineId: null,
+      machineAccountId: null,
+      model: "z-ai/glm-5.3",
+    }),
+  ).toBe("api:openrouter:cred-1:z-ai/glm-5.3");
+  expect(
+    fallbackSlotPrimaryKey(
+      { brain: "model", model: null, account: null, computer: null },
+      { model: custom2, credentialId: "00000000-0000-0000-0000-000000000002" },
+    ),
+  ).toBe(`api:custom:00000000-0000-0000-0000-000000000002:${custom2}`);
 });

@@ -35,6 +35,38 @@ export function docParagraphAttrs(attrs: { align?: unknown; level?: unknown; lis
   return out;
 }
 
+/** The CSS of a paragraph's alignment, and the data attributes its list and level draw from (rich.css). */
+export function paragraphDomAttrs(attrs: {
+  align?: unknown;
+  level?: unknown;
+  list?: unknown;
+  n?: number;
+}): Record<string, string> {
+  const out: Record<string, string> = { class: "rt-p", ...docParagraphAttrs(attrs) };
+  if (attrs.n !== undefined) out["data-n"] = String(attrs.n);
+  return out;
+}
+
+/**
+ * The number each ordered item shows, by paragraph (null for others): items of one list count up at their level,
+ * deeper items between them don't break the count, and anything else at that level or above starts it again.
+ */
+export function listNumbers(paragraphs: readonly { list?: unknown; level?: unknown }[]): (number | null)[] {
+  const counts: number[] = [];
+  return paragraphs.map((p) => {
+    const level = typeof p.level === "number" ? Math.max(0, Math.floor(p.level)) : 0;
+    // Everything deeper than this paragraph restarts.
+    counts.length = Math.min(counts.length, level + 1);
+    if (p.list !== "ordered") {
+      counts.length = Math.min(counts.length, level);
+      return null;
+    }
+    while (counts.length <= level) counts.push(0);
+    counts[level] = (counts[level] ?? 0) + 1;
+    return counts[level] ?? 1;
+  });
+}
+
 /** A pasted list item: its list from the list around it, its level from how deep that list sits. */
 export function listItemAttrs(
   el: HTMLElement,

@@ -1,8 +1,8 @@
 import { RICH_SCHEMA_SPEC } from "@dougbot/live/rich";
 import { type DOMOutputSpec, type Node as PMNode, Schema } from "prosemirror-model";
-import { alignOf, docParagraphAttrs, listItemAttrs, textMarks } from "../text-dom";
+import { alignOf, listItemAttrs, paragraphDomAttrs, textMarks } from "../text-dom";
 
-export { cssColorHex } from "../text-dom";
+export { cssColorHex, listNumbers, paragraphDomAttrs } from "../text-dom";
 
 /**
  * The rich text schema as ProseMirror's (ADR 0196 §2): node and mark names and attributes come from
@@ -13,18 +13,6 @@ export { cssColorHex } from "../text-dom";
  */
 
 const spec = RICH_SCHEMA_SPEC;
-
-/** The CSS of a paragraph's alignment, and the data attributes its list and level draw from (rich.css). */
-export function paragraphDomAttrs(attrs: {
-  align?: unknown;
-  level?: unknown;
-  list?: unknown;
-  n?: number;
-}): Record<string, string> {
-  const out: Record<string, string> = { class: "rt-p", ...docParagraphAttrs(attrs) };
-  if (attrs.n !== undefined) out["data-n"] = String(attrs.n);
-  return out;
-}
 
 export const richSchema = new Schema({
   nodes: {
@@ -47,23 +35,3 @@ export const richSchema = new Schema({
   },
   marks: textMarks(spec.marks, ["#000000", "#000", "#ffffff", "#fff"]),
 });
-
-/**
- * The number each ordered item shows, by paragraph (null for others): items of one list count up at their level,
- * deeper items between them don't break the count, and anything else at that level or above starts it again.
- */
-export function listNumbers(paragraphs: readonly { list?: unknown; level?: unknown }[]): (number | null)[] {
-  const counts: number[] = [];
-  return paragraphs.map((p) => {
-    const level = typeof p.level === "number" ? Math.max(0, Math.floor(p.level)) : 0;
-    // Everything deeper than this paragraph restarts.
-    counts.length = Math.min(counts.length, level + 1);
-    if (p.list !== "ordered") {
-      counts.length = Math.min(counts.length, level);
-      return null;
-    }
-    while (counts.length <= level) counts.push(0);
-    counts[level] = (counts[level] ?? 0) + 1;
-    return counts[level] ?? 1;
-  });
-}

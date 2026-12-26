@@ -58,10 +58,10 @@ function EditorStub(props: LiveEditorProps) {
     />
   );
 }
-await mockForFile("../src/components/live/spreadsheet", () => ({ Spreadsheet: EditorStub }));
-await mockForFile("../src/components/live/slides", () => ({ Slides: EditorStub }));
-await mockForFile("../src/components/live/canvas", () => ({ Canvas: EditorStub }));
-await mockForFile("../src/components/live/document", () => ({ DocumentEditor: EditorStub }));
+await mockForFile("../src/components/live/spreadsheet/Spreadsheet", () => ({ Spreadsheet: EditorStub }));
+await mockForFile("../src/components/live/slides/Slides", () => ({ Slides: EditorStub }));
+await mockForFile("../src/components/live/canvas/Canvas", () => ({ Canvas: EditorStub }));
+await mockForFile("../src/components/live/document/DocumentEditor", () => ({ DocumentEditor: EditorStub }));
 
 const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor } = await import("@testing-library/react");

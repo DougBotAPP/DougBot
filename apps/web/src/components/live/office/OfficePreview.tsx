@@ -5,16 +5,17 @@ import { type OfficePreviewKind, previewKind } from "@dougbot/client/lib/files";
 import { can } from "@dougbot/client/lib/permissions";
 import { Button, cx, EmptyState, Icon, type IconName, Skeleton, SkeletonGroup } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { HtmlFrame } from "@/components/artifacts/HtmlFrame";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { openLivePage } from "../open";
-import { DeckView } from "../slides";
-import { WorkbookView } from "../spreadsheet";
 import "../covers.css";
+
+const DeckView = lazy(() => import("../slides/DeckView").then((m) => ({ default: m.DeckView })));
+const WorkbookView = lazy(() => import("../spreadsheet/WorkbookView").then((m) => ({ default: m.WorkbookView })));
 
 /** What kind of file it is, in words ("Arquivo do Excel"): by its name first, then its type. */
 type OfficeWord = "excel" | "ods" | "csv" | "powerpoint" | "word";
@@ -94,7 +95,16 @@ export function OfficePreview({
   if (preview.kind === "workbook") {
     return (
       <div className="lf-office" data-kind={kind}>
-        <WorkbookView workbook={preview.workbook} locale={i18n.language} notice={bar} className="lf-office__sheet" />
+        <Suspense
+          fallback={
+            <>
+              <div className="lf-office__bar">{bar}</div>
+              <OfficeSkeleton kind={kind} label={t("live.office.loading")} />
+            </>
+          }
+        >
+          <WorkbookView workbook={preview.workbook} locale={i18n.language} notice={bar} className="lf-office__sheet" />
+        </Suspense>
       </div>
     );
   }
@@ -103,7 +113,9 @@ export function OfficePreview({
       <div className="lf-office__bar">{bar}</div>
       <div className={cx("lf-office__view", preview.kind === "document" && "lf-office__view--doc")}>
         {preview.kind === "deck" ? (
-          <DeckView deck={preview.deck} />
+          <Suspense fallback={<OfficeSkeleton kind={kind} label={t("live.office.loading")} />}>
+            <DeckView deck={preview.deck} />
+          </Suspense>
         ) : (
           <HtmlFrame html={preview.html} title={t("live.office.frame", { title })} className="lf-office__doc" />
         )}
