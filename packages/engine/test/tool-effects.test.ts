@@ -19,6 +19,20 @@ afterEach(async () => {
 });
 
 describe("files a run's tools leave for its reply", () => {
+  test("the bridge keeps pending generations in order, even when it has no completed files", () => {
+    const first = { id: "g1", kind: "video", aspect: "16:9" } as const;
+    const second = { id: "g2", kind: "image", aspect: "1:1" } as const;
+    const bridge: ToolSideEffects = {};
+    const reply: ToolSideEffects = {};
+    for (const generation of [first, second, first]) {
+      const call: ToolSideEffects = {};
+      absorbToolData(call, { generation });
+      mergeToolEffects(bridge, call);
+    }
+    mergeToolEffects(reply, bridge);
+    expect(reply.generations).toEqual([first, second]);
+  });
+
   test("the same file twice (kept by the bridge and taken again, or saved again) is one card, newest version", () => {
     const t: ToolSideEffects = {};
     absorbToolData(t, { artifact: { id: "a", version: 1, title: "plan.md" } });

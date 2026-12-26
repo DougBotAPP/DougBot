@@ -4338,7 +4338,7 @@ async function executeRunInner(
           const kept = await markNotRun(db, approval.id, before);
           if (kept) await publishApproval({ db, pubsub: deps.pubsub }, kept, "approval.decided").catch(() => {});
         } else if (approval?.status === "approved" && deps.tools) {
-          const output = await deps.tools.executeApproved(ctx, approval);
+          const output = await deps.tools.executeApproved({ ...ctx, resumingApproval: !bg.background }, approval);
           if (directRequest)
             controlReceipt = output.isError
               ? desktopReceipt(directRequest, approval, undefined, "unconfirmed")

@@ -24,11 +24,13 @@ import {
   modelInputs,
   modelModes,
   quoteCredits,
+  refreshPersonGeneration,
   startGeneration,
   type ToolContext,
   updateAgent,
 } from "../src";
 import { insertMessage } from "../src/messages";
+import { absorbToolData, type ToolSideEffects } from "../src/run-tools";
 import { toolKind } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -491,6 +493,58 @@ describe("the agents' tools", () => {
     expect(fact).toMatchObject({ id: row!.id, kind: "image", model: "gpt-image-2-5", prompt: "a blue kite" });
     expect(fact?.seconds).toBeNull();
     expect(await generationOfArtifact(f.db, f.org.id, crypto.randomUUID())).toBeNull();
+  });
+
+  test("resuming an approval posts the wait before the agent replies, and the same card receives the clip", async () => {
+    const fake = fakeZim();
+    const c = ctx({ approved: true, resumingApproval: true });
+    const video = await tool(fake.zim, GENERATE_VIDEO_TOOL, c);
+    const input = { model: "seedance-2.5", prompt: "a paper boat", quality: "480p", seconds: 4 };
+    const out = await video.execute(input, c);
+    expect(out.isError).not.toBe(true);
+    // The next agent reply must not attach another copy.
+    const reply: ToolSideEffects = {};
+    absorbToolData(reply, out.data);
+    expect(reply.generations).toBeUndefined();
+    const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    if (!row) throw new Error("Missing generation");
+    const id = row.id;
+    expect(out.data?.generation).toMatchObject({ id });
+    const posts = () => f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    const cards = async () => (await posts()).filter((m) => JSON.stringify(m.meta).includes(id));
+    expect(await cards()).toMatchObject([
+      {
+        body: "",
+        channelId: c.channelId,
+        agentRunId: null,
+        meta: { generations: [{ id, kind: "video", aspect: "16:9" }] },
+      },
+    ]);
+    const read = () => refreshPersonGeneration(deps(fake.zim), f.org.id, f.owner.id, id);
+    expect((await read()).status).toBe("running");
+    fake.finish(id);
+    const done = await read();
+    expect(done.status).toBe("succeeded");
+    const artifactId = done.artifactId;
+    if (!artifactId) throw new Error("Missing video");
+    await mediaPollHandler(deps(fake.zim))({ orgId: f.org.id, payload: { generationId: id } } as never, {} as never);
+    expect(await cards()).toHaveLength(1);
+    expect((await posts()).filter((m) => JSON.stringify(m.meta).includes(artifactId))).toHaveLength(0);
+  });
+
+  test("an approved image keeps the file on the tool record and only its original frame in chat", async () => {
+    const fake = fakeZim();
+    const c = ctx({ approved: true, resumingApproval: true });
+    const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
+    const out = await image.execute({ model: "gpt-image-2-5", prompt: "a river" }, c);
+    expect(out.data?.artifact).toMatchObject({ generation: { kind: "image" } });
+    const reply: ToolSideEffects = {};
+    absorbToolData(reply, out.data);
+    expect(reply.artifacts).toBeUndefined();
+    const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    const posts = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    if (!row) throw new Error("Missing image");
+    expect(posts.filter((m) => JSON.stringify(m.meta).includes(row.id))).toHaveLength(1);
   });
 
   test("a video returns at once and the job posts it in the conversation when it's ready", async () => {

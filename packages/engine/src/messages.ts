@@ -796,7 +796,9 @@ export async function insertMessageWithRuns(
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
-  const files = Array.isArray(attached) && attached.length > 0;
+  const generations = input.author.type === "agent" && input.meta?.generations;
+  const files =
+    (Array.isArray(attached) && attached.length > 0) || (Array.isArray(generations) && generations.length > 0);
   const media = mediaOf(input.meta);
   if (body === "" && !files && !media) throw new ValidationError("Message is empty");
   // A GIF or a sticker alone is like a reaction (ADR 0091 §1): it routes to nobody, starts no run, reaches no run in

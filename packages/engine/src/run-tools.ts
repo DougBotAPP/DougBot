@@ -322,14 +322,14 @@ function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): 
  */
 export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown> | undefined): MemoryUpdate | null {
   if (!data) return null;
+  // An approved generation already on its own message still belongs in the run's record.
   const artifact = data.artifact as ArtifactLink | undefined;
-  if (artifact) t.artifacts = withArtifacts(t.artifacts, [artifact]);
+  if (artifact && !data.generationPosted) t.artifacts = withArtifacts(t.artifacts, [artifact]);
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
   if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
   const pending = data.generation as PendingGeneration | undefined;
-  if (pending?.id && !t.generations?.some((g) => g.id === pending.id))
-    t.generations = [...(t.generations ?? []), pending];
+  if (pending?.id && !data.generationPosted) addGeneration(t, pending);
   // A connected app's view (`mcpApp`): apart from `artifact`, which the proof on delivery counts as a file made.
   const view = data.mcpApp as ArtifactLink | undefined;
   if (view?.id) t.artifacts = withArtifacts(t.artifacts, [{ ...view, app: true }]);
@@ -399,10 +399,15 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   return update ?? null;
 }
 
+function addGeneration(t: ToolSideEffects, pending: PendingGeneration) {
+  if (!t.generations?.some((g) => g.id === pending.id)) t.generations = [...(t.generations ?? []), pending];
+}
+
 /** Adds side effects gathered elsewhere (the bridge's) onto `t`. */
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
   if (!e) return;
   if (e.artifacts?.length) t.artifacts = withArtifacts(t.artifacts, e.artifacts);
+  for (const pending of e.generations ?? []) addGeneration(t, pending);
   if (e.memoryUpdates?.length) t.memoryUpdates = [...(t.memoryUpdates ?? []), ...e.memoryUpdates];
   if (e.missionLink) t.missionLink = e.missionLink;
   if (e.reacted) t.reacted = true;
@@ -428,6 +433,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
 const hasEffects = (e: ToolSideEffects) =>
   Boolean(
     e.artifacts?.length ||
+      e.generations?.length ||
       e.memoryUpdates?.length ||
       e.missionLink ||
       e.reacted ||
