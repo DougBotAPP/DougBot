@@ -154,7 +154,9 @@ test("ronda uses the live document to recall a channel decision outside the gene
     updatedById: f.owner.id,
     updatedAt: minutesFromNow(-2),
   });
-  const { routineId } = await setRonda(f, f.owner.id, orgId, f.agent.id, "hourly", "UTC");
+  const { routineId } = await setRonda(f, f.owner.id, orgId, f.agent.id, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+  });
   const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "manual");
   expect(slot.event?.text).toContain("PO-8102.pdf");
   expect(slot.event?.commitments).toBeUndefined();
@@ -217,6 +219,7 @@ test("only unambiguous incoming references to an open commitment wake autonomous
   const orgId = f.org.id;
   const agentId = f.agent.id;
   const { routineId } = await setRonda(f, f.owner.id, orgId, agentId, "hourly", "UTC", undefined, {
+    scheduledAi: true,
     level: "autonomous",
   });
   for (const content of ["Conferir fornecedor NF-8877", "Conferir cliente NF-8877", "Aguardar proposta NF-8833"]) {
@@ -342,6 +345,7 @@ test("an older outside question can be verified on a matching round but cannot f
   const orgId = f.org.id;
   const agentId = f.agent.id;
   const { routineId } = await setRonda(f, f.owner.id, orgId, agentId, "hourly", "UTC", undefined, {
+    scheduledAi: true,
     level: "autonomous",
   });
   for (const ref of ["NF-8833", "NF-88330"]) {

@@ -3422,11 +3422,11 @@ export class AccountManager {
       const env = { ...probe.env, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
       const timeout = timeoutMs ?? STATUS_TIMEOUT_MS;
       const json = await runCli(probe.command, ["usage", "--json"], env, timeout);
-      if (json.status === 0) {
-        if (/"num_turns"|"conversation_id"/.test(json.stdout) && !/"command"\s*:/.test(json.stdout)) return null;
-        const parsed = antigravityUsage(json.stdout, "probe");
-        if (parsed) return parsed;
-      }
+      if (/"num_turns"|"conversation_id"/.test(json.stdout)) return null;
+      if (json.status === 0) return antigravityUsage(json.stdout, "probe");
+      // Only a legacy CLI explicitly rejecting the subcommand needs the slash command. Never
+      // try print mode after a timeout, login error, malformed reading or prompt response.
+      if (json.status === null || !/\bunknown command\b/i.test(json.stderr)) return null;
       const r = await runCli(probe.command, ["-p", "/usage"], env, timeout);
       return r.status === 0 ? antigravityUsage(r.stdout, "probe") : null;
     }

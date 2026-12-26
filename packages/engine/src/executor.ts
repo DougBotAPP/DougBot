@@ -531,6 +531,7 @@ import {
   thinkingAgent,
   withPersonalBrain,
 } from "./right-hand";
+import { scheduledCheckRevoked } from "./ronda-local";
 import { runOriginOf, waitsForItsPlan, withRoutineBrain } from "./routine-brain";
 import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
@@ -2637,7 +2638,23 @@ async function executeRunInner(
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
   }
 
-  // Usage caps: checked before a brand-new run's first turn, and again between turns (the turn loop below), so a
+  // Legacy background checks and the second turn woken by their report can both be parked on quota.
+  const source =
+    topTrigger ??
+    (run.background || run.trigger === "mention" ? await getMessage(db, run.orgId, run.triggerMessageId) : null);
+  const slot = run.background ? routineRunIdOf(source?.meta) : routineReportTagOf(source)?.runId;
+  if (slot && (await scheduledCheckRevoked(db, run.orgId, slot))) {
+    const canceled = await transitionRun(db, run.id, "running", "canceled");
+    if (canceled) {
+      await closeRoutine({ status: "canceled", code: "stopped" });
+      await publishChannelEvent(deps.pubsub, event("canceled"));
+      await finished("canceled");
+      await redispatchPending("canceled");
+    }
+    return;
+  }
+
+  // Check caps on each start and resume, and again between turns (the turn loop below), so a
   // run that started under its cap stops at the next turn once it reaches it. A turn already under way finishes.
   let waitingPerson: Promise<boolean> | undefined;
   const personWaitingNow = () =>
@@ -2645,7 +2662,7 @@ async function executeRunInner(
       const authority = await runAuthority(db, run);
       return authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
     })());
-  if (run.turns === 0 && !backFromWait && !run.transcript) {
+  if (backFromWait || (run.turns === 0 && !run.transcript)) {
     const personWaiting = await personWaitingNow();
     const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
     if (cap.blocked) return fail(usageCapRunError(cap.blocked));

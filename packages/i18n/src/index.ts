@@ -25,6 +25,7 @@ import { ptBR } from "./pt-BR";
 export { BRAND_NAME, brandName, brandText, brandTree, setClientProductName, subscribeBrand } from "./brand";
 export { en, type Translations as Strings, type Translations } from "./en";
 export { fillPluralGaps, type LocaleStrings } from "./plurals";
+export { proactivityEn, proactivityPtBR } from "./proactivity";
 export { ptBR } from "./pt-BR";
 
 /**

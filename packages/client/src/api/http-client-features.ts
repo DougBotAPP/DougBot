@@ -471,6 +471,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             schedule,
             ...(timezone ? { timezone } : {}),
             ...(model !== undefined ? { model } : {}),
+            ...(options?.scheduledAi !== undefined ? { scheduledAi: options.scheduledAi } : {}),
             ...(options?.level !== undefined ? { level: options.level } : {}),
             ...(options?.sources !== undefined ? { sources: options.sources } : {}),
           },

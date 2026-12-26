@@ -5148,7 +5148,7 @@ export const ptBRRest = {
     subtitle: "Ele olha a operação sozinho, sem ninguém pedir, e só te chama quando vale.",
     schedule: "Quando passa",
     scheduleHelp:
-      "Cada vez que passa, ele vê o que mudou desde a última: conversas, tarefas paradas ou atrasadas, falhas e pedidos de autorização esquecidos. Se nada mudou, não gasta nada. Se mudou, decide se vale agir e te conta na DM.",
+      "O acompanhamento verifica conversas, prazos, tarefas e aprovações. Você recebe os destaques por mensagem privada.",
     off: "Desligada",
     daily: "Todo dia às 8h",
     three_daily: "8h, 13h e 18h",
@@ -5158,12 +5158,13 @@ export const ptBRRest = {
     reported: "trouxe novidade",
     silent: "olhou e não precisou falar",
     running: "rodando agora",
-    runNow: "Acompanhar agora",
+    runNow: "Acompanhar agora com IA",
     failed: "Não deu para mudar o acompanhamento",
-    model: "Quem pensa no acompanhamento",
+    model: "Modo de acompanhamento",
     modelHelp:
-      "O acompanhamento pode trabalhar com um modelo mais barato que o do agente, usando a chave do workspace. Ver o que mudou e decidir se vale agir não usam modelo nenhum dos dois: o escolhido aqui só entra quando o acompanhamento trabalha.",
-    modelAgent: "A IA do próprio agente",
+      "As verificações automáticas são gratuitas por padrão. Escolher uma IA ou acompanhar agora pode consumir sua cota ou créditos.",
+    local: "Sem IA · grátis",
+    modelAgent: "IA do agente · usa cota",
     level: "Nível de proatividade",
     levelHelp:
       "Define o quanto o agente age e propõe próximos passos sozinho ao encontrar mudanças na operação. Ações externas e envios continuam pedindo sua aprovação.",
@@ -5179,6 +5180,9 @@ export const ptBRRest = {
     sourcesAll: "Tudo o que o agente acessa",
     sectors: {
       connectors: "Apps e bancos de dados",
+      drive: "Drive",
+      approvals: "Aprovações",
+      routines: "Rotinas",
       kanban: "Quadros",
       tasks: "Tarefas",
       whatsapp: "WhatsApp",
@@ -17108,6 +17112,7 @@ export const ptBRRest = {
       noAgent: "Dê acesso a um agente acima e ele cuida disso para você.",
       /** Its line while the routines and the agents load. */
       preparing: "Preparando a rotina…",
+      usesAi: "Usa IA e pode consumir sua cota.",
       who: "Quem faz",
       when: "Quando",
       /** Its switch, for a screen reader. */
