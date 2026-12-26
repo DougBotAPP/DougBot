@@ -149,6 +149,65 @@ export async function activeInitiatives(
     }));
 }
 
+/** `activeInitiatives` across several workspaces in one query, capped at 100 per workspace and grouped by org id. */
+export async function activeInitiativesByOrgs(
+  db: Executor,
+  orgIds: string[],
+  userId: string,
+  now: Date,
+): Promise<Map<string, Awaited<ReturnType<typeof activeInitiatives>>>> {
+  const unique = [...new Set(orgIds)];
+  const out = new Map<string, Awaited<ReturnType<typeof activeInitiatives>>>();
+  if (unique.length === 0) return out;
+  const idArray = `{${unique.join(",")}}`;
+  const rows = rowsOf<
+    Omit<Initiative, "createdAt" | "until"> & {
+      orgId: string;
+      createdAt: Date | string;
+      until: Date | string | null;
+      source: ProactiveSource | null;
+      sourceRef: SourceRef | null;
+    }
+  >(
+    await db.execute(sql`select "orgId", id, "agentId", "agentName", topic, source, "sourceRef", text,
+        "channelId", "messageId", status, until, "createdAt"
+      from (
+        select p.org_id as "orgId", p.id, p.agent_id as "agentId", a.name as "agentName", p.topic, p.source,
+          p.source_ref as "sourceRef", p.body as text, p.channel_id as "channelId", p.message_id as "messageId",
+          p.status, p.until_at as until, p.created_at as "createdAt",
+          row_number() over (partition by p.org_id order by p.created_at desc) as rn
+        from proactive_initiatives p join agents a on a.org_id = p.org_id and a.id = p.agent_id
+        where p.org_id = any(${idArray}::uuid[]) and p.user_id = ${userId} and ${ACTIVE}
+          and (p.expires_at is null or p.expires_at > ${now}) and ${visible}
+      ) ranked
+      where rn <= 100
+      order by "createdAt" desc`),
+  );
+  if (rows.length === 0) return out;
+  const byOrg = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byOrg.get(row.orgId);
+    if (list) list.push(row);
+    else byOrg.set(row.orgId, [row]);
+  }
+  await Promise.all(
+    [...byOrg.entries()].map(async ([orgId, orgRows]) => {
+      const current = await currentSources(db, orgId, userId, orgRows);
+      out.set(
+        orgId,
+        orgRows
+          .filter((x) => current.has(x.id))
+          .map(({ orgId: _orgId, createdAt, until, sourceRef: _, ...item }) => ({
+            ...item,
+            createdAt: new Date(createdAt).toISOString(),
+            until: until ? new Date(until).toISOString() : null,
+          })),
+      );
+    }),
+  );
+  return out;
+}
+
 export async function getProactivity(db: Database, userId: string, orgId: string): Promise<ProactivityView> {
   await requirePermission(db, userId, orgId, "read");
   const now = new Date();

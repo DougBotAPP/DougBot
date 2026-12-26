@@ -45,7 +45,7 @@ import {
 import { getMessage, replyExcerpt } from "./messages";
 import { isQuietNotice, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can, requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueMany } from "./outbox";
 import { isRoutineRoomKey } from "./routine-brief";
 import { builders, extraSources, registerDocumentBuilder } from "./search-sources";
 import { openOrg } from "./standing";
@@ -99,6 +99,15 @@ export async function enqueueIndex(tx: Executor, input: { orgId: string; kind: S
     kind: "search.index",
     payload: { kind: input.kind, sourceId: input.sourceId },
   });
+}
+
+/** Enqueues (re)indexing of several sources in one outbox INSERT, in the caller's transaction. */
+export async function enqueueIndexes(tx: Executor, orgId: string, kind: SearchKind, sourceIds: readonly string[]) {
+  if (sourceIds.length === 0) return;
+  await enqueueMany(
+    tx,
+    sourceIds.map((sourceId) => ({ orgId, kind: "search.index", payload: { kind, sourceId } })),
+  );
 }
 
 /** Job `search.index`: builds the document (or removes it), embeds it if possible, upserts. */

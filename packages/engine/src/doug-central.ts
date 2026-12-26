@@ -1,5 +1,5 @@
 import type { PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, lte, rowsOf, schema, sql } from "@dougbot/db";
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
   type CentralInitiative,
@@ -16,16 +16,17 @@ import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
 import { portalOf } from "./approval-portal-source";
-import { type ApprovalView, listApprovals } from "./approvals";
-import { canTalkTo, speakerOf } from "./audience";
+import { type ApprovalView, listApprovals, listPendingApprovalsByOrgs } from "./approvals";
+import { ACCESS_COLUMNS, canTalkTo, editsAgent, managesAgent, seesAgentDetails, speakerOf } from "./audience";
 import { listProposals } from "./context/proposals";
+import { sha256 } from "./crypto";
 import { lastDmMessageSql, personAgentDmKeySql } from "./dms";
 import { type DougCentralPrefs, dougCentralPrefsOf } from "./doug-central-prefs";
 import { cutMarked } from "./format";
 import { readableWords } from "./message-preview";
 import { notificationCountsByOrg } from "./notifications";
 import { can, listMemberships, type Membership } from "./organizations";
-import { activeInitiatives } from "./proactivity";
+import { activeInitiatives, activeInitiativesByOrgs } from "./proactivity";
 import { RIGHT_HAND } from "./right-hand";
 import { type CardLang, cardLang } from "./sector-cards/words";
 import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./standing";
@@ -36,7 +37,7 @@ import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./stan
  * person's own permissions there, and nothing of one workspace ever reaches another's Doug.
  */
 
-const { agents, channels, channelMembers, organizationMembers, users } = schema;
+const { agents, channels, channelMembers, contextProposals, organizationMembers, organizations, users } = schema;
 
 export type {
   DougCentralAction,
@@ -79,7 +80,7 @@ export const DOUG_CENTRAL_TIMEOUT_MS = 4000;
 const ACTIVE_RUN_STATUSES = ["queued", "running", "waiting_approval", "waiting_input"] as const;
 
 /** The person's choices and their language (one row). Null once the account is gone. */
-async function personRow(db: Executor, userId: string) {
+export async function dougCentralPerson(db: Executor, userId: string) {
   const [row] = await db
     .select({ dougCentral: users.dougCentral, locale: users.locale })
     .from(users)
@@ -89,7 +90,7 @@ async function personRow(db: Executor, userId: string) {
 
 /** The language Doug Central's own words take for this person (`cardLang` of their locale). */
 export async function dougCentralLang(db: Executor, userId: string): Promise<CardLang> {
-  return cardLang((await personRow(db, userId))?.locale);
+  return cardLang((await dougCentralPerson(db, userId))?.locale);
 }
 
 /** Merged in the database, so a choice made on another device in the meantime stays. */
@@ -218,44 +219,15 @@ export function proposalTitle(p: Pick<ProposalRow, "target" | "routine">, agentN
 
 const PORTAL_TITLE = { pt: "Ajuste pedido pelo cliente", en: "Change requested by the client" } as const;
 
-/**
- * One workspace's decisions that wait on this person, read with their own permissions there: approvals they may
- * decide, proposals they may decide, and (only in the workspace the Portal belongs to) posts a client asked to change.
- */
-export async function workspaceDecisions(
-  deps: Pick<DougCentralDeps, "db" | "portal" | "now">,
-  userId: string,
-  membership: Membership,
+function assembleDecisions(
+  orgId: string,
+  mine: readonly ApprovalView[],
+  theirs: readonly ProposalRow[],
+  portal: readonly PortalItem[],
+  agentOf: (id: string | null | undefined) => { id: string; name: string } | null,
   lang: CardLang,
-): Promise<DougCentralDecision[]> {
-  const { db } = deps;
-  const orgId = membership.orgId;
-  if (!can(membership, "read")) return [];
-  const now = deps.now?.() ?? new Date();
-  const [approvals, proposals, portal] = await Promise.all([
-    listApprovals(db, userId, orgId, { status: "pending", limit: APPROVALS_PER_WORKSPACE }),
-    listProposals(db, userId, orgId, { status: "pending" }),
-    portalAdjusting(deps, orgId),
-  ]);
-  const mine = approvals.filter((a) => a.canDecide && a.status === "pending" && new Date(a.expiresAt) > now);
-  const theirs = proposals.filter((p) => p.canDecide && p.status === "pending");
-  const agentIds = [
-    ...new Set([
-      ...mine.map((a) => a.agentId),
-      ...theirs.flatMap((p) => [p.proposedByAgentId, p.agentId].filter((x): x is string => !!x)),
-    ]),
-  ];
-  const names = new Map(
-    agentIds.length
-      ? (
-          await db
-            .select({ id: agents.id, name: agents.name })
-            .from(agents)
-            .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
-        ).map((a) => [a.id, a.name])
-      : [],
-  );
-  const agentOf = (id: string | null | undefined) => (id && names.has(id) ? { id, name: names.get(id) ?? "" } : null);
+  now: Date,
+): DougCentralDecision[] {
   const out: DougCentralDecision[] = [];
   for (const a of mine) {
     out.push({
@@ -327,6 +299,166 @@ export async function workspaceDecisions(
 }
 
 /**
+ * One workspace's decisions that wait on this person, read with their own permissions there: approvals they may
+ * decide, proposals they may decide, and (only in the workspace the Portal belongs to) posts a client asked to change.
+ */
+export async function workspaceDecisions(
+  deps: Pick<DougCentralDeps, "db" | "portal" | "now">,
+  userId: string,
+  membership: Membership,
+  lang: CardLang,
+): Promise<DougCentralDecision[]> {
+  const { db } = deps;
+  const orgId = membership.orgId;
+  if (!can(membership, "read")) return [];
+  const now = deps.now?.() ?? new Date();
+  const [approvals, proposals, portal] = await Promise.all([
+    listApprovals(db, userId, orgId, { status: "pending", limit: APPROVALS_PER_WORKSPACE }),
+    listProposals(db, userId, orgId, { status: "pending" }),
+    portalAdjusting(deps, orgId),
+  ]);
+  const mine = approvals.filter((a) => a.canDecide && a.status === "pending" && new Date(a.expiresAt) > now);
+  const theirs = proposals.filter((p) => p.canDecide && p.status === "pending");
+  const agentIds = [
+    ...new Set([
+      ...mine.map((a) => a.agentId),
+      ...theirs.flatMap((p) => [p.proposedByAgentId, p.agentId].filter((x): x is string => !!x)),
+    ]),
+  ];
+  const names = new Map(
+    agentIds.length
+      ? (
+          await db
+            .select({ id: agents.id, name: agents.name })
+            .from(agents)
+            .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
+        ).map((a) => [a.id, a.name])
+      : [],
+  );
+  const agentOf = (id: string | null | undefined) => (id && names.has(id) ? { id, name: names.get(id) ?? "" } : null);
+  return assembleDecisions(orgId, mine, theirs, portal, agentOf, lang, now);
+}
+
+const SIMPLE_PROPOSAL_TARGETS = new Set(["org_context", "agent_instructions", "agent_role"]);
+
+/**
+ * Batched pending decidable proposals across workspaces, skipping workspaces with zero pending rows and resolving
+ * common targets (`org_context`, `agent_instructions`, `agent_role`) in batch while delegating complex targets
+ * (`memory`, `agent_settings`, `skill`, `agent_access`, or restricted `itemIds`) to `listProposals`.
+ */
+async function decidableProposalsByOrgs(
+  db: Database,
+  userId: string,
+  memberships: readonly Membership[],
+): Promise<Map<string, ProposalRow[]>> {
+  const out = new Map<string, ProposalRow[]>();
+  const orgIds = memberships.map((m) => m.orgId);
+  if (orgIds.length === 0) return out;
+  const byOrg = new Map(memberships.map((m) => [m.orgId, m]));
+  const ranked = db
+    .select({
+      id: contextProposals.id,
+      rn: sql<number>`row_number() over (partition by ${contextProposals.orgId} order by ${contextProposals.createdAt} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(contextProposals)
+    .where(and(inArray(contextProposals.orgId, orgIds), eq(contextProposals.status, "pending")))
+    .as("ranked");
+  const joined = await db
+    .select({ row: contextProposals })
+    .from(contextProposals)
+    .innerJoin(ranked, and(eq(ranked.id, contextProposals.id), lte(ranked.rn, 200)))
+    .orderBy(desc(contextProposals.createdAt));
+  if (joined.length === 0) return out;
+  const rowsByOrg = new Map<string, (typeof contextProposals.$inferSelect)[]>();
+  for (const { row } of joined) {
+    const list = rowsByOrg.get(row.orgId);
+    if (list) list.push(row);
+    else rowsByOrg.set(row.orgId, [row]);
+  }
+  const simpleOrgs: string[] = [];
+  const complexOrgs: string[] = [];
+  for (const [orgId, rows] of rowsByOrg) {
+    const m = byOrg.get(orgId);
+    if (!m) continue;
+    const isSimple = rows.every(
+      (r) => SIMPLE_PROPOSAL_TARGETS.has(r.target) && (r.itemIds.length === 0 || can(m, "review_memory")),
+    );
+    if (isSimple) simpleOrgs.push(orgId);
+    else complexOrgs.push(orgId);
+  }
+  const simpleOrgContextIds = simpleOrgs.filter((orgId) =>
+    rowsByOrg.get(orgId)?.some((r) => r.target === "org_context"),
+  );
+  const simpleAgentIds = [
+    ...new Set(
+      simpleOrgs.flatMap((orgId) => (rowsByOrg.get(orgId) ?? []).flatMap((r) => (r.agentId ? [r.agentId] : []))),
+    ),
+  ];
+  const [orgRows, agentRows, complexResults] = await Promise.all([
+    simpleOrgContextIds.length
+      ? db
+          .select({ id: organizations.id, context: organizations.context })
+          .from(organizations)
+          .where(inArray(organizations.id, simpleOrgContextIds))
+      : Promise.resolve([]),
+    simpleAgentIds.length
+      ? db
+          .select({
+            id: agents.id,
+            orgId: agents.orgId,
+            instructions: agents.instructions,
+            role: agents.role,
+            archivedAt: agents.archivedAt,
+            ...ACCESS_COLUMNS,
+          })
+          .from(agents)
+          .where(and(inArray(agents.id, simpleAgentIds), isNull(agents.deletedAt)))
+      : Promise.resolve([]),
+    Promise.all(
+      complexOrgs.map(async (orgId) => {
+        const list = await listProposals(db, userId, orgId, { status: "pending" });
+        return [orgId, list.filter((p) => p.canDecide && p.status === "pending")] as const;
+      }),
+    ),
+  ]);
+  const orgContextById = new Map(orgRows.map((o) => [o.id, o.context]));
+  const agentById = new Map(agentRows.map((a) => [`${a.orgId}:${a.id}`, a]));
+  for (const orgId of simpleOrgs) {
+    const m = byOrg.get(orgId);
+    if (!m) continue;
+    const kept: ProposalRow[] = [];
+    for (const r of rowsByOrg.get(orgId) ?? []) {
+      if (r.target === "org_context") {
+        if (!can(m, "configure")) continue;
+        const ctx = orgContextById.get(orgId);
+        if (ctx !== undefined && sha256(ctx) !== r.baseHash) continue;
+        kept.push({ ...r, canDecide: true } as ProposalRow);
+        continue;
+      }
+      const agent = r.agentId ? (agentById.get(`${orgId}:${r.agentId}`) ?? null) : null;
+      if (r.agentId && (!agent || !seesAgentDetails(agent, userId, m))) continue;
+      if (agent?.archivedAt) continue;
+      const currentText = r.target === "agent_instructions" ? agent?.instructions : agent?.role;
+      if (currentText !== undefined && sha256(currentText) !== r.baseHash) continue;
+      const decidable =
+        r.target === "agent_instructions"
+          ? can(m, "review_memory") || (!!agent && editsAgent(agent, userId, m))
+          : !agent
+            ? can(m, "manage_agents")
+            : managesAgent(agent, userId, m) || editsAgent(agent, userId, m);
+      if (decidable) kept.push({ ...r, canDecide: true } as ProposalRow);
+    }
+    if (kept.length > 0) out.set(orgId, kept);
+  }
+  for (const [orgId, list] of complexResults) {
+    if (list.length > 0) out.set(orgId, list);
+  }
+  return out;
+}
+
+/**
  * The Portal's posts a client asked to change in this workspace (`portalOf`, ADR doug-0214), without the clients that
  * workspace hid: each workspace reads only its own portal.
  */
@@ -390,14 +522,24 @@ async function workspacePulse(db: Database, userId: string, orgIds: string[]) {
 export async function getDougCentralOverview(
   deps: DougCentralDeps,
   userId: string,
-  options: DougCentralOnly & { skipInitiatives?: boolean } = {},
+  options: DougCentralOnly & {
+    skipInitiatives?: boolean;
+    /** Prefetched memberships and person row so callers like `getDougCentralBriefing` avoid duplicate reads. */
+    prefetched?: {
+      memberships?: Membership[];
+      person?: { dougCentral: unknown; locale: string | null } | null;
+    };
+  } = {},
 ): Promise<DougCentralOverview & { workspaces: DougCentralFollowed[] }> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
-  const [all, person, counts] = await Promise.all([
-    dougCentralMemberships(deps, userId),
-    personRow(db, userId),
-    notificationCountsByOrg({ db, pubsub: deps.pubsub, now: deps.now }, userId).catch(() => []),
+  const [all, person] = await Promise.all([
+    options.prefetched?.memberships
+      ? Promise.resolve(options.prefetched.memberships)
+      : dougCentralMemberships(deps, userId),
+    options.prefetched && "person" in options.prefetched
+      ? Promise.resolve(options.prefetched.person ?? null)
+      : dougCentralPerson(db, userId),
   ]);
   const prefs = dougCentralPrefsOf(person?.dougCentral);
   const lang = cardLang(person?.locale);
@@ -405,15 +547,110 @@ export async function getDougCentralOverview(
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   // A suspended workspace is not read at all (`readRefusal`); one being deleted or on hold is read but not acted on.
   const readable = memberships.filter((m) => !readRefusal(m.standing) && can(m, "read"));
-  const countOf = new Map(counts.map((c) => [c.orgId, c]));
+  const active = memberships.filter((m) => !workRefusal(m.standing) && can(m, "read"));
+  const activeOrgIds = active.map((m) => m.orgId);
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
-  const [pulse, decided] = await Promise.all([
+  const [counts, pulse, approvalsByOrg, proposalsByOrg, initiativesByOrg, portalByOrg] = await Promise.all([
+    notificationCountsByOrg({ db, pubsub: deps.pubsub, now: deps.now }, userId, readable).catch(() => []),
     workspacePulse(
       db,
       userId,
       readable.map((m) => m.orgId),
     ),
-    Promise.all(
+    active.length
+      ? withinTime(
+          listPendingApprovalsByOrgs(db, userId, active, { limitPerOrg: APPROVALS_PER_WORKSPACE }),
+          timeoutMs,
+        ).catch(() => null)
+      : Promise.resolve(new Map<string, ApprovalView[]>()),
+    active.length
+      ? withinTime(decidableProposalsByOrgs(db, userId, active), timeoutMs).catch(() => null)
+      : Promise.resolve(new Map<string, ProposalRow[]>()),
+    options.skipInitiatives || activeOrgIds.length === 0
+      ? Promise.resolve(new Map<string, CentralInitiative[]>())
+      : withinTime(activeInitiativesByOrgs(db, activeOrgIds, userId, now), timeoutMs)
+          .then(
+            (map) =>
+              new Map(
+                [...map.entries()].map(([orgId, items]) => [
+                  orgId,
+                  items.map(({ source: _, ...item }) => item).filter(inDougCentral),
+                ]),
+              ),
+          )
+          .catch(() => null),
+    deps.portal && active.length
+      ? Promise.all(
+          active.map(
+            async (m) =>
+              [m.orgId, await withinTime(portalAdjusting(deps, m.orgId), timeoutMs).catch(() => null)] as const,
+          ),
+        ).then((entries) => new Map(entries))
+      : Promise.resolve(new Map<string, PortalItem[] | null>()),
+  ]);
+  const countOf = new Map(counts.map((c) => [c.orgId, c]));
+  // Fall back to per-workspace reads only if a batched DB read failed/timed out, preserving per-workspace isolation.
+  let decided: { orgId: string; ok: boolean; list: DougCentralDecision[]; initiatives: CentralInitiative[] }[];
+  if (approvalsByOrg !== null && proposalsByOrg !== null && initiativesByOrg !== null) {
+    const keptApprovals = new Map<string, ApprovalView[]>();
+    const agentIds = new Set<string>();
+    const agentOrgIds = new Set<string>();
+    for (const m of active) {
+      const portal = deps.portal ? portalByOrg.get(m.orgId) : [];
+      if (portal === null) continue;
+      const mine = (approvalsByOrg.get(m.orgId) ?? []).filter(
+        (a) => a.canDecide && a.status === "pending" && new Date(a.expiresAt) > now,
+      );
+      const theirs = proposalsByOrg.get(m.orgId) ?? [];
+      keptApprovals.set(m.orgId, mine);
+      for (const a of mine) {
+        agentIds.add(a.agentId);
+        agentOrgIds.add(m.orgId);
+      }
+      for (const p of theirs) {
+        if (p.proposedByAgentId) {
+          agentIds.add(p.proposedByAgentId);
+          agentOrgIds.add(m.orgId);
+        }
+        if (p.agentId) {
+          agentIds.add(p.agentId);
+          agentOrgIds.add(m.orgId);
+        }
+      }
+    }
+    const agentNames = new Map<string, string>(
+      agentIds.size
+        ? (
+            await db
+              .select({ orgId: agents.orgId, id: agents.id, name: agents.name })
+              .from(agents)
+              .where(and(inArray(agents.orgId, [...agentOrgIds]), inArray(agents.id, [...agentIds])))
+          ).map((a) => [`${a.orgId}:${a.id}`, a.name])
+        : [],
+    );
+    decided = memberships.map((m) => {
+      const orgId = m.orgId;
+      if (workRefusal(m.standing) || !can(m, "read")) return { orgId, ok: true, list: [], initiatives: [] };
+      const portal = deps.portal ? (portalByOrg.get(orgId) ?? null) : [];
+      const initiatives = initiativesByOrg.get(orgId) ?? [];
+      if (portal === null) return { orgId, ok: false, list: [], initiatives };
+      const agentOf = (id: string | null | undefined) => {
+        const key = id ? `${orgId}:${id}` : "";
+        return id && agentNames.has(key) ? { id, name: agentNames.get(key) ?? "" } : null;
+      };
+      const list = assembleDecisions(
+        orgId,
+        keptApprovals.get(orgId) ?? [],
+        proposalsByOrg.get(orgId) ?? [],
+        portal,
+        agentOf,
+        lang,
+        now,
+      );
+      return { orgId, ok: true, list, initiatives };
+    });
+  } else {
+    decided = await Promise.all(
       memberships.map(async (m) => {
         const orgId = m.orgId;
         if (workRefusal(m.standing) || !can(m, "read")) return { orgId, ok: true, list: [], initiatives: [] };
@@ -428,8 +665,8 @@ export async function getDougCentralOverview(
         ]);
         return { orgId, ok: list !== null && initiatives !== null, list: list ?? [], initiatives: initiatives ?? [] };
       }),
-    ),
-  ]);
+    );
+  }
   const decisionsOf = new Map(decided.map((d) => [d.orgId, d]));
   const workspaces: DougCentralFollowed[] = memberships.map((m) => {
     const readableHere = !readRefusal(m.standing);

@@ -4,6 +4,7 @@ import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@dougbot/client/lib/work-ar
 import {
   acceptInvitation,
   accountDeletionPlan,
+  accountSummariesForUsers,
   addHostComputer,
   announceMembers,
   announceProfile,
@@ -29,13 +30,14 @@ import {
   invitationLogoFile,
   invitationState,
   isAgentesCloud,
-  isEmailVerified,
   isValidTimeZone,
   joinStatus,
   LEGACY_ONBOARDING_STEPS,
   listInvitations,
   listMembers,
   listMemberships,
+  listMembershipsForUsers,
+  type Membership,
   memberPasswordLink,
   myAccount,
   NotFoundError,
@@ -46,8 +48,7 @@ import {
   onboardingStepOf,
   orgLogoFile,
   pinnedOwner,
-  portalEmbeddedOf,
-  portalOf,
+  portalWorkspace,
   previewInvitation,
   queueInvitationEmail,
   removalPreview,
@@ -79,6 +80,7 @@ import {
   undoEmailChange,
   undoneSince,
   unfinishedWorkspaces,
+  unfinishedWorkspacesForUsers,
   updateMyProfile,
   updateOrganization,
   updateOrgSettings,
@@ -296,19 +298,118 @@ export function accountRoutes(deps: AppDeps) {
     emailDelivers: deps.adapters.email.delivers === true,
     ownerKey: Boolean(config.OWNER_KEY_SHA256),
   });
+  /**
+   * Computes `{ here, embedded }` portal flags for each membership without re-querying `organization_settings`
+   * (`listMemberships` already joined `projectManagement`). Matches `portalOf` + `portalEmbeddedOf` verbatim.
+   */
+  const portalsForMemberships = async (
+    list: readonly Pick<Membership, "orgId" | "projectManagement">[],
+  ): Promise<Map<string, { here: boolean; embedded: boolean }>> => {
+    const source = deps.adapters.approvalPortal;
+    const out = new Map<string, { here: boolean; embedded: boolean }>();
+    if (!source || list.length === 0) return out;
+    const eligible: string[] = [];
+    const seen = new Set<string>();
+    for (const m of list) {
+      if (seen.has(m.orgId)) continue;
+      seen.add(m.orgId);
+      if (m.projectManagement === false) {
+        out.set(m.orgId, { here: false, embedded: false });
+      } else {
+        eligible.push(m.orgId);
+      }
+    }
+    if (eligible.length === 0) return out;
+    if ("forOrg" in source) {
+      const resolveOne = async (orgId: string) => {
+        const portal = await source.forOrg(orgId);
+        const embedded = Boolean(portal) && (await source.embedded(orgId));
+        out.set(orgId, { here: Boolean(portal), embedded });
+      };
+      // Warm any shared bridge cache once before resolving remaining workspaces in parallel.
+      await resolveOne(eligible[0] as string);
+      if (eligible.length > 1) await Promise.all(eligible.slice(1).map(resolveOne));
+    } else {
+      const ownerOrgId = await portalWorkspace(db);
+      const singleEmbedded = Boolean(deps.adapters.approvalPortalEmbedded);
+      for (const orgId of eligible) {
+        const here = ownerOrgId === orgId;
+        out.set(orgId, { here, embedded: here && singleEmbedded });
+      }
+    }
+    return out;
+  };
+  /** Formats a person's visible workspaces consistently for `/me` and `/device-accounts`. */
+  const formatOrganizations = (
+    memberships: readonly Membership[],
+    extras: {
+      unfinished: Awaited<ReturnType<typeof unfinishedWorkspaces>>;
+      brandWaits: ReadonlySet<string>;
+      deletions: Awaited<ReturnType<typeof workspaceDeletions>>;
+      portals: ReadonlyMap<string, { here: boolean; embedded: boolean }>;
+      now: number;
+    },
+  ): z.infer<typeof Organization>[] => {
+    const onboardingOf = (orgId: string) => extras.unfinished.find((u) => u.organization.id === orgId);
+    // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
+    return memberships
+      .filter((m) => !hidesBugDesk(bugReportDesk(config), m))
+      .map((m) => {
+        const setup = onboardingOf(m.orgId);
+        const deleting = extras.deletions.get(m.orgId);
+        return {
+          id: m.orgId,
+          name: m.orgName,
+          role: m.role,
+          permissions: [...m.permissions],
+          rank: m.rank,
+          logo: m.orgLogo ?? null,
+          ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
+          ...(m.start ? { start: m.start } : {}),
+          showActivity: m.showActivity ?? false,
+          agentStyle: m.agentStyle ?? null,
+          chatPrefs: m.chatPrefs ?? {},
+          mode: m.mode ?? "team",
+          hiddenTools: m.hiddenTools ?? [],
+          projectManagement: m.projectManagement ?? true,
+          portal: extras.portals.get(m.orgId)?.here ?? false,
+          portalEmbedded: extras.portals.get(m.orgId)?.embedded ?? false,
+          ...(m.standing
+            ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
+            : {}),
+          ...(setup
+            ? {
+                onboarding: {
+                  // A row an older server left on a step that is gone reads as the one that took its place.
+                  step: onboardingStepOf(setup.organization.onboardingStep),
+                  generalChannelId: setup.general.id,
+                  ...(extras.brandWaits.has(m.orgId) ? { brandPending: true } : {}),
+                },
+              }
+            : {}),
+          ...(deleting
+            ? {
+                deletion: {
+                  dueAt: deleting.dueAt.getTime() > extras.now ? deleting.dueAt.toISOString() : null,
+                  requestedAt: iso(deleting.requestedAt),
+                  requestedBy: deleting.requestedBy,
+                },
+              }
+            : {}),
+        };
+      });
+  };
   /** `GET /me`'s body; null once the account is deleted. */
   const meBody = async (user: { id: string; name: string; email: string }): Promise<z.infer<typeof Me> | null> => {
-    const [memberships, password, verified, creates, unfinished, account, onThisMac] = await Promise.all([
+    const [memberships, creates, unfinished, account, onThisMac] = await Promise.all([
       listMemberships(db, user.id),
-      hasPassword(db, user.id),
-      isEmailVerified(db, user.id),
       canCreateWorkspace(db, user.id, workspacePolicy(config)),
       unfinishedWorkspaces(db, user.id),
       myAccount(db, user.id),
       confirmsOnThisMac(proofDeps(), user.id),
     ]);
-    if (verified === null) return null;
-    const onboardingOf = (orgId: string) => unfinished.find((u) => u.organization.id === orgId);
+    if (account.emailVerified === null) return null;
+    const deletingOrgIds = memberships.filter((m) => m.standing?.deletionDueAt != null).map((m) => m.orgId);
     const [brandWaits, deletions, portals, updateNotice] = await Promise.all([
       unfinished.length > 0
         ? brandPendingIn(
@@ -316,26 +417,10 @@ export function accountRoutes(deps: AppDeps) {
             unfinished.map((u) => u.organization.id),
           )
         : Promise.resolve(new Set<string>()),
-      workspaceDeletions(
-        db,
-        memberships.map((m) => m.orgId),
-      ),
-      deps.adapters.approvalPortal
-        ? Promise.all(
-            memberships.map(async (m) => {
-              const portal = await portalOf(db, deps.adapters.approvalPortal, m.orgId);
-              const embedded =
-                Boolean(portal) &&
-                (await portalEmbeddedOf(
-                  db,
-                  deps.adapters.approvalPortal,
-                  m.orgId,
-                  deps.adapters.approvalPortalEmbedded,
-                ));
-              return [m.orgId, { here: Boolean(portal), embedded }] as const;
-            }),
-          ).then((list) => new Map(list))
-        : Promise.resolve(new Map<string, { here: boolean; embedded: boolean }>()),
+      deletingOrgIds.length > 0
+        ? workspaceDeletions(db, deletingOrgIds)
+        : Promise.resolve(new Map() as Awaited<ReturnType<typeof workspaceDeletions>>),
+      portalsForMemberships(memberships),
       updateNoticeFor(user.id, memberships),
     ]);
     const now = Date.now();
@@ -345,8 +430,8 @@ export function accountRoutes(deps: AppDeps) {
         name: account.name ?? user.name,
         email: user.email,
         image: account.image,
-        hasPassword: password,
-        emailVerified: verified,
+        hasPassword: account.hasPassword,
+        emailVerified: account.emailVerified,
         confirmsOnThisMac: onThisMac,
         locale: account.locale,
         localeAuto: account.localeAuto,
@@ -367,53 +452,7 @@ export function accountRoutes(deps: AppDeps) {
         account.dougCentral,
         memberships.filter((m) => !hidesBugDesk(bugReportDesk(config), m)),
       ),
-      // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
-      organizations: memberships
-        .filter((m) => !hidesBugDesk(bugReportDesk(config), m))
-        .map((m) => {
-          const setup = onboardingOf(m.orgId);
-          const deleting = deletions.get(m.orgId);
-          return {
-            id: m.orgId,
-            name: m.orgName,
-            role: m.role,
-            permissions: [...m.permissions],
-            rank: m.rank,
-            logo: m.orgLogo ?? null,
-            ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
-            ...(m.start ? { start: m.start } : {}),
-            showActivity: m.showActivity ?? false,
-            agentStyle: m.agentStyle ?? null,
-            chatPrefs: m.chatPrefs ?? {},
-            mode: m.mode ?? "team",
-            hiddenTools: m.hiddenTools ?? [],
-            projectManagement: m.projectManagement ?? true,
-            portal: portals.get(m.orgId)?.here ?? false,
-            portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
-            ...(m.standing
-              ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
-              : {}),
-            ...(setup
-              ? {
-                  onboarding: {
-                    // A row an older server left on a step that is gone reads as the one that took its place.
-                    step: onboardingStepOf(setup.organization.onboardingStep),
-                    generalChannelId: setup.general.id,
-                    ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
-                  },
-                }
-              : {}),
-            ...(deleting
-              ? {
-                  deletion: {
-                    dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
-                    requestedAt: iso(deleting.requestedAt),
-                    requestedBy: deleting.requestedBy,
-                  },
-                }
-              : {}),
-          };
-        }),
+      organizations: formatOrganizations(memberships, { unfinished, brandWaits, deletions, portals, now }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       ...updateNotice,
@@ -971,19 +1010,57 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { accounts, cookies } = await deviceAccountsOf(deps.auth, c.req.raw.headers);
-      const listed = await Promise.all(
-        accounts.map(async (a) => {
-          const [me, unread] = await Promise.all([
-            meBody(a.user),
-            notificationCountsByOrg({ db, pubsub: deps.adapters.pubsub }, a.user.id),
-          ]);
-          if (!me) return null;
-          const { id, name, email, image } = me.user;
-          return { current: a.current, user: { id, name, email, image }, organizations: me.organizations, unread };
-        }),
-      );
       for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
-      return c.json({ accounts: listed.filter((a) => a !== null) }, 200);
+      if (accounts.length === 0) return c.json({ accounts: [] }, 200);
+      const userIds = accounts.map((a) => a.user.id);
+      const [usersById, membershipsByUser, unfinishedByUser] = await Promise.all([
+        accountSummariesForUsers(db, userIds),
+        listMembershipsForUsers(db, userIds),
+        unfinishedWorkspacesForUsers(db, userIds),
+      ]);
+      const liveAccounts = accounts.filter((a) => usersById.has(a.user.id));
+      if (liveAccounts.length === 0) return c.json({ accounts: [] }, 200);
+      const allMemberships = liveAccounts.flatMap((a) => membershipsByUser.get(a.user.id) ?? []);
+      const unfinishedOrgIds = [
+        ...new Set(liveAccounts.flatMap((a) => (unfinishedByUser.get(a.user.id) ?? []).map((u) => u.organization.id))),
+      ];
+      const deletingOrgIds = [
+        ...new Set(allMemberships.filter((m) => m.standing?.deletionDueAt != null).map((m) => m.orgId)),
+      ];
+      const [brandWaits, deletions, portals, unreadList] = await Promise.all([
+        unfinishedOrgIds.length > 0 ? brandPendingIn(db, unfinishedOrgIds) : Promise.resolve(new Set<string>()),
+        deletingOrgIds.length > 0
+          ? workspaceDeletions(db, deletingOrgIds)
+          : Promise.resolve(new Map() as Awaited<ReturnType<typeof workspaceDeletions>>),
+        portalsForMemberships(allMemberships),
+        Promise.all(
+          liveAccounts.map((a) =>
+            notificationCountsByOrg(
+              { db, pubsub: deps.adapters.pubsub },
+              a.user.id,
+              membershipsByUser.get(a.user.id) ?? [],
+            ),
+          ),
+        ),
+      ]);
+      const now = Date.now();
+      const listed = liveAccounts.map((a, i) => {
+        const saved = usersById.get(a.user.id);
+        const memberships = membershipsByUser.get(a.user.id) ?? [];
+        const unfinished = unfinishedByUser.get(a.user.id) ?? [];
+        return {
+          current: a.current,
+          user: {
+            id: a.user.id,
+            name: saved?.name ?? a.user.name,
+            email: a.user.email,
+            image: saved?.image ?? null,
+          },
+          organizations: formatOrganizations(memberships, { unfinished, brandWaits, deletions, portals, now }),
+          unread: unreadList[i] ?? [],
+        };
+      });
+      return c.json({ accounts: listed }, 200);
     },
   );
 

@@ -13,6 +13,7 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   ne,
   or,
   type SQL,
@@ -21,7 +22,7 @@ import {
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
-import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
+import { type ActiveCover, activeCoversFrom, activeCoversTo, activeCoversToByOrgs } from "./approval-covers";
 import {
   type ApprovalDraft,
   type ApprovalEdits,
@@ -1820,6 +1821,102 @@ export async function listApprovals(
     options.ids !== undefined,
     actorId,
   );
+}
+
+const seenByMulti = (actorId: string) =>
+  or(
+    decidableBySql(actorId),
+    eq(approvals.decidedByUserId, actorId),
+    eq(approvals.ownerUserId, actorId),
+    sql`coalesce(${approvals.approvers} -> 'userIds', '[]'::jsonb) @> to_jsonb(${actorId}::text)`,
+    sql`exists (select 1 from ${channelMembers} cm where cm.org_id = "approvals"."org_id"
+      and cm.channel_id = "approvals"."channel_id" and cm.user_id = ${actorId})`,
+    taskReaderSql(sql`"approvals"."channel_id"`, sql`${actorId}::text`),
+    fileConversationReaderSql(sql`"approvals"."channel_id"`, sql`${actorId}::text`),
+  );
+
+const personalSeenByMulti = (actorId: string) =>
+  or(
+    sql`not coalesce((${approvals.approvers} ->> 'personal')::boolean, false)`,
+    sql`${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)`,
+    sql`exists (select 1 from ${channelMembers} cm where cm.org_id = "approvals"."org_id"
+      and cm.channel_id = "approvals"."channel_id" and cm.user_id = ${actorId})`,
+  );
+
+/**
+ * Pending approvals across several workspaces the caller reads, capped at `limitPerOrg` per workspace,
+ * matching `listApprovals(..., { status: "pending", limit })` per workspace.
+ */
+export async function listPendingApprovalsByOrgs(
+  db: Database,
+  actorId: string,
+  memberships: readonly Membership[],
+  options: { limitPerOrg?: number } = {},
+): Promise<Map<string, ApprovalView[]>> {
+  const out = new Map<string, ApprovalView[]>();
+  const readable = memberships.filter((m) => can(m, "read"));
+  if (readable.length === 0) return out;
+  const byOrg = new Map(readable.map((m) => [m.orgId, m]));
+  const adminOrgIds = readable.filter((m) => can(m, "approve_actions")).map((m) => m.orgId);
+  const memberOrgIds = readable.filter((m) => !can(m, "approve_actions")).map((m) => m.orgId);
+  const orgFilter =
+    adminOrgIds.length && memberOrgIds.length
+      ? or(inArray(approvals.orgId, adminOrgIds), and(inArray(approvals.orgId, memberOrgIds), seenByMulti(actorId)))
+      : adminOrgIds.length
+        ? inArray(approvals.orgId, adminOrgIds)
+        : and(inArray(approvals.orgId, memberOrgIds), seenByMulti(actorId));
+  const limit = Math.min(options.limitPerOrg ?? 100, 500);
+  const ranked = db
+    .select({
+      id: approvals.id,
+      rn: sql<number>`row_number() over (partition by ${approvals.orgId} order by ${approvals.createdAt} desc)`.as(
+        "rn",
+      ),
+    })
+    .from(approvals)
+    .where(and(eq(approvals.status, "pending"), orgFilter, personalSeenByMulti(actorId)))
+    .as("ranked");
+  const joined = await db
+    .select({ row: approvals })
+    .from(approvals)
+    .innerJoin(ranked, and(eq(ranked.id, approvals.id), lte(ranked.rn, limit)))
+    .orderBy(desc(approvals.createdAt));
+  const rows = joined.map((j) => j.row);
+  if (rows.length === 0) return out;
+  const orgIdsWithRows = [...new Set(rows.map((r) => r.orgId))];
+  const askingIds = [...new Set(rows.filter((r) => adminsDecide(r)).map((r) => r.agentId))];
+  const [coversByOrg, askingRows] = await Promise.all([
+    activeCoversToByOrgs(db, orgIdsWithRows, actorId),
+    askingIds.length
+      ? db
+          .select({ id: agents.id, orgId: agents.orgId, ...REACH_COLUMNS })
+          .from(agents)
+          .where(and(inArray(agents.orgId, orgIdsWithRows), inArray(agents.id, askingIds)))
+      : Promise.resolve([]),
+  ]);
+  const asking = new Map<string, AskingAgent>(askingRows.map((a) => [`${a.orgId}:${a.id}`, a]));
+  const allViews = await viewsOf(
+    db,
+    rows,
+    (r) => {
+      const m = byOrg.get(r.orgId) ?? null;
+      const covers = coversByOrg.get(r.orgId) ?? [];
+      return (
+        decides(r, actorId, m, asking.get(`${r.orgId}:${r.agentId}`) ?? null) || coveredFor(r, actorId, covers) !== null
+      );
+    },
+    false,
+    actorId,
+  );
+  for (let i = 0; i < rows.length; i++) {
+    const orgId = rows[i]?.orgId;
+    const view = allViews[i];
+    if (!orgId || !view) continue;
+    const list = out.get(orgId);
+    if (list) list.push(view);
+    else out.set(orgId, [view]);
+  }
+  return out;
 }
 
 export async function getApproval(db: Database, actorId: string, orgId: string, approvalId: string) {

@@ -28,7 +28,7 @@ import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
-import { listMemberships, requirePermission } from "./organizations";
+import { listMemberships, type Membership, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
@@ -1649,9 +1649,12 @@ export async function notificationCounts(deps: NotificationDeps, userId: string,
 export async function notificationCountsByOrg(
   deps: NotificationDeps,
   userId: string,
+  prefetchedMemberships?: readonly Pick<Membership, "orgId" | "permissions">[],
 ): Promise<{ orgId: string; unread: number; waiting: number }[]> {
   const now = nowOf(deps);
-  const memberships = (await listMemberships(deps.db, userId)).filter((m) => m.permissions.has("read"));
+  const memberships = (prefetchedMemberships ?? (await listMemberships(deps.db, userId))).filter((m) =>
+    m.permissions.has("read"),
+  );
   if (memberships.length === 0) return [];
   if (memberships.length === 1) {
     const m = memberships[0] as (typeof memberships)[number];
