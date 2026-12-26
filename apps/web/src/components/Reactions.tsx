@@ -91,6 +91,8 @@ export function useMessageReactions(
   return { list, toggle, pending: mutation.isPending, userId: me.user.id };
 }
 
+export type MessageReactionsState = ReturnType<typeof useMessageReactions>;
+
 /** "Reagir" on the hover bar: the picker; picking an emoji I already gave takes it back. */
 export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
   const { t } = useTranslation();
@@ -127,20 +129,52 @@ export function MessageReactions({
   messageId,
   initial,
   feedback,
+  reactions,
 }: {
   messageId: string;
   initial?: ReactionCount[];
   /** An agent's reply: 👍/👎 replace each other (they teach the agent). */
   feedback?: boolean;
+  /** Shared reactions state lifted to the row so the timeline mounts one subscription instead of three. */
+  reactions?: MessageReactionsState;
+}) {
+  if (reactions) {
+    const shown = reactions.list.filter((r) => r.count > 0);
+    if (shown.length === 0) return null;
+    return <MessageReactionsView shown={shown} toggle={reactions.toggle} userId={reactions.userId} />;
+  }
+  return <OwnMessageReactions messageId={messageId} initial={initial} feedback={feedback} />;
+}
+
+function OwnMessageReactions({
+  messageId,
+  initial,
+  feedback,
+}: {
+  messageId: string;
+  initial?: ReactionCount[];
+  feedback?: boolean;
+}) {
+  const { list, toggle, userId } = useMessageReactions(messageId, initial, { feedback });
+  const shown = list.filter((r) => r.count > 0);
+  if (shown.length === 0) return null;
+  return <MessageReactionsView shown={shown} toggle={toggle} userId={userId} />;
+}
+
+function MessageReactionsView({
+  shown,
+  toggle,
+  userId,
+}: {
+  shown: ReactionCount[];
+  toggle: (reaction: string) => void;
+  userId: string;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
-  const { list, toggle, userId } = useMessageReactions(messageId, initial, { feedback });
-  const shown = list.filter((r) => r.count > 0);
-  if (shown.length === 0) return null;
   const nameOf = (id: string) =>
     id === userId ? t("reactions.you") : (dir.memberById.get(id)?.name ?? t("reactions.someone"));
   const agentName = (id: string) => dir.anyAgent(id)?.name ?? t("reactions.someone");

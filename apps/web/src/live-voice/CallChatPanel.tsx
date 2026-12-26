@@ -7,7 +7,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useChannelRealtime, useStreams } from "@/realtime/context";
+import { useChannelRealtime, useStreamsStructural } from "@/realtime/context";
 import { MicOffIcon, ScreenOffIcon, ScreenShareIcon } from "./icons";
 
 export interface CallPanelPerson {
@@ -70,7 +70,9 @@ export function CallChatPanel({
   const messagesQ = useMessages(org.id, channelId, tab === "chat");
   const post = usePostMessage(org.id, channelId, { me: { id: me.user.id } });
 
-  const activeRuns = useStreams((s) => runsInChannel(s, channelId).filter((r) => agentStateOfRun(r) !== "idle"));
+  const activeRuns = useStreamsStructural((s) =>
+    runsInChannel(s, channelId).filter((r) => agentStateOfRun(r) !== "idle"),
+  );
 
   const visible = useMemo(
     () => (messagesQ.data ?? []).filter((m) => !m.threadId && m.body.trim().length > 0).slice(-60),

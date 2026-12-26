@@ -1,5 +1,5 @@
 import type { Message, ThreadInfo, ThreadStartMeta } from "../api/types";
-import { clockHour } from "./format";
+import { clockHour, formatDateWith } from "./format";
 import { plainLine } from "./markdown";
 
 /**
@@ -71,19 +71,19 @@ const sameDay = (a: Date, b: Date) =>
 export function timeSpan(locale: string, fromIso: string, toIso: string): string {
   const from = new Date(fromIso);
   const to = new Date(toIso);
-  const time = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" });
+  const timeOpts: Intl.DateTimeFormatOptions = { hour: clockHour(locale), minute: "2-digit" };
   if (sameDay(from, to)) {
-    const a = time.format(from);
-    const b = time.format(to);
+    const a = formatDateWith(locale, from, timeOpts);
+    const b = formatDateWith(locale, to, timeOpts);
     return a === b ? a : `${a}–${b}`;
   }
-  const full = new Intl.DateTimeFormat(locale, {
+  const fullOpts: Intl.DateTimeFormatOptions = {
     day: "numeric",
     month: "short",
     hour: clockHour(locale),
     minute: "2-digit",
-  });
-  return `${full.format(from)} – ${full.format(to)}`;
+  };
+  return `${formatDateWith(locale, from, fullOpts)} – ${formatDateWith(locale, to, fullOpts)}`;
 }
 
 /** The name a thread shows: its title, else its root's text. */
@@ -225,13 +225,25 @@ export function selectionOf(list: Message[], ctx: ThreadInfo["context"]): RangeS
  */
 export function contextMarks(threads: ThreadInfo[], list: Message[], channelId: string): Set<string> {
   const marks = new Set<string>();
+  if (threads.length === 0 || list.length === 0) return marks;
   const top = rangeCandidates(list);
+  if (top.length === 0) return marks;
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < top.length; i++) {
+    const m = top[i];
+    if (m) indexById.set(m.id, i);
+  }
   for (const t of threads) {
     const ctx = t.context;
     if (!ctx || ctx.moved || ctx.channelId !== channelId || t.state === "archived") continue;
-    const sel = selectionOf(top, ctx);
-    if (!sel) continue;
-    for (const m of selectionInfo(top, sel).included) marks.add(m.id);
+    const ia = indexById.get(ctx.firstMessageId);
+    const ib = indexById.get(ctx.lastMessageId);
+    if (ia === undefined || ib === undefined || ib < ia) continue;
+    const excluded = ctx.excludedMessageIds.length > 0 ? new Set(ctx.excludedMessageIds) : null;
+    for (let i = ia; i <= ib; i++) {
+      const m = top[i];
+      if (m && (!excluded || !excluded.has(m.id))) marks.add(m.id);
+    }
   }
   return marks;
 }

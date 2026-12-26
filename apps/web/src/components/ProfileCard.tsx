@@ -60,7 +60,7 @@ import { type AgentShown, agentLine, personLine, useAgentPresence, usePersonPres
 import { type MenuEntry, tidy } from "@/lib/context-menu";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { useAgentMenu, usePersonMenu } from "./entity-menus";
 import "./profile-card.css";
 
@@ -487,7 +487,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   // Its presence from its work and its line (ADR 0084): its own words or what it is doing now, and where.
   const shown = useAgentPresence(agent.id);
   const line = agentLine(t, shown?.line ?? null, i18n.language);
-  const workingIn = useStreams((s) => agentWorkingIn(s, agent.id));
+  const workingIn = useStreamsStructural((s) => agentWorkingIn(s, agent.id));
   const busy = workingIn !== null;
   const here = workingIn ? channels?.find((c) => c.id === workingIn)?.name : undefined;
   const toComputer = opensComputer

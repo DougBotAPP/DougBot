@@ -2,7 +2,7 @@ import type { BrowserHandoff, BrowserStep, ScreenKind } from "@dougbot/client";
 import { HELD_STALE_MS, isHeldTakeover, useAgentBrowserHandoff } from "@dougbot/client";
 import type { TFunction } from "i18next";
 import { useOrg } from "@/components/org-context";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 
 const BROWSER_STEPS = [
   "browser_do",
@@ -69,6 +69,6 @@ export function stepText(t: TFunction, s: BrowserStep, screen: ScreenKind = "bro
 export function useHeldTakeover(agentId: string, runId: string, enabled = true): BrowserHandoff | null {
   const { org } = useOrg();
   const open = useAgentBrowserHandoff(org.id, agentId, enabled, HELD_STALE_MS);
-  const liveHere = useStreams((s) => Boolean(s.runs[runId]));
+  const liveHere = useStreamsStructural((s) => Boolean(s.runs[runId]));
   return !liveHere && open.data && isHeldTakeover(open.data, runId) ? open.data : null;
 }

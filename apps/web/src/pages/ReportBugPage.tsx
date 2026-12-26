@@ -37,7 +37,7 @@ import { dropPreviews, type Picked, pickFiles, useDropAnywhere } from "@/hooks/u
 import { canRecordScreen, clock, useScreenRecorder } from "@/hooks/useScreenRecorder";
 import { signOutByHand } from "@/hooks/useSignOut";
 import { voiceLabels } from "@/lib/voice-labels";
-import { RealtimeProvider, useStreams } from "@/realtime/context";
+import { RealtimeProvider, useStreamsStructural } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import { ReportTour, useTour } from "./report-bug/ReportTour";
 import { TeamNow } from "./report-bug/TeamNow";
@@ -184,7 +184,7 @@ function useElapsedSince(from: number | null): number {
 /** When the agent started on what it does now in this conversation, from its live runs; null while it rests. */
 function useWorkingSince(channelId: string): number | null {
   // A number, not the runs: the list redraws only when the start moves.
-  const since = useStreams((s) => {
+  const since = useStreamsStructural((s) => {
     const starts = runsInChannel(s, channelId)
       .filter((r) => ACTIVE_RUN.has(r.status))
       .map((r) => workingSinceOf(r) ?? 0);

@@ -13,7 +13,7 @@ import { AgentCover } from "@/components/Sky";
 import { UsageQueueChip } from "@/components/UsageQueue";
 import { ownsOrManages } from "@/lib/agent-edit";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { useAgentEdit } from "./context";
 
 const LIVE = new Set(["running", "queued", "thinking", "waiting_approval"]);
@@ -33,7 +33,7 @@ function editNameSoon(tries = 5) {
 
 /** The agent's live run, if any: "status|channelId|connector" (a string, so the selector is stable). */
 function useLiveRun(agentId: string) {
-  const key = useStreams((s) => {
+  const key = useStreamsStructural((s) => {
     let found: { status: string; channelId: string; connector: string } | null = null;
     for (const r of Object.values(s.runs)) {
       if (r.agentId !== agentId || !LIVE.has(r.status)) continue;

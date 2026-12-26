@@ -100,6 +100,7 @@ export function useWhatsAppChats(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(orgId) && Boolean(accountId) && Boolean(api.whatsapp),
+    structuralSharing: false,
   });
 }
 
@@ -140,6 +141,7 @@ export function useWhatsAppMessages(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(orgId) && Boolean(accountId) && Boolean(chatId) && Boolean(api.whatsapp),
+    structuralSharing: false,
   });
 }
 
