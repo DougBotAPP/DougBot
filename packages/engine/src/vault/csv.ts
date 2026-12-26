@@ -8,7 +8,7 @@
  * replaces the saved password. Within one file the first row wins.
  */
 import { MAX_SECRET_BYTES, vaultOrigin } from "@dougbot/adapters";
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { splitRecords } from "../csv-rows";
@@ -281,13 +281,37 @@ export async function importVaultCsv(
 
   await db.transaction(async (tx) => {
     for (let i = 0; i < newRows.length; i += 500) await tx.insert(vaultItems).values(newRows.slice(i, i + 500));
-    for (const { item, sealed } of replaced) {
-      const [done] = await tx
-        .update(vaultItems)
-        .set({ ...sealed, previousSecrets: [], updatedAt: now })
-        .where(and(eq(vaultItems.id, item.id), eq(vaultItems.secretVersion, item.secretVersion)))
-        .returning({ id: vaultItems.id });
-      if (!done) throw new ConflictError("Some logins changed meanwhile. Import again.", "vault.changed_meanwhile");
+    for (let i = 0; i < replaced.length; i += 500) {
+      const chunk = replaced.slice(i, i + 500).map(({ item, sealed }) => ({
+        id: item.id,
+        expected_ver: item.secretVersion,
+        secret_ciphertext: sealed.secretCiphertext,
+        wrapped_data_key: sealed.wrappedDataKey,
+        kek_id: sealed.kekId,
+        secret_version: sealed.secretVersion,
+      }));
+      const done = rowsOf<{ id: string }>(
+        await tx.execute(sql`update ${vaultItems} as vi
+          set secret_ciphertext = v.secret_ciphertext,
+              wrapped_data_key = v.wrapped_data_key,
+              kek_id = v.kek_id,
+              secret_version = v.secret_version,
+              previous_secrets = '[]'::jsonb,
+              updated_at = ${now.toISOString()}::timestamptz
+          from jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) as v(
+            id uuid,
+            expected_ver integer,
+            secret_ciphertext text,
+            wrapped_data_key text,
+            kek_id text,
+            secret_version integer
+          )
+          where vi.org_id = ${orgId}::uuid and vi.id = v.id and vi.secret_version = v.expected_ver
+          returning vi.id`),
+      );
+      if (done.length !== chunk.length) {
+        throw new ConflictError("Some logins changed meanwhile. Import again.", "vault.changed_meanwhile");
+      }
     }
     const uses = [
       ...newRows.map((row) => ({ orgId, itemId: row.id as string, action: "create", userId, createdAt: now })),

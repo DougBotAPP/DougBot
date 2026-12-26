@@ -4,8 +4,18 @@ import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineRow, machineOnline } from "./machines";
 import { assertActiveMembership, can, getMembership, requireActiveMembership } from "./organizations";
+import { accountInUse, readRefusal, STANDING_COLUMNS } from "./standing";
 
-const { accountMachineLinks, agentRuns, agents, channelMembers, machineCalibrations, machines, organizations } = schema;
+const {
+  accountMachineLinks,
+  agentRuns,
+  agents,
+  machineCalibrations,
+  machines,
+  organizationMembers,
+  organizations,
+  users,
+} = schema;
 
 /**
  * Agents on several computers of the same account (docs/adr/doug-0160-cross-machine-agent-channels.md): which
@@ -194,12 +204,12 @@ export async function listAccountPersonalMachines(
 ): Promise<AccountMachine[]> {
   await requireActiveMembership(db, userId, currentOrgId);
   const orgRows = await db
-    .select({ id: organizations.id, name: organizations.name })
-    .from(schema.organizationMembers)
-    .innerJoin(organizations, eq(organizations.id, schema.organizationMembers.orgId))
-    .where(eq(schema.organizationMembers.userId, userId));
-  const active: { id: string; name: string }[] = [];
-  for (const o of orgRows) if (await activeMember(db, userId, o.id)) active.push(o);
+    .select({ id: organizations.id, name: organizations.name, standing: STANDING_COLUMNS })
+    .from(organizationMembers)
+    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(organizationMembers.userId, userId), accountInUse));
+  const active = orgRows.filter((o) => !readRefusal(o.standing));
   if (active.length === 0) return [];
   const rows = await db
     .select()
@@ -276,6 +286,40 @@ export async function resolveOrgMachine(
   return machine ? { machine, link } : null;
 }
 
+/** Batch version of `linkHolds`: maps `link.id` → `MachineRow` for every link that still holds (2 queries total). */
+async function heldMachinesForLinks(db: Database, links: readonly LinkRow[]): Promise<Map<string, MachineRow>> {
+  const out = new Map<string, MachineRow>();
+  if (links.length === 0) return out;
+  const machineIds = [...new Set(links.map((l) => l.sourceMachineId))];
+  const ownerIds = [...new Set(links.map((l) => l.ownerUserId))];
+  const orgIds = [...new Set(links.flatMap((l) => [l.orgId, l.sourceOrgId]))];
+  const [machineRows, memberRows] = await Promise.all([
+    db.select().from(machines).where(inArray(machines.id, machineIds)),
+    db
+      .select({
+        orgId: organizationMembers.orgId,
+        userId: organizationMembers.userId,
+        standing: STANDING_COLUMNS,
+      })
+      .from(organizationMembers)
+      .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(
+        and(inArray(organizationMembers.orgId, orgIds), inArray(organizationMembers.userId, ownerIds), accountInUse),
+      ),
+  ]);
+  const machineById = new Map(machineRows.map((m) => [m.id, m]));
+  const activePairs = new Set(memberRows.filter((r) => !readRefusal(r.standing)).map((r) => `${r.orgId}:${r.userId}`));
+  for (const link of links) {
+    const machine = machineById.get(link.sourceMachineId);
+    if (!machine || machine.orgId !== link.sourceOrgId || !ownedBy(machine, link.ownerUserId)) continue;
+    if (!activePairs.has(`${link.orgId}:${link.ownerUserId}`)) continue;
+    if (!activePairs.has(`${link.sourceOrgId}:${link.ownerUserId}`)) continue;
+    out.set(link.id, machine);
+  }
+  return out;
+}
+
 /** The computers brought into this workspace whose links still hold, as every member reads them. */
 export async function listMachineLinks(db: Database, userId: string, orgId: string): Promise<MachineLinkView[]> {
   const membership = await requireActiveMembership(db, userId, orgId);
@@ -285,10 +329,14 @@ export async function listMachineLinks(db: Database, userId: string, orgId: stri
     .innerJoin(organizations, eq(organizations.id, accountMachineLinks.sourceOrgId))
     .where(eq(accountMachineLinks.orgId, orgId))
     .orderBy(accountMachineLinks.createdAt);
+  const held = await heldMachinesForLinks(
+    db,
+    links.map((r) => r.link),
+  );
   const now = new Date();
   const out: MachineLinkView[] = [];
   for (const { link, sourceOrgName } of links) {
-    const machine = await linkHolds(db, link);
+    const machine = held.get(link.id);
     if (!machine) continue;
     out.push({
       id: link.id,
@@ -385,10 +433,11 @@ export async function workspaceMachineRoster(db: Database, orgId: string): Promi
     ).values(),
   ];
   const links = await db.select().from(accountMachineLinks).where(eq(accountMachineLinks.orgId, orgId));
+  const held = await heldMachinesForLinks(db, links);
   const now = new Date();
   const brought: TeamMachine[] = [];
   for (const link of links) {
-    const machine = await linkHolds(db, link);
+    const machine = held.get(link.id);
     if (!machine) continue;
     brought.push({
       id: machine.id,

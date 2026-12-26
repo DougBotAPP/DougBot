@@ -426,12 +426,35 @@ export async function widgetView(db: Executor, row: WidgetRow, viewer?: Dashboar
   return view;
 }
 
+type WidgetSummaryRow = Pick<WidgetRow, "dashboardId" | "agentId" | "w" | "refreshedAt">;
+
 /** Each board's widgets, in board order (never a draft: it is on no board until confirmed, ADR 0135 §16). */
 async function widgetsOf(db: Executor, boardIds: readonly string[]): Promise<Map<string, WidgetRow[]>> {
   const out = new Map<string, WidgetRow[]>(boardIds.map((id) => [id, []]));
   if (boardIds.length === 0) return out;
   const rows = await db
     .select()
+    .from(dashboardWidgets)
+    .where(and(inArray(dashboardWidgets.dashboardId, [...boardIds]), eq(dashboardWidgets.draft, false)))
+    .orderBy(dashboardWidgets.position, dashboardWidgets.createdAt, dashboardWidgets.id);
+  for (const r of rows) out.get(r.dashboardId)?.push(r);
+  return out;
+}
+
+/**
+ * Only the columns `summarize` reads of each board's widgets, in board order: skips detoasting large `spec` JSONB
+ * payloads when listing boards.
+ */
+async function widgetSummariesOf(db: Executor, boardIds: readonly string[]): Promise<Map<string, WidgetSummaryRow[]>> {
+  const out = new Map<string, WidgetSummaryRow[]>(boardIds.map((id) => [id, []]));
+  if (boardIds.length === 0) return out;
+  const rows = await db
+    .select({
+      dashboardId: dashboardWidgets.dashboardId,
+      agentId: dashboardWidgets.agentId,
+      w: dashboardWidgets.w,
+      refreshedAt: dashboardWidgets.refreshedAt,
+    })
     .from(dashboardWidgets)
     .where(and(inArray(dashboardWidgets.dashboardId, [...boardIds]), eq(dashboardWidgets.draft, false)))
     .orderBy(dashboardWidgets.position, dashboardWidgets.createdAt, dashboardWidgets.id);
@@ -446,7 +469,7 @@ async function summarize(
   db: Executor,
   boards: readonly DashboardRow[],
   viewer: DashboardViewer | null,
-  widgets: Map<string, WidgetRow[]>,
+  widgets: Map<string, readonly WidgetSummaryRow[]>,
 ): Promise<DashboardSummaryView[]> {
   if (boards.length === 0) return [];
   const orgId = boards[0]?.orgId ?? "";
@@ -587,7 +610,7 @@ export async function listDashboards(deps: DashboardDeps, actorId: string, orgId
     .select()
     .from(dashboards)
     .where(and(eq(dashboards.orgId, orgId), dashboardSeerSql("dashboards", actorId, viewer.admin)));
-  const widgets = await widgetsOf(
+  const widgets = await widgetSummariesOf(
     deps.db,
     rows.map((r) => r.id),
   );
@@ -873,11 +896,13 @@ export async function saveDashboardLayout(
   }
   const at = nowOf(deps);
   const next = await deps.db.transaction(async (tx) => {
-    for (const i of items) {
-      await tx
-        .update(dashboardWidgets)
-        .set({ position: i.position, w: i.w, h: i.h, updatedAt: at })
-        .where(and(eq(dashboardWidgets.id, i.id), eq(dashboardWidgets.dashboardId, board.id)));
+    if (items.length > 0) {
+      await tx.execute(sql`update ${dashboardWidgets} as dw
+        set position = v.position, w = v.w, h = v.h, updated_at = ${at.toISOString()}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(items)}::jsonb) as v(
+          id uuid, position double precision, w integer, h integer
+        )
+        where dw.id = v.id and dw.dashboard_id = ${board.id}::uuid`);
     }
     const [row] = await tx
       .update(dashboards)

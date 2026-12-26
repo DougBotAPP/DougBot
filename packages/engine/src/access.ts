@@ -9,7 +9,7 @@ import { caches } from "./cache";
 import { queueConnectionCheck } from "./connection-check";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
-import { classifiedTools, customScope, isCustom, type ToolAccess } from "./connectors/custom";
+import { classifiedToolsByConnection, customScope, isCustom, type ToolAccess } from "./connectors/custom";
 import { exposedToolName } from "./connectors/mcp";
 import { signInCoversTool } from "./connectors/native/oauth-scopes";
 import { othersLabel, othersPersonal, seesOthersOnAgent } from "./connectors/personal";
@@ -482,6 +482,10 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
       ),
     )
     .orderBy(asc(connectorConnections.createdAt));
+  const customIds = connections
+    .filter((c) => !(options.viewer !== undefined && othersPersonal(c, options.viewer)) && isCustom(c))
+    .map((c) => c.id);
+  const customToolsByConn = await classifiedToolsByConnection(db, customIds);
   const out: {
     connectionId: string;
     connector: string;
@@ -503,7 +507,7 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
       continue;
     }
     if (isCustom(c)) {
-      const tools = await classifiedTools(db, c.id);
+      const tools = customToolsByConn.get(c.id) ?? [];
       const byScope = new Map<string, CatalogTool[]>();
       for (const t of tools) {
         const scope = customScope(c.id, t.access as ToolAccess);

@@ -3367,6 +3367,10 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_order" ON "whatsapp_messages" ("chat_id", "at" DESC, "id" DESC)`,
   `CREATE INDEX IF NOT EXISTS "agent_runs_ended_inbox_idx" ON "agent_runs" ("updated_at") WHERE "status" IN ('done', 'failed', 'canceled') AND (cardinality("pending_message_ids") + cardinality("after_message_ids")) > 0`,
   `CREATE INDEX IF NOT EXISTS "portal_post_notes_draft_idx" ON "portal_post_notes" ("at") WHERE "draft" = true`,
+  // Partial indexes for failed widgets, boot-time annotated-audit lookup, and open notifications by kind.
+  `CREATE INDEX IF NOT EXISTS "dashboard_widgets_failed_idx" ON "dashboard_widgets" ("org_id", "failure_code") WHERE "status" = 'failed'`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_annotated_org_idx" ON "audit_log" ("org_id") WHERE "action" = 'audit.annotated'`,
+  `CREATE INDEX IF NOT EXISTS "notifications_open_kind_idx" ON "notifications" ("kind", "org_id", "group_key") WHERE "done_at" IS NULL`,
   // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
   // shares by hand, and the answers people gave. Only the link's token hash is kept.
   `CREATE TABLE IF NOT EXISTS "scroll_tests" (
