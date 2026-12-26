@@ -169,27 +169,58 @@ function signingKey(vapid: Pick<VapidKeys, "publicKey" | "privateKey">): Promise
   return key;
 }
 
+const VAPID_JWT_HEADER = b64u(JSON.stringify({ typ: "JWT", alg: "ES256" }));
+/** Reuse a signed VAPID header until one hour before its `exp` (RFC 8292 allows sharing per origin). */
+const VAPID_CACHE_REFRESH_BEFORE_SECONDS = 3600;
+const VAPID_AUTH_CACHE_MAX = 64;
+
+interface CachedVapidAuth {
+  header: string;
+  madeAtSec: number;
+  exp: number;
+}
+
+const vapidAuthCache = new Map<string, CachedVapidAuth>();
+const vapidAuthPending = new Map<string, Promise<string>>();
+
 /**
  * The `Authorization` header of one push (RFC 8292 §3): `vapid t=<ES256 JWT>, k=<public key>`, the JWT
- * for the endpoint's origin, valid 12 h.
+ * for the endpoint's origin, valid 12 h. Signed headers are cached per `(key, subject, origin)` until
+ * one hour before expiry.
  */
 export async function vapidAuthorization(endpoint: string, vapid: VapidKeys, now = Date.now()): Promise<string> {
-  const header = b64u(JSON.stringify({ typ: "JWT", alg: "ES256" }));
-  const claims = b64u(
-    JSON.stringify({
-      aud: new URL(endpoint).origin,
-      exp: Math.floor(now / 1000) + VAPID_JWT_TTL_SECONDS,
-      sub: vapid.subject,
-    }),
-  );
-  const input = `${header}.${claims}`;
-  // WebCrypto's ECDSA signature is already JWS's form (r ‖ s, 64 bytes).
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    await signingKey(vapid),
-    new TextEncoder().encode(input),
-  );
-  return `vapid t=${input}.${b64u(new Uint8Array(signature))}, k=${vapid.publicKey.replace(/=+$/, "")}`;
+  const origin = new URL(endpoint).origin;
+  const nowSec = Math.floor(now / 1000);
+  const cacheKey = `${vapid.publicKey}\0${vapid.privateKey}\0${vapid.subject}\0${origin}`;
+  const cached = vapidAuthCache.get(cacheKey);
+  if (cached && nowSec >= cached.madeAtSec && nowSec < cached.exp - VAPID_CACHE_REFRESH_BEFORE_SECONDS) {
+    return cached.header;
+  }
+  const pendingKey = `${cacheKey}\0${nowSec}`;
+  const existing = vapidAuthPending.get(pendingKey);
+  if (existing) return existing;
+  const work = (async () => {
+    const exp = nowSec + VAPID_JWT_TTL_SECONDS;
+    const claims = b64u(JSON.stringify({ aud: origin, exp, sub: vapid.subject }));
+    const input = `${VAPID_JWT_HEADER}.${claims}`;
+    // WebCrypto's ECDSA signature is already JWS's form (r ‖ s, 64 bytes).
+    const signature = await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      await signingKey(vapid),
+      new TextEncoder().encode(input),
+    );
+    const header = `vapid t=${input}.${b64u(new Uint8Array(signature))}, k=${vapid.publicKey.replace(/=+$/, "")}`;
+    if (!vapidAuthCache.has(cacheKey) && vapidAuthCache.size >= VAPID_AUTH_CACHE_MAX) {
+      const oldest = vapidAuthCache.keys().next().value;
+      if (oldest !== undefined) vapidAuthCache.delete(oldest);
+    }
+    vapidAuthCache.set(cacheKey, { header, madeAtSec: nowSec, exp });
+    return header;
+  })().finally(() => {
+    vapidAuthPending.delete(pendingKey);
+  });
+  vapidAuthPending.set(pendingKey, work);
+  return work;
 }
 
 /** What a push service's answer means for the subscription. */

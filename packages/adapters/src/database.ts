@@ -66,6 +66,21 @@ const LOCK_TIMEOUT_MS = 2_000;
 const IDLE_IN_TX_MS = 30_000;
 const quoteLiteral = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
+const READ_ONLY_CONFIG_SQL =
+  "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true), set_config('idle_in_transaction_session_timeout', $3, true), set_config('standard_conforming_strings', 'on', true)";
+const READ_ONLY_CONFIG_WITH_PATH_SQL = `${READ_ONLY_CONFIG_SQL}, set_config('search_path', $4, true)`;
+
+/** Single-round-trip parameterized `set_config(..., true)` query applying all read-only transaction limits. */
+function readOnlyConfigCall(limits: DatabaseLimits): { text: string; params: string[] } {
+  const ms = Math.max(100, Math.min(120_000, Math.round(limits.statementTimeoutMs)));
+  const params = [String(ms), String(LOCK_TIMEOUT_MS), String(IDLE_IN_TX_MS)];
+  if (limits.searchPath) {
+    params.push(limits.searchPath);
+    return { text: READ_ONLY_CONFIG_WITH_PATH_SQL, params };
+  }
+  return { text: READ_ONLY_CONFIG_SQL, params };
+}
+
 /** The `set local …` statements of a read-only transaction. */
 export function readOnlySettings(limits: DatabaseLimits): string[] {
   const ms = Math.max(100, Math.min(120_000, Math.round(limits.statementTimeoutMs)));
@@ -142,7 +157,8 @@ export function createPostgresDatabaseDriver(
           let out: Awaited<ReturnType<typeof fn>> | undefined;
           try {
             await sql.begin("read only", async (tx) => {
-              for (const s of readOnlySettings(limits)) await tx.unsafe(s);
+              const cfg = readOnlyConfigCall(limits);
+              await tx.unsafe(cfg.text, cfg.params as postgres.ParameterOrJSON<never>[], ONE_STATEMENT);
               out = await fn(async (text, params) => {
                 const result = await tx
                   .unsafe(text, (params ?? []) as postgres.ParameterOrJSON<never>[], ONE_STATEMENT)
@@ -210,7 +226,8 @@ export function createFakeDatabaseDriver(o: {
           return serial(async () => {
             await o.db.exec("begin transaction read only");
             try {
-              for (const s of readOnlySettings(limits)) await o.db.exec(s);
+              const cfg = readOnlyConfigCall(limits);
+              await o.db.query(cfg.text, cfg.params);
               return await fn(async (text, params) => {
                 const answered = o.answer?.(text, params ?? [], target);
                 if (answered) return answered;

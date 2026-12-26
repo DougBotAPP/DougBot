@@ -145,6 +145,39 @@ describe("VAPID (RFC 8292)", () => {
     expect(await verifyJwt(jwt, keys.publicKey)).toBe(true);
     expect(await verifyJwt(jwt, generateVapidKeys().publicKey)).toBe(false);
   });
+
+  test("caches signed headers per key/subject/origin until 1 hour before expiry", async () => {
+    const keys = vapid();
+    const t0 = Date.UTC(2026, 10, 1, 0, 0, 0);
+    const h1 = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-a", keys, t0);
+    // Same origin (different subscription path) reuses the exact cached header.
+    const h2 = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-b", keys, t0 + 60_000);
+    expect(h2).toBe(h1);
+    // Different origin, subject, or key gets its own valid header.
+    const hOtherOrigin = await vapidAuthorization("https://updates.push.services.mozilla.com/wpush/v2/x", keys, t0);
+    expect(hOtherOrigin).not.toBe(h1);
+    const hOtherSub = await vapidAuthorization(
+      "https://fcm.googleapis.com/fcm/send/sub-a",
+      { ...keys, subject: "mailto:other@example.com" },
+      t0,
+    );
+    expect(hOtherSub).not.toBe(h1);
+    const hOtherKey = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-a", vapid(), t0);
+    expect(hOtherKey).not.toBe(h1);
+    // Still cached just before the 1-hour refresh margin; re-signed at exp - 1h.
+    const refreshAt = t0 + (VAPID_JWT_TTL_SECONDS - 3600) * 1000;
+    expect(await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-a", keys, refreshAt - 1000)).toBe(h1);
+    const refreshed = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-a", keys, refreshAt);
+    expect(refreshed).not.toBe(h1);
+    const refreshedJwt = /^vapid t=([^,]+), k=/.exec(refreshed)?.[1] ?? "";
+    expect(await verifyJwt(refreshedJwt, keys.publicKey)).toBe(true);
+    expect(JSON.parse(b64u(refreshedJwt.split(".")[1] ?? "").toString()).exp).toBe(
+      Math.floor(refreshAt / 1000) + VAPID_JWT_TTL_SECONDS,
+    );
+    // Earlier timestamp never reuses a future-minted token.
+    const earlier = await vapidAuthorization("https://fcm.googleapis.com/fcm/send/sub-a", keys, t0 - 60_000);
+    expect(earlier).not.toBe(refreshed);
+  });
 });
 
 describe("Web Push sender", () => {

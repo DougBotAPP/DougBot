@@ -40,4 +40,46 @@ describe("a video's glance", () => {
     expect(seen?.seconds).toBeGreaterThan(11);
     expect(seen?.frames.length).toBe(GLANCE_FRAMES);
   });
+
+  test.skipIf(!ffmpeg)("parallel extraction preserves exact frame order and audio track", async () => {
+    const made = Bun.spawnSync(
+      [
+        ffmpeg ?? "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=duration=6:size=160x120:rate=10",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=6",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-movflags",
+        "frag_keyframe+empty_moov",
+        "-f",
+        "mp4",
+        "pipe:1",
+      ],
+      { stdout: "pipe" },
+    );
+    const glance = createFfmpegVideoGlance(ffmpeg);
+    const a = await glance?.(new Uint8Array(made.stdout), { frames: 6 });
+    const b = await glance?.(new Uint8Array(made.stdout), { frames: 6 });
+    expect(a?.frames).toHaveLength(6);
+    expect(a?.audio?.byteLength).toBeGreaterThan(0);
+    // Repeated parallel runs produce identical frames in the exact same chronological order.
+    expect(a?.frames.map((f) => Buffer.from(f).toString("hex"))).toEqual(
+      b?.frames.map((f) => Buffer.from(f).toString("hex")),
+    );
+  });
 });

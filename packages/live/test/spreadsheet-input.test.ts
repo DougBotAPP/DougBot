@@ -143,6 +143,19 @@ describe("parseInput", () => {
     expect(parseNumber("12%", EN)).toBeNull();
     expect(parseNumber("$5", EN)).toBeNull();
     expect(parseNumber("abc", EN)).toBeNull();
+    expect(parseNumber("   ", EN)).toBeNull();
+    expect(parseNumber("\u221210,5", PT)).toBe(-10.5);
+    expect(parseNumber("1\u00a0234,5", sheetLocale("fr-FR"))).toBe(1234.5);
+  });
+
+  test("accented and abbreviated month names and non-digit text labels", () => {
+    expect(pt("5 de março de 2026")).toEqual({ v: dateSerial(2026, 3, 5), nf: "dd/mm/yyyy" });
+    expect(pt("5 de marco de 2026")).toEqual({ v: dateSerial(2026, 3, 5), nf: "dd/mm/yyyy" });
+    expect(en("Nov. 17, 2026")).toEqual({ v: NOV_17, nf: "m/d/yyyy" });
+    expect(pt("10\u00a0€")).toEqual({ v: 10, nf: '#,##0.00 "€"' });
+    expect(pt("Operações")).toEqual({ v: "Operações" });
+    expect(en("VERDADEIRO")).toEqual({ v: true });
+    expect(pt("FALSO")).toEqual({ v: false });
   });
 });
 

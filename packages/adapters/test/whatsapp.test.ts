@@ -107,8 +107,17 @@ describe("calls to the gateway", () => {
     const file = { imageMessage: { URL: imageMessage.URL, caption: "praia" } };
     expect(whatsappQuotedFile({ imageMessage })).toEqual(file);
     expect(whatsappQuotedFile({ ephemeralMessage: { message: { imageMessage } } })).toEqual(file);
+    expect(whatsappQuotedFile({ viewOnceMessage: { message: { imageMessage } } })).toBeNull();
     expect(whatsappQuotedFile({ viewOnceMessageV2: { message: { imageMessage } } })).toBeNull();
+    expect(whatsappQuotedFile({ viewOnceMessageV2Extension: { message: { imageMessage } } })).toBeNull();
+    expect(
+      whatsappQuotedFile({ ephemeralMessage: { message: { viewOnceMessageV2: { message: { imageMessage } } } } }),
+    ).toBeNull();
     expect(whatsappQuotedFile({ imageMessage: { ...imageMessage, viewOnce: true } })).toBeNull();
+    // Caption text mentioning viewOnceMessage is not a view-once wrapper.
+    expect(whatsappQuotedFile({ imageMessage: { ...imageMessage, caption: 'test "viewOnceMessage"' } })).toEqual({
+      imageMessage: { URL: imageMessage.URL, caption: 'test "viewOnceMessage"' },
+    });
     expect(whatsappQuotedFile(null)).toBeNull();
   });
 
@@ -423,6 +432,8 @@ describe("a message's file", () => {
     });
     const file = await gateway.downloadMedia("tok", { message: { imageMessage: picture } });
     expect([file.mimeType, new TextDecoder().decode(file.bytes)]).toEqual(["image/jpeg", "JPEG"]);
+    expect(file.bytes).toBeInstanceOf(Uint8Array);
+    expect(Buffer.isBuffer(file.bytes)).toBe(false);
     expect(asked[0]).toMatchObject({ apikey: "tok", body: { message: { imageMessage: picture } } });
   });
 

@@ -271,3 +271,18 @@ test("queries and transactions still take turns: a query waits for the transacti
   expect(await read).toBe(1);
   expect(order).toEqual(["inserted", "committing", "read"]);
 });
+
+test("cached row descriptions survive mutating result.fields and re-prepare transparently on 0A000", async () => {
+  const first = await kept.query<{ id: number; name: string }>("select id, name from t order by id");
+  first.fields.push({ name: "mutated", dataTypeID: 23 });
+  const second = await kept.query<{ id: number; name: string }>("select id, name from t order by id");
+  expect(second.fields.map((f) => f.name)).toEqual(["id", "name"]);
+
+  // Alter the table via raw protocol (bypassing `#stale`) so Postgres returns SQLSTATE 0A000 on the cached plan.
+  const q = "select * from t order by id limit 1";
+  const before = await kept.query(q);
+  await kept.execProtocolStream(protocol.serialize.query("alter table t add column sneaky_col text default 'ok'"));
+  const after = await kept.query(q);
+  expect(after.fields.map((f) => f.name)).toEqual([...before.fields.map((f) => f.name), "sneaky_col"]);
+  expect((after.rows[0] as Record<string, unknown>)?.sneaky_col).toBe("ok");
+});

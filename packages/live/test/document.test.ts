@@ -631,6 +631,29 @@ describe("the document as a whole", () => {
     documentBody(doc).insert(1, [new Y.XmlText("loose")]);
     expect(validateDocument(doc)).toEqual(["Block 2 is loose text"]);
   });
+
+  test("preview and text match full-document reads on large docs with loose text, broken images and empty blocks", () => {
+    const doc = make();
+    const body = documentBody(doc);
+    // Insert valid blocks, a broken image (ignored by readBlockNode), loose text, horizontal rule, and >20k chars.
+    const blocks: DocBlock[] = [
+      { type: "heading", level: 1, runs: [{ text: "Title" }] },
+      { type: "horizontal_rule" },
+      ...Array.from({ length: 120 }, (_, i) => p(`Paragraph ${i}: ${"abcdefghij ".repeat(25)}`)),
+    ];
+    writeDocument(doc, blocks, SYSTEM);
+    body.insert(1, [new Y.XmlElement("image"), new Y.XmlText("loose inline")]);
+    const fullBlocks = readBlocks(body);
+    const preview = documentPreview(doc);
+    expect(preview.count).toBe(body.length);
+    // First 16 raw children include the heading, skipped broken image, loose text, hr, and 12 paragraphs.
+    expect(preview.blocks[0]).toMatchObject({ type: "heading", runs: [{ text: "Title" }] });
+    expect(preview.blocks[1]).toMatchObject({ type: "paragraph", runs: [{ text: "loose inline" }] });
+    expect(preview.blocks[2]).toMatchObject({ type: "horizontal_rule" });
+    // Early-exit documentText matches full blocksText().slice(0, 20_000) byte-for-byte.
+    expect(documentText(doc)).toBe(blocksText(fullBlocks).slice(0, 20_000));
+    expect(documentText(doc).length).toBe(20_000);
+  });
 });
 
 describe("tables in all (ADR 0200)", () => {

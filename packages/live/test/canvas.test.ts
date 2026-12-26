@@ -411,6 +411,41 @@ describe("preview, text and rules of shape", () => {
     expect(canvasText(doc)).toBe("Ideas\nfirst\nsecond\nloose\na red bike");
   });
 
+  test("spatial hash placement handles dense grids and oversized frames without overlap", () => {
+    const doc = canvas();
+    doc.transact(() => {
+      // Oversized backdrop frame (>64 spatial grid cells) + 120 dense notes triggering the spatial grid.
+      addShape(doc, { type: "frame", name: "Backdrop", x: -4000, y: -4000, w: 2000, h: 2000 }, LOCAL);
+      for (let i = 0; i < 120; i++) {
+        addShape(doc, { type: "note", x: (i % 12) * 120, y: Math.floor(i / 12) * 120, w: 100, h: 100 }, LOCAL);
+      }
+    });
+    const existing = boundsOf(doc);
+    const placed = placeBoxes(doc, { count: 2, w: 150, h: 150, gap: 20, near: { x: 600, y: 600 } });
+    expect(placed.boxes).toHaveLength(2);
+    for (const box of placed.boxes) {
+      for (const other of existing) expect(rectsIntersect(box, other, 10)).toBe(false);
+    }
+    // Default placement (no near) takes the fast linear check when target is free.
+    const next = placeBoxes(doc, { count: 1, w: 100, h: 100 });
+    for (const other of existing) expect(rectsIntersect(next.boxes[0] as Box, other, 20)).toBe(false);
+  });
+
+  test("canvasText handles orphaned parents and stops at 20,000 characters", () => {
+    const doc = canvas();
+    const frame = addShape(doc, { type: "frame", name: "Root", x: 0, y: 0, w: 1000, h: 1000 }, LOCAL);
+    addShape(doc, { type: "note", parent: frame, x: 10, y: 10, text: "child" }, LOCAL);
+    const orphan = addShape(doc, { type: "note", x: 10, y: 500, text: "orphan" }, LOCAL);
+    shapesMapOf(doc).get(orphan)?.set("parent", "missing-frame");
+    expect(canvasText(doc)).toBe("Root\nchild\norphan");
+    doc.transact(() => {
+      for (let i = 0; i < 120; i++) {
+        addShape(doc, { type: "note", x: i * 10, y: 2000 + i * 10, text: `S${i} ${"w".repeat(250)}` }, LOCAL);
+      }
+    });
+    expect(canvasText(doc).length).toBe(20_000);
+  });
+
   test("a sound canvas has no problems; a broken one says what", () => {
     const doc = canvas();
     addShape(doc, { type: "note", x: 0, y: 0, text: "ok" }, LOCAL);
