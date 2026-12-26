@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { deflateRawSync } from "node:zlib";
+import * as zlib from "node:zlib";
 import { inBrowserProfile } from "@dougbot/adapters/command-policy";
 import { RunnerError } from "./errors";
 import { isInside } from "./paths";
@@ -9,21 +9,31 @@ import { isInside } from "./paths";
 export const ZIP_MAX_ENTRIES = 65_535;
 export const ZIP_MAX_BYTES = 0xffff_ffff;
 
-const CRC_TABLE = (() => {
+const nativeCrc32: ((data: Uint8Array, value?: number) => number) | undefined =
+  typeof (zlib as { crc32?: unknown }).crc32 === "function"
+    ? (zlib as unknown as { crc32: (data: Uint8Array, value?: number) => number }).crc32
+    : undefined;
+
+let crcTable: Uint32Array | null = null;
+function fallbackCrcTable(): Uint32Array {
+  if (crcTable) return crcTable;
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     table[n] = c >>> 0;
   }
+  crcTable = table;
   return table;
-})();
+}
 
 /** CRC-32 (IEEE, as zip uses it). Pass the previous value to continue a running checksum. */
 export function crc32(data: Uint8Array, previous = 0): number {
+  if (nativeCrc32) return nativeCrc32(data, previous >>> 0) >>> 0;
+  const table = fallbackCrcTable();
   let crc = ~previous >>> 0;
   for (let i = 0; i < data.length; i++) {
-    crc = (CRC_TABLE[(crc ^ (data[i] as number)) & 0xff] as number) ^ (crc >>> 8);
+    crc = (table[(crc ^ (data[i] as number)) & 0xff] as number) ^ (crc >>> 8);
   }
   return ~crc >>> 0;
 }
@@ -63,6 +73,7 @@ export class ZipWriter {
   private readonly chunks: Uint8Array[] = [];
   private readonly central: CentralEntry[] = [];
   private offset = 0;
+  private centralBytes = 0;
   private readonly encoder = new TextEncoder();
 
   constructor(private readonly maxBytes: number = ZIP_MAX_BYTES) {}
@@ -93,7 +104,7 @@ export class ZipWriter {
     let method = 0;
     let body = data;
     if (data.byteLength > 0) {
-      const deflated = deflateRawSync(data);
+      const deflated = zlib.deflateRawSync(data);
       if (deflated.byteLength < data.byteLength) {
         method = 8;
         body = new Uint8Array(deflated.buffer, deflated.byteOffset, deflated.byteLength);
@@ -115,8 +126,8 @@ export class ZipWriter {
     v.setUint16(28, 0, true);
     header.set(nameBytes, 30);
     // Room for this entry, its central record (46 + name) and the end record (22).
-    const projected =
-      this.offset + header.byteLength + body.byteLength + this.centralSize() + 46 + nameBytes.length + 22;
+    const centralEntryBytes = 46 + nameBytes.length;
+    const projected = this.offset + header.byteLength + body.byteLength + this.centralBytes + centralEntryBytes + 22;
     if (projected > this.maxBytes) throw tooLarge(`The zip is larger than the limit (${this.maxBytes} bytes)`);
     if (projected > ZIP_MAX_BYTES) throw tooLarge("The zip would pass 4 GB");
     this.central.push({
@@ -130,14 +141,9 @@ export class ZipWriter {
       offset: this.offset,
       isDir,
     });
+    this.centralBytes += centralEntryBytes;
     this.chunks.push(header, body);
     this.offset += header.byteLength + body.byteLength;
-  }
-
-  private centralSize() {
-    let n = 0;
-    for (const e of this.central) n += 46 + e.name.length;
-    return n;
   }
 
   /** The finished archive. */
@@ -167,7 +173,7 @@ export class ZipWriter {
       rec.set(e.name, 46);
       parts.push(rec);
     }
-    const cdSize = this.centralSize();
+    const cdSize = this.centralBytes;
     const end = new Uint8Array(22);
     const v = new DataView(end.buffer);
     v.setUint32(0, 0x06054b50, true);
