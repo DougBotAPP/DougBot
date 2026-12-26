@@ -123,11 +123,13 @@ function isFixedUtcIso(s: string, len: number): boolean {
 function sortInPlaceByCreatedAt<T extends { createdAt: string }>(arr: T[]): T[] {
   const n = arr.length;
   if (n <= 1) return arr;
-  const expectedLen = (arr[0] as T).createdAt.length;
+  const first = (arr[0] as T).createdAt;
+  const expectedLen = typeof first === "string" ? first.length : 0;
   let uniformUtc = expectedLen === 20 || expectedLen === 24;
   if (uniformUtc) {
     for (let i = 0; i < n; i++) {
-      if (!isFixedUtcIso((arr[i] as T).createdAt, expectedLen)) {
+      const v = (arr[i] as T).createdAt;
+      if (typeof v !== "string" || !isFixedUtcIso(v, expectedLen)) {
         uniformUtc = false;
         break;
       }
