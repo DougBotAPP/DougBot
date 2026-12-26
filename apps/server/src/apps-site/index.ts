@@ -193,6 +193,8 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
   // Who is asking, read anew every time: a member who left or a session that was ended is nobody at once.
   const who = async (c: Ctx) =>
     resolveAppSession({ db }, c.get("app"), readCookie(c.req.header("cookie") ?? null, c.get("at").cookies.session));
+  // Public immutable static assets and bundled libraries never depend on visitor identity.
+  const isPublicStatic = (path: string) => path.startsWith("/assets/") || path.startsWith(`${APP_LIB_PATH}/`);
   site.use("*", async (c, next) => {
     c.set("ip", requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES));
     if (c.get("app").closed) {
@@ -201,7 +203,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
       const locale = pageLocale(c);
       return c.html(sitePage(locale, siteWords(locale).closed), 403, { "content-security-policy": SHELL_CSP });
     }
-    c.set("principal", await who(c));
+    c.set("principal", isPublicStatic(c.req.path) ? null : await who(c));
     await next();
   });
   // What changes something comes from this app's own page and no other: a sibling app's is another origin, and a form
@@ -418,16 +420,18 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
             const now = await loadHostedApp(db, app.slug);
             const same = now && !now.closed && now.appId === app.appId && now.accessEpoch === app.accessEpoch;
             if (!same || now.release.n !== app.release.n) return stop();
-            const still = await resolveAppSession({ db }, now, cookie);
-            if (
-              principal
-                ? !still ||
-                  still.appUserId !== principal.appUserId ||
-                  still.role !== principal.role ||
-                  still.team !== principal.team
-                : !opensToGuests(now)
-            )
+            if (principal) {
+              const still = await resolveAppSession({ db }, now, cookie);
+              if (
+                !still ||
+                still.appUserId !== principal.appUserId ||
+                still.role !== principal.role ||
+                still.team !== principal.team
+              )
+                return stop();
+            } else if (!opensToGuests(now)) {
               return stop();
+            }
             say(": ok\n\n");
           } catch {
             stop();

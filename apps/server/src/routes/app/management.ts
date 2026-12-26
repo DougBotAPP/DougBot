@@ -37,7 +37,6 @@ import {
   inviteMany,
   LEGACY_AGENT_SORT,
   listAgentChannels,
-  listInvitations,
   listInvitationsWithStatus,
   listMembers,
   listRuns,
@@ -57,6 +56,7 @@ import {
   pickerModels,
   publishWorkspaceMode,
   queueInvitationEmail,
+  queueInvitationEmails,
   RAIL_LOOKS,
   RAIL_SIDES,
   requirePermission,
@@ -1432,21 +1432,23 @@ export function managementRoutes(deps: AppDeps) {
         ...c.req.valid("json"),
         secret: config.DOUGBOT_SECRET,
       });
-      for (const r of results) {
-        if (r.status !== "invited") continue;
-        await queueInvitationEmail(db, {
-          orgId,
+      const invited = results.filter((r): r is Extract<typeof r, { status: "invited" }> => r.status === "invited");
+      const queued = await queueInvitationEmails(db, {
+        orgId,
+        inviterId: c.get("user").id,
+        secret: config.DOUGBOT_SECRET,
+        items: invited.map((r) => ({
           invitationId: r.invitationId,
           email: r.email,
           role: "member",
           url: inviteUrl(r.token),
-          inviterId: c.get("user").id,
-          secret: config.DOUGBOT_SECRET,
-        });
-      }
-      const invited = new Set(results.flatMap((r) => (r.status === "invited" ? [r.invitationId] : [])));
-      const queued = (await listInvitations(db, orgId)).filter((i) => invited.has(i.id));
-      const delivery = await emailStatesAfterSending(deps, orgId, queued);
+        })),
+      });
+      const delivery = await emailStatesAfterSending(
+        deps,
+        orgId,
+        queued.flatMap((q) => (q.expiresAt ? [{ id: q.invitationId, expiresAt: q.expiresAt }] : [])),
+      );
       return c.json(
         {
           results: results.map((r) =>

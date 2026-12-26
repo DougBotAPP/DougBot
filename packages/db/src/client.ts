@@ -3634,6 +3634,17 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Operator and hot-route additive ASC/GIN indexes (no CONCURRENTLY; Postgres uses Index Scan Backward for DESC).
+  `CREATE INDEX IF NOT EXISTS "context_items_superseded_by_idx" ON "context_items" ("org_id", "superseded_by") WHERE "superseded_by" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_tool_calls_page_idx" ON "agent_run_steps" ("org_id", "created_at", "id") WHERE "kind" = 'tool_call'`,
+  `CREATE INDEX IF NOT EXISTS "outbox_email_to_lower_gin_idx" ON "outbox" USING gin ((lower(("payload"->'to')::text)::jsonb) jsonb_path_ops) WHERE "kind" = 'email.send' AND jsonb_typeof("payload"->'to') = 'array'`,
+  `CREATE INDEX IF NOT EXISTS "operator_events_type_created_idx" ON "operator_events" ("type", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "agent_actions_settings_proposal_idx" ON "agent_actions" ("org_id", ("params"->>'proposalId')) WHERE "kind" = 'agent.settings_changed'`,
+  `CREATE INDEX IF NOT EXISTS "tunnel_relay_installations_created_idx" ON "tunnel_relay_installations" ("created_at")`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_wait_causes_idx" ON "agent_run_steps" ("run_id", "created_at") WHERE "kind" = 'error' AND ("data"->>'reason') IN ('brain_unavailable', 'provider_outage')`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_org_created_id_idx" ON "agent_runs" ("org_id", "created_at", "id")`,
+  `CREATE INDEX IF NOT EXISTS "local_app_invites_app_created_idx" ON "local_app_invites" ("org_id", "app_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "local_app_sessions_app_created_idx" ON "local_app_sessions" ("org_id", "app_id", "created_at") WHERE "revoked_at" IS NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

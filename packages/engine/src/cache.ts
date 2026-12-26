@@ -260,6 +260,8 @@ export const caches = {
   storageConfig: new TtlCache<unknown>(TTL_MS, 1000),
   /** Workspace limits row (`orgId:limits`), invalidated on `setOrgLimits`. */
   orgLimits: new TtlCache<unknown>(TTL_MS, 1000),
+  /** Published hosted app metadata by `slug` (3 s TTL + singleflight), invalidated on publish/pause/suspend/access/standing changes. */
+  hostedApps: new TtlCache<unknown>(3_000, 2000),
 };
 
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */
@@ -357,6 +359,7 @@ export function invalidateRecentMessageByChannel(channelId: string, messageId?: 
 /** Forgets everything about an org (used after broad changes and in tests). */
 export function invalidateOrg(orgId: string) {
   for (const c of Object.values(caches)) c.deletePrefix(`${orgId}:`);
+  caches.hostedApps.clear();
 }
 
 export function clearCaches() {

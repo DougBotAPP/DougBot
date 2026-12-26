@@ -146,13 +146,10 @@ const REFUSED = /refused the email \((\d{3})(?: ([\w.-]+))?\)/;
  * The emails queued to one address, newest first, in keyset pages: which template each sends, its state and its
  * attempts. The address is compared here, whole and in any case, with the ones a job is to, and never read out; nor
  * is anything else of the payload (a subject, a link, a code). A finished job keeps its addresses 30 days
- * (`clearOldOutboxPayloads`): after that it is no longer found. No index is on whom a job is to: the outbox is read
- * newest first until a page is full.
+ * (`clearOldOutboxPayloads`): after that it is no longer found. Served by `outbox_email_to_lower_gin_idx`.
  */
 export async function operatorEmailJobs(db: Database, query: PageQuery & { to: string }) {
   const after = query.cursor ? decodeCursor(query.cursor, UuidCursor) : null;
-  const addresses = sql`jsonb_array_elements_text(case when jsonb_typeof(${outbox.payload}->'to') = 'array'
-    then ${outbox.payload}->'to' else '[]'::jsonb end)`;
   const rows = await db
     .select({
       ...jobColumns,
@@ -163,7 +160,8 @@ export async function operatorEmailJobs(db: Database, query: PageQuery & { to: s
     .where(
       and(
         eq(outbox.kind, EMAIL_JOB),
-        sql`exists (select 1 from ${addresses} sent(address) where lower(sent.address) = lower(${query.to}))`,
+        sql`jsonb_typeof(${outbox.payload}->'to') = 'array'`,
+        sql`(lower((${outbox.payload}->'to')::text)::jsonb) @> jsonb_build_array(lower(${query.to}::text))`,
         olderThan(outbox.createdAt, outbox.id, after),
       ),
     )

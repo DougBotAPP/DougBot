@@ -462,6 +462,7 @@ async function standingWritten(
 ) {
   caches.standing.delete(`${orgId}:`);
   caches.membership.deletePrefix(`${orgId}:`);
+  caches.hostedApps.clear();
   if (seen) {
     await publishOrgEvent(deps.pubsub, {
       type: "org.broadcast",

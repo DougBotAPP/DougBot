@@ -7,6 +7,7 @@ import { publishListChanged } from "../events";
 import { syncAppCollections } from "./records";
 import { appHtmlHash, scanApp, validateAppManifest, versionManifest } from "./scan";
 import { appReleaseView, type LocalAppsDeps, requireAppPublisher } from "./service";
+import { invalidateHostedApp } from "./site-auth";
 import { pruneRevisions } from "./sync";
 import { type AppAuthPolicy, type AppManifestV1, type AppVisibility, isValidSlug, normalizeAppSlug } from "./types";
 
@@ -158,20 +159,22 @@ export async function publishAppRelease(
       target: { type: "local_app", id: appId },
       details: { slug, n, rev: v.rev, visibility, htmlSha256: scan.htmlSha256 },
     });
-    return appReleaseView(release);
+    return { release: appReleaseView(release), slug, prevSlug: site?.slug ?? null };
   });
+  if (result.prevSlug && result.prevSlug !== result.slug) invalidateHostedApp(result.prevSlug);
+  invalidateHostedApp(result.slug);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
-  return result;
+  return result.release;
 }
 
 export async function unpublishApp(deps: LocalAppsDeps, userId: string, orgId: string, appId: string) {
-  await deps.db.transaction(async (db) => {
+  const slug = await deps.db.transaction(async (db) => {
     await requireAppPublisher({ db }, userId, orgId, appId, true);
     const [site] = await db
       .select()
       .from(sites)
       .where(and(eq(sites.orgId, orgId), eq(sites.appId, appId)));
-    if (!site?.currentReleaseId) return;
+    if (!site?.currentReleaseId) return null;
     await db
       .update(sites)
       .set({ currentReleaseId: null, publishedAt: null, accessEpoch: site.accessEpoch + 1, updatedAt: new Date() })
@@ -183,7 +186,9 @@ export async function unpublishApp(deps: LocalAppsDeps, userId: string, orgId: s
       target: { type: "local_app", id: appId },
       details: { releaseId: site.currentReleaseId },
     });
+    return site.slug;
   });
+  if (slug) invalidateHostedApp(slug);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return { unpublished: true };
 }
@@ -235,8 +240,9 @@ export async function rollbackAppRelease(
       target: { type: "local_app", id: appId },
       details: { from: site.currentReleaseId, n, rev: release.rev },
     });
-    return release;
+    return { release, slug: site.slug };
   });
+  if (result.slug) invalidateHostedApp(result.slug);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
-  return result;
+  return result.release;
 }

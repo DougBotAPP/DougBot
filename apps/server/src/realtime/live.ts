@@ -22,10 +22,10 @@ import {
 } from "@dougbot/engine";
 import { LIVE_LIMITS } from "@dougbot/live";
 import { isLivePing, LIVE_CLOSE, LIVE_PONG, LIVE_PONG_UNSAVED, type LiveMode } from "@dougbot/live/protocol";
-import type { Auth } from "../auth";
+import { type Auth, verifySessionToken } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins } from "../routes/app/context";
-import { personUpgrade, UUID } from "./ws";
+import { personUpgrade, SESSION_RECHECK_MS, sessionRecheckPeriod, UUID } from "./ws";
 
 /**
  * Live files' sockets (ADR 0196 §3): `GET /api/live?orgId=<uuid>&fileId=<uuid>[&text=1]` carries one spreadsheet,
@@ -62,7 +62,7 @@ export const LIVE_SOCKET_LIMITS = {
   waitingBytes: 4 * 1024 * 1024,
   behindBytes: 8 * 1024 * 1024,
   pingMs: 30_000,
-  sessionRecheckMs: 15_000,
+  sessionRecheckMs: SESSION_RECHECK_MS,
   sessionFrameRecheckMs: 2_000,
   accessRecheckMs: 30_000,
   /** After an event that may change access: one check this soon, shared by every event meanwhile. */
@@ -170,6 +170,10 @@ export function createLiveSockets(deps: LiveSocketDeps) {
   /** Base64 of a whole frame. */
   const textFrameChars = Math.ceil(limits.frameBytes / 3) * 4;
   const sockets = new Set<Socket>();
+  /** Open sockets grouped by `sessionToken`, so a revoked session closes every sibling live file at once. */
+  const socketsByToken = new Map<string, Set<Socket>>();
+  /** Cap token-cache TTL to `sessionRecheckMs` so short test overrides observe direct DB session changes. */
+  const tokenCacheTtlMs = Math.min(5_000, limits.sessionRecheckMs);
   /** Each person's open sockets on this process. */
   const perPerson = new Map<string, number>();
   /** Workspaces whose Drive changed, with their check due (`filesChangedMs`). */
@@ -242,9 +246,10 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     d.sessionCheckStartedAt = Date.now();
     const check = (async () => {
       try {
-        const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(d.sessionToken);
-        if (!found || found.session.userId !== d.userId || found.session.expiresAt <= new Date()) {
+        const verdict = await verifySessionToken(deps.auth, d.sessionToken, d.userId, tokenCacheTtlMs);
+        if (verdict !== "valid") {
+          const siblings = socketsByToken.get(d.sessionToken);
+          if (siblings) for (const peer of [...siblings]) shut(peer, LIVE_CLOSE.forbidden, "session revoked");
           shut(ws, LIVE_CLOSE.forbidden, "session revoked");
           return false;
         }
@@ -607,6 +612,12 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     async open(ws: Socket) {
       const d = ws.data;
       sockets.add(ws);
+      let byToken = socketsByToken.get(d.sessionToken);
+      if (!byToken) {
+        byToken = new Set();
+        socketsByToken.set(d.sessionToken, byToken);
+      }
+      byToken.add(ws);
       const open = (perPerson.get(d.userId) ?? 0) + 1;
       perPerson.set(d.userId, open);
       d.counted = true;
@@ -630,7 +641,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         return;
       }
       d.timers.push(
-        setInterval(() => void liveSession(ws, true), limits.sessionRecheckMs),
+        setInterval(() => void liveSession(ws, true), sessionRecheckPeriod(limits.sessionRecheckMs)),
         setInterval(() => void recheck(ws, true), limits.accessRecheckMs),
         setInterval(() => {
           if (ws.readyState === 1) ws.ping();
@@ -662,6 +673,11 @@ export function createLiveSockets(deps: LiveSocketDeps) {
       if (d.cleaned) return;
       d.cleaned = true;
       sockets.delete(ws);
+      const byToken = socketsByToken.get(d.sessionToken);
+      if (byToken) {
+        byToken.delete(ws);
+        if (byToken.size === 0) socketsByToken.delete(d.sessionToken);
+      }
       if (d.counted) {
         const left = (perPerson.get(d.userId) ?? 1) - 1;
         if (left > 0) perPerson.set(d.userId, left);

@@ -9,9 +9,9 @@ import {
   type StreamInput,
   type StreamSocket,
 } from "@dougbot/engine";
-import type { Auth } from "../auth";
+import { type Auth, verifySessionToken } from "../auth";
 import { allowedOrigins } from "../routes/app/context";
-import { personUpgrade, UUID } from "./ws";
+import { personUpgrade, SESSION_RECHECK_MS, sessionRecheckPeriod, UUID } from "./ws";
 
 /**
  * Agents' desktops and terminals (ADR 0058 §11), relayed by the engine's
@@ -75,7 +75,6 @@ const socketOf = (ws: Socket): StreamSocket => ({
 });
 
 const upgraded = (ok: boolean) => (ok ? undefined : new Response("WebSocket upgrade failed", { status: 400 }));
-const SESSION_RECHECK_MS = 15_000;
 const SESSION_FRAME_RECHECK_MS = 2_000;
 
 /** What a viewer's address asks for; null when it is malformed. */
@@ -91,9 +90,20 @@ function viewerRequest(path: string, q: URLSearchParams): StreamRequest | null {
   return isTerminalSize(cols, rows) ? { kind: "terminal", cols, rows } : null;
 }
 
-export function createStreamSockets(deps: { db: Database; auth: Auth; config: Config; broker: StreamBroker }) {
+export function createStreamSockets(deps: {
+  db: Database;
+  auth: Auth;
+  config: Config;
+  broker: StreamBroker;
+  /** How often an open viewer socket rechecks its session (`SESSION_RECHECK_MS`; tests go faster). */
+  sessionRecheckMs?: number;
+}) {
   const origins = allowedOrigins(deps.config);
   const { broker } = deps;
+  const sessionRecheckMs = deps.sessionRecheckMs ?? SESSION_RECHECK_MS;
+  const tokenCacheTtlMs = Math.min(5_000, sessionRecheckMs);
+  /** Open viewer sockets grouped by `sessionToken`, so a revoked session closes idle sibling streams at once. */
+  const viewersByToken = new Map<string, Set<Socket>>();
 
   const closeViewer = (ws: Socket, code: number, reason: string) => {
     if (ws.data.kind !== "stream.viewer" || ws.readyState !== 1) return;
@@ -106,7 +116,7 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     if (data.kind !== "stream.viewer" || ws.readyState !== 1) return false;
     if (!force && Date.now() - data.sessionValidatedAt < SESSION_FRAME_RECHECK_MS) return true;
     if (data.sessionCheckInFlight) {
-      if (force && Date.now() - data.sessionCheckStartedAt >= SESSION_RECHECK_MS) {
+      if (force && Date.now() - data.sessionCheckStartedAt >= sessionRecheckMs) {
         closeViewer(ws, STREAM_CLOSE.internal, "session unavailable");
         return false;
       }
@@ -115,9 +125,15 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     data.sessionCheckStartedAt = Date.now();
     const check = (async () => {
       try {
-        const { internalAdapter } = await deps.auth.$context;
-        const found = await internalAdapter.findSession(data.input.sessionToken);
-        if (!found || found.session.userId !== data.input.userId || found.session.expiresAt <= new Date()) {
+        const verdict = await verifySessionToken(
+          deps.auth,
+          data.input.sessionToken,
+          data.input.userId,
+          tokenCacheTtlMs,
+        );
+        if (verdict !== "valid") {
+          const siblings = viewersByToken.get(data.input.sessionToken);
+          if (siblings) for (const peer of [...siblings]) closeViewer(peer, STREAM_CLOSE.forbidden, "session revoked");
           closeViewer(ws, STREAM_CLOSE.forbidden, "session revoked");
           return false;
         }
@@ -190,10 +206,20 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
     async open(ws: Socket) {
       if (ws.data.kind === "stream.data") ws.data.link = broker.accept(socketOf(ws));
       else {
+        const token = ws.data.input.sessionToken;
+        let peers = viewersByToken.get(token);
+        if (!peers) {
+          peers = new Set();
+          viewersByToken.set(token, peers);
+        }
+        peers.add(ws);
         if (!(await liveViewerSession(ws, true))) return;
         if (ws.readyState !== 1) return;
         ws.data.stream = broker.open(socketOf(ws), ws.data.input);
-        ws.data.sessionTimer = setInterval(() => void liveViewerSession(ws, true), SESSION_RECHECK_MS);
+        ws.data.sessionTimer = setInterval(
+          () => void liveViewerSession(ws, true),
+          sessionRecheckPeriod(sessionRecheckMs),
+        );
       }
     },
 
@@ -205,6 +231,12 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
 
     close(ws: Socket, code: number) {
       if (ws.data.kind === "stream.viewer") {
+        const token = ws.data.input.sessionToken;
+        const peers = viewersByToken.get(token);
+        if (peers) {
+          peers.delete(ws);
+          if (peers.size === 0) viewersByToken.delete(token);
+        }
         if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);
         ws.data.sessionTimer = null;
         if (ws.data.stream) broker.close(ws.data.stream, STREAM_CLOSE.normal, "the viewer left");

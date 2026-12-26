@@ -49,7 +49,7 @@ import {
   taskReaderSql,
   touchLastSeen,
 } from "@dougbot/engine";
-import type { Auth, SessionUser } from "../auth";
+import { type Auth, primeSessionTokenCache, type SessionUser } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins, socketOriginAllowed } from "../routes/app/context";
 import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
@@ -266,6 +266,7 @@ export async function personUpgrade(
   if (!membership || readRefusal(membership.standing)) {
     return new Response("Not a member of this organization", { status: 403 });
   }
+  primeSessionTokenCache(deps.auth, session.session.token, user.id, session.session.expiresAt);
   return { ...user, sessionToken: session.session.token };
 }
 
@@ -278,7 +279,7 @@ async function ticketSession(
   deps: Pick<RealtimeDeps, "auth" | "db">,
   req: Request,
   orgId: string,
-): Promise<{ user: SessionUser; session: { token: string } } | null> {
+): Promise<{ user: SessionUser; session: { token: string; expiresAt: Date } } | null> {
   const ticket = new URL(req.url).searchParams.get("ticket");
   if (!ticket) return null;
   const token = await redeemSocketTicket(deps.db, ticket, orgId);
@@ -287,7 +288,7 @@ async function ticketSession(
   const found = await internalAdapter.findSession(token);
   if (!found || found.session.expiresAt <= new Date()) return null;
   const { id, name, email, image } = found.user;
-  return { user: { id, name, email, image }, session: { token } };
+  return { user: { id, name, email, image }, session: { token, expiresAt: found.session.expiresAt } };
 }
 
 export function parseClientFrame(raw: string | Buffer): ClientFrame | null {

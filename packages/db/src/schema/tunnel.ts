@@ -1,19 +1,23 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-export const tunnelRelayInstallations = pgTable("tunnel_relay_installations", {
-  id: uuid().primaryKey(),
-  secretHash: text().notNull(),
-  alias: text().unique(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  reservedAt: timestamp({ withTimezone: true }),
-  suspendedAt: timestamp({ withTimezone: true }),
-  tunnelId: uuid(),
-  lastConnectedAt: timestamp({ withTimezone: true }),
-  checkedAt: timestamp({ withTimezone: true }),
-  busyUntil: timestamp({ withTimezone: true }),
-  deleting: boolean().notNull().default(false),
-});
+export const tunnelRelayInstallations = pgTable(
+  "tunnel_relay_installations",
+  {
+    id: uuid().primaryKey(),
+    secretHash: text().notNull(),
+    alias: text().unique(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    reservedAt: timestamp({ withTimezone: true }),
+    suspendedAt: timestamp({ withTimezone: true }),
+    tunnelId: uuid(),
+    lastConnectedAt: timestamp({ withTimezone: true }),
+    checkedAt: timestamp({ withTimezone: true }),
+    busyUntil: timestamp({ withTimezone: true }),
+    deleting: boolean().notNull().default(false),
+  },
+  (t) => [index("tunnel_relay_installations_created_idx").on(t.createdAt)],
+);
 
 export const instanceTunnel = pgTable(
   "instance_tunnel",

@@ -75,6 +75,9 @@ export const outbox = pgTable(
       .on(t.dedupeKey.op("text_pattern_ops"))
       .where(sql`${t.kind} = 'agent_run.execute'`)
       .concurrently(),
+    index("outbox_email_to_lower_gin_idx")
+      .using("gin", sql`(lower((${t.payload}->'to')::text)::jsonb) jsonb_path_ops`)
+      .where(sql`${t.kind} = 'email.send' and jsonb_typeof(${t.payload}->'to') = 'array'`),
   ],
 );
 
@@ -225,6 +228,7 @@ export const agentRuns = pgTable(
       .where(
         sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
       ),
+    index("agent_runs_org_created_id_idx").on(t.orgId, t.createdAt, t.id),
   ],
 );
 
@@ -356,6 +360,10 @@ export const agentRunSteps = pgTable(
     // A workspace's tool calls in a range of dates, for the operator API (only those steps are indexed). Built
     // concurrently: every step of every run is a row here, and a plain build keeps them all waiting until it ends.
     index("agent_run_steps_tool_calls_idx").on(t.orgId, t.createdAt).where(sql`${t.kind} = 'tool_call'`).concurrently(),
+    index("agent_run_steps_tool_calls_page_idx").on(t.orgId, t.createdAt, t.id).where(sql`${t.kind} = 'tool_call'`),
+    index("agent_run_steps_wait_causes_idx")
+      .on(t.runId, t.createdAt)
+      .where(sql`${t.kind} = 'error' and (${t.data}->>'reason') in ('brain_unavailable', 'provider_outage')`),
   ],
 );
 
@@ -923,6 +931,9 @@ export const agentActions = pgTable(
     index().on(t.runId),
     // A skill's page lists the agents' changes to it.
     index().on(t.orgId, t.targetId),
+    index("agent_actions_settings_proposal_idx")
+      .on(t.orgId, sql`(${t.params}->>'proposalId')`)
+      .where(sql`${t.kind} = 'agent.settings_changed'`),
   ],
 );
 

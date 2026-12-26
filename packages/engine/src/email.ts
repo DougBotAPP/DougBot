@@ -13,6 +13,7 @@ import {
   like,
   lt,
   ne,
+  or,
   schema,
   sql,
 } from "@dougbot/db";
@@ -50,7 +51,7 @@ import { billingHold } from "./standing";
 import { isAgentesCloud } from "./telemetry";
 import { withoutTrailingSlashes } from "./url-text";
 import { budgetPercent } from "./usage";
-import { isPersonalWorkspace } from "./workspace-mode";
+import { isPersonalWorkspace, isWorkspaceMode } from "./workspace-mode";
 
 export { EMAIL_DARK_HEAD, EMAIL_PICTURES, type EmailArt, type EmailLocale } from "./email/layout";
 
@@ -1800,6 +1801,225 @@ export function invitationMailLink(secret: string, invitationId: string, url: st
   return `${url}?${INVITATION_MAIL_PARAM}=${invitationMailProof(secret, invitationId)}`;
 }
 
+export interface QueueInvitationEmailItem {
+  invitationId: string;
+  email: string;
+  role: string;
+  url: string;
+}
+
+export interface QueuedInvitationEmail extends QueuedEmail {
+  invitationId: string;
+  expiresAt: Date | null;
+}
+
+/**
+ * Queues a batch of invitation emails for one organization in a single parallel read wave and one bulk outbox insert.
+ * Matches `queueInvitationEmail` field-for-field, including locale resolution, `inUse` filtering, prior failed-retry
+ * cleanup, crew order, and `invitationGives`. Returns each item's fetched `expiresAt` so callers can check delivery
+ * without rescanning `organization_invitations`.
+ */
+export async function queueInvitationEmails(
+  db: Executor,
+  input: {
+    orgId: string;
+    inviterId: string;
+    secret?: string;
+    items: readonly QueueInvitationEmailItem[];
+  },
+): Promise<QueuedInvitationEmail[]> {
+  if (input.items.length === 0) return [];
+  const invitationIds = [...new Set(input.items.map((i) => i.invitationId))];
+  const allLower = [...new Set(input.items.flatMap((i) => [i.email.trim().toLowerCase(), i.email.toLowerCase()]))];
+  const liveAgent = and(eq(agents.orgId, input.orgId), isNull(agents.archivedAt), isNull(agents.builtin));
+  const agentLook = {
+    id: agents.id,
+    name: agents.name,
+    handle: agents.handle,
+    role: agents.role,
+    appearance: agents.appearance,
+  };
+
+  const [invRows, userRows, orgRows, oldestCrew] = await Promise.all([
+    db
+      .select({
+        id: organizationInvitations.id,
+        note: organizationInvitations.note,
+        expiresAt: organizationInvitations.expiresAt,
+        roleIds: organizationInvitations.roleIds,
+        channelIds: organizationInvitations.channelIds,
+        agentIds: organizationInvitations.agentIds,
+      })
+      .from(organizationInvitations)
+      .where(and(eq(organizationInvitations.orgId, input.orgId), inArray(organizationInvitations.id, invitationIds))),
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        locale: users.locale,
+        deletionDueAt: users.deletionDueAt,
+      })
+      .from(users)
+      .where(
+        or(
+          eq(users.id, input.inviterId),
+          inArray(users.email, allLower),
+          and(isNotNull(users.deletionDueAt), inArray(sql`lower(${users.email})`, allLower)),
+        ),
+      ),
+    db
+      .select({ name: organizations.name, mode: schema.organizationSettings.mode })
+      .from(organizations)
+      .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
+      .where(eq(organizations.id, input.orgId)),
+    db.select(agentLook).from(agents).where(liveAgent).orderBy(asc(agents.createdAt), asc(agents.id)).limit(CREW),
+  ]);
+
+  const invById = new Map(invRows.map((row) => [row.id, row]));
+  const inviter = userRows.find((u) => u.id === input.inviterId);
+  const inviteeByEmail = new Map(userRows.map((u) => [u.email, u]));
+  const leavingEmails = new Set(userRows.filter((u) => u.deletionDueAt !== null).map((u) => u.email.toLowerCase()));
+  const org = orgRows[0];
+  const stamp: { personal?: true } = isWorkspaceMode(org?.mode) && org.mode === "personal" ? { personal: true } : {};
+
+  const allRoleIds = [...new Set(invRows.flatMap((r) => r.roleIds))];
+  const allChannelIds = [...new Set(invRows.flatMap((r) => r.channelIds))];
+  const allAgentIds = [...new Set(invRows.flatMap((r) => r.agentIds))];
+  const [roleRows, roomRows, invitedAgentRows] =
+    allRoleIds.length || allChannelIds.length || allAgentIds.length
+      ? await Promise.all([
+          allRoleIds.length
+            ? db
+                .select({ id: orgRoles.id, name: orgRoles.name })
+                .from(orgRoles)
+                .where(
+                  and(eq(orgRoles.orgId, input.orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, allRoleIds)),
+                )
+            : [],
+          allChannelIds.length
+            ? db
+                .select({ id: channels.id, name: channels.name })
+                .from(channels)
+                .where(
+                  and(
+                    eq(channels.orgId, input.orgId),
+                    inArray(channels.id, allChannelIds),
+                    isNull(channels.archivedAt),
+                    eq(channels.kind, "channel"),
+                  ),
+                )
+            : [],
+          allAgentIds.length
+            ? db
+                .select(agentLook)
+                .from(agents)
+                .where(and(liveAgent, inArray(agents.id, allAgentIds)))
+            : [],
+        ])
+      : [[], [], []];
+
+  const roleById = new Map(roleRows.map((r) => [r.id, r.name]));
+  const roomById = new Map(roomRows.map((r) => [r.id, r.name]));
+  const invitedAgentById = new Map(invitedAgentRows.map((a) => [a.id, a]));
+  const toLook = ({ name, handle, role, appearance: a }: (typeof oldestCrew)[number]): Look => ({
+    name,
+    handle,
+    role,
+    color: a?.color,
+    eyes: a?.eyes,
+    accessory: a?.accessory,
+  });
+
+  const now = new Date();
+  const results: QueuedInvitationEmail[] = [];
+  const failedPredicates = [];
+  const toInsert: (typeof schema.outbox.$inferInsert)[] = [];
+
+  for (const item of input.items) {
+    const invitation = invById.get(item.invitationId);
+    const key = invitation
+      ? invitationEmailKey(item.invitationId, invitation.expiresAt)
+      : `invite:${item.invitationId}:${item.url.slice(-16)}`;
+    results.push({ invitationId: item.invitationId, to: item.email, key, expiresAt: invitation?.expiresAt ?? null });
+    failedPredicates.push(
+      and(
+        like(schema.outbox.dedupeKey, `email:invite:${item.invitationId}:%`),
+        ne(schema.outbox.dedupeKey, `email:${key}`),
+      ),
+    );
+    if (leavingEmails.has(item.email.toLowerCase())) continue;
+
+    const first = invitation?.agentIds ?? [];
+    const crewRows = [
+      ...first.flatMap((id) => {
+        const a = invitedAgentById.get(id);
+        return a ? [a] : [];
+      }),
+      ...oldestCrew.filter((r) => !first.includes(r.id)),
+    ];
+    const gives: Partial<{ roles: string[]; channels: string[]; agents: string[] }> = {};
+    if (invitation) {
+      const roles = invitation.roleIds.flatMap((id) => {
+        const name = roleById.get(id);
+        return name !== undefined ? [name] : [];
+      });
+      const chans = invitation.channelIds.flatMap((id) => {
+        const name = roomById.get(id);
+        return name !== undefined ? [name] : [];
+      });
+      const agts = invitation.agentIds.flatMap((id) => {
+        const a = invitedAgentById.get(id);
+        return a ? [a.name] : [];
+      });
+      if (roles.length > 0) gives.roles = roles;
+      if (chans.length > 0) gives.channels = chans;
+      if (agts.length > 0) gives.agents = agts;
+    }
+    const invitee = inviteeByEmail.get(item.email.trim().toLowerCase());
+    const template: EmailTemplate = {
+      kind: "invitation",
+      locale: emailLocale(invitee?.locale ?? inviter?.locale),
+      orgName: org?.name ?? "",
+      inviterName: inviter?.name ?? "",
+      inviterEmail: inviter?.email,
+      crew: crewRows.slice(0, CREW).map(toLook),
+      url: input.secret ? invitationMailLink(input.secret, item.invitationId, item.url) : item.url,
+      role: item.role,
+      note: invitation?.note ?? null,
+      ...gives,
+      ...stamp,
+    };
+    toInsert.push({
+      orgId: input.orgId,
+      kind: "email.send",
+      payload: { key, to: [item.email], template },
+      dedupeKey: `email:${key}`,
+      nextAttemptAt: now,
+      maxAttempts: 6,
+    });
+  }
+
+  // This sending takes the place of an earlier one of the same invitation that failed and waits to be tried again
+  // (the one the sender was told didn't go): once the mail server is back, the person gets one invitation, not the old
+  // one and the new. A sending not tried yet is its own email (ADR 0090).
+  await db
+    .delete(schema.outbox)
+    .where(
+      and(
+        eq(schema.outbox.orgId, input.orgId),
+        eq(schema.outbox.kind, "email.send"),
+        eq(schema.outbox.status, "pending"),
+        isNotNull(schema.outbox.lastError),
+        or(...failedPredicates),
+      ),
+    );
+  if (toInsert.length > 0) {
+    await db.insert(schema.outbox).values(toInsert).onConflictDoNothing();
+  }
+  return results;
+}
+
 /**
  * Invitation email (create, batch and resend). The key changes with each new link.
  * In the invitee's language when they already have an account, else the inviter's. With `secret` (`DOUGBOT_SECRET`,
@@ -1818,116 +2038,11 @@ export async function queueInvitationEmail(
     secret?: string;
   },
 ): Promise<QueuedEmail> {
-  const [invitation] = await db
-    .select({
-      note: organizationInvitations.note,
-      expiresAt: organizationInvitations.expiresAt,
-      roleIds: organizationInvitations.roleIds,
-      channelIds: organizationInvitations.channelIds,
-      agentIds: organizationInvitations.agentIds,
-    })
-    .from(organizationInvitations)
-    .where(eq(organizationInvitations.id, input.invitationId));
-  const [inviter] = await db
-    .select({ name: users.name, email: users.email, locale: users.locale })
-    .from(users)
-    .where(eq(users.id, input.inviterId));
-  const [invitee] = await db
-    .select({ locale: users.locale })
-    .from(users)
-    .where(eq(users.email, input.email.trim().toLowerCase()));
-  const [org] = await db
-    .select({ name: organizations.name })
-    .from(organizations)
-    .where(eq(organizations.id, input.orgId));
-  const key = invitation
-    ? invitationEmailKey(input.invitationId, invitation.expiresAt)
-    : `invite:${input.invitationId}:${input.url.slice(-16)}`;
-  // This sending takes the place of an earlier one of the same invitation that failed and waits to be tried again
-  // (the one the sender was told didn't go): once the mail server is back, the person gets one invitation, not the old
-  // one and the new. A sending not tried yet is its own email (ADR 0090).
-  await db
-    .delete(schema.outbox)
-    .where(
-      and(
-        eq(schema.outbox.orgId, input.orgId),
-        eq(schema.outbox.kind, "email.send"),
-        eq(schema.outbox.status, "pending"),
-        isNotNull(schema.outbox.lastError),
-        like(schema.outbox.dedupeKey, `email:invite:${input.invitationId}:%`),
-        ne(schema.outbox.dedupeKey, `email:${key}`),
-      ),
-    );
-  await queueEmail(db, {
+  const [queued] = await queueInvitationEmails(db, {
     orgId: input.orgId,
-    key,
-    to: [input.email],
-    template: {
-      kind: "invitation",
-      locale: emailLocale(invitee?.locale ?? inviter?.locale),
-      orgName: org?.name ?? "",
-      inviterName: inviter?.name ?? "",
-      inviterEmail: inviter?.email,
-      crew: await emailCrew(db, input.orgId, invitation?.agentIds),
-      url: input.secret ? invitationMailLink(input.secret, input.invitationId, input.url) : input.url,
-      role: input.role,
-      note: invitation?.note ?? null,
-      ...(invitation ? await invitationGives(db, input.orgId, invitation) : {}),
-      ...(await modeStamp(db, input.orgId)),
-    },
+    inviterId: input.inviterId,
+    secret: input.secret,
+    items: [{ invitationId: input.invitationId, email: input.email, role: input.role, url: input.url }],
   });
-  return { to: input.email, key };
-}
-
-/**
- * What an invitation's email says it gives (ADR 0184), by name, in its own order: its cargos, and the channels and
- * agents still there (#general and the right hand, which everyone has, are never among them).
- */
-async function invitationGives(
-  db: Executor,
-  orgId: string,
-  i: { roleIds: string[]; channelIds: string[]; agentIds: string[] },
-) {
-  const named = <T extends { id: string; name: string }>(order: string[], rows: T[]) =>
-    order.flatMap((id) => rows.filter((r) => r.id === id).map((r) => r.name));
-  const [roles, rooms, crew] = await Promise.all([
-    i.roleIds.length
-      ? db
-          .select({ id: orgRoles.id, name: orgRoles.name })
-          .from(orgRoles)
-          .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom"), inArray(orgRoles.id, i.roleIds)))
-      : [],
-    i.channelIds.length
-      ? db
-          .select({ id: channels.id, name: channels.name })
-          .from(channels)
-          .where(
-            and(
-              eq(channels.orgId, orgId),
-              inArray(channels.id, i.channelIds),
-              isNull(channels.archivedAt),
-              eq(channels.kind, "channel"),
-            ),
-          )
-      : [],
-    i.agentIds.length
-      ? db
-          .select({ id: agents.id, name: agents.name })
-          .from(agents)
-          .where(
-            and(
-              eq(agents.orgId, orgId),
-              inArray(agents.id, i.agentIds),
-              isNull(agents.archivedAt),
-              isNull(agents.builtin),
-            ),
-          )
-      : [],
-  ]);
-  const out = {
-    roles: named(i.roleIds, roles),
-    channels: named(i.channelIds, rooms),
-    agents: named(i.agentIds, crew),
-  };
-  return Object.fromEntries(Object.entries(out).filter(([, names]) => names.length > 0));
+  return { to: queued?.to ?? input.email, key: queued?.key ?? `invite:${input.invitationId}:${input.url.slice(-16)}` };
 }

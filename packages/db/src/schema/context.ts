@@ -205,6 +205,7 @@ export const contextItems = pgTable(
     index().on(t.orgId, t.scopeType, t.scopeId),
     index().on(t.agentId, t.status),
     index().on(t.orgId, t.subjectKey),
+    index("context_items_superseded_by_idx").on(t.orgId, t.supersededBy).where(sql`${t.supersededBy} is not null`),
   ],
 );
 
