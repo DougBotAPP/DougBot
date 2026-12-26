@@ -13,7 +13,7 @@ import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { setAgentComputerTarget } from "./machines";
-import { can, getMembership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { accountServes } from "./plan-access";
 import { reportsToRefusal, setReportsTo } from "./reporting";
 import { isRightHand } from "./right-hand";
@@ -344,10 +344,23 @@ export const settingsGroup = (p: Pick<Proposal, "settings">) => {
   return first ? lineGroup(first) : SETTING_GROUP.model;
 };
 
+/** The AI account id a row's `ai_account` line gives its agent, or null. */
+export const settingsAccountId = (p: Pick<Proposal, "settings">) =>
+  ((p.settings ?? []).find((l) => l.field === "ai_account")?.to as AccountValue | undefined)?.accountId ?? null;
+
 /** The AI account a row gives its agent serves it still. */
-const accountServesIt = async (db: Executor, agent: Agent, lines: SettingLine[]) => {
+const accountServesIt = async (
+  db: Executor,
+  agent: Agent,
+  lines: SettingLine[],
+  accounts?: ReadonlyMap<string, { createdBy: string | null; serves: string }>,
+) => {
   const id = (lines.find((l) => l.field === "ai_account")?.to as AccountValue | undefined)?.accountId;
   if (!id) return false;
+  if (accounts) {
+    const row = accounts.get(id);
+    return row !== undefined && accountServes(row, agent.ownerUserId);
+  }
   const [row] = await db
     .select({ createdBy: machineAccounts.createdBy, serves: machineAccounts.serves })
     .from(machineAccounts)
@@ -359,32 +372,47 @@ const accountServesIt = async (db: Executor, agent: Agent, lines: SettingLine[])
  * The agent a row's "Responde a" line puts its agent under (null: none). That changes the supervisor too, so only who
  * manages it as well decides the row, as `setReportsTo` checks (ADR 0085 addendum of 2026-11-17).
  */
-const supervisorOf = (p: Pick<Proposal, "settings">) => {
+export const supervisorOf = (p: Pick<Proposal, "settings">) => {
   const to = (p.settings ?? []).find((l) => l.field === "reports_to")?.to;
   return typeof to === "string" ? to : null;
 };
+
+/** Preloaded records so `listProposals` checks `maySettle` without per-row queries. */
+export interface SettlePreloaded {
+  membership?: Membership;
+  agents?: ReadonlyMap<string, Agent>;
+  accounts?: ReadonlyMap<string, { createdBy: string | null; serves: string }>;
+}
 
 /**
  * Whether `actorId` may decide this row now (read at the click, never when it was proposed). Every line is about its
  * one agent, so "admin" is who manages that agent (`managesAgent`, ADR 0085 addendum of 2026-11-17), never who merely
  * holds the key; a line that puts it under another agent needs who manages that one too (`supervisorOf`).
  */
-export async function maySettle(db: Database, actorId: string, p: Proposal) {
-  const membership = await getMembership(db, actorId, p.orgId);
+export async function maySettle(db: Database, actorId: string, p: Proposal, preloaded?: SettlePreloaded) {
+  const membership = preloaded?.membership ?? (await getMembership(db, actorId, p.orgId));
   if (!membership) return false;
   const group = settingsGroup(p);
-  const agent = p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+  const agent = p.agentId
+    ? preloaded?.agents
+      ? (preloaded.agents.get(p.agentId) ?? null)
+      : await getAgent(db, p.orgId, p.agentId)
+    : null;
   if (!agent) return false;
   const admin = managesAgent(agent, actorId, membership);
   if (group === "admin") {
     const under = admin ? supervisorOf(p) : null;
-    const supervisor = under ? await getAgent(db, p.orgId, under) : null;
+    const supervisor = under
+      ? preloaded?.agents
+        ? (preloaded.agents.get(under) ?? null)
+        : await getAgent(db, p.orgId, under)
+      : null;
     // A supervisor gone since is left to `setReportsTo`, which refuses the line with its reason.
     return admin && (!supervisor || managesAgent(supervisor, actorId, membership));
   }
   if (group === "editor") return editsAgent(agent, actorId, membership);
   const theirs = admin || agent.ownerUserId === actorId;
-  return theirs && (group !== "account" || (await accountServesIt(db, agent, p.settings ?? [])));
+  return theirs && (group !== "account" || (await accountServesIt(db, agent, p.settings ?? [], preloaded?.accounts)));
 }
 
 /**

@@ -60,25 +60,27 @@ export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${n
  * id, are not billed to its budget.
  */
 export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
-  const fallback = await orgDefaultAgentBudget(db, orgId);
-  const rows = await db
-    .select({
-      agentId: agents.id,
-      budget: agents.monthlyBudgetNanoUsd,
-      spent: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
-    })
-    .from(agents)
-    .leftJoin(
-      usageRecords,
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.agentId, agents.id),
-        agentModelUsage(),
-        gte(usageRecords.createdAt, monthStartUtc(now)),
-      ),
-    )
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
-    .groupBy(agents.id, agents.monthlyBudgetNanoUsd);
+  const [fallback, rows] = await Promise.all([
+    orgDefaultAgentBudget(db, orgId),
+    db
+      .select({
+        agentId: agents.id,
+        budget: agents.monthlyBudgetNanoUsd,
+        spent: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
+      })
+      .from(agents)
+      .leftJoin(
+        usageRecords,
+        and(
+          eq(usageRecords.orgId, orgId),
+          eq(usageRecords.agentId, agents.id),
+          agentModelUsage(),
+          gte(usageRecords.createdAt, monthStartUtc(now)),
+        ),
+      )
+      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)))
+      .groupBy(agents.id, agents.monthlyBudgetNanoUsd),
+  ]);
   return new Map(
     rows.map((r) => [
       r.agentId,

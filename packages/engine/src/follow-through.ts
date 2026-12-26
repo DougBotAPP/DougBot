@@ -763,9 +763,10 @@ const placeOf = (r: ReturnRow) => ({
 
 /**
  * The returns still to come that `viewerId` reads (`channelReaderSql` of the line's conversation), the soonest first,
- * in `channelId` only when given. One statement, from the outbox's pending wakes (its partial index) to their lines by
- * id: a return is a line still pending whose wake will come. `canCancel` by `mayCancelReturn`, an admin's override
- * being who manages that agent (`managesAgentSql`, ADR 0085 addendum of 2026-11-17).
+ * in `channelId` only when given. Checks the outbox's partial pending index first so the common empty case returns
+ * without planning or scanning `messages` partitions; when pending wakes exist, looks up their lines by id.
+ * `canCancel` by `mayCancelReturn`, an admin's override being who manages that agent (`managesAgentSql`, ADR 0085
+ * addendum of 2026-11-17).
  */
 export async function pendingReturns(
   db: Executor,
@@ -773,6 +774,13 @@ export async function pendingReturns(
   orgId: string,
   options: { channelId?: string } = {},
 ): Promise<PendingReturn[]> {
+  const pending = rowsOf<{ id: string }>(
+    await db.execute(sql`select distinct (o.payload->>'messageId')::uuid as id from ${outbox} o
+      where o.org_id = ${orgId}::uuid and o.kind = ${FOLLOW_UP_JOB} and o.status = 'pending'
+        and o.payload->>'messageId' is not null`),
+  );
+  if (pending.length === 0) return [];
+  const messageIds = pending.map((r) => r.id);
   const now = Date.now();
   const rows = rowsOf<ReturnRow>(
     await db.execute(sql`select m.id, m.author_agent_id as agent_id, m.channel_id, c.kind as channel_kind,
@@ -782,8 +790,7 @@ export async function pendingReturns(
       join ${channels} c on c.id = m.channel_id and c.org_id = m.org_id and c.archived_at is null
       join ${agents} g on g.id = m.author_agent_id
       left join ${agentRuns} rr on rr.id = (m.meta->'notice'->'refs'->>'runId')::uuid
-      where m.id in (select (o.payload->>'messageId')::uuid from ${outbox} o
-          where o.org_id = ${orgId}::uuid and o.kind = ${FOLLOW_UP_JOB} and o.status = 'pending')
+      where m.id = any(${`{${messageIds.join(",")}}`}::uuid[])
         and m.created_at > ${new Date(now - RETURN_LIVES_MS).toISOString()}::timestamptz
         and m.org_id = ${orgId}::uuid and m.deleted_at is null
         and m.meta->'notice'->>'kind' = 'follow_up' and m.meta->'notice'->'refs'->>'state' = 'pending'
