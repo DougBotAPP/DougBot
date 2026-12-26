@@ -281,3 +281,253 @@ describe("polls", () => {
     expect(pollIsOpen({ ...poll, closedAt: "2029-01-01T00:00:00.000Z" }, 0)).toBe(false);
   });
 });
+
+describe("block-kit optimizations parity (fmt cache, ImageData canvas, read-then-write lead)", () => {
+  test("cached Intl.NumberFormat in agentes.fmt matches toLocaleString across all formats", () => {
+    const kit = startKit();
+    const fmt = (kit.agentes as unknown as { fmt: (v: unknown, f?: string, u?: string) => string }).fmt;
+    expect(fmt(1200, "brl")).toBe(`R$ ${(1200).toLocaleString("en", { maximumFractionDigits: 0 })}`);
+    expect(fmt(12.34, "mil")).toBe(`R$ ${(12.34).toLocaleString("en", { maximumFractionDigits: 1 })}k`);
+    expect(fmt(42.56, "pct")).toBe(`${(42.56).toLocaleString("en", { maximumFractionDigits: 1 })}%`);
+    expect(fmt(99.9, "int")).toBe((99.9).toLocaleString("en", { maximumFractionDigits: 0 }));
+    expect(fmt(3.25, undefined, "h")).toBe(`${(3.25).toLocaleString("en", { maximumFractionDigits: 1 })} h`);
+    expect(fmt(null)).toBe("–");
+    expect(fmt(Number.NaN, "brl")).toBe("–");
+    expect(fmt("texto")).toBe("texto");
+  });
+
+  test("bars() and line() ImageData rendering produces pixel-identical RGBA output to fillRect in 1 draw call per canvas", () => {
+    const hexToRgba = (hex: string): [number, number, number, number] => [
+      Number.parseInt(hex.slice(1, 3), 16),
+      Number.parseInt(hex.slice(3, 5), 16),
+      Number.parseInt(hex.slice(5, 7), 16),
+      255,
+    ];
+    const ramp = ["#cfe2ff", "#9ec5ff", "#5aa8ff", "#3d8bff", "#0063d1", "#00408a"];
+    const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+    const bay = (x: number, y: number) => B[((y & 3) << 2) | (x & 3)] ?? 0;
+
+    const elements: Record<string, new () => Record<string, unknown>> = {};
+    const doc = {
+      cookie: "",
+      documentElement: {
+        dataset: { theme: "light" },
+        style: { setProperty() {} },
+        setAttribute() {},
+        removeAttribute() {},
+      },
+      body: { getBoundingClientRect: () => ({ height: 100 }) },
+      querySelectorAll: () => [],
+    };
+    const win: Record<string, unknown> = {
+      __block: { theme: "light", ramp, locale: "en", state: {} },
+      ReactNativeWebView: { postMessage() {} },
+      localStorage: { length: 0 },
+      sessionStorage: { length: 0 },
+    };
+    const run = new Function("window", "document", "customElements", "HTMLElement", "addEventListener", BLOCK_KIT_JS);
+    run(
+      win,
+      doc,
+      { define: (n: string, cls: new () => Record<string, unknown>) => (elements[n] = cls) },
+      class {
+        attrs: Record<string, string> = {};
+        getAttribute(k: string) {
+          return k in this.attrs ? (this.attrs[k] ?? null) : null;
+        }
+      },
+      () => {},
+    );
+
+    const ChartCls = elements["ac-chart"];
+    if (!ChartCls) throw new Error("missing ac-chart");
+    const W = 120;
+    const cols = Math.ceil(W / 2);
+
+    // 1. Bars pixel-by-pixel parity (bar 0 uses .8, bar 1 & 2 share .55)
+    const barImages: Uint8ClampedArray[] = [];
+    let barFillRects = 0;
+    let barPuts = 0;
+    const barCanvases = [0, 1, 2].map(() => ({
+      width: 0,
+      height: 0,
+      style: {},
+      getContext: () => ({
+        fillStyle: "",
+        fillRect: () => barFillRects++,
+        createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: (img: { data: Uint8ClampedArray }) => {
+          barPuts++;
+          barImages.push(new Uint8ClampedArray(img.data));
+        },
+      }),
+    }));
+    const barRows = [0, 1, 2].map(() => ({
+      dataset: {},
+      querySelector: (s: string) => (s === ".ac-bar__f" ? { style: {} } : { textContent: "" }),
+    }));
+    const barInst = new ChartCls() as Record<string, unknown> & {
+      attrs: Record<string, string>;
+      bars: (d: Array<{ label: string; value: number }>, v: Record<string, unknown>) => void;
+    };
+    barInst.attrs = { bind: "d" };
+    barInst.body = {
+      innerHTML: "",
+      querySelector: (s: string) => (s === ".ac-bar__r" ? { clientWidth: W } : { dataset: {} }),
+      querySelectorAll: (s: string) => (s === "canvas" ? barCanvases : barRows),
+    };
+    barInst.bars(
+      [
+        { label: "A", value: 10 },
+        { label: "B", value: 5 },
+        { label: "C", value: 2 },
+      ],
+      {},
+    );
+    expect(barFillRects).toBe(0);
+    expect(barPuts).toBe(3);
+    for (let i = 0; i < 3; i++) {
+      const ref = new Uint8ClampedArray(cols * 7 * 4);
+      for (let y = 0; y < 7; y++) {
+        for (let x = 0; x < cols; x++) {
+          const q = (0.12 + (x / (cols - 1)) * (i === 0 ? 0.8 : 0.55)) * 5;
+          const lo = Math.floor(q);
+          const t = Math.min(5, lo + (q - lo > bay(x, y) ? 1 : 0));
+          const [r, g, b, a] = hexToRgba(ramp[t] ?? "#000000");
+          const off = (y * cols + x) * 4;
+          ref[off] = r;
+          ref[off + 1] = g;
+          ref[off + 2] = b;
+          ref[off + 3] = a;
+        }
+      }
+      expect(barImages[i]).toEqual(ref);
+    }
+
+    // 2. Line chart pixel-by-pixel parity + monotonic pi cursor
+    const lineImgs: Uint8ClampedArray[] = [];
+    let lineFillRects = 0;
+    let linePuts = 0;
+    const lineCanvas = {
+      width: 0,
+      height: 0,
+      style: {},
+      getContext: () => ({
+        fillStyle: "",
+        fillRect: () => lineFillRects++,
+        createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: (img: { data: Uint8ClampedArray }) => {
+          linePuts++;
+          lineImgs.push(new Uint8ClampedArray(img.data));
+        },
+      }),
+    };
+    const lineBox = {
+      clientWidth: W,
+      style: { setProperty() {} },
+      addEventListener() {},
+      querySelector: (s: string) =>
+        s === "svg" ? { setAttribute() {} } : s === "path" ? { setAttribute() {}, style: {} } : lineCanvas,
+    };
+    const lineInst = new ChartCls() as Record<string, unknown> & {
+      attrs: Record<string, string>;
+      line: (d: Array<{ label: string; value: number }>) => void;
+    };
+    lineInst.attrs = { bind: "d", type: "line" };
+    let htmlSet = false;
+    lineInst.body = {
+      set innerHTML(_v: string) {
+        htmlSet = true;
+      },
+      get firstChild() {
+        return lineBox;
+      },
+      querySelector: (s: string) => (s === ".ac-line" ? (htmlSet ? lineBox : null) : { innerHTML: "" }),
+    };
+    const pts = [
+      { label: "Jan", value: 10 },
+      { label: "Feb", value: 40 },
+      { label: "Mar", value: 25 },
+      { label: "Apr", value: 60 },
+    ];
+    lineInst.line(pts);
+    expect(lineFillRects).toBe(0);
+    expect(linePuts).toBe(1);
+    const H = 130;
+    const rows = H / 2;
+    const vals = pts.map((p) => p.value);
+    const mx = Math.max(...vals);
+    const lo = Math.min(...vals);
+    const pad = (mx - lo) * 0.35 || mx * 0.1 || 1;
+    const mn = lo < 0 ? lo - pad : Math.max(0, lo - pad);
+    const sp = mx - mn || 1;
+    const P = pts.map(
+      (x, i) => [(i / (pts.length - 1)) * W, H - 6 - ((x.value - mn) / sp) * (H - 6 - 8)] as [number, number],
+    );
+    const refLine = new Uint8ClampedArray(cols * rows * 4);
+    for (let x = 0; x < cols; x++) {
+      const px = x * 2;
+      let i = 0;
+      while (i < P.length - 2 && (P[i + 1]?.[0] ?? 0) < px) i++;
+      const a = P[i] ?? [0, 0];
+      const b = P[i + 1] ?? a;
+      let k = b[0] === a[0] ? 0 : (px - a[0]) / (b[0] - a[0]);
+      k = k * k * (3 - 2 * k);
+      const y0 = Math.round((a[1] + (b[1] - a[1]) * k) / 2) + 2;
+      for (let y = y0; y < rows; y++) {
+        const q = 1 - (y - y0) / (rows - y0 + 1);
+        if (q * 0.85 > bay(x, y) + 0.1) {
+          const [r, g, bl, al] = hexToRgba(q > 0.6 ? (ramp[1] ?? "#000000") : (ramp[0] ?? "#000000"));
+          const off = (y * cols + x) * 4;
+          refLine[off] = r;
+          refLine[off + 1] = g;
+          refLine[off + 2] = bl;
+          refLine[off + 3] = al;
+        }
+      }
+    }
+    expect(lineImgs[0]).toEqual(refLine);
+  });
+
+  test("lead() performs all layout reads before any DOM attribute writes", async () => {
+    const ops: string[] = [];
+    const mkBtn = (top: number, prevBottom: number) => ({
+      offsetParent: {},
+      previousElementSibling: {
+        getBoundingClientRect: () => {
+          ops.push("read");
+          return { bottom: prevBottom };
+        },
+      },
+      closest: () => null,
+      hasAttribute: () => false,
+      getBoundingClientRect: () => {
+        ops.push("read");
+        return { top };
+      },
+      toggleAttribute: () => ops.push("write"),
+      setAttribute: () => ops.push("write"),
+    });
+    const btns = [mkBtn(102, 100), mkBtn(202, 200), mkBtn(350, 300)];
+    const doc = {
+      cookie: "",
+      documentElement: { dataset: {}, style: { setProperty() {} } },
+      body: { getBoundingClientRect: () => ({ height: 10 }) },
+      querySelectorAll: (sel: string) => (sel.includes("button") ? btns : []),
+    };
+    const win: Record<string, unknown> = {
+      __block: { state: {} },
+      ReactNativeWebView: { postMessage() {} },
+      localStorage: { length: 0 },
+      sessionStorage: { length: 0 },
+    };
+    const run = new Function("window", "document", "customElements", "HTMLElement", "addEventListener", BLOCK_KIT_JS);
+    run(win, doc, { define() {} }, class {}, () => {});
+    (win.agentes as { set: (k: string, v: number) => void }).set("x", 1);
+    await new Promise((r) => setTimeout(r, 15));
+    const firstWrite = ops.indexOf("write");
+    const lastRead = ops.lastIndexOf("read");
+    expect(firstWrite).toBeGreaterThan(0);
+    expect(lastRead).toBeLessThan(firstWrite);
+  });
+});

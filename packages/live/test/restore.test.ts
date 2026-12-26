@@ -168,4 +168,48 @@ describe("overwriting", () => {
     ]);
     expect(cloneValue(5)).toBe(5);
   });
+
+  test("streaming sameValue matches dumpValue parity across all Yjs types and overwriteMap leaves unchanged nested maps silent", () => {
+    const [a, b] = pair((d) => {
+      const root = d.getMap<unknown>("root");
+      const m = new Y.Map<unknown>();
+      m.set("x", { nested: [1, 2], bin: new Uint8Array([3, 4]) });
+      root.set("map", m);
+      const arr = new Y.Array<unknown>();
+      arr.push(["a", { k: 1 }]);
+      root.set("arr", arr);
+      const txt = new Y.Text();
+      txt.insert(0, "hello ", { bold: true });
+      txt.insert(6, "world");
+      root.set("txt", txt);
+      const frag = new Y.XmlFragment();
+      writeRich(frag, [{ runs: [{ text: "para", italic: true }] }]);
+      root.set("frag", frag);
+    });
+    const rA = a.getMap<unknown>("root");
+    const rB = b.getMap<unknown>("root");
+    for (const key of ["map", "arr", "txt", "frag"]) {
+      expect(sameValue(rA.get(key), rB.get(key))).toBe(true);
+      expect(sameJson(dumpValue(rA.get(key)), dumpValue(rB.get(key)))).toBe(true);
+    }
+    expect(sameValue(rA.get("map"), rB.get("arr"))).toBe(false);
+    expect(sameValue(rA.get("frag"), (rB.get("frag") as Y.XmlFragment).get(0))).toBe(false);
+    expect(sameValue(rA.get("txt"), "hello world")).toBe(false);
+
+    // Identical nested overwrite triggers zero observer events on child maps or text.
+    let childEvents = 0;
+    let textEvents = 0;
+    (rA.get("map") as Y.Map<unknown>).observe(() => childEvents++);
+    (rA.get("txt") as Y.Text).observe(() => textEvents++);
+    a.transact(() => overwriteMap(rA, rB));
+    expect([childEvents, textEvents]).toEqual([0, 0]);
+
+    // Mutate only formatted attributes in source text -> single-toDelta overwriteFormatted applies cleanly.
+    const srcTxt = rB.get("txt") as Y.Text;
+    srcTxt.format(0, 5, { bold: false, italic: true });
+    a.transact(() => overwriteMap(rA, rB));
+    expect(textEvents).toBe(1);
+    expect((rA.get("txt") as Y.Text).toDelta()).toEqual(srcTxt.toDelta());
+    expect(sameValue(rA, rB)).toBe(true);
+  });
 });

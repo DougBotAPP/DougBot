@@ -92,19 +92,40 @@ export const budgetValue = (text: string): number | null | undefined => {
 
 /** Lines added and removed between two texts (the instructions' "2 linhas novas, 1 removida"). */
 export function lineChanges(before: string, after: string) {
+  if (before === after) return { added: 0, removed: 0 };
   const a = before.split("\n");
   const b = after.split("\n");
-  const n = a.length;
-  const m = b.length;
-  // Longest common subsequence of lines, in one flat table.
-  const w = m + 1;
-  const lcs = new Int32Array((n + 1) * w);
-  const at = (i: number, j: number) => lcs[i * w + j] ?? 0;
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      lcs[i * w + j] = a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
-  const same = at(0, 0);
-  return { added: m - same, removed: n - same };
+  let start = 0;
+  let endA = a.length;
+  let endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  const n = endA - start;
+  const m = endB - start;
+  if (n === 0 || m === 0) return { added: m, removed: n };
+  // Myers O((n+m)*d) shortest-edit-script distance: d = added + removed = n + m - 2 * lcs.
+  const max = n + m;
+  const v = new Int32Array(2 * max + 1);
+  for (let d = 0; d <= max; d++) {
+    for (let k = -d; k <= d; k += 2) {
+      const idx = max + k;
+      let x =
+        k === -d || (k !== d && (v[idx - 1] as number) < (v[idx + 1] as number))
+          ? (v[idx + 1] as number)
+          : (v[idx - 1] as number) + 1;
+      let y = x - k;
+      while (x < n && y < m && a[start + x] === b[start + y]) {
+        x++;
+        y++;
+      }
+      v[idx] = x;
+      if (x >= n && y >= m) return { added: (d + m - n) / 2, removed: (d + n - m) / 2 };
+    }
+  }
+  return { added: m, removed: n };
 }
 
 /** The new channel list (PUT replaces it): keeps DMs, private channels and auto-reply; adds and removes. */

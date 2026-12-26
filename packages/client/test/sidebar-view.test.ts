@@ -71,6 +71,27 @@ test("a pin of something gone (a deleted agent, a channel I left) holds no place
 
 test("a section's pinned rows lead it, in the pins' order; the rest keep theirs", () => {
   expect(splitPinned(["a", "b", "c", "d"], ["c", "z", "a"], (x) => x)).toEqual({ top: ["c", "a"], rest: ["b", "d"] });
+  expect(splitPinned(["a", "b"], [], (x) => x)).toEqual({ top: [], rest: ["a", "b"] });
+  expect(splitPinned([], ["a"], (x) => x)).toEqual({ top: [], rest: [] });
+  // Duplicate item ids and duplicate pin ids keep exact parity with reference filter/flatMap.
+  const dups = [
+    { id: "x", n: 1 },
+    { id: "y", n: 2 },
+    { id: "x", n: 3 },
+  ];
+  expect(splitPinned(dups, ["x", "z"], (d) => d.id)).toEqual({
+    top: [
+      { id: "x", n: 1 },
+      { id: "x", n: 3 },
+    ],
+    rest: [{ id: "y", n: 2 }],
+  });
+  // Larger list parity check.
+  const many = Array.from({ length: 200 }, (_, i) => ({ id: `k-${i}` }));
+  const pins = ["k-190", "k-missing", "k-5", "k-100", "k-0"];
+  const expectedTop = pins.flatMap((id) => many.filter((item) => item.id === id));
+  const expectedRest = many.filter((item) => !expectedTop.includes(item));
+  expect(splitPinned(many, pins, (item) => item.id)).toEqual({ top: expectedTop, rest: expectedRest });
 });
 
 test("a group's order: the workspace's, mine first or working first, each keeping the rest in place", () => {

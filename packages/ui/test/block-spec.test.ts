@@ -87,6 +87,33 @@ describe("formulas (ADR 0113)", () => {
     expect(() => parseExpr("a b")).toThrow('Unexpected "b" at 3');
     expect(() => parseExpr("'aberto")).toThrow("never ends");
   });
+
+  test("parseExpr cache, sticky tokenizer edge cases, and structural equality", () => {
+    // Cache hit returns identical AST; eviction past 1,024 entries stays functional and errors are never cached.
+    const e1 = parseExpr("a + b * 2");
+    const e2 = parseExpr("a + b * 2");
+    expect(e2).toBe(e1);
+    for (let i = 0; i < 1100; i++) {
+      expect(evalExpr(parseExpr(`x + ${i}`), () => 1)).toBe(1 + i);
+    }
+    expect(evalExpr(parseExpr("a + b * 2"), (n) => (n === "a" ? 3 : 4))).toBe(11);
+    expect(() => parseExpr("1 +")).toThrow();
+    expect(() => parseExpr("1 +")).toThrow();
+
+    // Tokenizer edge cases: leading dot floats, scientific notation, strict ops, string escapes, Latin identifiers.
+    expect(run(".5 + 1.5e2 - 2E-1")).toBeCloseTo(150.3, 9);
+    expect(run("1 === '1' && 2 !== 3")).toBe(true);
+    expect(run("'a\\nb\\tc\\'d'")).toBe("a\nb\tc'd");
+    expect(run("preço + ação", { preço: 10, ação: 5 })).toBe(15);
+
+    // Structural equality without JSON.stringify: key-order independent, deep arrays/records, mismatch types.
+    expect(run("{a: 1, b: [2, {c: 'x'}]} == {b: [2, {c: 'x'}], a: 1}")).toBe(true);
+    expect(run("{a: 1, b: 2} == {a: 1, b: 3}")).toBe(false);
+    expect(run("{a: 1} == {a: 1, b: 2}")).toBe(false);
+    expect(run("[1, 2] == {'0': 1, '1': 2}")).toBe(false);
+    expect(run("includes([{id: 1, tags: ['a', 'b']}, {id: 2, tags: ['c']}], {tags: ['a', 'b'], id: 1})")).toBe(true);
+    expect(run("includes([{id: 1}], {id: '1'})")).toBe(false);
+  });
 });
 
 const SIMULATOR: BlockSpec = {

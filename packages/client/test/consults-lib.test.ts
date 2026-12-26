@@ -137,4 +137,43 @@ describe("questions still out, from the server (load, reconnect)", () => {
     expect(list).toHaveLength(2);
     expect(list.map((c) => c.consultedAgentId).sort()).toEqual(["design", "infra"]);
   });
+
+  test("hot-path events return exact same state reference on no-op and lazily delete multiple matching answered entries in one clone", () => {
+    const empty: ConsultsState = {};
+    const deltaNoop = { type: "agent.delta", channelId: "c1", threadId: "t1", runId: "r99", agentId: "other" } as Ev;
+    expect(applyConsultEvent(empty, deltaNoop, at)).toBe(empty);
+
+    const asking = apply([asked("r1")]);
+    expect(applyConsultEvent(asking, deltaNoop, at)).toBe(asking);
+    expect(
+      applyConsultEvent(asking, { type: "agent.typing", channelId: "c1", runId: "r1", agentId: "theo" } as Ev, at),
+    ).toBe(asking);
+    expect(
+      applyConsultEvent(
+        asking,
+        { type: "agent.tool", channelId: "c1", runId: "r1", agentId: "theo", tool: "search" } as Ev,
+        at,
+      ),
+    ).toBe(asking);
+    expect(applyConsultEvent(asking, { type: "agent.consultation", runId: "r-none" } as Ev, at)).toBe(asking);
+    expect(
+      applyConsultEvent(asking, { type: "agent.run.wait_message", runId: "r-none", outcome: "woke" } as Ev, at),
+    ).toBe(asking);
+
+    // Two answered entries for the same agent/channel + one unrelated answered entry: single pass drops both matching and keeps the third.
+    const multi = apply([
+      asked("r1"),
+      answered("r1"),
+      { ...asked("r2"), consultedAgentId: "iris" } as Ev,
+      { ...answered("r2"), consultedAgentId: "iris" } as Ev,
+      { ...asked("r3"), agentId: "other", channelId: "c2" } as Ev,
+      { ...answered("r3"), agentId: "other", channelId: "c2" } as Ev,
+    ]);
+    const cleaned = applyConsultEvent(
+      multi,
+      { type: "agent.delta", channelId: "c1", runId: "r1", agentId: "theo" } as Ev,
+      at,
+    );
+    expect(Object.keys(cleaned)).toEqual(["r3"]);
+  });
 });

@@ -81,6 +81,7 @@ export function VoicePlayer({
   const audio = useRef<HTMLAudioElement | null>(null);
   const frame = useRef(0);
   const pos = useRef(0);
+  const lastTime = useRef(0);
   const [on, setOn] = useState(false);
   const [gone, setGone] = useState(false);
   const [broken, setBroken] = useState(false);
@@ -118,7 +119,12 @@ export function VoicePlayer({
   const to = useCallback(
     (next: number) => {
       pos.current = next;
-      setTime(next * durationMs);
+      const rawMs = next * durationMs;
+      const shownMs = rawMs <= 0 ? 0 : Math.max(1, Math.round(rawMs / 1000) * 1000);
+      if (lastTime.current !== shownMs) {
+        lastTime.current = shownMs;
+        setTime(shownMs);
+      }
       paint();
     },
     [durationMs, paint],

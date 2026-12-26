@@ -19,6 +19,7 @@ import {
   type PlanId,
   type PlanModel,
   planForTurn,
+  planKeyFits,
   planModel,
   planModelById,
   planModelValue,
@@ -496,5 +497,25 @@ describe("an OpenCode key's limits", () => {
     expect(ownLimitsModel("zen", "sonnet")).toBeNull();
     expect(ownLimitsModel(undefined, "opencode/big-pickle")).toBeNull();
     expect(ownLimitsModel("opencode", "minimax-m3")?.id).toBe("minimax-m3");
+  });
+
+  test("cached planModelById invalidates across learnPlanModels and planKeyFits caches patterns", () => {
+    const original = models("opencode");
+    try {
+      expect(isPlanModelId("custom-learned-99")).toBe(false);
+      learnPlanModels({ opencode: [...original, { id: "custom-learned-99", label: "Custom 99" }] });
+      expect(isPlanModelId("custom-learned-99")).toBe(true);
+      expect(planModelById("custom-learned-99")?.label).toBe("Custom 99");
+      learnPlanModels({ opencode: original });
+      expect(isPlanModelId("custom-learned-99")).toBe(false);
+      expect(planModelById("custom-learned-99")).toBeUndefined();
+    } finally {
+      learnPlanModels({ opencode: original });
+    }
+    expect(planKeyFits(CODING_PLANS.opencode, "oc_sk_1234567890")).toBe(true);
+    expect(planKeyFits(CODING_PLANS.opencode, "bad-key")).toBe(false);
+    expect(planKeyFits(CODING_PLANS.zai, "abcdefghijklmnop")).toBe(true);
+    expect(planKeyFits({ keyPattern: "^test_[0-9]+$" }, "test_42")).toBe(true);
+    expect(planKeyFits({ keyPattern: "^test_[0-9]+$" }, "test_x")).toBe(false);
   });
 });

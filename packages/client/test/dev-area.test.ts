@@ -339,6 +339,39 @@ deleted file mode 100644
     expect([draggedValue("150", 1), draggedValue("7", 3), draggedValue("0", 2)]).toEqual(["160", "10", "2"]);
     expect([draggedValue("1.50", 1), draggedValue("0.5", -9)]).toEqual(["1.51", "0.0"]);
   });
+
+  test("patchFiles handles CRLF, leading preamble, octal UTF-8 + escape sequences, GIT binary patch, and tab timestamps", () => {
+    const crlfPatch = [
+      "Commit message preamble",
+      'diff --git "a/dir/a\\t\\"b\\"\\\\\\342\\202\\254.ts" "b/dir/a\\t\\"b\\"\\\\\\342\\202\\254.ts"',
+      '--- "a/dir/a\\t\\"b\\"\\\\\\342\\202\\254.ts"\t2026-01-01',
+      '+++ "b/dir/a\\t\\"b\\"\\\\\\342\\202\\254.ts"\t2026-01-02',
+      "@@ -1,1 +1,2 @@",
+      " const a = 1;",
+      "+const b = 2;",
+      "diff --git a/bin.dat b/bin.dat",
+      "GIT binary patch",
+      "literal 0",
+      "",
+    ].join("\r\n");
+    const files = patchFiles(crlfPatch);
+    expect(files).toHaveLength(2);
+    expect(files[0]).toMatchObject({
+      path: 'dir/a\t"b"\\€.ts',
+      dir: "dir",
+      name: 'a\t"b"\\€.ts',
+      added: 1,
+      removed: 0,
+      binary: false,
+      fate: null,
+    });
+    expect(files[1]).toMatchObject({
+      path: "bin.dat",
+      added: 0,
+      removed: 0,
+      binary: true,
+    });
+  });
 });
 
 describe("where a request works", () => {

@@ -15,33 +15,95 @@ export interface InFlight {
   since: number;
 }
 
+interface InFlightEntry {
+  encoded: Uint8Array;
+  /** Byte offset in `bytes`, or -1 when past `LIST_BYTES`. */
+  offset: number;
+}
+
 /** A beat (`beatInFlight`) and the list's length in bytes, as two Int32s, then the list: hand it to the reader. */
 export const inFlightMemory = new SharedArrayBuffer(8 + LIST_BYTES);
 const head = new Int32Array(inFlightMemory, 0, 2);
 const bytes = new Uint8Array(inFlightMemory, 8);
-const running = new Map<number, InFlight>();
+const decoder = new TextDecoder();
+const running = new Map<number, InFlightEntry>();
 let next = 0;
+let used = 0;
+let inBuffer = 0;
+let firstOverflowId = -1;
 
-function publish() {
+function encodeLine(since: number, what: string, runId?: string | null): Uint8Array {
+  const line = `${since}\t${what.replace(/\s+/g, " ")}\t${runId ?? ""}\n`;
+  const buf = new Uint8Array(line.length);
+  for (let i = 0; i < line.length; i++) {
+    const c = line.charCodeAt(i);
+    buf[i] = c < 128 ? c : 63;
+  }
+  return buf;
+}
+
+function repack() {
   let n = 0;
-  for (const op of running.values()) {
-    const line = `${op.since}\t${op.what}\t${op.runId ?? ""}\n`;
-    if (n + line.length > LIST_BYTES) break;
-    for (let i = 0; i < line.length; i++) {
-      const c = line.charCodeAt(i);
-      bytes[n++] = c < 128 ? c : 63;
+  let count = 0;
+  firstOverflowId = -1;
+  for (const [id, entry] of running) {
+    if (firstOverflowId === -1 && n + entry.encoded.length <= LIST_BYTES) {
+      entry.offset = n;
+      bytes.set(entry.encoded, n);
+      n += entry.encoded.length;
+      count++;
+    } else {
+      if (firstOverflowId === -1) firstOverflowId = id;
+      entry.offset = -1;
     }
   }
+  used = n;
+  inBuffer = count;
   Atomics.store(head, 1, n);
 }
 
 /** `what` runs from now until the returned function is called. */
 export function startInFlight(what: string, runId?: string | null): () => void {
   const id = next++;
-  running.set(id, { what: what.replace(/\s+/g, " "), ...(runId ? { runId } : {}), since: Date.now() });
-  publish();
+  const encoded = encodeLine(Date.now(), what, runId);
+  const wasOverflowed = inBuffer < running.size;
+  const entry: InFlightEntry = { encoded, offset: -1 };
+  running.set(id, entry);
+  if (!wasOverflowed && used + encoded.length <= LIST_BYTES) {
+    entry.offset = used;
+    bytes.set(encoded, used);
+    used += encoded.length;
+    inBuffer++;
+    Atomics.store(head, 1, used);
+  } else if (firstOverflowId === -1) {
+    firstOverflowId = id;
+  }
   return () => {
-    if (running.delete(id)) publish();
+    const gone = running.get(id);
+    if (!gone) return;
+    const overflowed = inBuffer < running.size;
+    running.delete(id);
+    if (gone.offset === -1) {
+      if (id === firstOverflowId) repack();
+      return;
+    }
+    inBuffer--;
+    if (overflowed) {
+      repack();
+      return;
+    }
+    const len = gone.encoded.length;
+    if (gone.offset + len === used) {
+      used -= len;
+      Atomics.store(head, 1, used);
+      return;
+    }
+    bytes.copyWithin(gone.offset, gone.offset + len, used);
+    used -= len;
+    Atomics.store(head, 1, used);
+    for (const other of running.values()) {
+      if (other.offset > gone.offset) other.offset -= len;
+    }
   };
 }
 
@@ -53,7 +115,7 @@ export function beatInFlight() {
 /** The beat and the list in `memory`, from any thread. */
 export function readInFlight(memory: SharedArrayBuffer): { beat: number; running: InFlight[] } {
   const h = new Int32Array(memory, 0, 2);
-  const text = new TextDecoder().decode(new Uint8Array(memory, 8, Atomics.load(h, 1)).slice());
+  const text = decoder.decode(new Uint8Array(memory, 8, Atomics.load(h, 1)).slice());
   const ops = text
     .split("\n")
     .filter(Boolean)

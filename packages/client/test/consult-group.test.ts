@@ -621,4 +621,51 @@ describe("buildConsultationTree (nested & parallel delegations, timing and token
     expect(formatDurationMs(12_400)).toBe("12 s");
     expect(formatDurationMs(135_000)).toBe("2 min 15 s");
   });
+
+  test("subtreeConsultations handles newest-first deep chains, branching, cycles, and missing roots with exact order", () => {
+    const chain = Array.from({ length: 80 }, (_, i) =>
+      q({ id: `n-${i}`, parentConsultationId: i > 0 ? `n-${i - 1}` : null, createdAt: iso(i) }),
+    );
+    const branch = q({ id: "branch-1", parentConsultationId: "n-10", createdAt: iso(81) });
+    const unrelated = q({ id: "other", parentConsultationId: null, createdAt: iso(82) });
+    const cyclicA = q({ id: "cyc-a", parentConsultationId: "cyc-b", createdAt: iso(83) });
+    const cyclicB = q({ id: "cyc-b", parentConsultationId: "cyc-a", createdAt: iso(84) });
+    // Newest-first (server order)
+    const newestFirst = [...chain, branch, unrelated, cyclicA, cyclicB].reverse();
+    const got = subtreeConsultations([{ id: "n-0" }], newestFirst);
+    expect(got.map((c) => c.id)).toEqual([branch, ...chain.slice().reverse()].map((c) => c.id));
+    expect(subtreeConsultations([{ id: "cyc-a" }], newestFirst).map((c) => c.id)).toEqual(["cyc-b", "cyc-a"]);
+    expect(subtreeConsultations([], newestFirst)).toEqual([]);
+    // Root not in `all`, child in `all`
+    const orphanChild = q({ id: "kid", parentConsultationId: "missing-root", createdAt: iso(1) });
+    expect(subtreeConsultations([{ id: "missing-root" }], [orphanChild]).map((c) => c.id)).toEqual(["kid"]);
+  });
+
+  test("ISO UTC fast-path sort and non-Z / mixed-precision fallback match Date.parse order", () => {
+    // Non-Z timezone offsets: 11:00+02:00 is 09:00Z (earlier than 10:00Z despite string '11' > '10')
+    const mixed = [
+      q({ id: "later-z", createdAt: "2026-10-29T10:00:00.000Z" }),
+      q({ id: "earlier-offset", createdAt: "2026-10-29T11:00:00+02:00" }),
+      q({ id: "mid-no-ms", createdAt: "2026-10-29T09:30:00Z" }),
+      q({ id: "later-ms", createdAt: "2026-10-29T10:00:00.500Z" }),
+    ];
+    expect(
+      groupsByRun(mixed)
+        .get("r1")
+        ?.map((c) => c.id),
+    ).toEqual(["earlier-offset", "mid-no-ms", "later-z", "later-ms"]);
+    expect(buildConsultationTree(mixed).map((n) => n.item.id)).toEqual([
+      "earlier-offset",
+      "mid-no-ms",
+      "later-z",
+      "later-ms",
+    ]);
+    // Uniform 20-char UTC ISO
+    const u20 = [q({ id: "b", createdAt: "2026-10-29T10:00:05Z" }), q({ id: "a", createdAt: "2026-10-29T10:00:01Z" })];
+    expect(
+      groupsByRun(u20)
+        .get("r1")
+        ?.map((c) => c.id),
+    ).toEqual(["a", "b"]);
+  });
 });
