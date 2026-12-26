@@ -11,6 +11,7 @@ const hour = 3600_000;
 const inactive = 30 * 24 * hour;
 const idle = () => or(isNull(installations.busyUntil), lt(installations.busyUntil, new Date()));
 const released = { reservedAt: null, tunnelId: null, lastConnectedAt: null, checkedAt: null, deleting: false };
+const SWEEP_CONCURRENCY = 8;
 
 export function tunnelService(db: Database, config: Config, provider: TunnelProvider = cloudflareTunnels(config)) {
   const hostname = (id: string) => `${addressLabel(id)}.${config.TUNNEL_DOMAIN}`;
@@ -128,26 +129,34 @@ export function tunnelService(db: Database, config: Config, provider: TunnelProv
       .orderBy(asc(sql`coalesce(${installations.checkedAt}, ${installations.reservedAt}, ${installations.createdAt})`))
       .limit(25);
     let failed = 0;
-    for (const { id } of due) {
-      await withLease(id, false, async (row) => {
-        if (row.deleting || row.suspendedAt || !row.tunnelId || !row.reservedAt) return clear(row);
-        const connected = await provider.connected(row.tunnelId);
-        if (!connected && (row.lastConnectedAt ?? row.reservedAt).getTime() < now.getTime() - inactive) {
-          await db.update(installations).set({ deleting: true }).where(eq(installations.id, id));
-          return clear(row);
-        }
-        await db
-          .update(installations)
-          .set({ checkedAt: now, ...(connected ? { lastConnectedAt: now } : {}) })
-          .where(eq(installations.id, id));
-      }).catch(async () => {
-        failed += 1;
-        await db
-          .update(installations)
-          .set({ checkedAt: now })
-          .where(and(eq(installations.id, id), idle()));
-      });
-    }
+    let nextIndex = 0;
+    const worker = async () => {
+      while (nextIndex < due.length) {
+        const item = due[nextIndex++];
+        if (!item) break;
+        const { id } = item;
+        await withLease(id, false, async (row) => {
+          if (row.deleting || row.suspendedAt || !row.tunnelId || !row.reservedAt) return clear(row);
+          const connected = await provider.connected(row.tunnelId);
+          if (!connected && (row.lastConnectedAt ?? row.reservedAt).getTime() < now.getTime() - inactive) {
+            await db.update(installations).set({ deleting: true }).where(eq(installations.id, id));
+            return clear(row);
+          }
+          await db
+            .update(installations)
+            .set({ checkedAt: now, ...(connected ? { lastConnectedAt: now } : {}) })
+            .where(eq(installations.id, id));
+        }).catch(async () => {
+          failed += 1;
+          await db
+            .update(installations)
+            .set({ checkedAt: now })
+            .where(and(eq(installations.id, id), idle()));
+        });
+      }
+    };
+    const concurrency = Math.min(SWEEP_CONCURRENCY, due.length);
+    await Promise.all(Array.from({ length: concurrency }, worker));
     return failed;
   };
   return { connect, remove, sweep, hostname };

@@ -118,3 +118,50 @@ test("a picture's light copy: a small WebP kept for good by the browser, only fo
   expect(raw.status).toBe(200);
   expect(await raw.text()).toBe("not a png");
 });
+
+test("thumb and poster emit versioned ETag and answer 304 on If-None-Match before touching blob store", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const form = new FormData();
+  form.set("file", new File([await bigPng()], "thumb-test.png", { type: "image/png" }));
+  const created = await t.app.request(`${base}/artifacts/files`, {
+    method: "POST",
+    headers: { cookie: owner.cookie(), origin: ORIGIN },
+    body: form,
+  });
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+
+  for (const [asked, expectedSize] of [
+    ["thumb", "thumb"],
+    ["poster", "tile"],
+  ] as const) {
+    const first = await owner(`${base}/artifacts/${id}/picture?size=${asked}`);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get("etag");
+    expect(etag).toBe(`"${id}-v1-${expectedSize}"`);
+    await first.arrayBuffer();
+
+    // Clear in-memory picture cache and spy on blob store: 304 must return before any blob read.
+    forgetPictures();
+    const store = t.platformBlobs;
+    const origGet = store.get.bind(store);
+    let blobReads = 0;
+    store.get = async (key) => {
+      blobReads++;
+      return origGet(key);
+    };
+    try {
+      const notMod = await owner(`${base}/artifacts/${id}/picture?size=${asked}`, {
+        headers: { "if-none-match": etag ?? "" },
+      });
+      expect(notMod.status).toBe(304);
+      expect(notMod.headers.get("etag")).toBe(etag);
+      expect(blobReads).toBe(0);
+    } finally {
+      store.get = origGet;
+    }
+  }
+});

@@ -27,7 +27,7 @@ export function createMachineSockets(hub: MachineHub) {
     open(ws: Bun.ServerWebSocket<MachineSocketData>) {
       ws.data.conn = hub.open({
         send: (text) => {
-          ws.send(text);
+          ws.send(text, text.length >= 512);
         },
         close: (code, reason) => ws.close(code, reason),
       });

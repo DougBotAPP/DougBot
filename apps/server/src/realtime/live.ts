@@ -97,6 +97,8 @@ export interface LiveSocketData {
   session: LiveSession | null;
   /** Frames and pings in the order they came, waiting for the session or their turn under the rate. */
   queue: (Uint8Array | "ping")[];
+  /** Read head index into `queue` so dequeue is O(1) with periodic compaction. */
+  queueHead: number;
   /** Bytes in `queue`; `pinged`: a ping is in it; `slowed`: the app heard `rate` since the queue last emptied. */
   waiting: number;
   pinged: boolean;
@@ -189,9 +191,22 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     if (d.wake) clearTimeout(d.wake);
     d.wake = null;
     d.queue = [];
+    d.queueHead = 0;
     d.waiting = 0;
     d.pinged = false;
     if (ws.readyState === 0 || ws.readyState === 1) ws.close(code, reason);
+  }
+
+  /** Advance the O(1) queue head, releasing references promptly and compacting when over half consumed. */
+  function dequeue(d: LiveSocketData) {
+    d.queue[d.queueHead++] = undefined as unknown as "ping";
+    if (d.queueHead >= d.queue.length) {
+      d.queue.length = 0;
+      d.queueHead = 0;
+    } else if (d.queueHead >= 64 && d.queueHead * 2 >= d.queue.length) {
+      d.queue = d.queue.slice(d.queueHead);
+      d.queueHead = 0;
+    }
   }
 
   /** Something to the person's app: bytes (as base64 on a text socket) or a control frame. */
@@ -199,9 +214,10 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     const d = ws.data;
     if (d.ended || ws.readyState !== 1) return;
     const out = typeof data === "string" ? data : d.text ? toBase64(data) : data;
+    const compress = typeof out === "string" && out.length >= 512;
     // 0: Bun dropped it (past its own limit); past `behindBytes`: this app won't keep up from here. Either way it would
     // never learn what it missed: closed, it reconnects and catches up from its state vector.
-    if (ws.send(out) === 0 || ws.getBufferedAmount() > limits.behindBytes) {
+    if (ws.send(out, compress) === 0 || ws.getBufferedAmount() > limits.behindBytes) {
       shut(ws, LIVE_CLOSE.behind, "too far behind");
     }
   }
@@ -461,16 +477,16 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     if (d.pumping) return;
     d.pumping = true;
     try {
-      while (!d.ended && d.session && d.queue.length > 0) {
+      while (!d.ended && d.session && d.queueHead < d.queue.length) {
         if (Date.now() - d.sessionValidatedAt >= limits.sessionFrameRecheckMs) {
           if (!(await liveSession(ws))) return;
           continue;
         }
-        const item = d.queue[0] as Uint8Array | "ping";
+        const item = d.queue[d.queueHead] as Uint8Array | "ping";
         if (item === PING) {
           const wait = d.lastPong + PONG_GAP_MS - Date.now();
           if (wait > 0) return later(ws, wait);
-          d.queue.shift();
+          dequeue(d);
           d.pinged = false;
           d.lastPong = Date.now();
           // Whether every change the frames before it brought is stored: the app counts them stored only then.
@@ -479,7 +495,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         }
         const wait = take(d, item.byteLength);
         if (wait > 0) return later(ws, wait);
-        d.queue.shift();
+        dequeue(d);
         d.waiting -= item.byteLength;
         try {
           d.session.message(item);
@@ -491,7 +507,11 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         // Its last frame in: a `live.saved` held back while frames waited goes now.
         if (d.waiting === 0) d.session?.drained();
       }
-      if (d.queue.length === 0) d.slowed = false;
+      if (d.queueHead >= d.queue.length) {
+        d.queue.length = 0;
+        d.queueHead = 0;
+        d.slowed = false;
+      }
     } finally {
       d.pumping = false;
     }
@@ -574,6 +594,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         sharing: sharingKey(access.artifact),
         session: null,
         queue: [],
+        queueHead: 0,
         waiting: 0,
         pinged: false,
         slowed: false,
@@ -678,6 +699,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
       d.channelOff?.();
       d.channelOff = null;
       d.queue = [];
+      d.queueHead = 0;
       d.waiting = 0;
       d.pinged = false;
       const session = d.session;

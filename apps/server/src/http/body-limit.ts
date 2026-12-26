@@ -104,6 +104,14 @@ const limiter = (maxSize: number) => {
  * server hold as much as the HTTP server accepts.
  */
 export const apiBodyLimit = createMiddleware((c, next) => {
+  const method = c.req.method;
+  if (
+    (method === "GET" || method === "HEAD") &&
+    !c.req.header("content-length") &&
+    !c.req.header("transfer-encoding")
+  ) {
+    return next();
+  }
   const max = apiBodyMax(c.req.path);
   return max === null ? next() : limiter(max)(c, next);
 });

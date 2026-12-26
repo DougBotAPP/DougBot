@@ -669,9 +669,16 @@ export function createApp(options: AppOptions) {
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   app.use("/api/*", apiBodyLimit);
-  // The apps' JSON gzipped (`http/compress.ts`, ADR 0268): registered before the middlewares that finish an answer,
-  // so it sees the answer as it leaves. Only the app's API: the operator's has its own listener.
-  app.use("/api/app/*", compressJson);
+  // Compress JSON and text/script answers (`http/compress.ts`, ADR 0268): registered before the middlewares that
+  // finish an answer, so it sees the answer as it leaves. Streams (SSE), binary downloads, 206, already-encoded,
+  // and `no-transform` responses pass untouched.
+  app.use("/api/*", compressJson);
+  app.use("/mcp", compressJson);
+  app.use("/install", compressJson);
+  app.use("/install.sh", compressJson);
+  app.use("/install/*", compressJson);
+  app.use("/i/*", compressJson);
+  app.use("/s/*", compressJson);
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
@@ -796,14 +803,13 @@ export function createApp(options: AppOptions) {
     const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
-    const setupFile = join(options.webDir, "install", "setup.js");
+    const setupStatic = createPrecompressedStatic({ root: options.webDir, path: "install/setup.js" });
     app.get("/install/setup.js", async (c) => {
-      const file = Bun.file(setupFile);
-      if (!(await file.exists())) return c.text("Not found", 404);
-      return c.body(await file.text(), 200, {
-        "content-type": "text/javascript; charset=utf-8",
-        "cache-control": "no-cache",
-      });
+      const res = await setupStatic(c, async () => {});
+      if (!res) return c.text("Not found", 404);
+      res.headers.set("cache-control", "no-cache");
+      res.headers.set("content-type", "text/javascript; charset=utf-8");
+      return res;
     });
     // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0220-local-folder-and-cli.md).
     const publicUrl = options.services?.config.PUBLIC_URL;

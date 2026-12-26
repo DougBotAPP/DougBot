@@ -4,7 +4,8 @@
  */
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
-import { requestLimitIp, settleForwardedHeaders } from "../src/http/client-ip";
+import { peerIsProxy, requestLimitIp, settleForwardedHeaders } from "../src/http/client-ip";
+import { urlPathname } from "../src/http/pathname";
 
 /** What a route counts after the server's fetch settled the headers for a connection from `peer`. */
 function bucket(peer: string | null, sent: Record<string, string>, trustedProxies?: readonly string[]) {
@@ -94,4 +95,39 @@ test("on a real socket: the headers a route reads are the settled ones", async (
   } finally {
     server.stop(true);
   }
+});
+
+test("peerIsProxy caches repeated lookups cleanly per trustedProxies list and strict flag", () => {
+  const listA = ["173.245.48.0/20"];
+  const listB = ["198.41.128.0/17"];
+  for (let i = 0; i < 3; i++) {
+    expect(peerIsProxy("173.245.48.5", listA, true)).toBe(true);
+    expect(peerIsProxy("173.245.48.5", listB, true)).toBe(false);
+    expect(peerIsProxy("127.0.0.1", listA, false)).toBe(true);
+    expect(peerIsProxy("127.0.0.1", listA, true)).toBe(false);
+    expect(peerIsProxy("::ffff:173.245.48.5", listA, true)).toBe(true);
+  }
+  // Bounded cache handles >4096 distinct IPs without breaking correctness.
+  for (let n = 0; n < 4200; n++) {
+    const ip = `198.51.${(n >> 8) & 255}.${n & 255}`;
+    expect(peerIsProxy(ip, listA, true)).toBe(false);
+  }
+  expect(peerIsProxy("173.245.48.5", listA, true)).toBe(true);
+});
+
+test("urlPathname matches new URL().pathname across standard, query, hash, IPv6, and dot-segment URLs", () => {
+  for (const raw of [
+    "https://dougbot.app/api/ws?orgId=123",
+    "https://dougbot.app/api/app/me#section",
+    "https://dougbot.app",
+    "https://dougbot.app?next=/foo/bar",
+    "https://dougbot.app#frag/with/slash",
+    "http://[::1]:3000/api/live?orgId=1&fileId=2",
+    "https://dougbot.app/api/v1/../ws",
+    "https://dougbot.app/api/./ws",
+    "https://dougbot.app/api/ws/.",
+  ]) {
+    expect(urlPathname(raw)).toBe(new URL(raw).pathname);
+  }
+  expect(urlPathname("/api/ws?orgId=1")).toBe("/api/ws");
 });

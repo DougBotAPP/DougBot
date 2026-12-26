@@ -236,6 +236,46 @@ describe("the relay on DougBot's site", () => {
     const lost = await broker(db, fakeGoogle().google).request(`/callback?code=good-code&state=${key()}`);
     expect(lost.status).toBe(400);
   });
+
+  test("sweep is throttled to once per 60s in background instead of blocking every /start", async () => {
+    let clock = 1_000_000;
+    let deleteCount = 0;
+    const origDelete = db.delete.bind(db);
+    (db as unknown as { delete: typeof db.delete }).delete = ((...args: Parameters<typeof db.delete>) => {
+      deleteCount++;
+      return origDelete(...args);
+    }) as typeof db.delete;
+    try {
+      const app = googleRelayRoutes({
+        db,
+        publicUrl: BROKER,
+        clientId: CLIENT_ID,
+        google: fakeGoogle().google,
+        rateLimiter: createMemoryRateLimiter(),
+        now: () => clock,
+      });
+      const start = () =>
+        app.request(`/start?${new URLSearchParams({ return: RETURN, state: key(), code_challenge: s256(key()) })}`);
+
+      // First /start triggers 1 background sweep; subsequent ones within 60s trigger 0.
+      expect((await start()).status).toBe(302);
+      await Bun.sleep(20);
+      expect(deleteCount).toBe(1);
+
+      clock += 30_000;
+      for (let i = 0; i < 4; i++) expect((await start()).status).toBe(302);
+      await Bun.sleep(20);
+      expect(deleteCount).toBe(1);
+
+      // Past 60s, the next /start triggers another sweep.
+      clock += 31_000;
+      expect((await start()).status).toBe(302);
+      await Bun.sleep(20);
+      expect(deleteCount).toBe(2);
+    } finally {
+      db.delete = origDelete;
+    }
+  });
 });
 
 describe("a server signing in through the relay", () => {

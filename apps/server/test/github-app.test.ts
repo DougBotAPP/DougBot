@@ -578,3 +578,55 @@ test("the server's app is the environment's when set (409), and nobody's on agen
   const seen = await first(`/api/app/organizations/${made.organization.id}/github-app`, { origin });
   expect((await seen.json()) as Info).toMatchObject({ setup: null, ownerCreates: false });
 });
+
+test("GET .../github-app caches external GitHub setup inspection for 60s and invalidates on settings save/delete", async () => {
+  let appCalls = 0;
+  let avatarCalls = 0;
+  const countingHttp = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "https://api.github.com/app") {
+      appCalls++;
+      return Response.json({
+        slug: "agentes-chat-localhost",
+        events: ["issues"],
+        owner: { login: "acme", type: "Organization" },
+      });
+    }
+    if (url.startsWith("https://api.github.com/users/")) {
+      avatarCalls++;
+      return Response.json({ id: 1, avatar_url: "https://avatars.githubusercontent.com/u/70?v=4" });
+    }
+    return http(input, init);
+  }) as typeof fetch;
+
+  t = await createTestServer({ http: countingHttp });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+
+  // Create app via manifest so we can test cache hit + invalidation on delete + re-create.
+  const started = await owner("/api/app/github-app/manifest", { json: { returnTo: "/settings/connectors" } });
+  const { startUrl } = (await started.json()) as { startUrl: string };
+  const state = new URL(startUrl).searchParams.get("state") ?? "";
+  await owner(`/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(state)}`);
+
+  // First GET inspects GitHub once; repeated GETs reuse the 60s cache with zero extra GitHub calls.
+  for (let i = 0; i < 4; i++) {
+    const res = await owner(`/api/app/organizations/${orgId}/github-app`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { setup: { events?: { missing: string[] }; logo?: { url: string } } };
+    expect(body.setup.events?.missing).toContain("pull_request");
+    expect(body.setup.logo?.url).toContain("agentes-chat-localhost");
+  }
+  expect(appCalls).toBe(1);
+  expect(avatarCalls).toBe(1);
+
+  // Deleting settings invalidates cache immediately; recreating triggers a fresh inspection.
+  expect((await owner("/api/app/github-app/settings", { method: "DELETE" })).status).toBe(200);
+  const started2 = await owner("/api/app/github-app/manifest", { json: { returnTo: "/settings/connectors" } });
+  const state2 = new URL(((await started2.json()) as { startUrl: string }).startUrl).searchParams.get("state") ?? "";
+  await owner(`/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(state2)}`);
+  expect((await owner(`/api/app/organizations/${orgId}/github-app`)).status).toBe(200);
+  expect(appCalls).toBe(2);
+  expect(avatarCalls).toBe(2);
+});

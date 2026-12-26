@@ -39,6 +39,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { requestLimitIp } from "../http/client-ip";
+import { compressJson } from "../http/compress";
 import { pageLocale } from "../http/error-page";
 import { apiError, domainErrorResponse } from "../http/errors";
 import { createPrecompressedStatic } from "../http/static-assets";
@@ -189,6 +190,7 @@ export function createAppsSite(deps: AppsSiteDeps): AppsSite {
     missing("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     if (c.get("at").origin.startsWith("https:")) missing("strict-transport-security", "max-age=63072000");
   });
+  site.use("*", compressJson);
 
   // Who is asking, read anew every time: a member who left or a session that was ended is nobody at once.
   const who = async (c: Ctx) =>

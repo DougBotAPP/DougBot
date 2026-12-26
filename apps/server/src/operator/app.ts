@@ -3,6 +3,7 @@ import type { Config } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import { type MachineHub, type SessionScreening, safeEqual } from "@dougbot/engine";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "../http/errors";
 import type { Logger } from "../logger";
 import { registerOperatorAccess } from "./access";
@@ -125,6 +126,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
     });
     return apiError(c, 500, "internal_error", "Something went wrong on our side");
   });
+  app.use("*", compressJson);
   app.route(OPERATOR_API_PREFIX, api);
   app.notFound((c) => apiError(c, 404, "not_found", "Route not found"));
   return app;

@@ -166,7 +166,10 @@ export function googleRelayRoutes(deps: GoogleRelayDeps) {
       expiresAt: new Date(now() + ttlMs),
     });
 
-  /** Rows of the relay past their minutes, gone whether or not anyone came back for them. */
+  /** Rows of the relay past their minutes, gone whether or not anyone came back for them (throttled to once/60s in background). */
+  const SWEEP_INTERVAL_MS = 60_000;
+  let lastSweepAt = Number.NEGATIVE_INFINITY;
+  let sweepInFlight = false;
   const sweep = () =>
     db
       .delete(schema.verifications)
@@ -176,6 +179,17 @@ export function googleRelayRoutes(deps: GoogleRelayDeps) {
           lte(schema.verifications.expiresAt, new Date(now())),
         ),
       );
+  const maybeSweep = () => {
+    const current = now();
+    if (sweepInFlight || current - lastSweepAt < SWEEP_INTERVAL_MS) return;
+    lastSweepAt = current;
+    sweepInFlight = true;
+    void sweep()
+      .catch(() => undefined)
+      .finally(() => {
+        sweepInFlight = false;
+      });
+  };
 
   const back = (c: Context, origin: string, params: Record<string, string>) =>
     c.redirect(`${origin}${RELAY_CALLBACK_PATH}?${new URLSearchParams(params)}`, 302);
@@ -192,7 +206,7 @@ export function googleRelayRoutes(deps: GoogleRelayDeps) {
     if (!KEY.test(challenge) || method !== "S256") {
       return apiError(c, 400, "invalid_challenge", "code_challenge must be an S256 challenge");
     }
-    await sweep();
+    maybeSweep();
     const relayState = random();
     const pending: Pending = { origin, state, challenge, verifier: random(), nonce: random() };
     await keep(`${PENDING}${hashed(relayState)}`, pending, PENDING_TTL_MS);

@@ -83,6 +83,30 @@ export function clientIp(
   return nearest ?? hops.at(-1) ?? (realIp?.trim() || "unknown");
 }
 
+const PEER_PROXY_CACHE_MAX = 4096;
+interface PeerCachePair {
+  loose: Map<string, boolean>;
+  strict: Map<string, boolean>;
+}
+const peerProxyCaches = new WeakMap<readonly string[], PeerCachePair>();
+const defaultPeerProxyCache: PeerCachePair = { loose: new Map(), strict: new Map() };
+
+function normalizePeer(peer: string): string {
+  return peer.length > 7 && (peer.startsWith("::ffff:") || peer.startsWith("::FFFF:"))
+    ? peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "")
+    : peer;
+}
+
+function peerCacheFor(trustedProxies: readonly string[] | undefined, strict: boolean): Map<string, boolean> {
+  if (!trustedProxies?.length) return strict ? defaultPeerProxyCache.strict : defaultPeerProxyCache.loose;
+  let pair = peerProxyCaches.get(trustedProxies);
+  if (!pair) {
+    pair = { loose: new Map(), strict: new Map() };
+    peerProxyCaches.set(trustedProxies, pair);
+  }
+  return strict ? pair.strict : pair.loose;
+}
+
 /**
  * Whether the address that opened the connection may speak for the client:
  * one of `TRUSTED_PROXIES`, or internal (`isInternal`: a proxy on this machine
@@ -91,11 +115,22 @@ export function clientIp(
  * where others can reach the server's port too.
  */
 export function peerIsProxy(peer: string, trustedProxies: readonly string[] | undefined, strict = false): boolean {
-  const ip = peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "");
-  const family = isIP(ip);
-  if (!strict && isInternal(ip)) return true;
-  if (!trustedProxies?.length || family === 0) return false;
-  return trustedList(trustedProxies).check(ip, family === 6 ? "ipv6" : "ipv4");
+  const cache = peerCacheFor(trustedProxies, strict);
+  const hit = cache.get(peer);
+  if (hit !== undefined) return hit;
+  const ip = normalizePeer(peer);
+  let result: boolean;
+  if (!strict && isInternal(ip)) {
+    result = true;
+  } else if (!trustedProxies?.length) {
+    result = false;
+  } else {
+    const family = isIP(ip);
+    result = family !== 0 && trustedList(trustedProxies).check(ip, family === 6 ? "ipv6" : "ipv4");
+  }
+  if (cache.size >= PEER_PROXY_CACHE_MAX) cache.clear();
+  cache.set(peer, result);
+  return result;
 }
 
 /**
@@ -112,14 +147,13 @@ export function settleForwardedHeaders(
   strict = false,
 ): void {
   if (!peer) return;
-  const address = peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "");
-  if (peerIsProxy(address, trustedProxies, strict)) {
+  if (peerIsProxy(peer, trustedProxies, strict)) {
     if (!headers.get("x-forwarded-for")?.trim() && !headers.get("x-real-ip")?.trim()) {
-      headers.set("x-forwarded-for", address);
+      headers.set("x-forwarded-for", normalizePeer(peer));
     }
     return;
   }
-  headers.set("x-forwarded-for", address);
+  headers.set("x-forwarded-for", normalizePeer(peer));
   headers.delete("x-real-ip");
 }
 

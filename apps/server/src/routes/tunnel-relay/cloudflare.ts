@@ -94,31 +94,35 @@ export function cloudflareTunnels(config: Config, http: typeof fetch = fetch): T
         .string()
         .min(1)
         .parse(await call(`${tunnels}/${id}/token`));
-      for (const hostname of hosts) {
-        const existing = await records(hostname);
-        if (existing.length === 0) {
-          await call(dns, "POST", {
-            type: "CNAME",
-            name: hostname,
-            content: `${id}.cfargotunnel.com`,
-            proxied: true,
-            ttl: 1,
-          });
-        } else if (!existing.every((item) => owned(item, id) && item.proxied)) {
-          throw new Error("This name already has a different DNS record");
-        }
-      }
+      await Promise.all(
+        hosts.map(async (hostname) => {
+          const existing = await records(hostname);
+          if (existing.length === 0) {
+            await call(dns, "POST", {
+              type: "CNAME",
+              name: hostname,
+              content: `${id}.cfargotunnel.com`,
+              proxied: true,
+              ttl: 1,
+            });
+          } else if (!existing.every((item) => owned(item, id) && item.proxied)) {
+            throw new Error("This name already has a different DNS record");
+          }
+        }),
+      );
       return { id, token };
     },
     async remove(ref) {
       const { found } = await find(ref);
       const id = found?.id ?? ref.tunnelId;
       if (!id) return;
-      for (const host of ref.alias ? [ref.hostname, ref.alias] : [ref.hostname]) {
-        for (const item of await records(host)) {
-          if (owned(item, id)) await call(`${dns}/${item.id}`, "DELETE");
-        }
-      }
+      const hosts = ref.alias ? [ref.hostname, ref.alias] : [ref.hostname];
+      await Promise.all(
+        hosts.map(async (host) => {
+          const items = await records(host);
+          await Promise.all(items.filter((item) => owned(item, id)).map((item) => call(`${dns}/${item.id}`, "DELETE")));
+        }),
+      );
       if (!found) return;
       await call(`${tunnels}/${id}/connections`, "DELETE");
       await call(`${tunnels}/${id}`, "DELETE");

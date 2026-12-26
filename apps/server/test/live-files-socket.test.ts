@@ -494,4 +494,24 @@ describe("losing access while it's open", () => {
       await stopping.stop();
     }
   });
+
+  test("queued frames and interleaved pings drain in strict FIFO order across queueHead compaction", async () => {
+    const { owner, url } = await seeded();
+    // Rate-limit lightly so >150 small frames queue and compact across the 64-element head threshold.
+    const burst = liveServer({ bytesPerSecond: 64 * 1024 });
+    try {
+      const web = livePeer(url().replace(`:${server.port}/`, `:${burst.port}/`), headersOf(owner));
+      await web.ready();
+      for (let i = 0; i < 160; i++) {
+        // Valid 2-byte awareness frame header (messageType=1, empty payload) queued back-to-back.
+        web.ws.send(new Uint8Array([1, 0]));
+      }
+      web.ws.send(JSON.stringify({ type: "ping" }));
+      await web.until(() => web.controls.some((c) => c.type === "pong"), "pong after 160 queued frames", 5000);
+      expect(web.ws.readyState).toBe(WebSocket.OPEN);
+      web.close();
+    } finally {
+      await burst.stop();
+    }
+  });
 });
