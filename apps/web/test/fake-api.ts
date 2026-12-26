@@ -5201,6 +5201,30 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
     },
     memory: {
+      source: async (orgId, messageId, id) => {
+        log("memory.source", orgId, messageId, id);
+        const m = state.memories.find((x) => x.id === id);
+        if (!m) throw new ApiError(404, "not_found", "Memory not found");
+        return {
+          text: m.text,
+          agent: state.agents.find((a) => a.id === m.agentId)?.name ?? null,
+          personal: false,
+          restricted: false,
+          copies: false,
+          current: !m.archived,
+          base: id,
+          pending:
+            (
+              state.calls.find((c) => c.method === "memory.suggest" && c.args[2] === id)?.args[3] as
+                | { text: string }
+                | undefined
+            )?.text ?? null,
+        };
+      },
+      suggest: async (orgId, messageId, id, input) => {
+        log("memory.suggest", orgId, messageId, id, input);
+        return { proposalId: "p-correction" };
+      },
       list: async (_orgId, agentId) => structuredClone(state.memories.filter((m) => m.agentId === agentId)),
       listAll: async () => structuredClone(state.memories),
       edit: async (orgId, id, text) => patchMemory(orgId, id, { text }),

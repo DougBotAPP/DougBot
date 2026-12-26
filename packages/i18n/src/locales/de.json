@@ -1055,7 +1055,7 @@
       "title": "Wartet auf dich",
       "subtitle": "Was jetzt deine Aufmerksamkeit verdient",
       "waiting": "Braucht deine Antwort",
-      "unread": "Ungelesen",
+      "unread": "Ungelesene Unterhaltungen",
       "review": "In Prüfung",
       "inReview": "In Prüfung",
       "working": "Agenten bei der Arbeit",
@@ -1066,8 +1066,8 @@
       "agentChat": "Unterhaltung mit einem Agenten",
       "channel": "Gruppe",
       "reason": {
-        "approval": "Bittet um deine Freigabe",
-        "question": "Hat eine Frage gestellt"
+        "approval": "Freigabe",
+        "question": "Frage"
       }
     },
     "rowOptions": "Optionen für {{name}}",
@@ -4020,6 +4020,16 @@
       "action": "Team-Aktionen"
     },
     "empty": "Nichts gefunden zu „{{q}}“.",
+    "recovery": {
+      "empty": "Keine Ergebnisse mit diesen Filtern.",
+      "during": "Keine Ergebnisse für {{period}}.",
+      "show": "{{results}} ohne {{filter}} anzeigen",
+      "date": "Datumsfilter",
+      "kind": "Typfilter",
+      "filter": "„{{filter}}“",
+      "removed": "Filter „{{filter}}“ entfernt.",
+      "undo": "Rückgängig"
+    },
     "hint": "Durchsucht die Kanäle, in denen du bist.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} Ergebnis",
@@ -4921,6 +4931,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Gedächtnis wird geöffnet…",
+    "unavailable": "Dieser Eintrag ist nicht verfügbar.",
+    "teamMemory": "Teamgedächtnis",
+    "agentMemory": "Gedächtnis von {{name}}",
+    "personal": "Persönliche Präferenz",
+    "restricted": "Zugriff auf die ursprüngliche Unterhaltung beschränkt",
+    "copies": "Gilt auch für Kopien des Agenten",
+    "suggest": "Korrektur vorschlagen",
+    "newText": "Vorgeschlagener Text",
+    "review": "Prüfung anfordern",
+    "pending": "Korrektur wird geprüft",
+    "approval": "Bis zur Freigabe gilt der aktuelle Text.",
+    "replaced": "Diese Version wird nicht mehr verwendet.",
     "chat": "Auch in diesem Gespräch",
     "document": "Im Dokument gefunden",
     "web": "Im Internet gefunden",
@@ -9502,6 +9525,7 @@
     "sourcesHelp": "Wähle aus, welche Bereiche dieses Betriebs dieser Spezialist beobachtet. Wenn nichts ausgewählt ist, behält er alles im Blick, was er sehen kann.",
     "sourcesAll": "Alles, was der Agent sehen kann",
     "sectors": {
+      "connectors": "Apps und Datenbanken",
       "kanban": "Kanban-Boards",
       "tasks": "Aufgaben",
       "whatsapp": "WhatsApp",
@@ -12809,6 +12833,12 @@
     "proposes": "<b>{{agent}}</b> schlägt vor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> schlägt vor · Anweisungen von {{count}} Agenten",
     "proposesManyChanges": "<b>{{agent}}</b> schlägt vor · Änderungen an {{count}} Agenten",
+    "memoryTitle": "Eintrag im Gedächtnis von {{name}} korrigieren",
+    "memoryTeamTitle": "Eintrag im Teamgedächtnis korrigieren",
+    "memoryRequest": "Die Korrektur wurde über die Quelle einer Chatantwort vorgeschlagen.",
+    "memoryRefuse": "Wenn du ablehnst, gilt weiterhin der aktuelle Text.",
+    "memoryBy": "Vorschlag von {{name}}",
+    "memoryAuthor": "Teammitglied",
     "targetInstructions": "Anweisungen von {{name}}",
     "targetInstructions_female": "Anweisungen von {{name}}",
     "targetRole": "Rolle von {{name}}",
@@ -15554,6 +15584,11 @@
         "text": "Wenn eine E-Mail kommt, bereitet der Agent die Antwort vor.",
         "prompt": "Lies die eingegangene E-Mail und sag, worum es geht und wie dringend sie ist. Schreib einen Antwortvorschlag, ohne ihn zu senden."
       },
+      "review": {
+        "name": "Überblick zur Verbindung",
+        "text": "Neuigkeiten, offene Aufgaben und Chancen in diesem Konto.",
+        "prompt": "Fasse zusammen, was sich in diesem Konto geändert hat und was Aufmerksamkeit braucht. Schlage mir Aufgaben oder Automatisierungen zur Freigabe vor."
+      },
       "inbox": {
         "name": "E-Mails, die eine Antwort brauchen",
         "text": "Werktags um 9 und 14 Uhr, was eine Antwort braucht, mit Entwurf.",
@@ -16347,6 +16382,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Doug etwas beibringen",
+      "intro": "Zeige die Aufgabe einmal. Doug erstellt eine persönliche Fähigkeit, die du überprüfen kannst.",
+      "privacy": "Blende Benachrichtigungen, Passwörter und persönliche Daten aus. Nur ausgewählte Bilder gehen an die KI deines Arbeitsbereichs.",
+      "consent": "Ich erlaube die Aufnahme von Bildern ohne Ton auf diesem Gerät.",
+      "share": "Bildschirm teilen",
+      "choose": "Bilder auswählen",
+      "files": "Wähle bis zu {{max}} Screenshots in der Reihenfolge der Schritte.",
+      "waiting": "Warte auf Bilder…",
+      "recording": "Bildschirmaufnahme · {{count}} von {{max}}",
+      "limit": "Alle 2 Sekunden ein Bild, bis zu einer Minute oder {{max}} verschiedenen Bildern.",
+      "stop": "Stopp und prüfen",
+      "discard": "Verwerfen",
+      "select": "Wähle für die KI nur Bilder ohne sensible Daten aus. DougBot speichert keine Screenshots.",
+      "frame": "Bild {{n}}",
+      "send": "An KI senden ({{count}})",
+      "drafting": "Doug ordnet die Schritte…",
+      "preview": "Prüfe die Schritte und ersetze Beispiele durch Felder wie [Monat]. Speichern startet die Aufgabe nicht.",
+      "enable": "Doug darf sie auf meine Bitte hin verwenden",
+      "private": "Die Fähigkeit bleibt in deiner persönlichen Bibliothek. Du kannst sie für Agenten aktivieren, die du bearbeiten darfst.",
+      "confirm": "Ich habe die Anweisungen geprüft und sensible Daten entfernt.",
+      "save": "Fähigkeit speichern",
+      "failed": "Aufnahme fehlgeschlagen. Wähle ein Fenster oder gespeicherte Bilder.",
+      "invalid": "Wähle bis zu {{max}} Bilder als PNG, JPEG oder WebP mit jeweils maximal 16 MB.",
+      "sensitive": "Sensible Daten gefunden. Entferne das betroffene Bild oder den Text und versuche es erneut.",
+      "unclear": "Schritte nicht erkannt. Wähle Bilder mit sichtbaren Änderungen und versuche es erneut.",
+      "vision": "Die KI muss Bilder lesen können. Prüfe die KI-Einstellungen und versuche es erneut.",
+      "retry": "Erstellen fehlgeschlagen. Prüfe die Verbindung und die KI und versuche es erneut.",
+      "slug": "Nutze Kleinbuchstaben ohne Akzente, Ziffern und Bindestriche zwischen Wörtern.",
+      "safety": "Nur auf meine Bitte verwenden. Frage vor dem Senden, Veröffentlichen, Löschen oder Bezahlen nach meiner Zustimmung."
+    },
     "installStep": {
       "fetching": "Skill wird heruntergeladen…",
       "reading": "Dateien werden gelesen…",
@@ -19876,7 +19942,8 @@
       "ok": "Fertig"
     },
     "routine": {
-      "inbox": "{{name}} liest deine E-Mails und schickt dir per Direktnachricht, was eine Antwort braucht, schon mit Entwurf.",
+      "inbox": "{{name}} schickt dir eine private Nachricht mit einer Übersicht deiner E-Mails, Fristen und Antwortvorschlägen.",
+      "review": "{{name}} schickt dir eine private Zusammenfassung und schlägt dir Aufgaben und Automatisierungen zur Freigabe vor.",
       "dayPlan": "{{name}} schaut in deinen Kalender und schickt dir per Direktnachricht die Termine des Tages und was vorzubereiten ist.",
       "failed": "{{name}} prüft Ablehnungen, Erstattungen und Streitfälle und schreibt dir per Direktnachricht.",
       "leads": "{{name}} sieht, wer ins CRM gekommen ist, und sagt dir per Direktnachricht, mit wem du anfangen solltest.",
@@ -19895,6 +19962,7 @@
       "undo": "Rückgängig",
       "undone": "Routine rückgängig gemacht",
       "notCreated": "Die Routine konnte nicht erstellt werden. Du kannst sie unter Routinen erstellen.",
+      "saveFailed": "Die Nachverfolgung konnte nicht deaktiviert werden. Prüfe deine Routinen.",
       "mailboxOnly": "Nur das Postfach {{address}}."
     },
     "telegram": {
@@ -24941,6 +25009,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Portal anpassen",
+      "name": "Name der Agentur",
+      "logo": "Logo auswählen",
+      "remove": "Logo entfernen",
+      "logoError": "Wähle ein PNG-, JPG- oder WebP-Bild mit bis zu 5 MB.",
+      "preview": "Freigaben",
+      "primary": "Hauptfarbe",
+      "accent": "Akzentfarbe",
+      "hex": "Verwende sechs Stellen, z. B. #174A45.",
+      "domain": "Domain für Links",
+      "defaultHost": "{{host}} (Standard)",
+      "setup": "Wie nutze ich meine eigene Domain?",
+      "dns": "Lege im DNS einen CNAME für die Subdomain des Portals an, der auf {{host}} verweist.",
+      "tls": "Bitte die Administration, die Inhaberschaft zu prüfen, das TLS-Zertifikat zu aktivieren und das Portal an diese Installation weiterzuleiten.",
+      "allow": "Die Administration trägt die Domain unten ein und startet den Server neu. Wähle dann die Domain hier aus und speichere sie.",
+      "readError": "Die Portaleinstellungen konnten nicht geladen werden.",
+      "writeError": "Speichern fehlgeschlagen. Prüfe die Domain und versuche es erneut.",
+      "saved": "Portal aktualisiert",
+      "copyReport": "Portallink mit Bericht kopieren"
+    },
     "title": "Portal-Kunden",
     "lead": "Jeder Kunde gibt deine Beiträge über einen eigenen Link frei, ohne Konto. Die Kontakte des Kunden werden per E-Mail und WhatsApp benachrichtigt, wenn ein Beitrag auf sie wartet.",
     "add": "Kunde hinzufügen",
@@ -27341,6 +27430,11 @@
         "rules": "Wann der Doug beitritt",
         "joinsIn": "Der Doug tritt bei",
         "skipPrivate": "Private überspringen",
+        "tracking": "Absprachen nachverfolgen",
+        "trackingHint": "Doug erstellt Aufgaben aus deinen Protokollen und erinnert die Verantwortlichen einmal an offene Aufgaben.",
+        "trackingOff": "Ausgeschaltet",
+        "trackingDay": "Nach einem Tag",
+        "trackingDays": "Nach {{n}} Tagen",
         "skipOneOnOne": "Einzelgespräche überspringen",
         "noBridge": "Der Meeting-Bot ist hier noch nicht eingeschaltet.",
         "emptyTitle": "Keine Meetings in den nächsten 14 Tagen",
@@ -27431,6 +27525,12 @@
         "earlier_one": "{{count}} früheres Meeting",
         "earlier_other": "{{count}} frühere Meetings",
         "updated": "Aktualisiert {{when}}",
+        "progress": "Absprachen aus Besprechungen",
+        "counts": "{{open}} offen · {{done}} von {{total}} erledigt",
+        "less": "Weniger anzeigen",
+        "all": "Alle Aufgaben anzeigen",
+        "minutes": "Protokoll öffnen",
+        "checkIn": "Rückfrage zur Besprechung",
         "openSteps": "Offene nächste Schritte",
         "dueLower": "fällig {{when}}",
         "pastDecisions": "Frühere Entscheidungen"

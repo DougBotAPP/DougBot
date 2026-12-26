@@ -179,6 +179,7 @@ export { type Plan, planConsolidation } from "./context/judgments";
 export * from "./context/learn";
 export * from "./context/learned-skills";
 export * from "./context/memory-cleanup";
+export { memorySource } from "./context/memory-corrections";
 export {
   AGENT_SKILLS_CAP,
   dismissSkillSuggestion,
@@ -482,6 +483,7 @@ export * from "./marketplace";
 export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";
+export * from "./meeting-actions";
 export * from "./meeting-assistant";
 export {
   type MeetingMediaRefusal,
@@ -575,6 +577,7 @@ export * from "./plan-models";
 export * from "./plan-usage";
 export * from "./portal-agent-work";
 export * from "./portal-attachments";
+export * from "./portal-brand";
 export * from "./portal-card-backup";
 export * from "./portal-card-links";
 export * from "./portal-card-workflow";
@@ -701,6 +704,7 @@ export * from "./task-conversation";
 export * from "./task-manager";
 export * from "./task-queue";
 export * from "./task-repeat";
+export * from "./teach-skill";
 export * from "./team";
 export * from "./team-actions";
 export * from "./team-agenda";
@@ -764,6 +768,7 @@ export * from "./whatsapp/contacts";
 export * from "./whatsapp/conversations";
 export * from "./whatsapp/file-cache";
 export * from "./whatsapp/files";
+export * from "./whatsapp/funnel";
 export * from "./whatsapp/group-autopilot";
 export * from "./whatsapp/group-line";
 export * from "./whatsapp/groups";
@@ -789,6 +794,7 @@ export * from "./wiki-tools";
 export * from "./withdraw-request-tool";
 export * from "./work-analytics";
 export * from "./work-recovery";
+export * from "./work-results";
 export * from "./work-tools";
 export * from "./working";
 export * from "./works";

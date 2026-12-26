@@ -1085,7 +1085,7 @@
       "title": "Esperando por ti",
       "subtitle": "Lo que merece tu atención ahora",
       "waiting": "Necesita tu respuesta",
-      "unread": "No leídas",
+      "unread": "Conversaciones sin leer",
       "review": "En revisión",
       "inReview": "En revisión",
       "working": "Agentes trabajando",
@@ -1096,8 +1096,8 @@
       "agentChat": "Conversación con un agente",
       "channel": "Grupo",
       "reason": {
-        "approval": "Pide tu aprobación",
-        "question": "Hizo una pregunta"
+        "approval": "Aprobación",
+        "question": "Pregunta"
       }
     },
     "rowOptions": "Opciones de {{name}}",
@@ -4154,6 +4154,16 @@
       "action": "Acciones del equipo"
     },
     "empty": "No se encontró nada para “{{q}}”.",
+    "recovery": {
+      "empty": "No hay resultados con estos filtros.",
+      "during": "No hay resultados para {{period}}.",
+      "show": "Ver {{results}} sin {{filter}}",
+      "date": "la fecha",
+      "kind": "el filtro de tipo",
+      "filter": "«{{filter}}»",
+      "removed": "Se quitó el filtro «{{filter}}».",
+      "undo": "Deshacer"
+    },
     "hint": "Busca en los grupos donde estás.",
     "inChannel": "en #{{channel}}",
     "count_one": "{{count}} resultado",
@@ -5087,6 +5097,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Abriendo la memoria…",
+    "unavailable": "Esta memoria no está disponible.",
+    "teamMemory": "Memoria del equipo",
+    "agentMemory": "Memoria de {{name}}",
+    "personal": "Preferencia personal",
+    "restricted": "Acceso limitado a la conversación original",
+    "copies": "Incluye las copias del agente",
+    "suggest": "Sugerir corrección",
+    "newText": "Texto sugerido",
+    "review": "Solicitar revisión",
+    "pending": "Corrección en revisión",
+    "approval": "El texto actual sigue vigente hasta que se apruebe la corrección.",
+    "replaced": "Esta versión ya no se usa.",
     "chat": "También en esta conversación",
     "document": "Encontrado en el documento",
     "web": "Encontrado en internet",
@@ -9864,6 +9887,7 @@
     "sourcesHelp": "Elige qué áreas de la operación vigila este especialista. Si no marcas ninguna, vigila todo lo que puede ver.",
     "sourcesAll": "Todo lo que el agente puede ver",
     "sectors": {
+      "connectors": "Aplicaciones y bases de datos",
       "kanban": "Tableros",
       "tasks": "Tareas",
       "whatsapp": "WhatsApp",
@@ -13227,6 +13251,12 @@
     "proposes": "<b>{{agent}}</b> propone · {{target}}",
     "proposesMany": "<b>{{agent}}</b> propone · instrucciones de {{count}} agentes",
     "proposesManyChanges": "<b>{{agent}}</b> propone · cambios en {{count}} agentes",
+    "memoryTitle": "Corregir la memoria de {{name}}",
+    "memoryTeamTitle": "Corregir la memoria del equipo",
+    "memoryRequest": "Se sugirió una corrección desde la fuente de una respuesta del chat.",
+    "memoryRefuse": "Si la rechazas, el texto actual seguirá vigente.",
+    "memoryBy": "Sugerencia de {{name}}",
+    "memoryAuthor": "Miembro del equipo",
     "targetInstructions": "instrucciones de {{name}}",
     "targetInstructions_female": "instrucciones de {{name}}",
     "targetRole": "rol de {{name}}",
@@ -16037,6 +16067,11 @@
         "text": "Cuando llegue un correo, el agente prepara la respuesta.",
         "prompt": "Lee el correo que llegó y di de qué trata y qué tan urgente es. Escribe una respuesta sugerida, sin enviarla."
       },
+      "review": {
+        "name": "Resumen de la conexión",
+        "text": "Novedades, tareas pendientes y oportunidades en esta cuenta.",
+        "prompt": "Resume qué cambió en esta cuenta y qué requiere atención. Sugiere tareas o automatizaciones para que las apruebe."
+      },
       "inbox": {
         "name": "Correos que piden respuesta",
         "text": "Días laborables a las 9 y a las 14, lo que pide respuesta, con borrador.",
@@ -16848,6 +16883,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Enseñar a Doug",
+      "intro": "Muestra la tarea una vez. Doug preparará una habilidad personal para que la revises.",
+      "privacy": "Oculta notificaciones, contraseñas y datos personales. Solo las imágenes que elijas irán a la IA del espacio de trabajo.",
+      "consent": "Autorizo la captura de imágenes sin audio en este dispositivo.",
+      "share": "Mostrar pantalla",
+      "choose": "Elegir capturas",
+      "files": "Elige hasta {{max}} capturas en el orden de la tarea.",
+      "waiting": "Esperando imágenes…",
+      "recording": "Capturando pantalla · {{count}} de {{max}}",
+      "limit": "Una imagen cada 2 segundos, hasta un minuto o {{max}} imágenes distintas.",
+      "stop": "Parar y revisar",
+      "discard": "Descartar",
+      "select": "Elige solo imágenes sin datos sensibles para la IA. DougBot no guarda las capturas.",
+      "frame": "Captura {{n}}",
+      "send": "Enviar a la IA ({{count}})",
+      "drafting": "Doug está organizando los pasos…",
+      "preview": "Revisa los pasos y cambia los ejemplos por campos como [mes]. Guardar no inicia la tarea.",
+      "enable": "Permitir que Doug la use cuando se lo pida",
+      "private": "Queda en tu biblioteca personal. Puedes activarla para los agentes que editas.",
+      "confirm": "Revisé las instrucciones y quité los datos sensibles.",
+      "save": "Guardar habilidad",
+      "failed": "No pude capturar la pantalla. Elige una ventana o prueba con capturas guardadas.",
+      "invalid": "Elige hasta {{max}} imágenes PNG, JPEG o WebP de hasta 16 MB cada una.",
+      "sensitive": "Encontré datos sensibles. Quita la imagen o el texto que los contiene e inténtalo de nuevo.",
+      "unclear": "No pude identificar los pasos. Elige imágenes que muestren los cambios e inténtalo de nuevo.",
+      "vision": "La IA debe admitir imágenes. Revisa su configuración e inténtalo de nuevo.",
+      "retry": "No pude preparar la habilidad. Revisa la conexión y la IA e inténtalo de nuevo.",
+      "slug": "Usa minúsculas sin acentos, números y guiones entre palabras.",
+      "safety": "Úsala solo si te lo pido. Pide mi aprobación antes de enviar, publicar, borrar o pagar."
+    },
     "installStep": {
       "fetching": "Descargando la habilidad…",
       "reading": "Leyendo los archivos…",
@@ -20439,7 +20505,8 @@
       "ok": "Listo"
     },
     "routine": {
-      "inbox": "{{name}} lee tus correos y te manda por MD lo que necesita respuesta, ya con borrador.",
+      "inbox": "{{name}} te envía por privado un resumen de tus correos con plazos y respuestas sugeridas.",
+      "review": "{{name}} te envía un resumen por privado y te propone tareas y automatizaciones para que las apruebes.",
       "dayPlan": "{{name}} mira tu calendario y te manda por MD las reuniones del día y qué preparar.",
       "failed": "{{name}} revisa rechazos, reembolsos y disputas y te avisa por MD.",
       "leads": "{{name}} ve quién llegó al CRM y te dice por MD por quién empezar.",
@@ -20458,6 +20525,7 @@
       "undo": "Deshacer",
       "undone": "Rutina deshecha",
       "notCreated": "No se pudo crear la rutina. Puedes crearla en Rutinas.",
+      "saveFailed": "No se pudo desactivar el seguimiento. Revisa tus rutinas.",
       "mailboxOnly": "Solo el buzón {{address}}."
     },
     "telegram": {
@@ -25564,6 +25632,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Personalizar portal",
+      "name": "Nombre de la agencia",
+      "logo": "Elegir logotipo",
+      "remove": "Quitar logotipo",
+      "logoError": "Elige una imagen PNG, JPG o WebP de hasta 5 MB.",
+      "preview": "Aprobaciones",
+      "primary": "Color principal",
+      "accent": "Color de acento",
+      "hex": "Usa seis dígitos, como #174A45.",
+      "domain": "Dominio de los enlaces",
+      "defaultHost": "{{host}} (predeterminado)",
+      "setup": "¿Cómo uso mi dominio?",
+      "dns": "Crea un registro CNAME en el DNS para que el subdominio del portal apunte a {{host}}.",
+      "tls": "Pide al administrador que compruebe la titularidad, active el certificado TLS y dirija el portal a esta instalación.",
+      "allow": "El administrador añade el dominio a la configuración de abajo y reinicia el servidor. Luego elige el dominio aquí y guarda los cambios.",
+      "readError": "No se pudo cargar la configuración del portal.",
+      "writeError": "No se pudo guardar. Comprueba el dominio e inténtalo de nuevo.",
+      "saved": "Portal actualizado",
+      "copyReport": "Copiar enlace del portal con el informe"
+    },
     "title": "Clientes del portal",
     "lead": "Cada cliente aprueba tus publicaciones en un enlace propio, sin cuenta. A los contactos del cliente se les avisa por correo y WhatsApp cuando una publicación los espera.",
     "add": "Añadir cliente",
@@ -27990,6 +28079,11 @@
         "rules": "Cuándo entra el Doug",
         "joinsIn": "El Doug entra en",
         "skipPrivate": "Omitir las privadas",
+        "tracking": "Seguimiento de acuerdos",
+        "trackingHint": "Doug crea tareas a partir de tus actas y recuerda una vez a los responsables lo que queda pendiente.",
+        "trackingOff": "Sin seguimiento",
+        "trackingDay": "Al cabo de un día",
+        "trackingDays": "Al cabo de {{n}} días",
         "skipOneOnOne": "Omitir las individuales",
         "noBridge": "El bot de reuniones aún no está activado aquí.",
         "emptyTitle": "No hay reuniones en los próximos 14 días",
@@ -28083,6 +28177,12 @@
         "earlier_many": "{{count}} reuniones anteriores",
         "earlier_other": "{{count}} reuniones anteriores",
         "updated": "Actualizado {{when}}",
+        "progress": "Acuerdos de las reuniones",
+        "counts": "{{open}} pendientes · {{done}} de {{total}} completadas",
+        "less": "Ver menos",
+        "all": "Ver todas las tareas",
+        "minutes": "Abrir acta",
+        "checkIn": "Seguimiento de la reunión",
         "openSteps": "Próximos pasos pendientes",
         "dueLower": "plazo: {{when}}",
         "pastDecisions": "Decisiones anteriores"

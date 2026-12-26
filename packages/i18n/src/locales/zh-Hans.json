@@ -1031,7 +1031,7 @@
       "title": "等你处理",
       "subtitle": "现在值得关注的",
       "waiting": "需要你回复",
-      "unread": "未读",
+      "unread": "未读对话",
       "review": "审阅中",
       "inReview": "审阅中",
       "working": "正在工作的智能体",
@@ -1042,8 +1042,8 @@
       "agentChat": "与智能体的对话",
       "channel": "群组",
       "reason": {
-        "approval": "请求你的批准",
-        "question": "提了一个问题"
+        "approval": "审批",
+        "question": "问题"
       }
     },
     "rowOptions": "{{name}} 的选项",
@@ -3829,6 +3829,16 @@
       "action": "团队操作"
     },
     "empty": "没有找到“{{q}}”相关内容。",
+    "recovery": {
+      "empty": "没有符合这些筛选条件的结果。",
+      "during": "{{period}}没有搜索结果。",
+      "show": "移除{{filter}}，查看{{results}}",
+      "date": "日期限制",
+      "kind": "类型筛选条件",
+      "filter": "“{{filter}}”",
+      "removed": "已移除筛选条件“{{filter}}”。",
+      "undo": "撤销"
+    },
     "hint": "搜索你所在的频道。",
     "inChannel": "在 #{{channel}}",
     "count_other": "{{count}} 个结果",
@@ -4692,6 +4702,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "正在打开记忆…",
+    "unavailable": "这条记忆不可用。",
+    "teamMemory": "团队记忆",
+    "agentMemory": "{{name}} 的记忆",
+    "personal": "个人偏好",
+    "restricted": "仅限能查看原对话的人访问",
+    "copies": "也适用于智能体的副本",
+    "suggest": "建议更正",
+    "newText": "建议的内容",
+    "review": "请求审核",
+    "pending": "更正审核中",
+    "approval": "审核通过前，当前内容仍然有效。",
+    "replaced": "此版本已停用。",
     "chat": "也出现在此对话中",
     "document": "在文档中找到",
     "web": "在网上找到",
@@ -9173,6 +9196,7 @@
     "sourcesHelp": "选择这位专员需要关注哪些业务板块。如果都不勾选，它会关注自己能看到的所有内容。",
     "sourcesAll": "智能体能看到的所有内容",
     "sectors": {
+      "connectors": "应用和数据库",
       "kanban": "看板",
       "tasks": "任务",
       "whatsapp": "WhatsApp",
@@ -12428,6 +12452,12 @@
     "proposes": "<b>{{agent}}</b> 提议 · {{target}}",
     "proposesMany": "<b>{{agent}}</b> 提议 · {{count}} 个智能体的指令",
     "proposesManyChanges": "<b>{{agent}}</b> 提议 · 修改 {{count}} 个智能体",
+    "memoryTitle": "更正 {{name}} 的记忆",
+    "memoryTeamTitle": "更正团队记忆",
+    "memoryRequest": "这条更正建议来自聊天回复的来源详情。",
+    "memoryRefuse": "如果拒绝，当前内容仍然有效。",
+    "memoryBy": "由 {{name}} 提议",
+    "memoryAuthor": "团队成员",
     "targetInstructions": "{{name}} 的指令",
     "targetRole": "{{name}} 的角色",
     "targetSettings": "{{name}}的设置",
@@ -15090,6 +15120,11 @@
         "text": "收到邮件时，智能体准备回复。",
         "prompt": "阅读收到的邮件，说明内容和紧急程度。写一份回复建议，但不要发送。"
       },
+      "review": {
+        "name": "连接摘要",
+        "text": "此账号中的最新动态、待办事项和机会。",
+        "prompt": "总结此账号中的变化和需要关注的事项。提出任务或自动化建议，供我审批。"
+      },
       "inbox": {
         "name": "需要回复的邮件",
         "text": "工作日 9 点和 14 点，需要回复的邮件，附草稿。",
@@ -15865,6 +15900,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "教会 Doug",
+      "intro": "演示一次任务，Doug 会起草一项个人技能供你检查。",
+      "privacy": "请隐藏通知、密码和个人信息。只有你选中的图片会发送给工作区 AI。",
+      "consent": "我同意在此设备上截取屏幕图像，不录音。",
+      "share": "共享屏幕",
+      "choose": "选择截图",
+      "files": "按操作顺序选择最多 {{max}} 张截图。",
+      "waiting": "正在等待图片…",
+      "recording": "正在截屏 · {{count}} / {{max}}",
+      "limit": "每 2 秒截取一张，最多 1 分钟或 {{max}} 张不同的图片。",
+      "stop": "停止并检查",
+      "discard": "丢弃",
+      "select": "只选择不含敏感信息的图片供 AI 分析。DougBot 不保存截图。",
+      "frame": "截图 {{n}}",
+      "send": "发送给 AI（{{count}} 张）",
+      "drafting": "Doug 正在整理步骤…",
+      "preview": "请检查步骤，将示例替换为 [月份] 等字段。保存不会启动任务。",
+      "enable": "允许 Doug 在我提出请求时使用",
+      "private": "技能保存在个人库中。你可以为有权编辑的智能体启用它。",
+      "confirm": "我已检查说明并移除敏感信息。",
+      "save": "保存技能",
+      "failed": "无法截屏。请选择窗口或使用已保存的截图。",
+      "invalid": "最多选择 {{max}} 张 PNG、JPEG 或 WebP 图片，每张不超过 16 MB。",
+      "sensitive": "发现敏感信息。请移除相关图片或文字后重试。",
+      "unclear": "无法识别步骤。请选择能体现变化的图片后重试。",
+      "vision": "工作区 AI 需要支持图片。请检查设置后重试。",
+      "retry": "无法创建技能。请检查网络连接和工作区 AI 后重试。",
+      "slug": "请使用小写英文字母和数字，单词之间用连字符分隔。",
+      "safety": "仅应我的要求使用。发送、发布、删除或付款前请征得我的同意。"
+    },
     "installStep": {
       "fetching": "正在下载技能…",
       "reading": "正在读取文件…",
@@ -19329,7 +19395,8 @@
       "ok": "完成"
     },
     "routine": {
-      "inbox": "{{name}} 会阅读你的邮件，把需要回复的内容连同草稿私信给你。",
+      "inbox": "{{name}} 会通过私信发送邮件摘要，列出截止日期并提供回复建议。",
+      "review": "{{name}} 会通过私信发送摘要，并提出任务和自动化建议，供你审批。",
       "dayPlan": "{{name}} 会查看你的日历，把今天的会议和需要准备的事项私信给你。",
       "failed": "{{name}} 会检查拒付、退款和争议，并私信告诉你。",
       "leads": "{{name}} 会查看谁进入了 CRM，并私信告诉你先从谁开始。",
@@ -19348,6 +19415,7 @@
       "undo": "撤销",
       "undone": "已撤销例行工作",
       "notCreated": "无法创建例行工作。你可以在“例行工作”中创建。",
+      "saveFailed": "无法关闭后续跟进。请检查你的例行工作。",
       "mailboxOnly": "仅限邮箱 {{address}}。"
     },
     "telegram": {
@@ -24388,6 +24456,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "自定义门户",
+      "name": "代理机构名称",
+      "logo": "选择徽标",
+      "remove": "移除徽标",
+      "logoError": "请选择不超过 5 MB 的 PNG、JPG 或 WebP 图片。",
+      "preview": "审批",
+      "primary": "主色",
+      "accent": "强调色",
+      "hex": "请输入六位色值，例如 #174A45。",
+      "domain": "链接域名",
+      "defaultHost": "{{host}}（默认）",
+      "setup": "如何使用自己的域名？",
+      "dns": "在 DNS 中创建 CNAME 记录，将门户子域名指向 {{host}}。",
+      "tls": "请管理员验证域名所有权、启用 TLS 证书，并将门户请求转发到此服务器。",
+      "allow": "管理员将域名添加至以下设置并重启服务器后，请在这里选择域名并保存。",
+      "readError": "无法加载门户设置。",
+      "writeError": "无法保存更改。请检查域名并重试。",
+      "saved": "门户已更新",
+      "copyReport": "复制包含报告的门户链接"
+    },
     "title": "门户客户",
     "lead": "每位客户在自己的链接上审批你的帖子，无需账号。帖子等待审批时，会通过电子邮件和 WhatsApp 通知客户的联系人。",
     "add": "添加客户",
@@ -26761,6 +26850,11 @@
         "rules": "Doug 何时加入",
         "joinsIn": "Doug 加入",
         "skipPrivate": "跳过私密会议",
+        "tracking": "跟进约定事项",
+        "trackingHint": "Doug 会根据你的会议纪要创建任务，并向仍有待办事项的负责人提醒一次。",
+        "trackingOff": "不跟进",
+        "trackingDay": "1 天后",
+        "trackingDays": "{{n}} 天后",
         "skipOneOnOne": "跳过一对一",
         "noBridge": "会议机器人在这里还没有开启。",
         "emptyTitle": "未来 14 天没有会议",
@@ -26848,6 +26942,12 @@
         "none": "没有与这些人或这个话题相关的以往会议",
         "earlier_other": "{{count}} 场以往会议",
         "updated": "更新于 {{when}}",
+        "progress": "会议约定事项",
+        "counts": "{{open}} 项待办 · 共 {{total}} 项，已完成 {{done}} 项",
+        "less": "收起",
+        "all": "查看全部任务",
+        "minutes": "打开会议纪要",
+        "checkIn": "会后跟进",
         "openSteps": "未完成的后续步骤",
         "dueLower": "截止 {{when}}",
         "pastDecisions": "以往的决定"

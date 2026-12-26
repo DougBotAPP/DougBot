@@ -1,0 +1,55 @@
+.work-results,
+.work-results__list li {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.work-results__grid,
+.work-results__fields {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0;
+}
+.work-results__fields {
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.work-results__grid dd {
+  margin: var(--space-1) 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.work-results__head,
+.work-results__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.work-results__head {
+  justify-content: space-between;
+}
+.work-results__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.work-results__list li {
+  gap: var(--space-1);
+  padding-block: var(--row-py);
+}
+.work-results__list li + li {
+  border-block-start: 1px solid var(--line);
+}
+.work-results__list a {
+  max-width: 100%;
+  width: fit-content;
+}
+@media (max-width: 640px) {
+  .work-results__actions > * {
+    flex: 1;
+  }
+}

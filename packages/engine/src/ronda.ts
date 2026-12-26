@@ -205,7 +205,7 @@ const scheduleOf = (row: RoutineRow | null): RondaSchedule => {
   return found ?? "daily";
 };
 
-function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: RondaSchedule): AgentProactivity {
+export function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: RondaSchedule): AgentProactivity {
   const fromAgent = parseProactivity(agentRaw, schedule === "off" ? "off" : "active");
   const fromRoutine =
     routineRaw && typeof routineRaw === "object" ? parseProactivity(routineRaw, fromAgent.level) : null;
@@ -1005,7 +1005,7 @@ export async function rondaGate(
         }),
     level: proactivity.level,
     ...(Object.keys(proactivity.sources).length > 0 ? { sources: proactivity.sources } : {}),
-    ...(opening ? { opening: true } : {}),
+    ...(opening ? { opening: true, localHour: zonedParts(now, input.routine.timezone || zone).hour } : {}),
   };
   await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
   // An immediate report owns its subject. Do not send an additional push from a sector card.

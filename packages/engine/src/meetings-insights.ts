@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { MEETING_TERMINAL_STATES, type MeetingSessionPlatform } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
 import type {
+  MeetingActionProgress,
   MeetingBriefing,
   MeetingFollowUpChannel,
   MeetingFollowUpDraft,
@@ -19,6 +20,7 @@ import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { cutText, pgSafeText } from "./format";
+import { assigneesOf } from "./issue-assignees";
 import { createIssue } from "./issues";
 import {
   type MeetingDeps,
@@ -29,6 +31,7 @@ import {
 import { getMembership } from "./organizations";
 import { userVisibleChannels } from "./search";
 import { normalLiteralSql, normalOf, normalSql } from "./search-normalization";
+import { taskSeenSql } from "./task-access";
 import { untrustedBlock } from "./untrusted";
 
 /**
@@ -496,13 +499,16 @@ export async function writeMeetingStructuredSummary(
     }
   }
   summary ??= extractiveMeetingSummary(session, segments, templateId, now);
-  summary = keepSentItems(summary, meetingSummaryOf(session.summaryJson));
-  const [row] = await deps.db
-    .update(schema.meetingSessions)
-    .set({ templateId, summaryJson: summary as unknown as Record<string, unknown>, updatedAt: now })
-    .where(and(eq(schema.meetingSessions.orgId, session.orgId), eq(schema.meetingSessions.id, session.id)))
-    .returning();
-  return row ?? { ...session, templateId, summaryJson: summary as unknown as Record<string, unknown> };
+  // A manual send or automatic tracking may have finished while the model was writing.
+  const next = summary;
+  return deps.db.transaction(async (tx) => {
+    const t = schema.meetingSessions;
+    const where = and(eq(t.orgId, session.orgId), eq(t.id, session.id));
+    const [current] = await tx.select({ summary: t.summaryJson }).from(t).where(where).for("update");
+    const summaryJson = { ...keepSentItems(next, meetingSummaryOf(current?.summary)) };
+    const [row] = await tx.update(t).set({ templateId, summaryJson, updatedAt: now }).where(where).returning();
+    return row ?? { ...session, templateId, summaryJson };
+  });
 }
 
 async function readableSession(db: Database, userId: string, orgId: string, sessionId: string) {
@@ -783,7 +789,25 @@ export async function getUpcomingMeetingBriefing(
   const channels = await userVisibleChannels(db, orgId, userId, { archived: true });
 
   const cached = options.refresh ? null : briefingOf(event.briefingJson);
-  if (cached) return stillVisible(db, orgId, channels, cached);
+  if (cached) {
+    // A briefing may have been opened before the last meeting in the series ended.
+    const t = schema.meetingSessions;
+    const [newer] = channels.length
+      ? await db
+          .select({ id: t.id })
+          .from(t)
+          .where(
+            and(
+              eq(t.orgId, orgId),
+              inArray(t.channelId, channels),
+              eq(t.actionTasksCreated, true),
+              sql`${t.finalizedAt} >= ${cached.generatedAt}`,
+            ),
+          )
+          .limit(1)
+      : [];
+    if (!newer) return stillVisible(db, orgId, userId, channels, cached);
+  }
 
   const [me] = await db
     .select({ name: schema.users.name, email: schema.users.email })
@@ -801,7 +825,7 @@ export async function getUpcomingMeetingBriefing(
   const keywords = new Set(words(event.title, MIN_KEYWORD));
 
   const related: { row: typeof schema.meetingSessions.$inferSelect; score: number }[] = [];
-  if (channels.length > 0 && (people.size > 0 || keywords.size > 0)) {
+  if (channels.length > 0 && (event.urlHash || people.size > 0 || keywords.size > 0)) {
     const t = schema.meetingSessions;
     const rows = await db
       .select()
@@ -819,7 +843,7 @@ export async function getUpcomingMeetingBriefing(
         ...words(row.title, MIN_KEYWORD),
         ...(summary?.topics ?? []).flatMap((x) => words(x, MIN_KEYWORD)),
       ]);
-      let score = 0;
+      let score = event.urlHash && event.urlHash === row.urlHash ? 20 : 0;
       for (const p of people) if (names.has(p)) score += 2;
       for (const k of keywords) if (titleWords.has(k)) score += 1;
       if (score > 0) related.push({ row, score });
@@ -831,26 +855,6 @@ export async function getUpcomingMeetingBriefing(
   );
   const picked = related.slice(0, BRIEFING_SESSIONS).map((r) => r.row);
 
-  const sentIds = picked.flatMap(
-    (r) => meetingSummaryOf(r.summaryJson)?.actionItems.flatMap((a) => (a.issueId ? [a.issueId] : [])) ?? [],
-  );
-  const closed = new Set(
-    sentIds.length
-      ? (
-          await db
-            .select({ id: schema.issues.id })
-            .from(schema.issues)
-            .where(
-              and(
-                eq(schema.issues.orgId, orgId),
-                inArray(schema.issues.id, sentIds),
-                inArray(schema.issues.status, ["done", "canceled"]),
-              ),
-            )
-        ).map((r) => r.id)
-      : [],
-  );
-
   const briefing: MeetingBriefing = {
     generatedAt: (deps.now?.() ?? new Date()).toISOString(),
     relatedSessions: picked.map((r) => ({
@@ -859,20 +863,8 @@ export async function getUpcomingMeetingBriefing(
       endedAt: (r.endedAt ?? r.finalizedAt)?.toISOString() ?? null,
       overview: meetingSummaryOf(r.summaryJson)?.overview ?? "",
     })),
-    openActionItems: picked
-      .flatMap((r) =>
-        (meetingSummaryOf(r.summaryJson)?.actionItems ?? [])
-          .filter((a) => !a.issueId || !closed.has(a.issueId))
-          .map((a) => ({
-            sessionId: r.id,
-            sessionTitle: r.title || r.urlLabel,
-            itemId: a.id,
-            title: a.title,
-            ownerHint: a.ownerHint,
-            dueHint: a.dueHint,
-          })),
-      )
-      .slice(0, 12),
+    // Task status, ownership and visibility are read on every request, never cached in the calendar.
+    openActionItems: [],
     recentDecisions: picked
       .flatMap((r) =>
         (meetingSummaryOf(r.summaryJson)?.decisions ?? []).map((d) => ({
@@ -888,50 +880,158 @@ export async function getUpcomingMeetingBriefing(
     .update(schema.meetingScheduledEvents)
     .set({ briefingJson: briefing as unknown as Record<string, unknown>, updatedAt: new Date() })
     .where(and(eq(schema.meetingScheduledEvents.orgId, orgId), eq(schema.meetingScheduledEvents.id, eventId)));
-  return briefing;
+  return withActionProgress(db, orgId, userId, briefing, picked);
 }
 
 function meetingTalkSpeakers(summary: MeetingStructuredSummary | null): string[] {
   return (summary?.talkShare ?? []).flatMap((t) => words(t.speakerName, 3));
 }
 
+type ProgressSession = Pick<SessionRow, "id" | "summaryJson" | "title" | "urlLabel">;
+
+async function taskProgress(
+  db: Database,
+  orgId: string,
+  userId: string,
+  rows: ProgressSession[],
+): Promise<MeetingActionProgress[]> {
+  const linked = rows.flatMap((row) =>
+    (meetingSummaryOf(row.summaryJson)?.actionItems ?? []).flatMap((a) =>
+      a.issueId ? [{ sessionId: row.id, itemId: a.id, title: a.title, issueId: a.issueId }] : [],
+    ),
+  );
+  if (!linked.length) return [];
+  const t = schema.issues;
+  const tasks = await db
+    .select({ id: t.id, number: t.number, status: t.status, dueDate: t.dueDate })
+    .from(t)
+    .where(
+      and(
+        eq(t.orgId, orgId),
+        inArray(
+          t.id,
+          linked.map((a) => a.issueId),
+        ),
+        taskSeenSql("issues", sql`${userId}::text`),
+      ),
+    );
+  const assigned = await assigneesOf(
+    db,
+    tasks.map((t) => t.id),
+  );
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return linked.flatMap(({ issueId, ...item }) => {
+    const task = byId.get(issueId);
+    return task
+      ? [
+          {
+            ...item,
+            issueNumber: task.number,
+            status: task.status,
+            assignees: assigned.get(issueId) ?? [],
+            dueDate: task.dueDate,
+          },
+        ]
+      : [];
+  });
+}
+
+async function withActionProgress(
+  db: Database,
+  orgId: string,
+  userId: string,
+  briefing: MeetingBriefing,
+  rows: ProgressSession[],
+): Promise<MeetingBriefing> {
+  const progress = await taskProgress(db, orgId, userId, rows);
+  const open = new Set(
+    progress.filter((p) => p.status !== "done" && p.status !== "canceled").map((p) => p.issueNumber),
+  );
+  return {
+    ...briefing,
+    taskProgress: progress,
+    openActionItems: rows
+      .flatMap((row) =>
+        (meetingSummaryOf(row.summaryJson)?.actionItems ?? [])
+          .filter((a) => !a.issueId || (a.issueNumber != null && open.has(a.issueNumber)))
+          .map((a) => ({
+            sessionId: row.id,
+            sessionTitle: row.title || row.urlLabel,
+            itemId: a.id,
+            title: a.title,
+            ownerHint: a.ownerHint,
+            dueHint: a.dueHint,
+          })),
+      )
+      .slice(0, 12),
+  };
+}
+
 /** A kept briefing, without the meetings the person no longer reads (they left the conversation since). */
 async function stillVisible(
   db: Database,
   orgId: string,
+  userId: string,
   channels: string[],
   briefing: MeetingBriefing,
 ): Promise<MeetingBriefing> {
-  const ids = [
-    ...new Set([
-      ...briefing.relatedSessions.map((s) => s.id),
-      ...briefing.openActionItems.map((a) => a.sessionId),
-      ...briefing.recentDecisions.map((d) => d.sessionId),
-    ]),
-  ];
-  const visible =
+  const ids = briefing.relatedSessions.map((s) => s.id);
+  const t = schema.meetingSessions;
+  const rows =
     ids.length && channels.length
-      ? new Set(
-          (
-            await db
-              .select({ id: schema.meetingSessions.id })
-              .from(schema.meetingSessions)
-              .where(
-                and(
-                  eq(schema.meetingSessions.orgId, orgId),
-                  inArray(schema.meetingSessions.id, ids),
-                  inArray(schema.meetingSessions.channelId, channels),
-                ),
-              )
-          ).map((r) => r.id),
-        )
-      : new Set<string>();
-  return {
-    ...briefing,
-    relatedSessions: briefing.relatedSessions.filter((s) => visible.has(s.id)),
-    openActionItems: briefing.openActionItems.filter((a) => visible.has(a.sessionId)),
-    recentDecisions: briefing.recentDecisions.filter((d) => visible.has(d.sessionId)),
-  };
+      ? await db
+          .select({ id: t.id, title: t.title, urlLabel: t.urlLabel, summaryJson: t.summaryJson })
+          .from(t)
+          .where(and(eq(t.orgId, orgId), inArray(t.id, ids), inArray(t.channelId, channels)))
+      : [];
+  const visible = new Map(rows.map((r) => [r.id, r]));
+  return withActionProgress(
+    db,
+    orgId,
+    userId,
+    {
+      ...briefing,
+      relatedSessions: briefing.relatedSessions.filter((s) => visible.has(s.id)),
+      recentDecisions: briefing.recentDecisions.filter((d) => visible.has(d.sessionId)),
+    },
+    ids.flatMap((id) => visible.get(id) ?? []),
+  );
+}
+
+/** The live card is personal. No task status goes into the room, the bot's spoken answer or a shared message. */
+export async function meetingActionProgress(
+  deps: Pick<MeetingDeps, "db">,
+  userId: string,
+  orgId: string,
+  sessionId: string,
+) {
+  const { db } = deps;
+  const current = await readableSession(db, userId, orgId, sessionId);
+  if (current.finalizedAt || [...MEETING_TERMINAL_STATES].some((state) => state === current.status))
+    return taskProgress(db, orgId, userId, [current]);
+  const channels = await userVisibleChannels(db, orgId, userId);
+  if (!channels.length) return [];
+  const t = schema.meetingSessions;
+  const title = normalTitle(current.title);
+  const named = title && !["reuniao", "meeting", "google meet", "microsoft teams"].includes(title);
+  const rows = await db
+    .select({ id: t.id, title: t.title, urlLabel: t.urlLabel, summaryJson: t.summaryJson })
+    .from(t)
+    .where(
+      and(
+        eq(t.orgId, orgId),
+        inArray(t.channelId, channels),
+        eq(t.actionTasksCreated, true),
+        sql`${t.finalizedAt} <= ${current.createdAt.toISOString()}`,
+        or(
+          eq(t.urlHash, current.urlHash),
+          named ? sql`${normalSql(sql`${t.title}`)} = ${normalOf(current.title)}` : undefined,
+        ),
+      ),
+    )
+    .orderBy(desc(t.finalizedAt))
+    .limit(BRIEFING_SESSIONS);
+  return taskProgress(db, orgId, userId, rows);
 }
 
 // ─── Search across meetings (phase 3) ────────────────────────────────────────

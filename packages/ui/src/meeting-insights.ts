@@ -45,7 +45,18 @@ export interface MeetingFollowUpDraft {
   body: string;
 }
 
+export interface MeetingActionProgress {
+  sessionId: string;
+  itemId: string;
+  title: string;
+  issueNumber: number;
+  assignees: { type: "person" | "agent"; id: string }[];
+  status: "todo" | "in_progress" | "in_review" | "done" | "canceled";
+  dueDate: string | null;
+}
+
 export interface MeetingBriefing {
+  taskProgress?: MeetingActionProgress[];
   generatedAt: string;
   relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
   openActionItems: {

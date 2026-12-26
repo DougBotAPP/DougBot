@@ -8,6 +8,7 @@ import { queueEmail } from "./email";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
+import { portalPublicUrl } from "./portal-brand";
 import { projectManagementOn } from "./project-management";
 import { STANDING_COLUMNS, workRefusal } from "./standing";
 import { gatewayOrNull, type WhatsAppAccountRow, type WhatsAppDeps } from "./whatsapp/accounts";
@@ -74,6 +75,7 @@ export interface PortalNoticeDeps {
   db: Database;
   /** Where a client's page is: its link, made from the row and the secret. */
   publicUrl: string;
+  domains?: string;
   /** The installation's portal secret, from which a client's link is derived. */
   secret: string;
   /** The e-mail sender the server has; absent: no e-mail goes. */
@@ -249,7 +251,8 @@ export async function announcePortalPost(
   if (!(await projectManagementOn(deps.db, orgId))) return { sent: 0, skipped: "off" };
   const client = await clientOfPost(deps.db, orgId, clientId);
   if (!client) return { sent: 0, skipped: "client" };
-  const url = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, client.id);
+  const publicUrl = await portalPublicUrl(deps.db, orgId, deps.publicUrl, deps.domains);
+  const url = await clientLinkUrl(deps.db, publicUrl, deps.secret, client.id);
   // No live link: the client's page wouldn't open, so a notice saying it is there helps no one (ADR doug-0031 §4).
   if (!url) return { sent: 0, skipped: "link" };
   const group = portalNoticeWindow(now);

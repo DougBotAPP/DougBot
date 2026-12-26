@@ -2580,7 +2580,7 @@
     "value": "Needs your answer"
   },
   "lab.home.unread": {
-    "value": "Unread"
+    "value": "Unread conversations"
   },
   "lab.home.review": {
     "value": "In review"
@@ -2610,10 +2610,10 @@
     "value": "Group"
   },
   "lab.home.reason.approval": {
-    "value": "Asks for your approval"
+    "value": "Approval"
   },
   "lab.home.reason.question": {
-    "value": "Asked a question"
+    "value": "Question"
   },
   "lab.rowOptions": {
     "value": "Options for {{name}}"
@@ -9845,6 +9845,30 @@
   "searchPage.empty": {
     "value": "Nothing found for “{{q}}”."
   },
+  "searchPage.recovery.empty": {
+    "value": "No results with these filters."
+  },
+  "searchPage.recovery.during": {
+    "value": "No results for {{period}}."
+  },
+  "searchPage.recovery.show": {
+    "value": "View {{results}} without {{filter}}"
+  },
+  "searchPage.recovery.date": {
+    "value": "the date"
+  },
+  "searchPage.recovery.kind": {
+    "value": "the type filter"
+  },
+  "searchPage.recovery.filter": {
+    "value": "“{{filter}}”"
+  },
+  "searchPage.recovery.removed": {
+    "value": "Removed the “{{filter}}” filter."
+  },
+  "searchPage.recovery.undo": {
+    "value": "Undo"
+  },
   "searchPage.hint": {
     "value": "Searches the channels you're in."
   },
@@ -12121,6 +12145,45 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "origin.loadingMemory": {
+    "value": "Opening memory…"
+  },
+  "origin.unavailable": {
+    "value": "This memory is unavailable."
+  },
+  "origin.teamMemory": {
+    "value": "Team memory"
+  },
+  "origin.agentMemory": {
+    "value": "{{name}}’s memory"
+  },
+  "origin.personal": {
+    "value": "Personal preference"
+  },
+  "origin.restricted": {
+    "value": "Restricted to the original conversation"
+  },
+  "origin.copies": {
+    "value": "Includes copies of the agent"
+  },
+  "origin.suggest": {
+    "value": "Suggest correction"
+  },
+  "origin.newText": {
+    "value": "Suggested text"
+  },
+  "origin.review": {
+    "value": "Request review"
+  },
+  "origin.pending": {
+    "value": "Correction in review"
+  },
+  "origin.approval": {
+    "value": "The current text stays in effect until approval."
+  },
+  "origin.replaced": {
+    "value": "This version is no longer in use."
   },
   "origin.chat": {
     "value": "Also in this conversation"
@@ -22839,6 +22902,9 @@
   "ronda.sourcesAll": {
     "value": "Everything the agent can see"
   },
+  "ronda.sectors.connectors": {
+    "value": "Apps and databases"
+  },
   "ronda.sectors.kanban": {
     "value": "Boards"
   },
@@ -30135,6 +30201,24 @@
   "proposals.proposesManyChanges": {
     "value": "<b>{{agent}}</b> proposes · changes to {{count}} agents"
   },
+  "proposals.memoryTitle": {
+    "value": "Correct {{name}}’s memory"
+  },
+  "proposals.memoryTeamTitle": {
+    "value": "Correct team memory"
+  },
+  "proposals.memoryRequest": {
+    "value": "Correction suggested from the source of a chat answer."
+  },
+  "proposals.memoryRefuse": {
+    "value": "If you decline, the current text stays in effect."
+  },
+  "proposals.memoryBy": {
+    "value": "Suggested by {{name}}"
+  },
+  "proposals.memoryAuthor": {
+    "value": "Team member"
+  },
   "proposals.targetInstructions": {
     "value": "{{name}}'s instructions"
   },
@@ -36399,6 +36483,15 @@
   },
   "routines.presets.newEmail.prompt": {
     "value": "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it."
+  },
+  "routines.presets.review.name": {
+    "value": "Connection summary"
+  },
+  "routines.presets.review.text": {
+    "value": "Updates, pending work and opportunities in this account."
+  },
+  "routines.presets.review.prompt": {
+    "value": "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval."
   },
   "routines.presets.inbox.name": {
     "value": "Emails that need a reply"
@@ -46822,7 +46915,10 @@
     "value": "Done"
   },
   "connectFlow.routine.inbox": {
-    "value": "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft."
+    "value": "{{name}} sends you a private email summary with deadlines and suggested replies."
+  },
+  "connectFlow.routine.review": {
+    "value": "{{name}} sends you a private summary and suggests tasks and automations for your approval."
   },
   "connectFlow.routine.dayPlan": {
     "value": "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare."
@@ -46877,6 +46973,9 @@
   },
   "connectFlow.routine.notCreated": {
     "value": "Couldn't create the routine. You can create it in Routines."
+  },
+  "connectFlow.routine.saveFailed": {
+    "value": "Could not turn off follow-up. Check your routines."
   },
   "connectFlow.routine.mailboxOnly": {
     "value": "Only the mailbox {{address}}."
@@ -58609,6 +58708,63 @@
   "mediaGen.agent.spent": {
     "value": "{{spent}} of {{monthly}} credits used this month"
   },
+  "portalClients.brand.title": {
+    "value": "Customize portal"
+  },
+  "portalClients.brand.name": {
+    "value": "Agency name"
+  },
+  "portalClients.brand.logo": {
+    "value": "Choose logo"
+  },
+  "portalClients.brand.remove": {
+    "value": "Remove logo"
+  },
+  "portalClients.brand.logoError": {
+    "value": "Choose a PNG, JPG or WebP image up to 5 MB."
+  },
+  "portalClients.brand.preview": {
+    "value": "Approvals"
+  },
+  "portalClients.brand.primary": {
+    "value": "Primary color"
+  },
+  "portalClients.brand.accent": {
+    "value": "Accent color"
+  },
+  "portalClients.brand.hex": {
+    "value": "Use six digits, like #174A45."
+  },
+  "portalClients.brand.domain": {
+    "value": "Domain for links"
+  },
+  "portalClients.brand.defaultHost": {
+    "value": "{{host}} (default)"
+  },
+  "portalClients.brand.setup": {
+    "value": "How do I use my domain?"
+  },
+  "portalClients.brand.dns": {
+    "value": "Create a DNS CNAME for your portal subdomain pointing to {{host}}."
+  },
+  "portalClients.brand.tls": {
+    "value": "Ask your administrator to verify ownership, enable the TLS certificate and route the portal to this installation."
+  },
+  "portalClients.brand.allow": {
+    "value": "The administrator adds the domain to the setting below and restarts the server. Then choose the domain here and save."
+  },
+  "portalClients.brand.readError": {
+    "value": "Couldn't load your portal settings."
+  },
+  "portalClients.brand.writeError": {
+    "value": "Couldn't save your changes. Check the domain and try again."
+  },
+  "portalClients.brand.saved": {
+    "value": "Portal updated"
+  },
+  "portalClients.brand.copyReport": {
+    "value": "Copy portal link with report"
+  },
   "portalClients.title": {
     "value": "Portal clients"
   },
@@ -64447,6 +64603,21 @@
   "meetings.hub.upcoming.skipPrivate": {
     "value": "Skip private ones"
   },
+  "meetings.hub.upcoming.tracking": {
+    "value": "Track commitments"
+  },
+  "meetings.hub.upcoming.trackingHint": {
+    "value": "Doug creates tasks from your minutes and reminds people once about unfinished work."
+  },
+  "meetings.hub.upcoming.trackingOff": {
+    "value": "Off"
+  },
+  "meetings.hub.upcoming.trackingDay": {
+    "value": "After 1 day"
+  },
+  "meetings.hub.upcoming.trackingDays": {
+    "value": "After {{n}} days"
+  },
   "meetings.hub.upcoming.skipOneOnOne": {
     "value": "Skip one-on-ones"
   },
@@ -64686,6 +64857,24 @@
   },
   "meetings.hub.briefing.updated": {
     "value": "Updated {{when}}"
+  },
+  "meetings.hub.briefing.progress": {
+    "value": "Meeting commitments"
+  },
+  "meetings.hub.briefing.counts": {
+    "value": "{{open}} open · {{done}} of {{total}} done"
+  },
+  "meetings.hub.briefing.less": {
+    "value": "Show less"
+  },
+  "meetings.hub.briefing.all": {
+    "value": "Show all tasks"
+  },
+  "meetings.hub.briefing.minutes": {
+    "value": "Open minutes"
+  },
+  "meetings.hub.briefing.checkIn": {
+    "value": "Meeting follow-up"
   },
   "meetings.hub.briefing.openSteps": {
     "value": "Open next steps"
@@ -74173,5 +74362,92 @@
   },
   "chat.body.dev_bridge_posted": {
     "value": "Summary brought from {{tool}}: “{{title}}”."
+  },
+  "skills.teach.title": {
+    "value": "Teach Doug"
+  },
+  "skills.teach.intro": {
+    "value": "Show the task once. Doug will draft a personal skill for you to review."
+  },
+  "skills.teach.privacy": {
+    "value": "Hide notifications, passwords and personal details. Only images you select go to the workspace AI."
+  },
+  "skills.teach.consent": {
+    "value": "I consent to capturing images without audio on this device."
+  },
+  "skills.teach.share": {
+    "value": "Share screen"
+  },
+  "skills.teach.choose": {
+    "value": "Choose screenshots"
+  },
+  "skills.teach.files": {
+    "value": "Choose up to {{max}} screenshots in the order of the task."
+  },
+  "skills.teach.waiting": {
+    "value": "Waiting for images…"
+  },
+  "skills.teach.recording": {
+    "value": "Capturing screen · {{count}} of {{max}}"
+  },
+  "skills.teach.limit": {
+    "value": "One image every 2 seconds, for up to a minute or {{max}} distinct images."
+  },
+  "skills.teach.stop": {
+    "value": "Stop and review"
+  },
+  "skills.teach.discard": {
+    "value": "Discard"
+  },
+  "skills.teach.select": {
+    "value": "Select only images free of sensitive data for the AI to analyze. DougBot doesn’t save the screenshots."
+  },
+  "skills.teach.frame": {
+    "value": "Screenshot {{n}}"
+  },
+  "skills.teach.send": {
+    "value": "Send to AI ({{count}})"
+  },
+  "skills.teach.drafting": {
+    "value": "Doug is putting the steps together…"
+  },
+  "skills.teach.preview": {
+    "value": "Check the steps and replace examples with fields like [month]. Saving won’t start the task."
+  },
+  "skills.teach.enable": {
+    "value": "Make available to Doug when I ask"
+  },
+  "skills.teach.private": {
+    "value": "The skill stays in your personal library. You can enable it on agents you edit."
+  },
+  "skills.teach.confirm": {
+    "value": "I reviewed the instructions and removed sensitive data."
+  },
+  "skills.teach.save": {
+    "value": "Save skill"
+  },
+  "skills.teach.failed": {
+    "value": "Couldn’t capture the screen. Choose a window or try saved screenshots."
+  },
+  "skills.teach.invalid": {
+    "value": "Choose up to {{max}} PNG, JPEG or WebP images of up to 16 MB each."
+  },
+  "skills.teach.sensitive": {
+    "value": "I found sensitive data. Remove the image or text containing it and try again."
+  },
+  "skills.teach.unclear": {
+    "value": "I couldn’t identify the steps. Choose images showing what changed and try again."
+  },
+  "skills.teach.vision": {
+    "value": "The workspace AI needs to support images. Check the AI settings and try again."
+  },
+  "skills.teach.retry": {
+    "value": "I couldn’t prepare the skill. Check the connection and workspace AI and try again."
+  },
+  "skills.teach.slug": {
+    "value": "Use lowercase letters without accents, digits and hyphens between words."
+  },
+  "skills.teach.safety": {
+    "value": "Use only at my request. Ask for my approval before sending, publishing, deleting or paying."
   }
 }

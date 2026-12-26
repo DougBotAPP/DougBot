@@ -214,14 +214,14 @@ describe("Início", () => {
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Walter$/);
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "4 coisas esperando você · 1 agente trabalhando",
+      "3 coisas esperando você · 1 agente trabalhando",
     );
     // The sidebar names the home Conversas, the first of the glass redesign's places (docs/adr/doug-0055-redesign-vidro.md).
     expect(screen().getByRole("navigation", { name: "Navegação do workspace" }).textContent).toContain("Conversas");
 
     // Each waiting thing: who and what, the exact request, and its one button. The read mention isn't here.
     const waiting = rows("Esperando você").map((r) => r.textContent ?? "");
-    expect(waiting).toHaveLength(4);
+    expect(waiting).toHaveLength(3);
     expect(waiting[0]).toContain("Atlas fez uma pergunta");
     expect(waiting[0]).toContain("Qual tom uso no e-mail?");
     expect(waiting[0]).toEndWith("Responder");
@@ -232,8 +232,12 @@ describe("Início", () => {
     expect(waiting[2]).toContain("Ada espera você numa missão");
     expect(waiting[2]).toContain("Landing nova");
     expect(waiting[2]).toContain("2 decisões");
-    expect(waiting[3]).toContain("João mencionou você");
-    expect(waiting[3]).toContain("@walter olha o deploy");
+    const mentions = within(section("Esperando você")).getByRole("button", { name: "1 menção a você" });
+    expect(mentions.getAttribute("aria-expanded")).toBe("false");
+    await click(mentions);
+    const mention = within(section("Esperando você")).getByRole("button", { name: /João mencionou você/ });
+    expect(mention.textContent).toContain("@walter olha o deploy");
+    await click(mentions);
     expect(screen().queryByText("Já li essa")).toBeNull();
 
     // Ada works, with her own line, where and since when; Atlas waits on me, so he isn't working.
@@ -275,14 +279,42 @@ describe("Início", () => {
     await click(within(rows("Esperando você")[1] as HTMLElement).getByRole("button"));
     await settle();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/approvals`);
+    expect(router.state.location.search).toMatchObject({ open: "ap-merge" });
+    expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(false);
     expect(state.calls.some((c) => c.method === "notifications.read")).toBe(false);
+  });
+
+  test("unread mentions alone stay available without adding a pending decision", async () => {
+    const state = seedLegacyState({
+      notifications: [
+        notification({
+          id: "n-mention",
+          kind: "mention",
+          actors: [{ type: "user", id: "u-joao" }],
+          source: { channelId: ENG_ID, messageId: "m-1" },
+          latest: { text: "@walter olha o deploy" },
+        }),
+      ],
+    });
+    await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
+    await settle(5);
+    const tile = within(section("Esperando você"));
+    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Nada esperando você agora.");
+    expect(tile.queryByRole("listitem")).toBeNull();
+    await click(tile.getByRole("button", { name: "1 menção a você" }));
+    const row = tile.getByRole("button", { name: /João mencionou você/ });
+    await act(async () => fireEvent.contextMenu(row, { clientX: 40, clientY: 60 }));
+    await click(screen().getByRole("menuitem", { name: "Marcar como lido" }));
+    await settle(5);
+    expect(tile.queryByRole("button", { name: "1 menção a você" })).toBeNull();
+    expect(state.calls).toContainEqual({ method: "notifications.done", args: [ORG_ID, "n-mention", true] });
   });
 
   test("a waiting row's right click: Marcar como lido takes it out of Esperando você, with Desfazer", async () => {
     const { api, state } = busy();
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(4);
-    expect(rows("Esperando você")).toHaveLength(4);
+    expect(rows("Esperando você")).toHaveLength(3);
     const row = rows("Esperando você")[1] as HTMLElement;
     await act(async () => fireEvent.contextMenu(within(row).getByRole("button"), { clientX: 40, clientY: 60 }));
     await settle(2);
@@ -290,7 +322,7 @@ describe("Início", () => {
     await click(within(menu).getByRole("menuitem", { name: "Marcar como lido" }));
     await settle(4);
     expect(state.calls).toContainEqual({ method: "notifications.done", args: [ORG_ID, "n-approval", true] });
-    expect(rows("Esperando você")).toHaveLength(3);
+    expect(rows("Esperando você")).toHaveLength(2);
     expect(screen().getByText("Marcado como lido")).toBeTruthy();
   });
 

@@ -2135,6 +2135,20 @@ export function createToolGateway(deps: {
           toolUseId: call.toolUseId,
           name: call.name,
           ...resultStep(output),
+          ...(authority?.kind === "routine" &&
+          authority.brief?.review &&
+          ran &&
+          tool &&
+          toolKind(tool).kind === "read" &&
+          !output.isError &&
+          !dlpFound &&
+          (authority.brief.review.kind !== "whatsapp" || tool.name === "whatsapp_read") &&
+          (authority.brief.review.kind !== "mail" ||
+            tool.connector?.tool === "search" ||
+            tool.connector?.tool === "read") &&
+          (authority.brief.review.kind !== "database" || tool.connector?.tool === "query")
+            ? { reviewRead: authority.brief.review.id }
+            : {}),
           ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),

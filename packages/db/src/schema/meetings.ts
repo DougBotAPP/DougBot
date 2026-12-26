@@ -104,6 +104,9 @@ export const meetingSessions = pgTable(
     templateId: text().notNull().default("executive"),
     /** Structured summary of the finished call (phase 2 of doug-0127); null until one is written. */
     summaryJson: jsonb().$type<Record<string, unknown>>(),
+    /** Minutes still to turn into tasks, then the one check-in on those tasks (doug-0241). */
+    actionCheckAt: timestamp({ withTimezone: true }),
+    actionTasksCreated: boolean().notNull().default(false),
     /** Whether the Doug answers aloud when called by name and may share a screen (doug-0238). */
     interactive: boolean().notNull().default(false),
     assistantState: text().$type<MeetingAssistantStateRow>().notNull().default("idle"),
@@ -260,6 +263,8 @@ export const meetingCalendarRules = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** `manual` | `ask_before` | `auto_external` | `auto_all`. */
     autoJoinMode: text().notNull().default("manual"),
+    /** Zero keeps action tracking off. */
+    followUpDays: integer().notNull().default(0),
     skipPrivate: boolean().notNull().default(true),
     skipOneOnOne: boolean().notNull().default(false),
     /** Minutes before the start the bot joins. */
