@@ -53,6 +53,42 @@ export async function enqueue(db: Executor, input: EnqueueInput): Promise<boolea
   return rows.length > 0;
 }
 
+const ENQUEUE_BATCH_CHUNK = 500;
+
+/**
+ * Enqueues many jobs in chunked multi-row statements (`ON CONFLICT DO NOTHING`), preserving `enqueue`'s column and
+ * dedupe semantics. Returns how many rows were actually written.
+ */
+export async function enqueueBatch(
+  db: Executor,
+  inputs: readonly EnqueueInput[],
+  chunkSize = ENQUEUE_BATCH_CHUNK,
+): Promise<number> {
+  if (inputs.length === 0) return 0;
+  const now = new Date();
+  const size = Math.max(1, chunkSize);
+  let inserted = 0;
+  for (let i = 0; i < inputs.length; i += size) {
+    const chunk = inputs.slice(i, i + size);
+    const rows = await db
+      .insert(outbox)
+      .values(
+        chunk.map((input) => ({
+          orgId: input.orgId,
+          kind: input.kind,
+          payload: input.payload,
+          dedupeKey: input.dedupeKey ?? null,
+          nextAttemptAt: input.runAt ?? now,
+          maxAttempts: input.maxAttempts ?? 8,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: outbox.id });
+    inserted += rows.length;
+  }
+  return inserted;
+}
+
 /**
  * A claimed job is invisible to other workers for this long; `runJob` renews it every third of it while the handler
  * runs. Also how late the jobs of a worker that died come back.

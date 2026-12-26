@@ -1,6 +1,20 @@
-import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { cutText } from "./format";
-import { enqueue } from "./outbox";
+import { enqueue, enqueueBatch } from "./outbox";
 import { routineJobAlive } from "./routine-state";
 
 const { routines, routineRuns, agentRuns, routineHookCalls } = schema;
@@ -361,9 +375,24 @@ export async function startGatheredRun(deps: { db: Database }, routineId: string
   });
 }
 
+/** SQL form of `routineInFlight` for batched routine sweeps. */
+const routineInFlightSql = (routineIdExpr: SQL) => sql`exists (
+  select 1 from ${routineRuns} ifr
+  left join ${agentRuns} ifa on ifa.id = ifr.agent_run_id
+  where ifr.routine_id = ${routineIdExpr}
+    and ifr.finished_at is null
+    and (
+      ifr.status = 'starting'
+      or (ifr.status in ('started', 'reported') and ifa.status in ('queued', 'running', 'waiting_approval', 'waiting_input'))
+      or (ifr.status = 'queued' and ${routineJobAlive(sql`ifr.id`)})
+    )
+)`;
+
 /**
- * Starts the gathered runs that may start at `now` (the cooling ones are left). `cooldownOnly`: only routines with a
- * cooldown, whose waiting runs no run's ending starts. Returns how many started.
+ * Starts the gathered runs that may start at `now` (the cooling ones and in-flight ones are left). `cooldownOnly`: only
+ * routines with a cooldown, whose waiting runs no run's ending starts. Acquires each routine's advisory lock in
+ * deterministic order inside one transaction so concurrent event writers never race or deadlock. Returns how many
+ * started.
  */
 export async function startGatheredRuns(
   deps: { db: Database },
@@ -380,12 +409,53 @@ export async function startGatheredRuns(
         sql`${routineRuns.event}->>'gathered' = 'true'`,
         options.cooldownOnly ? isNotNull(routines.cooldownMinutes) : undefined,
         sql`not ${coolingSql(now)}`,
+        sql`not ${routineInFlightSql(sql`${routines.id}`)}`,
       ),
     )
     .limit(100);
-  let started = 0;
-  for (const w of waiting) if (await startGatheredRun(deps, w.routineId, now).catch(() => false)) started++;
-  return started;
+  if (waiting.length === 0) return 0;
+
+  const routineIds = [...new Set(waiting.map((w) => w.routineId))].sort();
+  return deps.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('routine-event:' || id, 0))
+        from jsonb_array_elements_text(${JSON.stringify(routineIds)}::jsonb) as t(id)`,
+    );
+    const updated = rowsOf<{ id: string; org_id: string }>(
+      await tx.execute(sql`
+        with eligible as (
+          select ${routines.id} as routine_id
+          from ${routines}
+          where ${inArray(routines.id, routineIds)}
+            and not ${coolingSql(now)}
+            and not ${routineInFlightSql(sql`${routines.id}`)}
+        ), picked as (
+          select distinct on (rr.routine_id) rr.id
+          from ${routineRuns} rr
+          join eligible e on e.routine_id = rr.routine_id
+          where rr.status = 'queued'
+            and rr.event->>'gathered' = 'true'
+          order by rr.routine_id, rr.created_at asc
+        )
+        update ${routineRuns}
+        set event = ${routineRuns.event} - 'gathered'
+        where ${routineRuns.id} in (select id from picked)
+        returning ${routineRuns.id} as id, ${routineRuns.orgId} as org_id
+      `),
+    );
+    if (updated.length === 0) return 0;
+    await enqueueBatch(
+      tx,
+      updated.map((row) => ({
+        orgId: row.org_id,
+        kind: "routine.run",
+        payload: { routineRunId: row.id },
+        dedupeKey: `routine.run:${row.id}`,
+        maxAttempts: 3,
+      })),
+    );
+    return updated.length;
+  });
 }
 
 /** Worker tick: what arrived during a cooldown starts, as one run per routine, once the cooldown is over. */

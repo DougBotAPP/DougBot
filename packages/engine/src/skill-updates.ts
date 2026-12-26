@@ -5,7 +5,7 @@ import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { notifySkillUpdate, resolveSkillWaiting } from "./notification-producers";
 import { requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueueBatch } from "./outbox";
 import {
   githubFor,
   readSkillSource,
@@ -313,18 +313,22 @@ const dueForUpdate = and(
  */
 export async function enqueueSkillUpdates(db: Database, now = new Date()) {
   const orgs = await db.selectDistinct({ orgId: skills.orgId }).from(skills).where(dueForUpdate);
+  if (orgs.length === 0) return 0;
   const day = now.toISOString().slice(0, 10);
-  for (const { orgId } of orgs) {
-    const offset = Number.parseInt(sha256(orgId).slice(0, 8), 16) % SKILL_UPDATES_SPREAD_MS;
-    await enqueue(db, {
-      orgId,
-      kind: SKILL_UPDATES_JOB,
-      payload: {},
-      dedupeKey: `${SKILL_UPDATES_JOB}:${orgId}:${day}`,
-      runAt: new Date(now.getTime() + offset),
-      maxAttempts: 1,
-    });
-  }
+  await enqueueBatch(
+    db,
+    orgs.map(({ orgId }) => {
+      const offset = Number.parseInt(sha256(orgId).slice(0, 8), 16) % SKILL_UPDATES_SPREAD_MS;
+      return {
+        orgId,
+        kind: SKILL_UPDATES_JOB,
+        payload: {},
+        dedupeKey: `${SKILL_UPDATES_JOB}:${orgId}:${day}`,
+        runAt: new Date(now.getTime() + offset),
+        maxAttempts: 1,
+      };
+    }),
+  );
   return orgs.length;
 }
 

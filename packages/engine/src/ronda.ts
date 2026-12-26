@@ -2,7 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
 import { PROACTIVE_SOURCES, PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
-import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
+import { audienceSql, canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { accessSql, howToSql } from "./context/items";
@@ -434,78 +434,102 @@ const ACTIVE_FOR_RONDA_MS = 30 * 24 * 3_600_000;
  * person who joins or comes back gets theirs. Returns how many it made.
  */
 export async function ensureRightHandRondas(db: Database, now = new Date()): Promise<number> {
-  const hands = await db
-    .select()
-    .from(agents)
-    .innerJoin(schema.organizations, eq(schema.organizations.id, agents.orgId))
-    .where(
-      and(
-        eq(agents.builtin, RIGHT_HAND),
-        isNull(agents.archivedAt),
-        isNull(agents.deletedAt),
-        isNull(schema.organizations.deletionDueAt),
-      ),
-    );
   const since = new Date(now.getTime() - ACTIVE_FOR_RONDA_MS);
+  const missing = rowsOf<{ agent_id: string; org_id: string; user_id: string; timezone: string | null }>(
+    await db.execute(sql`select a.id as agent_id, a.org_id, om.user_id, coalesce(om.timezone, os.timezone) as timezone
+        from ${agents} a
+        join ${schema.organizations} o on o.id = a.org_id
+        join ${schema.organizationMembers} om on om.org_id = a.org_id
+        join ${schema.users} u on u.id = om.user_id
+        left join ${schema.organizationSettings} os on os.org_id = a.org_id
+        where a.builtin = ${RIGHT_HAND}
+          and a.archived_at is null
+          and a.deleted_at is null
+          and o.deletion_due_at is null
+          and u.blocked_at is null
+          and u.deletion_due_at is null
+          and om.last_seen_at >= ${since.toISOString()}::timestamptz
+          and ${audienceSql("a", sql`om.user_id`)}
+          and not exists (
+            select 1 from ${routines} r
+            where r.org_id = a.org_id
+              and r.agent_id = a.id
+              and r.created_by_user_id = om.user_id
+              and (r.target ->> 'ronda') = 'true'
+          )`),
+  );
+  if (missing.length === 0) return 0;
+
+  const byAgent = new Map<
+    string,
+    { orgId: string; agentId: string; people: { userId: string; timezone: string | null }[] }
+  >();
+  for (const row of missing) {
+    let bucket = byAgent.get(row.agent_id);
+    if (!bucket) {
+      bucket = { orgId: row.org_id, agentId: row.agent_id, people: [] };
+      byAgent.set(row.agent_id, bucket);
+    }
+    bucket.people.push({ userId: row.user_id, timezone: row.timezone });
+  }
+
   const schedule = "hourly" as const;
   const cron = RONDA_CRON[schedule];
   let made = 0;
-  for (const { agents: agent } of hands) {
-    const people = rowsOf<{ user_id: string; timezone: string | null }>(
-      await db.execute(sql`select om.user_id, coalesce(om.timezone, os.timezone) as timezone
-          from ${schema.organizationMembers} om
-          join ${schema.users} u on u.id = om.user_id
-          left join ${schema.organizationSettings} os on os.org_id = om.org_id
-          where om.org_id = ${agent.orgId}::uuid and u.blocked_at is null and u.deletion_due_at is null
-            and om.last_seen_at >= ${since.toISOString()}::timestamptz
-            and not exists (select 1 from ${routines} r where r.org_id = om.org_id and r.agent_id = ${agent.id}::uuid
-              and r.created_by_user_id = om.user_id and (r.target ->> 'ronda') = 'true')`),
-    );
-    for (const person of people) {
-      if (!canTalkTo(agent, person.user_id, await speakerFor(db, agent.orgId, person.user_id))) continue;
-      const timezone = validZone(person.timezone);
-      const added = await db.transaction(async (tx) => {
-        // Two servers sweeping at once make one: the second finds the first's row under the lock.
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`right-hand-ronda:${agent.id}:${person.user_id}`}))`,
+  for (const { orgId, agentId, people } of byAgent.values()) {
+    const sorted = [...people].sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
+    const userIds = sorted.map((p) => p.userId);
+    const lockKeys = userIds.map((uid) => `right-hand-ronda:${agentId}:${uid}`);
+    const added = await db.transaction(async (tx) => {
+      // Two servers sweeping at once make one: acquire locks in deterministic order, then re-check under the locks.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(k)) from jsonb_array_elements_text(${JSON.stringify(lockKeys)}::jsonb) as t(k)`,
+      );
+      const existing = await tx
+        .select({ userId: routines.createdByUserId })
+        .from(routines)
+        .where(
+          and(
+            eq(routines.orgId, orgId),
+            eq(routines.agentId, agentId),
+            inArray(routines.createdByUserId, userIds),
+            sql`(${routines.target} ->> 'ronda') = 'true'`,
+          ),
         );
-        const [had] = await tx
-          .select({ id: routines.id })
-          .from(routines)
-          .where(
-            and(
-              eq(routines.orgId, agent.orgId),
-              eq(routines.agentId, agent.id),
-              eq(routines.createdByUserId, person.user_id),
-              sql`(${routines.target} ->> 'ronda') = 'true'`,
-            ),
-          )
-          .limit(1);
-        if (had) return false;
-        await tx.insert(routines).values({
-          orgId: agent.orgId,
-          agentId: agent.id,
-          name: "Ronda",
-          prompt: RONDA_PROMPT,
-          target: { type: "dm", ronda: true },
-          triggerType: "schedule",
-          phrase: null,
-          cron,
-          rule: null,
-          timezone,
-          description: SCHEDULE_WORDS[schedule],
-          event: null,
-          access: "act",
-          report: "when_new",
-          ownActions: [],
-          createdByUserId: person.user_id,
-          active: true,
-          nextRunAt: nextCronTime(cron, timezone, now),
-        });
-        return true;
-      });
-      if (added) made++;
-    }
+      const had = new Set(existing.map((r) => r.userId));
+      const toInsert = sorted.filter((p) => !had.has(p.userId));
+      if (toInsert.length === 0) return 0;
+      const chunk = 250;
+      for (let i = 0; i < toInsert.length; i += chunk) {
+        await tx.insert(routines).values(
+          toInsert.slice(i, i + chunk).map((person) => {
+            const timezone = validZone(person.timezone);
+            return {
+              orgId,
+              agentId,
+              name: "Ronda",
+              prompt: RONDA_PROMPT,
+              target: { type: "dm", ronda: true },
+              triggerType: "schedule",
+              phrase: null,
+              cron,
+              rule: null,
+              timezone,
+              description: SCHEDULE_WORDS[schedule],
+              event: null,
+              access: "act",
+              report: "when_new",
+              ownActions: [],
+              createdByUserId: person.userId,
+              active: true,
+              nextRunAt: nextCronTime(cron, timezone, now),
+            };
+          }),
+        );
+      }
+      return toInsert.length;
+    });
+    made += added;
   }
   return made;
 }

@@ -10,7 +10,8 @@ import { publishChannelEvent } from "./events";
 import { hasQuestionMark } from "./format";
 import type { ResourcefulDeps } from "./hand-off";
 import { notifyQuestion, resolveQuestionNotifications } from "./notification-producers";
-import { enqueue } from "./outbox";
+import { resolveNotifications } from "./notifications";
+import { enqueue, enqueueBatch } from "./outbox";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { holdForVaultContact } from "./vault/contact-ask";
 import type { VaultDeps } from "./vault/service";
@@ -451,6 +452,25 @@ export async function releaseQuestionsOutOfReach(
   }
 }
 
+async function resolveQuestionNotificationsBatch(
+  deps: { db: Database; pubsub?: PubSub },
+  items: readonly { orgId: string; questionId: string }[],
+) {
+  if (items.length === 0) return;
+  const byOrg = new Map<string, string[]>();
+  for (const item of items) {
+    let keys = byOrg.get(item.orgId);
+    if (!keys) {
+      keys = [];
+      byOrg.set(item.orgId, keys);
+    }
+    keys.push(`agent_question:${item.questionId}`);
+  }
+  for (const [orgId, groupKey] of byOrg) {
+    await resolveNotifications(deps, orgId, { groupKey }).catch(() => {});
+  }
+}
+
 /** Closes questions past their deadline and resumes their runs (worker, every minute). */
 export async function expireQuestions(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
   const expired = await deps.db.transaction(async (tx) => {
@@ -459,15 +479,41 @@ export async function expireQuestions(deps: { db: Database; pubsub?: PubSub }, n
       .set({ status: "expired" })
       .where(and(eq(agentQuestions.status, "open"), lt(agentQuestions.expiresAt, now)))
       .returning();
-    for (const row of rows) {
-      await syncQuestionMessage(tx, row);
-      await enqueue(tx, resumeJob(row));
+    if (rows.length === 0) return rows;
+    const msgUpdates = rows
+      .filter((row): row is AgentQuestionRow & { messageId: string } => Boolean(row.messageId))
+      .map((row) => ({
+        id: row.messageId,
+        org_id: row.orgId,
+        question: questionView(row),
+      }));
+    if (msgUpdates.length > 0) {
+      await tx.execute(sql`
+        update ${messages} as m
+        set meta = jsonb_set(
+          m.meta,
+          '{question}',
+          coalesce(m.meta->'question', '{}'::jsonb) || v.question
+        )
+        from jsonb_to_recordset(${JSON.stringify(msgUpdates)}::jsonb) as v(
+          id uuid,
+          org_id uuid,
+          question jsonb
+        )
+        where m.id = v.id and m.org_id = v.org_id
+      `);
     }
+    await enqueueBatch(tx, rows.map(resumeJob));
     return rows;
   });
   for (const row of expired) {
     await publishQuestion(deps.pubsub, row, "question.answered");
-    await resolveQuestionNotifications(deps, row.orgId, row.id).catch(() => {});
+  }
+  if (expired.length > 0) {
+    await resolveQuestionNotificationsBatch(
+      deps,
+      expired.map((row) => ({ orgId: row.orgId, questionId: row.id })),
+    );
   }
   await resolveStaleQuestionNotifications(deps).catch(() => {});
   return expired.length;
@@ -492,7 +538,20 @@ export async function resolveStaleQuestionNotifications(deps: { db: Database; pu
       and(eq(notifications.kind, "agent_question"), isNull(notifications.doneAt), ne(agentQuestions.status, "open")),
     )
     .groupBy(notifications.orgId, agentQuestions.id);
-  for (const row of stale) await resolveQuestionNotifications(deps, row.orgId, row.questionId);
+  if (stale.length > 0) {
+    const byOrg = new Map<string, string[]>();
+    for (const row of stale) {
+      let keys = byOrg.get(row.orgId);
+      if (!keys) {
+        keys = [];
+        byOrg.set(row.orgId, keys);
+      }
+      keys.push(`agent_question:${row.questionId}`);
+    }
+    for (const [orgId, groupKey] of byOrg) {
+      await resolveNotifications(deps, orgId, { groupKey });
+    }
+  }
   return stale.length;
 }
 
