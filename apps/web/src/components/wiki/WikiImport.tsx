@@ -927,33 +927,3 @@ export function VaultDropOverlay() {
     </div>
   );
 }
-
-/** Drag a vault anywhere on the wiki: a counter, since children fire enter/leave too. */
-export function useVaultDrop(onFiles: (files: Promise<VaultFile[]>) => void, enabled: boolean) {
-  const [depth, setDepth] = useState(0);
-  const props = enabled
-    ? {
-        onDragEnter: (e: DragEvent) => {
-          if (!hasFiles(e.dataTransfer)) return;
-          e.preventDefault();
-          setDepth((d) => d + 1);
-        },
-        onDragOver: (e: DragEvent) => {
-          if (!hasFiles(e.dataTransfer)) return;
-          e.preventDefault();
-          if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-        },
-        onDragLeave: (e: DragEvent) => {
-          if (!hasFiles(e.dataTransfer)) return;
-          setDepth((d) => Math.max(0, d - 1));
-        },
-        onDrop: (e: DragEvent) => {
-          if (!hasFiles(e.dataTransfer)) return;
-          e.preventDefault();
-          setDepth(0);
-          onFiles(filesFromDrop(e.dataTransfer));
-        },
-      }
-    : {};
-  return { over: enabled && depth > 0, props };
-}
