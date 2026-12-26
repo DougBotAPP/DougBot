@@ -2,6 +2,7 @@ import type { Config } from "@dougbot/config";
 import { DOUGBOT_FEED_PUBLIC_KEY, type ModelFeedSource, signedModelFeed } from "@dougbot/engine";
 import { CATALOG_REVISION } from "@dougbot/providers";
 import { Hono } from "hono";
+import { type PreencodedJson, preencodeJson, servePreencodedJson } from "./http/compress";
 import { apiError } from "./http/errors";
 
 /**
@@ -27,15 +28,14 @@ export function modelFeedSourceOf(
  */
 export function modelFeedRoutes(deps: { signingKey: string | undefined }) {
   const app = new Hono();
-  // The list only changes with the code, so it is signed once per process.
-  let signed: ReturnType<typeof signedModelFeed> | null = null;
+  // The list only changes with the code, so it is signed and pre-encoded once per process.
+  let encoded: PreencodedJson | null = null;
   app.get("/models", (c) => {
     if (!deps.signingKey) return apiError(c, 503, "feed_unsigned", "This server has no key to sign the list with");
     const have = /^\d{1,9}$/.test(c.req.query("have") ?? "") ? Number(c.req.query("have")) : null;
     if (have !== null && have >= CATALOG_REVISION.number) return c.body(null, 204);
-    signed ??= signedModelFeed(deps.signingKey);
-    c.header("cache-control", "public, max-age=60");
-    return c.json(signed, 200);
+    encoded ??= preencodeJson(signedModelFeed(deps.signingKey));
+    return servePreencodedJson(c, encoded, "public, max-age=60");
   });
   return app;
 }

@@ -2,13 +2,20 @@ import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { OPENCODE_DEFAULT_MODEL } from "@dougbot/providers/plans";
 import { ownPoolModel, planState } from "@dougbot/ui/plan-state";
+import { accountRoleOf, policyViolation, usedPercentOf } from "./account-policy";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
+  accountFailureKey,
   chainStandIn,
   forgetPlanLimit,
+  handsOver,
+  limitKey,
   notePlanLimit,
+  planLimitOf,
+  providerFailureHeld,
   STAND_IN_AT,
+  STAND_IN_MODELS,
   standInAccount,
   storedPlanLimit,
   UNKNOWN_LIMIT_MS,
@@ -185,46 +192,6 @@ async function covered(db: Database, orgId: string, account: AccountRow, episode
   );
 }
 
-/**
- * The owner's account that could be the backup in one click: signed in on the same computer, with room (under the
- * line a stand-in needs), not in their order yet (one there with room would already cover). None where each agent
- * is its own OS user: stand-ins don't apply there.
- */
-async function backupFor(db: Database, orgId: string, account: AccountRow, now: number): Promise<AiLimitBackup | null> {
-  if (!account.createdBy) return null;
-  const [machine] = await db
-    .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), eq(machines.id, account.machineId)));
-  if (machine?.mode === "system") return null;
-  const rows = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      plan: machineAccounts.plan,
-      kind: machineAccounts.kind,
-      provider: machineAccounts.provider,
-      usage: machineAccounts.usage,
-      useOrder: machineAccounts.useOrder,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, orgId),
-        eq(machineAccounts.machineId, account.machineId),
-        eq(machineAccounts.createdBy, account.createdBy),
-        eq(machineAccounts.status, "active"),
-      ),
-    )
-    .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  const room = (u: PlanUsage | null) =>
-    !u || (planState(u, now).state !== "limited" && planState(u, now).used < STAND_IN_AT);
-  const pick = rows.find((r) => r.id !== account.id && r.useOrder === null && room(r.usage as PlanUsage | null));
-  return pick
-    ? { accountId: pick.id, label: pick.label, plan: pick.plan, kind: pick.kind, provider: pick.provider }
-    : null;
-}
-
 async function openEpisode(db: Database, orgId: string, accountId: string) {
   const [row] = await db
     .select()
@@ -390,6 +357,167 @@ export async function reviewAiLimitReadings(deps: AiLimitDeps, orgId: string, ac
   for (const r of rows) await reviewAiLimitReading(deps, orgId, r.id, r.usage as PlanUsage | null);
 }
 
+interface FullAccountRow extends AccountRow {
+  standInEffort: string | null;
+  standInModel: string | null;
+  shared: boolean;
+  accountRole: string;
+  policy: schema.MachineAccountPolicy | null;
+  createdAt: Date;
+}
+
+interface OrgAgentRow {
+  id: string;
+  name: string;
+  model: string | null;
+  brainAccountId: string | null;
+  machineId: string | null;
+  brain: string;
+}
+
+/** Detects whether `enableAccountStandIns(true)` is active without executing any SQL query. */
+async function isAccountStandInsEnabled(): Promise<boolean> {
+  let touched = false;
+  const probe = new Proxy(
+    {},
+    {
+      get() {
+        touched = true;
+        throw new Error("probe");
+      },
+    },
+  ) as unknown as Database;
+  await standInAccount(
+    probe,
+    "00000000-0000-0000-0000-000000000000",
+    "claude_code",
+    "00000000-0000-0000-0000-000000000000",
+    { id: "00000000-0000-0000-0000-000000000000", label: "", status: "active" },
+  ).catch(() => undefined);
+  return touched;
+}
+
+function stoppedAgentsInMemory(orgAgents: readonly OrgAgentRow[], account: AccountRow, extra: readonly string[]) {
+  const extraSet = new Set(extra);
+  return orgAgents
+    .filter((r) => {
+      const matched =
+        extraSet.has(r.id) ||
+        (r.brainAccountId === account.id && r.machineId === account.machineId && r.brain === account.kind);
+      return matched && (extraSet.has(r.id) || !ownPoolModel(account.kind, r.model));
+    })
+    .map(({ id, name }) => ({ id, name }));
+}
+
+function backupForInMemory(
+  allAccounts: readonly FullAccountRow[],
+  machineModes: ReadonlyMap<string, string | null>,
+  account: AccountRow,
+  now: number,
+): AiLimitBackup | null {
+  if (!account.createdBy) return null;
+  if (machineModes.get(account.machineId) === "system") return null;
+  const room = (u: PlanUsage | null) =>
+    !u || (planState(u, now).state !== "limited" && planState(u, now).used < STAND_IN_AT);
+  const pick = allAccounts.find(
+    (r) =>
+      r.machineId === account.machineId &&
+      r.createdBy === account.createdBy &&
+      r.status === "active" &&
+      r.id !== account.id &&
+      r.useOrder === null &&
+      room(r.usage as PlanUsage | null),
+  );
+  return pick
+    ? { accountId: pick.id, label: pick.label, plan: pick.plan, kind: pick.kind, provider: pick.provider }
+    : null;
+}
+
+async function coveredInMemory(
+  allAccounts: readonly FullAccountRow[],
+  machineModes: ReadonlyMap<string, string | null>,
+  account: FullAccountRow,
+  episode: Episode,
+  now: number,
+  getStandInsEnabled: () => Promise<boolean>,
+): Promise<boolean> {
+  const zen = account.provider === "zen";
+  if (!zen)
+    notePlanLimit(
+      account.machineId,
+      account.kind as BrainKind,
+      episode.until?.toISOString(),
+      episode.seenAt.getTime(),
+      account.id,
+    );
+  const free = zen && freeTierLimit(account.machineId, account.id, OPENCODE_DEFAULT_MODEL, now, account.usage);
+  const model = free ? OPENCODE_DEFAULT_MODEL : undefined;
+  const kind = account.kind as BrainKind;
+  if (kind === "model" || account.status !== "active" || !account.createdBy) return false;
+
+  const machineId = account.machineId;
+  const systemMode = machineModes.get(machineId) === "system";
+  const failed = (k: BrainKind, id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, k, id), now));
+
+  // Mirrors `standInAccount` (`brains/select.ts`).
+  const activeSameKind = allAccounts.filter(
+    (r) => r.machineId === machineId && r.kind === kind && r.status === "active",
+  );
+  const mineUsage = account.usage as PlanUsage | null;
+  const mineKey = limitKey(machineId, kind, account.id);
+  const mineViolates =
+    policyViolation(account, { model: model ?? null }, usedPercentOf(mineUsage, now, kind, model)) !== null;
+  if (handsOver(mineKey, mineUsage, now, kind, model) || failed(kind, account.id) || mineViolates) {
+    const others = activeSameKind.filter(
+      (r) =>
+        r.id !== account.id &&
+        r.createdBy === account.createdBy &&
+        r.serves === account.serves &&
+        (r.provider ?? null) === (account.provider ?? null) &&
+        accountRoleOf(r.accountRole) === "queue" &&
+        policyViolation(r, { model: model ?? null }, usedPercentOf(r.usage as PlanUsage | null, now, kind, model)) ===
+          null &&
+        !failed(kind, r.id),
+    );
+    const other =
+      others.find((r) => !handsOver(limitKey(machineId, kind, r.id), r.usage as PlanUsage | null, now, kind, model)) ??
+      (planLimitOf(machineId, kind, account.id, mineUsage, now, model) || failed(kind, account.id) || mineViolates
+        ? others.find((r) => !planLimitOf(machineId, kind, r.id, r.usage as PlanUsage | null, now, model))
+        : undefined);
+    if (other && !(systemMode && !other.shared) && (await getStandInsEnabled())) return true;
+  }
+
+  // Mirrors `chainStandIn` (`brains/select.ts`) with no custom chain/exclude/answers.
+  const activeOnMachine = allAccounts
+    .filter((r) => r.machineId === machineId && r.status === "active")
+    .sort(
+      (a, b) =>
+        (a.useOrder ?? Number.POSITIVE_INFINITY) - (b.useOrder ?? Number.POSITIVE_INFINITY) ||
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    );
+  const order = activeOnMachine.filter(
+    (r) =>
+      accountRoleOf(r.accountRole) === "queue" &&
+      r.useOrder !== null &&
+      r.createdBy === account.createdBy &&
+      (!systemMode || r.shared),
+  );
+  if (order.length === 0) return false;
+  const past = (r: FullAccountRow, candKind: BrainKind, candModel?: string | null) => {
+    const u = r.usage as PlanUsage | null;
+    if (policyViolation(r, { model: candModel }, usedPercentOf(u, now, candKind, candModel)) !== null) return true;
+    return handsOver(limitKey(machineId, candKind, r.id), u, now, candKind, candModel) || failed(candKind, r.id);
+  };
+  if (!past(account, kind, model)) return false;
+  return order.some((r) => {
+    if (r.id === account.id) return false;
+    const candKind = r.kind as BrainKind;
+    const candModel = r.standInModel ?? (candKind === kind ? model : STAND_IN_MODELS[candKind]);
+    return !past(r, candKind, candModel);
+  });
+}
+
 /**
  * The alerts this person sees now (`GET …/ai-limits`): their own accounts', and as an administrator those of accounts
  * that serve everyone. An episode past its reset ends here; one an account already covers (a stand-in has room),
@@ -408,28 +536,116 @@ export async function aiLimitAlertsFor(
     .select()
     .from(aiLimitAlerts)
     .where(and(eq(aiLimitAlerts.orgId, orgId), isNull(aiLimitAlerts.endedAt)));
-  const out: AiLimitAlert[] = [];
+  if (open.length === 0) return [];
+
+  const expired: Episode[] = [];
+  const live: Episode[] = [];
   for (const episode of open) {
-    if (!episodeHolds(episode, now)) {
-      await deps.db
+    if (!episodeHolds(episode, now)) expired.push(episode);
+    else live.push(episode);
+  }
+
+  const endedAt = new Date(now);
+  if (live.length === 0) {
+    await Promise.all([
+      deps.db
         .update(aiLimitAlerts)
-        .set({ endedAt: new Date(now) })
-        .where(eq(aiLimitAlerts.id, episode.id));
-      await resolveNotifications(deps, orgId, { groupKey: aiLimitGroup(episode.id) }).catch(() => 0);
-      continue;
-    }
-    const account = await accountRow(deps.db, orgId, episode.accountId);
+        .set({ endedAt })
+        .where(
+          and(
+            eq(aiLimitAlerts.orgId, orgId),
+            inArray(
+              aiLimitAlerts.id,
+              expired.map((e) => e.id),
+            ),
+          ),
+        ),
+      resolveNotifications(deps, orgId, { groupKey: expired.map((e) => aiLimitGroup(e.id)) }).catch(() => 0),
+    ]);
+    return [];
+  }
+
+  const [allAccounts, orgAgents, orgMachines] = await Promise.all([
+    deps.db
+      .select({
+        id: machineAccounts.id,
+        machineId: machineAccounts.machineId,
+        kind: machineAccounts.kind,
+        label: machineAccounts.label,
+        plan: machineAccounts.plan,
+        email: machineAccounts.email,
+        provider: machineAccounts.provider,
+        status: machineAccounts.status,
+        usage: machineAccounts.usage,
+        createdBy: machineAccounts.createdBy,
+        serves: machineAccounts.serves,
+        useOrder: machineAccounts.useOrder,
+        standInEffort: machineAccounts.standInEffort,
+        standInModel: machineAccounts.standInModel,
+        shared: machineAccounts.shared,
+        accountRole: machineAccounts.accountRole,
+        policy: machineAccounts.policy,
+        createdAt: machineAccounts.createdAt,
+      })
+      .from(machineAccounts)
+      .where(eq(machineAccounts.orgId, orgId))
+      .orderBy(machineAccounts.createdAt, machineAccounts.id),
+    deps.db
+      .select({
+        id: agents.id,
+        name: agents.name,
+        model: agents.brainModel,
+        brainAccountId: agents.brainAccountId,
+        machineId: agents.machineId,
+        brain: agents.brain,
+      })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+      .orderBy(agents.name),
+    deps.db
+      .select({
+        id: machines.id,
+        mode: sql<string | null>`${machines.executors}->>'mode'`,
+      })
+      .from(machines)
+      .where(eq(machines.orgId, orgId)),
+    ...(expired.length > 0
+      ? [resolveNotifications(deps, orgId, { groupKey: expired.map((e) => aiLimitGroup(e.id)) }).catch(() => 0)]
+      : []),
+  ]);
+
+  const accountById = new Map(allAccounts.map((a) => [a.id, a]));
+  const machineModes = new Map(orgMachines.map((m) => [m.id, m.mode]));
+  const removingIds: string[] = [];
+  const active: { episode: Episode; account: FullAccountRow }[] = [];
+
+  for (const episode of live) {
+    const account = accountById.get(episode.accountId);
     if (!account || account.status === "removing") {
-      await deps.db
-        .update(aiLimitAlerts)
-        .set({ endedAt: new Date(now) })
-        .where(eq(aiLimitAlerts.id, episode.id));
+      removingIds.push(episode.id);
       continue;
     }
+    active.push({ episode, account });
+  }
+
+  const toEndIds = [...expired.map((e) => e.id), ...removingIds];
+  if (toEndIds.length > 0) {
+    await deps.db
+      .update(aiLimitAlerts)
+      .set({ endedAt })
+      .where(and(eq(aiLimitAlerts.orgId, orgId), inArray(aiLimitAlerts.id, toEndIds)));
+  }
+
+  let standInsEnabledPromise: Promise<boolean> | undefined;
+  const getStandInsEnabled = () => (standInsEnabledPromise ??= isAccountStandInsEnabled());
+
+  const out: AiLimitAlert[] = [];
+  for (const { episode, account } of active) {
     const mine = account.createdBy === userId;
     if (!mine && !(admin && account.serves === "everyone")) continue;
-    const stopped = await stoppedAgents(deps.db, orgId, account, episode.agentIds);
-    if (stopped.length === 0 || (await covered(deps.db, orgId, account, episode, now))) continue;
+    const stopped = stoppedAgentsInMemory(orgAgents, account, episode.agentIds);
+    if (stopped.length === 0) continue;
+    if (await coveredInMemory(allAccounts, machineModes, account, episode, now, getStandInsEnabled)) continue;
     out.push({
       id: episode.id,
       accountId: account.id,
@@ -443,7 +659,7 @@ export async function aiLimitAlertsFor(
       since: episode.startedAt.toISOString(),
       mine,
       agents: stopped,
-      backup: mine ? await backupFor(deps.db, orgId, account, now) : null,
+      backup: mine ? backupForInMemory(allAccounts, machineModes, account, now) : null,
     });
   }
   return out.sort((a, b) => a.since.localeCompare(b.since));

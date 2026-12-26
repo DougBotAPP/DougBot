@@ -6,7 +6,6 @@ import { type AppLocale, appLocale, isAppLocale } from "@dougbot/i18n/locale";
 import { clientLinkUrl } from "./approval-portal-clients";
 import { queueEmail } from "./email";
 import { can, getMembership } from "./organizations";
-import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
 import { portalPublicUrl } from "./portal-brand";
 import { projectManagementOn } from "./project-management";
@@ -441,18 +440,28 @@ export async function queuePortalNoticesFor(db: Database, orgId: string, now: Da
     })
     .from(portalPosts)
     .where(and(eq(portalPosts.orgId, orgId), waitingSql, notTold()));
+  if (waiting.length === 0) return 0;
+  const attemptAt = new Date();
   let queued = 0;
-  for (const post of waiting) {
-    // Counted only when the row is really written: the same sweep run twice for the same moment takes the first
-    // row and writes no second (`enqueue` answers false), and a sweep again at another moment is a notice by
-    // `announcePortalPost`'s own per-version check.
-    const written = await enqueue(db, {
-      orgId,
-      kind: PORTAL_NOTIFY_JOB,
-      payload: { postId: post.id, version: post.version, client: post.client, resumed: true },
-      dedupeKey: portalNotifyResumeKey(post.id, post.version, now),
-    });
-    if (written) queued++;
+  // Counted only when rows are really written: the same sweep run twice for the same moment takes the first
+  // row and writes no second, and a sweep again at another moment is a notice by `announcePortalPost`'s check.
+  for (let i = 0; i < waiting.length; i += 500) {
+    const chunk = waiting.slice(i, i + 500);
+    const written = await db
+      .insert(schema.outbox)
+      .values(
+        chunk.map((post) => ({
+          orgId,
+          kind: PORTAL_NOTIFY_JOB,
+          payload: { postId: post.id, version: post.version, client: post.client, resumed: true },
+          dedupeKey: portalNotifyResumeKey(post.id, post.version, now),
+          nextAttemptAt: attemptAt,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: schema.outbox.id });
+    queued += written.length;
   }
   return queued;
 }

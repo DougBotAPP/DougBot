@@ -133,20 +133,30 @@ async function continuity(
     total: number;
   }>(
     await db.execute(sql`
-    with affected as (
-      select r.id, r.agent_id, r.channel_id, r.issue_id, r.org_id, r.updated_at, r.finished_at, switched.at,
+    with switched_runs as materialized (
+      select distinct on (s.run_id) s.run_id, s.created_at as at
+      from ${agentRunSteps} s
+      where s.org_id=${orgId}::uuid and s.kind='context' and s.created_at>=${from}::timestamptz
+        and (s.data ?| array['modelFailover','customFallback','accountMove','brainFallback','crossBrainFailover'])
+      order by s.run_id, s.seq desc
+    ), affected as (
+      select r.id, r.agent_id, r.channel_id, r.issue_id, r.org_id, r.updated_at, r.finished_at, sr.at,
         r.trigger_message_id, r.reply_message_id,
         case r.status when 'done' then 'resumed' when 'failed' then 'failed'
           when 'waiting_approval' then 'approval' when 'waiting_input' then 'waiting' else 'running' end as state
-      from ${agentRuns} r
-      left join lateral (
-        select s.created_at as at from ${agentRunSteps} s
-        where s.org_id=r.org_id and s.run_id=r.id and s.kind='context'
-          and (s.data ?| array['modelFailover','customFallback','accountMove','brainFallback','crossBrainFailover'])
-        order by s.seq desc limit 1
-      ) switched on true
+      from switched_runs sr
+      join ${agentRuns} r on r.id=sr.run_id
       where r.org_id=${orgId}::uuid and r.created_at>=${from}::timestamptz and r.created_at<${to}::timestamptz
-        and r.status<>'canceled' and (switched.at is not null or r.status in ('waiting_input','waiting_approval','failed'))
+        and r.status<>'canceled'
+        and ${channelReaderSql(sql`r.channel_id`, user)}
+      union all
+      select r.id, r.agent_id, r.channel_id, r.issue_id, r.org_id, r.updated_at, r.finished_at, null::timestamptz as at,
+        r.trigger_message_id, r.reply_message_id,
+        case r.status when 'failed' then 'failed' when 'waiting_approval' then 'approval' else 'waiting' end as state
+      from ${agentRuns} r
+      where r.org_id=${orgId}::uuid and r.status in ('waiting_input','waiting_approval','failed')
+        and r.created_at>=${from}::timestamptz and r.created_at<${to}::timestamptz
+        and not exists (select 1 from switched_runs sr where sr.run_id=r.id)
         and ${channelReaderSql(sql`r.channel_id`, user)}
     ), ranked as (
       select *, row_number() over(partition by state order by updated_at desc,id desc) as position,
@@ -163,9 +173,9 @@ async function continuity(
         end, e.reply_message_id, e.trigger_message_id) as message_id,
       i.title, i.number, case when e.state='resumed' then
         greatest(0,extract(epoch from e.finished_at-e.at))::int end as seconds,
-      (select left(u.model,120) from ${usageRecords} u where u.org_id=e.org_id and u.run_id=e.id
+      case when e.at is not null then (select left(u.model,120) from ${usageRecords} u where u.org_id=e.org_id and u.run_id=e.id
         and u.kind='agent' and u.provider<>${WEB_USAGE_PROVIDER} and u.created_at>=e.at and not u.partial
-        order by u.created_at desc, u.id desc limit 1) as model
+        order by u.created_at desc, u.id desc limit 1) end as model
     from ranked e join ${agents} a on a.org_id=e.org_id and a.id=e.agent_id
     left join ${issues} i on i.org_id=e.org_id and i.id=e.issue_id and ${taskSeenSql("i", user)}
     where e.position<=20 order by e.updated_at desc,e.id desc`),
