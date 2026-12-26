@@ -76,7 +76,15 @@ export function Doug() {
         <span className="lp-talk">
           <Icon name="message" />
           {t(`${hero}.talk`)}
-          <Icon name="arrowRight" size={16} />
+          <svg
+            viewBox="0 0 20 20"
+            className="ac-icon"
+            style={{ width: 16, height: 16 }}
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M4 10h12M11 5l5 5-5 5" />
+          </svg>
         </span>
       </button>
       <fieldset id="lp-dialog" aria-label={t(`${hero}.talk`)} hidden>
@@ -93,7 +101,16 @@ export function Doug() {
           ))}
         </div>
         <a href="#telas" hidden>
-          {t(`${hero}.compare`)} <Icon name="arrowDown" size={16} />
+          {t(`${hero}.compare`)}{" "}
+          <svg
+            viewBox="0 0 20 20"
+            className="ac-icon"
+            style={{ width: 16, height: 16 }}
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M10 5v10M5.5 10.5 10 15l4.5-4.5" />
+          </svg>
         </a>
       </fieldset>
     </div>
