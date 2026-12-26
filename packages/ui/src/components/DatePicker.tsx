@@ -1,6 +1,6 @@
 import { appLocale, localeInfo } from "@dougbot/i18n/locale";
 import { Popover as RPopover } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
@@ -58,37 +58,69 @@ export interface DatePickerProps {
   footer?: ReactNode;
 }
 
-/**
- * Our date picker: a trigger like our inputs and a small month grid in a
- * popover (Radix Popover). Keyboard: arrows move by day and week, Home/End
- * to the week's edges, PageUp/PageDown by month, Enter or Space picks, Esc
- * closes. Never the native date input.
- */
-export function DatePicker({
-  value,
+type DateFormatKind = "full" | "month" | "wd-narrow" | "wd-long" | "short-yr" | "short" | "long";
+
+const DATE_FORMAT_OPTIONS: Record<DateFormatKind, Intl.DateTimeFormatOptions> = {
+  full: { dateStyle: "full" },
+  month: { month: "long", year: "numeric" },
+  "wd-narrow": { weekday: "narrow" },
+  "wd-long": { weekday: "long" },
+  "short-yr": { day: "numeric", month: "short", year: "numeric" },
+  short: { day: "numeric", month: "short" },
+  long: { weekday: "short", day: "numeric", month: "short", year: "numeric" },
+};
+
+const DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(locale: string, kind: DateFormatKind): Intl.DateTimeFormat {
+  const key = `${locale}|${kind}`;
+  let fmt = DATE_FORMATTERS.get(key);
+  if (!fmt) {
+    if (DATE_FORMATTERS.size >= 64) DATE_FORMATTERS.clear();
+    fmt = new Intl.DateTimeFormat(locale, DATE_FORMAT_OPTIONS[kind]);
+    DATE_FORMATTERS.set(key, fmt);
+  }
+  return fmt;
+}
+
+function DatePickerPopover({
+  open,
+  setOpen,
+  triggerRef,
+  contentId,
+  selected,
   onChange,
   locale,
   labels,
-  placeholder,
-  size = "md",
   onClear,
   min,
   max,
-  id,
-  disabled,
-  className,
-  short = false,
   footer,
-  ...rest
-}: DatePickerProps) {
-  const wiring = useFieldControl({ id });
-  // One formatter per locale, not one per day cell per render.
-  const fullDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "full" }), [locale]);
-  const selected = parseYmd(value);
-  const [open, setOpen] = useState(false);
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  contentId: string;
+  selected: Date | null;
+  onChange: (value: string) => void;
+  locale: string;
+  labels: DatePickerProps["labels"];
+  onClear?: () => void;
+  min?: string;
+  max?: string;
+  footer?: ReactNode;
+}) {
+  const fullDate = dateFormatter(locale, "full");
   const [focus, setFocus] = useState<Date>(() => selected ?? new Date());
   const grid = useRef<HTMLTableElement>(null);
-  const moveFocus = useRef(false);
+  const moveFocus = useRef(true);
+  const interactedOutside = useRef(false);
+  const wasOpen = useRef(open);
+  if (open && !wasOpen.current) {
+    moveFocus.current = true;
+    setFocus(selected ?? new Date());
+  }
+  wasOpen.current = open;
   const minD = parseYmd(min);
   const maxD = parseYmd(max);
   const outOfRange = (d: Date) => Boolean((minD && d < minD) || (maxD && d > maxD));
@@ -102,29 +134,27 @@ export function DatePicker({
     if (el && document.activeElement !== el) el.focus();
   }, [open, focusKey]);
 
-  const label = selected
-    ? new Intl.DateTimeFormat(
-        locale,
-        short
-          ? {
-              day: "numeric",
-              month: "short",
-              ...(selected.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
-            }
-          : { weekday: "short", day: "numeric", month: "short", year: "numeric" },
-      ).format(selected)
-    : (placeholder ?? labels.choose);
-  const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(focus);
+  const monthTitle = dateFormatter(locale, "month").format(focus);
   // The week starts where the reader's language starts it (CLDR: Sunday in the US, Brazil, Japan…; else Monday).
   const weekStart = localeInfo(appLocale([locale], true) ?? "en").weekStart;
-  const weekdays = monthGrid(focus, weekStart)
-    .slice(0, 7)
-    .map((d) => ({
-      short: new Intl.DateTimeFormat(locale, { weekday: "narrow" }).format(d),
-      long: new Intl.DateTimeFormat(locale, { weekday: "long" }).format(d),
-    }));
-  const days = monthGrid(focus, weekStart);
-  const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
+  const focusYear = focus.getFullYear();
+  const focusMonth = focus.getMonth();
+  const days = useMemo(
+    () => monthGrid(new Date(focusYear, focusMonth, 1), weekStart),
+    [focusYear, focusMonth, weekStart],
+  );
+  const wdNarrow = dateFormatter(locale, "wd-narrow");
+  const wdLong = dateFormatter(locale, "wd-long");
+  const weekdays = useMemo(
+    () =>
+      days.slice(0, 7).map((d) => ({
+        short: wdNarrow.format(d),
+        long: wdLong.format(d),
+      })),
+    [days, wdNarrow, wdLong],
+  );
+  const weeks = useMemo(() => Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7)), [days]);
+  const today = new Date();
 
   const pick = (d: Date) => {
     if (outOfRange(d)) return;
@@ -155,33 +185,11 @@ export function DatePicker({
   };
 
   return (
-    <RPopover.Root
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          moveFocus.current = true;
-          setFocus(selected ?? new Date());
-        }
-        setOpen(o);
-      }}
-    >
-      <RPopover.Trigger asChild>
-        <button
-          type="button"
-          className={cx("ac-select__trigger ac-date__trigger", size === "sm" && "ac-date__trigger--sm", className)}
-          id={wiring.id}
-          disabled={disabled}
-          aria-label={rest["aria-label"]}
-          aria-describedby={wiring["aria-describedby"]}
-          aria-invalid={wiring["aria-invalid"]}
-          aria-haspopup="dialog"
-        >
-          <span className={cx("ac-select__value", !selected && "ac-date__placeholder")}>{label}</span>
-          <Icon name="calendar" size={18} className="ac-select__chev" />
-        </button>
-      </RPopover.Trigger>
+    <RPopover.Root open={open} onOpenChange={setOpen}>
+      <RPopover.Anchor virtualRef={triggerRef} />
       <RPopover.Portal>
         <RPopover.Content
+          id={contentId}
           className="ac-menu ac-date"
           align="start"
           sideOffset={4}
@@ -189,6 +197,20 @@ export function DatePicker({
           role="dialog"
           aria-label={labels.choose}
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (e.target instanceof Node && triggerRef.current?.contains(e.target)) {
+              e.preventDefault();
+              return;
+            }
+            interactedOutside.current = true;
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!interactedOutside.current) {
+              e.preventDefault();
+              triggerRef.current?.focus();
+            }
+            interactedOutside.current = false;
+          }}
         >
           <div className="ac-date__head">
             <Button
@@ -233,8 +255,8 @@ export function DatePicker({
                           type="button"
                           className="ac-date__day"
                           data-day={ymd(d)}
-                          data-outside={d.getMonth() !== focus.getMonth() || undefined}
-                          data-today={sameDay(d, new Date()) || undefined}
+                          data-outside={d.getMonth() !== focusMonth || undefined}
+                          data-today={sameDay(d, today) || undefined}
                           tabIndex={sameDay(d, focus) ? 0 : -1}
                           aria-disabled={outOfRange(d) || undefined}
                           aria-label={fullDate.format(d)}
@@ -272,5 +294,85 @@ export function DatePicker({
         </RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>
+  );
+}
+
+/**
+ * Our date picker: a trigger like our inputs and a small month grid in a
+ * popover (Radix Popover). Keyboard: arrows move by day and week, Home/End
+ * to the week's edges, PageUp/PageDown by month, Enter or Space picks, Esc
+ * closes. Never the native date input.
+ */
+export function DatePicker({
+  value,
+  onChange,
+  locale,
+  labels,
+  placeholder,
+  size = "md",
+  onClear,
+  min,
+  max,
+  id,
+  disabled,
+  className,
+  short = false,
+  footer,
+  ...rest
+}: DatePickerProps) {
+  const wiring = useFieldControl({ id });
+  const contentId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
+  const selected = parseYmd(value);
+  const label = selected
+    ? dateFormatter(
+        locale,
+        short ? (selected.getFullYear() === new Date().getFullYear() ? "short" : "short-yr") : "long",
+      ).format(selected)
+    : (placeholder ?? labels.choose);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={cx("ac-select__trigger ac-date__trigger", size === "sm" && "ac-date__trigger--sm", className)}
+        id={wiring.id}
+        disabled={disabled}
+        aria-label={rest["aria-label"]}
+        aria-describedby={wiring["aria-describedby"]}
+        aria-invalid={wiring["aria-invalid"]}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? contentId : undefined}
+        data-state={open ? "open" : "closed"}
+        onClick={() => {
+          if (disabled || triggerRef.current?.matches(":disabled")) return;
+          if (!everOpened) setEverOpened(true);
+          setOpen((o) => !o);
+        }}
+      >
+        <span className={cx("ac-select__value", !selected && "ac-date__placeholder")}>{label}</span>
+        <Icon name="calendar" size={18} className="ac-select__chev" />
+      </button>
+      {everOpened && (
+        <DatePickerPopover
+          open={open}
+          setOpen={setOpen}
+          triggerRef={triggerRef}
+          contentId={contentId}
+          selected={selected}
+          onChange={onChange}
+          locale={locale}
+          labels={labels}
+          onClear={onClear}
+          min={min}
+          max={max}
+          footer={footer}
+        />
+      )}
+    </>
   );
 }

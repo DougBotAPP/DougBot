@@ -1,5 +1,5 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { Button } from "./Button";
@@ -79,7 +79,14 @@ const DOUBLE_CLICK_MS = 500;
  * it, `aria-modal`. On a phone it is a full-screen sheet. The page keeps the
  * open item in its URL (the caller's search param).
  */
-export function DetailsDialog({
+export function DetailsDialog(props: DetailsDialogProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened && !props.open) return null;
+  return <DetailsDialogInner {...props} />;
+}
+
+function DetailsDialogInner({
   open,
   onOpenChange,
   title,

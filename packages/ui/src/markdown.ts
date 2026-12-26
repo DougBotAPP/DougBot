@@ -58,7 +58,7 @@ const splitRow = (line: string) =>
     .replace(/^\||\|$/g, "")
     .split("|")
     .map((c) => c.trim());
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*(?:\|\s*)?$/;
 // "429", "-17,2%", "~6,7%", "R$ 1.200", "$3.5k": numbers as people write them in a table.
 const NUMERIC = /^[~≈<>+-]?\s*(R\$|US\$|\$|€)?\s*[+-]?\d[\d.,\s]*(%|k|mil|mi|x)?$/i;
 
@@ -158,7 +158,26 @@ export type MdRangedBlock = MdBlock & { range: [number, number] };
 type ParseOptions = { breaks?: boolean; details?: boolean; answers?: boolean };
 const FENCE_OPEN = /^\s*```\s*([\w+#.-]*)[^`]*$/;
 const FENCE_CLOSE = /^\s*```\s*$/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING_OPEN = /^(#{1,6})\s+/;
+const HEADING_WS = /\s/;
+const HEADING_LINE_SEP = /[\r\n\u2028\u2029]/;
+
+/**
+ * Parses an ATX heading (`# Title ###`) in linear time, matching `/^(#{1,6})\s+(.*?)\s*#*\s*$/` without
+ * quadratic backtracking on long whitespace or hash runs.
+ */
+function parseHeading(line: string): { level: number; text: string } | null {
+  const open = HEADING_OPEN.exec(line);
+  if (!open) return null;
+  const start = open[0].length;
+  let end = line.length;
+  while (end > start && HEADING_WS.test(line[end - 1] as string)) end--;
+  while (end > start && line.charCodeAt(end - 1) === 35) end--;
+  while (end > start && HEADING_WS.test(line[end - 1] as string)) end--;
+  const text = line.slice(start, end);
+  if (HEADING_LINE_SEP.test(text)) return null;
+  return { level: (open[1] as string).length, text };
+}
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
 const QUOTE_STRIP = /^\s*>\s?/;
@@ -205,10 +224,10 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       i++;
       continue;
     }
-    const heading = line.charCodeAt(0) === 35 ? line.match(HEADING) : null;
+    const heading = line.charCodeAt(0) === 35 ? parseHeading(line) : null;
     if (heading) {
       i++;
-      push({ type: "heading", level: (heading[1] as string).length, text: heading[2] ?? "" });
+      push({ type: "heading", level: heading.level, text: heading.text });
       continue;
     }
     if (RULE.test(line)) {
@@ -298,7 +317,7 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
 // Code, bold, italic (not inside words, so `snake_case` and URLs stay as typed), links, bare URLs,
 // wiki links, ~~strikethrough~~.
 export const INLINE =
-  /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
+  /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^[\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
 export const SAFE_URL = /^(https?:|mailto:)/i;
 
 /** The words for everyone outside the handles' letters (`@全員`, `@все`); the others are handles to `MENTION` already. */
@@ -397,10 +416,10 @@ function withoutMarkedIds(text: string): string {
     last = m.at + m.text.length;
   }
   return `${out}${text.slice(last)}`
-    .replace(/\(\s*[,;:]?\s*\)/g, "")
-    .replace(/\s*[,;:]\s*(?=\))/g, "")
+    .replace(/\(\s*(?:[,;:]\s*)?\)/g, "")
+    .replace(/(?<!\s)\s*[,;:]\s*(?=\))/g, "")
     .replace(/\(\s*[,;:]\s*/g, "(")
-    .replace(/[ \t]+(?=[,.;:!?)])/g, "")
+    .replace(/(?<![ \t])[ \t]+(?=[,.;:!?)])/g, "")
     .replace(/[ \t]{2,}/g, " ");
 }
 
