@@ -62,10 +62,13 @@ async function open() {
 const calm = () => document.querySelector(".calm-typing");
 
 describe("calm chat's quiet line and the session it belongs to", () => {
-  test("a run of this session keeps the dots and carries Parar for who may stop it", async () => {
+  test("a run of this session keeps the dots, the composer carries the only Parar and the line has no duplicate", async () => {
     await open();
     expect(calm()).not.toBeNull();
-    const stop = calm()?.querySelector("button.stop-run");
-    expect(stop?.getAttribute("aria-label")).toBe("Parar");
+    // The composer already shows the Stop for this same run: the quiet line does not duplicate it.
+    expect(calm()?.querySelector("button.stop-run")).toBeNull();
+    const composerStop = document.querySelector(".ac-composer__stop") as HTMLButtonElement | null;
+    expect(composerStop).not.toBeNull();
+    expect(composerStop?.getAttribute("aria-label")).toStartWith("Parar");
   });
 });

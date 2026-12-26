@@ -2580,7 +2580,7 @@
     "value": "Needs your answer"
   },
   "lab.home.unread": {
-    "value": "Unread"
+    "value": "Unread conversations"
   },
   "lab.home.review": {
     "value": "In review"
@@ -2610,10 +2610,10 @@
     "value": "Group"
   },
   "lab.home.reason.approval": {
-    "value": "Asks for your approval"
+    "value": "Approval"
   },
   "lab.home.reason.question": {
-    "value": "Asked a question"
+    "value": "Question"
   },
   "lab.rowOptions": {
     "value": "Options for {{name}}"
@@ -9845,6 +9845,30 @@
   "searchPage.empty": {
     "value": "Nothing found for “{{q}}”."
   },
+  "searchPage.recovery.empty": {
+    "value": "No results with these filters."
+  },
+  "searchPage.recovery.during": {
+    "value": "No results for {{period}}."
+  },
+  "searchPage.recovery.show": {
+    "value": "View {{results}} without {{filter}}"
+  },
+  "searchPage.recovery.date": {
+    "value": "the date"
+  },
+  "searchPage.recovery.kind": {
+    "value": "the type filter"
+  },
+  "searchPage.recovery.filter": {
+    "value": "“{{filter}}”"
+  },
+  "searchPage.recovery.removed": {
+    "value": "Removed the “{{filter}}” filter."
+  },
+  "searchPage.recovery.undo": {
+    "value": "Undo"
+  },
   "searchPage.hint": {
     "value": "Searches the channels you're in."
   },
@@ -12121,6 +12145,45 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "origin.loadingMemory": {
+    "value": "Opening memory…"
+  },
+  "origin.unavailable": {
+    "value": "This memory is unavailable."
+  },
+  "origin.teamMemory": {
+    "value": "Team memory"
+  },
+  "origin.agentMemory": {
+    "value": "{{name}}’s memory"
+  },
+  "origin.personal": {
+    "value": "Personal preference"
+  },
+  "origin.restricted": {
+    "value": "Restricted to the original conversation"
+  },
+  "origin.copies": {
+    "value": "Includes copies of the agent"
+  },
+  "origin.suggest": {
+    "value": "Suggest correction"
+  },
+  "origin.newText": {
+    "value": "Suggested text"
+  },
+  "origin.review": {
+    "value": "Request review"
+  },
+  "origin.pending": {
+    "value": "Correction in review"
+  },
+  "origin.approval": {
+    "value": "The current text stays in effect until approval."
+  },
+  "origin.replaced": {
+    "value": "This version is no longer in use."
   },
   "origin.chat": {
     "value": "Also in this conversation"
@@ -21159,6 +21222,9 @@
   "team.view.now": {
     "value": "Now"
   },
+  "team.view.office": {
+    "value": "Office"
+  },
   "team.view.list": {
     "value": "List"
   },
@@ -22835,6 +22901,9 @@
   },
   "ronda.sourcesAll": {
     "value": "Everything the agent can see"
+  },
+  "ronda.sectors.connectors": {
+    "value": "Apps and databases"
   },
   "ronda.sectors.kanban": {
     "value": "Boards"
@@ -27200,6 +27269,108 @@
   "agentProfile.revoke": {
     "value": "Take away"
   },
+  "teamOffice.search": {
+    "value": "Search agents or tasks"
+  },
+  "teamOffice.layout": {
+    "value": "Layout"
+  },
+  "teamOffice.grid": {
+    "value": "Grid"
+  },
+  "teamOffice.list": {
+    "value": "Compact list"
+  },
+  "teamOffice.running": {
+    "value": "Running"
+  },
+  "teamOffice.waiting": {
+    "value": "Waiting"
+  },
+  "teamOffice.free": {
+    "value": "Idle"
+  },
+  "teamOffice.other": {
+    "value": "Other"
+  },
+  "teamOffice.offline": {
+    "value": "Unavailable"
+  },
+  "teamOffice.private": {
+    "value": "Private"
+  },
+  "teamOffice.noResults": {
+    "value": "No matching agents"
+  },
+  "teamOffice.clear": {
+    "value": "Clear filters"
+  },
+  "teamOffice.activity": {
+    "value": "Activity in the last 30 minutes"
+  },
+  "teamOffice.calls": {
+    "value": {
+      "one": "{{count}} action",
+      "other": "{{count}} actions"
+    }
+  },
+  "teamOffice.last": {
+    "value": "Last task"
+  },
+  "teamOffice.idle": {
+    "value": "No current task"
+  },
+  "teamOffice.since": {
+    "value": "For {{time}}"
+  },
+  "teamOffice.eta": {
+    "value": "≈ {{time}} left"
+  },
+  "teamOffice.soon": {
+    "value": "Less than 1 min left"
+  },
+  "teamOffice.unknown": {
+    "value": "No estimate"
+  },
+  "teamOffice.overdue": {
+    "value": "Past estimate"
+  },
+  "teamOffice.plan": {
+    "value": "{{done}} of {{total}} steps"
+  },
+  "teamOffice.screen": {
+    "value": "View screen"
+  },
+  "teamOffice.execution": {
+    "value": "Execution"
+  },
+  "teamOffice.review": {
+    "value": "Review request"
+  },
+  "teamOffice.previous": {
+    "value": "Previous agent"
+  },
+  "teamOffice.next": {
+    "value": "Next agent"
+  },
+  "teamOffice.profile": {
+    "value": "View profile"
+  },
+  "teamOffice.task": {
+    "value": "Selected task"
+  },
+  "teamOffice.more": {
+    "value": {
+      "one": "+{{count}} task",
+      "other": "+{{count}} tasks"
+    }
+  },
+  "teamOffice.stale": {
+    "value": "Updates interrupted"
+  },
+  "teamOffice.active": {
+    "value": "Active"
+  },
   "teamNow.title": {
     "value": "Your team now"
   },
@@ -30029,6 +30200,24 @@
   },
   "proposals.proposesManyChanges": {
     "value": "<b>{{agent}}</b> proposes · changes to {{count}} agents"
+  },
+  "proposals.memoryTitle": {
+    "value": "Correct {{name}}’s memory"
+  },
+  "proposals.memoryTeamTitle": {
+    "value": "Correct team memory"
+  },
+  "proposals.memoryRequest": {
+    "value": "Correction suggested from the source of a chat answer."
+  },
+  "proposals.memoryRefuse": {
+    "value": "If you decline, the current text stays in effect."
+  },
+  "proposals.memoryBy": {
+    "value": "Suggested by {{name}}"
+  },
+  "proposals.memoryAuthor": {
+    "value": "Team member"
   },
   "proposals.targetInstructions": {
     "value": "{{name}}'s instructions"
@@ -36294,6 +36483,15 @@
   },
   "routines.presets.newEmail.prompt": {
     "value": "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it."
+  },
+  "routines.presets.review.name": {
+    "value": "Connection summary"
+  },
+  "routines.presets.review.text": {
+    "value": "Updates, pending work and opportunities in this account."
+  },
+  "routines.presets.review.prompt": {
+    "value": "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval."
   },
   "routines.presets.inbox.name": {
     "value": "Emails that need a reply"
@@ -46717,7 +46915,10 @@
     "value": "Done"
   },
   "connectFlow.routine.inbox": {
-    "value": "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft."
+    "value": "{{name}} sends you a private email summary with deadlines and suggested replies."
+  },
+  "connectFlow.routine.review": {
+    "value": "{{name}} sends you a private summary and suggests tasks and automations for your approval."
   },
   "connectFlow.routine.dayPlan": {
     "value": "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare."
@@ -46772,6 +46973,9 @@
   },
   "connectFlow.routine.notCreated": {
     "value": "Couldn't create the routine. You can create it in Routines."
+  },
+  "connectFlow.routine.saveFailed": {
+    "value": "Could not turn off follow-up. Check your routines."
   },
   "connectFlow.routine.mailboxOnly": {
     "value": "Only the mailbox {{address}}."
@@ -49272,6 +49476,9 @@
   },
   "errors.rightHand.updateApp": {
     "value": "This app is too old to apply this card. Update it, or make the change in Settings."
+  },
+  "errors.rightHand.browserAccess": {
+    "value": "Couldn’t change browser access. Check the agent’s tools and permissions in its access settings."
   },
   "errors.rightHand.nobodyNew": {
     "value": "Everyone on this card is already here or already invited. Dismiss it, or resend an invitation in Members and invitations."
@@ -65374,6 +65581,57 @@
   "threads.line.see": {
     "value": "See"
   },
+  "threads.popover.direct": {
+    "value": "Side conversations"
+  },
+  "threads.popover.replyAside": {
+    "value": "Reply in a thread"
+  },
+  "threads.popover.directEmpty": {
+    "value": "To keep a topic separate, open a message’s menu and choose “Reply in a thread”."
+  },
+  "dmGuide.title": {
+    "value": "Quick guide"
+  },
+  "dmGuide.skip": {
+    "value": "Skip guide"
+  },
+  "dmGuide.next": {
+    "value": "Next"
+  },
+  "dmGuide.done": {
+    "value": "Done"
+  },
+  "dmGuide.ask.title": {
+    "value": "Start with a request"
+  },
+  "dmGuide.ask.text": {
+    "value": "Describe what you need and how you want it delivered. Try “Create a launch plan with deadlines and owners”."
+  },
+  "dmGuide.attach.title": {
+    "value": "Share your references"
+  },
+  "dmGuide.attach.text": {
+    "value": "Use the + beside the message box to attach a file or image to your request."
+  },
+  "dmGuide.reply.title": {
+    "value": "Reply right here"
+  },
+  "dmGuide.reply.text": {
+    "value": "Choose Reply on a message to quote it and keep talking in this chat."
+  },
+  "dmGuide.threads.title": {
+    "value": "Resume a side conversation"
+  },
+  "dmGuide.threads.text": {
+    "value": "Choose “Reply in a thread” from the message menu to keep a topic separate. To return to it, open Side conversations at the top."
+  },
+  "dmGuide.find.title": {
+    "value": "Find your team"
+  },
+  "dmGuide.find.text": {
+    "value": "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again."
+  },
   "threads.popover.title": {
     "value": "Threads"
   },
@@ -66645,6 +66903,18 @@
   },
   "chat.wait.said": {
     "value": "“{{text}}”"
+  },
+  "chat.wait.elapsed": {
+    "value": "Working for {{time}}"
+  },
+  "chat.wait.opaque": {
+    "value": "This model doesn't show its step by step. It's still working."
+  },
+  "chat.wait.show": {
+    "value": "Show details"
+  },
+  "chat.wait.hide": {
+    "value": "Hide details"
   },
   "chat.retry.next": {
     "value": "Provider unavailable · trying again in {{seconds}} s (attempt {{attempt}})"

@@ -30,8 +30,15 @@ export const routineAccessOf = (_value?: unknown): RoutineAccess => "act";
 /** A stored or sent report policy, read safely: anything but `always` is `when_new`. */
 export const routineReportOf = (value: unknown): RoutineReport => (value === "always" ? "always" : "when_new");
 
+export interface ConnectionReview {
+  kind: "whatsapp" | "mail" | "database" | "connectors";
+  id: string;
+  disabledTopics?: string[];
+}
+
 /** What a routine's background run carries on its brief (`meta.routineBrief`), set by the server when it fires. */
 export interface RoutineBrief {
+  review?: ConnectionReview;
   routineId: string;
   /** Identifies an unchanged recurring job across firings, independent of the slot. */
   scriptKey?: string;
@@ -79,6 +86,7 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
   if (typeof b.routineId !== "string" || typeof b.routineRunId !== "string") return null;
   if (!to || typeof to.channelId !== "string") return null;
   return {
+    ...(b.review ? { review: b.review } : {}),
     routineId: b.routineId,
     ...(typeof b.scriptKey === "string" ? { scriptKey: b.scriptKey } : {}),
     routineRunId: b.routineRunId,

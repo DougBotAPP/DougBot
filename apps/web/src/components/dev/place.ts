@@ -6,8 +6,6 @@ import { useRouterState } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useOrg } from "@/components/org-context";
 
-export { DEV_VIEWS, type DevView, devViewOf } from "./view";
-
 const NONE: Mission[] = [];
 
 /**

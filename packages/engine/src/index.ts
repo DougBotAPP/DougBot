@@ -179,6 +179,7 @@ export { type Plan, planConsolidation } from "./context/judgments";
 export * from "./context/learn";
 export * from "./context/learned-skills";
 export * from "./context/memory-cleanup";
+export { memorySource } from "./context/memory-corrections";
 export {
   AGENT_SKILLS_CAP,
   dismissSkillSuggestion,
@@ -482,6 +483,15 @@ export * from "./marketplace";
 export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";
+export * from "./meeting-assistant";
+export {
+  type MeetingMediaRefusal,
+  type MeetingSessionRow,
+  type MeetingStopDeps,
+  readMeetingSession,
+} from "./meeting-live";
+export * from "./meeting-screen";
+export * from "./meeting-speech";
 export * from "./meetings";
 export * from "./meetings-capture";
 export * from "./meetings-hub";

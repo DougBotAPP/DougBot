@@ -12,6 +12,7 @@ import {
   todayYmd,
 } from "@dougbot/client/lib/connect-routines";
 import { capitalize } from "@dougbot/client/lib/format";
+import { useReviewChoice } from "@dougbot/client/lib/proactivity";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +20,7 @@ import { GroupedList, GroupedRow, useToast } from "@/ui";
 import { useMyZone } from "../routines/hooks";
 import { ruleSentence } from "../routines/rule";
 import { AgentFace } from "../shared/Face";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 
 /**
@@ -27,6 +28,7 @@ import { pickOne } from "../shared/PickerSheet";
  * it and when picked in its own rows. Null `routine`: the app brings none, or it was made already.
  */
 export interface RoutineOffer {
+  reviewId: string;
   routine: ConnectRoutine | null;
   /** The app brings one, but the routines or the agents are on their way: its rows wait, and so does Done. */
   loading: boolean;
@@ -39,22 +41,33 @@ export interface RoutineOffer {
   setRule: (index: number) => void;
 }
 
-export function useRoutineOffer(app: string | null | undefined): RoutineOffer {
+export function useRoutineOffer(reviewId: string, app: string | null | undefined, personal = false): RoutineOffer {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
+  const me = useMeId();
   const routines = useRoutines(orgId);
-  const found = connectRoutineOf(app);
-  const loading = Boolean(found) && (routines.isPending || dir.loading);
+  const toast = useToast();
+  const { enabled, pending, on, setOn } = useReviewChoice(
+    orgId,
+    reviewId,
+    app === "mailbox" ? "mail" : "connectors",
+    () => toast({ title: t("connectFlow.routine.saveFailed"), icon: "x" }),
+  );
+  const found = enabled ? connectRoutineOf(app) : null;
+  const loading = Boolean(found) && (pending || routines.isPending || dir.loading);
   // Shown while it loads; then only once the list says it isn't made. The list failing to come leaves it out.
-  const routine = found && (loading || (routines.data && !connectRoutineMade(t, found, routines.data))) ? found : null;
+  const routine =
+    found && (loading || (routines.data && !connectRoutineMade(t, found, routines.data, reviewId))) ? found : null;
   // Every agent uses a catalog app once it is connected: the offer keeps those I make routines for.
-  const mine = useMemo(() => connectRoutineAgents(dir.agents), [dir.agents]);
-  const [on, setOn] = useState(true);
+  const mine = useMemo(
+    () => connectRoutineAgents(personal ? dir.agents.filter((a) => me && a.ownerUserId === me) : dir.agents),
+    [dir.agents, me, personal],
+  );
   const [picked, setAgent] = useState<string | null>(null);
   const [rule, setRule] = useState(0);
   const agent = mine.find((a) => a.id === picked) ?? (routine ? suggestedAgent(mine) : null);
-  return { routine, loading, agents: mine, agent, on, rule, setOn, setAgent, setRule };
+  return { reviewId, routine, loading, agents: mine, agent, on, rule, setOn, setAgent, setRule };
 }
 
 /** Makes the routine and starts its first run at once, then says so with Undo; it outlives the sheet. */
@@ -67,15 +80,22 @@ export function useStartRoutine() {
   const timezone = useMyZone();
   return (offer: RoutineOffer) => {
     const { routine, agent } = offer;
-    if (!routine || !agent || !offer.on || offer.loading) return;
+    if (!routine || offer.loading || !offer.on) return;
+    if (!agent) return;
     const rules = connectRoutineRules(routine);
     const rule = rules[offer.rule] ?? rules[0];
     if (!rule) return;
-    const input = connectRoutineInput(t, routine, { agentId: agent.id, rule, timezone, today: todayYmd() });
+    const input = connectRoutineInput(t, routine, {
+      reviewId: offer.reviewId,
+      agentId: agent.id,
+      rule,
+      timezone,
+      today: todayYmd(),
+    });
     void (async () => {
       try {
         const made = await api.routines.create(orgId, input);
-        await api.routines.runNow(orgId, made.id).catch(() => undefined);
+        if (!made.reviewId) await api.routines.runNow(orgId, made.id).catch(() => undefined);
         void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
         toast({
           title: t("connectFlow.routine.created", { name: made.name }),

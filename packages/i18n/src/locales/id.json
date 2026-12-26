@@ -1028,7 +1028,7 @@
       "title": "Menunggu Anda",
       "subtitle": "Yang perlu perhatian Anda sekarang",
       "waiting": "Butuh jawaban Anda",
-      "unread": "Belum dibaca",
+      "unread": "Percakapan yang belum dibaca",
       "review": "Dalam tinjauan",
       "inReview": "Dalam tinjauan",
       "working": "Agen yang bekerja",
@@ -1039,8 +1039,8 @@
       "agentChat": "Percakapan dengan agen",
       "channel": "Grup",
       "reason": {
-        "approval": "Meminta persetujuan Anda",
-        "question": "Mengajukan pertanyaan"
+        "approval": "Persetujuan",
+        "question": "Pertanyaan"
       }
     },
     "rowOptions": "Opsi untuk {{name}}",
@@ -3843,6 +3843,16 @@
       "action": "Tindakan tim"
     },
     "empty": "Tidak ada hasil untuk “{{q}}”.",
+    "recovery": {
+      "empty": "Tidak ada hasil dengan filter ini.",
+      "during": "Tidak ada hasil untuk {{period}}.",
+      "show": "Lihat {{results}} tanpa {{filter}}",
+      "date": "tanggal",
+      "kind": "filter jenis",
+      "filter": "“{{filter}}”",
+      "removed": "Filter “{{filter}}” dihapus.",
+      "undo": "Urungkan"
+    },
     "hint": "Mencari di kanal yang kamu ikuti.",
     "inChannel": "di #{{channel}}",
     "count_other": "{{count}} hasil",
@@ -4709,6 +4719,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Membuka memori…",
+    "unavailable": "Memori ini tidak tersedia.",
+    "teamMemory": "Memori tim",
+    "agentMemory": "Memori {{name}}",
+    "personal": "Preferensi pribadi",
+    "restricted": "Akses terbatas pada percakapan asal",
+    "copies": "Termasuk salinan agen",
+    "suggest": "Usulkan koreksi",
+    "newText": "Teks yang diusulkan",
+    "review": "Minta peninjauan",
+    "pending": "Koreksi sedang ditinjau",
+    "approval": "Teks saat ini tetap berlaku hingga koreksi disetujui.",
+    "replaced": "Versi ini sudah tidak digunakan.",
     "chat": "Juga dalam percakapan ini",
     "document": "Ditemukan di dokumen",
     "web": "Ditemukan di internet",
@@ -8462,6 +8485,7 @@
     "viewLabel": "Tampilan tim",
     "view": {
       "now": "Sekarang",
+      "office": "Kantor",
       "list": "Daftar",
       "chart": "Bagan organisasi",
       "map": "Peta",
@@ -9193,6 +9217,7 @@
     "sourcesHelp": "Pilih area operasional mana yang dipantau spesialis ini. Jika tidak ada yang dipilih, ia memantau semua yang bisa dilihatnya.",
     "sourcesAll": "Semua yang bisa dilihat agen",
     "sectors": {
+      "connectors": "Aplikasi dan basis data",
       "kanban": "Papan",
       "tasks": "Tugas",
       "whatsapp": "WhatsApp",
@@ -11317,6 +11342,40 @@
     "revokeText": "{{name}} berhenti memakai {{app}} sekarang. Kamu bisa memberikannya lagi kapan saja.",
     "revoke": "Cabut"
   },
+  "teamOffice": {
+    "search": "Cari agen atau tugas",
+    "layout": "Tampilan",
+    "grid": "Kisi",
+    "list": "Daftar ringkas",
+    "running": "Berjalan",
+    "waiting": "Menunggu",
+    "free": "Senggang",
+    "other": "Lainnya",
+    "offline": "Tidak tersedia",
+    "private": "Pribadi",
+    "noResults": "Agen tidak ditemukan",
+    "clear": "Hapus filter",
+    "activity": "Aktivitas 30 menit terakhir",
+    "calls_other": "{{count}} tindakan",
+    "last": "Tugas terakhir",
+    "idle": "Tidak ada tugas berjalan",
+    "since": "Selama {{time}}",
+    "eta": "Tersisa sekitar {{time}}",
+    "soon": "Tersisa kurang dari 1 menit",
+    "unknown": "Tanpa perkiraan",
+    "overdue": "Melewati perkiraan",
+    "plan": "{{done}} dari {{total}} langkah",
+    "screen": "Lihat layar",
+    "execution": "Eksekusi",
+    "review": "Tinjau permintaan",
+    "previous": "Agen sebelumnya",
+    "next": "Agen berikutnya",
+    "profile": "Lihat profil",
+    "task": "Tugas terpilih",
+    "more_other": "+{{count}} tugas",
+    "stale": "Pembaruan terhenti",
+    "active": "Aktif"
+  },
   "teamNow": {
     "title": "Timmu sekarang",
     "coordinates_other": "{{name}} mengoordinasikan {{count}} agen",
@@ -12384,6 +12443,12 @@
     "proposes": "<b>{{agent}}</b> mengusulkan · {{target}}",
     "proposesMany": "<b>{{agent}}</b> mengusulkan · instruksi {{count}} agen",
     "proposesManyChanges": "<b>{{agent}}</b> mengusulkan · perubahan untuk {{count}} agen",
+    "memoryTitle": "Koreksi memori {{name}}",
+    "memoryTeamTitle": "Koreksi memori tim",
+    "memoryRequest": "Koreksi diusulkan dari sumber jawaban dalam percakapan.",
+    "memoryRefuse": "Jika Anda menolak, teks saat ini tetap berlaku.",
+    "memoryBy": "Diusulkan oleh {{name}}",
+    "memoryAuthor": "Anggota tim",
     "targetInstructions": "instruksi {{name}}",
     "targetInstructions_female": "instruksi {{name}}",
     "targetRole": "peran {{name}}",
@@ -15066,6 +15131,11 @@
         "name": "Siapkan balasan email",
         "text": "Saat email masuk, agen menyiapkan balasan.",
         "prompt": "Baca email yang masuk dan katakan isinya serta seberapa mendesak. Tulis saran balasan, tetapi jangan dikirim."
+      },
+      "review": {
+        "name": "Ringkasan koneksi",
+        "text": "Kabar terbaru, pekerjaan tertunda, dan peluang di akun ini.",
+        "prompt": "Rangkum perubahan di akun ini dan hal-hal yang perlu diperhatikan. Usulkan tugas atau otomatisasi untuk saya setujui."
       },
       "inbox": {
         "name": "Email yang perlu dibalas",
@@ -19301,7 +19371,8 @@
       "ok": "Selesai"
     },
     "routine": {
-      "inbox": "{{name}} membaca email kamu dan mengirim lewat DM mana yang perlu dibalas, sudah dengan draf.",
+      "inbox": "{{name}} mengirimkan ringkasan email berisi tenggat dan saran balasan lewat pesan pribadi.",
+      "review": "{{name}} mengirimkan ringkasan lewat pesan pribadi dan mengusulkan tugas serta otomatisasi untuk kamu setujui.",
       "dayPlan": "{{name}} melihat kalendermu dan mengirim lewat DM rapat hari ini dan apa yang perlu disiapkan.",
       "failed": "{{name}} memeriksa penolakan, pengembalian dana, dan sengketa lalu mengirim DM ke kamu.",
       "leads": "{{name}} melihat siapa yang masuk ke CRM dan memberi tahu lewat DM harus mulai dari siapa.",
@@ -19320,6 +19391,7 @@
       "undo": "Urungkan",
       "undone": "Rutinitas diurungkan",
       "notCreated": "Rutinitas tidak bisa dibuat. Kamu bisa membuatnya di Rutinitas.",
+      "saveFailed": "Tindak lanjut tidak bisa dinonaktifkan. Periksa rutinitasmu.",
       "mailboxOnly": "Hanya kotak surat {{address}}."
     },
     "telegram": {
@@ -20387,6 +20459,7 @@
     "rightHand": {
       "permanent": "Tangan kanan adalah bagian dari ruang kerja dan tetap di luar kanal. Sebuah @sebutan menjangkaunya di kanal mana pun.",
       "updateApp": "Aplikasi ini terlalu lama untuk menerapkan kartu ini. Perbarui aplikasinya atau lakukan perubahan di Pengaturan.",
+      "browserAccess": "Akses browser tidak dapat diubah. Periksa izin di pengaturan akses agen.",
       "nobodyNew": "Semua orang di kartu ini sudah ada di sini atau sudah diundang. Abaikan kartunya atau kirim ulang undangan di Anggota dan undangan."
     },
     "agent": {
@@ -26501,7 +26574,11 @@
       "name": "Judul rapat (opsional)",
       "namePlaceholder": "Mis. sinkronisasi produk",
       "submit": "Gabung rapat",
-      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana."
+      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana.",
+      "descriptionInteractive": "DougBot bergabung secara terlihat, mentranskripsi panggilan, menjawab dengan suara saat dipanggil namanya, dan bisa membagikan layarnya. Itu diumumkan di chat panggilan, dengan <code>notes stop</code>, sebelum mulai.",
+      "interactive": "Asisten langsung (suara & layar)",
+      "interactiveHint": "Menjawab saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "interactiveGuestHint": "Mode interaktif menggunakan bot milik server ini (bukan dougbot.app). Tanpa akun Google yang masuk di worker, bot bergabung sebagai tamu."
     },
     "capture": {
       "action": "Rekam rapat",
@@ -26540,7 +26617,10 @@
       "showTranscript": "Lihat transkrip (cuplikan: {{n}})",
       "gap": "Celah",
       "participant": "Peserta",
-      "reason": "Alasan: {{reason}}"
+      "reason": "Alasan: {{reason}}",
+      "silence": "Bisukan",
+      "stopShare": "Hentikan layar",
+      "sharingScreen": "Berbagi: {{label}}"
     },
     "status": {
       "requested": "Bersiap bergabung…",
@@ -26597,7 +26677,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Rapat berjalan ({{n}})",
       "leave": "Keluar",
-      "transcript": "Transkrip →"
+      "transcript": "Transkrip →",
+      "interactive": "Asisten langsung secara bawaan (suara & layar)",
+      "interactiveHint": "Memungkinkan asisten menjawab dengan suara saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "voice": "Suara dalam panggilan",
+      "voiceAuto": "Otomatis (default)",
+      "voicePaidOwn": "Menggunakan kunci API Anda sendiri.",
+      "voicePaidWallet": "Ditagih melalui Doug Wallet. Tambahkan kunci API OpenAI Anda di Pengaturan untuk memakai akun sendiri tanpa kredit.",
+      "voiceMissing": "Tambahkan kunci API OpenAI di Pengaturan atau kredit Doug Wallet untuk mengaktifkan suara di panggilan.",
+      "voiceLocalOnly": "Suara langsung nonaktif pada mode “Lokal saja” agar tidak ada audio yang keluar dari server ini."
     },
     "hub": {
       "title": "Rapat",
@@ -26778,6 +26866,13 @@
         "speakers": "Partisipasi per pembicara",
         "meetings_other": "{{count}} rapat"
       }
+    },
+    "assistant": {
+      "idle": "Asisten siaga",
+      "listening": "Mendengarkan namanya",
+      "thinking": "Mencari data…",
+      "speaking": "Berbicara di panggilan",
+      "sharing": "Berbagi layar"
     }
   },
   "presence": {
@@ -27049,6 +27144,9 @@
       "see": "Lihat"
     },
     "popover": {
+      "direct": "Percakapan terpisah",
+      "replyAside": "Balas di utas",
+      "directEmpty": "Untuk membahas topik secara terpisah, buka menu pesan dan pilih “Balas di utas”.",
       "title": "Utas",
       "button_other": "Utas: {{count}} di kanal ini",
       "many": "{{count}}+",
@@ -27120,6 +27218,23 @@
       "blockedText_other": "{{names}} tidak ada di #{{channel}}. Konteks hanya bisa dipindah ke tempat yang semua pembaca utasnya sudah bisa membacanya.",
       "someone": "Seseorang",
       "someAgent": "Sebuah agen"
+    },
+    "settle": {
+      "button": "Rapikan",
+      "action": "Selesaikan",
+      "one": "Selesaikan {{title}}",
+      "stopOne": "Hentikan dan selesaikan {{title}}",
+      "menuLabel": "Rapikan percakapan",
+      "idle": "Selesaikan yang selesai ({{count}})",
+      "idleHint": "Mengarsipkan percakapan tanpa aktivitas berjalan",
+      "stuck": "Hentikan dan selesaikan yang aktif ({{count}})",
+      "stuckHint": "Menghentikan tugas macet atau berjalan lalu mengarsipkan",
+      "all": "Selesaikan semua ({{count}})",
+      "allHint": "Mengarsipkan semua percakapan di sini",
+      "select": "Pilih percakapan",
+      "selectAll": "Pilih semua",
+      "confirm": "Selesaikan ({{count}})",
+      "restoreConfirm": "Batal arsipkan ({{count}})"
     }
   },
   "voice": {
@@ -27535,7 +27650,11 @@
     "wait": {
       "thinking": "Berpikir…",
       "held": "Menunggu persetujuan…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "Bekerja selama {{time}}",
+      "opaque": "Model ini tidak menampilkan langkah demi langkah. Masih bekerja.",
+      "show": "Tampilkan detail",
+      "hide": "Sembunyikan detail"
     },
     "retry": {
       "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
@@ -27880,7 +27999,9 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "speakingInMeeting": "Berbicara di rapat",
+        "sharingMeetingScreen": "Membagikan layar di rapat"
       }
     },
     "activity": {
@@ -28033,7 +28154,9 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "speakingInMeeting": "berbicara di rapat",
+      "sharingMeetingScreen": "membagikan layar di rapat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",
@@ -28696,6 +28819,32 @@
     "useBackup": "Pakai {{account}} sebagai cadangan",
     "backupSet": "{{account}} sekarang jadi cadangan. Agen lanjut dengan akun itu.",
     "dismiss": "Sembunyikan pemberitahuan ini"
+  },
+  "dmGuide": {
+    "title": "Panduan singkat",
+    "skip": "Lewati panduan",
+    "next": "Berikutnya",
+    "done": "Selesai",
+    "ask": {
+      "title": "Mulai dengan permintaan",
+      "text": "Jelaskan kebutuhan dan formatnya. Coba “Buat rencana peluncuran dengan tenggat dan penanggung jawab”."
+    },
+    "attach": {
+      "title": "Bagikan referensi",
+      "text": "Gunakan + di samping kotak pesan untuk melampirkan berkas atau gambar."
+    },
+    "reply": {
+      "title": "Balas di sini",
+      "text": "Pilih Balas pada pesan untuk mengutipnya dan melanjutkan percakapan di sini."
+    },
+    "threads": {
+      "title": "Lanjutkan utas",
+      "text": "Pilih “Balas di utas” di menu pesan. Untuk kembali ke utas, buka Percakapan terpisah di bagian atas."
+    },
+    "find": {
+      "title": "Temukan tim Anda",
+      "text": "Cari nama di daftar percakapan. Gunakan tombol ? di atas untuk melihat panduan ini lagi."
+    }
   },
   "dm": {
     "subtitle": "{{role}} · milik {{owner}}",

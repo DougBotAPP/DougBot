@@ -13,6 +13,19 @@ import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
   origin: {
+    loadingMemory: "Abrindo memória…",
+    unavailable: "Esta memória não está disponível para consulta.",
+    teamMemory: "Memória do time",
+    agentMemory: "Memória de {{name}}",
+    personal: "Preferência pessoal",
+    restricted: "Acesso restrito à conversa de origem",
+    copies: "Inclui as cópias do agente",
+    suggest: "Sugerir correção",
+    newText: "Texto sugerido",
+    review: "Pedir revisão",
+    pending: "Correção em revisão",
+    approval: "O texto atual continua valendo até a aprovação.",
+    replaced: "Esta versão já não está em uso.",
     chat: "Também nesta conversa",
     document: "Encontrado no documento",
     web: "Encontrado na internet",
@@ -1345,6 +1358,16 @@ export const ptBRRest = {
     all: "Tudo",
     kinds: { message: "Mensagens", context_item: "Contexto", action: "Ações do time" },
     empty: "Nada encontrado com “{{q}}”.",
+    recovery: {
+      empty: "Nada encontrado com esses filtros.",
+      during: "Sem resultados em {{period}}.",
+      show: "Ver {{results}} sem {{filter}}",
+      date: "a data",
+      kind: "o filtro de tipo",
+      filter: "“{{filter}}”",
+      removed: "Filtro “{{filter}}” removido.",
+      undo: "Desfazer",
+    },
     hint: "Busca nos grupos em que você está.",
     inChannel: "em #{{channel}}",
     count_one: "{{count}} resultado",
@@ -4336,6 +4359,7 @@ export const ptBRRest = {
     viewLabel: "Visão da equipe",
     view: {
       now: "Agora",
+      office: "Escritório",
       list: "Lista",
       chart: "Organograma",
       map: "Mapa",
@@ -5154,6 +5178,7 @@ export const ptBRRest = {
       "Escolha quais setores desta operação entram no acompanhamento deste especialista. Se nenhum estiver marcado, ele vigia todos os que pode ver.",
     sourcesAll: "Tudo o que o agente acessa",
     sectors: {
+      connectors: "Apps e bancos de dados",
       kanban: "Quadros",
       tasks: "Tarefas",
       whatsapp: "WhatsApp",
@@ -7301,6 +7326,42 @@ export const ptBRRest = {
     revokeText: "{{name}} deixa de usar {{app}} agora. Você pode devolver quando quiser.",
     revoke: "Tirar",
   },
+  teamOffice: {
+    search: "Buscar agente ou tarefa",
+    layout: "Visualização",
+    grid: "Mosaico",
+    list: "Lista compacta",
+    running: "Em execução",
+    waiting: "Em espera",
+    free: "Livres",
+    other: "Outros",
+    offline: "Indisponível",
+    private: "Privado",
+    noResults: "Nenhum agente encontrado",
+    clear: "Limpar filtros",
+    activity: "Atividade nos últimos 30 minutos",
+    calls_one: "{{count}} ação",
+    calls_other: "{{count}} ações",
+    last: "Última tarefa",
+    idle: "Sem tarefa em andamento",
+    since: "Há {{time}}",
+    eta: "Restam ≈ {{time}}",
+    soon: "Menos de 1 min restante",
+    unknown: "Sem previsão",
+    overdue: "Passou da previsão",
+    plan: "{{done}} de {{total}} etapas",
+    screen: "Ver tela",
+    execution: "Execução",
+    review: "Revisar pedido",
+    previous: "Agente anterior",
+    next: "Próximo agente",
+    profile: "Ver perfil",
+    task: "Tarefa em foco",
+    more_one: "+{{count}} tarefa",
+    more_other: "+{{count}} tarefas",
+    stale: "Atualização interrompida",
+    active: "Em atividade",
+  } as LooseWords,
   /** "Seu time agora" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Seu time agora",
@@ -8490,6 +8551,12 @@ export const ptBRRest = {
     proposes: "<b>{{agent}}</b> propõe · {{target}}",
     proposesMany: "<b>{{agent}}</b> propõe · como {{count}} agentes trabalham",
     proposesManyChanges: "<b>{{agent}}</b> propõe · mudanças em {{count}} agentes",
+    memoryTitle: "Corrigir a memória de {{name}}",
+    memoryTeamTitle: "Corrigir a memória do time",
+    memoryRequest: "Correção sugerida na fonte de uma resposta do chat.",
+    memoryRefuse: "Se recusar, o texto atual continua valendo.",
+    memoryBy: "Sugestão de {{name}}",
+    memoryAuthor: "Membro do time",
     targetInstructions: "como o {{name}} trabalha",
     targetInstructions_female: "como a {{name}} trabalha",
     targetRole: "função do {{name}}",
@@ -11220,6 +11287,11 @@ export const ptBRRest = {
         text: "Quando chegar um email, o agente prepara a resposta.",
         prompt:
           "Leia o email que chegou e diga do que se trata e o quanto é urgente. Escreva uma sugestão de resposta, sem enviar.",
+      },
+      review: {
+        name: "Resumo da conexão",
+        text: "Novidades, pendências e oportunidades desta conta.",
+        prompt: "Resuma o que mudou nesta conta e o que exige atenção. Sugira tarefas ou automações para eu aprovar.",
       },
       inbox: {
         name: "Emails que pedem resposta",
@@ -16990,7 +17062,8 @@ export const ptBRRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} lê seus emails e te manda no privado o que precisa de resposta, já com rascunho.",
+      inbox: "{{name}} resume seus emails no privado, destaca prazos e sugere respostas.",
+      review: "{{name}} resume as novidades no privado e sugere tarefas e automações para você aprovar.",
       dayPlan: "{{name}} olha sua agenda e te manda no privado as reuniões do dia e o que preparar.",
       failed: "{{name}} confere recusas, reembolsos e contestações e te manda no privado.",
       leads: "{{name}} vê quem chegou no CRM e te manda no privado por quem começar.",
@@ -17013,6 +17086,7 @@ export const ptBRRest = {
       undo: "Desfazer",
       undone: "Rotina desfeita",
       notCreated: "Não deu para criar a rotina. Dá para criar em Rotinas.",
+      saveFailed: "Não foi possível desligar o acompanhamento. Confira suas rotinas.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Só a caixa {{address}}.",
     },
@@ -18122,6 +18196,8 @@ export const ptBRRest = {
       permanent:
         "O braço direito faz parte do workspace e fica fora dos canais. Uma @menção o chama em qualquer um deles.",
       updateApp: "Este app é antigo demais para aplicar este card. Atualize o app ou faça a mudança nas Configurações.",
+      browserAccess:
+        "Não foi possível alterar o acesso ao navegador. Confira as permissões em Ferramentas e acesso do agente.",
       nobodyNew:
         "Todo mundo deste card já está aqui ou já foi convidado. Descarte o card ou reenvie um convite em Membros e convites.",
     },
@@ -25620,9 +25696,15 @@ export const ptBRRest = {
       title: "Entrar em reunião externa",
       description:
         "O DougBot Notes entra visível e só escuta. Ele anuncia no chat da chamada, com <code>notes stop</code>, antes de transcrever, e entrega a ata e a transcrição completa no Drive ao final.",
+      descriptionInteractive:
+        "O DougBot entra visível, transcreve a chamada, responde por voz quando chamado pelo nome e pode compartilhar a tela. Ele anuncia isso no chat da chamada, com <code>notes stop</code>, antes de começar.",
       url: "Link da reunião (Google Meet ou Microsoft Teams)",
       name: "Título da reunião (opcional)",
       namePlaceholder: "Ex.: Sync de Produto",
+      interactive: "Assistente ao vivo (voz e tela)",
+      interactiveHint: "Responde quando chamado pelo nome, busca dados do workspace e compartilha a tela.",
+      interactiveGuestHint:
+        "O modo interativo usa o bot próprio da instalação (não o do dougbot.app). Sem conta Google conectada no worker, ele entra como convidado.",
       submit: "Entrar na reunião",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
@@ -25655,6 +25737,9 @@ export const ptBRRest = {
     },
     card: {
       leave: "Sair da reunião",
+      silence: "Silenciar",
+      stopShare: "Parar tela",
+      sharingScreen: "Compartilhando: {{label}}",
       admitHint:
         "O Meet pode mostrar só Negar para um bot. Quem está na sala abre o menu ⋮ ao lado dele e permite a entrada.",
       noticeConfirmed: "Aviso confirmado no chat",
@@ -25683,6 +25768,13 @@ export const ptBRRest = {
       interrupted: "Encerrada parcialmente",
       failed: "Não foi possível continuar",
     },
+    assistant: {
+      idle: "Assistente em espera",
+      listening: "Ouvindo pelo nome",
+      thinking: "Buscando dados…",
+      speaking: "Falando na chamada",
+      sharing: "Compartilhando tela",
+    },
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
       bot_blocked:
@@ -25710,6 +25802,17 @@ export const ptBRRest = {
       displayNameHint: "Sem parênteses, para funcionar no Teams.",
       logo: "Logo oficial do DougBot na câmera (1 FPS)",
       logoHint: "Exibe o ícone oficial do DougBot no tile da chamada, mesmo entrando como convidado.",
+      interactive: "Assistente ao vivo por padrão (voz e tela)",
+      interactiveHint:
+        "Permite que o assistente responda por voz quando chamado pelo nome, busque dados do workspace e compartilhe a tela.",
+      voice: "Voz na chamada",
+      voiceAuto: "Automática (padrão)",
+      voicePaidOwn: "Usando sua própria chave de API.",
+      voicePaidWallet:
+        "Cobrado pela Carteira Doug. Para usar sua conta OpenAI sem gastar créditos, adicione sua chave de API em Configurações.",
+      voiceMissing:
+        "Adicione sua chave de API da OpenAI em Configurações ou créditos na Carteira Doug para habilitar voz nas chamadas.",
+      voiceLocalOnly: "Voz ao vivo desativada em “Somente local” para que nenhum áudio vá para provedores externos.",
       relay: "Bot do DougBot no Google Meet",
       relayHint:
         "Entra com a conta Google dele quando o seu bot não tem uma. O áudio passa pelo dougbot.app e não fica guardado lá.",
@@ -26192,6 +26295,9 @@ export const ptBRRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Conversas paralelas",
+      replyAside: "Responder em paralelo",
+      directEmpty: "Para separar um assunto, abra o menu de uma mensagem e escolha “Responder em paralelo”.",
       button_one: "Threads: {{count}} neste grupo",
       button_other: "Threads: {{count}} neste grupo",
       many: "{{count}}+",
@@ -26201,6 +26307,23 @@ export const ptBRRest = {
       empty: "Nenhuma thread neste grupo.",
       seeAll: "Ver todas em Threads",
     },
+    settle: {
+      button: "Limpar",
+      action: "Resolver",
+      one: "Resolver {{title}}",
+      stopOne: "Parar e resolver {{title}}",
+      menuLabel: "Limpar conversas",
+      idle: "Resolver paradas ({{count}})",
+      idleHint: "Arquiva as conversas sem atividade em andamento",
+      stuck: "Parar e resolver em andamento ({{count}})",
+      stuckHint: "Para o trabalho travado ou em andamento e arquiva",
+      all: "Resolver todas ({{count}})",
+      allHint: "Arquiva todas as conversas daqui",
+      select: "Selecionar conversas",
+      selectAll: "Selecionar todas",
+      confirm: "Resolver ({{count}})",
+      restoreConfirm: "Desarquivar ({{count}})",
+    } as LocaleStrings,
     side: {
       label: "Thread",
       expand: "Abrir em tela cheia",
@@ -26719,6 +26842,13 @@ export const ptBRRest = {
       held: "Esperando autorização…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Trabalhando há {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "Este modelo não mostra o passo a passo. Ainda está trabalhando.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Ver detalhes",
+      hide: "Ocultar detalhes",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -27086,6 +27216,8 @@ export const ptBRRest = {
         sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
         joiningMeeting: "Entrou numa reunião",
         followingMeeting: "Acompanhou a reunião",
+        speakingInMeeting: "Falou na reunião",
+        sharingMeetingScreen: "Compartilhou tela na reunião",
         leavingMeeting: "Saiu da reunião",
         checkingMeetings: "Olhou as próximas reuniões",
         schedulingMeeting: "Marcou uma reunião",
@@ -27243,6 +27375,8 @@ export const ptBRRest = {
       sendingWhatsApp: "mandando uma mensagem no WhatsApp",
       joiningMeeting: "entrando numa reunião",
       followingMeeting: "acompanhando a reunião",
+      speakingInMeeting: "falando na reunião",
+      sharingMeetingScreen: "compartilhando tela na reunião",
       leavingMeeting: "saindo da reunião",
       checkingMeetings: "vendo as próximas reuniões",
       schedulingMeeting: "marcando uma reunião",
@@ -27979,6 +28113,32 @@ export const ptBRRest = {
     useBackup: "Usar {{account}} como backup",
     backupSet: "{{account}} agora é o backup. Os agentes seguem com ela.",
     dismiss: "Fechar este aviso",
+  },
+  dmGuide: {
+    title: "Guia rápido",
+    skip: "Pular guia",
+    next: "Avançar",
+    done: "Concluir",
+    ask: {
+      title: "Comece com um pedido",
+      text: "Diga o que precisa e o formato da entrega. Experimente “Monte um plano de lançamento com prazos e responsáveis”.",
+    },
+    attach: {
+      title: "Mostre suas referências",
+      text: "Use o + ao lado do campo de mensagem para anexar um arquivo ou uma imagem ao pedido.",
+    },
+    reply: {
+      title: "Responda aqui mesmo",
+      text: "Na mensagem, escolha Responder para citar o trecho original e continuar nesta conversa.",
+    },
+    threads: {
+      title: "Retome uma conversa paralela",
+      text: "Use “Responder em paralelo” no menu da mensagem para separar um assunto. Para voltar a ele, abra Conversas paralelas no topo.",
+    },
+    find: {
+      title: "Encontre seu time",
+      text: "Abra a lista de conversas e procure pelo nome do agente, da pessoa ou do grupo. Para rever este guia, use o ? no topo.",
+    },
   },
   dm: {
     subtitle: "{{role}} · de {{owner}}",

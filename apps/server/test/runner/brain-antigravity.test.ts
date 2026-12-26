@@ -70,7 +70,7 @@ import { detectExecutors, parseAgyModels, probeEnv, withAccountModels } from "..
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import { antigravityUsage, resetFromWords } from "../../runner/plan-usage";
 import type { Spawn } from "../../runner/scope-gate";
-import { removeDirs, tempDir, waitFor } from "./helpers";
+import { loggedCalls, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
@@ -1191,11 +1191,7 @@ test("the look at installed CLIs runs agy with its own updates off, and every ot
 
 type AcpLine = { acp: string; params: Record<string, unknown> | null; home: string; run: string };
 const acpLog = (file: string) =>
-  readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l) as AcpLine & { args?: string[] })
-    .filter((l): l is AcpLine & { args?: string[] } => typeof l.acp === "string");
+  loggedCalls<AcpLine & { args?: string[] }>(file).filter((line) => typeof line.acp === "string");
 const promptsOf = (file: string) =>
   acpLog(file)
     .filter((l) => l.acp === "session/prompt")
@@ -1301,7 +1297,7 @@ test.skipIf(!posix)(
     // Before the session is open the turn can't take it yet; no turn at all for another run.
     expect(steerAntigravityTurn(AGENT.id, { runId: "nope", session: SESSION, messages: [] })).toBeNull();
     const going = run(ctx, turn({ prompt: "SLOW render the video" }));
-    await waitFor(() => existsSync(log) && promptsOf(log).length === 1, 5000);
+    await waitFor(() => promptsOf(log).length === 1, 5000);
     expect(
       await steerAntigravityTurn("someone-else", { runId: RUN, session: SESSION, messages: [{ uuid, text: "x" }] }),
     ).toEqual({ status: "no_turn" });

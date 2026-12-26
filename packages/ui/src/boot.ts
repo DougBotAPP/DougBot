@@ -26,7 +26,7 @@ export {
 export { DOUG_LOGO_URL, DougLogoImage, DougMark, Logo, LogoMark, type LogoProps, LogoWord } from "./components/Logo";
 export { type MessageLook, MessageLookContext } from "./components/MessageLookContext";
 export type { RunWho } from "./components/RunPixels";
-export { SelectSearchContext, type SelectSearchWords } from "./components/SelectSearchContext";
+export { SelectSearchContext } from "./components/SelectSearchContext";
 export {
   SKELETON_DELAY_MS,
   Skeleton,

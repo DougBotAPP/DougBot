@@ -4322,6 +4322,11 @@ function refreshAccepted(qc: QueryClient, orgId: string, decided: Proposal[]) {
   if (accepted.length === 0) return;
   invalidate(qc, keys.agents(orgId), keys.team(orgId));
   for (const p of accepted) {
+    if (p.target.type === "memory") {
+      invalidate(qc, keys.orgMemories(orgId), keys.teamMemories(orgId));
+      if (p.agentId) invalidate(qc, keys.memory(orgId, p.agentId));
+      continue;
+    }
     void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, p.agentId) });
     if (p.target.type === "agent_access") void qc.invalidateQueries({ queryKey: keys.scopes(orgId, p.agentId) });
   }

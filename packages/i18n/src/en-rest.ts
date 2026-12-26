@@ -12,6 +12,19 @@ import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
   origin: {
+    loadingMemory: "Opening memory…",
+    unavailable: "This memory is unavailable.",
+    teamMemory: "Team memory",
+    agentMemory: "{{name}}’s memory",
+    personal: "Personal preference",
+    restricted: "Restricted to the original conversation",
+    copies: "Includes copies of the agent",
+    suggest: "Suggest correction",
+    newText: "Suggested text",
+    review: "Request review",
+    pending: "Correction in review",
+    approval: "The current text stays in effect until approval.",
+    replaced: "This version is no longer in use.",
     chat: "Also in this conversation",
     document: "Found in a document",
     web: "Found online",
@@ -1302,6 +1315,16 @@ export const enRest = {
     all: "All",
     kinds: { message: "Messages", context_item: "Context", action: "Team actions" },
     empty: "Nothing found for “{{q}}”.",
+    recovery: {
+      empty: "No results with these filters.",
+      during: "No results for {{period}}.",
+      show: "View {{results}} without {{filter}}",
+      date: "the date",
+      kind: "the type filter",
+      filter: "“{{filter}}”",
+      removed: "Removed the “{{filter}}” filter.",
+      undo: "Undo",
+    },
     hint: "Searches the groups you're in.",
     inChannel: "in #{{channel}}",
     count_one: "{{count}} result",
@@ -4419,6 +4442,7 @@ export const enRest = {
     viewLabel: "Team view",
     view: {
       now: "Now",
+      office: "Office",
       list: "List",
       chart: "Org chart",
       map: "Map",
@@ -5246,6 +5270,7 @@ export const enRest = {
       "Choose which areas of this operation this specialist watches. When none are checked, it watches everything it can see.",
     sourcesAll: "Everything the agent can see",
     sectors: {
+      connectors: "Apps and databases",
       kanban: "Boards",
       tasks: "Tasks",
       whatsapp: "WhatsApp",
@@ -7416,6 +7441,42 @@ export const enRest = {
     revokeText: "{{name}} stops using {{app}} now. You can give it back anytime.",
     revoke: "Take away",
   },
+  teamOffice: {
+    search: "Search agents or tasks",
+    layout: "Layout",
+    grid: "Grid",
+    list: "Compact list",
+    running: "Running",
+    waiting: "Waiting",
+    free: "Idle",
+    other: "Other",
+    offline: "Unavailable",
+    private: "Private",
+    noResults: "No matching agents",
+    clear: "Clear filters",
+    activity: "Activity in the last 30 minutes",
+    calls_one: "{{count}} action",
+    calls_other: "{{count}} actions",
+    last: "Last task",
+    idle: "No current task",
+    since: "For {{time}}",
+    eta: "≈ {{time}} left",
+    soon: "Less than 1 min left",
+    unknown: "No estimate",
+    overdue: "Past estimate",
+    plan: "{{done}} of {{total}} steps",
+    screen: "View screen",
+    execution: "Execution",
+    review: "Review request",
+    previous: "Previous agent",
+    next: "Next agent",
+    profile: "View profile",
+    task: "Selected task",
+    more_one: "+{{count}} task",
+    more_other: "+{{count}} tasks",
+    stale: "Updates interrupted",
+    active: "Active",
+  } as LooseWords,
   /** "Your team now" (docs/adr/doug-0017-agents-lean.md): the team's front, the right hand coordinating. */
   teamNow: {
     title: "Your team now",
@@ -8568,6 +8629,12 @@ export const enRest = {
     proposes: "<b>{{agent}}</b> proposes · {{target}}",
     proposesMany: "<b>{{agent}}</b> proposes · how {{count}} agents work",
     proposesManyChanges: "<b>{{agent}}</b> proposes · changes to {{count}} agents",
+    memoryTitle: "Correct {{name}}’s memory",
+    memoryTeamTitle: "Correct team memory",
+    memoryRequest: "Correction suggested from the source of a chat answer.",
+    memoryRefuse: "If you decline, the current text stays in effect.",
+    memoryBy: "Suggested by {{name}}",
+    memoryAuthor: "Team member",
     targetInstructions: "how {{name}} works",
     targetRole: "{{name}}'s role",
     targetSettings: "{{name}}'s settings",
@@ -11246,6 +11313,12 @@ export const enRest = {
         text: "When an email arrives, the agent drafts a reply.",
         prompt:
           "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it.",
+      },
+      review: {
+        name: "Connection summary",
+        text: "Updates, pending work and opportunities in this account.",
+        prompt:
+          "Summarize what changed in this account and what needs attention. Suggest tasks or automations for my approval.",
       },
       inbox: {
         name: "Emails that need a reply",
@@ -17046,7 +17119,8 @@ export const enRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft.",
+      inbox: "{{name}} sends you a private email summary with deadlines and suggested replies.",
+      review: "{{name}} sends you a private summary and suggests tasks and automations for your approval.",
       dayPlan: "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare.",
       failed: "{{name}} checks declines, refunds and disputes and sends you a DM.",
       leads: "{{name}} sees who came into the CRM and sends you in a DM who to start with.",
@@ -17069,6 +17143,7 @@ export const enRest = {
       undo: "Undo",
       undone: "Routine undone",
       notCreated: "Couldn't create the routine. You can create it in Routines.",
+      saveFailed: "Could not turn off follow-up. Check your routines.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Only the mailbox {{address}}.",
     },
@@ -18182,6 +18257,7 @@ export const enRest = {
       /** `action_card.update_app`: a card this app shows without saying all it changes. */
       updateApp: "This app is too old to apply this card. Update it, or make the change in Settings.",
       /** `action_card.nobody_new`: an invite card whose addresses all belong to members or hold an invitation. */
+      browserAccess: "Couldn’t change browser access. Check the agent’s tools and permissions in its access settings.",
       nobodyNew:
         "Everyone on this card is already here or already invited. Dismiss it, or resend an invitation in Members and invitations.",
     },
@@ -25870,14 +25946,20 @@ export const enRest = {
       title: "Join an outside meeting",
       description:
         "DougBot Notes joins in plain sight and only listens. It says so in the call's chat, with <code>notes stop</code>, before transcribing, and puts the minutes and the full transcript in the Drive at the end.",
+      descriptionInteractive:
+        "DougBot joins in plain sight, transcribes the call, answers aloud when called by name and can share its screen. It says so in the call's chat, with <code>notes stop</code>, before starting.",
       url: "Meeting link (Google Meet or Microsoft Teams)",
       name: "Meeting title (optional)",
       namePlaceholder: "E.g. Product sync",
+      interactive: "Live assistant (voice & screen)",
+      interactiveHint: "Answers when called by name, looks up workspace data and shares its screen.",
+      interactiveGuestHint:
+        "Interactive mode uses the installation's own bot (not dougbot.app). Without a Google account signed in on the worker, it joins as a guest.",
       submit: "Join meeting",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
         "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there.",
-    },
+    } as unknown as LooseWords,
     /** A meeting recorded by the person's browser, with no bot in the room. */
     capture: {
       action: "Record meeting",
@@ -25905,6 +25987,9 @@ export const enRest = {
     } as unknown as LooseWords,
     card: {
       leave: "Leave meeting",
+      silence: "Silence",
+      stopShare: "Stop screen",
+      sharingScreen: "Sharing: {{label}}",
       admitHint: "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in.",
       noticeConfirmed: "Notice confirmed in the chat",
       noticeWaiting: "Waiting for the notice in the chat",
@@ -25919,7 +26004,7 @@ export const enRest = {
       gap: "Gap",
       participant: "Participant",
       reason: "Reason: {{reason}}",
-    },
+    } as unknown as LooseWords,
     status: {
       requested: "Getting ready to join…",
       joining: "Joining the meeting…",
@@ -25932,6 +26017,13 @@ export const enRest = {
       interrupted: "Ended partway",
       failed: "Couldn't go on",
     },
+    assistant: {
+      idle: "Assistant idle",
+      listening: "Listening for its name",
+      thinking: "Looking up data…",
+      speaking: "Speaking in the call",
+      sharing: "Sharing screen",
+    } as unknown as LooseWords,
     failure: {
       captcha: "The platform showed a CAPTCHA, and the bot never gets around one.",
       bot_blocked:
@@ -25959,6 +26051,15 @@ export const enRest = {
       displayNameHint: "No parentheses, so it works with Teams.",
       logo: "DougBot's official logo on camera (1 FPS)",
       logoHint: "Shows DougBot's official icon on the call's tile, even when it joins as a guest.",
+      interactive: "Live assistant by default (voice & screen)",
+      interactiveHint:
+        "Lets the assistant answer aloud when called by name, look up workspace data and share its screen.",
+      voice: "Voice in the call",
+      voiceAuto: "Automatic (default)",
+      voicePaidOwn: "Using your own API key.",
+      voicePaidWallet: "Billed through Doug Wallet. Add your OpenAI API key in Settings to use it without credits.",
+      voiceMissing: "Add your OpenAI API key in Settings or Doug Wallet credits to enable voice in calls.",
+      voiceLocalOnly: "Live voice is off in “Local only” mode so no audio goes to outside providers.",
       relay: "DougBot's bot on Google Meet",
       relayHint:
         "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there.",
@@ -26440,6 +26541,9 @@ export const enRest = {
     },
     popover: {
       title: "Threads",
+      direct: "Side conversations",
+      replyAside: "Reply in a thread",
+      directEmpty: "To keep a topic separate, open a message’s menu and choose “Reply in a thread”.",
       button_one: "Threads: {{count}} in this group",
       button_other: "Threads: {{count}} in this group",
       many: "{{count}}+",
@@ -26449,6 +26553,23 @@ export const enRest = {
       empty: "No threads in this group.",
       seeAll: "See all in Threads",
     },
+    settle: {
+      button: "Settle",
+      action: "Settle",
+      one: "Settle {{title}}",
+      stopOne: "Stop and settle {{title}}",
+      menuLabel: "Settle conversations",
+      idle: "Settle finished ({{count}})",
+      idleHint: "Archives conversations with no active work",
+      stuck: "Stop and settle active ({{count}})",
+      stuckHint: "Stops running or stuck work and archives",
+      all: "Settle all ({{count}})",
+      allHint: "Archives every conversation here",
+      select: "Select conversations",
+      selectAll: "Select all",
+      confirm: "Settle ({{count}})",
+      restoreConfirm: "Unarchive ({{count}})",
+    } as LooseWords,
     side: {
       label: "Thread",
       expand: "Open full screen",
@@ -26981,6 +27102,13 @@ export const enRest = {
       held: "Waiting for approval…",
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
+      /** How long the live run has been working (the expandable reasoning panel). */
+      elapsed: "Working for {{time}}",
+      /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
+      opaque: "This model doesn't show its step by step. It's still working.",
+      /** Toggle labels for the live reasoning panel. */
+      show: "Show details",
+      hide: "Hide details",
     },
     /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
     retry: {
@@ -27338,6 +27466,8 @@ export const enRest = {
         sendingWhatsApp: "Sent a WhatsApp message",
         joiningMeeting: "Joined a meeting",
         followingMeeting: "Followed the meeting",
+        speakingInMeeting: "Spoke in the meeting",
+        sharingMeetingScreen: "Shared a screen in the meeting",
         leavingMeeting: "Left the meeting",
         checkingMeetings: "Looked at upcoming meetings",
         schedulingMeeting: "Scheduled a meeting",
@@ -27496,6 +27626,8 @@ export const enRest = {
       sendingWhatsApp: "sending a WhatsApp message",
       joiningMeeting: "joining a meeting",
       followingMeeting: "following the meeting",
+      speakingInMeeting: "speaking in the meeting",
+      sharingMeetingScreen: "sharing a screen in the meeting",
       leavingMeeting: "leaving the meeting",
       checkingMeetings: "checking upcoming meetings",
       schedulingMeeting: "scheduling a meeting",
@@ -28259,6 +28391,32 @@ export const enRest = {
     backupSet: "{{account}} is the backup now. The agents go on with it.",
     dismiss: "Hide this notice",
   },
+  dmGuide: {
+    title: "Quick guide",
+    skip: "Skip guide",
+    next: "Next",
+    done: "Done",
+    ask: {
+      title: "Start with a request",
+      text: "Describe what you need and how you want it delivered. Try “Create a launch plan with deadlines and owners”.",
+    },
+    attach: {
+      title: "Share your references",
+      text: "Use the + beside the message box to attach a file or image to your request.",
+    },
+    reply: {
+      title: "Reply right here",
+      text: "Choose Reply on a message to quote it and keep talking in this chat.",
+    },
+    threads: {
+      title: "Resume a side conversation",
+      text: "Choose “Reply in a thread” from the message menu to keep a topic separate. To return to it, open Side conversations at the top.",
+    },
+    find: {
+      title: "Find your team",
+      text: "Open the chat list and search for an agent, person or group by name. Use the ? at the top to see this guide again.",
+    },
+  } as unknown as LooseWords,
   dm: {
     subtitle: "{{role}} · owned by {{owner}}",
     subtitleNoOwner: "{{role}} · no owner",

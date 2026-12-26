@@ -949,7 +949,7 @@ describe("Home", () => {
         kind: "approval",
         waiting: true,
         actors: [{ type: "agent", id: ADA_ID }],
-        source: { approvalId: "ap-gen", channelId: GENERAL_ID },
+        source: { approvalId: "ap-gen", channelId: GENERAL_ID, label: "general" },
         latest: { title: "" },
       }),
     ];
@@ -982,8 +982,11 @@ describe("Home", () => {
     const details = [...document.querySelectorAll(".lab-mural__row-detail, .lab-home__row-detail")].map(
       (el) => el.textContent,
     );
-    expect(details).toContain("# Canal de Engenharia · Pede sua aprovação · Publicar release");
-    expect(details).toContain("# general · Pede sua aprovação");
+    const waiting = within(screen().getByRole("region", { name: "Esperando você" }));
+    expect(
+      waiting.getByRole("button", { name: /Publicar release.*Ada · Aprovação · # Canal de Engenharia.*Revisar/ }),
+    ).toBeTruthy();
+    expect(waiting.getByRole("button", { name: /Aprovação.*Ada · # general.*Revisar/ })).toBeTruthy();
     expect(details).toContain("# Canal de Engenharia");
     expect(details).not.toContain("# engenharia-slug");
   });

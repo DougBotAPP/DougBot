@@ -127,7 +127,7 @@ export function MembersSheet({
               <span>{channel.name}</span>
             </span>
             <span className="members-sheet__acts">
-              {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
+              {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} onOpen={onClose} />}
               {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
               <button
                 type="button"

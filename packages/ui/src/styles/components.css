@@ -5307,7 +5307,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-pixstop[data-animated] > span {
-    animation: ac-pixstop-breathe 1600ms ease-in-out infinite;
+    animation: ac-pixstop-breathe 1600ms ease-in-out 1;
   }
 }
 @keyframes ac-pixstop-breathe {
@@ -7729,6 +7729,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
 }
 /* Chrome draws that "…" only when the field itself has it, on one line it doesn't wrap (empty, so nothing typed). */
 .ac-composer textarea:placeholder-shown {
+  /* Auto-focus leaves the caret visible. Resume the system blink as soon as there is text to edit. */
+  caret-animation: manual;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7771,6 +7773,45 @@ html:not([data-pointer]) .ac-react:focus-visible {
   text-overflow: ellipsis;
 }
 /* Send: a compact primary button of the ruler (32, r10), dim until there is something to send. */
+.ac-composer__stop {
+  flex: none;
+  width: var(--touch-target, 44px);
+  height: var(--touch-target, 44px);
+  min-width: var(--touch-target, 44px);
+  min-height: var(--touch-target, 44px);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--danger, #b42318);
+  background: var(--dg-pill, var(--vd-pill, var(--raised)));
+  box-shadow: var(--dg-edge, inset 0 0 0 1px var(--line));
+  transition:
+    background var(--dur-fast, 120ms) ease,
+    transform var(--dur-fast, 120ms) ease;
+}
+.ac-composer__stop:hover {
+  background: var(--dg-pill-hover, var(--vd-chosen, var(--raised)));
+}
+.ac-composer__stop:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.ac-composer__stop:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+html:not([data-pointer]) .ac-composer__stop:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ac-composer__stop-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 8px 6px;
+}
 .ac-composer__send {
   margin-left: auto;
   flex: none;

@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SelectSearchContext as RootSelectSearchContext } from "@dougbot/ui";
 import { SelectSearchContext as BootSelectSearchContext } from "@dougbot/ui/boot";
-import { DEV_VIEWS as PLACE_DEV_VIEWS, devViewOf as placeDevViewOf } from "@/components/dev/place";
-import { DEV_VIEWS, devViewOf } from "@/components/dev/view";
+import { devViewOf } from "@/components/dev/view";
 
 const SRC = join(import.meta.dir, "../src");
 
@@ -22,11 +21,9 @@ describe("boot bundle barrel isolation", () => {
     expect(routeSrc).toContain('from "@/components/dev/view"');
     expect(routeSrc).not.toContain('from "@/components/dev/place"');
     expect(viewSrc).not.toContain("@dougbot/client");
-    expect(DEV_VIEWS).toEqual(PLACE_DEV_VIEWS);
     expect(devViewOf("code")).toBe("code");
     expect(devViewOf("split")).toBe("split");
     expect(devViewOf("result")).toBe("result");
     expect(devViewOf("invalid")).toBeUndefined();
-    expect(placeDevViewOf("split")).toBe("split");
   });
 });

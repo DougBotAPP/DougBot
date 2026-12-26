@@ -66,7 +66,10 @@ export function placeTarget(place: DougCentralPlace): { href: string } | { web: 
         chatHref(place.channelId, place.threadId, place.threadId ? null : place.messageId),
       ),
     };
-  if (place.kind === "proposals") return { href: workspaceHref(place.orgId, "/proposals") };
+  if (place.kind === "proposals") {
+    const path = place.proposalId ? `/proposals?proposal=${encodeURIComponent(place.proposalId)}` : "/proposals";
+    return { href: workspaceHref(place.orgId, path) };
+  }
   if (place.kind === "portal") {
     if (place.link && /^https?:\/\//i.test(place.link)) return { web: place.link };
     return { href: workspaceHref(place.orgId, "/portal") };
