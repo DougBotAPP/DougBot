@@ -951,7 +951,7 @@ export async function insertMessageWithRuns(
     if (panelSession) return sql`false`;
     const asked = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${r}.root_asked_by_user and not ${r}.root_is_panel))`;
     const joins = tabLink ? sql`(${asked} and not ${r}.trigger_other_tab)` : asked;
-    return sql`(${joins} and not (((select count(*) from answering) > 1) and exists (select 1 from ${channels} jc
+    return sql`(${joins} and not (((select count(*) from answering) > 1) and exists (select 1 from channels jc
       where jc.id = ${r}.channel_id and jc.kind = 'channel' and jc.reply_in_threads)))`;
   };
   // Idempotent send: a person's `clientId` is claimed with the message; a resend finds it taken.
