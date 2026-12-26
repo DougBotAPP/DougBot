@@ -5155,6 +5155,7 @@ export const ptBRRest = {
       "Escolha quais setores desta operação entram no acompanhamento deste especialista. Se nenhum estiver marcado, ele vigia todos os que pode ver.",
     sourcesAll: "Tudo o que o agente acessa",
     sectors: {
+      connectors: "Apps e bancos de dados",
       kanban: "Quadros",
       tasks: "Tarefas",
       whatsapp: "WhatsApp",
@@ -11258,6 +11259,11 @@ export const ptBRRest = {
         prompt:
           "Leia o email que chegou e diga do que se trata e o quanto é urgente. Escreva uma sugestão de resposta, sem enviar.",
       },
+      review: {
+        name: "Resumo da conexão",
+        text: "Novidades, pendências e oportunidades desta conta.",
+        prompt: "Resuma o que mudou nesta conta e o que exige atenção. Sugira tarefas ou automações para eu aprovar.",
+      },
       inbox: {
         name: "Emails que pedem resposta",
         text: "Dias úteis às 9h e às 14h, o que precisa de resposta, com rascunho.",
@@ -17027,7 +17033,8 @@ export const ptBRRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} lê seus emails e te manda no privado o que precisa de resposta, já com rascunho.",
+      inbox: "{{name}} resume seus emails no privado, destaca prazos e sugere respostas.",
+      review: "{{name}} resume as novidades no privado e sugere tarefas e automações para você aprovar.",
       dayPlan: "{{name}} olha sua agenda e te manda no privado as reuniões do dia e o que preparar.",
       failed: "{{name}} confere recusas, reembolsos e contestações e te manda no privado.",
       leads: "{{name}} vê quem chegou no CRM e te manda no privado por quem começar.",
@@ -17050,6 +17057,7 @@ export const ptBRRest = {
       undo: "Desfazer",
       undone: "Rotina desfeita",
       notCreated: "Não deu para criar a rotina. Dá para criar em Rotinas.",
+      saveFailed: "Não foi possível desligar o acompanhamento. Confira suas rotinas.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Só a caixa {{address}}.",
     },

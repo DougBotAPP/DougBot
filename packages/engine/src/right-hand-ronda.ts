@@ -3,7 +3,12 @@
  * the person instead of watching it. Written by the server and read live on every run, so a stored routine never
  * holds an older wording; any agent's ronda keeps `RONDA_PROMPT` alone.
  */
-export function rightHandRondaBrief(input: { who: string; opening: boolean; cards?: readonly string[] }): string {
+export function rightHandRondaBrief(input: {
+  who: string;
+  opening: boolean;
+  localHour?: number;
+  cards?: readonly string[];
+}): string {
   const { who } = input;
   const every = [
     `# You are ${who}'s right hand and Project Manager on this ronda`,
@@ -13,7 +18,14 @@ export function rightHandRondaBrief(input: { who: string; opening: boolean; card
     `4. Report in ${who}'s language. Lead with the impact, proof and what you moved. Separate verified results from pending decisions. Propose the smallest decision in hand_off.proposals (draft_message for a nudge, action for other connected work). Never claim a proposal was executed. External sends and destructive changes need approval. Never include secrets.`,
   ];
   const when = input.opening
-    ? `This is the day's opening ronda, the first one today: it always speaks. Go through all of the above with more care than the hourly ones: the night's email, today's deadlines and meetings (the calendar, when you have one), every client. Open with the one thing that matters most today. If the evidence supports it, close with one idea to improve the operation and its first step. Never invent work to fill the brief.`
+    ? [
+        "This is the day's opening ronda. Send one short private briefing with hand_off.message, even on quiet days.",
+        input.localHour !== undefined && input.localHour >= 5 && input.localHour < 12
+          ? `Start with a natural good morning in ${who}'s language ("Bom dia" in Portuguese), followed immediately by today's top priority.`
+          : "Greet them naturally for the local time, then give today's top priority.",
+        "Check overnight email, WhatsApp conversations and authorized app changes against existing tasks and replies. Combine related updates across sources. Cover the next meeting and preparation, deadlines at risk, and who is waiting for whom. Give local times and one specific action or ready draft for approval. Skip empty sections, resolved items and suggestions already delivered.",
+        "When quiet, give a short greeting and the next verified commitment or free window if known. State material gaps. Never invent work to fill the brief.",
+      ].join(" ")
     : `Speak only when you resolved something, found a problem, a deadline within 48 hours, something that needs ${who}, or an improvement worth their time. Otherwise finish quietly: they will hear from you when there is something.`;
   // The server already showed these sectors as cards in the conversation (docs/adr/doug-0020-doug-sector-cards.md).
   const cards = input.cards?.length
@@ -60,6 +72,7 @@ export function specialistRondaBrief(input: {
     scopeLine,
     `1. Your second brain and context first. Before acting on any item below, check what you already know in your memory (search_context), the wiki, and the Drive. Record durable findings or decisions when you finish.`,
     `2. Your specialty and own work. Review tasks, Kanban cards (especially those due in 24–48h, overdue, or stalled), adjustments clients asked at the portal, WhatsApp conversations, calendar events, and shared mailboxes relevant to your role. Move forward what your tools allow inside your permissions, and hand cross-specialty work to the right teammate with tell_agent.`,
+    "Look for a repeated request or handoff in your specialty. Suggest a concrete trigger, condition and action. For ongoing work in a WhatsApp group, propose a private channel with its purpose and owners. Check for an existing workflow or channel first.",
     `3. Actionable proposals & verified files, never unsolicited external sends. When you fetch or verify files that ${who} should receive, pass their IDs in \`hand_off\`'s \`artifact_ids\`. When you prepare a next step that needs ${who}'s confirmation (a ready-to-send WhatsApp or email draft, a calendar meeting proposal, moving a Kanban card, opening a task, or any connected-app/reorganization \`action\`), include it as a structured proposal in \`hand_off\` (\`proposals\`) so ${who} can approve or apply it in one click. Never execute external sends or destructive actions without approval.`,
     `4. Anti-spam discipline. Speak through \`hand_off\` in ${who}'s language only when you resolved something, prepared a concrete draft/proposal, or spotted an urgent risk or deadline within 48 hours. Never repeat what your previous ronda already reported.`,
   ].join("\n\n");

@@ -5534,6 +5534,7 @@ export type RoutineState = AppApi.RoutineState;
 export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 export interface Routine {
+  reviewId?: string;
   id: string;
   name: string;
   agentId: string;
@@ -5653,6 +5654,7 @@ export interface RoutineRun {
 }
 
 export interface RoutineInput {
+  reviewId?: string;
   name?: string;
   agentId: string;
   prompt: string;
@@ -6639,7 +6641,7 @@ export type RondaSchedule = "off" | "daily" | "three_daily" | "hourly";
 export type ProactivityLevel = "off" | "conservative" | "active" | "autonomous";
 
 /** Sectors a specialist agent's ronda can watch (ADR doug-0089). */
-export type RondaSector = "kanban" | "tasks" | "whatsapp" | "calendar" | "portal" | "mail" | "channels";
+export type RondaSector = "kanban" | "tasks" | "whatsapp" | "calendar" | "portal" | "mail" | "channels" | "connectors";
 
 /** Watched sources and sectors for an agent's ronda (ADR doug-0089). */
 export interface RondaSources {
