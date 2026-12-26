@@ -190,6 +190,9 @@ export async function editorPosts(db: Database, orgId: string): Promise<Set<stri
 
 /** The portal's tick: each editor's post at the portal keeps where it stands there, read from the post itself. */
 export async function syncEditorStages(db: Database, orgId: string, items: PortalItem[]) {
+  if (items.length === 0) return 0;
+  const itemByKey = new Map(items.map((i) => [`${i.client}\0${i.id}`, i]));
+  const itemIds = [...new Set(items.map((i) => i.id))];
   const rows = await db
     .select({ id: videoReviews.id, client: videoReviews.portalClient, delivery: videoReviews.delivery })
     .from(videoReviews)
@@ -197,23 +200,29 @@ export async function syncEditorStages(db: Database, orgId: string, items: Porta
       and(
         eq(videoReviews.orgId, orgId),
         sql`${videoReviews.senderUserId} is not null`,
-        sql`${videoReviews.delivery}->>'item' is not null`,
+        sql`${videoReviews.delivery}->>'item' in (${sql.join(
+          itemIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`,
       ),
     );
-  let changed = 0;
+  const updates: { id: string; delivery: Record<string, unknown> }[] = [];
   for (const row of rows) {
     const delivery = (row.delivery ?? {}) as DesignDelivery & { stage?: string };
-    const item = items.find((i) => i.id === delivery.item && i.client === row.client);
+    const item = row.client && delivery.item ? itemByKey.get(`${row.client}\0${delivery.item}`) : undefined;
     if (!item) continue;
     const stage = portalColumnOf(item);
     if (stage === delivery.stage) continue;
-    await db
-      .update(videoReviews)
-      .set({ delivery: { ...delivery, stage } })
-      .where(eq(videoReviews.id, row.id));
-    changed++;
+    updates.push({ id: row.id, delivery: { ...delivery, stage } });
   }
-  return changed;
+  if (updates.length === 0) return 0;
+  await db.execute(sql`update ${videoReviews} as vr set delivery = v.delivery::jsonb
+    from (values ${sql.join(
+      updates.map((u) => sql`(${u.id}::uuid, ${JSON.stringify(u.delivery)})`),
+      sql`, `,
+    )}) as v(id, delivery)
+    where vr.id = v.id`);
+  return updates.length;
 }
 
 /**
@@ -990,13 +999,32 @@ export async function queueEditorFinals(db: Database, orgId: string) {
         sql`${videoReviews.delivery}->>'state' = 'sent'`,
       ),
     );
-  let queued = 0;
-  for (const row of rows) {
-    if (!CLIENT_APPROVED.includes(clientStageOf(row, row.source) ?? "")) continue;
-    await queueFinal(db, orgId, row.id);
-    queued++;
+  const readyIds = rows
+    .filter((row) => CLIENT_APPROVED.includes(clientStageOf(row, row.source) ?? ""))
+    .map((row) => row.id);
+  if (readyIds.length === 0) return 0;
+  const queued: EditorFinal = { state: "queued", at: now() };
+  const claimed = await db
+    .update(videoReviews)
+    .set({ final: queued })
+    .where(and(inArray(videoReviews.id, readyIds), isNull(videoReviews.final)))
+    .returning({ id: videoReviews.id });
+  if (claimed.length > 0) {
+    const attemptAt = new Date();
+    await db
+      .insert(schema.outbox)
+      .values(
+        claimed.map(({ id }) => ({
+          orgId,
+          kind: EDITOR_FINAL_JOB,
+          payload: { reviewId: id },
+          nextAttemptAt: attemptAt,
+          maxAttempts: 6,
+        })),
+      )
+      .onConflictDoNothing();
   }
-  return queued;
+  return claimed.length;
 }
 
 /**

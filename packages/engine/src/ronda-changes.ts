@@ -6,7 +6,7 @@ import { visibleMeetings } from "./calendar";
 import { readsOrMayJoin } from "./channels";
 import { sha256 } from "./crypto";
 import { cutText, shareTextBudget } from "./format";
-import { listIssues } from "./issues";
+import { assigneesOf } from "./issue-assignees";
 import { visibleBoardIdsFor } from "./kanban-access";
 import type { MailDeps } from "./mail/accounts";
 import { oneLine } from "./mail/text";
@@ -19,6 +19,7 @@ import { projectManagementOn } from "./project-management";
 import { inboxTopic, rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
 import { readRefusal } from "./standing";
+import { taskSeenSql } from "./task-access";
 import { untrustedBlock } from "./untrusted";
 import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 
@@ -186,11 +187,13 @@ export async function rondaChanges(
   const watchBoards = watch("kanban", "boards") && (watchWork || enabled("opportunities"));
   const boardFriction = watch("kanban", "boards", "friction") && enabled("ideas");
   const routineFriction = watch("routines", "runs", "friction") && enabled("ideas");
-  const visible =
+  const watchPortal = watch("portal", "review") && (enabled("replies") || enabled("next"));
+  const boardIdsPromise =
     watchBoards || boardFriction
-      ? await visibleBoardIdsFor(db, { type: "person", userId: personId }, orgId)
-      : new Set<string>();
-  const boardIds = [...visible].filter((id) => !sources?.boards?.length || sources.boards.includes(id));
+      ? visibleBoardIdsFor(db, { type: "person", userId: personId }, orgId).then((visible) =>
+          [...visible].filter((id) => !sources?.boards?.length || sources.boards.includes(id)),
+        )
+      : Promise.resolve<string[]>([]);
   const [
     conversations,
     files,
@@ -226,6 +229,7 @@ export async function rondaChanges(
           orgId,
           agentId,
           personId,
+          membership,
           since,
           criticalSince,
           now,
@@ -234,16 +238,18 @@ export async function rondaChanges(
         })
       : Promise.resolve(nothing),
     watchBoards
-      ? kanbanChanges(db, {
-          enabled,
-          orgId,
-          personId,
-          since,
-          criticalSince,
-          now,
-          boardIds,
-          staleHours: input.kanbanStaleHours,
-        })
+      ? boardIdsPromise.then((boardIds) =>
+          kanbanChanges(db, {
+            enabled,
+            orgId,
+            personId,
+            since,
+            criticalSince,
+            now,
+            boardIds,
+            staleHours: input.kanbanStaleHours,
+          }),
+        )
       : Promise.resolve(nothing),
     watch("whatsapp") && watchInbox
       ? whatsappChanges(db, {
@@ -271,14 +277,18 @@ export async function rondaChanges(
           previousMeetings: input.previousMeetings,
         })
       : Promise.resolve(nothing),
-    watch("portal", "review") && (enabled("replies") || enabled("next")) && (await projectManagementOn(db, orgId))
-      ? portalChanges(db, {
-          enabled,
-          orgId,
-          since,
-          criticalSince,
-          now,
-        })
+    watchPortal
+      ? projectManagementOn(db, orgId).then((on) =>
+          on
+            ? portalChanges(db, {
+                enabled,
+                orgId,
+                since,
+                criticalSince,
+                now,
+              })
+            : nothing,
+        )
       : Promise.resolve(nothing),
     watchRuns
       ? failedRuns(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
@@ -307,16 +317,18 @@ export async function rondaChanges(
         )
       : Promise.resolve(nothing),
     boardFriction || routineFriction
-      ? frictionSignals(db, {
-          orgId,
-          agentId,
-          personId,
-          now,
-          staleHours: input.kanbanStaleHours,
-          boardIds: boardFriction ? boardIds : [],
-          routineFriction,
-          criticalSince: input.opening ? null : criticalSince,
-        })
+      ? boardIdsPromise.then((boardIds) =>
+          frictionSignals(db, {
+            orgId,
+            agentId,
+            personId,
+            now,
+            staleHours: input.kanbanStaleHours,
+            boardIds: boardFriction ? boardIds : [],
+            routineFriction,
+            criticalSince: input.opening ? null : criticalSince,
+          }),
+        )
       : Promise.resolve(nothing),
   ]);
   const parts: Part[] = [
@@ -581,6 +593,7 @@ async function taskChanges(
     orgId: string;
     agentId: string;
     personId: string;
+    membership: NonNullable<Awaited<ReturnType<typeof getMembership>>>;
     since: Date;
     criticalSince: Date | null;
     now: Date;
@@ -588,7 +601,40 @@ async function taskChanges(
     opening?: boolean;
   },
 ): Promise<Part> {
-  const visible = await listIssues(db, { type: "person", userId: q.personId }, q.orgId, { limit: 300 });
+  // Direct projected read omitting multi-KB `description` TOAST, `source`, and unused `views()` fan-out.
+  const seen = can(q.membership, "administrator")
+    ? undefined
+    : taskSeenSql("issues", sql`${q.personId}::text`, { notAdmin: true });
+  const rows = await db
+    .select({
+      id: schema.issues.id,
+      number: schema.issues.number,
+      title: schema.issues.title,
+      status: schema.issues.status,
+      priority: schema.issues.priority,
+      dueDate: schema.issues.dueDate,
+      labels: schema.issues.labels,
+      criteria: schema.issues.criteria,
+      blocked: schema.issues.blocked,
+      createdAt: schema.issues.createdAt,
+      updatedAt: schema.issues.updatedAt,
+    })
+    .from(schema.issues)
+    .where(and(eq(schema.issues.orgId, q.orgId), seen))
+    .orderBy(sql`${schema.issues.status} in ('done', 'canceled')`, desc(schema.issues.updatedAt))
+    .limit(300);
+  if (rows.length === 0) return nothing;
+  const assigned = await assigneesOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  const visible = rows.map((r) => ({
+    ...r,
+    blocked: r.blocked ?? null,
+    assignees: assigned.get(r.id) ?? [],
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  }));
   const at = (iso: string) => new Date(iso).getTime();
   const baseSince = q.criticalSince ?? q.since;
   const inWindow = (t: number) => t >= baseSince.getTime() && t < q.now.getTime();
@@ -812,12 +858,8 @@ async function kanbanChanges(
   }>(
     await db.execute(sql`select c.id, c.board_id, b.name as board_name, c.list_id, l.name as list_name,
         c.title, c.due, (c.done or coalesce(l.stage_kind in ('won', 'lost'),false)) as done, c.created_at, c.updated_at,
-        coalesce((to_jsonb(c)->>'stage_entered_at')::timestamptz, c.updated_at) as stage_entered_at,
-        coalesce(
-          (to_jsonb(c)->>'stale_after_hours')::numeric,
-          (to_jsonb(l)->>'stale_after_hours')::numeric,
-          (to_jsonb(b)->>'stale_after_hours')::numeric
-        ) as stale_after_hours
+        coalesce(c.stage_entered_at, c.updated_at) as stage_entered_at,
+        l.stale_after_hours as stale_after_hours
       from kanban_cards c
       join kanban_lists l on l.id = c.list_id
       join kanban_boards b on b.id = c.board_id
@@ -1474,11 +1516,10 @@ async function frictionSignals(
   },
 ): Promise<Part> {
   const weekAgo = new Date(q.now.getTime() - RONDA_MAX_WINDOW_MS);
-  const signals: RondaSignal[] = [];
-  if (q.routineFriction) {
-    // Count by identity, not display name. A healthy completion ends a failure streak.
-    const rows = rowsOf<{ id: string; last_at: string | Date; name: string; n: number; code: string | null }>(
-      await db.execute(sql`
+  const [routineRows, boardRows] = await Promise.all([
+    q.routineFriction
+      ? db
+          .execute(sql`
       select r.id,r.name,max(f.finished_at) as last_at,count(*)::int as n,(array_agg(f.code order by f.finished_at desc))[1] as code
       from routines r join routine_runs f on f.routine_id=r.id and f.org_id=r.org_id
       where r.org_id=${q.orgId}::uuid and r.deleted_at is null
@@ -1489,21 +1530,14 @@ async function frictionSignals(
         and not exists (select 1 from routine_runs ok where ok.routine_id=r.id
           and ok.status in ('silent','reported') and ok.finished_at >= f.finished_at and ok.finished_at < ${q.now.toISOString()}::timestamptz)
       group by r.id, r.name having count(*) >= 2 and max(f.finished_at) >= ${(q.criticalSince ?? weekAgo).toISOString()}::timestamptz
-      order by count(*) desc limit 5`),
-    );
-    for (const r of rows)
-      signals.push(
-        signal(
-          "routines",
-          "ideas",
-          [r.id, r.last_at],
-          `- Recurring routine failure: «${line(r.name)}» failed ${r.n} times in the last 7 days${r.code ? ` (${line(r.code)})` : ""}.`,
-        ),
-      );
-  }
-  if (q.boardIds.length) {
-    const rows = rowsOf<{ id: string; last_at: string | Date; board: string; list: string; n: number; hours: number }>(
-      await db.execute(sql`
+      order by count(*) desc limit 5`)
+          .then((res) =>
+            rowsOf<{ id: string; last_at: string | Date; name: string; n: number; code: string | null }>(res),
+          )
+      : Promise.resolve([]),
+    q.boardIds.length
+      ? db
+          .execute(sql`
       with stalled as (
         select b.name as board,l.id,l.name as list,coalesce(l.stale_after_hours,${q.staleHours ?? RONDA_KANBAN_STALE_HOURS}::int) as hours,
           c.stage_entered_at + coalesce(l.stale_after_hours,${q.staleHours ?? RONDA_KANBAN_STALE_HOURS}::int) * interval '1 hour' as crossed
@@ -1515,19 +1549,32 @@ async function frictionSignals(
       select id,board,list,hours,max(crossed) as last_at,count(*)::int as n from stalled where crossed < ${q.now.toISOString()}::timestamptz
       group by id,board,list,hours having count(*) >= 2
         and max(crossed) >= ${q.criticalSince?.toISOString() ?? "-infinity"}::timestamptz
-      order by count(*) desc limit 4`),
+      order by count(*) desc limit 4`)
+          .then((res) =>
+            rowsOf<{ id: string; last_at: string | Date; board: string; list: string; n: number; hours: number }>(res),
+          )
+      : Promise.resolve([]),
+  ]);
+  const signals: RondaSignal[] = [];
+  for (const r of routineRows)
+    signals.push(
+      signal(
+        "routines",
+        "ideas",
+        [r.id, r.last_at],
+        `- Recurring routine failure: «${line(r.name)}» failed ${r.n} times in the last 7 days${r.code ? ` (${line(r.code)})` : ""}.`,
+      ),
     );
-    for (const r of rows)
-      signals.push(
-        signal(
-          "kanban",
-          "ideas",
-          [r.id, r.last_at, r.n],
-          `- Board bottleneck: "${line(r.board)}" → "${line(r.list)}" has ${r.n} cards stalled past ${r.hours}h.`,
-          { sourceRef: { kind: "bottleneck", id: r.id, hours: r.hours, count: r.n, at: +new Date(r.last_at) } },
-        ),
-      );
-  }
+  for (const r of boardRows)
+    signals.push(
+      signal(
+        "kanban",
+        "ideas",
+        [r.id, r.last_at, r.n],
+        `- Board bottleneck: "${line(r.board)}" → "${line(r.list)}" has ${r.n} cards stalled past ${r.hours}h.`,
+        { sourceRef: { kind: "bottleneck", id: r.id, hours: r.hours, count: r.n, at: +new Date(r.last_at) } },
+      ),
+    );
 
   if (signals.length === 0) return nothing;
   const lines = signals.map((s) => s.text);

@@ -10,7 +10,7 @@ import {
   type WhatsAppMessage,
   whatsappFileMessage,
 } from "@dougbot/adapters";
-import { and, desc, eq, gt, inArray, isNull, schema } from "@dougbot/db";
+import { and, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isAutoModel, type ModelMessage, type ToolImage, type ToolSpec } from "@dougbot/providers";
 import type { Agent } from "../agents";
 import { type ArtifactActor, type ArtifactDeps, artifactFileAs, createFileArtifact } from "../artifacts";
@@ -32,7 +32,6 @@ import {
   whatsappMedia,
   whatsappQuoteOf,
 } from "./accounts";
-import { notByRule } from "./auto-reply";
 import { storeWhatsAppMessage } from "./inbound";
 import {
   bareType,
@@ -117,15 +116,25 @@ export function whatsappFileName(row: Pick<MessageRow, "kind" | "media" | "at">)
   return `whatsapp-${NAMES[row.kind] ?? "arquivo"}-${at}.${ext}`;
 }
 
+/** Pre-resolved token, vision model, and speech engines shared across an album batch in `seeWhatsAppFiles`. */
+interface SeeBatchContext {
+  token: () => Promise<string>;
+  thinker: () => Promise<Agent>;
+  smallModel: () => Promise<string | null>;
+  speechEngines: () => Promise<Awaited<ReturnType<typeof speechEnginesFor>>>;
+}
+
 /** The file of a stored message, fetched from WhatsApp through the gateway; null when it carries none. */
 export async function fetchWhatsAppFile(
   deps: WhatsAppHearDeps,
   account: WhatsAppAccountRow,
   row: Pick<MessageRow, "raw" | "media">,
+  preResolvedToken?: () => Promise<string>,
 ) {
   const message = whatsappFileMessage(row.raw);
   if (!message) return null;
-  const file = await gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });
+  const token = preResolvedToken ? await preResolvedToken() : await accountToken(deps, account);
+  const file = await gatewayForAccount(deps, account).downloadMedia(token, { message });
   // What the message itself said it is: the gateway's answer names the same type, less reliably.
   return { bytes: file.bytes, mimeType: row.media?.mimeType || file.mimeType };
 }
@@ -150,6 +159,7 @@ export async function lookAtFile(
   deps: WhatsAppFilesDeps,
   agent: Agent,
   input: { images: ToolImage[]; what: string; caption: string; conversation: string },
+  batch?: Pick<SeeBatchContext, "thinker" | "smallModel">,
 ): Promise<string | null> {
   const models = deps.models;
   if (!models || input.images.length === 0) return null;
@@ -179,7 +189,9 @@ export async function lookAtFile(
       : result.text.replace(/\s+\n/g, "\n").trim() || null;
   if (agent.brain === "model") {
     let thinker = agent;
-    if (isAutoModel(agent.model)) {
+    if (batch) {
+      thinker = await batch.thinker();
+    } else if (isAutoModel(agent.model)) {
       const provider = await autoProvider(deps.db, agent);
       const model = autoModelFor(provider, "medium", (await orgAutoModels(deps.db, agent.orgId))[provider]);
       thinker = model ? { ...agent, model } : agent;
@@ -201,7 +213,11 @@ export async function lookAtFile(
       if (text) return text.slice(0, SEEN_CHARS);
     }
   }
-  const small = models.complete && deps.smallModel ? await deps.smallModel(agent.orgId).catch(() => null) : null;
+  const small = batch
+    ? await batch.smallModel()
+    : models.complete && deps.smallModel
+      ? await deps.smallModel(agent.orgId).catch(() => null)
+      : null;
   if (!small || !models.complete) return null;
   const result = await models
     .complete({
@@ -225,6 +241,7 @@ async function seeVideo(
   agent: Agent,
   bytes: Uint8Array,
   input: { caption: string; conversation: string; terms: string[] },
+  batch?: SeeBatchContext,
 ) {
   const glance = deps.glance ? await deps.glance(bytes).catch(() => null) : null;
   if (!glance) return null;
@@ -232,9 +249,9 @@ async function seeVideo(
     mediaType: "image/jpeg",
     data: Buffer.from(frame).toString("base64"),
   }));
-  const engines = await speechEnginesFor(deps.speech?.() ?? [], agent.orgId);
+  const engines = batch ? await batch.speechEngines() : await speechEnginesFor(deps.speech?.() ?? [], agent.orgId);
   const [shows, words] = await Promise.all([
-    lookAtFile(deps, agent, { images, what: `video (${images.length} frames spread over it)`, ...input }),
+    lookAtFile(deps, agent, { images, what: `video (${images.length} frames spread over it)`, ...input }, batch),
     glance.audio && engines.length > 0
       ? firstWords(
           engines,
@@ -264,19 +281,20 @@ async function seeOne(
   deps: WhatsAppFilesDeps,
   account: WhatsAppAccountRow,
   agent: Agent,
-  row: MessageRow,
+  row: Pick<MessageRow, "id" | "kind" | "body" | "media" | "raw" | "at">,
   input: { conversation: string; terms: string[] },
+  batch?: SeeBatchContext,
 ): Promise<string> {
-  const file = await fetchWhatsAppFile(deps, account, row).catch(() => null);
+  const file = await fetchWhatsAppFile(deps, account, row, batch?.token).catch(() => null);
   if (!file || file.bytes.byteLength === 0 || file.bytes.byteLength > WHATSAPP_SEE_MAX_BYTES) return "";
   const caption = row.body;
-  if (row.kind === "video") return (await seeVideo(deps, agent, file.bytes, { caption, ...input })) ?? "";
+  if (row.kind === "video") return (await seeVideo(deps, agent, file.bytes, { caption, ...input }, batch)) ?? "";
   if (row.kind === "image" || row.kind === "sticker") {
     const type = sniffModelImage(file.bytes);
     if (!type || file.bytes.byteLength > MODEL_IMAGE_BYTES) return "";
     const what = row.kind === "sticker" ? "sticker" : "picture";
     const images = [{ mediaType: type, data: Buffer.from(file.bytes).toString("base64") }];
-    return (await lookAtFile(deps, agent, { images, what, caption, ...input })) ?? "";
+    return (await lookAtFile(deps, agent, { images, what, caption, ...input }, batch)) ?? "";
   }
   // A document: its own text when it has one, a PDF or a picture looked at, anything else by its name.
   const read = readForModel({ name: whatsappFileName(row), contentType: file.mimeType, bytes: file.bytes });
@@ -285,7 +303,7 @@ async function seeOne(
     return `Its text: ${text.length > DOCUMENT_TEXT_CHARS ? `${text.slice(0, DOCUMENT_TEXT_CHARS)} […]` : text}`;
   }
   if (read.images?.length) {
-    return (await lookAtFile(deps, agent, { images: read.images, what: "document", caption, ...input })) ?? "";
+    return (await lookAtFile(deps, agent, { images: read.images, what: "document", caption, ...input }, batch)) ?? "";
   }
   return "";
 }
@@ -306,14 +324,18 @@ export async function seeWhatsAppFiles(
   if (input.senders && input.senders.length === 0) return 0;
   try {
     const messages = schema.whatsappMessages;
-    const [lastOut] = await deps.db
-      .select({ at: messages.at })
-      .from(messages)
-      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, true), notByRule))
-      .orderBy(desc(messages.at))
-      .limit(1);
+    const lastOutSql = sql`coalesce((select max(lo.at) from ${messages} lo
+      where lo.chat_id = ${chat.id}::uuid and lo.from_me = true
+        and not coalesce(lo.raw ? '_autoRule', false)), '-infinity'::timestamptz)`;
     const rows = await deps.db
-      .select()
+      .select({
+        id: messages.id,
+        kind: messages.kind,
+        body: messages.body,
+        media: messages.media,
+        raw: messages.raw,
+        at: messages.at,
+      })
       .from(messages)
       .where(
         and(
@@ -321,29 +343,58 @@ export async function seeWhatsAppFiles(
           eq(messages.fromMe, false),
           inArray(messages.kind, ["image", "sticker", "video", "document"]),
           isNull(messages.seen),
-          lastOut ? gt(messages.at, lastOut.at) : undefined,
+          sql`${messages.at} > ${lastOutSql}`,
           input.senders ? inArray(messages.senderJid, input.senders) : undefined,
         ),
       )
       .orderBy(desc(messages.at))
       .limit(SEE_AT_MOST);
-    let seen = 0;
-    for (const row of rows.reverse()) {
-      const text = (
-        await seeOne(deps, account, agent, row, {
-          conversation: (input.conversation ?? "").slice(-3000),
-          terms: input.terms ?? [],
-        }).catch(() => "")
-      )
-        .replace(/[ \t]+/g, " ")
-        .trim();
-      await deps.db
-        .update(messages)
-        .set({ seen: text.slice(0, SEEN_CHARS + DOCUMENT_TEXT_CHARS) })
-        .where(and(eq(messages.id, row.id), isNull(messages.seen)));
-      if (text) seen++;
-    }
-    return seen;
+    if (rows.length === 0) return 0;
+
+    // Resolve token, auto/small vision model, and speech engines ONCE across all <=6 album files.
+    let tokenPromise: Promise<string> | null = null;
+    let thinkerPromise: Promise<Agent> | null = null;
+    let smallPromise: Promise<string | null> | null = null;
+    let speechPromise: Promise<Awaited<ReturnType<typeof speechEnginesFor>>> | null = null;
+    const batch: SeeBatchContext = {
+      token: () => (tokenPromise ??= accountToken(deps, account)),
+      thinker: () =>
+        (thinkerPromise ??= (async () => {
+          if (agent.brain !== "model" || !isAutoModel(agent.model)) return agent;
+          const [provider, orgModels] = await Promise.all([
+            autoProvider(deps.db, agent),
+            orgAutoModels(deps.db, agent.orgId),
+          ]);
+          const model = autoModelFor(provider, "medium", orgModels[provider]);
+          return model ? { ...agent, model } : agent;
+        })()),
+      smallModel: () =>
+        (smallPromise ??=
+          deps.models?.complete && deps.smallModel
+            ? deps.smallModel(agent.orgId).catch(() => null)
+            : Promise.resolve(null)),
+      speechEngines: () => (speechPromise ??= speechEnginesFor(deps.speech?.() ?? [], agent.orgId)),
+    };
+
+    const conversation = (input.conversation ?? "").slice(-3000);
+    const terms = input.terms ?? [];
+    const results = await Promise.all(
+      rows.reverse().map(async (row) => {
+        const text = (await seeOne(deps, account, agent, row, { conversation, terms }, batch).catch(() => ""))
+          .replace(/[ \t]+/g, " ")
+          .trim();
+        return { id: row.id, seen: text.slice(0, SEEN_CHARS + DOCUMENT_TEXT_CHARS), hasText: Boolean(text) };
+      }),
+    );
+
+    await deps.db.execute(sql`update ${messages} as wm set seen = v.seen
+      from (values ${sql.join(
+        results.map((r) => sql`(${r.id}::uuid, ${r.seen})`),
+        sql`, `,
+      )}) as v(id, seen)
+      where wm.id = v.id and wm.seen is null`);
+
+    return results.filter((r) => r.hasText).length;
   } catch {
     // Seeing is a help: a gateway or a database that fails leaves the files as they were.
     return 0;
