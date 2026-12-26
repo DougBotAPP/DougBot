@@ -220,7 +220,7 @@ describe("the install page", () => {
       "packages/setup/src/lib.ts",
       "packages/setup/README.md",
       "packages/setup/package.json",
-      "packages/config/src/schema.ts",
+      "packages/config/src/schema-docs.ts",
       ".env.example",
     ];
     for (const file of files) {
