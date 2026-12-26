@@ -1,12 +1,12 @@
 import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
-import { runAuthorityById } from "./authority";
+import { transcriptKeys } from "./authority";
 import { SESSION_PLACEHOLDER } from "./brains/prompt";
 import type { BrainTool, ToolResult } from "./brains/types";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { toolGroupLabel } from "./capabilities";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
@@ -16,6 +16,7 @@ import {
   answerListing,
   bridgeExtras,
   CATALOG_CALL,
+  CATALOG_DESCRIBE,
   CATALOG_SEARCH,
   catalogList,
   catalogNamesOf,
@@ -58,7 +59,7 @@ import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
 import { stepResult } from "./run-proof";
 import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import type { BridgeIdentity } from "./run-tool-tokens";
-import { type AgentRun, replyThreadOf } from "./runs";
+import { type AgentRun, replyThreadOf, runStateColumns } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import { type StepOutcome, stepOutcome } from "./step-outcome";
@@ -70,9 +71,13 @@ import {
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
   resolveDirectoryTool,
+  textReplyMenu,
   toolGroupKey,
 } from "./tools/directory";
+import { driveOutputOf } from "./tools/drive-request";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import { appReadMenu } from "./tools/named-reads";
+import { orderFrom, type RecordSelection, selectionOf } from "./tools/record-selection";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
@@ -148,6 +153,8 @@ export const brainToolOf = (t: ToolDefinition): BrainTool => ({
 
 /** What tools leave for the next message the run posts (cards), and how it ends (`react`, a GIF or a sticker). */
 export interface ToolSideEffects {
+  /** Comparison for a single authorized read with an ordered answer. */
+  fieldOrder?: string;
   /** Memory changes, for the "memory updated" card (`meta.memoryUpdates`). */
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed (`meta.artifacts`). */
@@ -322,14 +329,14 @@ function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): 
  */
 export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown> | undefined): MemoryUpdate | null {
   if (!data) return null;
+  // An approved generation already on its own message still belongs in the run's record.
   const artifact = data.artifact as ArtifactLink | undefined;
-  if (artifact) t.artifacts = withArtifacts(t.artifacts, [artifact]);
+  if (artifact && !data.generationPosted) t.artifacts = withArtifacts(t.artifacts, [artifact]);
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
   if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
   const pending = data.generation as PendingGeneration | undefined;
-  if (pending?.id && !t.generations?.some((g) => g.id === pending.id))
-    t.generations = [...(t.generations ?? []), pending];
+  if (pending?.id && !data.generationPosted) addGeneration(t, pending);
   // A connected app's view (`mcpApp`): apart from `artifact`, which the proof on delivery counts as a file made.
   const view = data.mcpApp as ArtifactLink | undefined;
   if (view?.id) t.artifacts = withArtifacts(t.artifacts, [{ ...view, app: true }]);
@@ -399,10 +406,16 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   return update ?? null;
 }
 
+function addGeneration(t: ToolSideEffects, pending: PendingGeneration) {
+  if (!t.generations?.some((g) => g.id === pending.id)) t.generations = [...(t.generations ?? []), pending];
+}
+
 /** Adds side effects gathered elsewhere (the bridge's) onto `t`. */
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
   if (!e) return;
+  if (e.fieldOrder) t.fieldOrder = e.fieldOrder;
   if (e.artifacts?.length) t.artifacts = withArtifacts(t.artifacts, e.artifacts);
+  for (const pending of e.generations ?? []) addGeneration(t, pending);
   if (e.memoryUpdates?.length) t.memoryUpdates = [...(t.memoryUpdates ?? []), ...e.memoryUpdates];
   if (e.missionLink) t.missionLink = e.missionLink;
   if (e.reacted) t.reacted = true;
@@ -427,7 +440,9 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
 
 const hasEffects = (e: ToolSideEffects) =>
   Boolean(
-    e.artifacts?.length ||
+    e.fieldOrder ||
+      e.artifacts?.length ||
+      e.generations?.length ||
       e.memoryUpdates?.length ||
       e.missionLink ||
       e.reacted ||
@@ -467,29 +482,75 @@ const USAGE_GRANT = "usageGrant";
  */
 async function recordBridgeEffects(
   deps: RunToolsDeps,
-  run: AgentRun,
+  run: Pick<AgentRun, "id" | "orgId">,
   where: RunWhere,
   call: { id: string; name: string; input: unknown },
   outcome: InvokeResult,
 ) {
   const effects: ToolSideEffects = {};
+  const order = outcome.type === "result" ? orderFrom(outcome.output) : undefined;
   absorbBrowserCall(effects, call, outcome.type === "result" && outcome.output.isError === true);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) and stage checkpointing (`finish_stage`, doug-0198) are not counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) && !isFinishStage(call.name) ? 1 : 0;
-  if (!hasEffects(effects) && executed === 0) return;
+  // A run the engine has never started has no transcript. Leave it that way.
+  const rowOfRun = and(eq(agentRuns.id, run.id), eq(agentRuns.orgId, run.orgId), isNotNull(agentRuns.transcript));
+  if (!hasEffects(effects)) {
+    if (!executed) return;
+    // Most calls leave only a count (and optionally a verified fieldOrder pair). Update dedicated columns
+    // under the UPDATE's row lock with 0 TOAST reads/writes on post-migration rows (`bridge_calls is not null`),
+    // migrating any pre-migration legacy keys out of `transcript` once on first access.
+    await deps.db
+      .update(agentRuns)
+      .set({
+        bridgeCalls: sql`case
+          when ${agentRuns.bridgeCalls} is not null then ${agentRuns.bridgeCalls} + 1
+          when jsonb_typeof(${agentRuns.transcript} -> ${BRIDGE_CALLS}::text) = 'number'
+            then (${agentRuns.transcript} ->> ${BRIDGE_CALLS}::text)::int + 1
+          else 1
+        end`,
+        bridgeEffects: order
+          ? sql`case
+              when ${agentRuns.bridgeCalls} is not null
+                then coalesce(${agentRuns.bridgeEffects}, '{}'::jsonb) || jsonb_build_object('fieldOrder', ${order}::text)
+              when jsonb_typeof(${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text) = 'object'
+                then coalesce(${agentRuns.bridgeEffects}, '{}'::jsonb) || (${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text)
+                  || jsonb_build_object('fieldOrder', ${order}::text)
+              else coalesce(${agentRuns.bridgeEffects}, '{}'::jsonb) || jsonb_build_object('fieldOrder', ${order}::text)
+            end`
+          : sql`case
+              when ${agentRuns.bridgeCalls} is not null then ${agentRuns.bridgeEffects}
+              when jsonb_typeof(${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text) = 'object'
+                then coalesce(${agentRuns.bridgeEffects}, '{}'::jsonb) || (${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text)
+              else ${agentRuns.bridgeEffects}
+            end`,
+        usageGrant: sql`case
+          when ${agentRuns.bridgeCalls} is not null or ${agentRuns.usageGrant} is not null then ${agentRuns.usageGrant}
+          else ${agentRuns.transcript} -> ${USAGE_GRANT}::text
+        end`,
+        transcript: sql`case
+          when ${agentRuns.bridgeCalls} is not null then ${agentRuns.transcript}
+          when ${agentRuns.transcript} ? ${BRIDGE_EFFECTS}::text or ${agentRuns.transcript} ? ${BRIDGE_CALLS}::text
+            then ${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text
+          else ${agentRuns.transcript}
+        end`,
+        updatedAt: new Date(),
+      })
+      .where(rowOfRun);
+    return;
+  }
+  if (order) effects.fieldOrder = order;
   await deps.db.transaction(async (tx) => {
     const [row] = await tx
       .select({
-        hasTranscript: sql<boolean>`${agentRuns.transcript} is not null`,
         bridgeCalls: agentRuns.bridgeCalls,
         bridgeEffects: agentRuns.bridgeEffects,
       })
       .from(agentRuns)
-      .where(eq(agentRuns.id, run.id))
+      .where(rowOfRun)
       .for("update");
     // No transcript: the engine never ran this run (it builds one before a computer turn), nothing to keep.
-    if (!row?.hasTranscript) return;
+    if (!row) return;
     let kept = { ...((row.bridgeEffects ?? {}) as ToolSideEffects) };
     let prevCalls = row.bridgeCalls ?? 0;
     let clearLegacy = false;
@@ -518,6 +579,11 @@ async function recordBridgeEffects(
       .set({
         bridgeEffects: hasEffects(kept) ? (kept as Record<string, unknown>) : null,
         bridgeCalls: calls,
+        ...(row.bridgeCalls === null
+          ? {
+              usageGrant: sql`coalesce(${agentRuns.usageGrant}, ${agentRuns.transcript} -> ${USAGE_GRANT}::text)`,
+            }
+          : {}),
         ...(clearLegacy
           ? { transcript: sql`${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text` }
           : {}),
@@ -572,48 +638,81 @@ export interface BridgeResult {
   calls: number;
 }
 
-/** Takes (and clears) both the calls and side effects the bridge kept for this run. */
+/** Lock before reading, so two consumers cannot both collect the same receipt.
+ * Post-migration rows (`bridge_calls is not null`) read only the dedicated columns with 0 TOAST detoasts.
+ * Pre-migration rows (`bridge_calls is null`) fall back to legacy keys inside `transcript`.
+ * The outer update counts a successful computer turn even if it used no tools, keeping `transcript` (including SQL null). */
+function bridgeSnapshot(db: Executor, runId: string) {
+  return db
+    .select({
+      key: sql<string>`${agentRuns.id}`.as("locked_id"),
+      isLegacy: sql<boolean>`${agentRuns.bridgeCalls} is null`.as("is_legacy"),
+      calls: sql<number>`case
+        when ${agentRuns.bridgeCalls} is not null then ${agentRuns.bridgeCalls}
+        when jsonb_typeof(${agentRuns.transcript} -> ${BRIDGE_CALLS}::text) = 'number'
+          then (${agentRuns.transcript} ->> ${BRIDGE_CALLS}::text)::int
+        else 0
+      end`.as("taken_calls"),
+      effects: sql<ToolSideEffects | null>`case
+        when ${agentRuns.bridgeCalls} is not null then ${agentRuns.bridgeEffects}
+        else coalesce(${agentRuns.bridgeEffects}, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text)
+      end`.as("taken_effects"),
+      hasLegacyKeys: sql<boolean>`(${agentRuns.bridgeCalls} is null and ${agentRuns.transcript} is not null
+        and (${agentRuns.transcript} ? ${BRIDGE_EFFECTS}::text or ${agentRuns.transcript} ? ${BRIDGE_CALLS}::text))`.as(
+        "has_legacy_keys",
+      ),
+    })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, runId))
+    .for("update")
+    .as("locked_turn");
+}
+
+// Test the locked projection. A predicate on the outer row could discard an
+// in-flight receipt before waiting for its writer to release the lock.
+const hasReceipt = sql`("locked_turn"."taken_effects" is not null or "locked_turn"."taken_calls" > 0)`;
+const withoutReceipt = sql`${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text`;
+const migrateUsageGrant = sql`case
+  when ${agentRuns.bridgeCalls} is not null or ${agentRuns.usageGrant} is not null then ${agentRuns.usageGrant}
+  else ${agentRuns.transcript} -> ${USAGE_GRANT}::text
+end`;
+
+export async function countComputerTurn(db: Executor, runId: string) {
+  const before = bridgeSnapshot(db, runId);
+  const [row] = await db
+    .update(agentRuns)
+    .set({
+      turns: sql`${agentRuns.turns}+1`,
+      bridgeCalls: 0,
+      bridgeEffects: null,
+      usageGrant: migrateUsageGrant,
+      transcript: sql`case when "locked_turn"."has_legacy_keys" then ${withoutReceipt} else ${agentRuns.transcript} end`,
+      updatedAt: sql`case when ${hasReceipt} or "locked_turn"."has_legacy_keys" then now() else ${agentRuns.updatedAt} end`,
+    })
+    .from(before)
+    .where(eq(agentRuns.id, before.key))
+    .returning({ ...runStateColumns, takenCalls: before.calls, takenEffects: before.effects });
+  if (!row) return;
+  const { takenCalls, takenEffects, ...state } = row;
+  return { state, bridge: { effects: takenEffects ?? null, calls: Number(takenCalls ?? 0) } };
+}
+
+/** Interrupted turns still collect pending receipts without counting a completed turn. */
 export async function takeBridgeResult(db: Database, runId: string): Promise<BridgeResult> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        bridgeCalls: agentRuns.bridgeCalls,
-        bridgeEffects: agentRuns.bridgeEffects,
-      })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, runId))
-      .for("update");
-    if (!row) return { effects: null, calls: 0 };
-    if (row.bridgeCalls !== null) {
-      const kept = (row.bridgeEffects as ToolSideEffects | null) ?? null;
-      const calls = row.bridgeCalls;
-      if (!kept && calls === 0) return { effects: null, calls: 0 };
-      await tx
-        .update(agentRuns)
-        .set({ bridgeEffects: null, bridgeCalls: 0, updatedAt: new Date() })
-        .where(eq(agentRuns.id, runId));
-      return { effects: kept, calls };
-    }
-    // Pre-migration legacy fallback: bridge state lived inside `transcript` when `bridge_calls` is null.
-    const [legacy] = await tx
-      .select({ transcript: agentRuns.transcript })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, runId));
-    const t = legacy?.transcript as Record<string, unknown> | null | undefined;
-    const kept =
-      (row.bridgeEffects as ToolSideEffects | undefined) ?? (t?.[BRIDGE_EFFECTS] as ToolSideEffects | undefined);
-    const calls = typeof t?.[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0;
-    if (!t || (!kept && calls === 0)) {
-      await tx.update(agentRuns).set({ bridgeCalls: 0, updatedAt: new Date() }).where(eq(agentRuns.id, runId));
-      return { effects: null, calls: 0 };
-    }
-    const { [BRIDGE_EFFECTS]: _taken, [BRIDGE_CALLS]: _counted, ...rest } = t;
-    await tx
-      .update(agentRuns)
-      .set({ transcript: rest, bridgeEffects: null, bridgeCalls: 0, updatedAt: new Date() })
-      .where(eq(agentRuns.id, runId));
-    return { effects: kept ?? null, calls };
-  });
+  const before = bridgeSnapshot(db, runId);
+  const [row] = await db
+    .update(agentRuns)
+    .set({
+      bridgeCalls: 0,
+      bridgeEffects: null,
+      usageGrant: migrateUsageGrant,
+      transcript: sql`case when "locked_turn"."has_legacy_keys" then ${withoutReceipt} else ${agentRuns.transcript} end`,
+      updatedAt: new Date(),
+    })
+    .from(before)
+    .where(and(eq(agentRuns.id, before.key), sql`(${hasReceipt} or "locked_turn"."is_legacy")`))
+    .returning({ calls: before.calls, effects: before.effects });
+  return { effects: row?.effects ?? null, calls: Number(row?.calls ?? 0) };
 }
 
 // ── Calls ────────────────────────────────────────────────────────────────────
@@ -630,6 +729,7 @@ export interface RunToolScope {
    * Null when unknown (a bridge call): the chip shows only the tool's name.
    */
   turnTools: ToolDefinition[] | null;
+  recordKey?: RecordSelection;
 }
 
 /** How a call ended, as its `agent.tool` end says it. */
@@ -685,11 +785,17 @@ function promptEnd(output: ToolOutput): ChipEnd {
  */
 export async function invokeWithChip(
   scope: RunToolScope,
-  use: { id: string; name: string; input: unknown },
+  use: { id: string; name: string; input: unknown; pageTotals?: true },
 ): Promise<InvokeResult> {
   const { deps, ctx, where } = scope;
   const input = use.input as Record<string, unknown> | undefined;
-  const call = { toolUseId: use.id, name: use.name, input: input ?? {} };
+  const call = {
+    toolUseId: use.id,
+    name: use.name,
+    input: input ?? {},
+    ...(use.pageTotals ? { pageTotals: true as const } : {}),
+    ...(scope.recordKey ? { recordKey: scope.recordKey } : {}),
+  };
   // The runner asking again about a command that waits on a person: no line of its own, the first ask has one,
   // and the person's answer, once there, ends that line (by its request).
   if (promptPoll(use.name, input)) {
@@ -815,7 +921,31 @@ export async function invokeWithChip(
   );
 }
 
-type Located = { ctx: ToolContext; run: AgentRun | null };
+// Shared by every bridge call. Keep the conversation on the server even when the run has a long history.
+const bridgeFields = {
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  replyInThread: agentRuns.replyInThread,
+  trigger: agentRuns.trigger,
+  background: agentRuns.background,
+  workId: agentRuns.workId,
+  hop: agentRuns.hop,
+  createdAt: agentRuns.createdAt,
+};
+type BridgeRun = Pick<AgentRun, keyof typeof bridgeFields>;
+type Located = {
+  textReply?: boolean;
+  focusedCatalog?: boolean;
+  ctx: ToolContext;
+  run: BridgeRun | null;
+  answering?: boolean;
+  widget?: boolean;
+  recordKey?: RecordSelection;
+};
 
 /**
  * The tool context of an identity. A run: its row (org and agent must match).
@@ -846,15 +976,34 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
     };
   }
   const [located] = await db
-    .select({ run: agentRuns, meta: messages.meta })
+    .select({
+      run: bridgeFields,
+      transcript: transcriptKeys(
+        "toolGroups",
+        "answerCatalog",
+        "textReply",
+        "recordKey",
+        "driveOutput",
+        "focusedCatalog",
+        "failureReport",
+      ),
+      meta: sql<
+        Message["meta"] | null
+      >`case when ${agentRuns.trigger} = 'dm' or ${agentRuns.background} then ${messages.meta} end`,
+    })
     .from(agentRuns)
     .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!located) throw new NotFoundError("Run not found");
-  const { run, meta } = located;
+  const { run, meta, transcript } = located;
   const control = run.trigger === "dm" ? voiceControl(meta) : undefined;
   return {
     run,
+    answering: transcript?.answerCatalog === true,
+    textReply: transcript?.textReply === true,
+    focusedCatalog: transcript?.focusedCatalog === true,
+    recordKey: selectionOf(transcript?.recordKey),
+    widget: run.background && !!routineBriefOf(meta)?.widget,
     ctx: {
       db,
       orgId: run.orgId,
@@ -867,7 +1016,9 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       ...(control ? { personalControl: control } : {}),
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
-      loadedGroups: loadedGroupsOf(run.transcript),
+      loadedGroups: loadedGroupsOf(transcript),
+      driveOutput: driveOutputOf(transcript?.driveOutput),
+      failureReport: typeof transcript?.failureReport === "string" ? transcript.failureReport : undefined,
       ...(run.background ? { background: true } : {}),
     },
   };
@@ -891,7 +1042,7 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Pr
   if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
     const catalog = await allBridgeTools(deps, id, {});
     if (catalog.personalControl) return catalog.tools;
-    return catalogList(catalog.tools, catalog.deferred, catalog.answering);
+    return catalogList(catalog.tools, catalog.deferred, catalog.answering, catalog.focusedCatalog, catalog.report);
   }
   return (await allBridgeTools(deps, id)).tools;
 }
@@ -905,20 +1056,31 @@ async function allBridgeTools(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   catalog?: { queries?: string[]; names?: string[]; limit?: number },
+  located?: Located,
 ): Promise<{
   tools: BrainTool[];
   notes: string[];
   why: Map<string, string>;
   deferred?: boolean;
   answering?: boolean;
+  focusedCatalog?: boolean;
+  report?: boolean;
   personalControl?: boolean;
 }> {
   const nothing = { notes: [], why: new Map<string, string>() };
   if (!deps.tools) return { tools: [], ...nothing };
-  const { ctx, run } = await locate(deps.db, id);
+  const {
+    ctx,
+    run,
+    answering: answerCatalog,
+    textReply,
+    widget,
+    focusedCatalog,
+    recordKey,
+  } = located ?? (await locate(deps.db, id));
   if (ctx.personalControl)
     return { tools: (await deps.tools.granted(ctx)).map((t) => brainToolOf(t)), personalControl: true, ...nothing };
-  const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
+  const answering = !!catalog && answerCatalog === true;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
   const listing: ToolListing = {};
   const tools =
@@ -932,6 +1094,8 @@ async function allBridgeTools(
         ...nothing,
         deferred: listing.deferred,
         answering,
+        focusedCatalog,
+        report: !!ctx.failureReport,
       };
   const upFront = (name: string) => isSayNow(name) || (!answering && isSetGoal(name));
   // Keep the gateway's cache order when the list fits. On overflow, even a long list
@@ -952,12 +1116,13 @@ async function allBridgeTools(
     }
     ordered = discovery.concat(controls, directories, native, connectors);
   }
-  const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // Keep the first progress line in hand. A factual question discovers the long-work controls on demand.
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
   const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
-  if (!(authority?.kind === "routine" && authority.brief?.widget)) {
-    const listed = ordered.map((t) => {
+  if (!widget) {
+    const menu =
+      answering && !asked ? (textReply ? textReplyMenu(ordered) : appReadMenu(ordered, recordKey, true)) : ordered;
+    const listed = menu.map((t) => {
       const tool = brainToolOf(t);
       // The conversation's id would make every conversation's tools differ, and they come before everything else the
       // provider caches: `run_code` fills it in as it runs (`SESSION_PLACEHOLDER`, doug-0068 addendum 2026-12-24).
@@ -968,7 +1133,7 @@ async function allBridgeTools(
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);
       return grouped(t, brief ? answerListing(tool) : tool);
     });
-    if (answering && asked) listed.push(...bridgeExtras(listed));
+    if ((answering || focusedCatalog) && asked) listed.push(...bridgeExtras(listed));
     return { tools: listed, ...lacks };
   }
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
@@ -1007,20 +1172,39 @@ export async function invokeToolForRun(
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
-  const { ctx, run } = await locate(deps.db, id);
-  // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
-  // through this same path; search and describe read the run's own list.
+  const located = await locate(deps.db, id);
+  const { ctx, run } = located;
+  // Unwrap within this invocation. Looking up the run again for each directory layer
+  // would detoast the same transcript repeatedly. Each new call still locates the
+  // run afresh and the gateway always checks the inner tool's current permissions.
+  let pageTotals = false;
   if (
     !ctx.personalControl &&
-    (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT || call.name === EDIT_INSTRUCTIONS) &&
     !id.taskId &&
+    (DISCOVERY_TOOLS.has(call.name) ||
+      call.name === SEND_MESSAGE ||
+      call.name === AWAIT_EVENT ||
+      call.name === EDIT_INSTRUCTIONS) &&
     (await cliSessionOn(deps.db, id.orgId, id.agentId))
   ) {
-    // Delegation (docs/adr/doug-0068-agent-as-cli-session.md §8): `ask_agent` or `tell_agent` through this same path.
-    const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
-    if (call.name === EDIT_INSTRUCTIONS && !id.runId)
-      return { result: { content: "Not allowed here.", isError: true }, code: "tool.not_allowed" };
+    const argumentsOf = () =>
+      (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+    // Older turns may still call use_tool through tool_call. Bound nesting just
+    // like the gateway's directories, including repeated use_tool aliases.
+    for (let depth = 0; call.name === CATALOG_CALL; depth++) {
+      if (depth >= 3)
+        return { result: { content: "Invalid input: nested tool calls.", isError: true }, code: "tool.invalid_input" };
+      const input = argumentsOf();
+      const inner = unwrapToolCall(input);
+      if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
+      if (input.pageTotals === true) pageTotals = true;
+      const name =
+        inner.name === ON_DEMAND_FIND ? CATALOG_SEARCH : inner.name === ON_DEMAND_USE ? CATALOG_CALL : inner.name;
+      call = { id: call.id, name, input: inner.input };
+    }
+    const input = argumentsOf();
     if (call.name === EDIT_INSTRUCTIONS) {
+      if (!id.runId) return { result: { content: "Not allowed here.", isError: true }, code: "tool.not_allowed" };
       const done = await editInstructionsForRun(deps.db, id, input);
       return done.isError
         ? { result: { content: done.content, isError: true }, code: "tool.not_allowed" }
@@ -1028,44 +1212,32 @@ export async function invokeToolForRun(
     }
     if (call.name === AWAIT_EVENT)
       return { result: { content: JSON.stringify(await awaitedEvents(deps.db, { id: id.runId, orgId: id.orgId })) } };
-    const inner = sendMessageCall(input);
-    if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
-    return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
-  }
-  if (
-    !ctx.personalControl &&
-    DISCOVERY_TOOLS.has(call.name) &&
-    !id.taskId &&
-    (await cliSessionOn(deps.db, id.orgId, id.agentId))
-  ) {
-    const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
-    if (call.name === CATALOG_CALL) {
-      const inner = unwrapToolCall(input);
-      if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
-      // Other runs' search and way in, which nudges and older turns of the conversation name: here they are these two.
-      const name =
-        inner.name === ON_DEMAND_FIND ? CATALOG_SEARCH : inner.name === ON_DEMAND_USE ? CATALOG_CALL : inner.name;
-      return invokeToolForRun(deps, id, { id: call.id, name, input: inner.input });
-    }
     if (call.name === CATALOG_SEARCH) {
-      const { tools: all, notes } = await allBridgeTools(deps, id, { queries: catalogQueriesOf(input) });
+      const { tools: all, notes } = await allBridgeTools(deps, id, { queries: catalogQueriesOf(input) }, located);
       return { result: { content: JSON.stringify(searchAnswer(all, input, notes)) } };
     }
-    const { tools: all, why } = await allBridgeTools(deps, id, { names: catalogNamesOf(input) });
-    const read = describeTools(all, input, why);
-    return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
+    if (call.name === CATALOG_DESCRIBE) {
+      const { tools: all, why } = await allBridgeTools(deps, id, { names: catalogNamesOf(input) }, located);
+      const read = describeTools(all, input, why);
+      return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
+    }
+    if (call.name === SEND_MESSAGE) {
+      const inner = sendMessageCall(input);
+      if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
+      call = { id: call.id, name: inner.name, input: inner.input };
+    }
   }
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
   ) as Record<string, unknown>;
   const where = run ? runWhere(run) : null;
-  const use = { id: call.id, name: call.name, input };
+  const use = { id: call.id, name: call.name, input, ...(pageTotals ? { pageTotals: true as const } : {}) };
   const outcome = where
-    ? await invokeWithChip({ deps, tools, ctx, where, turnTools: null }, use)
+    ? await invokeWithChip({ deps, tools, ctx, where, turnTools: null, recordKey: located.recordKey }, use)
     : await tools.invoke(ctx, { toolUseId: call.id, name: call.name, input });
   if (run && where) await recordBridgeEffects(deps, run, where, use, outcome);
   const wait = outcome.type === "result" && !outcome.output.isError ? waitOf(outcome.output.data) : null;
-  const suspend = async (pause: RunPause, r: AgentRun): Promise<BridgeCallResult> => {
+  const suspend = async (pause: RunPause, r: BridgeRun): Promise<BridgeCallResult> => {
     const result = await suspendRunForTool(deps, r, { id: call.id, name: call.name }, pause);
     return result.isError ? { result, code: "bridge.run_not_running" } : { result };
   };
@@ -1194,7 +1366,7 @@ export function runMessageMeta(
  * whoever asked (ADR 0034), and its question and secret rows with them: answered from there, they resume it.
  * Runs inside the caller's transaction; nothing is published here (`publishPauseCards`).
  */
-export async function postPauseCards(tx: Executor, run: AgentRun, requests: PauseRequests): Promise<PostedPause> {
+export async function postPauseCards(tx: Executor, run: BridgeRun, requests: PauseRequests): Promise<PostedPause> {
   const out: PostedPause = {
     messages: [],
     approvals: [],
@@ -1378,7 +1550,7 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
 async function postRuleCard(deps: { db: Database; pubsub?: PubSub }, ran: Approval) {
   if (!ran.runId) return;
   const [run] = await deps.db
-    .select()
+    .select(bridgeFields)
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ran.runId), eq(agentRuns.orgId, ran.orgId)));
   if (!run) return;
@@ -1389,8 +1561,13 @@ async function postRuleCard(deps: { db: Database; pubsub?: PubSub }, ran: Approv
 }
 
 /** After the commit: the cards show up with their receipts, and who decides or answers hears them. */
-export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub }, run: AgentRun, posted: PostedPause) {
+export async function publishPauseCards(
+  deps: { db: Database; pubsub?: PubSub },
+  run: Pick<AgentRun, "orgId">,
+  posted: PostedPause,
+) {
   const { db, pubsub } = deps;
+  if (posted.questions.length > 0) markOrgResource(run.orgId, "agentQuestions");
   if (pubsub) {
     for (const m of await withWikiLinks(db, run.orgId, posted.messages.map(messageView))) {
       await publishMessageCreated(pubsub, m);
@@ -1430,7 +1607,7 @@ export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub },
  */
 export async function suspendRunForTool(
   deps: RunToolsDeps,
-  run: AgentRun,
+  run: BridgeRun,
   call: { id: string; name: string },
   gated: RunPause,
 ): Promise<ToolResult> {
@@ -1444,7 +1621,11 @@ export async function suspendRunForTool(
     if (gated.type === "approval") await lockDocRounds(tx, [gated.approval]);
     // Lock and decide first: the card is posted only when the pending call is kept too.
     const [locked] = await tx
-      .select({ status: agentRuns.status, transcript: agentRuns.transcript })
+      .select({
+        status: agentRuns.status,
+        transcript: sql<Record<string, unknown> | null>`case when ${agentRuns.transcript} is not null then
+          ${transcriptKeys("pending", "postedCount", "waitingForBrain")} end`,
+      })
       .from(agentRuns)
       .where(eq(agentRuns.id, run.id))
       .for("update");
@@ -1516,11 +1697,10 @@ export async function suspendRunForTool(
         // Without a transcript (never executed by the engine) there is nothing to resume from: state only.
         ...(transcript
           ? {
-              transcript: {
-                ...transcript,
+              transcript: sql`${agentRuns.transcript} || ${pgSafeStringify({
                 postedCount: (transcript.postedCount ?? 0) + pause.messages.length,
                 pending: { calls: [...(transcript.pending?.calls ?? []), pendingCall] },
-              },
+              })}::jsonb`,
             }
           : {}),
       })

@@ -152,7 +152,11 @@ describe("a self-hosted server's Google Meet call on DougBot's bot", () => {
     const own = createFakeMeetingBridge();
     const w = await world({ own });
     await updateMeetingSettings(w.deps, w.who.userId, w.who.orgId, { relay: false });
-    expect((await meetingSettingsView(w.deps, w.who.userId, w.who.orgId)).relay).toEqual({ on: false, next: false });
+    expect((await meetingSettingsView(w.deps, w.who.userId, w.who.orgId)).relay).toEqual({
+      on: false,
+      next: false,
+      interactiveNext: false,
+    });
     await w.start();
     expect([own.started.size, w.dougs.started.size]).toEqual([1, 0]);
     await pair?.close();
@@ -160,7 +164,11 @@ describe("a self-hosted server's Google Meet call on DougBot's bot", () => {
 
     const local = createFakeMeetingBridge();
     const l = await world({ own: local, engine: { ...heard, id: "local" } as SpeechEngine });
-    expect((await meetingSettingsView(l.deps, l.who.userId, l.who.orgId)).relay).toEqual({ on: true, next: false });
+    expect((await meetingSettingsView(l.deps, l.who.userId, l.who.orgId)).relay).toEqual({
+      on: true,
+      next: false,
+      interactiveNext: false,
+    });
     await l.start();
     expect([local.started.size, l.dougs.started.size]).toEqual([1, 0]);
   });
@@ -173,7 +181,11 @@ describe("a self-hosted server's Google Meet call on DougBot's bot", () => {
     own.pushEvent(teams.session.id, { kind: "ended", durationSeconds: 5 });
     await w.poll();
     own.setAccount(true);
-    expect((await meetingSettingsView(w.deps, w.who.userId, w.who.orgId)).relay).toEqual({ on: true, next: false });
+    expect((await meetingSettingsView(w.deps, w.who.userId, w.who.orgId)).relay).toEqual({
+      on: true,
+      next: false,
+      interactiveNext: false,
+    });
     await w.start();
     expect([own.started.size, w.dougs.started.size]).toEqual([2, 0]);
   });
@@ -240,6 +252,120 @@ describe("a self-hosted server's Google Meet call on DougBot's bot", () => {
     const view = await getMeetingSessionView(w.deps, w.who.userId, w.who.orgId, session.id);
     expect(view.recentSegments?.map((s) => [s.kind, s.text])).toEqual([["speech", "as palavras"]]);
     expect([asked, said]).toEqual([3, 2]);
+  });
+  test("interactive desktop/self-host calls relay voice and screen media through DougBot's V2 signed-in bot", async () => {
+    const w = await world();
+    w.deps.voiceOut = {
+      id: "elevenlabs",
+      defaultVoice: async () => "adam",
+      voices: async () => [],
+      preview: async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" }),
+      speak: async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" }),
+      stream: async () => {
+        throw new Error("not used");
+      },
+    };
+    const svcs = await w.client.services();
+    expect(svcs?.capabilities).toMatchObject({ meetings: true, meetingsInteractive: true });
+    const view = await meetingSettingsView(w.deps, w.who.userId, w.who.orgId);
+    expect(view).toMatchObject({
+      available: true,
+      interactiveAvailable: true,
+      relay: { on: true, next: true, interactiveNext: true },
+    });
+
+    const { session } = await startMeetingSession(w.deps, {
+      ...w.who,
+      meetingUrl: MEET,
+      channelId: f!.general.id,
+      source: "ui",
+      interactive: true,
+    });
+    expect(session.interactive).toBe(true);
+    expect(session.mediaCapabilities?.version).toBe(2);
+    const [relaySessionId, sent] = [...w.dougs.started.entries()][0]!;
+    expect(sent.interactive?.microphone).toBe(true);
+    expect(sent.interactive?.screen).toBe(true);
+    expect(sent.transparencyNotice).toContain(`notes stop [${sent.sessionCode}]`);
+
+    const [row] = await w.deps.db
+      .select()
+      .from(schema.meetingSessions)
+      .where(eq(schema.meetingSessions.id, session.id));
+    expect(row?.workerUrl && isRelayedMeeting(row.workerUrl)).toBe(true);
+    const auth = { bootId: row!.workerBootId!, epoch: row!.workerEpoch! };
+
+    // Voice injection over relay
+    const speechStart = await w.bridge.media!.startSpeech(row!.workerUrl!, session.id, "turn-1", {
+      ...auth,
+      text: "Oi pessoal!",
+    });
+    expect(speechStart.ok).toBe(true);
+    const pcmReceipt = await w.bridge.media!.pushSpeechPcm(
+      row!.workerUrl!,
+      session.id,
+      "turn-1",
+      1,
+      new Uint8Array(9600),
+      { ...auth, final: true },
+    );
+    expect(pcmReceipt.ok).toBe(true);
+    await w.bridge.media!.stopSpeech(row!.workerUrl!, session.id, "turn-1", auth);
+
+    // Screen sharing (frames + audio + media status) over relay
+    const screenStart = await w.bridge.media!.startScreen(row!.workerUrl!, session.id, "share-1", {
+      ...auth,
+      width: 1280,
+      height: 720,
+      fps: 5,
+      audio: true,
+      label: "Dashboard Q4",
+    });
+    expect(screenStart.ok).toBe(true);
+    const frameReceipt = await w.bridge.media!.pushScreenFrame(
+      row!.workerUrl!,
+      session.id,
+      "share-1",
+      1,
+      new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+      { ...auth, ptsMs: 0 },
+    );
+    expect(frameReceipt.ok).toBe(true);
+    const screenPcmReceipt = await w.bridge.media!.pushScreenPcm(
+      row!.workerUrl!,
+      session.id,
+      "share-1",
+      1,
+      new Uint8Array(9600),
+      { ...auth, ptsMs: 0 },
+    );
+    expect(screenPcmReceipt.ok).toBe(true);
+    const status = await w.bridge.media!.mediaStatus(row!.workerUrl!, session.id);
+    expect(status.epoch).toBe(row!.workerEpoch!);
+    expect(status.activeScreenId).toBe("share-1");
+    await w.bridge.media!.stopScreen(row!.workerUrl!, session.id, "share-1", auth);
+
+    // Cross-org isolation: another workspace cannot push media to this relayed session
+    const foreign = await w.client.request(`meetings/sessions/${session.id}/media`, {
+      method: "GET",
+      org: "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+    });
+    expect(foreign.status).toBe(404);
+
+    // Oversized frame rejected before reaching worker
+    const tooBig = await w.client.request(`meetings/sessions/${session.id}/screen/share-1/frame/2`, {
+      method: "POST",
+      org: w.who.orgId,
+      headers: { "x-meeting-boot-id": auth.bootId, "x-meeting-epoch": auth.epoch },
+      body: new Uint8Array(300 * 1024),
+      contentType: "image/jpeg",
+    });
+    expect(tooBig.status).toBe(413);
+
+    expect(w.dougs.speechTurns.filter((s) => s.sessionId === relaySessionId)).toHaveLength(1);
+    expect(w.dougs.screenShares.filter((s) => s.sessionId === relaySessionId)).toHaveLength(1);
+    await leaveMeetingSession(w.deps, w.who.userId, w.who.orgId, session.id);
+    await w.poll();
   });
 });
 

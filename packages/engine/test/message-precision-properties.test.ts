@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { and, countQueries, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   createAgent,
   createContextToolSource,
@@ -12,6 +12,8 @@ import {
   postPersonMessage,
   postStretchCard,
   readConversationHistory,
+  readHandoffHistory,
+  renderReplacementHandoff,
   repliesAfterTrigger,
   resolveConversationScope,
   runMemoryReviewJob,
@@ -63,6 +65,19 @@ test("f59db593f8: every microsecond in one millisecond can be reopened and paged
   }));
   await db.insert(messages).values(rows);
   const expected = rows.sort((a, b) => Number(b.body) - Number(a.body) || b.id.localeCompare(a.id)).map((m) => m.id);
+  const { result: history, queries } = await countQueries(() => readHandoffHistory(db, scope));
+  expect(history.recent.length).toBeGreaterThan(40);
+  expect(history.recent.map((m) => m.id)).toEqual(expected.slice(0, history.recent.length));
+  // One page per 20 lines, plus the single check for an older assistant reply.
+  expect(queries).toBe(Math.ceil(history.recent.length / 20) + 1);
+  const handoff = renderReplacementHandoff(history, new Map());
+  // The packet puts the recent section first. Within each section, oldest comes first.
+  const sections = (handoff?.text ?? "").split("--- older excerpts ---");
+  const ids = sections
+    .reverse()
+    .flatMap((part) => [...part.matchAll(/\[messageId: ([a-f0-9-]+)\]/g)].map((hit) => hit[1]));
+  expect(ids.length).toBeGreaterThan(20);
+  expect(ids).toEqual(expected.filter((id) => ids.includes(id)).reverse());
   for (const id of expected) {
     const read = await readConversationHistory(db, scope, { messageId: id, limit: 1 });
     expect(read.messages.map((m) => m.id)).toEqual([id]);

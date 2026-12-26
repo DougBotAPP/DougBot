@@ -90,9 +90,17 @@ export interface ClientNotice {
   read: boolean;
 }
 
+interface ResultCounts {
+  sent: number;
+  changes: number;
+  approved: number;
+  published: number;
+}
+
 export interface ClientPortalData {
   /** The team's own name: whoever sent the work. */
-  team: { name: string };
+  team: { name: string; logo?: string | null; primary?: string | null; accent?: string | null };
+  report?: { from: string; to: string; current: ResultCounts; previous: ResultCounts };
   client: { name: string; handle: string; logo: boolean };
   posts: ClientPost[];
   notices: ClientNotice[];

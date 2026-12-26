@@ -328,7 +328,7 @@ if (/[?&]email_confirmed(?:=|&|$)/.test(window.location.search)) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
-// index.html's boot screen stays over the app until the app draws something of its own, then fades into it.
+// Replace the placeholder from index.html on the first frame with real app content.
 holdBootCover(root);
 
 // The address names an account. In the desktop app, whose window the app itself steers, the browser moves to it

@@ -7,6 +7,7 @@
  */
 import type {
   AgentStatus,
+  AppNotification,
   Dashboard,
   PlanCard,
   PortalItem,
@@ -32,13 +33,14 @@ import {
 } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
-import { frontRow } from "@dougbot/client/lib/dm-tabs";
+import { decisionNeedOf } from "@dougbot/client/lib/decisions";
 import { capitalize, firstName, formatTime } from "@dougbot/client/lib/format";
-import { askStandsFor } from "@dougbot/client/lib/home";
+import { homeUnread } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalWhen } from "@dougbot/client/lib/portal";
 import { alertDue, nearDay } from "@dougbot/client/lib/routine-alerts";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   type AgendaItem,
   type AgendaPerson,
@@ -51,13 +53,15 @@ import {
   TEAM_AGENDA_DAYS,
   tasksByDay,
 } from "@dougbot/client/lib/team-agenda";
-import { looksUnread } from "@dougbot/client/lib/unread";
 import { waitingNotification } from "@dougbot/client/lib/waiting";
 import { dayPart } from "@dougbot/client/lib/welcome";
 import {
   Avatar,
   Button,
+  Chip,
+  CountChip,
   cx,
+  FoldRow,
   Icon,
   Menu,
   MenuCheckboxItem,
@@ -70,10 +74,11 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, Suspense, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { OpenDetailsContext } from "@/components/details-link";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import { QuickDecisions } from "@/components/QuickDecisions";
@@ -104,7 +109,6 @@ import "./lab-home.css";
 const ALL = "all";
 const WEEK = "week";
 const WEEKS_AHEAD = 8;
-const MAX_UNREAD = 4;
 const REVIEW_PREVIEW = 4;
 const MAX_ROUTINES = 4;
 const NEXT_PORTAL_SHOWN = 5;
@@ -112,30 +116,6 @@ const GHOST_LANES = ["64%", "52%", "70%"];
 
 type Dir = ReturnType<typeof useDirectory>;
 type Go = { to: string; params?: Record<string, string>; search?: Record<string, string> };
-/** `place` is null for a routine's alert, which opens as its notice does (`useNotificationOpener`). */
-type WaitEntry = { item: WaitingItem; place: Go | null; count: number };
-
-/** Where an item waiting on me is answered: its thread, the agent's DM, or its channel. */
-function placeOf(item: WaitingItem): Go | null {
-  const s = item.source;
-  const agent = item.asker?.type === "agent" ? item.asker.id : null;
-  if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId } };
-  if (s.dmId && agent)
-    return {
-      to: "/org/$orgId/dm/agent/$agentId",
-      params: { agentId: agent },
-      ...(s.messageId ? { search: { m: s.messageId } } : {}),
-    };
-  if (s.channelId)
-    return {
-      to: "/org/$orgId/c/$channelId",
-      params: { channelId: s.channelId },
-      ...(s.messageId ? { search: { m: s.messageId } } : {}),
-    };
-  if (agent) return { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: agent } };
-  return null;
-}
-
 const dateOf = (day: string) => {
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -211,41 +191,8 @@ export function LabHome() {
   const go = (g: Go) => void navigate({ to: g.to, params: { orgId, ...g.params }, search: g.search ?? {} } as never);
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? "";
 
-  // Deduplicate waiting asks by destination conversation/thread.
-  const asks = new Map<string, WaitEntry>();
-  for (const item of waiting.data?.items ?? []) {
-    // Each thing a routine found is its own row; asks of one conversation are one.
-    if (item.kind === "routine_alert") {
-      asks.set(item.id, { item, place: null, count: 1 });
-      continue;
-    }
-    const place = placeOf(item);
-    if (!place) continue;
-    const key = `${place.to}:${Object.values(place.params ?? {}).join()}`;
-    const had = asks.get(key);
-    if (had) had.count += 1;
-    else asks.set(key, { item, place, count: 1 });
-  }
-  const dmChannels = new Set(dms.map((d) => d.channelId));
-  // A conversation an ask already stands for is that one row, carrying what is unread there: never listed twice.
-  const standsFor = (
-    conversation: { channelId: string; lastMessageId?: string | null | undefined },
-    unread: number,
-  ) => {
-    const row = [...asks.values()].find((a) => askStandsFor(a.item, conversation));
-    if (row) row.count = Math.max(row.count, unread);
-    return Boolean(row);
-  };
-  const unreadDms = dms
-    .map(frontRow)
-    .filter((d) => d.unread > 0 && !standsFor({ channelId: d.channelId, lastMessageId: d.lastMessage?.id }, d.unread));
-  const unreadChannels = channels.filter(
-    (c) =>
-      !dmChannels.has(c.id) &&
-      looksUnread(c) &&
-      !standsFor({ channelId: c.id, lastMessageId: c.lastMessage?.id }, c.unreadCount ?? 0),
-  );
-  const waitRows = [...asks.values()];
+  const waitRows = waiting.data?.items ?? [];
+  const unread = homeUnread(waitRows, dms, channels);
   const working = statuses.filter((s) => s.work?.state === "working");
   const inReview = reviews.filter((r) => r.status === "in_review");
   const todayStr = new Date(now).toDateString();
@@ -274,7 +221,7 @@ export function LabHome() {
   const portalToday = mine?.today.length ?? 0;
   const lateTotal = admin && agenda ? agendaLate : portalLate;
   const todayTotal = admin && agenda ? agendaToday : portalToday;
-  const waitingTotal = waitRows.length + toSchedule.length + unreadDms.length + unreadChannels.length;
+  const waitingTotal = waitRows.length + toSchedule.length;
 
   const dateLabel = capitalize(
     new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "short" }).format(new Date(now)),
@@ -391,10 +338,9 @@ export function LabHome() {
                 loading={loading}
                 waitRows={waitRows}
                 toSchedule={toSchedule}
-                unreadDms={unreadDms}
-                unreadChannels={unreadChannels}
+                total={waitingTotal}
+                unread={unread}
                 channelById={channelById}
-                dmChannels={dmChannels}
                 dir={dir}
                 agentName={agentName}
                 onSchedule={(item) => setScheduling(item)}
@@ -409,7 +355,7 @@ export function LabHome() {
                 working={working}
                 routines={shows("routines") ? todayRoutines : []}
                 channelById={channelById}
-                dmChannels={dmChannels}
+                dmChannels={unread.dmChannels}
                 agentName={agentName}
                 onOpen={go}
               />
@@ -881,116 +827,172 @@ function PortalTasksMural({
   );
 }
 
+type UnreadProps = {
+  unread: ReturnType<typeof homeUnread>;
+  dir: Dir;
+  agentName: (id: string) => string;
+  onOpen: (g: Go) => void;
+};
+
+function UnreadConversations({ unread: { unreadDms, unreadChannels, count }, dir, agentName, onOpen }: UnreadProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <FoldRow
+      className="lab-mural__unread"
+      face={<Icon name="message" size={16} />}
+      title={
+        <>
+          <b>{t("lab.home.unread")}</b> <CountChip size="sm">{count}</CountChip>
+        </>
+      }
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {open && (
+        <ul className="lab-mural__list">
+          {unreadDms.map((d) => {
+            const isAgent = d.with.type === "agent";
+            const member = isAgent ? undefined : dir.memberById.get(d.with.id);
+            const preview = d.lastMessage
+              ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) ||
+                t("lab.unread")
+              : t("lab.unread");
+            return (
+              <li key={`dm:${d.channelId}`}>
+                <button
+                  type="button"
+                  className="lab-mural__row"
+                  onClick={() => onOpen({ to: "/org/$orgId/c/$channelId", params: { channelId: d.channelId } })}
+                >
+                  <span className="lab-mural__lead">
+                    {isAgent ? (
+                      <AgentAvatar agentId={d.with.id} name={d.with.name} size="sm" />
+                    ) : (
+                      <Avatar name={d.with.name} imageUrl={member?.image} size="sm" />
+                    )}
+                  </span>
+                  <span className="lab-mural__row-body">
+                    <span className="lab-mural__row-title">
+                      {isAgent ? shownName(agentName(d.with.id) || d.with.name) : (member?.name ?? d.with.name)}
+                    </span>
+                    <span className="lab-mural__row-detail">{preview}</span>
+                  </span>
+                  <UnreadBadge count={d.unread} />
+                </button>
+              </li>
+            );
+          })}
+          {unreadChannels.map((c) => {
+            const preview = c.lastMessage
+              ? previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind) ||
+                t("lab.unread")
+              : t("lab.unread");
+            return (
+              <li key={`ch:${c.id}`}>
+                <button
+                  type="button"
+                  className="lab-mural__row"
+                  onClick={() => onOpen({ to: "/org/$orgId/c/$channelId", params: { channelId: c.id } })}
+                >
+                  <span className="lab-mural__lead lab-mural__lead--icon" aria-hidden="true">
+                    <Icon name="channel" size={16} />
+                  </span>
+                  <span className="lab-mural__row-body">
+                    <span className="lab-mural__row-title">{channelTitle(c)}</span>
+                    <span className="lab-mural__row-detail">{preview}</span>
+                  </span>
+                  <UnreadBadge count={c.unreadCount ?? 0} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </FoldRow>
+  );
+}
+
+function askWords(t: TFunction, notice: AppNotification) {
+  const need = decisionNeedOf(notice);
+  if (notice.kind === "approval") return { reason: t("lab.home.reason.approval"), action: t("home.action.review") };
+  if (need === "answer") return { reason: t("lab.home.reason.question"), action: t("home.action.answer") };
+  if (notice.kind === "whatsapp_needs_person")
+    return { reason: t("decisionsPage.need.answer"), action: t("home.action.answer") };
+  const reason = t(`decisionsPage.need.${need}`);
+  if (need === "sign") return { reason, action: t("decisionsPage.act.sign") };
+  if (need === "secret" || need === "browser") return { reason, action: t("home.action.open") };
+  if (need === "connect") return { reason, action: t("decisionsPage.act.connect") };
+  return { reason, action: t("home.action.review") };
+}
+
 function WaitingTile({
   orgId,
   loading,
   waitRows,
   toSchedule,
-  unreadDms,
-  unreadChannels,
+  total,
+  unread,
   channelById,
-  dmChannels,
   dir,
   agentName,
   onSchedule,
   onOpen,
-}: {
+}: UnreadProps & {
   orgId: string;
   loading: boolean;
-  waitRows: WaitEntry[];
+  waitRows: WaitingItem[];
   toSchedule: PortalItem[];
-  unreadDms: ReturnType<typeof frontRow>[];
-  unreadChannels: NonNullable<ReturnType<typeof useChannels>["data"]>;
+  total: number;
   channelById: Map<string, NonNullable<ReturnType<typeof useChannels>["data"]>[number]>;
-  dmChannels: Set<string>;
-  dir: Dir;
-  agentName: (id: string) => string;
   onSchedule: (item: PortalItem) => void;
-  onOpen: (g: Go) => void;
 }) {
   const { t } = useTranslation();
-  const unreadTotal = unreadDms.length + unreadChannels.length;
-  const total = waitRows.length + toSchedule.length + unreadTotal;
-
-  const unreadItems: ReactNode[] = [
-    ...unreadDms.map((d) => {
-      const isAgent = d.with.type === "agent";
-      const member = isAgent ? undefined : dir.memberById.get(d.with.id);
-      const preview = d.lastMessage
-        ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) ||
-          t("lab.home.unread")
-        : t("lab.home.unread");
-      return (
-        <li key={`dm:${d.channelId}`}>
-          <button
-            type="button"
-            className="lab-mural__row"
-            onClick={() =>
-              onOpen(
-                d.channelId !== d.base
-                  ? { to: "/org/$orgId/c/$channelId", params: { channelId: d.channelId } }
-                  : isAgent
-                    ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: d.with.id } }
-                    : { to: "/org/$orgId/dm/person/$userId", params: { userId: d.with.id } },
-              )
-            }
-          >
-            <span className="lab-mural__lead">
-              {isAgent ? (
-                <AgentAvatar agentId={d.with.id} name={d.with.name} size="sm" />
-              ) : (
-                <Avatar name={d.with.name} imageUrl={member?.image} size="sm" />
-              )}
-            </span>
-            <span className="lab-mural__row-body">
-              <span className="lab-mural__row-title">
-                {isAgent ? agentName(d.with.id) || d.with.name : (member?.name ?? d.with.name)}
-              </span>
-              <span className="lab-mural__row-detail">{preview}</span>
-            </span>
-            <span className="lab-mural__pill-count tabular">{d.unread}</span>
-          </button>
-        </li>
-      );
-    }),
-    ...unreadChannels.map((c) => {
-      const preview = c.lastMessage
-        ? previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind) ||
-          t("lab.home.unread")
-        : t("lab.home.unread");
-      return (
-        <li key={`ch:${c.id}`}>
-          <button
-            type="button"
-            className="lab-mural__row"
-            onClick={() => onOpen({ to: "/org/$orgId/c/$channelId", params: { channelId: c.id } })}
-          >
-            <span className="lab-mural__lead lab-mural__lead--icon" aria-hidden="true">
-              <Icon name="channel" size={16} />
-            </span>
-            <span className="lab-mural__row-body">
-              <span className="lab-mural__row-title">{channelTitle(c)}</span>
-              <span className="lab-mural__row-detail">{preview}</span>
-            </span>
-            {(c.unreadCount ?? 0) > 0 ? (
-              <span className="lab-mural__pill-count tabular">{c.unreadCount}</span>
-            ) : (
-              <span className="lab-mural__dot--unread" aria-hidden="true" />
-            )}
-          </button>
-        </li>
-      );
-    }),
-  ].slice(0, MAX_UNREAD);
+  const open = useNotificationOpener();
+  const details = useContext(OpenDetailsContext);
+  const decisionsOnly =
+    !toSchedule.length && waitRows.every((item) => item.kind === "approval" || item.kind === "agent_question");
+  const openAsk = (notice: AppNotification) => {
+    const { dmId, ...source } = notice.source;
+    const { approvalId, messageId } = source;
+    // Without a card to jump to, open the exact request for review in place.
+    if (notice.kind === "approval" && approvalId && !messageId) {
+      if (details) details({ kind: "approval", id: approvalId });
+      else onOpen({ to: "/org/$orgId/approvals", search: { open: approvalId } });
+      return;
+    }
+    // The channel route selects this exact DM tab, even if a different tab was last in front.
+    const target = dmId && unread.dmChannels.has(dmId) ? { ...notice, source: { ...source, channelId: dmId } } : notice;
+    if (!open(target, orgId)) {
+      const asker = notice.actors[0];
+      if (notice.kind === "agent_question" && asker?.type === "agent") {
+        onOpen({
+          to: "/org/$orgId/dm/agent/$agentId",
+          params: { agentId: asker.id },
+          ...(messageId && { search: { m: messageId } }),
+        });
+        return;
+      }
+      // Some requests, such as a workspace change, are decided on the inbox card itself.
+      onOpen({ to: "/org/$orgId/review", search: { part: "decisions" } });
+    }
+  };
 
   return (
-    <section className="lab-mural__tile" aria-label={t("home.waiting.title")}>
+    <section className="lab-mural__tile lab-mural__waiting" aria-label={t("home.waiting.title")}>
       <div className="lab-mural__head">
         <h2 className="lab-mural__title">
           {t("home.waiting.title")}
-          {total > 0 && <span className="lab-mural__count tabular">{total}</span>}
+          {total > 0 &&
+            (decisionsOnly ? (
+              <Chip tone="waiting" icon="approve">
+                {t("missions.waiting.decisions", { count: total })}
+              </Chip>
+            ) : (
+              <span className="lab-mural__count tabular">{total}</span>
+            ))}
         </h2>
-        {(unreadTotal > MAX_UNREAD || waitRows.length > 0) && (
+        {waitRows.length > 0 && (
           <Link className="lab-mural__more" to="/org/$orgId/notifications" params={{ orgId }}>
             {t("home.seeAll")}
           </Link>
@@ -1000,34 +1002,59 @@ function WaitingTile({
       <QuickDecisions />
       {total > 0 ? (
         <ul className="lab-mural__list">
-          {waitRows.map(({ item, place, count }) => {
-            if (item.kind === "routine_alert") return <AlertRow key={item.id} orgId={orgId} item={item} dir={dir} />;
+          {waitRows.map((item) => {
+            const count = unread.unreadByAsk.get(item.id);
+            const notice = waitingNotification(item);
+            if (item.kind === "routine_alert")
+              return (
+                <AlertRow
+                  key={item.id}
+                  orgId={orgId}
+                  item={item}
+                  dir={dir}
+                  unread={count}
+                  onOpen={() => openAsk(notice)}
+                />
+              );
             const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
             const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
             const ch = item.source.channelId ? channelById.get(item.source.channelId) : undefined;
-            const where = ch && !dmChannels.has(ch.id) ? `# ${channelTitle(ch)}` : null;
-            const question = item.question.trim();
+            const where = ch && !unread.dmChannels.has(ch.id) ? `# ${channelTitle(ch)}` : null;
+            const { reason, action } = askWords(t, notice);
+            const title = item.question.trim() || (!where && item.source.label) || reason;
+            const detail = [agent ? shownName(agent.name) : person?.name, title !== reason && reason, where]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <li key={item.id}>
-                <button type="button" className="lab-mural__row" onClick={() => place && onOpen(place)}>
-                  {(agent || person) && (
-                    <span className="lab-mural__lead">
+                <button
+                  type="button"
+                  className="lab-mural__row lab-mural__ask ac-actline"
+                  onClick={() => openAsk(notice)}
+                >
+                  <span className="ac-mediarow ac-mediarow--row">
+                    <span className="ac-mediarow__face">
                       {agent ? (
                         <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
                       ) : person ? (
                         <PersonAvatar id={person.userId} name={person.name} size="sm" />
-                      ) : null}
+                      ) : (
+                        <Icon name="bell" size={16} />
+                      )}
                     </span>
-                  )}
-                  <span className="lab-mural__row-body">
-                    <span className="lab-mural__row-title">{agent?.name ?? person?.name ?? item.question}</span>
-                    <span className="lab-mural__row-detail">
-                      {item.kind === "approval"
-                        ? [where, t("lab.home.reason.approval"), question].filter(Boolean).join(" · ")
-                        : question || t("lab.home.reason.question")}
+                    <span className="ac-mediarow__head">
+                      <b>{title}</b>
                     </span>
+                    {!!count && (
+                      <span className="ac-mediarow__end">
+                        <UnreadBadge count={count} />
+                      </span>
+                    )}
+                    {detail && <span className="ac-mediarow__body lab-mural__row-detail">{detail}</span>}
                   </span>
-                  {count > 1 && <span className="lab-mural__pill-count tabular">{count}</span>}
+                  <Button asChild size="sm" variant={item.kind === "approval" ? "primary" : "default"}>
+                    <span>{action}</span>
+                  </Button>
                 </button>
               </li>
             );
@@ -1056,13 +1083,24 @@ function WaitingTile({
               </li>
             );
           })}
-
-          {unreadItems}
         </ul>
-      ) : !loading ? (
+      ) : !loading && !unread.count ? (
         <p className="lab-mural__empty">{t("lab.home.empty")}</p>
       ) : null}
+      {unread.count > 0 && <UnreadConversations unread={unread} dir={dir} agentName={agentName} onOpen={onOpen} />}
     </section>
+  );
+}
+
+function UnreadBadge({ count }: { count: number }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span className="lab-mural__pill-count tabular" aria-hidden="true">
+        {count}
+      </span>
+      <span className="ac-visually-hidden">{t("shell.unread", { count })}</span>
+    </>
   );
 }
 
@@ -1071,16 +1109,29 @@ function WaitingTile({
  * and what I do right here: Feito (for everyone it reached, with Desfazer) or Amanhã às 9h. The row opens the message
  * the routine posted about it, or its own words whole, as its notice does anywhere else.
  */
-function AlertRow({ orgId, item, dir }: { orgId: string; item: WaitingItem; dir: Dir }) {
+function AlertRow({
+  orgId,
+  item,
+  dir,
+  unread,
+  onOpen,
+}: {
+  orgId: string;
+  item: WaitingItem;
+  dir: Dir;
+  unread: number | undefined;
+  onOpen: () => void;
+}) {
   const { t, i18n } = useTranslation();
-  const open = useNotificationOpener();
   const acts = useAlertActs(orgId, item.id);
   const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
   const due = alertDue(t, i18n.language, item.dueAt);
-  const detail = [agent?.name, due?.text, item.detail, item.source.label].filter(Boolean).join(" · ");
+  const detail = [agent && shownName(agent.name), due?.text, item.detail, item.source.label]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <li className="lab-mural__alert">
-      <button type="button" className="lab-mural__row" onClick={() => open(waitingNotification(item), orgId)}>
+      <button type="button" className="lab-mural__row" onClick={onOpen}>
         {agent ? (
           <span className="lab-mural__lead">
             <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
@@ -1094,6 +1145,7 @@ function AlertRow({ orgId, item, dir }: { orgId: string; item: WaitingItem; dir:
           <span className="lab-mural__row-title">{item.question}</span>
           {detail && <span className="lab-mural__row-detail">{detail}</span>}
         </span>
+        {!!unread && <UnreadBadge count={unread} />}
       </button>
       <span className="lab-mural__alert-acts">
         <Button size="sm" variant="primary" loading={acts.doing === "done"} onClick={acts.done}>

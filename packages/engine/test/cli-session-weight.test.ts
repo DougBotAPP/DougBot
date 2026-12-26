@@ -319,8 +319,8 @@ const CEILING = {
   // on 2026-12-17; 15.400 keeps 53.
   // Direct tool promotion for `read_skill_file`, `run_skill_script`, and `import_file` adds ~2.05k on computer/browser
   // runs and ~0.41k without a computer.
-  agent: { system: 15_600, tools: 33_500 },
-  noComputer: { tools: 25_000 },
-  browser: { tools: 37_700 },
-  doug: { system: 25_200, tools: 27_400 },
+  agent: { system: 15_400, tools: 25_400 },
+  noComputer: { tools: 19_400 },
+  browser: { tools: 31_100 },
+  doug: { system: 22_000, tools: 25_400 },
 };

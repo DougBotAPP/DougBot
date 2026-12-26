@@ -26,7 +26,7 @@ import { canTalkTo, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
@@ -49,12 +49,12 @@ import {
   SELF_REPORT_NOTICES,
 } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
-import { runReadOutsideById } from "./outside";
+import { runReadOutsideById, runsReadingOutside } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 import { stoppedToSend, withoutInboxMessage } from "./run-inbox";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, inSessionOf } from "./run-scope";
 import { tellAgentStopped } from "./run-stopped";
 import {
   type AgentRun,
@@ -286,18 +286,18 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
+    description: `${ASK_TEAM_INTRO} Give full context. They cannot see this chat. Never repeat a request they received. Continue working. Their reply wakes you. Use ask_user for people and tell_agent for jobs.`,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
+        agent: { type: "string", minLength: 2, maxLength: 33, description: "Agent handle (@infra)." },
         question: { type: "string", minLength: 1, maxLength: 16000 },
         optional_contribution: {
           type: "string",
           minLength: 1,
           maxLength: 320,
-          description: "Only for optional advice, once per run: the evidence or check it adds. Omit for required work.",
+          description: "Optional advice only, once per run. State the extra evidence or check.",
         },
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
       },
@@ -436,22 +436,18 @@ export function createAskAgentToolSource(
       const tell = createTellAgentTool(deps);
       // A personal workspace (ADR 0159): the same tools, about the person's own agents.
       return inWorkspaceWords(ctx.db, ctx.orgId, [tool, tell], {
-        [ASK_AGENT_TOOL]: tool.description.replace(ASK_TEAM_EXAMPLE, ASK_PERSONAL_EXAMPLE),
-        [TELL_AGENT_TOOL]: tell.description.replace(TELL_TEAM_EXAMPLE, TELL_PERSONAL_EXAMPLE),
+        [ASK_AGENT_TOOL]: tool.description.replace(ASK_TEAM_INTRO, ASK_PERSONAL_INTRO),
+        [TELL_AGENT_TOOL]: tell.description.replace(TELL_TEAM_INTRO, TELL_PERSONAL_INTRO),
       });
     },
   };
 }
 
 /** How `ask_agent` and `tell_agent` open, and the same in a personal workspace (ADR 0159). */
-const ASK_TEAM_EXAMPLE =
-  "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed.";
-const ASK_PERSONAL_EXAMPLE =
-  "Ask another of this person's agents something, e.g. an agent planning a trip asking @finance how much is set aside for it.";
-const TELL_TEAM_EXAMPLE =
-  "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics.";
-const TELL_PERSONAL_EXAMPLE =
-  "Hand another of this person's agents work to do, or news it should act on, e.g. @inbox to hand a bill it found to @finance, or @trips that the flights are booked so it watches for changes.";
+const ASK_TEAM_INTRO = "Ask another agent of the organization only for expertise you lack.";
+const ASK_PERSONAL_INTRO = "Ask another of this person's agents only for expertise you lack.";
+const TELL_TEAM_INTRO = "Hand another agent of the organization a whole job or actionable news.";
+const TELL_PERSONAL_INTRO = "Hand another of this person's agents a whole job or actionable news.";
 
 /**
  * The agents already in the chain of consultations/requests this run answers (empty when it answers none).
@@ -577,12 +573,12 @@ async function chainOf(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">) 
 function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judge | null }): ToolDefinition {
   return {
     name: TELL_AGENT_TOOL,
-    description: `${TELL_TEAM_EXAMPLE} Give the owner the entire job and context. They cannot see this chat. They involve others as needed and work privately for the same person with their own permissions. People here see the handoff. Carry on. Results return automatically even after your turn. Never poll, resend, schedule a follow_up or notify idle agents. Use ask_agent for questions.`,
+    description: `${TELL_TEAM_INTRO} Give full context. They cannot see this chat. People here see the handoff. The owner works privately for the requester with their own permissions and involves others as needed. Continue working. Results return automatically even after your turn. Never poll, resend, schedule a follow_up or notify idle agents. Use ask_agent for questions.`,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
+        agent: { type: "string", minLength: 2, maxLength: 33, description: "Agent handle (@infra)." },
         message: { type: "string", minLength: 1, maxLength: 16000 },
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         // What it means is told only where it counts: the agents' DM's "Where you are" (`buildRunContext`).
@@ -1213,12 +1209,24 @@ async function handleOf(db: Executor, orgId: string, agentId: string) {
 
 type Deps = { db: Database; pubsub?: PubSub; judge?: Judge | null };
 
-/** Whether a run works in a private DM between agents (it answers another agent there); a routine's room isn't one. */
-async function inAgentsDm(db: Executor, run: Pick<AgentRun, "orgId" | "channelId">) {
+async function cachedChannelKind(db: Executor, orgId: string, channelId: string) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const cached = caches.channels.get(`${orgId}:${channelId}`) as
+      | { kind: "channel" | "dm" | "file"; dmKey: string | null }
+      | null
+      | undefined;
+    if (cached !== undefined) return cached;
+  }
   const [channel] = await db
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
-    .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId)));
+  return channel ?? null;
+}
+
+/** Whether a run works in a private DM between agents (it answers another agent there); a routine's room isn't one. */
+async function inAgentsDm(db: Executor, run: Pick<AgentRun, "orgId" | "channelId">) {
+  const channel = await cachedChannelKind(db, run.orgId, run.channelId);
   return Boolean(channel && isAgentOnlyDm(channel) && !isRoutineRoomKey(channel.dmKey));
 }
 
@@ -1321,6 +1329,28 @@ export interface HandOff {
 /** How many of them the block lists. */
 const HAND_OFFS_LISTED = 8;
 
+/** A full page can hide an older finished answer. The claim checks the whole conversation. */
+export function mayHaveReadyHandOffs(rows: HandOff[]) {
+  return (
+    rows.length >= HAND_OFFS_LISTED ||
+    rows.some((r) => r.status !== "open" && r.reportedAt === null && r.expectsReply !== false)
+  );
+}
+
+type HandOffReader = Pick<
+  AgentRun,
+  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "createdAt"
+>;
+
+/** Listing an answer and claiming it must agree on the conversation. A late
+ * answer stays with the run's own tab, including while another tab is active. */
+function handOffScope(run: HandOffReader) {
+  const thread = replyThreadOf(run);
+  return sql`r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
+      and ${thread ? sql`r.thread_root_id = ${thread}::uuid` : inChannelRun(sql`r`)}
+      and ${inSessionOf(sql`r`, run.createdAt, run.id)}`;
+}
+
 /**
  * What this agent asked or handed off from the conversation `run` works in (in a channel: its thread, or its main
  * timeline) in the last day: still out, or, unless `openOnly`, closed within the hour (or still unreported). Newest
@@ -1328,11 +1358,16 @@ const HAND_OFFS_LISTED = 8;
  */
 export async function handOffsFrom(
   db: Executor,
-  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
-  options: { openOnly?: boolean } = {},
+  run: HandOffReader,
+  options: { openOnly?: boolean; forPersonTurn?: boolean } = {},
 ): Promise<HandOff[]> {
   if (!(await hasConsultations(db, run.orgId))) return [];
-  const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
+  // Two turns can list the same unreported reply before either holds the lock.
+  // Only the winner reads its body, including the answering run's provenance.
+  const words = options.forPersonTurn
+    ? sql`case when c.status = 'open' then c.question else '' end as question,
+        case when c.status = 'failed' and c.reported_at is not null then c.answer end as answer`
+    : sql`c.question, c.answer`;
   const rows = rowsOf<{
     id: string;
     kind: HandOff["kind"];
@@ -1350,20 +1385,18 @@ export async function handOffsFrom(
     outage: boolean | string | null;
     parked: boolean | string | null;
   }>(
-    await db.execute(sql`select c.id, c.kind, c.status, c.question, c.answer, a.handle, c.created_at, c.answered_at,
+    await db.execute(sql`select c.id, c.kind, c.status, ${words}, a.handle, c.created_at, c.answered_at,
         c.reported_at, c.expects_reply, t.status as target_status, t.waiting_machine_id,
         exists (select 1 from agent_consultations s where s.asker_run_id = t.id and s.status = 'open') as handed_on,
         ${outageIn("t")} as outage,
         (c.target_run_id is null and ${wakeWaitsSql(sql`c`)}) as parked
       from agent_consultations c
       join agent_runs r on r.id = c.asker_run_id
-      join channels ch on ch.id = r.channel_id
       join agents a on a.id = c.target_agent_id
       left join agent_runs t on t.id = c.target_run_id
       where c.org_id = ${run.orgId}::uuid and c.asker_agent_id = ${run.agentId}::uuid
         and c.created_at > now() - interval '1 day'
-        and r.channel_id = ${run.channelId}::uuid
-        and (ch.kind <> 'channel' or ${conversation})
+        and ${handOffScope(run)}
         and (c.status = 'open'${options.openOnly ? sql`` : sql` or c.answered_at > now() - interval '1 hour' or c.reported_at is null`})
       order by c.created_at desc
       limit ${HAND_OFFS_LISTED}`),
@@ -1722,6 +1755,42 @@ async function liftsOf(
   };
 }
 
+/** One lookup per batch for everyone who replied or still owes an answer, even when one agent did both. */
+async function handOffTeam(tx: Executor, orgId: string, askerRunIds: string[], claimed: AgentConsultationRow[]) {
+  const people = await tx
+    .select({
+      id: agents.id,
+      handle: agents.handle,
+      pending: sql<boolean>`bool_or(${agentConsultations.status} = 'open')`,
+    })
+    .from(agentConsultations)
+    .innerJoin(agents, and(eq(agents.id, agentConsultations.targetAgentId), eq(agents.orgId, orgId)))
+    .where(
+      and(
+        eq(agentConsultations.orgId, orgId),
+        inArray(agentConsultations.askerRunId, askerRunIds),
+        or(
+          inArray(
+            agentConsultations.id,
+            claimed.map((c) => c.id),
+          ),
+          and(eq(agentConsultations.status, "open"), expectsAnswer()),
+        ),
+      ),
+    )
+    .groupBy(agents.id, agents.handle);
+  const outside = await runsReadingOutside(
+    tx,
+    orgId,
+    claimed.flatMap((c) => (c.status === "answered" && c.answer && c.targetRunId ? [c.targetRunId] : [])),
+  );
+  return {
+    handles: new Map(people.map((a) => [a.id, a.handle])),
+    waiting: people.filter((a) => a.pending),
+    outside: (row: AgentConsultationRow) => row.targetRunId !== null && outside.has(row.targetRunId),
+  };
+}
+
 /**
  * Report once (ADR 0095, ADR doug-0090): the results of all hand-offs (`ask_agent` and `tell_agent` with
  * `expects_reply = true`) that `asker` sent come back together under `pg_advisory_xact_lock`, once none of them is
@@ -1755,26 +1824,9 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
       )
       .returning();
     if (claimed.length === 0) return [];
-    const waiting = await tx
-      .selectDistinct({ id: agents.id, handle: agents.handle })
-      .from(agentConsultations)
-      .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
-      .where(
-        and(
-          eq(agentConsultations.orgId, asker.orgId),
-          eq(agentConsultations.askerRunId, asker.id),
-          expectsAnswer(),
-          eq(agentConsultations.status, "open"),
-        ),
-      );
+    const { handles, waiting, outside } = await handOffTeam(tx, asker.orgId, [asker.id], claimed);
     const pending = waiting.map((w) => `@${w.handle}`).join(", ");
     claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
-    const handles = new Map<string, string>();
-    for (const row of claimed) {
-      if (!handles.has(row.targetAgentId)) {
-        handles.set(row.targetAgentId, await handleOf(tx, row.orgId, row.targetAgentId));
-      }
-    }
     const unansweredHandles = [
       ...new Set(
         claimed
@@ -1799,7 +1851,7 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         batch: claimed.length,
         ...(wake ? { consultationIds } : {}),
         syntheticFailure: row.syntheticFailure,
-        readOutside: await answerReadOutside(tx, row),
+        readOutside: outside(row),
       });
       // A routine's run never reads them itself: all of them land where it reports, so none is lost when it ends unread.
       out.push(await deliverNoticeToRun(tx, asker, notice, { wake, joinRun: !asker.background }));
@@ -1846,23 +1898,20 @@ export interface DrainedPersonHandOffs {
  */
 export async function flushReadyHandOffsForPersonTurn(
   db: Database,
-  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
+  run: HandOffReader,
 ): Promise<DrainedPersonHandOffs | null> {
   if (!(await hasConsultations(db, run.orgId))) return null;
-  const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
   const candidates = rowsOf<{ asker_run_id: string }>(
     await db.execute(sql`select distinct c.asker_run_id
       from ${agentConsultations} c
       join ${agentRuns} r on r.id = c.asker_run_id
-      join ${channels} ch on ch.id = r.channel_id
       where c.org_id = ${run.orgId}::uuid
         and c.asker_agent_id = ${run.agentId}::uuid
         and c.expects_reply = true
         and not ${headsUpSql(sql`c`)}
         and c.status <> 'open'
         and c.reported_at is null
-        and r.channel_id = ${run.channelId}::uuid
-        and (ch.kind <> 'channel' or ${conversation})
+        and ${handOffScope(run)}
         and c.created_at > now() - interval '1 day'`),
   );
   const askerRunIds = [...new Set(candidates.map((c) => c.asker_run_id))].sort();
@@ -1887,31 +1936,14 @@ export async function flushReadyHandOffsForPersonTurn(
       .returning();
     if (claimed.length === 0) return null;
     claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
-    const openSiblings = await tx
-      .selectDistinct({ id: agents.id, handle: agents.handle })
-      .from(agentConsultations)
-      .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
-      .where(
-        and(
-          eq(agentConsultations.orgId, run.orgId),
-          inArray(agentConsultations.askerRunId, askerRunIds),
-          expectsAnswer(),
-          eq(agentConsultations.status, "open"),
-        ),
-      );
-    const handles = new Map<string, string>();
-    for (const row of claimed) {
-      if (!handles.has(row.targetAgentId)) {
-        handles.set(row.targetAgentId, await handleOf(tx, row.orgId, row.targetAgentId));
-      }
-    }
+    const { handles, waiting: openSiblings, outside } = await handOffTeam(tx, run.orgId, askerRunIds, claimed);
     const lines: string[] = [];
     const unansweredHandles: string[] = [];
     for (const row of claimed) {
       const handle = handles.get(row.targetAgentId) ?? "agent";
       const quoted = `"${row.question.slice(0, 200)}${row.question.length > 200 ? "…" : ""}"`;
       if (row.status === "answered" && row.answer) {
-        const readOutside = await answerReadOutside(tx, row);
+        const readOutside = outside(row);
         lines.push(
           `- @${handle} (${row.kind === "note" ? "handed" : "asked"} ${quoted}):\n${answerText(row.answer, handle, readOutside)}`,
         );
@@ -1999,10 +2031,7 @@ export async function onConsultedRunStopped(
   run: { id: string; orgId: string; channelId: string },
   reason: string,
 ) {
-  const [channel] = await deps.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+  const channel = await cachedChannelKind(deps.db, run.orgId, run.channelId);
   if (!channel) return [];
   // A task's thread in an ordinary channel answers the hand-off that started it (`owesTaskHandOff`).
   if (!answersHandOffs(channel) && !(await owesTaskHandOff(deps.db, run))) return [];
@@ -3308,10 +3337,7 @@ export async function cardPlace(
     db: Executor;
   },
 ): Promise<{ channelId: string; threadId: string | null } | null> {
-  const [here] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
+  const here = await cachedChannelKind(ctx.db, ctx.orgId, ctx.channelId);
   if (!here || !isAgentOnlyDm(here)) return personCardPlace(ctx.db, ctx);
   const origin = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   return origin ? { channelId: origin.channelId, threadId: origin.threadId } : null;

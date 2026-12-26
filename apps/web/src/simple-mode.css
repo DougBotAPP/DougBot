@@ -224,7 +224,7 @@ html[data-simple-mode] .lab-side__face > .lab-side__group-face {
 }
 html[data-simple-mode] .lab-side__group-face,
 html[data-simple-mode] .settings-row__icon,
-html[data-simple-mode] .lab-head__brain:not(:hover) {
+html[data-simple-mode] .lab-head__brain:not(:hover, [aria-expanded="true"]) {
   background: var(--lab-theirs);
 }
 html[data-simple-mode][data-shape="lab"] .ac-seg__pill,
@@ -393,8 +393,7 @@ html[data-simple-mode]
   border-top-right-radius: 4px;
 }
 @media (min-width: 601px) {
-  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text,
-  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill {
+  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] > .ac-msg__body {
     --bubble-w: var(--simple-bubble-width);
   }
   html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
@@ -448,6 +447,16 @@ html[data-shape="lab"][data-simple-mode]
   .lab-sessions__close,
   .lab-head__pill,
   .lab-head__brain,
+  .lab-head__brain .mpl-trigger__mark,
+  .lab-head__brain .mpl-trigger__track,
+  .lab-head__brain .mpl-trigger__reveal,
+  .lab-head__brain .mpl-trigger__chevron,
+  .lab-head__brain:hover .mpl-trigger__track,
+  .lab-head__brain:focus-visible .mpl-trigger__track,
+  .lab-head__brain[aria-expanded="true"] .mpl-trigger__track,
+  .lab-head__brain:hover .mpl-trigger__reveal,
+  .lab-head__brain:focus-visible .mpl-trigger__reveal,
+  .lab-head__brain[aria-expanded="true"] .mpl-trigger__reveal,
   .settings__link,
   .ac-composer,
   .ac-composer .ac-btn,
@@ -465,6 +474,9 @@ html[data-shape="lab"][data-simple-mode]
     .lab-side__doug:active,
     .lab-rail__button:active,
     .lab-head .dm-who:active .lab-head__pill,
+    .lab-head__brain:active,
+    .lab-head__brain .mpl-trigger__mark,
+    .lab-head__brain .mpl-trigger__reveal,
     .lab-sessions__tab:active:not(:disabled),
     .ac-composer__send.ac-btn:active:not(:disabled)
   ) {

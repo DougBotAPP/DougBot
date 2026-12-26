@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Where the official DougBot icon PNG may be: `MEETING_LOGO_PNG`, beside this file, or the web app's in a checkout. */
@@ -163,4 +163,27 @@ export async function ensureDougBotLogoY4m(
   writeFileSync(ppmPath, renderDougBotCameraPpm());
   const ok = await ffmpeg(["-i", ppmPath, "-vf", "format=yuv420p", "-r", "1", "-f", "yuv4mpegpipe", targetPath]);
   return ok && existsSync(targetPath) ? targetPath : null;
+}
+
+/** Silent fallback for native capture during navigation and before the virtual mic is installed. */
+export function ensureSilentWav(targetPath: string): string {
+  const size = 48000 * 2;
+  const wav = Buffer.alloc(44 + size);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + size, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(48000, 24);
+  wav.writeUInt32LE(size, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(size, 40);
+  if (!existsSync(targetPath) || !readFileSync(targetPath).equals(wav)) {
+    mkdirSync(dirname(targetPath), { recursive: true });
+    writeFileSync(targetPath, wav);
+  }
+  return targetPath;
 }

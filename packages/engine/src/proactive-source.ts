@@ -2,6 +2,7 @@ import { and, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@d
 import { decidableBySql } from "./approvals";
 import { UUID } from "./authority";
 import { readsOrMayJoin } from "./channels";
+import { reviewOwner } from "./connection-review";
 import { sha256 } from "./crypto";
 import { visibleBoardIdsFor } from "./kanban-access";
 import { levelOf, mailGrants } from "./mail/accounts";
@@ -15,6 +16,7 @@ import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 // Keep IDs and fingerprints in the event, never another copy of a message or its sender.
 export type SourceRef =
   | { kind: "drive" | "whatsapp" | "card" | "portal" | "message"; id: string; stamp: string }
+  | { kind: "review"; id: string }
   | { kind: "approval"; id: string }
   | { kind: "bottleneck"; id: string; hours: number; count: number; at: number }
   | { kind: "mail"; id: string; stamp: string; date: string; replyKey: string };
@@ -95,6 +97,12 @@ export async function currentSources(db: Executor, orgId: string, userId: string
   const ofKind = <K extends SourceRef["kind"]>(kind: K) =>
     items.filter((x): x is WithRef<K> => x.sourceRef?.kind === kind && UUID.test(x.sourceRef.id));
   const { artifacts: a, whatsappChats: w, whatsappAccounts: wa, portalPosts: p, approvals } = schema;
+  const reviews = new Map<string, boolean>();
+  for (const item of ofKind("review")) {
+    const key = `${item.agentId}:${item.sourceRef.id}`;
+    if (!reviews.has(key)) reviews.set(key, !!(await reviewOwner(db, orgId, userId, item.sourceRef.id, item.agentId)));
+    if (reviews.get(key)) valid.add(item.id);
+  }
   const drive = ofKind("drive");
   if (drive.length) {
     const files = await db

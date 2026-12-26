@@ -26,6 +26,7 @@ import {
 } from "@dougbot/client/lib/access-levels";
 import { managesAgent, setsEditors } from "@dougbot/client/lib/audience";
 import { composioConnectText } from "@dougbot/client/lib/composio";
+import { reviewApp } from "@dougbot/client/lib/connect-routines";
 import {
   accountUnchecked,
   asksCount,
@@ -84,7 +85,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
+import { RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { FlowTitle } from "@/components/FlowTitle";
 import { LoadingList, useStepText } from "@/components/Loading";
@@ -1037,8 +1038,10 @@ function DoneStep({
   const { save } = useCustomServerAction(org.id);
   const waiting = item.pending > 0 ? item.server : null;
   const agents = useAgents(org.id);
-  // Every agent uses a catalog app once it is connected; a server still waiting for its tools brings nothing yet.
-  const offer = useRoutineOffer(waiting ? null : item.def?.id, agents.data, agents.isPending);
+  const readers = item.ownerUserId
+    ? agents.data?.filter((a) => a.ownerUserId === item.ownerUserId || item.agentIds.includes(a.id))
+    : agents.data;
+  const offer = useRoutineOffer(item.id, reviewApp(t, item.def, item.server), readers, agents.isPending);
   const startRoutine = useStartRoutine();
   return (
     <ConnectedDone
@@ -1047,12 +1050,12 @@ function DoneStep({
       busy={save.isPending}
       onAdjust={onAdjust}
       onClose={() => {
-        if (offerTaken(offer)) startRoutine(offer);
+        startRoutine(offer);
         onClose();
       }}
       primary={
         // Done waits for the routine's line to load: pressed now, it would make nothing.
-        offer.loading && !waiting ? (
+        offer.loading ? (
           <Button variant="primary" loading>
             {t("connectFlow.done.ok")}
           </Button>
@@ -1069,7 +1072,12 @@ function DoneStep({
                     label: waiting.label,
                     tools: reviewDecisions(reviewToolsOf(t, waiting), {}, new Set()),
                   },
-                  { onSuccess: onClose },
+                  {
+                    onSuccess: () => {
+                      startRoutine(offer);
+                      onClose();
+                    },
+                  },
                 )
               }
             >

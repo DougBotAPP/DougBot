@@ -297,9 +297,9 @@ test("the computer says one ended by itself, and on hello what it holds: a time'
   const startsBefore = t.asked("keep.start").length;
   await again.hello(t.paired.token, { ...SYSTEM, holds: { live: [stale], ended: [] } });
   const later = async () => {
+    // Reconciliation sends keep.end after recording the browser restart and checking the stale hold.
     for (let i = 0; i < 100; i++) {
-      const rows = await t.holds();
-      if (rows.find((h) => h.id === browser?.id)?.endedAt) return rows;
+      if (again.sent.some((s) => s.type === "request" && s.op === "keep.end")) return t.holds();
       await Bun.sleep(10);
     }
     throw new Error("never reconciled");

@@ -26,6 +26,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
+import { PortalBrandButton } from "./PortalBrand";
 import "@/pages/portal-clients.css";
 
 /** A language's own name, as its registry says it (`Deutsch`, `Português (Brasil)`); the code itself when unknown. */
@@ -42,6 +43,12 @@ function languageName(code: string | null, fallback: string): string {
  * (`portalEmbeddedHere`).
  */
 export function PortalClientsSection() {
+  const { org } = useOrg();
+  if (!can(org, "assign_work")) return can(org, "configure") ? <PortalBrandButton key={org.id} /> : null;
+  return <PortalClients key={org.id} />;
+}
+
+function PortalClients() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -59,7 +66,7 @@ export function PortalClientsSection() {
     queryFn: () => portal.clients(org.id),
   });
   // The clients' links come from the same answer, by the client's id, and only for who may manage the portal.
-  const links = clients.data?.links ?? {};
+  const links = changes ? (clients.data?.links ?? {}) : {};
   // The editor works with the list's rows (no `link`: that one comes from `links`, by the client's id).
   const [editing, setEditing] = useState<ClientRow | "new" | null>(null);
   const [removing, setRemoving] = useState<ClientRow | null>(null);
@@ -137,6 +144,7 @@ export function PortalClientsSection() {
   return (
     <div className="ac-groups portal-clients">
       <div className="portal-clients__bar">
+        {can(org, "configure") && <PortalBrandButton />}
         <Button icon="plus" onClick={() => setEditing("new")} disabled={!changes}>
           {t("portalClients.add")}
         </Button>
@@ -231,6 +239,9 @@ export function PortalClientsSection() {
                       />
                       <Button size="sm" icon="copy" onClick={() => copy(links[client.client] as string)}>
                         {t("portalClients.copy")}
+                      </Button>
+                      <Button size="sm" icon="chart" onClick={() => copy(`${links[client.client]}#resultados`)}>
+                        {t("portalClients.brand.copyReport")}
                       </Button>
                     </>
                   ) : (

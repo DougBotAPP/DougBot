@@ -9,6 +9,7 @@ import { buildNumber } from "@/lib/error-reports";
 import { openLink } from "@/lib/open-link";
 import { Assinatura, GroupedFooter, GroupedList, GroupedRow, Text, useToast } from "@/ui";
 import { androidUpdateCopy } from "../updates/android-update-logic";
+import { useLiveUpdate } from "../updates/live-update";
 import { useAndroidAppUpdate } from "../updates/useAndroidAppUpdate";
 import { Page } from "./parts";
 
@@ -32,6 +33,7 @@ export function AboutPage() {
   const toast = useToast();
   const instance = useQuery(instanceQuery(useApi()));
   const { enabled, snapshot, installed, checkNow, startUpdate, cancelUpdate } = useAndroidAppUpdate();
+  const live = useLiveUpdate();
   const w = androidUpdateCopy(i18n.language);
 
   // Before the server answers there is no address to open: the public repository's is by invitation.
@@ -89,6 +91,7 @@ export function AboutPage() {
         {/* A deploy's version can be long (its `APP_VERSION`): under the label, whole. */}
         <GroupedRow label={t("settings.about.version")} sub={instance.data?.version ?? "…"} subLines={2} />
         <GroupedRow label={w.aboutRowLabel} sub={appSub} />
+        {live.ready ? <GroupedRow label={w.liveReady} value={w.liveRestart} chevron onPress={live.restart} /> : null}
         {enabled ? (
           <GroupedRow
             label={updateLabel}

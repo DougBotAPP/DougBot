@@ -148,3 +148,13 @@ routing through `reportHandOffs` so no requester ever hangs until expiration.
   `pending_message_ids` and mid-run steering until the full batch is ready or a person writes.
 - **CLI sessions (`doug-0068`):** `cli-session/lanes.ts` honors `agents.task_limit`, and `send_message` delegates
   through `ask_agent`/`tell_agent`, inheriting the unified contract without adding judges to pure CLI turns.
+
+## 2026-12-26 · Replies claimed by a person's turn
+
+The summary and the claim follow the asking run's thread or main conversation session. When the latest eight
+items fill the summary, the claim also checks for older replies. A new tab leaves the previous tab's replies
+available there. The engine reads the team's names together and checks each answering run's sources independently.
+
+Claiming a reply prevents a later wake. The reply therefore travels with the current request even in a resumed
+CLI session. Two separate deliveries can have identical words. Each reaches the agent once with its source
+markers and the names of colleagues still working. The general work summary omits the rows claimed in this turn.

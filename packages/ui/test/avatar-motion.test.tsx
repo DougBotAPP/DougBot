@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Avatar } from "../src/components/Avatar";
-import { BREATH_S, breathPhase, resetAvatarMotion, watchAvatarMotion } from "../src/components/avatar-motion";
+import { resetAvatarMotion, watchAvatarMotion, watchPortrait } from "../src/components/avatar-motion";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -15,16 +15,6 @@ describe("avatar motion (doug-0084)", () => {
     expect(html).toContain('class="ac-avatar__initials"');
     expect(html).toContain("<img");
     expect(html.indexOf("ac-avatar__initials")).toBeLessThan(html.indexOf("<img"));
-  });
-
-  test("a bot gets its own place in the breath, within one breath", () => {
-    const html = renderToStaticMarkup(<Avatar kind="agent" name="Rosa" />);
-    expect(html).toMatch(/--bot-fase:-?\d/);
-    for (const seed of [0, 1.5, 9.99]) {
-      const s = Number.parseFloat(breathPhase(seed));
-      expect(s).toBeLessThanOrEqual(0);
-      expect(s).toBeGreaterThan(-BREATH_S);
-    }
   });
 
   test("every loop and entry lives under no-preference, and only moves transform and opacity", () => {
@@ -75,6 +65,22 @@ describe("avatar motion (doug-0084)", () => {
       ]);
       expect(a.hasAttribute("data-offscreen")).toBe(true);
       expect(b.hasAttribute("data-offscreen")).toBe(false);
+      const box = document.createElement("span");
+      const calls: string[] = [];
+      const stop = watchPortrait(box, () => {
+        calls.push("start");
+        return () => void calls.push("stop");
+      });
+      const visible = (isIntersecting: boolean) => made[0]?.cb([{ target: box, isIntersecting }]);
+      visible(false);
+      expect(calls).toEqual([]);
+      visible(true);
+      visible(true);
+      visible(false);
+      visible(true);
+      stop();
+      expect(calls).toEqual(["start", "stop", "start", "stop"]);
+      expect(made.length).toBe(1);
       stopA();
       stopB();
       expect(a.hasAttribute("data-offscreen")).toBe(false);

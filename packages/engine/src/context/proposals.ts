@@ -46,6 +46,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishAgentsChanged, publishUserEvent } from "../events";
 import { cutMarked, cutText } from "../format";
 import type { Judge } from "../judge";
+import { announceMessageMemories } from "../message-memories";
 import { notify, resolveNotifications } from "../notifications";
 import { can, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -76,12 +77,16 @@ import {
   checkContent,
   checkPermissionText,
   consolidateItem,
+  editContextItem,
   getContextItems,
   isQuote,
   itemVisibleIn,
   itemWords,
+  listContextItems,
+  mayEditItem,
   REFUSED_CHANGE,
 } from "./items";
+import { correctionCurrent, insertCorrection, lockMemory } from "./memory-corrections";
 import { memoryReviewSettingsOf } from "./memory-review";
 
 const {
@@ -390,7 +395,8 @@ export const WAITING_GROUP = "proposals-waiting";
 
 /**
  * Tells who may decide them that proposals wait: one event per person, and the inbox row of whoever can see and decide
- * one (not the person who asked for it: its card is in front of them; one sent on with "Pedir a um admin" has its own).
+ * one. A requester with a decision card already in front of them needs no reminder. A memory source carries
+ * only the review status, so its requester gets the same reminder as any other reviewer.
  */
 async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Proposal[]) {
   const [first] = proposals;
@@ -404,14 +410,14 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
       proposalId: first.id,
       proposalIds: ids,
     });
-  if (first.askedAt) return;
+  if (first.askedAt && first.target !== "memory") return;
   const waiting: string[] = [];
   for (const userId of people) {
-    if (proposals.some((p) => p.requestedByUserId === userId)) continue;
+    if (first.target !== "memory" && proposals.some((p) => p.requestedByUserId === userId)) continue;
     const mine = await listProposals(deps.db, userId, first.orgId, { status: "pending", ids });
     if (mine.some((p) => p.canDecide)) waiting.push(userId);
   }
-  const proposer = first.proposedByAgentId ?? first.agentId;
+  const proposer = first.target === "memory" ? null : (first.proposedByAgentId ?? first.agentId);
   await notify(deps, {
     orgId: first.orgId,
     userIds: waiting,
@@ -421,6 +427,17 @@ async function announce(deps: { db: Database; pubsub?: PubSub }, proposals: Prop
     actor: proposer ? { type: "agent", id: proposer } : undefined,
     source: { proposalId: first.id },
   }).catch(() => {});
+}
+
+export async function proposeMemoryCorrection(
+  deps: { db: Database; pubsub?: PubSub; judge?: Judge },
+  actorId: string,
+  citation: { orgId: string; messageId: string; memoryId: string },
+  input: { base: string; text: string },
+) {
+  const row = await insertCorrection(deps.db, actorId, citation, input, deps.judge);
+  await announce(deps, [row]);
+  return row.id;
 }
 
 /** How many proposals wait on this person: what the sidebar counts, and what its inbox row stays for. */
@@ -437,7 +454,9 @@ const isAgentSetting = (p: Pick<Proposal, "target">) =>
 
 /** The agent's owner decides it too: its instructions, or access that only goes away. */
 export const ownerDecides = (p: Pick<Proposal, "target" | "access">) =>
-  p.target === "agent_instructions" || (p.target === "agent_access" && !p.access?.some((l) => l.on));
+  p.target === "memory" ||
+  p.target === "agent_instructions" ||
+  (p.target === "agent_access" && !p.access?.some((l) => l.on));
 
 /**
  * Who edits the agent decides it (`editsAgent`, ADR 0085 addendum of 2026-11-17): its role, and a settings row of the
@@ -484,7 +503,15 @@ async function deciders(db: Database, p: Proposal) {
     const [agent] = await db.select({ owner: agents.ownerUserId }).from(agents).where(eq(agents.id, p.agentId));
     if (agent?.owner) ids.add(agent.owner);
   }
+  if (p.target === "memory") {
+    for (const id of ids) if (!(await canReviewCorrection(db, id, p))) ids.delete(id);
+  }
   return [...ids];
+}
+
+async function canReviewCorrection(db: Database, actorId: string, p: Proposal) {
+  const [item] = await listContextItems(db, actorId, p.orgId, { ids: p.itemIds, includeArchived: true });
+  return !!item && (await mayEditItem(db, actorId, item));
 }
 
 /**
@@ -545,6 +572,7 @@ async function unsentHidden(db: Database, actorId: string, p: Proposal) {
 
 async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Membership) {
   const membership = known ?? (await requirePermission(db, actorId, p.orgId, "read"));
+  if (p.target === "memory") return canReviewCorrection(db, actorId, p);
   if (p.target === "agent_settings") return !(await unsentHidden(db, actorId, p)) && maySettle(db, actorId, p);
   if (p.target === "skill") {
     if (p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
@@ -612,11 +640,28 @@ export async function listProposals(
     // Pending first: decided ones are what the cap leaves out.
     .orderBy(desc(sql`${contextProposals.status} = 'pending'`), desc(contextProposals.createdAt))
     .limit(200);
+  // Even a reviewer must still see the source. Keep a person's suggestion between them and its reviewers.
+  const sourceIds = all.flatMap((r) => (r.target === "memory" ? r.itemIds : []));
+  const sources = new Map(
+    (sourceIds.length
+      ? await listContextItems(db, actorId, orgId, { ids: sourceIds, includeArchived: true, limit: sourceIds.length })
+      : []
+    ).map((i) => [i.id, i]),
+  );
   const shown = await proposalsShown(db, actorId, membership, all);
   const rows = can(membership, "review_memory") ? shown : await proposalsVisible(db, actorId, orgId, shown);
   const outdated = await outdatedIds(db, orgId, rows);
   const out: (Proposal & { canDecide: boolean })[] = [];
   for (const r of rows) {
+    if (r.target === "memory") {
+      const item = sources.get(r.itemIds[0] ?? "");
+      if (!item) continue;
+      const review = can(membership, "review_memory") || (await mayEditItem(db, actorId, item));
+      if (!review && actorId !== r.requestedByUserId) continue;
+      const stale = r.status === "pending" && (outdated.has(r.id) || !correctionCurrent(r, item));
+      out.push({ ...r, status: stale ? "stale" : r.status, canDecide: review && !stale && r.status === "pending" });
+      continue;
+    }
     if (await unsentHidden(db, actorId, r)) continue;
     if (outdated.has(r.id)) out.push({ ...r, status: "stale", canDecide: false });
     else out.push({ ...r, canDecide: r.status === "pending" && (await mayDecide(db, actorId, r, membership)) });
@@ -692,7 +737,9 @@ export async function decideProposal(
   if (!(await mayDecide(db, actorId, p)))
     throw new ForbiddenError("Only the agent's owner or an admin can decide this");
   if (p.status !== "pending") throw new ConflictError("This proposal was already decided");
-  if (options.finalText !== undefined && isAgentSetting(p))
+  if (p.target === "memory" && options.via !== undefined)
+    throw new ForbiddenError("A person must review this correction");
+  if (options.finalText !== undefined && (isAgentSetting(p) || p.target === "memory"))
     throw new ValidationError("Only instructions and the workspace context can be edited before accepting");
   // A person may adjust the text before accepting; it still can't carry secrets or permission rules.
   const finalText = options.finalText ?? p.proposedText;
@@ -706,6 +753,7 @@ export async function decideProposal(
   const makesRoutine = decision === "accept" && p.routine !== null && p.agentId !== null;
   if (makesRoutine && !options.pubsub) throw new ValidationError("Making a routine needs the server's events");
   const events = holdEvents(options.pubsub);
+  let corrected: ContextItem | undefined;
   const decided = await db.transaction(async (tx) => {
     const as = tx as unknown as Database;
     let status: Proposal["status"] = decision === "accept" ? "accepted" : "rejected";
@@ -725,6 +773,15 @@ export async function decideProposal(
         ...p.routine,
         agentId: p.agentId,
       });
+    } else if (decision === "accept" && p.target === "memory") {
+      const id = p.itemIds[0];
+      if (!id) throw new NotFoundError("Memory not found");
+      await lockMemory(as, orgId, id);
+      const [item] = await listContextItems(as, actorId, orgId, { ids: [id], includeArchived: true });
+      if (!item) throw new NotFoundError("Memory not found");
+      if (!correctionCurrent(p, item) || (p.agentId && (await getAgent(as, orgId, p.agentId))?.archivedAt))
+        status = "stale";
+      else corrected = await editContextItem(as, actorId, orgId, id, { content: finalText });
     } else if (decision === "accept" && p.target === "skill") {
       if (!(await appliedToSkill({ db: as, blobs }, p))) status = "stale";
     } else if (decision === "accept" && p.target === "org_context") {
@@ -795,7 +852,7 @@ export async function decideProposal(
       await carryOpenRows(tx, p, finalText);
     // The lesson now lives in the instructions (or the org context): its memory item leaves memory,
     // or the prompt would carry it twice.
-    if (status === "accepted" && p.itemIds.length > 0) {
+    if (status === "accepted" && p.target !== "memory" && p.itemIds.length > 0) {
       const promoted = await tx
         .update(contextItems)
         .set({ status: "archived", updatedAt: new Date() })
@@ -808,7 +865,8 @@ export async function decideProposal(
     }
     return row;
   });
-  if (decided.status === "accepted" && decided.agentId) {
+  if (corrected) await announceMessageMemories({ db, pubsub: options.pubsub }, orgId, corrected);
+  if (decided.status === "accepted" && decided.agentId && decided.target !== "memory") {
     // Cleared inside the transaction too: a run reading in between may have cached the agent as it was.
     invalidateOrg(orgId);
     await publishAgentsChanged(events.pubsub, orgId);
@@ -838,10 +896,11 @@ export async function decideProposal(
   }
   // A refusal teaches the right hand nothing (ADR 0137): a lesson is the agent's, and it would carry one person's
   // refusal to everyone else it answers.
-  if (decided.status === "rejected" && !isRightHand(await proposerOf(db, decided)))
+  if (decided.target !== "memory" && decided.status === "rejected" && !isRightHand(await proposerOf(db, decided)))
     await recordRefusal(db, actorId, decided);
   // Also for a row gone stale: it may be the card's last open one.
-  await tellProposer({ db, pubsub: options.pubsub }, decided, options.via).catch(() => {});
+  if (decided.target !== "memory")
+    await tellProposer({ db, pubsub: options.pubsub }, decided, options.via).catch(() => {});
   await settled({ db, pubsub: options.pubsub }, decided).catch(() => {});
   const shownOn = await cardOf(db, decided).catch(() => null);
   if (shownOn) await releaseHeldLine({ db, pubsub: options.pubsub }, orgId, shownOn.messageId);

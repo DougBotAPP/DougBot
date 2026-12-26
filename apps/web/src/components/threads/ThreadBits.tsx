@@ -85,7 +85,7 @@ const UNDO: Partial<Record<ThreadAction, ThreadAction>> = {
  * the closed thread without reopening it (only a person's reply reopens one).
  * The server has no "close when done" yet (ADR 0029, "Not yet").
  */
-export function useThreadControls() {
+export function useThreadControls(options?: { onDone?: (action: ThreadAction, done: ThreadInfo[]) => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -94,20 +94,31 @@ export function useThreadControls() {
   const mutation = useThreadMutation(org.id);
   const [asking, setAsking] = useState<{ threads: ThreadInfo[]; action: "close" | "archive" } | null>(null);
 
-  /** Stops the agent runs still going in these threads (the same "Parar" as the chat's). */
+  /** Stops the agent runs still going or stuck in these threads (the same "Parar" as the chat's). */
   const stopWork = async (threads: ThreadInfo[]) => {
-    for (const thread of threads.filter((x) => x.working)) {
-      const runs = (await api.agents.activeRuns(org.id, thread.channelId).catch(() => null)) ?? [];
+    const targets = threads.filter((x) => x.working || x.wait || x.needsYou);
+    if (targets.length === 0) return;
+    const byChannel = new Map<string, Set<string>>();
+    for (const thread of targets) {
+      let set = byChannel.get(thread.channelId);
+      if (!set) {
+        set = new Set();
+        byChannel.set(thread.channelId, set);
+      }
+      set.add(thread.id);
+    }
+    for (const [channelId, threadIds] of byChannel) {
+      const runs = (await api.agents.activeRuns(org.id, channelId).catch(() => null)) ?? [];
       await Promise.all(
         runs
-          .filter((r) => r.threadId === thread.id)
+          .filter((r) => r.threadId && threadIds.has(r.threadId))
           .map((r) => api.agents.cancelRun(org.id, r.runId).catch(() => undefined)),
       );
     }
     void qc.invalidateQueries({ queryKey: keys.threads(org.id) });
   };
 
-  const run = async (threads: ThreadInfo[], action: ThreadAction, options: { undo?: boolean } = {}) => {
+  const run = async (threads: ThreadInfo[], action: ThreadAction, runOptions: { undo?: boolean } = {}) => {
     const done: ThreadInfo[] = [];
     for (const thread of threads) {
       try {
@@ -116,7 +127,9 @@ export function useThreadControls() {
         toast.show(errorText(t, error), "error");
       }
     }
-    if (done.length === 0 || options.undo === false) return done;
+    if (done.length === 0) return done;
+    options?.onDone?.(action, done);
+    if (runOptions.undo === false) return done;
     const one = done.length === 1 ? done[0] : undefined;
     const back = UNDO[action];
     toast.show(
@@ -130,6 +143,12 @@ export function useThreadControls() {
       back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
     );
     return done;
+  };
+
+  /** Stops any running or stuck work in these threads and runs the action right away. */
+  const stopAndRun = async (threads: ThreadInfo[], action: ThreadAction) => {
+    await stopWork(threads);
+    return run(threads, action);
   };
 
   /** Asks first when someone is still working in a thread that would close or be archived. */
@@ -181,7 +200,7 @@ export function useThreadControls() {
       </DialogFooter>
     </Dialog>
   );
-  return { request, run, dialog, pending: mutation.isPending };
+  return { request, run, stopAndRun, dialog, pending: mutation.isPending };
 }
 
 /**

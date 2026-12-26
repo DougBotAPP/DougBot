@@ -26,7 +26,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory } from "../shared/hooks";
+import { useColors, useDirectory, useNow } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { Meter, PlanModels, Tag, usePlanTone } from "./parts";
 import { coverOf, shareFact, tightestAccount } from "./sheet-logic";
@@ -58,7 +58,7 @@ export function UsageSheet() {
   const alerts = useAiLimits(orgId).data?.alerts ?? [];
   const text = planMeterText(t, i18n.language);
   const accounts = usage.data ? groupUsageAccounts(usage.data.accounts, mine.data) : [];
-  const now = Date.now();
+  const now = useNow(60_000);
   const tight = tightestAccount(accounts, now);
   // The sheet's one way on, its whole width (ui-polish rule 23).
   const seeAll = (
