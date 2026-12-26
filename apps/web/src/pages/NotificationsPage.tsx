@@ -699,7 +699,8 @@ function WhatsAppGiveBack({ n }: { n: AppNotification }) {
   const toast = useToast();
   const giveBack = useWhatsAppChatAgent(org.id, n.source.accountId ?? "");
   const chatId = n.source.chatId;
-  if (!n.source.accountId || !chatId || n.doneAt || n.latest.reason === "failed") return null;
+  if (!n.source.accountId || !chatId || n.doneAt || n.latest.reason === "failed" || n.latest.reason === "follow_up")
+    return null;
   return (
     <div className="nt-steprow">
       <Button

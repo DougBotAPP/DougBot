@@ -136,6 +136,7 @@ export const keys = {
   joinRequests: (orgId: string) => ["org", orgId, "invitations", "join-requests"] as const,
   mySuggestions: (orgId: string) => ["org", orgId, "invitations", "suggestions"] as const,
   inviteLinks: (orgId: string) => ["org", orgId, "invitations", "links"] as const,
+  workResults: (orgId: string) => ["org", orgId, "work-results"] as const,
   usageReport: (orgId: string) => ["org", orgId, "usage-report"] as const,
   composioUsage: (orgId: string) => ["org", orgId, "usage-composio"] as const,
   audit: (orgId: string, query: object) => ["org", orgId, "audit", query] as const,
@@ -362,6 +363,7 @@ export const keys = {
   /** Everything of the WhatsApp numbers, the prefix `whatsapp.changed` refreshes. */
   whatsapp: (orgId: string) => ["org", orgId, "whatsapp"] as const,
   whatsappOverview: (orgId: string) => ["org", orgId, "whatsapp", "overview"] as const,
+  whatsappFunnel: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "funnel"] as const,
   whatsappChats: (orgId: string, accountId: string, options?: { q?: string; filter?: string }) => {
     const q = options?.q?.trim() || "";
     const filter = options?.filter && options.filter !== "all" ? options.filter : "all";

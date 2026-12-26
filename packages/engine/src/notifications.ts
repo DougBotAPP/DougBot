@@ -23,7 +23,7 @@ import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
 import { blockersOf } from "./block-checks";
-import { caches, cachesEnabled, hasOrgResource } from "./cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
@@ -744,6 +744,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     const { userId } = member;
     const row = await upsertOne(deps, input, userId);
     if (!row) continue;
+    if (row.waiting) markOrgResource(input.orgId, "waitingNotifications");
     const view = notificationView(row);
     out.push(view);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.

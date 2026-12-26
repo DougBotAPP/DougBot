@@ -17,7 +17,10 @@ function valid(o: Origin) {
     case "inference":
       return true;
     case "memory":
-      return !o.date || (typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.date));
+      return (
+        (o.id === undefined || (typeof o.id === "string" && id.test(o.id))) &&
+        (!o.date || (typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.date)))
+      );
     case "web":
       try {
         const u = new URL(o.url);

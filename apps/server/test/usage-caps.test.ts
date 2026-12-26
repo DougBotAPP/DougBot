@@ -163,3 +163,17 @@ test("POST /api/hooks/:token returns 429 with Retry-After and records usage_cap 
   };
   expect(hookCalls.calls[0]).toMatchObject({ outcome: "usage_cap", status: 429, runId: null });
 });
+
+test("return estimates require usage access and validated workspace assumptions", async () => {
+  const w = await setupWorkspace();
+  const path = "/usage/results";
+  const json = { hourly: 52, manual: 24, review: 4, rework: 2, exchange: 5.2, fixed: 0, restart: 10 };
+  expect((await w.member(path)).status).toBe(403);
+  expect((await w.member(path, { method: "PUT", json })).status).toBe(403);
+  expect((await w.owner(path, { method: "PUT", json: { ...json, exchange: 0 } })).status).toBe(400);
+  expect((await w.owner(path, { method: "PUT", json })).status).toBe(200);
+  expect(await (await w.owner(path)).json()).toMatchObject({
+    rates: json,
+    continuity: { resumed: 0, attention: 0, events: [] },
+  });
+});

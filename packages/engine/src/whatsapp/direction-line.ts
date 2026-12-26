@@ -1,4 +1,5 @@
 import { and, type Database, eq, schema } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "../cache";
 
 /**
  * What an agent that answers WhatsApp numbers reads in its own block (docs/adr/doug-0004-whatsapp-bridge.md, addendum
@@ -7,6 +8,17 @@ import { and, type Database, eq, schema } from "@dougbot/db";
  * instructions show and the agent follows on the number. Null for an agent that answers none.
  */
 export async function whatsappDirectionLine(db: Database, orgId: string, agentId: string): Promise<string | null> {
+  if (cachesEnabled()) {
+    const any = await hasOrgResource(orgId, "whatsappAccounts", async () => {
+      const [row] = await db
+        .select({ id: schema.whatsappAccounts.id })
+        .from(schema.whatsappAccounts)
+        .where(eq(schema.whatsappAccounts.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return null;
+  }
   const numbers = await db
     .select({ label: schema.whatsappAccounts.label, phone: schema.whatsappAccounts.phone })
     .from(schema.whatsappAccounts)

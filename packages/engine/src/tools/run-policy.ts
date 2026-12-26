@@ -182,7 +182,10 @@ export async function effectiveApprovalsLevel(
 export const asksOf = (level: ApprovalsLevel): { asks?: "always" | "never" } =>
   level === "risky" ? {} : { asks: level };
 
-export type PolicyTool = Pick<ToolDefinition, "name" | "scope" | "connectionId" | "sensitive" | "opensPullRequest">;
+export type PolicyTool = Pick<
+  ToolDefinition,
+  "name" | "scope" | "connectionId" | "sensitive" | "destructiveHint" | "opensPullRequest"
+>;
 
 const ALLOW: PolicyDecision = { action: "allow" };
 const APPROVE: PolicyDecision = { action: "approve" };
@@ -701,6 +704,27 @@ export function toolPolicy(
 ): PolicyDecision {
   const what = toolKind(tool);
   const asks = level === "always" && asksAtAlways(what, tool);
+  // Connection reviews have a single read surface, even on agents that normally never ask.
+  // Directory calls are checked again against the resolved tool.
+  if (authority.kind === "routine" && authority.brief?.review) {
+    const review = authority.brief.review;
+    if (
+      directoryRole(tool as ToolDefinition) ||
+      what.kind === "hand_off" ||
+      what.kind === "pass" ||
+      (!tool.connectionId && tool.name === "set_goal" && !tool.scope)
+    )
+      return ALLOW;
+    if (what.kind === "read" && !tool.sensitive && !tool.destructiveHint) {
+      if (
+        review.kind === "whatsapp"
+          ? !tool.connectionId && ["whatsapp_conversations", "whatsapp_read", "whatsapp_search"].includes(tool.name)
+          : tool.connectionId === review.id
+      )
+        return ALLOW;
+    }
+    return refuse("Only read this connection. Use hand_off to propose the next step for approval.");
+  }
   // A widget's refresh (ADR 0135 §5): reads and `update_widget`, nothing else.
   if (authority.kind === "routine" && authority.brief?.widget) return widgetRunPolicy(what, asks);
   if (what.kind === "widget") return refuse(REFUSALS.widgetToolOnly);

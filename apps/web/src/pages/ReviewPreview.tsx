@@ -17,6 +17,7 @@ import { useApi } from "@/api/context";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CommentSteps } from "@/components/video-review/CommentSteps";
+import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import type { ReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
 import "@/components/video-review/timeline-studio.css";
@@ -67,8 +68,7 @@ export function ReviewPreview({
 }
 
 /**
- * The comments shown: this version's, then the last version's that went to the maker (the mock's "resolvido pela
- * Sony ✓": the new version answers them), in the video's order, numbered as their pins.
+ * Sent notes from the previous round keep their version number until a person checks the new work.
  */
 export function shownNotes(review: VideoReview): VideoReviewNote[] {
   const now = review.notes.filter((n) => n.version === review.version);
@@ -211,8 +211,8 @@ function FeaturedBody({
     const name = n.author?.id === me.user.id ? t("reviewHome.you") : (n.author?.name ?? "");
     const said = n.fromClient
       ? w.editor.fromPortal
-      : n.sent && n.version < review.version && makerShown
-        ? t("reviewHome.resolvedBy", agentGrammar(makerShown))
+      : n.sent && n.version < review.version
+        ? w.version(n.version)
         : n.sent && makerShown
           ? t("reviewHome.sentTo", agentGrammar(makerShown))
           : n.voice
@@ -237,22 +237,26 @@ function FeaturedBody({
     </Link>
   );
   // A video also opens straight on the editor's timeline (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
-  const full = design ? (
-    fullLink
-  ) : (
-    <span className="vr-tl-links">
-      {fullLink}
-      <Link
-        to="/org/$orgId/review/$reviewId"
-        params={{ orgId: org.id, reviewId: review.id }}
-        search={{ tab: "timeline" }}
-        className="rh-more__link"
-      >
-        {w.timeline.tabs.timeline}
-        <Icon name="chevronRight" size={14} />
-      </Link>
-    </span>
-  );
+  const full =
+    design && review.versions.length < 2 ? (
+      fullLink
+    ) : (
+      <span className="vr-tl-links">
+        <ReviewComparison review={review} w={w} video={video} />
+        {fullLink}
+        {!design && (
+          <Link
+            to="/org/$orgId/review/$reviewId"
+            params={{ orgId: org.id, reviewId: review.id }}
+            search={{ tab: "timeline" }}
+            className="rh-more__link"
+          >
+            {w.timeline.tabs.timeline}
+            <Icon name="chevronRight" size={14} />
+          </Link>
+        )}
+      </span>
+    );
 
   return (
     <section className="rh-feature" aria-label={review.title}>
@@ -342,7 +346,7 @@ function FeaturedBody({
         ) : (
           <ul className="rh-notes__list" aria-label={t("reviewHome.comments")}>
             {notes.map((n) => (
-              <li key={n.id} className="rh-note" data-resolved={(n.sent && n.version < review.version) || undefined}>
+              <li key={n.id} className="rh-note" data-previous={(n.sent && n.version < review.version) || undefined}>
                 {n.atMs !== null && !design ? (
                   <button
                     type="button"

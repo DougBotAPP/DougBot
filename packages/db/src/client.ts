@@ -275,6 +275,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
   // When a background work expects to be done (`agent_works.estimate_at`, docs/adr/doug-0066-background-line.md).
   `ALTER TABLE "agent_works" ADD COLUMN IF NOT EXISTS "estimate_at" timestamp with time zone`,
+  // Review a correction of the exact item cited by an answer (ADR 0017).
+  `ALTER TYPE "proposal_target" ADD VALUE IF NOT EXISTS 'memory'`,
   // An idea that is a routine to make (`context_proposals.routine`, docs/adr/doug-0055-redesign-vidro.md).
   `ALTER TABLE "context_proposals" ADD COLUMN IF NOT EXISTS "routine" jsonb`,
   // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14); read only by the next line.
@@ -345,6 +347,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "doug_team" jsonb`,
   // A separate operation: its agents' copies elsewhere carry only their craft (docs/adr/doug-0035-separate-operation.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "separate_operation" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "return_rates" jsonb`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "kept_names" text[] NOT NULL DEFAULT '{}'::text[]`,
   // WhatsApp numbers and their conversations (`schema/whatsapp.ts`).
   `CREATE TABLE IF NOT EXISTS "whatsapp_accounts" (
@@ -467,12 +470,17 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "notes" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "dossier" jsonb`,
+  // The number's own sales funnel (docs/adr/doug-0246-whatsapp-funnel.md).
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal" jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal_due_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_deal_due" ON "whatsapp_chats" ("deal_due_at") WHERE "deal_due_at" IS NOT NULL`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
   // The ad a contact wrote from (docs/adr/doug-0236-whatsapp-ad-origin.md).
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "ad_origin" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_first_ad" ON "whatsapp_messages" ("chat_id", "at", "id") WHERE "ad_origin" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_messages_ad_origin" ON "whatsapp_messages" ("account_id", "at" DESC) WHERE "ad_origin" IS NOT NULL`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
@@ -950,6 +958,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_id_brain_session_id_index" ON "agent_runs" USING btree ("org_id","brain_session_id") WHERE "agent_runs"."brain_session_id" is not null`,
   `CREATE INDEX IF NOT EXISTS "agent_scopes_connection_id_index" ON "agent_scopes" USING btree ("connection_id") WHERE "agent_scopes"."connection_id" is not null`,
   // The approval portal kept in this server (docs/adr/doug-0031-embedded-approval-portal.md, `schema/portal.ts`).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "portal_brand" jsonb`,
   // The WhatsApp number its notices go out as, and how long two notices of the same client wait to become one.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "portal_notice_number" uuid`,
   // Who chose that number: a person's id, with no foreign key here as its number's own added column has none.
@@ -2516,6 +2525,10 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE "meeting_calendar_rules" ADD COLUMN IF NOT EXISTS "follow_up_days" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "action_check_at" timestamp with time zone`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "action_tasks_created" boolean NOT NULL DEFAULT false`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_action_check_idx" ON "meeting_sessions" ("action_check_at") WHERE "action_check_at" IS NOT NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_calendar_rules_org_user_uidx" ON "meeting_calendar_rules" ("org_id", "user_id")`,
   `CREATE TABLE IF NOT EXISTS "meeting_scheduled_events" (
     "id" uuid PRIMARY KEY NOT NULL,

@@ -798,12 +798,7 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
       deps,
       done,
       `${done.kind === "image" ? "Imagem pronta" : "Vídeo pronto"}: ${row.prompt.slice(0, 200)}`,
-      {
-        id: artifact.id,
-        version: artifact.version,
-        title: artifact.title,
-        generation: lookOf(done),
-      },
+      { artifacts: [{ id: artifact.id, version: artifact.version, title: artifact.title, generation: lookOf(done) }] },
     );
   }
   return done ?? row;
@@ -934,14 +929,9 @@ async function runIsOver(db: Database, runId: string): Promise<boolean> {
 }
 
 /** The agent's message with its file (or why there's none), in the conversation it asked from. */
-async function postFromAgent(
-  deps: MediaDeps,
-  row: MediaRow,
-  body: string,
-  artifact?: { id: string; version: number; title: string; generation: GenerationLook },
-) {
-  if (!row.agentId || !row.channelId) return;
-  if (await shownInReply(deps.db, row)) return;
+async function postFromAgent(deps: MediaDeps, row: MediaRow, body: string, meta: Record<string, unknown> = {}) {
+  if (!row.agentId || !row.channelId) return false;
+  if (await shownInReply(deps.db, row)) return true;
   const [run] = row.runId
     ? await deps.db.select({ hop: agentRuns.hop }).from(agentRuns).where(eq(agentRuns.id, row.runId))
     : [];
@@ -951,9 +941,10 @@ async function postFromAgent(
     threadId: row.threadId,
     author: { type: "agent", agentId: row.agentId, runId: null, hop: run?.hop ?? 1, stretchId: null },
     body,
-    meta: artifact ? { artifacts: [artifact] } : {},
+    meta,
   });
   if (deps.artifacts.pubsub) await publishMessageCreated(deps.artifacts.pubsub, messageView(message));
+  return true;
 }
 
 /** `media.poll`: asks the service until the generation ends, then saves it (and posts it, for an agent's). */
@@ -1147,8 +1138,8 @@ function mediaTool(
     name,
     description:
       kind === "image"
-        ? `Generate an image with AI and save it to the Drive; it comes attached to your reply. Paid in credits from the workspace's media wallet (1,000 credits = US$ 1), within your monthly allowance of ${limits.monthly}. Write the prompt in English, detailed (subject, setting, light, framing, style). To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\`. Models:\n${modelLines(models, "image")}`
-        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet (1,000 credits = US$ 1), within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Write the prompt in English, describing motion and camera. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
+        ? `Generate an image with AI and save it to the Drive; it comes attached to your reply. Paid in credits from the workspace's media wallet, within your monthly allowance of ${limits.monthly}. Write the prompt in English, detailed (subject, setting, light, framing, style). To edit or keep a person or product the same, pass Drive pictures in \`reference_ids\`. Models:\n${modelLines(models, "image")}`
+        : `Generate a video with AI and save it to the Drive. It takes one to five minutes: the call returns at once and the video is posted in this conversation when it's ready (tell the person it's on its way). Paid in credits per second from the workspace's media wallet, within your monthly allowance of ${limits.monthly}${limits.askAbove !== null ? `; above ${limits.askAbove} credits a person approves it first, and always when a reference video is in it (its price comes from the service)` : ""}. Write the prompt in English, describing motion and camera. Files are Drive or attachment ids: \`opening_image_id\` starts the video from a picture and \`closing_image_id\` ends it on another (only with an opening one), \`reference_ids\` keep people or products consistent, \`video_reference_ids\` give motion, camera or a clip to edit, \`audio_reference_ids\` a voice, music or sound to follow. Pick a model that takes the files you have. Models:\n${modelLines(models, "video")}`,
     scope: "",
     // A generation above the agent's threshold waits for a person's yes; under it, nobody is asked.
     sensitive: limits.askAbove !== null,
@@ -1207,7 +1198,12 @@ function mediaTool(
               },
             }
           : {}),
-        why: { type: "string", maxLength: 300, description: "When it needs approval: what this is for, in one line." },
+        why: {
+          type: "string",
+          maxLength: 300,
+          description:
+            "When it needs approval, explain the purpose in one line. Quote costs only in credits, without currency conversions.",
+        },
       },
       required: ["model", "prompt"],
       additionalProperties: false,
@@ -1335,10 +1331,17 @@ function mediaTool(
             isError: true,
           };
         }
+        // After approval there is no live tool chip. Give the generation its place now, even if the agent
+        // spends the whole render thinking. The poller and the next reply must both leave that one card in place.
+        const shown =
+          ctx.resumingApproval &&
+          row.status === "running" &&
+          (await postFromAgent(deps, row, "", { generations: [pendingOf(row)] }).catch(() => false));
+        const posted = shown ? { generationPosted: true } : {};
         if (kind === "video") {
           return {
             content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself. ${FRAME_SAYS}`,
-            data: { generation: pendingOf(row) },
+            data: { generation: pendingOf(row), ...posted },
           };
         }
         // An image: wait for it here, so it comes with the reply.
@@ -1351,7 +1354,7 @@ function mediaTool(
         if (current.status === "running") {
           return {
             content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready. ${FRAME_SAYS}`,
-            data: { generation: pendingOf(row) },
+            data: { generation: pendingOf(row), ...posted },
           };
         }
         // The turn may have ended while the picture was drawn (a message read halfway): no reply is left to carry it.
@@ -1365,6 +1368,7 @@ function mediaTool(
         return {
           content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits). ${FRAME_SAYS} Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
           data: {
+            ...posted,
             artifact: {
               id: done.artifactId,
               version: 1,

@@ -98,7 +98,11 @@ export function useOpenPlace() {
       return;
     }
     if (place.kind === "proposals") {
-      void navigate({ to: "/org/$orgId/proposals", params: { orgId: place.orgId }, search: {} });
+      void navigate({
+        to: "/org/$orgId/proposals",
+        params: { orgId: place.orgId },
+        search: { proposal: place.proposalId },
+      });
       return;
     }
     if (place.kind === "portal") {

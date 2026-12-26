@@ -36,7 +36,7 @@ const agent = (id: string, role: string, extra: Partial<Agent> = {}) =>
   ({ id, name: id, role, canManageRoutines: true, canTalk: true, ...extra }) as Agent;
 
 describe("the routine each app brings", () => {
-  test("one per app: a mailbox, a catalog app, none for an app without one", () => {
+  test("mail, catalog apps and a daily fallback for any other connection", () => {
     expect(connectRoutineOf("mailbox")?.template).toBe("inbox");
     expect(connectRoutineOf("stripe")?.template).toBe("failed");
     expect(connectRoutineOf("abacatepay")?.template).toBe("failed");
@@ -46,7 +46,11 @@ describe("the routine each app brings", () => {
     expect(connectRoutineOf("google-calendar")?.template).toBe("dayPlan");
     expect(connectRoutineOf("himetrica")?.template).toBe("traffic");
     expect(connectRoutineOf("posthog")?.template).toBe("traffic");
-    expect(connectRoutineOf("notion")).toBeNull();
+    expect(connectRoutineOf("notion")?.template).toBe("review");
+    expect(ruleOf("mailbox", 0)).toEqual({ freq: "daily", interval: 1, times: ["08:00"] });
+    const rows = [{ reviewId: "first", name: "routines.presets.review.name" }];
+    expect(connectRoutineMade(t, of("custom"), rows, "second")).toBe(false);
+    expect(connectRoutineMade(t, of("custom"), [{ reviewId: "first", name: "renamed" }], "first")).toBe(true);
     expect(connectRoutineOf(null)).toBeNull();
   });
 

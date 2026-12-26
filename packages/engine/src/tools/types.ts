@@ -68,6 +68,8 @@ export interface ToolContext {
    * when its command policy would hold it. Never set from a call's input.
    */
   approved?: boolean;
+  /** Resuming a paused conversation, outside the live tool call that normally shows a generation. */
+  resumingApproval?: boolean;
   /** The person who approved it, when one did (`executeApproved`); never from a call's input. */
   approvedBy?: string;
   /**
@@ -156,6 +158,8 @@ export interface ToolDefinition {
   sharedName?: string;
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
+  /** A server flagged the operation as destructive even though someone classified it as a read. */
+  destructiveHint?: boolean;
   /**
    * Every call is a draft a person sends from its card (a post, a direct message), whatever the agent's approvals
    * level, and never kept by "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md). Set with `sensitive`.
