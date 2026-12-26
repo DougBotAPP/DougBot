@@ -7235,6 +7235,7 @@ const TimelineRow = memo(function TimelineRow({
   const inChannel = threadsView !== null;
   const threadKnown = threadsView?.byId.has(m.id) ?? false;
   const [active, setActive] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const agent = m.author.type === "agent" ? dir.agentById.get(m.author.id ?? "") : undefined;
   const person = m.author.type === "person" ? dir.memberById.get(m.author.id ?? "") : undefined;
   // An agent's message that mentions agents has one too: whom it handed work to, and who it only mentioned (ADR 0089).
@@ -7649,6 +7650,7 @@ const TimelineRow = memo(function TimelineRow({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = msgLook?.style === "bubbles";
+  const hasWho = Boolean(m.author.id && agent && namesShown && !live && (!askOnly || roleLine));
   const authorNode =
     m.author.type === "app" ? (
       <AppAuthorTags name={name} sender={app?.sender ?? null} />
@@ -7794,6 +7796,7 @@ const TimelineRow = memo(function TimelineRow({
           )
         }
         author={authorNode}
+        hasWho={hasWho}
         via={whatsapp ? { mark: <WhatsAppMark size={14} />, tip: t("apps.whatsappTip", { person: name }) } : undefined}
         time={
           live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
@@ -7898,7 +7901,7 @@ const TimelineRow = memo(function TimelineRow({
           // Ended badly while at work: what went wrong, how to fix it, and its tools as far as they got.
           <Parts resetKey={m}>
             {liveFailed && (
-              <div className="ac-msg__error-row" role="alert">
+              <div className="ac-msg__error-row" data-has-acts="" role="alert">
                 <p className="ac-msg__error ac-iconline">
                   <Icon name="alert" size={16} />
                   {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
@@ -8386,7 +8389,8 @@ const TimelineRow = memo(function TimelineRow({
                   active={active}
                   initial={m.reactions}
                   quick={<ReplyButton message={m} />}
-                  more={<MessageMoreMenu entries={menu.more} />}
+                  more={<MessageMoreMenu entries={menu.more} onOpenChange={setMoreOpen} />}
+                  moreOpen={moreOpen}
                 />
               )}
               {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}

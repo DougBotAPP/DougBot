@@ -5,9 +5,11 @@ import {
   isValidElement,
   type MouseEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,12 +20,124 @@ import { hoverless, movesByKeys } from "../device";
 import { Icon, type IconName } from "../icons/Icon";
 import { MenuAt } from "./Menu";
 import { type MessageLook, MessageLookContext } from "./MessageLookContext";
+import { MessageOpenContext } from "./message-open";
 import { Tip } from "./Tip";
 
 export { type MessageLook, MessageLookContext };
 
 /** What a row's `MessageText` holds besides its words in `bubbles`: the name on top, the time at the end. */
-const BubbleContext = createContext<{ head: ReactNode; tail: ReactNode; quote?: ReactNode } | null>(null);
+const BubbleContext = createContext<{
+  head: ReactNode;
+  hasVisibleHead: boolean;
+  tail: ReactNode;
+  quote?: ReactNode;
+  own: boolean;
+  streaming: boolean;
+  stampStatusKey: string;
+} | null>(null);
+
+const INLINE_END_TAGS = new Set(["P", "UL", "OL"]);
+
+function toggleAttr(el: Element | null, name: string, on: boolean) {
+  if (!el) return;
+  if (on) {
+    if (!el.hasAttribute(name)) el.setAttribute(name, "");
+  } else if (el.hasAttribute(name)) {
+    el.removeAttribute(name);
+  }
+}
+
+/** Syncs structural attributes on `.ac-msg__text` so CSS avoids per-mutation `:has()` checks. */
+function syncTextAttrs(el: HTMLDivElement, own: boolean, streaming: boolean, hasStamp: boolean) {
+  let directMd: Element | null = null;
+  let directMdNonEmpty = false;
+  let lastBlockNotInline = false;
+  let stampEl: Element | null = null;
+  for (let child = el.firstElementChild; child; child = child.nextElementSibling) {
+    if (!directMd && child.classList.contains("md")) {
+      directMd = child;
+      if (child.childNodes.length > 0) {
+        directMdNonEmpty = true;
+        const last = child.lastElementChild;
+        if (last && !INLINE_END_TAGS.has(last.tagName)) lastBlockNotInline = true;
+      }
+    }
+    if (child.classList.contains("ac-msg__stamp")) stampEl = child;
+  }
+  toggleAttr(el, "data-has-md", directMd !== null);
+  toggleAttr(el, "data-wide", Boolean(directMd && el.querySelector(".md__table, .code-card")));
+  let stampStatusNonEmpty = false;
+  let stampOwnStatusVisible = false;
+  if (stampEl) {
+    const status = stampEl.querySelector(".ac-msg__status");
+    if (status) {
+      if (status.childNodes.length > 0) stampStatusNonEmpty = true;
+      if (own) {
+        for (let sc = status.firstElementChild; sc; sc = sc.nextElementSibling) {
+          if (!sc.classList.contains("ac-visually-hidden")) {
+            stampOwnStatusVisible = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  const stampBlock =
+    lastBlockNotInline ||
+    (hasStamp && !directMdNonEmpty) ||
+    (streaming && hasStamp) ||
+    (hasStamp && !own && stampStatusNonEmpty) ||
+    (hasStamp && own && stampOwnStatusVisible);
+  toggleAttr(el, "data-stamp-block", stampBlock);
+  toggleAttr(el, "data-stamp-status", hasStamp && !own && stampStatusNonEmpty);
+  toggleAttr(el, "data-before-pill", Boolean(el.nextElementSibling?.classList.contains("ac-eventpill")));
+}
+
+/** Syncs structural attributes on `.ac-msg` and `.ac-msg__body` so CSS avoids `:has()` across message lists. */
+function syncRowAttrs(rowEl: HTMLElement, bodyEl: HTMLDivElement, mine: boolean, grouped: boolean, inBubble: boolean) {
+  let hasActions = false;
+  let sawText = false;
+  let hanging = false;
+  let lastMeaningful: Element | null = null;
+  for (let child = bodyEl.firstElementChild; child; child = child.nextElementSibling) {
+    const cl = child.classList;
+    const isActions = cl.contains("ac-msg__actions");
+    const isHidden = cl.contains("ac-visually-hidden");
+    const isOwnFoot = cl.contains("ac-msg__own-foot");
+    if (isActions) hasActions = true;
+    if (!isActions && !isHidden) lastMeaningful = child;
+    if (cl.contains("ac-msg__text")) {
+      sawText = true;
+      toggleAttr(child, "data-before-pill", Boolean(child.nextElementSibling?.classList.contains("ac-eventpill")));
+    } else if (mine && sawText && !isActions && !isOwnFoot && child.childNodes.length > 0) {
+      hanging = true;
+    }
+  }
+  toggleAttr(bodyEl, "data-has-actions", hasActions);
+  toggleAttr(rowEl, "data-hanging", mine && hanging);
+  const endsTalk = Boolean(
+    lastMeaningful?.classList.contains("ag-rcs") && lastMeaningful.lastElementChild?.classList.contains("ag-rc--talk"),
+  );
+  toggleAttr(rowEl, "data-ends-talk", endsTalk);
+  toggleAttr(
+    rowEl,
+    "data-grouped-card",
+    grouped && !sawText && Boolean(bodyEl.querySelector(".rq, .mi-card, .iw-card, .brw-ac")),
+  );
+  toggleAttr(rowEl, "data-rq-dated", !inBubble && Boolean(bodyEl.querySelector(".rq.rq--alone.rq--dated")));
+  const authorEl = rowEl.querySelector(".ac-msg__author");
+  if (authorEl) {
+    let hasWho = false;
+    for (let c = authorEl.firstElementChild; c; c = c.nextElementSibling) {
+      if (c.classList.contains("vd-who")) {
+        hasWho = true;
+        break;
+      }
+    }
+    toggleAttr(authorEl, "data-who", hasWho);
+    toggleAttr(rowEl, "data-who", hasWho);
+  }
+}
 
 export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
   /** The avatar element. Omitted for grouped (continuation) messages. */
@@ -96,6 +210,8 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   via?: { mark: ReactNode; tip: string };
   /** A line under the message, the same on a first and a grouped one (e.g. a receipt with words). */
   foot?: ReactNode;
+  /** Author line includes `.vd-who` role/time metadata (group agent row). */
+  hasWho?: boolean;
   /**
    * The row's actions on touch, which has no hover: a tap on the row (not on a link or a button in it) opens these
    * items (`MenuReactions`, `MenuItem`…) in a menu beside the row, under it or over it, never on its text, and lights
@@ -159,6 +275,7 @@ export function Message({
   aside,
   via,
   foot,
+  hasWho,
   menu,
   className,
   onClick,
@@ -177,6 +294,15 @@ export function Message({
   const tipId = useId();
   const noteId = useId();
   const row = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const openCount = useRef(0);
+  const onOpenDelta = useCallback((delta: number) => {
+    openCount.current = Math.max(0, openCount.current + delta);
+    const el = row.current;
+    if (!el) return;
+    if (openCount.current > 0) el.dataset.hasOpen = "true";
+    else delete el.dataset.hasOpen;
+  }, []);
   const tap = useRef({ x: 0, y: 0 });
   const [menuAt, setMenuAt] = useState<ReturnType<typeof menuPlace>>(null);
   const menuOpen = Boolean(menu) && menuAt !== null;
@@ -243,17 +369,16 @@ export function Message({
       {status.label}
     </span>
   );
+  const headHidden = Boolean(grouped || waiting || mine || cardHead);
+  const headHasMeta = Boolean(note) || (!footed && !inBubble && Boolean(statusNode));
   const head = (
     <div
-      className={
-        grouped || waiting || mine || cardHead
-          ? "ac-visually-hidden"
-          : inBubble
-            ? "ac-msg__bubble-head"
-            : "ac-msg__head"
-      }
+      className={headHidden ? "ac-visually-hidden" : inBubble ? "ac-msg__bubble-head" : "ac-msg__head"}
+      data-head-meta={headHasMeta ? "" : undefined}
     >
-      <span className="ac-msg__author">{author}</span>
+      <span className="ac-msg__author" data-who={hasWho ? "" : undefined}>
+        {author}
+      </span>
       {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
       {(!inBubble || mine) && viaMark(false)}
       {(!inBubble || mine) && clock}
@@ -287,6 +412,42 @@ export function Message({
   // A headed row of mine keeps nothing at the bubble's end (its time and receipt are on the line above it), unless it
   // is still sending or failed.
   const stamped = inBubble && !(headed && !statusNode);
+  const stampHasAside = Boolean(stamped && aside);
+  const stampHasVia = Boolean(stamped && !statusNode && !(mine && ownHead != null) && via);
+  const hasTopReply = Boolean(quote && !quoteInBubble);
+  const isMine = Boolean(mine);
+  const isGrouped = Boolean(grouped);
+  const isStreaming = Boolean(streaming);
+  const hasFoot = Boolean(foot);
+  const hasFootAside = Boolean(footAside);
+  const statusLabelClass = isValidElement<{ className?: string }>(status?.label)
+    ? (status.label.props.className ?? "")
+    : "";
+  const hasStatusLabel = status?.label != null && status?.label !== false && status?.label !== "";
+  const stampStatusKey = status
+    ? `${status.icon ?? ""}|${status.mark ? 1 : 0}|${hasStatusLabel ? 1 : 0}|${statusLabelClass}`
+    : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync DOM data attributes when row layout or footer presence changes
+  useLayoutEffect(() => {
+    const rowEl = row.current;
+    const bodyEl = bodyRef.current;
+    if (!rowEl || !bodyEl) return;
+    syncRowAttrs(rowEl, bodyEl, isMine, isGrouped, inBubble);
+  }, [isMine, isGrouped, inBubble, hasWho, hasFoot, hasFootAside]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach observer when footer container mounts or unmounts
+  useEffect(() => {
+    const rowEl = row.current;
+    const bodyEl = bodyRef.current;
+    if (!rowEl || !bodyEl || typeof MutationObserver === "undefined") return;
+    const sync = () => syncRowAttrs(rowEl, bodyEl, isMine, isGrouped, inBubble);
+    // Shallow childList observer on `.ac-msg__body` (never subtree text) catches async cards/reactions/receipts
+    // without disconnecting/reconnecting or firing on streaming token updates.
+    const mo = new MutationObserver(sync);
+    mo.observe(bodyEl, { childList: true });
+    const footEl = bodyEl.querySelector(".ac-msg__foot");
+    if (footEl) mo.observe(footEl, { childList: true });
+    return () => mo.disconnect();
+  }, [isMine, isGrouped, inBubble, hasFoot, hasFootAside]);
   const stamp = stamped ? (
     <span className="ac-msg__stamp">
       {/* Beside the time: a later row of a headed run of mine has its time on the run's first line. */}
@@ -348,6 +509,10 @@ export function Message({
       data-faces={look?.faces === false && !mine ? "false" : undefined}
       data-run={mine || drawn === "bubbles" ? run : undefined}
       data-menu-open={menuOpen ? "true" : undefined}
+      data-has-reply={hasTopReply ? "" : undefined}
+      data-stamp-aside={stampHasAside ? "" : undefined}
+      data-stamp-via={stampHasVia ? "" : undefined}
+      data-who={hasWho ? "" : undefined}
       onFocus={(e) => {
         onFocus?.(e);
         if (footed) setKeysIn(movesByKeys());
@@ -387,7 +552,12 @@ export function Message({
       ) : (
         <span className="ac-msg__avatar">{avatar}</span>
       )}
-      <div className="ac-msg__body" style={stacked ? { display: "flex", flexDirection: "column" } : undefined}>
+      <div
+        ref={bodyRef}
+        className="ac-msg__body"
+        data-own-head={headed ? "" : undefined}
+        style={stacked ? { display: "flex", flexDirection: "column" } : undefined}
+      >
         {(!inBubble || mine) && head}
         {headed && (
           <div className="ac-msg__own-head" aria-hidden="true">
@@ -396,21 +566,35 @@ export function Message({
             {!statusNode && aside && <span className="ac-msg__aside">{aside}</span>}
           </div>
         )}
-        <BubbleContext.Provider
-          value={useMemo(
-            () =>
-              inBubble || (quote && quoteInBubble)
-                ? {
-                    head: inBubble && !mine ? head : null,
-                    tail: inBubble ? stamp : null,
-                    quote: quoteInBubble && quote,
-                  }
-                : null,
-            [inBubble, quote, quoteInBubble, mine, head, stamp],
-          )}
-        >
-          {children}
-        </BubbleContext.Provider>
+        <MessageOpenContext.Provider value={onOpenDelta}>
+          <BubbleContext.Provider
+            value={useMemo(
+              () =>
+                inBubble || (quote && quoteInBubble)
+                  ? {
+                      head: inBubble && !mine ? head : null,
+                      hasVisibleHead: Boolean(inBubble && !mine && !headHidden),
+                      tail: inBubble ? stamp : null,
+                      quote: quoteInBubble && quote,
+                      own: isMine,
+                      streaming: isStreaming,
+                      stampStatusKey,
+                    }
+                  : {
+                      head: null,
+                      hasVisibleHead: false,
+                      tail: null,
+                      quote: undefined,
+                      own: isMine,
+                      streaming: isStreaming,
+                      stampStatusKey,
+                    },
+              [inBubble, quote, quoteInBubble, mine, head, headHidden, stamp, isMine, isStreaming, stampStatusKey],
+            )}
+          >
+            {children}
+          </BubbleContext.Provider>
+        </MessageOpenContext.Provider>
         {footed && (
           // The head (hidden) reads the time; here it is for the eye, its details on hover. One per run: its rows
           // are minutes apart at most (they group). The receipt's mark ends this line, so it never adds one. A
@@ -468,8 +652,53 @@ export interface MessageTextProps extends HTMLAttributes<HTMLDivElement> {
 
 export function MessageText({ className, opens = true, closes = true, children, ...rest }: MessageTextProps) {
   const bubble = useContext(BubbleContext);
+  const ref = useRef<HTMLDivElement>(null);
+  const hasStamp = Boolean(closes && bubble?.tail);
+  const hasBubbleHead = Boolean(opens && bubble?.hasVisibleHead);
+  const own = Boolean(bubble?.own);
+  const streaming = Boolean(bubble?.streaming);
+  const stampStatusKey = bubble?.stampStatusKey ?? "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync data-stamp-block/data-stamp-status synchronously whenever status props (e.g. slowSend / offline) change
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    syncTextAttrs(el, own, streaming, hasStamp);
+  }, [own, streaming, hasStamp, stampStatusKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-attach stamp observer when status structure changes
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof MutationObserver === "undefined") return;
+    const observedMd = new WeakSet<Element>();
+    const observedStamp = new WeakSet<Element>();
+    const observeChildren = (mo: MutationObserver) => {
+      for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
+        if (c.classList.contains("md") && !observedMd.has(c)) {
+          observedMd.add(c);
+          mo.observe(c, { childList: true });
+        } else if (hasStamp && c.classList.contains("ac-msg__stamp") && !observedStamp.has(c)) {
+          observedStamp.add(c);
+          mo.observe(c, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        }
+      }
+    };
+    // Observe direct child changes on `.ac-msg__text` and `.md` (new blocks), plus `.ac-msg__stamp` subtree
+    // (lazy AwayPill / status class toggles) without observing `<p>` text so streaming tokens do zero work.
+    const mo = new MutationObserver(() => {
+      observeChildren(mo);
+      syncTextAttrs(el, own, streaming, hasStamp);
+    });
+    mo.observe(el, { childList: true });
+    observeChildren(mo);
+    return () => mo.disconnect();
+  }, [own, streaming, hasStamp, stampStatusKey]);
   return (
-    <div className={cx("ac-msg__text", className)} {...rest}>
+    <div
+      ref={ref}
+      className={cx("ac-msg__text", className)}
+      data-has-stamp={hasStamp ? "" : undefined}
+      data-has-bubble-head={hasBubbleHead ? "" : undefined}
+      {...rest}
+    >
       {opens && bubble?.head}
       {opens && bubble?.quote && <div className="ac-msg__reply">{bubble.quote}</div>}
       {children}

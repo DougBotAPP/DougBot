@@ -86,7 +86,7 @@ test("a card under a message stands the card gap off it, in its row or in one of
       (r) => r.selectors.some((x) => x.includes(s)) && r.declarations.some(([k, w]) => k === p && w === v),
     );
   expect(gapped(".ac-msg__text,.ac-msg-media)~:is(.rq,", "margin-top", "var(--msg-card-gap)")).toBe(true);
-  expect(gapped(".ac-msg--grouped:not(:has(.ac-msg__text)):has(.rq,", "--row-gap", "var(--msg-card-gap)")).toBe(true);
+  expect(gapped(".ac-msg--grouped[data-grouped-card]", "--row-gap", "var(--msg-card-gap)")).toBe(true);
 });
 
 test("the list spends the two gaps: no flex gap, and a row gives its plate's room back", () => {
@@ -259,7 +259,7 @@ test("the agents' line is the conversation's width, the pair on its middle, and 
   expect(last(".ag-rcs .ag-rc--talk", "padding-block")).toBe("calc(var(--msg-turn-gap) - var(--msg-part-gap))");
   // A message that ends on it: what follows takes the part gap, which the line's room makes a turn's.
   const after = rules(css).find((r) =>
-    r.selectors.some((s) => s.includes(".ag-rc--talk:last-child") && s.endsWith("+:where([class])")),
+    r.selectors.some((s) => s.includes(".ac-msg[data-ends-talk]") && s.endsWith("+:where([class])")),
   );
   expect(after?.declarations).toContainEqual(["--row-gap", "var(--msg-part-gap)"]);
   // Two in a row stack at the part gap: the room under the first, the stack's 6px and this margin add up to it.

@@ -380,7 +380,7 @@ html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__
 html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   border-radius: 4px var(--lab-radius) var(--lab-radius);
 }
-html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text:has(+ .ac-eventpill) {
+html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text[data-before-pill] {
   border-bottom-left-radius: 4px;
 }
 html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {

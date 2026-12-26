@@ -12,7 +12,7 @@ const side = read("components/dev/dev-sidebar.css");
 test("the message's bar never stands on a name or on words: the first line gives it its room", () => {
   // Three buttons of 28 and 4 past them.
   expect(page).toMatch(/\.ac-msg__bubble-head \{\s*padding-right: 88px;/);
-  expect(page).toMatch(/\.ac-msg__text:not\(:has\(> \.ac-msg__bubble-head\)\)\s*> \.md::before \{[^}]*float: right;/);
+  expect(page).toMatch(/\.ac-msg__text:not\(\[data-has-bubble-head\]\)\s*> \.md::before \{[^}]*float: right;/);
 });
 
 test("the list over the page stands on a solid ground on a phone", () => {

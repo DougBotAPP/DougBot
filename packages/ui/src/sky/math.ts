@@ -124,15 +124,23 @@ export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
 /** The dither threshold at sky pixel (x, y). */
 export const bayerAt = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] ?? 0.5;
 
-/** `f` plus the blobs at sky pixel (x, y) of a `w`×`h` field (distances in units of the height). */
-export function blobsAt(blobs: readonly SkyBlob[], x: number, y: number, w: number, h: number, f = 0): number {
-  const inv = 1 / h;
-  for (const b of blobs) {
-    const dx = (x - b[0] * w) * inv;
-    const dy = (y - b[1] * h) * inv;
-    f += b[3] * Math.exp(-(dx * dx + dy * dy) / b[2]);
-  }
-  return f;
+/** Precomputed 512-entry LUT for `Math.exp(-x)` over `[0, EXP_LUT_MAX]` (max error < 5e-5, < 0.02 LSB). */
+const EXP_LUT_SIZE = 512;
+export const EXP_LUT_LAST = EXP_LUT_SIZE - 1;
+export const EXP_LUT_MAX = 10;
+export const EXP_LUT_SCALE = EXP_LUT_LAST / EXP_LUT_MAX;
+export const EXP_LUT = new Float32Array(EXP_LUT_SIZE);
+for (let i = 0; i < EXP_LUT_SIZE; i++) EXP_LUT[i] = Math.exp(-(i / EXP_LUT_LAST) * EXP_LUT_MAX);
+
+/** Fast approximation of `Math.exp(-x)` for `x >= 0` using a 512-entry Float32 LUT with linear interpolation. */
+export function expNeg(x: number): number {
+  if (x >= EXP_LUT_MAX) return 0;
+  if (x <= 0) return x === 0 ? 1 : Math.exp(-x);
+  const p = x * EXP_LUT_SCALE;
+  const i = p | 0;
+  if (i >= EXP_LUT_LAST) return 0;
+  const a = EXP_LUT[i] as number;
+  return a + ((EXP_LUT[i + 1] as number) - a) * (p - i);
 }
 
 /**
@@ -142,8 +150,8 @@ export function blobsAt(blobs: readonly SkyBlob[], x: number, y: number, w: numb
 export const lightToward = (from: number, to: number, dt: number) =>
   from + (Math.min(1.3, Math.max(-0.3, to)) - from) * (1 - 0.95 ** (dt * 60));
 
-/** A moving sky draws about 30 frames a second: the dither moves in whole cells, more frames only cost. */
-export const SKY_FRAME_MS = 32;
+/** A moving sky draws about 15 frames a second: slow atmospheric motion in whole dither cells needs no more. */
+export const SKY_FRAME_MS = 66;
 
 /** A calm zone (or any box on the sky): [left, top, right, bottom] in sky pixels. */
 export type CalmZone = [left: number, top: number, right: number, bottom: number];
@@ -151,13 +159,17 @@ export type CalmZone = [left: number, top: number, right: number, bottom: number
 /** How calm (0..1) the field is at (x, y): 1 inside a zone, easing to 0 over `pad` sky pixels around it. */
 export function calmAt(zones: readonly CalmZone[], pad: number, x: number, y: number): number {
   let k = 0;
-  for (const z of zones) {
+  const pad2 = pad * pad;
+  const invPad = 1 / pad;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i] as CalmZone;
     const dx = x < z[0] ? z[0] - x : x > z[2] ? x - z[2] : 0;
     const dy = y < z[1] ? z[1] - y : y > z[3] ? y - z[3] : 0;
-    if (dx > pad || dy > pad) continue;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < pad) {
-      const q = 1 - d / pad;
+    if (dx === 0 && dy === 0) return 1;
+    if (dx >= pad || dy >= pad) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < pad2) {
+      const q = 1 - Math.sqrt(d2) * invPad;
       const s2 = q * q * (3 - 2 * q);
       if (s2 > k) k = s2;
     }

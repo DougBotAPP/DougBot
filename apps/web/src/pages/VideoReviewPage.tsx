@@ -43,7 +43,16 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -729,9 +738,40 @@ function NoteRow({
   );
 }
 
+interface ScrubberRefs {
+  bar: HTMLDivElement | null;
+  done: HTMLDivElement | null;
+  head: HTMLDivElement | null;
+  draftBand: HTMLSpanElement | null;
+  barWidth: number;
+}
+
+/**
+ * Compact signature of React-rendered playback state (comment step index + active note rings/rows).
+ * During playback, React state only syncs when this signature changes instead of 60 times/sec.
+ */
+function playbackSyncKey(timedNotes: readonly (VideoReviewNote & { atMs: number })[], ms: number): string {
+  const at = Math.round(ms);
+  let first = -1;
+  let here = false;
+  let active = "";
+  for (let i = 0; i < timedNotes.length; i++) {
+    const n = timedNotes[i] as VideoReviewNote & { atMs: number };
+    if (first < 0 && n.atMs >= at) {
+      first = i;
+      here = n.atMs === at;
+    }
+    const near = n.endMs !== null ? at >= n.atMs && at <= n.endMs : Math.abs(at - n.atMs) < 700;
+    if (near) active += `${i},`;
+  }
+  return `${first}:${here ? 1 : 0}:${active}`;
+}
+
 /** Under the picture: a bar to scrub, with each note as a tick (a point) or a band (a stretch). */
 function Scrubber({
   nowMs,
+  nowMsRef,
+  scrubRefs,
   duration,
   notes,
   draft,
@@ -739,6 +779,8 @@ function Scrubber({
   w,
 }: {
   nowMs: number;
+  nowMsRef: RefObject<number>;
+  scrubRefs: RefObject<ScrubberRefs>;
   duration: number;
   notes: VideoReviewNote[];
   draft: Draft | null;
@@ -746,7 +788,24 @@ function Scrubber({
   w: ReviewWords;
 }) {
   const bar = useRef<HTMLDivElement>(null);
+  const ratio = duration > 0 ? Math.min(1, Math.max(0, nowMs / duration)) : 0;
   const pct = (ms: number) => `${duration > 0 ? Math.min(100, Math.max(0, (ms / duration) * 100)) : 0}%`;
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    scrubRefs.current.bar = el;
+    const measure = () => {
+      scrubRefs.current.barWidth = el.clientWidth;
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      if (scrubRefs.current.bar === el) scrubRefs.current.bar = null;
+    };
+  }, [scrubRefs]);
   const msAt = (clientX: number) => {
     const box = bar.current?.getBoundingClientRect();
     if (!box || box.width === 0) return 0;
@@ -773,12 +832,13 @@ function Scrubber({
       onPointerDown={down}
       onPointerMove={move}
       onKeyDown={(e) => {
+        const cur = nowMsRef.current;
         const stepMs = e.shiftKey ? 5000 : 1000;
         let next: number | null = null;
-        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = nowMs - stepMs;
-        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = nowMs + stepMs;
-        else if (e.key === "PageDown") next = nowMs - 10000;
-        else if (e.key === "PageUp") next = nowMs + 10000;
+        if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = cur - stepMs;
+        else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = cur + stepMs;
+        else if (e.key === "PageDown") next = cur - 10000;
+        else if (e.key === "PageUp") next = cur + 10000;
         else if (e.key === "Home") next = 0;
         else if (e.key === "End") next = duration;
         if (next === null) return;
@@ -788,7 +848,13 @@ function Scrubber({
       }}
     >
       <div className="vr-scrub__track">
-        <div className="vr-scrub__done" style={{ width: pct(nowMs) }} />
+        <div
+          ref={(el) => {
+            scrubRefs.current.done = el;
+          }}
+          className="vr-scrub__done"
+          style={{ transform: `scaleX(${ratio})` }}
+        />
         {notes
           .filter((n) => n.atMs !== null)
           .map((n) =>
@@ -810,6 +876,9 @@ function Scrubber({
           )}
         {draft && (
           <span
+            ref={(el) => {
+              scrubRefs.current.draftBand = el;
+            }}
             className="vr-scrub__band vr-scrub__band--draft"
             style={{
               insetInlineStart: pct(draft.atMs),
@@ -818,7 +887,13 @@ function Scrubber({
           />
         )}
       </div>
-      <div className="vr-scrub__head" style={{ insetInlineStart: pct(nowMs) }} />
+      <div
+        ref={(el) => {
+          scrubRefs.current.head = el;
+        }}
+        className="vr-scrub__head"
+        style={{ insetInlineStart: "0px", transform: "translate3d(0px, -50%, 0)" }}
+      />
     </div>
   );
 }
@@ -836,6 +911,10 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   }, []);
   const [version, setVersion] = useState(review.version);
   const [nowMs, setNowMs] = useState(0);
+  const nowMsRef = useRef(0);
+  const clockRef = useRef<HTMLSpanElement>(null);
+  const lastClockTextRef = useRef("");
+  const scrubRefs = useRef<ScrubberRefs>({ bar: null, done: null, head: null, draftBand: null, barWidth: 0 });
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState<number>(1);
@@ -896,22 +975,83 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   };
   const fps = useFrameRate(videoEl);
   const notes = useMemo(() => review.notes.filter((n) => n.version === version), [review.notes, version]);
+  const timedNotes = useMemo(
+    () => notes.filter((n): n is VideoReviewNote & { atMs: number } => n.atMs !== null).sort((a, b) => a.atMs - b.atMs),
+    [notes],
+  );
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
   const failed = () => toast.show(w.failed, "error");
   const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
-  // Playing, a fast clock: `timeupdate` comes only four times a second, too coarse for a frame counter.
+  // Direct DOM updates for playhead bar & clock readout so 60fps playback never re-renders the whole review page.
+  const playbackMetaRef = useRef({ duration, tools, fps, draft, timedNotes });
+  playbackMetaRef.current = { duration, tools, fps, draft, timedNotes };
+  const paintPlayback = useCallback((ms: number) => {
+    const { duration: dur, tools: showFrames, fps: rateFps, draft: d } = playbackMetaRef.current;
+    const ratio = dur > 0 ? Math.min(1, Math.max(0, ms / dur)) : 0;
+    const s = scrubRefs.current;
+    if (s.done) s.done.style.transform = `scaleX(${ratio})`;
+    if (s.head) {
+      if (s.barWidth > 0) {
+        s.head.style.transform = `translate3d(${(ratio * s.barWidth).toFixed(2)}px, -50%, 0)`;
+      } else {
+        s.head.style.insetInlineStart = `${ratio * 100}%`;
+      }
+    }
+    if (d?.marking && s.draftBand && dur > 0) {
+      const span = Math.max(0, Math.min(dur, Math.max(d.atMs, ms)) - d.atMs);
+      s.draftBand.style.width = `${(span / dur) * 100}%`;
+    }
+    const clockEl = clockRef.current;
+    if (clockEl) {
+      const next = showFrames ? frameCode(ms, rateFps) : timecode(ms);
+      if (next !== lastClockTextRef.current) {
+        lastClockTextRef.current = next;
+        // Mutating the existing Text node avoids childList mutations that trigger document-wide style invalidation.
+        const first = clockEl.firstChild;
+        if (first && first.nodeType === 3) first.nodeValue = next;
+        else clockEl.textContent = next;
+      }
+    }
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: repaint playhead/clock refs whenever duration, format, fps, or draft changes
+  useLayoutEffect(() => {
+    lastClockTextRef.current = "";
+    paintPlayback(nowMsRef.current);
+  }, [duration, tools, fps, draft, paintPlayback]);
+
+  // Playing, a fast clock: drive playhead & timestamp via direct DOM refs at 60fps; only sync React state when
+  // crossing annotation/comment boundaries (or on pause/seek).
   useEffect(() => {
     if (!playing || !videoEl) return;
     let frame = 0;
+    let lastKey = playbackSyncKey(playbackMetaRef.current.timedNotes, nowMsRef.current);
+    let lastAriaSec = Math.floor(nowMsRef.current / 1000);
     const tick = () => {
-      setNowMs(Math.round(videoEl.currentTime * 1000));
+      const ms = Math.round(videoEl.currentTime * 1000);
+      nowMsRef.current = ms;
+      paintPlayback(ms);
+      const sec = Math.floor(ms / 1000);
+      if (sec !== lastAriaSec) {
+        lastAriaSec = sec;
+        const bar = scrubRefs.current.bar;
+        if (bar) {
+          bar.setAttribute("aria-valuenow", String(ms));
+          bar.setAttribute("aria-valuetext", `${timecode(ms)} / ${timecode(playbackMetaRef.current.duration)}`);
+        }
+      }
+      const key = playbackSyncKey(playbackMetaRef.current.timedNotes, ms);
+      if (key !== lastKey) {
+        lastKey = key;
+        setNowMs(ms);
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, videoEl]);
+  }, [playing, videoEl, paintPlayback]);
 
   // Where the frame sits in the player, kept as the page resizes: the rings are drawn on it.
   useEffect(() => {
@@ -944,15 +1084,25 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     }
   }, []);
 
+  const syncNow = useCallback(
+    (ms: number) => {
+      const rounded = Math.round(ms);
+      nowMsRef.current = rounded;
+      paintPlayback(rounded);
+      setNowMs(rounded);
+    },
+    [paintPlayback],
+  );
+
   const seek = useCallback(
     (ms: number) => {
       const v = video.current;
       if (!v) return;
       const to = Math.min(Math.max(0, ms), duration || ms);
       v.currentTime = to / 1000;
-      setNowMs(Math.round(to));
+      syncNow(to);
     },
-    [duration],
+    [duration, syncNow],
   );
   const comments = useCommentSteps(
     review.notes,
@@ -964,13 +1114,16 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     },
     w,
   );
-  const changeVersion = useCallback((v: number) => {
-    setVersion(v);
-    setNowMs(0);
-    setDuration(0);
-    setPlaying(false);
-    resumeAt.current = null;
-  }, []);
+  const changeVersion = useCallback(
+    (v: number) => {
+      setVersion(v);
+      syncNow(0);
+      setDuration(0);
+      setPlaying(false);
+      resumeAt.current = null;
+    },
+    [syncNow],
+  );
   useEffect(() => changeVersion(latest), [changeVersion, latest]);
   const step = useCallback(
     (frames: number) => {
@@ -1309,9 +1462,12 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               onPlay={() => setPlaying(true)}
               onPause={(e) => {
                 setPlaying(false);
-                setNowMs(Math.round(e.currentTarget.currentTime * 1000));
+                syncNow(e.currentTarget.currentTime * 1000);
               }}
-              onEnded={() => setPlaying(false)}
+              onEnded={(e) => {
+                setPlaying(false);
+                syncNow(e.currentTarget.currentTime * 1000);
+              }}
               onError={(e) => {
                 // Only a file this browser can't decode waits for the copy; a dropped connection doesn't.
                 const code = e.currentTarget.error?.code;
@@ -1320,9 +1476,9 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                   setHeld(null);
                 }
               }}
-              onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
+              onSeeked={(e) => syncNow(e.currentTarget.currentTime * 1000)}
               onTimeUpdate={(e) => {
-                if (!playing) setNowMs(Math.round(e.currentTarget.currentTime * 1000));
+                if (!playing) syncNow(e.currentTarget.currentTime * 1000);
               }}
             />
             {undecodable === shown.artifactId && !shown.light && (
@@ -1365,7 +1521,16 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           </div>
         )}
 
-        <Scrubber nowMs={nowMs} duration={duration} notes={notes} draft={draft} onSeek={seek} w={w} />
+        <Scrubber
+          nowMs={nowMs}
+          nowMsRef={nowMsRef}
+          scrubRefs={scrubRefs}
+          duration={duration}
+          notes={notes}
+          draft={draft}
+          onSeek={seek}
+          w={w}
+        />
 
         <div className="vr-transport">
           <div className="vr-transport__group">
@@ -1417,7 +1582,9 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             />
           </div>
           <span className="vr-transport__clock">
-            {tools ? frameCode(nowMs, fps) : timecode(nowMs)}{" "}
+            <span ref={clockRef} data-frames={tools || undefined}>
+              {tools ? frameCode(nowMs, fps) : timecode(nowMs)}
+            </span>{" "}
             <span className="vr-muted">/ {tools ? frameCode(duration, fps) : timecode(duration)}</span>
           </span>
           {tools && (

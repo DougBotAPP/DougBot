@@ -1380,7 +1380,7 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
   --card-well: var(--msg-well);
 }
 /* A reply's line above its row: the curve leaves over the face and ends at the quote, in line with the name. */
-.ac-msg:has(> .ac-msg__reply) {
+.ac-msg[data-has-reply] {
   flex-wrap: wrap;
   row-gap: 2px;
 }
@@ -1859,7 +1859,7 @@ html:not([data-pointer]) .ac-msg__via:focus-visible {
   background: var(--mention-bg-dark);
 }
 /* With Markdown blocks, the cursor follows the last block's text. */
-.ac-msg--streaming .ac-msg__text:has(> .md)::after {
+.ac-msg--streaming .ac-msg__text[data-has-md]::after {
   content: none;
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
@@ -7039,8 +7039,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 }
 .ac-msg:hover .ac-msg__actions,
 html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
-.ac-msg__actions[data-open="true"],
-.ac-msg__actions:has([aria-expanded="true"]) {
+.ac-msg__actions[data-open="true"] {
   transform: translateY(-50%);
 }
 /* One place on every row, first or grouped, whatever ends its first line (a check, a time, nothing): it never moves
@@ -7237,7 +7236,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   margin-left: 0;
 }
 .ac-msg__own-foot .ac-receipt__check,
-.ac-msg__own-foot .ac-receipt__check:has(> .ac-avatar) {
+.ac-msg__own-foot .ac-receipt__check.ac-receipt__check {
   position: relative;
   margin-left: 4px;
   padding: 0;
@@ -7313,12 +7312,10 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
  * Something under a bubble (reactions, a file, the thread line, an error, receipt words) ends the run's look there:
  * its corner round, and the next bubble's top corner round too.
  */
-.ac-msg--own > .ac-msg__body.ac-msg__body > .ac-msg__text:has(~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty)) {
+.ac-msg--own[data-hanging] > .ac-msg__body.ac-msg__body > .ac-msg__text {
   border-bottom-right-radius: var(--own-cut);
 }
-.ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty))
-  + .ac-msg--own
-  .ac-msg__text {
+.ac-msg--own[data-hanging] + .ac-msg--own .ac-msg__text {
   border-top-right-radius: 18px;
 }
 

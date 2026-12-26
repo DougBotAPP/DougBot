@@ -2764,14 +2764,14 @@ html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
 /* Keep the three actions in the row, outside the bubble. Its limit changes with the theme and window,
    and even a wide window can have a narrow conversation beside a docked panel. */
 @media not ((hover: none) or (pointer: coarse)) {
-  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body:has(> .ac-msg__actions) {
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body[data-has-actions] {
     --reply-button: 28px;
     --reply-width: min(var(--bubble-w), 100% - 3 * var(--reply-button) - var(--space-2));
     position: relative;
   }
   html[data-shape="lab"]
     .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
-    > .ac-msg__body:has(> .ac-msg__actions)
+    > .ac-msg__body[data-has-actions]
     > .ac-msg__text {
     max-width: var(--reply-width);
   }
