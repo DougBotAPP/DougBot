@@ -14,12 +14,24 @@ import {
   useUpdateKanbanList,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  memo,
+  type RefObject,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   KeyboardAvoidingView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -101,7 +113,7 @@ function BoardPage({ id }: { id: string }) {
   const barTop = useClearBarTop();
   const board = useKanbanBoard(orgId, id);
   const may = can(org, "post");
-  const paint = boardPaint(scheme === "dark");
+  const paint = useMemo(() => boardPaint(scheme === "dark"), [scheme]);
   const data = board.data;
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped, paddingTop: barTop }]}>
@@ -200,6 +212,31 @@ function BoardMenu({ board }: { board: KanbanBoard }) {
 
 type Column = { kind: "list"; list: KanbanList } | { kind: "add" };
 
+const EMPTY_FIELDS: NonNullable<KanbanBoard["fields"]> = [];
+
+interface KanbanDotsHandle {
+  setAt: (index: number) => void;
+}
+
+/** Leaf dot indicator: owns the active column index so swiping never re-renders the board columns or cards. */
+const KanbanDots = memo(function KanbanDots({
+  dotRef,
+  w,
+  items,
+  paint,
+  onPick,
+}: {
+  dotRef: RefObject<KanbanDotsHandle | null>;
+  w: ReturnType<typeof usePortalWords>;
+  items: { key: string; name: string; plus?: boolean }[];
+  paint: Paint;
+  onPick: (index: number) => void;
+}) {
+  const [at, setAt] = useState(0);
+  useImperativeHandle(dotRef, () => ({ setAt }), []);
+  return <BoardDots w={w} at={at} paint={paint} onPick={onPick} items={items} />;
+});
+
 /** The lists, paged sideways, and the dots under them. */
 function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: boolean }) {
   const { t } = useTranslation();
@@ -212,15 +249,38 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
   const step = width + COLUMN.gap;
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
   const [height, setHeight] = useState(0);
-  const [at, setAt] = useState(0);
+  const dotsRef = useRef<KanbanDotsHandle | null>(null);
+  const atRef = useRef(0);
   // A list just added: the board follows it to the end once it lands.
   const follow = useRef(false);
   const onCardMenu = useCardMenu(board);
-  const columns: Column[] = [
-    ...board.lists.map((list) => ({ kind: "list" as const, list })),
-    ...(may ? [{ kind: "add" as const }] : []),
-  ];
-  const go = (index: number) => pager.current?.scrollTo({ x: index * step, animated: true });
+  const columns = useMemo<Column[]>(
+    () => [...board.lists.map((list) => ({ kind: "list" as const, list })), ...(may ? [{ kind: "add" as const }] : [])],
+    [board.lists, may],
+  );
+  const dotItems = useMemo(
+    () =>
+      columns.map((col) =>
+        col.kind === "add"
+          ? { key: "+", name: t("mobile.kanban.addList"), plus: true }
+          : { key: col.list.id, name: col.list.name },
+      ),
+    [columns, t],
+  );
+  const go = useCallback((index: number) => pager.current?.scrollTo({ x: index * step, animated: true }), [step]);
+  const onAdded = useCallback(() => {
+    follow.current = true;
+  }, []);
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const next = columnAt(e.nativeEvent.contentOffset.x, step, columns.length);
+      if (next !== atRef.current) {
+        atRef.current = next;
+        dotsRef.current?.setAt(next);
+      }
+    },
+    [step, columns.length],
+  );
   if (columns.length === 0) {
     return <EmptyState size="page" icon="list" title={t("mobile.kanban.noLists")} />;
   }
@@ -228,7 +288,13 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
   const maxHeight = height > 0 ? Math.max(0, height - LISTS_TOP - LISTS_BOTTOM) : undefined;
   return (
     <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
-      <View style={styles.screen} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      <View
+        style={styles.screen}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height;
+          setHeight((prev) => (prev === next ? prev : next));
+        }}
+      >
         <ThemeColorsOverride colors={listColors}>
           <ScrollView
             ref={pager}
@@ -240,7 +306,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={32}
             contentContainerStyle={styles.lists}
-            onScroll={(e) => setAt(columnAt(e.nativeEvent.contentOffset.x, step, columns.length))}
+            onScroll={onScroll}
             onContentSizeChange={() => {
               if (!follow.current) return;
               follow.current = false;
@@ -255,9 +321,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
                     width={width}
                     paint={paint}
                     noLists={board.lists.length === 0}
-                    onAdded={() => {
-                      follow.current = true;
-                    }}
+                    onAdded={onAdded}
                   />
                 ) : (
                   <ListColumn
@@ -268,7 +332,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
                     paint={paint}
                     may={may}
                     onCardMenu={may ? onCardMenu : null}
-                    onMoved={(index) => go(index)}
+                    onMoved={go}
                   />
                 )}
               </View>
@@ -276,17 +340,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
           </ScrollView>
         </ThemeColorsOverride>
       </View>
-      <BoardDots
-        w={portalWords}
-        at={at}
-        paint={paint}
-        onPick={go}
-        items={columns.map((col) =>
-          col.kind === "add"
-            ? { key: "+", name: t("mobile.kanban.addList"), plus: true }
-            : { key: col.list.id, name: col.list.name },
-        )}
-      />
+      <KanbanDots dotRef={dotsRef} w={portalWords} paint={paint} onPick={go} items={dotItems} />
     </View>
   );
 }
@@ -295,7 +349,7 @@ function Lists({ board, paint, may }: { board: KanbanBoard; paint: Paint; may: b
  * One list: its head (the name, a tap renames it in place; the count; "…" moves it sideways or deletes it), its cards
  * scrolling inside it, and "Adicionar cartão" at its foot.
  */
-function ListColumn({
+const ListColumn = memo(function ListColumn({
   board,
   list,
   width,
@@ -323,12 +377,20 @@ function ListColumn({
   const remove = useDeleteKanbanList(orgId, board.id);
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const cardsView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const cardsView = useRef<FlatList<KanbanCard>>(null);
+  const fields = board.fields ?? EMPTY_FIELDS;
   const steps = listSteps(board, list.id);
   const totalText = columnTotalsText(board, list, i18n.language);
   const staleCount =
     board.aggregations?.byList[list.id]?.staleCount ?? list.cards.filter((c) => isCardStale(c, list)).length;
   const wipExceeded = list.wipLimit != null && list.cards.length > list.wipLimit;
+  const cardKey = useCallback((card: KanbanCard) => card.id, []);
+  const renderCard = useCallback(
+    ({ item }: { item: KanbanCard }) => (
+      <CardFace card={item} list={list} fields={fields} labels={board.labels} paint={paint} onMenu={onCardMenu} />
+    ),
+    [list, fields, board.labels, paint, onCardMenu],
+  );
   const moveTo = (position: number) => {
     update.mutate({ listId: list.id, position }, { onError: failed });
     onMoved(position);
@@ -406,29 +468,24 @@ function ListColumn({
           ) : null}
         </View>
       ) : null}
-      <ScrollView
+      <FlatList
         ref={cardsView}
+        data={list.cards}
+        keyExtractor={cardKey}
+        renderItem={renderCard}
         style={styles.cardsScroll}
         contentContainerStyle={styles.cards}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === "android"}
         onContentSizeChange={() => {
           // While the field is open, the card just added comes into sight with the field still under it.
           if (adding) cardsView.current?.scrollToEnd({ animated: true });
         }}
-      >
-        {list.cards.map((card) => (
-          <CardFace
-            key={card.id}
-            card={card}
-            list={list}
-            fields={board.fields ?? []}
-            labels={board.labels}
-            paint={paint}
-            onMenu={onCardMenu}
-          />
-        ))}
-      </ScrollView>
+      />
       {may ? (
         adding ? (
           <AddCard boardId={board.id} listId={list.id} paint={paint} onClose={() => setAdding(false)} />
@@ -446,7 +503,7 @@ function ListColumn({
       )}
     </View>
   );
-}
+});
 
 /** A name in place, as Trello's: saved on return or when the field loses focus; empty changes nothing. */
 function RenameField({ name, label, onDone }: { name: string; label: string; onDone: (name: string) => void }) {
@@ -493,7 +550,7 @@ function AddLabel({ label }: { label: string }) {
  * quiet line of what it holds: the due day (red when late, amber today or tomorrow), a description, the checklist's
  * "2/5", the comments.
  */
-function CardFace({
+const CardFace = memo(function CardFace({
   card,
   list,
   fields,
@@ -639,7 +696,7 @@ function CardFace({
       ) : null}
     </Pressable>
   );
-}
+});
 
 /**
  * A card's quick actions, held on the board (and a screen reader's action): open it, move it to another list (at its
@@ -651,37 +708,43 @@ function useCardMenu(board: KanbanBoard) {
   const toast = useToast();
   const failed = useFailed();
   const update = useUpdateKanbanCard(orgId, board.id);
-  return (card: KanbanCard) => {
-    const place = placeOf(board, card.id);
+  const latest = useRef({ board, t, toast, failed, update });
+  latest.current = { board, t, toast, failed, update };
+  return useCallback((card: KanbanCard) => {
+    const { board: b, t: tr, toast: showToast, failed: onFailed, update: mutateUpdate } = latest.current;
+    const place = placeOf(b, card.id);
     const steps = cardSteps(place);
     const toList = async () => {
       const key = await pickOne({
-        title: t("mobile.kanban.movePick", { title: card.title }),
-        options: board.lists.map((l) => ({ key: l.id, label: l.name })),
+        title: tr("mobile.kanban.movePick", { title: card.title }),
+        options: b.lists.map((l) => ({ key: l.id, label: l.name })),
         value: card.listId,
       });
       if (key === null || key === card.listId) return;
-      const name = board.lists.find((l) => l.id === key)?.name ?? "";
-      update.mutate(
+      const name = b.lists.find((l) => l.id === key)?.name ?? "";
+      mutateUpdate.mutate(
         { cardId: card.id, listId: key },
-        { onSuccess: () => toast({ title: t("mobile.kanban.moved", { name }), icon: "check" }), onError: failed },
+        {
+          onSuccess: () => showToast({ title: tr("mobile.kanban.moved", { name }), icon: "check" }),
+          onError: onFailed,
+        },
       );
     };
     const to = (position: number | null) => () => {
       if (position === null) return;
-      update.mutate({ cardId: card.id, listId: card.listId, position }, { onError: failed });
+      mutateUpdate.mutate({ cardId: card.id, listId: card.listId, position }, { onError: onFailed });
     };
     showActionSheet(card.title, [
-      { label: t("mobile.kanban.open"), onPress: () => openKanbanCard(board.id, card.id) },
-      ...(board.lists.length > 1 ? [{ label: t("mobile.kanban.moveToList"), onPress: () => void toList() }] : []),
-      ...(steps.up !== null ? [{ label: t("mobile.kanban.moveUp"), onPress: to(steps.up) }] : []),
-      ...(steps.down !== null ? [{ label: t("mobile.kanban.moveDown"), onPress: to(steps.down) }] : []),
+      { label: tr("mobile.kanban.open"), onPress: () => openKanbanCard(b.id, card.id) },
+      ...(b.lists.length > 1 ? [{ label: tr("mobile.kanban.moveToList"), onPress: () => void toList() }] : []),
+      ...(steps.up !== null ? [{ label: tr("mobile.kanban.moveUp"), onPress: to(steps.up) }] : []),
+      ...(steps.down !== null ? [{ label: tr("mobile.kanban.moveDown"), onPress: to(steps.down) }] : []),
       {
-        label: card.done ? t("mobile.kanban.reopen") : t("mobile.kanban.markDone"),
-        onPress: () => update.mutate({ cardId: card.id, done: !card.done }, { onError: failed }),
+        label: card.done ? tr("mobile.kanban.reopen") : tr("mobile.kanban.markDone"),
+        onPress: () => mutateUpdate.mutate({ cardId: card.id, done: !card.done }, { onError: onFailed }),
       },
     ]);
-  };
+  }, []);
 }
 
 /** A new card's title at a list's foot: added at the list's end on Adicionar or return; it stays open for the next. */
@@ -733,7 +796,7 @@ function AddCard({
 }
 
 /** The board's last column: a new list's name, put at the end. Open at once on a board with no lists. */
-function AddList({
+const AddList = memo(function AddList({
   boardId,
   width,
   paint,
@@ -823,7 +886,7 @@ function AddList({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

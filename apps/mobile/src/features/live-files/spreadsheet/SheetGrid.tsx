@@ -1,5 +1,5 @@
 import { colName } from "@dougbot/live/spreadsheet";
-import { Canvas, Path, Skia } from "@shopify/react-native-skia";
+import { Canvas, Path, usePathValue } from "@shopify/react-native-skia";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, PixelRatio, Text as RNText, StyleSheet, type TextStyle, View } from "react-native";
@@ -16,7 +16,6 @@ import Animated, {
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
   withDecay,
 } from "react-native-reanimated";
@@ -365,9 +364,9 @@ export const SheetGrid = memo(function SheetGrid({
 
   // ── Lines ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  const lines = useDerivedValue(() => {
+  const lines = usePathValue((path) => {
+    "worklet";
     const seg = gridSegments(camera(), frame.value, axes.value);
-    const path = Skia.PathBuilder.Make();
     for (let i = 0; i + 3 < seg.length; i += 4) {
       const vertical = seg[i] === seg[i + 2];
       const x1 = vertical ? crisp(seg[i] ?? 0) : (seg[i] ?? 0);
@@ -377,14 +376,13 @@ export const SheetGrid = memo(function SheetGrid({
       path.moveTo(x1, y1);
       path.lineTo(x2, y2);
     }
-    return path.build();
   });
   // The edges of the frozen part, heavier, where it meets what scrolls.
-  const frozenEdges = useDerivedValue(() => {
+  const frozenEdges = usePathValue((path) => {
+    "worklet";
     const a = axes.value;
     const o = paneOrigin(a, s.value);
     const f = frame.value;
-    const path = Skia.PathBuilder.Make();
     if (a.frozenCols > 0) {
       path.moveTo(o.x, 0);
       path.lineTo(o.x, f.height);
@@ -393,16 +391,16 @@ export const SheetGrid = memo(function SheetGrid({
       path.moveTo(0, o.y);
       path.lineTo(f.width, o.y);
     }
-    return path.build();
   });
-  const headerEdges = useDerivedValue(() => {
+  const headerEdges = usePathValue((path) => {
+    "worklet";
     const f = frame.value;
-    const path = Skia.PathBuilder.Make();
-    path.moveTo(0, crisp(HEADER_H));
-    path.lineTo(f.width, crisp(HEADER_H));
-    path.moveTo(crisp(axes.value.headerW), 0);
-    path.lineTo(crisp(axes.value.headerW), f.height);
-    return path.build();
+    const headerY = crisp(HEADER_H);
+    const headerX = crisp(axes.value.headerW);
+    path.moveTo(0, headerY);
+    path.lineTo(f.width, headerY);
+    path.moveTo(headerX, 0);
+    path.lineTo(headerX, f.height);
   });
 
   // ── Layers ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -729,26 +727,14 @@ const Cells = memo(function Cells({ views, layout, k }: { views: GridCellView[];
   );
 });
 
+const borderSig = (b: { w: number; c?: string } | undefined) => (b ? `${b.w}:${b.c ?? ""}` : "");
+
 /** What makes a cell look different: it redraws only when one of these changed. */
-const cellSig = (v: GridCellView) =>
-  [
-    v.text,
-    v.align,
-    v.valign,
-    v.color,
-    v.bg,
-    v.bold,
-    v.italic,
-    v.underline,
-    v.strike,
-    v.wrap,
-    v.size,
-    v.spill,
-    v.rows,
-    v.cols,
-    v.error?.code,
-    v.borders ? JSON.stringify(v.borders) : "",
-  ].join("|");
+const cellSig = (v: GridCellView) => {
+  const bd = v.borders;
+  const borders = bd ? `${borderSig(bd.t)},${borderSig(bd.r)},${borderSig(bd.b)},${borderSig(bd.l)}` : "";
+  return `${v.text}|${v.align}|${v.valign}|${v.color ?? ""}|${v.bg ?? ""}|${v.bold ? 1 : 0}|${v.italic ? 1 : 0}|${v.underline ? 1 : 0}|${v.strike ? 1 : 0}|${v.wrap ? 1 : 0}|${v.size}|${v.spill}|${v.rows}|${v.cols}|${v.error?.code ?? ""}|${borders}`;
+};
 
 const CellView = memo(
   function CellView({

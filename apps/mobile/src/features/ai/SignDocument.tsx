@@ -348,22 +348,35 @@ function signaturePng(strokes: readonly PadStroke[]): string | null {
   const scale = exportScale(box);
   const surface = Skia.Surface.Make(Math.ceil(box.width * scale), Math.ceil(box.height * scale));
   if (!surface) return null;
-  const canvas = surface.getCanvas();
-  canvas.scale(scale, scale);
-  canvas.translate(-box.x, -box.y);
   const paint = Skia.Paint();
-  paint.setColor(Skia.Color(SIGNATURE_INK));
-  paint.setStyle(PaintStyle.Stroke);
-  paint.setStrokeWidth(SIGNATURE_PEN);
-  paint.setStrokeCap(StrokeCap.Round);
-  paint.setStrokeJoin(StrokeJoin.Round);
-  paint.setAntiAlias(true);
-  for (const s of strokes) {
-    const path = Skia.Path.MakeFromSVGString(strokePath(s));
-    if (path) canvas.drawPath(path, paint);
+  let snapshot: ReturnType<typeof surface.makeImageSnapshot> | null = null;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.scale(scale, scale);
+    canvas.translate(-box.x, -box.y);
+    paint.setColor(Skia.Color(SIGNATURE_INK));
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(SIGNATURE_PEN);
+    paint.setStrokeCap(StrokeCap.Round);
+    paint.setStrokeJoin(StrokeJoin.Round);
+    paint.setAntiAlias(true);
+    for (const s of strokes) {
+      const path = Skia.Path.MakeFromSVGString(strokePath(s));
+      if (!path) continue;
+      try {
+        canvas.drawPath(path, paint);
+      } finally {
+        path.dispose();
+      }
+    }
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    return snapshot.encodeToBase64(ImageFormat.PNG, 100) || null;
+  } finally {
+    snapshot?.dispose();
+    paint.dispose();
+    surface.dispose();
   }
-  surface.flush();
-  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100) || null;
 }
 
 const styles = StyleSheet.create({

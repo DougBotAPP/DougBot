@@ -26,7 +26,7 @@ import {
   taskTitle,
   type WaitCause,
 } from "@dougbot/client/lib/task-manager";
-import { memo, type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -69,6 +69,24 @@ import { TaskMark, useAgentColor, WaitLines } from "./parts";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
+/** Initial page of ended rows shown when "Terminadas hoje" is expanded. */
+const ENDED_WINDOW = 30;
+/** Shared empty set for `NeedsYouCard` `rowState` lookup without allocating per render. */
+const EMPTY_STOPPING: ReadonlySet<string> = new Set();
+
+/**
+ * Tiny 1-second leaf mounted only on active/waiting rows so elapsed counters tick without re-rendering the screen,
+ * section cards, or ended history.
+ */
+const ElapsedText = memo(function ElapsedText({ task }: { task: ManagedTask }) {
+  const { t } = useTranslation();
+  const now = useNow(1000);
+  return (
+    <Text variant="caption" tone="faint" style={styles.num}>
+      {taskTime(t, task, now)}
+    </Text>
+  );
+});
 
 /** A task's own screen. */
 const taskHref = (runId: string) => `/task-manager/${runId}` as const;
@@ -106,9 +124,9 @@ function TaskManager() {
   const { t } = useTranslation();
   const look = useEmptyLook();
   const meId = useMeId();
+  const c = useColors();
   const tasks = useTasksToday({ doneToday: true });
   const pull = usePullRefresh(tasks.refetch);
-  const now = useNow(1000);
   // Tasks being stopped from their screens read "Parando…" here too.
   const { stopping } = useStopper();
   const { fade, layout } = useRowMotion();
@@ -116,17 +134,22 @@ function TaskManager() {
   const dir = useDirectory();
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [endedOpen, setEndedOpen] = useState(false);
+  const [endedLimit, setEndedLimit] = useState(ENDED_WINDOW);
   const view = tasks.data;
-  const all = view?.tasks ?? [];
+  const all = useMemo(() => view?.tasks ?? [], [view?.tasks]);
   const ended = useMemo(() => endedLatestFirst(view?.ended ?? []), [view?.ended]);
   const { needsYou, byAgent, paused } = useMemo(() => splitTasks(all, stopping), [all, stopping]);
-  const conversations = byConversation
-    ? tasksByConversation(
-        t,
-        byAgent.flatMap((g) => g.tasks),
-        (id) => dir.nameOf({ type: "agent", id }) || t("channel.unknownAgent"),
-      )
-    : null;
+  const conversations = useMemo(
+    () =>
+      byConversation
+        ? tasksByConversation(
+            t,
+            byAgent.flatMap((g) => g.tasks),
+            (id) => dir.nameOf({ type: "agent", id }) || t("channel.unknownAgent"),
+          )
+        : null,
+    [byConversation, t, byAgent, dir],
+  );
   // The returns agents set ("Retornos", ADR 0037), the soonest first, and those canceled today among what ended.
   const followUps = useMemo(
     () => [...(view?.followUps ?? [])].sort((a, b) => a.at.localeCompare(b.at)),
@@ -145,21 +168,33 @@ function TaskManager() {
       ].sort((a, b) => b.at.localeCompare(a.at)),
     [ended, view?.canceledFollowUps],
   );
-  const sum = agentSummary(all);
+  const sum = useMemo(() => agentSummary(all), [all]);
   // Everyone's work counts here, as on the computers' rows; what the viewer may not see only counts.
   const working = sum.working + (view?.hidden?.working ?? 0);
   const hidden = hiddenCount(view?.hidden, null);
-  const toggle = (key: string) =>
-    setOpened((was) => {
-      const next = new Set(was);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  const computers = view?.computers ?? [];
-  const causes = shownCauses(all).filter((cause) => cause.kind !== "person");
-  const listed = computersBesides(computers, causes);
-  const done = view?.doneToday ?? ended.filter((e) => e.status === "done").length;
+  const toggle = useCallback(
+    (key: string) =>
+      setOpened((was) => {
+        const next = new Set(was);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
+  const computers = useMemo(() => view?.computers ?? [], [view?.computers]);
+  const causes = useMemo(() => shownCauses(all).filter((cause) => cause.kind !== "person"), [all]);
+  const listed = useMemo(() => computersBesides(computers, causes), [computers, causes]);
+  const done = useMemo(
+    () => view?.doneToday ?? ended.filter((e) => e.status === "done").length,
+    [view?.doneToday, ended],
+  );
+  const inProgressCount = useMemo(() => byAgent.reduce((n, g) => n + g.tasks.length, 0), [byAgent]);
+  const shownEnded = useMemo(
+    () => (endedOpen ? endedRows.slice(0, endedLimit) : []),
+    [endedOpen, endedRows, endedLimit],
+  );
+  const moreEnded = endedRows.length - shownEnded.length;
   return (
     <PushedLargeTitle
       title={t("mobile.taskManager.shortTitle")}
@@ -200,7 +235,7 @@ function TaskManager() {
                 <View style={styles.cards}>
                   {needsYou.map((task) => (
                     <Animated.View key={task.runId} {...fade} layout={layout}>
-                      <NeedsYouCard task={task} now={now} meId={meId} />
+                      <NeedsYouCard task={task} meId={meId} />
                     </Animated.View>
                   ))}
                 </View>
@@ -208,10 +243,7 @@ function TaskManager() {
             ) : null}
             {byAgent.length > 0 ? (
               <Animated.View {...fade} layout={layout}>
-                <SectionHeader
-                  title={t("mobile.taskManager.inProgress")}
-                  count={byAgent.reduce((n, g) => n + g.tasks.length, 0)}
-                />
+                <SectionHeader title={t("mobile.taskManager.inProgress")} count={inProgressCount} />
                 <View style={styles.cards}>
                   <Segmented
                     wide
@@ -236,7 +268,6 @@ function TaskManager() {
                               key={task.runId}
                               task={task}
                               state={rowState(task, stopping)}
-                              now={now}
                               meId={meId}
                               showAgent
                             />
@@ -249,10 +280,9 @@ function TaskManager() {
                             agentId={g.agentId}
                             tasks={g.tasks}
                             open={opened.has(g.agentId)}
-                            onToggle={() => toggle(g.agentId)}
+                            onToggle={toggle}
                             live={i < LIVE_ROWS}
                             stopping={stopping}
-                            now={now}
                             meId={meId}
                           />
                         </Animated.View>
@@ -270,7 +300,7 @@ function TaskManager() {
                     ))}
                   </Card>
                 </View>
-                <WaitLines tasks={paused} now={now} />
+                <WaitLines tasks={paused} />
               </Animated.View>
             ) : null}
             {followUps.length > 0 ? (
@@ -280,7 +310,7 @@ function TaskManager() {
                   <Card>
                     {followUps.map((r, i) => (
                       <Animated.View key={r.messageId} {...fade} layout={layout}>
-                        <ReturnRow item={r} divider={i > 0} now={now} />
+                        <ReturnRow item={r} divider={i > 0} />
                       </Animated.View>
                     ))}
                   </Card>
@@ -307,16 +337,29 @@ function TaskManager() {
                 collapsed={!endedOpen}
                 onToggle={() => setEndedOpen((o) => !o)}
               >
-                {endedRows.length > 0 ? (
-                  endedRows.map((e, i) => (
-                    <Animated.View key={e.key} {...fade} layout={layout}>
-                      {e.task ? (
-                        <EndedRow task={e.task} divider={i > 0} meId={meId} />
-                      ) : e.canceled ? (
-                        <CanceledReturnRow item={e.canceled} divider={i > 0} meId={meId} />
-                      ) : null}
-                    </Animated.View>
-                  ))
+                {!endedOpen ? null : endedRows.length > 0 ? (
+                  <>
+                    {shownEnded.map((e, i) => (
+                      <Animated.View key={e.key} {...fade} layout={layout}>
+                        {e.task ? (
+                          <EndedRow task={e.task} divider={i > 0} meId={meId} />
+                        ) : e.canceled ? (
+                          <CanceledReturnRow item={e.canceled} divider={i > 0} meId={meId} />
+                        ) : null}
+                      </Animated.View>
+                    ))}
+                    {moreEnded > 0 ? (
+                      <Pressable
+                        onPress={() => setEndedLimit((n) => n + ENDED_WINDOW)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.more, pressed && { backgroundColor: c.sunken }]}
+                      >
+                        <Text variant="footnote" tone="muted">
+                          {t("mobile.taskManager.more", { count: moreEnded })}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </>
                 ) : (
                   <Animated.View {...fade}>
                     <Text variant="footnote" tone="faint" style={styles.none}>
@@ -374,7 +417,7 @@ const rank = (task: ManagedTask, stopping: ReadonlySet<string>) => {
  * How things stand, at a glance: three tiles, each a big number over its word. Working shows the orbit, waiting on you
  * is amber while there is any, done today has the check and opens what ended.
  */
-function Overview({
+const Overview = memo(function Overview({
   working,
   waiting,
   done,
@@ -412,7 +455,7 @@ function Overview({
       />
     </View>
   );
-}
+});
 
 function StatTile({
   mark,
@@ -463,14 +506,15 @@ function StatTile({
  * A task that waits on you, as a card: who and since when on top, its title whole (two lines at most), what it waits
  * for in amber, and one button that opens it, where the ok or the answer is given.
  */
-function NeedsYouCard({ task, now, meId }: { task: ManagedTask; now: number; meId: string | null }) {
+const NeedsYouCard = memo(function NeedsYouCard({ task, meId }: { task: ManagedTask; meId: string | null }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
+  const minuteNow = useNow(60_000);
   const title = taskTitle(t, task);
   const sub = taskSubline(t, task, meId, title, (id) => dir.anyAgent(id)?.name);
-  const state = rowState(task, new Set());
-  const words = taskStateWords(t, i18n.language, task, state, now);
+  const state = rowState(task, EMPTY_STOPPING);
+  const words = taskStateWords(t, i18n.language, task, state, minuteNow);
   const agent = dir.nameOf({ type: "agent", id: task.agentId }) || t("channel.unknownAgent");
   const open = () => router.push(taskHref(task.runId));
   return (
@@ -492,9 +536,7 @@ function NeedsYouCard({ task, now, meId }: { task: ManagedTask; now: number; meI
         <Text variant="subhead" numberOfLines={1} style={[styles.grow, styles.semibold]}>
           {agent}
         </Text>
-        <Text variant="caption" tone="faint" style={styles.num}>
-          {taskTime(t, task, now)}
-        </Text>
+        <ElapsedText task={task} />
       </View>
       <Text variant="body" numberOfLines={2} style={styles.semibold}>
         {title}
@@ -513,29 +555,27 @@ function NeedsYouCard({ task, now, meId }: { task: ManagedTask; now: number; meI
       <Button variant="secondary" size="sm" wide label={t("mobile.taskManager.review")} onPress={open} />
     </Pressable>
   );
-}
+});
 
 /**
  * An agent at work, as a card: its face (running while it works), its name and how its tasks stand, then each task on
  * a line of its own (its mark, its title, its time), three at most until "+N" opens the rest. A task opens its screen.
  */
-function AgentCard({
+const AgentCard = memo(function AgentCard({
   agentId,
   tasks,
   open,
   onToggle,
   live,
   stopping,
-  now,
   meId,
 }: {
   agentId: string;
   tasks: ManagedTask[];
   open: boolean;
-  onToggle: () => void;
+  onToggle: (agentId: string) => void;
   live: boolean;
   stopping: ReadonlySet<string>;
-  now: number;
   meId: string | null;
 }) {
   const { t } = useTranslation();
@@ -567,11 +607,11 @@ function AgentCard({
         </View>
       </View>
       {shown.map((task) => (
-        <TaskLine key={task.runId} task={task} state={rowState(task, stopping)} now={now} meId={meId} />
+        <TaskLine key={task.runId} task={task} state={rowState(task, stopping)} meId={meId} />
       ))}
       {more > 0 || (open && tasks.length > CARD_ROWS) ? (
         <Pressable
-          onPress={onToggle}
+          onPress={() => onToggle(agentId)}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           style={({ pressed }) => [styles.more, pressed && { backgroundColor: c.sunken }]}
@@ -583,31 +623,30 @@ function AgentCard({
       ) : null}
     </Card>
   );
-}
+});
 
 /** A task in its agent's card: its mark, its title with who asked under it, its time, a chevron to its screen. */
-function TaskLine({
+const TaskLine = memo(function TaskLine({
   showAgent,
   task,
   state,
-  now,
   meId,
 }: {
   showAgent?: boolean;
   task: ManagedTask;
   state: RowState;
-  now: number;
   meId: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
   const color = useAgentColor(task.agentId);
+  const minuteNow = useNow(60_000);
   const title = taskTitle(t, task);
   const sub = showAgent
     ? dir.nameOf({ type: "agent", id: task.agentId }) || t("channel.unknownAgent")
     : taskSubline(t, task, meId, title, (id) => dir.anyAgent(id)?.name);
-  const words = taskStateWords(t, i18n.language, task, state, now);
+  const words = taskStateWords(t, i18n.language, task, state, minuteNow);
   const quiet = state !== "working";
   return (
     <Pressable
@@ -628,15 +667,11 @@ function TaskLine({
           {quiet ? [words.state, sub].filter(Boolean).join(" · ") : sub || words.state}
         </Text>
       </View>
-      {state === "stopping" ? null : (
-        <Text variant="caption" tone="faint" style={styles.num}>
-          {taskTime(t, task, now)}
-        </Text>
-      )}
+      {state === "stopping" ? null : <ElapsedText task={task} />}
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );
-}
+});
 
 /** A row's words on one line: the title, then what it is about in quiet type, cut at the end ("…"). */
 function OneLine({ title, line, variant = "body" }: { title: string; line?: string | null; variant?: TextVariant }) {
@@ -652,7 +687,15 @@ function OneLine({ title, line, variant = "body" }: { title: string; line?: stri
  * What holds waiting work (`waitCauses`), one line with its count, as the web's strip: a plan at its limit opens IA e
  * uso, a full computer its line, one away the computers, people's oks and answers the first such task's screen.
  */
-function CauseRow({ cause, computers, divider }: { cause: WaitCause; computers: ComputerSummary[]; divider: boolean }) {
+const CauseRow = memo(function CauseRow({
+  cause,
+  computers,
+  divider,
+}: {
+  cause: WaitCause;
+  computers: ComputerSummary[];
+  divider: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const openQueue = useOpenQueue();
@@ -688,13 +731,13 @@ function CauseRow({ cause, computers, divider }: { cause: WaitCause; computers: 
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );
-}
+});
 
 /**
  * A computer with work (ADR 0128): its name, whether it has room or how many wait for it, how many run there now. It
  * opens its line (`QueueSheet`).
  */
-function ComputerRow({ computer, divider }: { computer: ComputerSummary; divider: boolean }) {
+const ComputerRow = memo(function ComputerRow({ computer, divider }: { computer: ComputerSummary; divider: boolean }) {
   const { t } = useTranslation();
   const c = useColors();
   const kind = useComputerKind(useOrgId(), computer.id);
@@ -715,7 +758,7 @@ function ComputerRow({ computer, divider }: { computer: ComputerSummary; divider
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );
-}
+});
 
 /**
  * One that ended today, one line: its agent's face, its title and where, how it ended as a mark (in words on its
@@ -772,34 +815,33 @@ const EndedRow = memo(function EndedRow({
  * screen of its own.
  */
 /** Drawn again only when its own data changes: a long list stays light. */
-const ReturnRow = memo(function ReturnRow({
-  item,
-  divider,
-  now,
-}: {
-  item: PendingReturn;
-  divider: boolean;
-  now: number;
-}) {
+const ReturnRow = memo(function ReturnRow({ item, divider }: { item: PendingReturn; divider: boolean }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
   const sheet = useSheet();
+  const now = useNow(30_000);
   const agent = dir.nameOf({ type: "agent", id: item.agentId });
   const line = [agent, returnPlace(t, item)].filter(Boolean).join(" · ");
   const when = item.held ? t("threads.status.input") : returnWhen(t, i18n.language, item.at, now, true);
   const soon = item.held
     ? null
     : t("followUps.inTime", { time: formatLineTime(i18n.language, Math.max(1000, Date.parse(item.at) - now)) });
-  const open = () =>
+  const open = () => {
+    const atNow = Date.now();
+    const whenNow = item.held ? t("threads.status.input") : returnWhen(t, i18n.language, item.at, atNow, true);
+    const soonNow = item.held
+      ? null
+      : t("followUps.inTime", { time: formatLineTime(i18n.language, Math.max(1000, Date.parse(item.at) - atNow)) });
     sheet.open(
       <ReturnSheet
         item={item}
         line={line}
-        when={[when, soon].filter(Boolean).join(" · ")}
+        when={[whenNow, soonNow].filter(Boolean).join(" · ")}
         onOpen={() => router.push(chatHref(item.channelId, item.threadId, item.replyMessageId))}
       />,
     );
+  };
   return (
     <Pressable
       onPress={open}

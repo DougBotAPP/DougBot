@@ -39,10 +39,19 @@ export const KIND_ICON: Record<VaultItemKind, IconName> = { login: "globe", key:
 
 /** How many items each tab lists, and the connections the viewer sees. */
 export function vaultCounts(o: Pick<VaultOverview, "items" | "connections"> | undefined): Record<VaultTab, number> {
-  const items = o?.items ?? [];
+  const items = o?.items;
+  let team = 0;
+  let personal = 0;
+  if (items) {
+    for (let i = 0; i < items.length; i++) {
+      const scope = items[i]?.scope;
+      if (scope === "team") team++;
+      else if (scope === "personal") personal++;
+    }
+  }
   return {
-    team: items.filter((i) => i.scope === "team").length,
-    personal: items.filter((i) => i.scope === "personal").length,
+    team,
+    personal,
     connections: o?.connections.length ?? 0,
   };
 }
@@ -54,11 +63,78 @@ export function firstTab(o: Pick<VaultOverview, "items" | "connections" | "canMa
   return "personal";
 }
 
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const NON_ASCII = /[^\x20-\x7e]/;
+const fold = (s: string) =>
+  NON_ASCII.test(s)
+    ? s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+    : s.toLowerCase();
+
+const defaultCollator = new Intl.Collator(undefined);
 
 /** `https://github.com` → `github.com` (anything else as it is). */
 export function hostOf(website: string | null | undefined): string {
   if (!website) return "";
+  const len = website.length;
+  let start = 0;
+  let isHttps = false;
+  if (len > 8 && website.startsWith("https://")) {
+    start = 8;
+    isHttps = true;
+  } else if (len > 7 && website.startsWith("http://")) {
+    start = 7;
+  }
+  if (start > 0) {
+    let end = start;
+    let colon = -1;
+    let prevDot = true;
+    let valid = true;
+    while (end < len) {
+      const ch = website.charCodeAt(end);
+      if (ch === 47 || ch === 63 || ch === 35) break; // / ? #
+      if (ch === 58) {
+        if (colon !== -1 || prevDot) {
+          valid = false;
+          break;
+        }
+        colon = end;
+      } else if (colon === -1) {
+        if (ch === 46) {
+          if (prevDot) {
+            valid = false;
+            break;
+          }
+          prevDot = true;
+        } else if ((ch >= 97 && ch <= 122) || (ch >= 48 && ch <= 57) || ch === 45) {
+          prevDot = false;
+        } else {
+          valid = false;
+          break;
+        }
+      } else if (ch < 48 || ch > 57) {
+        valid = false;
+        break;
+      }
+      end++;
+    }
+    const hostEnd = colon === -1 ? end : colon;
+    // Last char of host must be a lowercase letter (`a-z`), excluding IPv4/octal/hex hosts that WHATWG URL normalizes.
+    const lastHostCh = hostEnd > start ? website.charCodeAt(hostEnd - 1) : 0;
+    if (valid && hostEnd > start && lastHostCh >= 97 && lastHostCh <= 122) {
+      if (colon === -1) return website.slice(start, end);
+      const portLen = end - colon - 1;
+      if (portLen >= 1 && portLen <= 5 && website.charCodeAt(colon + 1) !== 48) {
+        let port = 0;
+        for (let i = colon + 1; i < end; i++) port = port * 10 + (website.charCodeAt(i) - 48);
+        if (port <= 65535) {
+          if ((isHttps && port === 443) || (!isHttps && port === 80)) return website.slice(start, colon);
+          return website.slice(start, end);
+        }
+      }
+    }
+  }
   try {
     return new URL(website).host;
   } catch {
@@ -92,13 +168,47 @@ export function itemLine(item: Pick<VaultItem, "kind" | "website" | "username" |
   return item.description;
 }
 
+interface CachedVaultSearch {
+  title: string;
+  website: string | null | undefined;
+  username: string | null | undefined;
+  keyName: string | null | undefined;
+  description: string;
+  sourceName: string | null | undefined;
+  text: string;
+}
+
+const vaultSearchCache = new WeakMap<VaultItem, CachedVaultSearch>();
+
 /** Everything a search may find an item by (never a value: the app has none; a contact by its title and description). */
 export function itemSearchText(item: VaultItem): string {
-  return fold(
+  const cached = vaultSearchCache.get(item);
+  if (
+    cached &&
+    cached.title === item.title &&
+    cached.website === item.website &&
+    cached.username === item.username &&
+    cached.keyName === item.keyName &&
+    cached.description === item.description &&
+    cached.sourceName === item.sourceName
+  ) {
+    return cached.text;
+  }
+  const text = fold(
     [item.title, hostOf(item.website), item.username, item.keyName, item.description, item.sourceName]
       .filter(Boolean)
       .join(" "),
   );
+  vaultSearchCache.set(item, {
+    title: item.title,
+    website: item.website,
+    username: item.username,
+    keyName: item.keyName,
+    description: item.description,
+    sourceName: item.sourceName,
+    text,
+  });
+  return text;
 }
 
 /** One tab's items of a kind, whose words have the query (accents aside), by name. */
@@ -109,9 +219,16 @@ export function vaultList(
   query: string,
 ): VaultItem[] {
   const q = fold(query.trim());
-  return items
-    .filter((i) => i.scope === tab && (kind === "all" || i.kind === kind) && (!q || itemSearchText(i).includes(q)))
-    .sort((a, b) => a.title.localeCompare(b.title));
+  const out: VaultItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i] as VaultItem;
+    if (item.scope !== tab) continue;
+    if (kind !== "all" && item.kind !== kind) continue;
+    if (q && !itemSearchText(item).includes(q)) continue;
+    out.push(item);
+  }
+  out.sort((a, b) => defaultCollator.compare(a.title, b.title));
+  return out;
 }
 
 /** The kinds a tab holds, in the app's order (the kind filter shows only with more than one). */
