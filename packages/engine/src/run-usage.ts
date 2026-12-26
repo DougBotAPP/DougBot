@@ -1,4 +1,4 @@
-import { type Database, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { csvCell } from "./agent-audit";
 import { managesAgentSql } from "./audience";
 import { seesRunSql } from "./computer-queue";
@@ -144,7 +144,6 @@ export async function runsUsage(
     handoff_from_agent_id: string | null;
     handoff_from_agent_name: string | null;
     handoff_kind: "question" | "note" | null;
-    tool_calls: number | string;
   };
   const seen = seesWholeSql(userId, orgId);
   const rows = rowsOf<Row>(
@@ -161,6 +160,13 @@ export async function runsUsage(
           ${filter.agentId ? sql`and r.agent_id = ${filter.agentId}::uuid` : sql``}
           and exists (select 1 from ${usageRecords} u where u.run_id = r.id and u.org_id = r.org_id and u.kind = 'agent'
             and u.provider <> ${WEB_USAGE_PROVIDER})
+          ${
+            reader.all
+              ? sql`and exists (select 1 from ${channels} c where c.id = r.channel_id)
+                order by r.created_at desc, r.id desc
+                limit ${limit + 1}`
+              : sql``
+          }
       ),
       run_chain as (
         select
@@ -229,8 +235,7 @@ export async function runsUsage(
         rh.from_run_id as handoff_from_run_id,
         rh.from_agent_id as handoff_from_agent_id,
         rh.from_agent_name as handoff_from_agent_name,
-        rh.kind as handoff_kind,
-        (select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call') as tool_calls
+        rh.kind as handoff_kind
       from direct_runs d
       join ${agentRuns} r on r.id = d.id
       join ${agents} a on a.id = r.agent_id and a.org_id = r.org_id
@@ -245,12 +250,24 @@ export async function runsUsage(
   );
   const truncated = rows.length > limit;
   const kept = rows.slice(0, limit);
-  const usage = await usageForRuns(
-    db,
-    orgId,
-    kept.map((r) => r.id),
-    reader.money,
-  );
+  const keptIds = kept.map((r) => r.id);
+  const [usage, toolCallRows] = await Promise.all([
+    usageForRuns(db, orgId, keptIds, reader.money),
+    keptIds.length > 0
+      ? db
+          .select({ runId: agentRunSteps.runId, count: sql<number>`count(*)::int` })
+          .from(agentRunSteps)
+          .where(
+            and(
+              eq(agentRunSteps.orgId, orgId),
+              eq(agentRunSteps.kind, "tool_call"),
+              inArray(agentRunSteps.runId, keptIds),
+            ),
+          )
+          .groupBy(agentRunSteps.runId)
+      : [],
+  ]);
+  const toolCallsByRun = new Map(toolCallRows.map((r) => [r.runId, Number(r.count) || 0]));
   const runs = kept.map((r): RunUsageRow => {
     const sees = truthy(r.sees);
     const taskSeen = truthy(r.task_seen);
@@ -281,7 +298,7 @@ export async function runsUsage(
             }
           : null,
       hidden,
-      toolCalls: Number(r.tool_calls) || 0,
+      toolCalls: toolCallsByRun.get(r.id) ?? 0,
       usage: usage.get(r.id) ?? EMPTY_USAGE,
     };
   });
@@ -335,73 +352,115 @@ export async function runUsageDetail(
   const list = await runsUsage(db, userId, orgId, { from: now, to: now, runId, limit: 1 });
   const run = list.runs[0];
   if (!run) throw new NotFoundError("Run not found");
-  type StepRow = {
-    kind: string;
-    data: Record<string, unknown> | string;
+  type ModelCallRow = {
     created_at: string | Date;
+    turn: number | string | null;
+    model: string | null;
+    data_provider: string | null;
+    route: string | null;
+    resumed: boolean | string | null;
+    input_tokens: string | null;
+    output_tokens: string | null;
+    cache_read_tokens: string | null;
+    cache_write_tokens: string | null;
     account_label: string | null;
     plan: string | null;
     workspace: string | null;
     provider: string | null;
   };
-  const steps = rowsOf<StepRow>(
+  type ToolRow = {
+    name: string;
+    calls: number | string;
+    errors: number | string;
+    images: number | string;
+    result_chars: number | string;
+  };
+  const stepCap = RUN_STEPS_MAX * 3;
+  const [modelRows, toolRows] = await Promise.all([
     // Resolve only the reader's own sign-in. Account names and workspaces stay out of shared step data.
-    await db.execute(sql`select s.kind::text as kind, s.data, s.created_at,
-      a.label as account_label, a.plan, a.org_name as workspace, u.provider
-      from ${agentRunSteps} s
-      left join ${schema.machineAccounts} a on s.kind = 'model_call' and a.org_id = s.org_id
-        and a.created_by = ${userId} and ${!run.hidden} and a.id::text = s.data->>'accountId'
-      left join ${usageRecords} u on s.kind = 'model_call' and u.run_id = s.run_id and u.org_id = s.org_id
-        and u.id::text = s.data->>'usageRecordId'
-      where s.run_id = ${runId}::uuid and s.org_id = ${orgId}::uuid and s.kind in ('model_call', 'tool_call', 'tool_result')
-      order by s.seq limit ${RUN_STEPS_MAX * 3}`),
-  );
-  const calls: RunModelCall[] = [];
-  const tools = new Map<string, RunToolUse>();
-  const toolOf = (name: string) => {
-    let t = tools.get(name);
-    if (!t) {
-      t = { name, calls: 0, errors: 0, images: 0, resultChars: 0 };
-      tools.set(name, t);
-    }
-    return t;
-  };
-  for (const s of steps) {
-    const data = typeof s.data === "string" ? (JSON.parse(s.data) as Record<string, unknown>) : s.data;
-    const name = typeof data.name === "string" ? data.name : null;
-    if (s.kind === "model_call") {
-      // A turn cut by a person or a restart records no usage: its tokens are in the run's total all the same.
-      if (data.inputTokens === undefined && data.outputTokens === undefined) continue;
-      if (calls.length >= RUN_STEPS_MAX) continue;
-      const provider = s.provider ?? (typeof data.provider === "string" ? data.provider : null);
-      const route = !run.hidden && CALL_ROUTES.find((r) => r === data.route);
-      calls.push({
-        ...(!run.hidden && provider ? { provider } : {}),
-        ...(s.account_label ? { account: { label: s.account_label, plan: s.plan, workspace: s.workspace } } : {}),
-        ...(!run.hidden && typeof data.resumed === "boolean" ? { resumed: data.resumed } : {}),
-        ...(route ? { route } : {}),
-        at: iso(s.created_at) as string,
-        turn: typeof data.turn === "number" ? data.turn : null,
-        model: typeof data.model === "string" ? data.model : null,
-        inputTokens: n(data.inputTokens),
-        outputTokens: n(data.outputTokens),
-        cacheReadTokens: n(data.cacheReadTokens),
-        cacheWriteTokens: n(data.cacheWriteTokens),
-      });
-    } else if (s.kind === "tool_call" && name) {
-      toolOf(name).calls += 1;
-    } else if (s.kind === "tool_result" && name) {
-      const t = toolOf(name);
-      if (data.isError === true) t.errors += 1;
-      t.images += n(data.images);
-      t.resultChars += n(data.contentChars);
-    }
-  }
-  return {
-    run,
-    calls,
-    tools: [...tools.values()].sort((a, b) => b.resultChars - a.resultChars || b.calls - a.calls),
-  };
+    db
+      .execute(sql`select s.created_at,
+        case when jsonb_typeof(s.data->'turn') = 'number' then (s.data->>'turn')::double precision end as turn,
+        case when jsonb_typeof(s.data->'model') = 'string' then s.data->>'model' end as model,
+        case when jsonb_typeof(s.data->'provider') = 'string' then s.data->>'provider' end as data_provider,
+        case when jsonb_typeof(s.data->'route') = 'string' then s.data->>'route' end as route,
+        case when jsonb_typeof(s.data->'resumed') = 'boolean' then (s.data->>'resumed')::boolean end as resumed,
+        s.data->>'inputTokens' as input_tokens,
+        s.data->>'outputTokens' as output_tokens,
+        s.data->>'cacheReadTokens' as cache_read_tokens,
+        s.data->>'cacheWriteTokens' as cache_write_tokens,
+        a.label as account_label, a.plan, a.org_name as workspace, u.provider
+        from (
+          select s.seq, s.kind, s.org_id, s.run_id, s.data, s.created_at
+          from ${agentRunSteps} s
+          where s.run_id = ${runId}::uuid and s.org_id = ${orgId}::uuid
+            and s.kind in ('model_call', 'tool_call', 'tool_result')
+          order by s.seq limit ${stepCap}
+        ) s
+        left join ${schema.machineAccounts} a on a.org_id = s.org_id
+          and a.created_by = ${userId} and ${!run.hidden} and a.id::text = s.data->>'accountId'
+        left join ${usageRecords} u on u.run_id = s.run_id and u.org_id = s.org_id
+          and u.id::text = s.data->>'usageRecordId'
+        where s.kind = 'model_call'
+          and (s.data ? 'inputTokens' or s.data ? 'outputTokens')
+        order by s.seq limit ${RUN_STEPS_MAX}`)
+      .then(rowsOf<ModelCallRow>),
+    db
+      .execute(sql`select
+        s.data->>'name' as name,
+        count(*) filter (where s.kind = 'tool_call')::int as calls,
+        count(*) filter (where s.kind = 'tool_result' and s.data->'isError' = 'true'::jsonb)::int as errors,
+        coalesce(sum(case
+          when s.kind <> 'tool_result' then 0
+          when jsonb_typeof(s.data->'images') = 'number' then (s.data->>'images')::double precision
+          when jsonb_typeof(s.data->'images') = 'string' and (s.data->>'images') ~ '^-?[0-9]+(\.[0-9]+)?$'
+            then (s.data->>'images')::double precision
+          else 0 end), 0) as images,
+        coalesce(sum(case
+          when s.kind <> 'tool_result' then 0
+          when jsonb_typeof(s.data->'contentChars') = 'number' then (s.data->>'contentChars')::double precision
+          when jsonb_typeof(s.data->'contentChars') = 'string' and (s.data->>'contentChars') ~ '^-?[0-9]+(\.[0-9]+)?$'
+            then (s.data->>'contentChars')::double precision
+          else 0 end), 0) as result_chars
+        from (
+          select s.kind, s.data
+          from ${agentRunSteps} s
+          where s.run_id = ${runId}::uuid and s.org_id = ${orgId}::uuid
+            and s.kind in ('model_call', 'tool_call', 'tool_result')
+          order by s.seq limit ${stepCap}
+        ) s
+        where s.kind in ('tool_call', 'tool_result')
+          and jsonb_typeof(s.data->'name') = 'string'
+          and s.data->>'name' <> ''
+        group by s.data->>'name'
+        order by result_chars desc, calls desc`)
+      .then(rowsOf<ToolRow>),
+  ]);
+  const calls: RunModelCall[] = modelRows.map((s) => {
+    const provider = s.provider ?? s.data_provider;
+    const route = !run.hidden && CALL_ROUTES.find((r) => r === s.route);
+    return {
+      ...(!run.hidden && provider ? { provider } : {}),
+      ...(s.account_label ? { account: { label: s.account_label, plan: s.plan, workspace: s.workspace } } : {}),
+      ...(!run.hidden && s.resumed !== null && s.resumed !== undefined ? { resumed: truthy(s.resumed) } : {}),
+      ...(route ? { route } : {}),
+      at: iso(s.created_at) as string,
+      turn: s.turn !== null && s.turn !== undefined ? Number(s.turn) : null,
+      model: s.model,
+      inputTokens: n(s.input_tokens),
+      outputTokens: n(s.output_tokens),
+      cacheReadTokens: n(s.cache_read_tokens),
+      cacheWriteTokens: n(s.cache_write_tokens),
+    };
+  });
+  const tools: RunToolUse[] = toolRows.map((t) => ({
+    name: t.name,
+    calls: n(t.calls),
+    errors: n(t.errors),
+    images: n(t.images),
+    resultChars: n(t.result_chars),
+  }));
+  return { run, calls, tools };
 }
 
 /** The list as a CSV file: one line per run, the four kinds of token apart. */

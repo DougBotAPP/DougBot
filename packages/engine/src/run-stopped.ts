@@ -67,8 +67,25 @@ const cleanReason = (reason: string | undefined) => {
   return r;
 };
 
+type StoppedRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "replyInThread"
+  | "hop"
+  | "stretchId"
+  | "workId"
+  | "status"
+  | "waitingMachineId"
+  | "transcript"
+>;
+
 /** What a run was about: its long work's title, its thread's title, else its first message. */
-async function labelOfRun(db: Database, run: AgentRun): Promise<string> {
+async function labelOfRun(db: Database, run: Pick<StoppedRun, "orgId" | "workId" | "threadRootId">): Promise<string> {
   const [row] = rowsOf<{ label: string | null }>(
     await db.execute(sql`select coalesce(nullif(w.title, ''), nullif(t.title, ''), root.body) as label
       from (select 1) one
@@ -88,7 +105,7 @@ async function labelOfRun(db: Database, run: AgentRun): Promise<string> {
  */
 export async function tellAgentStopped(
   deps: { db: Database; pubsub?: PubSub },
-  run: AgentRun,
+  run: StoppedRun,
   previous: RunStatus,
   byUserId: string,
   reason?: string,

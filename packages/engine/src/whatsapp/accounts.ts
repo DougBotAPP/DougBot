@@ -14,8 +14,8 @@ import {
   type WhatsAppQuote,
   whatsappQuotedFile,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
-import { markOrgResource } from "../cache";
+import { and, asc, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "../cache";
 import { openSecret, sealSecret } from "../crypto";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishUserEvent } from "../events";
@@ -526,6 +526,23 @@ async function startSession(deps: WhatsAppDeps, row: WhatsAppAccountRow, hookSec
   });
 }
 
+/**
+ * Whether `orgId` owns or has been shared any WhatsApp number (cached under `${orgId}:whatsappAccounts` when caches
+ * are on). Shared across `mirrorAgentReply` and WhatsApp tool listing so neither can poison the other on shared numbers.
+ */
+export async function hasOrgWhatsAppAccount(db: Executor, orgId: string): Promise<boolean> {
+  if (!cachesEnabled() || "rollback" in db) return true;
+  return hasOrgResource(orgId, "whatsappAccounts", async () => {
+    const rows = rowsOf<{ ok: boolean }>(
+      await db.execute(sql`select (
+        exists (select 1 from ${schema.whatsappAccounts} where ${schema.whatsappAccounts.orgId} = ${orgId}::uuid)
+        or exists (select 1 from ${schema.whatsappAccountShares} where ${schema.whatsappAccountShares.orgId} = ${orgId}::uuid)
+      ) as ok`),
+    );
+    return rows[0]?.ok === true;
+  });
+}
+
 /** A new number: its place at the gateway, then its session. The QR code follows (`whatsapp.changed`). */
 export async function createWhatsAppAccount(
   deps: WhatsAppDeps,
@@ -564,6 +581,7 @@ export async function createWhatsAppAccount(
   } catch (error) {
     // Nothing to keep of a number that never started: the gateway's side goes too, as far as it answers.
     await deps.db.delete(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, id));
+    markOrgResource(orgId, "whatsappAccounts");
     await gateway.deleteInstance(instanceId).catch(() => {});
     throw error;
   }
@@ -849,7 +867,10 @@ export async function removeWhatsAppAccount(deps: WhatsAppDeps, userId: string, 
   } else {
     leftover = "the gateway is off";
   }
+  const sharedOrgs = (await sharedOrgIdsByAccount(deps.db, [accountId])).get(accountId) ?? [];
   await deps.db.delete(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, accountId));
+  markOrgResource(orgId, "whatsappAccounts");
+  for (const sharedOrgId of sharedOrgs) markOrgResource(sharedOrgId, "whatsappAccounts");
   await publishWhatsAppChanged(deps, row, { also: [userId] });
   return { removed: true, leftover };
 }

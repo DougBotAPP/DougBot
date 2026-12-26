@@ -354,6 +354,102 @@ function phoneStatus(
   return { kind: "ready" };
 }
 
+type DeviceBuildContext = {
+  membership: Membership;
+  viewerUserId: string;
+  person: { userId: string; roleIds: readonly string[] };
+  now: Date;
+  lendsInternet: boolean;
+  lentNow: string | null;
+  busy: Map<string, number>;
+  grantedMachines: Set<string | null>;
+  grantedPhones: Set<string | null>;
+  names: { agents: Map<string, string>; users: Map<string, string> };
+};
+
+function buildComputerDevice(
+  m: MachineRow,
+  machinePhonesList: readonly MachinePhoneRow[],
+  ctx: DeviceBuildContext,
+): ComputerDevice {
+  const managed = m.kind === "managed";
+  const online = machineOnline(m, ctx.now);
+  const rule = machineRule(m);
+  const mayUse =
+    audienceAllows(rule.audience, rule.ownerUserId, ctx.person, rule.belongsToWorkspace) ||
+    ctx.grantedMachines.has(m.id);
+  const lentLately =
+    ctx.lentNow === m.id ||
+    (m.egressLentAt !== null && ctx.now.getTime() - m.egressLentAt.getTime() < EGRESS_VIA_SHOWN_MS);
+  return {
+    id: m.id,
+    machineKind: m.kind,
+    name: m.name,
+    // The workspace's own computer is a service people use, not a box they look into (as `listMachines`).
+    os: managed ? "other" : m.os,
+    arch: managed ? "" : m.arch,
+    hostname: managed ? "" : m.hostname,
+    cpus: m.size?.cpus ?? null,
+    memoryGb: m.size?.memoryGb ?? null,
+    ownerUserId: m.pairedByUserId,
+    belongsToWorkspace: m.belongsToWorkspace,
+    spill: { own: m.spillOwn, others: m.spillOthers },
+    shareInternet:
+      ctx.lendsInternet && m.kind === "connected" ? { on: m.egressShare, inUse: m.egressShare && lentLately } : null,
+    systemMode: m.executors?.mode === "system",
+    audience: rule.audience,
+    status: computerStatus(m, ctx.busy.get(m.id) ?? 0, ctx.now),
+    maxTasks: null,
+    toolchains: m.executors?.toolchains ?? {},
+    // Kept in the runner's memory: an offline computer's last list may be over, and nothing there asks now.
+    permissions: online ? parsePermissionNeeds(m.executors?.permissions) : [],
+    opensXcode: !managed && m.os === "darwin" && m.protocol >= IPHONE_DEV_MODE_PROTOCOL,
+    lastSeenAt: iso(m.lastSeenAt),
+    mayUse,
+    mayManage: !managed && mayManageDevice(ctx.membership, ctx.viewerUserId, m.pairedByUserId),
+    phones: machinePhonesList.map((p): PhoneDevice => {
+      const own = phoneRule(p, rule);
+      return {
+        id: p.id,
+        platform: p.platform,
+        phoneKind: p.kind,
+        name: p.name,
+        model: p.model,
+        osVersion: p.osVersion,
+        hostMachineId: p.machineId,
+        ownerUserId: p.ownerUserId,
+        audience: p.followsHost ? null : deviceAudienceOf(p),
+        status: phoneStatus(p, m, online, ctx.names),
+        transport: p.facts.transport ?? null,
+        lastSeenAt: iso(p.lastSeenAt),
+        mayUse:
+          audienceAllows(own.audience, own.ownerUserId, ctx.person, own.belongsToWorkspace) ||
+          ctx.grantedPhones.has(p.id) ||
+          (p.followsHost && ctx.grantedMachines.has(m.id)),
+        mayManage: mayManageDevice(ctx.membership, ctx.viewerUserId, p.ownerUserId),
+      };
+    }),
+  };
+}
+
+async function loadHolderNames(db: Database, orgId: string, phones: readonly MachinePhoneRow[]) {
+  const agentIds = [...new Set(phones.map((p) => p.holder?.agentId).filter((id): id is string => !!id))];
+  const userIds = [...new Set(phones.map((p) => p.holder?.userId).filter((id): id is string => !!id))];
+  const [agentRows, userRows] = await Promise.all([
+    agentIds.length
+      ? db
+          .select({ id: agents.id, name: agents.name })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
+      : [],
+    userIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [],
+  ]);
+  return {
+    agents: new Map(agentRows.map((a) => [a.id, a.name])),
+    users: new Map(userRows.map((u) => [u.id, u.name])),
+  };
+}
+
 /**
  * `GET …/devices`: the workspace's computers (the workspace's own first) with the phones they reach, as `viewerUserId`
  * sees them. Every member sees every device, its owner and status; join requests only their link's maker and admins.
@@ -364,149 +460,85 @@ export async function listDevices(
   viewerUserId: string,
   now = new Date(),
 ): Promise<DevicesList> {
+  // Wave 1: permission gate.
   const membership = await requirePermission(db, viewerUserId, orgId, "read");
   const admin = can(membership, "configure");
   const person = { userId: viewerUserId, roleIds: membership.roleIds };
-  const rows = await db
-    .select()
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
-    .orderBy(sql`${machines.kind} = 'managed' desc`, machines.createdAt);
-  const ids = rows.map((m) => m.id);
-  const phones = ids.length
-    ? await db
-        .select()
-        .from(machinePhones)
-        .where(
-          and(eq(machinePhones.orgId, orgId), inArray(machinePhones.machineId, ids), isNull(machinePhones.deletedAt)),
-        )
-        .orderBy(machinePhones.createdAt)
-    : [];
-  const running = ids.length
-    ? await db
-        .select({ machineId: schema.machineTasks.machineId, n: sql<number>`count(*)::int` })
-        .from(schema.machineTasks)
-        .where(
-          and(
-            eq(schema.machineTasks.orgId, orgId),
-            inArray(schema.machineTasks.machineId, ids),
-            eq(schema.machineTasks.status, "running"),
-          ),
-        )
-        .groupBy(schema.machineTasks.machineId)
-    : [];
-  const grants = await db
-    .select({ machineId: deviceAccessRequests.machineId, phoneId: deviceAccessRequests.phoneId })
-    .from(deviceAccessRequests)
-    .where(
-      and(
-        eq(deviceAccessRequests.orgId, orgId),
-        eq(deviceAccessRequests.requesterUserId, viewerUserId),
-        eq(deviceAccessRequests.status, "once"),
-        gt(deviceAccessRequests.expiresAt, now),
+  // Wave 2: load machines, phones, running task counts, temporary grants and join requests in parallel.
+  const [rows, allPhones, running, grants, asking] = await Promise.all([
+    db
+      .select()
+      .from(machines)
+      .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)))
+      .orderBy(sql`${machines.kind} = 'managed' desc`, machines.createdAt),
+    db
+      .select()
+      .from(machinePhones)
+      .where(and(eq(machinePhones.orgId, orgId), isNull(machinePhones.deletedAt)))
+      .orderBy(machinePhones.createdAt),
+    db
+      .select({ machineId: schema.machineTasks.machineId, n: sql<number>`count(*)::int` })
+      .from(schema.machineTasks)
+      .where(and(eq(schema.machineTasks.orgId, orgId), eq(schema.machineTasks.status, "running")))
+      .groupBy(schema.machineTasks.machineId),
+    db
+      .select({ machineId: deviceAccessRequests.machineId, phoneId: deviceAccessRequests.phoneId })
+      .from(deviceAccessRequests)
+      .where(
+        and(
+          eq(deviceAccessRequests.orgId, orgId),
+          eq(deviceAccessRequests.requesterUserId, viewerUserId),
+          eq(deviceAccessRequests.status, "once"),
+          gt(deviceAccessRequests.expiresAt, now),
+        ),
       ),
-    );
-  const agentIds = [...new Set(phones.map((p) => p.holder?.agentId).filter((id): id is string => !!id))];
-  const userIds = [...new Set(phones.map((p) => p.holder?.userId).filter((id): id is string => !!id))];
-  const names = {
-    agents: new Map(
-      agentIds.length
-        ? (
-            await db
-              .select({ id: agents.id, name: agents.name })
-              .from(agents)
-              .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
-          ).map((a) => [a.id, a.name])
-        : [],
-    ),
-    users: new Map(
-      userIds.length
-        ? (await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))).map(
-            (u) => [u.id, u.name],
-          )
-        : [],
-    ),
-  };
+    db
+      .select({ code: machineDeviceCodes, makerId: machineConnectLinks.createdByUserId })
+      .from(machineDeviceCodes)
+      .innerJoin(machineConnectLinks, eq(machineConnectLinks.id, machineDeviceCodes.linkId))
+      .where(
+        and(
+          eq(machineDeviceCodes.orgId, orgId),
+          eq(machineDeviceCodes.status, "pending"),
+          gt(machineDeviceCodes.expiresAt, now),
+        ),
+      )
+      .orderBy(machineDeviceCodes.createdAt),
+  ]);
+  const activeIds = new Set(rows.map((m) => m.id));
+  const phonesByMachine = new Map<string, MachinePhoneRow[]>();
+  const activePhones: MachinePhoneRow[] = [];
+  for (const p of allPhones) {
+    if (!p.machineId || !activeIds.has(p.machineId)) continue;
+    activePhones.push(p);
+    let list = phonesByMachine.get(p.machineId);
+    if (!list) {
+      list = [];
+      phonesByMachine.set(p.machineId, list);
+    }
+    list.push(p);
+  }
+  // Wave 3: phone holder agent + user display names in parallel (0 queries when no phone is held).
+  const names = await loadHolderNames(db, orgId, activePhones);
   const busy = new Map(running.map((r) => [r.machineId, Number(r.n)]));
   const workspaceComputer = rows.find((m) => m.kind === "managed");
   const lentNow = workspaceComputer ? egressViaNow(workspaceComputer.egressVia, now) : null;
   const lendsInternet = Boolean(workspaceComputer) || serverLending();
-  const lentLately = (m: MachineRow) =>
-    lentNow === m.id || (m.egressLentAt !== null && now.getTime() - m.egressLentAt.getTime() < EGRESS_VIA_SHOWN_MS);
   const grantedMachines = new Set(grants.filter((g) => !g.phoneId).map((g) => g.machineId));
   const grantedPhones = new Set(grants.map((g) => g.phoneId).filter(Boolean));
-
-  const devices = rows.map((m): ComputerDevice => {
-    const managed = m.kind === "managed";
-    const online = machineOnline(m, now);
-    const rule = machineRule(m);
-    const mayUse =
-      audienceAllows(rule.audience, rule.ownerUserId, person, rule.belongsToWorkspace) || grantedMachines.has(m.id);
-    return {
-      id: m.id,
-      machineKind: m.kind,
-      name: m.name,
-      // The workspace's own computer is a service people use, not a box they look into (as `listMachines`).
-      os: managed ? "other" : m.os,
-      arch: managed ? "" : m.arch,
-      hostname: managed ? "" : m.hostname,
-      cpus: m.size?.cpus ?? null,
-      memoryGb: m.size?.memoryGb ?? null,
-      ownerUserId: m.pairedByUserId,
-      belongsToWorkspace: m.belongsToWorkspace,
-      spill: { own: m.spillOwn, others: m.spillOthers },
-      shareInternet:
-        lendsInternet && m.kind === "connected" ? { on: m.egressShare, inUse: m.egressShare && lentLately(m) } : null,
-      systemMode: m.executors?.mode === "system",
-      audience: rule.audience,
-      status: computerStatus(m, busy.get(m.id) ?? 0, now),
-      maxTasks: null,
-      toolchains: m.executors?.toolchains ?? {},
-      // Kept in the runner's memory: an offline computer's last list may be over, and nothing there asks now.
-      permissions: online ? parsePermissionNeeds(m.executors?.permissions) : [],
-      opensXcode: !managed && m.os === "darwin" && m.protocol >= IPHONE_DEV_MODE_PROTOCOL,
-      lastSeenAt: iso(m.lastSeenAt),
-      mayUse,
-      mayManage: !managed && mayManageDevice(membership, viewerUserId, m.pairedByUserId),
-      phones: phones
-        .filter((p) => p.machineId === m.id)
-        .map((p): PhoneDevice => {
-          const own = phoneRule(p, rule);
-          return {
-            id: p.id,
-            platform: p.platform,
-            phoneKind: p.kind,
-            name: p.name,
-            model: p.model,
-            osVersion: p.osVersion,
-            hostMachineId: p.machineId,
-            ownerUserId: p.ownerUserId,
-            audience: p.followsHost ? null : deviceAudienceOf(p),
-            status: phoneStatus(p, m, online, names),
-            transport: p.facts.transport ?? null,
-            lastSeenAt: iso(p.lastSeenAt),
-            mayUse:
-              audienceAllows(own.audience, own.ownerUserId, person, own.belongsToWorkspace) ||
-              grantedPhones.has(p.id) ||
-              (p.followsHost && grantedMachines.has(m.id)),
-            mayManage: mayManageDevice(membership, viewerUserId, p.ownerUserId),
-          };
-        }),
-    };
-  });
-
-  const asking = await db
-    .select({ code: machineDeviceCodes, makerId: machineConnectLinks.createdByUserId })
-    .from(machineDeviceCodes)
-    .innerJoin(machineConnectLinks, eq(machineConnectLinks.id, machineDeviceCodes.linkId))
-    .where(
-      and(
-        eq(machineDeviceCodes.orgId, orgId),
-        eq(machineDeviceCodes.status, "pending"),
-        gt(machineDeviceCodes.expiresAt, now),
-      ),
-    )
-    .orderBy(machineDeviceCodes.createdAt);
+  const ctx: DeviceBuildContext = {
+    membership,
+    viewerUserId,
+    person,
+    now,
+    lendsInternet,
+    lentNow,
+    busy,
+    grantedMachines,
+    grantedPhones,
+    names,
+  };
+  const devices = rows.map((m) => buildComputerDevice(m, phonesByMachine.get(m.id) ?? [], ctx));
   const requests = asking.filter((r) => admin || r.makerId === viewerUserId).map((r) => joinRequestOf(r.code));
   return { devices, requests, lendsInternet };
 }
@@ -561,10 +593,68 @@ const deviceNotFound = () => new NotFoundError("Device not found", "device.not_f
 const widenRefused = () =>
   new ForbiddenError("Admins can only narrow who can use someone's own device", "device.widen_forbidden");
 
-async function deviceOf(db: Database, viewerUserId: string, orgId: string, machineId: string) {
-  const device = (await listDevices(db, orgId, viewerUserId)).devices.find((d) => d.id === machineId);
-  if (!device) throw deviceNotFound();
-  return device;
+async function deviceOf(db: Database, viewerUserId: string, orgId: string, machineId: string, now = new Date()) {
+  const membership = await requirePermission(db, viewerUserId, orgId, "read");
+  const [[m], phones, [runningRow], grants, [managedRow]] = await Promise.all([
+    db
+      .select()
+      .from(machines)
+      .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId), isNull(machines.deletedAt)))
+      .limit(1),
+    db
+      .select()
+      .from(machinePhones)
+      .where(
+        and(eq(machinePhones.orgId, orgId), eq(machinePhones.machineId, machineId), isNull(machinePhones.deletedAt)),
+      )
+      .orderBy(machinePhones.createdAt),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.machineTasks)
+      .where(
+        and(
+          eq(schema.machineTasks.orgId, orgId),
+          eq(schema.machineTasks.machineId, machineId),
+          eq(schema.machineTasks.status, "running"),
+        ),
+      ),
+    db
+      .select({ machineId: deviceAccessRequests.machineId, phoneId: deviceAccessRequests.phoneId })
+      .from(deviceAccessRequests)
+      .where(
+        and(
+          eq(deviceAccessRequests.orgId, orgId),
+          eq(deviceAccessRequests.requesterUserId, viewerUserId),
+          eq(deviceAccessRequests.status, "once"),
+          gt(deviceAccessRequests.expiresAt, now),
+        ),
+      ),
+    db
+      .select({ id: machines.id, egressVia: machines.egressVia })
+      .from(machines)
+      .where(and(eq(machines.orgId, orgId), eq(machines.kind, "managed"), isNull(machines.deletedAt)))
+      .limit(1),
+  ]);
+  if (!m) throw deviceNotFound();
+  const names = await loadHolderNames(db, orgId, phones);
+  const workspaceComputer = m.kind === "managed" ? m : managedRow;
+  const lentNow = workspaceComputer ? egressViaNow(workspaceComputer.egressVia, now) : null;
+  const lendsInternet = Boolean(workspaceComputer) || serverLending();
+  const busy = new Map<string, number>([[m.id, Number(runningRow?.n ?? 0)]]);
+  const grantedMachines = new Set(grants.filter((g) => !g.phoneId).map((g) => g.machineId));
+  const grantedPhones = new Set(grants.map((g) => g.phoneId).filter(Boolean));
+  return buildComputerDevice(m, phones, {
+    membership,
+    viewerUserId,
+    person: { userId: viewerUserId, roleIds: membership.roleIds },
+    now,
+    lendsInternet,
+    lentNow,
+    busy,
+    grantedMachines,
+    grantedPhones,
+    names,
+  });
 }
 
 /** The once-only inbox note that a computer paired before ADR 0237 lends its internet (`device.internet_shared`). */

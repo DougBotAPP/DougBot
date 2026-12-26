@@ -112,7 +112,7 @@ export const ROUTINE_RETRY_ROOM_MS = 3600_000;
  * two good runs (`routineRetryKey`, `routineResumeKey`), so a routine that keeps failing is never retried or resumed
  * in a loop.
  */
-export async function lastGoodRun(db: Executor, routineId: string): Promise<number> {
+async function lastGoodRun(db: Executor, routineId: string): Promise<number> {
   const [row] = await db
     .select({ at: sql<Date | string | null>`max(${routineRuns.finishedAt})` })
     .from(routineRuns)

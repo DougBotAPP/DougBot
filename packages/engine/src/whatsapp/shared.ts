@@ -3,6 +3,7 @@ import { and, asc, type Database, eq, inArray, isNotNull, ne, or, schema } from 
 import { appLocale } from "@dougbot/i18n/locale";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { markOrgResource } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, getMembership, requirePermission } from "../organizations";
 import { rightHandId } from "../right-hand";
@@ -185,6 +186,7 @@ export async function shareWhatsAppAccount(
     .insert(schema.whatsappAccountShares)
     .values({ accountId: account.id, orgId: targetOrgId, sharedBy: userId })
     .onConflictDoNothing({ target: [schema.whatsappAccountShares.accountId, schema.whatsappAccountShares.orgId] });
+  markOrgResource(targetOrgId, "whatsappAccounts");
 
   // Turn on `teamDoug` automatically when the home org has a Doug so members can talk with it seamlessly.
   if (!account.teamDoug && (await rightHandId(deps.db, orgId))) {
@@ -262,6 +264,7 @@ export async function unshareWhatsAppAccount(
         and(eq(schema.whatsappGroupConfigs.accountId, account.id), eq(schema.whatsappGroupConfigs.orgId, targetOrgId)),
       );
   });
+  markOrgResource(targetOrgId, "whatsappAccounts");
 
   await recordAudit(deps.db, {
     orgId,

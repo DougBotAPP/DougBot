@@ -480,6 +480,27 @@ export async function nameableIn(db: Database, channelId: string, task: IssueVie
   return (await seenByConversation(db, null, channelId, [task.id])).has(task.id);
 }
 
+/** Batch version of `nameableIn`: checks every non-public task in one SQL query. */
+export async function nameableIdsIn(
+  db: Database,
+  channelId: string,
+  tasks: readonly Pick<IssueView, "id" | "audience" | "conversation">[],
+): Promise<Set<string>> {
+  const allowed = new Set<string>();
+  const checkIds: string[] = [];
+  for (const task of tasks) {
+    if (task.audience.mode === "everyone" || task.conversation?.channelId === channelId) {
+      allowed.add(task.id);
+    } else {
+      checkIds.push(task.id);
+    }
+  }
+  if (checkIds.length > 0) {
+    for (const id of await seenByConversation(db, null, channelId, checkIds)) allowed.add(id);
+  }
+  return allowed;
+}
+
 async function requireOrgMember(db: Database, actor: IssueActor, orgId: string) {
   if (actor.type !== "person") return null;
   const membership = await requireActiveMembership(db, actor.userId, orgId);

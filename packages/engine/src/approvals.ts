@@ -794,30 +794,33 @@ async function askingAgents(db: Executor, orgId: string, rows: readonly Pick<App
   return new Map<string, AskingAgent>(found.map((a) => [a.id, a]));
 }
 
-/** `decides` as SQL over `approvals` (the sidebar's count). */
-export const decidableBySql = (actorId: string) => sql`(case
+/** `decides` as SQL over `approvals` (the sidebar's count). Accepts a literal user id or a SQL column expression. */
+export const decidableBySql = (actorId: string | SQL) => {
+  const actor = typeof actorId === "string" ? sql`${actorId}::text` : actorId;
+  return sql`(case
   when coalesce((${approvals.approvers} ->> 'required')::boolean, false)
-    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
+    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actor})
   when ${approvals.tool} = ${REQUEST_PERMISSION_TOOL}
     then exists (select 1 from ${agents} pa where pa.id = ${approvals.agentId} and pa.org_id = ${approvals.orgId}
-        and ${managesAgentSql("pa", sql`${actorId}::text`)})
+        and ${managesAgentSql("pa", actor)})
       and (coalesce(${approvals.params} ->> 'permission', '') not like ${`${BROWSER_PROFILE_PREFIX}%`}
-        or ${maySql(approvals.orgId, actorId, "manage_connectors")})
-  when ${maySql(approvals.orgId, actorId, "approve_actions")} then true
-  when coalesce(${approvals.approvers} ->> 'requestedBy', '') = ${actorId}
+        or ${maySql(approvals.orgId, actor, "manage_connectors")})
+  when ${maySql(approvals.orgId, actor, "approve_actions")} then true
+  when coalesce(${approvals.approvers} ->> 'requestedBy', '') = ${actor}
     and not coalesce((${approvals.approvers} ->> 'requesterDecides')::boolean, false) then false
   when jsonb_array_length(coalesce(${approvals.approvers} -> 'userIds', '[]'::jsonb)) > 0
-    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
-  else ${approvals.ownerUserId} is not distinct from ${actorId} end or ${coveredBySql(actorId)})`;
+    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actor})
+  else ${approvals.ownerUserId} is not distinct from ${actor} end or ${coveredBySql(actor)})`;
+};
 
 /** `coveredFor` as SQL: someone `actorId` covers now is asked this approval personally (ADR 0139). */
-const coveredBySql = (actorId: string) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
+const coveredBySql = (actor: SQL) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
   and ${approvals.tool} <> ${REQUEST_PERMISSION_TOOL}
-  and ${approvals.requestedByUserId} is distinct from ${actorId}
-  and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actorId}
+  and ${approvals.requestedByUserId} is distinct from ${actor}
+  and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actor}
   and exists (select 1 from ${approvalCovers} join ${organizationMembers}
       on ${organizationMembers.orgId} = ${approvalCovers.orgId} and ${organizationMembers.userId} = ${approvalCovers.fromUserId}
-    where ${approvalCovers.orgId} = ${approvals.orgId} and ${approvalCovers.toUserId} = ${actorId}
+    where ${approvalCovers.orgId} = ${approvals.orgId} and ${approvalCovers.toUserId} = ${actor}
       and (${approvalCovers.endsAt} is null or ${approvalCovers.endsAt} > now())
       and (${approvalCovers.mode} = 'always' or (${organizationMembers.availability} = 'out'
         and (${organizationMembers.statusUntil} is null or ${organizationMembers.statusUntil} > now())))

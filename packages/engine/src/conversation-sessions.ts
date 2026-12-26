@@ -14,7 +14,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { onChatCleared } from "./context/memory-review";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -343,21 +343,12 @@ export async function sessionTabOf(
   return map.get(sessionId) ?? sessionId;
 }
 
-/**
- * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
- * boundary. Once there is one, even the first session has an end.
- */
-export async function sessionWindowAt(
+async function windowOfRows(
   db: Executor,
-  orgId: string,
-  channelId: string,
+  rows: readonly Row[],
   at: Date,
   runId?: string | null,
 ): Promise<SessionWindow | null> {
-  // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
-  // a run reads it on every turn, and a conversation has few.
-  const rows = await cachedRows(db, orgId, channelId);
-  // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
   if (rows.length === 0) return null;
   const i = await sessionIndexOf(db, rows, { id: runId ?? null, createdAt: at });
   if (i < 0)
@@ -385,6 +376,61 @@ export async function sessionWindowAt(
     held: row.heldRunIds,
     ...(next ? { late: lateRunsOf(row.heldRunIds, next.heldRunIds) } : {}),
   };
+}
+
+/**
+ * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
+ * boundary. Once there is one, even the first session has an end.
+ */
+export async function sessionWindowAt(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  at: Date,
+  runId?: string | null,
+): Promise<SessionWindow | null> {
+  // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
+  // a run reads it on every turn, and a conversation has few.
+  const rows = await cachedRows(db, orgId, channelId);
+  return windowOfRows(db, rows, at, runId);
+}
+
+/**
+ * Batch version of `sessionWindowAt` across multiple `(channelId, at, runId)` targets: loads all uncached channels'
+ * session boundaries in one `inArray` query and resolves every window concurrently.
+ */
+export async function sessionWindowsAt(
+  db: Executor,
+  orgId: string,
+  targets: readonly { channelId: string; at: Date; runId?: string | null }[],
+): Promise<(SessionWindow | null)[]> {
+  if (targets.length === 0) return [];
+  const useCache = cachesEnabled() && !("rollback" in db);
+  const rowsByChannel = new Map<string, Row[]>();
+  const missing: string[] = [];
+  for (const t of targets) {
+    if (rowsByChannel.has(t.channelId)) continue;
+    const hit = useCache ? (caches.sessions.get(`${orgId}:${t.channelId}`) as Row[] | undefined) : undefined;
+    if (hit) rowsByChannel.set(t.channelId, hit);
+    else {
+      rowsByChannel.set(t.channelId, []);
+      missing.push(t.channelId);
+    }
+  }
+  if (missing.length > 0) {
+    const loaded = await db
+      .select({ row: conversationSessions, iso: instant(sql`${conversationSessions.startedAt}`) })
+      .from(conversationSessions)
+      .where(and(eq(conversationSessions.orgId, orgId), inArray(conversationSessions.channelId, missing)))
+      .orderBy(asc(conversationSessions.startedAt), asc(conversationSessions.id));
+    for (const { row, iso } of loaded) {
+      rowsByChannel.get(row.channelId)?.push({ ...row, iso });
+    }
+    if (useCache) {
+      for (const chId of missing) caches.sessions.set(`${orgId}:${chId}`, rowsByChannel.get(chId) ?? []);
+    }
+  }
+  return Promise.all(targets.map((t) => windowOfRows(db, rowsByChannel.get(t.channelId) ?? [], t.at, t.runId)));
 }
 
 /** The window a run reads (`sessionWindowAt` at its creation, held back where its work came back to, see `holdInTabOf`). */

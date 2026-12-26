@@ -72,15 +72,35 @@ export interface PortalClientView {
   createdAt: string;
 }
 
+type PrefetchedClientData = {
+  policies: Map<string, PortalPolicy>;
+  lastLinks: Map<string, { revokedAt: Date | null; lastUsedAt: Date | null }>;
+  activeLinks: Map<string, { id: string; tokenHash: string }>;
+};
+
+const linkUrlFrom = (
+  publicUrl: string,
+  secret: string,
+  link: { id: string; tokenHash: string } | null | undefined,
+): string | null => {
+  if (!link) return null;
+  const token = portalClientToken(secret, link.id);
+  // The address is only worth showing while it would open the page: the same test `portalClientOfToken` makes.
+  if (sha256(token) !== link.tokenHash) return null;
+  return `${publicUrl.replace(/\/+$/, "")}/p/${token}`;
+};
+
 const clientView = async (
   deps: { db: Database; publicUrl: string; secret: string },
   row: typeof portalClients.$inferSelect,
-  policyMap?: Map<string, PortalPolicy>,
+  prefetched?: PrefetchedClientData,
 ): Promise<PortalClientView> => {
-  const last = await lastLink(deps.db, row.id);
-  const link = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, row.id);
-  let portalPolicy: PortalPolicy = policyMap?.get(row.client) ?? "optional";
-  if (!policyMap) {
+  const last = prefetched ? (prefetched.lastLinks.get(row.id) ?? null) : await lastLink(deps.db, row.id);
+  const link = prefetched
+    ? linkUrlFrom(deps.publicUrl, deps.secret, prefetched.activeLinks.get(row.id))
+    : await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, row.id);
+  let portalPolicy: PortalPolicy = prefetched?.policies.get(row.client) ?? "optional";
+  if (!prefetched) {
     const [setting] = await deps.db
       .select({ portalPolicy: portalClientSettings.portalPolicy })
       .from(portalClientSettings)
@@ -111,7 +131,7 @@ const lastLink = async (db: Database, clientId: string) =>
       .select({ revokedAt: portalClientLinks.revokedAt, lastUsedAt: portalClientLinks.lastUsedAt })
       .from(portalClientLinks)
       .where(eq(portalClientLinks.clientId, clientId))
-      .orderBy(desc(portalClientLinks.createdAt))
+      .orderBy(desc(portalClientLinks.createdAt), desc(portalClientLinks.id))
       .limit(1)
   )[0] ?? null;
 
@@ -130,13 +150,9 @@ export async function clientLinkUrl(
     .select({ id: portalClientLinks.id, tokenHash: portalClientLinks.tokenHash })
     .from(portalClientLinks)
     .where(and(eq(portalClientLinks.clientId, clientId), isNull(portalClientLinks.revokedAt)))
-    .orderBy(desc(portalClientLinks.createdAt))
+    .orderBy(desc(portalClientLinks.createdAt), desc(portalClientLinks.id))
     .limit(1);
-  if (!link) return null;
-  const token = portalClientToken(secret, link.id);
-  // The address is only worth showing while it would open the page: the same test `portalClientOfToken` makes.
-  if (sha256(token) !== link.tokenHash) return null;
-  return `${publicUrl.replace(/\/+$/, "")}/p/${token}`;
+  return linkUrlFrom(publicUrl, secret, link);
 }
 
 function contactOf(input: unknown): PortalContactView {
@@ -302,17 +318,39 @@ export async function listPortalClients(
   deps: { db: Database; publicUrl: string; secret: string },
   orgId: string,
 ): Promise<PortalClientView[]> {
-  const [rows, settings] = await Promise.all([
+  const [rows, settings, latestLinks, unrevokedLinks] = await Promise.all([
     deps.db.select().from(portalClients).where(eq(portalClients.orgId, orgId)).orderBy(asc(portalClients.createdAt)),
     deps.db
       .select({ client: portalClientSettings.client, portalPolicy: portalClientSettings.portalPolicy })
       .from(portalClientSettings)
       .where(eq(portalClientSettings.orgId, orgId)),
+    deps.db
+      .selectDistinctOn([portalClientLinks.clientId], {
+        clientId: portalClientLinks.clientId,
+        revokedAt: portalClientLinks.revokedAt,
+        lastUsedAt: portalClientLinks.lastUsedAt,
+      })
+      .from(portalClientLinks)
+      .where(eq(portalClientLinks.orgId, orgId))
+      .orderBy(portalClientLinks.clientId, desc(portalClientLinks.createdAt), desc(portalClientLinks.id)),
+    deps.db
+      .selectDistinctOn([portalClientLinks.clientId], {
+        clientId: portalClientLinks.clientId,
+        id: portalClientLinks.id,
+        tokenHash: portalClientLinks.tokenHash,
+      })
+      .from(portalClientLinks)
+      .where(and(eq(portalClientLinks.orgId, orgId), isNull(portalClientLinks.revokedAt)))
+      .orderBy(portalClientLinks.clientId, desc(portalClientLinks.createdAt), desc(portalClientLinks.id)),
   ]);
-  const policies = new Map<string, PortalPolicy>(
-    settings.map((s) => [s.client, s.portalPolicy === "required" ? "required" : "optional"]),
-  );
-  return Promise.all(rows.map((row) => clientView(deps, row, policies)));
+  const prefetched: PrefetchedClientData = {
+    policies: new Map<string, PortalPolicy>(
+      settings.map((s) => [s.client, s.portalPolicy === "required" ? "required" : "optional"]),
+    ),
+    lastLinks: new Map(latestLinks.map((l) => [l.clientId, { revokedAt: l.revokedAt, lastUsedAt: l.lastUsedAt }])),
+    activeLinks: new Map(unrevokedLinks.map((l) => [l.clientId, { id: l.id, tokenHash: l.tokenHash }])),
+  };
+  return Promise.all(rows.map((row) => clientView(deps, row, prefetched)));
 }
 
 /**

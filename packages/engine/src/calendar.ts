@@ -1,5 +1,19 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { localeInfo } from "@dougbot/i18n/locale";
 import { currentHandles, getAgent } from "./agents";
 import { zonedParts, zonedTime } from "./cron";
@@ -193,8 +207,10 @@ export function occurrences(e: SeriesFields, from: Date, to: Date) {
     }));
 }
 
+type ExpandableEvent = SeriesFields & Pick<EventRow, "id" | "overrideOf" | "originalStart">;
+
 /** Expands rows (series, single events and edited occurrences) into what the calendar shows. */
-function expand(rows: EventRow[], from: Date, to: Date) {
+function expand<T extends ExpandableEvent>(rows: T[], from: Date, to: Date) {
   const edited = new Set(
     rows.filter((r) => r.overrideOf && r.originalStart).map((r) => `${r.overrideOf}|${r.originalStart?.toISOString()}`),
   );
@@ -215,12 +231,24 @@ async function attendeesOf(db: Database, eventIds: string[]) {
   return db.select().from(calendarAttendees).where(inArray(calendarAttendees.eventId, eventIds));
 }
 
+function indexAttendeesByEvent(attendees: (typeof calendarAttendees.$inferSelect)[]) {
+  const byEvent = new Map<string, (typeof calendarAttendees.$inferSelect)[]>();
+  for (const a of attendees) {
+    let list = byEvent.get(a.eventId);
+    if (!list) {
+      list = [];
+      byEvent.set(a.eventId, list);
+    }
+    list.push(a);
+  }
+  return byEvent;
+}
+
 function view(
   e: EventRow,
-  attendees: (typeof calendarAttendees.$inferSelect)[],
+  mine: (typeof calendarAttendees.$inferSelect)[],
   occurrence?: { start: Date; end: Date; occurrenceStart?: string | null },
 ): CalendarEventView {
-  const mine = attendees.filter((a) => a.eventId === e.id);
   const start = occurrence?.start ?? e.startAt;
   const end = occurrence?.end ?? e.endAt;
   const rule = e.overrideOf ? null : storedRule(e);
@@ -873,7 +901,14 @@ export async function respondToEvent(
 }
 
 /** Events a person sees: theirs (invited or created) and those of channels they read. */
-async function visibleEvents(db: Database, userId: string, orgId: string, from: Date, to: Date) {
+async function visibleEvents(
+  db: Database,
+  userId: string,
+  orgId: string,
+  from: Date,
+  to: Date,
+  prefetchedChannels?: string[],
+) {
   const invited = db
     .select({ id: calendarAttendees.eventId })
     .from(calendarAttendees)
@@ -884,7 +919,7 @@ async function visibleEvents(db: Database, userId: string, orgId: string, from: 
         eq(calendarAttendees.attendeeId, userId),
       ),
     );
-  const myChannels = await userVisibleChannels(db, orgId, userId, { archived: true });
+  const myChannels = prefetchedChannels ?? (await userVisibleChannels(db, orgId, userId, { archived: true }));
   return db
     .select()
     .from(calendarEvents)
@@ -921,38 +956,99 @@ export async function visibleMeetings(db: Database, userId: string, orgId: strin
 /** The calendar view: events (with recurrences expanded), routine runs, reminders, issue deadlines and my pending proposals. */
 export async function calendarRange(deps: CalendarDeps, userId: string, orgId: string, fromIso: string, toIso: string) {
   const { db } = deps;
-  const membership = await requirePermission(db, userId, orgId, "read");
+  // Wave 1: permission gate and visible channels (reused for both events and reminders).
+  const [membership, myChannels] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    userVisibleChannels(db, orgId, userId, { archived: true }),
+  ]);
   const from = new Date(fromIso);
   const to = new Date(toIso);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) {
     throw new ValidationError("to must be after from");
   }
   if (to.getTime() - from.getTime() > 400 * 86_400_000) throw new ValidationError("The range is too long");
-  const rows = await visibleEvents(db, userId, orgId, from, to);
-  const attendees = await attendeesOf(
-    db,
-    rows.map((r) => r.id),
-  );
-  const events = expand(rows, from, to)
-    .map((o) => view(o.row, attendees, o))
-    .sort((a, b) => a.start.localeCompare(b.start));
-
   // Being deleted, its routines and reminders run at none of their times, so none shows (ADR 0088 §7).
   const closed = closedRefusal(membership.standing) !== null;
-  const routineRows = closed
-    ? []
-    : await db
-        .select()
-        .from(routines)
-        .where(
-          and(
-            eq(routines.orgId, orgId),
-            eq(routines.active, true),
-            eq(routines.triggerType, "schedule"),
-            // A widget's refreshes aren't slots on a calendar (every 30 minutes would fill it; ADR 0135 §4).
-            sql`coalesce(${routines.target}->>'type', '') <> 'widget'`,
+  const fromDay = from.toISOString().slice(0, 10);
+  const toDay = to.toISOString().slice(0, 10);
+  const mine = new Set(myChannels);
+
+  // Wave 2: all independent calendar feeds in parallel (routines projected without multi-KB prompt).
+  const [rows, routineRows, sees, due, proposalRows] = await Promise.all([
+    visibleEvents(db, userId, orgId, from, to, myChannels),
+    closed
+      ? []
+      : db
+          .select({
+            id: routines.id,
+            name: routines.name,
+            agentId: routines.agentId,
+            target: routines.target,
+            createdByUserId: routines.createdByUserId,
+            rule: routines.rule,
+            cron: routines.cron,
+            timezone: routines.timezone,
+          })
+          .from(routines)
+          .where(
+            and(
+              eq(routines.orgId, orgId),
+              eq(routines.active, true),
+              isNull(routines.deletedAt),
+              eq(routines.triggerType, "schedule"),
+              // A widget's refreshes aren't slots on a calendar (every 30 minutes would fill it; ADR 0135 §4).
+              sql`coalesce(${routines.target}->>'type', '') <> 'widget'`,
+            ),
           ),
-        );
+    closed ? null : routineSeer(db, orgId, userId),
+    db
+      .select({
+        id: issues.id,
+        number: issues.number,
+        title: issues.title,
+        date: issues.dueDate,
+      })
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          sql`${issues.dueDate} >= ${fromDay}::date`,
+          sql`${issues.dueDate} <= ${toDay}::date`,
+          sql`${issues.status} not in ('done', 'canceled')`,
+          taskSeenSql("issues", sql`${userId}::text`),
+        ),
+      )
+      .orderBy(issues.dueDate, issues.number),
+    db
+      .select()
+      .from(calendarProposals)
+      .where(
+        and(
+          eq(calendarProposals.orgId, orgId),
+          eq(calendarProposals.requesterUserId, userId),
+          eq(calendarProposals.status, "pending"),
+        ),
+      ),
+  ]);
+
+  // Wave 3: dependent details (event attendees, due-task assignees, one-off reminders) in parallel.
+  const [attendees, assignees, reminders] = await Promise.all([
+    attendeesOf(
+      db,
+      rows.map((r) => r.id),
+    ),
+    assigneesOf(
+      db,
+      due.map((d) => d.id),
+    ),
+    closed || !sees ? [] : calendarReminders(db, userId, orgId, from, to, mine, sees),
+  ]);
+
+  const attendeesByEvent = indexAttendeesByEvent(attendees);
+  const events = expand(rows, from, to)
+    .map((o) => view(o.row, attendeesByEvent.get(o.row.id) ?? [], o))
+    .sort((a, b) => a.start.localeCompare(b.start));
+
   const routineRuns: {
     routineId: string;
     name: string;
@@ -962,46 +1058,22 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
     /** Who set it up: two people's routines of one agent (their rondas) read the same without it. */
     createdBy: string | null;
   }[] = [];
-  const sees = await routineSeer(db, orgId, userId);
-  for (const r of routineRows) {
-    if (r.deletedAt || !sees(r)) continue;
-    for (const at of routineSlots(r, from, to)) {
-      routineRuns.push({
-        routineId: r.id,
-        name: r.name,
-        agentId: r.agentId,
-        at: at.toISOString(),
-        target: r.target,
-        createdBy: r.createdByUserId,
-      });
+  if (sees) {
+    for (const r of routineRows) {
+      if (!sees(r)) continue;
+      for (const at of routineSlots(r, from, to)) {
+        routineRuns.push({
+          routineId: r.id,
+          name: r.name,
+          agentId: r.agentId,
+          at: at.toISOString(),
+          target: r.target,
+          createdBy: r.createdByUserId,
+        });
+      }
     }
   }
 
-  const fromDay = from.toISOString().slice(0, 10);
-  const toDay = to.toISOString().slice(0, 10);
-  const due = await db
-    .select({
-      id: issues.id,
-      number: issues.number,
-      title: issues.title,
-      date: issues.dueDate,
-    })
-    .from(issues)
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        sql`${issues.dueDate} >= ${fromDay}::date`,
-        sql`${issues.dueDate} <= ${toDay}::date`,
-        sql`${issues.status} not in ('done', 'canceled')`,
-        taskSeenSql("issues", sql`${userId}::text`),
-      ),
-    )
-    .orderBy(issues.dueDate, issues.number);
-  // Who has each task: the calendar opens its due date with their faces.
-  const assignees = await assigneesOf(
-    db,
-    due.map((d) => d.id),
-  );
   const deadlines = due.map((d) => ({
     issueId: d.id,
     number: d.number,
@@ -1010,20 +1082,7 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
     assignees: (assignees.get(d.id) ?? []) as CalendarActor[],
   }));
 
-  const proposals = (
-    await db
-      .select()
-      .from(calendarProposals)
-      .where(
-        and(
-          eq(calendarProposals.orgId, orgId),
-          eq(calendarProposals.requesterUserId, userId),
-          eq(calendarProposals.status, "pending"),
-        ),
-      )
-  ).map(proposalView);
-  const mine = new Set(await userVisibleChannels(db, orgId, userId, { archived: true }));
-  const reminders = closed ? [] : await calendarReminders(db, userId, orgId, from, to, mine, sees);
+  const proposals = proposalRows.map(proposalView);
   return { events, routines: routineRuns, reminders, deadlines, proposals };
 }
 
@@ -1031,7 +1090,17 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
 async function busy(db: Database, orgId: string, who: CalendarActor[], from: Date, to: Date) {
   if (who.length === 0) return [];
   const rows = await db
-    .select({ event: calendarEvents, attendee: calendarAttendees })
+    .selectDistinctOn([calendarEvents.id], {
+      id: calendarEvents.id,
+      startAt: calendarEvents.startAt,
+      endAt: calendarEvents.endAt,
+      recurrence: calendarEvents.recurrence,
+      timezone: calendarEvents.timezone,
+      rule: calendarEvents.rule,
+      exdates: calendarEvents.exdates,
+      overrideOf: calendarEvents.overrideOf,
+      originalStart: calendarEvents.originalStart,
+    })
     .from(calendarAttendees)
     .innerJoin(calendarEvents, eq(calendarEvents.id, calendarAttendees.eventId))
     .where(
@@ -1044,13 +1113,11 @@ async function busy(db: Database, orgId: string, who: CalendarActor[], from: Dat
         sql`${calendarAttendees.status} <> 'declined'`,
         isNull(calendarEvents.deletedAt),
         lte(calendarEvents.startAt, to),
+        or(gte(calendarEvents.endAt, from), ne(calendarEvents.recurrence, "none"), isNotNull(calendarEvents.rule)),
       ),
-    );
-  return expand(
-    rows.map((r) => r.event),
-    from,
-    to,
-  );
+    )
+    .orderBy(calendarEvents.id);
+  return expand(rows, from, to);
 }
 
 /**
@@ -1326,5 +1393,6 @@ export async function agentEvents(
     db,
     rows.map((r) => r.id),
   );
-  return expand(rows, from, to).map((o) => view(o.row, attendees, o));
+  const attendeesByEvent = indexAttendeesByEvent(attendees);
+  return expand(rows, from, to).map((o) => view(o.row, attendeesByEvent.get(o.row.id) ?? [], o));
 }
