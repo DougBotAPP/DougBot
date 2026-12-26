@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   actionsFor,
   addChannelMember,
@@ -1914,5 +1915,101 @@ describe("what the Doug says of an invitation's email: the truth, on the card, t
       input: { emails: ["ana@example.com"] },
     });
     expect(out.content).toContain("This server sends no email");
+  });
+});
+
+describe("batched workspace action resolution and channel_people parity", () => {
+  test("channel_people bulk resolve, run, undo, and redo stay O(1) SQL with full accent/ambiguity/guard parity", async () => {
+    f = await setup({ rightHand: true });
+    const ch = await createChannel(f.db, f.owner.id, f.org.id, { name: "equipe-grande", topic: "" });
+    const members: { id: string; name: string }[] = [];
+    for (let i = 0; i < 16; i++) {
+      const name = i === 0 ? "Ágata Lima" : `Membro ${String(i).padStart(2, "0")}`;
+      const m = await addMember(f.db, f.org.id, "member", name);
+      members.push({ id: m.id, name: m.name });
+      if (i >= 8) await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { userId: m.id });
+    }
+    const ctx = await lodiRun(f, f.owner.id, "troca os membros do canal");
+    const addNames = members.slice(0, 8).map((m, i) => (i === 0 ? "agata lima" : m.name));
+    const removeNames = members.slice(8, 16).map((m) => m.name);
+
+    // Resolve + run in one call: 1 org_members scan (not 16) + 1 bulk INSERT + 1 bulk DELETE
+    let invokeResult: Awaited<ReturnType<typeof act>> | undefined;
+    const invokeStmts = await statementsDuring(async () => {
+      invokeResult = await act(f, ctx, {
+        action: "channel_people",
+        input: { channel: "equipe-grande", add: addNames, remove: removeNames },
+      });
+    });
+    expect(invokeResult?.content).toContain("Done at once");
+    const orgMemberScans = invokeStmts.filter(
+      (s) => s.includes('"organization_members"') && s.includes('"users"') && s.toLowerCase().startsWith("select"),
+    );
+    expect(orgMemberScans.length).toBeLessThanOrEqual(4);
+
+    const seatedIds = async () =>
+      new Set(
+        (await f.db.select().from(schema.channelMembers).where(eq(schema.channelMembers.channelId, ch.id))).map(
+          (r) => r.userId,
+        ),
+      );
+    const afterRun = await seatedIds();
+    for (const m of members.slice(0, 8)) expect(afterRun.has(m.id)).toBe(true);
+    for (const m of members.slice(8, 16)) expect(afterRun.has(m.id)).toBe(false);
+
+    // Undo runs in bounded O(1) SQL instead of O(N) per-member calls
+    const [actionRow] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.orgId, f.org.id));
+    if (!actionRow) throw new Error("missing action row");
+    const undoMeasured = await countQueries(() =>
+      undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, actionRow.id),
+    );
+    expect(undoMeasured.queries).toBeLessThanOrEqual(24);
+    const afterUndo = await seatedIds();
+    for (const m of members.slice(0, 8)) expect(afterUndo.has(m.id)).toBe(false);
+    for (const m of members.slice(8, 16)) expect(afterUndo.has(m.id)).toBe(true);
+
+    // Ambiguous first name & unknown person parity still holds with hoisted member scan
+    await addMember(f.db, f.org.id, "member", "Camila Rocha");
+    await addMember(f.db, f.org.id, "member", "Camila Dias");
+    const ambig = await act(f, ctx, { action: "channel_people", input: { channel: "equipe-grande", add: ["Camila"] } });
+    expect(ambig.content).toContain('Several people match "Camila"');
+    const missing = await act(f, ctx, {
+      action: "channel_people",
+      input: { channel: "equipe-grande", add: ["Inexistente"] },
+    });
+    expect(missing.content).toContain('No one called "Inexistente"');
+  });
+
+  test("role resolution loops hoist a single org_roles read across many roles", async () => {
+    f = await setup({ rightHand: true });
+    const roleNames: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const r = await createRole(f.db, f.owner.id, f.org.id, {
+        name: `Squad ${String(i).padStart(2, "0")}`,
+        permissions: ["post"],
+      });
+      roleNames.push(r.name);
+    }
+    const ctx = await lodiRun(f, f.owner.id, "convida com todos os cargos");
+    const inviteStmts = await statementsDuring(() =>
+      act(f, ctx, { action: "invite_people", input: { emails: ["bulk@example.com"], roles: roleNames } }),
+    );
+    const roleScans = inviteStmts.filter((s) => s.includes('from "org_roles"') && s.toLowerCase().startsWith("select"));
+    expect(roleScans.length).toBeLessThanOrEqual(2);
+
+    const holdersStmts = await statementsDuring(() =>
+      act(f, ctx, {
+        action: "set_permission_holders",
+        input: {
+          permission: "post",
+          everyone: 0,
+          roles: roleNames.map((role) => ({ role, level: 1 })),
+        },
+      }),
+    );
+    const holdersRoleScans = holdersStmts.filter(
+      (s) => s.includes('from "org_roles"') && s.toLowerCase().startsWith("select"),
+    );
+    expect(holdersRoleScans.length).toBeLessThanOrEqual(2);
   });
 });

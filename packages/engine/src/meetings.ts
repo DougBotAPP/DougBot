@@ -1255,6 +1255,27 @@ export async function leaveMeetingSession(
   return view;
 }
 
+const STOP_MEETINGS_CONCURRENCY = 8;
+const AUDIO_BURST_CONCURRENCY = 6;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await work(items[idx] as T, idx);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /**
  * Immediately silences and asks active workers of an org to leave (called on workspace suspension, deletion, or reset:
  * `resetWorkspace`'s `onBeforeReset`, before the rows that say where the bots are go).
@@ -1271,22 +1292,24 @@ export async function stopOrgActiveMeetings(
     .where(
       and(eq(schema.meetingSessions.orgId, orgId), notInArray(schema.meetingSessions.status, ACTIVE_EXCLUDED_STATES)),
     );
-  for (const row of active) {
-    // Out of `live` before anything else, so nothing new is said or shown while it is taken down.
-    await deps.db
-      .update(schema.meetingSessions)
-      .set({ status: "leaving", updatedAt: now })
-      .where(eq(schema.meetingSessions.id, row.id));
+  if (active.length === 0) return 0;
+  const ids = active.map((row) => row.id);
+  // Out of `live` before anything else, so nothing new is said or shown while they are taken down.
+  await deps.db
+    .update(schema.meetingSessions)
+    .set({ status: "leaving", updatedAt: now })
+    .where(inArray(schema.meetingSessions.id, ids));
+  await mapWithConcurrency(active, STOP_MEETINGS_CONCURRENCY, async (row) => {
     await quietMeetingAssistant(deps, row, "stopped").catch(() => {});
     if (deps.bridge && row.workerUrl) {
       await deps.bridge.leave(row.workerUrl, row.id).catch(() => {});
       await deps.bridge.cleanup(row.workerUrl, row.id).catch(() => {});
     }
-    await deps.db
-      .update(schema.meetingSessions)
-      .set({ status: "interrupted", failureReason: reason, endedAt: now, updatedAt: now })
-      .where(eq(schema.meetingSessions.id, row.id));
-  }
+  });
+  await deps.db
+    .update(schema.meetingSessions)
+    .set({ status: "interrupted", failureReason: reason, endedAt: now, updatedAt: now })
+    .where(inArray(schema.meetingSessions.id, ids));
   return active.length;
 }
 
@@ -1857,8 +1880,172 @@ export async function pollOneMeetingSession(
 
   const speechEngines = speechEnginesForMeeting(deps, (current.speechMode as MeetingSpeechMode) || "local_only");
 
-  for (const ev of feed.events) {
-    if (ev.seq <= current.lastEventSeq) continue;
+  const bridge = deps.bridge;
+  for (let i = 0; i < feed.events.length; i++) {
+    const ev = feed.events[i];
+    if (!ev || ev.seq <= current.lastEventSeq) continue;
+
+    if (ev.kind === "audio_ready") {
+      // Collect contiguous audio_ready bursts so audio fetch + STT run with bounded concurrency
+      // while overlap deduping and DB persistence stay strictly ordered in one transaction.
+      const burst: Extract<(typeof feed.events)[number], { kind: "audio_ready" }>[] = [ev];
+      while (i + 1 < feed.events.length) {
+        const next = feed.events[i + 1];
+        if (!next) break;
+        if (next.seq <= current.lastEventSeq) {
+          i++;
+          continue;
+        }
+        if (next.kind !== "audio_ready") break;
+        burst.push(next);
+        i++;
+      }
+      const terms = (Array.isArray(current.participants) ? current.participants : []).map((p) => p.name);
+      const workerUrl = current.workerUrl ?? "";
+      const sessionId = current.id;
+      const orgId = current.orgId;
+      const fetched = await mapWithConcurrency(burst, AUDIO_BURST_CONCURRENCY, async (item) => {
+        const speakerLabel =
+          item.speakers.length === 0
+            ? "Participante"
+            : item.speakers
+                .slice(0, 2)
+                .map((s) => sanitizeMeetingParticipantName(s.name))
+                .join(" / ");
+        const confidence: MeetingSpeakerConfidence = item.speakers.length > 1 ? "low" : item.confidence;
+        let transcribed: { text: string; provider: string; costNanoUsd: number } | null = null;
+        try {
+          const audio = await bridge.fetchAudio(workerUrl, sessionId, item.seq);
+          const say = () =>
+            transcribeSequentially(speechEngines, {
+              audio: audio.bytes,
+              contentType: audio.contentType,
+              durationMs: item.durationMs,
+              terms,
+              orgId,
+            });
+          // A service that stumbled once is asked again before the words are given up for a gap.
+          transcribed = await say();
+          if (!transcribed && speechEngines.length > 0) {
+            await new Promise((done) => setTimeout(done, deps.speechRetryMs ?? 1500));
+            transcribed = await say();
+          }
+        } catch {
+          transcribed = null;
+        }
+        return { ev: item, speakerLabel, confidence, transcribed };
+      });
+
+      const segmentsToInsert: (typeof schema.meetingSegments.$inferInsert)[] = [];
+      let totalAudioSec = 0;
+      let totalCostNanoUsd = 0;
+      let maxDurationSec = current.durationSeconds;
+      let hasSpeech = false;
+
+      for (const { ev: item, speakerLabel, confidence, transcribed } of fetched) {
+        maxSeq = Math.max(maxSeq, item.seq);
+        if (!transcribed) {
+          // Record gap rather than leaking to external provider in local_only mode
+          segmentsToInsert.push({
+            id: randomUUID(),
+            orgId,
+            sessionId,
+            seq: item.seq,
+            kind: "gap",
+            speakerName: speakerLabel,
+            speakerConfidence: "low",
+            text: "stt_failed",
+            startMs: item.startMs,
+            endMs: item.endMs,
+          });
+          continue;
+        }
+        const deduped = dedupeOverlap(lastSpeechText, transcribed.text);
+        if (deduped) {
+          lastSpeechText = deduped;
+          hasSpeech = true;
+          totalAudioSec += Math.max(1, Math.round(item.durationMs / 1000));
+          totalCostNanoUsd += transcribed.costNanoUsd;
+          maxDurationSec = Math.max(maxDurationSec, Math.ceil(item.endMs / 1000));
+          segmentsToInsert.push({
+            id: randomUUID(),
+            orgId,
+            sessionId,
+            seq: item.seq,
+            kind: "speech",
+            speakerName: speakerLabel,
+            speakerConfidence: confidence,
+            text: deduped,
+            startMs: item.startMs,
+            endMs: item.endMs,
+            sttProvider: transcribed.provider,
+          });
+        }
+      }
+
+      let inserted: (typeof schema.meetingSegments.$inferSelect)[] = [];
+      if (segmentsToInsert.length === 0) {
+        await deps.db
+          .update(schema.meetingSessions)
+          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
+          .where(eq(schema.meetingSessions.id, sessionId));
+      } else if (!hasSpeech) {
+        inserted = await deps.db
+          .insert(schema.meetingSegments)
+          .values(segmentsToInsert)
+          .onConflictDoNothing()
+          .returning();
+        await deps.db
+          .update(schema.meetingSessions)
+          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
+          .where(eq(schema.meetingSessions.id, sessionId));
+      } else {
+        inserted = await deps.db.transaction(async (tx) => {
+          const rows = await tx
+            .insert(schema.meetingSegments)
+            .values(segmentsToInsert)
+            .onConflictDoNothing()
+            .returning();
+          await tx
+            .update(schema.meetingSessions)
+            .set({
+              lastEventSeq: maxSeq,
+              durationSeconds: maxDurationSec,
+              speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${totalCostNanoUsd}`,
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.meetingSessions.id, sessionId));
+          await tx
+            .update(schema.meetingUsage)
+            .set({
+              audioSeconds: sql`${schema.meetingUsage.audioSeconds} + ${totalAudioSec}`,
+              speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${totalCostNanoUsd}`,
+            })
+            .where(and(eq(schema.meetingUsage.orgId, orgId), eq(schema.meetingUsage.sessionId, sessionId)));
+          return rows;
+        });
+        current = { ...current, durationSeconds: maxDurationSec };
+      }
+
+      if (inserted.length > 1) {
+        const orderById = new Map(segmentsToInsert.map((seg, idx) => [seg.id, idx]));
+        inserted.sort((a, b) => (orderById.get(a.id) ?? 0) - (orderById.get(b.id) ?? 0));
+      }
+      for (const seg of inserted) {
+        if (deps.pubsub) {
+          await publishMeetingSegment(deps.pubsub, {
+            channelId: current.channelId,
+            threadId: current.threadId,
+            sessionId,
+            segment: segmentRowToView(seg),
+          });
+        }
+        // Not waited for: what is said next goes on being written down while an answer is looked for.
+        if (seg.kind === "speech") void onMeetingSegment(deps, current, seg);
+      }
+      continue;
+    }
+
     maxSeq = Math.max(maxSeq, ev.seq);
 
     if (ev.kind === "state_changed") {
@@ -1998,130 +2185,6 @@ export async function pollOneMeetingSession(
           sessionId: current.id,
           segment: segmentRowToView(seg),
         });
-      }
-      continue;
-    }
-
-    if (ev.kind === "audio_ready") {
-      const speakerLabel =
-        ev.speakers.length === 0
-          ? "Participante"
-          : ev.speakers
-              .slice(0, 2)
-              .map((s) => sanitizeMeetingParticipantName(s.name))
-              .join(" / ");
-      const confidence: MeetingSpeakerConfidence = ev.speakers.length > 1 ? "low" : ev.confidence;
-      const terms = (Array.isArray(current.participants) ? current.participants : []).map((p) => p.name);
-
-      let transcribed: { text: string; provider: string; costNanoUsd: number } | null = null;
-      try {
-        const audio = await deps.bridge.fetchAudio(current.workerUrl!, current.id, ev.seq);
-        const say = () =>
-          transcribeSequentially(speechEngines, {
-            audio: audio.bytes,
-            contentType: audio.contentType,
-            durationMs: ev.durationMs,
-            terms,
-            orgId: current.orgId,
-          });
-        // A service that stumbled once is asked again before the words are given up for a gap.
-        transcribed = await say();
-        if (!transcribed && speechEngines.length > 0) {
-          await new Promise((done) => setTimeout(done, deps.speechRetryMs ?? 1500));
-          transcribed = await say();
-        }
-      } catch {
-        transcribed = null;
-      }
-
-      if (!transcribed) {
-        // Record gap rather than leaking to external provider in local_only mode
-        const [gap] = await deps.db
-          .insert(schema.meetingSegments)
-          .values({
-            id: randomUUID(),
-            orgId: current.orgId,
-            sessionId: current.id,
-            seq: ev.seq,
-            kind: "gap",
-            speakerName: speakerLabel,
-            speakerConfidence: "low",
-            text: "stt_failed",
-            startMs: ev.startMs,
-            endMs: ev.endMs,
-          })
-          .onConflictDoNothing()
-          .returning();
-        await deps.db
-          .update(schema.meetingSessions)
-          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
-          .where(eq(schema.meetingSessions.id, current.id));
-        if (gap && deps.pubsub) {
-          await publishMeetingSegment(deps.pubsub, {
-            channelId: current.channelId,
-            threadId: current.threadId,
-            sessionId: current.id,
-            segment: segmentRowToView(gap),
-          });
-        }
-        continue;
-      }
-
-      const deduped = dedupeOverlap(lastSpeechText, transcribed.text);
-      if (deduped) {
-        lastSpeechText = deduped;
-        const audioSec = Math.max(1, Math.round(ev.durationMs / 1000));
-        const [seg] = await deps.db.transaction(async (tx) => {
-          const inserted = await tx
-            .insert(schema.meetingSegments)
-            .values({
-              id: randomUUID(),
-              orgId: current.orgId,
-              sessionId: current.id,
-              seq: ev.seq,
-              kind: "speech",
-              speakerName: speakerLabel,
-              speakerConfidence: confidence,
-              text: deduped,
-              startMs: ev.startMs,
-              endMs: ev.endMs,
-              sttProvider: transcribed!.provider,
-            })
-            .onConflictDoNothing()
-            .returning();
-          await tx
-            .update(schema.meetingSessions)
-            .set({
-              lastEventSeq: maxSeq,
-              durationSeconds: Math.max(current.durationSeconds, Math.ceil(ev.endMs / 1000)),
-              speechCostNanoUsd: sql`${schema.meetingSessions.speechCostNanoUsd} + ${transcribed!.costNanoUsd}`,
-              updatedAt: new Date(),
-            })
-            .where(eq(schema.meetingSessions.id, current.id));
-          await tx
-            .update(schema.meetingUsage)
-            .set({
-              audioSeconds: sql`${schema.meetingUsage.audioSeconds} + ${audioSec}`,
-              speechCostNanoUsd: sql`${schema.meetingUsage.speechCostNanoUsd} + ${transcribed!.costNanoUsd}`,
-            })
-            .where(and(eq(schema.meetingUsage.orgId, current.orgId), eq(schema.meetingUsage.sessionId, current.id)));
-          return inserted;
-        });
-        if (seg && deps.pubsub) {
-          await publishMeetingSegment(deps.pubsub, {
-            channelId: current.channelId,
-            threadId: current.threadId,
-            sessionId: current.id,
-            segment: segmentRowToView(seg),
-          });
-        }
-        // Not waited for: what is said next goes on being written down while an answer is looked for.
-        if (seg) void onMeetingSegment(deps, current, seg);
-      } else {
-        await deps.db
-          .update(schema.meetingSessions)
-          .set({ lastEventSeq: maxSeq, updatedAt: new Date() })
-          .where(eq(schema.meetingSessions.id, current.id));
       }
       continue;
     }

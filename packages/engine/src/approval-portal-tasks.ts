@@ -316,15 +316,15 @@ async function saveSynced(
 const reload = async (db: Database, id: string) => (await db.select().from(issues).where(eq(issues.id, id)))[0];
 
 /**
- * One pass over the board (or over `only`, one card): a card with no task gets one, and each pair is brought to
- * agree. Safe to run at any time and twice: what already agrees is left alone. A card whose task was deleted keeps
+ * One pass over the board (or over `only`, one or more cards): a card with no task gets one, and each pair is brought
+ * to agree. Safe to run at any time and twice: what already agrees is left alone. A card whose task was deleted keeps
  * none (it says which it had), and a task whose card is gone is left as it is: the pass never deletes either.
  */
 export function syncPortalTasks(
   deps: PortalTaskDeps,
   portal: ApprovalPortal,
   orgId: string,
-  only?: { cardId: string },
+  only?: { cardId?: string; cardIds?: readonly string[] },
 ): Promise<PortalSyncResult> {
   // One pass at a time in a process: a card made a moment ago is never given two tasks by two passes.
   const pass = passes.then(() => onePass(deps, portal, orgId, only));
@@ -338,10 +338,12 @@ async function onePass(
   deps: PortalTaskDeps,
   portal: ApprovalPortal,
   orgId: string,
-  only?: { cardId: string },
+  only?: { cardId?: string; cardIds?: readonly string[] },
 ): Promise<PortalSyncResult> {
   const { db } = deps;
   const result: PortalSyncResult = { created: 0, toTasks: 0, toCards: 0, changes: [] };
+  const onlyIds = only ? new Set([...(only.cardId ? [only.cardId] : []), ...(only.cardIds ?? [])]) : null;
+  if (onlyIds && onlyIds.size === 0) return result;
   const who = await writers(db, orgId);
   if (!who) return result;
   const [allCards, allItems] = await Promise.all([portal.cards(), portal.items()]);
@@ -392,7 +394,7 @@ async function onePass(
       }
     }
   }
-  const cards = only ? allCards.filter((card) => card.id === only.cardId) : allCards;
+  const cards = onlyIds ? allCards.filter((card) => onlyIds.has(card.id)) : allCards;
   if (cards.length === 0) return result;
   // A card the team approved and a person sent from the schedule: its review is the post's from now on.
   try {
@@ -402,16 +404,20 @@ async function onePass(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  const [reviews, workflows] = await Promise.all([cardReviews(db, orgId, cards), cardWorkflowsOf(db, orgId, cards)]);
-  // Read over every card, whichever this pass looks at: a card's place never depends on which pass reads it.
-  const place = await schedulePlace(
-    portal,
-    allCards.filter((card) => !card.material && !card.finance),
-  );
-  const rows = await db
-    .select()
-    .from(issues)
-    .where(and(eq(issues.orgId, orgId), sql`${issues.source}->>'type' = 'portal'`));
+  const clientsNeeded = onlyIds ? new Set(cards.map((card) => card.client)) : null;
+  const [reviews, workflows, place, rows] = await Promise.all([
+    cardReviews(db, orgId, cards),
+    cardWorkflowsOf(db, orgId, cards),
+    // Read over every card of the relevant client(s), so a card's place never depends on which pass reads it.
+    schedulePlace(
+      portal,
+      allCards.filter((card) => !card.material && !card.finance && (!clientsNeeded || clientsNeeded.has(card.client))),
+    ),
+    db
+      .select()
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), sql`${issues.source}->>'type' = 'portal'`)),
+  ]);
   const byCard = new Map(rows.map((row) => [(row.source as { cardId?: string }).cardId ?? "", row]));
   const seen = new Map<string, WorkActor | null>();
   const postOf = (card: PortalCard) => (card.item ? items.get(`${card.client}/${card.item}`) : undefined);
@@ -429,16 +435,17 @@ async function onePass(
     const client = (row.source as { client?: string }).client;
     if (client && row.projectId && !projects.has(client)) projects.set(client, row.projectId);
   }
-  // Who has each task, read once for the board (one read per card before).
-  const assigned = await assigneesOf(
-    db,
-    rows.map((r) => r.id),
-  );
-  const manualChanges = await lastManualStatusChangesAt(
-    db,
-    orgId,
-    rows.map((r) => r.id),
-  );
+  // Who has each task, read once for the cards in scope (one read per card before).
+  const targetRowIds = onlyIds
+    ? cards.flatMap((c) => {
+        const r = byCard.get(c.id);
+        return r ? [r.id] : [];
+      })
+    : rows.map((r) => r.id);
+  const [assigned, manualChanges] = await Promise.all([
+    assigneesOf(db, targetRowIds),
+    lastManualStatusChangesAt(db, orgId, targetRowIds),
+  ]);
   const passNowMs = Date.now();
 
   for (const card of cards) {
@@ -571,7 +578,7 @@ async function onePass(
         if (fresh)
           await saveSynced(db, fresh, card.client, card.id, {
             card: cardSide(tied, stage, post?.lastNote?.at),
-            issue: issueSide(await withLeadOf(db, fresh)),
+            issue: issueSide({ ...fresh, lead: assignee?.id ?? null }),
           });
         result.created++;
         // Made while the client already waits on a change: said and handed on like one that came in just now.

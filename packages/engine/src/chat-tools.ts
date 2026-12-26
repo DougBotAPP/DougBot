@@ -127,6 +127,53 @@ export const plainName = (v: string) =>
     .trim()
     .replace(/^@/, "");
 
+export interface MemberMatchRow {
+  userId: string;
+  handle: string | null;
+  name: string;
+  email: string;
+}
+
+/** Loads the members of `orgId` eligible for name/@handle/email resolution. */
+export async function loadFindableMembers(
+  ctx: Pick<ToolContext, "db" | "orgId">,
+  options: { includeBlocked?: boolean } = {},
+): Promise<MemberMatchRow[]> {
+  return ctx.db
+    .select({
+      userId: schema.organizationMembers.userId,
+      handle: schema.organizationMembers.handle,
+      name: schema.users.name,
+      email: schema.users.email,
+    })
+    .from(schema.organizationMembers)
+    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
+    .where(and(eq(schema.organizationMembers.orgId, ctx.orgId), options.includeBlocked ? undefined : accountInUse));
+}
+
+/** Builds an in-memory matcher with the exact handle/email/full-name/first-name rules of `findMember`. */
+export function memberMatcher(people: readonly MemberMatchRow[]) {
+  const indexed = people.map((row) => {
+    const name = plainName(row.name);
+    return {
+      row,
+      handle: row.handle ? plainName(row.handle) : null,
+      email: plainName(row.email),
+      name,
+      firstName: name.split(/\s+/)[0] ?? "",
+    };
+  });
+  return (who: string): MemberMatchRow[] => {
+    const q = plainName(who);
+    if (!q) return [];
+    const exact = indexed.filter((p) => p.handle === q || p.email === q || p.name === q);
+    if (exact.length > 0) return exact.map((p) => p.row);
+    if (q.includes(" ")) return [];
+    const qFirst = q.split(/\s+/)[0] ?? "";
+    return indexed.filter((p) => p.firstName === qFirst).map((p) => p.row);
+  };
+}
+
 /**
  * Who in the organization `who` names: their @handle, email, full name, or a first name only one person
  * has. Several: the agent asks which one. A blocked account or one waiting for its deletion is nobody, as for
@@ -137,23 +184,7 @@ export async function findMember(
   who: string,
   options: { includeBlocked?: boolean } = {},
 ) {
-  const people = await ctx.db
-    .select({
-      userId: schema.organizationMembers.userId,
-      handle: schema.organizationMembers.handle,
-      name: schema.users.name,
-      email: schema.users.email,
-    })
-    .from(schema.organizationMembers)
-    .innerJoin(schema.users, eq(schema.users.id, schema.organizationMembers.userId))
-    .where(and(eq(schema.organizationMembers.orgId, ctx.orgId), options.includeBlocked ? undefined : accountInUse));
-  const q = plainName(who);
-  if (!q) return [];
-  const exact = people.filter(
-    (p) => (p.handle && plainName(p.handle) === q) || plainName(p.email) === q || plainName(p.name) === q,
-  );
-  if (exact.length > 0) return exact;
-  return people.filter((p) => plainName(p.name).split(/\s+/)[0] === q.split(/\s+/)[0] && !q.includes(" "));
+  return memberMatcher(await loadFindableMembers(ctx, options))(who);
 }
 
 /** What `send_dm` does, as the model reads it. */

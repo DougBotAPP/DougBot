@@ -39,7 +39,7 @@ import {
   readableBody,
 } from "./message-preview";
 import { quietNoticeSql, silentAutoWorkSql } from "./notices";
-import { clearChannelNotifications, notificationSnippet } from "./notifications";
+import { clearChannelNotificationsForUsers, notificationSnippet } from "./notifications";
 import {
   can,
   getMembership,
@@ -167,14 +167,28 @@ export async function announceChannelLeavers(
   deps: { db: Database; pubsub?: PubSub },
   orgId: string,
   leavers: ChannelLeaver[],
+  options: { skipChannelsChanged?: boolean } = {},
 ) {
+  if (leavers.length === 0) return;
   const { pubsub } = deps;
   // Loaded here: questions build on this module.
-  const { releaseQuestionsOf } = await import("./questions");
+  const { releaseQuestionsOfUsers } = await import("./questions");
+  const byChannel = new Map<string, string[]>();
   for (const { channelId, userId } of leavers) {
-    caches.channelMembers.delete(`${orgId}:${channelId}`);
-    await clearChannelNotifications(deps, orgId, userId, channelId);
-    await releaseQuestionsOf(deps, orgId, userId, channelId);
+    const list = byChannel.get(channelId);
+    if (list) list.push(userId);
+    else byChannel.set(channelId, [userId]);
+  }
+  await Promise.all(
+    [...byChannel].map(async ([channelId, userIds]) => {
+      caches.channelMembers.delete(`${orgId}:${channelId}`);
+      await Promise.all([
+        clearChannelNotificationsForUsers(deps, orgId, channelId, userIds),
+        releaseQuestionsOfUsers(deps, orgId, userIds, channelId),
+      ]);
+    }),
+  );
+  for (const { channelId, userId } of leavers) {
     const removed = {
       type: "channel.member_removed" as const,
       channelId,
@@ -184,7 +198,7 @@ export async function announceChannelLeavers(
     await publishUserEvent(pubsub, orgId, userId, removed);
     await publishChannelEvent(pubsub, removed);
   }
-  if (leavers.length > 0) await publishChannelsChanged(pubsub, orgId);
+  if (!options.skipChannelsChanged) await publishChannelsChanged(pubsub, orgId);
 }
 
 export async function createChannel(
@@ -1148,6 +1162,162 @@ export async function removeChannelMember(
     member: { type: "agent", id: member.agentId },
   });
   await publishChannelsChanged(options.pubsub, orgId);
+}
+
+/**
+ * Adds and/or removes multiple people on one channel in bulk, preserving the exact permission, channel-kind,
+ * `#general`, private-channel last-member, org-membership, cache and pubsub semantics of `addChannelMember` and
+ * `removeChannelMember`.
+ */
+export async function changeChannelPeople(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  channelId: string,
+  change: { add: readonly string[]; remove: readonly string[]; removeFirst?: boolean },
+  options: { pubsub?: PubSub } = {},
+) {
+  const addIds = [...new Set(change.add)];
+  const removeIds = [...new Set(change.remove)];
+  if (addIds.length === 0 && removeIds.length === 0) return;
+
+  const [membership, [channel]] = await Promise.all([
+    requireActiveMembership(db, actorId, orgId),
+    db
+      .select()
+      .from(channels)
+      .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId))),
+  ]);
+  if (!channel) throw new NotFoundError("Channel not found");
+
+  const removingSelf = removeIds.includes(actorId);
+  const checkAddChannelGuards = () => {
+    if (addIds.length === 0) return;
+    if (channel.archivedAt) throw new NotFoundError("Channel not found");
+    if (channel.kind === "dm") throw new ValidationError("A direct conversation keeps its participants");
+    if (channel.kind === "file") {
+      throw new ValidationError(
+        "A file's conversation is everyone who reads the file: share the file instead",
+        "channel.file_conversation",
+      );
+    }
+    if (channel.kind === "task") {
+      throw new ValidationError(
+        "A task's conversation is everyone who sees the task: share the task instead",
+        "channel.task_conversation",
+      );
+    }
+  };
+  const checkRemoveSelfGuards = () => {
+    if (!removingSelf) return;
+    if (channel.kind !== "channel") throw new ValidationError("Only a channel can be left", "channel.leave_kind");
+    if (channel.name === "general") throw new ValidationError("Everyone stays in #general", "channel.general_stays");
+  };
+
+  if (change.removeFirst) {
+    checkRemoveSelfGuards();
+    checkAddChannelGuards();
+  } else {
+    checkAddChannelGuards();
+    checkRemoveSelfGuards();
+  }
+
+  const removingOthers = removeIds.some((id) => id !== actorId);
+  const needsManage = addIds.length > 0 || removingOthers;
+  const [canManage, validAddRows] = await Promise.all([
+    needsManage ? managesChannel(db, membership, actorId, channel) : Promise.resolve(true),
+    addIds.length > 0
+      ? db
+          .select({ userId: organizationMembers.userId })
+          .from(organizationMembers)
+          .innerJoin(users, eq(users.id, organizationMembers.userId))
+          .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, addIds), accountInUse))
+      : Promise.resolve([]),
+  ]);
+
+  if (!canManage) {
+    const removeMsgFirst = change.removeFirst ? removingOthers : addIds.length === 0;
+    throw new ForbiddenError(
+      removeMsgFirst
+        ? "Only the channel's creator or an admin can remove members"
+        : "Only the channel's creator or an admin can add members",
+      "channel.members_forbidden",
+    );
+  }
+  if (addIds.length > 0 && new Set(validAddRows.map((r) => r.userId)).size !== addIds.length) {
+    throw new ValidationError("That person is not a member of this organization");
+  }
+
+  const doAdd = async () => {
+    if (addIds.length === 0) return;
+    await db
+      .insert(channelMembers)
+      .values(addIds.map((userId) => ({ orgId, channelId, userId })))
+      .onConflictDoNothing();
+  };
+  const doRemove = async () => {
+    if (removeIds.length === 0) return;
+    const gone = await db
+      .delete(channelMembers)
+      .where(
+        and(
+          eq(channelMembers.orgId, orgId),
+          eq(channelMembers.channelId, channelId),
+          inArray(channelMembers.userId, removeIds),
+        ),
+      )
+      .returning({ userId: channelMembers.userId });
+    if (
+      removingSelf &&
+      gone.some((r) => r.userId === actorId) &&
+      channel.visibility === "private" &&
+      !channel.archivedAt
+    ) {
+      const [stays] = await db
+        .select({ userId: channelMembers.userId })
+        .from(channelMembers)
+        .where(and(eq(channelMembers.channelId, channelId), isNotNull(channelMembers.userId)))
+        .limit(1);
+      if (!stays) {
+        await closeChannel(db, orgId, channelId, options);
+        if (change.removeFirst && addIds.length > 0) throw new NotFoundError("Channel not found");
+      }
+    }
+  };
+
+  const disjoint = addIds.length === 0 || removeIds.length === 0 || addIds.every((id) => !removeIds.includes(id));
+  if (addIds.length > 0 && removeIds.length > 0 && disjoint && !removingSelf) {
+    await Promise.all([doAdd(), doRemove()]);
+  } else if (change.removeFirst) {
+    await doRemove();
+    await doAdd();
+  } else {
+    await doAdd();
+    await doRemove();
+  }
+
+  caches.channelMembers.delete(`${orgId}:${channelId}`);
+  const pubsub = options.pubsub;
+  if (addIds.length > 0) {
+    for (const userId of addIds) {
+      const event = {
+        type: "channel.member_added" as const,
+        channelId,
+        member: { type: "person" as const, id: userId },
+      };
+      await publishChannelEvent(pubsub, event);
+      await publishUserEvent(pubsub, orgId, userId, event);
+    }
+  }
+  if (removeIds.length > 0) {
+    await announceChannelLeavers(
+      { db, pubsub },
+      orgId,
+      removeIds.map((userId) => ({ channelId, userId })),
+      { skipChannelsChanged: true },
+    );
+  }
+  await publishChannelsChanged(pubsub, orgId);
 }
 
 // DMs, tasks and file conversations have their own lifecycles. A pending purge is permanent.

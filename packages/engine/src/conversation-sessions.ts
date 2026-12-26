@@ -704,6 +704,11 @@ export async function closedStretch(db: Executor, row: typeof sessionSummaries.$
   };
 }
 
+function formatSessionTitle(body: string, meta: unknown): string | null {
+  const text = readableBody(body, meta as Record<string, unknown> | null).trim();
+  return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+}
+
 /** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
 async function firstTitleWhere(db: Executor, orgId: string, channelId: string, scope: SQL): Promise<string | null> {
   const [first] = await db
@@ -721,8 +726,7 @@ async function firstTitleWhere(db: Executor, orgId: string, channelId: string, s
     )
     .orderBy(asc(messages.createdAt))
     .limit(1);
-  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
-  return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+  return first ? formatSessionTitle(first.body, first.meta) : null;
 }
 
 /**
@@ -789,22 +793,157 @@ async function stretchFacts(
 }
 
 /**
+ * Batched version of `currentSessionTitle` across many conversations (`bugDeskNow`): uses `DISTINCT ON (channel_id)`
+ * for latest sessions and first person messages so N channels take O(1) queries instead of 3N–6N.
+ */
+export async function currentSessionTitles(
+  db: Database,
+  orgId: string,
+  channelIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  const unique = [...new Set(channelIds)];
+  const titles = new Map<string, string | null>();
+  if (unique.length === 0) return titles;
+
+  const [latestRows, nameRows] = await Promise.all([
+    db
+      .selectDistinctOn([conversationSessions.channelId], {
+        id: conversationSessions.id,
+        channelId: conversationSessions.channelId,
+        heldRunIds: conversationSessions.heldRunIds,
+        spans: conversationSessions.spans,
+        iso: instant(sql`${conversationSessions.startedAt}`),
+      })
+      .from(conversationSessions)
+      .where(and(eq(conversationSessions.orgId, orgId), inArray(conversationSessions.channelId, unique)))
+      .orderBy(
+        asc(conversationSessions.channelId),
+        desc(conversationSessions.startedAt),
+        desc(conversationSessions.id),
+      ),
+    db
+      .select({
+        channelId: conversationSessionNames.channelId,
+        tab: conversationSessionNames.tab,
+        title: conversationSessionNames.title,
+      })
+      .from(conversationSessionNames)
+      .where(and(eq(conversationSessionNames.orgId, orgId), inArray(conversationSessionNames.channelId, unique))),
+  ]);
+
+  const latestByChannel = new Map(latestRows.map((r) => [r.channelId, r]));
+  const namesByChannel = new Map<string, Map<string, string>>();
+  for (const r of nameRows) {
+    let map = namesByChannel.get(r.channelId);
+    if (!map) {
+      map = new Map();
+      namesByChannel.set(r.channelId, map);
+    }
+    map.set(r.tab, r.title);
+  }
+
+  // Only channels with custom tab names and a session boundary need full branch resolution.
+  const namedCandidates = unique.filter((id) => latestByChannel.has(id) && namesByChannel.has(id));
+  if (namedCandidates.length > 0) {
+    await Promise.all(
+      namedCandidates.map(async (channelId) => {
+        const rows = await rowsOf(db, orgId, channelId);
+        const row = rows.at(-1);
+        const names = namesByChannel.get(channelId);
+        if (!row || !names?.size) return;
+        const rootId = (await nameRoots(db, orgId, channelId, rows)).get(row.id);
+        const named = (rootId ? names.get(rootId) : undefined) ?? names.get(tabResolver(rows)(row));
+        if (named) titles.set(channelId, named);
+      }),
+    );
+  }
+
+  const needTitle = unique
+    .filter((id) => !titles.has(id))
+    .map((channelId) => ({ channelId, latest: latestByChannel.get(channelId) ?? null }));
+
+  const CHUNK = 50;
+  for (let i = 0; i < needTitle.length; i += CHUNK) {
+    const chunk = needTitle.slice(i, i + CHUNK);
+    const chunkIds = chunk.map((c) => c.channelId);
+    const perChannel = chunk.map(({ channelId, latest }) =>
+      latest
+        ? (and(eq(messages.channelId, channelId), ownedSql(latest.iso, null, latest.heldRunIds, [])) as SQL)
+        : eq(messages.channelId, channelId),
+    );
+    const firstRows = await db
+      .selectDistinctOn([messages.channelId], {
+        channelId: messages.channelId,
+        body: messages.body,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          inArray(messages.channelId, chunkIds),
+          mainTimelineSql(),
+          isNull(messages.deletedAt),
+          eq(messages.authorType, "person"),
+          or(...perChannel),
+        ),
+      )
+      .orderBy(asc(messages.channelId), asc(messages.createdAt));
+    for (const row of firstRows) {
+      const formatted = formatSessionTitle(row.body, row.meta);
+      if (formatted) titles.set(row.channelId, formatted);
+    }
+  }
+
+  // Reopened sessions with no own message yet fall back to the carried spans' first person message.
+  const needSpans = needTitle.filter(
+    (c): c is { channelId: string; latest: (typeof latestRows)[number] } =>
+      !titles.has(c.channelId) && Boolean(c.latest && c.latest.spans.length > 0),
+  );
+  for (let i = 0; i < needSpans.length; i += CHUNK) {
+    const chunk = needSpans.slice(i, i + CHUNK);
+    const chunkIds = chunk.map((c) => c.channelId);
+    const perChannel = chunk.map(
+      ({ channelId, latest }) =>
+        and(eq(messages.channelId, channelId), or(...latest.spans.map((s) => spanSql(s))) as SQL) as SQL,
+    );
+    const spanRows = await db
+      .selectDistinctOn([messages.channelId], {
+        channelId: messages.channelId,
+        body: messages.body,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          inArray(messages.channelId, chunkIds),
+          mainTimelineSql(),
+          isNull(messages.deletedAt),
+          eq(messages.authorType, "person"),
+          or(...perChannel),
+        ),
+      )
+      .orderBy(asc(messages.channelId), asc(messages.createdAt));
+    for (const row of spanRows) {
+      const formatted = formatSessionTitle(row.body, row.meta);
+      if (formatted) titles.set(row.channelId, formatted);
+    }
+  }
+
+  for (const id of unique) {
+    if (!titles.has(id)) titles.set(id, null);
+  }
+  return titles;
+}
+
+/**
  * What a conversation is about now: its current session's first line, or, for a reopened one with nothing new yet, the
  * one it carries; with no boundary yet, the whole conversation's. Null while nobody wrote in it. No access check: the
  * caller decides who reads it (`bugDeskNow` shows only this title, never the conversation).
  */
 export async function currentSessionTitle(db: Database, orgId: string, channelId: string): Promise<string | null> {
-  const rows = await rowsOf(db, orgId, channelId);
-  const row = rows.at(-1);
-  if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
-  const names = await tabNamesOf(db, orgId, channelId);
-  const named = names.size
-    ? (names.get((await nameRoots(db, orgId, channelId, rows)).get(row.id)!) ?? names.get(tabResolver(rows)(row)))
-    : null;
-  if (named) return named;
-  const own = await stretchFacts(db, orgId, channelId, row.iso, null, { own: row.heldRunIds, late: [] });
-  if (own.title || row.spans.length === 0) return own.title;
-  return firstTitleWhere(db, orgId, channelId, or(...row.spans.map((s) => spanSql(s))) as SQL);
+  return (await currentSessionTitles(db, orgId, [channelId])).get(channelId) ?? null;
 }
 
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */

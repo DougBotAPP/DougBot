@@ -611,16 +611,21 @@ async function loadContext(
   if (base.rawPortal) {
     const portal = can(membership, "administrator") ? base.rawPortal : withoutFinance(base.rawPortal);
     base.portal = portal;
-    await loadPortal(deps, orgId, base, portal).catch((error) => {
-      // The portal not answering leaves the panel with what doesn't need it: a hand-off still works.
-      deps.log?.warn("content pipeline: the approval portal could not be read", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      base.portalActive = false;
-      base.portal = null;
-    });
+    const [, attachable] = await Promise.all([
+      loadPortal(deps, orgId, base, portal).catch((error) => {
+        // The portal not answering leaves the panel with what doesn't need it: a hand-off still works.
+        deps.log?.warn("content pipeline: the approval portal could not be read", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        base.portalActive = false;
+        base.portal = null;
+      }),
+      attachableFilesOf(deps, orgId, base),
+    ]);
+    base.attachableFiles = attachable;
+  } else {
+    base.attachableFiles = await attachableFilesOf(deps, orgId, base);
   }
-  base.attachableFiles = await attachableFilesOf(deps, userId, orgId, base);
   return base;
 }
 
@@ -804,11 +809,11 @@ async function linkedCardId(
 /**
  * The Drive files of the block's conversation (its thread, when in one) the person may read, the newest first: the
  * pictures and videos shown with the block, or made by the same run, come already picked when the block reviews
- * finished work.
+ * finished work. `loadContext` already verified the person reads `ctx.channelId`, so every non-deleted file in that
+ * channel is readable without a per-file `fileRefOf` round trip.
  */
 async function attachableFilesOf(
   deps: ContentPipelineDeps,
-  userId: string,
   orgId: string,
   ctx: PipelineContext,
 ): Promise<BlockPipelineFileOption[]> {
@@ -841,7 +846,7 @@ async function attachableFilesOf(
         runId: artifactVersions.runId,
       })
       .from(artifacts)
-      .leftJoin(
+      .innerJoin(
         artifactVersions,
         and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
       )
@@ -864,18 +869,13 @@ async function attachableFilesOf(
   }
   const runId = made[0]?.runId ?? null;
   const reviews = ctx.classified.initialStage === "review";
-  const readable = await Promise.all(
-    recent.map(async (f) => ((await fileRefOf(deps.db, userId, orgId, f.id).catch(() => null)) ? f : null)),
-  );
-  return readable
-    .filter((f): f is NonNullable<typeof f> => f !== null)
-    .map((f) => ({
-      id: f.id,
-      title: f.title,
-      contentType: f.contentType ?? null,
-      kind: f.kind,
-      preselected: reviews && isMedia(f.contentType ?? null) && (besides.has(f.id) || (!!runId && f.runId === runId)),
-    }));
+  return recent.map((f) => ({
+    id: f.id,
+    title: f.title,
+    contentType: f.contentType ?? null,
+    kind: f.kind,
+    preselected: reviews && isMedia(f.contentType ?? null) && (besides.has(f.id) || (!!runId && f.runId === runId)),
+  }));
 }
 
 /** What the rules give: the baseline Jev decides over, and the answer when Jev doesn't. */
@@ -2076,51 +2076,90 @@ async function runAction(
             }))
       ).slice(0, BATCH_CARDS);
       if (items.length === 0) throw new ValidationError("Pick at least one post", "pipeline.items_required");
-      const created: NonNullable<PersistedPipelineExecution["createdCards"]> = [];
-      let first: { cardId: string; agent: Producer | null } | null = null;
-      for (const item of items) {
+      const planned = items.map((item) => ({
+        item,
         // A post that names its owner goes to that producer alone; the one picked in the panel takes the rest.
-        const producer = item.owner.trim() ? ownerAgent(item.owner, ctx.producers) : agent;
-        try {
-          const card = await portal.createCard(
-            client,
-            {
-              title: cut(oneLine(item.title) || ctx.compiled.title, 120),
-              type: postTypeOfText(`${item.format} ${item.title}`),
-              state: "todo",
-              description: descriptionOf([item.format, item.detail].filter(Boolean).join("\n\n")),
-              ...(list ? { list: list.id } : {}),
-              ...(item.day ? { date: item.day } : {}),
-              members: producer ? [producer.id] : [],
-            },
-            userId,
-          );
-          await follow(card.id, producer);
-          created.push({
-            cardId: card.id,
-            title: cutWhole(card.title, 60),
-            listName: list?.name ?? null,
-            agentName: producer?.name ?? null,
-          });
-          first ??= { cardId: card.id, agent: producer };
-        } catch (error) {
-          // The cards made stay made: stopping here would make them again on a retry.
-          if (!first) throw error;
-          deps.log?.warn("content pipeline: a scheduled card could not be made", {
-            error: error instanceof Error ? error.message : String(error),
-          });
-          break;
+        producer: item.owner.trim() ? ownerAgent(item.owner, ctx.producers) : agent,
+      }));
+      const made: { card: PortalCard; producer: Producer | null }[] = [];
+      let firstError: unknown;
+      let stopped = false;
+      for (let i = 0; i < planned.length && !stopped; i += 5) {
+        const chunk = planned.slice(i, i + 5);
+        const settled = await Promise.allSettled(
+          chunk.map(async ({ item, producer }) => {
+            const card = await portal.createCard(
+              client,
+              {
+                title: cut(oneLine(item.title) || ctx.compiled.title, 120),
+                type: postTypeOfText(`${item.format} ${item.title}`),
+                state: "todo",
+                description: descriptionOf([item.format, item.detail].filter(Boolean).join("\n\n")),
+                ...(list ? { list: list.id } : {}),
+                ...(item.day ? { date: item.day } : {}),
+                members: producer ? [producer.id] : [],
+              },
+              userId,
+            );
+            return { card, producer };
+          }),
+        );
+        for (const outcome of settled) {
+          if (outcome.status === "fulfilled") {
+            made.push(outcome.value);
+          } else {
+            firstError ??= outcome.reason;
+            stopped = true;
+            if (made.length > 0) {
+              deps.log?.warn("content pipeline: a scheduled card could not be made", {
+                error: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason),
+              });
+            }
+          }
         }
       }
-      if (!first) throw new ValidationError("No card could be made");
+      const first = made[0];
+      if (!first) {
+        if (firstError !== undefined) throw firstError;
+        throw new ValidationError("No card could be made");
+      }
+      if (ctx.rawPortal) {
+        try {
+          await syncPortalTasks(taskDeps, ctx.rawPortal, orgId, { cardIds: made.map((m) => m.card.id) });
+        } catch (error) {
+          deps.log?.warn("content pipeline: scheduled cards' tasks could not follow them", {
+            cards: made.length,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        const toStart = made.filter((m): m is { card: PortalCard; producer: Producer } => m.producer?.kind === "agent");
+        if (toStart.length > 0) {
+          await inBatches(toStart, 5, async ({ card, producer }) => {
+            try {
+              await startPortalAgent(taskDeps, userId, orgId, card.id, producer.id);
+            } catch (error) {
+              deps.log?.warn("content pipeline: a card's task could not follow it", {
+                card: card.id,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          });
+        }
+      }
+      const created: NonNullable<PersistedPipelineExecution["createdCards"]> = made.map(({ card, producer }) => ({
+        cardId: card.id,
+        title: cutWhole(card.title, 60),
+        listName: list?.name ?? null,
+        agentName: producer?.name ?? null,
+      }));
       return {
-        cardId: first.cardId,
+        cardId: first.card.id,
         client,
         listId: list?.id ?? null,
         listName: list?.name ?? null,
-        ...(await taskOf(first.cardId)),
-        agentId: first.agent?.id ?? null,
-        agentName: first.agent?.name ?? null,
+        ...(await taskOf(first.card.id)),
+        agentId: first.producer?.id ?? null,
+        agentName: first.producer?.name ?? null,
         createdCards: created,
       };
     }

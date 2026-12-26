@@ -17,15 +17,8 @@ import { BROWSER_SCOPE } from "./browser/types";
 import { cancelRun } from "./cancel";
 import { deleteChannel } from "./channel-deletion";
 import { setChannelOverride } from "./channel-permissions";
-import {
-  addChannelMember,
-  archiveChannel,
-  listChannels,
-  removeChannelMember,
-  requireChannelAccess,
-  unarchiveChannel,
-} from "./channels";
-import { findMember } from "./chat-tools";
+import { archiveChannel, changeChannelPeople, listChannels, requireChannelAccess, unarchiveChannel } from "./channels";
+import { findMember, loadFindableMembers, type MemberMatchRow, memberMatcher } from "./chat-tools";
 import { connectorGrantValidator } from "./connectors/connections";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { ownWords } from "./context/learn";
@@ -242,12 +235,16 @@ const sameSet = (a: readonly string[], b: readonly string[]) => same([...a].sort
 
 const EVERYONE_NAMES = new Set(["everyone", "todos", "@everyone", "@todos"]);
 
-/** A role by name (`everyone` and its words too), or why not. */
-async function roleNamed(ctx: Pick<ToolContext, "db" | "orgId">, name: string) {
-  const rows = await ctx.db
+type RoleLookupRow = { id: string; name: string; kind: string };
+
+async function orgRolesOf(ctx: Pick<ToolContext, "db" | "orgId">): Promise<RoleLookupRow[]> {
+  return ctx.db
     .select({ id: orgRoles.id, name: orgRoles.name, kind: orgRoles.kind })
     .from(orgRoles)
     .where(eq(orgRoles.orgId, ctx.orgId));
+}
+
+function matchRoleNamed<T extends RoleLookupRow>(rows: readonly T[], name: string): T | string {
   const key = name.trim().toLowerCase();
   const hit = EVERYONE_NAMES.has(key)
     ? rows.find((r) => r.kind === "everyone")
@@ -263,13 +260,21 @@ async function roleNamed(ctx: Pick<ToolContext, "db" | "orgId">, name: string) {
   );
 }
 
-/** One member by @handle, email or name, or why not. */
-async function personNamed(ctx: Pick<ToolContext, "db" | "orgId">, who: string) {
-  const found = await findMember(ctx, who);
+/** A role by name (`everyone` and its words too), or why not. */
+async function roleNamed(ctx: Pick<ToolContext, "db" | "orgId">, name: string) {
+  return matchRoleNamed(await orgRolesOf(ctx), name);
+}
+
+function formatPersonMatch(found: readonly MemberMatchRow[], who: string) {
   if (found.length === 1 && found[0]) return found[0];
   return found.length
     ? `Several people match "${who}": ${found.map((m) => (m.handle ? `${m.name} (@${m.handle})` : m.name)).join(", ")}. Ask which one.`
     : `No one called "${who}" in this workspace.`;
+}
+
+/** One member by @handle, email or name, or why not. */
+async function personNamed(ctx: Pick<ToolContext, "db" | "orgId">, who: string) {
+  return formatPersonMatch(await findMember(ctx, who), who);
 }
 
 /** A channel the person sees, by name. */
@@ -482,11 +487,12 @@ const moveRoleAction: WorkspaceAction = {
   mode: "now",
   needs: "manage_roles",
   async resolve(ctx, _person, input) {
-    const role = await roleNamed(ctx, str(input.role));
+    const orgRoleRows = await orgRolesOf(ctx);
+    const role = matchRoleNamed(orgRoleRows, str(input.role));
     if (typeof role === "string") return role;
     const anchorName = str(input.above) || str(input.below);
     if (!anchorName) return "Say which role it goes above or below.";
-    const anchor = await roleNamed(ctx, anchorName);
+    const anchor = matchRoleNamed(orgRoleRows, anchorName);
     if (typeof anchor === "string") return anchor;
     if (role.kind === "everyone" || anchor.kind === "everyone") return "The base role (everyone) is always last.";
     if (anchor.id === role.id) return "A role can't move next to itself.";
@@ -585,9 +591,19 @@ const permissionHoldersAction: WorkspaceAction = {
   mustBeRead: true,
   async resolve(ctx, _person, input) {
     const row = str(input.permission);
+    const allRoles = await ctx.db
+      .select({
+        id: orgRoles.id,
+        name: orgRoles.name,
+        kind: orgRoles.kind,
+        permissions: orgRoles.permissions,
+        position: orgRoles.position,
+      })
+      .from(orgRoles)
+      .where(eq(orgRoles.orgId, ctx.orgId));
     const roles: { id: string; name: string; level: number }[] = [];
     for (const r of (Array.isArray(input.roles) ? input.roles : []).map(obj)) {
-      const role = await roleNamed(ctx, str(r.role));
+      const role = matchRoleNamed(allRoles, str(r.role));
       if (typeof role === "string") return role;
       if (role.kind === "everyone") return "Everyone's level goes in `everyone`, not among the roles.";
       roles.push({ id: role.id, name: role.name, level: Number(r.level) });
@@ -597,17 +613,10 @@ const permissionHoldersAction: WorkspaceAction = {
     // Roles with administrator keep it whatever the card says (`setRowHolders`): the card names them among who may,
     // at the top step, so it never reads "only owners" while an Admin role still can.
     const top = row === COMPUTERS_ROW ? COMPUTER_STEPS.length : 1;
-    const admins = await ctx.db
-      .select({ id: orgRoles.id, name: orgRoles.name })
-      .from(orgRoles)
-      .where(
-        and(
-          eq(orgRoles.orgId, ctx.orgId),
-          eq(orgRoles.kind, "custom"),
-          sql`'administrator' = any(${orgRoles.permissions})`,
-        ),
-      )
-      .orderBy(asc(orgRoles.position));
+    const admins = allRoles
+      .filter((r) => r.kind === "custom" && r.permissions.includes("administrator"))
+      .sort((a, b) => a.position - b.position)
+      .map((a) => ({ id: a.id, name: a.name }));
     const kept = Number(input.everyone) < top ? admins.map((a) => ({ ...a, level: top, admin: true })) : [];
     const others = roles.filter((r) => !admins.some((a) => a.id === r.id));
     return { input: { row, everyone: Number(input.everyone), roles: [...kept, ...others] }, words: rowWords(row) };
@@ -722,21 +731,24 @@ const setMemberRolesAction: WorkspaceAction = {
 
 /** The custom roles an entry gives (`add_roles`) and takes (`remove_roles`), by name, or why not. */
 async function givenRoles(ctx: Pick<ToolContext, "db" | "orgId">, input: Input) {
-  const pick = async (names: string[]) => {
+  const addNames = list(input.add_roles);
+  const takeNames = list(input.remove_roles);
+  if (addNames.length + takeNames.length === 0) return "Say which roles are given or taken.";
+  const orgRoleRows = await orgRolesOf(ctx);
+  const pick = (names: string[]) => {
     const out: { id: string; name: string }[] = [];
     for (const n of names) {
-      const role = await roleNamed(ctx, n);
+      const role = matchRoleNamed(orgRoleRows, n);
       if (typeof role === "string") return role;
       if (role.kind === "everyone") return "Everyone holds the base role (everyone): it isn't given or taken.";
       out.push(role);
     }
     return out;
   };
-  const add = await pick(list(input.add_roles));
+  const add = pick(addNames);
   if (typeof add === "string") return add;
-  const take = await pick(list(input.remove_roles));
+  const take = pick(takeNames);
   if (typeof take === "string") return take;
-  if (add.length + take.length === 0) return "Say which roles are given or taken.";
   return { add, take };
 }
 
@@ -1234,20 +1246,23 @@ const channelPeopleAction: WorkspaceAction = {
   async resolve(ctx, person, input) {
     const channel = await channelNamed(ctx, person, str(input.channel));
     if (typeof channel === "string") return channel;
-    const pick = async (names: string[]) => {
+    const addNames = list(input.add);
+    const removeNames = list(input.remove);
+    if (addNames.length + removeNames.length === 0) return "Say who joins or leaves it.";
+    const matchMember = memberMatcher(await loadFindableMembers(ctx));
+    const pick = (names: string[]) => {
       const out: { userId: string; name: string }[] = [];
       for (const n of names) {
-        const who = await personNamed(ctx, n);
+        const who = formatPersonMatch(matchMember(n), n);
         if (typeof who === "string") return who;
         out.push({ userId: who.userId, name: who.name });
       }
       return out;
     };
-    const add = await pick(list(input.add));
+    const add = pick(addNames);
     if (typeof add === "string") return add;
-    const take = await pick(list(input.remove));
+    const take = pick(removeNames);
     if (typeof take === "string") return take;
-    if (add.length + take.length === 0) return "Say who joins or leaves it.";
     return {
       input: { channelId: channel.id, channel: channel.name, add, remove: take },
       words: { channel: channel.name, change: peopleChange(add, take) },
@@ -1267,8 +1282,14 @@ const channelPeopleAction: WorkspaceAction = {
     const add = people(input.add).filter((p) => !seated.has(p.userId));
     const take = people(input.remove).filter((p) => seated.has(p.userId));
     if (add.length + take.length === 0) throw new ValidationError(`#${str(input.channel)} already has them like that`);
-    for (const p of add) await addChannelMember(deps.db, actorId, orgId, channelId, { userId: p.userId }, deps);
-    for (const p of take) await removeChannelMember(deps.db, actorId, orgId, channelId, { userId: p.userId }, deps);
+    await changeChannelPeople(
+      deps.db,
+      actorId,
+      orgId,
+      channelId,
+      { add: add.map((p) => p.userId), remove: take.map((p) => p.userId) },
+      deps,
+    );
     return {
       target: { type: "channel", id: channelId, title: str(input.channel) },
       words: { channel: str(input.channel), change: peopleChange(add, take) },
@@ -1287,8 +1308,14 @@ const channelPeopleAction: WorkspaceAction = {
       ).map((r) => r.userId),
     );
     if (put.some((id) => seated.has(id)) || out.some((id) => !seated.has(id))) throw changedSince();
-    for (const userId of out) await removeChannelMember(deps.db, actorId, a.orgId, a.targetId, { userId }, deps);
-    for (const userId of put) await addChannelMember(deps.db, actorId, a.orgId, a.targetId, { userId }, deps);
+    await changeChannelPeople(
+      deps.db,
+      actorId,
+      a.orgId,
+      a.targetId,
+      { add: put, remove: out, removeFirst: true },
+      deps,
+    );
     return undefined;
   },
 };
@@ -1482,11 +1509,15 @@ const joinRequestAction: WorkspaceAction = {
   needs: "invite_people",
   async resolve(ctx, _person, input) {
     const email = str(input.email).toLowerCase();
+    const roleInputs = list(input.roles);
     const roles: { id: string; name: string }[] = [];
-    for (const n of list(input.roles)) {
-      const role = await roleNamed(ctx, n);
-      if (typeof role === "string") return role;
-      roles.push(role);
+    if (roleInputs.length > 0) {
+      const orgRoleRows = await orgRolesOf(ctx);
+      for (const n of roleInputs) {
+        const role = matchRoleNamed(orgRoleRows, n);
+        if (typeof role === "string") return role;
+        roles.push(role);
+      }
     }
     const approve = input.approve === true;
     return {
@@ -1602,12 +1633,16 @@ const invitePeopleAction: WorkspaceAction = {
     // Brackets too: `inviteMany` refuses them, and an address it would leave out never reaches a card.
     const bad = emails.filter((e) => !isEmailAddress(e) || /[[\]]/.test(e));
     if (bad.length > 0) return `Not an email address: ${bad.join(", ")}.`;
+    const roleInputs = list(input.roles);
     const roles = new Map<string, string>();
-    for (const n of list(input.roles)) {
-      const role = await roleNamed(ctx, n);
-      if (typeof role === "string") return role;
-      // Everyone gets the base role anyway.
-      if (role.kind === "custom") roles.set(role.id, role.name);
+    if (roleInputs.length > 0) {
+      const orgRoleRows = await orgRolesOf(ctx);
+      for (const n of roleInputs) {
+        const role = matchRoleNamed(orgRoleRows, n);
+        if (typeof role === "string") return role;
+        // Everyone gets the base role anyway.
+        if (role.kind === "custom") roles.set(role.id, role.name);
+      }
     }
     // Told only to who may invite: anyone else learns nothing of who is here or was invited.
     if (can(await getMembership(ctx.db, person, ctx.orgId), "invite_people")) {

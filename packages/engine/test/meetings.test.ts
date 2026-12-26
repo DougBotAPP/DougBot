@@ -6,7 +6,7 @@ import {
   type SpeechEngine,
   SpeechError,
 } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import {
   activeMeetingContextLine,
@@ -773,5 +773,139 @@ describe("Meeting Bot engine end-to-end (PGlite)", () => {
     });
     const crossChannel = await joinTool.execute({ session_id: session.id }, { ...ctx, channelId: otherChannel.id });
     expect(crossChannel.isError).toBe(true);
+  });
+
+  test("stopOrgActiveMeetings batches DB updates and isolates per-session bridge errors", async () => {
+    const { db, ws, bridge, deps } = await setup([silentEngine]);
+    const now = new Date();
+    const sessionIds: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const id = crypto.randomUUID();
+      sessionIds.push(id);
+      await db.insert(schema.meetingSessions).values({
+        id,
+        orgId: ws.org.id,
+        channelId: ws.channel.id,
+        requestedByUserId: ws.user.id,
+        agentId: (await db.select().from(schema.agents).where(eq(schema.agents.orgId, ws.org.id)))[0]?.id ?? "",
+        platform: "google_meet",
+        urlHash: `hash-${id}`,
+        urlCiphertext: "ct",
+        urlWrappedDataKey: "wdk",
+        urlKekId: "kek",
+        urlLabel: `meet.google.com/stop-${i}`,
+        sessionCode: `code-${i}`,
+        displayName: "DougBot",
+        status: "live",
+        workerUrl: "http://worker.local",
+        workerBootId: "boot-1",
+        startedAt: now,
+      });
+    }
+    const left: string[] = [];
+    const cleaned: string[] = [];
+    const flakyBridge = {
+      ...bridge,
+      async leave(_url: string, sessionId: string) {
+        left.push(sessionId);
+        if (sessionId === sessionIds[2]) throw new Error("worker timeout");
+      },
+      async cleanup(_url: string, sessionId: string) {
+        cleaned.push(sessionId);
+      },
+    };
+
+    const { result: stopped, queries } = await countQueries(() =>
+      stopOrgActiveMeetings({ ...deps, bridge: flakyBridge }, ws.org.id, "limit"),
+    );
+    expect(stopped).toBe(6);
+    expect(queries).toBeLessThanOrEqual(4);
+    expect(left.sort()).toEqual([...sessionIds].sort());
+    expect(cleaned.sort()).toEqual([...sessionIds].sort());
+
+    const rows = await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.orgId, ws.org.id));
+    expect(rows).toHaveLength(6);
+    for (const row of rows) {
+      expect(row.status).toBe("interrupted");
+      expect(row.failureReason).toBe("limit");
+      expect(row.endedAt).not.toBeNull();
+    }
+  });
+
+  test("pollOneMeetingSession processes audio_ready bursts with bounded concurrency, strict seq dedupe, retries, and 1 tx", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const attempts = new Map<number, number>();
+    const engine: SpeechEngine = {
+      id: "local",
+      model: "parakeet",
+      nanoUsdPerHour: 3_600_000,
+      minBilledSeconds: 1,
+      async file({ audio }) {
+        const idx = audio[0] ?? 0;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+        const seen = (attempts.get(idx) ?? 0) + 1;
+        attempts.set(idx, seen);
+        if (idx === 3 && seen === 1) throw new SpeechError("busy", "transient");
+        if (idx === 5) throw new SpeechError("refused", "down");
+        if (idx === 2) return { text: "primeiro bloco continua agora" };
+        if (idx === 1) return { text: "fala inicial primeiro bloco" };
+        return { text: `trecho ${idx}` };
+      },
+    };
+    const { db, ws, bridge, deps } = await setup([engine]);
+    const { session } = await startMeetingSession(deps, {
+      orgId: ws.org.id,
+      userId: ws.user.id,
+      meetingUrl: "https://meet.google.com/brs-tpol-ing",
+      title: "Burst test",
+      channelId: ws.channel.id,
+      source: "ui",
+    });
+    for (let i = 1; i <= 8; i++) {
+      bridge.pushEvent(session.id, {
+        kind: "audio_ready",
+        startMs: (i - 1) * 5000,
+        endMs: i * 5000,
+        durationMs: 5000,
+        contentType: "audio/ogg",
+        speakers: [{ name: "Alice", shareMs: 5000 }],
+        confidence: "high",
+        audio: new Uint8Array([i]),
+      });
+    }
+
+    const { queries } = await countQueries(() =>
+      pollDueMeetingSessions({ ...deps, speechRetryMs: 1 }, "burst-lease", { waitSec: 0 }),
+    );
+    // Bounded concurrency <= 6 and strictly > 1 (actually ran concurrently)
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(6);
+    // Single transaction for all 8 segments instead of 8 * 5 = 40+ statements
+    expect(queries).toBeLessThanOrEqual(14);
+
+    const segs = (
+      await db.select().from(schema.meetingSegments).where(eq(schema.meetingSegments.sessionId, session.id))
+    ).sort((a, b) => a.seq - b.seq);
+    expect(segs).toHaveLength(8);
+    expect(segs[0]?.text).toBe("fala inicial primeiro bloco");
+    // Strict seq order dedupeOverlap stripped "primeiro bloco" overlap
+    expect(segs[1]?.text).toBe("continua agora");
+    // Transient failure on idx=3 recovered via retry
+    expect(segs[2]?.kind).toBe("speech");
+    expect(segs[2]?.text).toBe("trecho 3");
+    // Persistent failure on idx=5 recorded as gap without failing siblings
+    expect(segs[4]?.kind).toBe("gap");
+    expect(segs[4]?.text).toBe("stt_failed");
+
+    const [updated] = await db.select().from(schema.meetingSessions).where(eq(schema.meetingSessions.id, session.id));
+    expect(updated?.durationSeconds).toBe(40);
+    expect(updated?.speechCostNanoUsd).toBe(7 * 5000);
+    const [usage] = await db.select().from(schema.meetingUsage).where(eq(schema.meetingUsage.sessionId, session.id));
+    expect(usage?.audioSeconds).toBe(7 * 5);
+    expect(usage?.speechCostNanoUsd).toBe(7 * 5000);
   });
 });
