@@ -17,7 +17,7 @@
     "preview": "vite preview",
     "verify:preload": "bun scripts/verify-preload.ts",
     "smoke:boot": "bun scripts/smoke-boot.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
+    "typecheck": "tsc -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/typecheck/tsconfig.tsbuildinfo && tsc -p tsconfig.electron.json --incremental --tsBuildInfoFile node_modules/.cache/typecheck/tsconfig.electron.tsbuildinfo",
     "icons": "bun scripts/icons.ts",
     "package:mac": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --mac --arm64 --x64 --publish never",
     "package:win": "bun scripts/install-electron.ts && electron-vite build && bun scripts/verify-preload.ts && electron-builder --win --x64 --arm64 --publish never",
