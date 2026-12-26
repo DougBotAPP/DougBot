@@ -1028,7 +1028,7 @@
       "title": "Menunggu Anda",
       "subtitle": "Yang perlu perhatian Anda sekarang",
       "waiting": "Butuh jawaban Anda",
-      "unread": "Belum dibaca",
+      "unread": "Percakapan yang belum dibaca",
       "review": "Dalam tinjauan",
       "inReview": "Dalam tinjauan",
       "working": "Agen yang bekerja",
@@ -1039,8 +1039,8 @@
       "agentChat": "Percakapan dengan agen",
       "channel": "Grup",
       "reason": {
-        "approval": "Meminta persetujuan Anda",
-        "question": "Mengajukan pertanyaan"
+        "approval": "Persetujuan",
+        "question": "Pertanyaan"
       }
     },
     "rowOptions": "Opsi untuk {{name}}",
@@ -3843,6 +3843,16 @@
       "action": "Tindakan tim"
     },
     "empty": "Tidak ada hasil untuk “{{q}}”.",
+    "recovery": {
+      "empty": "Tidak ada hasil dengan filter ini.",
+      "during": "Tidak ada hasil untuk {{period}}.",
+      "show": "Lihat {{results}} tanpa {{filter}}",
+      "date": "tanggal",
+      "kind": "filter jenis",
+      "filter": "“{{filter}}”",
+      "removed": "Filter “{{filter}}” dihapus.",
+      "undo": "Urungkan"
+    },
     "hint": "Mencari di kanal yang kamu ikuti.",
     "inChannel": "di #{{channel}}",
     "count_other": "{{count}} hasil",
@@ -4709,6 +4719,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Membuka memori…",
+    "unavailable": "Memori ini tidak tersedia.",
+    "teamMemory": "Memori tim",
+    "agentMemory": "Memori {{name}}",
+    "personal": "Preferensi pribadi",
+    "restricted": "Akses terbatas pada percakapan asal",
+    "copies": "Termasuk salinan agen",
+    "suggest": "Usulkan koreksi",
+    "newText": "Teks yang diusulkan",
+    "review": "Minta peninjauan",
+    "pending": "Koreksi sedang ditinjau",
+    "approval": "Teks saat ini tetap berlaku hingga koreksi disetujui.",
+    "replaced": "Versi ini sudah tidak digunakan.",
     "chat": "Juga dalam percakapan ini",
     "document": "Ditemukan di dokumen",
     "web": "Ditemukan di internet",
@@ -9194,6 +9217,7 @@
     "sourcesHelp": "Pilih area operasional mana yang dipantau spesialis ini. Jika tidak ada yang dipilih, ia memantau semua yang bisa dilihatnya.",
     "sourcesAll": "Semua yang bisa dilihat agen",
     "sectors": {
+      "connectors": "Aplikasi dan basis data",
       "kanban": "Papan",
       "tasks": "Tugas",
       "whatsapp": "WhatsApp",
@@ -12419,6 +12443,12 @@
     "proposes": "<b>{{agent}}</b> mengusulkan · {{target}}",
     "proposesMany": "<b>{{agent}}</b> mengusulkan · instruksi {{count}} agen",
     "proposesManyChanges": "<b>{{agent}}</b> mengusulkan · perubahan untuk {{count}} agen",
+    "memoryTitle": "Koreksi memori {{name}}",
+    "memoryTeamTitle": "Koreksi memori tim",
+    "memoryRequest": "Koreksi diusulkan dari sumber jawaban dalam percakapan.",
+    "memoryRefuse": "Jika Anda menolak, teks saat ini tetap berlaku.",
+    "memoryBy": "Diusulkan oleh {{name}}",
+    "memoryAuthor": "Anggota tim",
     "targetInstructions": "instruksi {{name}}",
     "targetInstructions_female": "instruksi {{name}}",
     "targetRole": "peran {{name}}",
@@ -15101,6 +15131,11 @@
         "name": "Siapkan balasan email",
         "text": "Saat email masuk, agen menyiapkan balasan.",
         "prompt": "Baca email yang masuk dan katakan isinya serta seberapa mendesak. Tulis saran balasan, tetapi jangan dikirim."
+      },
+      "review": {
+        "name": "Ringkasan koneksi",
+        "text": "Kabar terbaru, pekerjaan tertunda, dan peluang di akun ini.",
+        "prompt": "Rangkum perubahan di akun ini dan hal-hal yang perlu diperhatikan. Usulkan tugas atau otomatisasi untuk saya setujui."
       },
       "inbox": {
         "name": "Email yang perlu dibalas",
@@ -19367,7 +19402,8 @@
       "ok": "Selesai"
     },
     "routine": {
-      "inbox": "{{name}} membaca email kamu dan mengirim lewat DM mana yang perlu dibalas, sudah dengan draf.",
+      "inbox": "{{name}} mengirimkan ringkasan email berisi tenggat dan saran balasan lewat pesan pribadi.",
+      "review": "{{name}} mengirimkan ringkasan lewat pesan pribadi dan mengusulkan tugas serta otomatisasi untuk kamu setujui.",
       "dayPlan": "{{name}} melihat kalendermu dan mengirim lewat DM rapat hari ini dan apa yang perlu disiapkan.",
       "failed": "{{name}} memeriksa penolakan, pengembalian dana, dan sengketa lalu mengirim DM ke kamu.",
       "leads": "{{name}} melihat siapa yang masuk ke CRM dan memberi tahu lewat DM harus mulai dari siapa.",
@@ -19386,6 +19422,7 @@
       "undo": "Urungkan",
       "undone": "Rutinitas diurungkan",
       "notCreated": "Rutinitas tidak bisa dibuat. Kamu bisa membuatnya di Rutinitas.",
+      "saveFailed": "Tindak lanjut tidak bisa dinonaktifkan. Periksa rutinitasmu.",
       "mailboxOnly": "Hanya kotak surat {{address}}."
     },
     "telegram": {

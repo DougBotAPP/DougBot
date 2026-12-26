@@ -1266,6 +1266,7 @@ export function createConnectorToolSource(
         toolPrefix: prefix,
         // A sensitive tool never runs without approval, whatever is stored.
         sensitive: access === "approval" || row.sensitive || asks || COMPOSIO_ANY_ACTION.has(tool.name),
+        destructiveHint: tool.destructiveHint === true || row.destructiveHint === true,
         // Its exact call may be approved ahead, except a tool that runs whatever its input says.
         ahead: !COMPOSIO_ANY_ACTION.has(tool.name),
         external: true, // whatever the server returns is third-party text

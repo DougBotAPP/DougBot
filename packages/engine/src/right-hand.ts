@@ -358,7 +358,9 @@ export async function locksTurn(
   agent: Parameters<typeof isRightHand>[0],
   turn: { orgId: string; runId: string },
 ): Promise<boolean> {
-  return isRightHand(agent) || fromOutside(await runAuthorityById(db, turn.orgId, turn.runId));
+  if (isRightHand(agent)) return true;
+  const authority = await runAuthorityById(db, turn.orgId, turn.runId);
+  return fromOutside(authority) || (authority.kind === "routine" && !!authority.brief?.review);
 }
 
 type ThinkingAgent = Pick<Agent, "orgId" | "brainAccountId" | "machineId"> &

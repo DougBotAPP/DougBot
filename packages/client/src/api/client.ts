@@ -413,6 +413,7 @@ import type {
   MemoryInclusion,
   MemoryReviewInterval,
   MemoryReviewSettings,
+  MemorySource,
   Message,
   MessageCard,
   MessageCards,
@@ -2083,6 +2084,7 @@ export interface ApiClient {
     query(
       orgId: string,
       input: { q: string; kinds?: SearchKind[]; limit?: number; filters?: SearchFilterInput },
+      signal?: AbortSignal,
     ): Promise<SearchHit[]>;
   };
   sandbox: {
@@ -2361,6 +2363,13 @@ export interface ApiClient {
   };
 
   memory: {
+    source(orgId: string, messageId: string, memoryId: string): Promise<MemorySource>;
+    suggest(
+      orgId: string,
+      messageId: string,
+      memoryId: string,
+      input: { base: string; text: string },
+    ): Promise<{ proposalId: string }>;
     /** `about: "me"`: only what came from the viewer, each with `from` (the message). */
     list(orgId: string, agentId: string, filter?: { about?: "me" }): Promise<Memory[]>;
     listAll(orgId: string): Promise<Memory[]>;

@@ -275,6 +275,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
   // When a background work expects to be done (`agent_works.estimate_at`, docs/adr/doug-0066-background-line.md).
   `ALTER TABLE "agent_works" ADD COLUMN IF NOT EXISTS "estimate_at" timestamp with time zone`,
+  // Review a correction of the exact item cited by an answer (ADR 0017).
+  `ALTER TYPE "proposal_target" ADD VALUE IF NOT EXISTS 'memory'`,
   // An idea that is a routine to make (`context_proposals.routine`, docs/adr/doug-0055-redesign-vidro.md).
   `ALTER TABLE "context_proposals" ADD COLUMN IF NOT EXISTS "routine" jsonb`,
   // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14); read only by the next line.

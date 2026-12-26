@@ -1060,7 +1060,7 @@
       "title": "Wacht op jou",
       "subtitle": "Wat nu je aandacht verdient",
       "waiting": "Wacht op je antwoord",
-      "unread": "Ongelezen",
+      "unread": "Ongelezen gesprekken",
       "review": "In review",
       "inReview": "In review",
       "working": "Agenten aan het werk",
@@ -1071,8 +1071,8 @@
       "agentChat": "Gesprek met een agent",
       "channel": "Groep",
       "reason": {
-        "approval": "Vraagt je goedkeuring",
-        "question": "Stelde een vraag"
+        "approval": "Goedkeuring",
+        "question": "Vraag"
       }
     },
     "rowOptions": "Opties voor {{name}}",
@@ -4026,6 +4026,16 @@
       "action": "Teamacties"
     },
     "empty": "Niets gevonden voor “{{q}}”.",
+    "recovery": {
+      "empty": "Geen resultaten met deze filters.",
+      "during": "Geen resultaten voor {{period}}.",
+      "show": "Bekijk {{results}} zonder {{filter}}",
+      "date": "de datum",
+      "kind": "het typefilter",
+      "filter": "‘{{filter}}’",
+      "removed": "Filter ‘{{filter}}’ verwijderd.",
+      "undo": "Ongedaan maken"
+    },
     "hint": "Zoekt in de kanalen waar je in zit.",
     "inChannel": "in #{{channel}}",
     "count_one": "{{count}} resultaat",
@@ -4927,6 +4937,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Geheugen openen…",
+    "unavailable": "Dit geheugen is niet beschikbaar.",
+    "teamMemory": "Teamgeheugen",
+    "agentMemory": "Geheugen van {{name}}",
+    "personal": "Persoonlijke voorkeur",
+    "restricted": "Alleen toegankelijk voor wie het oorspronkelijke gesprek kan lezen",
+    "copies": "Geldt ook voor kopieën van de agent",
+    "suggest": "Correctie voorstellen",
+    "newText": "Voorgestelde tekst",
+    "review": "Beoordeling aanvragen",
+    "pending": "Correctie in behandeling",
+    "approval": "De huidige tekst blijft gelden tot de correctie is goedgekeurd.",
+    "replaced": "Deze versie is niet meer in gebruik.",
     "chat": "Ook in dit gesprek",
     "document": "Gevonden in document",
     "web": "Online gevonden",
@@ -9556,6 +9579,7 @@
     "sourcesHelp": "Kies welke gebieden van het werk deze specialist in de gaten houdt. Als er niets is aangevinkt, kijkt hij naar alles wat hij kan zien.",
     "sourcesAll": "Alles wat de agent kan zien",
     "sectors": {
+      "connectors": "Apps en databases",
       "kanban": "Borden",
       "tasks": "Taken",
       "whatsapp": "WhatsApp",
@@ -12898,6 +12922,12 @@
     "proposes": "<b>{{agent}}</b> stelt voor · {{target}}",
     "proposesMany": "<b>{{agent}}</b> stelt voor · instructies van {{count}} agents",
     "proposesManyChanges": "<b>{{agent}}</b> stelt voor · wijzigingen voor {{count}} agents",
+    "memoryTitle": "Geheugen van {{name}} corrigeren",
+    "memoryTeamTitle": "Teamgeheugen corrigeren",
+    "memoryRequest": "De correctie is voorgesteld via de bron van een chatantwoord.",
+    "memoryRefuse": "Als je het voorstel afwijst, blijft de huidige tekst gelden.",
+    "memoryBy": "Voorgesteld door {{name}}",
+    "memoryAuthor": "Teamlid",
     "targetInstructions": "instructies van {{name}}",
     "targetRole": "rol van {{name}}",
     "targetSettings": "instellingen van {{name}}",
@@ -15640,6 +15670,11 @@
         "name": "E-mailantwoorden voorbereiden",
         "text": "Als er een e-mail binnenkomt, maakt de agent een antwoord klaar.",
         "prompt": "Lees de binnengekomen e-mail en zeg waar die over gaat en hoe dringend die is. Schrijf een voorstel voor een antwoord, zonder het te versturen."
+      },
+      "review": {
+        "name": "Overzicht van de koppeling",
+        "text": "Nieuws, openstaande taken en kansen in dit account.",
+        "prompt": "Vat samen wat er in dit account is veranderd en wat aandacht vraagt. Stel taken of automatiseringen voor die ik kan goedkeuren."
       },
       "inbox": {
         "name": "E-mails die een antwoord nodig hebben",
@@ -20000,7 +20035,8 @@
       "ok": "Klaar"
     },
     "routine": {
-      "inbox": "{{name}} leest je e-mails en stuurt je in een DM wat een antwoord nodig heeft, al met een concept.",
+      "inbox": "{{name}} stuurt je een privébericht met een samenvatting van je e-mails, deadlines en voorgestelde antwoorden.",
+      "review": "{{name}} stuurt je een samenvatting in een privébericht en legt je taken en automatiseringen ter goedkeuring voor.",
       "dayPlan": "{{name}} kijkt in je agenda en stuurt je in een DM de afspraken van vandaag en wat je moet voorbereiden.",
       "failed": "{{name}} controleert weigeringen, terugbetalingen en geschillen en stuurt je een DM.",
       "leads": "{{name}} ziet wie er in het CRM is binnengekomen en zegt je in een DM met wie je begint.",
@@ -20019,6 +20055,7 @@
       "undo": "Ongedaan maken",
       "undone": "Routine ongedaan gemaakt",
       "notCreated": "De routine kon niet worden gemaakt. Je kunt hem maken bij Routines.",
+      "saveFailed": "Het volgen kon niet worden uitgeschakeld. Controleer je routines.",
       "mailboxOnly": "Alleen de mailbox {{address}}."
     },
     "telegram": {

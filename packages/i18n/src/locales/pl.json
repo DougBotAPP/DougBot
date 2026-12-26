@@ -1116,7 +1116,7 @@
       "title": "Czeka na ciebie",
       "subtitle": "Co teraz wymaga uwagi",
       "waiting": "Potrzebuje twojej odpowiedzi",
-      "unread": "Nieprzeczytane",
+      "unread": "Nieprzeczytane rozmowy",
       "review": "W przeglądzie",
       "inReview": "W przeglądzie",
       "working": "Agenci przy pracy",
@@ -1127,8 +1127,8 @@
       "agentChat": "Rozmowa z agentem",
       "channel": "Grupa",
       "reason": {
-        "approval": "Prosi o twoją zgodę",
-        "question": "Zadał pytanie"
+        "approval": "Zatwierdzenie",
+        "question": "Pytanie"
       }
     },
     "rowOptions": "Opcje dla {{name}}",
@@ -4364,6 +4364,16 @@
       "action": "Działania zespołu"
     },
     "empty": "Nic nie znaleziono dla „{{q}}”.",
+    "recovery": {
+      "empty": "Brak wyników dla tych filtrów.",
+      "during": "Brak wyników za okres {{period}}.",
+      "show": "Pokaż {{results}} bez {{filter}}",
+      "date": "filtra daty",
+      "kind": "filtra typu",
+      "filter": "filtra „{{filter}}”",
+      "removed": "Usunięto filtr „{{filter}}”.",
+      "undo": "Cofnij"
+    },
     "hint": "Przeszukuje kanały, w których jesteś.",
     "inChannel": "na #{{channel}}",
     "count_one": "{{count}} wynik",
@@ -5332,6 +5342,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Otwieranie pamięci…",
+    "unavailable": "Ten wpis w pamięci jest niedostępny.",
+    "teamMemory": "Pamięć zespołu",
+    "agentMemory": "Pamięć {{name}}",
+    "personal": "Osobiste preferencje",
+    "restricted": "Dostęp tylko dla osób, które widzą pierwotną rozmowę",
+    "copies": "Obejmuje również kopie agenta",
+    "suggest": "Zaproponuj poprawkę",
+    "newText": "Proponowana treść",
+    "review": "Poproś o weryfikację",
+    "pending": "Poprawka w trakcie weryfikacji",
+    "approval": "Do czasu zatwierdzenia poprawki obowiązuje dotychczasowa treść.",
+    "replaced": "Ta wersja nie jest już używana.",
     "chat": "Również w tej rozmowie",
     "document": "Znaleziono w dokumencie",
     "web": "Znaleziono w internecie",
@@ -10217,6 +10240,7 @@
     "sourcesHelp": "Wybierz, których obszarów pracy pilnuje ten specjalista. Jeśli żaden nie jest zaznaczony, pilnuje wszystkiego, co widzi.",
     "sourcesAll": "Wszystko, co agent widzi",
     "sectors": {
+      "connectors": "Aplikacje i bazy danych",
       "kanban": "Tablice",
       "tasks": "Zadania",
       "whatsapp": "WhatsApp",
@@ -13716,6 +13740,12 @@
     "proposes": "<b>{{agent}}</b> proponuje · {{target}}",
     "proposesMany": "<b>{{agent}}</b> proponuje · instrukcje agentów: {{count}}",
     "proposesManyChanges": "<b>{{agent}}</b> proponuje · zmiany u agentów: {{count}}",
+    "memoryTitle": "Popraw pamięć {{name}}",
+    "memoryTeamTitle": "Popraw pamięć zespołu",
+    "memoryRequest": "Poprawkę zaproponowano w źródle odpowiedzi na czacie.",
+    "memoryRefuse": "Po odrzuceniu poprawki dotychczasowa treść pozostanie w mocy.",
+    "memoryBy": "Propozycja od {{name}}",
+    "memoryAuthor": "Członek zespołu",
     "targetInstructions": "instrukcje: {{name}}",
     "targetRole": "rola: {{name}}",
     "targetSettings": "ustawienia: {{name}}",
@@ -16581,6 +16611,11 @@
         "name": "Przygotowanie odpowiedzi na e-maile",
         "text": "Gdy przyjdzie e-mail, agent przygotowuje odpowiedź.",
         "prompt": "Przeczytaj e-mail, który przyszedł, i powiedz, czego dotyczy i jak jest pilny. Napisz propozycję odpowiedzi, ale jej nie wysyłaj."
+      },
+      "review": {
+        "name": "Podsumowanie połączenia",
+        "text": "Nowości, zaległe sprawy i możliwości na tym koncie.",
+        "prompt": "Podsumuj zmiany na tym koncie i wskaż, co wymaga uwagi. Zaproponuj zadania lub automatyzacje do mojej akceptacji."
       },
       "inbox": {
         "name": "E-maile, które czekają na odpowiedź",
@@ -21118,7 +21153,8 @@
       "ok": "Gotowe"
     },
     "routine": {
-      "inbox": "{{name}} czyta Twoje e-maile i wysyła Ci w wiadomości bezpośredniej to, co wymaga odpowiedzi, już z wersją roboczą.",
+      "inbox": "{{name}} wysyła Ci w prywatnej wiadomości podsumowanie e-maili z terminami i propozycjami odpowiedzi.",
+      "review": "{{name}} wysyła Ci podsumowanie w prywatnej wiadomości i proponuje zadania oraz automatyzacje do zatwierdzenia.",
       "dayPlan": "{{name}} sprawdza Twój kalendarz i wysyła Ci w wiadomości bezpośredniej dzisiejsze spotkania i to, co przygotować.",
       "failed": "{{name}} sprawdza odmowy, zwroty i spory i pisze do Ciebie w wiadomości bezpośredniej.",
       "leads": "{{name}} sprawdza, kto pojawił się w CRM, i pisze Ci w wiadomości bezpośredniej, od kogo zacząć.",
@@ -21137,6 +21173,7 @@
       "undo": "Cofnij",
       "undone": "Rutyna cofnięta",
       "notCreated": "Nie udało się utworzyć rutyny. Możesz ją utworzyć w Rutynach.",
+      "saveFailed": "Nie udało się wyłączyć monitorowania. Sprawdź swoje rutyny.",
       "mailboxOnly": "Tylko skrzynka {{address}}."
     },
     "telegram": {
