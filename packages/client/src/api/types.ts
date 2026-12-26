@@ -5548,6 +5548,7 @@ export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 export interface Routine {
   reviewId?: string;
+  reviewAi?: boolean;
   id: string;
   name: string;
   agentId: string;
@@ -5668,6 +5669,7 @@ export interface RoutineRun {
 
 export interface RoutineInput {
   reviewId?: string;
+  reviewAi?: boolean;
   name?: string;
   agentId: string;
   prompt: string;
@@ -6667,6 +6669,7 @@ export interface RondaSources {
 
 /** An agent's ronda (`GET …/agents/{agentId}/ronda`, ADR 9004, ADR doug-0089). */
 export interface Ronda {
+  scheduledAi?: boolean;
   schedule: RondaSchedule;
   routineId: string | null;
   /** Who turned it on: it reports in their DM with the agent. */

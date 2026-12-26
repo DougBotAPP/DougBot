@@ -178,3 +178,115 @@ Measured with real calls on eight work tasks (an audit of 20 files, an SLA repor
 - **The checker sees the work.** A script reads as its first and last lines (`callLine`), a run that is itself background work says so (`report`), and reads past a dozen calls are quoted short (`quotedOf`).
 
 Covered by `token-trim.test.ts`, `context-budget-properties.test.ts`, `less-waste.test.ts`, `sandbox.test.ts` and `live-documents.test.ts`.
+
+## 2026-12-26 · Repeated evidence in a run
+
+Every tool call still runs. When `expand` is available, the model can read one full copy of consecutive identical long results from the same tool. Each later copy names the first visible result and its own call ID for reopening. Errors, images, approvals, answers and instructions keep their existing treatment. A memory limit can remove an old group together. A group that contains the latest result stays intact. Only the view tracks these links, so text printed by a tool cannot create one.
+
+Command and device logs count adjacent copies of the same line before the output limit is applied. This keeps isolated diagnostics visible inside the external data envelope. File reads keep their original text.
+
+## 2026-12-26 · Complete tables from external reads
+
+Before the gateway's character limit, a successful external read can send uniform JSON records as ordered rows with a single column header and any common fields. The entire result including paging metadata must fit and either avoid truncation or save at least 20% of characters. A literal that would change on a JSON round trip keeps the original response. The run preview keeps its usual source text. Both views pass through the external data envelope.
+
+Masked sources, embedded text resources, images, special previews, errors and writes keep the previous path. Every call goes through the same authorization and accounting. This does not change the cut for older steps. The offline inventory evaluation verifies each row after reconstruction and counts even inputs that prompted another read.
+
+## 2026-12-26 · Repeated reports and older messages
+
+Consecutive long reports typed by one person in the same conversation can refer to the first full copy. For edits in separate parts of the report, each group of removed and added lines gives its position in that copy. A bounded search for matching lines falls back to the full report when changes are extensive. The current request, relayed text, attachments, blocks and clipped messages break the group. Stored messages and citation sources keep their originals. A replacement CLI session checks which complete messages survived its budget and redaction before making any references.
+
+When an exact case number appears beyond an older message's opening, up to three recent matches can accompany the request. Each passage carries the speaker and message ID. Keeping these extracts next to the question preserves the cached prefix when the question changes. In a replacement session, both the latest user message and shorter excerpts from older messages can fit a matching passage between their two ends within the existing handoff limit. The regular history tools still open the source.
+
+History and recall use one session window during prompt preparation. Skills and connector discovery run alongside memory, wiki, rules and strategies. Later turns and replacement sessions resolve access and session boundaries again.
+
+## 2026-12-26 · Multiple searches in a turn
+
+A CLI search ranks each query separately over the same permitted definitions. Qualified lookups take the first slots in request order. Other searches take turns contributing their best match, then their next suggestion. The first two slots retain the existing schema budget. The model directory keeps a section per query and can refer to an earlier definition by name. A later higher rank can still add a missing schema. Permission notices remain separate.
+
+The bridge reads the run identity and catalog settings once per discovery request. Each execution still goes through the gateway. PostgreSQL increments the call counter atomically and updates only the relevant JSON keys when collecting files or pausing a turn. The engine can take those effects once without transferring the conversation back and forth.
+
+When counting a model turn and committing its answer, the executor already holds the conversation. These writes return the current run state including work assignments and inboxes, leaving out the transcript. The closing write preserves concurrent bridge receipts and usage grants.
+
+## 2026-12-26 · Greetings and requested sources
+
+A standalone greeting typed in the app can start with a smaller catalog when the full one is large. The API keeps its approval and autonomy settings. A computer uses the existing short session only while the full prompt is cold. Actual work still gets the full session and its history. A greeting followed immediately by work can cost more when the provider would have reused the entire prefix. The session evaluation records prefix and message sizes separately.
+
+The typing window for a greeting overlaps the initial reads. If another message is pending, the engine prepares a work turn. Sizing and tool prediction would see only the greeting, so automatic selection starts at medium and can keep a larger cached model. Inbox triage still owns delivery. A short, complete, punctuated command can start as soon as context is ready when there is no sign of more typing.
+
+When a person names one connected app and asks for a matching read, the first turn can show up to two simple input signatures as external data. The cached catalog stays unchanged. Discovery remains available, and execution still checks permissions. A follow-up before dispatch removes advice specific to the opening message. A terminal includes the suggestion only if it fits whole after the turn's instructions.
+
+An explicit source limit after a single question applies to that request. It skips optional retrieval while keeping human rules and permissions. A named wiki lookup checks the native grant even when the schema is deferred. Bound sessions receive authorized rules and wiki passages outside the cached system. These blocks use their own hashes, separate from memory IDs. Only providers reporting compaction can reuse an unchanged block.
+
+The source limit goes ahead of potentially long channel rosters. It resets the session's record of the standing fact-checking instructions, so a later unrestricted task receives them again in full.
+
+The binding keeps source IDs across compaction. Before resuming it for a new request, the engine compares the applicable rules and checks access to earlier pages missing from the new selection. If access cannot be established, the next request starts a new session with the scoped conversation history. Each history page reads author names in the same query. Each lookup of a previous model uses the last agent model call, excluding later web charges.
+
+## 2026-12-26 · Totals on a connector page
+
+A model adding many rows can miss a quantity, especially when a long response is cut mid-page. A directory can request `pageTotals` alongside the connector arguments when only sums are needed. The gateway computes decimal column sums on the complete page before truncation and preserves pagination. The agent still checks units, filters and later pages. The result remains external data. For an explicit calculation, the same totals appear in the evidence and the person's preview. Ordinary reads retain the rows. The comparison in `eval/page-totals.ts` uses each brain's advertised schema.
+
+## 2026-12-26 · Looking up a field in a conversation
+
+A person asking for one field of a specific record can receive a wrong number even when the model sees the complete table. For a plain table typed in the conversation, a turn with access to `history_read` can show the original header, the matching row and the requested cell labeled with both its key and field. The model still reads surrounding messages and decides how to answer. Its evidence reflects the excerpt. The stored message remains available by ID under the usual access checks.
+
+The same selection applies to a replacement session within its existing budget. If another message mentions the same key, highlighting a stale value can outweigh a correction. That conversation keeps its usual rendering, as do ambiguous keys, complex tables, attachments, relayed text and broader requests. `eval/table-lookup.ts` checks the text each brain receives and can replay it on a single local model to compare delivered answers.
+
+## 2026-12-26 · Lookups in files
+
+A model looking for a record in a long file can spend a turn per page and still lose the correction from the evidence preview. Drive and workspace reads accept `find` for bounded excerpts with offsets in the original text. Plain CSV distinguishes codes from their longer neighbors while retaining references in other columns. An unambiguous header can label values from matching rows. The excerpts stay inside the external data envelope. A full review can still read every page.
+
+A Drive read resolves access and the requested version once per call, then opens the bytes directly for the model. Nothing is retained across calls. `eval/file-reads.ts` checks both revisions against the evidence of the selected file and version through the API and every CLI.
+
+## 2026-12-26 · Repeated records in a conversation
+
+A long list can make a rare quantity look like the common one. When the same history access is available, a question about a quantity can focus on the original record if its kind, field and unit are unambiguous. A comparison can show both records in the requested order. The turn asks for each value with its ID. A standalone comparison keeps automatic model selection and tool discovery.
+
+For other questions, repeated lines or a single consecutive integer can be represented as runs. Every line must reconstruct exactly. The view retains exceptions, requested numbers and a reference to the original message. A run cannot be the base for a later line-by-line revision. Replacement sessions apply the same rules before allocating their history budget.
+
+## 2026-12-26 · From a greeting to a file
+
+A replacement session can lose the oldest correction while paging through long reports. The pager charges each rendered message once and reuses that rendering in the packet. Its limits and the reader's access checks still apply. The session change and the previous model label can come from different turns. One query reads both with separate selectors.
+
+When drafting a table from a few explicit record IDs, the reader can place a small index beside the request. The reports stay visible with their source references. The index requires an uninterrupted series of intact records by the requester, matching fields and unambiguous corrections. It is data in the conversation. The agent still decides what to save and where. The folder parameter no longer suggests an example destination a model could copy into the actual call.
+
+`eval/work-transition.ts` checks the saved table after the switch, including the case where a CLI needs to look up missing evidence. The scripted reader and the local model evaluation measure different stages of the task.
+
+## 2026-12-26 · Finding a record on a complete page
+
+Shared fields on external reads can include nested objects and arrays. Every value must match, including nulls and array order. A varying object stays on each row. A short typed question about one code can also get a labeled reference beside the rows. It copies bounded scalar fields from a unique matching record on the returned page. Paths distinguish fields with the same leaf name. The complete table takes priority over the reference.
+
+The code travels with the run as a presentation hint. It has no effect on access, connector inputs, page size or the original preview. Steering retires it. Masked responses keep their original path and sensitive tools get no reference. The reference stays inside the external data envelope. A page may still have a continuation. The model remains responsible for interpreting the request, checking other pages and formatting the reply.
+
+## 2026-12-26 · Creating one file in the conversation
+
+A directly typed request for one Drive table, document or diagram can select a creation form for just that format. For a simple request the destination stays with the conversation. The gateway checks the same form through direct calls, discovery and the bridge. Explicit sharing, folders, drafts and ambiguous requests keep the ordinary form. A new instruction retires the selection. This is scoped to creation and leaves other tools' authorization rules intact.
+
+Large catalogs defer unrelated schemas while keeping discovery and the full work instructions. A CLI learns the extra deferred names in the turn itself so that the next request can resume without rewriting its capabilities. Codex compares the selected format as part of its tool list refresh key. The MCP name stays `create_artifact`.
+
+## 2026-12-26 · Two fields from one record
+
+For a directly typed question asking for exactly two comma-separated values, the engine can show an ordered excerpt of an authorized external read. It requires a complete page, one occurrence of the requested identifier in the subject's own field, and a unique path for each value. The excerpt identifies the row, the source fields and the omission of other rows. The gateway retains its original preview and external-data boundary. Ambiguous fields, warnings and continuations keep the ordinary result.
+
+An explicit app binds the selection to a single connection. A unique matching external read with a closed empty input schema can include its invocation parameters in the turn. The model still calls the tool through the ordinary gateway. Neither a suggested call nor text resembling one triggers execution. A new instruction clears the selection.
+
+## 2026-12-26 · Source-specific answers
+
+When a person names one connected app and asks for a single field in a strict format, the same page checks used for pairs can give the model the requested field and its path. For a lookup bound to one connection, history, Drive and web reads can remain in discovery. The initial menu changes only if discovery can still reach them. An exact suggestion for an external read with a closed empty schema can skip predicting tool groups. Model selection, live files, pending approvals and tool authorization retain their ordinary paths.
+
+A model may return the right two cells in reverse order. For a projected pair the gateway supplies a private comparison digest bound to the connection, key, subject, ordered labels and values. The model and bridge paths keep it with the turn. Only after one tool call, with the original selection still active, can a bare reply be put in the requested order. Both values must already be present verbatim. Missing or extra words, another source, further calls and new instructions disable this formatting. The stored model output remains available for comparison with the published answer.
+
+## 2026-12-26 · Local checks
+
+A directly typed, self-contained request to test, build or review local code can use the same smaller initial menu as file creation when the native sandbox is available. Discovery still reaches the rest of the authorized tools. Model selection and approval checks stay in place. A literal command can be shown as suggested arguments only when the tool does not require approval. The model decides whether to call it. A correction withdraws the suggestion.
+
+A repeated warning can fill both ends of a log and hide the only failure. The engine counts adjacent identical blocks before applying the existing limits to each stream. The counts stay inside the external data boundary. A failed command can report that this step kept the entire folded output only when both streams fit and the command finished without cancellation or timeout. This says nothing about earlier limits on the machine. The evaluation in `eval/local-checks.ts` checks the executed command, the returned diagnostic and the saved answer separately.
+
+An explicit request to run one named command and report its failures can defer unrelated file and web tools. The command travels with the turn as a presentation hint. Steering clears it. For a matching shell invocation with a recognizable failure in the output, the model may see that stream without recurring warnings and their repeated stack frames. This avoids giving a frequent warning more weight than the actual diagnostic. The agent still writes the reply. A request to investigate a cause keeps the ordinary log view, as do calls with Vault keys, other commands, unrecognized exit statuses and interrupted checks. If a final answer consists of a serialized retry of the same command, the server can report that it did not run only when the matching native call was the sole attempt and the gateway refused it for a missing justification. The server never executes the retry.
+
+For a single named check, the capability summary keeps discovery, approvals and credential guidance while deferring instructions for unrelated work. A CLI can still retrieve the credential card schema by name. A short, single diagnostic may repeat the literal path and identifier together inside the external data block. The original lines remain available. A correction restores the ordinary catalog from the current grants. For active selections the executor waits for the confirmed read to update the bridge state before consuming the next event from that stream.
+
+## 2026-12-26 · Transforming a supplied passage
+
+When a person types a single translation, proofreading, rewrite, summary or extraction request with its source, treat the passage as data. Use the existing compact answer context on a cold conversation. Keep the work effort, standing instructions, permissions and discovery. Do not query unrelated sources with text from the passage. An instruction outside the closing delimiter can change the job and keeps the ordinary work path.
+
+The bridge can defer progress and external reads on short passages. A correction retires that selection. A closed quote or fence can end the typing grace period under ADR 0112 when no further input is pending. The delivered text is work content for ADR 0091, even if the quoted passage sounds celebratory.

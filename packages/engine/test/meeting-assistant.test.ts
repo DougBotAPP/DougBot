@@ -589,6 +589,43 @@ describe("a call it takes part in", () => {
     expect(w.said[0]?.voice).toBe("EXAVITQu4vr4xnSDxMaL");
   });
 
+  test("a slow write for the first line lets the second synthesize early but never speak first", async () => {
+    const w = await world();
+    const session = await row(await join(w));
+    const ready = Promise.withResolvers<void>();
+    // Hold the first insert until the other call has passed its checks and is making sound.
+    const db = new Proxy(w.deps.db, {
+      get(target, key) {
+        if (key !== "insert") return Reflect.get(target, key);
+        return (table: typeof schema.meetingUtterances) => {
+          const insert = target.insert(table);
+          if (table !== schema.meetingUtterances) return insert;
+          return {
+            values: async (values: typeof schema.meetingUtterances.$inferInsert) => {
+              await ready.promise;
+              return insert.values(values);
+            },
+          };
+        };
+      },
+    });
+    const first = speakInMeeting({ ...w.deps, db }, session, { text: "Primeira.", kind: "answer" });
+    const second = speakInMeeting(
+      {
+        ...w.deps,
+        synthesizeSpeech: async () => {
+          ready.resolve();
+          return { pcm: new Uint8Array(12000) };
+        },
+      },
+      session,
+      { text: "Segunda.", kind: "answer" },
+    );
+    const results = await Promise.all([first, second]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(heard(w)).toEqual(["Primeira.", "Segunda."]);
+  });
+
   test("lines never overlap, in the order they were asked", async () => {
     const w = await world();
     const id = await join(w);

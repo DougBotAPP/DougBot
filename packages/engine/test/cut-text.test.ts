@@ -10,6 +10,7 @@ import {
   truncateOutput,
 } from "../src";
 import { cutText, cutTextEnd } from "../src/format";
+import { foldLog, logOutput } from "../src/sandbox";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -169,4 +170,61 @@ test("the follow-through judge reads the reply's end without half of a pair at i
     reply: `a🚀${"x".repeat(2999)}`,
   });
   expect(judge.calls[0]?.state).toEqual({ request: "Manda o resumo", reply: "x".repeat(2999) });
+});
+
+test("a diagnostic buried between identical warnings survives the command output limit", () => {
+  const warning = "⚠️ Retrying upstream request after timeout.\r\n";
+  const cause = "ERROR missing configuration\n";
+  const noisy = warning.repeat(350) + cause + warning.repeat(350);
+  const old = truncateOutput(noisy, 20_000);
+  const log = logOutput(noisy, 20_000);
+  expect(old).not.toContain(cause);
+  const batch = `${warning}[previous line repeated 349 more times]\n`;
+  expect(log).toBe(batch + cause + batch);
+  expect(log.length * 50).toBeLessThan(old.length);
+  const different = Array.from({ length: 400 }, (_, i) => `warning ${i} 🚀`).join("\n");
+  expect(logOutput(different, 3000)).toEqual(truncateOutput(different, 3000));
+  expect(logOutput(`${warning.repeat(300)}last`, 8000)).toEndWith("last");
+  expect(logOutput(warning.repeat(2), 8000)).toBe(warning.repeat(2));
+});
+
+test("repeated diagnostics fold only on exact line boundaries, without swallowing changes or partial tails", () => {
+  const block = "Warning: registry offline\r\n    at retry (archive.ts:15)\r\n    at sync (archive.ts:36)\r\n";
+  const changed = block.replace(":15", ":16");
+  const tail = block.slice(0, -8);
+  const input = block.repeat(37) + changed + block.repeat(19) + tail;
+  const log = logOutput(input, 8000);
+  expect(log).toContain("[previous 3 lines repeated 36 more times]");
+  expect(log).toContain(changed);
+  const expanded: string[] = [];
+  for (const line of log.split("\n")) {
+    const marker = /^\[previous (\d+) lines repeated (\d+) more times\]$/.exec(line);
+    if (!marker) expanded.push(line);
+    else {
+      const previous = expanded.slice(-Number(marker[1]));
+      for (let i = 0; i < Number(marker[2]); i++) expanded.push(...previous);
+    }
+  }
+  expect(expanded.join("\n")).toEqual(input);
+  const unique = Array.from({ length: 400 }, (_, i) => block.replace(":36", `:${i}`)).join("");
+  expect(logOutput(unique, 8000)).toEqual(truncateOutput(unique, 8000));
+  const empty = "  \n\t\n".repeat(1600);
+  expect(logOutput(empty, 8000)).toEqual(empty);
+});
+
+test("failure excerpts keep individual warnings, changing frames and repeated diagnostics", () => {
+  const repeated = "Warning: old formatter\r\n  at format (tools.ts:1)\r\n";
+  const once = repeated.replace("ts:1", "ts:2");
+  const kept = `${once}FAIL suite.spec.ts\n`;
+  const log = repeated.repeat(40) + kept + repeated.repeat(40);
+  expect(foldLog(log, true)).toEqual(kept);
+  for (const line of [
+    "Warning: parse errors in this file\n",
+    "Warning: retrying\n  at failure (src/main.ts:7)\n",
+    "WARN slow\n  not ok 4 - missing key\n",
+    "Warning: aborted\r\n",
+    "warning: transient\nFAIL second.spec.ts\n",
+    "Some warning: separate input\n",
+  ])
+    expect(foldLog(line.repeat(50), true)).toContain(line);
 });

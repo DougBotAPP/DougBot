@@ -63,6 +63,46 @@ export function overlap(a: string, b: string) {
   return shared(terms(a), terms(b));
 }
 
+/** Find earlier claims with at least the given overlap. A replaced claim leaves the index with its slot. */
+export function claimIndex(minimum: number) {
+  const slots: Set<string>[] = [];
+  const postings = new Map<string, Set<number>>();
+  return (text: string) => {
+    const words = terms(text);
+    const counts: number[] = [];
+    const matches: number[] = [];
+    for (const w of words) {
+      const positions = postings.get(w);
+      if (!positions) continue;
+      for (const i of positions) {
+        const count = counts[i] ?? 0;
+        if (!count) matches.push(i);
+        counts[i] = count + 1;
+      }
+    }
+    return {
+      first(eligible: (index: number) => boolean) {
+        let best = -1;
+        for (const i of matches) {
+          if (best >= 0 && i >= best) continue;
+          const other = slots[i];
+          if (other && (counts[i] ?? 0) / Math.min(words.size, other.size) >= minimum && eligible(i)) best = i;
+        }
+        return best;
+      },
+      keep(i: number) {
+        for (const w of slots[i] ?? []) postings.get(w)?.delete(i);
+        slots[i] = words;
+        for (const w of words) {
+          const found = postings.get(w);
+          if (found) found.add(i);
+          else postings.set(w, new Set([i]));
+        }
+      },
+    };
+  };
+}
+
 /** Words found in more than half of `texts` (only with enough texts to tell). */
 function commonTerms(texts: string[]) {
   const common = new Set<string>();

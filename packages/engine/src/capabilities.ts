@@ -136,6 +136,8 @@ export function describeCapabilities(
   options: {
     compact?: boolean;
     answering?: boolean;
+    /** A literal sandbox check uses discovery for unrelated work. Keep approval and credential guidance. */
+    failureReport?: boolean;
     /** The asker's own apps whose listing hasn't come (`ToolListing.personalApps`). */
     personalApps?: readonly string[];
   } = {},
@@ -152,7 +154,7 @@ export function describeCapabilities(
       ].sort()
     : [];
   if (compact) pending = pending.filter((p) => !p.loading);
-  if (options.answering) {
+  if (options.answering || options.failureReport) {
     const tools = compact ? withoutDirectories(held) : held;
     const findTool = !compact ? tools.find((t) => t.name === ON_DEMAND_FIND) : undefined;
     const onDemand = findTool ? directoryRole(findTool as ToolDefinition) : undefined;
@@ -162,12 +164,19 @@ export function describeCapabilities(
     } else {
       lines.push(
         compact
-          ? "Find other tools by app or keyword with tool_search. Inspect with tool_describe and run with tool_call. Check there before reporting missing access."
+          ? "Use tool_search by app or keyword before reporting missing access. Inspect with tool_describe, run with tool_call."
           : onDemand
-            ? `Find other tools by app or keyword with \`${ON_DEMAND_FIND}\` and run them with \`${ON_DEMAND_USE}\`. Check there before reporting missing access.`
+            ? `Use \`${ON_DEMAND_FIND}\` by app or keyword before reporting missing access. Run with \`${ON_DEMAND_USE}\`.`
             : "Use the tools listed to you when needed.",
       );
-      if (onDemand && !onDemand.every && tools.length > 2) {
+      if (options.failureReport) {
+        const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => t.name);
+        if (apps.length) approval.push("apps' tools taking `why`");
+        if (approval.length) lines.push(`Need a person's approval: ${approval.join(", ")}.`);
+        lines.push(
+          "Report network errors as given. Never ask for secrets in chat. Check available Vault entries before requesting credentials.",
+        );
+      } else if (onDemand && !onDemand.every && tools.length > 2) {
         const more = deferrableGroups(onDemand.tools, true).map(
           (g) => `${shortGroupLabel(g.label)} (${g.tools.length})`,
         );
@@ -190,7 +199,7 @@ export function describeCapabilities(
       lines.push("Organization connectors you can't use yet:");
       for (const p of pending) lines.push(`- ${p.label}: ${p.reason}`);
     }
-    lines.push("Only claim available capabilities and verified results. Say what is missing.");
+    lines.push("Report only verified results and available capabilities. State gaps.");
     return lines.join("\n");
   }
   const listed = listedByName;
@@ -220,6 +229,11 @@ export function describeCapabilities(
     /** Groups whose every tool is a core one (`isCore`), and the others. */
     const coreGroups = new Set<string>();
     const notCore = new Set<string>();
+    // The approval and Undo lines below already list these tools by name. On a
+    // CLI, say each there instead of repeating it under its scope as well.
+    const undoable = tools.filter((t) => UNDOABLE_TOOLS.has(t.name) && !isSensitive(t)).map((t) => q(t.name));
+    const approval = tools.filter((t) => !(compact && t.connectionId) && isSensitive(t)).map((t) => q(t.name));
+    const namedByPolicy = compact ? new Set([...undoable, ...approval]) : null;
     // A connector's tools carry their own descriptions: here one line per connector, by name only,
     // and a big one (a directory, tools/directory.ts) says how to find its tools instead of listing them.
     const connectors = new Map<string, { label: string; names: string[]; directory: DirectoryRole | null }>();
@@ -246,7 +260,7 @@ export function describeCapabilities(
         coreGroups.delete(group);
       }
       const items = groups.get(group) ?? [];
-      if (!(compact && listed(t.name))) items.push(q(t.name));
+      if (!(compact && listed(t.name)) && !namedByPolicy?.has(t.name)) items.push(q(t.name));
       groups.set(group, items);
     }
     // The core groups by name only: every run lists their tools, each with its own definition (token-trim B4).
@@ -293,7 +307,6 @@ export function describeCapabilities(
       lines.push("- Before editing to a reference, analyze_reference_video and inspect its frames.");
     if (compact && names.has("check_video_edit"))
       lines.push("- Before review, check_video_edit on the render. Fix every fix finding, render and check again.");
-    const undoable = tools.filter((t) => UNDOABLE_TOOLS.has(t.name) && !isSensitive(t)).map((t) => q(t.name));
     if (undoable.length > 0) {
       lines.push(
         compact
@@ -301,8 +314,6 @@ export function describeCapabilities(
           : `Done right away, no approval (the person sees each change under your reply with Undo for a few minutes): ${undoable.join(", ")}.`,
       );
     }
-    const sensitive = tools.filter((t) => isSensitive(t));
-    const approval = sensitive.filter((t) => !(compact && t.connectionId)).map((t) => q(t.name));
     // A big connector's approvals are marked by its search ("asks a person's approval"), not named one by one.
     for (const c of connectors.values()) {
       const n = c.directory ? c.directory.tools.filter((t) => isSensitive(t)).length : 0;
@@ -649,12 +660,12 @@ export const DESKTOP_GUIDANCE = [
  * The last line of "What you can do": nothing beyond the list, not even as an offer or a promise (one taken back in
  * the next message costs the person more than saying once what can't be done and doing the rest).
  */
-export const CAPABILITIES_LIMIT =
-  "Beyond this, you can't. Never say you did or can do, offer or promise something that isn't on this list, and don't deny what is on it. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
+const LIMIT_GUIDANCE =
+  "Never claim, offer or promise more, or deny available capabilities. State limits clearly once, do the rest and suggest who can help by name (person here or agent).";
+export const CAPABILITIES_LIMIT = `Beyond this, you can't. ${LIMIT_GUIDANCE}`;
 
 /** The same line for a computer brain: its computer's own tools are not on the list but are allowed. */
-const COMPUTER_CAPABILITIES_LIMIT =
-  "Beyond this list and your computer's own tools, you can't. Never say you did or can do, offer or promise something that isn't on this list or among those tools, and don't deny what is. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
+const COMPUTER_CAPABILITIES_LIMIT = `Beyond this list and your computer's own tools, you can't. ${LIMIT_GUIDANCE}`;
 
 /**
  * What a computer brain (Claude Code, Codex) is told about its own tools. Its git's `core.hooksPath` is the runner's
@@ -662,7 +673,7 @@ const COMPUTER_CAPABILITIES_LIMIT =
  * hooks there.
  */
 export const COMPUTER_TOOLS_NOTE =
-  "# Your computer's tools\nYou also have your computer's own tools (read files, search, shell and git in your folder and allowed folders). They are among your means too. Use them freely to read and investigate; that needs no approval. Actions that change things for others (push, merge, deploy) still follow the rules above. Your git's `core.hooksPath` is the computer's own hooks folder (it adds your Co-authored-by line, then runs each repository's own hooks): run a hook installer (pre-commit install, lefthook install, simple-git-hooks, git lfs install or update) with `GIT_CONFIG_PARAMETERS=` before it.";
+  "# Your computer's tools\nFiles, search, shell and git in your workspace and allowed folders. Use them freely to read and investigate; that needs no approval. Shared changes (push, merge, deploy) follow # Approvals. Git's `core.hooksPath` adds your Co-authored-by line before running repo hooks. Prefix hook installers (pre-commit, lefthook, simple-git-hooks, git lfs install/update) with `GIT_CONFIG_PARAMETERS=`.";
 
 /**
  * The system prompt as a computer brain reads it (ADR 0037): the limit line
@@ -670,7 +681,8 @@ export const COMPUTER_TOOLS_NOTE =
  * The transcript keeps the model brain's text, since a run can fall back to it.
  */
 export function forComputerBrain(system: string, answering = false) {
-  if (answering) return `${system}\n\n${COMPUTER_SECTIONS_LINE}`;
+  if (answering)
+    return `${system}\n\nDougBot supplies "# This turn" and "# This conversation" for their respective scopes.`;
   return `${system.replace(CAPABILITIES_LIMIT, COMPUTER_CAPABILITIES_LIMIT)}\n\n${COMPUTER_TOOLS_NOTE}\n${COMPUTER_SECTIONS_LINE}`;
 }
 

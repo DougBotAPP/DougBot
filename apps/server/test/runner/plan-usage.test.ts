@@ -278,6 +278,34 @@ test("Antigravity's rows: Gemini's group is the plan's wherever the CLI lists it
   ).toEqual([{ kind: "five_hour", usedPercent: 0, resetsAt: "2030-01-01T13:00:00.000Z" }]);
 });
 
+test("a missing or disabled Gemini group does not inherit Claude and GPT's 50%", () => {
+  for (const raw of [
+    "Gemini Models\tWeekly Limit Remaining\tdisabled\nClaude and GPT models\tWeekly Limit Remaining\t50%",
+    JSON.stringify({
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.1, disabled: true }],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [{ id: "3p-weekly", window: "weekly", remaining_fraction: 0.5 }],
+            },
+          ],
+        },
+      },
+    }),
+  ]) {
+    expect(antigravityUsage(raw, "probe", NOW)?.windows).toEqual([
+      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 50 },
+    ]);
+  }
+});
+
 test("Antigravity usage --json: reads groups and buckets, skips disabled and untouched resets, ignores prompt answers", () => {
   const untouched5h = new Date(NOW + 300 * 60_000).toISOString();
   const payload = JSON.stringify({

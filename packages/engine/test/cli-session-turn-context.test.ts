@@ -4,6 +4,8 @@ import {
   CONTEXT_UPDATE_HEAD,
   contextSections,
   createJobHandlers,
+  createWikiPage,
+  deleteWikiPage,
   drainOutbox,
   insertContextItem,
   planTurnContext,
@@ -11,6 +13,8 @@ import {
   resendContext,
   sectionHashes,
 } from "../src";
+import { mayKeepReferences } from "../src/cli-session/references";
+import type { HistoryMessageRow } from "../src/history/queries";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
@@ -128,9 +132,8 @@ test("bound CLI sessions receive recall once, and current activity, outside thei
 });
 
 test("a searchable handoff keeps the latest ids, work links and incomplete messages, with all text in order", async () => {
-  const { leanHandoff } = await import("../src/cli-session/lean");
-  const { renderReplacementHandoff, renderRoutineHandoff } = await import("../src/history/handoff");
-  const rows = Array.from({ length: 8 }, (_, i) => ({
+  const { renderReplacementHandoff } = await import("../src/history/handoff");
+  const rows: HistoryMessageRow[] = Array.from({ length: 8 }, (_, i) => ({
     id: crypto.randomUUID(),
     createdAt: new Date(i),
     editedAt: null,
@@ -147,11 +150,15 @@ test("a searchable handoff keeps the latest ids, work links and incomplete messa
   const history = { recent: [...rows].reverse(), latest: rows.slice(-2), hasOlder: false, resetSessionId: null };
   const receipt = rows[3]?.id ?? "";
   const work = new Map([[receipt, "[work steps]\ntool create_issue (completed)\n[end work steps]"]]);
-  const full =
-    renderReplacementHandoff(history, work, { earlierChat: true, capped: { summary: "Do not duplicate the order." } })
-      ?.text ?? "";
-  const lean = leanHandoff(full);
+  const settings = { earlierChat: true, capped: { summary: "Do not duplicate the order." } };
+  const full = renderReplacementHandoff(history, work, settings)?.text ?? "";
+  const compact = () => renderReplacementHandoff(history, work, { ...settings, searchable: true })?.text ?? "";
+  const lean = compact();
   expect(lean.length).toBeLessThan(full.length);
+  expect(full.match(/1970-01-01T/g)).toHaveLength(8);
+  expect(lean.match(/1970-01-01T/g)).toHaveLength(1);
+  expect(lean).toContain("[00:00:00.001Z] assistant:");
+  expect(lean).not.toContain(rows[0]?.id ?? "");
   expect(lean).toContain("A new chat started");
   expect(lean).toContain("Do not duplicate the order.");
   expect(lean).toContain("history_search");
@@ -160,17 +167,18 @@ test("a searchable handoff keeps the latest ids, work links and incomplete messa
   expect([...(lean.match(/Order #\d/g) ?? [])]).toEqual(rows.map((r) => r.body));
   expect(lean.split(receipt)).toHaveLength(3);
   for (const row of rows.slice(-2)) expect(lean).toContain(row.id);
-  for (const body of [
-    "[... omitted; use history_read with this messageId ...]",
-    "[attachment: notes.txt; text/plain; 12 bytes]",
-  ]) {
-    const marked = full.replace("Order #0", body);
-    expect(leanHandoff(marked)).toContain(rows[0]?.id ?? "");
-  }
-  const quoted = full.replace("Order #0", "Quote:\n\n--- older excerpts ---\n\n");
-  expect(leanHandoff(quoted)).toBe(quoted);
-  const routine = renderRoutineHandoff(history)?.text ?? "";
-  expect(leanHandoff(routine)).toBe(routine);
+  const [first, second] = rows;
+  if (!first || !second) throw Error("missing rows");
+  first.createdAt = new Date(-1);
+  expect(compact()).toContain("[1969-12-31T23:59:59.999Z] user");
+  expect(compact()).toContain("[1970-01-01T00:00:00.001Z] assistant");
+  const quoted = `Quote:\n\n--- older excerpts ---\n\n[messageId: ${crypto.randomUUID()}]\n[1970-01-01T00:00:00.000Z] assistant:\nexample`;
+  first.body = quoted;
+  expect(compact()).toContain(quoted);
+  first.body = "[... omitted; use history_read with this messageId ...]";
+  expect(compact()).toContain(first.id);
+  second.attachments = [{ id: crypto.randomUUID(), name: "notes.txt", mimeType: "text/plain", size: 12 }];
+  expect(compact()).toContain(second.id);
 });
 
 test("only an exact return to the opening catalog can refer to the unchanged system", () => {
@@ -206,4 +214,26 @@ test("a section back to a version the session already has is pointed at, and wri
   expect(planTurnContext(notice.delivered, `You are Dev.\n\n${cards("second")}`, true, false).update).toContain(
     "second second",
   );
+});
+
+test("compaction resets delivery hashes and keeps the checks on previously visible rules and pages", async () => {
+  f = await setup();
+  const orgId = f.org.id;
+  const person = { type: "person" as const, userId: f.owner.id };
+  const page = await createWikiPage({ db: f.db }, person, orgId, { title: "Contracts", body: "Net 30" });
+  const held = { wiki: [page.id], rules: ["correction"] };
+  const after = resendContext({ system: SYSTEM, sections: {}, said: { standing: { page: "old" } }, references: held });
+  expect(after.said).toBeUndefined();
+  expect(after.references).toEqual(held);
+  const unread = async () => {
+    throw Error("already checked");
+  };
+  expect(await mayKeepReferences(f.db, orgId, held, held, unread)).toBe(true);
+  expect(await mayKeepReferences(f.db, orgId, held, { ...held, rules: [] }, unread)).toBe(false);
+  const otherQuestion = { ...held, wiki: [] };
+  const reader = async () => ({ agentId: f.agent.id, personId: f.owner.id, channelId: f.general.id });
+  expect(await mayKeepReferences(f.db, orgId, held, otherQuestion, reader)).toBe(true);
+  expect(await mayKeepReferences(f.db, orgId, held, otherQuestion, async () => null)).toBe(false);
+  await deleteWikiPage({ db: f.db }, person, orgId, page.id);
+  expect(await mayKeepReferences(f.db, orgId, held, otherQuestion, reader)).toBe(false);
 });

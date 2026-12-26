@@ -2,8 +2,9 @@ import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains
 import { cutMarked } from "../format";
 import { isSetGoal } from "../run-goal";
 import { isSayNow } from "../say-now";
-import { bareName, closestTool, namedTool, toolNameHints } from "../tools/directory";
-import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
+import { bareName, closestTool, deferForReport, namedTool, toolNameHints } from "../tools/directory";
+import { PAGE_TOTALS } from "../tools/result-table";
+import { catalogWords, labelWords, toolWords } from "../tools/tool-words";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
 
@@ -140,6 +141,34 @@ export function answerListing(tool: BrainTool): BrainTool {
   return description ? { ...tool, description } : tool;
 }
 
+/** Defer only known unrelated schemas. Keep mail, browser, permissions,
+ * coding tools and new capabilities in their standard positions. */
+const LATER_FOR_FOCUSED_WORK = new Set([
+  "ask_choices",
+  "create_skill",
+  "update_skill",
+  "create_issue",
+  "update_issue",
+  "ask_agent",
+  "tell_agent",
+  "post_message",
+  "react",
+  "remember",
+  "hand_off",
+  "image_search",
+]);
+export const focusedDirect = (name: string, report = false) =>
+  listedByName(name) && !LATER_FOR_FOCUSED_WORK.has(name) && !(report && deferForReport(name));
+
+/** Tell this turn about deferred names without changing the session's
+ * capabilities section. Reverting that section costs a full context update. */
+export function focusedTurnHint(tools: readonly { name: string }[]) {
+  const deferred = tools.map((t) => t.name).filter((name) => LATER_FOR_FOCUSED_WORK.has(name));
+  if (deferred.includes("ask_agent")) deferred.push(SEND_MESSAGE, AWAIT_EVENT);
+  deferred.push(instructionsTool().name);
+  return `## Also available via tool_search and tool_call this turn\n${deferred.join(", ")}`;
+}
+
 const isDirect = (t: BrainTool, answering: boolean) =>
   t.upFront === true || (answering ? answerDirect(t.name) : DIRECT_TOOLS.has(t.name) || MAIL_DIRECT.test(t.name));
 
@@ -159,7 +188,7 @@ export function discoveryTools(): BrainTool[] {
   return [
     {
       name: CATALOG_SEARCH,
-      description: `Search by keyword or app. Returns ${SEARCH_DEFAULT} matches (max ${SEARCH_MAX}) with descriptions and top schemas. Call with tool_call. Reaches everything "# What you can do" names, connected apps included.`,
+      description: `Find by keyword/app. ${SEARCH_DEFAULT} matches, top schemas. Reaches everything "# What you can do" names. Use tool_call.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -172,7 +201,7 @@ export function discoveryTools(): BrainTool[] {
     },
     {
       name: CATALOG_DESCRIBE,
-      description: "Get schemas and descriptions for up to ten named tools.",
+      description: "Named tool schemas and descriptions.",
       inputSchema: {
         type: "object",
         properties: { names: { type: "array", items: { type: "string" }, maxItems: 10 }, name: { type: "string" } },
@@ -181,10 +210,14 @@ export function discoveryTools(): BrainTool[] {
     },
     {
       name: CATALOG_CALL,
-      description: "Call a tool by name with JSON arguments and normal approvals. Excludes discovery tools.",
+      description: "Call a non-discovery tool. Normal approvals.",
       inputSchema: {
         type: "object",
-        properties: { name: { type: "string" }, arguments: { type: "object", additionalProperties: true } },
+        properties: {
+          name: { type: "string" },
+          arguments: { type: "object", additionalProperties: true },
+          pageTotals: PAGE_TOTALS,
+        },
         required: ["name"],
       },
       upFront: true,
@@ -196,7 +229,14 @@ export function discoveryTools(): BrainTool[] {
 export const bridgeExtras = (all: readonly BrainTool[]) => [...delegationTools(all), instructionsTool()];
 
 /** What a CLI session's bridge lists: the direct tools the run has, then the discovery tools. */
-export function catalogList(all: readonly BrainTool[], deferred = false, answering = false): BrainTool[] {
+export function catalogList(
+  all: readonly BrainTool[],
+  deferred = false,
+  answering = false,
+  focused = false,
+  report = false,
+): BrainTool[] {
+  if (focused) return [...all.filter((t) => t.upFront || focusedDirect(t.name, report)), ...discoveryTools()];
   const direct = all.filter((t) => isDirect(t, answering));
   if (answering) return [...direct, ...discoveryTools()];
   const delegation = bridgeExtras(all);
@@ -208,6 +248,26 @@ export function catalogList(all: readonly BrainTool[], deferred = false, answeri
 /** What a word in a tool's name and in its description weighs. */
 const IN_NAME = 5;
 const IN_TEXT = 1;
+
+// A stemmed tie can mean "comment" vs "list comments" or "post" vs "my posts".
+// Prefer the name with fewer unrequested parts. On remaining ties, show a listing before a change.
+function tieBreaker(query: string, groupOnly: boolean) {
+  const words = new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const order = new Map<BrainTool, number>();
+  const position = (t: BrainTool) => {
+    if (groupOnly) return 0; // No action requested. Keep tied tools in alphabetical order.
+    const known = order.get(t);
+    if (known !== undefined) return known;
+    const parts = t.name.toLowerCase().split(/[_.-]+/);
+    const extra = parts.filter((w) => !words.has(w)).length;
+    const browse = parts.some((w) => w === "list" || w === "read" || w === "search");
+    const rank = 2 * extra - Number(browse);
+    order.set(t, rank);
+    return rank;
+  };
+  return ([a, x]: [BrainTool, number], [b, y]: [BrainTool, number]) =>
+    y - x || position(a) - position(b) || a.name.localeCompare(b.name);
+}
 
 /** The run's tools ranked for the queries: a word in the name counts most, then in the description. */
 export function searchTools(
@@ -224,51 +284,77 @@ export function searchTools(
     description: firstSentence(t.description),
     ...(i < SCHEMA_WITH_BEST ? { inputSchema: t.inputSchema } : {}),
   });
-  // A batch of qualified names is a sequence of lookups. Keep the requested order for the schema slots.
-  // If even one is missing, keep the full search so a spelling suggestion can still surface.
   const lookups = queries.map((query) => namedTool(all, query));
-  if (lookups.length && lookups.every((t): t is BrainTool => !!t && !DISCOVERY_TOOLS.has(t.name)))
-    return [...new Set(lookups)].slice(0, limit).map(match);
-  const terms = queries.map(toolWords);
-  const said = new Set(terms.flat());
-  const named = new Set(queries.flatMap(labelWords));
-  const exact = new Set(queries.map(bareName));
-  const hint = toolNameHints(all);
-  const phrases = new Set(queries.map((q, i) => hint(q, new Set(terms[i]).size)));
-  const behind = all
-    .filter((t) => !DISCOVERY_TOOLS.has(t.name))
-    .map((t) => ({
-      t,
-      name: new Set(toolWords(t.name)),
-      group: labelWords(toolGroups.get(t) ?? ""),
-      // Its group counts as its description (the search tool's description names the groups).
-      text: new Set(toolWords(`${t.description} ${toolGroups.get(t) ?? ""}`)),
-    }));
-  const vocabulary = new Set(behind.flatMap((b) => [...b.name, ...b.text]));
-  // Each word asked with the words it may be in a tool's other language: the best of them counts, once.
-  const asked = [...said].map((w) => {
-    const ways = waysToSay(w, vocabulary);
-    // What half the tools do ("get", "list", said in any language) says little of which one is meant; a rare word
-    // says most of it.
-    const having = behind.filter((b) => ways.some((way) => b.name.has(way.w) || b.text.has(way.w))).length;
-    const worth = having === 0 ? 0 : Math.log(1 + behind.length / having) / Math.log(1 + behind.length);
-    return { ways, worth };
+  // Qualified names get the first slots even alongside natural language. The remaining requests
+  // each get a best match before a second suggestion for any one of them.
+  const selected = new Set(lookups.filter((t): t is BrainTool => !!t && !DISCOVERY_TOOLS.has(t.name)));
+  const requests = [...new Set(queries.filter((_, i) => !lookups[i]))];
+  if (!requests.length || selected.size >= limit) return [...selected].slice(0, limit).map(match);
+  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  const hint = toolNameHints(behind);
+  const postings = new Map<string, Map<BrainTool, number>>();
+  const groups = new Map<BrainTool, string[]>();
+  const add = (t: BrainTool, words: string[], weight: number) => {
+    for (const word of new Set(words)) {
+      let hits = postings.get(word);
+      if (!hits) {
+        hits = new Map();
+        postings.set(word, hits);
+      }
+      hits.set(t, (hits.get(t) ?? 0) + weight);
+    }
+  };
+  for (const t of behind) {
+    const group = toolGroups.get(t) ?? "";
+    if (group) groups.set(t, labelWords(group));
+    add(t, toolWords(t.name), IN_NAME);
+    add(t, toolWords(`${t.description} ${group}`), IN_TEXT);
+  }
+  const ways = catalogWords(new Set(postings.keys()));
+  const weights: number[] = [];
+  const rarity = (n: number) => (weights[n] ??= Math.log(1 + behind.length / n) / Math.log(1 + behind.length));
+  // Like the directory, use each variant's own frequency, capped at the literal word's.
+  // "Ler mensagens de chat" shouldn't count "chat" again as a synonym for "mensagens".
+  const scoresFor = (term: string, terms: ReadonlySet<string>) => {
+    const own = postings.get(term);
+    const ceiling = own ? rarity(own.size) : Number.POSITIVE_INFINITY;
+    const scores = new Map<BrainTool, number>();
+    for (const { w, share } of ways(term)) {
+      if (w !== term && terms.has(w)) continue;
+      const hits = postings.get(w);
+      if (!hits) continue;
+      const worth = share * Math.min(ceiling, rarity(hits.size));
+      for (const [t, weight] of hits) scores.set(t, Math.max(scores.get(t) ?? 0, weight * worth));
+    }
+    return scores;
+  };
+  const rankings = requests.map((query) => {
+    const terms = new Set(toolWords(query));
+    const phrase = hint(query, terms.size);
+    const named = new Set(labelWords(query));
+    const scores = new Map<BrainTool, number>();
+    let groupOnly = false;
+    for (const [t, group] of groups) {
+      if (group.length && group.every((w) => named.has(w))) {
+        scores.set(t, IN_NAME);
+        if (group.length === named.size) groupOnly = true;
+      }
+    }
+    for (const term of terms) {
+      for (const [t, score] of scoresFor(term, terms)) scores.set(t, (scores.get(t) ?? 0) + score);
+    }
+    if (phrase) scores.set(phrase, Number.POSITIVE_INFINITY);
+    return [...scores].sort(tieBreaker(query, groupOnly)).slice(0, limit);
   });
-  const scored = behind
-    .map(({ t, name, text, group }) => {
-      let score = 0;
-      // "Asana projects": Asana's before another app's.
-      if (group.length > 0 && group.every((w) => named.has(w))) score += IN_NAME;
-      for (const { ways, worth } of asked)
-        score +=
-          worth *
-          Math.max(...ways.map(({ w, share }) => ((name.has(w) ? IN_NAME : 0) + (text.has(w) ? IN_TEXT : 0)) * share));
-      return { t, score, priority: exact.has(t.name) ? 2 : phrases.has(t) ? 1 : 0 };
-    })
-    .filter((s) => s.priority || s.score > 0)
-    .sort((a, b) => b.priority - a.priority || b.score - a.score || a.t.name.localeCompare(b.t.name))
-    .slice(0, limit);
-  return scored.map(({ t }, i) => match(t, i));
+  // Interleave suggestions as well. A long request shouldn't hide every alternative for a short one.
+  for (let i = 0; i < limit; i++) {
+    for (const ranking of rankings) {
+      const entry = ranking[i];
+      if (entry) selected.add(entry[0]);
+      if (selected.size === limit) return [...selected].map(match);
+    }
+  }
+  return [...selected].map(match);
 }
 
 /** Most names a search by an app's name lists, all its apps together. */
@@ -390,6 +476,9 @@ function callArguments(input: Record<string, unknown>, nameKey: string): Record<
   if (key) return withReason(input[key] as Record<string, unknown>);
   if (given !== undefined && given !== null && given !== "") return null;
   const { [nameKey]: _name, arguments: _given, ...beside } = input;
+  // Even a zero-argument read can request page totals. A connector's own
+  // pageTotals belongs inside arguments, preserved by the cases above.
+  if (typeof beside.pageTotals === "boolean") delete beside.pageTotals;
   return beside;
 }
 

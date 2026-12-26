@@ -8,6 +8,7 @@ import {
   pickDistinct,
   postPersonMessage,
 } from "../src";
+import { claimIndex, overlap } from "../src/context/judgments";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -100,6 +101,35 @@ test("memory in the prompt: no restated claims, one period summary per channel, 
       content: `${who} is signed in to the store console in its browser.`,
     });
   expect(pickDistinct([holder("a1", "@ana"), holder("a2", "@bia")], "").map((i) => i.id)).toEqual(["a1", "a2"]);
+});
+
+test("indexed claims give the same first eligible match as pairwise overlap after replacements", () => {
+  const cases = [
+    "Alfa beta gama delta",
+    "delta épsilon zeta eta",
+    "delta beta gama alfa épsilon zeta eta",
+    "gama beta alfa teta",
+    "delta",
+    "epsilon",
+    "a b",
+    "a b",
+    ...Array.from({ length: 100 }, (_, i) =>
+      Array.from({ length: 7 }, (_, j) => `tema${(i * (j + 1) + j) % 17}`).join(" "),
+    ),
+  ];
+  for (const order of [cases, [...cases].reverse()]) {
+    const claim = claimIndex(0.7);
+    const kept: string[] = [];
+    for (const [n, text] of order.entries()) {
+      const eligible = (i: number) => i % 4 !== n % 4;
+      const expected = kept.findIndex((other, i) => eligible(i) && overlap(text, other) >= 0.7);
+      const candidate = claim(text);
+      expect(candidate.first(eligible)).toBe(expected);
+      const slot = expected === -1 ? kept.length : expected;
+      candidate.keep(slot);
+      kept[slot] = text;
+    }
+  }
 });
 
 test("a long thread loads its newest replies, so its summary follows the conversation", async () => {

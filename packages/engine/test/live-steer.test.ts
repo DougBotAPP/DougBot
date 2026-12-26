@@ -156,11 +156,12 @@ test.each([0, 200])(
       brains: { claude_code: () => brain },
       machines: { status: async (id) => statusOf(id) },
     });
-    await post(fx, "@dev roda os testes");
+    await post(fx, "@dev roda os testes do PX-8351?");
     const drained = drainOutbox(fx.db, handlers);
     await started.promise;
     // The turn runs the tests (a tool): its answer is a result, which goes out as it is (ADR 0112 addendum of 2026-11-19).
     const [atWork] = await fx.db.select().from(schema.agentRuns);
+    expect(atWork?.transcript).toMatchObject({ recordKey: "PX-8351" });
     if (atWork) await addRunStep(fx.db, atWork, "tool_call", { toolUseId: "c-1", name: "Bash", input: {} });
 
     const first = await post(fx, "@dev e atualiza a doc");
@@ -191,6 +192,7 @@ test.each([0, 200])(
     const [run] = await fx.db.select().from(schema.agentRuns);
     expect(run?.status).toBe("done");
     expect(run?.pendingMessageIds).toEqual([]);
+    expect(run?.transcript).not.toHaveProperty("recordKey");
     // Read mid-turn, it updates the task the judges hold the reply to (ADR 0112), not only the brain's prompt.
     expect((run?.transcript as { request?: string } | null)?.request).toContain("e atualiza a doc");
     const steps = await fx.db
@@ -201,7 +203,7 @@ test.each([0, 200])(
     // The answer before the next turn, then the next turn's: one run, nothing lost.
     const main = await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id);
     expect(main.map((m) => m.body)).toEqual([
-      "@dev roda os testes",
+      "@dev roda os testes do PX-8351?",
       "@dev e atualiza a doc",
       "@dev e o changelog",
       "Feito.",
