@@ -6,6 +6,7 @@ import { UUID } from "../authority";
 import { ValidationError } from "../errors";
 import { writeDocx } from "../office/docx-write";
 import { pdfImage } from "../office/pdf-images";
+import { prefetchMap } from "../office/prefetch";
 import { markdownToPdf, type PdfPicture } from "../pdf";
 import { rasterPicture } from "./svg";
 
@@ -86,12 +87,16 @@ export async function documentPdf(
   blocks: readonly DocBlock[],
   extra?: ReadonlyMap<string, PdfPicture>,
 ): Promise<Uint8Array> {
+  const entries = [...picturesOf(blocks)];
+  const toFetch = entries.filter(([asset]) => !extra?.has(`asset:${asset}`)).map(([asset]) => asset);
+  const prefetched = await prefetchMap(toFetch, (asset) =>
+    liveAssetBytes(deps, file.orgId, file.id, asset).catch(() => null),
+  );
   const pictures = new Map<string, PdfPicture>();
-  for (const [asset, width] of picturesOf(blocks)) {
+  for (const [asset, width] of entries) {
     const address = `asset:${asset}`;
-    const given = extra?.get(address);
-    if (given) continue;
-    const got = await liveAssetBytes(deps, file.orgId, file.id, asset).catch(() => null);
+    if (extra?.has(address)) continue;
+    const got = prefetched.get(asset) ?? null;
     const image = got ? pdfImage(got.bytes) : null;
     if (image) pictures.set(address, { image, ...(width ? { width } : {}) });
   }

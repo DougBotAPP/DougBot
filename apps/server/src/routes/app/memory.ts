@@ -20,7 +20,6 @@ import {
   listStrategies,
   listTeamMemories,
   makeTeamMemory,
-  mayEditItem,
   memoryScorecard,
   memorySource,
   NotFoundError,
@@ -731,8 +730,9 @@ export function memoryRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const viewerId = c.get("user").id;
-      await requirePermission(db, viewerId, orgId, "read");
-      if (!(await getAgent(db, orgId, agentId))) throw new NotFoundError("Agent not found");
+      const membership = await requirePermission(db, viewerId, orgId, "read");
+      const agent = await getAgent(db, orgId, agentId);
+      if (!agent) throw new NotFoundError("Agent not found");
       // Only what the viewer may see: items learned in a DM or private channel they can't read stay out.
       const { items: rows, visible } = await listAgentMemoryRows(db, viewerId, orgId, agentId, { current: true });
       const current = rows.sort(
@@ -740,12 +740,16 @@ export function memoryRoutes(deps: AppDeps) {
       );
       if (c.req.valid("query").about !== "me") {
         const views = await memoryViews(db, current, visible);
-        const rules = new Map(current.filter((i) => i.kind === "rule").map((i) => [i.id, i]));
-        const removable = new Map(
-          await Promise.all([...rules].map(async ([id, i]) => [id, await mayEditItem(db, viewerId, i)] as const)),
-        );
+        const canReview = can(membership, "review_memory");
+        const isOwner = agent.ownerUserId === viewerId;
+        // `listAgentMemoryRows` already filtered by `visible`, so edit permission matches `mayEditItem` without N+1 queries.
+        const removable = new Map<string, boolean>();
+        for (const i of current) {
+          if (i.kind !== "rule") continue;
+          removable.set(i.id, canReview || isOwner || (i.createdByKind === "person" && i.createdById === viewerId));
+        }
         return c.json(
-          { memories: views.map((v) => (rules.has(v.id) ? { ...v, removable: removable.get(v.id) } : v)) },
+          { memories: views.map((v) => (removable.has(v.id) ? { ...v, removable: removable.get(v.id) } : v)) },
           200,
         );
       }

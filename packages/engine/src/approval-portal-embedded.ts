@@ -10,6 +10,7 @@ import type {
   PortalItem,
   PortalJob,
   PortalState,
+  PortalStatus,
 } from "@dougbot/adapters";
 import { ApprovalPortalError, PORTAL_FILE_BYTES, takesNewVersion } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
@@ -128,18 +129,36 @@ export interface EmbeddedPortalDeps {
 export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): ApprovalPortal {
   const { db, blobs, publicUrl, orgId } = deps;
 
-  const postsOf = async (orgId: string, client?: string) =>
-    client
-      ? db
-          .select()
-          .from(portalPosts)
-          .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), notArchivedSql))
-          .orderBy(desc(portalPosts.updatedAt))
-      : db
-          .select()
-          .from(portalPosts)
-          .where(and(eq(portalPosts.orgId, orgId), notArchivedSql))
-          .orderBy(desc(portalPosts.updatedAt));
+  const postsOf = async (orgId: string, client?: string, status?: PortalStatus | readonly PortalStatus[]) => {
+    const conditions = [eq(portalPosts.orgId, orgId), notArchivedSql];
+    if (client) conditions.push(eq(portalPosts.client, client));
+    if (status !== undefined) {
+      const statuses = Array.isArray(status) ? status : [status];
+      const [first] = statuses;
+      if (!first) return [];
+      conditions.push(
+        statuses.length === 1 ? eq(portalPosts.status, first) : inArray(portalPosts.status, [...statuses]),
+      );
+    }
+    return db
+      .select()
+      .from(portalPosts)
+      .where(and(...conditions))
+      .orderBy(desc(portalPosts.updatedAt));
+  };
+
+  const groupByPostId = <T extends { postId: string }>(rows: readonly T[]): Map<string, T[]> => {
+    const map = new Map<string, T[]>();
+    for (const row of rows) {
+      let list = map.get(row.postId);
+      if (!list) {
+        list = [];
+        map.set(row.postId, list);
+      }
+      list.push(row);
+    }
+    return map;
+  };
 
   const filesOf = async (orgId: string, postIds: string[]) =>
     postIds.length
@@ -535,25 +554,14 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
   return {
     state: async (): Promise<PortalState> => ({ stale: false, readAt: new Date().toISOString(), queued: 0 }),
 
-    items: async () => {
-      const posts = await postsOf(orgId);
-      const [files, notes] = await Promise.all([
-        filesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-        notesOf(
-          orgId,
-          posts.map((p) => p.id),
-        ),
-      ]);
-      return posts.map((post) =>
-        itemOf(
-          post,
-          files.filter((f) => f.postId === post.id),
-          notes.filter((n) => n.postId === post.id),
-        ),
-      );
+    items: async (filter) => {
+      const posts = await postsOf(orgId, undefined, filter?.status);
+      if (posts.length === 0) return [];
+      const postIds = posts.map((p) => p.id);
+      const [files, notes] = await Promise.all([filesOf(orgId, postIds), notesOf(orgId, postIds)]);
+      const filesByPost = groupByPostId(files);
+      const notesByPost = groupByPostId(notes);
+      return posts.map((post) => itemOf(post, filesByPost.get(post.id) ?? [], notesByPost.get(post.id) ?? []));
     },
 
     cards: async (client) => {
@@ -1380,16 +1388,14 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(and(eq(portalPosts.orgId, orgId), inArray(portalPosts.id, ids)));
       const [files, notes] = await Promise.all([filesOf(orgId, ids), notesOf(orgId, ids)]);
       const byId = new Map(posts.map((p) => [p.id, p]));
+      const filesByPost = groupByPostId(files);
+      const notesByPost = groupByPostId(notes);
       return rows.flatMap((r) => {
         const post = byId.get(r.postId);
         if (!post) return [];
         return [
           {
-            ...itemOf(
-              post,
-              files.filter((f) => f.postId === post.id),
-              notes.filter((n) => n.postId === post.id),
-            ),
+            ...itemOf(post, filesByPost.get(post.id) ?? [], notesByPost.get(post.id) ?? []),
             archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
             archivedBy: r.archivedBy,
           },

@@ -14,6 +14,7 @@ import { imageSize } from "../image-size";
 import { zip } from "../zip";
 import { type ChartMark, chartMarks } from "./chart-draw";
 import { imageTypeOf } from "./package";
+import { prefetchMap } from "./prefetch";
 import { XML_HEAD, xmlAttr, xmlText } from "./xml";
 
 /**
@@ -509,9 +510,23 @@ function notesMasterXml(w: Writer): string {
   return `${XML_HEAD}<p:notesMaster ${ROOT_NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>${TREE_HEAD}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="1143000"/><a:ext cx="5486400" cy="3086100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="3"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMap ${clrMap(false)}/><p:notesStyle><a:lvl1pPr marL="0" algn="l"><a:defRPr sz="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="${xmlAttr(w.theme.fonts.body)}"/></a:defRPr></a:lvl1pPr></p:notesStyle></p:notesMaster>`;
 }
 
+function collectDeckAssets(slides: readonly SlideView[]): string[] {
+  const assets: string[] = [];
+  for (const slide of slides) {
+    if (slide.bg && typeof slide.bg === "object") assets.push(slide.bg.asset);
+    for (const el of slide.elements) {
+      if (el.type === "image" && el.asset) assets.push(el.asset);
+    }
+  }
+  return assets;
+}
+
 /** A presentation as a `.pptx` file; `media` reads its pictures by asset id (a missing one is left out). */
 export async function writePptx(deck: DeckView, media: DeckMediaReader): Promise<Uint8Array> {
-  const w = new Writer(deck, media);
+  const prefetched = await prefetchMap(collectDeckAssets(deck.slides), (asset) => media(asset).catch(() => null));
+  const cachedMedia: DeckMediaReader = async (asset) =>
+    prefetched.has(asset) ? (prefetched.get(asset) ?? null) : media(asset);
+  const w = new Writer(deck, cachedMedia);
   const slides = deck.slides;
   const slideFiles: [string, string][] = [];
   for (const [i, slide] of slides.entries()) {

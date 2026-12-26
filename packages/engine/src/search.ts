@@ -16,6 +16,7 @@ import {
   type Executor,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -47,7 +48,7 @@ import { isQuietNotice, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { isRoutineRoomKey } from "./routine-brief";
-import { builders, extraSources, registerDocumentBuilder } from "./search-sources";
+import { builders, extraBulkSources, extraSources, registerDocumentBuilder } from "./search-sources";
 import { openOrg } from "./standing";
 import { adminChannelSql, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
@@ -62,20 +63,38 @@ export interface SearchDeps {
   gateway: Pick<ModelGateway, "embed">;
 }
 
-registerDocumentBuilder("message", async (db, orgId, id) => {
-  const m = await getMessage(db, orgId, id);
+function messageSearchDoc(
+  orgId: string,
+  m: {
+    id: string;
+    channelId: string;
+    body: string;
+    meta: Record<string, unknown> | null;
+    deletedAt?: Date | null;
+    createdAt: Date;
+  },
+): SearchDocument | null {
   // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find.
-  if (!m || m.deletedAt || isQuietNotice(m.meta)) return null;
+  if (m.deletedAt || isQuietNotice(m.meta)) return null;
   return { orgId, kind: "message", sourceId: m.id, channelIds: [m.channelId], body: m.body, createdAt: m.createdAt };
-});
+}
 
-registerDocumentBuilder("context_item", async (db, orgId, id) => {
-  const [c] = await db
-    .select()
-    .from(contextItems)
-    .where(and(eq(contextItems.id, id), eq(contextItems.orgId, orgId)));
+function contextItemSearchDoc(
+  orgId: string,
+  c: {
+    id: string;
+    channelIds: string[];
+    kind: string;
+    title: string;
+    content: string;
+    subjectKey: string;
+    status: string;
+    supersededBy: string | null;
+    createdAt: Date;
+  },
+): SearchDocument | null {
   // Archived and superseded items leave the index; `expand` still reaches them by id.
-  if (c?.status !== "active" || c.supersededBy) return null;
+  if (c.status !== "active" || c.supersededBy) return null;
   return {
     orgId,
     kind: "context_item",
@@ -90,6 +109,19 @@ registerDocumentBuilder("context_item", async (db, orgId, id) => {
       .join(" "),
     createdAt: c.createdAt,
   };
+}
+
+registerDocumentBuilder("message", async (db, orgId, id) => {
+  const m = await getMessage(db, orgId, id);
+  return m ? messageSearchDoc(orgId, m) : null;
+});
+
+registerDocumentBuilder("context_item", async (db, orgId, id) => {
+  const [c] = await db
+    .select()
+    .from(contextItems)
+    .where(and(eq(contextItems.id, id), eq(contextItems.orgId, orgId)));
+  return c ? contextItemSearchDoc(orgId, c) : null;
 });
 
 /** Enqueues (re)indexing of one source, in the caller's transaction. */
@@ -159,19 +191,32 @@ export async function reindexOrg(
   const page = options.pageSize ?? 200;
   const wanted = (kind: SearchKind) => !options.kinds?.length || options.kinds.includes(kind);
   let indexed = 0;
-  let cursor = new Date(0);
+  let cursor: Date | null = null;
   let cursorId = "";
   while (wanted("message")) {
     const rows = await deps.db
-      .select({ id: messages.id, createdAt: messages.createdAt })
+      .select({
+        id: messages.id,
+        channelId: messages.channelId,
+        body: messages.body,
+        meta: messages.meta,
+        createdAt: messages.createdAt,
+      })
       .from(messages)
-      .where(and(eq(messages.orgId, orgId), isNull(messages.deletedAt), gt(messages.createdAt, cursor)))
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          isNull(messages.deletedAt),
+          cursor
+            ? and(gte(messages.createdAt, cursor), or(gt(messages.createdAt, cursor), gt(messages.id, cursorId)))
+            : undefined,
+        ),
+      )
       .orderBy(asc(messages.createdAt), asc(messages.id))
       .limit(page);
     const docs: SearchDocument[] = [];
     for (const r of rows) {
-      if (r.id === cursorId) continue;
-      const doc = await builders.get("message")?.(deps.db, orgId, r.id);
+      const doc = messageSearchDoc(orgId, r);
       if (doc) docs.push(doc);
     }
     await upsertWithEmbeddings(deps, orgId, docs);
@@ -179,32 +224,66 @@ export async function reindexOrg(
     if (rows.length < page) break;
     const last = rows.at(-1);
     if (!last) break;
-    cursor = new Date(last.createdAt.getTime() - 1);
+    cursor = last.createdAt;
     cursorId = last.id;
   }
-  const items = wanted("context_item")
-    ? await deps.db
-        .select({ id: contextItems.id })
-        .from(contextItems)
-        .where(and(eq(contextItems.orgId, orgId), eq(contextItems.status, "active"), isNull(contextItems.supersededBy)))
-    : [];
-  for (let i = 0; i < items.length; i += page) {
+  let lastContextId: string | null = null;
+  while (wanted("context_item")) {
+    const rows = await deps.db
+      .select({
+        id: contextItems.id,
+        channelIds: contextItems.channelIds,
+        kind: contextItems.kind,
+        title: contextItems.title,
+        content: contextItems.content,
+        subjectKey: contextItems.subjectKey,
+        status: contextItems.status,
+        supersededBy: contextItems.supersededBy,
+        createdAt: contextItems.createdAt,
+      })
+      .from(contextItems)
+      .where(
+        and(
+          eq(contextItems.orgId, orgId),
+          eq(contextItems.status, "active"),
+          isNull(contextItems.supersededBy),
+          lastContextId ? gt(contextItems.id, lastContextId) : undefined,
+        ),
+      )
+      .orderBy(asc(contextItems.id))
+      .limit(page);
     const docs: SearchDocument[] = [];
-    for (const it of items.slice(i, i + page)) {
-      const doc = await builders.get("context_item")?.(deps.db, orgId, it.id);
+    for (const row of rows) {
+      const doc = contextItemSearchDoc(orgId, row);
       if (doc) docs.push(doc);
     }
     await upsertWithEmbeddings(deps, orgId, docs);
     indexed += docs.length;
+    if (rows.length < page) break;
+    lastContextId = rows.at(-1)?.id ?? null;
+    if (!lastContextId) break;
   }
   for (const [kind, builder] of builders) {
     if (kind === "message" || kind === "context_item" || !wanted(kind)) continue;
-    for (const id of (await extraSources.get(kind)?.(deps.db, orgId)) ?? []) {
-      const doc = await builder(deps.db, orgId, id);
-      if (doc) {
-        await upsertWithEmbeddings(deps, orgId, [doc]);
-        indexed++;
+    const bulk = extraBulkSources.get(kind);
+    if (bulk) {
+      const docs = await bulk(deps.db, orgId);
+      for (let i = 0; i < docs.length; i += page) {
+        const chunk = docs.slice(i, i + page);
+        await upsertWithEmbeddings(deps, orgId, chunk);
+        indexed += chunk.length;
       }
+      continue;
+    }
+    const ids = (await extraSources.get(kind)?.(deps.db, orgId)) ?? [];
+    for (let i = 0; i < ids.length; i += page) {
+      const docs: SearchDocument[] = [];
+      for (const id of ids.slice(i, i + page)) {
+        const doc = await builder(deps.db, orgId, id);
+        if (doc) docs.push(doc);
+      }
+      await upsertWithEmbeddings(deps, orgId, docs);
+      indexed += docs.length;
     }
   }
   return indexed;

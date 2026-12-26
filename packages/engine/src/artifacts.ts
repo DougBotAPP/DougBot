@@ -4809,11 +4809,46 @@ async function dropLiveContent(deps: ArtifactDeps, orgId: string, fileId: string
   });
 }
 
+/** Strong ETag for one artifact picture version and rendered size. */
+export const artifactPictureEtag = (artifactId: string, version: number, size: PictureSize) =>
+  `"${artifactId}-v${version}-${size}"`;
+
+/** RFC 9110 §13.1.2 weak-comparison `If-None-Match` matcher (`*`, weak `W/` tags, and comma-separated lists). */
+export function matchesIfNoneMatch(header: string | null | undefined, etag: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  if (!trimmed) return false;
+  if (trimmed === "*") return true;
+  const stripWeak = (tag: string) => {
+    const t = tag.trim();
+    return t.startsWith("W/") || t.startsWith("w/") ? t.slice(2).trim() : t;
+  };
+  const target = stripWeak(etag);
+  for (const part of trimmed.split(",")) {
+    const candidate = part.trim();
+    if (!candidate) continue;
+    if (candidate === "*" || stripWeak(candidate) === target) return true;
+  }
+  return false;
+}
+
+export type ArtifactPictureBody = {
+  notModified: false;
+  body: Uint8Array;
+  contentType: string;
+  filename: string;
+  version: number;
+  etag: string;
+};
+
+export type ArtifactPictureResult = { notModified: true; version: number; etag: string } | ArtifactPictureBody;
+
 /**
  * An uploaded picture's light copy (`picture.ts`): a conversation's tile or the viewer, read by whoever reads the
  * file. Checks memory first, then the sidecar preview kept beside the version's blob, and only reads + encodes the
  * original on the first cold miss (persisting the sidecar for future restarts). A GIF, or a picture that can't be
- * read, comes back as the original bytes.
+ * read, comes back as the original bytes. When `ifNoneMatch` matches the resolved version's ETag, short-circuits
+ * before touching blob storage.
  */
 export async function artifactPicture(
   deps: ArtifactDeps,
@@ -4821,9 +4856,34 @@ export async function artifactPicture(
   orgId: string,
   artifactId: string,
   options: { version?: number; size: PictureSize },
-): Promise<{ body: Uint8Array; contentType: string; filename: string; version: number }> {
+): Promise<ArtifactPictureBody>;
+export async function artifactPicture(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  options: { version?: number; size: PictureSize; ifNoneMatch: string | undefined },
+): Promise<ArtifactPictureResult>;
+export async function artifactPicture(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  options: { version?: number; size: PictureSize; ifNoneMatch?: string },
+): Promise<ArtifactPictureResult> {
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
-  return pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size);
+  const v = await versionRow(deps.db, a, options.version);
+  const filename = v.fileName ?? fileName(a, v.version, "bin");
+  const contentType = fileContentType(filename, v.contentType);
+  // Raster pictures only: anything else (SVG, HTML) is never served inline, only downloaded.
+  if (a.kind !== "file" || !isRasterPicture(contentType))
+    throw new ValidationError("Only uploaded pictures have a light copy", "artifact.not_picture");
+  const etag = artifactPictureEtag(a.id, v.version, options.size);
+  if (options.ifNoneMatch && matchesIfNoneMatch(options.ifNoneMatch, etag)) {
+    return { notModified: true, version: v.version, etag };
+  }
+  const pic = await pictureOf(deps, a, v, options.size, { filename, contentType });
+  return { notModified: false, ...pic, etag };
 }
 
 /**
@@ -4844,11 +4904,17 @@ export async function pictureById(
   return a ? pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size) : null;
 }
 
-async function pictureOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, size: PictureSize) {
-  const filename = v.fileName ?? fileName(a, v.version, "bin");
-  const contentType = fileContentType(filename, v.contentType);
+async function pictureOf(
+  deps: ArtifactDeps,
+  a: ArtifactRow,
+  v: VersionRow,
+  size: PictureSize,
+  meta?: { filename: string; contentType: string },
+) {
+  const filename = meta?.filename ?? v.fileName ?? fileName(a, v.version, "bin");
+  const contentType = meta?.contentType ?? fileContentType(filename, v.contentType);
   // Raster pictures only: anything else (SVG, HTML) is never served inline, only downloaded.
-  if (a.kind !== "file" || !isRasterPicture(contentType))
+  if (!meta && (a.kind !== "file" || !isRasterPicture(contentType)))
     throw new ValidationError("Only uploaded pictures have a light copy", "artifact.not_picture");
   const key = `${a.id}:${v.version}:${size}`;
   const hit = cachedPicture(key);
