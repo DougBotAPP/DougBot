@@ -3,6 +3,7 @@ import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
 import type { JsonSchema } from "./json-schema";
+import { PAGE_TOTALS } from "./result-table";
 import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolContext, ToolDefinition } from "./types";
 
@@ -78,15 +79,7 @@ export type BlockedTools = () => Promise<{
   notes?: string[];
 }>;
 
-const schemaSizeCache = new WeakMap<object, number>();
-const sizeOf = (t: ToolDefinition) => {
-  let schemaLen = schemaSizeCache.get(t.inputSchema);
-  if (schemaLen === undefined) {
-    schemaLen = JSON.stringify(t.inputSchema).length;
-    schemaSizeCache.set(t.inputSchema, schemaLen);
-  }
-  return t.name.length + t.description.length + schemaLen;
-};
+const sizeOf = (t: ToolDefinition) => t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
 
 /** The first word all the tools' names share (`tiktok_ad_create`, `tiktok_report_get` → `tiktok`), or "". */
 function sharedFirstWord(tools: ToolDefinition[]) {
@@ -398,7 +391,8 @@ function directoryTools(
       type: "object",
       properties: {
         tool: { type: "string", description: `The tool's name, e.g. ${tools[0]?.name ?? `${prefix}_…`}.` },
-        arguments: { type: "object", description: "The tool's input, as its schema says." },
+        arguments: { type: "object" },
+        pageTotals: PAGE_TOTALS,
       },
       required: ["tool", "arguments"],
       additionalProperties: false,
@@ -455,9 +449,23 @@ export function presentTools(
   }
   if (loaded) {
     const keep = new Set(loaded);
-    const answering = keep.has(ANSWER_TOOLS);
+    const greeting = keep.has(GREETING_TOOLS);
+    const supplied = keep.has(SUPPLIED_TEXT_TOOLS);
+    const report = keep.has(FAILURE_REPORT_TOOLS);
+    const focused = report || keep.has(FOCUSED_WORK_TOOLS);
+    const answering = supplied || greeting || focused || keep.has(ANSWER_TOOLS);
     const now = new Set(
-      tools.filter((t) => (isCore(t) && !(answering && canDeferForAnswer(t))) || keep.has(toolGroupKey(t))),
+      tools.filter((t) => {
+        if (keep.has(toolGroupKey(t))) return true;
+        if (supplied && !t.connectionId && LATER_FOR_TEXT.has(t.name)) return false;
+        if (!isCore(t) || (report && !t.connectionId && deferForReport(t.name))) return false;
+        return (
+          !answering ||
+          !canDeferForAnswer(t) ||
+          (greeting && GREETING_DIRECT.has(t.name)) ||
+          (focused && FOCUSED_WORK_DIRECT.has(t.name))
+        );
+      }),
     );
     const later = tools.filter((t) => !now.has(t));
     // The core tool definitions form the provider's cached prefix across questions and actions.
@@ -777,6 +785,56 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
+export const GREETING_TOOLS = ":greeting";
+export const SUPPLIED_TEXT_TOOLS = ":supplied_text";
+// The source is in the request itself. Keep skills, search and discovery.
+const LATER_FOR_TEXT = new Set([
+  "create_artifact",
+  "list_files",
+  "read_file",
+  "read_artifact",
+  "write_file",
+  "run_code",
+  "say_now",
+  "web_fetch",
+  "web_search",
+]);
+/** For a short passage on a CLI, discovery still sees every granted schema. */
+export const textReplyMenu = (tools: ToolDefinition[]) =>
+  tools.filter((t) => t.connectionId || !LATER_FOR_TEXT.has(t.name));
+export const FOCUSED_WORK_TOOLS = ":focused_work";
+export const FAILURE_REPORT_TOOLS = ":failure_report";
+// A single named command and its result. Leave permission and approval
+// tools in place. Discovery still has the full schemas for other work.
+const LATER_FOR_REPORT = new Set([
+  "request_secret",
+  "expand",
+  "web_search",
+  "web_fetch",
+  "create_artifact",
+  "import_file",
+  "read_artifact",
+  "upload_file",
+  "list_files",
+  "read_file",
+  "write_file",
+  "search_context",
+  "read_wiki_page",
+  "search_wiki",
+  "run_skill_script",
+  "read_skill_file",
+]);
+export const deferForReport = (name: string) => LATER_FOR_REPORT.has(name);
+const FOCUSED_WORK_DIRECT = new Set([
+  "ask_user",
+  "say_now",
+  "set_goal",
+  "request_permission",
+  "expand",
+  "read_wiki_page",
+  "search_wiki",
+]);
+const GREETING_DIRECT = new Set(["react", "ask_user", "remember"]);
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
@@ -968,6 +1026,7 @@ function onDemandTools(
       const guidanceOf = await import("../capabilities").then((m) => m.guidanceForTools).catch(() => undefined);
       const noComputer = !names.has("run_code");
       const seenRules = new Set<string>();
+      const shown = queries.length > 1 ? new Map<ToolDefinition, boolean>() : undefined;
       const catalog = [...loaded, ...tools];
       // A loaded connector lists only its directory pair. Its children still need a schema in search results.
       // EVERY_TOOL already includes them in tools. Each pair shares one collection of granted children.
@@ -1006,6 +1065,7 @@ function onDemandTools(
                   return fresh;
                 }
               : undefined,
+            shown,
           ),
         );
       }
@@ -1014,12 +1074,13 @@ function onDemandTools(
   };
   const use: ToolDefinition = {
     name: ON_DEMAND_USE,
-    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\` or its Catalog), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
+    description: `Call any tool by exact name from \`${ON_DEMAND_FIND}\` or Catalog. Its permissions and approvals apply.`,
     inputSchema: {
       type: "object",
       properties: {
-        tool: { type: "string", description: "The tool's exact name." },
-        arguments: { type: "object", description: "The tool's input, as its schema says." },
+        tool: { type: "string" },
+        arguments: { type: "object" },
+        pageTotals: PAGE_TOTALS,
       },
       required: ["tool", "arguments"],
       additionalProperties: false,
@@ -1044,7 +1105,10 @@ export function namedTool<T extends { name: string }>(tools: readonly T[], query
 }
 
 /** Search hints only. Prefer the whole name as words, then an unambiguous local name. Neither resolves a call. */
-export function toolNameHints<T extends Pick<Searchable, "name" | "description">>(tools: readonly T[], prefix = "") {
+export function toolNameHints<T extends Pick<ToolDefinition, "name" | "description" | "connectorLabel" | "toolPrefix">>(
+  tools: readonly T[],
+  prefix = "",
+) {
   const full = new Map<string, T | null>();
   const local = new Map<string, T | null>();
   const add = (map: typeof full, key: string, t: T) => map.set(key, map.has(key) ? null : t);
@@ -1063,6 +1127,48 @@ export function toolNameHints<T extends Pick<Searchable, "name" | "description">
       const short = prefix ? full.get(`${spelledAs(prefix)}_${key}`) : local.get(key);
       if (short) return short;
     }
+    // "List videos on TikTok" states the whole qualified name in action-first order.
+    // Reorder only a complete match. Never guess a shorter prefix or a different account.
+    const [action, app, extra] = name
+      .replace(/\s+/g, " ")
+      .replace(/^(?:please|can you|could you|por favor|pode) /i, "")
+      .replace(/[?!.]$/, "")
+      .split(/ (?:in|on|from|no|na|do|da) /i, 3);
+    if (action && app && !extra) {
+      const verb = spelledAs(action);
+      const label = app.toLowerCase();
+      const key = `${spelledAs(label)}_${verb}`;
+      if (full.has(key)) return full.get(key);
+      // The label may be longer than the prefix ("Google Workspace" vs "google").
+      // Accept that label only when it identifies a single account offering this exact action.
+      const matches = tools.filter(
+        (t) =>
+          t.connectorLabel?.toLowerCase() === label &&
+          t.toolPrefix &&
+          t.name.startsWith(`${t.toolPrefix}_`) &&
+          spelledAs(t.name.slice(t.toolPrefix.length + 1)) === verb,
+      );
+      if (matches.length === 1) return matches[0];
+      // A plural collection ("minhas postagens no X") can match create, delete and
+      // get equally well after stemming. Prefer a unique read of that collection.
+      const collection = /^(?:(?:list|listar) )?(?:(?:my|meus|minhas) )?(\p{L}+s)$/iu.exec(action)?.[1];
+      if (collection) {
+        const [noun] = toolWords(collection);
+        const reads = new Map<string, T | null>();
+        const start = `${spelledAs(label)}_`;
+        for (const [name, t] of full) {
+          if (!t || !name.startsWith(start)) continue;
+          const plural = /^(?:list|read|get|get_my)_([a-z]+s)$/.exec(name.slice(start.length))?.[1];
+          const word = plural && toolWords(plural)[0];
+          if (word) add(reads, word, t);
+        }
+        if (noun && reads.size) {
+          const ways = waysToSay(noun, new Set(reads.keys())).filter(({ w }) => reads.has(w));
+          const [best, next] = ways.sort((a, b) => b.share - a.share);
+          if (best && best.share !== next?.share) return reads.get(best.w);
+        }
+      }
+    }
     // A clipped catalog description still identifies its tool if only one begins that way.
     if (words < 2) return;
     const quote = query.trim();
@@ -1071,33 +1177,41 @@ export function toolNameHints<T extends Pick<Searchable, "name" | "description">
   };
 }
 
-// A listing may reuse definitions. Only reuse words while the searchable fields, including inputSchema reference, agree.
+// A listing may reuse definitions. Only reuse words while the searchable fields, including nested inputs, agree.
 // Keep the vocabulary and scores local to each listing so omitted tools can never affect another search.
 const documents = new WeakMap<
   Searchable,
-  { prefix: string; name: string; description: string; inputSchema: Record<string, unknown>; words: string[] }
+  { prefix: string; name: string; description: string; input: string; words: string[] }
 >();
 
+function inputSignature(schema: Record<string, unknown>): string {
+  const props = schema.properties as Record<string, { description?: string } | undefined> | undefined;
+  if (!props) return "";
+  let out = "";
+  for (const key in props) {
+    if (!Object.hasOwn(props, key)) continue;
+    const desc = props[key]?.description ?? "";
+    out = out ? `${out} ${key} ${desc}` : `${key} ${desc}`;
+  }
+  return out;
+}
+
 /** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
-function docOf(t: Searchable, prefix: string) {
+function docOf(t: Searchable, prefix: string, input = inputSignature(t.inputSchema)) {
   const cached = documents.get(t);
   if (
     cached &&
     cached.prefix === prefix &&
     cached.name === t.name &&
     cached.description === t.description &&
-    cached.inputSchema === t.inputSchema
+    cached.input === input
   ) {
     return cached.words;
   }
   const name = t.name.startsWith(`${prefix}_`) ? t.name.slice(prefix.length + 1) : t.name;
-  const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
-  const input = Object.entries(props)
-    .map(([k, v]) => `${k} ${v?.description ?? ""}`)
-    .join(" ");
   const said = toolWords(name);
   const words = [...said, ...said, ...said, ...toolWords(t.description), ...toolWords(input)];
-  documents.set(t, { prefix, name: t.name, description: t.description, inputSchema: t.inputSchema, words });
+  documents.set(t, { prefix, name: t.name, description: t.description, input, words });
   return words;
 }
 
@@ -1118,7 +1232,7 @@ type CompiledIndexEntry = {
   tools: Searchable[];
   names: string[];
   descriptions: string[];
-  schemas: Record<string, unknown>[];
+  inputs: string[];
   search: (terms: Set<string>) => Searchable[];
 };
 const indexCache = new Map<string, CompiledIndexEntry>();
@@ -1137,6 +1251,7 @@ function indexCacheKey(tools: readonly Searchable[], prefix: string): string {
 /** BM25 over one listing. Build postings once for a batch, never share a run's tools across permission checks. */
 function indexTools<T extends Searchable>(tools: readonly T[], prefix: string): (terms: Set<string>) => T[] {
   const key = indexCacheKey(tools, prefix);
+  const inputs = tools.map((t) => inputSignature(t.inputSchema));
   const hit = indexCache.get(key);
   if (hit && hit.prefix === prefix && hit.tools.length === tools.length) {
     let same = true;
@@ -1146,7 +1261,7 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string): 
         hit.tools[i] !== t ||
         hit.names[i] !== t.name ||
         hit.descriptions[i] !== t.description ||
-        hit.schemas[i] !== t.inputSchema
+        hit.inputs[i] !== inputs[i]
       ) {
         same = false;
         break;
@@ -1160,7 +1275,7 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string): 
   }
   const postings = new Map<string, Map<number, number>>();
   const lengths = tools.map((t, i) => {
-    const doc = docOf(t, prefix);
+    const doc = docOf(t, prefix, inputs[i]);
     for (const word of doc) {
       let counts = postings.get(word);
       if (!counts) {
@@ -1208,7 +1323,7 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string): 
     tools: snapshot,
     names: snapshot.map((t) => t.name),
     descriptions: snapshot.map((t) => t.description),
-    schemas: snapshot.map((t) => t.inputSchema),
+    inputs,
     search,
   });
   while (indexCache.size > INDEX_CACHE_MAX) {
@@ -1389,6 +1504,7 @@ async function findTools(
   getMeans?: () => Promise<string[]>,
   listedInputs = 0,
   guidanceFor?: (matchedNames: ReadonlySet<string>) => string[],
+  shown?: Map<ToolDefinition, boolean>,
 ) {
   const query = typeof input.query === "string" ? input.query : "";
   const limit = Math.min(Math.max(Number(input.limit) || FIND_DEFAULT, 1), FIND_MAX);
@@ -1421,9 +1537,19 @@ async function findTools(
   const more = matches.slice(ready.length);
   const parts: string[] = [];
   const withInput = new Set(matches.slice(0, listedInputs));
-  const listedInput = (t: ToolDefinition) => (withInput.has(t) ? `\n  input: ${compactSchema(t.inputSchema)}` : "");
+  // Keep the rank and exact name in every section. Share a definition only within this answer,
+  // upgrading a short signature if the same tool earns an inline schema on a later query.
+  const line = (t: ToolDefinition, tag: string, inline: boolean, chars: number) => {
+    const previous = shown?.get(t);
+    const head = `- ${t.name}${tag}`;
+    if (previous || (previous === false && !inline)) return `${head} (above)`;
+    shown?.set(t, inline);
+    const sig = inline || listed.has(t) ? "()" : paramSignature(t.inputSchema);
+    const input = inline ? `\n  input: ${compactSchema(t.inputSchema)}` : sig === "()" ? "" : ` ${sig}`;
+    return `${head}: ${cutText(t.description, chars)}${input}`;
+  };
   if (ready.length > 0) {
-    const names = ready.map((t) => `- ${t.name}: ${cutText(t.description, 160)}${listedInput(t)}`);
+    const names = ready.map((t) => line(t, "", withInput.has(t), 160));
     // A computer brain's harness may still list what it had when it started: `use_tool` runs these too.
     const them = ready.length > 1 ? "them" : "it";
     parts.push(
@@ -1433,15 +1559,10 @@ async function findTools(
   if (more.length > 0) {
     let deferredSchemas = 0;
     const lines = more.map((t) => {
-      if (listed.has(t)) {
-        return `- ${t.name} (already in your tool list: call it directly): ${cutText(t.description, 140)}${listedInput(t)}`;
-      }
+      if (listed.has(t)) return line(t, " (already in your tool list: call it directly)", withInput.has(t), 140);
       const approval = sensitive(t) ? " (asks a person's approval; its input includes why)" : "";
       const inline = deferredSchemas++ < FIND_SCHEMA_TOP;
-      const sig = paramSignature(t.inputSchema);
-      return inline
-        ? `- ${t.name}${approval}: ${cutText(t.description, 140)}\n  input: ${compactSchema(t.inputSchema)}`
-        : `- ${t.name}${approval}: ${cutText(t.description, 100)}${sig === "()" ? "" : ` ${sig}`}`;
+      return line(t, approval, inline, inline ? 140 : 100);
     });
     parts.push(`${label} tools for "${query}" (call one with ${useName}):\n${lines.join("\n")}`);
     if (guidanceFor) {

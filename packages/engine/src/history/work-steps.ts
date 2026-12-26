@@ -119,6 +119,9 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
   const formatted: string[] = [];
 
   for (const row of rows) {
+    // One extra entry establishes the omission marker. A retained call can still
+    // have its result anywhere in the run, so index all results first.
+    if (formatted.length > WORK_STEPS_PER_RUN_LIMIT) break;
     const data = row.data ?? {};
     if (row.kind === "tool_call") {
       const name = typeof data.name === "string" && data.name.trim() ? data.name.trim() : "step";
@@ -140,7 +143,7 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
         : `tool ${clip(safeClean(name), 80)}${detail ? ` ${clip(safeClean(detail), DETAIL_MAX)}` : ""} (${status})`;
 
       const errorLine =
-        failed && result && data.personal !== true && !isOutsideStep(result)
+        failed && result && data.personal !== true && result.personal !== true && !isOutsideStep(result)
           ? formatErrorLine(result.shownContent ?? result.content ?? result.error)
           : null;
       formatted.push(errorLine ? `${head}\n${errorLine}` : head);
@@ -164,7 +167,7 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
     }
 
     if (row.kind === "error") {
-      if (isOutsideStep(data)) continue;
+      if (data.personal === true || isOutsideStep(data)) continue;
       const reason =
         typeof data.reason === "string" && data.reason.trim()
           ? data.reason.trim()
@@ -219,6 +222,7 @@ export async function loadCapturedWorkSteps(
   };
   const notOutsideSql = sql`${d}->'outside' is distinct from 'true'::jsonb and ${d}->'external' is distinct from 'true'::jsonb and ${d}->'data'->'outside' is distinct from 'true'::jsonb`;
   const toolResultErrSql = sql`${d}->'isError' = 'true'::jsonb and ${d}->'personal' is distinct from 'true'::jsonb and ${notOutsideSql}`;
+  const errorSafeSql = sql`${d}->'personal' is distinct from 'true'::jsonb and ${notOutsideSql}`;
   const projectedData = sql<Record<string, unknown>>`jsonb_strip_nulls(case ${agentRunSteps.kind}
     when 'tool_call' then jsonb_build_object(
       'toolUseId', ${d}->'toolUseId',
@@ -267,13 +271,14 @@ export async function loadCapturedWorkSteps(
       'error', case when ${toolResultErrSql} then ${errorStrSql("error")} else null end
     )
     when 'error' then jsonb_build_object(
+      'personal', ${d}->'personal',
       'outside', ${d}->'outside',
       'external', ${d}->'external',
       'data', case when ${d}->'data'->'outside' = 'true'::jsonb then '{"outside":true}'::jsonb else null end,
       'reason', ${d}->'reason',
       'code', ${d}->'code',
-      'message', case when ${notOutsideSql} then ${errorStrSql("message")} else null end,
-      'detail', case when ${notOutsideSql} then ${errorStrSql("detail")} else null end
+      'message', case when ${errorSafeSql} then ${errorStrSql("message")} else null end,
+      'detail', case when ${errorSafeSql} then ${errorStrSql("detail")} else null end
     )
     else '{}'::jsonb
   end)`;

@@ -213,8 +213,8 @@ describe("Item 2: pgSafeJson fast path, validateJson enum, DataCatalog Map", () 
   });
 });
 
-describe("Item 3: ModelGateway parallel holdCaps + reserve zero-leak rollback", () => {
-  test("releases budget reservation if usage cap rejects concurrently with reserve", async () => {
+describe("Item 3: ModelGateway holdCaps before reserve (zero reservation leak on cap rejection)", () => {
+  test("does not leak budget reservations when usage cap rejects", async () => {
     f = await setup({ budgetNanoUsd: 1_000_000_000 });
     await setUsageCaps(f.db, f.owner.id, f.org.id, { stops: "everything", workspace: { dailyTokens: 1 } });
 

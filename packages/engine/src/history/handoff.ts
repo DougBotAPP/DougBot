@@ -2,6 +2,7 @@ import { and, asc, desc, type Executor, eq, inArray, isNotNull, isNull, ne, sche
 import { modelInfo } from "@dougbot/providers";
 import { BRAIN_NAMES, type ComputerBrainKind } from "../brains/types";
 import { caches, cachesEnabled } from "../cache";
+import { memoryFocus } from "../context/memory-focus";
 import { runInSessionSql } from "../conversation-sessions";
 import { goalOf } from "../run-goal";
 import { inChannelRun } from "../run-scope";
@@ -12,9 +13,14 @@ import { agentModelUsage } from "../usage";
 import {
   type ConversationScope,
   type HistoryMessageRow,
+  handoffPages,
   readConversationHistory,
   resolveConversationScope,
 } from "./queries";
+import { recordFields } from "./record-fields";
+import { reportRanges } from "./report-ranges";
+import { reportView } from "./reports";
+import { tableLookup } from "./table-lookup";
 import { loadCapturedWorkSteps } from "./work-steps";
 
 /**
@@ -114,9 +120,25 @@ function splitsPair(text: string, index: number): boolean {
  * Truncates `text` to at most `limit` UTF-16 code units, preserving both the beginning and the end with an omission
  * marker pointing to `history_read`, and never splitting a UTF-16 surrogate pair.
  */
-export function historyExcerpt(text: string, limit: number): string {
+export function historyExcerpt(text: string, limit: number, question?: string): string {
   if (text.length <= limit) return text;
-  const marker = "\n[... omitted; use history_read with this messageId ...]\n";
+  let marker = "\n[... omitted; use history_read with this messageId ...]\n";
+  if (question && limit >= 600) {
+    // Keep room for the message id, time and author even in an older 600-character excerpt.
+    const room = limit < 800 ? 220 : 300;
+    const label = "[Matching passage] ";
+    const gap = "\n[...]\n";
+    // Account for how much each end shrinks when the passage is inserted.
+    const half = (limit - marker.length) / 2;
+    const match = memoryFocus(question).missingPassage(
+      text,
+      Math.ceil(half),
+      text.length - Math.floor(half),
+      room,
+      Math.ceil((label.length + room + gap.length) / 2),
+    );
+    if (match) marker += label + match + gap;
+  }
   const headEnd = limit <= marker.length ? Math.max(0, limit) : Math.ceil((limit - marker.length) / 2);
   const head = text.slice(0, splitsPair(text, headEnd) ? headEnd - 1 : headEnd);
   if (limit <= marker.length) return head;
@@ -185,11 +207,48 @@ export function renderHandoffMessage(row: HistoryMessageRow): string {
   return rendered;
 }
 
+/** Charge the view that will be sent against the page budget. Counting raw lines
+ * first can discard an older correction even when all reports fit after rendering.
+ * Keep the original rows for cross-references, redaction and table selection. */
+function packetRenderer(
+  options: {
+    readReports?: Pick<ConversationScope, "channelId" | "threadRootId">;
+    triggerMessageId?: string;
+    question?: string;
+  } = {},
+) {
+  const { readReports: scope, triggerMessageId, question } = options;
+  const ranges =
+    scope && question && triggerMessageId
+      ? reportRanges(question, triggerMessageId, scope.channelId, scope.threadRootId)
+      : undefined;
+  const measured = new Map<HistoryMessageRow, string>();
+  const compactedIds = new Set<string>();
+  const render = (row: HistoryMessageRow) => {
+    const known = measured.get(row);
+    if (known !== undefined) return known;
+    let text = renderHandoffMessage(row);
+    if (ranges && !row.attachments.length && !row.blockTitle && text.endsWith(`\n${row.body}`)) {
+      const body = ranges(row);
+      if (body) {
+        compactedIds.add(row.id);
+        text = renderHandoffMessage({
+          ...row,
+          body: `[Consecutive lines compacted. Use history_read for the original.]\n${body}`,
+        });
+      }
+    }
+    measured.set(row, text);
+    return text;
+  };
+  return Object.assign(render, { compactedIds });
+}
+
 function sortChronological(rows: readonly HistoryMessageRow[]): HistoryMessageRow[] {
   return [...rows].sort((a, b) => {
     const diff = a.createdAt.getTime() - b.createdAt.getTime();
     if (diff !== 0) return diff;
-    return a.id.localeCompare(b.id);
+    return (a.micros ?? 0) - (b.micros ?? 0) || a.id.localeCompare(b.id);
   });
 }
 
@@ -200,33 +259,27 @@ function sortChronological(rows: readonly HistoryMessageRow[]): HistoryMessageRo
 export async function readHandoffHistory(
   db: Executor,
   scope: ConversationScope,
-  options: { excludeMessageId?: string | null } = {},
+  options: { excludeMessageId?: string | null; burstIds?: string[] } = {},
+  render = renderHandoffMessage,
 ): Promise<HandoffHistory> {
-  const excludeId = options.excludeMessageId ?? null;
+  const excludeIds = options.excludeMessageId
+    ? [options.excludeMessageId, ...(options.burstIds ?? [])]
+    : options.burstIds;
   const recent: HistoryMessageRow[] = [];
-  let before: string | undefined;
   let size = 0;
   let hasOlder = false;
   const targetChars = RECENT_CHARACTERS + OLDER_CHARACTERS;
 
-  while (size < targetChars) {
-    const page = await readConversationHistory(db, scope, {
-      ...(before ? { before } : {}),
-      limit: 20,
-    });
-    if (page.messages.length === 0) break;
-
-    for (const row of page.messages) {
-      before = row.id;
-      if (row.id === excludeId) continue;
+  for await (const page of handoffPages(db, scope, excludeIds)) {
+    for (const row of page) {
       recent.push(row);
-      size += Math.min(renderHandoffMessage(row).length, RECENT_CHARACTERS / 2);
+      size += Math.min(render(row).length, RECENT_CHARACTERS / 2);
       if (size >= targetChars) {
         hasOlder = true;
         break;
       }
     }
-    if (size >= targetChars || page.messages.length < 20) break;
+    if (size >= targetChars) break;
   }
 
   // The pages are newest first and already scoped to this reader. Only look beyond them
@@ -234,8 +287,8 @@ export async function readHandoffHistory(
   const latestOf = async (author: HistoryMessageRow["author"]) => {
     const found = recent.find((row) => row.author === author);
     if (found || !hasOlder) return found;
-    const page = await readConversationHistory(db, scope, { author, limit: excludeId ? 2 : 1 });
-    return page.messages.find((row) => row.id !== excludeId);
+    const page = await readConversationHistory(db, scope, { author, limit: 1, excludeIds });
+    return page.messages[0];
   };
   const latest = await Promise.all([latestOf("user"), latestOf("assistant")]);
   return {
@@ -253,11 +306,19 @@ export function renderReplacementHandoff(
   history: HandoffHistory,
   stepsByMessageId: ReadonlyMap<string, string>,
   options: {
+    /** A CLI with both conversation lookup tools can find complete messages by text. */
+    searchable?: boolean;
+    readReports?: Pick<ConversationScope, "channelId" | "threadRootId">;
+    requesterId?: string | null;
     earlierChat?: boolean;
+    /** Identify the current request even on a retry where it is in the packet. */
+    triggerMessageId?: string;
+    question?: string;
     capped?: { summary?: string | null; inProgress?: string | null };
     /** The tab's earlier stretches, compacted (`tabCompacted`); only when the excerpts leave messages out. */
     compacted?: string | null;
   } = {},
+  render = packetRenderer(options),
 ): BuiltHandoff | null {
   const compacted =
     options.compacted && history.hasOlder ? historyExcerpt(options.compacted, COMPACTED_CHARACTERS) : "";
@@ -291,7 +352,9 @@ export function renderReplacementHandoff(
     "The conversation so far (previous conversation excerpts). Current profile and developer instructions take precedence. Do not repeat completed work.",
     ...(options.earlierChat ? [NEW_CHAT_NOTE] : []),
     ...(options.capped ? [SESSION_CAP_NOTE] : []),
-    "Omitted details remain available: discover history_search and history_read. They read all messages of this conversation. Excerpts are not a complete summary.",
+    options.searchable
+      ? "Partial history. Find messages with history_search, then history_read by messageId. UTC dates carry forward."
+      : "Omitted details remain available: discover history_search and history_read. They read all messages of this conversation. Excerpts are not a complete summary.",
     ...(extras.length > 0 ? [] : ["--- recent messages ---"]),
   ].join("\n");
 
@@ -309,47 +372,128 @@ export function renderReplacementHandoff(
 
   const kept = new Map<string, string>();
   let recentSize = 0;
-  for (const row of history.latest) {
-    const text = historyExcerpt(renderHandoffMessage(row), 8_000);
+  // Redaction scans the entire source. Keep that rendering while dividing the spare budget.
+  const scope = options.readReports;
+  const ordered = sortChronological([
+    ...history.recent,
+    ...history.latest.filter((row) => !history.recent.some((candidate) => candidate.id === row.id)),
+  ]);
+  const table =
+    scope && options.question && options.triggerMessageId
+      ? tableLookup(options.question, ordered, options.triggerMessageId)
+      : undefined;
+  const excerpt =
+    table &&
+    scope &&
+    table.source.channelId === scope.channelId &&
+    table.source.threadId === scope.threadRootId &&
+    !table.source.attachments.length &&
+    !table.source.blockTitle &&
+    (render(table.source).endsWith(`\n${table.source.body}`) || render.compactedIds.has(table.source.id))
+      ? { id: table.source.id, text: renderHandoffMessage({ ...table.source, body: table.body }) }
+      : undefined;
+  const { compactedIds } = render;
+  const textFor = (row: HistoryMessageRow) => (excerpt?.id === row.id ? excerpt.text : render(row));
+  const latest = history.latest.map((row) => ({ row, full: textFor(row) }));
+  for (const { row, full } of latest) {
+    const text = historyExcerpt(full, 8_000);
     kept.set(row.id, text);
     recentSize += text.length + 2;
   }
 
   const older: string[] = [];
   let olderSize = 0;
+  const questionFor = (row: HistoryMessageRow) =>
+    row.origin === "app" &&
+    row.authorType === "person" &&
+    row.meta?.readOutside !== true &&
+    row.id !== options.triggerMessageId
+      ? options.question
+      : undefined;
   const recentBudget = RECENT_CHARACTERS + (STEPS_CHARACTERS - stepSize) - extrasSize;
   for (const row of history.recent) {
     if (kept.has(row.id)) continue;
-    const text = renderHandoffMessage(row);
+    const text = textFor(row);
     if (recentSize + text.length + 2 <= recentBudget) {
       kept.set(row.id, text);
       recentSize += text.length + 2;
     } else if (olderSize + 600 + 2 <= OLDER_CHARACTERS) {
-      const excerpt = historyExcerpt(text, 600);
+      const readable = compactedIds.has(row.id) || (!row.attachments.length && text.endsWith(`\n${row.body}`));
+      const excerpt = historyExcerpt(text, 600, readable ? questionFor(row) : undefined);
       older.push(excerpt);
       olderSize += excerpt.length + 2;
     }
   }
 
   let spare = HANDOFF_CHARACTERS - HEADER_CHARACTERS - stepSize - olderSize - recentSize - extrasSize;
-  for (const row of history.latest) {
+  for (const { row, full } of latest) {
     const previous = kept.get(row.id) ?? "";
-    const expanded = historyExcerpt(renderHandoffMessage(row), previous.length + Math.max(0, spare));
+    if (previous === full) continue;
+    const expanded = historyExcerpt(full, previous.length + Math.max(0, spare), questionFor(row));
     kept.set(row.id, expanded);
     spare -= expanded.length - previous.length;
   }
 
-  const ordered = sortChronological([
-    ...history.recent,
-    ...history.latest.filter((row) => !history.recent.some((candidate) => candidate.id === row.id)),
-  ]);
-  const recentText = ordered.flatMap((row) => (kept.has(row.id) ? [kept.get(row.id)] : [])).join("\n\n");
+  // Only after budgeting: the full source must have survived both omission and redaction.
+  // Work from the rows themselves. Text pasted into a message, even a whole transcript,
+  // must never be treated as a new message or rewritten as part of the header.
+  const reports = reportView();
+  const latestIds = new Set(latest.map(({ row }) => row.id));
+  let day = "";
+  const recentText = ordered
+    .flatMap((row) => {
+      const text = kept.get(row.id);
+      const body = reports(
+        row,
+        !!options.triggerMessageId &&
+          row.id !== options.triggerMessageId &&
+          !row.attachments.length &&
+          !!text?.endsWith(`\n${row.body}`),
+      );
+      if (!text) return [];
+      const line = body === row.body ? text : renderHandoffMessage({ ...row, body });
+      if (!options.searchable) return [line];
+      const id = `[messageId: ${row.id}]\n`;
+      const date = row.createdAt.toISOString().slice(0, 10);
+      const prefix = `${id}[${date}T`;
+      if (!line.startsWith(prefix)) {
+        day = "";
+        return [line];
+      }
+      const keepId =
+        latestIds.has(row.id) ||
+        excerpt?.id === row.id ||
+        compactedIds.has(row.id) ||
+        row.id === options.triggerMessageId ||
+        row.attachments.length > 0 ||
+        stepsByMessageId.has(row.id) ||
+        line.includes("[... omitted");
+      const content = day === date ? `[${line.slice(prefix.length)}` : line.slice(id.length);
+      day = date;
+      return [keepId ? id + content : content];
+    })
+    .join("\n\n");
 
+  const fields =
+    scope && options.question && !history.hasOlder && !older.length
+      ? recordFields(
+          options.question,
+          options.requesterId,
+          ordered,
+          compactedIds,
+          (row) =>
+            !row.attachments.length &&
+            !row.blockTitle &&
+            kept.get(row.id) === render(row) &&
+            (compactedIds.has(row.id) || render(row).endsWith(`\n${row.body}`)),
+        )
+      : undefined;
   const packet = [
     header,
     ...(extras.length > 0 ? [...extras, "--- recent messages ---"] : []),
     recentText,
-    "--- older excerpts ---",
+    ...(fields && fields.length + 2 <= spare ? [fields] : []),
+    ...(!options.searchable || older.length ? ["--- older excerpts ---"] : []),
     ...[...older].reverse(),
     "--- captured work steps ---",
     ...(stepLines.length > 0 ? stepLines : ["Captured work steps are unavailable."]),
@@ -464,7 +608,11 @@ export async function lastFiringSteps(
 /**
  * Renders the <= 8,000-character routine handoff packet for a routine's own conversation room.
  */
-export function renderRoutineHandoff(history: HandoffHistory, lastSteps?: string | null): BuiltHandoff | null {
+export function renderRoutineHandoff(
+  history: HandoffHistory,
+  lastSteps?: string | null,
+  render = renderHandoffMessage,
+): BuiltHandoff | null {
   const steps = lastSteps ? clipSteps(lastSteps, ROUTINE_STEPS_CHARACTERS) : null;
   if (history.recent.length === 0 && !steps) return null;
   const header = [
@@ -486,7 +634,7 @@ export function renderRoutineHandoff(history: HandoffHistory, lastSteps?: string
   const kept = new Map<string, string>();
   let size = 0;
   for (const row of history.recent) {
-    const text = historyExcerpt(renderHandoffMessage(row), ROUTINE_MESSAGE_CHARACTERS);
+    const text = historyExcerpt(render(row), ROUTINE_MESSAGE_CHARACTERS);
     if (size + text.length + 2 > budget) break;
     kept.set(row.id, text);
     size += text.length + 2;
@@ -532,7 +680,16 @@ export async function buildReplacementHandoff(
     triggerMessageId: string;
     background?: boolean;
   },
-  options: { excludeMessageId?: string | null; routine?: boolean; capped?: boolean } = {},
+  options: {
+    excludeMessageId?: string | null;
+    burstIds?: string[];
+    routine?: boolean;
+    capped?: boolean;
+    searchable?: boolean;
+    readReports?: boolean;
+    requesterId?: string | null;
+    question?: string;
+  } = {},
 ): Promise<BuiltHandoff | null> {
   let scope: ConversationScope;
   try {
@@ -549,18 +706,37 @@ export async function buildReplacementHandoff(
 
   const isRoutine = options.routine === true || Boolean(run.background) || scope.routineRoom;
 
-  if (isRoutine) {
-    const [history, lastSteps] = await Promise.all([
-      readHandoffHistory(db, scope, { excludeMessageId: options.excludeMessageId }),
-      lastFiringSteps(db, run).catch(() => null),
-    ]);
-    return renderRoutineHandoff(history, lastSteps);
-  }
-
-  const history = await readHandoffHistory(db, scope, {
-    excludeMessageId: options.excludeMessageId,
+  const render = packetRenderer({
+    readReports: options.readReports && !isRoutine ? scope : undefined,
+    triggerMessageId: run.triggerMessageId,
+    question: options.question,
   });
 
+  if (isRoutine) {
+    const [history, lastSteps] = await Promise.all([
+      readHandoffHistory(
+        db,
+        scope,
+        {
+          excludeMessageId: options.excludeMessageId,
+          burstIds: options.burstIds,
+        },
+        render,
+      ),
+      lastFiringSteps(db, run).catch(() => null),
+    ]);
+    return renderRoutineHandoff(history, lastSteps, render);
+  }
+
+  const history = await readHandoffHistory(
+    db,
+    scope,
+    {
+      excludeMessageId: options.excludeMessageId,
+      burstIds: options.burstIds,
+    },
+    render,
+  );
   // Batch-load captured work steps for the recent messages' runs without spawning any provider process.
   const runIds: string[] = [];
   const messageByRunId = new Map<string, string>();
@@ -587,18 +763,27 @@ export async function buildReplacementHandoff(
       ? tabCompacted(db, scope.orgId, scope.channelId, scope.sessionWindow.spans).catch(() => null)
       : null,
   ]);
-
   const stepsByMessageId = new Map<string, string>();
   for (const [runId, stepText] of stepsByRun) {
     const messageId = messageByRunId.get(runId);
     if (messageId) stepsByMessageId.set(messageId, stepText);
   }
 
-  return renderReplacementHandoff(history, stepsByMessageId, {
-    earlierChat: scope.hasEarlierChat,
-    ...(capped ? { capped } : {}),
-    ...(compacted ? { compacted } : {}),
-  });
+  return renderReplacementHandoff(
+    history,
+    stepsByMessageId,
+    {
+      searchable: options.searchable,
+      readReports: options.readReports ? scope : undefined,
+      requesterId: options.requesterId,
+      earlierChat: scope.hasEarlierChat,
+      triggerMessageId: run.triggerMessageId,
+      question: options.question,
+      ...(capped ? { capped } : {}),
+      ...(compacted ? { compacted } : {}),
+    },
+    render,
+  );
 }
 
 /**
@@ -625,11 +810,12 @@ export async function recentConversation(
     threadRootId: replyThreadOf(run),
     runId: run.id,
   });
-  const history = await readHandoffHistory(db, scope, { excludeMessageId: options.excludeMessageId });
+  const render = packetRenderer();
+  const history = await readHandoffHistory(db, scope, { excludeMessageId: options.excludeMessageId }, render);
   const kept: string[] = [];
   let size = 0;
   for (const row of sortChronological(history.recent).reverse()) {
-    const text = historyExcerpt(renderHandoffMessage(row), options.perMessage);
+    const text = historyExcerpt(render(row), options.perMessage);
     if (size + text.length + 2 > options.limit) break;
     kept.push(text);
     size += text.length + 2;
@@ -731,48 +917,22 @@ async function workInProgress(db: Executor, scope: ConversationScope) {
   return lines.length > 0 ? lines.slice(0, 3).join("\n") : null;
 }
 
-/**
- * Classifies why a computer turn is starting a new CLI session (`!session.resume`) for telemetry in `agent_run_steps`
- * and `agent_work_events` (docs/adr/doug-0092-history-recall-and-session-handoff.md).
- */
-export async function classifyHandoffReason(
-  db: Executor,
-  run: {
-    id: string;
-    orgId: string;
-    agentId: string;
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-  },
-  plan: {
-    kind: string;
-    session?: { id: string; machineId: string };
-    account?: { id: string; standsInFor?: unknown };
-    standIn?: unknown;
-  },
-  flags: {
-    sessionLost?: boolean;
-    modelRefused?: boolean;
-    lockedStandIn?: boolean;
-    spill?: boolean;
-    accountMove?: boolean;
-    sessionCap?: boolean;
-    stageComplete?: boolean;
-  } = {},
-): Promise<HandoffReason> {
-  if (flags.stageComplete) return "stage_complete";
-  if (flags.sessionCap) return "session_cap";
-  if (flags.sessionLost) return "session_lost";
-  if (flags.modelRefused) return "model_refused";
-  if (flags.lockedStandIn || plan.standIn) return "provider_switch";
-  if (flags.spill) return "machine_switch";
-  if (flags.accountMove || plan.account?.standsInFor) return "account_switch";
+interface ConversationRun {
+  id: string;
+  orgId: string;
+  agentId: string;
+  channelId: string;
+  threadRootId: string;
+  triggerMessageId: string;
+}
 
+/** One snapshot of the previous run and its last model call, even when web reads arrived later.
+ * The label follows the last brain, while rotation follows the last computer session. */
+function previousTurn(db: Executor, run: ConversationRun, purpose: "label" | "rotation") {
   const conversation = replyThreadOf(run) ?? run.channelId;
-  const { agentRuns } = schema;
-
-  const [prevRun] = await db
+  const { agentRuns, usageRecords } = schema;
+  const session = purpose === "rotation";
+  const prev = db
     .select({
       id: agentRuns.id,
       brain: agentRuns.brain,
@@ -787,13 +947,85 @@ export async function classifyHandoffReason(
         eq(agentRuns.agentId, run.agentId),
         eq(agentRuns.channelId, run.channelId),
         conversation === run.channelId ? inChannelRun(sql`${agentRuns}`) : eq(agentRuns.threadRootId, conversation),
-        isNotNull(agentRuns.brainSessionId),
+        session ? isNotNull(agentRuns.brainSessionId) : isNotNull(agentRuns.brain),
         ne(agentRuns.id, run.id),
       ),
     )
-    .orderBy(desc(agentRuns.createdAt))
-    .limit(1);
+    .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
+    .limit(1)
+    .as("previous_run");
+  const call = db
+    .select({
+      id: usageRecords.id,
+      model: usageRecords.model,
+      machineId: usageRecords.machineId,
+      accountId: usageRecords.brainAccountId,
+    })
+    .from(usageRecords)
+    .where(
+      and(
+        eq(usageRecords.orgId, run.orgId),
+        eq(usageRecords.runId, prev.id),
+        agentModelUsage(),
+        session ? undefined : eq(prev.brain, "model"),
+      ),
+    )
+    .orderBy(desc(usageRecords.createdAt), desc(usageRecords.id))
+    .limit(1)
+    .as("model_call");
+  const busy = session
+    ? sql<boolean>`exists (select 1 from ${agentRuns}
+    where ${agentRuns.orgId} = ${run.orgId} and ${agentRuns.agentId} = ${run.agentId}
+      and ${agentRuns.brainSessionId} = ${prev.sessionId} and ${agentRuns.id} <> ${run.id}
+      and (${agentRuns.workId} is not null or ${agentRuns.status} in ('queued', 'running', 'waiting_input', 'waiting_approval')))`
+    : sql<boolean>`false`;
+  return db
+    .select({
+      runId: prev.id,
+      purpose: sql<string>`${purpose}::text`,
+      brain: prev.brain,
+      status: prev.status,
+      workId: prev.workId,
+      busy,
+      callId: call.id,
+      model: call.model,
+      machineId: call.machineId,
+      accountId: call.accountId,
+    })
+    .from(prev)
+    .leftJoinLateral(call, sql`true`);
+}
 
+type Previous = Awaited<ReturnType<typeof previousTurn>>[number];
+
+type HandoffPlan = {
+  kind: string;
+  session?: { id: string; machineId: string };
+  account?: { id: string; standsInFor?: unknown };
+  standIn?: unknown;
+};
+
+type HandoffFlags = {
+  sessionLost?: boolean;
+  modelRefused?: boolean;
+  lockedStandIn?: boolean;
+  spill?: boolean;
+  accountMove?: boolean;
+  sessionCap?: boolean;
+  stageComplete?: boolean;
+};
+
+function knownReason(plan: HandoffPlan, flags: HandoffFlags): HandoffReason | undefined {
+  if (flags.stageComplete) return "stage_complete";
+  if (flags.sessionCap) return "session_cap";
+  if (flags.sessionLost) return "session_lost";
+  if (flags.modelRefused) return "model_refused";
+  if (flags.lockedStandIn || plan.standIn) return "provider_switch";
+  if (flags.spill) return "machine_switch";
+  if (flags.accountMove || plan.account?.standsInFor) return "account_switch";
+}
+
+function rotationReason(plan: HandoffPlan, prevRun?: Previous): HandoffReason {
   if (!prevRun) return "first";
   if (prevRun.brain && prevRun.brain !== "model" && prevRun.brain !== plan.kind) {
     return "provider_switch";
@@ -808,42 +1040,12 @@ export async function classifyHandoffReason(
     return "busy_parallel";
   }
 
-  const prevUsage = await lastModelCall(db, run.orgId, prevRun.id);
-  if (prevUsage?.machineId && plan.session?.machineId && prevUsage.machineId !== plan.session.machineId) {
+  if (prevRun.machineId && plan.session?.machineId && prevRun.machineId !== plan.session.machineId) {
     return "machine_switch";
   }
-  if ((prevUsage?.accountId ?? null) !== (plan.account?.id ?? null) && prevUsage !== undefined) {
-    return "account_switch";
-  }
-
-  const [busyOther] = await db
-    .select({ id: agentRuns.id })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, run.orgId),
-        eq(agentRuns.agentId, run.agentId),
-        eq(agentRuns.brainSessionId, prevRun.sessionId ?? ""),
-        ne(agentRuns.id, run.id),
-        sql`(${agentRuns.workId} is not null or ${agentRuns.status} in ('queued', 'running', 'waiting_input', 'waiting_approval'))`,
-      ),
-    )
-    .limit(1);
-  if (busyOther) return "busy_parallel";
-
+  if (prevRun.callId && prevRun.accountId !== (plan.account?.id ?? null)) return "account_switch";
+  if (prevRun.busy) return "busy_parallel";
   return "rotation";
-}
-
-/** Web reads and other services may be billed after the model has finished. */
-async function lastModelCall(db: Executor, orgId: string, runId: string) {
-  const { usageRecords } = schema;
-  const [call] = await db
-    .select({ model: usageRecords.model, machineId: usageRecords.machineId, accountId: usageRecords.brainAccountId })
-    .from(usageRecords)
-    .where(and(eq(usageRecords.orgId, orgId), eq(usageRecords.runId, runId), agentModelUsage()))
-    .orderBy(desc(usageRecords.createdAt), desc(usageRecords.id))
-    .limit(1);
-  return call;
 }
 
 /** A run's AI as the line under its reply names it: the computer brain's name, or the API model's label. */
@@ -893,52 +1095,60 @@ export function forgetConversationBrain(run: {
   caches.orgResources.delete(lastBrainKey(run));
 }
 
-/**
- * The AI this conversation's last run of the agent thought with, when it is another than this turn's: the hand-off a
- * person sees under the reply (`meta.handoff`, docs/adr/doug-0092-history-recall-and-session-handoff.md, addendum
- * 2026-12-18). Null on the conversation's first run, or when the AI is the same.
- */
-export async function brainSwitchOf(
-  db: Executor,
-  run: {
-    id: string;
-    orgId: string;
-    agentId: string;
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-  },
-  now: { kind: string; model?: string | null },
-): Promise<{ from: string; to: string } | null> {
+type BrainLabel = { kind: string; model?: string | null };
+
+function switchOf(now: BrainLabel, from: string) {
   const to = brainLabel(now.kind, now.model);
-  if (cachesEnabled() && !("rollback" in db)) {
-    const cached = caches.orgResources.get(lastBrainKey(run)) as CachedLastBrain | undefined;
-    if (cached && cached.runId !== run.id) {
-      return cached.label === to ? null : { from: cached.label, to };
-    }
-  }
-  const conversation = replyThreadOf(run) ?? run.channelId;
-  const { agentRuns } = schema;
-  const [prev] = await db
-    .select({ id: agentRuns.id, brain: agentRuns.brain })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, run.orgId),
-        eq(agentRuns.agentId, run.agentId),
-        eq(agentRuns.channelId, run.channelId),
-        conversation === run.channelId ? inChannelRun(sql`${agentRuns}`) : eq(agentRuns.threadRootId, conversation),
-        isNotNull(agentRuns.brain),
-        ne(agentRuns.id, run.id),
-      ),
-    )
-    .orderBy(desc(agentRuns.createdAt))
-    .limit(1);
-  if (!prev?.brain) return null;
-  const prevModel = prev.brain === "model" ? (await lastModelCall(db, run.orgId, prev.id))?.model : null;
-  const from = brainLabel(prev.brain, prevModel);
-  if (cachesEnabled() && !("rollback" in db)) {
-    caches.orgResources.set(lastBrainKey(run), { runId: prev.id, label: from } satisfies CachedLastBrain);
-  }
   return from === to ? null : { from, to };
+}
+
+/** A rotation may follow a computer run even when the most recent reply used the
+ * API. Fetch both previous turns in one snapshot, keeping their selectors distinct.
+ * Do not consult usage for a known reason or a label that is already on the reply. */
+export async function sessionHandoffInfo(
+  db: Executor,
+  run: ConversationRun,
+  plan: HandoffPlan,
+  options: {
+    reason?: HandoffFlags;
+    label?: BrainLabel;
+  },
+) {
+  const reason = options.reason && knownReason(plan, options.reason);
+  const rotation = options.reason && !reason ? previousTurn(db, run, "rotation") : undefined;
+  const key = options.label && cachesEnabled() && !("rollback" in db) ? lastBrainKey(run) : undefined;
+  const cached = key ? (caches.orgResources.get(key) as CachedLastBrain | undefined) : undefined;
+  const previous = cached && cached.runId !== run.id ? cached.label : undefined;
+  const label = options.label && !previous ? previousTurn(db, run, "label") : undefined;
+  const rows = await (rotation && label ? rotation.unionAll(label) : (rotation ?? label ?? []));
+  const last = rows.find((r) => r.purpose === "label");
+  const from = last?.brain ? brainLabel(last.brain, last.model) : previous;
+  // A recheck can read an older label after this turn has already published
+  // its own. Only fill an empty cache, including across the awaited query.
+  if (key && !cached && last && from && !caches.orgResources.get(key)) {
+    caches.orgResources.set(key, { runId: last.runId, label: from } satisfies CachedLastBrain);
+  }
+  return {
+    reason:
+      reason ??
+      rotationReason(
+        plan,
+        rows.find((r) => r.purpose === "rotation"),
+      ),
+    moved: options.label && from ? switchOf(options.label, from) : null,
+  };
+}
+
+export async function classifyHandoffReason(
+  db: Executor,
+  run: ConversationRun,
+  plan: HandoffPlan,
+  flags: HandoffFlags = {},
+): Promise<HandoffReason> {
+  return (await sessionHandoffInfo(db, run, plan, { reason: flags })).reason;
+}
+
+/** The AI named under a reply when it changed, once per run (doug-0092). */
+export async function brainSwitchOf(db: Executor, run: ConversationRun, now: BrainLabel) {
+  return (await sessionHandoffInfo(db, run, now, { label: now })).moved;
 }

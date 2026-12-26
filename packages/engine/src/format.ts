@@ -3,6 +3,20 @@ import { cutText, pgSafeText } from "@dougbot/tokens/text";
 
 export { cutText, pgSafeText };
 
+/** A complete format instruction after a question. Additional work must keep its tools. */
+export function singleValueFormat(text: string) {
+  return /^(?:responda (?:apenas|somente|s[oó]) com (?:o|a) (?:n[uú]mero|valor|nome|c[oó]digo)|(?:return|give(?: me)?|answer with) (?:only|just) the (?:number|value|name|code))\.?$/i.test(
+    text,
+  );
+}
+
+/** Only an entire instruction for two comma-separated values. */
+export function pairFormat(text: string) {
+  return /^(?:(?:responda|retorne|informe)(?: (?:s[oó]|apenas|somente))?(?: com)? (?:os )?dois valores separados por v[ií]rgula|(?:return|give(?: me)?|answer with) (?:only |just )?(?:(?:those |the )?two values separated by (?:a )?comma|two comma-separated values))\.?$/i.test(
+    text,
+  );
+}
+
 /** `cutText` for text people read: a cut ends in "…", never passing for the whole. */
 export const cutMarked = (text: string, max: number) =>
   max < 1 ? "" : text.length > max ? `${cutText(text, max - 1)}…` : text;

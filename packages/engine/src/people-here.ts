@@ -79,9 +79,7 @@ export function whoIsWhoBlock(people: PersonHere[], personal: boolean): string {
   const more = people.length - shown.length;
   return [
     "# Who is who",
-    personal
-      ? "You work for everyone here."
-      : "You work for everyone here: never turn someone down for who they are, or send them to ask someone else; what needs approval asks by itself. An owner is the boss: their word stands over the others'.",
+    personal ? "You work for everyone here." : "You work for everyone here. An owner's word takes precedence.",
     ...shown.map((p) => `- ${p.name}${p.handle ? ` (@${p.handle})` : ""}: ${personIs(p, personal)}.`),
     more > 0 ? `- And ${more} more ${more > 1 ? "people" : "person"} on the team.` : "",
   ]

@@ -20,10 +20,8 @@ import {
 } from "@dougbot/db";
 import { type BlockSpec, blockSpecText, parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { type AgentsDmReads, agentsDmReads, readerOf } from "../agents-dm-reads";
-import { runAuthorityById, UUID } from "../authority";
+import { runAuthorityForHeader, UUID } from "../authority";
 import { blockShows } from "../block-state";
-import { caches } from "../cache";
-import { getChannelCached } from "../channel-cache";
 import { inSessionSql, type SessionWindow, sessionWindowAt } from "../conversation-sessions";
 import { isAgentOnlyDm } from "../dms";
 import { quietNoticeSql } from "../notices";
@@ -45,7 +43,18 @@ import { visualPageText } from "./visual-page-text";
  * and re-verifies returned rows after reading to prevent TOCTOU leaks across concurrent resets, deletes or edits.
  */
 
-const { agentRuns, agents, artifacts, artifactVersions, blobs, blockStates, channelMembers, messages, users } = schema;
+const {
+  agentRuns,
+  agents,
+  artifacts,
+  artifactVersions,
+  blobs,
+  blockStates,
+  channelMembers,
+  channels,
+  messages,
+  users,
+} = schema;
 
 export const HISTORY_UNAVAILABLE_MESSAGE = "History is unavailable in this conversation.";
 
@@ -98,8 +107,14 @@ export interface HistoryAttachment {
 }
 
 export interface HistoryMessageRow {
+  /** Internal provenance for rendering consecutive messages in a session handoff. */
+  origin?: schema.MessageOrigin;
+  channelId?: string;
+  threadId?: string | null;
   id: string;
   createdAt: Date;
+  /** PostgreSQL orders ties within the millisecond before it compares UUIDs. */
+  micros?: number;
   editedAt: Date | null;
   authorType: "person" | "agent" | "app";
   authorUserId: string | null;
@@ -116,12 +131,18 @@ export interface HistoryMessageRow {
   agentRunId: string | null;
   meta: Record<string, unknown>;
   attachments: HistoryAttachment[];
+  /** A linked page's title, or null if the scoped lookup found none. */
+  blockTitle?: string | null;
 }
 
 export interface HistorySelection {
+  /** Messages already delivered in the current request, outside a replacement handoff. */
+  excludeIds?: string[];
   messageId?: string;
   before?: string;
   author?: "user" | "assistant";
+  /** Search returns page hints, never attachment details or file bytes. */
+  search?: { after: string | null };
   limit: number;
 }
 
@@ -131,31 +152,35 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
 
-  const [[run], cachedChannel, authority] = await Promise.all([
-    db
-      .select({
-        id: agentRuns.id,
-        orgId: agentRuns.orgId,
-        agentId: agentRuns.agentId,
-        channelId: agentRuns.channelId,
-        threadRootId: agentRuns.threadRootId,
-        triggerMessageId: agentRuns.triggerMessageId,
-        replyInThread: agentRuns.replyInThread,
-        background: agentRuns.background,
-        createdAt: agentRuns.createdAt,
-      })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.id, ctx.runId),
-          eq(agentRuns.orgId, ctx.orgId),
-          eq(agentRuns.agentId, ctx.agentId),
-          eq(agentRuns.channelId, ctx.channelId),
-        ),
+  const [run] = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      background: agentRuns.background,
+      createdAt: agentRuns.createdAt,
+      channel: { kind: channels.kind, visibility: channels.visibility, dmKey: channels.dmKey },
+      agentMember: sql<boolean>`exists (select 1 from ${channelMembers}
+        where ${channelMembers.orgId} = ${agentRuns.orgId} and ${channelMembers.channelId} = ${agentRuns.channelId}
+        and ${channelMembers.agentId} = ${agentRuns.agentId})`,
+    })
+    .from(agentRuns)
+    .innerJoin(channels, and(eq(channels.orgId, agentRuns.orgId), eq(channels.id, agentRuns.channelId)))
+    .where(
+      and(
+        isNull(channels.deletedAt),
+        isNull(channels.archivedAt),
+        eq(agentRuns.id, ctx.runId),
+        eq(agentRuns.orgId, ctx.orgId),
+        eq(agentRuns.agentId, ctx.agentId),
+        eq(agentRuns.channelId, ctx.channelId),
       ),
-    getChannelCached(db, ctx.orgId, ctx.channelId),
-    runAuthorityById(db, ctx.orgId, ctx.runId),
-  ]);
+    )
+    .limit(1);
   if (!run) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
   // If the caller supplied threadRootId, it must match the run's threadRootId (or channelId for flat runs).
@@ -163,8 +188,8 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
 
-  const channel = cachedChannel && !cachedChannel.deletedAt && !cachedChannel.archivedAt ? cachedChannel : null;
-  if (!channel) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
+  // Check channel state and access in the same snapshot as the run that anchors the read.
+  const channel = run.channel;
 
   // Routine room key must belong to this agent (`routineRoomKey`: `routine|a:<agent>|r:<routine>`; the check read
   // `a:<agent>` before 2026-12-06, so no routine room's history or handoff was ever read).
@@ -175,29 +200,17 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
 
   // Verify the agent can access this channel: a public channel, or an explicit channel_members row.
   const isPublicChannel = channel.kind === "channel" && channel.visibility === "public" && !routineRoom;
+  if (!isPublicChannel && run.agentMember !== true && String(run.agentMember) !== "t") {
+    throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
+  }
+
+  const authority = await runAuthorityForHeader(db, run);
   const agentsDm = isAgentOnlyDm(channel) && !routineRoom;
   const checkPerson = !agentsDm && !routineRoom && authority.kind === "person";
   const threadRootId = replyThreadOf(run);
   const kind: "thread" | "channel" = threadRootId ? "thread" : "channel";
 
-  // Always read the fresh sessionWindow from DB (clearing the cache entry so concurrent resets in tests/other
-  // connections are seen immediately).
-  caches.sessions.delete(`${ctx.orgId}:${ctx.channelId}`);
-
-  const [agentMemberRows, membership, readsRows, dmReads, sessionWindow, threadInfo] = await Promise.all([
-    !isPublicChannel
-      ? db
-          .select({ id: channelMembers.id })
-          .from(channelMembers)
-          .where(
-            and(
-              eq(channelMembers.orgId, ctx.orgId),
-              eq(channelMembers.channelId, ctx.channelId),
-              eq(channelMembers.agentId, ctx.agentId),
-            ),
-          )
-          .limit(1)
-      : Promise.resolve(null),
+  const [membership, readsRows, dmReads, sessionWindow, threadInfo] = await Promise.all([
     checkPerson ? getMembership(db as Database, authority.personId, ctx.orgId) : Promise.resolve(null),
     checkPerson && !isPublicChannel
       ? db
@@ -205,13 +218,9 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
           .then((res) => rowsOf<{ ok: boolean }>(res))
       : Promise.resolve(null),
     agentsDm ? agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : Promise.resolve(null),
-    sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id),
+    sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id, { fresh: true }),
     threadRootId ? threadRunInfo(db as Database, ctx.orgId, threadRootId).catch(() => null) : Promise.resolve(null),
   ]);
-
-  if (!isPublicChannel && !agentMemberRows?.[0]) {
-    throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
-  }
 
   if (checkPerson) {
     if (!membership || readRefusal(membership.standing)) {
@@ -382,13 +391,32 @@ export async function readConversationHistory(
   scope: ConversationScope,
   selection: HistorySelection,
 ): Promise<{ resetSessionId: string | null; messages: HistoryMessageRow[] }> {
+  const page = await readHistoryPage(db, scope, selection);
+  return { resetSessionId: scope.resetSessionId, messages: page.messages };
+}
+
+type PageKey = { id: string; at: string };
+
+/** Only an internal continuation may reuse a key. An external cursor always resolves
+ * its id in a new scoped read, including the reader check for an agents' DM. */
+export async function* handoffPages(db: Executor, scope: ConversationScope, excludeIds?: string[]) {
+  let key: PageKey | undefined;
+  do {
+    const page = await readHistoryPage(db, scope, { excludeIds, limit: 20 }, key);
+    if (!page.messages.length) return;
+    yield page.messages;
+    key = page.next;
+  } while (key);
+}
+
+async function readHistoryPage(db: Executor, scope: ConversationScope, selection: HistorySelection, cursor?: PageKey) {
   const allowed = allowedMessagesSql(scope);
   const anchorId = selection.messageId ?? selection.before;
   const singleMessage = selection.messageId !== undefined;
   // A JS Date drops microseconds. Preserve Postgres's exact key through the anchor and every internal
   // page, including a batch in an agent-only DM whose rows all turn out to belong to someone else.
   const storedTime = sql<string>`${messages.createdAt}::text`;
-  let cursor: { id: string; at: string } | undefined;
+  let next: PageKey | undefined;
   if (anchorId !== undefined) {
     if (!UUID.test(anchorId)) throw new HistoryReferenceUnavailable();
     // A direct read can check the id in its one scoped query. Check an agent-only DM's reader up front too.
@@ -417,7 +445,11 @@ export async function readConversationHistory(
   const targetCount = Math.max(1, selection.limit);
   const batchSize = scope.dmReads ? Math.max(targetCount * 3, 20) : targetCount;
 
-  const collected: (typeof messages.$inferSelect)[] = [];
+  // Include author names with the scoped page. Both joins use unique ids, so the page
+  // boundaries and the DM checks still refer to exactly one row per message.
+  const collected: { row: typeof messages.$inferSelect; at: string }[] = [];
+  const userNameMap = new Map<string, string>();
+  const agentNameMap = new Map<string, string>();
   while (collected.length < targetCount) {
     const keyset =
       selection.messageId !== undefined
@@ -427,9 +459,19 @@ export async function readConversationHistory(
               (${messages.createdAt}, ${messages.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
           : undefined;
     const rows = await db
-      .select({ row: messages, at: storedTime })
+      .select({ row: messages, at: storedTime, userName: users.name, agentName: agents.name, handle: agents.handle })
       .from(messages)
-      .where(and(allowed, authorFilter, keyset))
+      .leftJoin(users, eq(users.id, messages.authorUserId))
+      .leftJoin(agents, and(eq(agents.orgId, messages.orgId), eq(agents.id, messages.authorAgentId)))
+      .where(
+        and(
+          allowed,
+          authorFilter,
+          selection.search?.after ? gte(messages.createdAt, sql`${selection.search.after}::timestamptz`) : undefined,
+          keyset,
+          selection.excludeIds?.length ? notInArray(messages.id, selection.excludeIds) : undefined,
+        ),
+      )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(singleMessage ? 1 : batchSize);
 
@@ -444,9 +486,17 @@ export async function readConversationHistory(
         checks = await Promise.all(rows.map(({ row }) => readers.ofMessages([row.id])));
       }
     }
-    for (const [i, { row }] of rows.entries()) {
-      if (!checks || checks[i] === true) collected.push(row);
-      if (collected.length >= targetCount) break;
+    for (const [i, { row, at, userName, agentName, handle }] of rows.entries()) {
+      if (checks && checks[i] !== true) continue;
+      if (row.authorUserId && userName != null) userNameMap.set(row.authorUserId, userName);
+      if (row.authorAgentId && agentName != null) agentNameMap.set(row.authorAgentId, `${agentName} (@${handle})`);
+      collected.push({ row, at });
+      if (collected.length >= targetCount) {
+        // A DM scan may return more than one visible page. Resume at the last
+        // delivered row, never the end of the oversampled batch.
+        if (i + 1 < rows.length || rows.length === batchSize) next = { id: row.id, at };
+        break;
+      }
     }
     const last = rows.at(-1);
     if (singleMessage || !last || rows.length < batchSize) break;
@@ -457,80 +507,67 @@ export async function readConversationHistory(
     throw new HistoryReferenceUnavailable();
   }
 
-  // Batch-load author names and artifact metadata for attachments.
-  const linkedByMessage = collected.map((m) => linkedArtifactIdsOf(m.meta));
-  const userIds = [...new Set(collected.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
-  const agentIds = [...new Set(collected.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const artifactIds = [...new Set(linkedByMessage.flatMap((refs) => refs.map((a) => a.id)))];
-
-  const [userRows, agentRows, artifactRows] = await Promise.all([
-    userIds.length > 0
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
-      : Promise.resolve([]),
-    agentIds.length > 0
-      ? db
-          .select({ id: agents.id, name: agents.name, handle: agents.handle })
-          .from(agents)
-          .where(and(eq(agents.orgId, scope.orgId), inArray(agents.id, agentIds)))
-      : Promise.resolve([]),
-    artifactIds.length > 0
-      ? db
-          .select({
-            id: artifacts.id,
-            title: artifacts.title,
-            kind: artifacts.kind,
-            currentVersion: artifacts.currentVersion,
-          })
-          .from(artifacts)
-          .where(and(eq(artifacts.orgId, scope.orgId), inArray(artifacts.id, artifactIds), isNull(artifacts.deletedAt)))
-      : Promise.resolve([]),
-  ]);
-
-  const artifactMap = new Map(artifactRows.map((a) => [a.id, a]));
-  const versionMap = new Map<string, { contentType: string; size: number; fileName: string | null }>();
-  if (artifactRows.length > 0) {
-    // Only fetch the exact `(artifact_id, version)` rows needed (each artifact's `currentVersion` plus any
-    // explicitly referenced historical version), avoiding loading every past version of long-lived files.
-    const neededPairs = new Map<string, { artifactId: string; version: number }>();
-    for (const a of artifactRows) {
-      neededPairs.set(`${a.id}:${a.currentVersion}`, { artifactId: a.id, version: a.currentVersion });
+  // Keep the version named in each message. An absent version means "current", a
+  // missing explicit version must never substitute some other file's name or size.
+  const refs = collected.map(({ row }) => linkedArtifactIdsOf(row.meta));
+  const linkKey = (ref: { id: string; version?: number }) => `${ref.id.toLowerCase()}:${ref.version ?? ""}`;
+  const requested = new Map(refs.flat().map((ref) => [linkKey(ref), ref]));
+  const artifactsByVersion = new Map<
+    string,
+    {
+      title: string;
+      kind: string;
+      fileName: string | null;
+      contentType: string | null;
+      size: number | null;
     }
-    for (const refs of linkedByMessage) {
-      for (const ref of refs) {
-        if (ref.version !== undefined && artifactMap.has(ref.id)) {
-          neededPairs.set(`${ref.id}:${ref.version}`, { artifactId: ref.id, version: ref.version });
-        }
-      }
-    }
-    const pairList = [...neededPairs.values()];
-    const vRows = await db
-      .select({
-        artifactId: artifactVersions.artifactId,
-        version: artifactVersions.version,
-        contentType: artifactVersions.contentType,
-        size: artifactVersions.size,
-        fileName: artifactVersions.fileName,
-      })
-      .from(artifactVersions)
+  >();
+  const pages = new Map<string, string>();
+  if (requested.size > 0 && selection.search) {
+    const rows = await db
+      .select({ id: artifacts.id, title: artifacts.title })
+      .from(artifacts)
       .where(
         and(
-          eq(artifactVersions.orgId, scope.orgId),
-          sql`(${artifactVersions.artifactId}, ${artifactVersions.version}) in (${sql.join(
-            pairList.map((p) => sql`(${p.artifactId}::uuid, ${p.version}::int)`),
-            sql`, `,
-          )})`,
+          eq(artifacts.orgId, scope.orgId),
+          isNull(artifacts.deletedAt),
+          inArray(artifacts.kind, ["block", "html"]),
+          inArray(artifacts.id, [...new Set([...requested.values()].map((a) => a.id))]),
         ),
       );
-    for (const v of vRows) {
-      versionMap.set(`${v.artifactId}:${v.version}`, v);
-      if (!versionMap.has(v.artifactId)) versionMap.set(v.artifactId, v);
+    for (const row of rows) pages.set(row.id, row.title);
+  } else if (requested.size > 0) {
+    const rows = await db
+      .select({
+        id: artifacts.id,
+        title: artifacts.title,
+        kind: artifacts.kind,
+        requested: sql<string | null>`ref.version::text`,
+        fileName: artifactVersions.fileName,
+        contentType: artifactVersions.contentType,
+        size: artifactVersions.size,
+      })
+      .from(artifacts)
+      .innerJoin(
+        sql`jsonb_to_recordset(${JSON.stringify([...requested.values()])}::jsonb) as ref(id uuid, version bigint)`,
+        sql`ref.id = ${artifacts.id}`,
+      )
+      .leftJoin(
+        artifactVersions,
+        and(
+          eq(artifactVersions.orgId, artifacts.orgId),
+          eq(artifactVersions.artifactId, artifacts.id),
+          sql`${artifactVersions.version} = coalesce(ref.version, ${artifacts.currentVersion})`,
+        ),
+      )
+      .where(and(eq(artifacts.orgId, scope.orgId), isNull(artifacts.deletedAt)));
+    for (const row of rows) {
+      artifactsByVersion.set(`${row.id}:${row.requested ?? ""}`, row);
+      if (row.kind === "block" || row.kind === "html") pages.set(row.id, row.title);
     }
   }
 
-  const userNameMap = new Map(userRows.map((u) => [u.id, u.name]));
-  const agentNameMap = new Map(agentRows.map((a) => [a.id, `${a.name} (@${a.handle})`]));
-
-  const mapped: HistoryMessageRow[] = collected.map((m, idx) => {
+  const mapped: HistoryMessageRow[] = collected.map(({ row: m, at }, index) => {
     const isOwnAgent = m.authorType === "agent" && m.authorAgentId === scope.agentId;
     const author: "user" | "assistant" = isOwnAgent ? "assistant" : "user";
     const authorName =
@@ -544,23 +581,29 @@ export async function readConversationHistory(
             ? (agentNameMap.get(m.authorAgentId) ?? "agent")
             : "agent";
 
-    const attachments = extractMetaAttachments(m.meta);
-    for (const ref of linkedByMessage[idx] ?? []) {
-      const art = artifactMap.get(ref.id);
+    const attachments = selection.search ? [] : extractMetaAttachments(m.meta);
+    let blockTitle: string | null = null;
+    for (const ref of refs[index] ?? []) {
+      blockTitle ??= pages.get(ref.id.toLowerCase()) ?? null;
+      const art = artifactsByVersion.get(linkKey(ref));
       if (!art) continue;
-      const ver = versionMap.get(`${art.id}:${ref.version ?? art.currentVersion}`) ?? versionMap.get(art.id);
-      const existing = attachments.find((a) => a.id === art.id);
+      const existing = attachments.find((a) => a.id === ref.id);
       if (existing) {
-        if (existing.name === "file" && art.title) existing.name = ver?.fileName ?? art.title;
-        if (existing.mimeType === "application/octet-stream" && ver?.contentType) existing.mimeType = ver.contentType;
-        if (existing.size === 0 && ver?.size) existing.size = ver.size;
+        if (existing.name === "file") existing.name = art.fileName ?? art.title;
+        if (existing.mimeType === "application/octet-stream" && art.contentType) existing.mimeType = art.contentType;
+        if (existing.size === 0 && art.size) existing.size = art.size;
       } else {
         attachments.push({
-          id: art.id,
-          name: ver?.fileName ?? art.title,
+          id: ref.id,
+          name: art.fileName ?? art.title,
           mimeType:
-            ver?.contentType ?? (art.kind === "block" || art.kind === "html" ? "text/html" : "application/json"),
-          size: ver?.size ?? 0,
+            art.contentType ??
+            (art.kind === "block" || art.kind === "html"
+              ? "text/html"
+              : art.kind === "file"
+                ? "application/octet-stream"
+                : "application/json"),
+          size: art.size ?? 0,
         });
       }
     }
@@ -579,7 +622,11 @@ export async function readConversationHistory(
 
     return {
       id: m.id,
+      origin: m.origin,
+      channelId: m.channelId,
+      threadId: m.threadId,
       createdAt: m.createdAt,
+      micros: Number((/\.\d{3}(\d{1,3})/.exec(at)?.[1] ?? "").padEnd(3, "0")),
       editedAt: m.editedAt,
       authorType: m.authorType,
       authorUserId: m.authorUserId,
@@ -592,13 +639,11 @@ export async function readConversationHistory(
       agentRunId: m.agentRunId,
       meta: (m.meta && typeof m.meta === "object" ? m.meta : {}) as Record<string, unknown>,
       attachments,
+      blockTitle,
     };
   });
 
-  return {
-    resetSessionId: scope.resetSessionId,
-    messages: mapped,
-  };
+  return { messages: mapped, next };
 }
 
 /**
@@ -610,8 +655,9 @@ export async function verifyEntriesUnchanged(
   scope: ConversationScope,
   entries: readonly { id: string; body: string; editedAt: Date | null }[],
 ): Promise<void> {
-  caches.sessions.delete(`${scope.orgId}:${scope.channelId}`);
-  const currentWindow = await sessionWindowAt(db, scope.orgId, scope.channelId, scope.runCreatedAt, scope.runId);
+  const currentWindow = await sessionWindowAt(db, scope.orgId, scope.channelId, scope.runCreatedAt, scope.runId, {
+    fresh: true,
+  });
   if ((currentWindow?.sessionId ?? null) !== scope.resetSessionId) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
@@ -682,7 +728,7 @@ async function decodeBlockVersionBytes(
 export async function loadBlockPagesForMessages(
   db: Executor,
   orgId: string,
-  rows: readonly Pick<HistoryMessageRow, "id" | "meta">[],
+  rows: readonly Pick<HistoryMessageRow, "id" | "meta" | "blockTitle">[],
 ): Promise<Map<string, MessageBlockPage>> {
   const out = new Map<string, MessageBlockPage>();
   const pending: { id: string; refIds: string[] }[] = [];
@@ -702,6 +748,10 @@ export async function loadBlockPagesForMessages(
         out.set(message.id, { title, hasPage: true, text: null });
         continue;
       }
+    }
+    if (message.blockTitle !== undefined) {
+      if (message.blockTitle !== null) out.set(message.id, { title: message.blockTitle, hasPage: true, text: null });
+      continue;
     }
     const refs = linkedArtifactIdsOf(message.meta);
     if (refs.length === 0) continue;
@@ -745,7 +795,7 @@ export async function loadBlockPagesForMessages(
 export async function loadBlockTextForMessage(
   db: Executor,
   orgId: string,
-  message: Pick<HistoryMessageRow, "id" | "meta">,
+  message: Pick<HistoryMessageRow, "id" | "meta" | "blockTitle">,
   options: { includeText: boolean; blobs?: BlobStoreResolver } = { includeText: false },
 ): Promise<MessageBlockPage | null> {
   const inlineBlock = message.meta?.block as
@@ -772,6 +822,8 @@ export async function loadBlockTextForMessage(
     }
   }
 
+  if (!options.includeText && message.blockTitle !== undefined)
+    return message.blockTitle === null ? null : { title: message.blockTitle, hasPage: true, text: null };
   const refs = linkedArtifactIdsOf(message.meta);
   if (refs.length === 0) return null;
 
@@ -795,14 +847,15 @@ export async function loadBlockTextForMessage(
         inArray(artifacts.kind, ["block", "html"]),
       ),
     );
-  const blockArt = rows[0];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const blockArt = refs.map((r) => byId.get(r.id.toLowerCase())).find(Boolean);
   if (!blockArt) return null;
 
   if (!options.includeText) {
     return { title: blockArt.title, hasPage: true, text: null };
   }
 
-  const ref = refs.find((r) => r.id === blockArt.id);
+  const ref = refs.find((r) => r.id.toLowerCase() === blockArt.id);
   const targetVersion = ref?.version ?? blockArt.currentVersion;
   const [ver] = await db
     .select({
@@ -852,6 +905,8 @@ export async function loadBlockTextForMessage(
     }
   }
 
+  // The excerpt belongs to the current revision, never to an unreadable historical one.
+  if (targetVersion !== blockArt.currentVersion) return { title: blockArt.title, hasPage: true, text: null };
   const fallback = blockArt.excerpt ? visualPageText(blockArt.excerpt) : blockArt.title;
   return { title: blockArt.title, hasPage: true, text: fallback };
 }

@@ -1211,31 +1211,22 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const enforceCaps = !call.runId || call.checkUsageCap === true;
       // A prompt only being cached (`prewarm`, no output) holds nothing: the turn that follows does.
       const needCaps = enforceCaps || (call.personWaiting !== undefined && call.maxTokens > 0);
-      const [capRes, reserveRes] = await Promise.allSettled([
-        needCaps
-          ? holdCaps(agent.orgId, agent.id, request, longCache, call.personWaiting ?? false, enforceCaps).then(
-              (release) => {
-                keep(release);
-                return release;
-              },
-            )
-          : Promise.resolve(),
-        reserve(agent, agent.model, promptTokens, request.maxTokens, longCache),
-      ]);
-      if (capRes.status === "rejected") {
-        if (reserveRes.status === "fulfilled" && reserveRes.value.reservation) {
-          await db.transaction((tx) => settle(tx, reserveRes.value.reservation, 0)).catch(() => {});
-        }
-        throw capRes.reason;
+      // Usage caps must reject BEFORE budget admission touches `agent_budget_periods`.
+      if (needCaps) {
+        keep(await holdCaps(agent.orgId, agent.id, request, longCache, call.personWaiting ?? false, enforceCaps));
       }
-      if (reserveRes.status === "rejected") {
-        const error: unknown = reserveRes.reason;
+      const { reservation, maxTokens } = await reserve(
+        agent,
+        agent.model,
+        promptTokens,
+        request.maxTokens,
+        longCache,
+      ).catch(async (error: unknown) => {
         // The refusal itself is when the budget ran out for the owner (spend rarely crosses it on a call).
         if (error instanceof BudgetExceededError && !error.byReservations)
           await budgetExhausted(agent, error.spentNanoUsd).catch(() => {});
         throw error;
-      }
-      const { reservation, maxTokens } = reserveRes.value;
+      });
       request.maxTokens = maxTokens;
 
       // The deadline aborts the stream itself, through the signal the adapter's connection holds.
@@ -1729,26 +1720,19 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         signal: call.signal,
       };
       const promptTokens = Math.ceil(promptChars(request) / 3);
-      const [capRes, reserveRes] = await Promise.allSettled([
-        holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false).then((release) => {
-          keep(release);
-          return release;
-        }),
-        reserve(effectiveAgent, call.model, promptTokens, request.maxTokens, false),
-      ]);
-      if (capRes.status === "rejected") {
-        if (reserveRes.status === "fulfilled" && reserveRes.value.reservation) {
-          await db.transaction((tx) => settle(tx, reserveRes.value.reservation, 0)).catch(() => {});
-        }
-        throw capRes.reason;
-      }
-      if (reserveRes.status === "rejected") {
-        const error: unknown = reserveRes.reason;
+      // Usage caps must reject BEFORE budget admission touches `agent_budget_periods`.
+      keep(await holdCaps(call.orgId, effectiveAgent.id, request, false, call.personWaiting ?? false));
+      const { reservation, maxTokens } = await reserve(
+        effectiveAgent,
+        call.model,
+        promptTokens,
+        request.maxTokens,
+        false,
+      ).catch(async (error: unknown) => {
         if (error instanceof BudgetExceededError && !error.byReservations)
           await budgetExhausted(effectiveAgent, error.spentNanoUsd).catch(() => {});
         throw error;
-      }
-      const { reservation, maxTokens } = reserveRes.value;
+      });
       request.maxTokens = maxTokens;
       const usageKind = call.kind ?? "summary";
 

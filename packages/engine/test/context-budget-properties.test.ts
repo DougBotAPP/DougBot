@@ -161,3 +161,71 @@ test("every unanswered judgment keeps priority over a lower score and the reques
     }
   }
 });
+
+test("repeat reads keep one complete result, every call and an unambiguous way to reopen each copy", async () => {
+  const calls = [...read("one", 0, 12000), ...read("two", 0, 12000), ...read("three", 0, 12000)];
+  const saved = structuredClone(calls);
+  for (const cold of [true, false]) {
+    const view = cutOldToolSteps(calls, tools, { cold });
+    expect(view[1]).toBe(calls[1]);
+    expect(view[2]).toBe(calls[2]);
+    for (const [at, id] of [
+      [3, "two"],
+      [5, "three"],
+    ] as const) {
+      expect(JSON.stringify(view[at])).toContain("Same text as result one");
+      expect(JSON.stringify(view[at])).toContain(`expand ${id} reopens it whole`);
+    }
+    expect(view.slice(0, 4)).toEqual(cutOldToolSteps(calls.slice(0, 4), tools, { cold }));
+    expect(size(view)).toBeLessThan(size(calls) / 2);
+    expect(removableToolResults(view)).toHaveLength(0);
+  }
+  expect(calls).toEqual(saved);
+  expect(cutOldToolSteps(calls, [])).toBe(calls);
+  // A budget cut cannot erase the copy in the earlier step and leave dangling references after a resume.
+  const history = [...read("other", 13000, 5000), ...calls];
+  const view = cutOldToolSteps(history, tools);
+  const fitted = await fit(view, size(view) - 10);
+  if (!fitted) throw Error("expected compaction");
+  expect([...fitted.removed]).toEqual(["other"]);
+  expect(cutOldToolSteps(compactToolResults(history, fitted.removed, fitted.keepText), tools)).toEqual(fitted.messages);
+
+  // When the entire group is old it can leave as one, with the original lengths on every placeholder.
+  const past = [...calls, ...read("latest", 12000, 3000)];
+  const old = cutOldToolSteps(past, tools);
+  const compact = await fit(old, size(old) - 1000);
+  if (!compact) throw Error("expected compaction");
+  expect([...compact.removed]).toEqual(["one", "two", "three"]);
+  const rebuilt = cutOldToolSteps(compactToolResults(past, compact.removed, compact.keepText), tools);
+  expect(rebuilt).toEqual(compact.messages);
+  expect(compact.report.afterTokens).toBe(size(rebuilt));
+  expect(compact.report.fits).toBe(true);
+  expect(rebuilt.at(-1)).toBe(past.at(-1));
+});
+
+test("different evidence, answers, calls with reused identifiers, errors and images are never folded", () => {
+  const original = read("a", 0, 5000);
+  for (const copy of [read("b", 1, 5000), read("a", 0, 5000), read("b", 0, 5000, true)]) {
+    const messages = [...original, ...copy];
+    expect(cutOldToolSteps(messages, tools)).toEqual(messages);
+  }
+  for (const name of ["ask_agent", "ask_user", "load_skill", "expand", "request_approval", "read_file"]) {
+    const messages = [...original, ...read("b", 0, 5000), ...read("c", 0, 5000)];
+    for (const [i, m] of messages.entries()) {
+      if (typeof m.content === "string") continue;
+      for (const b of m.content) {
+        if (b.type === "tool_use") b.name = name;
+        if (b.type === "tool_result" && i === 3 && name === "read_file") b.isError = true;
+      }
+    }
+    expect(cutOldToolSteps(messages, tools)).toEqual(messages);
+  }
+  const extended = Array.from({ length: 12 }, (_, i) => read(String(i), 0, 18000)).flat();
+  const view = cutOldToolSteps(extended, tools);
+  const texts = view.flatMap((m) =>
+    typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_result" ? [b.content] : [])),
+  );
+  expect(texts[0]).toContain("Cut:");
+  expect(texts.filter((s) => s === guide.slice(0, 18000))).toHaveLength(1);
+  expect(texts.at(-1)).toContain("Same text as result");
+});
