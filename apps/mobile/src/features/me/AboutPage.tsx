@@ -8,7 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { buildNumber } from "@/lib/error-reports";
 import { openLink } from "@/lib/open-link";
 import { Assinatura, GroupedFooter, GroupedList, GroupedRow, Text, useToast } from "@/ui";
-import { androidUpdateCopy } from "../updates/android-update-logic";
+import { androidUpdateCopy, androidUpdateErrorMessage } from "../updates/android-update-logic";
 import { useLiveUpdate } from "../updates/live-update";
 import { useAndroidAppUpdate } from "../updates/useAndroidAppUpdate";
 import { Page } from "./parts";
@@ -42,7 +42,8 @@ export function AboutPage() {
   const appBuild = installed?.versionCode ? String(installed.versionCode) : (buildNumber() ?? "");
   const appSub = appVer ? (appBuild ? `${appVer} (${appBuild})` : appVer) : appBuild || "…";
 
-  const { phase, release } = snapshot;
+  const { phase, release, errorCode } = snapshot;
+  const updateError = phase === "error" ? androidUpdateErrorMessage(errorCode, i18n.language) : undefined;
   const updateLabel =
     phase === "downloading"
       ? w.downloading(snapshot.progressPercent)
@@ -95,6 +96,8 @@ export function AboutPage() {
         {enabled ? (
           <GroupedRow
             label={updateLabel}
+            sub={updateError}
+            subLines={2}
             value={updateValue}
             disabled={phase === "checking"}
             chevron={phase !== "downloading" && phase !== "checking"}

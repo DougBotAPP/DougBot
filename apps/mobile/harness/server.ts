@@ -221,8 +221,15 @@ Bun.serve({
     return json(req, { error: { code: "harness.missing", message: path } }, 404);
   },
   websocket: {
-    // Realtime stays quiet: the screens read what the fixtures answered.
-    message() {},
+    // Keep the connection alive like the app server, without generating workspace events.
+    message(ws, frame) {
+      if (typeof frame !== "string") return;
+      try {
+        if (JSON.parse(frame)?.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+      } catch {
+        // Ignore malformed frames.
+      }
+    },
   },
 });
 

@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, LineIcon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
-import { androidUpdateCopy, formatApkSize } from "./android-update-logic";
+import { androidUpdateCopy, androidUpdateErrorMessage, formatApkSize } from "./android-update-logic";
 import { useAndroidAppUpdate } from "./useAndroidAppUpdate";
 
 /**
@@ -32,9 +32,7 @@ export function AndroidAppUpdateNotice() {
         : phase === "ready"
           ? w.ready
           : phase === "error"
-            ? errorCode === "signature_mismatch"
-              ? w.errorSignature
-              : w.errorDefault
+            ? androidUpdateErrorMessage(errorCode, i18n.language)
             : w.subtitle(release.versionName, release.versionCode, sizeLabel);
 
   const primaryLabel =

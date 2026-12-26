@@ -113,7 +113,7 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "threads":
       // The missions live in Tarefas (ADR doug-0018): `?tab=missions` opens them, the rest lands on the tasks.
       if (id === undefined)
-        return open ? { thread: open } : q.tab === "missions" ? "/missions" : "/conversations/threads";
+        return open ? { thread: open, m } : q.tab === "missions" ? "/missions" : "/conversations/threads";
       return isSafeId(id) ? { thread: id, m } : null;
     case "agents":
       if (id === "new") return isSafeId(q.channel) ? `/agent-new?channel=${q.channel}` : "/agent-new";

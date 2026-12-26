@@ -51,6 +51,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
   const light = useLightMotion();
   const tx = useSharedValue(0);
   const start = useSharedValue({ x: 0, y: 0 });
+  const active = useSharedValue(false);
   const crossed = useSharedValue(false);
   const fired = useSharedValue(false);
   const mounted = useRef(true);
@@ -81,6 +82,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       manualActivation: true,
       onTouchesDown: (event) => {
         "worklet";
+        if (active.value) return;
         const touch = event.allTouches[0];
         if (!touch || event.allTouches.length > 1 || fired.value || !(touch.x <= EDGE_ZONE_PX)) {
           GestureStateManager.fail(event.handlerTag);
@@ -91,6 +93,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       },
       onTouchesMove: (event) => {
         "worklet";
+        if (active.value || fired.value) return;
         const touch = event.allTouches[0];
         if (!touch) return;
         const dx = touch.absoluteX - start.value.x;
@@ -106,6 +109,10 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
         if (dx > START_DX && Math.abs(dx) > Math.abs(dy) * SIDEWAYS_RATIO)
           GestureStateManager.activate(event.handlerTag);
       },
+      onActivate: () => {
+        "worklet";
+        active.value = true;
+      },
       onUpdate: (event) => {
         "worklet";
         const moved = Number.isFinite(event.translationX) ? Math.max(0, event.translationX) : 0;
@@ -118,6 +125,7 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       },
       onDeactivate: (event) => {
         "worklet";
+        active.value = false;
         if (!event.canceled && !fired.value && shouldCommitSwipeBack(tx.value, event.velocityX, width)) {
           fired.value = true;
           if (light) {
@@ -143,10 +151,11 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
       },
       onFinalize: () => {
         "worklet";
+        active.value = false;
         crossed.value = false;
       },
     }),
-    [width, light, handleBack, tx, start, crossed, fired],
+    [width, light, handleBack, tx, start, active, crossed, fired],
   );
   const gesture = usePanGesture(config);
 

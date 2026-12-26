@@ -36,6 +36,7 @@ describe("web addresses → the app's screens", () => {
     expect(linkOf(`${W}/org/${O}/dm/person/u1`)).toEqual({ org: O, person: "u1" });
     expect(linkOf(`${W}/org/${O}/threads/t1?m=m3`)).toEqual({ org: O, thread: "t1", m: "m3" });
     expect(linkOf(`${W}/org/${O}/threads?open=t2`)).toEqual({ org: O, thread: "t2" });
+    expect(linkOf(`${W}/org/${O}/threads?open=t2&m=m4`)).toEqual({ org: O, thread: "t2", m: "m4" });
   });
 
   test("f5be39309a: links from another server address keep the exact tab, message or thread on the phone", () => {

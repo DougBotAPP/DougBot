@@ -23,6 +23,10 @@ describe("deep links", () => {
   test("agenteschat:// links map to routes, and nothing else does", () => {
     expect(hrefFromUrl("agenteschat://chat/abc")).toBe("/chat/abc");
     expect(hrefFromUrl("agenteschat://chat/abc?thread=t-9")).toBe("/chat/abc?thread=t-9");
+    expect(hrefFromUrl("dougbot://chat/abc?thread=t-9&m=m-1")).toBe("/chat/abc?thread=t-9&m=m-1");
+    expect(hrefFromUrl("dougbot://chat/abc?m=m-1&session=first")).toBe("/chat/abc?m=m-1&session=first");
+    expect(hrefFromUrl("dougbot://chat/abc?m=m-1&session=s-2")).toBe("/chat/abc?m=m-1&session=s-2");
+    expect(hrefFromUrl("dougbot://chat/abc?thread=t-9&m=../bad&session=../bad")).toBe("/chat/abc?thread=t-9");
     expect(hrefFromUrl("agenteschat://approval/a1")).toBe("/approval/a1");
     expect(hrefFromUrl("agenteschat://mission/m1")).toBe("/mission/m1");
     expect(hrefFromUrl("agenteschat://activity")).toBe("/activity");

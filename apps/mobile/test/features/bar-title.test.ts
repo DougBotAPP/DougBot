@@ -12,9 +12,16 @@ describe("the title on Android's bar", () => {
     for (const file of ["navigation.tsx", "headerActions.tsx"]) {
       const source = ui(file);
       // Each `headerLeft` the bar is given opens on BarLeft, never on the button or the slot alone.
-      const given = source.match(/(?:options\.)?headerLeft(?::| =)[\s\S]*?(?=undefined;|\) : null,)/g) ?? [];
+      const given =
+        source.match(/(?:options\.)?headerLeft(?::| =)[\s\S]*?(?=undefined;|\) : null,|<\/BarLeft>)/g) ?? [];
       expect(given.length).toBeGreaterThan(0);
       for (const each of given) expect(each).toContain("<BarLeft>");
     }
+  });
+
+  test("useHeaderActionOptions never assigns headerLeft: undefined on Android, so plateBack stays intact", () => {
+    const source = ui("headerActions.tsx");
+    expect(source).toContain("if (hasLeft) {\n        options.headerLeft = () => (");
+    expect(source).not.toMatch(/options\.headerLeft\s*=\s*hasLeft[\s\S]*?:\s*undefined;/);
   });
 });

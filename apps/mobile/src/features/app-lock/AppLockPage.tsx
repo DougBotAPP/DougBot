@@ -106,7 +106,13 @@ export function AppLockPage() {
         toast({ title: t("mobile.appLock.toast.disabled"), icon: "lock" });
         return;
       }
-      if (settings.hasPin && (res.reason === "fallback" || res.reason === "failed" || res.reason === "lockout")) {
+      if (
+        settings.hasPin &&
+        (res.reason === "fallback" ||
+          res.reason === "failed" ||
+          res.reason === "lockout" ||
+          res.reason === "not_available")
+      ) {
         openPinFlow("disable_lock", "verify_current");
         return;
       }
@@ -218,7 +224,12 @@ export function AppLockPage() {
         }
         if (pinFlow.kind === "switch_to_pin") {
           await setAppPin(entered);
-          await setBiometricEnabled(false);
+          const switched = await setBiometricEnabled(false);
+          if (!switched.ok) {
+            haptics.error();
+            toast({ title: t("mobile.appLock.lock.biometricFailed"), icon: "x" });
+            return;
+          }
           haptics.success();
           closePinFlow();
           toast({ title: t("mobile.appLock.toast.pinSaved"), icon: "check" });

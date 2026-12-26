@@ -7,6 +7,7 @@ import {
   BROWSER_UNWATCH_DELAY_MS,
   botStateIn,
   botStateOfRun,
+  DEFAULT_CONNECT_TIMEOUT_MS,
   emptyStreams,
   expectReply,
   MISSED_MESSAGE_GRACE_MS,
@@ -785,6 +786,147 @@ describe("RealtimeConnection", () => {
     expect(last().closed).toBe(true);
     expect(clock.pending).toEqual([]);
     expect(conn.status).toBe("closed");
+  });
+
+  test("reconnectNow while a reconnect is already connecting detaches the old socket so late callbacks cannot kill the new one", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    let intervals = 0;
+    let clearedIntervals = 0;
+    clock.timers.setInterval = () => ++intervals;
+    clock.timers.clearInterval = () => {
+      clearedIntervals++;
+    };
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      pingMs: 30_000,
+      backoffMs: [100, 500],
+    });
+    let reconnected = 0;
+    conn.onReconnect(() => reconnected++);
+    conn.start();
+    sockets[0]?.open();
+    expect(intervals).toBe(1);
+
+    // Drop -> backoff -> timer fires and opens socket 1 (still CONNECTING).
+    sockets[0]?.drop();
+    const retryIdx = clock.pending.findIndex((p) => p.ms === 100);
+    clock.pending.splice(retryIdx, 1)[0]?.fn();
+    expect(sockets).toHaveLength(2);
+    expect(conn.status).toBe("reconnecting");
+
+    // reconnectNow replaces socket 1 while it is still connecting.
+    conn.reconnectNow();
+    expect(sockets).toHaveLength(3);
+    expect(sockets[1]?.closed).toBe(true);
+    expect(sockets[1]?.onopen).toBeNull();
+    expect(sockets[1]?.onmessage).toBeNull();
+    expect(sockets[1]?.onclose).toBeNull();
+
+    // Socket 2 opens cleanly. Late open/close on socket 1 must be ignored.
+    sockets[2]?.open();
+    expect(conn.status).toBe("open");
+    expect(reconnected).toBe(1);
+    expect(intervals).toBe(2);
+    sockets[1]?.open();
+    sockets[1]?.drop();
+    expect(conn.status).toBe("open");
+    expect(reconnected).toBe(1);
+    expect(intervals).toBe(2);
+    expect(clearedIntervals).toBe(1);
+    conn.stop();
+  });
+
+  test("stop during CONNECTING detaches all handlers, survives a throwing close, and resets backoff on restart", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    let intervals = 0;
+    clock.timers.setInterval = () => ++intervals;
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      pingMs: 30_000,
+      backoffMs: [100, 500, 2000],
+    });
+    const statuses: string[] = [];
+    conn.onStatus((s) => statuses.push(s));
+    conn.start();
+    const first = sockets[0] as FakeSocket;
+    first.drop();
+    const retryIdx = clock.pending.findIndex((p) => p.ms === 100);
+    clock.pending.splice(retryIdx, 1)[0]?.fn();
+    const second = sockets[1] as FakeSocket;
+    second.close = () => {
+      throw new Error("already closing");
+    };
+    const origOnOpen = second.onopen;
+
+    conn.stop();
+    expect(conn.status).toBe("closed");
+    expect(second.onopen).toBeNull();
+    expect(second.onmessage).toBeNull();
+    expect(second.onerror).toBeNull();
+    expect(second.onclose).toBeNull();
+    expect(clock.pending).toEqual([]);
+    // Even if a native socket still invokes a captured callback, state stays closed and no ping interval starts.
+    origOnOpen?.({});
+    expect(conn.status).toBe("closed");
+    expect(intervals).toBe(0);
+
+    // Restarting resets backoff to step 0 instead of continuing at step 1+.
+    conn.start();
+    sockets[2]?.drop();
+    expect(clock.pending.map((p) => p.ms)).toEqual([100]);
+    conn.stop();
+    expect(statuses.at(-1)).toBe("closed");
+  });
+
+  test("a stalled handshake times out, closes the stuck socket, and reconnects", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      pingMs: 30_000,
+      backoffMs: [200],
+    });
+    conn.start();
+    expect(clock.pending.map((p) => p.ms)).toEqual([DEFAULT_CONNECT_TIMEOUT_MS]);
+    clock.runNext();
+    expect(sockets[0]?.closed).toBe(true);
+    expect(conn.status).toBe("reconnecting");
+    expect(clock.pending.map((p) => p.ms)).toEqual([200]);
+    clock.runNext();
+    expect(sockets).toHaveLength(2);
+    sockets[1]?.open();
+    expect(conn.status).toBe("open");
+    expect(clock.pending).toEqual([]);
+    conn.stop();
+  });
+
+  test("missed-message timers are cleared when the socket drops or stops", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    const conn = new RealtimeConnection({ url: "ws://x", createSocket: factory, timers: clock.timers, pingMs: 0 });
+    conn.subscribe("c1", () => {});
+    conn.start();
+    const socket = sockets[0] as FakeSocket;
+    socket.open();
+    socket.push({
+      type: "event",
+      scope: "user",
+      event: {
+        type: "notification.upserted",
+        notification: { source: { channelId: "c1", messageId: "m1" }, readAt: null },
+      },
+    });
+    expect(clock.pending.map((p) => p.ms)).toEqual([MISSED_MESSAGE_GRACE_MS]);
+    conn.stop();
+    expect(clock.pending).toEqual([]);
   });
 
   test("server errors reach error listeners; unknown frames are ignored", () => {

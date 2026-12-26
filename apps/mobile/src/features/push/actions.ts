@@ -10,8 +10,10 @@ import {
   blockPressOf,
   categoryActions,
   isBlockCategory,
+  notificationContentData,
   type PushAction,
   pressClientId,
+  rawPushBody,
   readPushActions,
   sameButtons,
 } from "./block-actions";
@@ -34,7 +36,7 @@ export const isBlockPress = (actionId: string) => actionId.startsWith(BLOCK_ACTI
 /** Runs a block button pressed on a notification; true when it was one (sent, or sent before). */
 export async function runBlockPress(response: Notifications.NotificationResponse): Promise<boolean> {
   const request = response.notification.request;
-  const data = readPushData(request.content.data);
+  const data = notificationContentData(request.content as { data?: unknown; dataString?: unknown });
   const press = blockPressOf(data, response.actionIdentifier);
   if (!press) return false;
   const notificationId = data.notificationId ?? request.identifier;
@@ -70,31 +72,37 @@ export async function ensureButtons(category: string, actions: readonly PushActi
 
 /**
  * Android: a push came with buttons not registered yet. Registered now; the notification the system already showed
- * without them is shown again with them (only when it is found, so it never shows twice).
+ * without them is replaced in place silently (only when it is found, so it never shows twice or rings again).
  */
+const PRESENTED_RETRY_MS = 250;
+
+async function findPresentedByNotificationId(id: string) {
+  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  return shown.find((n) => readPushData(n.request.content.data).notificationId === id) ?? null;
+}
+
 async function showWithButtons(raw: Record<string, unknown>) {
   const category = raw.categoryId;
   const actions = readPushActions(raw.actions);
   if (!isBlockCategory(category) || !(await ensureButtons(category, actions))) return;
-  let body: Record<string, unknown> = {};
-  try {
-    body = typeof raw.body === "string" ? (JSON.parse(raw.body) as Record<string, unknown>) : {};
-  } catch {
-    return;
+  const body = rawPushBody(raw);
+  const id = body?.notificationId;
+  if (!body || typeof id !== "string") return;
+  // `ExpoPresentationDelegate` posts the incoming notification on Dispatchers.IO: retry once if it hasn't landed yet.
+  let old = await findPresentedByNotificationId(id);
+  if (!old) {
+    await new Promise((resolve) => setTimeout(resolve, PRESENTED_RETRY_MS));
+    old = await findPresentedByNotificationId(id);
   }
-  const id = body.notificationId;
-  if (typeof id !== "string") return;
-  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
-  const old = shown.find((n) => readPushData(n.request.content.data).notificationId === id);
-  if (!old) return;
-  await Notifications.dismissNotificationAsync(old.request.identifier).catch(() => {});
+  if (!old || old.request.content.categoryIdentifier === category) return;
   await Notifications.scheduleNotificationAsync({
+    identifier: old.request.identifier,
     content: {
       title: old.request.content.title ?? (typeof raw.title === "string" ? raw.title : ""),
       body: old.request.content.body ?? (typeof raw.message === "string" ? raw.message : ""),
       data: body,
       categoryIdentifier: category,
-      sound: "default",
+      sound: false,
     },
     trigger: { channelId: "default" },
   }).catch(() => {});
@@ -103,8 +111,10 @@ async function showWithButtons(raw: Record<string, unknown>) {
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(PUSH_TASK, async ({ data }) => {
   if (!data) return Notifications.BackgroundNotificationTaskResult.NoData;
   if ("actionIdentifier" in data) {
-    await runBlockPress(data);
-    return Notifications.BackgroundNotificationTaskResult.NewData;
+    const handled = await runBlockPress(data);
+    return handled
+      ? Notifications.BackgroundNotificationTaskResult.NewData
+      : Notifications.BackgroundNotificationTaskResult.NoData;
   }
   if (Platform.OS === "android" && data.data && typeof data.data === "object") await showWithButtons(data.data);
   return Notifications.BackgroundNotificationTaskResult.NoData;

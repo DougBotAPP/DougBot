@@ -117,3 +117,16 @@ test("one way to keep a file: no screen saves to the phone by itself", () => {
     .sort();
   expect(users).toEqual(["files/saving.ts"]);
 });
+
+test("Android share sheet releases busy state and saveToPhotos matches video vs photo permission", () => {
+  const source = readFileSync(join(import.meta.dir, "../../src/features/files/source.ts"), "utf8");
+  const actions = readFileSync(join(import.meta.dir, "../../src/features/files/actions.ts"), "utf8");
+  const shareScreen = readFileSync(join(import.meta.dir, "../../src/features/share/ShareScreen.tsx"), "utf8");
+  expect(source).toMatch(/export async function shareFile\([^)]*onSheet\?: \(\) => void/);
+  expect(actions).toContain("shareFile(api, orgId, detail, () => setBusy(null))");
+  expect(source).toContain(
+    'MediaLibrary.requestPermissionsAsync(true, [fileInfo(a).view === "video" ? "video" : "photo"])',
+  );
+  expect(shareScreen).toContain("clearTimeout(navTimer.current)");
+  expect(shareScreen).toContain("if (!left.current) router.replace(chatHref(channelId));");
+});

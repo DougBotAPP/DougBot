@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAKER_WORDS } from "../../../../packages/i18n/test/maker-words";
-import { labHome, labKeyOf, pinnedKeys, splitUnreadLab, withoutPinnedLab } from "../../src/features/chats/lab-list";
+import {
+  labHome,
+  labKeyOf,
+  pinnedKeys,
+  splitUnreadLab,
+  unreadLabCount,
+  withoutPinnedLab,
+} from "../../src/features/chats/lab-list";
 import type { ConversationRow } from "../../src/features/chats/logic";
 import {
   PINNED_DOUG_AVATAR,
@@ -162,6 +169,10 @@ describe("Conversas as one list (the web's lab shape)", () => {
     const allBelow = [...split.unread, ...split.pinned, ...split.rest].map((r) => r.key);
     expect(allBelow).not.toContain("a:doug");
     expect(withoutPinnedLab(home, undefined)).toEqual(home);
+    // The "Não lidas" chip count matches the unique unread rows shown by the lab list (including Doug when unread).
+    expect(unreadLabCount(home)).toBe(2);
+    expect(unreadLabCount(null)).toBe(0);
+    expect(unreadLabCount({ pinned: home.pinned, rest: [...home.rest, ...home.rest] })).toBe(2);
   });
 
   test("PinnedDougCard uses compact green-tinted Liquid Glass and TabScreen shrinks Conversas large title", () => {

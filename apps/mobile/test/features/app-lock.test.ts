@@ -10,11 +10,13 @@ import {
   lockoutRemainingSeconds,
   needsNativePrivacyProtection,
   parseAppLockSettings,
+  resolveNextLockoutUntil,
   SECURITY_LEVEL,
   serializeAppLockSettings,
   shouldAllowDeviceFallback,
   shouldLockAfterBackground,
   shouldLockOnLaunch,
+  shouldLockOnSignInTransition,
   transitionAppState,
 } from "../../src/features/app-lock/logic";
 import {
@@ -493,5 +495,71 @@ describe("App Lock wiring invariants", () => {
     const sheet = readFileSync(join(MOBILE, "src/features/shell/SettingsSheet.tsx"), "utf8");
     expect(me).toContain('open("/me/app-lock")');
     expect(sheet).toContain('open("/me/app-lock")');
+  });
+
+  test("locks when cold-launch session hydrates asynchronously, but not after a fresh sign-in", () => {
+    const enabled: AppLockSettings = {
+      enabled: true,
+      biometricEnabled: true,
+      hasPin: true,
+      timeout: "1m",
+      privacyScreen: true,
+    };
+    expect(
+      shouldLockOnSignInTransition({
+        wasSignedIn: false,
+        signedIn: true,
+        sawSignedOutReady: false,
+        settings: enabled,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLockOnSignInTransition({
+        wasSignedIn: false,
+        signedIn: true,
+        sawSignedOutReady: true,
+        settings: enabled,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLockOnSignInTransition({
+        wasSignedIn: true,
+        signedIn: true,
+        sawSignedOutReady: false,
+        settings: enabled,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLockOnSignInTransition({
+        wasSignedIn: false,
+        signedIn: true,
+        sawSignedOutReady: false,
+        settings: DEFAULT_APP_LOCK_SETTINGS,
+      }),
+    ).toBe(false);
+  });
+
+  test("lockout deadline never regresses on a stale pinRecord prop", () => {
+    expect(resolveNextLockoutUntil(null, null)).toBeNull();
+    expect(resolveNextLockoutUntil(null, 50_000)).toBe(50_000);
+    expect(resolveNextLockoutUntil(50_000, null)).toBe(50_000);
+    expect(resolveNextLockoutUntil(50_000, 40_000)).toBe(50_000);
+    expect(resolveNextLockoutUntil(50_000, 80_000)).toBe(80_000);
+  });
+
+  test("AppLockProvider reads live store settings and AppLockPage falls back to PIN when biometrics are unavailable", () => {
+    const provider = readFileSync(join(MOBILE, "src/features/app-lock/AppLockProvider.tsx"), "utf8");
+    expect(provider).toContain("shouldLockOnSignInTransition(");
+    expect(provider).not.toContain("settingsRef.current");
+    const page = readFileSync(join(MOBILE, "src/features/app-lock/AppLockPage.tsx"), "utf8");
+    expect(page).toContain('res.reason === "not_available"');
+    expect(page).toContain("const switched = await setBiometricEnabled(false)");
+  });
+
+  test("LockScreen tracks wall-clock lockoutUntil instead of resetting against stale pinRecord", () => {
+    const lockScreen = readFileSync(join(MOBILE, "src/features/app-lock/LockScreen.tsx"), "utf8");
+    expect(lockScreen).toContain("setLockoutUntil(Date.now() + result.lockoutRemainingMs)");
+    expect(lockScreen).toContain("resolveNextLockoutUntil");
+    expect(lockScreen).not.toContain("pinRecord ? lockoutRemainingMs(pinRecord, Date.now())");
   });
 });

@@ -43,3 +43,49 @@ export function rubberBand(travel: number): number {
   "worklet";
   return ANDROID_BAND * (1 - 1 / ((travel * ANDROID_BAND_FACTOR) / ANDROID_BAND + 1));
 }
+
+export const ANDROID_START = 6;
+export const ANDROID_HOLD_MS = 350;
+export const ANDROID_MOVE = 2;
+export const ANDROID_CANCEL = 12;
+
+/**
+ * Whether Android's end-pull gesture may begin listening on touch-down: only when enabled, the list sits at its end,
+ * and a single finite touch started it. Otherwise fail immediately so a drag never stays BEGAN and steals scroll later.
+ */
+export function shouldStartEndPull(
+  enabled: boolean,
+  atEnd: boolean,
+  touchCount: number,
+  x: number,
+  y: number,
+): boolean {
+  "worklet";
+  return enabled && atEnd && touchCount === 1 && Number.isFinite(x) && Number.isFinite(y);
+}
+
+/**
+ * Android's end-pull move decision while waiting to activate: fail immediately if disabled, no longer at the end,
+ * multi-touch, held past `ANDROID_HOLD_MS` before moving, or dragged sideways/downward; activate only once pulled up
+ * past `ANDROID_START` while still at the end.
+ */
+export function endPullMoveDecision(
+  enabled: boolean,
+  atEnd: boolean,
+  touchCount: number,
+  up: number,
+  side: number,
+  moving: boolean,
+  heldMs: number,
+): "activate" | "fail" | "wait" | "move" {
+  "worklet";
+  if (!enabled || !atEnd || touchCount !== 1 || !Number.isFinite(up) || !Number.isFinite(side)) return "fail";
+  let started = moving;
+  if (!started && Math.hypot(up, side) > ANDROID_MOVE) {
+    if (heldMs > ANDROID_HOLD_MS) return "fail";
+    started = true;
+  }
+  if (Math.abs(side) > ANDROID_CANCEL || up < -ANDROID_CANCEL) return "fail";
+  if (up > ANDROID_START) return "activate";
+  return started && !moving ? "move" : "wait";
+}

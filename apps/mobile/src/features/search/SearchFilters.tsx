@@ -211,7 +211,7 @@ export function OperatorPicker({
         ? suggestPlaces(typing.value, directory.places).map((p) => ({
             key: p.id,
             leading: <Tile icon={p.dm ? "chat" : "hash"} size={30} />,
-            label: p.dm ? t("searchPage.dm", { name: p.name }) : p.name,
+            label: p.dm ? t("searchPage.dm", { name: p.name }) : (p.label ?? p.name),
             oneLine: true,
             onPress: () => onPick({ op, place: p }, rest),
           }))
@@ -328,7 +328,7 @@ export function FilteredResults({
   const place = (id: string) => directory.places.find((p) => p.id === id);
   const placeName = (id: string) => {
     const p = place(id);
-    return p ? (p.dm ? t("searchPage.dm", { name: p.name }) : `#${p.name}`) : "";
+    return p ? (p.dm ? t("searchPage.dm", { name: p.name }) : (p.label ?? `#${p.name}`)) : "";
   };
   // A thread's group: its title, and in a channel "thread in #channel" (a DM's needs no where).
   const threadName = (title: string, channelId: string) => {

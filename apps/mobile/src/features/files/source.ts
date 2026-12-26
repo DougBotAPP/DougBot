@@ -10,7 +10,7 @@ import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { router } from "@/ui/navigation";
-import { resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
+import { fileInfo, resolveDownloadUrl, type ShareSource, safeFileName, shareSource } from "./logic";
 import { type LocalCopy, openShareSheet } from "./saving";
 
 /**
@@ -174,8 +174,9 @@ export async function localCopy(
 }
 
 /** The system share sheet with the real file (Salvar imagem, Salvar em Arquivos, other apps). */
-export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<void> {
+export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail, onSheet?: () => void): Promise<void> {
   const { uri, source } = await localCopy(api, orgId, a);
+  onSheet?.();
   await openShareSheet({ uri, name: source.name, mime: source.mime ?? "" });
 }
 
@@ -195,7 +196,7 @@ export async function shareAppLogo(): Promise<void> {
 
 /** Salvar em Fotos: add-only access (never reads the library). False when the person said no. */
 export async function saveToPhotos(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<boolean> {
-  const perm = await MediaLibrary.requestPermissionsAsync(true, ["photo"]);
+  const perm = await MediaLibrary.requestPermissionsAsync(true, [fileInfo(a).view === "video" ? "video" : "photo"]);
   if (!perm.granted) return false;
   const { uri } = await localCopy(api, orgId, a);
   await MediaLibrary.Asset.create(uri);

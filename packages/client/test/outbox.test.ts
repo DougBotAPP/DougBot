@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
+import { createRequester, NetworkError } from "../src/api/http";
 import type { ApiClient, ConnectionStatus, Me, Message, OutboxStorage } from "../src/index";
 import { ApiError, flushOutbox, keepSending, keys, outbox } from "../src/index";
 import { sendWaits } from "../src/lib/errors";
@@ -198,4 +199,141 @@ test("what the device kept that can't be sent is left out, and what's behind it 
   expect(await flushOutbox(api, qc, "o1")).toBe(false);
   expect(posts.map((p) => p.clientId)).toEqual(["k2"]);
   stop();
+});
+
+test("switching servers keeps each server's outbox file separate and never leaks waiting messages across stores", () => {
+  const qcA = new QueryClient();
+  const storeA = memory();
+  const stopA = outbox.keep(qcA, storeA);
+  outbox.add("o1", msg("a1"));
+  expect(JSON.parse(storeA.value() ?? "[]")).toEqual([{ orgId: "o1", message: msg("a1") }]);
+
+  stopA();
+  expect(outbox.size).toBe(0);
+  expect(JSON.parse(storeA.value() ?? "[]")).toEqual([{ orgId: "o1", message: msg("a1") }]);
+
+  const qcB = new QueryClient();
+  const storeB = memory();
+  const stopB = outbox.keep(qcB, storeB);
+  expect(outbox.size).toBe(0);
+  expect(JSON.parse(storeB.value() ?? "[]")).toEqual([]);
+  stopB();
+
+  // Switching back to A restores A's message untouched.
+  const qcA2 = new QueryClient();
+  const stopA2 = outbox.keep(qcA2, storeA);
+  expect(outbox.of("o1").map((m) => m.clientId)).toEqual(["a1"]);
+  stopA2();
+});
+
+test("flushOutbox drains newly queued messages, skips removed ones mid-flight, and updates thread-only caches", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, me("u1"));
+  outbox.add("o1", msg("k1"));
+  outbox.add("o1", msg("k2"));
+  const threadReply = msg("k3", { channelId: "c-thread", threadId: "root" });
+  qc.setQueryData(keys.thread("o1", "c-thread", "root"), [threadReply]);
+
+  const posts: string[] = [];
+  const api = {
+    chat: {
+      post: async (_orgId: string, channelId: string, body: { clientId: string; threadId?: string }) => {
+        posts.push(body.clientId);
+        await new Promise((r) => setTimeout(r, 1));
+        if (body.clientId === "k1") {
+          // k2 arrived over the socket while k1 was in flight; k3 failed into the outbox meanwhile.
+          outbox.remove("k2");
+          outbox.add("o1", threadReply);
+        }
+        return {
+          ...msg(body.clientId, { channelId, threadId: body.threadId ?? null }),
+          id: `real-${body.clientId}`,
+          local: undefined,
+        };
+      },
+    },
+  } as unknown as ApiClient;
+
+  expect(await flushOutbox(api, qc, "o1")).toBe(false);
+  expect(posts).toEqual(["k1", "k3"]);
+  expect(outbox.size).toBe(0);
+  expect(qc.getQueryData<Message[]>(keys.thread("o1", "c-thread", "root"))?.map((m) => m.id)).toEqual(["real-k3"]);
+});
+
+test("flushOutbox isolates concurrent flushes per QueryClient even with the same orgId", async () => {
+  const qcA = new QueryClient();
+  const qcB = new QueryClient();
+  qcA.setQueryData(keys.me, me("u1"));
+  qcB.setQueryData(keys.me, me("u1"));
+  outbox.add("o1", msg("k1"));
+
+  let releaseA!: () => void;
+  const holdA = new Promise<void>((resolve) => {
+    releaseA = resolve;
+  });
+  let startedA = false;
+  let postsB = 0;
+  const apiA = {
+    chat: {
+      post: async (_orgId: string, channelId: string, body: { clientId: string }) => {
+        startedA = true;
+        await holdA;
+        return { ...msg(body.clientId, { channelId }), id: `real-a-${body.clientId}`, local: undefined };
+      },
+    },
+  } as unknown as ApiClient;
+  const apiB = {
+    chat: {
+      post: async (_orgId: string, channelId: string, body: { clientId: string }) => {
+        postsB++;
+        return { ...msg(body.clientId, { channelId }), id: `real-b-${body.clientId}`, local: undefined };
+      },
+    },
+  } as unknown as ApiClient;
+
+  const flushA = flushOutbox(apiA, qcA, "o1");
+  expect(startedA).toBe(true);
+  await flushOutbox(apiB, qcB, "o1");
+  expect(postsB).toBe(1);
+  releaseA();
+  await flushA;
+});
+
+test("an answer from the previous server cannot drain the active server's queue", async () => {
+  const first = new QueryClient();
+  first.setQueryData(keys.me, me("u1"));
+  const detach = outbox.keep(first, memory());
+  outbox.add("o1", msg("old"));
+  const { api, posts } = fakeApi();
+  const sending = flushOutbox(api, first, "o1");
+  detach();
+  const stop = outbox.keep(new QueryClient(), memory());
+  try {
+    outbox.add("o1", msg("new"));
+    await sending;
+    expect(posts.map((p) => p.clientId)).toEqual(["old"]);
+    expect(outbox.has("new")).toBe(true);
+  } finally {
+    stop();
+  }
+});
+
+test("Expo Android transport failures wait for reconnection, but explicit cancellations and bugs do not", async () => {
+  const post = (error: Error, abort = false) => {
+    const controller = new AbortController();
+    const request = createRequester({
+      fetch: async () => {
+        if (abort) controller.abort();
+        throw error;
+      },
+    });
+    return request("/messages", { json: { body: "hello" }, signal: controller.signal }).catch((e) => e);
+  };
+  const failed = await post(
+    new Error("fetch failed: java.io.IOException: unexpected end of stream on http://localhost/..."),
+  );
+  expect(failed).toBeInstanceOf(NetworkError);
+  expect(sendWaits(failed)).toBe(true);
+  expect(sendWaits(await post(new Error("fetch failed: The operation was aborted."), true))).toBe(false);
+  expect(sendWaits(await post(new Error("unexpected local error")))).toBe(false);
 });

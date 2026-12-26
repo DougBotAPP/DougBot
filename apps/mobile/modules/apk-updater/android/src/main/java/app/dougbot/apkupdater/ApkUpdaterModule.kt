@@ -136,6 +136,7 @@ class ApkUpdaterModule : Module() {
         requestMethod = method
         connectTimeout = 10_000
         readTimeout = if (method == "GET" && rangeHeader == null) 30_000 else 10_000
+        setRequestProperty("Accept-Encoding", "identity")
         if (rangeHeader != null) setRequestProperty("Range", rangeHeader)
       }
       conn.connect()
@@ -209,8 +210,12 @@ class ApkUpdaterModule : Module() {
       ).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-      context.startActivity(intent)
-      true
+      return@Function try {
+        context.startActivity(intent)
+        true
+      } catch (_: Exception) {
+        false
+      }
     }
 
     Function("cancelDownload") {
@@ -388,7 +393,11 @@ class ApkUpdaterModule : Module() {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-      context.startActivity(intent)
+      try {
+        context.startActivity(intent)
+      } catch (e: Exception) {
+        throw CodedException("install_failed", e.message ?: "Could not launch package installer", e)
+      }
       "launched"
     }
   }

@@ -207,3 +207,23 @@ test("a message of mine makes who I talk to be read again, once it is sent", asy
   await s.tick();
   expect(s.qc.getQueryState(key)?.isInvalidated).toBe(true);
 });
+
+test("a server copy delivered via cacheMessage removes the message from outbox, and a late POST failure never re-queues it", async () => {
+  const s = setup();
+  s.qc.setQueryData(keys.messages("o1", "c1"), []);
+  s.send("k1");
+  await s.tick();
+  outbox.add("o1", { ...server("k1"), id: "local-k1", local: "failed" });
+  expect(outbox.has("k1")).toBe(true);
+
+  // The server copy arrives live first (removes from outbox and replaces the local bubble).
+  cacheMessage(s.qc, "o1", server("k1"));
+  expect(outbox.has("k1")).toBe(false);
+  expect(ids(s.list())).toEqual(["real-k1"]);
+
+  // The hung POST finally rejects as a network error: it must not re-add the confirmed message to outbox.
+  s.answer.reject(new TypeError("Failed to fetch"));
+  await s.tick();
+  expect(outbox.has("k1")).toBe(false);
+  expect(ids(s.list())).toEqual(["real-k1"]);
+});

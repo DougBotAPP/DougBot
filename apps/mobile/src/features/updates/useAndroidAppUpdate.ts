@@ -10,18 +10,20 @@ import { useAppActive } from "@/lib/useAppActive";
 import {
   type AndroidApkRelease,
   type AndroidUpdateState,
+  errorCodeOf,
   type InstalledAndroidApp,
-  isDismissedForBuild,
-  isHttpsUrl,
+  isAndroidUpdateVisibleInChats,
+  isMissingCachedApkError,
   isNewerAndroidApk,
-  parseAndroidLatest,
+  resolveAndroidApkRelease,
   shouldAutoCheck,
+  shouldRefreshBeforeRetry,
 } from "./android-update-logic";
 import { apkUpdaterNative } from "./apk-updater-native";
 
 const DISMISSED_KEY = "android-update-dismissed";
 const LAUNCH_CHECK_DELAY_MS = 2_500;
-const REQUEST_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 let state: AndroidUpdateState = {
   phase: "idle",
@@ -38,6 +40,9 @@ let state: AndroidUpdateState = {
 
 let dismissedLoaded = false;
 let inFlightCheck: Promise<"available" | "up_to_date" | "error"> | null = null;
+let inFlightDownload = false;
+let checkSeq = 0;
+let checkedServer: string | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -117,30 +122,50 @@ async function fetchJsonWithTimeout(url: string): Promise<{ ok: boolean; status:
   }
 }
 
-async function resolveRemoteApk(): Promise<AndroidApkRelease | null> {
-  const base = serverUrl();
-  const latest = await fetchJsonWithTimeout(`${base}/api/android/latest`);
-  if (latest.ok) return parseAndroidLatest(latest.data);
+async function resolveRemoteApk(base: string): Promise<AndroidApkRelease | null> {
+  const native = apkUpdaterNative;
+  return resolveAndroidApkRelease({
+    baseUrl: base,
+    fetchJson: fetchJsonWithTimeout,
+    probeRemoteApk: native ? (url) => native.probeRemoteApk(url) : null,
+  });
+}
 
-  // Older servers lacking `/api/android/latest`: read `/api/instance.androidApk` and inspect via native Range probe.
-  if (latest.status === 404 || latest.status === 501) {
-    const inst = await fetchJsonWithTimeout(`${base}/api/instance`);
-    if (!inst.ok || !inst.data || typeof inst.data !== "object") return null;
-    const apkUrl = (inst.data as { androidApk?: unknown }).androidApk;
-    if (typeof apkUrl !== "string" || !isHttpsUrl(apkUrl) || !apkUpdaterNative) return null;
-    const probed = await apkUpdaterNative.probeRemoteApk(apkUrl);
-    return parseAndroidLatest(probed);
+function openInstallSettingsSafely(): void {
+  try {
+    apkUpdaterNative?.openInstallPermissionSettings();
+  } catch {
+    // Device lacks the per-app unknown-sources screen; keep needs_permission so returning after manual grant resumes.
   }
-
-  throw new Error(`android/latest HTTP ${latest.status}`);
 }
 
 /** Checks for a newer standalone APK release. Returns `"available"`, `"up_to_date"`, or `"error"`. */
 export async function checkForAndroidUpdate(force = false): Promise<"available" | "up_to_date" | "error"> {
   if (!isAndroidApkUpdaterEnabled()) return "up_to_date";
   ensureDismissedLoaded();
-  if (state.phase === "downloading") return "available";
+  if (state.phase === "downloading" || inFlightDownload) return "available";
+  const base = serverUrl();
+  if (checkedServer !== base) {
+    // A check already running for another server cannot supply this server’s APK.
+    inFlightCheck = null;
+    checkedServer = base;
+    setState({
+      phase: "idle",
+      release: null,
+      downloadedPath: null,
+      downloadedVersionCode: null,
+      progressPercent: 0,
+      bytesWritten: 0,
+      totalBytes: 0,
+      lastCheckedAt: null,
+      errorCode: null,
+    });
+  }
   if (!force && inFlightCheck) return inFlightCheck;
+
+  const seq = ++checkSeq;
+  const prevPhase = state.phase;
+  const prevErrorCode = state.errorCode;
 
   let task: Promise<"available" | "up_to_date" | "error"> | undefined;
   task = (async (): Promise<"available" | "up_to_date" | "error"> => {
@@ -152,7 +177,8 @@ export async function checkForAndroidUpdate(force = false): Promise<"available" 
     }
 
     try {
-      const remote = await resolveRemoteApk();
+      const remote = await resolveRemoteApk(base);
+      if (seq !== checkSeq || base !== serverUrl()) return state.release ? "available" : "up_to_date";
       const now = Date.now();
       if (!isNewerAndroidApk(installed, remote)) {
         try {
@@ -189,8 +215,12 @@ export async function checkForAndroidUpdate(force = false): Promise<"available" 
       });
       return "available";
     } catch {
-      const nextPhase = state.phase === "checking" ? (state.release ? "available" : "idle") : state.phase;
-      setState({ phase: nextPhase, lastCheckedAt: Date.now() });
+      if (seq !== checkSeq || base !== serverUrl()) return state.release ? "available" : "error";
+      const nextPhase = state.phase === "checking" ? prevPhase : state.phase;
+      setState({
+        phase: nextPhase === "checking" ? (state.release ? "available" : "idle") : nextPhase,
+        errorCode: nextPhase === "error" ? prevErrorCode : state.errorCode,
+      });
       return "error";
     } finally {
       if (inFlightCheck === task) inFlightCheck = null;
@@ -203,8 +233,27 @@ export async function checkForAndroidUpdate(force = false): Promise<"available" 
 
 /** Downloads (with progress + package/version/signature verification) and hands the APK to PackageInstaller. */
 export async function startAndroidAppUpdate(): Promise<void> {
-  const release = state.release;
-  if (!release || !isAndroidApkUpdaterEnabled()) return;
+  if (!isAndroidApkUpdaterEnabled()) return;
+  if (inFlightDownload || state.phase === "downloading" || state.phase === "checking") return;
+  const initialRelease = state.release;
+  if (!initialRelease) return;
+  if (checkedServer !== serverUrl()) {
+    await checkForAndroidUpdate(true);
+    return;
+  }
+
+  // User explicitly started/retried the update: un-hide the banner for this session so feedback stays visible.
+  if (state.dismissedBuild !== null && state.dismissedBuild >= initialRelease.versionCode) {
+    setState({ dismissedBuild: null });
+  }
+
+  let release = initialRelease;
+  if (state.phase === "error" && shouldRefreshBeforeRetry(state.errorCode)) {
+    const checkResult = await checkForAndroidUpdate(true);
+    if (checkResult !== "available" || !state.release) return;
+    release = state.release;
+  }
+
   if (!apkUpdaterNative) {
     openLink(release.url);
     return;
@@ -216,17 +265,23 @@ export async function startAndroidAppUpdate(): Promise<void> {
       const result = apkUpdaterNative.installDownloaded(state.downloadedPath);
       if (result === "needs_permission") {
         setState({ phase: "needs_permission", errorCode: null });
-        apkUpdaterNative.openInstallPermissionSettings();
+        openInstallSettingsSafely();
       } else {
         setState({ phase: "ready", errorCode: null });
       }
       return;
-    } catch {
+    } catch (err) {
+      const code = errorCodeOf(err);
+      if (!isMissingCachedApkError(code)) {
+        setState({ phase: "error", errorCode: code ?? "install_failed" });
+        return;
+      }
       // Cached APK vanished: proceed to download cleanly below.
       setState({ downloadedPath: null, downloadedVersionCode: null });
     }
   }
 
+  inFlightDownload = true;
   setState({
     phase: "downloading",
     progressPercent: 0,
@@ -247,29 +302,48 @@ export async function startAndroidAppUpdate(): Promise<void> {
         })
       : null;
 
+  let downloaded: { path: string; versionCode: number; versionName: string };
   try {
-    const downloaded = await apkUpdaterNative.downloadAndVerify(release.url, release.versionCode);
+    downloaded = await apkUpdaterNative.downloadAndVerify(release.url, release.versionCode);
     setState({
       downloadedPath: downloaded.path,
       downloadedVersionCode: downloaded.versionCode,
       progressPercent: 100,
     });
-    const outcome = apkUpdaterNative.installDownloaded(downloaded.path);
-    if (outcome === "needs_permission") {
-      setState({ phase: "needs_permission", errorCode: null });
-      apkUpdaterNative.openInstallPermissionSettings();
-    } else {
-      setState({ phase: "ready", errorCode: null });
-    }
   } catch (err) {
-    const code = typeof (err as { code?: unknown })?.code === "string" ? (err as { code: string }).code : null;
+    const code = errorCodeOf(err);
     if (code === "cancelled") {
       setState({ phase: "available", progressPercent: 0, bytesWritten: 0, errorCode: null });
       return;
     }
+
     setState({ phase: "error", errorCode: code ?? "download_failed" });
+    return;
   } finally {
+    inFlightDownload = false;
     sub?.remove();
+    if (checkedServer !== serverUrl()) {
+      setState({ phase: "idle", release: null, downloadedPath: null, downloadedVersionCode: null });
+      void checkForAndroidUpdate(false);
+    }
+  }
+
+  if (state.release !== release) return;
+  try {
+    const outcome = apkUpdaterNative.installDownloaded(downloaded.path);
+    if (outcome === "needs_permission") {
+      setState({ phase: "needs_permission", errorCode: null });
+      openInstallSettingsSafely();
+    } else {
+      setState({ phase: "ready", errorCode: null });
+    }
+  } catch (err) {
+    const code = errorCodeOf(err);
+    if (isMissingCachedApkError(code)) {
+      setState({ downloadedPath: null, downloadedVersionCode: null, phase: "error", errorCode: "invalid_path" });
+      return;
+    }
+    setState({ phase: "error", errorCode: code ?? "install_failed" });
   }
 }
 
@@ -310,18 +384,27 @@ export function useAndroidUpdateWatcher(): void {
 
   useEffect(() => {
     if (!enabled || !active) return;
+    if (checkedServer !== null && checkedServer !== serverUrl()) {
+      void checkForAndroidUpdate(false);
+      return;
+    }
     if (state.phase === "needs_permission" && state.downloadedPath && apkUpdaterNative?.canInstall()) {
       try {
         const result = apkUpdaterNative.installDownloaded(state.downloadedPath);
         if (result === "launched") {
           setState({ phase: "ready", errorCode: null });
         }
-      } catch {
-        setState({ downloadedPath: null, downloadedVersionCode: null, phase: "available" });
+      } catch (err) {
+        const code = errorCodeOf(err);
+        if (isMissingCachedApkError(code)) {
+          setState({ downloadedPath: null, downloadedVersionCode: null, phase: "available", errorCode: null });
+        } else {
+          setState({ phase: "error", errorCode: code ?? "install_failed" });
+        }
       }
       return;
     }
-    if (shouldAutoCheck(state.lastCheckedAt, Date.now())) {
+    if (checkedServer !== serverUrl() || shouldAutoCheck(state.lastCheckedAt, Date.now())) {
       void checkForAndroidUpdate(false);
     }
   }, [enabled, active]);
@@ -332,14 +415,7 @@ export function useAndroidAppUpdate() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const installed = enabled ? getInstalledAndroidApp() : null;
 
-  const visibleInChats =
-    enabled &&
-    snapshot.release !== null &&
-    (snapshot.phase === "downloading" ||
-      snapshot.phase === "needs_permission" ||
-      snapshot.phase === "ready" ||
-      snapshot.phase === "error" ||
-      (snapshot.phase === "available" && !isDismissedForBuild(snapshot.dismissedBuild, snapshot.release.versionCode)));
+  const visibleInChats = isAndroidUpdateVisibleInChats(enabled, snapshot);
 
   const checkNow = useCallback(() => checkForAndroidUpdate(true), []);
   const startUpdate = useCallback(() => {

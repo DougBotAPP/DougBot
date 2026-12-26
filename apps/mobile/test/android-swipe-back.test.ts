@@ -88,6 +88,14 @@ describe("the host", () => {
     expect(host).toContain("GestureStateManager.activate(event.handlerTag)");
   });
 
+  test("does not fail an already-active swipe back when later touches drift or add a finger", () => {
+    expect(host).toContain("const active = useSharedValue(false);");
+    expect(host).toContain("if (active.value) return;");
+    expect(host).toContain("if (active.value || fired.value) return;");
+    expect(host).toContain('onActivate: () => {\n        "worklet";\n        active.value = true;\n      },');
+    expect(host.match(/active\.value = false;/g)?.length).toBe(2);
+  });
+
   test("goes back through the app's router and calls the JS thread with scheduleOnRN", () => {
     expect(host).toMatch(/import \{ goBack \} from "@\/ui\/navigation"/);
     expect(host).not.toMatch(/from "expo-router"/);

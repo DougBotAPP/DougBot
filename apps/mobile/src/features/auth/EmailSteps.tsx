@@ -5,7 +5,7 @@ import { nameIsPassword, passwordState, webmailOf } from "@dougbot/client/lib/te
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, View } from "react-native";
+import { Linking, Platform, View } from "react-native";
 import { firstName } from "@/features/shared/logic";
 import { authClient } from "@/lib/auth";
 import { writeValue } from "@/lib/storage";
@@ -190,8 +190,6 @@ export function EmailSteps({
 
   const sendReset = () =>
     run(async () => {
-      // The reset's link lands on the sign-in: the invitation waits there, and is accepted once the person is in.
-      rememberInvite(token, "email", mail);
       const refused = await withHumanCheck(human.check, async (check) =>
         refusalOf(
           await authClient().requestPasswordReset({
@@ -202,6 +200,8 @@ export function EmailSteps({
         ),
       );
       if (refused) return setError(refusal(refused));
+      // The reset's link lands on the sign-in: the invitation waits there, and is accepted once the person is in.
+      rememberInvite(token, "email", mail);
       haptics.success();
       go("sent");
     });
@@ -320,8 +320,14 @@ export function EmailSteps({
           {error ? <ErrorLine error={error} /> : <NameHint name={name} />}
           <Button variant="primary" wide label={t("auth.flow.continue")} disabled={!ready} onPress={submit} />
           {apple.length > 0 ? (
-            <View onTouchStart={startProvider}>
-              <SocialButtons providers={apple} divider={false} onError={setError} callbackURL={callbackURL} />
+            <View {...(Platform.OS === "ios" ? { onTouchStart: startProvider } : undefined)}>
+              <SocialButtons
+                providers={apple}
+                divider={false}
+                onError={setError}
+                onBrowserStart={startProvider}
+                callbackURL={callbackURL}
+              />
             </View>
           ) : null}
         </>
@@ -356,8 +362,16 @@ export function EmailSteps({
           <LockedEmail email={invited} />
           <ErrorLine error={error} />
           {linked.length > 0 ? (
-            <View onTouchStart={startProvider}>
-              <SocialButtons providers={linked} divider={false} onError={setError} callbackURL={callbackURL} />
+            <View
+              {...(Platform.OS === "ios" && linked.includes("apple") ? { onTouchStart: startProvider } : undefined)}
+            >
+              <SocialButtons
+                providers={linked}
+                divider={false}
+                onError={setError}
+                onBrowserStart={startProvider}
+                callbackURL={callbackURL}
+              />
             </View>
           ) : null}
           <Quiet label={t("auth.flow.createPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />

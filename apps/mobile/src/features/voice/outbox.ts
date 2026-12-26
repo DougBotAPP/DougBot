@@ -1,4 +1,5 @@
 import { type ArtifactRef, keys, type Message } from "@dougbot/client";
+import { answerWithin } from "@dougbot/client/lib/errors";
 import { upsertMessage } from "@dougbot/client/lib/timeline";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { QueryClient } from "@tanstack/react-query";
@@ -48,8 +49,10 @@ export type VoiceRefusal = "limit" | "refused";
 /** The server refused a recording for good: why, and what it carried (its typed text goes back to the field). */
 export type OnVoiceRefused = (reason: VoiceRefusal, item: VoiceSend) => void;
 
+const VOICE_UPLOAD_TIMEOUT_MS = 60_000;
 const folder = () => new Directory(Paths.document, "voice-outbox");
 const index = () => new File(folder(), "index.json");
+const inCurrentPlace = (item: Pick<VoiceSend, "server">) => !item.server || item.server === placeKey();
 let queue: VoiceSend[] | null = null;
 let attempts = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -73,7 +76,8 @@ function read(): VoiceSend[] {
 function write() {
   try {
     if (!folder().exists) folder().create({ intermediates: true });
-    index().write(JSON.stringify(queue ?? []));
+    // Synchronous write keeps rapid queue mutations ordered and caught by try/catch.
+    index().writeSync(JSON.stringify(queue ?? []));
   } catch {
     // Not kept across a restart; it still goes while the app stays open.
   }
@@ -104,7 +108,7 @@ function note(item: VoiceSend, why: string) {
   );
   write();
   const now = queue.find((q) => q.clientId === item.clientId);
-  if (now && bubbles) showBubble(bubbles, now);
+  if (now && bubbles && inCurrentPlace(now)) showBubble(bubbles, now);
 }
 
 function forget(item: VoiceSend) {
@@ -130,14 +134,26 @@ async function upload(item: VoiceSend) {
   for (const [name, value] of voiceFields(item)) form.append(name, value);
   // The place it was recorded on (a server, or one of its accounts: ADR 0183): it goes out as that account.
   const place = item.server ?? placeKey();
-  const res = await authedFetch(
-    `${serverOf(place)}/api/app/organizations/${item.orgId}/channels/${item.channelId}/voice`,
-    { method: "POST", body: form },
-    place,
-  );
+  const controller = new AbortController();
+  let res: Response;
+  try {
+    // Guard against a half-open Android socket stalling the entire voice outbox with `flushing = true`.
+    res = await answerWithin(
+      authedFetch(
+        `${serverOf(place)}/api/app/organizations/${item.orgId}/channels/${item.channelId}/voice`,
+        { method: "POST", body: form, signal: controller.signal },
+        place,
+      ),
+      VOICE_UPLOAD_TIMEOUT_MS,
+    );
+  } catch (error) {
+    controller.abort();
+    throw error;
+  }
   if (res.status >= 400 && res.status < 500) {
-    const body = (await res.json().catch(() => null)) as { code?: string } | null;
-    if (body?.code === "voice_limit" || body?.code === "voice.limit") return "limit" as const;
+    const body = (await res.json().catch(() => null)) as { code?: string; error?: { code?: string } } | null;
+    const code = body?.error?.code ?? body?.code;
+    if (code === "voice_limit" || code === "voice.limit") return "limit" as const;
   }
   const verdict = uploadVerdict(res.status);
   if (verdict === "retry") note(item, `HTTP ${res.status}`);
@@ -208,11 +224,13 @@ export async function flushVoice(qc: QueryClient, onRefused: OnVoiceRefused) {
           }
           forget(item);
           if (verdict === "done") {
-            showBubble(qc, { ...item, accepted: true, lastError: undefined, tries: 0 });
+            if (inCurrentPlace(item)) showBubble(qc, { ...item, accepted: true, lastError: undefined, tries: 0 });
             continue;
           }
-          removeBubble(qc, item);
-          onRefused(verdict === "limit" ? "limit" : "refused", item);
+          if (inCurrentPlace(item)) {
+            removeBubble(qc, item);
+            onRefused(verdict === "limit" ? "limit" : "refused", item);
+          }
         }
       }),
     );
@@ -251,7 +269,8 @@ export function queueVoice(
 ) {
   if (!folder().exists) folder().create({ intermediates: true });
   const file = `${item.clientId}.m4a`;
-  new File(uri).move(new File(folder(), file));
+  // Synchronous move ensures the file exists before `flushVoice` reads its bytes immediately below.
+  new File(uri).moveSync(new File(folder(), file));
   const full: VoiceSend = { ...item, file, createdAt: new Date().toISOString(), server: placeKey() };
   queue = [...read(), full];
   write();
@@ -261,5 +280,5 @@ export function queueVoice(
 
 /** What was still waiting when the app last closed: its bubbles back in the lists. */
 export function restoreVoice(qc: QueryClient, orgId: string) {
-  for (const item of read()) if (item.orgId === orgId) showBubble(qc, item);
+  for (const item of read()) if (item.orgId === orgId && inCurrentPlace(item)) showBubble(qc, item);
 }

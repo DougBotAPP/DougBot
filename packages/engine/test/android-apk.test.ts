@@ -373,4 +373,37 @@ describe("android APK ZIP & AXML parser", () => {
     }) as unknown as typeof fetch;
     expect(await readRemoteAndroidApk({ url, fetch: failingFetch, now: () => clock })).toEqual(second);
   });
+
+  test("readRemoteAndroidApk retries Range reads after TTL when a prior failure cached null for the same ETag", async () => {
+    clearAndroidApkCache();
+    let clock = 2_000_000;
+    let rangeOk = false;
+    const current = {
+      bytes: buildSyntheticZip([
+        {
+          name: "AndroidManifest.xml",
+          data: buildSyntheticAxml({ packageName: "app.dougbot", versionCode: 50, versionName: "1.0.3" }),
+          method: 8,
+        },
+      ]),
+      etag: '"v50"',
+      lastModified: "Sat, 26 Dec 2026 12:00:00 GMT",
+    };
+
+    const { fetcher: baseFetcher } = mockRangeFetcher(() => current);
+    const flakyFetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (method !== "HEAD" && !rangeOk) return new Response(null, { status: 503 });
+      return baseFetcher(input, init);
+    }) as typeof fetch;
+
+    const url = "https://cdn.example.com/doug-android-flaky.apk";
+    expect(await readRemoteAndroidApk({ url, fetch: flakyFetcher, now: () => clock })).toBeNull();
+
+    // After TTL with the exact same ETag, recovering Range reads must NOT stay stuck on cached null.
+    clock += 11 * 60_000;
+    rangeOk = true;
+    const recovered = await readRemoteAndroidApk({ url, fetch: flakyFetcher, now: () => clock });
+    expect(recovered).toMatchObject({ packageName: "app.dougbot", versionCode: 50, versionName: "1.0.3" });
+  });
 });

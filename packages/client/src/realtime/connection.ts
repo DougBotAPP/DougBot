@@ -87,6 +87,8 @@ const defaultTimers: Timers = {
 };
 
 export const BACKOFF_MS = [500, 1000, 2000, 5000, 10_000];
+/** Default handshake timeout while heartbeats are enabled (`pingMs > 0`): OkHttp sets `readTimeout = 0` for WebSockets, so a stalled HTTP 101 upgrade would otherwise hang forever. */
+export const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 /** How long after a notification its message's own `message.created` may still come (it is normally first). */
 export const MISSED_MESSAGE_GRACE_MS = 3000;
 /** How many `message.created` ids are remembered for that check. */
@@ -186,8 +188,10 @@ export class RealtimeConnection {
   });
   private attempt = 0;
   private retryTimer: unknown = null;
+  private connectTimer: unknown = null;
   private pingTimer: unknown = null;
   private pongTimer: unknown = null;
+  private readonly heardTimers = new Set<unknown>();
   /** Channels the server confirmed on this socket. */
   private readonly confirmed = new Set<string>();
   private readonly retries = new Map<string, { timer: unknown; attempt: number }>();
@@ -205,6 +209,11 @@ export class RealtimeConnection {
       pingMs?: number;
       /** How long after a ping with nothing heard back the socket counts as dead and is replaced. */
       pongTimeoutMs?: number;
+      /**
+       * How long to wait for `onopen` before treating a stalled handshake as dead and reconnecting (0 disables).
+       * Defaults to `DEFAULT_CONNECT_TIMEOUT_MS` when heartbeats are enabled (`pingMs > 0`), or 0 otherwise.
+       */
+      connectTimeoutMs?: number;
       backoffMs?: number[];
       /**
        * Watched browsers' pictures as bytes on a frame socket each (ADR 0040 §7.1); default true. The phone says no:
@@ -227,15 +236,13 @@ export class RealtimeConnection {
 
   stop() {
     this.stopped = true;
+    this.attempt = 0;
     this.clearTimers();
     this.closeFrameSockets();
     this.forgetPacing();
     const socket = this.socket;
     this.socket = null;
-    if (socket) {
-      socket.onclose = null;
-      socket.close(1000, "bye");
-    }
+    if (socket) this.detachSocket(socket, { code: 1000, reason: "bye" });
     this.setStatus("closed");
   }
 
@@ -534,12 +541,7 @@ export class RealtimeConnection {
       this.pongTimer = null;
       if (this.socket !== socket || !socket) return;
       // Its close event may never come (or come late, after the new socket opened): detach it first.
-      socket.onclose = null;
-      socket.onmessage = null;
-      socket.onerror = null;
-      try {
-        socket.close(4000, "no pong");
-      } catch {}
+      this.detachSocket(socket, { code: 4000, reason: "no pong" });
       this.lost();
     }, this.options.pongTimeoutMs ?? 10_000);
   }
@@ -574,7 +576,30 @@ export class RealtimeConnection {
     };
   }
 
+  private detachSocket(socket: SocketLike, close?: { code: number; reason: string }) {
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    if (!close) return;
+    try {
+      socket.close(close.code, close.reason);
+    } catch {}
+  }
+
   private open() {
+    if (this.stopped) return;
+    if (this.retryTimer !== null) {
+      this.timers.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    if (this.connectTimer !== null) {
+      this.timers.clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+    const prev = this.socket;
+    this.socket = null;
+    if (prev) this.detachSocket(prev, { code: 1000, reason: "replaced" });
     this.setStatus(this.everOpened ? "reconnecting" : "connecting");
     let socket: SocketLike;
     try {
@@ -584,11 +609,27 @@ export class RealtimeConnection {
       return;
     }
     this.socket = socket;
+    const connectMs =
+      this.options.connectTimeoutMs ?? ((this.options.pingMs ?? 30_000) > 0 ? DEFAULT_CONNECT_TIMEOUT_MS : 0);
+    if (connectMs > 0) {
+      this.connectTimer = this.timers.setTimeout(() => {
+        this.connectTimer = null;
+        if (this.stopped || this.socket !== socket) return;
+        this.detachSocket(socket, { code: 4000, reason: "connect timeout" });
+        this.lost();
+      }, connectMs);
+    }
     socket.onopen = () => {
+      if (this.stopped || this.socket !== socket) return;
+      if (this.connectTimer !== null) {
+        this.timers.clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
       const reconnected = this.everOpened;
       this.everOpened = true;
       this.attempt = 0;
       this.setStatus("open");
+      if (this.stopped || this.socket !== socket) return;
       this.confirmed.clear();
       for (const channelId of this.listeners.keys()) this.send({ type: "subscribe", channelId });
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
@@ -597,6 +638,7 @@ export class RealtimeConnection {
       if (reconnected) for (const l of this.reconnectListeners) l();
     };
     socket.onmessage = (ev) => {
+      if (this.stopped || this.socket !== socket) return;
       // Anything heard proves the socket alive.
       if (this.pongTimer !== null) this.timers.clearTimeout(this.pongTimer);
       this.pongTimer = null;
@@ -606,11 +648,16 @@ export class RealtimeConnection {
     socket.onerror = () => {
       // `onclose` follows and schedules the retry.
     };
-    socket.onclose = () => this.lost();
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.lost();
+    };
   }
 
   private lost() {
+    const socket = this.socket;
     this.socket = null;
+    if (socket) this.detachSocket(socket);
     this.clearTimers();
     // The server forgot this socket's views: their frame sockets go, and the watches made again bring new ones.
     this.closeFrameSockets();
@@ -706,12 +753,15 @@ export class RealtimeConnection {
     const { source, readAt } = event.notification;
     const { channelId, messageId } = source;
     if (!channelId || !messageId || readAt || !this.listeners.has(channelId) || this.heard.has(messageId)) return;
-    this.timers.setTimeout(() => {
-      if (this.heard.has(messageId) || !this.listeners.has(channelId)) return;
+    let timer: unknown;
+    timer = this.timers.setTimeout(() => {
+      this.heardTimers.delete(timer);
+      if (this.stopped || this.heard.has(messageId) || !this.listeners.has(channelId)) return;
       this.confirmed.delete(channelId);
       this.send({ type: "unsubscribe", channelId });
       this.send({ type: "subscribe", channelId });
     }, MISSED_MESSAGE_GRACE_MS);
+    this.heardTimers.add(timer);
   }
 
   private clearRetry(channelId: string) {
@@ -741,6 +791,10 @@ export class RealtimeConnection {
   }
 
   private scheduleReconnect() {
+    if (this.retryTimer !== null) {
+      this.timers.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
     const backoff = this.options.backoffMs ?? BACKOFF_MS;
     const delay = backoff[Math.min(this.attempt, backoff.length - 1)] ?? 10_000;
     this.attempt++;
@@ -752,6 +806,10 @@ export class RealtimeConnection {
   }
 
   private startPing() {
+    if (this.pingTimer !== null) {
+      this.timers.clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
     const ms = this.options.pingMs ?? 30_000;
     if (ms <= 0) return;
     this.pingTimer = this.timers.setInterval(() => this.checkAlive(), ms);
@@ -759,11 +817,15 @@ export class RealtimeConnection {
 
   private clearTimers() {
     if (this.retryTimer !== null) this.timers.clearTimeout(this.retryTimer);
+    if (this.connectTimer !== null) this.timers.clearTimeout(this.connectTimer);
     if (this.pingTimer !== null) this.timers.clearInterval(this.pingTimer);
     if (this.pongTimer !== null) this.timers.clearTimeout(this.pongTimer);
     this.retryTimer = null;
+    this.connectTimer = null;
     this.pingTimer = null;
     this.pongTimer = null;
+    for (const timer of this.heardTimers) this.timers.clearTimeout(timer);
+    this.heardTimers.clear();
     for (const retry of this.retries.values()) if (retry.timer !== null) this.timers.clearTimeout(retry.timer);
     this.retries.clear();
   }

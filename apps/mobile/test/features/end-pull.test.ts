@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ANDROID_CANCEL,
+  ANDROID_HOLD_MS,
+  ANDROID_MOVE,
+  ANDROID_START,
   DISARM_AT,
+  endPullMoveDecision,
   PULL_DISTANCE,
   PULL_STEPS,
   pullDeadZone,
   pullStep,
   pullTravel,
   rubberBand,
+  shouldStartEndPull,
 } from "../../src/features/chat/end-pull";
 
 describe("the pull past a conversation's end", () => {
@@ -42,5 +48,27 @@ describe("the pull past a conversation's end", () => {
     expect(near).toBeLessThan(50);
     expect(far - rubberBand(450)).toBeLessThan(near);
     expect(rubberBand(1e6)).toBeLessThan(320);
+  });
+
+  test("Android's end pull fails on touch-down unless enabled, at the end, single-touch, and finite", () => {
+    expect(shouldStartEndPull(true, true, 1, 100, 400)).toBe(true);
+    expect(shouldStartEndPull(true, false, 1, 100, 400)).toBe(false);
+    expect(shouldStartEndPull(false, true, 1, 100, 400)).toBe(false);
+    expect(shouldStartEndPull(true, true, 2, 100, 400)).toBe(false);
+    expect(shouldStartEndPull(true, true, 0, 100, 400)).toBe(false);
+    expect(shouldStartEndPull(true, true, 1, Number.NaN, 400)).toBe(false);
+    expect(shouldStartEndPull(true, true, 1, 100, Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  test("Android's end pull cannot hijack a mid-scroll gesture if atEnd drops or a second finger lands", () => {
+    expect(endPullMoveDecision(true, true, 1, ANDROID_START + 1, 0, true, 10)).toBe("activate");
+    expect(endPullMoveDecision(true, false, 1, ANDROID_START + 20, 0, true, 10)).toBe("fail");
+    expect(endPullMoveDecision(false, true, 1, ANDROID_START + 20, 0, true, 10)).toBe("fail");
+    expect(endPullMoveDecision(true, true, 2, ANDROID_START + 20, 0, true, 10)).toBe("fail");
+    expect(endPullMoveDecision(true, true, 1, ANDROID_MOVE + 1, 0, false, ANDROID_HOLD_MS + 1)).toBe("fail");
+    expect(endPullMoveDecision(true, true, 1, ANDROID_MOVE + 1, 0, false, 10)).toBe("move");
+    expect(endPullMoveDecision(true, true, 1, 0, ANDROID_CANCEL + 1, true, 10)).toBe("fail");
+    expect(endPullMoveDecision(true, true, 1, -(ANDROID_CANCEL + 1), 0, true, 10)).toBe("fail");
+    expect(endPullMoveDecision(true, true, 1, 1, 0, false, 10)).toBe("wait");
   });
 });

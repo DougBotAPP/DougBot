@@ -1,6 +1,5 @@
 import { type Message, useApi } from "@dougbot/client";
 import { type ConsultNoticeFold, pairItemOf } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { consultationOfNotice, noticeOf, stoppedNoticeOf } from "@dougbot/client/lib/notices";
 import { routineReportOf } from "@dougbot/client/lib/routines";
@@ -13,7 +12,7 @@ import { EventPill, EventPillAction, EventPillText, ProviderLogo, useToast } fro
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { ConsultPairRow } from "./ConsultGroup";
 import { keepOpen, keptOpen } from "./kept-sizes";
-import { eventLineOf } from "./logic";
+import { agentByAnyHandleOf, eventLineOf } from "./logic";
 import { useQuietInset } from "./look";
 import { MessageText } from "./MessageText";
 import { RoutineReportCard } from "./RoutineReportCard";
@@ -68,7 +67,7 @@ export const EventLine = memo(function EventLine({
   const consulted = consultationOfNotice(message.meta);
   const line = eventLineOf(message, {
     author: dir.nameOf(message.author) || t("channel.unknownAgent"),
-    agentByHandle: (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle.toLowerCase())?.name ?? null,
+    agentByHandle: (handle) => agentByAnyHandleOf(dir.agentById).get(handle.toLowerCase())?.name ?? null,
   });
   if (consulted)
     return calm ? null : (

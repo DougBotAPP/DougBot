@@ -1088,6 +1088,25 @@ export function personMentionTint(roleColor: string | undefined, scheme: "light"
   return { color: tone.ink, backgroundColor: tone.background };
 }
 
+const agentHandleMaps = new WeakMap<
+  ReadonlyMap<string, { handle: string; previousHandles?: string[] }>,
+  Map<string, unknown>
+>();
+
+/**
+ * WeakMap-cached `agentsByAnyHandle` lookup keyed by `Directory.agentById`, avoiding rebuilding a map of all agents on
+ * every row render or @mention span in a long conversation.
+ */
+export function agentByAnyHandleOf<A extends { handle: string; previousHandles?: string[] }>(
+  agentById: ReadonlyMap<string, A>,
+): ReadonlyMap<string, A> {
+  const cached = agentHandleMaps.get(agentById);
+  if (cached) return cached as Map<string, A>;
+  const built = agentsByAnyHandle([...agentById.values()]);
+  agentHandleMaps.set(agentById, built);
+  return built;
+}
+
 /** A mentioned agent's chip in its own tone (`mentionTone`); none for a person or an unknown handle. */
 export function mentionTint(
   handle: string,
@@ -1095,6 +1114,18 @@ export function mentionTint(
   scheme: "light" | "dark",
 ) {
   const agent = agentsByAnyHandle(agents).get(handle.toLowerCase());
+  if (!agent) return undefined;
+  const tone = mentionTone(agentLook(agent).color, scheme === "dark");
+  return { color: tone.ink, backgroundColor: tone.background };
+}
+
+/** Same as `mentionTint`, reusing the WeakMap-cached handle index for `Directory.agentById`. */
+export function mentionTintById(
+  handle: string,
+  agentById: ReadonlyMap<string, { handle: string; previousHandles?: string[]; appearance?: unknown }>,
+  scheme: "light" | "dark",
+) {
+  const agent = agentByAnyHandleOf(agentById).get(handle.toLowerCase());
   if (!agent) return undefined;
   const tone = mentionTone(agentLook(agent).color, scheme === "dark");
   return { color: tone.ink, backgroundColor: tone.background };

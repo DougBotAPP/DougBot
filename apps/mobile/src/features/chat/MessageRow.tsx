@@ -29,7 +29,6 @@ import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
-import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import {
   CONTINUE_ERRORS,
   errorCode,
@@ -156,6 +155,7 @@ import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
 import { CaptionCombine, RevisionDetails, StandingOffer } from "./CopyCraft";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
+import { consultIndexOf } from "./consult-index";
 import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
@@ -165,6 +165,7 @@ import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
 import {
+  agentByAnyHandleOf,
   approvalIdOf,
   artifactsOf,
   BUBBLES_EDGE,
@@ -365,13 +366,13 @@ function RowBody({
   const { org } = useOrg();
   const simple = useSimpleMode();
   const report = routine?.noticeId
-    ? routineReportText(
-        [
-          ...(qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId)) ?? []),
-          ...((m.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId))) || []),
-        ],
-        routine.noticeId,
-      )
+    ? (routineReportText(qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId)) ?? [], routine.noticeId) ??
+      (m.threadId
+        ? routineReportText(
+            qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId)) ?? [],
+            routine.noticeId,
+          )
+        : null))
     : null;
   // A plain reminder: the agent's own message with a "Lembrete" label (the server's prefix dropped).
   const reminder = isReminderMessage(meta);
@@ -432,7 +433,7 @@ function RowBody({
       !inThread &&
       !readOnly &&
       !m.local &&
-      talksToAgent(m, (handle) => agentsByAnyHandle([...dir.agentById.values()]).get(handle)?.id)
+      talksToAgent(m, (handle) => agentByAnyHandleOf(dir.agentById).get(handle)?.id)
         ? foldTalk(body, TALK_LINE_CHARS.phone)
         : null,
     [isAgent, inThread, readOnly, m, body, dir.agentById],
@@ -472,7 +473,7 @@ function RowBody({
   );
   const helping =
     isAgent && m.agentRunId && !readOnly && !mediaAfter
-      ? consultations.data?.find((x) => x.consultedRunId === m.agentRunId)
+      ? consultIndexOf(consultations.data).byConsultedRunId.get(m.agentRunId)
       : undefined;
   // No `onLongPress` where the system's menu takes the hold (iOS): the row adds nothing of its own to it.
   const press =
@@ -1514,11 +1515,17 @@ function StoppedLine({
       ? t("mobile.chat.stopped.plain")
       : (runErrorText(t, stopped.code) ?? t("mobile.chat.stopped.plain"));
   const owner = m.author.id ? dir.agentById.get(m.author.id)?.ownerUserId : null;
-  const loaded = [
-    ...(qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId)) ?? []),
-    ...((m.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId))) || []),
-  ];
   // Same people who may stop it (the server checks again): an admin, the agent's owner, or who asked.
+  const mainMessages = byMe ? undefined : qc.getQueryData<Message[]>(keys.messages(orgId, m.channelId));
+  const threadMessages =
+    byMe || !m.threadId ? undefined : qc.getQueryData<Message[]>(keys.thread(orgId, m.channelId, m.threadId));
+  const loaded = byMe
+    ? []
+    : threadMessages && threadMessages.length > 0
+      ? mainMessages && mainMessages.length > 0
+        ? [...mainMessages, ...threadMessages]
+        : threadMessages
+      : (mainMessages ?? []);
   const may =
     byMe ||
     mayStopRun(

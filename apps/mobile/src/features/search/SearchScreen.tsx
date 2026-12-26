@@ -26,7 +26,7 @@ import { useOrgId } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useConversations } from "../shared/queries";
 import { useRecentSearches, useSearchDirectory } from "./hooks";
-import { typeSearch } from "./logic";
+import { applySearchInput } from "./logic";
 import { FilterChips, FilteredResults, FilterWords, OperatorPicker, RecentSearches } from "./SearchFilters";
 import { SearchResults } from "./SearchResults";
 
@@ -77,7 +77,7 @@ function useSearch(field: SearchFieldHandle) {
     saveRecent(rememberSearch(recent, s));
   };
   const change = (value: string) => {
-    const next = typeSearch(value, chips, directory, searchingWords);
+    const next = applySearchInput(value, chips, directory, searchingWords);
     setChips(next.chips);
     if (next.q === value) setQ(value);
     else show(next.q);
@@ -202,14 +202,17 @@ export function SearchScreen() {
   }, [focused]);
 
   // Android's back clears the words first (like Cancelar), not the app.
+  const backActive = (s.words || s.searching) && focused;
+  const cancelRef = useRef(s.cancel);
+  cancelRef.current = s.cancel;
   useEffect(() => {
-    if (!(s.words || s.searching) || !focused) return;
+    if (!backActive) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      s.cancel();
+      cancelRef.current();
       return true;
     });
     return () => sub.remove();
-  });
+  }, [backActive]);
 
   // The field and what follows slide up as the title folds away (and back down when it returns).
   const layout = useOpenMotion().slide;

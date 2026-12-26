@@ -139,6 +139,8 @@ describe("the team's sectors in Conversas", () => {
   test("the screen wires the chips, the parts, their menu and the Doug's rule", () => {
     const screen = readFileSync(join(import.meta.dir, "../../src/features/chats/ChatsScreen.tsx"), "utf8");
     expect(screen).toContain("hasOpenFolder: Boolean(openFolder || openSector)");
+    expect(screen).toContain("sectorsShown(groups, withoutPinnedAgent(labSource, pinnedId))");
+    expect(screen).toContain("unreadLabCount(allLab)");
     expect(screen).toContain("labMenus.partsMenu(");
     expect(screen).toContain("useCollapsedSections<string>(STORED.sectorParts, null)");
     const menus = readFileSync(join(import.meta.dir, "../../src/features/chats/lab-menus.tsx"), "utf8");

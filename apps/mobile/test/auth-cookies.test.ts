@@ -21,7 +21,7 @@ mock.module("expo-web-browser", () => ({
   },
 }));
 
-const { authClient, readCookie } = await import("../src/lib/auth");
+const { authClient, lastCookie, readCookie } = await import("../src/lib/auth");
 
 test.each(["__Host-", "__Secure-", ""])("Expo handles %s session and state cookies", async (prefix) => {
   const place = `https://${prefix ? prefix.slice(2, -1).toLowerCase() : "plain"}.example`;
@@ -67,4 +67,38 @@ test("the QR exchange rejects redirects and keeps the session on the issuing ser
   expect(calls[0]?.init).toMatchObject({ method: "POST", credentials: "omit", redirect: "error" });
   expect(await readCookie(server)).toBe("__Host-better-auth.session_token=qr");
   expect(await readCookie("https://elsewhere.example")).toBe("");
+});
+
+test("readCookie preserves the cached session cookie on a transient getCookie failure", async () => {
+  const place = "https://transient.example";
+  const client = authClient(place);
+  await client.$fetch("/phone/redeem", {
+    method: "POST",
+    customFetchImpl: async () =>
+      Response.json(
+        { signedIn: true },
+        { headers: { "set-cookie": "__Host-better-auth.session_token=kept; Secure; HttpOnly; Path=/" } },
+      ),
+  });
+  expect(await readCookie(place)).toBe("__Host-better-auth.session_token=kept");
+  const original = client.getCookie;
+  (client as { getCookie: typeof original }).getCookie = async () => {
+    throw new Error("keystore unavailable");
+  };
+  try {
+    expect(await readCookie(place)).toBe("__Host-better-auth.session_token=kept");
+    expect(lastCookie(place)).toBe("__Host-better-auth.session_token=kept");
+  } finally {
+    (client as { getCookie: typeof original }).getCookie = original;
+  }
+  await client.$fetch("/phone/redeem", {
+    method: "POST",
+    customFetchImpl: async () =>
+      Response.json(
+        { signedIn: true },
+        { headers: { "set-cookie": "__Host-better-auth.session_token=; Secure; HttpOnly; Path=/; Max-Age=0" } },
+      ),
+  });
+  expect(await readCookie(place)).toBe("");
+  expect(lastCookie(place)).toBe("");
 });

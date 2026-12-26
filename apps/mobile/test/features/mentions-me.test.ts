@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { insertMention, mentionOptions, mentionQuery, splitMatch } from "../../src/features/chat/mentions";
+import { insertMention, mentionOptions, mentionQuery, refQuery, splitMatch } from "../../src/features/chat/mentions";
 import {
   accountChanges,
   accountProblem,
@@ -28,6 +28,16 @@ describe("@ picker", () => {
     expect(mentionQuery("@ada ", 5)).toBeNull();
     expect(mentionQuery("Pede pro @th e mais", 12)).toEqual({ start: 9, query: "th" });
     expect(mentionQuery("(@th", 4)).toEqual({ start: 1, query: "th" });
+  });
+
+  test("clamps out-of-bounds and negative carets safely", () => {
+    expect(mentionQuery("@a", 5)).toEqual({ start: 0, query: "a" });
+    expect(mentionQuery("@a", -1)).toBeNull();
+    expect(refQuery("oi #en", 99)).toEqual({ start: 3, query: "en", sigil: "#" });
+    expect(refQuery("oi #en", -1)).toBeNull();
+    expect(insertMention("@a", { start: 0, query: "a" }, "ada")).toEqual({ text: "@ada ", caret: 5 });
+    expect(insertMention("@a", { start: 99, query: "a" }, "ada")).toEqual({ text: "@a@ada ", caret: 7 });
+    expect(insertMention("@a", { start: -2, query: "a" }, "ada")).toEqual({ text: "@ada ", caret: 5 });
   });
 
   test("channel members first, then outside; me and agents I can't talk to are left out", () => {

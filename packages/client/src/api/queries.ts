@@ -1927,6 +1927,7 @@ export function useAddChannelMember(orgId: string) {
  * from there too, or it would stay "sending…" next to the real one.
  */
 export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, message: Message) {
+  if (!message.local && message.clientId) outbox.remove(message.clientId);
   strategiesMoved(qc, orgId, message.actions ?? []);
   cacheWorkEnd(qc, orgId, message);
   const channelKey = keys.messages(orgId, message.channelId);
@@ -2445,14 +2446,26 @@ export function postMessageMutation(
         ),
       );
       options.onOptimistic?.(local);
-      return { local };
+      return { local, generation: outbox.generation };
     },
     onSuccess: (message, input, ctx) => {
+      if (ctx && ctx.generation !== outbox.generation) return;
       outbox.remove(input.clientId);
       const echoed = cacheSent(qc, orgId, message, input);
       if (ctx?.local) options.onSent?.(echoed, ctx.local);
     },
     onError: (error, { clientId }, ctx) => {
+      if (ctx && ctx.generation !== outbox.generation) return;
+      const threadList = ctx?.local?.threadId
+        ? qc.getQueryData<Message[]>(keys.thread(orgId, channelId, ctx.local.threadId))
+        : undefined;
+      const delivered = [qc.getQueryData<Message[]>(key), threadList].some((list) =>
+        list?.some((m) => !m.local && m.clientId === clientId),
+      );
+      if (delivered) {
+        outbox.remove(clientId);
+        return;
+      }
       // No answer from the server (no internet, or it is restarting): it waits, and goes out again from whatever
       // screen is open once the connection is back (`useSendWaiting`).
       const waits = sendWaits(error);
@@ -2643,13 +2656,13 @@ export function sendHelpers(mutation: ReturnType<typeof usePostMessage>) {
   };
 }
 
-const flushing = new Map<string, Promise<boolean>>();
+const flushing = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
 
 /**
  * Sends my messages that wait in the organization (`outbox`), whatever screen is open: in the order they were
- * written, and one run at a time, so none goes out twice at once. The server's copy takes the waiting one's place.
- * While the server still doesn't answer, the rest keeps waiting. One it refuses leaves the outbox and turns
- * "Não enviada" (`onRefused`). True while something still waits.
+ * written, and one run at a time per client, so none goes out twice at once. The server's copy takes the waiting
+ * one's place. While the server still doesn't answer, the rest keeps waiting. One it refuses leaves the outbox and
+ * turns "Não enviada" (`onRefused`). True while something still waits.
  */
 export function flushOutbox(
   api: ApiClient,
@@ -2657,13 +2670,22 @@ export function flushOutbox(
   orgId: string,
   onRefused?: (error: unknown) => void,
 ): Promise<boolean> {
-  const running = flushing.get(orgId);
+  const generation = outbox.generation;
+  let byOrg = flushing.get(qc);
+  if (!byOrg) {
+    byOrg = new Map();
+    flushing.set(qc, byOrg);
+  }
+  const running = byOrg.get(orgId);
   if (running) return running;
   const run = (async () => {
-    const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
-    for (const local of outbox.of(orgId)) {
+    for (;;) {
+      const local = outbox.of(orgId)[0];
+      if (!local) return false;
+      const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
       if (!me) return true;
       const clientId = local.clientId ?? "";
+      if (!clientId) return false;
       // Someone else's, from before a sign-in on this device: never sent as me.
       if (local.author.id !== me) {
         outbox.remove(clientId);
@@ -2672,21 +2694,34 @@ export function flushOutbox(
       const input: PostInput = { body: local.body, clientId, threadId: local.threadId, meta: local.meta };
       try {
         const message = await answerWithin(api.chat.post(orgId, local.channelId, postBody(input)), SEND_ANSWER_MS);
+        if (generation !== outbox.generation) return false;
         outbox.remove(clientId);
         // A conversation the cache let go meanwhile reads it from the server when it opens.
-        if (qc.getQueryData(keys.messages(orgId, local.channelId))) cacheSent(qc, orgId, message, input);
+        const threadCached = Boolean(
+          local.threadId && qc.getQueryData(keys.thread(orgId, local.channelId, local.threadId)),
+        );
+        if (qc.getQueryData(keys.messages(orgId, local.channelId)) || threadCached) {
+          cacheSent(qc, orgId, message, input);
+        }
       } catch (error) {
+        if (generation !== outbox.generation) return false;
+        if (!outbox.has(clientId)) continue;
         if (sendWaits(error)) return true;
         outbox.remove(clientId);
-        qc.setQueryData<Message[]>(keys.messages(orgId, local.channelId), (list) =>
-          list?.map((m) => (m.local && m.clientId === clientId ? { ...m, sendFailure: sendFailureOf(error) } : m)),
-        );
+        const failure = sendFailureOf(error);
+        const markFailed = (list: Message[] | undefined) =>
+          list?.map((m) => (m.local && m.clientId === clientId ? { ...m, sendFailure: failure } : m));
+        qc.setQueryData<Message[]>(keys.messages(orgId, local.channelId), markFailed);
+        if (local.threadId) {
+          qc.setQueryData<Message[]>(keys.thread(orgId, local.channelId, local.threadId), markFailed);
+        }
         onRefused?.(error);
       }
     }
-    return false;
-  })().finally(() => flushing.delete(orgId));
-  flushing.set(orgId, run);
+  })().finally(() => {
+    byOrg.delete(orgId);
+  });
+  byOrg.set(orgId, run);
   return run;
 }
 

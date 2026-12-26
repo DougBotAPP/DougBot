@@ -51,6 +51,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  BackHandler,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -142,7 +143,15 @@ import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
 import { CollapsibleSection, HalfLine, SeeAllRow, useCollapsedSections, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { type LabRow, labHalves, labHome, splitUnreadLab, unreadSectionWords, withoutPinnedLab } from "./lab-list";
+import {
+  type LabRow,
+  labHalves,
+  labHome,
+  splitUnreadLab,
+  unreadLabCount,
+  unreadSectionWords,
+  withoutPinnedLab,
+} from "./lab-list";
 import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
@@ -244,13 +253,19 @@ function Home() {
   // Procurar in place: the roster and the messages that match, as the words come; a chip keeps one kind.
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchFilter>("all");
-  const kinds: { key: SearchFilter; label: string }[] = [
-    { key: "all", label: t("mobile.find.filter.all") },
-    { key: "chats", label: t("mobile.find.conversations") },
-    { key: "messages", label: t("mobile.find.messages") },
-    { key: "files", label: t("mobile.find.files") },
-  ];
-  const searchChips = <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />;
+  const kinds = useMemo<{ key: SearchFilter; label: string }[]>(
+    () => [
+      { key: "all", label: t("mobile.find.filter.all") },
+      { key: "chats", label: t("mobile.find.conversations") },
+      { key: "messages", label: t("mobile.find.messages") },
+      { key: "files", label: t("mobile.find.files") },
+    ],
+    [t],
+  );
+  const searchChips = useMemo(
+    () => <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
+    [kinds, kind],
+  );
   const dir = useDirectory();
   const list = useConversations();
   const work = useWorkingNow();
@@ -348,7 +363,8 @@ function Home() {
   // The team's sectors (agent groups, ADR 0083; docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09): a chip each
   // after Não lidas and, on Todas, parts of the list that close. Only the ones with an agent the list shows.
   const groups = useAgentGroups(orgId).data ?? NO_GROUPS;
-  const sectors = lab ? sectorsShown(groups, labSource) : NO_GROUPS;
+  // Doug is excluded from sector chips (`withoutPinnedLab`), so a Doug-only sector must not get a blank chip or part.
+  const sectors = lab ? sectorsShown(groups, withoutPinnedAgent(labSource, pinnedId)) : NO_GROUPS;
   // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, a sector, or one of the person's
   // categories; one that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
@@ -375,7 +391,10 @@ function Home() {
     // One pressed since is still on its way.
     if (pressed.get() === chosenTab) pressed.set(null);
   }, [picks, chosenTab, pressed]);
-  const unreadCount = allRows.filter((r) => r.unread > 0).length;
+  const allLab = lab
+    ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, null, pins.pinOrder)
+    : null;
+  const unreadCount = lab ? unreadLabCount(allLab) : allRows.filter((r) => r.unread > 0).length;
   const showPinnedDoug = shouldShowPinnedDoug({
     hasPinnedRow: Boolean(pinnedRow),
     pinnedUnread: pinnedRow?.unread ?? 0,
@@ -399,15 +418,9 @@ function Home() {
           ),
           pinnedId,
         )
-      : labHome(
-          labSource,
-          pins.pins,
-          labMenus.folders,
-          pinnedId,
-          labMenus.nameOf,
-          openFolder?.id ?? null,
-          pins.pinOrder,
-        );
+      : openFolder
+        ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, openFolder.id, pins.pinOrder)
+        : allLab;
   const baseLab = everyLab && showPinnedDoug ? withoutPinnedLab(everyLab, pinnedId) : everyLab;
   const onTodas = !unreadOnly && !openFolder && !openSector;
   // The pinned rows Todas shows, for "Mover para cima" / "Mover para baixo" (only there, where all of them are).
@@ -975,6 +988,15 @@ function Home() {
     [scrollY, scrollCap, scrollFloor],
   );
   const searching = Boolean(query.trim());
+  // Android's hardware back clears inline search before leaving the tab or app (matching `SearchScreen`).
+  useEffect(() => {
+    if (Platform.OS !== "android" || !focused || !searching) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setQuery("");
+      return true;
+    });
+    return () => sub.remove();
+  }, [focused, searching]);
   const listParts =
     parts?.map((part) => ({ id: part.id, pinned: part.kind === "pinned", open: isOpen(part), rows: part.rows })) ??
     null;

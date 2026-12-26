@@ -4,6 +4,7 @@ import {
   byLatest,
   type ConversationKey,
   deleteFolder,
+  FOLDER_LIMIT,
   FOLDER_NAME_MAX,
   folderOf,
   renameFolder,
@@ -53,6 +54,7 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
   const folders = useSidebarView(orgId).folders ?? [];
   const setView = useSetSidebarView(orgId);
   const folder = folderId ? folders.find((f) => f.id === folderId) : undefined;
+  const full = !folder && folders.length >= FOLDER_LIMIT;
   const dir = useDirectory();
   const source = useLabSource();
   const rows = useMemo(() => {
@@ -70,15 +72,16 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [q, setQ] = useState("");
   const shownName = name ?? folder?.name ?? "";
-  const chosen = picked ?? new Set<string>(folder ? folder.items : withKey ? [withKey] : []);
+  const initialChosen = folder ? folder.items : withKey ? [withKey] : [];
+  const chosen = picked ?? new Set<string>(initialChosen);
   const shown = q.trim() ? rows.filter((r) => matchesWords(r.name, q)) : rows;
   const groups = KINDS.map((kind) => ({ kind, rows: shown.filter((r) => kindOf(r.key) === kind) })).filter(
     (g) => g.rows.length > 0,
   );
 
   const toggle = (key: string) =>
-    setPicked(() => {
-      const next = new Set(chosen);
+    setPicked((prev) => {
+      const next = new Set(prev ?? initialChosen);
       if (!next.delete(key)) next.add(key);
       return next;
     });
@@ -99,6 +102,7 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
         folders: setFolderItems(renameFolder(now.folders ?? [], folder.id, clean), folder.id, keys),
       }));
     } else {
+      if (full) return;
       const id = newFolderId();
       setView((now) => {
         const made = addFolder(now.folders ?? [], clean, id);
@@ -128,7 +132,7 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
       action={{
         label: folder ? t("common.save") : t("mobile.categories.create"),
         onPress: save,
-        disabled: !shownName.trim(),
+        disabled: !shownName.trim() || full,
       }}
     >
       <Gap />
@@ -148,13 +152,16 @@ export function CategoryEditScreen({ folderId, withKey }: { folderId?: string; w
         </GroupedField>
       </GroupedList>
       {rows.length > SEARCH_FROM ? (
-        <SearchField
-          value={q}
-          onChangeText={setQ}
-          placeholder={t("lab.folders.find")}
-          accessibilityLabel={t("lab.folders.find")}
-          autoCorrect={false}
-        />
+        <>
+          <Gap />
+          <SearchField
+            value={q}
+            onChangeText={setQ}
+            placeholder={t("lab.folders.find")}
+            accessibilityLabel={t("lab.folders.find")}
+            autoCorrect={false}
+          />
+        </>
       ) : null}
       {groups.length === 0 ? (
         <Text variant="body" tone="faint" style={styles.empty}>

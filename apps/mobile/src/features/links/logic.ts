@@ -260,7 +260,14 @@ export function hrefFromUrl(url: string): AppHref | null {
       const thread = queryParam(query, "thread");
       const handoff = queryParam(query, "handoff");
       if (isSafeId(handoff)) return handoffHref(handoff, id, thread);
-      return chatHref(id, isSafeId(thread) ? thread : null);
+      const message = queryParam(query, "m");
+      const session = queryParam(query, "session");
+      return chatHref(
+        id,
+        isSafeId(thread) ? thread : null,
+        isSafeId(message) ? message : null,
+        session === "first" || isSafeId(session) ? session : null,
+      );
     }
     case "approval":
       return isSafeId(id) ? `/approval/${id}` : null;

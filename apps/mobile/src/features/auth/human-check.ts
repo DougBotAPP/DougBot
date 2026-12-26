@@ -203,6 +203,13 @@ export function lookUpStep(found: SignInOptions, usable: boolean, signUp = true)
   return found.canSignUp && signUp ? "name" : found.accessExpired ? "expired" : "closed";
 }
 
+/** Whether a password-reset refusal means the link token itself is invalid/expired (vs transient/network/429/5xx). */
+export const isResetTokenExpired = (refusal: { status: number; code?: string | null }) =>
+  refusal.code === "INVALID_TOKEN" ||
+  refusal.code === "TOKEN_EXPIRED" ||
+  refusal.status === 404 ||
+  refusal.status === 410;
+
 /**
  * A refused sign-up means sign-up is closed only when it is a 403 that isn't the bot check's, nor an early-access
  * link's for another address (said in its own words, as on the web).

@@ -18,7 +18,7 @@ import Svg, { Circle } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics, Text, useTheme } from "@/ui";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
-import { PULL_STEPS, pullStep, pullTravel, rubberBand } from "./end-pull";
+import { endPullMoveDecision, PULL_STEPS, pullStep, pullTravel, rubberBand, shouldStartEndPull } from "./end-pull";
 
 const isIOS = Platform.OS === "ios";
 
@@ -33,10 +33,6 @@ const isIOS = Platform.OS === "ios";
  * band of our own.
  */
 
-const ANDROID_START = 6;
-const ANDROID_HOLD_MS = 350;
-const ANDROID_MOVE = 2;
-const ANDROID_CANCEL = 12;
 const ANDROID_SETTLE = { duration: 350, dampingRatio: 1, reduceMotion: ReduceMotion.System };
 const RESET = { duration: 200, reduceMotion: ReduceMotion.System };
 
@@ -153,7 +149,10 @@ export function useChatEndPull({
       onTouchesDown: (event) => {
         "worklet";
         const touch = event.allTouches[0];
-        if (!on.value || !touch) {
+        if (
+          !touch ||
+          !shouldStartEndPull(on.value, atEnd.value, event.allTouches.length, touch.absoluteX, touch.absoluteY)
+        ) {
           GestureStateManager.fail(event.handlerTag);
           return;
         }
@@ -167,15 +166,18 @@ export function useChatEndPull({
         const start = touchStart.value;
         const up = start.y - touch.absoluteY;
         const side = touch.absoluteX - start.x;
-        if (!start.moving && Math.hypot(up, side) > ANDROID_MOVE) {
-          if (Date.now() - start.at > ANDROID_HOLD_MS) {
-            GestureStateManager.fail(event.handlerTag);
-            return;
-          }
-          touchStart.value = { ...start, moving: true };
-        }
-        if (Math.abs(side) > ANDROID_CANCEL || up < -ANDROID_CANCEL) GestureStateManager.fail(event.handlerTag);
-        else if (up > ANDROID_START && atEnd.value) GestureStateManager.activate(event.handlerTag);
+        const decision = endPullMoveDecision(
+          on.value,
+          atEnd.value,
+          event.allTouches.length,
+          up,
+          side,
+          start.moving,
+          Date.now() - start.at,
+        );
+        if (decision === "move") touchStart.value = { ...start, moving: true };
+        else if (decision === "fail") GestureStateManager.fail(event.handlerTag);
+        else if (decision === "activate") GestureStateManager.activate(event.handlerTag);
       },
       onActivate: (event) => {
         "worklet";
@@ -191,6 +193,8 @@ export function useChatEndPull({
       onFinalize: () => {
         "worklet";
         pulling.value = false;
+        pullStart.value = 0;
+        touchStart.value = { x: 0, y: 0, at: 0, moving: false };
         if (shift.value > 0) shift.value = withSpring(0, ANDROID_SETTLE);
         release();
       },

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   captureClock,
   capturedFile,
@@ -62,5 +64,16 @@ describe("the camera's guide", () => {
       name: "photo-5.jpg",
       type: "image/jpeg",
     });
+  });
+
+  test("GuidedCamera commits mute before recordAsync and discards cancelled captures", () => {
+    const src = readFileSync(join(import.meta.dir, "../src/features/camera/GuidedCamera.tsx"), "utf8");
+    // Android CameraViewModule checks the native `mute` prop before starting recordAsync.
+    expect(src).toContain("setPendingRecord({ mute: nextMute })");
+    expect(src).toContain("if (!pendingRecord || mute !== pendingRecord.mute) return;");
+    // Closing while recording or shooting must not attach the cancelled file.
+    expect(src).toContain('if (video?.uri && !discarding.current) done(video.uri, "video");');
+    expect(src).toContain('if (photo?.uri && !discarding.current) done(photo.uri, "photo");');
+    expect(src).toContain("if (discarding.current) return;");
   });
 });

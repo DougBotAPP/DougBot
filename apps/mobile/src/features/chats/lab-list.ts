@@ -127,6 +127,22 @@ export function splitUnreadLab(
   };
 }
 
+/**
+ * Counts unique unread conversations in a lab list (excluding threads/missions and duplicate keys),
+ * matching the exact rows displayed when the "Não lidas" filter is active.
+ */
+export function unreadLabCount(list: { pinned: readonly LabRow[]; rest: readonly LabRow[] } | null): number {
+  if (!list) return 0;
+  const seen = new Set<string>();
+  let count = 0;
+  for (const item of [...list.pinned, ...list.rest]) {
+    if (item.row.unread <= 0 || seen.has(item.key)) continue;
+    seen.add(item.key);
+    count += 1;
+  }
+  return count;
+}
+
 export interface UnreadSectionWords {
   unread: string;
   all: string;

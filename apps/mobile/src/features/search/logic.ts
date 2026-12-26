@@ -10,6 +10,7 @@ import {
   type SearchOp,
   type SearchPlace,
   type SearchWords,
+  typingOperator,
 } from "@dougbot/client/lib/search-filters";
 import { type AppHref, chatHref } from "../links/logic";
 
@@ -64,7 +65,7 @@ export function searchResults(
   return {
     actions: SEARCH_ACTIONS.filter((a) => matches(q, input.actionLabels[a])),
     agents: input.agents.filter((a) => matches(q, a.name, a.role, a.handle)).slice(0, 8),
-    channels: input.channels.filter((c) => matches(q, c.name, c.topic)).slice(0, 8),
+    channels: input.channels.filter((c) => matches(q, c.displayName, c.name, c.topic)).slice(0, 8),
     dms: input.dms.filter((d) => matches(q, d.with.name, d.with.handle)).slice(0, 8),
     // Only hits that open in the app; with no words, nothing.
     team: words ? input.hits.filter((h) => h.kind === "action" && h.channelIds.length > 0).slice(0, 20) : [],
@@ -128,6 +129,26 @@ export function typeSearch(
   if (parsed.chips.length === 0 || parsed.chips.some((c) => !ops.includes(c.op)))
     return { chips: [...chips], q: value };
   return { chips: dedupe([...chips, ...parsed.chips]), q: parsed.text ? `${parsed.text} ` : "" };
+}
+
+/**
+ * Like `typeSearch`, and also promotes complete operators from pasted multi-token input
+ * (e.g. `from:@lia report` without a trailing space) when no operator is actively being typed,
+ * so `parseSearch(...).text` never silently drops those filters.
+ */
+export function applySearchInput(
+  value: string,
+  chips: readonly SearchChip[],
+  dir: SearchDirectory,
+  words: SearchWords,
+  ops: readonly SearchOp[] = SEARCH_OPS,
+): { chips: SearchChip[]; q: string } {
+  const typed = typeSearch(value, chips, dir, words, ops);
+  if (typed.q !== value) return typed;
+  if (!/\s/.test(value) || typingOperator(value, words)) return typed;
+  const parsed = parseSearch(value, dir, words);
+  if (parsed.chips.length === 0 || parsed.chips.some((c) => !ops.includes(c.op))) return typed;
+  return { chips: dedupe([...chips, ...parsed.chips]), q: parsed.text };
 }
 
 /**

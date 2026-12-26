@@ -5,7 +5,13 @@ import { signOutOf } from "@/features/account";
 import { signedInServers } from "@/lib/server";
 import { LockScreen } from "./LockScreen";
 import { biometricLabelKey } from "./labels";
-import { initialLockState, needsNativePrivacyProtection, shouldAllowDeviceFallback, transitionAppState } from "./logic";
+import {
+  initialLockState,
+  needsNativePrivacyProtection,
+  shouldAllowDeviceFallback,
+  shouldLockOnSignInTransition,
+  transitionAppState,
+} from "./logic";
 import { authenticateWithBiometrics, detectBiometricCapability, setNativePrivacyProtection } from "./native";
 import { PrivacyCurtain } from "./PrivacyCurtain";
 import { appLockStore, useAppLockSettings } from "./store";
@@ -77,12 +83,17 @@ export function AppLockProvider({
 
   const lockStateRef = useRef(lockState);
   lockStateRef.current = lockState;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
   const signedInRef = useRef(signedIn);
   signedInRef.current = signedIn;
+  const sawSignedOutReadyRef = useRef(ready && !signedIn);
   const authInFlightRef = useRef(false);
   const initialPromptDoneRef = useRef(false);
+
+  const commitLockState = useCallback((next: LockState | ((prev: LockState) => LockState)) => {
+    const resolved = typeof next === "function" ? next(lockStateRef.current) : next;
+    lockStateRef.current = resolved;
+    setLockState(resolved);
+  }, []);
 
   const refreshCapability = useCallback(async () => {
     const cap = await detectBiometricCapability();
@@ -94,22 +105,33 @@ export function AppLockProvider({
     void refreshCapability();
   }, [refreshCapability]);
 
-  // Sync lock state when sign-in status changes (signing out clears lock; cold launch signed in engages lock).
+  // Sync lock state when sign-in status changes: signing out clears lock; cold launch whose session hydrates
+  // asynchronously still engages lock before the splash leaves; fresh sign-ins after seeing sign-in stay unlocked.
   const prevSignedInRef = useRef(signedIn);
   useEffect(() => {
     const wasSignedIn = prevSignedInRef.current;
     prevSignedInRef.current = signedIn;
     if (!signedIn) {
+      if (ready) sawSignedOutReadyRef.current = true;
       appLockStore.refresh();
       initialPromptDoneRef.current = false;
-      setLockState({ locked: false, backgroundedAt: null, privacyCurtain: false, authenticating: false });
+      commitLockState({ locked: false, backgroundedAt: null, privacyCurtain: false, authenticating: false });
       return;
     }
     if (!wasSignedIn && signedIn) {
-      // Newly signed in during this session: don't lock right after sign-in, wait for backgrounding.
       appLockStore.refresh();
+      if (
+        shouldLockOnSignInTransition({
+          wasSignedIn,
+          signedIn,
+          sawSignedOutReady: sawSignedOutReadyRef.current,
+          settings: appLockStore.getSettings(),
+        })
+      ) {
+        commitLockState({ locked: true, backgroundedAt: null, privacyCurtain: false, authenticating: false });
+      }
     }
-  }, [signedIn]);
+  }, [signedIn, ready, commitLockState]);
 
   // Engage native screen capture / app-switcher privacy protection whenever enabled or locked.
   const nativePrivacy = needsNativePrivacyProtection(settings, lockState.locked, signedIn);
@@ -129,9 +151,9 @@ export function AppLockProvider({
       if (authInFlightRef.current) return { ok: false, reason: "cancel" };
       authInFlightRef.current = true;
       setBiometricBusy(true);
-      setLockState((prev) => ({ ...prev, authenticating: true }));
+      commitLockState((prev) => ({ ...prev, authenticating: true }));
       try {
-        const current = settingsRef.current;
+        const current = appLockStore.getSettings();
         const methodLabel = t(biometricLabelKey(capability.kind, Platform.OS));
         const disableFallback = options?.disableDeviceFallback ?? !shouldAllowDeviceFallback(current);
         const result = await authenticateWithBiometrics({
@@ -146,16 +168,16 @@ export function AppLockProvider({
         await new Promise((resolve) => setTimeout(resolve, 150));
         authInFlightRef.current = false;
         setBiometricBusy(false);
-        setLockState((prev) => ({ ...prev, authenticating: false }));
+        commitLockState((prev) => ({ ...prev, authenticating: false }));
       }
     },
-    [capability.kind, t],
+    [capability.kind, commitLockState, t],
   );
 
   const unlockWithBiometrics = useCallback(async (): Promise<BiometricAuthResult> => {
     const result = await promptBiometrics();
     if (result.ok) {
-      setLockState((prev) => ({
+      commitLockState((prev) => ({
         ...prev,
         locked: false,
         backgroundedAt: null,
@@ -163,7 +185,7 @@ export function AppLockProvider({
       }));
     }
     return result;
-  }, [promptBiometrics]);
+  }, [commitLockState, promptBiometrics]);
 
   // Auto-trigger biometric prompt once when the app finishes launching in a locked state.
   useEffect(() => {
@@ -180,12 +202,11 @@ export function AppLockProvider({
       const { state: nextState, shouldPromptBiometric } = transitionAppState(
         lockStateRef.current,
         nextLifecycle,
-        settingsRef.current,
+        appLockStore.getSettings(),
         signedInRef.current,
         Date.now(),
       );
-      lockStateRef.current = nextState;
-      setLockState(nextState);
+      commitLockState(nextState);
       if (nextLifecycle === "active") {
         void refreshCapability();
         if (shouldPromptBiometric && !authInFlightRef.current) {
@@ -194,7 +215,7 @@ export function AppLockProvider({
       }
     });
     return () => sub.remove();
-  }, [refreshCapability, unlockWithBiometrics]);
+  }, [commitLockState, refreshCapability, unlockWithBiometrics]);
 
   const verifyAppPin = useCallback(async (pin: string) => {
     const outcome = await appLockStore.verifyPin(pin);
@@ -210,7 +231,7 @@ export function AppLockProvider({
     async (pin: string) => {
       const outcome = await verifyAppPin(pin);
       if (outcome.ok) {
-        setLockState((prev) => ({
+        commitLockState((prev) => ({
           ...prev,
           locked: false,
           backgroundedAt: null,
@@ -219,7 +240,7 @@ export function AppLockProvider({
       }
       return outcome;
     },
-    [verifyAppPin],
+    [commitLockState, verifyAppPin],
   );
 
   const enableWithBiometrics = useCallback(async (): Promise<BiometricAuthResult> => {
@@ -229,7 +250,7 @@ export function AppLockProvider({
       disableDeviceFallback: false,
     });
     if (result.ok) {
-      const current = settingsRef.current;
+      const current = appLockStore.getSettings();
       await appLockStore.saveSettings({
         ...current,
         enabled: true,
@@ -242,7 +263,7 @@ export function AppLockProvider({
 
   const enableWithPin = useCallback(async (pin: string) => {
     await appLockStore.setPin(pin);
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     await appLockStore.saveSettings({
       ...current,
       enabled: true,
@@ -252,7 +273,7 @@ export function AppLockProvider({
   }, []);
 
   const disableLock = useCallback(async () => {
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     await appLockStore.clearPin();
     await appLockStore.saveSettings({
       ...current,
@@ -260,22 +281,24 @@ export function AppLockProvider({
       biometricEnabled: false,
       hasPin: false,
     });
-    setLockState((prev) => ({ ...prev, locked: false, backgroundedAt: null }));
-  }, []);
+    commitLockState((prev) => ({ ...prev, locked: false, backgroundedAt: null }));
+  }, [commitLockState]);
 
   const setBiometricEnabled = useCallback(
     async (enabled: boolean): Promise<BiometricAuthResult> => {
-      const current = settingsRef.current;
       if (enabled) {
+        const current = appLockStore.getSettings();
         const methodLabel = t(biometricLabelKey(capability.kind, Platform.OS));
         const result = await promptBiometrics({
           message: t("mobile.appLock.prompt.enable", { method: methodLabel }),
           disableDeviceFallback: current.hasPin,
         });
         if (!result.ok) return result;
-        await appLockStore.saveSettings({ ...current, biometricEnabled: true });
+        const latest = appLockStore.getSettings();
+        await appLockStore.saveSettings({ ...latest, biometricEnabled: true });
         return result;
       }
+      const current = appLockStore.getSettings();
       if (!current.hasPin) return { ok: false, reason: "failed" };
       await appLockStore.saveSettings({ ...current, biometricEnabled: false });
       return { ok: true };
@@ -285,31 +308,31 @@ export function AppLockProvider({
 
   const setAppPin = useCallback(async (pin: string) => {
     await appLockStore.setPin(pin);
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     await appLockStore.saveSettings({ ...current, hasPin: true });
   }, []);
 
   const removeAppPin = useCallback(async () => {
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     if (!current.biometricEnabled) return;
     await appLockStore.clearPin();
     await appLockStore.saveSettings({ ...current, hasPin: false });
   }, []);
 
   const setTimeoutOption = useCallback(async (timeout: LockTimeoutId) => {
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     await appLockStore.saveSettings({ ...current, timeout });
   }, []);
 
   const setPrivacyScreen = useCallback(async (privacyScreen: boolean) => {
-    const current = settingsRef.current;
+    const current = appLockStore.getSettings();
     await appLockStore.saveSettings({ ...current, privacyScreen });
   }, []);
 
   const lockNow = useCallback(() => {
-    if (!signedInRef.current || !settingsRef.current.enabled) return;
-    setLockState((prev) => ({ ...prev, locked: true, backgroundedAt: null }));
-  }, []);
+    if (!signedInRef.current || !appLockStore.getSettings().enabled) return;
+    commitLockState((prev) => ({ ...prev, locked: true, backgroundedAt: null }));
+  }, [commitLockState]);
 
   const signOutAndReset = useCallback(async () => {
     // Sign out of every server/account on this device before clearing app lock so a second account cannot bypass it.
@@ -320,8 +343,8 @@ export function AppLockProvider({
       await signOutOf(target, i === servers.length - 1);
     }
     await appLockStore.resetAll();
-    setLockState({ locked: false, backgroundedAt: null, privacyCurtain: false, authenticating: false });
-  }, []);
+    commitLockState({ locked: false, backgroundedAt: null, privacyCurtain: false, authenticating: false });
+  }, [commitLockState]);
 
   const value = useMemo<AppLockContextValue>(
     () => ({

@@ -17,6 +17,7 @@ export interface OutboxStorage {
 }
 
 let waiting: readonly Waiting[] = [];
+let generation = 0;
 let storage: OutboxStorage | null = null;
 const listeners = new Set<() => void>();
 
@@ -32,6 +33,10 @@ function set(next: readonly Waiting[]) {
  * screen is open (`flushOutbox`), with the same `clientId`, which the server writes once.
  */
 export const outbox = {
+  /** An in-flight send belongs to the session that started it. */
+  get generation() {
+    return generation;
+  },
   /** My message (its local copy) waits, in `orgId`. */
   add(orgId: string, message: Message) {
     if (!message.clientId || outbox.has(message.clientId)) return;
@@ -70,19 +75,30 @@ export const outbox = {
       (w): w is Waiting =>
         typeof w?.orgId === "string" &&
         typeof w.message?.clientId === "string" &&
+        w.message.clientId.length > 0 &&
         typeof w.message.channelId === "string" &&
         typeof w.message.body === "string" &&
         typeof w.message.author?.id === "string" &&
         !outbox.has(w.message.clientId),
     );
+    generation++;
     storage = store;
     set([...waiting, ...kept]);
     const off = qc.getQueryCache().subscribe((event) => {
-      if (event.type === "removed" && event.query.queryHash === ME_HASH) set([]);
+      if (event.type === "removed" && event.query.queryHash === ME_HASH && storage === store) {
+        generation++;
+        set([]);
+      }
     });
     return () => {
       off();
-      if (storage === store) storage = null;
+      if (storage === store) {
+        generation++;
+        storage = null;
+        // Drop only the in-memory queue so the detached server's file stays intact across server switches (ADR 0154).
+        waiting = [];
+        for (const l of listeners) l();
+      }
     };
   },
   /** Puts what waits back in its conversation's list when that list is there (restored from the device's snapshot). */
@@ -121,15 +137,27 @@ export function keepSending(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   const later = () => {
-    if (timer === null && !stopped && connection.status === "open" && outbox.size > 0) timer = setTimeout(run, every);
+    if (outbox.size === 0) {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      return;
+    }
+    if (timer === null && !stopped && connection.status === "open") timer = setTimeout(run, every);
   };
   function run() {
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (stopped || connection.status !== "open") return;
-    void send().then((waits) => {
-      if (waits) later();
-    });
+    void send().then(
+      (waits) => {
+        if (waits) later();
+      },
+      () => {
+        later();
+      },
+    );
   }
   const offStatus = connection.onStatus((status) => {
     if (status === "open") run();

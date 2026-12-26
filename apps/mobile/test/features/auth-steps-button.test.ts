@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isResetTokenExpired } from "../../src/features/auth/human-check";
 
 const flow = readFileSync(join(import.meta.dir, "../../src/features/auth/AuthFlow.tsx"), "utf8");
 
@@ -20,5 +21,18 @@ describe("every sign-in step that takes an answer has its button", () => {
     const labels = part("const submitLabel:", "};");
     for (const step of steps) expect(labels).toMatch(new RegExp(`\\n    ${step}: t\\(`));
     expect(labels).toContain('email: t("auth.flow.continue"),');
+  });
+});
+
+describe("password reset distinguishes token expiry from transient errors", () => {
+  test("only invalid/expired tokens or 404/410 mark the reset link expired", () => {
+    expect(isResetTokenExpired({ status: 400, code: "INVALID_TOKEN" })).toBe(true);
+    expect(isResetTokenExpired({ status: 400, code: "TOKEN_EXPIRED" })).toBe(true);
+    expect(isResetTokenExpired({ status: 404 })).toBe(true);
+    expect(isResetTokenExpired({ status: 410 })).toBe(true);
+    expect(isResetTokenExpired({ status: 429, code: "TOO_MANY_REQUESTS" })).toBe(false);
+    expect(isResetTokenExpired({ status: 500, code: "INTERNAL_SERVER_ERROR" })).toBe(false);
+    expect(isResetTokenExpired({ status: 400, code: "PASSWORD_TOO_SHORT" })).toBe(false);
+    expect(isResetTokenExpired({ status: 0 })).toBe(false);
   });
 });

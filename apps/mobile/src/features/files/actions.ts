@@ -44,7 +44,7 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
     if (!detail || busy) return;
     setBusy("share");
     try {
-      await shareFile(api, orgId, detail);
+      await shareFile(api, orgId, detail, () => setBusy(null));
     } catch {
       toast({ title: t("mobile.files.shareFailed"), icon: "x" });
     } finally {

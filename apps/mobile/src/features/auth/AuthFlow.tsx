@@ -205,6 +205,7 @@ export function AuthFlow({
   // One at a time: the offline retry asks again every few seconds, and a late answer to an earlier ask would change
   // the step and empty the password already being typed.
   const looking = useRef(false);
+  const submitting = useRef(false);
   const lookUp = async (value = email) => {
     if (!isEmail(value) || looking.current) return;
     looking.current = true;
@@ -217,10 +218,15 @@ export function AuthFlow({
       setOffline(false);
       setOptions(found);
       setPassword("");
+      // If authConfig hasn't loaded yet (e.g. recovered from offline), fetch it before deciding a provider-only
+      // account has no usable sign-in provider.
+      const cfg =
+        config.data ??
+        (found.account && !found.password && found.providers.length > 0 ? (await config.refetch()).data : undefined);
       // No password and no provider this server signs in with (the owner's account made by the desktop
       // app): the web's "noPassword" step says where to add one, instead of an empty provider list.
-      const usable = socialProvidersOn(providersOf(config.data), Platform.OS, found.providers).length > 0;
-      go(lookUpStep(found, usable, makesAccounts));
+      const usable = socialProvidersOn(providersOf(cfg), Platform.OS, found.providers).length > 0;
+      go(lookUpStep(found, usable, signUpHere(cfg?.cloud, access !== undefined)));
     } catch (e) {
       // No connection: the e-mail stays, a quiet line says so, and the lookup tries again by itself (below).
       if (e instanceof TypeError && /network|fetch/i.test(e.message)) setOffline(true);
@@ -282,6 +288,8 @@ export function AuthFlow({
   // The e-mail's lookup passed the bot check: its pass stands for the next step's (ADR 0075), so nobody meets
   // Cloudflare twice in one sign-in. The widget is asked only when the server no longer takes the pass.
   const signIn = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -312,11 +320,14 @@ export function AuthFlow({
     } catch (error) {
       thrown(error);
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };
 
   const signUp = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -348,11 +359,14 @@ export function AuthFlow({
     } catch (error) {
       thrown(error);
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };
 
   const sendReset = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -376,6 +390,7 @@ export function AuthFlow({
     } catch (error) {
       thrown(error);
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   };

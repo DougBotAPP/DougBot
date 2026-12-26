@@ -11,15 +11,21 @@ import { shouldAutoCheck } from "./android-update-logic";
 
 // The one made as the app opened is expo-updates' own.
 let checkedAt = Date.now();
+let inFlight = false;
 
 async function fetchLiveUpdate(): Promise<void> {
-  if (!Updates.isEnabled || !Updates.channel || !shouldAutoCheck(checkedAt, Date.now())) return;
+  if (inFlight || !Updates.isEnabled || !Updates.channel || !shouldAutoCheck(checkedAt, Date.now())) return;
+  const prevCheckedAt = checkedAt;
   checkedAt = Date.now();
+  inFlight = true;
   try {
     const found = await Updates.checkForUpdateAsync();
     if (found.isAvailable) await Updates.fetchUpdateAsync();
   } catch {
     // Offline, or the update service away: the next return to the app asks again.
+    checkedAt = prevCheckedAt;
+  } finally {
+    inFlight = false;
   }
 }
 

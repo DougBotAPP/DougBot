@@ -100,8 +100,9 @@ export function useKeptWidth(part: string): [number, (e: LayoutChangeEvent) => v
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
       const measured = e.nativeEvent.layout.width;
+      if (!Number.isFinite(measured) || measured === keptSize(key)) return;
       keepSize(key, measured);
-      setWidth(measured);
+      setWidth((prev) => (prev === measured ? prev : measured));
     },
     [key],
   );

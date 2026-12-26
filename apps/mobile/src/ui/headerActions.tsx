@@ -154,13 +154,15 @@ export function useHeaderActionOptions({
             </HeaderCapsule>
           )
         : undefined;
-      options.headerLeft = hasLeft
-        ? () => (
-            <BarLeft>
-              <HeaderSlot slot={leftSlot} />
-            </BarLeft>
-          )
-        : undefined;
+      // Only override headerLeft when a custom left view is provided; assigning `undefined` overwrites
+      // `plateBack`'s Android back button on pushed screens that pass `actions` to `PushedHeader`.
+      if (hasLeft) {
+        options.headerLeft = () => (
+          <BarLeft>
+            <HeaderSlot slot={leftSlot} />
+          </BarLeft>
+        );
+      }
     }
     return options;
   }, [signature, hasLeft, leftSlot]);

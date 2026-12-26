@@ -20,7 +20,7 @@ import { SearchField } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { useRecentSearches, useSearchDirectory } from "./hooks";
-import { conversationScope, idleIn, typeSearch } from "./logic";
+import { applySearchInput, conversationScope, idleIn } from "./logic";
 import { FilterChips, FilteredResults, OperatorPicker, SearchOptions } from "./SearchFilters";
 
 /**
@@ -58,7 +58,7 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
     saveRecent(rememberSearch(recent, s));
   };
   const change = (value: string) => {
-    const next = typeSearch(value, chips, directory, words, scope.ops);
+    const next = applySearchInput(value, chips, directory, words, scope.ops);
     setChips(next.chips);
     setQ(next.q);
   };

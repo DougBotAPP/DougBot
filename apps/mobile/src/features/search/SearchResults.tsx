@@ -17,6 +17,7 @@ import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ActionList, Tile } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import {
   filterResults,
   hitHref,
@@ -147,7 +148,7 @@ export function SearchResults({
                   key: `c:${ch.id}`,
                   leading: <ChannelFace channelId={ch.id} icon={ch.icon} size={RESULT_LEAD} />,
                   // Its name as the roster says it ("Café Aurora"), never the address's slug.
-                  label: ch.displayName ?? `#${ch.name}`,
+                  label: ch.displayName?.trim() || `#${ch.name}`,
                   marks: terms,
                   oneLine: true,
                   ...(ch.topic ? { hint: ch.topic } : {}),
@@ -215,7 +216,8 @@ export function SearchResults({
           </Group>
         ) : null}
         {words && (hits.isLoading || hits.isPlaceholderData) ? <SkeletonList rows={3} /> : null}
-        {words && isEmpty(r) && !hits.isFetching ? (
+        {words && hits.isError && !hits.isFetching ? <RetryLine onRetry={() => void hits.refetch()} /> : null}
+        {words && isEmpty(r) && !hits.isFetching && !hits.isError ? (
           <>
             <EmptyState size="inline" title={t("mobile.find.nothing", { q: q.trim() })} />
             {alternatives > 0 ? (

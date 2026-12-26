@@ -11,12 +11,16 @@ import { mentionReaches } from "@dougbot/client/lib/right-hand";
 /** Lowercase, accent-free: "João" → "joao" (same length for composed text). */
 export const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
+const clampCaret = (text: string, caret: number) =>
+  Math.max(0, Math.min(Number.isFinite(caret) ? Math.trunc(caret) : text.length, text.length));
+
 /** "@que" right before the caret (start of text or after a space or bracket); null when not typing one. */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
-  const m = text.slice(0, caret).match(/(^|[\s(])@([\p{L}\p{N}_-]{0,32})$/u);
+  const at = clampCaret(text, caret);
+  const m = text.slice(0, at).match(/(^|[\s(])@([\p{L}\p{N}_-]{0,32})$/u);
   if (!m) return null;
   const query = m[2] ?? "";
-  return { start: caret - query.length - 1, query };
+  return { start: at - query.length - 1, query };
 }
 
 export interface MentionAgent {
@@ -123,11 +127,12 @@ export function insertMention(
   token: { start: number; query: string },
   handle: string,
 ): { text: string; caret: number } {
-  const end = token.start + 1 + token.query.length;
+  const start = clampCaret(text, token.start);
+  const end = Math.max(start, Math.min(start + 1 + token.query.length, text.length));
   const inserted = `@${handle} `;
   return {
-    text: text.slice(0, token.start) + inserted + text.slice(end).replace(/^ /, ""),
-    caret: token.start + inserted.length,
+    text: text.slice(0, start) + inserted + text.slice(end).replace(/^ /, ""),
+    caret: start + inserted.length,
   };
 }
 
@@ -139,8 +144,9 @@ export function splitMatch(value: string, range: { start: number; end: number } 
 
 /** The "#channel" or "@who" being typed right before the caret (`sigil: "#"` for a channel); null when neither. */
 export function refQuery(text: string, caret: number): { start: number; query: string; sigil?: "#" } | null {
-  const channel = channelQuery(text, caret);
-  return channel ? { ...channel, sigil: "#" } : mentionQuery(text, caret);
+  const at = clampCaret(text, caret);
+  const channel = channelQuery(text, at);
+  return channel ? { ...channel, sigil: "#" } : mentionQuery(text, at);
 }
 
 /** The text after picking from either list: "#name " for a channel, "@handle " for someone. */

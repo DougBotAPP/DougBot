@@ -9,6 +9,7 @@ import { GlassView } from "expo-glass-effect";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Keyboard,
   Platform,
   Pressable,
   Text as RNText,
@@ -42,6 +43,13 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import {
+  clampCaret,
+  isSelectionMatch,
+  nextCaretOnChange,
+  type SelectionRange,
+  shouldReopenAndroidKeyboard,
+} from "./composer-selection";
 import type { FloatingMenuGroup } from "./FloatingMenu";
 import { Glass } from "./Glass";
 import { glassLook } from "./glass-look";
@@ -388,21 +396,92 @@ export function Composer({
   }, [text]);
   // At the end of a draft brought back: words dictated before the person taps the field go after it, not before.
   const [caret, setCaret] = useState(text.length);
-  const [selection, setSelection] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [selection, setSelection] = useState<SelectionRange | undefined>(undefined);
   // The words selected in the field: with some, the formatting bar shows over the field.
-  const [range, setRange] = useState({ start: 0, end: 0 });
+  const [range, setRange] = useState<SelectionRange>({ start: 0, end: 0 });
   const [focused, setFocused] = useState(false);
   const [taught, setTaught] = useState(() => readValueSync(STORED.stopSendTaught) === "1");
   const input = useRef<TextInputInstance | null>(null);
   // iOS 26's own field (`NATIVE_FIELD`): the words live in it too, and what the composer puts in goes through it.
   const native = useRef<NativeFieldHandle | null>(null);
-  const focusField = () => (NATIVE_FIELD ? native.current?.focus() : input.current?.focus());
+  const textRef = useRef(text);
+  textRef.current = text;
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  const pendingSelectionRef = useRef<SelectionRange | null>(null);
+  const focusRafRef = useRef<number | null>(null);
+  const selectionRafRef = useRef<number | null>(null);
+  const cancelFocusRaf = () => {
+    if (focusRafRef.current !== null) {
+      cancelAnimationFrame(focusRafRef.current);
+      focusRafRef.current = null;
+    }
+  };
+  useEffect(
+    () => () => {
+      if (focusRafRef.current !== null) {
+        cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+      if (selectionRafRef.current !== null) {
+        cancelAnimationFrame(selectionRafRef.current);
+        selectionRafRef.current = null;
+      }
+    },
+    [],
+  );
+  // Release any programmatic selection on the next frame so Android never stays stuck with a controlled cursor
+  // when `onSelectionChange` is suppressed (unfocused field, empty reset, or unchanged offset).
+  useEffect(() => {
+    if (!selection) return;
+    selectionRafRef.current = requestAnimationFrame(() => {
+      selectionRafRef.current = null;
+      pendingSelectionRef.current = null;
+      setSelection(undefined);
+    });
+    return () => {
+      if (selectionRafRef.current !== null) {
+        cancelAnimationFrame(selectionRafRef.current);
+        selectionRafRef.current = null;
+      }
+    };
+  }, [selection]);
+  const focusField = (reopen = false) => {
+    if (NATIVE_FIELD) {
+      native.current?.focus();
+      return;
+    }
+    cancelFocusRaf();
+    if (
+      reopen &&
+      shouldReopenAndroidKeyboard({
+        os: Platform.OS,
+        focused: focusedRef.current,
+        keyboardVisible: Keyboard.isVisible(),
+      })
+    ) {
+      input.current?.blur();
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        input.current?.focus();
+      });
+      return;
+    }
+    input.current?.focus();
+    // On Android, a focus asked during mount/transition can run before the view can take the IME: try once next frame.
+    if (Platform.OS === "android" && !focusedRef.current) {
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        if (!focusedRef.current) input.current?.focus();
+      });
+    }
+  };
   const prefillAt = prefill?.at;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), whatever the text
   useEffect(() => {
     if (!prefill) return;
     const handed = prefill.text;
-    const current = text;
+    const current = textRef.current;
     // `replace`: the field's own words put right (a deadline moved, `features/chat/SendChecks.tsx`).
     const next = prefill.replace
       ? handed
@@ -415,11 +494,11 @@ export function Composer({
             : handed;
     // Words handed in put the caret at their end (a dictation goes after them); a field left as it was keeps its caret.
     if (next !== current) put(next);
-    focusField();
+    focusField(true);
   }, [prefillAt]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time)
   useEffect(() => {
-    if (focusAt) focusField();
+    if (focusAt) focusField(true);
   }, [focusAt]);
   const insertAt = insert?.at;
   const caretRef = useRef(caret);
@@ -442,7 +521,7 @@ export function Composer({
     quotedAt.current = quote.at;
     const next = insertQuotes(text, Math.min(caretRef.current, text.length), quote.passages);
     put(next.value, next.end);
-    focusField();
+    focusField(true);
   }, [quoteAt]);
   const quotes = useMemo(() => quotesIn(text), [text]);
   const typed = text.trim().length > 0;
@@ -450,7 +529,7 @@ export function Composer({
   // Dictating: the field is the recording, nothing else shows around it but its own buttons.
   const dictating = Boolean(dictation?.active);
   const holding = Boolean(dictation?.overlay);
-  const token = focused && mention && mentionAt ? mentionAt(text, caret) : null;
+  const token = focused && mention && mentionAt ? mentionAt(text, clampCaret(text, caret)) : null;
   const stopMode = Boolean(working?.stop) && !has && !dictating;
   // After a send the button stays for its pop (`SendPop`), then gives way.
   const sendPop = useSendPop();
@@ -464,11 +543,24 @@ export function Composer({
   const showMic = Boolean(mic) && (dictating || (!typed && !sendPop.popping));
   const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;
 
+  const mentionAtRef = useRef(mentionAt);
+  mentionAtRef.current = mentionAt;
+  const insertMentionRef = useRef(insertMention);
+  insertMentionRef.current = insertMention;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
   const put = (next: string, at = next.length) => {
+    const clamped = clampCaret(next, at);
+    const nextSelection = { start: clamped, end: clamped };
+    textRef.current = next;
+    caretRef.current = clamped;
+    pendingSelectionRef.current = nextSelection;
     setText(next);
-    setCaret(at);
-    setSelection({ start: at, end: at });
-    if (NATIVE_FIELD) native.current?.set(next, at);
+    setCaret(clamped);
+    setRange(nextSelection);
+    setSelection(nextSelection);
+    if (NATIVE_FIELD) native.current?.set(next, clamped);
   };
 
   const send = (how: SendHow) => {
@@ -510,10 +602,14 @@ export function Composer({
   const format = (kind: FormatKind) => {
     haptics.selection();
     const next = applyFormat(text, range.start, range.end, kind, { link: t("composer.format.linkText") });
+    const nextSelection = { start: next.start, end: next.end };
+    textRef.current = next.value;
+    caretRef.current = next.end;
+    pendingSelectionRef.current = nextSelection;
     setText(next.value);
     setCaret(next.end);
-    setRange({ start: next.start, end: next.end });
-    setSelection({ start: next.start, end: next.end });
+    setRange(nextSelection);
+    setSelection(nextSelection);
     if (NATIVE_FIELD) {
       native.current?.set(next.value, next.end);
       native.current?.select(next.start, next.end);
@@ -521,10 +617,17 @@ export function Composer({
   };
 
   const pick = (handle: string) => {
-    if (!token || !insertMention) return;
+    const insertFn = insertMentionRef.current;
+    if (!insertFn) return;
+    const currentText = textRef.current;
+    const currentCaret = clampCaret(currentText, caretRef.current);
+    const liveToken = mentionAtRef.current ? mentionAtRef.current(currentText, currentCaret) : tokenRef.current;
+    const targetSigil = token?.sigil;
+    if (!liveToken || liveToken.sigil !== targetSigil) return;
     haptics.selection();
-    const next = insertMention(text, token, handle);
+    const next = insertFn(currentText, liveToken, handle);
     put(next.text, next.caret);
+    focusField(true);
   };
 
   // The picker while "@…" or "#…" is typed, else the pills while the field is empty: above the field, in the screen's
@@ -779,14 +882,19 @@ export function Composer({
                 hidden={holding}
                 minHeight={SEND}
                 onChange={(next, echo) => {
+                  textRef.current = next;
                   setText(next);
                   if (!echo && next.trim()) onType?.(next);
                 }}
                 onSelection={(sel) => {
+                  caretRef.current = sel.end;
                   setCaret(sel.end);
                   setRange(sel);
                 }}
-                onFocusChange={setFocused}
+                onFocusChange={(next) => {
+                  focusedRef.current = next;
+                  setFocused(next);
+                }}
               />
             ) : (
               <>
@@ -806,22 +914,44 @@ export function Composer({
                   {...(inputNativeID ? { nativeID: inputNativeID } : {})}
                   value={text}
                   onChangeText={(next) => {
+                    const nextCaret = nextCaretOnChange(textRef.current, caretRef.current, next);
+                    textRef.current = next;
+                    caretRef.current = nextCaret;
+                    pendingSelectionRef.current = null;
                     setText(next);
+                    setCaret(nextCaret);
+                    if (selection) setSelection(undefined);
                     if (next.trim()) onType?.(next);
                   }}
                   {...(selection ? { selection } : {})}
                   onSelectionChange={(e) => {
-                    setCaret(e.nativeEvent.selection.end);
-                    setRange(e.nativeEvent.selection);
-                    if (selection) setSelection(undefined);
+                    const incoming = e.nativeEvent.selection;
+                    const pending = pendingSelectionRef.current;
+                    if (pending) {
+                      if (!isSelectionMatch(pending, incoming)) return;
+                      pendingSelectionRef.current = null;
+                      setSelection(undefined);
+                    } else if (selection) {
+                      setSelection(undefined);
+                    }
+                    const nextCaret = clampCaret(textRef.current, incoming.end);
+                    caretRef.current = nextCaret;
+                    setCaret(nextCaret);
+                    setRange(incoming);
                   }}
                   multiline
                   textAlignVertical="center"
                   // A browser's textarea starts two rows tall: one row, so a one-line field keeps its words on the
                   // buttons' middle (the phones size it from the text already).
                   {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
+                  onFocus={() => {
+                    focusedRef.current = true;
+                    setFocused(true);
+                  }}
+                  onBlur={() => {
+                    focusedRef.current = false;
+                    setFocused(false);
+                  }}
                   keyboardAppearance={scheme}
                   accessibilityLabel={placeholder}
                   maxFontSizeMultiplier={INPUT_MAX_SCALE}
@@ -961,6 +1091,7 @@ function SendButton({
   };
   const longPress = useLongPressGesture({
     enabled: Boolean(hold),
+    hitSlop: BUTTON_HIT_SLOP,
     minDuration: HOLD_SEND_MS,
     maxDistance: 24,
     onBegin: () => {
@@ -989,10 +1120,11 @@ function SendButton({
   });
   const tap = useTapGesture({
     enabled: Boolean(hold),
+    hitSlop: BUTTON_HIT_SLOP,
     maxDuration: HOLD_SEND_MS - 20,
-    onDeactivate: () => {
+    onDeactivate: (e) => {
       "worklet";
-      scheduleOnRN(onPress);
+      if (!e.canceled) scheduleOnRN(onPress);
     },
   });
   const gesture = useExclusiveGestures(longPress, tap);

@@ -165,3 +165,22 @@ test("a tap that throws never closes the app: send and the microphone stop it (e
   const d = read("features/voice/useDictation.tsx");
   expect(d).toMatch(/try \{\s*tickNow\(\);\s*\} catch \(error\) \{\s*stopTimer\(\);\s*showCaught\("dictation\.tick"/);
 });
+
+test("useDictation stops and cleans up if unmounted while permission or prepare is pending", () => {
+  const d = readFileSync(join(import.meta.dir, "../../src/features/voice/useDictation.tsx"), "utf8");
+  expect(d).toMatch(/await askMicrophone\(latest\.current\.t\);\s*if \(!mounted\.current\) return false;/);
+  expect(d).toMatch(/await recorder\.prepareToRecordAsync\(\);\s*if \(!mounted\.current\)/);
+  expect(d).toContain("mounted.current = true;");
+});
+
+test("voice outbox persists and moves files synchronously, times out hung uploads, reads apiError code, and stays on its server", () => {
+  const outbox = readFileSync(join(import.meta.dir, "../../src/features/voice/outbox.ts"), "utf8");
+  expect(outbox).toContain("index().writeSync(JSON.stringify(queue ?? []))");
+  expect(outbox).toContain("new File(uri).moveSync(new File(folder(), file))");
+  expect(outbox).toContain("answerWithin(");
+  expect(outbox).toContain("signal: controller.signal");
+  expect(outbox).toContain("body?.error?.code ?? body?.code");
+  expect(outbox).toContain("inCurrentPlace(item)");
+  expect(outbox).not.toContain("index().write(");
+  expect(outbox).not.toContain("new File(uri).move(");
+});

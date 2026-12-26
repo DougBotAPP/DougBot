@@ -32,6 +32,7 @@ export function FoldedBody({ body, muted = false }: { body: string; muted?: bool
         <View
           onLayout={(e) => {
             const measured = e.nativeEvent.layout.height;
+            if (!Number.isFinite(measured) || measured === height) return;
             keepSize(sizeKey, measured);
             setHeight(measured);
           }}

@@ -88,6 +88,87 @@ export function isDismissedForBuild(dismissedBuild: number | null, remoteBuild: 
   return dismissedBuild !== null && Number.isFinite(dismissedBuild) && dismissedBuild >= remoteBuild;
 }
 
+/** Only `invalid_path` means the cached APK vanished or is outside cacheDir and warrants a fresh download. */
+export function isMissingCachedApkError(errorCode: string | null | undefined): boolean {
+  return errorCode === "invalid_path";
+}
+
+/** Verification errors where retrying should refresh remote metadata before downloading again. */
+export function shouldRefreshBeforeRetry(errorCode: string | null | undefined): boolean {
+  return errorCode === "version_not_newer" || errorCode === "package_mismatch" || errorCode === "invalid_apk";
+}
+
+/**
+ * Whether the inline Conversas update card should be rendered.
+ * Active downloads stay visible; all other actionable phases respect the person's dismissal of that build.
+ */
+export function isAndroidUpdateVisibleInChats(
+  enabled: boolean,
+  snapshot: Pick<AndroidUpdateState, "phase" | "release" | "dismissedBuild">,
+): boolean {
+  if (!enabled || !snapshot.release) return false;
+  if (snapshot.phase === "downloading") return true;
+  if (isDismissedForBuild(snapshot.dismissedBuild, snapshot.release.versionCode)) return false;
+  return (
+    snapshot.phase === "available" ||
+    snapshot.phase === "needs_permission" ||
+    snapshot.phase === "ready" ||
+    snapshot.phase === "error"
+  );
+}
+
+/** Extracts a string `code` from a native module rejection when present. */
+export function errorCodeOf(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const code = (err as { code?: unknown }).code;
+  return typeof code === "string" && code.trim() ? code.trim() : null;
+}
+
+export interface AndroidLatestFetchResult {
+  ok: boolean;
+  status: number;
+  data: unknown;
+}
+
+/**
+ * Resolves the remote APK metadata from `/api/android/latest`, falling back to `/api/instance.androidApk` + native
+ * Range probe on older servers (404/501). Throws on transport/server/malformed-response failures so callers report an
+ * error instead of falsely claiming the app is up to date (and wiping any verified cached APK).
+ * Returns `null` only when the server explicitly offers no APK (`androidApk` null/absent).
+ */
+export async function resolveAndroidApkRelease(deps: {
+  baseUrl: string;
+  fetchJson: (url: string) => Promise<AndroidLatestFetchResult>;
+  probeRemoteApk?: ((url: string) => Promise<unknown>) | null;
+}): Promise<AndroidApkRelease | null> {
+  const base = deps.baseUrl.replace(/\/+$/, "");
+  const latest = await deps.fetchJson(`${base}/api/android/latest`);
+  if (latest.ok) {
+    const parsed = parseAndroidLatest(latest.data);
+    if (!parsed) throw new Error("android/latest invalid payload");
+    return parsed;
+  }
+
+  if (latest.status === 404 || latest.status === 501) {
+    const inst = await deps.fetchJson(`${base}/api/instance`);
+    if (!inst.ok || !inst.data || typeof inst.data !== "object") {
+      throw new Error(`instance HTTP ${inst.status}`);
+    }
+    const apkUrl = (inst.data as { androidApk?: unknown }).androidApk;
+    if (apkUrl === null || apkUrl === undefined || apkUrl === "") return null;
+    if (typeof apkUrl !== "string" || !isHttpsUrl(apkUrl)) {
+      throw new Error("instance androidApk invalid");
+    }
+    if (!deps.probeRemoteApk) return null;
+    const probed = await deps.probeRemoteApk(apkUrl);
+    const parsed = parseAndroidLatest(probed);
+    if (!parsed) throw new Error("android apk probe unavailable");
+    return parsed;
+  }
+
+  throw new Error(`android/latest HTTP ${latest.status}`);
+}
+
 /** Auto-checks at most once per cooldown interval unless triggered manually from Sobre. */
 export function shouldAutoCheck(
   lastCheckedAt: number | null,
@@ -121,6 +202,10 @@ export interface AndroidUpdateCopy {
   installNow: string;
   errorDefault: string;
   errorSignature: string;
+  errorVersionNotNewer: string;
+  errorPackageMismatch: string;
+  errorInvalidApk: string;
+  errorInstallFailed: string;
   retry: string;
   aboutRowLabel: string;
   aboutCheckLabel: string;
@@ -149,6 +234,10 @@ const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
     installNow: "Instalar agora",
     errorDefault: "Não foi possível baixar a atualização",
     errorSignature: "Este APK foi assinado com outra chave e não pode atualizar por cima.",
+    errorVersionNotNewer: "O arquivo disponível não é mais novo que o app instalado.",
+    errorPackageMismatch: "O arquivo encontrado não corresponde a este app.",
+    errorInvalidApk: "O arquivo baixado está corrompido ou incompleto.",
+    errorInstallFailed: "Atualização baixada, mas não foi possível abrir o instalador do Android.",
     retry: "Tentar novamente",
     aboutRowLabel: "Versão do app",
     aboutCheckLabel: "Verificar atualização",
@@ -174,6 +263,10 @@ const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
     installNow: "Install now",
     errorDefault: "Could not download the update",
     errorSignature: "This APK was signed with a different key and cannot update in place.",
+    errorVersionNotNewer: "The available APK is not newer than the installed app.",
+    errorPackageMismatch: "The available APK does not match this app.",
+    errorInvalidApk: "The downloaded APK is corrupted or incomplete.",
+    errorInstallFailed: "Update downloaded, but Android's installer could not be opened.",
     retry: "Try again",
     aboutRowLabel: "App version",
     aboutCheckLabel: "Check for updates",
@@ -189,4 +282,24 @@ const COPY: Record<"pt" | "en", AndroidUpdateCopy> = {
 
 export function androidUpdateCopy(lang: string | undefined): AndroidUpdateCopy {
   return lang?.toLowerCase().startsWith("pt") ? COPY.pt : COPY.en;
+}
+
+/** Localized user-facing message for an update error code. */
+export function androidUpdateErrorMessage(errorCode: string | null | undefined, lang: string | undefined): string {
+  const w = androidUpdateCopy(lang);
+  switch (errorCode) {
+    case "signature_mismatch":
+      return w.errorSignature;
+    case "version_not_newer":
+      return w.errorVersionNotNewer;
+    case "package_mismatch":
+      return w.errorPackageMismatch;
+    case "invalid_apk":
+      return w.errorInvalidApk;
+    case "install_failed":
+    case "invalid_path":
+      return w.errorInstallFailed;
+    default:
+      return w.errorDefault;
+  }
 }

@@ -15,7 +15,9 @@ import {
   blockPressOf,
   categoryActions,
   isBlockCategory,
+  notificationContentData,
   pressClientId,
+  rawPushBody,
   readPushActions,
   sameButtons,
 } from "../../src/features/push/block-actions";
@@ -67,6 +69,28 @@ describe("a live block's buttons on a notification", () => {
       "p:0190f1c4-2a5b-7c3d-8e9f-0a1b2c3d4e5f:2.0",
     );
     expect(pressClientId("n".repeat(80), "k").length).toBe(64);
+  });
+
+  test("Android background task payloads fall back to dataString and replace silently in place", () => {
+    const raw = { orgId: "o1", blockId: "b1", blockVersion: "3", notificationId: "n1" };
+    // `expo-task-manager` skips `mapNotificationContent`, leaving the JSON string in `dataString`.
+    expect(notificationContentData({ dataString: JSON.stringify(raw) })).toEqual(raw);
+    expect(notificationContentData({ data: raw, dataString: '{"orgId":"stale"}' })).toEqual(raw);
+    expect(notificationContentData({ dataString: "not json" })).toEqual({});
+    expect(notificationContentData(null)).toEqual({});
+    expect(rawPushBody({ body: JSON.stringify(raw) })).toEqual(raw);
+    expect(rawPushBody({ dataString: JSON.stringify(raw) })).toEqual(raw);
+    expect(rawPushBody({ body: "[]" })).toBeNull();
+    expect(rawPushBody({ body: "bad" })).toBeNull();
+    expect(rawPushBody({})).toBeNull();
+
+    const actions = read("src/features/push/actions.ts");
+    expect(actions).toContain("notificationContentData(");
+    expect(actions).toContain("rawPushBody(raw)");
+    expect(actions).toContain("identifier: old.request.identifier");
+    expect(actions).toContain("sound: false");
+    expect(actions).not.toContain('sound: "default"');
+    expect(actions).not.toContain("dismissNotificationAsync(old.request.identifier)");
   });
 });
 

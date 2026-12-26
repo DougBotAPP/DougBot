@@ -155,7 +155,11 @@ function transport(options: TransportOptions): Transport {
       try {
         return await send(input, init);
       } catch (error) {
-        throw error instanceof TypeError ? new NetworkError(error) : error;
+        // Expo's native fetch rejects a lost connection with FetchError (an Error, unlike web fetch's
+        // TypeError). It also wraps cancellations, which must never put a canceled send in the outbox.
+        if (init.signal?.aborted) throw abortError(init.signal);
+        const expoFailure = error instanceof Error && error.message.startsWith("fetch failed: ");
+        throw error instanceof TypeError || expoFailure ? new NetworkError(error) : error;
       }
     },
     ownFetch: Boolean(options.fetch),

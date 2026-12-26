@@ -2,12 +2,18 @@ import { describe, expect, test } from "bun:test";
 import {
   AUTO_CHECK_COOLDOWN_MS,
   androidUpdateCopy,
+  androidUpdateErrorMessage,
+  errorCodeOf,
   formatApkSize,
+  isAndroidUpdateVisibleInChats,
   isDismissedForBuild,
   isHttpsUrl,
+  isMissingCachedApkError,
   isNewerAndroidApk,
   parseAndroidLatest,
+  resolveAndroidApkRelease,
   shouldAutoCheck,
+  shouldRefreshBeforeRetry,
 } from "../src/features/updates/android-update-logic";
 import { canSelfUpdateApk, storeOf } from "../src/lib/store-rules";
 
@@ -114,5 +120,130 @@ describe("android APK update logic & property invariants", () => {
     const en = androidUpdateCopy("en");
     expect(pt.subtitle("1.0.2", 47, "119 MB")).toContain("Versão 1.0.2 (47)");
     expect(en.downloading(42)).toContain("42%");
+  });
+
+  test("error messages, missing-cache classification, and refresh-before-retry guards", () => {
+    expect(androidUpdateErrorMessage("signature_mismatch", "pt-BR")).toContain("outra chave");
+    expect(androidUpdateErrorMessage("version_not_newer", "pt-BR")).toContain("não é mais novo");
+    expect(androidUpdateErrorMessage("package_mismatch", "en")).toContain("does not match");
+    expect(androidUpdateErrorMessage("invalid_apk", "en")).toContain("corrupted");
+    expect(androidUpdateErrorMessage("install_failed", "pt-BR")).toContain("instalador");
+    expect(androidUpdateErrorMessage("invalid_path", "en")).toContain("installer");
+    expect(androidUpdateErrorMessage("http_error", "pt-BR")).toBe(androidUpdateCopy("pt-BR").errorDefault);
+    expect(androidUpdateErrorMessage(null, "en")).toBe(androidUpdateCopy("en").errorDefault);
+
+    expect(isMissingCachedApkError("invalid_path")).toBe(true);
+    expect(isMissingCachedApkError("install_failed")).toBe(false);
+    expect(isMissingCachedApkError(null)).toBe(false);
+
+    expect(shouldRefreshBeforeRetry("version_not_newer")).toBe(true);
+    expect(shouldRefreshBeforeRetry("package_mismatch")).toBe(true);
+    expect(shouldRefreshBeforeRetry("invalid_apk")).toBe(true);
+    expect(shouldRefreshBeforeRetry("http_error")).toBe(false);
+    expect(shouldRefreshBeforeRetry("install_failed")).toBe(false);
+
+    expect(errorCodeOf({ code: "install_failed" })).toBe("install_failed");
+    expect(errorCodeOf({ code: "  " })).toBeNull();
+    expect(errorCodeOf(new Error("boom"))).toBeNull();
+  });
+
+  test("isAndroidUpdateVisibleInChats respects dismissal for error, ready, and needs_permission while keeping active downloads visible", () => {
+    const release = {
+      url: "https://cdn.example.com/doug-android.apk",
+      packageName: "app.dougbot",
+      versionCode: 48,
+      versionName: "1.0.2",
+      sizeBytes: null,
+      updatedAt: null,
+    };
+
+    for (const phase of ["available", "needs_permission", "ready", "error"] as const) {
+      expect(isAndroidUpdateVisibleInChats(true, { phase, release, dismissedBuild: null })).toBe(true);
+      expect(isAndroidUpdateVisibleInChats(true, { phase, release, dismissedBuild: 48 })).toBe(false);
+      expect(isAndroidUpdateVisibleInChats(true, { phase, release, dismissedBuild: 47 })).toBe(true);
+      expect(isAndroidUpdateVisibleInChats(false, { phase, release, dismissedBuild: null })).toBe(false);
+    }
+
+    expect(isAndroidUpdateVisibleInChats(true, { phase: "downloading", release, dismissedBuild: 48 })).toBe(true);
+    expect(isAndroidUpdateVisibleInChats(true, { phase: "idle", release, dismissedBuild: null })).toBe(false);
+    expect(isAndroidUpdateVisibleInChats(true, { phase: "available", release: null, dismissedBuild: null })).toBe(
+      false,
+    );
+  });
+
+  test("resolveAndroidApkRelease throws on server/malformed/probe failures and returns null only when no APK is offered", async () => {
+    const valid = {
+      url: "https://cdn.example.com/doug-android.apk",
+      packageName: "app.dougbot",
+      versionCode: 48,
+      versionName: "1.0.2",
+      sizeBytes: 123,
+      updatedAt: "2026-12-26T00:00:00.000Z",
+    };
+
+    const requested: string[] = [];
+    const ok = await resolveAndroidApkRelease({
+      baseUrl: "https://dougbot.app/",
+      fetchJson: async (url) => {
+        requested.push(url);
+        return { ok: true, status: 200, data: valid };
+      },
+    });
+    expect(ok).toEqual(valid);
+    expect(requested).toEqual(["https://dougbot.app/api/android/latest"]);
+
+    // Malformed 200 payload must throw instead of reporting up_to_date.
+    await expect(
+      resolveAndroidApkRelease({
+        baseUrl: "https://dougbot.app",
+        fetchJson: async () => ({ ok: true, status: 200, data: { broken: true } }),
+      }),
+    ).rejects.toThrow(/invalid payload/);
+
+    // 404 + explicit androidApk: null returns null (feature disabled).
+    expect(
+      await resolveAndroidApkRelease({
+        baseUrl: "https://dougbot.app",
+        fetchJson: async (url) =>
+          url.endsWith("/api/android/latest")
+            ? { ok: false, status: 404, data: null }
+            : { ok: true, status: 200, data: { androidApk: null } },
+      }),
+    ).toBeNull();
+
+    // 404 + /api/instance 500 must throw instead of reporting up_to_date.
+    await expect(
+      resolveAndroidApkRelease({
+        baseUrl: "https://dougbot.app",
+        fetchJson: async (url) =>
+          url.endsWith("/api/android/latest")
+            ? { ok: false, status: 404, data: null }
+            : { ok: false, status: 500, data: null },
+      }),
+    ).rejects.toThrow(/instance HTTP 500/);
+
+    // 404 + valid URL + failing probe must throw instead of reporting up_to_date.
+    await expect(
+      resolveAndroidApkRelease({
+        baseUrl: "https://dougbot.app",
+        fetchJson: async (url) =>
+          url.endsWith("/api/android/latest")
+            ? { ok: false, status: 404, data: null }
+            : { ok: true, status: 200, data: { androidApk: valid.url } },
+        probeRemoteApk: async () => null,
+      }),
+    ).rejects.toThrow(/probe unavailable/);
+
+    // 404 + valid URL + working probe returns parsed release.
+    expect(
+      await resolveAndroidApkRelease({
+        baseUrl: "https://dougbot.app",
+        fetchJson: async (url) =>
+          url.endsWith("/api/android/latest")
+            ? { ok: false, status: 404, data: null }
+            : { ok: true, status: 200, data: { androidApk: valid.url } },
+        probeRemoteApk: async () => valid,
+      }),
+    ).toEqual(valid);
   });
 });

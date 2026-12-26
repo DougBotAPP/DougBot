@@ -153,11 +153,11 @@ const cookies = new Map<string, string>();
 
 /** A server's session cookie (the current one's by default), read fresh from SecureStore and kept for the synchronous callers. */
 export async function readCookie(place: string = placeKey()): Promise<string> {
-  let cookie = "";
+  let cookie: string;
   try {
     cookie = await authClient(place).getCookie();
   } catch {
-    cookie = "";
+    return cookies.get(place) ?? "";
   }
   cookies.set(place, cookie);
   return cookie;

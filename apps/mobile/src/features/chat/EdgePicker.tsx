@@ -447,7 +447,13 @@ export function EdgePicker({
         tapOpened.value = 1;
         openNow();
         scheduleOnRN(closeAfter, TAP_HOLD_MS);
-      } else if (was === TURN) scheduleOnRN(closeLater);
+      } else if (was === TURN) {
+        scheduleOnRN(closeLater);
+      } else if (was === PUSH) {
+        w.value = spring(OPEN_W, SPRING_W);
+        h.value = spring(OPEN_H, SPRING_H);
+        scheduleOnRN(closeLater);
+      }
     });
 
   // A swipe to the left anywhere over the messages: the pill opens in its place and the same finger turns it. A scroll,
@@ -459,7 +465,7 @@ export function EdgePicker({
       const touch = e.allTouches[0];
       const { lo, hi } = bounds();
       const y = touch ? touch.absoluteY - frameTop.value : -1;
-      if (!touch || isOpen.value || phase.value !== NONE || y < lo || y > hi) {
+      if (!touch || e.allTouches.length > 1 || isOpen.value || phase.value !== NONE || y < lo || y > hi) {
         manager.fail();
         return;
       }
@@ -469,6 +475,10 @@ export function EdgePicker({
     .onTouchesMove((e, manager) => {
       const touch = e.allTouches[0];
       if (!touch || led.value) return;
+      if (e.allTouches.length > 1) {
+        manager.fail();
+        return;
+      }
       const dx = touch.absoluteX - sx.value;
       const dy = touch.absoluteY - sy.value;
       if (screenSwipeOpens(dx, dy)) manager.activate();

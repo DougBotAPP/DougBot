@@ -105,14 +105,23 @@ export function ShareScreen() {
   const picked = agents.find((a) => a.id === to) ?? null;
   // Cancelled or swiped away while the conversation opened: nothing is handed over, nothing replaces the screen.
   const left = useRef(false);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     left.current = false;
     return () => {
       left.current = true;
+      if (navTimer.current) {
+        clearTimeout(navTimer.current);
+        navTimer.current = null;
+      }
     };
   }, []);
   const cancel = () => {
     left.current = true;
+    if (navTimer.current) {
+      clearTimeout(navTimer.current);
+      navTimer.current = null;
+    }
     Keyboard.dismiss();
     clearShare();
     goBack();
@@ -132,7 +141,10 @@ export function ShareScreen() {
       clearShare();
       // The catch plays out (it started with the tap), then the conversation: no wait added past a slow network.
       const rest = reduced ? 0 : Math.max(0, CATCH_MS - (Date.now() - started));
-      setTimeout(() => router.replace(chatHref(channelId)), rest);
+      navTimer.current = setTimeout(() => {
+        navTimer.current = null;
+        if (!left.current) router.replace(chatHref(channelId));
+      }, rest);
     } catch (e) {
       sent.set(withTiming(0, { duration: 160, easing: EASE_OUT }));
       setSending(false);
@@ -310,17 +322,24 @@ function Preview({ shared }: { shared: Shared }) {
   const others = files.filter((f) => !pictures.includes(f));
   const shown = pictures.slice(0, THUMBS);
   const extra = pictures.length - shown.length;
+  // Duplicate URIs (e.g. Android share cache collisions) still need distinct React keys.
+  const seen = new Map<string, number>();
+  const keyOf = (uri: string) => {
+    const n = (seen.get(uri) ?? 0) + 1;
+    seen.set(uri, n);
+    return n === 1 ? uri : `${uri}#${n}`;
+  };
   return (
     <View style={[styles.preview, { backgroundColor: colors.raised }]}>
       {shown.length > 0 ? (
         <View style={styles.thumbs}>
           {shown.map((f, i) => (
-            <Thumb key={f.uri} file={f} more={i === shown.length - 1 && extra > 0 ? extra : 0} />
+            <Thumb key={keyOf(f.uri)} file={f} more={i === shown.length - 1 && extra > 0 ? extra : 0} />
           ))}
         </View>
       ) : null}
       {others.map((f) => (
-        <View key={f.uri} style={styles.fileLine}>
+        <View key={keyOf(f.uri)} style={styles.fileLine}>
           <Icon name="file" size={17} color={colors.muted} />
           <Text variant="body" numberOfLines={1} ellipsizeMode="middle" style={styles.grow}>
             {f.name}

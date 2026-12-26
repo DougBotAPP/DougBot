@@ -9,7 +9,15 @@ import {
   type SearchChip,
   type SearchDirectory,
 } from "@dougbot/client/lib/search-filters";
-import { conversationScope, hitHref, hitTarget, idleIn, typeSearch } from "../../src/features/search/logic";
+import {
+  applySearchInput,
+  conversationScope,
+  hitHref,
+  hitTarget,
+  idleIn,
+  searchResults,
+  typeSearch,
+} from "../../src/features/search/logic";
 
 const geral = { id: "c1", name: "geral" };
 const ana = { id: "d1", name: "Ana", dm: true };
@@ -61,6 +69,44 @@ describe("conversation search: typing", () => {
     expect(typeSearch("has:link ", [], dir, ENGLISH_SEARCH_WORDS, DM_SEARCH_OPS).chips).toEqual([
       { op: "has", value: "link" },
     ]);
+  });
+
+  test("pasted multi-token input promotes completed operators without dropping them", () => {
+    expect(applySearchInput("from:@lia relatorio", [], dir, ENGLISH_SEARCH_WORDS)).toEqual({
+      chips: [{ op: "from", actor: lia }],
+      q: "relatorio",
+    });
+    // Still actively typing an operator at the end: leave it for the picker.
+    expect(applySearchInput("relatorio from:@lia", [], dir, ENGLISH_SEARCH_WORDS)).toEqual({
+      chips: [],
+      q: "relatorio from:@lia",
+    });
+    // Disallowed operator in a DM stays untouched.
+    expect(applySearchInput("from:@lia relatorio", [], dir, ENGLISH_SEARCH_WORDS, DM_SEARCH_OPS)).toEqual({
+      chips: [],
+      q: "from:@lia relatorio",
+    });
+  });
+
+  test("channel search matches displayName as well as slug and topic", () => {
+    const found = searchResults("cafe aurora", {
+      actionLabels: { newConversation: "Nova conversa", newTask: "Nova tarefa", newAgent: "Novo agente" },
+      agents: [],
+      channels: [
+        {
+          id: "c-vip",
+          name: "grp-123",
+          displayName: "Café Aurora",
+          topic: "Cliente VIP",
+          visibility: "private",
+          isMember: true,
+          createdAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+      dms: [],
+      hits: [],
+    });
+    expect(found.channels.map((c) => c.id)).toEqual(["c-vip"]);
   });
 });
 

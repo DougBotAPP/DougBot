@@ -4,9 +4,8 @@ import { Alert, BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, haptics, Icon, LogoMark, Text, useTheme } from "@/ui";
 import { biometricIconName, biometricLabelKey } from "./labels";
-import { lockoutRemainingSeconds } from "./logic";
+import { lockoutRemainingSeconds, resolveNextLockoutUntil } from "./logic";
 import { PinPad } from "./PinPad";
-import { lockoutRemainingMs } from "./pin";
 import type { AppLockSettings, BiometricAuthResult, BiometricCapability, StoredPinRecord } from "./types";
 
 export interface LockScreenProps {
@@ -39,7 +38,21 @@ export function LockScreen({
   const [pin, setPin] = useState("");
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lockoutMs, setLockoutMs] = useState<number>(() => (pinRecord ? lockoutRemainingMs(pinRecord, Date.now()) : 0));
+  const [lockoutUntil, setLockoutUntil] = useState<number | null>(() => {
+    const until = pinRecord?.lockoutUntil ?? null;
+    return until !== null && until > Date.now() ? until : null;
+  });
+  const [lockoutMs, setLockoutMs] = useState<number>(() => {
+    const until = pinRecord?.lockoutUntil ?? null;
+    return until !== null ? Math.max(0, until - Date.now()) : 0;
+  });
+
+  // Adopt a newer lockout deadline if the parent passes an updated record, without letting a stale prop clear it.
+  const incomingLockoutUntil = pinRecord?.lockoutUntil ?? null;
+  useEffect(() => {
+    if (incomingLockoutUntil === null || incomingLockoutUntil <= Date.now()) return;
+    setLockoutUntil((prev) => resolveNextLockoutUntil(prev, incomingLockoutUntil));
+  }, [incomingLockoutUntil]);
 
   // Block Android hardware back button while the lock screen is active.
   useEffect(() => {
@@ -47,16 +60,21 @@ export function LockScreen({
     return () => sub.remove();
   }, []);
 
-  // Tick the lockout countdown once per second while locked out.
+  // Tick the lockout countdown once per second against the wall-clock deadline while locked out.
   useEffect(() => {
-    if (lockoutMs <= 0) return;
-    const timer = setInterval(() => {
-      const next = pinRecord ? lockoutRemainingMs(pinRecord, Date.now()) : Math.max(0, lockoutMs - 1000);
+    if (lockoutUntil === null) return;
+    const sync = () => {
+      const next = Math.max(0, lockoutUntil - Date.now());
       setLockoutMs(next);
-      if (next <= 0) setError(null);
-    }, 1000);
+      if (next <= 0) {
+        setLockoutUntil(null);
+        setError(null);
+      }
+    };
+    sync();
+    const timer = setInterval(sync, 1000);
     return () => clearInterval(timer);
-  }, [lockoutMs, pinRecord]);
+  }, [lockoutUntil]);
 
   const biometricName = t(biometricLabelKey(capability.kind, Platform.OS));
   const biometricIcon = biometricIconName(capability.kind);
@@ -97,6 +115,7 @@ export function LockScreen({
         haptics.error();
         setPin("");
         if (result.lockedOut && result.lockoutRemainingMs > 0) {
+          setLockoutUntil(Date.now() + result.lockoutRemainingMs);
           setLockoutMs(result.lockoutRemainingMs);
           setError(t("mobile.appLock.pin.lockedOut", { seconds: lockoutRemainingSeconds(result.lockoutRemainingMs) }));
         } else {

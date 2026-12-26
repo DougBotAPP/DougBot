@@ -452,7 +452,7 @@ export function useDictation(input: {
     }
   }, [tickNow, stopTimer]);
 
-  /** Starts the recorder; false when it couldn't (no microphone, or the question was asked now). */
+  /** Starts the recorder; false when it couldn't (no microphone, unmounted, or the question was asked now). */
   const begin = useCallback(
     async (asked: boolean) => {
       const { say } = latest.current;
@@ -462,6 +462,7 @@ export function useDictation(input: {
         return false;
       }
       const { granted, askedNow } = await askMicrophone(latest.current.t);
+      if (!mounted.current) return false;
       // Asked now: the next touch records. A button outside the app was the touch: it goes on.
       if (!granted || (askedNow && !asked)) return false;
       haptics.medium();
@@ -469,12 +470,17 @@ export function useDictation(input: {
       all.current = [];
       setPhase("message");
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
+      if (!mounted.current) return false;
       await recorder.prepareToRecordAsync();
+      if (!mounted.current) {
+        removeFile(await stopRecorder());
+        return false;
+      }
       recorder.record();
       timer.current = setInterval(tick, METER_MS);
       return true;
     },
-    [levels, recorder, setPhase, tick],
+    [levels, recorder, setPhase, stopRecorder, tick],
   );
 
   /** A take starts: held (`hold`), or hands free from a tap (`locked`). */
@@ -487,18 +493,23 @@ export function useDictation(input: {
       try {
         if (!(await begin(asked))) {
           starting.current = false;
-          reset();
+          if (mounted.current) reset();
           return;
         }
       } catch {
         starting.current = false;
+        removeFile(await stopRecorder());
+        if (!mounted.current) return;
         haptics.warning();
         latest.current.say("voice.notSent");
-        await stopRecorder();
         reset();
         return;
       }
       starting.current = false;
+      if (!mounted.current) {
+        removeFile(await stopRecorder());
+        return;
+      }
       // What happened while it started, in order: locked stays locked; let go or slid away, nothing worth keeping.
       const { phase: now, outcome } = micReplay(as, early.current.splice(0));
       if (outcome) {
@@ -552,8 +563,9 @@ export function useDictation(input: {
     return () => sub.remove();
   }, [onMic]);
   // Leaving the conversation: a recording nobody finished is kept nowhere.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
       stopTimer();
       if (phaseRef.current === "message") {
@@ -565,9 +577,8 @@ export function useDictation(input: {
         removeFile(savedTake.current.uri);
         savedTake.current = null;
       }
-    },
-    [recorder, stopTimer],
-  );
+    };
+  }, [recorder, stopTimer]);
 
   // The microphone's two gestures: a tap (record hands free, or send a locked take) and a hold (record while held).
   const decided = useSharedValue(0);

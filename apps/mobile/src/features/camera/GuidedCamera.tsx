@@ -61,31 +61,48 @@ export function GuidedCamera({
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [mute, setMute] = useState(false);
+  const [pendingRecord, setPendingRecord] = useState<{ mute: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const discarding = useRef(false);
 
   // Each opening starts from what it was handed.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (timer.current) clearInterval(timer.current);
+      timer.current = null;
+      setPendingRecord(null);
+      return;
+    }
+    discarding.current = false;
     setReference(initial);
     setShown(true);
     setFade(GUIDE_START);
     setMode(initialMode);
     setReady(false);
+    setBusy(false);
     setRecording(false);
     setSeconds(0);
+    setMute(false);
+    setPendingRecord(null);
   }, [open, initial, initialMode]);
   useEffect(
     () => () => {
+      discarding.current = true;
       if (timer.current) clearInterval(timer.current);
     },
     [],
   );
 
   const close = () => {
+    discarding.current = true;
+    setPendingRecord(null);
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
     if (recording) camera.current?.stopRecording();
     onClose();
   };
   const done = (uri: string, as: CaptureMode) => {
+    if (discarding.current) return;
     haptics.success();
     onCaptured(capturedFile(uri, as));
     onClose();
@@ -97,9 +114,9 @@ export function GuidedCamera({
     haptics.medium();
     try {
       const photo = await camera.current.takePictureAsync({ quality: 0.8 });
-      if (photo?.uri) done(photo.uri, "photo");
+      if (photo?.uri && !discarding.current) done(photo.uri, "photo");
     } catch {
-      toast({ title: t("captureGuide.failed"), icon: "x" });
+      if (!discarding.current) toast({ title: t("captureGuide.failed"), icon: "x" });
     } finally {
       setBusy(false);
     }
@@ -119,14 +136,8 @@ export function GuidedCamera({
     return false;
   };
 
-  const record = async () => {
-    if (!ready || !camera.current) return;
-    if (recording) {
-      camera.current.stopRecording();
-      return;
-    }
-    const withSound = await micAllowed();
-    setMute(!withSound);
+  const startRecording = async () => {
+    if (!open || !ready || !camera.current || discarding.current || recording) return;
     haptics.medium();
     setRecording(true);
     setSeconds(0);
@@ -134,14 +145,40 @@ export function GuidedCamera({
     timer.current = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
     try {
       const video = await camera.current.recordAsync({ maxDuration: CAPTURE_VIDEO_MAX_S });
-      if (video?.uri) done(video.uri, "video");
+      if (video?.uri && !discarding.current) done(video.uri, "video");
     } catch {
-      toast({ title: t("captureGuide.failed"), icon: "x" });
+      if (!discarding.current) toast({ title: t("captureGuide.failed"), icon: "x" });
     } finally {
       if (timer.current) clearInterval(timer.current);
       timer.current = null;
       setRecording(false);
     }
+  };
+
+  // On Android CameraViewModule checks the native `mute` prop before starting recordAsync: wait until React commits
+  // the updated `mute` prop before calling recordAsync, or a denied mic fails on the first tap.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: startRecording reads fresh refs/state once `mute` commits
+  useEffect(() => {
+    if (!pendingRecord || mute !== pendingRecord.mute) return;
+    setPendingRecord(null);
+    void startRecording();
+  }, [pendingRecord, mute]);
+
+  const record = async () => {
+    if (!ready || !camera.current) return;
+    if (recording) {
+      camera.current.stopRecording();
+      return;
+    }
+    const withSound = await micAllowed();
+    if (!open || discarding.current) return;
+    const nextMute = !withSound;
+    if (nextMute !== mute) {
+      setMute(nextMute);
+      setPendingRecord({ mute: nextMute });
+      return;
+    }
+    await startRecording();
   };
 
   const pickGuide = async () => {

@@ -8,7 +8,6 @@ import {
 } from "@dougbot/client";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import {
-  asExchanges,
   buildConsultationTree,
   type ConsultationTreeNode,
   type ConsultLineState,
@@ -16,10 +15,8 @@ import {
   consultLineKey,
   consultLineState,
   consultPair,
-  firstOfRun,
   formatDurationMs,
   formatTokenCount,
-  groupsByRun,
   openableConsultation,
   pairItemOf,
   type RelayedAnswer,
@@ -41,6 +38,7 @@ import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { usePresenceOf } from "../status/hooks";
 import { askForConsult } from "./ask-store";
 import { useWaitingAsks } from "./asks";
+import { consultIndexOf, firstOfRunAcross } from "./consult-index";
 import { rowBodyInset } from "./logic";
 import { useCardTop, useRowLook } from "./look";
 import { withOpacity } from "./turn";
@@ -88,20 +86,17 @@ export function useRunConsults(
   const orgId = useOrgId();
   const qc = useQueryClient();
   const list = useConsultations(orgId, where.channelId, Boolean(runId));
-  const group = useMemo(
-    () => (runId ? groupsByRun(asExchanges(list.data ?? [])).get(runId) : undefined),
-    [list.data, runId],
-  );
-  const listed = useMemo(() => new Set((list.data ?? []).map((c) => c.id)), [list.data]);
-  const loaded =
+  const index = consultIndexOf(list.data);
+  const group = runId ? index.groups.get(runId) : undefined;
+  const listed = index.ids;
+  const first =
     group && runId
-      ? [
-          ...(qc.getQueryData<Message[]>(keys.messages(orgId, where.channelId)) ?? []),
-          ...((where.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, where.channelId, where.threadId))) ||
-            []),
-        ]
-      : [];
-  const first = group && runId ? firstOfRun(loaded, runId) : null;
+      ? firstOfRunAcross(
+          qc.getQueryData<Message[]>(keys.messages(orgId, where.channelId)),
+          where.threadId ? qc.getQueryData<Message[]>(keys.thread(orgId, where.channelId, where.threadId)) : undefined,
+          runId,
+        )
+      : null;
   const draws = group !== undefined && (messageId === null ? first === null : !first || first === messageId);
   return useMemo(() => {
     const run = group ?? NO_ITEMS;

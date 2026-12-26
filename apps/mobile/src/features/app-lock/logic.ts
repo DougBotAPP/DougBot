@@ -135,6 +135,31 @@ export function shouldLockOnLaunch(settings: AppLockSettings, signedIn: boolean)
 }
 
 /**
+ * Decides whether a `signedIn: false -> true` transition must engage App Lock.
+ * Cold launches hydrate the saved session asynchronously, so `signedIn` starts `false` while `ready` is still
+ * `false`; locking then prevents bypassing App Lock on relaunch without locking immediately after a fresh sign-in
+ * (where `sawSignedOutReady` is `true` because the signed-out UI was already shown).
+ */
+export function shouldLockOnSignInTransition(input: {
+  wasSignedIn: boolean;
+  signedIn: boolean;
+  sawSignedOutReady: boolean;
+  settings: AppLockSettings;
+}): boolean {
+  return !input.wasSignedIn && input.signedIn && !input.sawSignedOutReady && shouldLockOnLaunch(input.settings, true);
+}
+
+/**
+ * Monotonically merges a newly received PIN lockout deadline without letting a stale prop (`null` or an earlier
+ * timestamp) erase a newer active lockout deadline.
+ */
+export function resolveNextLockoutUntil(currentUntil: number | null, incomingUntil: number | null): number | null {
+  if (incomingUntil === null) return currentUntil;
+  if (currentUntil === null || incomingUntil > currentUntil) return incomingUntil;
+  return currentUntil;
+}
+
+/**
  * Evaluates whether returning to foreground after `backgroundedAt` must engage the lock screen.
  * Clocks moving backward (`now < backgroundedAt`) are treated conservatively: immediate locks still lock,
  * timed intervals require elapsed time `>= timeoutMs`.

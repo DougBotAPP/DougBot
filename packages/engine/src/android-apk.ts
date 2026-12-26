@@ -337,7 +337,7 @@ export async function readRemoteAndroidApk(options: {
           sizeBytes !== null &&
           sizeBytes === prev.sizeBytes,
       );
-      if (prev && (sameEtag || sameModified)) {
+      if (prev?.value && (sameEtag || sameModified)) {
         cache.set(url, { ...prev, checkedAt: t });
         return prev.value;
       }
