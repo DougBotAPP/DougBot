@@ -165,6 +165,118 @@ test("a zoom is told from a move: the scale fits far better than any offset, the
   expect(Math.abs(moved?.lnScale ?? 0) < Math.log(1.04) || (moved?.gain ?? 0) < 0.03).toBe(true);
 });
 
+test("scaleFitter fast paths match brute-force bilinear correlation across static, sway, zoom, and heavy-motion frames", () => {
+  const w = 108;
+  const h = 192;
+  const fitter = scaleFitter(w, h);
+  const textured = (scale = 1, dx = 0, dy = 0, phase = 0) => {
+    const out = new Uint8Array(w * h);
+    const cx = w / 2;
+    const cy = h * 0.4;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const u = (x - cx) / scale + cx - dx;
+        const v = (y - cy) / scale + cy - dy;
+        const wall = 90 + 40 * Math.sin(u * 0.31 + phase) * Math.cos(v * 0.23 - phase) + 25 * Math.sin((u + v) * 0.11);
+        const face = 70 * Math.exp(-((u - cx) ** 2 / 300 + (v - cy) ** 2 / 500));
+        const eyes = 50 * Math.sin(u * 0.7) * Math.exp(-((v - cy + 8) ** 2) / 20);
+        out[y * w + x] = Math.max(0, Math.min(255, Math.round(wall + face + eyes)));
+      }
+    }
+    return out;
+  };
+  const base = fitter.pyramid(textured(1, 0, 0, 0));
+
+  // 1. Static talking-head frame: exact early-exit at correlation = 1, gain = 0, central region.
+  const still = fitter.fit(base, fitter.pyramid(textured(1, 0, 0, 0)));
+  expect(still).toMatchObject({
+    lnScale: 0,
+    gain: 0,
+    ringGain: 0,
+    offset: [0, 0],
+    moveOffset: [0, 0],
+    region: "central",
+  });
+  expect(still?.correlation ?? 0).toBeCloseTo(1, 5);
+  expect(still?.translationCorrelation ?? 0).toBeCloseTo(1, 5);
+
+  // 2. Pure integer translation (coarse-aligned shift dx=4, dy=-4 => fine shift [2, -2]): exact translation recovery.
+  const shifted = fitter.fit(base, fitter.pyramid(textured(1, 4, -4, 0)));
+  expect(shifted?.moveOffset).toEqual([-2, 2]);
+  expect(shifted?.translationCorrelation ?? 0).toBeGreaterThan(0.985);
+  expect(shifted?.gain ?? 1).toBeLessThan(0.02);
+
+  // 3. Heavy-motion uncorrelated frame: exercises precomputed coarse tables + portrait upper fallback.
+  const heavy = fitter.fit(base, fitter.pyramid(textured(1, 12, -10, 1.7)));
+  expect(heavy).not.toBeNull();
+  // Reference brute-force bilinear correlation at the reported transform must match within float32 weight precision.
+  const fw = w >> 1;
+  const fh = h >> 1;
+  const regionBox =
+    heavy?.region === "upper" ? { x0: 0.2, x1: 0.8, y0: 0.16, y1: 0.58 } : { x0: 0.2, x1: 0.8, y0: 0.2, y1: 0.8 };
+  const bx0 = Math.round(fw * regionBox.x0);
+  const bx1 = Math.max(bx0 + 1, Math.round(fw * regionBox.x1));
+  const by0 = Math.round(fh * regionBox.y0);
+  const by1 = Math.max(by0 + 1, Math.round(fh * regionBox.y1));
+  const heavyPyr = fitter.pyramid(textured(1, 12, -10, 1.7));
+  const refCorr = (inv: number, tx: number, ty: number) => {
+    const cx = (fw - 1) / 2;
+    const cy = (fh - 1) / 2;
+    const pts: Array<[number, number]> = [];
+    for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) pts.push([x, y]);
+    const bVals = pts.map(([x, y]) => heavyPyr.fine[y * fw + x] as number);
+    const bMean = bVals.reduce((s, v) => s + v, 0) / bVals.length;
+    const bNorm = Math.sqrt(bVals.reduce((s, v) => s + (v - bMean) ** 2, 0));
+    let sa = 0;
+    let saa = 0;
+    let sab = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [px, py] = pts[i] as [number, number];
+      const x = Math.max(0, Math.min(fw - 1, cx + (px - cx) * inv + tx));
+      const y = Math.max(0, Math.min(fh - 1, cy + (py - cy) * inv + ty));
+      const x0 = x | 0;
+      const y0 = y | 0;
+      const x1 = Math.min(fw - 1, x0 + 1);
+      const y1 = Math.min(fh - 1, y0 + 1);
+      const fx = x - x0;
+      const fy = y - y0;
+      const p00 = base.fine[y0 * fw + x0] as number;
+      const p01 = base.fine[y0 * fw + x1] as number;
+      const p10 = base.fine[y1 * fw + x0] as number;
+      const p11 = base.fine[y1 * fw + x1] as number;
+      const top = p00 + (p01 - p00) * fx;
+      const v = top + (p10 + (p11 - p10) * fx - top) * fy;
+      sa += v;
+      saa += v * v;
+      sab += v * (((bVals[i] as number) - bMean) / bNorm);
+    }
+    return sab / Math.sqrt(saa - (sa * sa) / pts.length);
+  };
+  expect(heavy?.translationCorrelation ?? 0).toBeCloseTo(
+    refCorr(1, heavy?.moveOffset[0] ?? 0, heavy?.moveOffset[1] ?? 0),
+    5,
+  );
+  expect(heavy?.correlation ?? 0).toBeCloseTo(
+    refCorr(Math.exp(-(heavy?.lnScale ?? 0)), heavy?.offset[0] ?? 0, heavy?.offset[1] ?? 0),
+    5,
+  );
+
+  // 4. Portrait zoom with a static lower-third caption box still switches to `upper` and detects the 1.2x zoom.
+  const withCaption = (raw: Uint8Array) => {
+    const out = raw.slice();
+    for (let y = Math.round(h * 0.62); y < Math.round(h * 0.78); y++) {
+      for (let x = 8; x < w - 8; x++) out[y * w + x] = (x >> 1) % 2 === 0 ? 245 : 15;
+    }
+    return out;
+  };
+  const capBefore = fitter.pyramid(withCaption(textured(1, 0, 0, 0)));
+  const capZoom = fitter.pyramid(withCaption(textured(1.25, 0, 0, 0)));
+  const capFit = fitter.fit(capBefore, capZoom);
+  expect(capFit?.region).toBe("upper");
+  expect(Math.exp(capFit?.lnScale ?? 0)).toBeCloseTo(1.25, 1);
+  expect(capFit?.gain ?? 0).toBeGreaterThan(0.08);
+});
+
 test("captions: words that stand out, and words on a light background that don't", () => {
   const width = 324;
   const rows = 60;
