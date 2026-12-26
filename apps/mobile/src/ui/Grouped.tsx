@@ -1,5 +1,12 @@
-import { Children, isValidElement, type ReactNode } from "react";
-import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  type AccessibilityActionEvent,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
 import { CodeWords } from "./CodeWords";
@@ -60,28 +67,71 @@ const nests = (props: unknown) => {
   return tree === "mid" || tree === "end";
 };
 
+/** Above this row count, `GroupedList` skips per-row Reanimated layout springs by default to avoid filter/scroll jank. */
+const GROUPED_ANIMATED_MAX = 16;
+
+/** Whether a `GroupedList` mounts Reanimated layout animations (`animated` overrides the default row-count threshold). */
+const shouldAnimateGroupedList = (itemCount: number, animated?: boolean) =>
+  animated ?? itemCount <= GROUPED_ANIMATED_MAX;
+
 /**
  * A group of rows as the redesign's glass menu (the mockups' `.menu`): a glass card with its bright rim, corner 20,
  * full-width hairlines between rows, a small spaced label above (`GroupedHeader`) and a faint line below. No blur and no
  * shadow: it is static glass, cheap in a long settings page. With no rows it draws nothing, never an empty card.
  */
-export function GroupedList({ children }: { children?: ReactNode }) {
+export function GroupedList({ children, animated }: { children?: ReactNode; animated?: boolean }) {
   const { colors: c, scheme } = useTheme();
-  // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
-  const open = useOpenMotion();
   const simple = useSimpleMode();
   const look = glassLook(scheme, "card", simple, c);
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
+  // The rim as a per-side border, no shadow: on iOS every box shadow is an offscreen layer, and a settings page
+  // holds many lists.
+  const boxStyle: StyleProp<ViewStyle> = [styles.list, glassBox(look, simple ? SIMPLE_LAYOUT.cardRadius : LIST_RADIUS)];
+  if (!shouldAnimateGroupedList(items.length, animated)) {
+    return (
+      <View style={boxStyle}>
+        <GlassFill look={look} />
+        {items.map((child, i) => (
+          <View key={child.key ?? i}>
+            {i > 0 ? (
+              <View
+                style={[
+                  styles.divider,
+                  {
+                    backgroundColor: c.line,
+                    // Across the whole card (`.mi`'s top hairline); a nested row's starts at its own text.
+                    marginLeft: nests(child.props) ? GROUPED_ROW.padX + LEAD + 12 + NEST : 0,
+                  },
+                ]}
+              />
+            ) : null}
+            {child}
+          </View>
+        ))}
+      </View>
+    );
+  }
+  return <AnimatedGroupedList items={items} look={look} boxStyle={boxStyle} lineColor={c.line} />;
+}
+
+function AnimatedGroupedList({
+  items,
+  look,
+  boxStyle,
+  lineColor,
+}: {
+  items: ReactElement[];
+  look: ReturnType<typeof glassLook>;
+  boxStyle: StyleProp<ViewStyle>;
+  lineColor: string;
+}) {
+  // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
+  const open = useOpenMotion();
   return (
     // The rows it opens with appear with the screen, and when the whole group goes its rows go with it: neither fades.
     <LayoutAnimationConfig skipEntering skipExiting>
-      <Animated.View
-        layout={open.slide}
-        // The rim as a per-side border, no shadow: on iOS every box shadow is an offscreen layer, and a settings page
-        // holds many lists.
-        style={[styles.list, glassBox(look, simple ? SIMPLE_LAYOUT.cardRadius : LIST_RADIUS)]}
-      >
+      <Animated.View layout={open.slide} style={boxStyle}>
         <GlassFill look={look} />
         {items.map((child, i) => (
           <Animated.View key={child.key ?? i} entering={open.in} exiting={open.out} layout={open.slide}>
@@ -90,7 +140,7 @@ export function GroupedList({ children }: { children?: ReactNode }) {
                 style={[
                   styles.divider,
                   {
-                    backgroundColor: c.line,
+                    backgroundColor: lineColor,
                     // Across the whole card (`.mi`'s top hairline); a nested row's starts at its own text.
                     marginLeft: nests(child.props) ? GROUPED_ROW.padX + LEAD + 12 + NEST : 0,
                   },

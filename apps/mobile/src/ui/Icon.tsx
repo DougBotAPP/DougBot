@@ -1,3 +1,4 @@
+import { memo } from "react";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { ICONS, type IconName } from "./icons.data";
 import { useTheme } from "./theme";
@@ -12,10 +13,7 @@ export interface IconProps {
   color?: string;
 }
 
-/** A line icon from the design system. */
-export function Icon({ name, size = 20, color }: IconProps) {
-  const { colors } = useTheme();
-  const stroke = color ?? colors.ink2;
+const IconSvg = memo(function IconSvg({ name, size, stroke }: { name: IconName; size: number; stroke: string }) {
   const shapes = ICONS[name] ?? ICONS.circle;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false}>
@@ -61,4 +59,15 @@ export function Icon({ name, size = 20, color }: IconProps) {
       })}
     </Svg>
   );
+});
+
+function ThemedIcon({ name, size }: { name: IconName; size: number }) {
+  const { colors } = useTheme();
+  return <IconSvg name={name} size={size} stroke={colors.ink2} />;
 }
+
+/** A line icon from the design system. */
+export const Icon = memo(function Icon({ name, size = 20, color }: IconProps) {
+  if (color === undefined) return <ThemedIcon name={name} size={size} />;
+  return <IconSvg name={name} size={size} stroke={color} />;
+});

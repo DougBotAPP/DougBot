@@ -1,5 +1,5 @@
 import type { Message } from "@dougbot/client";
-import { hiddenInstructionsLine } from "@dougbot/client/lib/hidden-instructions";
+import { hiddenInstructionsLine, hiddenSitesOf } from "@dougbot/client/lib/hidden-instructions";
 import { useTranslation } from "react-i18next";
 import { ReplyNoteLine } from "./ReplyNoteLine";
 
@@ -8,7 +8,12 @@ import { ReplyNoteLine } from "./ReplyNoteLine";
  * a quiet line naming the sites and saying their instructions were ignored. The web's `HiddenInstructionsLine`.
  */
 export function HiddenInstructionsLine({ message }: { message: Message }) {
+  if (message.author.type !== "agent" || hiddenSitesOf(message.meta).length === 0) return null;
+  return <HiddenInstructionsLineBody message={message} />;
+}
+
+function HiddenInstructionsLineBody({ message }: { message: Message }) {
   const { t } = useTranslation();
-  const line = message.author.type === "agent" ? hiddenInstructionsLine(t, message.meta) : null;
+  const line = hiddenInstructionsLine(t, message.meta);
   return line ? <ReplyNoteLine icon="shield" line={line} /> : null;
 }

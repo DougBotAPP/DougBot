@@ -8,7 +8,7 @@ import { lookDoBot } from "@dougbot/ui/brand/dougbot-time";
 import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { usePreventRemove } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheetIOS, Alert, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -144,16 +144,19 @@ function AgentLookForm({ agent, rightHand, canEditLook }: { agent: Agent; rightH
     ]);
   });
 
-  const pickLook = (patch: Partial<FullLook>) => {
-    tapHaptic();
-    // A material alone keeps the bot the agent is (a team's bot stays that bot); any other part picks its form too.
-    const materialOnly = Object.keys(patch).every((k) => k === "material");
-    setLook((prev) => ({
-      ...prev,
-      ...(materialOnly ? {} : { shape: prev.shape ?? fallbackShape }),
-      ...patch,
-    }));
-  };
+  const pickLook = useCallback(
+    (patch: Partial<FullLook>) => {
+      tapHaptic();
+      // A material alone keeps the bot the agent is (a team's bot stays that bot); any other part picks its form too.
+      const materialOnly = Object.keys(patch).every((k) => k === "material");
+      setLook((prev) => ({
+        ...prev,
+        ...(materialOnly ? {} : { shape: prev.shape ?? fallbackShape }),
+        ...patch,
+      }));
+    },
+    [fallbackShape],
+  );
 
   const currentPhoto = photoPreview !== undefined ? photoPreview : (agent.photo ?? null);
 
@@ -423,7 +426,7 @@ function swatchInk(hex: string): string {
  * Shared native look pickers (color presets + optional custom hex, shape, eyes, accessory) used by
  * `AgentLookScreen` and `AgentNewScreen`.
  */
-export function LookPickers({
+export const LookPickers = memo(function LookPickers({
   look,
   fallbackShape,
   disabled = false,
@@ -499,6 +502,7 @@ export function LookPickers({
                   material,
                 }}
                 size={44}
+                live={false}
               />
               <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
                 {t(`look.materials.${material}`)}
@@ -754,7 +758,7 @@ export function LookPickers({
       </ScrollView>
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   previewBox: { alignItems: "center", paddingTop: 12, paddingBottom: 8, gap: 12 },

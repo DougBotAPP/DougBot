@@ -6,7 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Count, GroupedHeader, GroupedList, GroupedRow, SearchField, Text } from "@/ui";
 import { type ConversationRow, opensAt, rowName } from "../chats/logic";
-import { matches } from "../search/logic";
+import { fold } from "../search/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
@@ -17,6 +17,21 @@ import { useConversations } from "../shared/queries";
 const FIRST_ROWS = 10;
 
 type Conversation = Extract<ConversationRow, { kind: "dm" | "channel" }>;
+
+type PreparedConversation = {
+  row: Conversation;
+  name: string;
+  haystack: string;
+  sub: string | undefined;
+  group: "agents" | "channels" | "people";
+};
+
+/** Pre-folded search haystack separated by NUL so a query never matches across the name/role boundary. */
+function switcherHaystack(name: string, role?: string | null): string {
+  const foldedName = fold(name);
+  const foldedRole = role ? fold(role) : "";
+  return foldedRole ? `${foldedName}\0${foldedRole}` : foldedName;
+}
 
 /**
  * "Trocar de conversa", the sheet that holding the conversation's pill opens: every DM and channel, newest first
@@ -37,19 +52,49 @@ export function ConversationSwitcher({
   const { rows } = useConversations();
   const [q, setQ] = useState("");
   const channelsLabel = isPersonal(org) ? t("shell.channelsPersonal") : t("mobile.chat.switchChannels");
+
+  const prepared = useMemo<PreparedConversation[]>(() => {
+    const out: PreparedConversation[] = [];
+    for (const r of rows) {
+      if (r.kind !== "dm" && r.kind !== "channel") continue;
+      const isAgent = r.kind === "dm" && r.with.type === "agent";
+      const role = isAgent ? (dir.agentById.get(r.with.id)?.role ?? null) : null;
+      const name = rowName(r);
+      const sub =
+        r.kind === "dm" && r.working
+          ? t("mobile.chat.switchWorking")
+          : // A GIF or a sticker with no text says which (ADR 0091).
+            r.last?.text || r.last?.mediaKind
+            ? previewBody(t, r.last.text, r.last.meta ?? null, r.last.mediaKind)
+            : (role ?? undefined);
+      out.push({
+        row: r,
+        name,
+        haystack: switcherHaystack(name, role),
+        sub,
+        group: isAgent ? "agents" : r.kind === "channel" ? "channels" : "people",
+      });
+    }
+    return out;
+  }, [rows, dir.agentById, t]);
+
   const groups = useMemo(() => {
-    const shown = rows.filter(
-      (r): r is Conversation =>
-        (r.kind === "dm" || r.kind === "channel") &&
-        matches(q, rowName(r), r.kind === "dm" && r.with.type === "agent" ? dir.agentById.get(r.with.id)?.role : null),
-    );
-    const agent = (r: Conversation) => r.kind === "dm" && r.with.type === "agent";
+    const needle = fold(q);
+    const agents: PreparedConversation[] = [];
+    const channels: PreparedConversation[] = [];
+    const people: PreparedConversation[] = [];
+    for (const item of prepared) {
+      if (needle && !item.haystack.includes(needle)) continue;
+      if (item.group === "agents") agents.push(item);
+      else if (item.group === "channels") channels.push(item);
+      else people.push(item);
+    }
     return [
-      { key: "agents", label: t("mobile.chat.switchAgents"), rows: shown.filter(agent) },
-      { key: "channels", label: channelsLabel, rows: shown.filter((r) => r.kind === "channel") },
-      { key: "people", label: t("mobile.chat.switchPeople"), rows: shown.filter((r) => r.kind === "dm" && !agent(r)) },
+      { key: "agents", label: t("mobile.chat.switchAgents"), rows: agents },
+      { key: "channels", label: channelsLabel, rows: channels },
+      { key: "people", label: t("mobile.chat.switchPeople"), rows: people },
     ].filter((g) => g.rows.length > 0);
-  }, [rows, q, dir.agentById, t, channelsLabel]);
+  }, [prepared, q, t, channelsLabel]);
 
   // The sheet rises over its first screen of rows; the rest come right after, in a transition.
   const [whole, setWhole] = useState(false);
@@ -73,12 +118,6 @@ export function ConversationSwitcher({
     ) : (
       <Face who={{ type: r.with.type, id: r.with.id }} size={30} live={false} />
     );
-  const subtitle = (r: Conversation): string | undefined => {
-    if (r.kind === "dm" && r.working) return t("mobile.chat.switchWorking");
-    // A GIF or a sticker with no text says which (ADR 0091).
-    if (r.last?.text || r.last?.mediaKind) return previewBody(t, r.last.text, r.last.meta ?? null, r.last.mediaKind);
-    return r.kind === "dm" && r.with.type === "agent" ? (dir.agentById.get(r.with.id)?.role ?? undefined) : undefined;
-  };
 
   return (
     <>
@@ -92,15 +131,14 @@ export function ConversationSwitcher({
         drawn.map((g) => (
           <View key={g.key}>
             <GroupedHeader>{g.label}</GroupedHeader>
-            <GroupedList>
-              {g.rows.map((r) => {
-                const sub = subtitle(r);
+            <GroupedList animated={false}>
+              {g.rows.map(({ row: r, name, sub }) => {
                 const current = r.channelId === channelId;
                 return (
                   <GroupedRow
                     key={r.key}
                     leading={leading(r)}
-                    label={rowName(r)}
+                    label={name}
                     {...(sub ? { sub } : {})}
                     {...(current
                       ? { checked: true }

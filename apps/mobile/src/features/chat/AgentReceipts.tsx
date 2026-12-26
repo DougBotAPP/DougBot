@@ -44,11 +44,13 @@ import { SheetTitle } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
 import {
   FACES,
+  keepsLine,
   keptLine,
   markLabel,
   markOf,
   phaseKey,
   type ReceiptLine,
+  type ReceiptMarkView,
   receiptLine,
   receiptRows,
   receiptShows,
@@ -58,6 +60,11 @@ import { useQuietInset } from "./look";
 
 /** Under a reply whose picture or PDF reached its AI as text only: "Trocar modelo", for who may change the agent. */
 export function FilesTextOnlyFix({ message: m }: { message: Message }) {
+  if (!m.author.id || !filesTextOnlyOf(m.meta)) return null;
+  return <FilesTextOnlyFixBody message={m} />;
+}
+
+function FilesTextOnlyFixBody({ message: m }: { message: Message }) {
   const { t } = useTranslation();
   const meId = useMeId();
   const dir = useDirectory();
@@ -77,18 +84,7 @@ export function FilesTextOnlyFix({ message: m }: { message: Message }) {
   );
 }
 
-/**
- * Under a person's latest message, for what asks something of you (./agent-receipts.ts says what): the agents'
- * receipt as one quiet line. A tap opens the sheet with each agent and its state, and the line's action: send it
- * again after a failure, or connect an AI. The rest of a receipt is a mark beside the message (`ReceiptMark`).
- */
-export const AgentReceiptLine = memo(function AgentReceiptLine({
-  message: m,
-  receipt,
-  mine,
-  connectInline,
-  onRetry,
-}: {
+interface AgentReceiptLineProps {
   message: Message;
   receipt: MessageReceipt | undefined;
   mine: boolean;
@@ -96,7 +92,20 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
   connectInline: boolean;
   /** Its promise settles when the retry did what it could (the line shows it is trying until then). */
   onRetry: (m: Message) => Promise<unknown> | undefined;
-}) {
+}
+
+/**
+ * Under a person's latest message, for what asks something of you (./agent-receipts.ts says what): the agents'
+ * receipt as one quiet line. A tap opens the sheet with each agent and its state, and the line's action: send it
+ * again after a failure, or connect an AI. The rest of a receipt is a mark beside the message (`ReceiptMark`).
+ */
+export const AgentReceiptLine = memo(function AgentReceiptLine(props: AgentReceiptLineProps) {
+  const raw = receiptLine(props.receipt);
+  if (!raw || !keepsLine(raw)) return null;
+  return <AgentReceiptLineBody {...props} />;
+});
+
+function AgentReceiptLineBody({ message: m, receipt, mine, connectInline, onRetry }: AgentReceiptLineProps) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const meId = useMeId();
@@ -235,13 +244,27 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
     </Animated.View>
   );
   return plain;
-});
+}
 
 /**
  * Under a person's mention of everyone that one agent answered for all, or that asked nothing of the agents: one
  * quiet line, "5 agentes viram · Ada respondeu por todos", with why behind its ⓘ (as on the web).
  */
 export const EveryoneLine = memo(function EveryoneLine({
+  message: m,
+  receipt,
+  mine,
+}: {
+  message: Message;
+  receipt: MessageReceipt | undefined;
+  mine: boolean;
+}) {
+  const shape = m.meta?.everyoneShape as { answer?: unknown } | undefined;
+  if ((shape?.answer !== "one" && shape?.answer !== "none") || receiptView(receipt).seen.length < 2) return null;
+  return <EveryoneLineBody message={m} receipt={receipt} mine={mine} />;
+});
+
+function EveryoneLineBody({
   message: m,
   receipt,
   mine,
@@ -272,7 +295,7 @@ export const EveryoneLine = memo(function EveryoneLine({
       </InfoHint>
     </View>
   );
-});
+}
 
 /** What this run of the app already asked to be answered (`KeptAnswer`). */
 const keptAsked = new Set<string>();
@@ -293,18 +316,7 @@ function KeptAnswer({ messageId }: { messageId: string }) {
   return null;
 }
 
-/**
- * A person's message's receipt in a line its row already has, never one of its own (`markOf`): after the time under
- * my turn, or at the end of a turn's name line. Faces and our small marks; the words are its label, and a tap says
- * them: the agents' sheet, or a note from the top.
- */
-export const ReceiptMark = memo(function ReceiptMark({
-  message: m,
-  mine,
-  receipt,
-  seenBy,
-  ink,
-}: {
+interface ReceiptMarkProps {
   message: Message;
   /** My own message: it also wears what became of it in a task at work. */
   mine: boolean;
@@ -314,18 +326,46 @@ export const ReceiptMark = memo(function ReceiptMark({
   seenBy?: string;
   /** Over a solid bubble: the mark's color in place of the page's. */
   ink?: string;
+}
+
+/**
+ * A person's message's receipt in a line its row already has, never one of its own (`markOf`): after the time under
+ * my turn, or at the end of a turn's name line. Faces and our small marks; the words are its label, and a tap says
+ * them: the agents' sheet, or a note from the top.
+ */
+export const ReceiptMark = memo(function ReceiptMark({ message: m, mine, receipt, seenBy, ink }: ReceiptMarkProps) {
+  if (!mine && !seenBy && !receipt) return null;
+  if (mine) return <OwnReceiptMark message={m} receipt={receipt} seenBy={seenBy} ink={ink} />;
+  const view = markOf(null, seenBy, receipt);
+  if (!view) return null;
+  return <ReceiptMarkBody message={m} receipt={receipt} view={view} ink={ink} />;
+});
+
+function OwnReceiptMark({ message: m, receipt, seenBy, ink }: Omit<ReceiptMarkProps, "mine">) {
+  const steer = useSteerState("", m.channelId, m.id);
+  const view = markOf(steer, seenBy, receipt);
+  if (!view) return null;
+  return <ReceiptMarkBody message={m} receipt={receipt} view={view} ink={ink} />;
+}
+
+function ReceiptMarkBody({
+  message: m,
+  receipt,
+  view,
+  ink,
+}: {
+  message: Message;
+  receipt?: MessageReceipt;
+  view: ReceiptMarkView;
+  ink?: string;
 }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
   const dir = useDirectory();
   const c = useColors();
   const tint = ink ?? c.muted;
   const reduced = useReducedMotion();
   const sheet = useSheet();
   const toast = useToast();
-  const steer = useSteerState(orgId, m.channelId, mine ? m.id : "");
-  const view = markOf(steer, seenBy, receipt);
-  if (!view) return null;
   const label = markLabel(t, view, {
     agent: (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"),
     person: (id) => dir.nameOf({ type: "person", id }) || t("mobile.chat.someone"),
@@ -370,7 +410,7 @@ export const ReceiptMark = memo(function ReceiptMark({
       </Pressable>
     </Animated.View>
   );
-});
+}
 
 function Mark({ mark, color }: { mark: ReceiptLine["mark"]; color: string }) {
   if (mark === "none") return null;

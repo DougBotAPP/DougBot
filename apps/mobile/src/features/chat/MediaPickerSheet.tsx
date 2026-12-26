@@ -19,8 +19,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
+  FlatList,
   Keyboard,
   type LayoutChangeEvent,
+  type ListRenderItemInfo,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -46,7 +48,6 @@ import {
   PICKER_STICKER,
   pickerHeight,
   pickerLiveIds,
-  sectionsInView,
   stickerAgentsFor,
   stickerCellId,
 } from "./media";
@@ -275,9 +276,14 @@ const GifCell = memo(function GifCell({ place, onPick }: { place: GifPlace<Gif>;
   );
 });
 
+type StickerSection = { agent: Agent; moods: StickerMood[] };
+
+const STICKER_VIEWABILITY = { itemVisiblePercentThreshold: 1 } as const;
+const stickerSectionKey = (item: StickerSection) => item.agent.id;
+
 /**
- * The stickers tab: the conversation's agents, each with its six moods, found by a box as on the web. A few in view
- * play at a time (`pickerLiveIds`): the sections measure where they are, and a stage of its own tells each sticker.
+ * The stickers tab: the conversation's agents, each with its six moods, found by a box as on the web. Virtualized so
+ * large workspaces mount only the visible agent sections, and a few stickers in view play at a time (`pickerLiveIds`).
  */
 function StickerTab({
   channelId,
@@ -296,7 +302,7 @@ function StickerTab({
   const roster = useRoster(orgId, channelId, !isDm);
   const [query, setQuery] = useState("");
   const [stage] = useState(createStickerStage);
-  const sections = useMemo(() => {
+  const sections = useMemo<StickerSection[]>(() => {
     const words = stickerWords(t);
     const rosterIds = (roster.data ?? []).filter((r) => r.type === "agent").map((r) => r.id);
     const here = isDm ? (dmAgentId ? [dmAgentId] : []) : rosterIds;
@@ -305,19 +311,55 @@ function StickerTab({
       .filter((s) => s.moods.length > 0);
   }, [dir.agents, roster.data, isDm, dmAgentId, query, t]);
 
-  const places = useRef(new Map<string, { y: number; height: number }>());
-  const view = useRef({ top: 0, height: 0 });
-  const refresh = () => {
-    const shown = sections.flatMap((s) => {
-      const place = places.current.get(s.agent.id);
-      return place ? [{ id: s.agent.id, ...place }] : [];
-    });
-    const moods = (id: string) => sections.find((s) => s.agent.id === id)?.moods ?? [];
-    stage.setOnScreen(pickerLiveIds(sectionsInView(shown, view.current.top, view.current.height), moods));
-  };
-  // A search that keeps a section where it was changes what it holds, and no layout says so.
-  useEffect(refresh);
+  const moodsById = useMemo(() => new Map(sections.map((s) => [s.agent.id, s.moods])), [sections]);
+  const moodsByIdRef = useRef(moodsById);
+  moodsByIdRef.current = moodsById;
+  const viewableIdsRef = useRef<string[]>([]);
+
+  const syncStage = useCallback(
+    (ids: readonly string[]) => {
+      const map = moodsByIdRef.current;
+      stage.setOnScreen(pickerLiveIds(ids, (id) => map.get(id) ?? []));
+    },
+    [stage],
+  );
+
+  // When search changes the visible sections' moods, refresh live stickers once without an unguarded render effect.
+  useEffect(() => {
+    const kept = viewableIdsRef.current.filter((id) => moodsById.has(id));
+    syncStage(kept.length > 0 ? kept : sections.slice(0, 4).map((s) => s.agent.id));
+  }, [moodsById, sections, syncStage]);
+
+  const onViewableItemsChanged = useRef(
+    ({
+      viewableItems,
+    }: {
+      viewableItems: readonly { item: StickerSection; index?: number | null; isViewable: boolean }[];
+    }) => {
+      const ids = viewableItems
+        .filter((v) => v.isViewable && v.item)
+        .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+        .map((v) => v.item.agent.id);
+      viewableIdsRef.current = ids;
+      syncStage(ids);
+    },
+  ).current;
+
   const pick = useCallback((agentId: string, mood: StickerMood) => onSend(stickerMedia(agentId, mood)), [onSend]);
+  const renderSection = useCallback(
+    ({ item }: ListRenderItemInfo<StickerSection>) => (
+      <StickerSectionRow agent={item.agent} moods={item.moods} onPick={pick} />
+    ),
+    [pick],
+  );
+
+  const empty = (
+    <View style={styles.state}>
+      <Text variant="small" tone="muted" style={styles.centered} accessibilityLiveRegion="polite">
+        {t("media.stickers.empty")}
+      </Text>
+    </View>
+  );
 
   return (
     <>
@@ -330,53 +372,23 @@ function StickerTab({
         returnKeyType="search"
       />
       <StickerStageContext.Provider value={stage}>
-        <ScrollView
+        <FlatList
+          data={sections}
+          keyExtractor={stickerSectionKey}
+          renderItem={renderSection}
           style={styles.grow}
-          onLayout={(e) => {
-            view.current.height = e.nativeEvent.layout.height;
-            refresh();
-          }}
-          onScroll={(e) => {
-            view.current.top = e.nativeEvent.contentOffset.y;
-            refresh();
-          }}
-          scrollEventThrottle={100}
+          initialNumToRender={4}
+          windowSize={3}
+          maxToRenderPerBatch={3}
+          removeClippedSubviews
+          viewabilityConfig={STICKER_VIEWABILITY}
+          onViewableItemsChanged={onViewableItemsChanged}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
-        >
-          {sections.length === 0 ? (
-            <View style={styles.state}>
-              <Text variant="small" tone="muted" style={styles.centered} accessibilityLiveRegion="polite">
-                {t("media.stickers.empty")}
-              </Text>
-            </View>
-          ) : null}
-          {sections.map(({ agent, moods }) => (
-            <View
-              key={agent.id}
-              style={styles.section}
-              onLayout={(e) => {
-                const { y, height } = e.nativeEvent.layout;
-                places.current.set(agent.id, { y, height });
-                refresh();
-              }}
-            >
-              <View style={styles.agent}>
-                <AgentFace agentId={agent.id} size={22} live={false} />
-                <Text variant="footnote" tone="muted" numberOfLines={1} style={[styles.bold, styles.shrink]}>
-                  {agent.name}
-                </Text>
-              </View>
-              <View style={styles.stickers}>
-                {moods.map((mood) => (
-                  <StickerCell key={mood} agent={agent} mood={mood} onPick={pick} />
-                ))}
-              </View>
-            </View>
-          ))}
-        </ScrollView>
+          ListEmptyComponent={empty}
+        />
       </StickerStageContext.Provider>
       <Text variant="caption" tone="faint" style={styles.centered}>
         {t("media.stickers.foot")}
@@ -385,8 +397,34 @@ function StickerTab({
   );
 }
 
+const StickerSectionRow = memo(function StickerSectionRow({
+  agent,
+  moods,
+  onPick,
+}: {
+  agent: Agent;
+  moods: readonly StickerMood[];
+  onPick: (agentId: string, mood: StickerMood) => void;
+}) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.agent}>
+        <AgentFace agentId={agent.id} size={22} live={false} />
+        <Text variant="footnote" tone="muted" numberOfLines={1} style={[styles.bold, styles.shrink]}>
+          {agent.name}
+        </Text>
+      </View>
+      <View style={styles.stickers}>
+        {moods.map((mood) => (
+          <StickerCell key={mood} agent={agent} mood={mood} onPick={onPick} />
+        ))}
+      </View>
+    </View>
+  );
+});
+
 /** One sticker to tap, by the same drawing a message shows. */
-function StickerCell({
+const StickerCell = memo(function StickerCell({
   agent,
   mood,
   onPick,
@@ -397,20 +435,22 @@ function StickerCell({
 }) {
   const { t } = useTranslation();
   const live = useStickerLive(stickerCellId(agent.id, mood));
+  const press = useCallback(() => onPick(agent.id, mood), [onPick, agent.id, mood]);
+  const look = useMemo(() => agentLook(agent), [agent]);
   return (
     <PressScale
       to={0.92}
-      onPress={() => onPick(agent.id, mood)}
+      onPress={press}
       accessibilityRole="button"
       accessibilityLabel={stickerLabel(t, agent.name, mood)}
       style={styles.sticker}
     >
       <View style={styles.stickerIn}>
-        <StickerCanvas look={agentLook(agent)} mood={mood} size={PICKER_STICKER} seed={agent.id} live={live} />
+        <StickerCanvas look={look} mood={mood} size={PICKER_STICKER} seed={agent.id} live={live} />
       </View>
     </PressScale>
   );
-}
+});
 
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },

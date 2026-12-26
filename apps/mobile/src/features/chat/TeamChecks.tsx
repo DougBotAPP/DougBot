@@ -24,14 +24,19 @@ const ICONS: Record<ReturnType<typeof targetKind>, IconName> = {
  * opens that conversation. The receipts' card (Receipts.tsx), its words whole; nothing to undo.
  */
 export function TeamChecks({ message: m }: { message: Message }) {
+  if (m.author.type !== "agent") return null;
   const list = teamChecksOf(m.meta);
+  if (list.length === 0) return null;
+  return <TeamChecksBody list={list} selfId={m.author.id} />;
+}
+
+function TeamChecksBody({ list, selfId }: { list: TeamCheck[]; selfId: string | null }) {
   // Cards under the message's words: the body's card gap above them, as every card in a message.
   const cardTop = useCardTop();
-  if (m.author.type !== "agent" || list.length === 0) return null;
   return (
     <View style={[styles.list, cardTop]}>
       {list.map((c) => (
-        <Row key={c.id} check={c} selfId={m.author.id} />
+        <Row key={c.id} check={c} selfId={selfId} />
       ))}
     </View>
   );

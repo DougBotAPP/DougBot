@@ -36,12 +36,24 @@ function Plate({ children, label }: { children: React.ReactNode; label: string }
 
 // ── Start of one option, end of another ──────────────────────────────────────
 
+/** Fast superset of `OPTION_HEADER` and `OPTION_WORDS` in `@dougbot/client/lib/copy-craft` (zero false negatives). */
+const MAYBE_CAPTION_OPTION =
+  /\b(?:op[çc][ãaõ]|options?|legendas?|captions?|vers(?:[ãa]o|ões|ions?)|alternativ|sugest[ãa]o)/i;
+
+/** Cheap 0-allocation precheck before running full multi-line `captionOptionsOf` parsing. */
+const mayHaveCaptionOptions = (body: string) =>
+  body.length >= 60 &&
+  (body.includes("\n") || body.includes("\r")) &&
+  (MAYBE_CAPTION_OPTION.test(body) || body.includes("__"));
+
 export function CaptionCombine({ message }: { message: Message }) {
+  if (message.author.type !== "agent" || message.local || !mayHaveCaptionOptions(message.body)) return null;
+  return <CaptionCombineBody body={message.body} />;
+}
+
+function CaptionCombineBody({ body }: { body: string }) {
   const { t } = useTranslation();
-  const options = useMemo(
-    () => (message.author.type === "agent" && !message.local ? captionOptionsOf(message.body) : []),
-    [message.author.type, message.local, message.body],
-  );
+  const options = useMemo(() => captionOptionsOf(body), [body]);
   const [open, setOpen] = useState(false);
   if (options.length < 2) return null;
   return (
@@ -113,6 +125,11 @@ function Combiner({ options }: { options: CaptionOption[] }) {
 // ── One detail of an earlier version ─────────────────────────────────────────
 
 export function RevisionDetails({ message, before }: { message: Message; before: string }) {
+  if (before === message.body) return null;
+  return <RevisionDetailsBody message={message} before={before} />;
+}
+
+function RevisionDetailsBody({ message, before }: { message: Message; before: string }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const orgId = useOrgId();
@@ -178,17 +195,23 @@ export function RevisionDetails({ message, before }: { message: Message; before:
 type Choice = "now" | "conversation" | "work";
 
 export function StandingOffer({ message, ask }: { message: Message; ask: string }) {
+  if (message.author.type !== "agent") return null;
+  const said = correctionText(ask);
+  if (!said) return null;
+  return <StandingOfferBody message={message} said={said} />;
+}
+
+function StandingOfferBody({ message, said }: { message: Message; said: string }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
   const keep = useKeepCorrection(orgId);
-  const said = correctionText(ask);
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Choice>("conversation");
   const [work, setWork] = useState<WorkKind>(() => workKindOf(said, message.body) ?? "caption");
   const [kept, setKept] = useState(false);
-  if (!said || kept || message.author.type !== "agent") return null;
+  if (kept) return null;
   const name = dir.agentById.get(message.author.id ?? "")?.name ?? "";
   const kindWord = (k: WorkKind) => t(`copyCraft.standing.kinds.${k}`);
   const save = () => {
