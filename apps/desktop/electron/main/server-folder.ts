@@ -20,7 +20,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { cp, rename, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import type { Installed } from "../shared/types";
@@ -337,6 +337,35 @@ export function prune(dir: string, prefix: string, keep: number, except: readonl
   for (const { path } of candidates.slice(keep)) rmSync(path, { recursive: true, force: true });
 }
 
+const modifiedAsync = async (path: string): Promise<number> => {
+  try {
+    return (await stat(path)).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+/** Async counterpart to `prune` so removing stale server copies or database backups never stalls the main thread. */
+export async function pruneAsync(dir: string, prefix: string, keep: number, except: readonly string[]): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return;
+  }
+  const matching = names.filter(
+    (name) => name.startsWith(prefix) && !except.includes(name) && name !== "current" && !name.endsWith(".tmp"),
+  );
+  const candidates = await Promise.all(
+    matching.map(async (name) => {
+      const path = join(dir, name);
+      return { path, at: await modifiedAsync(path) };
+    }),
+  );
+  candidates.sort((a, b) => b.at - a.at);
+  await Promise.all(candidates.slice(keep).map(({ path }) => rm(path, { recursive: true, force: true })));
+}
+
 /** What a start of a version needs first. */
 export type Copied = { kind: "same" } | { kind: "first" } | { kind: "update"; from: string };
 
@@ -407,11 +436,13 @@ export async function installVersionAsync(folder: Folder, bundle: string, versio
   if (!isFile(folder.entry(version))) {
     const tmp = join(folder.apps(), `${version}.tmp`);
     await rm(tmp, { recursive: true, force: true });
-    for (const part of ["server", "web"]) await copyDirAsync(join(bundle, part), join(tmp, part));
+    await mkdir(tmp, { recursive: true });
+    await Promise.all(["server", "web"].map((part) => copyDirAsync(join(bundle, part), join(tmp, part))));
     await rm(folder.copy(version), { recursive: true, force: true });
     await rename(tmp, folder.copy(version));
   }
   let copied: Copied = { kind: "first" };
+  let pruneBackupsDir = false;
   if (before !== null && before !== version && isFile(folder.entry(before))) {
     if (isDir(folder.db())) {
       notHeld(folder);
@@ -419,12 +450,14 @@ export async function installVersionAsync(folder: Folder, bundle: string, versio
       const aside = join(folder.backups(), `db-${before}`);
       await rm(aside, { recursive: true, force: true });
       await copyDirAsync(folder.db(), aside);
-      prune(folder.backups(), "db-", KEEP_COPIES, []);
+      pruneBackupsDir = true;
     }
     copied = { kind: "update", from: before };
   }
   setCurrent(folder, version);
-  prune(folder.apps(), "", 0, copied.kind === "update" ? [copied.from, version] : [version]);
+  const prunes = [pruneAsync(folder.apps(), "", 0, copied.kind === "update" ? [copied.from, version] : [version])];
+  if (pruneBackupsDir) prunes.push(pruneAsync(folder.backups(), "db-", KEEP_COPIES, []));
+  await Promise.all(prunes);
   return copied;
 }
 

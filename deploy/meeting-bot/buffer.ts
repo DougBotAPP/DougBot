@@ -42,6 +42,7 @@ export class SessionBuffer {
   private entries = new Map<number, Entry>();
   private totalAudioBytes = 0;
   private nextSeq = 0;
+  private minSeq = 1;
   private waiters = new Set<() => void>();
   constructor(
     private readonly maxAudioBytes = MAX_SESSION_BUFFER_BYTES,
@@ -72,9 +73,13 @@ export class SessionBuffer {
         if (!this.entries.delete(seq)) return;
         this.totalAudioBytes -= length;
         this.budget.release(entry);
+        if (seq === this.minSeq) {
+          this.minSeq = this.entries.keys().next().value ?? this.nextSeq + 1;
+        }
       },
     };
     if (this.budget.add(entry)) {
+      if (this.entries.size === 0) this.minSeq = seq;
       this.entries.set(seq, entry);
       this.totalAudioBytes += length;
       for (const wake of this.waiters) wake();
@@ -82,7 +87,20 @@ export class SessionBuffer {
     return seq;
   }
   eventsAfter(afterSeq: number): BufferedEvent[] {
-    return Array.from(this.entries.values(), (e) => e.event).filter((e) => e.seq > afterSeq);
+    if (this.entries.size === 0 || !(afterSeq < this.nextSeq)) return [];
+    const start = Math.max(Math.floor(afterSeq) + 1, this.minSeq);
+    const out: BufferedEvent[] = [];
+    if (this.nextSeq - start + 1 <= this.entries.size) {
+      for (let s = start; s <= this.nextSeq; s++) {
+        const entry = this.entries.get(s);
+        if (entry) out.push(entry.event);
+      }
+      return out;
+    }
+    for (const entry of this.entries.values()) {
+      if (entry.event.seq >= start) out.push(entry.event);
+    }
+    return out;
   }
   async waitForEvents(afterSeq: number, waitMs: number): Promise<BufferedEvent[]> {
     const existing = this.eventsAfter(afterSeq);
