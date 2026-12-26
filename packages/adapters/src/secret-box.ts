@@ -160,16 +160,30 @@ export function parseSecretBox(value: unknown): SecretBox | null {
   return { v: SECRET_BOX_VERSION, epk: v.epk as string, iv: v.iv as string, ct: v.ct as string };
 }
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * Replaces each secret value in `text` with `[secret:NAME]` (longest first,
  * so a value that contains another is caught whole). Values shorter than 4
  * characters are left alone: they would mangle ordinary output.
  */
 export function redactSecrets(text: string, secrets: { name: string; value: string }[]): string {
-  let out = text;
-  for (const s of [...secrets].sort((a, b) => b.value.length - a.value.length)) {
-    if (s.value.length < 4) continue;
-    out = out.split(s.value).join(`[secret:${s.name}]`);
+  if (!text || secrets.length === 0) return text;
+  const valid: { name: string; value: string }[] = [];
+  for (const s of secrets) if (s.value.length >= 4) valid.push(s);
+  if (valid.length === 0) return text;
+  if (valid.length === 1) {
+    const only = valid[0] as { name: string; value: string };
+    return text.replaceAll(only.value, `[secret:${only.name}]`);
   }
-  return out;
+  valid.sort((a, b) => b.value.length - a.value.length);
+  const byValue = new Map<string, string>();
+  const parts: string[] = [];
+  for (const s of valid) {
+    if (byValue.has(s.value)) continue;
+    byValue.set(s.value, `[secret:${s.name}]`);
+    parts.push(escapeRegExp(s.value));
+  }
+  const re = new RegExp(parts.join("|"), "g");
+  return text.replace(re, (match) => byValue.get(match) ?? match);
 }

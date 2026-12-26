@@ -338,15 +338,34 @@ export function createGoogleMailAdapter(options: { fetch?: typeof fetch } = {}):
         ]
           .filter((l, i) => !(i === 0 && l === ""))
           .join("\n");
+        const toFetch: MailAttachment[] = [];
+        let estBytes = 0;
+        for (const att of origParsed.attachments) {
+          if (estBytes + att.size > MAX_FORWARD_ATTACHMENTS_BYTES) break;
+          estBytes += att.size;
+          toFetch.push(att);
+        }
+        const fetched = new Array<{ data?: string } | undefined>(toFetch.length);
+        let next = 0;
+        const workers = Math.min(6, toFetch.length);
+        await Promise.all(
+          Array.from({ length: workers }, async () => {
+            while (next < toFetch.length) {
+              const i = next++;
+              const att = toFetch[i] as MailAttachment;
+              fetched[i] = await gmailCall<{ data?: string }>(
+                token,
+                `/messages/${encodeURIComponent(orig.id)}/attachments/${encodeURIComponent(att.id)}`,
+              );
+            }
+          }),
+        );
         const collected: { filename: string; contentType: string; data: Uint8Array }[] = [];
         let totalBytes = 0;
-        for (const att of origParsed.attachments) {
-          if (totalBytes + att.size > MAX_FORWARD_ATTACHMENTS_BYTES) break;
-          const got = await gmailCall<{ data?: string }>(
-            token,
-            `/messages/${encodeURIComponent(orig.id)}/attachments/${encodeURIComponent(att.id)}`,
-          );
-          if (got.data) {
+        for (let i = 0; i < toFetch.length; i++) {
+          const att = toFetch[i] as MailAttachment;
+          const got = fetched[i];
+          if (got?.data) {
             const bytes = decodeBase64Url(got.data);
             totalBytes += bytes.byteLength;
             if (totalBytes <= MAX_FORWARD_ATTACHMENTS_BYTES) {

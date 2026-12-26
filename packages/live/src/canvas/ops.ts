@@ -459,12 +459,18 @@ export function arrange(doc: Y.Doc, ids: readonly string[], how: StackMove, orig
   const chosen = new Set(ids);
   const keys = new Map<string, string>();
   for (const frames of [true, false]) {
-    const layer = shapes.filter((s) => (s.type === "frame") === frames).map((s) => ({ id: s.id, z: s.z }));
-    for (const [id, z] of restack(
-      layer,
-      [...chosen].filter((id) => layer.some((s) => s.id === id)),
-      how,
-    )) {
+    const layer: { id: string; z: string }[] = [];
+    const layerIds = new Set<string>();
+    for (const s of shapes) {
+      if ((s.type === "frame") !== frames) continue;
+      layer.push({ id: s.id, z: s.z });
+      layerIds.add(s.id);
+    }
+    const inLayer: string[] = [];
+    for (const id of chosen) {
+      if (layerIds.has(id)) inLayer.push(id);
+    }
+    for (const [id, z] of restack(layer, inLayer, how)) {
       keys.set(id, z);
     }
   }

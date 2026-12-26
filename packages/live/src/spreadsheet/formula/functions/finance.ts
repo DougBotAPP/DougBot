@@ -34,6 +34,33 @@ function ipmt(rate: number, per: number, nper: number, present: number, future: 
   return interest * rate;
 }
 
+/** Closed-form O(1) cumulative interest/principal over 1-based `[start, end]` for a loan with `fv = 0`. */
+function cumLoan(
+  rate: number,
+  nper: number,
+  present: number,
+  start: number,
+  end: number,
+  type: 0 | 1,
+): { interest: number; principal: number } {
+  const lr = Math.log1p(rate);
+  const denom = Math.expm1(nper * lr);
+  const payment = -(rate * present * Math.exp(nper * lr)) / ((1 + rate * type) * denom);
+  if (type === 0) {
+    const count = end - start + 1;
+    const principal = -(present * Math.exp((start - 1) * lr) * Math.expm1(count * lr)) / denom;
+    return { interest: count * payment - principal, principal };
+  }
+  if (end === 1) return { interest: 0, principal: payment };
+  const s2 = start < 2 ? 2 : start;
+  const count2 = end - s2 + 1;
+  const tail = (present * Math.exp((s2 - 2) * lr) * Math.expm1(count2 * lr)) / denom;
+  return {
+    interest: count2 * payment + tail,
+    principal: (start === 1 ? payment : 0) - tail,
+  };
+}
+
 /** Numbers from lifted arguments, with defaults for the ones left out. */
 function finance(
   args: readonly string[],
@@ -219,9 +246,7 @@ export const FINANCE: Record<string, FnSpec> = {
     const end = cleanTrunc(e as number);
     if (rate <= 0 || nper <= 0 || (p as number) <= 0 || start < 1 || end < start || end > nper) return ERR["#NUM!"];
     if (t !== 0 && t !== 1) return ERR["#NUM!"];
-    let sum = 0;
-    for (let per = start; per <= end; per++) sum += ipmt(rate, per, nper, p as number, 0, t);
-    return sum;
+    return cumLoan(rate, nper, p as number, start, end, t).interest;
   }),
   CUMPRINC: finance(["rate", "nper", "pv", "start_period", "end_period", "type"], 6, [], ([r, n, p, s, e, t]) => {
     const rate = r as number;
@@ -230,10 +255,7 @@ export const FINANCE: Record<string, FnSpec> = {
     const end = cleanTrunc(e as number);
     if (rate <= 0 || nper <= 0 || (p as number) <= 0 || start < 1 || end < start || end > nper) return ERR["#NUM!"];
     if (t !== 0 && t !== 1) return ERR["#NUM!"];
-    const payment = pmt(rate, nper, p as number, 0, t);
-    let sum = 0;
-    for (let per = start; per <= end; per++) sum += payment - ipmt(rate, per, nper, p as number, 0, t);
-    return sum;
+    return cumLoan(rate, nper, p as number, start, end, t).principal;
   }),
   EFFECT: finance(["nominal_rate", "npery"], 2, [], ([r, n]) => {
     const periods = cleanTrunc(n as number);

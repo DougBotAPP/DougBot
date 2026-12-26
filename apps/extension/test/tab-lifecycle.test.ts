@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { describeAttachError } from "../src/background/debugger-hub";
-import { selectExpiredTabs, type TrackedTab, wasClaimedByUser } from "../src/background/tab-cleanup";
+import {
+  closeAllAgentTabs,
+  selectExpiredTabs,
+  syncMuteSetting,
+  type TrackedTab,
+  trackAgentTab,
+  wasClaimedByUser,
+} from "../src/background/tab-cleanup";
 import { serialQueue } from "../src/serial";
 
 describe("serialQueue", () => {
@@ -74,5 +81,81 @@ describe("describeAttachError", () => {
       "Chrome Web Store",
     );
     expect(describeAttachError(new Error("Cannot access"), "file:///tmp/index.html")).toContain("file URLs");
+  });
+});
+
+describe("tab-cleanup batched and concurrent chrome IPC", () => {
+  it("batches chrome.tabs.remove and falls back to per-tab allSettled when a stale tab fails", async () => {
+    const prevChrome = (globalThis as Record<string, unknown>).chrome;
+    const liveTabs = new Map<number, { id: number; windowId: number; mutedInfo: { muted: boolean } }>();
+    const storage: Record<string, unknown> = {};
+    const removeCalls: Array<number | number[]> = [];
+    let failBatch = false;
+    (globalThis as Record<string, unknown>).chrome = {
+      tabGroups: { TAB_GROUP_ID_NONE: -1 },
+      storage: {
+        local: {
+          async get(k: string) {
+            return { [k]: storage[k] };
+          },
+          async set(obj: Record<string, unknown>) {
+            Object.assign(storage, obj);
+          },
+        },
+      },
+      windows: {
+        async getAll() {
+          return [{ id: 1, tabs: [{ id: 999 }] }];
+        },
+      },
+      tabs: {
+        async get(id: number) {
+          const t = liveTabs.get(id);
+          if (!t) throw new Error("missing");
+          return t;
+        },
+        async update(id: number, patch: { muted?: boolean }) {
+          const t = liveTabs.get(id);
+          if (t && patch.muted !== undefined) t.mutedInfo.muted = patch.muted;
+          return t;
+        },
+        async remove(ids: number | number[]) {
+          removeCalls.push(ids);
+          if (Array.isArray(ids)) {
+            if (failBatch) throw new Error("stale tab in batch");
+            for (const id of ids) liveTabs.delete(id);
+            return;
+          }
+          if (!liveTabs.has(ids)) throw new Error("already gone");
+          liveTabs.delete(ids);
+        },
+        async create() {
+          return { id: 1000 };
+        },
+      },
+    };
+    try {
+      for (const id of [10, 11, 12]) {
+        liveTabs.set(id, { id, windowId: 1, mutedInfo: { muted: false } });
+        await trackAgentTab(id);
+      }
+      await syncMuteSetting(false);
+      expect(liveTabs.get(10)?.mutedInfo.muted).toBe(false);
+      expect(await closeAllAgentTabs()).toBe(3);
+      expect(removeCalls).toEqual([[10, 11, 12]]);
+
+      removeCalls.length = 0;
+      failBatch = true;
+      for (const id of [20, 21, 22]) {
+        liveTabs.set(id, { id, windowId: 1, mutedInfo: { muted: true } });
+        await trackAgentTab(id);
+      }
+      liveTabs.delete(21); // simulate user closing tab 21 before sweep
+      expect(await closeAllAgentTabs()).toBe(2);
+      expect(removeCalls[0]).toEqual([20, 21, 22]);
+      expect(liveTabs.size).toBe(0);
+    } finally {
+      (globalThis as Record<string, unknown>).chrome = prevChrome;
+    }
   });
 });

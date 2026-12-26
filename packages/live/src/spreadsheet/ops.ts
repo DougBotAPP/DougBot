@@ -418,13 +418,18 @@ export function setValues(
     const parts = sheetParts(doc, at.sheet);
     growTo(parts, Math.max(parts.rows.length, at.row + height), Math.max(parts.cols.length, at.col + width));
     const grew = growSheets(doc, needs);
-    for (const p of planned) {
-      let cell = p.cell;
-      if (p.text !== undefined && grew) {
+    // Re-plan all formulas that needed growth before writing any cells so `txVersion` stays constant.
+    if (grew) {
+      for (const p of planned) {
+        if (p.text === undefined) continue;
         const again = planInput(doc, at.sheet, p.text, locale, current(p.i, p.j), opts);
-        if (again.ok) cell = again.cell;
+        if (again.ok) p.cell = again.cell;
       }
-      writeCell(parts.cells, cellKey(parts.rows.get(at.row + p.i), parts.cols.get(at.col + p.j)), cell);
+    }
+    const sheetRows = parts.rows.toArray();
+    const sheetCols = parts.cols.toArray();
+    for (const p of planned) {
+      writeCell(parts.cells, cellKey(sheetRows[at.row + p.i] as string, sheetCols[at.col + p.j] as string), p.cell);
     }
   }, origin);
 }
@@ -1012,6 +1017,14 @@ for (const [plain, marked] of [
 /** Text as sorting compares it: case and accents left out, the same on every device. */
 function sortText(text: string): string {
   const lower = text.toLowerCase();
+  let hasHigh = false;
+  for (let i = 0; i < lower.length; i++) {
+    if (lower.charCodeAt(i) > 127) {
+      hasHigh = true;
+      break;
+    }
+  }
+  if (!hasHigh) return lower;
   let out = "";
   for (const ch of lower) out += FOLD[ch] ?? ch;
   return out;
@@ -1072,9 +1085,26 @@ export function sortRange(
   const rows = rowIds(doc, r.sheet);
   const cols = colIds(doc, r.sheet);
   const keyCol = cols[byCol] as string;
-  const items: { i: number; key: CellValue }[] = [];
-  for (let i = top; i <= r.r2; i++) items.push({ i, key: engine.value(r.sheet, rows[i] as string, keyCol) });
-  items.sort((a, b) => compareCells(a.key, b.key, desc) || a.i - b.i);
+  const items: { i: number; cls: number; num: number; str: string }[] = [];
+  for (let i = top; i <= r.r2; i++) {
+    const key = engine.value(r.sheet, rows[i] as string, keyCol);
+    const cls = sortClass(key);
+    items.push({
+      i,
+      cls,
+      num: cls === 0 ? (key as number) : cls === 2 ? Number(key) : 0,
+      str: cls === 1 ? sortText(key as string) : "",
+    });
+  }
+  const dir = desc ? -1 : 1;
+  items.sort((a, b) => {
+    if (a.cls === 4 || b.cls === 4) return (a.cls === b.cls ? 0 : a.cls === 4 ? 1 : -1) || a.i - b.i;
+    let c = 0;
+    if (a.cls !== b.cls) c = a.cls - b.cls;
+    else if (a.cls === 1) c = a.str < b.str ? -1 : a.str > b.str ? 1 : 0;
+    else if (a.cls === 0 || a.cls === 2) c = a.num < b.num ? -1 : a.num > b.num ? 1 : 0;
+    return dir * c || a.i - b.i;
+  });
   if (items.every((item, k) => item.i === top + k)) return;
   doc.transact(() => {
     const parts = sheetParts(doc, r.sheet);
@@ -1085,6 +1115,8 @@ export function sortRange(
         before.set(key, readCell(parts.cells.get(key)));
       }
     }
+    // Shift all formulas before writing any cells so `txVersion` stays constant during shifts.
+    const writes: Array<{ key: string; cell: CellData | undefined }> = [];
     items.forEach((item, k) => {
       const target = top + k;
       if (item.i === target) return;
@@ -1093,8 +1125,9 @@ export function sortRange(
         const moved = source?.f
           ? { ...source, f: shiftFormula(source.f, target - item.i, 0, { doc, sheetId: r.sheet }) }
           : source;
-        writeCell(parts.cells, cellKey(rows[target] as string, cols[c] as string), moved);
+        writes.push({ key: cellKey(rows[target] as string, cols[c] as string), cell: moved });
       }
     });
+    for (const w of writes) writeCell(parts.cells, w.key, w.cell);
   }, origin);
 }

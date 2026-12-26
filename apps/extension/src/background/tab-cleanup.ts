@@ -80,6 +80,7 @@ export function restore(): Promise<void> {
     const raw = await readStorageKey(STORAGE_KEY);
     if (!Array.isArray(raw)) return;
     let changed = false;
+    const candidates: TrackedTab[] = [];
     for (const item of raw) {
       if (!item || typeof item !== "object") {
         changed = true;
@@ -90,17 +91,21 @@ export function restore(): Promise<void> {
         changed = true;
         continue;
       }
-      const existing = await chrome.tabs.get(t.tabId).catch(() => undefined);
-      if (!existing) {
-        changed = true;
-        continue;
-      }
-      tracked.set(t.tabId, {
+      candidates.push({
         tabId: t.tabId,
         lastUsedAt: t.lastUsedAt,
         groupId: typeof t.groupId === "number" ? t.groupId : chrome.tabGroups.TAB_GROUP_ID_NONE,
         mutedByUs: t.mutedByUs === true,
       });
+    }
+    const existing = await Promise.all(candidates.map((c) => chrome.tabs.get(c.tabId).catch(() => undefined)));
+    for (let i = 0; i < candidates.length; i++) {
+      if (!existing[i]) {
+        changed = true;
+        continue;
+      }
+      const c = candidates[i] as TrackedTab;
+      tracked.set(c.tabId, c);
     }
     if (changed) await persist();
   })();
@@ -149,23 +154,25 @@ export function trackedCount(): number {
 export async function syncMuteSetting(muteOn: boolean): Promise<void> {
   await restore();
   let changed = false;
-  for (const entry of tracked.values()) {
-    const tab = await chrome.tabs.get(entry.tabId).catch(() => undefined);
-    if (!tab) continue;
-    if (muteOn) {
-      if (!tab.mutedInfo?.muted) {
-        await chrome.tabs.update(entry.tabId, { muted: true }).catch(() => undefined);
-        entry.mutedByUs = true;
+  await Promise.all(
+    Array.from(tracked.values(), async (entry) => {
+      const tab = await chrome.tabs.get(entry.tabId).catch(() => undefined);
+      if (!tab) return;
+      if (muteOn) {
+        if (!tab.mutedInfo?.muted) {
+          await chrome.tabs.update(entry.tabId, { muted: true }).catch(() => undefined);
+          entry.mutedByUs = true;
+          changed = true;
+        }
+      } else if (entry.mutedByUs) {
+        if (tab.mutedInfo?.muted) {
+          await chrome.tabs.update(entry.tabId, { muted: false }).catch(() => undefined);
+        }
+        entry.mutedByUs = false;
         changed = true;
       }
-    } else if (entry.mutedByUs) {
-      if (tab.mutedInfo?.muted) {
-        await chrome.tabs.update(entry.tabId, { muted: false }).catch(() => undefined);
-      }
-      entry.mutedByUs = false;
-      changed = true;
-    }
-  }
+    }),
+  );
   if (changed) await persist();
 }
 
@@ -184,15 +191,24 @@ async function safeRemoveTabs(tabIds: number[]): Promise<number> {
       await chrome.tabs.create({ windowId: targetWinId, url: "chrome://newtab", active: true }).catch(() => undefined);
     }
   }
+  const ids = Array.from(toRemove);
   let closed = 0;
-  for (const tabId of toRemove) {
+  if (ids.length === 1) {
     const removed = await chrome.tabs
-      .remove(tabId)
+      .remove(ids[0] as number)
       .then(() => true)
       .catch(() => false);
-    if (removed) closed++;
-    tracked.delete(tabId);
+    if (removed) closed = 1;
+  } else {
+    try {
+      await chrome.tabs.remove(ids);
+      closed = ids.length;
+    } catch {
+      const results = await Promise.allSettled(ids.map((tabId) => chrome.tabs.remove(tabId)));
+      for (const result of results) if (result.status === "fulfilled") closed++;
+    }
   }
+  for (const tabId of ids) tracked.delete(tabId);
   await persist();
   onChange?.();
   return closed;
