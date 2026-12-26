@@ -10,6 +10,7 @@ import {
   inArray,
   isNull,
   or,
+  rowsOf as rawRowsOf,
   type SQL,
   schema,
   sql,
@@ -704,6 +705,12 @@ export async function closedStretch(db: Executor, row: typeof sessionSummaries.$
   };
 }
 
+function formatSessionTitle(body: string | null, meta: Record<string, unknown> | null): string | null {
+  if (body === null) return null;
+  const text = readableBody(body, meta).trim();
+  return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+}
+
 /** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
 async function firstTitleWhere(db: Executor, orgId: string, channelId: string, scope: SQL): Promise<string | null> {
   const [first] = await db
@@ -721,8 +728,7 @@ async function firstTitleWhere(db: Executor, orgId: string, channelId: string, s
     )
     .orderBy(asc(messages.createdAt))
     .limit(1);
-  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
-  return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+  return first ? formatSessionTitle(first.body, first.meta as Record<string, unknown> | null) : null;
 }
 
 /**
@@ -807,6 +813,269 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   return firstTitleWhere(db, orgId, channelId, or(...row.spans.map((s) => spanSql(s))) as SQL);
 }
 
+interface BucketedSessionRow {
+  ord: number | string;
+  session_id: string | null;
+  started_by: string | null;
+  starter_name: string | null;
+  from_at: Date | string | null;
+  iso: string | null;
+  next_id: string | null;
+  continues_id: string | null;
+  spans: SessionSpan[] | string;
+  held_run_ids: string[] | string;
+  summary_status: SessionSummaryView["status"] | null;
+  summary_title: string | null;
+  summary_text: string | null;
+  summary_digest: schema.SessionDigest | string | null;
+  own_messages: number | string;
+  total_messages: number | string;
+  first_at: Date | string | null;
+  own_body: string | null;
+  own_meta: Record<string, unknown> | string | null;
+  carried_body: string | null;
+  carried_meta: Record<string, unknown> | string | null;
+  tab_names: Record<string, string> | string | null;
+}
+
+const parseJsonValue = <T>(v: T | string | null | undefined, fallback: T): T => {
+  if (v === null || v === undefined) return fallback;
+  return typeof v === "string" ? (JSON.parse(v) as T) : v;
+};
+
+/**
+ * Computes every session bucket's metadata, summary, starter, tab names, counts and earliest person message in one
+ * SQL statement using `LEAD(started_at)` intervals joined once to `messages`, preserving exact `heldRunIds` and
+ * `spans` ownership semantics.
+ */
+async function loadBucketedSessions(db: Executor, orgId: string, channelId: string): Promise<BucketedSessionRow[]> {
+  return rawRowsOf<BucketedSessionRow>(
+    await db.execute(sql`with ordered as (
+      select
+        cs.id,
+        cs.started_by,
+        cs.started_at,
+        to_char(cs.started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as iso,
+        cs.continues_id,
+        cs.spans,
+        cs.held_run_ids,
+        u.name as starter_name,
+        lead(cs.id) over (order by cs.started_at asc, cs.id asc) as next_id,
+        lead(cs.started_at) over (order by cs.started_at asc, cs.id asc) as next_started_at,
+        lead(cs.held_run_ids) over (order by cs.started_at asc, cs.id asc) as next_held_run_ids,
+        row_number() over (order by cs.started_at asc, cs.id asc) as ord
+      from ${conversationSessions} cs
+      left join ${users} u on u.id = cs.started_by
+      where cs.org_id = ${orgId}::uuid and cs.channel_id = ${channelId}::uuid
+    ),
+    buckets as (
+      select
+        0::bigint as ord,
+        null::uuid as session_id,
+        null::text as started_by,
+        null::text as starter_name,
+        null::timestamptz as from_at,
+        null::text as iso,
+        o.id as next_id,
+        o.started_at as until_at,
+        null::uuid as continues_id,
+        '[]'::jsonb as spans,
+        '[]'::jsonb as held_run_ids,
+        array[]::uuid[] as own_skip,
+        case
+          when jsonb_typeof(o.held_run_ids) = 'array' and jsonb_array_length(o.held_run_ids) > 0 then coalesce(
+            array(select x::uuid from jsonb_array_elements_text(o.held_run_ids) as x),
+            array[]::uuid[]
+          )
+          else array[]::uuid[]
+        end as own_late
+      from ordered o
+      where o.ord = 1
+      union all
+      select
+        o.ord,
+        o.id as session_id,
+        o.started_by,
+        o.starter_name,
+        o.started_at as from_at,
+        o.iso,
+        o.next_id,
+        o.next_started_at as until_at,
+        o.continues_id,
+        o.spans,
+        o.held_run_ids,
+        case
+          when jsonb_typeof(o.held_run_ids) = 'array' and jsonb_array_length(o.held_run_ids) > 0 then coalesce(
+            array(select x::uuid from jsonb_array_elements_text(o.held_run_ids) as x),
+            array[]::uuid[]
+          )
+          else array[]::uuid[]
+        end as own_skip,
+        case
+          when jsonb_typeof(o.next_held_run_ids) <> 'array' or jsonb_array_length(o.next_held_run_ids) = 0 then array[]::uuid[]
+          else coalesce(
+            array(
+              select x::uuid
+              from jsonb_array_elements_text(o.next_held_run_ids) as x
+              where not (
+                jsonb_typeof(o.held_run_ids) = 'array'
+                and exists (
+                  select 1 from jsonb_array_elements_text(o.held_run_ids) as h where h = x
+                )
+              )
+            ),
+            array[]::uuid[]
+          )
+        end as own_late
+      from ordered o
+    ),
+    msgs as (
+      select
+        m.created_at,
+        m.author_type,
+        m.body,
+        m.meta,
+        coalesce(
+          m.agent_run_id,
+          nullif(m.meta->'sayNow'->>'runId', '')::uuid,
+          nullif(m.meta->>'sessionRun', '')::uuid
+        ) as run_id
+      from ${messages} m
+      where m.org_id = ${orgId}::uuid
+        and m.channel_id = ${channelId}::uuid
+        and m.thread_id is null
+        and m.meta->>'panelSession' is distinct from 'true'
+        and m.deleted_at is null
+    ),
+    matched as (
+      select
+        b.ord,
+        m.created_at,
+        m.author_type,
+        m.body,
+        m.meta,
+        flags.is_own,
+        flags.is_carried
+      from buckets b
+      join msgs m on (
+        ((b.from_at is null or m.created_at >= b.from_at) and (b.until_at is null or m.created_at < b.until_at))
+        or (cardinality(b.own_late) > 0 and m.run_id = any(b.own_late))
+        or (jsonb_typeof(b.spans) = 'array' and jsonb_array_length(b.spans) > 0)
+      )
+      cross join lateral (
+        select
+          (
+            (
+              (b.from_at is null or m.created_at >= b.from_at)
+              and (b.until_at is null or m.created_at < b.until_at)
+              and (cardinality(b.own_skip) = 0 or m.run_id is null or not (m.run_id = any(b.own_skip)))
+            )
+            or (
+              b.until_at is not null
+              and cardinality(b.own_late) > 0
+              and m.created_at >= b.until_at
+              and m.run_id is not null
+              and m.run_id = any(b.own_late)
+            )
+          ) as is_own,
+          (
+            jsonb_typeof(b.spans) = 'array'
+            and jsonb_array_length(b.spans) > 0
+            and exists (
+              select 1
+              from jsonb_array_elements(b.spans) as sp(s)
+              where (
+                (
+                  (nullif(sp.s->>'from', '') is null or m.created_at >= (sp.s->>'from')::timestamptz)
+                  and (nullif(sp.s->>'until', '') is null or m.created_at < (sp.s->>'until')::timestamptz)
+                  and (
+                    m.run_id is null
+                    or jsonb_typeof(sp.s->'skip') <> 'array'
+                    or jsonb_array_length(sp.s->'skip') = 0
+                    or not exists (
+                      select 1 from jsonb_array_elements_text(sp.s->'skip') as sk(id)
+                      where sk.id::uuid = m.run_id
+                    )
+                  )
+                )
+                or (
+                  nullif(sp.s->>'until', '') is not null
+                  and jsonb_typeof(sp.s->'late') = 'array'
+                  and jsonb_array_length(sp.s->'late') > 0
+                  and m.created_at >= (sp.s->>'until')::timestamptz
+                  and m.run_id is not null
+                  and exists (
+                    select 1 from jsonb_array_elements_text(sp.s->'late') as lt(id)
+                    where lt.id::uuid = m.run_id
+                  )
+                )
+              )
+            )
+          ) as is_carried
+      ) as flags
+      where flags.is_own or flags.is_carried
+    ),
+    agg as (
+      select
+        ord,
+        count(*) filter (where is_own)::int as own_messages,
+        count(*)::int as total_messages,
+        min(created_at) filter (where is_own) as first_at
+      from matched
+      group by ord
+    ),
+    own_titles as (
+      select distinct on (ord) ord, body, meta
+      from matched
+      where is_own and author_type = 'person'
+      order by ord, created_at asc
+    ),
+    carried_titles as (
+      select distinct on (ord) ord, body, meta
+      from matched
+      where is_carried and author_type = 'person'
+      order by ord, created_at asc
+    ),
+    tab_names as (
+      select coalesce(jsonb_object_agg(n.tab, n.title), '{}'::jsonb) as names
+      from ${conversationSessionNames} n
+      where n.org_id = ${orgId}::uuid and n.channel_id = ${channelId}::uuid
+    )
+    select
+      b.ord,
+      b.session_id,
+      b.started_by,
+      b.starter_name,
+      b.from_at,
+      b.iso,
+      b.next_id,
+      b.continues_id,
+      b.spans,
+      b.held_run_ids,
+      ss.status as summary_status,
+      ss.title as summary_title,
+      ss.summary as summary_text,
+      ss.digest as summary_digest,
+      coalesce(a.own_messages, 0) as own_messages,
+      coalesce(a.total_messages, 0) as total_messages,
+      a.first_at,
+      ot.body as own_body,
+      ot.meta as own_meta,
+      ct.body as carried_body,
+      ct.meta as carried_meta,
+      (select names from tab_names) as tab_names
+    from buckets b
+    left join ${sessionSummaries} ss
+      on ss.org_id = ${orgId}::uuid
+      and ss.channel_id = ${channelId}::uuid
+      and ss.closed_by = b.next_id
+    left join agg a on a.ord = b.ord
+    left join own_titles ot on ot.ord = b.ord
+    left join carried_titles ct on ct.ord = b.ord
+    order by b.ord asc`),
+  );
+}
+
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */
 export async function listSessions(
   db: Database,
@@ -816,12 +1085,124 @@ export async function listSessions(
   options: { only?: { id: string | null } } = {},
 ): Promise<ConversationSession[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
+  const only = options.only;
+  if (!only) {
+    const bucketRows = await loadBucketedSessions(db, orgId, channelId);
+    if (bucketRows.length === 0) return [];
+    const firstBucket = bucketRows[0] as BucketedSessionRow;
+    const boundaryBuckets = bucketRows.slice(1);
+    if (boundaryBuckets.length === 0) return [];
+    const rows: Row[] = boundaryBuckets.map((b) => ({
+      id: b.session_id as string,
+      orgId,
+      channelId,
+      startedBy: b.started_by,
+      startedAt: new Date(b.from_at as Date | string),
+      iso: b.iso as string,
+      continuesId: b.continues_id,
+      spans: parseJsonValue<SessionSpan[]>(b.spans, []),
+      heldRunIds: parseJsonValue<string[]>(b.held_run_ids, []),
+    }));
+    const names = new Map(Object.entries(parseJsonValue<Record<string, string>>(firstBucket.tab_names, {})));
+    const done = new Set(bucketRows.flatMap((b) => (b.next_id && b.summary_status === "done" ? [b.next_id] : [])));
+    const summaryOfBucket = (b: BucketedSessionRow): SessionSummaryView | null => {
+      if (!b.next_id || !b.summary_status) return null;
+      const digest = parseJsonValue<schema.SessionDigest | null>(b.summary_digest, null);
+      return {
+        status: b.summary_status,
+        title: b.summary_title,
+        text: b.summary_text,
+        decisions: digest?.decisions ?? [],
+        openItems: digest?.openItems ?? [],
+        files: digest?.files ?? [],
+      };
+    };
+    const titleOfBucket = (b: BucketedSessionRow, ownCount: number, totalCount: number): string | null => {
+      const ownTitle =
+        ownCount > 0
+          ? formatSessionTitle(b.own_body, parseJsonValue<Record<string, unknown> | null>(b.own_meta, null))
+          : null;
+      if (ownTitle) return ownTitle;
+      return totalCount > 0
+        ? formatSessionTitle(b.carried_body, parseJsonValue<Record<string, unknown> | null>(b.carried_meta, null))
+        : null;
+    };
+    const tabOf = tabResolver(rows);
+    const out: ConversationSession[] = [];
+    // Closed reopenings where nobody wrote anything new add no distinct history: collapse them out of the full list and
+    // re-link any successor's `continuesId` through them so chains stay intact without hiding distinct non-empty branches.
+    const collapsedParent = new Map<string, string | null>();
+    const resolveContinues = (id: string | null): string | null => {
+      const seen = new Set<string>();
+      let cur = id;
+      while (cur && collapsedParent.has(cur) && !seen.has(cur)) {
+        seen.add(cur);
+        cur = collapsedParent.get(cur) ?? null;
+      }
+      return cur;
+    };
+    // The first session: everything before the first boundary, while it has anything.
+    const firstRow = rows[0] as Row;
+    const firstTotal = Number(firstBucket.total_messages);
+    const firstOwn = Number(firstBucket.own_messages);
+    if (firstTotal > 0) {
+      const firstAt = firstBucket.first_at ? new Date(firstBucket.first_at) : null;
+      out.push({
+        id: null,
+        startedAt: (firstAt ?? firstRow.startedAt).toISOString(),
+        endedAt: firstRow.iso,
+        current: false,
+        title: titleOfBucket(firstBucket, firstOwn, firstTotal),
+        name: names.get(FIRST_TAB) ?? null,
+        messages: firstTotal,
+        ownMessages: firstOwn,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+        startedBy: null,
+        summary: summaryOfBucket(firstBucket),
+      });
+    }
+    for (const [i, row] of rows.entries()) {
+      const bucket = boundaryBuckets[i] as BucketedSessionRow;
+      const next = rows[i + 1];
+      const canCollapse = collapsible(row, next, done);
+      const ownMessages = Number(bucket.own_messages);
+      const totalMessages = Number(bucket.total_messages);
+      const continuesId = resolveContinues(row.continuesId);
+      if (canCollapse && ownMessages === 0) {
+        collapsedParent.set(row.id, continuesId);
+        continue;
+      }
+      out.push({
+        id: row.id,
+        startedAt: row.iso,
+        endedAt: next?.iso ?? null,
+        current: !next,
+        title: titleOfBucket(bucket, ownMessages, totalMessages),
+        name: names.get(tabOf(row)) ?? null,
+        messages: totalMessages,
+        ownMessages,
+        spans: row.spans,
+        heldRunIds: row.heldRunIds,
+        continuesId,
+        startedBy: row.startedBy ? { id: row.startedBy, name: bucket.starter_name ?? "" } : null,
+        summary: summaryOfBucket(bucket),
+      });
+    }
+    const roots = visibleTabs(rows, new Set(collapsedParent.keys()));
+    for (const item of out) {
+      if (!item.id) continue;
+      const root = roots.get(item.id);
+      if (root) item.name = names.get(root) ?? item.name;
+    }
+    return out.reverse().slice(0, LIST_MAX);
+  }
   const rows = await rowsOf(db, orgId, channelId);
   if (rows.length === 0) return [];
   // One session alone (a tab switched to, the session just opened): its facts only, not every row's. A conversation
   // gains a row with every switch of tab, so reading them all made each switch slower than the one before.
-  const only = options.only;
-  const wanted = (id: string | null) => !only || only.id === id;
+  const wanted = (id: string | null) => only.id === id;
   const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy && wanted(r.id) ? [r.startedBy] : [])))];
   const tabOf = tabResolver(rows);
   const [summaries, starters, names] = await Promise.all([

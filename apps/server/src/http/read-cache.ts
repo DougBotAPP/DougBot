@@ -58,6 +58,7 @@ const ORG_LIST_PARTS = new Set([
   "channels",
   "dms",
   "agent-status",
+  "ai-status",
   "active-runs",
   "approvals",
   "notifications/count",
@@ -73,6 +74,7 @@ const ORG_RULES = new Map<string, number>([
   ["people", 30_000],
   ["roles", 30_000],
   ["agent-status", 15_000],
+  ["ai-status", 15_000],
   ["active-runs", 15_000],
   ["approvals", 15_000],
   ["notifications/count", 15_000],
@@ -401,14 +403,32 @@ export function createReadCache(options: ReadCacheOptions) {
       return invalidateChannel(topic.slice(8), record.orgId);
     }
     if (topic === chatActivityTopic) return invalidateChannel(record.channelId, record.orgId);
-    if (topic === CACHE_TOPIC && record.cache === "membership") {
+    if (topic === CACHE_TOPIC) {
+      const cache = typeof record.cache === "string" ? record.cache : "";
       const key = typeof record.key === "string" ? record.key : "";
-      const [orgId, userId] = key.split(":");
-      if (record.op === "delete" && orgId) {
-        invalidateOrg(orgId);
-        if (userId) invalidateUser(userId);
-      } else invalidateAllPrivate();
-      return;
+      if (cache === "membership") {
+        const [orgId, userId] = key.split(":");
+        if (record.op === "delete" && orgId) {
+          invalidateOrg(orgId);
+          if (userId) invalidateUser(userId);
+        } else invalidateAllPrivate();
+        return;
+      }
+      if (
+        cache === "credentials" ||
+        cache === "agents" ||
+        cache === "orgs" ||
+        cache === "orgSettings" ||
+        (cache === "orgResources" && key.endsWith(":machineAccounts"))
+      ) {
+        const [orgId] = key.split(":");
+        if ((record.op === "delete" || record.op === "deletePrefix") && orgId && /^[0-9a-f-]{36}$/i.test(orgId)) {
+          invalidateOrg(orgId);
+        } else if (record.op === "clear") {
+          invalidateAllPrivate();
+        }
+        return;
+      }
     }
     if (topic === listenResumedTopic) invalidateAll();
   }
@@ -639,9 +659,13 @@ export function createReadCache(options: ReadCacheOptions) {
     }
     if (path.startsWith("/api/app/")) {
       const who = (c.var as { user?: SessionUser }).user ?? user;
-      // Outside a workspace: the account, its sessions, invitations, a new workspace. Rare, so every kept session
-      // goes too (signing another account of the browser out, deleting the account).
+      // Outside a workspace: the account, its sessions, invitations, a new workspace, or installation-wide Jev settings.
+      // Rare, so every kept session goes too (signing another account of the browser out, deleting the account).
       invalidateAuthSessionCache(auth);
+      if (path === "/api/app/jev" || path.startsWith("/api/app/jev/")) {
+        invalidateAllPrivate();
+        return;
+      }
       if (who) invalidateUser(who.id);
       else invalidateAllPrivate();
       return;

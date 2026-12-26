@@ -480,14 +480,34 @@ export async function resolvePlanSlotTarget(
     now?: number;
     actingUserId?: string | null;
     skipOfflineCheck?: boolean;
+    preloaded?: {
+      machinesById: ReadonlyMap<string, { executors: schema.MachineExecutors }>;
+      accountsById: ReadonlyMap<
+        string,
+        {
+          id: string;
+          machineId: string;
+          kind: string;
+          label: string;
+          status: string;
+          provider: string | null;
+          createdBy: string | null;
+          serves: string;
+        }
+      >;
+    };
   } = {},
 ): Promise<ResolvedPlanSlot | null> {
   if (!isComputerBrain(slot.kind) || !slot.machineId) return null;
   const now = options.now ?? Date.now();
-  const [machine] = await deps.db
-    .select()
-    .from(schema.machines)
-    .where(and(eq(schema.machines.orgId, agent.orgId), eq(schema.machines.id, slot.machineId)));
+  const machine = options.preloaded
+    ? options.preloaded.machinesById.get(slot.machineId)
+    : (
+        await deps.db
+          .select()
+          .from(schema.machines)
+          .where(and(eq(schema.machines.orgId, agent.orgId), eq(schema.machines.id, slot.machineId)))
+      )[0];
   if (!machine || machine.executors?.mode === "system") return null;
 
   const status = deps.machines ? await deps.machines.status(slot.machineId) : null;
@@ -499,10 +519,16 @@ export async function resolvePlanSlotTarget(
   let account: BrainAccount | undefined;
   if (slot.kind === "devin" && !slot.machineAccountId) return null;
   if (slot.machineAccountId) {
-    const [acc] = await deps.db
-      .select()
-      .from(schema.machineAccounts)
-      .where(and(eq(schema.machineAccounts.orgId, agent.orgId), eq(schema.machineAccounts.id, slot.machineAccountId)));
+    const acc = options.preloaded
+      ? options.preloaded.accountsById.get(slot.machineAccountId)
+      : (
+          await deps.db
+            .select()
+            .from(schema.machineAccounts)
+            .where(
+              and(eq(schema.machineAccounts.orgId, agent.orgId), eq(schema.machineAccounts.id, slot.machineAccountId)),
+            )
+        )[0];
     if (!acc || acc.machineId !== slot.machineId || acc.kind !== slot.kind) return null;
     if (rightHand) {
       if (acc.serves !== "everyone" && (!options.actingUserId || acc.createdBy !== options.actingUserId)) {
@@ -597,6 +623,11 @@ export async function pickCustomSlot(
     apiOnly?: boolean;
     promptChars?: number;
     aiSources?: AiSourcesPolicyConfig;
+    preloaded?: Parameters<typeof resolvePlanSlotTarget>[3] extends infer O
+      ? O extends { preloaded?: infer P }
+        ? P
+        : never
+      : never;
   } = {},
 ): Promise<ResolvedFallbackSlot | null> {
   const now = options.now ?? Date.now();
@@ -640,6 +671,7 @@ export async function pickCustomSlot(
     const plan = await resolvePlanSlotTarget(deps, agent, slot, {
       now,
       actingUserId: options.actingUserId,
+      ...(options.preloaded ? { preloaded: options.preloaded } : {}),
     });
     if (plan) {
       const free = isFreeComputerBrain(plan.kind, { account: plan.account, model: plan.model });

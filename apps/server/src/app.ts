@@ -332,7 +332,7 @@ export function createApp(options: AppOptions) {
     const mountApp = (sub: OpenAPIHono<AppEnv>) => {
       const kept = sub.routes.filter((r) => {
         if (r.method !== "ALL") return true;
-        if (r.path === "*" && isAppMiddleware(r.handler, "csrf")) return false;
+        if ((r.path === "*" || r.path === "/*") && isAppMiddleware(r.handler, "csrf")) return false;
         if (r.path.startsWith("/organizations/") && isAppMiddleware(r.handler, "session")) return false;
         return true;
       });
