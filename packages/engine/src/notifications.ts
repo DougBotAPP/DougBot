@@ -14,6 +14,7 @@ import {
   ne,
   notInArray,
   or,
+  rowsOf,
   type SQL,
   schema,
   sql,
@@ -771,6 +772,217 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
         () => false,
       );
   }
+  return out;
+}
+
+export interface OneOffBatchItem {
+  orgId: string;
+  userId: string;
+  kind: NotificationKind;
+  groupKey: string;
+  waiting?: boolean;
+  source: NotificationSource;
+  latest?: NotificationLatest;
+  /** Preloaded `organization_members.notice_prefs` from the caller's query. */
+  noticePrefs?: unknown;
+  /** Preloaded existence of a push device for `userId`. */
+  hasPushDevice?: boolean;
+  silent?: boolean;
+}
+
+/**
+ * Inserts a batch of non-merging, actor-less notifications (such as `task_reminder`) in one SQL statement
+ * (preserving per-`(orgId, userId, groupKey)` idempotency and push enqueueing), then publishes events and
+ * deduplicated badge counts per recipient.
+ */
+export async function notifyOneOffBatch(
+  deps: NotificationDeps,
+  items: readonly OneOffBatchItem[],
+): Promise<NotificationView[]> {
+  if (items.length === 0) return [];
+  const now = nowOf(deps);
+  const nowIso = now.toISOString();
+
+  const unique: {
+    id: string;
+    push_id: string;
+    org_id: string;
+    user_id: string;
+    kind: NotificationKind;
+    waiting: boolean;
+    group_key: string;
+    source: Record<string, unknown>;
+    latest: Record<string, unknown>;
+    push: boolean;
+    alert: boolean;
+  }[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (MERGING.has(item.kind)) continue;
+    const key = `${item.orgId}\0${item.userId}\0${item.groupKey}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const waiting = item.waiting ?? false;
+    const prefs = noticePrefsOf(item.noticePrefs);
+    const alert = !item.silent && noticeOn(prefs, item.kind, waiting);
+    const push = Boolean(!item.silent && item.hasPushDevice && alert);
+    unique.push({
+      id: Bun.randomUUIDv7(),
+      push_id: Bun.randomUUIDv7(),
+      org_id: item.orgId,
+      user_id: item.userId,
+      kind: item.kind,
+      waiting,
+      group_key: item.groupKey,
+      source: compact(item.source) as Record<string, unknown>,
+      latest: compact(item.latest ?? {}) as Record<string, unknown>,
+      push,
+      alert,
+    });
+  }
+  if (unique.length === 0) return [];
+
+  const payloadJson = JSON.stringify(unique);
+  const metaById = new Map(unique.map((u) => [u.id, u]));
+
+  type RawNotificationRow = {
+    id: string;
+    org_id: string;
+    user_id: string;
+    kind: string;
+    waiting: boolean;
+    actors: NotificationActor[];
+    count: number;
+    source: NotificationSource;
+    latest: NotificationLatest;
+    read_at: Date | string | null;
+    done_at: Date | string | null;
+    snoozed_until: Date | string | null;
+    created_at: Date | string;
+    updated_at: Date | string;
+  };
+
+  const inserted = rowsOf<RawNotificationRow>(
+    await deps.db.execute(sql`
+      with batch as (
+        select *
+        from jsonb_to_recordset(${payloadJson}::jsonb) as v(
+          id uuid,
+          push_id uuid,
+          org_id uuid,
+          user_id text,
+          kind text,
+          waiting boolean,
+          group_key text,
+          source jsonb,
+          latest jsonb,
+          push boolean
+        )
+      ),
+      inserted as (
+        insert into "notifications" (
+          "id", "org_id", "user_id", "kind", "waiting", "group_key",
+          "actors", "count", "source", "latest", "created_at", "updated_at"
+        )
+        select
+          v.id, v.org_id, v.user_id, v.kind, v.waiting, v.group_key,
+          '[]'::jsonb, 1, v.source, v.latest, ${nowIso}::timestamptz, ${nowIso}::timestamptz
+        from batch v
+        where not exists (
+          select 1 from "notifications" existing
+          where existing."org_id" = v.org_id
+            and existing."user_id" = v.user_id
+            and existing."group_key" = v.group_key
+        )
+        on conflict do nothing
+        returning
+          "id", "org_id", "user_id", "kind", "waiting", "actors", "count",
+          "source", "latest", "read_at", "done_at", "snoozed_until", "created_at", "updated_at"
+      ),
+      pushed as (
+        insert into "outbox" ("id", "org_id", "kind", "payload", "dedupe_key", "next_attempt_at", "max_attempts")
+        select
+          v.push_id,
+          ins."org_id",
+          'push.send',
+          jsonb_build_object('notificationId', ins."id"),
+          'push.send:' || ins."id"::text,
+          ${nowIso}::timestamptz,
+          4
+        from inserted ins
+        inner join batch v on v.id = ins."id"
+        where v.push
+        on conflict do nothing
+      )
+      select * from inserted
+    `),
+  );
+
+  if (inserted.length === 0) return [];
+  const iso = (v: Date | string | null) => (v === null ? null : (v instanceof Date ? v : new Date(v)).toISOString());
+  const out: NotificationView[] = [];
+  const pairs = new Map<string, { org_id: string; user_id: string }>();
+
+  for (const r of inserted) {
+    const view: NotificationView = {
+      id: r.id,
+      kind: r.kind as NotificationKind,
+      waiting: r.waiting,
+      actors: r.actors ?? [],
+      count: Number(r.count ?? 1),
+      source: r.source ?? {},
+      latest: r.latest ?? {},
+      readAt: iso(r.read_at),
+      doneAt: iso(r.done_at),
+      snoozedUntil: iso(r.snoozed_until),
+      createdAt: iso(r.created_at) ?? nowIso,
+      updatedAt: iso(r.updated_at) ?? nowIso,
+    };
+    out.push(view);
+    if (deps.pubsub) {
+      const meta = metaById.get(r.id);
+      await publishUserEvent(deps.pubsub, r.org_id, r.user_id, {
+        type: "notification.upserted",
+        notification: view,
+        alert: meta?.alert ?? false,
+      });
+      pairs.set(`${r.org_id}\0${r.user_id}`, { org_id: r.org_id, user_id: r.user_id });
+    }
+  }
+
+  if (deps.pubsub && pairs.size > 0) {
+    const pairRows = rowsOf<{ org_id: string; user_id: string; unread: number; waiting: number; approvals: number }>(
+      await deps.db.execute(sql`
+        select
+          n."org_id",
+          n."user_id",
+          (count(*) filter (where n."read_at" is null))::int as unread,
+          (count(*) filter (where n."waiting"))::int as waiting,
+          (count(*) filter (where n."kind" = 'approval'))::int as approvals
+        from "notifications" n
+        inner join jsonb_to_recordset(${JSON.stringify([...pairs.values()])}::jsonb) as p(org_id uuid, user_id text)
+          on n."org_id" = p.org_id and n."user_id" = p.user_id
+        where n."kind" not in ('connector_tool_changed', 'whatsapp_message')
+          and n."done_at" is null
+          and (n."snoozed_until" is null or n."snoozed_until" <= ${nowIso}::timestamptz)
+        group by n."org_id", n."user_id"
+      `),
+    );
+    const byPair = new Map(pairRows.map((p) => [`${p.org_id}\0${p.user_id}`, p]));
+    for (const [k, { org_id, user_id }] of pairs) {
+      const hit = byPair.get(k);
+      if (hit && Number(hit.approvals ?? 0) > 0) {
+        await publishCounts(deps, org_id, user_id);
+      } else {
+        await publishUserEvent(deps.pubsub, org_id, user_id, {
+          type: "notification.counts",
+          unread: Number(hit?.unread ?? 0),
+          waiting: Number(hit?.waiting ?? 0),
+        });
+      }
+    }
+  }
+
   return out;
 }
 

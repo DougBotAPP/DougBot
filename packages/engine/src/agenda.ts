@@ -1,20 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import {
-  and,
-  type Database,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  ne,
-  or,
-  rowsOf,
-  schema,
-  sql,
-} from "@dougbot/db";
+import { and, type Database, eq, gt, gte, inArray, isNull, lte, ne, or, rowsOf, schema, sql } from "@dougbot/db";
 import { type CalendarProposalView, calendarRange } from "./calendar";
 import { ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
@@ -29,7 +14,7 @@ import {
 } from "./issues";
 import { isValidTimeZone } from "./management";
 import { freshExternalCalendars, type MeetingHubDeps } from "./meetings-hub";
-import { notify } from "./notifications";
+import { notifyOneOffBatch } from "./notifications";
 import { requirePermission } from "./organizations";
 import { taskSeenSql } from "./task-access";
 import { queueJoin, queueOrder } from "./task-queue";
@@ -500,62 +485,101 @@ export const taskReminderGroup = (issueId: string, at: Date) => `task_reminder:$
 
 /**
  * One pass of the reminders (the workers' `taskReminders` tick): every open task whose person gave it a time that is
- * at most `REMIND_BEFORE_MS` away is said to them once. Marked first, so two servers say it once.
+ * at most `REMIND_BEFORE_MS` away is said to them once. Marked atomically in a single CTE so two servers say it once.
  */
 export async function remindPlannedTasks(deps: { db: Database; pubsub?: PubSub }, now = new Date()): Promise<number> {
   const { db } = deps;
-  const due = await db
-    .select({ id: issueAssignees.id })
-    .from(issueAssignees)
-    .innerJoin(issues, queueJoin)
-    .where(
-      and(
-        isNotNull(issueAssignees.planAt),
-        gt(issueAssignees.planAt, now),
-        lte(issueAssignees.planAt, new Date(now.getTime() + REMIND_BEFORE_MS)),
-        eq(issueAssignees.assigneeType, "person"),
-        sql`${issueAssignees.planRemindedAt} is distinct from ${issueAssignees.planAt}`,
-        inArray(issues.status, ["todo", "in_progress"]),
+  const nowIso = now.toISOString();
+  const horizonIso = new Date(now.getTime() + REMIND_BEFORE_MS).toISOString();
+
+  type ClaimedReminderRow = {
+    org_id: string;
+    issue_id: string;
+    assignee_id: string;
+    plan_at: Date | string;
+    issue_number: number;
+    issue_title: string;
+    tz: string | null;
+    notice_prefs: unknown;
+    has_push_device: boolean;
+  };
+
+  const claimed = rowsOf<ClaimedReminderRow>(
+    await db.execute(sql`
+      with due as (
+        select ia."id"
+        from "issue_assignees" ia
+        inner join "issues" i on i."id" = ia."issue_id"
+        where ia."plan_at" is not null
+          and ia."plan_at" > ${nowIso}::timestamptz
+          and ia."plan_at" <= ${horizonIso}::timestamptz
+          and ia."assignee_type" = 'person'
+          and ia."plan_reminded_at" is distinct from ia."plan_at"
+          and i."status" in ('todo', 'in_progress')
+        limit 500
       ),
-    )
-    .limit(500);
-  let sent = 0;
-  for (const { id } of due) {
-    const [row] = await db
-      .update(issueAssignees)
-      .set({ planRemindedAt: sql`${issueAssignees.planAt}` })
-      .where(
-        and(eq(issueAssignees.id, id), sql`${issueAssignees.planRemindedAt} is distinct from ${issueAssignees.planAt}`),
+      claimed as (
+        update "issue_assignees" ia
+        set "plan_reminded_at" = ia."plan_at"
+        from due
+        where ia."id" = due."id"
+          and ia."plan_reminded_at" is distinct from ia."plan_at"
+        returning ia."org_id", ia."issue_id", ia."assignee_id", ia."plan_at"
       )
-      .returning();
-    if (!row?.planAt) continue;
-    const [issue] = await db.select().from(issues).where(eq(issues.id, row.issueId));
-    if (!issue) continue;
-    const [zone] = rowsOf<{ tz: string | null }>(
-      await db.execute(sql`
-        select coalesce(m.timezone, s.timezone) as tz from organization_members m
-        left join organization_settings s on s.org_id = m.org_id
-        where m.org_id = ${row.orgId}::uuid and m.user_id = ${row.assigneeId}`),
-    );
-    const said = await notify(deps, {
-      orgId: row.orgId,
-      userIds: [row.assigneeId],
-      kind: "task_reminder",
-      groupKey: taskReminderGroup(issue.id, row.planAt),
-      source: { issueId: issue.id, issueNumber: issue.number },
+      select
+        c."org_id",
+        c."issue_id",
+        c."assignee_id",
+        c."plan_at",
+        i."number" as issue_number,
+        i."title" as issue_title,
+        coalesce(m."timezone", s."timezone") as tz,
+        m."notice_prefs",
+        exists (select 1 from "push_devices" pd where pd."user_id" = c."assignee_id") as has_push_device
+      from claimed c
+      inner join "issues" i on i."id" = c."issue_id"
+      inner join "organization_members" m on m."org_id" = c."org_id" and m."user_id" = c."assignee_id"
+      left join "organization_settings" s on s."org_id" = m."org_id"
+    `),
+  );
+
+  if (claimed.length === 0) return 0;
+
+  const batch = claimed.map((row) => {
+    const planAt = row.plan_at instanceof Date ? row.plan_at : new Date(row.plan_at);
+    return {
+      orgId: row.org_id,
+      userId: row.assignee_id,
+      kind: "task_reminder" as const,
+      groupKey: taskReminderGroup(row.issue_id, planAt),
+      source: { issueId: row.issue_id, issueNumber: Number(row.issue_number) },
       latest: {
-        title: issue.title,
-        expiresAt: row.planAt.toISOString(),
+        title: row.issue_title,
+        expiresAt: planAt.toISOString(),
         // The time where the person is, for the phone's notice, which is written here.
-        text: clockIn(row.planAt, zone?.tz),
+        text: clockIn(planAt, row.tz),
       },
-    }).catch(() => []);
-    if (said.length > 0) sent++;
-  }
-  return sent;
+      noticePrefs: row.notice_prefs,
+      hasPushDevice: Boolean(row.has_push_device),
+    };
+  });
+
+  const said = await notifyOneOffBatch(deps, batch).catch(() => []);
+  return said.length;
 }
 
+const CLOCK_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
 function clockIn(at: Date, timezone: string | null | undefined) {
-  const timeZone = timezone && isValidTimeZone(timezone) ? timezone : "UTC";
-  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }).format(at);
+  const raw = timezone || "UTC";
+  let fmt = CLOCK_FORMATTERS.get(raw);
+  if (!fmt) {
+    const timeZone = raw === "UTC" || isValidTimeZone(raw) ? raw : "UTC";
+    fmt = CLOCK_FORMATTERS.get(timeZone);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+      if (CLOCK_FORMATTERS.size < 256) CLOCK_FORMATTERS.set(timeZone, fmt);
+    }
+  }
+  return fmt.format(at);
 }

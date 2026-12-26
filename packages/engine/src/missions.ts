@@ -2715,6 +2715,11 @@ const TOOL_NAME_RE = new RegExp(
   "gi",
 );
 
+const isLeadTrimPunct = (c: number) =>
+  c === 32 || c === 44 || c === 46 || c === 59 || c === 58 || c === 45 || c === 0x2013 || c === 0x2014;
+const isTrailTrimPunct = (c: number) =>
+  c === 32 || c === 44 || c === 59 || c === 58 || c === 45 || c === 0x2013 || c === 0x2014;
+
 /**
  * A plan item's title without tool names (`Enviar capturas via upload_artifact`
  * → `Enviar capturas`): whitespace collapsed, dangling punctuation and a
@@ -2722,16 +2727,28 @@ const TOOL_NAME_RE = new RegExp(
  * without backticks.
  */
 export function stripToolNames(title: string) {
-  const out = title
+  // Collapse whitespace first so `\s*` / `\s+` patterns below never backtrack across long runs.
+  const collapsed = title
+    .replace(/\s+/g, " ")
     .replace(TOOL_NAME_RE, " ")
     .replace(/\(\s*\)/g, " ")
     .replace(/\s+\)/g, ")")
     .replace(/([,;])(?:\s*[,;])+/g, "$1")
     .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/\s+/g, " ")
-    .replace(/^[\s,.;:\-–—]+|[\s,;:\-–—]+$/g, "")
-    .replace(/\s+(?:e|and|ou|or)$/i, "")
-    .trim();
+    .replace(/\s+/g, " ");
+  let start = 0;
+  let end = collapsed.length;
+  while (start < end && isLeadTrimPunct(collapsed.charCodeAt(start))) start++;
+  while (end > start && isTrailTrimPunct(collapsed.charCodeAt(end - 1))) end--;
+  let out = collapsed.slice(start, end);
+  const lastSpace = out.lastIndexOf(" ");
+  if (lastSpace >= 0) {
+    const tail = out.slice(lastSpace + 1).toLowerCase();
+    if (tail === "e" || tail === "and" || tail === "ou" || tail === "or") {
+      out = out.slice(0, lastSpace).trimEnd();
+    }
+  }
+  out = out.trim();
   return out || title.replace(/`/g, "").replace(/\s+/g, " ").trim();
 }
 
