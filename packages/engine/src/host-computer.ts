@@ -2,7 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishOrgEvent } from "./events";
 import {
@@ -140,6 +140,7 @@ export async function syncHostComputer(deps: HostDeps, input: HostSyncInput): Pr
       })),
     )
     .onConflictDoNothing();
+  for (const o of served) markOrgResource(o.id, "machines");
   const rows = await db
     .select()
     .from(machines)
@@ -269,6 +270,7 @@ export async function addHostComputer(db: Database, orgId: string) {
     .insert(machines)
     .values({ orgId, kind: "host", name: "", ...same, pairedByUserId: ownerId, audienceMode: "everyone" })
     .onConflictDoNothing();
+  markOrgResource(orgId, "machines");
 }
 
 /** The organization's row of the server's computer, removed or not; null when the server doesn't serve it. */

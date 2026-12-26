@@ -1,5 +1,6 @@
 import type { InitiativeAction, ProactivityPatch, ProactivityView } from "@dougbot/ui/proactivity";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useMe } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
@@ -56,4 +57,26 @@ export function useUpdateProactivity(orgId: string) {
 
 export function useInitiativeAction(orgId: string) {
   return useProactivityMutation(orgId, (api, input: InitiativeAction) => api.act(orgId, input));
+}
+
+/** Persist a refusal right on the switch, even if the person closes the dialog or spends time adjusting access. */
+export function useReviewChoice(orgId: string, reviewId: string, source: "mail" | "connectors", onError: () => void) {
+  const api = useApi();
+  const view = useProactivity(orgId);
+  const save = useUpdateProactivity(orgId);
+  const [picked, setPicked] = useState<boolean>();
+  const prefs = view.data?.prefs;
+  return {
+    enabled: !prefs || (prefs.enabled && prefs.sources.includes(source)),
+    pending: !!api.proactivity && (view.isLoading || save.isPending),
+    on: picked ?? !view.data?.declinedReviews?.includes(reviewId),
+    setOn: (on: boolean) => {
+      setPicked(on);
+      if (!on && api.proactivity)
+        void save.mutateAsync({ declineReview: reviewId }).catch(() => {
+          setPicked(true);
+          onError();
+        });
+    },
+  };
 }

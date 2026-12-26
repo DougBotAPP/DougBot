@@ -23,7 +23,7 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
-import { caches, cachesEnabled } from "../cache";
+import { caches, cachesEnabled, teamMemoryPresenceKey } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
@@ -105,7 +105,14 @@ import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
-import { matchingActions, memoryReferences, recallRank, recallWarning, referenceOrder } from "./second-brain";
+import {
+  matchingActions,
+  memoryReferences,
+  memoryTerms,
+  recallRank,
+  recallWarning,
+  referenceMatch,
+} from "./second-brain";
 import { createStrategyTools } from "./strategy-tools";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
@@ -2243,7 +2250,11 @@ export async function retrieveForRun(
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   // Scan `context_items` once under `base` in a narrow CTE (filter/sort keys + id only) and pull every top-K bucket
-  // (plus channel-scoped team memory) in one UNION ALL query, joining full rows once by primary key at the end.
+  // (plus channel-scoped team memory and, when querying, the local recent branch) in one UNION ALL query running in
+  // parallel with hybrid search, joining full rows once by primary key at the end.
+  const hasQuery = Boolean(query.trim());
+  const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
+  const queryRefs = hasQuery ? memoryTerms(query).refs : [];
   const itemCols = getTableColumns(contextItems);
   const baseCte = db.$with("base").as(
     db
@@ -2254,6 +2265,7 @@ export async function retrieveForRun(
         agentId: contextItems.agentId,
         subjectKey: contextItems.subjectKey,
         trust: contextItems.trust,
+        disputed: contextItems.disputed,
         verified: contextItems.verified,
         useCount: contextItems.useCount,
         pinned: contextItems.pinned,
@@ -2264,11 +2276,14 @@ export async function retrieveForRun(
           sql<number>`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`.as(
             "_freshness",
           ),
+        _refMatch: (queryRefs.length ? sql<boolean>`${referenceMatch(queryRefs)}` : sql<boolean>`false`).as(
+          "_ref_match",
+        ),
       })
       .from(contextItems)
       .where(base),
   );
-  type BucketName = "pinned" | "holders" | "said" | "personal" | "often" | "team" | "own" | "essential";
+  type BucketName = "pinned" | "holders" | "said" | "personal" | "often" | "team" | "own" | "essential" | "recent";
   const bucketCol = (name: BucketName) => sql<BucketName>`${sql.raw(`'${name}'::text`)}`.as("_bucket");
 
   const pinnedBranch = db
@@ -2354,6 +2369,24 @@ export async function retrieveForRun(
         .limit(100),
     );
   }
+  if (hasQuery) {
+    // The local branch sees recent writes before search.index runs.
+    unionQuery = unionQuery.unionAll(
+      db
+        .select({ _bucket: bucketCol("recent"), id: baseCte.id })
+        .from(baseCte)
+        .where(
+          and(
+            sql`${baseCte.kind} <> 'thread_summary'`,
+            eq(baseCte.disputed, false),
+            eq(baseCte.trust, "high"),
+            sql`not ${accessSql(baseCte)}`,
+          ),
+        )
+        .orderBy(...(queryRefs.length ? [desc(baseCte._refMatch)] : []), desc(baseCte.updatedAt))
+        .limit(96),
+    );
+  }
   const bucketsCte = db.$with("buckets").as(unionQuery);
   const rankedCte = db.$with("ranked").as(
     db
@@ -2364,12 +2397,27 @@ export async function retrieveForRun(
       })
       .from(bucketsCte),
   );
-  const bucketRows = await db
-    .with(baseCte, bucketsCte, rankedCte)
-    .select({ _bucket: rankedCte._bucket, ...itemCols })
-    .from(rankedCte)
-    .innerJoin(contextItems, eq(contextItems.id, rankedCte.id))
-    .orderBy(asc(rankedCte._rn));
+  const [bucketRows, hits] = await Promise.all([
+    db
+      .with(baseCte, bucketsCte, rankedCte)
+      .select({ _bucket: rankedCte._bucket, ...itemCols })
+      .from(rankedCte)
+      .innerJoin(contextItems, eq(contextItems.id, rankedCte.id))
+      .orderBy(asc(rankedCte._rn)),
+    hasQuery
+      ? searchVisible(deps, {
+          orgId: input.orgId,
+          text: memoryQueryOf(input.text),
+          visibleChannelIds: allowed,
+          kinds: ["context_item"],
+          limit: 40,
+          match: "any",
+        }).catch(() => {
+          recallWarning("search");
+          return [];
+        })
+      : Promise.resolve([]),
+  ]);
   const pinned: ContextItem[] = [];
   const holders: ContextItem[] = [];
   const said: ContextItem[] = [];
@@ -2378,6 +2426,7 @@ export async function retrieveForRun(
   const team: ContextItem[] = [];
   const own: ContextItem[] = [];
   const essential: ContextItem[] = [];
+  const recent: ContextItem[] = [];
   const buckets: Record<BucketName, ContextItem[]> = {
     pinned,
     holders,
@@ -2387,38 +2436,13 @@ export async function retrieveForRun(
     team,
     own,
     essential,
+    recent,
   };
   for (const { _bucket, ...item } of bucketRows) {
     buckets[_bucket].push(item);
   }
   let searched: ContextItem[] = [];
-  if (query.trim()) {
-    // The local branch sees recent writes before search.index runs. Both branches re-check the live audience
-    // before ranking, including when a stale index entry points at an item that has since moved.
-    const eligible = and(base, sql`${contextItems.kind} <> 'thread_summary'`);
-    const [hits, recent] = await Promise.all([
-      searchVisible(deps, {
-        orgId: input.orgId,
-        text: memoryQueryOf(input.text),
-        visibleChannelIds: allowed,
-        kinds: ["context_item"],
-        limit: 40,
-        match: "any",
-      }).catch(() => {
-        recallWarning("search");
-        return [];
-      }),
-      db
-        .select()
-        .from(contextItems)
-        .where(and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`))
-        .orderBy(...referenceOrder(query), desc(contextItems.updatedAt))
-        .limit(96)
-        .catch(() => {
-          recallWarning("recent");
-          return [];
-        }),
-    ]);
+  if (hasQuery) {
     const ids = hits.map((h) => h.sourceId);
     const indexed = ids.length
       ? await db
@@ -2532,6 +2556,23 @@ const orgHasMemory = async (db: Database, orgId: string) =>
     return Boolean(row);
   })) as boolean;
 
+const orgHasTeamMemory = async (db: Database, orgId: string) =>
+  (await caches.contextPresence.getOrLoad(teamMemoryPresenceKey(orgId), async () => {
+    const [row] = await db
+      .select({ id: contextItems.id })
+      .from(contextItems)
+      .where(
+        and(
+          eq(contextItems.orgId, orgId),
+          eq(contextItems.status, "active"),
+          isNull(contextItems.supersededBy),
+          teamWideSql(),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  })) as boolean;
+
 /**
  * "# Team memory" for every run's cached prompt, under the org's context (ADR 0167): the team's rules and preferences
  * for the whole workspace, in their givers' words with who and when, the oldest first so a new one only adds to the
@@ -2539,6 +2580,7 @@ const orgHasMemory = async (db: Database, orgId: string) =>
  */
 export async function teamMemoryForPrompt(db: Database, orgId: string): Promise<string> {
   if (!(await orgHasMemory(db, orgId))) return "";
+  if (!(await orgHasTeamMemory(db, orgId))) return "";
   const items = await db
     .select()
     .from(contextItems)

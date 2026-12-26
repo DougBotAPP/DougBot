@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { countQueries } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import { statementsDuring } from "@dougbot/db/testing";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -100,7 +100,17 @@ test("the connectors' listing reads only what it uses of each stored tool, never
   const columns = [...(reads[0]?.split(" from ")[0] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
   // The descriptions are most of a row's bytes, and what the model reads of a tool comes from the server's own listing.
   // `removed_at` is a column here, not a filter: a removed tool the server lists again comes back in.
-  expect(columns).toEqual(["connection_id", "name", "label", "access", "sensitive", "removed_at"]);
+  // Connection reviews must honor a saved destructive hint even when a live listing omits it.
+  expect(columns).toEqual(["connection_id", "name", "label", "access", "sensitive", "destructive_hint", "removed_at"]);
+});
+
+test("a live MCP listing cannot erase a stored destructive hint on a read tool", async () => {
+  f = await setup();
+  await connectServers(0, 1);
+  const { customTools } = schema;
+  await f.db.update(customTools).set({ destructiveHint: true }).where(eq(customTools.name, "list_tickets"));
+  const tools = await createConnectorToolSource(deps()).tools(ctxOf());
+  expect(tools.find((tool) => tool.name.endsWith("list_tickets"))).toMatchObject({ destructiveHint: true });
 });
 
 test("within one listing, what every source asks of the run is read once", async () => {

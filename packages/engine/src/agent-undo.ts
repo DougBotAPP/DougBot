@@ -5,7 +5,7 @@ import { getAgent } from "./agents";
 import { editsAgent, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches, strategiesPresenceKey } from "./cache";
+import { caches, howToPresenceKey, strategiesPresenceKey, teamMemoryPresenceKey } from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
@@ -187,6 +187,8 @@ async function setMemory(
   caches.contextPresence.delete(`${orgId}:`);
   caches.contextPresence.deletePrefix(`${orgId}:rules:`);
   caches.contextPresence.delete(strategiesPresenceKey(orgId));
+  caches.contextPresence.delete(teamMemoryPresenceKey(orgId));
+  caches.contextPresence.delete(howToPresenceKey(orgId));
   for (const c of changes) {
     const item = await memoryItem(deps.db, orgId, c.id);
     if (item) await announceMessageMemories(deps, orgId, item).catch(() => {});

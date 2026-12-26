@@ -3,6 +3,7 @@ import { getAgentCached } from "./agents";
 import { runAuthorityById } from "./authority";
 import { runBrainOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
+import { memoizedRunRead } from "./cache";
 import { ToolOffError } from "./errors";
 import { cutText, formatBytes, textOfBytes } from "./format";
 import { pathInOwnFolder } from "./machine-access";
@@ -1386,19 +1387,23 @@ export function createStageToolSource(deps: SandboxDeps): ToolSource {
     name: "stages",
     async tools(ctx) {
       if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return [];
-      const [agent, run, mission, authority] = await Promise.all([
+      const [agent, run] = await Promise.all([
         getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-        ctx.db
-          .select({ brain: schema.agentRuns.brain, background: schema.agentRuns.background })
-          .from(schema.agentRuns)
-          .where(and(eq(schema.agentRuns.id, ctx.runId), eq(schema.agentRuns.orgId, ctx.orgId)))
-          .limit(1)
-          .then((rows) => rows[0] ?? null),
+        memoizedRunRead(`runBrain:${ctx.orgId}:${ctx.runId}`, () =>
+          ctx.db
+            .select({ brain: schema.agentRuns.brain, background: schema.agentRuns.background })
+            .from(schema.agentRuns)
+            .where(and(eq(schema.agentRuns.id, ctx.runId as string), eq(schema.agentRuns.orgId, ctx.orgId)))
+            .limit(1)
+            .then((rows) => rows[0] ?? null),
+        ),
+      ]);
+      if (!run || run.background || !isComputerBrain(runBrainOf(run, agent))) return [];
+      const [mission, authority] = await Promise.all([
         missionOfRun(ctx).catch(() => null),
         runAuthorityById(ctx.db, ctx.orgId, ctx.runId).catch(() => null),
       ]);
-      if (!run || run.background || authority?.kind === "routine" || mission) return [];
-      if (!isComputerBrain(runBrainOf(run, agent))) return [];
+      if (authority?.kind === "routine" || mission) return [];
       return [tool];
     },
   };

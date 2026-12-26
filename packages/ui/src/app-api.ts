@@ -1,5 +1,37 @@
 /** Data exchanged by the engine and apps over the private API. Types only. */
 
+/** Assumptions for the company's current month. Money other than recorded API spend is in BRL. */
+export interface ReturnRates {
+  hourly: number;
+  manual: number;
+  review: number;
+  rework: number;
+  exchange: number;
+  fixed: number;
+  restart: number;
+}
+
+export interface WorkResults {
+  month: string;
+  rates: ReturnRates | null;
+  agents: { id: string | null; name: string | null; tasks: number; autonomous: number; usd: number }[];
+  continuity: {
+    resumed: number;
+    attention: number;
+    events: {
+      runId: string;
+      agent: string;
+      at: string;
+      state: "resumed" | "failed" | "approval" | "waiting" | "running";
+      model: string | null;
+      task: { number: number; title: string } | null;
+      channelId: string | null;
+      messageId: string;
+      durationSeconds: number | null;
+    }[];
+  };
+}
+
 // Feedback and workspace membership
 
 export interface FeedbackAbout {

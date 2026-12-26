@@ -37,6 +37,7 @@ import { audienceSql, workingsOpenTo } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { browserOnDesktop } from "./browser/handoff";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { zoneOf } from "./context";
@@ -79,6 +80,7 @@ import {
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wallet";
+import { runOfMessage } from "./message-answer";
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -1236,6 +1238,7 @@ async function createAtOpenAI(
         model: LIVE_VOICE_MODEL,
         instructions: input.instructions,
         audio: { output: { voice } },
+        speech_eagerness: "low" as const,
         delegation: { type: "client" },
       },
       transport: { type: "webrtc", sdp: input.sdp },
@@ -1695,6 +1698,7 @@ async function openLiveSession(
       throw error;
     });
   if (!row) throw new Error("live voice session not stored");
+  markOrgResource(orgId, "liveVoiceSessions");
   let made: Awaited<ReturnType<typeof createAtOpenAI>>;
   try {
     made = await createAtOpenAI(deps, payer, userId, {
@@ -2154,6 +2158,7 @@ export async function joinLiveRoom(
       .onConflictDoNothing()
       .returning();
     created = Boolean(room);
+    if (created) markOrgResource(orgId, "liveVoiceRooms");
   }
   if (!room) {
     const current = existing ?? (await channelLiveRoom(deps, userId, orgId, channelId));
@@ -2303,8 +2308,25 @@ async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) 
   const r = liveVoiceRooms,
     v = liveVoiceSessions;
   const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+  const [hasRooms, hasSessions] = cachesEnabled()
+    ? await Promise.all([
+        sessionId
+          ? false
+          : hasOrgResource(orgId, "liveVoiceRooms", async () => {
+              const [row] = await deps.db.select({ id: r.id }).from(r).where(eq(r.orgId, orgId)).limit(1);
+              return Boolean(row);
+            }),
+        roomId
+          ? false
+          : hasOrgResource(orgId, "liveVoiceSessions", async () => {
+              const [row] = await deps.db.select({ id: v.id }).from(v).where(eq(v.orgId, orgId)).limit(1);
+              return Boolean(row);
+            }),
+      ])
+    : [!sessionId, !roomId];
+  if (!hasRooms && !hasSessions) return { rooms: [], sessions: [] };
   const [rooms, sessions] = await Promise.all([
-    sessionId
+    !hasRooms
       ? []
       : deps.db
           .select()
@@ -2318,7 +2340,7 @@ async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) 
               channelId ? eq(r.channelId, channelId) : undefined,
             ),
           ),
-    roomId
+    !hasSessions
       ? []
       : deps.db
           .select()
@@ -3824,17 +3846,7 @@ export async function agentAnswer(
     // Looked at often while the answer is likely near, less on long work.
     await new Promise((done) => setTimeout(done, Date.now() - started < 60_000 ? 300 : 1000));
     // The run first: what it posted before it ended is then in the messages read after.
-    const [run] = await deps.db
-      .select({ status: agentRuns.status })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, brain.orgId),
-          eq(agentRuns.triggerMessageId, messageId),
-          eq(agentRuns.agentId, brain.agentId),
-        ),
-      )
-      .limit(1);
+    const run = await runOfMessage(deps.db, brain.orgId, brain.agentId, messageId);
     const rows = await deps.db
       .select({ body: messages.body, meta: messages.meta })
       .from(messages)
@@ -4023,6 +4035,7 @@ async function startHouseSession(
       throw error;
     });
   if (!row) throw new Error("live voice session not stored");
+  markOrgResource(orgId, "liveVoiceSessions");
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {
     engine: "house",
@@ -4106,6 +4119,7 @@ async function startGeminiSession(
     })
     .returning();
   if (!row) throw new Error("live voice session not stored");
+  markOrgResource(orgId, "liveVoiceSessions");
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {
     engine: "gemini",

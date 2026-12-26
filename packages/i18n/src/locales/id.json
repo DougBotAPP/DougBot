@@ -1028,7 +1028,7 @@
       "title": "Menunggu Anda",
       "subtitle": "Yang perlu perhatian Anda sekarang",
       "waiting": "Butuh jawaban Anda",
-      "unread": "Belum dibaca",
+      "unread": "Percakapan yang belum dibaca",
       "review": "Dalam tinjauan",
       "inReview": "Dalam tinjauan",
       "working": "Agen yang bekerja",
@@ -1039,8 +1039,8 @@
       "agentChat": "Percakapan dengan agen",
       "channel": "Grup",
       "reason": {
-        "approval": "Meminta persetujuan Anda",
-        "question": "Mengajukan pertanyaan"
+        "approval": "Persetujuan",
+        "question": "Pertanyaan"
       }
     },
     "rowOptions": "Opsi untuk {{name}}",
@@ -3843,6 +3843,16 @@
       "action": "Tindakan tim"
     },
     "empty": "Tidak ada hasil untuk “{{q}}”.",
+    "recovery": {
+      "empty": "Tidak ada hasil dengan filter ini.",
+      "during": "Tidak ada hasil untuk {{period}}.",
+      "show": "Lihat {{results}} tanpa {{filter}}",
+      "date": "tanggal",
+      "kind": "filter jenis",
+      "filter": "“{{filter}}”",
+      "removed": "Filter “{{filter}}” dihapus.",
+      "undo": "Urungkan"
+    },
     "hint": "Mencari di kanal yang kamu ikuti.",
     "inChannel": "di #{{channel}}",
     "count_other": "{{count}} hasil",
@@ -4709,6 +4719,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "Membuka memori…",
+    "unavailable": "Memori ini tidak tersedia.",
+    "teamMemory": "Memori tim",
+    "agentMemory": "Memori {{name}}",
+    "personal": "Preferensi pribadi",
+    "restricted": "Akses terbatas pada percakapan asal",
+    "copies": "Termasuk salinan agen",
+    "suggest": "Usulkan koreksi",
+    "newText": "Teks yang diusulkan",
+    "review": "Minta peninjauan",
+    "pending": "Koreksi sedang ditinjau",
+    "approval": "Teks saat ini tetap berlaku hingga koreksi disetujui.",
+    "replaced": "Versi ini sudah tidak digunakan.",
     "chat": "Juga dalam percakapan ini",
     "document": "Ditemukan di dokumen",
     "web": "Ditemukan di internet",
@@ -9194,6 +9217,7 @@
     "sourcesHelp": "Pilih area operasional mana yang dipantau spesialis ini. Jika tidak ada yang dipilih, ia memantau semua yang bisa dilihatnya.",
     "sourcesAll": "Semua yang bisa dilihat agen",
     "sectors": {
+      "connectors": "Aplikasi dan basis data",
       "kanban": "Papan",
       "tasks": "Tugas",
       "whatsapp": "WhatsApp",
@@ -12419,6 +12443,12 @@
     "proposes": "<b>{{agent}}</b> mengusulkan · {{target}}",
     "proposesMany": "<b>{{agent}}</b> mengusulkan · instruksi {{count}} agen",
     "proposesManyChanges": "<b>{{agent}}</b> mengusulkan · perubahan untuk {{count}} agen",
+    "memoryTitle": "Koreksi memori {{name}}",
+    "memoryTeamTitle": "Koreksi memori tim",
+    "memoryRequest": "Koreksi diusulkan dari sumber jawaban dalam percakapan.",
+    "memoryRefuse": "Jika Anda menolak, teks saat ini tetap berlaku.",
+    "memoryBy": "Diusulkan oleh {{name}}",
+    "memoryAuthor": "Anggota tim",
     "targetInstructions": "instruksi {{name}}",
     "targetInstructions_female": "instruksi {{name}}",
     "targetRole": "peran {{name}}",
@@ -15102,6 +15132,11 @@
         "text": "Saat email masuk, agen menyiapkan balasan.",
         "prompt": "Baca email yang masuk dan katakan isinya serta seberapa mendesak. Tulis saran balasan, tetapi jangan dikirim."
       },
+      "review": {
+        "name": "Ringkasan koneksi",
+        "text": "Kabar terbaru, pekerjaan tertunda, dan peluang di akun ini.",
+        "prompt": "Rangkum perubahan di akun ini dan hal-hal yang perlu diperhatikan. Usulkan tugas atau otomatisasi untuk saya setujui."
+      },
       "inbox": {
         "name": "Email yang perlu dibalas",
         "text": "Hari kerja pukul 9 dan pukul 2 siang, yang perlu dibalas, dengan draf.",
@@ -15877,6 +15912,37 @@
     }
   },
   "skills": {
+    "teach": {
+      "title": "Ajari Doug",
+      "intro": "Peragakan tugas sekali. Doug akan menyiapkan draf keterampilan pribadi untuk kamu tinjau.",
+      "privacy": "Sembunyikan notifikasi, kata sandi, dan data pribadi. Hanya gambar pilihanmu yang dikirim ke AI ruang kerja.",
+      "consent": "Saya mengizinkan pengambilan gambar tanpa suara di perangkat ini.",
+      "share": "Bagikan layar",
+      "choose": "Pilih tangkapan layar",
+      "files": "Pilih hingga {{max}} tangkapan layar sesuai urutan tugas.",
+      "waiting": "Menunggu gambar…",
+      "recording": "Menangkap layar · {{count}} dari {{max}}",
+      "limit": "Satu gambar tiap 2 detik, hingga satu menit atau {{max}} gambar berbeda.",
+      "stop": "Berhenti dan tinjau",
+      "discard": "Buang",
+      "select": "Pilih hanya gambar tanpa data sensitif untuk dianalisis AI. DougBot tidak menyimpan tangkapan layar.",
+      "frame": "Gambar {{n}}",
+      "send": "Kirim ke AI ({{count}})",
+      "drafting": "Doug sedang menyusun langkah…",
+      "preview": "Periksa langkah dan ganti contoh dengan kolom seperti [bulan]. Menyimpan tidak memulai tugas.",
+      "enable": "Izinkan Doug menggunakannya atas permintaan saya",
+      "private": "Keterampilan ini tersimpan di pustaka pribadi. Kamu dapat mengaktifkannya untuk agen yang bisa kamu edit.",
+      "confirm": "Saya sudah memeriksa petunjuk dan menghapus data sensitif.",
+      "save": "Simpan keterampilan",
+      "failed": "Gagal menangkap layar. Pilih jendela atau gunakan tangkapan layar tersimpan.",
+      "invalid": "Pilih hingga {{max}} gambar PNG, JPEG, atau WebP, masing-masing maksimal 16 MB.",
+      "sensitive": "Ada data sensitif. Hapus gambar atau teks terkait dan coba lagi.",
+      "unclear": "Langkah tidak dikenali. Pilih gambar yang menunjukkan perubahan dan coba lagi.",
+      "vision": "AI perlu mendukung gambar. Periksa pengaturannya dan coba lagi.",
+      "retry": "Gagal menyiapkan keterampilan. Periksa koneksi dan AI ruang kerja, lalu coba lagi.",
+      "slug": "Gunakan huruf kecil tanpa aksen, angka, dan tanda hubung antarkata.",
+      "safety": "Gunakan hanya atas permintaan saya. Minta persetujuan saya sebelum mengirim, menerbitkan, menghapus, atau membayar."
+    },
     "installStep": {
       "fetching": "Mengunduh skill…",
       "reading": "Membaca file…",
@@ -19336,7 +19402,8 @@
       "ok": "Selesai"
     },
     "routine": {
-      "inbox": "{{name}} membaca email kamu dan mengirim lewat DM mana yang perlu dibalas, sudah dengan draf.",
+      "inbox": "{{name}} mengirimkan ringkasan email berisi tenggat dan saran balasan lewat pesan pribadi.",
+      "review": "{{name}} mengirimkan ringkasan lewat pesan pribadi dan mengusulkan tugas serta otomatisasi untuk kamu setujui.",
       "dayPlan": "{{name}} melihat kalendermu dan mengirim lewat DM rapat hari ini dan apa yang perlu disiapkan.",
       "failed": "{{name}} memeriksa penolakan, pengembalian dana, dan sengketa lalu mengirim DM ke kamu.",
       "leads": "{{name}} melihat siapa yang masuk ke CRM dan memberi tahu lewat DM harus mulai dari siapa.",
@@ -19355,6 +19422,7 @@
       "undo": "Urungkan",
       "undone": "Rutinitas diurungkan",
       "notCreated": "Rutinitas tidak bisa dibuat. Kamu bisa membuatnya di Rutinitas.",
+      "saveFailed": "Tindak lanjut tidak bisa dinonaktifkan. Periksa rutinitasmu.",
       "mailboxOnly": "Hanya kotak surat {{address}}."
     },
     "telegram": {
@@ -20061,6 +20129,7 @@
       "aiFailed": "AI nomor ini tidak menjawab. Coba lagi.",
       "metaUnsupported": "Nomor dengan API resmi Meta tidak dapat melakukan ini.",
       "noPix": "Tambahkan kunci Pix di pengaturan nomor terlebih dahulu.",
+      "saleAmount": "Masukkan nilai penjualan yang valid dan lebih besar dari nol.",
       "shortcutTaken": "Balasan cepat lain sudah menggunakan pintasan ini.",
       "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi.",
       "suggestionStale": "Saran ini sudah dikirim atau diubah."
@@ -20422,6 +20491,7 @@
     "rightHand": {
       "permanent": "Tangan kanan adalah bagian dari ruang kerja dan tetap di luar kanal. Sebuah @sebutan menjangkaunya di kanal mana pun.",
       "updateApp": "Aplikasi ini terlalu lama untuk menerapkan kartu ini. Perbarui aplikasinya atau lakukan perubahan di Pengaturan.",
+      "browserAccess": "Akses browser tidak dapat diubah. Periksa izin di pengaturan akses agen.",
       "nobodyNew": "Semua orang di kartu ini sudah ada di sini atau sudah diundang. Abaikan kartunya atau kirim ulang undangan di Anggota dan undangan."
     },
     "agent": {
@@ -24339,6 +24409,27 @@
     }
   },
   "portalClients": {
+    "brand": {
+      "title": "Sesuaikan portal",
+      "name": "Nama agensi",
+      "logo": "Pilih logo",
+      "remove": "Hapus logo",
+      "logoError": "Pilih gambar PNG, JPG, atau WebP hingga 5 MB.",
+      "preview": "Persetujuan",
+      "primary": "Warna utama",
+      "accent": "Warna aksen",
+      "hex": "Gunakan enam digit, misalnya #174A45.",
+      "domain": "Domain untuk tautan",
+      "defaultHost": "{{host}} (bawaan)",
+      "setup": "Bagaimana cara memakai domain sendiri?",
+      "dns": "Buat rekaman CNAME di DNS agar subdomain portal mengarah ke {{host}}.",
+      "tls": "Minta administrator memverifikasi kepemilikan, mengaktifkan sertifikat TLS, dan mengarahkan portal ke instalasi ini.",
+      "allow": "Administrator menambahkan domain ke pengaturan di bawah dan memulai ulang server. Lalu pilih domain di sini dan simpan.",
+      "readError": "Pengaturan portal tidak dapat dimuat.",
+      "writeError": "Gagal menyimpan. Periksa domain dan coba lagi.",
+      "saved": "Portal diperbarui",
+      "copyReport": "Salin tautan portal beserta laporan"
+    },
     "title": "Klien portal",
     "lead": "Setiap klien menyetujui postinganmu lewat tautannya sendiri, tanpa akun. Kontak klien diberi tahu lewat email dan WhatsApp saat ada postingan menunggu mereka.",
     "add": "Tambah klien",
@@ -26536,7 +26627,11 @@
       "name": "Judul rapat (opsional)",
       "namePlaceholder": "Mis. sinkronisasi produk",
       "submit": "Gabung rapat",
-      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana."
+      "viaDougBot": "Bot milik DougBot sendiri yang masuk ke panggilan ini. Audionya melewati dougbot.app sebelum sampai ke sini dan tidak disimpan di sana.",
+      "descriptionInteractive": "DougBot bergabung secara terlihat, mentranskripsi panggilan, menjawab dengan suara saat dipanggil namanya, dan bisa membagikan layarnya. Itu diumumkan di chat panggilan, dengan <code>notes stop</code>, sebelum mulai.",
+      "interactive": "Asisten langsung (suara & layar)",
+      "interactiveHint": "Menjawab saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "interactiveGuestHint": "Mode interaktif menggunakan bot milik server ini (bukan dougbot.app). Tanpa akun Google yang masuk di worker, bot bergabung sebagai tamu."
     },
     "capture": {
       "action": "Rekam rapat",
@@ -26575,7 +26670,10 @@
       "showTranscript": "Lihat transkrip (cuplikan: {{n}})",
       "gap": "Celah",
       "participant": "Peserta",
-      "reason": "Alasan: {{reason}}"
+      "reason": "Alasan: {{reason}}",
+      "silence": "Bisukan",
+      "stopShare": "Hentikan layar",
+      "sharingScreen": "Berbagi: {{label}}"
     },
     "status": {
       "requested": "Bersiap bergabung…",
@@ -26632,7 +26730,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "Rapat berjalan ({{n}})",
       "leave": "Keluar",
-      "transcript": "Transkrip →"
+      "transcript": "Transkrip →",
+      "interactive": "Asisten langsung secara bawaan (suara & layar)",
+      "interactiveHint": "Memungkinkan asisten menjawab dengan suara saat dipanggil namanya, mencari data ruang kerja, dan membagikan layarnya.",
+      "voice": "Suara dalam panggilan",
+      "voiceAuto": "Otomatis (default)",
+      "voicePaidOwn": "Menggunakan kunci API Anda sendiri.",
+      "voicePaidWallet": "Ditagih melalui Doug Wallet. Tambahkan kunci API OpenAI Anda di Pengaturan untuk memakai akun sendiri tanpa kredit.",
+      "voiceMissing": "Tambahkan kunci API OpenAI di Pengaturan atau kredit Doug Wallet untuk mengaktifkan suara di panggilan.",
+      "voiceLocalOnly": "Suara langsung nonaktif pada mode “Lokal saja” agar tidak ada audio yang keluar dari server ini."
     },
     "hub": {
       "title": "Rapat",
@@ -26697,6 +26803,11 @@
         "rules": "Kapan Doug bergabung",
         "joinsIn": "Doug bergabung ke",
         "skipPrivate": "Lewati yang pribadi",
+        "tracking": "Pantau komitmen",
+        "trackingHint": "Doug membuat tugas dari notulen rapatmu dan mengingatkan penanggung jawab satu kali jika tugas belum selesai.",
+        "trackingOff": "Tanpa tindak lanjut",
+        "trackingDay": "Setelah satu hari",
+        "trackingDays": "Setelah {{n}} hari",
         "skipOneOnOne": "Lewati rapat empat mata",
         "noBridge": "Bot rapat belum aktif di sini.",
         "emptyTitle": "Tidak ada rapat dalam 14 hari ke depan",
@@ -26784,6 +26895,12 @@
         "none": "Tidak ada rapat sebelumnya dengan orang-orang ini atau tentang hal ini",
         "earlier_other": "{{count}} rapat sebelumnya",
         "updated": "Diperbarui {{when}}",
+        "progress": "Kesepakatan rapat",
+        "counts": "{{open}} belum selesai · {{done}} dari {{total}} selesai",
+        "less": "Tampilkan lebih sedikit",
+        "all": "Lihat semua tugas",
+        "minutes": "Buka notulen",
+        "checkIn": "Tindak lanjut rapat",
         "openSteps": "Langkah berikutnya yang terbuka",
         "dueLower": "tenggat {{when}}",
         "pastDecisions": "Keputusan sebelumnya"
@@ -26813,6 +26930,13 @@
         "speakers": "Partisipasi per pembicara",
         "meetings_other": "{{count}} rapat"
       }
+    },
+    "assistant": {
+      "idle": "Asisten siaga",
+      "listening": "Mendengarkan namanya",
+      "thinking": "Mencari data…",
+      "speaking": "Berbicara di panggilan",
+      "sharing": "Berbagi layar"
     }
   },
   "presence": {
@@ -27939,7 +28063,9 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis"
+        "writing": "Menulis",
+        "speakingInMeeting": "Berbicara di rapat",
+        "sharingMeetingScreen": "Membagikan layar di rapat"
       }
     },
     "activity": {
@@ -28092,7 +28218,9 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat"
+      "usingTool": "memakai alat",
+      "speakingInMeeting": "berbicara di rapat",
+      "sharingMeetingScreen": "membagikan layar di rapat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

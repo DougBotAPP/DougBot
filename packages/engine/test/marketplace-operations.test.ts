@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, inArray, schema } from "@dougbot/db";
+import { and, eq, inArray, schema, sql } from "@dougbot/db";
 import {
   catalogForLocale,
+  ForbiddenError,
   installMarketplaceOperation,
   listMarketplaceCatalog,
   mySidebarView,
@@ -9,7 +10,8 @@ import {
   projectSlug,
   ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { mcpPreset } from "../src/connectors/presets";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 /** Operations in the Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-07). */
 
@@ -128,5 +130,117 @@ describe("marketplace operations", () => {
     expect(projectSlug("Uma marca com um nome bem comprido")).toBe("uma-marca-com-um");
     expect(projectSlug("!!!")).toBe("proj");
     expect(`${projectSlug("x".repeat(40))}-financeiro-2`.length).toBeLessThanOrEqual(32);
+  });
+});
+
+describe("sector teams", () => {
+  const keys = {
+    "agencia-marketing": ["trafego", "designer", "editor", "copy"],
+    ecommerce: ["pedidos", "atendimento", "estoque", "posvenda"],
+    imobiliaria: ["qualificacao", "captacao", "agendamento"],
+    clinica: ["agenda", "atendimento", "confirmacao"],
+    infoprodutor: ["lancamentos", "conteudo", "vendas", "suporte"],
+  };
+  test("the five sectors use actual presets and carry the measures, examples and checklist into every team", async () => {
+    f = await setup();
+    await f.db.insert(schema.connectorConnections).values({
+      orgId: f.org.id,
+      connector: "drive",
+      toolPrefix: "drive",
+      label: "Drive",
+      serverUrl: "https://example.test",
+      authType: "none",
+      ownerUserId: f.owner.id,
+    });
+    const view = await listMarketplaceCatalog(f.db, f.owner.id, f.org.id, { locale: "pt-BR" });
+    const sectors = view.operations.filter((op) => op.guide);
+    expect(sectors.map((op) => op.slug)).toEqual(Object.keys(keys));
+    for (const op of sectors) {
+      const guide = op.guide;
+      if (!guide) throw new Error("Missing guide");
+      expect(op.members.map((m) => m.key)).toEqual(keys[op.slug as keyof typeof keys]);
+      expect(op.connectors.length).toBeGreaterThan(1);
+      expect(op.connectors.every((id) => mcpPreset(id) !== null)).toBe(true);
+      expect(guide.indicators).toHaveLength(op.members.length);
+      expect(guide.examples.length).toBeGreaterThanOrEqual(2);
+      expect(guide.checklist.length).toBeGreaterThanOrEqual(op.connectors.length);
+      const result = await installMarketplaceOperation(deps(), f.owner.id, f.org.id, op.id, {
+        project: op.name,
+        startNow: true,
+        locale: "pt-BR",
+      });
+      expect(result.agents.map((a) => a.key)).toEqual(op.members.map((m) => m.key));
+      const ids = result.agents.map((a) => a.id);
+      const agents = await f.db.select().from(schema.agents).where(inArray(schema.agents.id, ids));
+      expect(agents.every((a) => a.approvalsLevel === "always" && a.approvalsLevelOwn)).toBe(true);
+      const grants = await f.db.select().from(schema.agentScopes).where(inArray(schema.agentScopes.agentId, ids));
+      expect(grants.some((g) => g.connectionId !== null)).toBe(false);
+      const playbooks = await f.db
+        .select()
+        .from(schema.contextItems)
+        .where(and(inArray(schema.contextItems.agentId, ids), eq(schema.contextItems.pinned, true)));
+      expect(playbooks).toHaveLength(ids.length);
+      for (const line of [...guide.indicators, ...guide.checklist, ...guide.examples])
+        expect(playbooks.every((p) => p.content.includes(line))).toBe(true);
+      const rows = await f.db.select().from(schema.routines).where(inArray(schema.routines.agentId, ids));
+      expect(rows).toHaveLength(ids.length);
+      for (const row of rows) {
+        expect(row.active).toBe(false);
+        expect(row.nextRunAt).toBeNull();
+        expect(row.ownActions).toEqual([]);
+        expect(row.target).toEqual({ type: "dm" });
+        expect(row.prompt).toContain(op.name);
+        expect(guide.indicators.some((line) => row.prompt.includes(line))).toBe(true);
+      }
+      expect(await f.db.select().from(schema.agentRuns).where(inArray(schema.agentRuns.agentId, ids))).toHaveLength(0);
+    }
+  });
+
+  test("retries reuse the receipt, check permission again and leave other projects independent", async () => {
+    f = await setup();
+    const member = await addMember(f.db, f.org.id, "member");
+    const install = (project: string) =>
+      installMarketplaceOperation(deps(), member.id, f.org.id, "builtin-operation-clinica", {
+        project,
+        locale: "pt-BR",
+      });
+    const [one, two] = await Promise.all([install("Clínica"), install(" Clínica ")]);
+    expect(two).toEqual(one);
+    expect(
+      (await mySidebarView(f.db, f.org.id, member.id)).folders.filter((folder) => folder.name === "Clínica"),
+    ).toHaveLength(1);
+    const listed = await listMarketplaceCatalog(f.db, member.id, f.org.id, { locale: "pt-BR" });
+    expect(listed.operations.find((o) => o.slug === "clinica")?.installedLeadId).toBe(
+      one.agents.find((a) => a.lead)?.id,
+    );
+    const other = await listMarketplaceCatalog(f.db, f.owner.id, f.org.id, { locale: "pt-BR" });
+    expect(other.operations.find((o) => o.slug === "clinica")?.installedLeadId).toBeUndefined();
+    const branch = await install("Clínica Norte");
+    expect(branch.agents[0]?.id).not.toBe(one.agents[0]?.id);
+    await everyoneWithout(f.db, f.org.id, "create_agents");
+    await expect(install("Clínica")).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("a failure after importing agents rolls back the team, skills, routines and install records", async () => {
+    f = await setup();
+    await f.db.execute(
+      sql`alter table routines add constraint fail_confirmation check (name <> 'Confirmações de amanhã')`,
+    );
+    const install = () =>
+      installMarketplaceOperation(deps(), f.owner.id, f.org.id, "builtin-operation-clinica", {
+        project: "Sul",
+        locale: "pt-BR",
+      });
+    const counts = async () =>
+      Promise.all(
+        [schema.agents, schema.routines, schema.skills, schema.marketplaceInstalls, schema.contextItems].map(
+          async (table) => (await f.db.select({ id: table.id }).from(table)).length,
+        ),
+      );
+    const before = await counts();
+    await expect(install()).rejects.toThrow();
+    expect(await counts()).toEqual(before);
+    await f.db.execute(sql`alter table routines drop constraint fail_confirmation`);
+    expect((await install()).agents[0]?.handle).toBe("sul-agenda");
   });
 });

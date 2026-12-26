@@ -32,6 +32,7 @@ export {
   sql,
   sum,
 } from "drizzle-orm";
+export { unionAll } from "drizzle-orm/pg-core";
 export * from "./autovacuum";
 export * from "./client";
 export * from "./migration-guard";

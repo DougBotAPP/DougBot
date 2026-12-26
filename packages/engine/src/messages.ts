@@ -796,7 +796,9 @@ export async function insertMessageWithRuns(
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
-  const files = Array.isArray(attached) && attached.length > 0;
+  const generations = input.author.type === "agent" && input.meta?.generations;
+  const files =
+    (Array.isArray(attached) && attached.length > 0) || (Array.isArray(generations) && generations.length > 0);
   const media = mediaOf(input.meta);
   if (body === "" && !files && !media) throw new ValidationError("Message is empty");
   // A GIF or a sticker alone is like a reaction (ADR 0091 §1): it routes to nobody, starts no run, reaches no run in
@@ -1512,6 +1514,7 @@ export async function insertMessageWithRuns(
     await syncWikiLinks(tx, input.orgId, { type: "message", id: message.id, channelId: input.channelId }, body);
   }
   const createdRuns = parseJson(row.runs, [] as { id: string; agentId: string; replyInThread: boolean }[]);
+  const steeredRuns = parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]);
   if (cachesEnabled() && !("rollback" in tx)) {
     caches.recentMessages.set(`${message.orgId}:${message.id}`, message);
     if (message.meta.readOutside === true) markOrgResource(message.orgId, "readOutsideMessages");
@@ -1519,6 +1522,7 @@ export async function insertMessageWithRuns(
     if ((message.meta.notice as { kind?: unknown } | undefined)?.kind === "follow_up") {
       markOrgResource(message.orgId, "followUps");
     }
+    if (steeredRuns.length > 0) markOrgResource(message.orgId, "steeredMessages");
     for (const r of createdRuns) {
       caches.runHeaders.set(`actor:${r.id}`, { agentId: r.agentId, routineId: null });
     }
@@ -1527,7 +1531,7 @@ export async function insertMessageWithRuns(
     message,
     runs: createdRuns,
     blocked: parseJson(row.blocked ?? null, [] as string[]),
-    steered: parseJson(row.steered ?? null, [] as { id: string; agentId: string }[]),
+    steered: steeredRuns,
     answered: parseJson<{ id: string | null; agentId: string } | null>(row.answered ?? null, null),
     reopened: row.reopened === true || (row.reopened as unknown) === "t",
     duplicate: false,

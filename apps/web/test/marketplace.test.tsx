@@ -135,6 +135,77 @@ const PILOT: MarketplaceOperationView = {
 };
 
 describe("operations", () => {
+  const clinic: MarketplaceOperationView = {
+    ...PILOT,
+    id: "builtin-operation-clinica",
+    slug: "clinica",
+    name: "Clínica",
+    summary: "Organize horários e confirmações.",
+    description: "Confira horários sem alterar a agenda.",
+    guide: {
+      indicators: ["Taxa de confirmação"],
+      examples: ["Confira os horários livres para amanhã."],
+      checklist: ["Confira a agenda sem dados de pacientes."],
+    },
+  };
+
+  test("a sector installs directly with paused routines and opens its lead", async () => {
+    const { state } = await open({
+      set: (f) => {
+        f.operations = [clinic];
+      },
+    });
+    expect(screen().getByRole("heading", { name: /Times por setor/ })).toBeTruthy();
+    await press(inCard("Clínica"), "Instalar Clínica");
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(calls(state, "marketplace.installOperation")).toEqual([
+      [ORG_ID, clinic.id, expect.objectContaining({ project: "Clínica", startNow: false })],
+    ]);
+    expect(inCard("Clínica").getByRole("button", { name: "Falar com quem lidera" })).toBeTruthy();
+  });
+
+  test("the guide survives reopening and checking a step neither connects nor installs", async () => {
+    const { state } = await open({
+      path: "?tab=operations",
+      set: (f) => {
+        f.operations = [clinic];
+      },
+    });
+    await press(inCard("Clínica"), "Ver detalhes");
+    expect(inDialog().getByText("Taxa de confirmação")).toBeTruthy();
+    expect(inDialog().getByText("Confira os horários livres para amanhã.")).toBeTruthy();
+    expect(inDialog().queryByText("Ligar as rotinas agora")).toBeNull();
+    await press(inDialog(), /Confira a agenda/, "checkbox");
+    await press(inDialog(), "Cancelar");
+    await press(inCard("Clínica"), "Ver detalhes");
+    expect(
+      inDialog()
+        .getByRole("checkbox", { name: /Confira a agenda/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(calls(state, "marketplace.installOperation")).toEqual([]);
+    await type(inDialog(), "Nome do projeto", "Recepção Sul");
+    await press(inDialog(), "Instalar");
+    expect(calls(state, "marketplace.installOperation")[0]?.[2]).toMatchObject({
+      project: "Recepção Sul",
+      startNow: false,
+    });
+  });
+
+  test("a reader can review the sector without an install action", async () => {
+    const { state } = await open({
+      set: (f) => {
+        f.operations = [clinic];
+        f.permissions = { canImportBots: false, canInstallTeamSkills: false, canPublish: false };
+      },
+    });
+    expect(inCard("Clínica").queryByRole("button", { name: /Instalar/ })).toBeNull();
+    await press(inCard("Clínica"), "Ver detalhes");
+    expect(inDialog().getByText("Taxa de confirmação")).toBeTruthy();
+    expect(inDialog().queryByRole("button", { name: "Instalar" })).toBeNull();
+    expect(calls(state, "marketplace.installOperation")).toEqual([]);
+  });
+
   test("an operation is installed for a named project, its handles shown before", async () => {
     const { state } = await open({
       path: "?tab=operations",

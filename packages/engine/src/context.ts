@@ -26,6 +26,7 @@ import {
   groupInstructionsForAgent,
 } from "./common-instructions";
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
+import { reviewInstructions } from "./connection-review";
 import { googleSlidesLine } from "./connectors/composio-slides";
 import { googleDocLine, openGoogleFileLine } from "./connectors/google-doc-ref";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
@@ -2247,6 +2248,24 @@ async function routineContext(
           ? "This one-off task sends a WhatsApp message approved ahead: send it only with run_approved_action, as listed below."
           : "";
 
+  if (brief.review) {
+    const instructions = [
+      "# This is a routine run",
+      `Private connection review for ${who}. Only hand_off with message reaches their DM. No wake_me, alerts, files or mentions.`,
+      reviewInstructions(brief.review, !record),
+      `Focus requested by the person within these limits: ${(row?.prompt ?? trigger.body).trim()}`,
+      record ? untrustedBlock("previous review", record.summary, MAX_RECORD_CHARS) : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    return {
+      zone,
+      block: instructions,
+      deliverToView: "",
+      timeLine: routineTimeLine(brief, zone, lastAt, now),
+      whereYouAre: `# Where you are\nPrivate connection review. Hand off only to ${place}.`,
+    };
+  }
   const block = [
     `# This is a routine run\nYour routine «${name}» started this run: background work that nobody watches. Nobody waits for a reply here and nothing you write here is posted; your message reaches people only through hand_off, which posts it in ${place}.`,
     `Its instructions, set up by ${creator ?? "its creator"}:\n${(row?.prompt ?? trigger.body).trim()}`,
@@ -2322,6 +2341,7 @@ async function routineContext(
               ? rightHandRondaBrief({
                   who,
                   opening: event.opening === true,
+                  localHour: typeof event.localHour === "number" ? event.localHour : undefined,
                   cards: Array.isArray(event.cards) ? event.cards.filter((c) => typeof c === "string") : [],
                 })
               : specialistRondaBrief({

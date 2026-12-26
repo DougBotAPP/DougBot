@@ -56,6 +56,7 @@ const TEAMS_SECRET = "https://teams.live.com/meet/9392232431496?p=PassSecret77";
 
 const RULES: MeetingHubRulesView = {
   autoJoinMode: "manual",
+  followUpDays: 0,
   skipPrivate: true,
   skipOneOnOne: false,
   leadMinutes: 2,
