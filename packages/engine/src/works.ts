@@ -1857,7 +1857,14 @@ export async function liveWorksByAgent(db: Executor, orgId: string, agentIds?: s
   const out = new Map<string, WorkView[]>();
   for (const r of rows) {
     const v = views.get(r.id);
-    if (v && (v.status === "live" || v.status === "queued")) out.set(r.agentId, [...(out.get(r.agentId) ?? []), v]);
+    if (v && (v.status === "live" || v.status === "queued")) {
+      let list = out.get(r.agentId);
+      if (!list) {
+        list = [];
+        out.set(r.agentId, list);
+      }
+      list.push(v);
+    }
   }
   return out;
 }

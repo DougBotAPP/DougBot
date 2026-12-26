@@ -3909,19 +3909,40 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
 
 /** Removes these versions' blobs and rows (the artifact row stays as a tombstone). */
 async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; orgId: string }[]) {
+  if (list.length === 0) return 0;
+  // Group blob keys by `(orgId, storageConfigId)` so each backing store is resolved once and deleted in bulk.
+  const groups = new Map<string, { orgId: string; storageConfigId: string | null; keys: string[] }>();
   for (const { version: v, orgId } of list) {
-    const store = await deps.blobs.forConfig(orgId, v.storageConfigId).catch(() => null);
-    await store?.delete(v.blobKey).catch(() => undefined);
-    await store?.delete(transcriptKey(v.blobKey)).catch(() => undefined);
-    await store?.delete(lightKey(v.blobKey)).catch(() => undefined);
-    await store?.delete(postKey(v.blobKey)).catch(() => undefined);
-    for (const w of DESIGN_PREVIEW_WIDTHS) {
-      await store?.delete(previewKey(v.blobKey, w)).catch(() => undefined);
+    const groupKey = `${orgId}:${v.storageConfigId ?? ""}`;
+    let group = groups.get(groupKey);
+    if (!group) {
+      group = { orgId, storageConfigId: v.storageConfigId, keys: [] };
+      groups.set(groupKey, group);
     }
-    for (const s of PICTURE_SIZES) {
-      await store?.delete(pictureKey(v.blobKey, s)).catch(() => undefined);
+    group.keys.push(v.blobKey, transcriptKey(v.blobKey), lightKey(v.blobKey), postKey(v.blobKey));
+    for (const w of DESIGN_PREVIEW_WIDTHS) group.keys.push(previewKey(v.blobKey, w));
+    for (const s of PICTURE_SIZES) group.keys.push(pictureKey(v.blobKey, s));
+  }
+  for (const group of groups.values()) {
+    const store = await deps.blobs.forConfig(group.orgId, group.storageConfigId).catch(() => null);
+    if (!store) continue;
+    const keys = [...new Set(group.keys)];
+    const deleteIndividually = async () => {
+      for (let i = 0; i < keys.length; i += 16) {
+        await Promise.all(keys.slice(i, i + 16).map((key) => store.delete(key).catch(() => undefined)));
+      }
+    };
+    if (store.deleteMany) {
+      await store.deleteMany(keys).catch(deleteIndividually);
+    } else {
+      await deleteIndividually();
     }
-    await deps.db.delete(artifactVersions).where(eq(artifactVersions.id, v.id));
+  }
+  const versionIds = list.map(({ version }) => version.id);
+  for (let i = 0; i < versionIds.length; i += 500) {
+    await deps.db.delete(artifactVersions).where(inArray(artifactVersions.id, versionIds.slice(i, i + 500)));
+  }
+  for (const { version: v, orgId } of list) {
     caches.artifactVersions.delete(`${orgId}:${v.artifactId}:${v.version}`);
   }
   return list.length;

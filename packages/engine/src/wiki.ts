@@ -581,21 +581,111 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
 
 // ── Views ────────────────────────────────────────────────────────────────────
 
-async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary[]> {
+/** Prefix length read in summary queries so listing pages never detoasts/transfers full 200 KB bodies. */
+const WIKI_EXCERPT_PREFIX_CHARS = 2048;
+
+const WIKI_SUMMARY_COLUMNS = {
+  id: wikiPages.id,
+  slug: wikiPages.slug,
+  title: wikiPages.title,
+  folder: wikiPages.folder,
+  tags: wikiPages.tags,
+  version: wikiPages.version,
+  locked: wikiPages.locked,
+  pinned: wikiPages.pinned,
+  restricted: wikiPages.restricted,
+  audienceRoleIds: wikiPages.audienceRoleIds,
+  audienceUserIds: wikiPages.audienceUserIds,
+  agentsLimited: wikiPages.agentsLimited,
+  audienceAgentIds: wikiPages.audienceAgentIds,
+  editorsLimited: wikiPages.editorsLimited,
+  editorRoleIds: wikiPages.editorRoleIds,
+  editorUserIds: wikiPages.editorUserIds,
+  agentEditorsLimited: wikiPages.agentEditorsLimited,
+  agentEditorIds: wikiPages.agentEditorIds,
+  audienceFolder: wikiPages.audienceFolder,
+  body: sql<string>`left(${wikiPages.body}, ${WIKI_EXCERPT_PREFIX_CHARS})`,
+  source: wikiPages.source,
+  agentContext: wikiPages.agentContext,
+  updatedAt: wikiPages.updatedAt,
+  deletedAt: wikiPages.deletedAt,
+  updatedByType: wikiPages.updatedByType,
+  updatedById: wikiPages.updatedById,
+};
+
+type SummaryRow = Pick<
+  PageRow,
+  | "id"
+  | "slug"
+  | "title"
+  | "folder"
+  | "tags"
+  | "version"
+  | "locked"
+  | "pinned"
+  | "restricted"
+  | "audienceRoleIds"
+  | "audienceUserIds"
+  | "agentsLimited"
+  | "audienceAgentIds"
+  | "editorsLimited"
+  | "editorRoleIds"
+  | "editorUserIds"
+  | "agentEditorsLimited"
+  | "agentEditorIds"
+  | "audienceFolder"
+  | "body"
+  | "source"
+  | "agentContext"
+  | "updatedAt"
+  | "deletedAt"
+  | "updatedByType"
+  | "updatedById"
+>;
+
+async function summaries(
+  db: Executor,
+  rows: SummaryRow[],
+  options: { bodyPrefix?: boolean } = {},
+): Promise<WikiPageSummary[]> {
   if (rows.length === 0) return [];
-  const latest = await db
-    .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
-    .from(wikiPageVersions)
-    .where(
-      and(
-        inArray(
-          wikiPageVersions.pageId,
-          rows.map((r) => r.id),
-        ),
-        sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
-      ),
-    );
+  const agentPageIds = rows.filter((r) => r.updatedByType === "agent").map((r) => r.id);
+  const latest =
+    agentPageIds.length > 0
+      ? await db
+          .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
+          .from(wikiPageVersions)
+          .where(
+            and(
+              inArray(wikiPageVersions.pageId, agentPageIds),
+              sql`${wikiPageVersions.version} = (select p.version from wiki_pages p where p.id = ${wikiPageVersions.pageId})`,
+            ),
+          )
+      : [];
   const behalf = new Map(latest.map((l) => [l.pageId, l.requestedBy]));
+  // Fast path: compute excerpts from the 2 KB SQL prefix. Only rare pages whose leading frontmatter,
+  // code block, embeds, or unclosed markdown spans exceed the prefix fall back to reading full `body`.
+  const excerpts = new Map<string, string>();
+  const fallbackIds: string[] = [];
+  for (const r of rows) {
+    if (!options.bodyPrefix) {
+      excerpts.set(r.id, plainExcerpt(r.body, r.title));
+      continue;
+    }
+    const fast = tryExcerptFromPrefix(r.body, r.title);
+    if (fast !== null) excerpts.set(r.id, fast);
+    else fallbackIds.push(r.id);
+  }
+  if (fallbackIds.length > 0) {
+    const fullBodies = await db
+      .select({ id: wikiPages.id, body: wikiPages.body })
+      .from(wikiPages)
+      .where(inArray(wikiPages.id, fallbackIds));
+    const bodyById = new Map(fullBodies.map((b) => [b.id, b.body]));
+    for (const r of rows) {
+      if (!excerpts.has(r.id)) excerpts.set(r.id, plainExcerpt(bodyById.get(r.id) ?? r.body, r.title));
+    }
+  }
   return rows.map((r) => ({
     id: r.id,
     slug: r.slug,
@@ -610,7 +700,7 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
     editors: r.editorsLimited ? { roleIds: r.editorRoleIds, userIds: r.editorUserIds } : null,
     agentEditorIds: r.agentEditorsLimited ? r.agentEditorIds : null,
     audienceFolder: r.audienceFolder,
-    excerpt: plainExcerpt(r.body, r.title),
+    excerpt: excerpts.get(r.id) ?? "",
     sourceType: r.source?.type ?? null,
     sourceName: r.source?.type === "message" ? null : (r.source?.id ?? null),
     importId: r.source?.importId ?? null,
@@ -625,9 +715,8 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
   }));
 }
 
-/** About 220 characters of plain text from the start of a page (a leading `# Title` is skipped). */
-export function plainExcerpt(body: string, title = "", max = 220) {
-  const text = body
+function stripExcerptText(body: string, title = "") {
+  return body
     .replace(/^---\n[\s\S]*?\n---\n?/, "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(new RegExp(`^#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"), "")
@@ -640,6 +729,36 @@ export function plainExcerpt(body: string, title = "", max = 220) {
     .replace(/[*_`~|]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Computes the exact `plainExcerpt` from a `left(body, WIKI_EXCERPT_PREFIX_CHARS)` SQL slice when provably
+ * unaffected by the remainder of `body`, or returns `null` so the caller can load the full `body` for that page.
+ */
+function tryExcerptFromPrefix(prefix: string, title = "", max = 220): string | null {
+  if (prefix.length < WIKI_EXCERPT_PREFIX_CHARS) return plainExcerpt(prefix, title, max);
+  if (prefix.startsWith("---\n") && !/^---\n[\s\S]*?\n---\n?/.test(prefix)) return null;
+  const afterFm = prefix.replace(/^---\n[\s\S]*?\n---\n?/, "");
+  if ((afterFm.match(/```/g)?.length ?? 0) % 2 === 1) return null;
+  const afterCode = afterFm.replace(/```[\s\S]*?```/g, " ");
+  // Bail out to full body if an unclosed link/embed spans the 2 KB boundary.
+  if (/!?\[\[[^\]\n]*$/.test(afterCode) || /\[[^\]]*$/.test(afterCode) || /\[[^\]]+\]\([^)]*$/.test(afterCode)) {
+    return null;
+  }
+  // Bail out if the trailing cut line could be a truncated `# Title` heading.
+  const lastNl = afterCode.lastIndexOf("\n");
+  const tailLine = lastNl >= 0 ? afterCode.slice(lastNl + 1) : afterCode;
+  if (title && tailLine.startsWith("#") && `# ${title}`.startsWith(tailLine.replace(/^#\s+/, "# "))) {
+    return null;
+  }
+  const text = stripExcerptText(prefix, title);
+  if (text.length <= max) return null;
+  return `${text.slice(0, max).replace(/\s+\S*$/, "")}…`;
+}
+
+/** About 220 characters of plain text from the start of a page (a leading `# Title` is skipped). */
+export function plainExcerpt(body: string, title = "", max = 220) {
+  const text = stripExcerptText(body, title);
   return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
 }
 
@@ -2369,7 +2488,7 @@ export async function listWikiPages(
   const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
   const q = filters.q?.trim();
   const rows = await db
-    .select()
+    .select(WIKI_SUMMARY_COLUMNS)
     .from(wikiPages)
     .where(
       and(
@@ -2385,7 +2504,7 @@ export async function listWikiPages(
     )
     .orderBy(filters.deleted ? desc(wikiPages.deletedAt) : desc(wikiPages.updatedAt))
     .limit(Math.min(filters.limit ?? 2000, 5000));
-  return summaries(db, rows);
+  return summaries(db, rows, { bodyPrefix: true });
 }
 
 /** Folders and tags with counts, plus the latest pages (the sidebar). */
@@ -2417,7 +2536,7 @@ export async function suggestWikiPages(db: Database, actor: WikiActor, orgId: st
   const q = text.trim().split("/").pop()?.trim() ?? "";
   const esc = q.replace(/[%_\\]/g, "\\$&");
   const rows = await db
-    .select()
+    .select(WIKI_SUMMARY_COLUMNS)
     .from(wikiPages)
     .where(
       and(
@@ -2434,7 +2553,7 @@ export async function suggestWikiPages(db: Database, actor: WikiActor, orgId: st
       desc(wikiPages.updatedAt),
     )
     .limit(Math.min(limit, 50));
-  return summaries(db, rows);
+  return summaries(db, rows, { bodyPrefix: true });
 }
 
 export async function listWikiVersions(db: Database, actor: WikiActor, orgId: string, ref: string) {

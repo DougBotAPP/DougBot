@@ -86,6 +86,50 @@ export async function activeCoversFrom(db: Executor, orgId: string, fromUserIds:
   return rows.map(activeOf).filter((c): c is ActiveCover => c !== null);
 }
 
+/** Batch counterpart of `activeCoversFrom` across multiple orgs: keyed by `${orgId}:${fromUserId}`. */
+export async function activeCoversFromMany(
+  db: Executor,
+  orgIds: string[],
+  fromUserIds: string[],
+  now = new Date(),
+): Promise<Map<string, ActiveCover[]>> {
+  const out = new Map<string, ActiveCover[]>();
+  if (orgIds.length === 0 || fromUserIds.length === 0) return out;
+  const rows = await db
+    .select({
+      cover: approvalCovers,
+      availability: organizationMembers.availability,
+      statusUntil: organizationMembers.statusUntil,
+    })
+    .from(approvalCovers)
+    .innerJoin(
+      organizationMembers,
+      and(
+        eq(organizationMembers.orgId, approvalCovers.orgId),
+        eq(organizationMembers.userId, approvalCovers.fromUserId),
+      ),
+    )
+    .where(
+      and(
+        inArray(approvalCovers.orgId, [...new Set(orgIds)]),
+        inArray(approvalCovers.fromUserId, [...new Set(fromUserIds)]),
+        or(isNull(approvalCovers.endsAt), gt(approvalCovers.endsAt, now)),
+      ),
+    );
+  for (const r of rows) {
+    const active = activeOf({ cover: r.cover, out: availabilityNow(r, now) === "out" });
+    if (!active) continue;
+    const key = `${r.cover.orgId}:${active.fromUserId}`;
+    let list = out.get(key);
+    if (!list) {
+      list = [];
+      out.set(key, list);
+    }
+    list.push(active);
+  }
+  return out;
+}
+
 const viewOf = (row: CoverRow, userId: string, active: boolean): CoverView => ({
   userId,
   mode: row.mode,

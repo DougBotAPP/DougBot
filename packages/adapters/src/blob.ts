@@ -47,6 +47,8 @@ export interface BlobStore {
     end: number,
   ): Promise<{ stream: ReadableStream<Uint8Array>; contentType: string; total: number } | null>;
   delete(key: string): Promise<void>;
+  /** Removes several keys in fewer round trips where the store can (chunked SQL, bounded concurrency). */
+  deleteMany?(keys: string[]): Promise<void>;
   /** Keys under `prefix`, at most `limit` (default 1000). */
   list(prefix: string, limit?: number): Promise<string[]>;
   /** Everything under the folder `prefix` (ends with `/`) at once, folders included, where the store can. */

@@ -1,5 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, lte, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { recordAudit } from "./audit";
 import { RUNNER_RESTARTING } from "./brains/claude-code";
@@ -242,15 +255,155 @@ async function hasLiveExecuteJob(
   return Boolean(job);
 }
 
-/** Reads the last N steps of a run in chronological order. */
-async function loadSteps(db: Executor, runId: string, limit = 100): Promise<RunStepSummary[]> {
+/** Lightweight run fields read by `revisitOpenWork` so sweeps never pull full TOASTed `transcript` payloads. */
+type SweepRun = Pick<AgentRun, "id" | "orgId" | "agentId" | "workId" | "status" | "error" | "waitingMachineId"> & {
+  transcript: Record<string, unknown> | null;
+  alreadyRecovered: boolean;
+};
+
+const nonRecoverableErrorList = sql.join(
+  [...NON_RECOVERABLE_ERRORS].map((code) => sql`${code}`),
+  sql`, `,
+);
+
+const skipTranscriptSql = sql`(${agentRuns.status} = 'canceled' or coalesce(${agentRuns.error}, '') in (${nonRecoverableErrorList}))`;
+
+const projectedTranscript = (parts: {
+  waitingForBrain: unknown;
+  workRecovery: unknown;
+  lastBrainError: unknown;
+  hasInterruptedTurn: boolean | string | null;
+}): Record<string, unknown> | null => {
+  const tr: Record<string, unknown> = {};
+  if (parts.waitingForBrain && typeof parts.waitingForBrain === "object") tr.waitingForBrain = parts.waitingForBrain;
+  if (parts.workRecovery && typeof parts.workRecovery === "object") tr.workRecovery = parts.workRecovery;
+  if (parts.lastBrainError && typeof parts.lastBrainError === "object") tr.lastBrainError = parts.lastBrainError;
+  if (parts.hasInterruptedTurn === true || parts.hasInterruptedTurn === "t") tr.interruptedTurn = true;
+  return Object.keys(tr).length > 0 ? tr : null;
+};
+
+/** Reads the latest run per `(orgId, workId)` in one query, projecting only the small fields needed for recovery checks. */
+async function latestRunsForWorks(
+  db: Executor,
+  works: readonly Pick<WorkRow, "id" | "orgId">[],
+): Promise<Map<string, SweepRun>> {
+  const out = new Map<string, SweepRun>();
+  if (works.length === 0) return out;
+  const orgIds = [...new Set(works.map((w) => w.orgId))];
+  const workIds = [...new Set(works.map((w) => w.id))];
+  const rows = rowsOf<{
+    id: string;
+    org_id: string;
+    agent_id: string;
+    work_id: string | null;
+    status: AgentRun["status"];
+    error: string | null;
+    waiting_machine_id: string | null;
+    waiting_for_brain: unknown;
+    work_recovery: unknown;
+    last_brain_error: unknown;
+    has_interrupted_turn: boolean | string | null;
+    already_recovered: boolean | string | null;
+  }>(
+    await db.execute(sql`
+      select distinct on (${agentRuns.orgId}, ${agentRuns.workId})
+        ${agentRuns.id} as id,
+        ${agentRuns.orgId} as org_id,
+        ${agentRuns.agentId} as agent_id,
+        ${agentRuns.workId} as work_id,
+        ${agentRuns.status} as status,
+        ${agentRuns.error} as error,
+        ${agentRuns.waitingMachineId} as waiting_machine_id,
+        case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'waitingForBrain' end as waiting_for_brain,
+        case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'workRecovery' end as work_recovery,
+        case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'lastBrainError' end as last_brain_error,
+        case when ${skipTranscriptSql} then false else (
+          ${agentRuns.transcript}->'interruptedTurn' is not null
+          and ${agentRuns.transcript}->'interruptedTurn' not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb)
+        ) end as has_interrupted_turn,
+        case when ${skipTranscriptSql} then false else (
+          ${agentRuns.transcript}->'recoveredByRunId' is not null
+          and ${agentRuns.transcript}->'recoveredByRunId' not in ('null'::jsonb, 'false'::jsonb, '""'::jsonb)
+        ) end as already_recovered
+      from ${agentRuns}
+      where ${and(inArray(agentRuns.orgId, orgIds), inArray(agentRuns.workId, workIds))}
+      order by ${agentRuns.orgId}, ${agentRuns.workId}, ${agentRuns.createdAt} desc
+    `),
+  );
+  for (const r of rows) {
+    if (!r.work_id) continue;
+    out.set(`${r.org_id}:${r.work_id}`, {
+      id: r.id,
+      orgId: r.org_id,
+      agentId: r.agent_id,
+      workId: r.work_id,
+      status: r.status,
+      error: r.error,
+      waitingMachineId: r.waiting_machine_id,
+      alreadyRecovered: r.already_recovered === true || r.already_recovered === "t",
+      transcript: projectedTranscript({
+        waitingForBrain: r.waiting_for_brain,
+        workRecovery: r.work_recovery,
+        lastBrainError: r.last_brain_error,
+        hasInterruptedTurn: r.has_interrupted_turn,
+      }),
+    });
+  }
+  return out;
+}
+
+/** Reads the last N steps for each run in `runIds` in chronological order via a single windowed query. */
+async function loadStepsMany(db: Executor, runIds: string[], limit = 100): Promise<Map<string, RunStepSummary[]>> {
+  const out = new Map<string, RunStepSummary[]>();
+  if (runIds.length === 0) return out;
+  const uniqueIds = [...new Set(runIds)];
+  const rows = rowsOf<{ run_id: string; kind: string; data: Record<string, unknown> }>(
+    await db.execute(sql`
+      select run_id, kind, data
+      from (
+        select
+          ${agentRunSteps.runId} as run_id,
+          ${agentRunSteps.kind} as kind,
+          ${agentRunSteps.data} as data,
+          ${agentRunSteps.seq} as seq,
+          row_number() over (partition by ${agentRunSteps.runId} order by ${agentRunSteps.seq} desc) as rn
+        from ${agentRunSteps}
+        where ${inArray(agentRunSteps.runId, uniqueIds)}
+      ) ranked
+      where rn <= ${limit}
+      order by run_id, seq asc
+    `),
+  );
+  for (const r of rows) {
+    let list = out.get(r.run_id);
+    if (!list) {
+      list = [];
+      out.set(r.run_id, list);
+    }
+    list.push({ kind: r.kind, data: r.data });
+  }
+  return out;
+}
+
+/** Batch counterpart of `hasRealWorkResult`: returns `${orgId}:${messageId}` keys that are real (non-placeholder) results. */
+async function realWorkResultKeys(
+  db: Executor,
+  works: readonly Pick<WorkRow, "orgId" | "resultMessageId">[],
+): Promise<Set<string>> {
+  const msgIds = [...new Set(works.flatMap((w) => (w.resultMessageId ? [w.resultMessageId] : [])))];
+  if (msgIds.length === 0) return new Set();
+  const orgIds = [...new Set(works.map((w) => w.orgId))];
   const rows = await db
-    .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
-    .from(agentRunSteps)
-    .where(eq(agentRunSteps.runId, runId))
-    .orderBy(desc(agentRunSteps.seq))
-    .limit(limit);
-  return rows.reverse();
+    .select({ id: messages.id, orgId: messages.orgId, meta: messages.meta, deletedAt: messages.deletedAt })
+    .from(messages)
+    .where(and(inArray(messages.orgId, orgIds), inArray(messages.id, msgIds)));
+  const real = new Set<string>();
+  for (const m of rows) {
+    if (!m.deletedAt && m.meta.bodyCode !== "work_end_done") {
+      real.add(`${m.orgId}:${m.id}`);
+    }
+  }
+  return real;
 }
 
 /** Collects executed tool labels and created files across a work's runs (or a single run) for the recovery brief. */
@@ -491,41 +644,51 @@ export async function revisitOpenWork(
   // ---------------------------------------------------------------------------
   // Category (4): Parked runs waiting on this machine (or online machines on boot)
   // ---------------------------------------------------------------------------
-  const waitingRuns = await db
-    .select()
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.status, "waiting_input"),
-        options.machineId
-          ? eq(agentRuns.waitingMachineId, options.machineId)
-          : onlineMachineIds.size > 0
-            ? inArray(agentRuns.waitingMachineId, [...onlineMachineIds])
-            : sql`false`,
-        gte(agentRuns.updatedAt, since),
-        sql`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code', '') not in (${sql.join(
-          [...USAGE_WAIT_CODES].map((c) => sql`${c}`),
-          sql`, `,
-        )})`,
-        // Keep the existing guard for CLI accounts that never answered a turn on outage park.
-        sql`not (${agentRuns.transcript} ? 'outage' and exists (select 1 from agents a join machine_accounts ma
-          on ma.org_id = a.org_id and ma.id = a.brain_account_id
-          where a.org_id = ${agentRuns.orgId} and a.id = ${agentRuns.agentId}
-          and coalesce(ma.last_success_at, ma.last_used_at) is null))`,
-      ),
-    )
-    .orderBy(asc(agentRuns.createdAt))
-    .limit(200);
+  const waitingRuns =
+    options.machineId || onlineMachineIds.size > 0
+      ? await db
+          .select({
+            id: agentRuns.id,
+            background: agentRuns.background,
+            workId: agentRuns.workId,
+            updatedAt: agentRuns.updatedAt,
+            waitingMachineId: agentRuns.waitingMachineId,
+            waitId: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitId'`,
+            recoveryAttempts: sql<
+              number | null
+            >`case when jsonb_typeof(${agentRuns.transcript}->'workRecovery'->'attempts') = 'number' then (${agentRuns.transcript}->'workRecovery'->>'attempts')::int else null end`,
+          })
+          .from(agentRuns)
+          .where(
+            and(
+              eq(agentRuns.status, "waiting_input"),
+              options.machineId
+                ? eq(agentRuns.waitingMachineId, options.machineId)
+                : inArray(agentRuns.waitingMachineId, [...onlineMachineIds]),
+              gte(agentRuns.updatedAt, since),
+              sql`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code', '') not in (${sql.join(
+                [...USAGE_WAIT_CODES].map((c) => sql`${c}`),
+                sql`, `,
+              )})`,
+              // Keep the existing guard for CLI accounts that never answered a turn on outage park.
+              sql`not (${agentRuns.transcript} ? 'outage' and exists (select 1 from agents a join machine_accounts ma
+                on ma.org_id = a.org_id and ma.id = a.brain_account_id
+                where a.org_id = ${agentRuns.orgId} and a.id = ${agentRuns.agentId}
+                and coalesce(ma.last_success_at, ma.last_used_at) is null))`,
+            ),
+          )
+          .orderBy(asc(agentRuns.createdAt))
+          .limit(200)
+      : [];
 
   for (const run of waitingRuns) {
     if (run.background) {
       if (await missStaleRoutineRun({ db, pubsub: deps.pubsub }, run.id, now)) continue;
     }
     const targetKey = run.workId ? `work:${run.workId}` : `run:${run.id}`;
-    const tr = run.transcript as unknown as Transcript | null;
-    const waitId = tr?.waitingForBrain?.waitId ?? String(run.updatedAt.getTime());
+    const waitId = run.waitId ?? String(run.updatedAt.getTime());
     const machineId = run.waitingMachineId ?? options.machineId ?? null;
-    const attempts = tr?.workRecovery?.attempts ?? 0;
+    const attempts = run.recoveryAttempts ?? 0;
     if (attempts >= maxRetries) continue;
 
     const resumed = await db.transaction(async (tx) => {
@@ -599,30 +762,42 @@ export async function revisitOpenWork(
       .orderBy(asc(agentWorks.startedAt))
       .limit(200);
 
-    for (const work of candidateWorks) {
-      if (handledWorkIds.has(work.id)) continue;
-      const [latestRun] = await db
-        .select()
-        .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, work.orgId), eq(agentRuns.workId, work.id)))
-        .orderBy(desc(agentRuns.createdAt))
-        .limit(1);
-      if (!latestRun) continue;
+    const unhandledCandidateWorks = candidateWorks.filter((w) => !handledWorkIds.has(w.id));
+    // A `done` work with a real result message is never reopened: skip it before loading its run or steps.
+    const doneWorksWithResultId = unhandledCandidateWorks.filter((w) => w.status === "done" && w.resultMessageId);
+    const realResults = await realWorkResultKeys(db, doneWorksWithResultId);
+    const worksToCheck = unhandledCandidateWorks.filter(
+      (w) => !(w.status === "done" && w.resultMessageId && realResults.has(`${w.orgId}:${w.resultMessageId}`)),
+    );
+    const candidateLatestRuns = await latestRunsForWorks(db, worksToCheck);
+
+    const candidateEntries: {
+      work: (typeof worksToCheck)[number];
+      latestRun: SweepRun;
+      quickDrop: { recoverable: boolean; reason: string };
+    }[] = [];
+    const needStepRunIds: string[] = [];
+    for (const work of worksToCheck) {
+      const latestRun = candidateLatestRuns.get(`${work.orgId}:${work.id}`);
+      if (!latestRun || latestRun.alreadyRecovered) continue;
       if (!machineAvailable(work.agentId, latestRun)) continue;
       // Never touch work canceled by a person.
       if (latestRun.status === "canceled" || personStopOf(latestRun.error)) continue;
       // Active run still running/waiting on a person: handled in Category 3 if stale, skip here.
       if (!isTerminal(latestRun.status)) continue;
+      const quickDrop = isRecoverableDropFailure(latestRun, []);
+      if (quickDrop.reason === "not_drop") needStepRunIds.push(latestRun.id);
+      candidateEntries.push({ work, latestRun, quickDrop });
+    }
+    const candidateStepsByRun = await loadStepsMany(db, needStepRunIds, 60);
 
-      const steps = await loadSteps(db, latestRun.id, 60);
-      const drop = isRecoverableDropFailure(latestRun, steps);
+    for (const { work, latestRun, quickDrop } of candidateEntries) {
+      if (handledWorkIds.has(work.id)) continue;
+      const drop =
+        quickDrop.reason === "not_drop"
+          ? isRecoverableDropFailure(latestRun, candidateStepsByRun.get(latestRun.id) ?? [])
+          : quickDrop;
       if (!drop.recoverable) continue;
-
-      // For a work marked `done`, ONLY reopen if it has NO real result message (exact production bug!).
-      if (work.status === "done") {
-        const hasReal = await hasRealWorkResult(db, work);
-        if (hasReal) continue;
-      }
 
       const continued = await continueInterruptedTarget(deps, {
         work,
@@ -661,14 +836,15 @@ export async function revisitOpenWork(
       .orderBy(asc(agentWorks.nextUpdateAt))
       .limit(100);
 
-    for (const work of overdueWorks) {
+    const unhandledOverdueWorks = overdueWorks.filter((w) => !handledWorkIds.has(w.id));
+    const missingOverdueWorks = unhandledOverdueWorks.filter((w) => !candidateLatestRuns.has(`${w.orgId}:${w.id}`));
+    const overdueLatestRuns =
+      missingOverdueWorks.length > 0 ? await latestRunsForWorks(db, missingOverdueWorks) : new Map<string, SweepRun>();
+
+    for (const work of unhandledOverdueWorks) {
       if (handledWorkIds.has(work.id)) continue;
-      const [latestRun] = await db
-        .select()
-        .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, work.orgId), eq(agentRuns.workId, work.id)))
-        .orderBy(desc(agentRuns.createdAt))
-        .limit(1);
+      const key = `${work.orgId}:${work.id}`;
+      const latestRun = candidateLatestRuns.get(key) ?? overdueLatestRuns.get(key);
       if (!latestRun || !machineAvailable(work.agentId, latestRun)) continue;
       if (latestRun.status === "canceled" || personStopOf(latestRun.error)) continue;
       // Waiting on a person's approval/question or plan usage pause: legitimately paused.
@@ -760,8 +936,23 @@ export async function revisitOpenWork(
     // ---------------------------------------------------------------------------
     // Category (1): Non-work runs that failed/ended with drop/restart and NO result
     // ---------------------------------------------------------------------------
-    const interruptedRuns = await db
-      .select()
+    const interruptedRows = await db
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        workId: agentRuns.workId,
+        status: agentRuns.status,
+        error: agentRuns.error,
+        waitingMachineId: agentRuns.waitingMachineId,
+        waitingForBrain: sql<unknown>`case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'waitingForBrain' end`,
+        workRecovery: sql<unknown>`case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'workRecovery' end`,
+        lastBrainError: sql<unknown>`case when ${skipTranscriptSql} then null else ${agentRuns.transcript}->'lastBrainError' end`,
+        hasInterruptedTurn: sql<boolean>`case when ${skipTranscriptSql} then false else (${agentRuns.transcript}->'interruptedTurn' is not null
+          and ${agentRuns.transcript}->'interruptedTurn' not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb)) end`,
+        alreadyRecovered: sql<boolean>`case when ${skipTranscriptSql} then false else (${agentRuns.transcript}->'recoveredByRunId' is not null
+          and ${agentRuns.transcript}->'recoveredByRunId' not in ('null'::jsonb, 'false'::jsonb, '""'::jsonb)) end`,
+      })
       .from(agentRuns)
       .where(
         and(
@@ -776,11 +967,34 @@ export async function revisitOpenWork(
       .orderBy(asc(agentRuns.createdAt))
       .limit(100);
 
-    for (const run of interruptedRuns) {
-      if (handledRunIds.has(run.id)) continue;
+    const interruptedEntries: { run: SweepRun; quickDrop: { recoverable: boolean; reason: string } }[] = [];
+    const interruptedStepRunIds: string[] = [];
+    for (const raw of interruptedRows) {
+      if (handledRunIds.has(raw.id) || raw.alreadyRecovered) continue;
+      const run: SweepRun = {
+        id: raw.id,
+        orgId: raw.orgId,
+        agentId: raw.agentId,
+        workId: raw.workId,
+        status: raw.status,
+        error: raw.error,
+        waitingMachineId: raw.waitingMachineId,
+        alreadyRecovered: raw.alreadyRecovered,
+        transcript: projectedTranscript(raw),
+      };
       if (!machineAvailable(run.agentId, run)) continue;
-      const steps = await loadSteps(db, run.id, 60);
-      const drop = isRecoverableDropFailure(run, steps);
+      const quickDrop = isRecoverableDropFailure(run, []);
+      if (quickDrop.reason === "not_drop") interruptedStepRunIds.push(run.id);
+      interruptedEntries.push({ run, quickDrop });
+    }
+    const interruptedStepsByRun = await loadStepsMany(db, interruptedStepRunIds, 60);
+
+    for (const { run, quickDrop } of interruptedEntries) {
+      if (handledRunIds.has(run.id)) continue;
+      const drop =
+        quickDrop.reason === "not_drop"
+          ? isRecoverableDropFailure(run, interruptedStepsByRun.get(run.id) ?? [])
+          : quickDrop;
       if (!drop.recoverable) continue;
 
       const continued = await continueInterruptedTarget(deps, {
@@ -814,7 +1028,7 @@ async function continueInterruptedTarget(
   deps: { db: Database; pubsub?: PubSub },
   input: {
     work: WorkRow | null;
-    stoppedRun: AgentRun;
+    stoppedRun: Pick<AgentRun, "id" | "agentId">;
     trigger: "reconnect" | "boot" | "sweep";
     reason: string;
     now: Date;
