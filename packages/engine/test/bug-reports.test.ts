@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   bugDeskNow,
   bugReportDesk,
@@ -12,11 +12,13 @@ import {
   enterBugDesk,
   getMembership,
   hidesBugDesk,
+  insertMessage,
   listBugInvites,
   listDeskPulls,
   listDms,
   openBugReport,
   postPersonMessage,
+  reopenSession,
   reporterTopic,
   revokeBugInvite,
   revokeBugInvites,
@@ -24,6 +26,7 @@ import {
   startSession,
   touchBugReporter,
 } from "../src";
+import { currentSessionTitle, renameSession } from "../src/conversation-sessions";
 import { addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -422,5 +425,104 @@ describe('open to anyone (addendum "open to anyone")', () => {
     expect(
       await signupAdmission(f.db, "novo@example.com", { ...closed, bugDesk: true }, { access: "reportabug" }),
     ).toBe("bug_desk");
+  });
+});
+
+describe("batched bug desk queries stay O(1) SQL with full title and PR parity", () => {
+  test("listBugInvites, listDeskPulls, and bugDeskNow match per-user results in constant SQL count", async () => {
+    f = await setup();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const now = new Date();
+    const invites = await createBugInvites(
+      f.db,
+      desk,
+      Array.from({ length: 10 }, (_, i) => `Partner ${i}`),
+    );
+    const channelsByUser = new Map<string, string>();
+    const users: { id: string; name: string }[] = [];
+
+    for (let i = 0; i < 10; i++) {
+      const u = await addUser(f.db, `Dev${i} Silva`);
+      users.push(u);
+      await claimBugInvite(f.db, desk, u.id, invites[i]?.token ?? "", now);
+      const dm = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, u.id);
+      channelsByUser.set(u.id, dm.channelId);
+      await touchBugReporter(f.db, desk, u.id, now);
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.channelId,
+        author: { type: "person", userId: u.id },
+        body: `First issue from Dev${i}`,
+      });
+      if (i % 3 === 0) {
+        await startSession(f.db, u.id, f.org.id, dm.channelId, { pubsub: f.pubsub });
+        await insertMessage(f.db, {
+          orgId: f.org.id,
+          channelId: dm.channelId,
+          author: { type: "person", userId: u.id },
+          body: `Second session issue from Dev${i}`,
+        });
+      }
+      if (i === 4) {
+        // Reopened session with no own messages yet: must carry the first session's title
+        await startSession(f.db, u.id, f.org.id, dm.channelId, { pubsub: f.pubsub });
+        await reopenSession(f.db, u.id, f.org.id, dm.channelId, null, { pubsub: f.pubsub });
+      }
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.channelId,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+        body: `PR opened: https://github.com/DougBotAPP/dougbot/pull/${200 + i}`,
+      });
+    }
+
+    const fakeFetch = (async (url: string | URL) => {
+      if (String(url).includes("/pulls/")) {
+        return new Response(JSON.stringify({ title: "Fix", state: "open", merged_at: null, merge_commit_sha: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+
+    clearReportPullCache();
+    const inv = await countQueries(() => listBugInvites({ db: f.db, fetch: fakeFetch }, desk, null));
+    expect(inv.queries).toBeLessThanOrEqual(3);
+    expect(inv.result).toHaveLength(10);
+    for (const row of inv.result) {
+      expect(row.state).toBe("producing");
+      expect(row.pulls.opened).toBe(1);
+    }
+
+    const deskPulls = await countQueries(() => listDeskPulls({ db: f.db, fetch: fakeFetch }, desk, null));
+    expect(deskPulls.queries).toBeLessThanOrEqual(3);
+    expect(deskPulls.result).toHaveLength(10);
+
+    const peersRes = await countQueries(() => bugDeskNow(f.db, desk, f.owner.id, now));
+    // 1 invites + 1 channels + 1 agentRuns + 1 latest sessions + 1 tab names + 1 own titles + 1 carried spans = 7
+    expect(peersRes.queries).toBeLessThanOrEqual(7);
+    expect(peersRes.result).toHaveLength(10);
+    for (const peer of peersRes.result) {
+      const chId = channelsByUser.get(peer.id);
+      if (!chId) throw new Error("missing dm");
+      expect(peer.title).toBe(await currentSessionTitle(f.db, f.org.id, chId));
+    }
+    expect(peersRes.result.find((p) => p.id === users[4]?.id)?.title).toBe("First issue from Dev4");
+
+    // Also verify custom tab name parity when a peer renamed their current tab
+    const u0 = users[0];
+    const ch0 = u0 ? channelsByUser.get(u0.id) : undefined;
+    if (u0 && ch0) {
+      const [latest] = await f.db
+        .select({ id: schema.conversationSessions.id })
+        .from(schema.conversationSessions)
+        .where(eq(schema.conversationSessions.channelId, ch0));
+      if (latest) {
+        await renameSession(f.db, u0.id, f.org.id, ch0, latest.id, "Custom Bug Tab");
+        const peersNamed = await bugDeskNow(f.db, desk, f.owner.id, now);
+        expect(peersNamed.find((p) => p.id === u0.id)?.title).toBe("Custom Bug Tab");
+      }
+    }
   });
 });

@@ -1245,6 +1245,59 @@ export async function placeRoutineAlerts(
 }
 
 /**
+ * Access lost: one or more people's notifications from a channel they left go for good, snippets included.
+ * Approvals stay (`stillDecides`); routine alerts keep their words without the channel's place.
+ */
+export async function clearChannelNotificationsForUsers(
+  deps: NotificationDeps,
+  orgId: string,
+  channelId: string,
+  userIds: readonly string[],
+): Promise<number> {
+  const unique = [...new Set(userIds)];
+  if (unique.length === 0) return 0;
+  const kept = sql`${notifications.source} - 'channelId' - 'threadId' - 'messageId' - 'dmId'`;
+  const [alerts, rows] = await Promise.all([
+    deps.db
+      .update(notifications)
+      .set({ source: sql`(${kept}) || '{}'::jsonb` })
+      .where(
+        and(
+          eq(notifications.orgId, orgId),
+          inArray(notifications.userId, unique),
+          eq(notifications.kind, "routine_alert"),
+          sql`${notifications.source}->>'channelId' = ${channelId}`,
+        ),
+      )
+      .returning(),
+    deps.db
+      .delete(notifications)
+      .where(
+        and(
+          eq(notifications.orgId, orgId),
+          inArray(notifications.userId, unique),
+          sql`${notifications.source}->>'channelId' = ${channelId}`,
+          notInArray(notifications.kind, ["approval", "routine_alert"]),
+        ),
+      )
+      .returning({ id: notifications.id, userId: notifications.userId }),
+  ]);
+  for (const row of alerts) {
+    if (!row.doneAt) {
+      await publishUserEvent(deps.pubsub, orgId, row.userId, {
+        type: "notification.upserted",
+        notification: notificationView(row),
+        alert: false,
+      });
+    }
+  }
+  for (const r of rows)
+    await publishUserEvent(deps.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
+  for (const uid of new Set(rows.map((r) => r.userId))) await publishCounts(deps, orgId, uid);
+  return rows.length;
+}
+
+/**
  * Access lost: a person's notifications from a channel they left go for good, snippets included. Approvals stay:
  * who is told is `notifiedIds` and who keeps one is who may decide it (`stillDecides`), not the channel. A routine's
  * alert stays too, without its place: it is the person's own (`notifyRoutineAlerts`) and opens as its own words.
@@ -1255,21 +1308,7 @@ export async function clearChannelNotifications(
   userId: string,
   channelId: string,
 ): Promise<number> {
-  await placeRoutineAlerts(deps, orgId, { userId, channelId }, null);
-  const rows = await deps.db
-    .delete(notifications)
-    .where(
-      and(
-        eq(notifications.orgId, orgId),
-        eq(notifications.userId, userId),
-        sql`${notifications.source}->>'channelId' = ${channelId}`,
-        ne(notifications.kind, "approval"),
-      ),
-    )
-    .returning({ id: notifications.id });
-  for (const r of rows) await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
-  if (rows.length) await publishCounts(deps, orgId, userId);
-  return rows.length;
+  return clearChannelNotificationsForUsers(deps, orgId, channelId, [userId]);
 }
 
 /** A task is gone: everyone's notifications about it go too, live. */

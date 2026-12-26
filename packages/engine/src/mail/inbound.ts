@@ -483,6 +483,8 @@ export async function renewGoogleMailWatches(
 /** Pending Composio rows older than this were abandoned (the person never finished): removed. */
 const PENDING_TTL_MS = 24 * 3600_000;
 
+const RECONCILE_COMPOSIO_CONCURRENCY = 10;
+
 /**
  * Worker tick (every 15 min): each Composio account's state from Composio.
  * Expired ones ask a person to reconnect; pending ones that finished become
@@ -498,20 +500,60 @@ export async function reconcileComposioAccounts(deps: MailDeps) {
     .from(mailAccounts)
     .where(and(eq(mailAccounts.via, "composio"), isNull(mailAccounts.revokedAt)))
     .limit(500);
-  let checked = 0;
-  for (const row of rows) {
+  const abandonedIds: string[] = [];
+  const toCheck: { row: (typeof rows)[number]; index: number }[] = [];
+  for (const [index, row] of rows.entries()) {
     if (row.status === "pending" && now.getTime() - row.createdAt.getTime() > PENDING_TTL_MS) {
-      await deps.db
-        .update(mailAccounts)
-        .set({ revokedAt: now, lastError: "abandoned", updatedAt: now })
-        .where(eq(mailAccounts.id, row.id));
+      abandonedIds.push(row.id);
       continue;
     }
     if (!row.externalAccountId) continue;
-    checked++;
-    await applyComposioStateFor(deps, row).catch((error: unknown) => {
-      failed.push({ orgId: row.orgId, accountId: row.id, error: String(error) });
+    toCheck.push({ row, index });
+  }
+  if (abandonedIds.length > 0) {
+    await deps.db
+      .update(mailAccounts)
+      .set({ revokedAt: now, lastError: "abandoned", updatedAt: now })
+      .where(inArray(mailAccounts.id, abandonedIds));
+  }
+  if (toCheck.length === 0) return { checked: 0, failed };
+
+  const failedByIndex = new Array<{ orgId: string; accountId: string; error: string } | undefined>(rows.length);
+  const checkOne = async ({ row, index }: { row: (typeof rows)[number]; index: number }) => {
+    try {
+      await applyComposioStateFor(deps, row);
+    } catch (error: unknown) {
+      failedByIndex[index] = { orgId: row.orgId, accountId: row.id, error: String(error) };
+    }
+  };
+
+  // Active accounts with known addresses never conflict on `assertAddressFree` and run independently;
+  // pending/reconnecting accounts serialize per org so two pending links for the same mailbox stay deterministic.
+  const units: (() => Promise<void>)[] = [];
+  const activatingByOrg = new Map<string, { row: (typeof rows)[number]; index: number }[]>();
+  for (const item of toCheck) {
+    if (item.row.status === "active" && item.row.address !== "") {
+      units.push(() => checkOne(item));
+    } else {
+      const group = activatingByOrg.get(item.row.orgId);
+      if (group) group.push(item);
+      else activatingByOrg.set(item.row.orgId, [item]);
+    }
+  }
+  for (const group of activatingByOrg.values()) {
+    units.push(async () => {
+      for (const item of group) await checkOne(item);
     });
   }
-  return { checked, failed };
+
+  let next = 0;
+  const worker = async () => {
+    while (next < units.length) {
+      const unit = units[next++];
+      if (unit) await unit();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RECONCILE_COMPOSIO_CONCURRENCY, units.length) }, worker));
+  for (const err of failedByIndex) if (err) failed.push(err);
+  return { checked: toCheck.length, failed };
 }
