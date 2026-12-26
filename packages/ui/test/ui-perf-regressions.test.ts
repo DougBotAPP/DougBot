@@ -9,13 +9,14 @@ import { addLiveSticker } from "../src/agent/sticker-live";
 import { readCardSheet } from "../src/blocks/card-sheet";
 import { kitPalette, kitSvg, stillFaceSpec } from "../src/brand/bot-still";
 import { dougOutline, outlineSlice, traceOutlineSlice } from "../src/brand/doug-outline";
+import { Button } from "../src/components/Button";
 import { useCardCut } from "../src/components/CardMore";
 import { ChipField } from "../src/components/ChipField";
 import { EffortSlider } from "../src/components/EffortSlider";
 import { type EmojiPickerLabels, EmojiPickerPopover } from "../src/components/EmojiPicker";
 import { InfoHint } from "../src/components/InfoHint";
 import { MenuOverlay, MenuOverlayGroup, MenuOverlayItem } from "../src/components/MenuOverlay";
-import { Toolbar } from "../src/components/Toolbar";
+import { FilterToggle, SearchField, Toolbar } from "../src/components/Toolbar";
 import { COMPUTER_KINDS, drawComputer, PHONE_KINDS } from "../src/computer/portrait.js";
 import { useDarkTheme } from "../src/hooks/useDarkTheme";
 import { ringCells } from "../src/sky/chart";
@@ -458,10 +459,10 @@ describe("Item 9: Singleton theme observer, Toolbar RO skip & CardMore O(N) leaf
         el(
           Toolbar,
           {
-            search: React.createElement("input", { placeholder: "Search" }),
-            actions: React.createElement("button", { type: "button" }, "New"),
+            search: React.createElement(SearchField, { "aria-label": "Search", placeholder: "Search" }),
+            actions: React.createElement(Button, { size: "sm" }, "New"),
           },
-          React.createElement("div", null, "Filters"),
+          React.createElement(FilterToggle, { pressed: false, onPressedChange: () => {} }, "Filters"),
         ),
       );
       const bar = container.querySelector(".ac-toolbar") as HTMLElement;
