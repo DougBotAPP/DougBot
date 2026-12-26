@@ -764,13 +764,13 @@ describe("EXPLAIN (ANALYZE, BUFFERS) verification for all 10 additive ASC/GIN in
       INSERT INTO agent_runs (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop, status, created_at)
       SELECT gen_random_uuid(), ${orgId}, ${agentId}, ${channelId}, gen_random_uuid(), gen_random_uuid(), 'mention', 0, 'done',
         now() - interval '3 days' + (g || ' seconds')::interval
-      FROM generate_series(1, 1500) g
+      FROM generate_series(1, 150) g
     `);
     await t.db.execute(sql`
       INSERT INTO agent_runs (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop, status, created_at)
       SELECT gen_random_uuid(), ${otherOrg.id}, ${otherAgent.id}, ${otherCh.id}, gen_random_uuid(), gen_random_uuid(), 'mention', 0, 'done',
         now() - interval '2 days' + (g || ' seconds')::interval
-      FROM generate_series(1, 3000) g
+      FROM generate_series(1, 4500) g
     `);
     await t.db.execute(sql`
       INSERT INTO agent_run_steps (id, org_id, run_id, seq, kind, data, created_at)
