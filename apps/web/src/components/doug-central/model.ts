@@ -1,15 +1,82 @@
-import { useDougCentral, useMe } from "@dougbot/client";
+import { type DeviceAccount, useDougCentral } from "@dougbot/client";
+import { useMe } from "@dougbot/client/boot";
 import {
   type DougCentralDecision,
   type DougCentralWorkspace,
   mergeDougCentralOverviews,
 } from "@dougbot/client/lib/doug-central";
 import type { DougCentralPlace } from "@dougbot/client/lib/doug-central-view";
+import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import { DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
-import type { WorkspaceGroup } from "@/lib/workspaces";
+import { useApi } from "@/api/context";
+import { desktopListsWorkspaces, thisMac } from "@/lib/desktop-env";
+import type { DesktopServerWorkspaces, DesktopWorkspace, WorkspaceGroup } from "@/lib/workspaces";
+
+const serverLabel = (server: string) => (server === CLOUD_SERVER ? "DougBot" : serverHost(server));
+
+function buildRemoteGroups(input: {
+  here: string;
+  thisComputer: boolean;
+  desktop: boolean;
+  accounts: DeviceAccount[];
+  others: DesktopServerWorkspaces[];
+}): WorkspaceGroup[] {
+  const elsewhere = input.accounts.filter((a) => !a.current);
+  const theirs: WorkspaceGroup[] = elsewhere.map((a) => {
+    const unread = new Map(a.unread.map((u) => [u.orgId, u.unread]));
+    return {
+      server: input.here,
+      name: serverLabel(input.here),
+      cloud: input.here === CLOUD_SERVER,
+      here: false,
+      account: { userId: a.user.id, name: a.user.name, email: a.user.email },
+      sameServer: true,
+      several: elsewhere.length > 0,
+      desktop: input.desktop,
+      thisComputer: input.thisComputer,
+      state: "ok",
+      offlineSince: null,
+      rows: a.organizations.map((o) => ({
+        id: o.id,
+        name: o.name,
+        logo: o.logo ?? null,
+        unread: unread.get(o.id) ?? 0,
+        current: false,
+      })),
+    };
+  });
+  const others: WorkspaceGroup[] = input.others
+    .filter((s) => s.server !== input.here && (!s.signedIn || s.orgs.length > 0 || (s.accounts?.length ?? 0) > 1))
+    .flatMap((s): WorkspaceGroup[] => {
+      const group = {
+        server: s.server,
+        name: serverLabel(s.server),
+        cloud: s.server === CLOUD_SERVER,
+        here: false,
+        thisComputer: s.here === true,
+        state:
+          s.offlineSince !== undefined ? ("offline" as const) : s.signedIn ? ("ok" as const) : ("signedOut" as const),
+        offlineSince: s.offlineSince ?? null,
+        sameServer: false,
+        desktop: input.desktop,
+      };
+      const rows = (orgs: DesktopWorkspace[]) =>
+        orgs.map((o) => ({ id: o.id, name: o.name, logo: o.logo, unread: o.unread, current: false }));
+      const listed = s.signedIn ? (s.accounts ?? []).filter((a) => a.orgs.length > 0) : [];
+      if (listed.length === 0)
+        return [{ ...group, account: null, several: false, rows: s.signedIn ? rows(s.orgs) : [] }];
+      return listed.map((a) => ({
+        ...group,
+        account: { userId: a.userId, name: a.name, email: a.email },
+        several: listed.length > 1,
+        rows: rows(a.orgs),
+      }));
+    });
+  return [...theirs, ...others];
+}
 
 /** This page's own server and account: the only source whose decisions Doug Central acts on here. */
 export const HERE = "here";
@@ -42,8 +109,38 @@ export interface RemoteDoug {
  */
 export function useCentralModel(enabled: boolean) {
   const me = useMe().data;
+  const api = useApi();
   const overview = useDougCentral({ enabled });
-  const groups = useWorkspaceGroups({ orgs: me?.organizations ?? [], currentOrgId: "" });
+  const on = desktopListsWorkspaces();
+  const accounts = useQuery({
+    queryKey: ["me", "device-accounts"],
+    queryFn: () => api.account.deviceAccounts(),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const others = useQuery({
+    queryKey: ["desktop", "workspaces"],
+    queryFn: () => thisMac.workspaces(),
+    enabled: on,
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+  });
+  const place = useQuery({
+    queryKey: ["desktop", "thisMac"],
+    queryFn: () => thisMac.status(),
+    enabled: on,
+    staleTime: 60_000,
+  });
+  const groups = useMemo(() => {
+    if (!on && (accounts.data?.length ?? 0) < 2) return null;
+    return buildRemoteGroups({
+      here: window.location.origin,
+      thisComputer: place.data?.local === true,
+      desktop: on,
+      accounts: accounts.data ?? [],
+      others: others.data ?? [],
+    });
+  }, [on, accounts.data, others.data, place.data?.local]);
   const merged = useMemo(
     () => (overview.data ? mergeDougCentralOverviews([{ source: HERE, overview: overview.data }]) : null),
     [overview.data],

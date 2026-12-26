@@ -1,6 +1,8 @@
 import type { PublicMarketplaceCard } from "@dougbot/client";
-import { useImportPublicMarketplace, useMe, usePublicMarketplace, usePublicMarketplaceItem } from "@dougbot/client";
-import { Button, FilterToggle, matchesWords, PixelSpinner, SearchField, Segmented, Toolbar } from "@dougbot/ui";
+import { invalidate, keys, useApi, useMe } from "@dougbot/client/boot";
+import { FilterToggle, matchesWords, PixelSpinner, SearchField, Segmented, Toolbar } from "@dougbot/ui";
+import { Button } from "@dougbot/ui/boot";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +27,12 @@ export function PublicMarketplacePage() {
   const w = useMarketplaceWords();
   const e = w.explore;
   const { i18n } = useTranslation();
-  const catalog = usePublicMarketplace(i18n.language);
+  const api = useApi();
+  const catalog = useQuery({
+    queryKey: ["marketplace-public", i18n.language] as const,
+    queryFn: () => api.marketplace.publicCatalog(i18n.language),
+    staleTime: 5 * 60_000,
+  });
   const [kind, setKind] = useState<KindFilter>("all");
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [query, setQuery] = useState("");
@@ -123,10 +130,40 @@ export function PublicMarketplaceItemPage({ itemId }: { itemId: string }) {
   const w = useMarketplaceWords();
   const e = w.explore;
   const { i18n } = useTranslation();
-  const item = usePublicMarketplaceItem(itemId, i18n.language);
+  const api = useApi();
+  const qc = useQueryClient();
+  const item = useQuery({
+    queryKey: ["marketplace-public", i18n.language, itemId] as const,
+    queryFn: () => api.marketplace.publicItem(itemId, i18n.language),
+    enabled: Boolean(itemId),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
   // The grid is for people signed in (addendum 2026-12-11): no way back to it for anyone else.
   const signedIn = Boolean(useMe().data);
-  const add = useImportPublicMarketplace();
+  const add = useMutation({
+    meta: { silent: true },
+    mutationFn: async ({
+      orgId,
+      itemId: id,
+      kind,
+      locale,
+    }: {
+      orgId: string;
+      itemId: string;
+      kind: "bot" | "skill";
+      locale?: string;
+    }): Promise<{ kind: "bot"; agentId: string } | { kind: "skill" }> => {
+      if (kind === "bot") {
+        const done = await api.marketplace.importBot(orgId, id, { locale });
+        return { kind: "bot", agentId: done.agent.id };
+      }
+      await api.marketplace.importSkill(orgId, id, { locale });
+      return { kind: "skill" };
+    },
+    onSuccess: (_result, { orgId }) =>
+      invalidate(qc, keys.marketplace(orgId), keys.agents(orgId), keys.team(orgId), keys.skills(orgId)),
+  });
   const adder: ItemAdder = {
     pending: add.isPending,
     add: (orgId, done, fail) =>

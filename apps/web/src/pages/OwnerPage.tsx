@@ -10,12 +10,13 @@ import { useTranslation } from "react-i18next";
 import type { AuthResult } from "@/auth/client";
 import { useAuth } from "@/auth/context";
 import { AuthShell } from "@/components/AuthLayout";
-import { prepareBurst } from "@/components/Sky";
 import { SocialButtons } from "@/components/SocialButtons";
 import { chooseLocale, readLocaleState } from "@/i18n";
 import { NameHint, PasswordHelp } from "@/pages/AuthPage";
 
 type Problem = "noLink" | "wrongLink" | "taken";
+
+const triggerBurst = (el: HTMLElement) => void import("@/components/Sky").then((m) => m.prepareBurst(el)());
 
 export function OwnerPage({
   claim,
@@ -80,7 +81,7 @@ export function OwnerPage({
     setError(null);
     const result = await auth.ownerClaim({ token: claim, name: name.trim(), email: email.trim(), password });
     if (!result.ok) return refused(result);
-    prepareBurst(header.current ?? document.body)();
+    triggerBurst(header.current ?? document.body);
     qc.clear();
     await navigate({ to: "/onboarding" });
   };

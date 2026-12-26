@@ -1,10 +1,12 @@
 import type { PublicMarketplaceCard } from "@dougbot/client";
-import { useMe, usePublicMarketplace } from "@dougbot/client";
-import { AGENT_GRADIENTS, Icon } from "@dougbot/ui";
+import { useApi, useMe } from "@dougbot/client/boot";
+import { AGENT_GRADIENTS, Avatar } from "@dougbot/ui";
+import { Icon } from "@dougbot/ui/boot";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { lookOf } from "@/lib/look";
 import { categoryName, useMarketplaceWords } from "./words";
 import "@/pages/public-marketplace.css";
 
@@ -42,13 +44,10 @@ export function PublicCard({ item }: { item: PublicMarketplaceCard }) {
       <span className="pm-card__band" aria-hidden="true" />
       <span className="pm-card__face">
         {item.bot ? (
-          <AgentAvatar
-            agent={{
-              name: item.name,
-              handle: item.bot.handle,
-              role: item.bot.role,
-              appearance: item.bot.appearance ?? undefined,
-            }}
+          <Avatar
+            kind="agent"
+            who={{ name: item.name, handle: item.bot.handle, role: item.bot.role }}
+            appearance={lookOf(item.bot)}
             name={item.name}
             size="lg"
           />
@@ -80,8 +79,14 @@ export function MoreInMarketplace({ kind, except }: { kind: "bot" | "skill"; exc
   const e = useMarketplaceWords().explore;
   const { i18n } = useTranslation();
   // The grid is for people signed in (addendum 2026-12-11): someone else sees no strip.
+  const api = useApi();
   const me = useMe();
-  const catalog = usePublicMarketplace(i18n.language, Boolean(me.data));
+  const catalog = useQuery({
+    queryKey: ["marketplace-public", i18n.language] as const,
+    queryFn: () => api.marketplace.publicCatalog(i18n.language),
+    enabled: Boolean(me.data),
+    staleTime: 5 * 60_000,
+  });
   const items = (catalog.data?.items ?? []).filter((i) => i.kind === kind && i.id !== except).slice(0, MORE_COUNT);
   if (!me.data || items.length === 0) return null;
   return (

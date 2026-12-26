@@ -1,25 +1,34 @@
-import { ApiError, useCentralFollowUps, useDougCentralActivity, useMe } from "@dougbot/client";
+import { useCentralFollowUps, useDougCentralActivity } from "@dougbot/client";
+import { ApiError, useMe } from "@dougbot/client/boot";
 import { centralWorkspaces, dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
 import { errorCode } from "@dougbot/client/lib/errors";
 import { Button, DougTileLogo, Segmented, SettingNote, Skeleton } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { BriefingDialog } from "@/components/doug-central/Briefing";
-import { Council } from "@/components/doug-central/Council";
-import { Day } from "@/components/doug-central/Day";
-import { DougChat } from "@/components/doug-central/DougChat";
 import { DispatchResults, type DispatchShown, GlobalCommand } from "@/components/doug-central/GlobalCommand";
 import { CentralHeader } from "@/components/doug-central/Header";
 import { HERE, type RemoteDoug, useCentralModel } from "@/components/doug-central/model";
 import { DougCentralOffer } from "@/components/doug-central/Offer";
 import { Roster } from "@/components/doug-central/Roster";
 import { Triage, type TriageTab } from "@/components/doug-central/Triage";
-import { openElsewhere } from "@/components/WorkspaceSwitcher";
 import { useToast } from "@/lib/toast";
 import "./doug-central.css";
 import "./central-tools.css";
+
+const LazyBriefingDialog = lazy(() =>
+  import("@/components/doug-central/Briefing").then((m) => ({ default: m.BriefingDialog })),
+);
+const LazyCouncil = lazy(() => import("@/components/doug-central/Council").then((m) => ({ default: m.Council })));
+const LazyDay = lazy(() => import("@/components/doug-central/Day").then((m) => ({ default: m.Day })));
+const LazyDougChat = lazy(() => import("@/components/doug-central/DougChat").then((m) => ({ default: m.DougChat })));
+const openRemoteWorkspace = (
+  api: ReturnType<typeof useApi>,
+  doug: RemoteDoug,
+  t: ReturnType<typeof useTranslation>["t"],
+) =>
+  void import("@/components/WorkspaceSwitcher").then((m) => m.openElsewhere(api, doug.group, doug.orgId, doug.name, t));
 
 type CentralView = "overview" | "day" | "council";
 
@@ -50,9 +59,13 @@ export function DougCentralPage({
   const [tab, setTab] = useState<TriageTab>("decisions");
   const [listening, setListening] = useState(false);
   const [results, setResults] = useState<DispatchShown | null>(null);
+  const [councilMounted, setCouncilMounted] = useState(view === "council");
+  useEffect(() => {
+    if (view === "council") setCouncilMounted(true);
+  }, [view]);
 
   const enter = (orgId: string) => void navigate({ to: "/org/$orgId", params: { orgId } });
-  const openRemote = (doug: RemoteDoug) => openElsewhere(api, doug.group, doug.orgId, doug.name, t);
+  const openRemote = (doug: RemoteDoug) => openRemoteWorkspace(api, doug, t);
   const workspaces = merged?.workspaces ?? [];
   const decisions = merged?.decisions ?? [];
   const followUps = useCentralFollowUps(workspaces, HERE);
@@ -131,8 +144,10 @@ export function DougCentralPage({
             {t("dougCentral.loadFailed")}
           </SettingNote>
         )}
-        {!notOnServer && merged && !chatting && (
-          <Council key={`council:${me.user.id}`} enabled={view === "council"} workspaces={local} />
+        {!notOnServer && merged && !chatting && (view === "council" || councilMounted) && (
+          <Suspense fallback={null}>
+            <LazyCouncil key={`council:${me.user.id}`} enabled={view === "council"} workspaces={local} />
+          </Suspense>
         )}
         {notOnServer ? (
           <CentralState
@@ -160,15 +175,19 @@ export function DougCentralPage({
             }
           />
         ) : chatting ? (
-          <DougChat
-            workspace={chatting}
-            workspaces={workspaces}
-            onSwitch={(orgId) => onWs(orgId)}
-            onBack={() => onWs(null)}
-            onEnter={enter}
-          />
+          <Suspense fallback={null}>
+            <LazyDougChat
+              workspace={chatting}
+              workspaces={workspaces}
+              onSwitch={(orgId) => onWs(orgId)}
+              onBack={() => onWs(null)}
+              onEnter={enter}
+            />
+          </Suspense>
         ) : view === "day" ? (
-          <Day key={me.user.id} workspaces={local} />
+          <Suspense fallback={null}>
+            <LazyDay key={me.user.id} workspaces={local} />
+          </Suspense>
         ) : (
           view === "overview" && (
             <>
@@ -209,13 +228,15 @@ export function DougCentralPage({
         </div>
       )}
       {listening && (
-        <BriefingDialog
-          onClose={() => setListening(false)}
-          onGoTo={(orgId) => {
-            setListening(false);
-            onWs(orgId);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyBriefingDialog
+            onClose={() => setListening(false)}
+            onGoTo={(orgId) => {
+              setListening(false);
+              onWs(orgId);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

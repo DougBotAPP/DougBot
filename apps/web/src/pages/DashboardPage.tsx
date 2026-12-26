@@ -26,12 +26,10 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { ProposalBanner } from "@/components/dashboards/ProposalBanner";
 import { OwnerLine, VisibilityChip } from "@/components/dashboards/parts";
-import { ShareDashboardDialog } from "@/components/dashboards/ShareDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { BoardActionsPill } from "@/components/widgets/parts";
@@ -43,6 +41,13 @@ import { lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import "./dashboards.css";
+
+const NewWidgetDialog = lazy(() =>
+  import("@/components/dashboards/NewWidgetDialog").then((m) => ({ default: m.NewWidgetDialog })),
+);
+const ShareDashboardDialog = lazy(() =>
+  import("@/components/dashboards/ShareDialog").then((m) => ({ default: m.ShareDashboardDialog })),
+);
 
 /**
  * One board (ADR 0135 §14): back to Dashboards, its title with Share, Organize and "+", a line with who sees it, who
@@ -241,13 +246,21 @@ function Board({
         />
       )}
       <WidgetPanel orgId={org.id} widgetId={widgetId} onClose={() => onWidget(null)} />
-      <NewWidgetDialog
-        orgId={org.id}
-        open={adding}
-        onClose={() => setAdding(false)}
-        dashboardId={isHome ? null : board.id}
-      />
-      <ShareDashboardDialog board={board} open={sharing} onClose={() => setSharing(false)} />
+      {adding && (
+        <Suspense fallback={null}>
+          <NewWidgetDialog
+            orgId={org.id}
+            open={adding}
+            onClose={() => setAdding(false)}
+            dashboardId={isHome ? null : board.id}
+          />
+        </Suspense>
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <ShareDashboardDialog board={board} open={sharing} onClose={() => setSharing(false)} />
+        </Suspense>
+      )}
       <RenameDialog board={board} open={renaming} onClose={() => setRenaming(false)} />
       <DeleteDialog board={board} open={deleting} onClose={() => setDeleting(false)} />
     </div>

@@ -1,5 +1,5 @@
-import type { AskToJoinResult, InvitationPreview } from "@dougbot/client";
-import { ApiError, invitationQuery, invitationStateQuery, keys, useAuthConfig, useMe } from "@dougbot/client";
+import type { ApiClient, AskToJoinResult, InvitationPreview } from "@dougbot/client";
+import { ApiError, invitationQuery, invitationStateQuery, keys, useAuthConfig, useMe } from "@dougbot/client/boot";
 import { authErrorText, errorCode, errorText, invitedErrorText, knownErrorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames } from "@dougbot/client/lib/format";
 import { INVITATION_MAIL_PARAM, signInPath } from "@dougbot/client/lib/guards";
@@ -14,7 +14,6 @@ import {
   typedCode,
 } from "@dougbot/client/lib/join-requests";
 import { legalLinkFor } from "@dougbot/client/lib/legal-links";
-import { phoneOf } from "@dougbot/client/lib/machines";
 import {
   emailTypoFix,
   isEmail,
@@ -24,39 +23,185 @@ import {
   webmailOf,
 } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
-import {
-  Button,
-  cx,
-  type Expression,
-  Field,
-  Icon,
-  Input,
-  Locked,
-  overLimit,
-  PixelSpinner,
-  Textarea,
-} from "@dougbot/ui";
+import { Avatar, type Expression, PixelSpinner, type TextLimit } from "@dougbot/ui";
+import { Button, cx, FieldContext, Icon, Input, Locked, useFieldControl } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type TextareaHTMLAttributes,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { OwnerPasswordCommand } from "@/components/OwnerPasswordCommand";
-import { OrgMark } from "@/components/ProfilePhoto";
-import { prepareBurst } from "@/components/Sky";
+import { OrgMark } from "@/components/ProfilePhotoView";
 import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { useNow } from "@/hooks/useNow";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
-import { inDesktopApp } from "@/lib/desktop";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { useHumanCheck } from "@/lib/human-check";
 import { lookOf } from "@/lib/look";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { NameHint, PasswordHelp, passwordHelp } from "@/pages/AuthPage";
 import "./invite.css";
+
+function phoneOf(userAgent: string, touchPoints = 0): "ios" | "android" | null {
+  if (/Android/i.test(userAgent)) return "android";
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return "ios";
+  return /Macintosh/i.test(userAgent) && touchPoints > 1 ? "ios" : null;
+}
+
+const overLimit = (value: string, limit: TextLimit | undefined) =>
+  limit !== undefined && value.trim().length > limit.max;
+
+const limitShown = (value: string, limit: TextLimit | undefined) =>
+  limit !== undefined && value.trim().length >= limit.max * 0.9;
+
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatCount(locale: string, n: number) {
+  let fmt = numberFormats.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    numberFormats.set(locale, fmt);
+  }
+  return fmt.format(n);
+}
+
+/** Lightweight field wrapper built on FieldCore context so InvitePage avoids pulling InfoHint / EmojiPicker. */
+function InviteField({
+  label,
+  id,
+  example,
+  children,
+}: {
+  label: ReactNode;
+  id?: string;
+  example?: ReactNode;
+  children: ReactNode;
+}) {
+  const generated = useId();
+  const controlId = id ?? `f${generated.replace(/:/g, "")}`;
+  const helpId = `${controlId}-help`;
+  const showHelp = example !== undefined && example !== null && example !== false;
+  return (
+    <FieldContext.Provider value={{ id: controlId, describedBy: showHelp ? helpId : undefined, invalid: false }}>
+      <div className="ac-field">
+        <label className="ac-field__label" htmlFor={controlId}>
+          {label}
+        </label>
+        {children}
+        {showHelp && (
+          <span id={helpId} className="ac-field__example">
+            {example}
+          </span>
+        )}
+      </div>
+    </FieldContext.Provider>
+  );
+}
+
+/** Lightweight textarea matching `@dougbot/ui` Textarea limit wiring without pulling Field.tsx -> InfoHint. */
+function InviteTextarea({
+  className,
+  rows = 3,
+  limit,
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { limit?: TextLimit }) {
+  const value = String(rest.value ?? "");
+  const lineId = `${useId().replace(/:/g, "")}-limit`;
+  const showLimit = limitShown(value, limit);
+  const { labelledBy: _, ...wiring } = useFieldControl({
+    ...rest,
+    "aria-describedby": showLimit ? cx(rest["aria-describedby"], lineId) : rest["aria-describedby"],
+    "aria-invalid": overLimit(value, limit) || rest["aria-invalid"],
+  });
+  const length = value.trim().length;
+  return (
+    <>
+      <textarea rows={rows} className={cx("ac-input", className)} {...rest} {...wiring} />
+      {limit &&
+        showLimit &&
+        (length > limit.max ? (
+          <span id={lineId} className="ac-limit ac-field__error" aria-live="polite">
+            {limit.over(length)}
+          </span>
+        ) : (
+          <span id={lineId} className="ac-limit ac-limit--count">
+            {formatCount(limit.locale, length)} / {formatCount(limit.locale, limit.max)}
+          </span>
+        ))}
+    </>
+  );
+}
+
+const triggerBurst = (el: HTMLElement) => void import("@/components/Sky").then((m) => m.prepareBurst(el)());
+
+async function runGuarded(work: () => Promise<boolean>, onUnlock: () => void) {
+  let entered = false;
+  try {
+    entered = await work();
+  } finally {
+    if (!entered) onUnlock();
+  }
+}
+
+async function requestNewInvite(api: ApiClient, token: string): Promise<{ ok: true } | { ok: false; error: unknown }> {
+  try {
+    await api.invites.requestNew(token);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+async function sendJoinCode(
+  api: ApiClient,
+  token: string,
+  check: HumanCheck | null,
+  body: { email?: string },
+): Promise<{ ok: true; resendIn: number } | { ok: false; error: unknown }> {
+  try {
+    const result = await withHumanCheck(check, (humanCheck) => api.invites.sendCode(token, body, humanCheck));
+    return { ok: true, resendIn: result.resendIn };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+async function verifyJoinCode(
+  api: ApiClient,
+  token: string,
+  payload: { email?: string; code: string },
+): Promise<{ ok: true } | { ok: false; error: unknown }> {
+  try {
+    await api.invites.checkCode(token, payload);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+async function submitJoinAsk(
+  api: ApiClient,
+  token: string,
+  payload: Parameters<ApiClient["invites"]["ask"]>[1],
+): Promise<{ ok: true; data: AskToJoinResult } | { ok: false; error: unknown }> {
+  try {
+    return { ok: true, data: await api.invites.ask(token, payload) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
 
 /**
  * An invitation's page (ADR 0090), in the sign-in's language: the workspace on top, its first agent asking one thing
@@ -194,8 +339,21 @@ function InviteScreen({
 /** The host: the workspace's first agent, as it looks there; the product's own face when it has none. */
 function Host({ agent, expression, busy }: { agent?: Agentish | null; expression?: Expression; busy?: boolean }) {
   const state = busy ? "writing" : undefined;
-  if (!agent) return <AgentAvatar name="DougBot" size="lg" expression={expression} state={state} />;
-  return <AgentAvatar name={agent.name} appearance={lookOf(agent)} size="lg" expression={expression} state={state} />;
+  if (!agent)
+    return (
+      <Avatar kind="agent" name="DougBot" who={{ name: "DougBot" }} size="lg" expression={expression} state={state} />
+    );
+  return (
+    <Avatar
+      kind="agent"
+      name={agent.name}
+      who={{ name: agent.name }}
+      appearance={lookOf(agent)}
+      size="lg"
+      expression={expression}
+      state={state}
+    />
+  );
 }
 
 /** The workspace: its logo (else its initial), its name, who invited, and the faces and names of who works there. */
@@ -240,7 +398,7 @@ function OrgLine({ org }: { org: OrgFacts }) {
           <span className="invite__crew">
             <span className="invite__faces" aria-hidden="true">
               {agents.map((a) => (
-                <AgentAvatar key={a.id} name={a.name} appearance={lookOf(a)} size="xs" />
+                <Avatar kind="agent" key={a.id} name={a.name} who={{ name: a.name }} appearance={lookOf(a)} size="xs" />
               ))}
             </span>
             <span>{crew}</span>
@@ -547,24 +705,19 @@ function EmailInvitation({
     running.current = true;
     setPending(true);
     setError(null);
-    let entered = false;
-    try {
-      entered = await work();
-    } finally {
-      if (!entered) {
-        running.current = false;
-        setPending(false);
-      }
-    }
+    await runGuarded(work, () => {
+      running.current = false;
+      setPending(false);
+    });
   };
 
   /** Accepts as the account signed in now, then opens the workspace from the host. */
   const accept = async (signedInNow = false): Promise<boolean> => {
+    const burstEl = header.current ?? document.body;
     try {
       const { orgId } = await api.orgs.acceptInvitation(token, proof);
-      const burst = prepareBurst(header.current ?? document.body);
       await qc.invalidateQueries({ queryKey: keys.me });
-      burst();
+      triggerBurst(burstEl);
       await navigate({ to: "/org/$orgId", params: { orgId } });
       return true;
     } catch (e) {
@@ -980,15 +1133,11 @@ function GoneInvitation({ token }: { token: string }) {
   const askNew = async () => {
     setPending(true);
     setError(null);
-    try {
-      await api.invites.requestNew(token);
-      setAsked(true);
-    } catch (e) {
-      // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
-      setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
-    } finally {
-      setPending(false);
-    }
+    const res = await requestNewInvite(api, token);
+    setPending(false);
+    if (res.ok) setAsked(true);
+    // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
+    else setError(knownErrorText(t, res.error, i18n.language) ?? t("invite.askNewFailed"));
   };
   // Asking is an email to whoever invited: a server that sends none would never deliver it.
   const lead = !emails
@@ -1094,23 +1243,22 @@ function useCodeSender(token: string, check: HumanCheck | null) {
     /** Sends one to `to` (`body` names it, or not, for the account's own): the refusal in words, or null once out. */
     send: async (to: string, body: { email?: string }): Promise<string | null> => {
       setPending(true);
-      try {
-        const result = await withHumanCheck(check, (humanCheck) => api.invites.sendCode(token, body, humanCheck));
-        setSent({ to, resendAt: Date.now() + result.resendIn * 1000 });
+      const res = await sendJoinCode(api, token, check, body);
+      setPending(false);
+      if (res.ok) {
+        setSent({ to, resendAt: Date.now() + res.resendIn * 1000 });
         return null;
-      } catch (e) {
-        // A code went out a moment ago (a reload, another tab): that one is still good.
-        const retryIn = e instanceof ApiError && e.code === "join.code_wait" ? Number(e.params?.retryIn) : 0;
-        if (retryIn > 0) {
-          setSent({ to, resendAt: Date.now() + retryIn * 1000 });
-          return null;
-        }
-        // Past the address's hourly or daily cap, each press is a sure 429 that still spends the link's shared budget.
-        if (errorCode(e) === "join.code_limit") setCapped(to);
-        return errorText(t, e);
-      } finally {
-        setPending(false);
       }
+      const e = res.error;
+      // A code went out a moment ago (a reload, another tab): that one is still good.
+      const retryIn = e instanceof ApiError && e.code === "join.code_wait" ? Number(e.params?.retryIn) : 0;
+      if (retryIn > 0) {
+        setSent({ to, resendAt: Date.now() + retryIn * 1000 });
+        return null;
+      }
+      // Past the address's hourly or daily cap, each press is a sure 429 that still spends the link's shared budget.
+      if (errorCode(e) === "join.code_limit") setCapped(to);
+      return errorText(t, e);
     },
   };
 }
@@ -1155,16 +1303,15 @@ function CodeField({
 
   const check = async (typed: string) => {
     setChecking(true);
-    try {
-      await api.invites.checkCode(token, { ...body, code: typed });
+    const res = await verifyJoinCode(api, token, { ...body, code: typed });
+    setChecking(false);
+    if (res.ok) {
       onProven(typed);
-    } catch (e) {
+    } else {
       setCode("");
-      setError(errorText(t, e));
+      setError(errorText(t, res.error));
       onWrong(true);
       input.current?.focus();
-    } finally {
-      setChecking(false);
     }
   };
   const typedIn = (value: string) => {
@@ -1337,31 +1484,32 @@ function AskSteps({
     if (!proof) return go("email");
     setPending(true);
     setError(null);
-    try {
-      const result = await api.invites.ask(token, {
-        name: name.trim(),
-        email: email.trim(),
-        ...(note.trim() ? { note: note.trim() } : {}),
-        code: proof.code,
-        password,
-      });
+    const trimmedNote = note.trim();
+    const res = await submitJoinAsk(api, token, {
+      name: name.trim(),
+      email: email.trim(),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+      code: proof.code,
+      password,
+    });
+    if (res.ok) {
       sessionStore.remove(draftAt(token));
-      if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
+      if (res.data.key) onAsked({ key: res.data.key, name: name.trim(), email: res.data.email || key });
       else {
         setPending(false);
-        setSent(result);
+        setSent(res.data);
       }
-    } catch (e) {
-      setPending(false);
-      // The proof ran out (30 minutes) or was used: a new code, from the email.
-      if (errorCode(e)?.startsWith("join.code_")) {
-        setProof(null);
-        codes.forget();
-        setWrong(false);
-        setStep("email");
-      }
-      setError(errorText(t, e));
+      return;
     }
+    setPending(false);
+    // The proof ran out (30 minutes) or was used: a new code, from the email.
+    if (errorCode(res.error)?.startsWith("join.code_")) {
+      setProof(null);
+      codes.forget();
+      setWrong(false);
+      setStep("email");
+    }
+    setError(errorText(t, res.error));
   };
 
   const ready =
@@ -1514,7 +1662,7 @@ function AskSteps({
     case "note":
       body = (
         <>
-          <Textarea
+          <InviteTextarea
             className="auth__big"
             aria-label={t("invite.ask.noteField")}
             rows={3}
@@ -1620,9 +1768,9 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
     started.current = true;
     const [result] = await Promise.all([auth.signInOneTime(signIn), pause(ENTER_MOMENT_MS)]);
     if (!result.ok) return setAnswer({ state: "signIn", orgId });
-    const burst = prepareBurst(header.current ?? document.body);
+    const burstEl = header.current ?? document.body;
     await qc.invalidateQueries({ queryKey: keys.me });
-    burst();
+    triggerBurst(burstEl);
     await navigate({ to: "/org/$orgId", params: { orgId } });
   };
 
@@ -1769,24 +1917,25 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
   const ask = async (code: string | null) => {
     setPending(true);
     setError(null);
-    try {
-      const result = await api.invites.ask(token, {
-        ...(note.trim() ? { note: note.trim() } : {}),
-        ...(code ? { code } : {}),
-      });
-      setSent(result);
+    const trimmedNote = note.trim();
+    const res = await submitJoinAsk(api, token, {
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+      ...(code ? { code } : {}),
+    });
+    if (res.ok) {
+      setSent(res.data);
       await qc.invalidateQueries({ queryKey: keys.invitation(token) });
-    } catch (e) {
-      // The proof ran out (30 minutes) or was used: Continue sends a new code.
-      if (errorCode(e)?.startsWith("join.code_")) {
-        setProof(null);
-        codes.forget();
-      }
-      setStep("form");
-      setError(errorText(t, e));
-    } finally {
       setPending(false);
+      return;
     }
+    setPending(false);
+    // The proof ran out (30 minutes) or was used: Continue sends a new code.
+    if (errorCode(res.error)?.startsWith("join.code_")) {
+      setProof(null);
+      codes.forget();
+    }
+    setStep("form");
+    setError(errorText(t, res.error));
   };
 
   /** Continue where the address needs its code first: one to the account's own, unless one went out a moment ago. */
@@ -1933,7 +2082,7 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
       step="form"
       onSubmit={submit}
     >
-      <Textarea
+      <InviteTextarea
         className="auth__big"
         aria-label={t("invite.ask.note")}
         rows={3}
@@ -1981,19 +2130,15 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
   const ask = async () => {
     setPending(true);
     setError(null);
-    try {
-      setSent(
-        await api.invites.ask(token, {
-          name: name.trim(),
-          email: email.trim(),
-          ...(note.trim() ? { note: note.trim() } : {}),
-        }),
-      );
-    } catch (e) {
-      setError(errorText(t, e));
-    } finally {
-      setPending(false);
-    }
+    const trimmedNote = note.trim();
+    const res = await submitJoinAsk(api, token, {
+      name: name.trim(),
+      email: email.trim(),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    });
+    setPending(false);
+    if (res.ok) setSent(res.data);
+    else setError(errorText(t, res.error));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -2011,7 +2156,7 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
       step="form"
       onSubmit={submit}
     >
-      <Field
+      <InviteField
         label={t("invite.ask.name")}
         id="ask-name"
         example={looksLikePassword(name) ? t("auth.flow.nameLooksLikePassword") : undefined}
@@ -2024,8 +2169,8 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
           onChange={(e) => setName(e.target.value)}
           autoFocus
         />
-      </Field>
-      <Field label={t("invite.ask.email")} id="ask-email">
+      </InviteField>
+      <InviteField label={t("invite.ask.email")} id="ask-email">
         <Input
           className="auth__big"
           type="email"
@@ -2035,14 +2180,14 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-      </Field>
+      </InviteField>
       {fix && (
         <button type="button" className="auth__fix" onClick={() => setEmail(fix)}>
           {t("auth.flow.didYouMean", { email: fix })}
         </button>
       )}
-      <Field label={t("invite.ask.note")} id="ask-note">
-        <Textarea
+      <InviteField label={t("invite.ask.note")} id="ask-note">
+        <InviteTextarea
           className="auth__big"
           rows={3}
           limit={noteLimit}
@@ -2050,7 +2195,7 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-      </Field>
+      </InviteField>
       <ErrorLine error={error} />
       <Button type="submit" variant="primary" size="lg" block kbd={["↵"]} loading={pending} disabled={!ready}>
         {t("invite.ask.send")}

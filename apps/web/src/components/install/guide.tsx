@@ -1,14 +1,24 @@
 import type { DesktopRelease } from "@dougbot/client";
-import { latestDownloadHref, platformOf } from "@dougbot/client/lib/machines";
-import { Button, Icon } from "@dougbot/ui";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { Button, Icon } from "@dougbot/ui/boot";
+import { type CSSProperties, lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { type DesktopDownload, DownloadButtons, useBuildName, useDesktopDownloads } from "@/components/devices/parts";
-import { CommandBlock } from "@/components/machine-bits";
-import { isNewerVersion } from "@/lib/desktop";
+import { CommandBlock } from "@/components/command-block";
+import type { DesktopDownload } from "@/components/devices/parts";
+import { isNewerVersion } from "@/lib/desktop-env";
 import { SCENE_H, SCENE_W, Scene, type SceneId } from "./scenes";
 import { downloadSearch, type InstallSystem } from "./system";
 import "./install.css";
+
+function latestDownloadHref(file: { url: string; latestUrl?: string | null }, origin = "") {
+  const url = file.latestUrl || file.url;
+  return /^https?:\/\//.test(url) ? url : `${origin}${url}`;
+}
+
+function platformOf(userAgent: string): "mac" | "windows" | "linux" {
+  if (/Windows/i.test(userAgent)) return "windows";
+  if (/Macintosh|Mac OS X/i.test(userAgent)) return "mac";
+  return "linux";
+}
 
 /*
  * Installing the desktop app the first time (ADR 0036 §10). From `CHECKED_SINCE` the Mac's disk image is
@@ -219,7 +229,6 @@ const ZOOM: Record<SceneId, number> = {
  */
 export function InstallFrames({ build, release }: { build: InstallBuild; release: DesktopRelease }) {
   const { t } = useTranslation();
-  const buildName = useBuildName();
   const { system, arm } = build;
   const file = fileOf(build, release);
   const { why, steps } = useSteps(system, file, release);
@@ -227,7 +236,14 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
   const go = (i: number) => setAt((i + steps.length) % steps.length);
   const step = steps[at] ?? steps[0];
   if (!step) return null;
-  const name = buildName({ target: buildTarget(build).target, arm });
+  const target = buildTarget(build).target;
+  const osName = t(`machines.os.${target}`);
+  const name =
+    target === "darwin"
+      ? `${osName} (${arm ? "Apple Silicon" : "Intel"})`
+      : arm
+        ? t("devices.armBuild", { system: osName })
+        : osName;
   const q = downloadSearch(system, arm);
   return (
     <section className="ifr" aria-label={t("install.frames", { system: name })}>
@@ -299,6 +315,33 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
   );
 }
 
+const LazyDownloadWithGuideInner = lazy(() =>
+  import("@/components/devices/parts").then((m) => ({
+    default: function DownloadWithGuideInner({
+      primary = false,
+      onLine,
+    }: {
+      primary?: boolean;
+      onLine?: (shell: "unix" | "windows") => void;
+    }) {
+      const { latest, mine } = m.useDesktopDownloads();
+      const [picked, setPicked] = useState<DesktopDownload | null>(null);
+      const build = picked ?? mine ?? null;
+      const release = build ? latest[build.id].data : null;
+      return (
+        <>
+          <span className="dv-step__acts">
+            <m.DownloadButtons primary={primary} onLine={onLine} onPick={setPicked} />
+          </span>
+          {build && release && (
+            <InstallFrames key={build.id} build={{ system: build.platform, arm: build.arm }} release={release} />
+          )}
+        </>
+      );
+    },
+  })),
+);
+
 /**
  * "Download for …" and, under it, the frames of the build picked (this computer's, or the one chosen in Other
  * systems). Nothing under it while that build has no release.
@@ -310,19 +353,10 @@ export function DownloadWithGuide({
   primary?: boolean;
   onLine?: (shell: "unix" | "windows") => void;
 }) {
-  const { latest, mine } = useDesktopDownloads();
-  const [picked, setPicked] = useState<DesktopDownload | null>(null);
-  const build = picked ?? mine ?? null;
-  const release = build ? latest[build.id].data : null;
   return (
-    <>
-      <span className="dv-step__acts">
-        <DownloadButtons primary={primary} onLine={onLine} onPick={setPicked} />
-      </span>
-      {build && release && (
-        <InstallFrames key={build.id} build={{ system: build.platform, arm: build.arm }} release={release} />
-      )}
-    </>
+    <Suspense fallback={null}>
+      <LazyDownloadWithGuideInner primary={primary} onLine={onLine} />
+    </Suspense>
   );
 }
 

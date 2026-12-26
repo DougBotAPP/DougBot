@@ -22,7 +22,7 @@ import {
   Spinner,
   Textarea,
 } from "@dougbot/ui";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingList } from "@/components/LoadingPrimitives";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -42,8 +42,12 @@ export function Council({ enabled, workspaces }: { enabled: boolean; workspaces:
   const [question, setQuestion] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [share, setShare] = useState(false);
-  const candidates = (board.data?.candidates ?? []).filter((m) => workspaces.get(m.orgId)?.standing === "active");
-  const members = chosen.flatMap((id) => candidates.find((m) => seat(m) === id) ?? []);
+  const candidates = useMemo(
+    () => (board.data?.candidates ?? []).filter((m) => workspaces.get(m.orgId)?.standing === "active"),
+    [board.data?.candidates, workspaces],
+  );
+  const candidateBySeat = useMemo(() => new Map(candidates.map((m) => [seat(m), m])), [candidates]);
+  const members = useMemo(() => chosen.flatMap((id) => candidateBySeat.get(id) ?? []), [chosen, candidateBySeat]);
   const across = new Set(members.map((m) => m.orgId)).size > 1;
   const changed = chosen.length !== members.length;
   // A refresh can remove an agent or change the model that will receive the question.
@@ -216,8 +220,9 @@ function Participants({
   const searchable = candidates.length > 6;
   const matches = (m: CouncilMember) =>
     !searchable || matchesWords([m.name, m.model, workspaces.get(m.orgId)?.name].join(" "), search);
+  const chosenSet = useMemo(() => new Set(chosen), [chosen]);
   // A search never conceals a recipient of the question.
-  const visible = candidates.filter((m) => chosen.includes(seat(m)) || matches(m));
+  const visible = candidates.filter((m) => chosenSet.has(seat(m)) || matches(m));
   return (
     <fieldset className="dgc-council__choices" disabled={disabled}>
       <legend>{t("centralTools.select")}</legend>
@@ -236,7 +241,7 @@ function Participants({
         {visible.map((member) => {
           const key = seat(member);
           const inputId = `${id}-${member.orgId}-${member.agentId}`;
-          const checked = chosen.includes(key);
+          const checked = chosenSet.has(key);
           const full = !checked && chosen.length >= 3;
           return (
             <label key={key} className="dgc-council__agent" htmlFor={inputId} data-checked={checked} data-full={full}>
