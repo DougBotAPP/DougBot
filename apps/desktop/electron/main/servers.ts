@@ -121,7 +121,11 @@ export function openIn(file: ServerFile, open: readonly string[]): ServerFile {
 
 let state: ServerFile = emptyFile();
 let afterChange: (() => void) | null = null;
+let rev = 0;
 const path = (): string => join(appConfigDir(), FILE);
+
+/** Monotonic revision incremented on every server list or sign-out mutation (cache invalidation). */
+export const revision = (): number => rev;
 
 /** The workspaces' reader asks again whenever an address moves or a server leaves (it registers once). */
 export function onServersChanged(callback: (() => void) | null): void {
@@ -170,6 +174,7 @@ function write(file: ServerFile): void {
 export function load(): void {
   const existing = read();
   state = existing ? existing.file : emptyFile();
+  rev += 1;
   if (!existing || existing.raw !== JSON.stringify(state, null, 2)) write(state);
 }
 
@@ -192,12 +197,14 @@ export function current(): URL | null {
 /** `origin` becomes the server the main window opens. */
 export function choose(origin: string): void {
   state = chooseIn(state, origin);
+  rev += 1;
   write(state);
   hooks.serversChanged();
 }
 
 export function replace(old: string, next: string): void {
   state = replaceIn(state, old, next);
+  rev += 1;
   write(state);
   // The windows on the old address are that server's still, at its new one.
   hooks.serverMoved(old, next);
@@ -208,6 +215,7 @@ export function replace(old: string, next: string): void {
 
 export function remove(origin: string): void {
   state = removeFrom(state, origin);
+  rev += 1;
   write(state);
   hooks.serversChanged();
 }
@@ -298,6 +306,7 @@ export async function signOut(server: string): Promise<void> {
     }
   }
   if (ownCookies(server)) await dropCookies(server);
+  rev += 1;
   afterChange?.();
   if (showing) await hooks.showUrl(`${server}/login`);
 }

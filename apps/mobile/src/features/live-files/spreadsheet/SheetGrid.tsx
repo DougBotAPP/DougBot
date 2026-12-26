@@ -103,6 +103,9 @@ const PAD_X = 5;
 const PAD_Y = 3;
 
 const px = 1 / PixelRatio.get();
+const EMPTY_CELLS: GridCellView[] = [];
+const boxKey = (b: GridBox | null): string => (b ? `${b.r1}:${b.c1}:${b.r2}:${b.c2}` : "");
+
 /** A line on whole device pixels, so a hairline never blurs over two. */
 const crisp = (v: number) => {
   "worklet";
@@ -423,7 +426,31 @@ export const SheetGrid = memo(function SheetGrid({
       corner: box(frozenRows, frozenCols),
     };
   }, [drawn, layout.frozenRows, layout.frozenCols]);
-  const cellsOf = (box: GridBox | null) => (box ? source.cells(box) : []);
+  const sourceRev = source.rev;
+  const mainKey = boxKey(quadrants.main);
+  const topKey = boxKey(quadrants.top);
+  const leftKey = boxKey(quadrants.left);
+  const cornerKey = boxKey(quadrants.corner);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `boxKey` + `sourceRev` so cell taps and peer moves reuse memoized cell lists.
+  const mainCells = useMemo(
+    () => (quadrants.main ? source.cells(quadrants.main) : EMPTY_CELLS),
+    [source, mainKey, sourceRev],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `boxKey` + `sourceRev` so cell taps and peer moves reuse memoized cell lists.
+  const topCells = useMemo(
+    () => (quadrants.top ? source.cells(quadrants.top) : EMPTY_CELLS),
+    [source, topKey, sourceRev],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `boxKey` + `sourceRev` so cell taps and peer moves reuse memoized cell lists.
+  const leftCells = useMemo(
+    () => (quadrants.left ? source.cells(quadrants.left) : EMPTY_CELLS),
+    [source, leftKey, sourceRev],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `boxKey` + `sourceRev` so cell taps and peer moves reuse memoized cell lists.
+  const cornerCells = useMemo(
+    () => (quadrants.corner ? source.cells(quadrants.corner) : EMPTY_CELLS),
+    [source, cornerKey, sourceRev],
+  );
 
   const mainClip = useAnimatedStyle(() => {
     const o = paneOrigin(axes.value, s.value);
@@ -547,27 +574,27 @@ export const SheetGrid = memo(function SheetGrid({
         {/* The cells, in four parts: what scrolls both ways, the frozen rows, the frozen columns, their corner. */}
         <Animated.View style={[styles.clip, mainClip]} pointerEvents="none">
           <Animated.View style={[styles.world, moveBoth]}>
-            <Cells views={cellsOf(quadrants.main)} layout={layout} k={k} />
+            <Cells views={mainCells} layout={layout} k={k} />
           </Animated.View>
         </Animated.View>
         {layout.frozenRows > 0 ? (
           <Animated.View style={[styles.clip, topClip, { backgroundColor: c.bg }]} pointerEvents="none">
             <Animated.View style={[styles.world, moveX]}>
-              <Cells views={cellsOf(quadrants.top)} layout={layout} k={k} />
+              <Cells views={topCells} layout={layout} k={k} />
             </Animated.View>
           </Animated.View>
         ) : null}
         {layout.frozenCols > 0 ? (
           <Animated.View style={[styles.clip, leftClip, { backgroundColor: c.bg }]} pointerEvents="none">
             <Animated.View style={[styles.world, moveY]}>
-              <Cells views={cellsOf(quadrants.left)} layout={layout} k={k} />
+              <Cells views={leftCells} layout={layout} k={k} />
             </Animated.View>
           </Animated.View>
         ) : null}
         {layout.frozenRows > 0 && layout.frozenCols > 0 ? (
           <Animated.View style={[styles.clip, cornerClip, { backgroundColor: c.bg }]} pointerEvents="none">
             <Animated.View style={[styles.world, still]}>
-              <Cells views={cellsOf(quadrants.corner)} layout={layout} k={k} />
+              <Cells views={cornerCells} layout={layout} k={k} />
             </Animated.View>
           </Animated.View>
         ) : null}

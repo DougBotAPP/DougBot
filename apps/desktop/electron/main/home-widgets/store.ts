@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmod, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type {
   DesktopWidgetInfo,
@@ -138,9 +139,18 @@ function parseConfig(raw: unknown): DesktopWidgetConfig {
   return config;
 }
 
+/** Tracks active stores with pending async writes so a fresh `new WidgetStore(dir)` never reads stale disk state. */
+const pendingStoreByPath = new Map<string, WidgetStore>();
+
 export class WidgetStore {
   readonly path: string;
   private config: DesktopWidgetConfig;
+  private dirty = false;
+  private scheduled = false;
+  private writing = false;
+  private disposed = false;
+  private writeGen = 0;
+  private flushWaiters: Array<() => void> = [];
 
   constructor(dir: string = appConfigDir()) {
     this.path = join(dir, CONFIG_FILE);
@@ -149,6 +159,8 @@ export class WidgetStore {
   }
 
   private read(): DesktopWidgetConfig {
+    const pending = pendingStoreByPath.get(this.path);
+    if (pending && pending !== this) pending.flushSync();
     try {
       return parseConfig(JSON.parse(readFileSync(this.path, "utf8")));
     } catch {
@@ -196,21 +208,118 @@ export class WidgetStore {
     return true;
   }
 
+  /** Schedules a coalesced, serialized async atomic write off the main thread. */
   save(): void {
+    if (this.disposed) return;
+    this.dirty = true;
+    this.writeGen += 1;
+    pendingStoreByPath.set(this.path, this);
+    if (!this.scheduled && !this.writing) {
+      this.scheduled = true;
+      queueMicrotask(() => {
+        this.scheduled = false;
+        void this.drain();
+      });
+    }
+  }
+
+  private resolveFlushWaiters(): void {
+    if (this.flushWaiters.length === 0) return;
+    const waiters = this.flushWaiters;
+    this.flushWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  private async drain(): Promise<void> {
+    if (this.writing) return;
+    this.writing = true;
+    try {
+      while (this.dirty && !this.disposed) {
+        this.dirty = false;
+        const gen = this.writeGen;
+        const payload = JSON.stringify(this.config);
+        await this.writeAtomicAsync(payload, gen);
+      }
+    } finally {
+      this.writing = false;
+      if (this.dirty && !this.disposed) {
+        void this.drain();
+      } else {
+        if (pendingStoreByPath.get(this.path) === this) pendingStoreByPath.delete(this.path);
+        this.resolveFlushWaiters();
+      }
+    }
+  }
+
+  private async writeAtomicAsync(payload: string, gen: number): Promise<void> {
+    if (this.disposed || gen !== this.writeGen) return;
     const dir = dirname(this.path);
+    const tmp = `${this.path}.tmp-${process.pid}-${gen}`;
+    try {
+      await mkdir(dir, { recursive: true });
+      if (this.disposed || gen !== this.writeGen) return;
+      await writeFile(tmp, payload, { mode: 0o600 });
+      if (this.disposed || gen !== this.writeGen) {
+        await unlink(tmp).catch(() => {});
+        return;
+      }
+      try {
+        await rename(tmp, this.path);
+      } catch {
+        await unlink(tmp).catch(() => {});
+        if (this.disposed || gen !== this.writeGen) return;
+        await writeFile(this.path, payload, { mode: 0o600 });
+      }
+      await chmod(this.path, 0o600).catch(() => {
+        // Windows and some filesystems ignore POSIX modes.
+      });
+    } catch {
+      await unlink(tmp).catch(() => {});
+    }
+  }
+
+  /** Waits until all queued async writes have been persisted to disk. */
+  flush(): Promise<void> {
+    if (!this.dirty && !this.writing && !this.scheduled) return Promise.resolve();
+    if (!this.writing && !this.scheduled && this.dirty) void this.drain();
+    return new Promise((resolve) => {
+      this.flushWaiters.push(resolve);
+    });
+  }
+
+  /** Synchronously flushes any dirty or in-flight state atomically to disk (explicit app shutdown / restart). */
+  flushSync(): void {
+    if (!this.dirty && !this.writing) {
+      if (pendingStoreByPath.get(this.path) === this) pendingStoreByPath.delete(this.path);
+      return;
+    }
+    this.dirty = false;
+    this.writeGen += 1;
+    const payload = JSON.stringify(this.config);
+    const dir = dirname(this.path);
+    const tmp = `${this.path}.tmp-${process.pid}-sync`;
     mkdirSync(dir, { recursive: true });
-    const tmp = `${this.path}.tmp-${process.pid}`;
-    writeFileSync(tmp, JSON.stringify(this.config, null, 2), { mode: 0o600 });
+    writeFileSync(tmp, payload, { mode: 0o600 });
     try {
       renameSync(tmp, this.path);
     } catch {
-      writeFileSync(this.path, JSON.stringify(this.config, null, 2), { mode: 0o600 });
+      writeFileSync(this.path, payload, { mode: 0o600 });
     }
     try {
       chmodSync(this.path, 0o600);
     } catch {
       // Windows and some filesystems ignore POSIX modes.
     }
+    if (pendingStoreByPath.get(this.path) === this) pendingStoreByPath.delete(this.path);
+    if (!this.writing) this.resolveFlushWaiters();
+  }
+
+  /** Flushes pending state synchronously and prevents any deferred background writes from running afterwards. */
+  dispose(): void {
+    this.flushSync();
+    this.disposed = true;
+    if (pendingStoreByPath.get(this.path) === this) pendingStoreByPath.delete(this.path);
+    this.resolveFlushWaiters();
   }
 }
 

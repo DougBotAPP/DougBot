@@ -8,6 +8,7 @@ import {
   activitySections,
   dayGroupOf,
   emojisOf,
+  indexWaitingApprovals,
   type SayWords,
   subtitleOf,
   whoOf,
@@ -77,6 +78,31 @@ describe("Atividade", () => {
     const row = screen.slice(start, screen.indexOf("</DecisionRow>", start));
     expect(row).toContain('n.kind === "change_request"');
     expect(row.match(/<ChangeRequestCard\b/g)).toHaveLength(1);
+    // DecisionView receives pre-indexed waiting approvals instead of calling useWaitingApprovals() per card.
+    const viewBody = screen.slice(screen.indexOf("function DecisionView("), start);
+    expect(viewBody).not.toContain("useWaitingApprovals()");
+    expect(viewBody).toContain("waitingIndex.byId.get(");
+    expect(viewBody).toContain("waitingIndex.countByMessageId.get(");
+  });
+
+  test("indexWaitingApprovals matches linear find/filter semantics including shared messageId and duplicate ids", () => {
+    const list = [
+      { id: "a1", messageId: "m1", label: "first" },
+      { id: "a2", messageId: "m1", label: "second" },
+      { id: "a3", messageId: null, label: "no-msg" },
+      { id: "a1", messageId: "m2", label: "duplicate-id" },
+      { id: "a4", messageId: "m2", label: "single" },
+    ];
+    const idx = indexWaitingApprovals(list);
+    // First-match semantics for byId (matching Array.prototype.find).
+    expect(idx.byId.get("a1")).toEqual(list[0]);
+    expect(idx.byId.get("a2")).toEqual(list[1]);
+    expect(idx.byId.get("a3")).toEqual(list[2]);
+    expect(idx.byId.get("missing")).toBeUndefined();
+    // Exact messageId counts (matching Array.prototype.filter().length).
+    expect(idx.countByMessageId.get("m1")).toBe(2);
+    expect(idx.countByMessageId.get("m2")).toBe(2);
+    expect(idx.countByMessageId.get("missing")).toBeUndefined();
   });
 
   test("the waiting filter shows only what waits", () => {

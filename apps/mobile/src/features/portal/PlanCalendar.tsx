@@ -14,6 +14,7 @@ import { haptics, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { dateTimeFormat } from "../shared/date-format";
 import { usePortalWords } from "./hooks";
 import { glassBoardPaint, monthCells, stageDot, todayYmd } from "./model";
 import { BoardCard } from "./PlanBoard";
@@ -50,9 +51,9 @@ export function PlanCalendar({
   const days = useMemo(() => portalCalendar(plan, by), [plan, by]);
   const cells = useMemo(() => monthCells(month.y, month.m), [month]);
   const name = portalMonthName(i18n.language, `${month.y}-${String(month.m + 1).padStart(2, "0")}`);
-  const weekdays = cells
-    .slice(0, 7)
-    .map((c) => new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(new Date(`${c.ymd}T12:00:00`)));
+  const narrowWeekdayFmt = dateTimeFormat(i18n.language, { weekday: "narrow" });
+  const longDayFmt = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const weekdays = cells.slice(0, 7).map((c) => narrowWeekdayFmt.format(new Date(`${c.ymd}T12:00:00`)));
   const step = (by: number) => {
     haptics.selection();
     setMonth(({ y, m }) => {
@@ -61,9 +62,7 @@ export function PlanCalendar({
     });
   };
   const shown = days.get(day) ?? [];
-  const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" }).format(
-    new Date(`${day}T12:00:00`),
-  );
+  const dayName = longDayFmt.format(new Date(`${day}T12:00:00`));
   return (
     <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
       <GlassCard lit radius={24} style={styles.cal}>
@@ -112,11 +111,7 @@ export function PlanCalendar({
             </RNText>
           ))}
           {cells.map((c) => {
-            const dateWords = new Intl.DateTimeFormat(i18n.language, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            }).format(new Date(`${c.ymd}T12:00:00`));
+            const dateWords = longDayFmt.format(new Date(`${c.ymd}T12:00:00`));
             const dayEntries = days.get(c.ymd);
             const count = dayEntries?.length ?? 0;
             const dateWithToday =
