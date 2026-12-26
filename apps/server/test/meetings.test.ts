@@ -342,14 +342,16 @@ describe("meeting bot routes (ADR doug-0126)", () => {
 
     const rules = await owner(`${base}/hub-rules`, {
       method: "PUT",
-      json: { autoJoinMode: "auto_external", leadMinutes: 5 },
+      json: { autoJoinMode: "auto_external", leadMinutes: 5, followUpDays: 3 },
     });
     expect(rules.status).toBe(200);
     expect(await (await owner(`${base}/hub-rules`)).json()).toMatchObject({
       autoJoinMode: "auto_external",
       leadMinutes: 5,
+      followUpDays: 3,
       skipPrivate: true,
     });
+    expect((await owner(`${base}/hub-rules`, { method: "PUT", json: { followUpDays: 2 } })).status).toBe(400);
     const badRules = await owner(`${base}/hub-rules`, { method: "PUT", json: { autoJoinMode: "sometimes" } });
     expect(badRules.status).toBe(400);
 
@@ -514,6 +516,10 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     const item = digest.openActionItems[0]!;
     const sent = await member(`${base}/${item.sessionId}/action-items/${item.itemId}/send-to-project`, { json: {} });
     expect(sent.status).toBe(200);
+    expect((await member(`${base}/${hidden}/progress`)).status).toBe(403);
+    const progress = await member(`${base}/${item.sessionId}/progress`);
+    expect(progress.status).toBe(200);
+    expect(await progress.json()).toMatchObject([{ itemId: item.itemId, status: "todo", assignees: [] }]);
     const after = (await (await member(`${base}/insights?range=7d`)).json()) as { openActionItems: unknown[] };
     expect(after.openActionItems).toEqual([]);
 

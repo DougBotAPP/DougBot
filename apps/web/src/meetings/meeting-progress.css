@@ -1,0 +1,22 @@
+.meeting-progress,
+.meeting-progress ul {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+.meeting-progress {
+  padding-block: var(--space-2);
+}
+.meeting-progress .ac-link {
+  hyphens: auto;
+}
+.meeting-progress ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.meeting-progress > button {
+  justify-self: start;
+}

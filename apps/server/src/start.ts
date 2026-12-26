@@ -142,6 +142,7 @@ import {
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
+  sweepMeetingActions,
   syncHouseAgentSkills,
   vapidKeys,
   vapidSubject,
@@ -1322,6 +1323,9 @@ async function boot(
         await saveMissingTranscripts(engine.meetings).catch((error: unknown) =>
           log.warn("saving missing transcripts failed", { error: String(error) }),
         );
+        if (!stopping && !hold.held()) {
+          await sweepMeetingActions(engine.meetings).catch(() => log.warn("meeting action sweep failed"));
+        }
         if (!stopping && !hold.held() && adapters.meeting) {
           await autoJoinDueMeetings(engine.meetingsHub).catch((error: unknown) =>
             log.warn("meeting auto-join failed", { error: String(error) }),
