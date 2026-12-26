@@ -1,9 +1,16 @@
 import { type Executor, eq, schema } from "@dougbot/db";
+import { clipWhole } from "@dougbot/ui/clip";
+import { plainLine } from "@dougbot/ui/markdown";
 import { appAuthorOf } from "./integrations/author";
 import { previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import type { MessageView } from "./messages";
 import { isQuietNotice, isSilentAutoWork } from "./notices";
-import { notificationSnippet } from "./notifications";
+
+/** Plain text for a channel preview (`plainLine`), clipped on a whole grapheme (`clipWhole`), matching `notificationSnippet`. */
+function channelPreviewSnippet(text: string | null | undefined, max: number): string {
+  if (!text) return "";
+  return clipWhole(plainLine(text, max), max);
+}
 
 /** Length of a channel's last-message preview (plain text). */
 export const CHANNEL_PREVIEW_LENGTH = 140;
@@ -51,7 +58,7 @@ export function activityDelta(message: MessageView): ActivityDelta | null {
     authorType: message.author.type,
     authorId: message.author.type === "app" ? null : message.author.id,
     authorName: message.author.type === "app" ? (appAuthorOf(meta)?.name ?? null) : null,
-    preview: notificationSnippet(readableBody(message.body, meta), CHANNEL_PREVIEW_LENGTH),
+    preview: channelPreviewSnippet(readableBody(message.body, meta), CHANNEL_PREVIEW_LENGTH),
     meta: previewMeta(meta),
     mediaKind: previewMediaKind(message.body, meta),
   };
