@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { encodeSocks5Addr, isPublicIp, startMeetingEgress } from "./proxy";
+import { encodeSocks5Addr, isPublicIp, readCappedBody, startMeetingEgress } from "./proxy";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -101,4 +101,97 @@ describe("meeting-egress (doug-0126)", () => {
     });
     expect(strictRes.status).toBe(502);
   });
+});
+
+test("allows only V1 and V2 operations, caps bodies and strips credentials", async () => {
+  let count = 0;
+  const bot = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      count++;
+      if (new URL(req.url).pathname.endsWith("/redirect")) return Response.redirect(`${req.url}/feed`);
+      return Response.json({ headers: Object.fromEntries(req.headers), length: (await req.bytes()).length });
+    },
+  });
+  cleanups.push(async () => bot.stop(true));
+  const bridgeKey = "v2-egress-test-bridge";
+  const proxy = await startMeetingEgress({
+    bridgeKey,
+    meetingBotUrl: `http://127.0.0.1:${bot.port}`,
+    controlHost: "127.0.0.1",
+    proxyHost: "127.0.0.1",
+  });
+  cleanups.push(proxy.close);
+  const call = (path: string, method = "PUT", size = 0) =>
+    fetch(`http://127.0.0.1:${proxy.controlPort}${path}`, {
+      method,
+      body: size ? new Uint8Array(size) : undefined,
+      headers: {
+        authorization: `Bearer ${bridgeKey}`,
+        cookie: "secret=1",
+        "x-extra": "hidden",
+        "x-meeting-boot-id": "boot",
+        "x-meeting-epoch": "epoch",
+        "content-type": "application/octet-stream",
+      },
+    });
+  const base = "/v2/sessions/s/";
+  for (const [path, limit] of [
+    ["/v1/sessions/s", 65536],
+    [`${base}speech/a`, 2048],
+    [`${base}screen/a`, 2048],
+    [`${base}speech/a/pcm/1?final=1`, 16384],
+    [`${base}screen/a/pcm/2?ptsMs=10`, 16384],
+    [`${base}screen/a/frame/0`, 262144],
+  ] as const) {
+    const before = count;
+    expect((await call(path, "PUT", limit + 1)).status).toBe(413);
+    expect(count).toBe(before);
+    const res = await call(path, "PUT", limit);
+    const data = (await res.json()) as { headers: Record<string, string>; length: number };
+    expect(data.length).toBe(limit);
+    expect(data.headers).toMatchObject({
+      "x-meeting-boot-id": "boot",
+      "x-meeting-epoch": "epoch",
+      "content-type": "application/octet-stream",
+    });
+    for (const key of ["authorization", "cookie", "x-extra"]) expect(data.headers[key]).toBeUndefined();
+  }
+  for (const [path, method] of [
+    [`${base}media`, "GET"],
+    [`${base}screen/a`, "DELETE"],
+    [`${base}speech/t`, "DELETE"],
+    ["/v1/sessions/s/feed?after=1&wait=0", "GET"],
+    ["/v1/sessions/s/audio/10", "GET"],
+    ["/v1/sessions/s/ack", "POST"],
+    ["/v1/sessions/s/leave", "POST"],
+    ["/v1/sessions/s", "DELETE"],
+  ] as const)
+    expect((await call(path, method)).status).toBe(200);
+  expect((await call("/v1/sessions/redirect")).status).toBe(502);
+  const before = count;
+  for (const path of [
+    "/health",
+    "/v1/sessions/s/other",
+    `${base}media`,
+    `${base}speech/t/frame/1`,
+    `${base}screen/abc%2Fdef`,
+    `${base}screen/a/pcm/-1`,
+    `${base}speech/t/pcm/1?final=2`,
+    `${base}screen/a/frame/0?url=http://localhost`,
+  ])
+    expect((await call(path)).status).toBe(404);
+  expect(count).toBe(before);
+});
+
+test("caps a streamed request with no content length", async () => {
+  const stream = new ReadableStream({
+    start(c) {
+      c.enqueue(new Uint8Array(1800));
+      c.enqueue(new Uint8Array(249));
+      c.close();
+    },
+  });
+  expect(await readCappedBody(new Request("http://localhost/", { method: "PUT", body: stream }), 2048)).toBeNull();
 });

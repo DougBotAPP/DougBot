@@ -1026,7 +1026,7 @@
       "title": "あなたを待っています",
       "subtitle": "いま注目すべきこと",
       "waiting": "あなたの返事が必要",
-      "unread": "未読",
+      "unread": "未読の会話",
       "review": "レビュー中",
       "inReview": "レビュー中",
       "working": "作業中のエージェント",
@@ -1037,8 +1037,8 @@
       "agentChat": "エージェントとの会話",
       "channel": "グループ",
       "reason": {
-        "approval": "承認を求めています",
-        "question": "質問しました"
+        "approval": "承認",
+        "question": "質問"
       }
     },
     "rowOptions": "{{name}}のオプション",
@@ -3823,6 +3823,16 @@
       "action": "チームのアクション"
     },
     "empty": "「{{q}}」に一致するものは見つかりませんでした。",
+    "recovery": {
+      "empty": "このフィルターに一致する結果はありません。",
+      "during": "{{period}} の検索結果はありません。",
+      "show": "{{filter}}を外して{{results}}を表示",
+      "date": "日付の条件",
+      "kind": "種類のフィルター",
+      "filter": "「{{filter}}」",
+      "removed": "フィルター「{{filter}}」を外しました。",
+      "undo": "元に戻す"
+    },
     "hint": "参加しているチャンネルを検索します。",
     "inChannel": "#{{channel}}",
     "count_other": "{{count}}件の結果",
@@ -4686,6 +4696,19 @@
     }
   },
   "origin": {
+    "loadingMemory": "メモリを開いています…",
+    "unavailable": "このメモリは利用できません。",
+    "teamMemory": "チームのメモリ",
+    "agentMemory": "{{name}} のメモリ",
+    "personal": "個人の設定",
+    "restricted": "元の会話を閲覧できる人のみアクセス可能",
+    "copies": "エージェントのコピーにも適用",
+    "suggest": "修正を提案",
+    "newText": "修正案",
+    "review": "レビューを依頼",
+    "pending": "修正案をレビュー中",
+    "approval": "承認されるまでは現在の内容が適用されます。",
+    "replaced": "このバージョンはすでに使用されていません。",
     "chat": "この会話にもあります",
     "document": "文書内で確認",
     "web": "ウェブで確認",
@@ -9119,6 +9142,7 @@
     "sourcesHelp": "このスペシャリストが見守る業務領域を選びます。何もチェックされていないときは、見られるすべてを見守ります。",
     "sourcesAll": "エージェントが見られるすべて",
     "sectors": {
+      "connectors": "アプリとデータベース",
       "kanban": "ボード",
       "tasks": "タスク",
       "whatsapp": "WhatsApp",
@@ -12340,6 +12364,12 @@
     "proposes": "<b>{{agent}}</b>からの提案 · {{target}}",
     "proposesMany": "<b>{{agent}}</b>からの提案 · {{count}}体のエージェントの指示",
     "proposesManyChanges": "<b>{{agent}}</b>からの提案 · {{count}}体のエージェントの変更",
+    "memoryTitle": "{{name}} のメモリを修正",
+    "memoryTeamTitle": "チームのメモリを修正",
+    "memoryRequest": "チャットの回答の参照元から修正が提案されました。",
+    "memoryRefuse": "却下すると、現在の内容が引き続き適用されます。",
+    "memoryBy": "{{name}} からの提案",
+    "memoryAuthor": "チームメンバー",
     "targetInstructions": "{{name}}の指示",
     "targetInstructions_female": "{{name}}の指示",
     "targetRole": "{{name}}のロール",
@@ -15003,6 +15033,11 @@
         "name": "メールの返信案を作る",
         "text": "メールが届くと、エージェントが返信案を作ります。",
         "prompt": "届いたメールを読み、内容と緊急度を教えてください。返信案を書きますが、送信はしないでください。"
+      },
+      "review": {
+        "name": "連携先の概要",
+        "text": "このアカウントの最新情報、未対応の作業、改善の機会をまとめます。",
+        "prompt": "このアカウントの変更点と注意が必要な点を要約してください。私が承認できるように、タスクや自動化の案を提案してください。"
       },
       "inbox": {
         "name": "返信が必要なメール",
@@ -19236,7 +19271,8 @@
       "ok": "完了"
     },
     "routine": {
-      "inbox": "{{name}}があなたのメールを読み、返信が必要なものを下書き付きでDMで送ります。",
+      "inbox": "{{name}}がメールの要約を期限や返信案とあわせてDMで送ります。",
+      "review": "{{name}}が要約をDMで送り、承認を求めるタスクや自動化の案を提示します。",
       "dayPlan": "{{name}}があなたのカレンダーを見て、今日の会議と準備することをDMで送ります。",
       "failed": "{{name}}が拒否、返金、異議申し立てを確認し、DMで知らせます。",
       "leads": "{{name}}がCRMに入った人を確認し、誰から始めるかをDMで伝えます。",
@@ -19255,6 +19291,7 @@
       "undo": "元に戻す",
       "undone": "ルーティンを取り消しました",
       "notCreated": "ルーティンを作成できませんでした。ルーティンから作成できます。",
+      "saveFailed": "フォローアップをオフにできませんでした。ルーティンを確認してください。",
       "mailboxOnly": "{{address}}のメールボックスのみ。"
     },
     "telegram": {
@@ -20322,6 +20359,7 @@
     "rightHand": {
       "permanent": "右腕はワークスペースの一部で、チャンネルには入りません。@メンションすれば、どのチャンネルでも呼べます。",
       "updateApp": "このアプリは古いため、このカードを適用できません。アプリを更新するか、設定で変更してください。",
+      "browserAccess": "ブラウザへのアクセスを変更できませんでした。エージェントのアクセス設定で権限を確認してください。",
       "nobodyNew": "このカードの全員が、すでに参加しているか招待済みです。カードを破棄するか、「メンバーと招待」で招待を再送してください。"
     },
     "agent": {
@@ -26435,7 +26473,11 @@
       "name": "会議のタイトル(任意)",
       "namePlaceholder": "例: プロダクト定例",
       "submit": "会議に参加する",
-      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。"
+      "viaDougBot": "この通話には DougBot 自身のボットが参加します。音声は dougbot.app を経由してここに届き、そこには保存されません。",
+      "descriptionInteractive": "DougBotは見える形で参加し、通話を文字起こしして、名前を呼ばれると声で答え、画面も共有できます。開始前に通話のチャットへ<code>notes stop</code>付きでお知らせします。",
+      "interactive": "ライブアシスタント（音声と画面）",
+      "interactiveHint": "名前を呼ばれると応答し、ワークスペースのデータを調べて画面を共有します。",
+      "interactiveGuestHint": "インタラクティブモードはこのサーバー独自のボットを使います（dougbot.app ではありません）。ワーカーに Google アカウントがない場合はゲストとして参加します。"
     },
     "capture": {
       "action": "会議を録音",
@@ -26474,7 +26516,10 @@
       "showTranscript": "文字起こしを見る(抜粋: {{n}})",
       "gap": "欠落",
       "participant": "参加者",
-      "reason": "理由: {{reason}}"
+      "reason": "理由: {{reason}}",
+      "silence": "黙らせる",
+      "stopShare": "画面を止める",
+      "sharingScreen": "共有中: {{label}}"
     },
     "status": {
       "requested": "参加の準備をしています…",
@@ -26531,7 +26576,15 @@
       "platformState": "{{name}}: {{state}}",
       "active": "進行中の会議({{n}})",
       "leave": "退出する",
-      "transcript": "文字起こし →"
+      "transcript": "文字起こし →",
+      "interactive": "ライブアシスタントを標準でオン（音声と画面）",
+      "interactiveHint": "名前を呼ばれたときに声で答え、ワークスペースのデータを調べて画面を共有できるようにします。",
+      "voice": "通話中の音声",
+      "voiceAuto": "自動（デフォルト）",
+      "voicePaidOwn": "自分の API キーを使用しています。",
+      "voicePaidWallet": "Doug Wallet から課金されます。クレジットを使わずに自分の OpenAI アカウントを使うには設定で API キーを追加してください。",
+      "voiceMissing": "通話で音声を使うには、設定で OpenAI API キーを追加するか Doug Wallet にクレジットをチャージしてください。",
+      "voiceLocalOnly": "音声がサーバー外に出ないよう、「ローカルのみ」モードではライブ音声が無効です。"
     },
     "hub": {
       "title": "会議",
@@ -26712,6 +26765,13 @@
         "speakers": "話者ごとの参加",
         "meetings_other": "{{count}} 件の会議"
       }
+    },
+    "assistant": {
+      "idle": "待機中",
+      "listening": "名前を待機中",
+      "thinking": "データを検索中…",
+      "speaking": "通話で発言中",
+      "sharing": "画面を共有中"
     }
   },
   "presence": {
@@ -27838,7 +27898,9 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました"
+        "writing": "書きました",
+        "speakingInMeeting": "会議で発言しました",
+        "sharingMeetingScreen": "会議で画面を共有しました"
       }
     },
     "activity": {
@@ -27991,7 +28053,9 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中"
+      "usingTool": "ツールを使用中",
+      "speakingInMeeting": "会議で発言中",
+      "sharingMeetingScreen": "会議で画面を共有中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",

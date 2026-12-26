@@ -1792,7 +1792,7 @@ button.vd-fold {
   height: 8px;
   border-radius: 50%;
   background: var(--vd-accent);
-  animation: vd-step-beat 1.4s ease-in-out infinite;
+  animation: vd-step-beat 1.4s ease-in-out 1;
 }
 /* A step of its plan still to come (`agent.plan`): the empty dot, its words quiet. */
 .vd-timeline__step[data-state="next"] .vd-timeline__text > span {
@@ -5743,7 +5743,7 @@ html[data-theme]
   }
 
   /* The agent's docked panel slides in from its edge. */
-  .members-side.dm-side {
+  .members-side.dm-side:not([aria-hidden="true"]) {
     animation: vd-panel-in 300ms var(--vd-in) backwards;
   }
 
@@ -6057,7 +6057,7 @@ html[data-theme] .ac-menu .ac-mo__item,
 .vd-now__task[data-state="running"] .vd-now__dot {
   background: var(--vd-accent);
   box-shadow: 0 0 8px color-mix(in srgb, var(--vd-accent) 60%, transparent);
-  animation: vd-now-pulse 1.6s ease-in-out infinite;
+  animation: vd-now-pulse 1.6s ease-in-out 1;
 }
 .vd-now__task:is([data-state="waiting_approval"], [data-state="waiting_input"]) .vd-now__dot {
   background: transparent;

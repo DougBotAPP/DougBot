@@ -910,6 +910,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       get: (orgId, sessionId, limit) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
       leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
+      speak: (orgId, sessionId, input) => request(`${org(orgId)}/meetings/${enc(sessionId)}/speak`, { json: input }),
+      silence: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/silence`, { json: {} }),
+      share: (orgId, sessionId, input) => request(`${org(orgId)}/meetings/${enc(sessionId)}/share`, { json: input }),
+      stopShare: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/share`, { method: "DELETE" }),
       upcoming: (orgId, options) =>
         request(`${org(orgId)}/meetings/upcoming${options?.days ? `?days=${options.days}` : ""}`),
       syncUpcoming: (orgId, options) =>
@@ -1453,12 +1457,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       access: (orgId) => request(`${org(orgId)}/github/access`),
     },
     search: {
-      query: (orgId, input) =>
+      query: (orgId, input, signal) =>
         field("hits", `${org(orgId)}/search`, {
+          signal,
           query: { q: input.q, kinds: input.kinds?.join(","), limit: input.limit, ...filterQuery(input.filters) },
         }),
     },
     memory: {
+      source: (orgId, messageId, id) => request(`${org(orgId)}/messages/${enc(messageId)}/memories/${enc(id)}`),
+      suggest: (orgId, messageId, id, json) =>
+        request(`${org(orgId)}/messages/${enc(messageId)}/memories/${enc(id)}`, { json }),
       listAll: (orgId) => field("memories", `${org(orgId)}/memories`),
       listTeam: (orgId) => field("memories", `${org(orgId)}/team-memories`),
       strategies: (orgId) => field("strategies", `${org(orgId)}/strategies`),

@@ -197,9 +197,9 @@ services:
     logging: *logs
 
   meeting-bot:
-    # O navegador que só escuta o Google Meet e o Microsoft Teams (docs/adr/doug-0126-meeting-bot.md). Só na
-    # meeting-media (interna): não alcança o servidor, o Postgres nem a internet, a não ser pelo proxy do
-    # meeting-egress. Não guarda chave nenhuma.
+    # Navegador para Google Meet e Microsoft Teams (docs/adr/doug-0126-meeting-bot.md,
+    # docs/adr/doug-0238-meeting-live-assistant.md). Só na meeting-media (interna): não alcança o servidor, o Postgres
+    # nem a internet, a não ser pelo proxy do meeting-egress. Não guarda chave nenhuma.
     image: "${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}"
     environment:
       PORT: "8092"

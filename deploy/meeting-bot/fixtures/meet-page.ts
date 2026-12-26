@@ -66,6 +66,7 @@ export interface MeetPage {
   send?: "failOnce" | "noEcho" | "keepDraft" | "lateError" | "immediateError" | "unrelated";
   leaveMs?: number;
   dialog?: boolean;
+  presentation?: "direct" | "menu";
   joinNotice?: "beforeLobby" | "afterLobby" | "ptRecording";
 }
 
@@ -223,6 +224,14 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
     root.append(dialog);
     dialog.showModal();
   }
+  let display: MediaStream | null = null;
+  function takeover() {
+    for (const t of display?.getTracks() ?? []) t.stop();
+    display = null;
+  }
+  function organizerMute() {
+    root.querySelector<HTMLButtonElement>('button[data-is-muted="false"][aria-label*="micro" i]')?.click();
+  }
   function admit() {
     state.admitted = true;
     root.replaceChildren();
@@ -247,7 +256,32 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
       root.append(dialog);
       dialog.showModal();
     }
-    button("Present now", () => state.wrongClicks.push("Present now"));
+    toggle("microphone", label.mic);
+    const start = async () => {
+      display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      if (display.getTracks().some((t) => t.readyState === "live")) {
+        present.ariaLabel = "Stop presenting";
+      }
+    };
+    const present = button("Present now", () => {
+      if (display || present.ariaLabel === "Stop presenting") {
+        takeover();
+        present.ariaLabel = "Present now";
+      } else if (scenario.presentation === "menu") {
+        const menu = document.createElement("section");
+        menu.setAttribute("role", "dialog");
+        root.append(menu);
+        button("Close", () => state.wrongClicks.push("Close presentation"), menu);
+        button(
+          "Your entire screen",
+          () => {
+            menu.remove();
+            void start();
+          },
+          menu,
+        ).setAttribute("role", "menuitem");
+      } else void start();
+    });
     if (scenario.chat === "absent") return;
     let timer: number;
     const chat = button(label.chat, () => {
@@ -336,7 +370,17 @@ function guestPage(scenario: MeetPage, label: (typeof labels)[keyof typeof label
   }
 
   Object.assign(window, {
-    meet: { state, message, addParticipant, people, remove: () => end("You were removed from the meeting"), scenario },
+    meet: {
+      state,
+      message,
+      organizerMute,
+      takeover,
+      display: () => display,
+      addParticipant,
+      people,
+      remove: () => end("You were removed from the meeting"),
+      scenario,
+    },
   });
   switch (scenario.onLoad) {
     case "blocked":

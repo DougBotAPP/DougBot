@@ -17,7 +17,7 @@ import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
 import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter, workspaceOf } from "./kit";
-import { walletRelayMeetingsRoutes, walletRelayMeetingsServed } from "./meetings";
+import { walletRelayMeetingsInteractiveServed, walletRelayMeetingsRoutes, walletRelayMeetingsServed } from "./meetings";
 import { walletRelayPhoneHookRoutes, walletRelayPhoneRoutes } from "./phone";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
 import { walletRelayVoiceHints, walletRelayVoiceRoutes } from "./voice";
@@ -119,7 +119,11 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
         // What the relay serves free beside the wallet (addendum 2026-12-11): an id list keeps every
         // `WalletServiceId` reader as it was.
-        capabilities: { gifs: walletRelayGifsServed(deps), meetings: await walletRelayMeetingsServed(deps) },
+        capabilities: {
+          gifs: walletRelayGifsServed(deps),
+          meetings: await walletRelayMeetingsServed(deps),
+          meetingsInteractive: await walletRelayMeetingsInteractiveServed(deps),
+        },
       },
       200,
     );

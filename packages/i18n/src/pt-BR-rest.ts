@@ -13,6 +13,19 @@ import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
   origin: {
+    loadingMemory: "Abrindo memória…",
+    unavailable: "Esta memória não está disponível para consulta.",
+    teamMemory: "Memória do time",
+    agentMemory: "Memória de {{name}}",
+    personal: "Preferência pessoal",
+    restricted: "Acesso restrito à conversa de origem",
+    copies: "Inclui as cópias do agente",
+    suggest: "Sugerir correção",
+    newText: "Texto sugerido",
+    review: "Pedir revisão",
+    pending: "Correção em revisão",
+    approval: "O texto atual continua valendo até a aprovação.",
+    replaced: "Esta versão já não está em uso.",
     chat: "Também nesta conversa",
     document: "Encontrado no documento",
     web: "Encontrado na internet",
@@ -1345,6 +1358,16 @@ export const ptBRRest = {
     all: "Tudo",
     kinds: { message: "Mensagens", context_item: "Contexto", action: "Ações do time" },
     empty: "Nada encontrado com “{{q}}”.",
+    recovery: {
+      empty: "Nada encontrado com esses filtros.",
+      during: "Sem resultados em {{period}}.",
+      show: "Ver {{results}} sem {{filter}}",
+      date: "a data",
+      kind: "o filtro de tipo",
+      filter: "“{{filter}}”",
+      removed: "Filtro “{{filter}}” removido.",
+      undo: "Desfazer",
+    },
     hint: "Busca nos grupos em que você está.",
     inChannel: "em #{{channel}}",
     count_one: "{{count}} resultado",
@@ -5155,6 +5178,7 @@ export const ptBRRest = {
       "Escolha quais setores desta operação entram no acompanhamento deste especialista. Se nenhum estiver marcado, ele vigia todos os que pode ver.",
     sourcesAll: "Tudo o que o agente acessa",
     sectors: {
+      connectors: "Apps e bancos de dados",
       kanban: "Quadros",
       tasks: "Tarefas",
       whatsapp: "WhatsApp",
@@ -8527,6 +8551,12 @@ export const ptBRRest = {
     proposes: "<b>{{agent}}</b> propõe · {{target}}",
     proposesMany: "<b>{{agent}}</b> propõe · como {{count}} agentes trabalham",
     proposesManyChanges: "<b>{{agent}}</b> propõe · mudanças em {{count}} agentes",
+    memoryTitle: "Corrigir a memória de {{name}}",
+    memoryTeamTitle: "Corrigir a memória do time",
+    memoryRequest: "Correção sugerida na fonte de uma resposta do chat.",
+    memoryRefuse: "Se recusar, o texto atual continua valendo.",
+    memoryBy: "Sugestão de {{name}}",
+    memoryAuthor: "Membro do time",
     targetInstructions: "como o {{name}} trabalha",
     targetInstructions_female: "como a {{name}} trabalha",
     targetRole: "função do {{name}}",
@@ -11257,6 +11287,11 @@ export const ptBRRest = {
         text: "Quando chegar um email, o agente prepara a resposta.",
         prompt:
           "Leia o email que chegou e diga do que se trata e o quanto é urgente. Escreva uma sugestão de resposta, sem enviar.",
+      },
+      review: {
+        name: "Resumo da conexão",
+        text: "Novidades, pendências e oportunidades desta conta.",
+        prompt: "Resuma o que mudou nesta conta e o que exige atenção. Sugira tarefas ou automações para eu aprovar.",
       },
       inbox: {
         name: "Emails que pedem resposta",
@@ -17027,7 +17062,8 @@ export const ptBRRest = {
     },
     /** The routine that comes on with the connection (ADR 0242): what it does, with the agent's name in it. */
     routine: {
-      inbox: "{{name}} lê seus emails e te manda no privado o que precisa de resposta, já com rascunho.",
+      inbox: "{{name}} resume seus emails no privado, destaca prazos e sugere respostas.",
+      review: "{{name}} resume as novidades no privado e sugere tarefas e automações para você aprovar.",
       dayPlan: "{{name}} olha sua agenda e te manda no privado as reuniões do dia e o que preparar.",
       failed: "{{name}} confere recusas, reembolsos e contestações e te manda no privado.",
       leads: "{{name}} vê quem chegou no CRM e te manda no privado por quem começar.",
@@ -17050,6 +17086,7 @@ export const ptBRRest = {
       undo: "Desfazer",
       undone: "Rotina desfeita",
       notCreated: "Não deu para criar a rotina. Dá para criar em Rotinas.",
+      saveFailed: "Não foi possível desligar o acompanhamento. Confira suas rotinas.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Só a caixa {{address}}.",
     },
@@ -18159,6 +18196,8 @@ export const ptBRRest = {
       permanent:
         "O braço direito faz parte do workspace e fica fora dos canais. Uma @menção o chama em qualquer um deles.",
       updateApp: "Este app é antigo demais para aplicar este card. Atualize o app ou faça a mudança nas Configurações.",
+      browserAccess:
+        "Não foi possível alterar o acesso ao navegador. Confira as permissões em Ferramentas e acesso do agente.",
       nobodyNew:
         "Todo mundo deste card já está aqui ou já foi convidado. Descarte o card ou reenvie um convite em Membros e convites.",
     },
@@ -25657,9 +25696,15 @@ export const ptBRRest = {
       title: "Entrar em reunião externa",
       description:
         "O DougBot Notes entra visível e só escuta. Ele anuncia no chat da chamada, com <code>notes stop</code>, antes de transcrever, e entrega a ata e a transcrição completa no Drive ao final.",
+      descriptionInteractive:
+        "O DougBot entra visível, transcreve a chamada, responde por voz quando chamado pelo nome e pode compartilhar a tela. Ele anuncia isso no chat da chamada, com <code>notes stop</code>, antes de começar.",
       url: "Link da reunião (Google Meet ou Microsoft Teams)",
       name: "Título da reunião (opcional)",
       namePlaceholder: "Ex.: Sync de Produto",
+      interactive: "Assistente ao vivo (voz e tela)",
+      interactiveHint: "Responde quando chamado pelo nome, busca dados do workspace e compartilha a tela.",
+      interactiveGuestHint:
+        "O modo interativo usa o bot próprio da instalação (não o do dougbot.app). Sem conta Google conectada no worker, ele entra como convidado.",
       submit: "Entrar na reunião",
       /** Under the link, where DougBot's own bot answers for this server's. */
       viaDougBot:
@@ -25692,6 +25737,9 @@ export const ptBRRest = {
     },
     card: {
       leave: "Sair da reunião",
+      silence: "Silenciar",
+      stopShare: "Parar tela",
+      sharingScreen: "Compartilhando: {{label}}",
       admitHint:
         "O Meet pode mostrar só Negar para um bot. Quem está na sala abre o menu ⋮ ao lado dele e permite a entrada.",
       noticeConfirmed: "Aviso confirmado no chat",
@@ -25720,6 +25768,13 @@ export const ptBRRest = {
       interrupted: "Encerrada parcialmente",
       failed: "Não foi possível continuar",
     },
+    assistant: {
+      idle: "Assistente em espera",
+      listening: "Ouvindo pelo nome",
+      thinking: "Buscando dados…",
+      speaking: "Falando na chamada",
+      sharing: "Compartilhando tela",
+    },
     failure: {
       captcha: "A plataforma exibiu CAPTCHA, e o bot nunca contorna um.",
       bot_blocked:
@@ -25747,6 +25802,17 @@ export const ptBRRest = {
       displayNameHint: "Sem parênteses, para funcionar no Teams.",
       logo: "Logo oficial do DougBot na câmera (1 FPS)",
       logoHint: "Exibe o ícone oficial do DougBot no tile da chamada, mesmo entrando como convidado.",
+      interactive: "Assistente ao vivo por padrão (voz e tela)",
+      interactiveHint:
+        "Permite que o assistente responda por voz quando chamado pelo nome, busque dados do workspace e compartilhe a tela.",
+      voice: "Voz na chamada",
+      voiceAuto: "Automática (padrão)",
+      voicePaidOwn: "Usando sua própria chave de API.",
+      voicePaidWallet:
+        "Cobrado pela Carteira Doug. Para usar sua conta OpenAI sem gastar créditos, adicione sua chave de API em Configurações.",
+      voiceMissing:
+        "Adicione sua chave de API da OpenAI em Configurações ou créditos na Carteira Doug para habilitar voz nas chamadas.",
+      voiceLocalOnly: "Voz ao vivo desativada em “Somente local” para que nenhum áudio vá para provedores externos.",
       relay: "Bot do DougBot no Google Meet",
       relayHint:
         "Entra com a conta Google dele quando o seu bot não tem uma. O áudio passa pelo dougbot.app e não fica guardado lá.",
@@ -27150,6 +27216,8 @@ export const ptBRRest = {
         sendingWhatsApp: "Mandou uma mensagem no WhatsApp",
         joiningMeeting: "Entrou numa reunião",
         followingMeeting: "Acompanhou a reunião",
+        speakingInMeeting: "Falou na reunião",
+        sharingMeetingScreen: "Compartilhou tela na reunião",
         leavingMeeting: "Saiu da reunião",
         checkingMeetings: "Olhou as próximas reuniões",
         schedulingMeeting: "Marcou uma reunião",
@@ -27307,6 +27375,8 @@ export const ptBRRest = {
       sendingWhatsApp: "mandando uma mensagem no WhatsApp",
       joiningMeeting: "entrando numa reunião",
       followingMeeting: "acompanhando a reunião",
+      speakingInMeeting: "falando na reunião",
+      sharingMeetingScreen: "compartilhando tela na reunião",
       leavingMeeting: "saindo da reunião",
       checkingMeetings: "vendo as próximas reuniões",
       schedulingMeeting: "marcando uma reunião",

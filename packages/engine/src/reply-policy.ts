@@ -131,6 +131,8 @@ export function replyPolicyFor(
   const notice = trigger?.meta?.notice as
     | { kind?: unknown; refs?: { report?: unknown; issueId?: unknown } }
     | undefined;
+  // Someone in an external call asked aloud and is waiting to hear the answer.
+  if (notice?.kind === "meeting_request") return { mayPass: false, background: false };
   if (typeof notice?.kind === "string" && INFORMING_NOTICES.has(notice.kind))
     return { mayPass: true, background: false };
   // What the server found watching Gestão de projetos is handled out of sight: the person hears only what needs them.
