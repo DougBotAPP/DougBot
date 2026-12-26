@@ -21,6 +21,7 @@
     },
     "preview": {
       "extends": "base",
+      "channel": "preview",
       "distribution": "internal",
       "env": {
         "APP_VARIANT": "preview",
@@ -37,6 +38,7 @@
     },
     "apk": {
       "extends": "base",
+      "channel": "apk",
       "environment": "production",
       "autoIncrement": true,
       "env": {
@@ -53,6 +55,7 @@
     },
     "production": {
       "extends": "base",
+      "channel": "production",
       "environment": "production",
       "autoIncrement": true,
       "env": {
