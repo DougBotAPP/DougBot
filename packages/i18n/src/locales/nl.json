@@ -20772,6 +20772,7 @@
       "aiFailed": "De AI van het nummer heeft niet geantwoord. Probeer het opnieuw.",
       "metaUnsupported": "Een nummer op de officiële API van Meta kan dit niet.",
       "noPix": "Voeg eerst een Pix-sleutel toe in de instellingen van het nummer.",
+      "saleAmount": "Voer een geldig verkoopbedrag groter dan nul in.",
       "shortcutTaken": "Een ander snel antwoord gebruikt deze snelkoppeling al.",
       "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw.",
       "suggestionStale": "Deze suggestie is al verstuurd of gewijzigd."

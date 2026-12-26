@@ -1,5 +1,6 @@
 import { and, type Executor, eq, gt, rowsOf, schema, sql } from "@dougbot/db";
 import { UUID } from "./authority";
+import { cachesEnabled, hasOrgResource, memoizedRunRead } from "./cache";
 import { cutText } from "./format";
 
 const { agentQuestions, browserHandoffs, channels, messages, secretRequests } = schema;
@@ -90,8 +91,46 @@ function openRequestQueries(db: Executor, orgId: string, agentId: string, channe
   };
 }
 
+/** Which of the three open-request tables have any row for `orgId` (skips empty-table scans on warm caches). */
+async function openRequestTablesPresent(db: Executor, orgId: string) {
+  if (!cachesEnabled() || "rollback" in db) return { handoffs: true, secrets: true, questions: true };
+  const [handoffs, secrets, questions] = await Promise.all([
+    hasOrgResource(orgId, "browserHandoffs", async () => {
+      const [row] = await db
+        .select({ id: browserHandoffs.id })
+        .from(browserHandoffs)
+        .where(eq(browserHandoffs.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    }),
+    hasOrgResource(orgId, "secretRequests", async () => {
+      const [row] = await db
+        .select({ id: secretRequests.id })
+        .from(secretRequests)
+        .where(eq(secretRequests.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    }),
+    hasOrgResource(orgId, "agentQuestions", async () => {
+      const [row] = await db
+        .select({ id: agentQuestions.id })
+        .from(agentQuestions)
+        .where(eq(agentQuestions.orgId, orgId))
+        .limit(1);
+      return Boolean(row);
+    }),
+  ]);
+  return { handoffs, secrets, questions };
+}
+
 /** Whether the agent has any open request in this conversation: one query, asked on every tool listing. */
 export async function hasOpenRequest(db: Executor, orgId: string, agentId: string, channelId: string) {
+  const present = await openRequestTablesPresent(db, orgId);
+  if (!present.handoffs && !present.secrets && !present.questions) return false;
+  if (!("rollback" in db)) {
+    const rows = await openRequestsOf(db, orgId, agentId, channelId);
+    return rows.length > 0;
+  }
   const q = openRequestQueries(db, orgId, agentId, channelId);
   const [row] = rowsOf<{ open: boolean }>(
     await db.execute(sql`select (exists(${q.handoffs}) or exists(${q.secrets}) or exists(${q.questions})) as open`),
@@ -106,10 +145,27 @@ export async function openRequestsOf(
   agentId: string,
   channelId: string,
 ): Promise<OpenRequest[]> {
-  // One statement: it is read before the model call on every turn with tools (packages/engine/test/budget-queries).
-  const q = openRequestQueries(db, orgId, agentId, channelId);
-  const rows = await q.handoffs.unionAll(q.secrets).unionAll(q.questions);
-  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const load = async (): Promise<OpenRequest[]> => {
+    const present = await openRequestTablesPresent(db, orgId);
+    if (!present.handoffs && !present.secrets && !present.questions) return [];
+    // One statement: it is read before the model call on every turn with tools (packages/engine/test/budget-queries).
+    const q = openRequestQueries(db, orgId, agentId, channelId);
+    const active = [
+      ...(present.handoffs ? [q.handoffs] : []),
+      ...(present.secrets ? [q.secrets] : []),
+      ...(present.questions ? [q.questions] : []),
+    ];
+    let combined = active[0];
+    if (!combined) return [];
+    for (let i = 1; i < active.length; i++) {
+      const next = active[i];
+      if (next) combined = combined.unionAll(next) as typeof combined;
+    }
+    const rows = await combined;
+    return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  };
+  if ("rollback" in db) return load();
+  return memoizedRunRead(`openRequests:${orgId}:${agentId}:${channelId}`, load);
 }
 
 const KIND_TEXT: Record<OpenRequest["kind"], string> = {

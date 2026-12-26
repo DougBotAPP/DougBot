@@ -64,6 +64,10 @@ function Versions({ review, w, version }: Props & { version?: number }) {
   const [attempt, retry] = useState(0);
   if (!before || !after) return <p>{w.feed.stale}</p>;
   const labels = [w.compare.before, w.compare.after];
+  const choices = [
+    list.filter((v) => v.version < after.version),
+    list.filter((v) => v.version > before.version),
+  ] as const;
   return (
     <div className="vr-compare__body">
       <div className="vr-compare__tools">
@@ -79,9 +83,10 @@ function Versions({ review, w, version }: Props & { version?: number }) {
                 size="sm"
                 aria-label={label}
                 value={String(i ? right : left)}
-                options={list
-                  .filter((v) => (i ? v.version > before.version : v.version < after.version))
-                  .map((v) => ({ value: String(v.version), label: `${label} · ${w.version(v.version)}` }))}
+                options={choices[i ? 1 : 0].map((v) => ({
+                  value: String(v.version),
+                  label: `${label} · ${w.version(v.version)}`,
+                }))}
                 onValueChange={(v) => (i ? setRight(Number(v)) : setLeft(Number(v)))}
               />
             ),

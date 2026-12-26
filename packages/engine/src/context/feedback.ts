@@ -294,25 +294,25 @@ export async function recordContextUse(
   used: string[] = itemIds,
 ) {
   if (itemIds.length === 0) return;
-  await db
-    .insert(contextUsage)
-    .values(itemIds.map((itemId) => ({ orgId, runId, itemId })))
-    .onConflictDoNothing();
-  const counted = itemIds.filter((id) => used.includes(id));
-  const sent = itemIds.filter((id) => !used.includes(id));
-  if (counted.length > 0)
-    await db
-      .update(contextItems)
-      .set({
-        useCount: sql`${contextItems.useCount} + 1`,
-        // Each use moves it less the more it already has, so the most used items stop climbing (ADR 0120).
-        relevance: sql`${contextItems.relevance} + 0.05 * (1 - ${contextItems.relevance})`,
-        lastUsedAt: new Date(),
-      })
-      .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, counted)));
-  if (sent.length > 0)
-    await db
-      .update(contextItems)
-      .set({ lastUsedAt: new Date() })
-      .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, sent)));
+  const uniqueIds = [...new Set(itemIds)];
+  const usedSet = new Set(used);
+  const counted = uniqueIds.filter((id) => usedSet.has(id));
+  const allLit = `{${uniqueIds.join(",")}}`;
+  const countedLit = `{${counted.join(",")}}`;
+  const now = new Date();
+  // Single atomic CTE: logs usage and refreshes relevance/use_count/last_used_at in one round-trip.
+  await db.execute(sql`
+    with ins as (
+      insert into ${contextUsage} (org_id, run_id, item_id)
+      select ${orgId}::uuid, ${runId}::uuid, u.id
+      from unnest(${allLit}::uuid[]) as u(id)
+      on conflict do nothing
+    )
+    update ${contextItems}
+    set
+      use_count = case when ${contextItems.id} = any(${countedLit}::uuid[]) then ${contextItems.useCount} + 1 else ${contextItems.useCount} end,
+      relevance = case when ${contextItems.id} = any(${countedLit}::uuid[]) then ${contextItems.relevance} + 0.05 * (1 - ${contextItems.relevance}) else ${contextItems.relevance} end,
+      last_used_at = ${now}
+    where ${contextItems.orgId} = ${orgId}::uuid and ${contextItems.id} = any(${allLit}::uuid[])
+  `);
 }

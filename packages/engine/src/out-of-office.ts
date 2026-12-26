@@ -49,11 +49,12 @@ export async function outOfOffice(
   const now = options.now ?? new Date();
   const ms = now.getTime();
   const computer = list.filter((a) => isComputerBrain(brainOf(a.brain)) && a.machineId);
+  const hasModelAgents = list.some((a) => !isComputerBrain(brainOf(a.brain)));
   const [accounts, machines, spent, orgBudget] = await Promise.all([
     accountUsages(db, orgId, computer),
     machineUsages(db, orgId, computer),
-    spentThisMonth(db, orgId, now),
-    orgDefaultAgentBudget(db, orgId),
+    hasModelAgents ? spentThisMonth(db, orgId, now) : Promise.resolve(new Map<string, number>()),
+    hasModelAgents ? orgDefaultAgentBudget(db, orgId) : Promise.resolve(0),
   ]);
   const budgetSpent = (a: OutOfOfficeAgent) => {
     const budget = a.monthlyBudgetNanoUsd ?? orgBudget;

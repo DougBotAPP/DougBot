@@ -321,6 +321,7 @@ export function TeachSkillDialog({ onClose, onSaved }: { onClose: () => void; on
             <Choice label={t("skills.teach.confirm")} checked={reviewed} change={setReviewed} disabled={saving} />
           </>
         )}
+        {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
       </DialogBody>
       {phase !== "start" && (
         <DialogFooter>
@@ -344,7 +345,6 @@ export function TeachSkillDialog({ onClose, onSaved }: { onClose: () => void; on
           )}
         </DialogFooter>
       )}
-      {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
     </Dialog>
   );
 }

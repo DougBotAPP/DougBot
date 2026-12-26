@@ -8,7 +8,7 @@ import { BROWSER_SCOPE, BROWSER_TOOL_INFO, BROWSER_TOOLS, DESKTOP_SCOPE, DESKTOP
 import { caches } from "./cache";
 import { queueConnectionCheck } from "./connection-check";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
-import { connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
+import { activeConnections, connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
 import { classifiedTools, customScope, isCustom, type ToolAccess } from "./connectors/custom";
 import { exposedToolName } from "./connectors/mcp";
 import { signInCoversTool } from "./connectors/native/oauth-scopes";
@@ -1097,16 +1097,9 @@ export async function pendingConnectors(
   offeredToolNames: Set<string>,
   agentId: string,
 ): Promise<PendingConnector[]> {
-  const live = await db
-    .select({ id: connectorConnections.id, status: connectorConnections.status })
-    .from(connectorConnections)
-    .where(
-      and(
-        eq(connectorConnections.orgId, orgId),
-        isNull(connectorConnections.revokedAt),
-        isNull(connectorConnections.ownerUserId),
-      ),
-    );
+  const live = (await activeConnections(db, orgId))
+    .filter((c) => c.ownerUserId === null)
+    .map((c) => ({ id: c.id, status: c.status }));
   if (live.length === 0) return [];
   const status = new Map(live.map((c) => [c.id, c.status]));
   const keys = await grantedScopeKeys(db, orgId, agentId);
