@@ -18,10 +18,20 @@ import {
 import type { AppInfo, WindowName } from "./host/types";
 import { readPref, writePref } from "./preferences";
 
+function sameWifiIphones(a: readonly WifiIphone[], b: readonly WifiIphone[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y || x.serial !== y.serial || x.name !== y.name || x.model !== y.model) return false;
+  }
+  return true;
+}
+
 /**
  * The iPhones on this Mac's Wi-Fi that trust it, from its server (`GET …/wifi-iphones`, for who may manage the Mac),
- * asked every `WIFI_IPHONES_POLL_MS` while `on`. `pick` picks one (and throws what the server said); `using` is the one
- * being picked.
+ * asked every `WIFI_IPHONES_POLL_MS` while `on` and visible. `pick` picks one (and throws what the server said);
+ * `using` is the one being picked.
  */
 export function useWifiIphones(
   at: { server: string | null; orgId: string | null; machineId: string | null },
@@ -33,20 +43,37 @@ export function useWifiIphones(
   const [using, setUsing] = useState<string | null>(null);
   useEffect(() => {
     if (!on || !server || !orgId || !machineId) {
-      setAvailable([]);
+      setAvailable((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     let live = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const apply = (next: WifiIphone[]) => {
+      if (!live) return;
+      setAvailable((prev) => (sameWifiIphones(prev, next) ? prev : next));
+    };
     const ask = () =>
       siteApi(host, server)
         .devices.wifiIphones(orgId, machineId)
-        .then((r) => live && setAvailable(r.available))
-        .catch(() => live && setAvailable([]));
-    void ask();
-    const timer = setInterval(() => void ask(), WIFI_IPHONES_POLL_MS);
+        .then((r) => apply(r.available))
+        .catch(() => apply([]));
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        if (timer === null) {
+          void ask();
+          timer = setInterval(() => void ask(), WIFI_IPHONES_POLL_MS);
+        }
+      } else if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
     return () => {
       live = false;
-      clearInterval(timer);
+      if (timer !== null) clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [host, server, orgId, machineId, on]);
   const pick = async (serial: string) => {

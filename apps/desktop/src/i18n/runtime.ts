@@ -24,14 +24,18 @@ export const i18nOptions = (lng: AppLocale, platform: Platform, device?: string)
   returnNull: false,
 });
 
+/** Shared non-desktop keys used by lightweight desktop windows (`joinNames` in `Popover`). */
+const DESKTOP_SHARED_STRINGS: LocaleStrings = { format: { list: "{{names, list}}" } };
+
 /** One language's shared strings, downloaded, with the desktop's own under `desktop`. */
 const bundleFor = (lng: AppLocale, webStrings: boolean) =>
-  Promise.all([webStrings ? loadStrings[lng]() : Promise.resolve({}), loadDesktopStrings(lng)]).then(
-    ([strings, desktop]) => ({
-      ...strings,
-      desktop: fillPluralGaps(lng, desktop),
-    }),
-  );
+  Promise.all([
+    webStrings ? loadStrings[lng]() : Promise.resolve(DESKTOP_SHARED_STRINGS),
+    loadDesktopStrings(lng),
+  ]).then(([strings, desktop]) => ({
+    ...strings,
+    desktop: fillPluralGaps(lng, desktop),
+  }));
 
 /** The app's instance with only `lng` and English (every key's fallback) loaded; English if `lng` can't load. */
 export async function loadDesktopI18n(

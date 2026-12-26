@@ -10,7 +10,16 @@
  * A local port can be reused by a new install. Only a recognized older DougBot server can claim its old host homes.
  */
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { validHomeId } from "./ids";
 import {
@@ -188,17 +197,49 @@ function ownHostHomes(shared: string, ownServer: string | null): string[] {
 }
 
 /**
+ * Memoized steady-state key for completed (`moved === 0 && waiting === 0`) `moveDougBotHomes` runs,
+ * avoiding 60s synchronous directory/JSON scans while neither the plan file nor the shared folder changed.
+ */
+let settledCache: { key: string; planSig: string; sharedSig: string } | null = null;
+
+function pathSig(path: string): string {
+  try {
+    const st = statSync(path, { bigint: true });
+    return `${st.ino}:${st.nlink}:${st.mtimeNs}:${st.ctimeNs}:${st.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
+/**
  * Moves DougBot's homes out of the shared folder (deciding which on the first call ever, `ownServer` the server here's
  * loopback address when it runs): how many moved now, and how many still wait for their runner to stop.
  */
 export function moveDougBotHomes(ownServer: string | null): { moved: number; waiting: number } {
-  const file = join(appDataDir(), PLAN_FILE);
+  const dataDir = appDataDir();
+  const shared = sharedOrgsRoot();
+  const file = join(dataDir, PLAN_FILE);
+  const cacheKey = `${dataDir}\0${shared}\0${ownServer ?? ""}`;
+  const planSig = pathSig(file);
+  const sharedSig = pathSig(shared);
+  if (
+    settledCache &&
+    settledCache.key === cacheKey &&
+    settledCache.planSig === planSig &&
+    settledCache.sharedSig === sharedSig
+  ) {
+    return { moved: 0, waiting: 0 };
+  }
+  const rememberSettled = () => {
+    settledCache = { key: cacheKey, planSig: pathSig(file), sharedSig: pathSig(shared) };
+    return { moved: 0, waiting: 0 };
+  };
   let pending = readPlan(file);
   if (ownServer) {
     const folder = serverFolder();
     if (folder !== join(homeDir(), ".agentes") && !movedServerTo(folder)) ownServer = null;
   }
-  if (pending?.length === 0 && !ownServer) return { moved: 0, waiting: 0 };
+  if (pending?.length === 0 && !ownServer) return rememberSettled();
   const owners: Owners = {
     dougbot: listedServers(appConfigDir()).filter((origin) => !isLoopback(origin)),
     agentes: listedServers(agentesAppConfigDir()),
@@ -206,23 +247,25 @@ export function moveDougBotHomes(ownServer: string | null): { moved: number; wai
   if (ownServer && !owners.agentes.includes(ownServer)) owners.dougbot = [...owners.dougbot, ownServer];
   else ownServer = null;
   if (pending === null) {
-    pending = dougbotHomes(sharedOrgsRoot(), owners);
+    pending = dougbotHomes(shared, owners);
     writePlan(file, pending);
   } else if (ownServer) {
     // If `startAll()` planned before the local server finished booting (`ownServer === null`), still pick up this
     // server's own `managedBy: "host"` homes once its loopback address is known.
-    const extra = ownHostHomes(sharedOrgsRoot(), ownServer).filter((id) => !pending?.includes(id));
+    const extra = ownHostHomes(shared, ownServer).filter((id) => !pending?.includes(id));
     if (extra.length > 0) {
       pending = [...pending, ...extra].sort();
       writePlan(file, pending);
     }
   }
-  if (pending.length === 0) return { moved: 0, waiting: 0 };
+  if (pending.length === 0) return rememberSettled();
   // An old plan may predate the ownership checks, or an id may now name another server.
-  const confirmed = new Set(dougbotHomes(sharedOrgsRoot(), owners));
+  const confirmed = new Set(dougbotHomes(shared, owners));
   const eligible = pending.filter((id) => confirmed.has(id));
-  const waiting = moveHomes(sharedOrgsRoot(), orgsRoot(), eligible);
+  const waiting = moveHomes(shared, orgsRoot(), eligible);
   if (waiting.length !== pending.length) writePlan(file, waiting);
   const moved = eligible.filter((id) => !waiting.includes(id) && existsSync(join(orgsRoot(), id))).length;
+  if (moved === 0 && waiting.length === 0) return rememberSettled();
+  settledCache = null;
   return { moved, waiting: waiting.length };
 }

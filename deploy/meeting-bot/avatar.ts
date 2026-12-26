@@ -28,78 +28,150 @@ export function findDougBotLogoPng(candidates: readonly string[] = dougBotLogoPn
 const WIDTH = 640;
 const HEIGHT = 360;
 
-function inRoundedRect(x: number, y: number, cx: number, cy: number, halfW: number, halfH: number, r: number) {
-  const dx = Math.max(Math.abs(x - cx) - (halfW - r), 0);
-  const dy = Math.max(Math.abs(y - cy) - (halfH - r), 0);
-  return dx * dx + dy * dy <= r * r;
-}
+const PPM_HEADER = Buffer.from(`P6\n${WIDTH} ${HEIGHT}\n255\n`, "ascii");
+
+/** Precomputed X-axis squared distances for the radial glow (`(x - cx) / 220`)^2 across the 640px row. */
+const DX_GLOW_SQ = (() => {
+  const arr = new Float64Array(WIDTH);
+  const cx = WIDTH / 2;
+  const invRx = 1 / 220;
+  for (let x = 0; x < WIDTH; x++) {
+    const dx = (x - cx) * invRx;
+    arr[x] = dx * dx;
+  }
+  return arr;
+})();
 
 /** Draws a crisp 640x360 PPM buffer with the DougBot badge centered on the dark canvas. */
 export function renderDougBotCameraPpm(): Uint8Array {
-  const header = Buffer.from(`P6\n${WIDTH} ${HEIGHT}\n255\n`, "ascii");
-  const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
+  const headerLen = PPM_HEADER.length;
+  const out = new Uint8Array(headerLen + WIDTH * HEIGHT * 3);
+  out.set(PPM_HEADER, 0);
 
   const cx = WIDTH / 2;
   const cy = HEIGHT / 2;
+  const invRy = 1 / 140;
 
   for (let y = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < WIDTH; x++) {
+    const rowStart = headerLen + y * WIDTH * 3;
+    const dyGlow = (y - cy) * invRy;
+    const dyGlowSq = dyGlow * dyGlow;
+
+    // Rows completely outside the glow ellipse and all foreground shapes are flat `#0a0a0a`.
+    const inOuterY = y >= cy - 72 && y <= cy + 72;
+    const inDotY = y >= cy + 99 && y <= cy + 109;
+    const inBarY = y >= cy + 101 && y <= cy + 107;
+    if (dyGlowSq >= 1 && !inOuterY && !inDotY && !inBarY) {
+      out.fill(10, rowStart, rowStart + WIDTH * 3);
+      continue;
+    }
+
+    // Hoist per-row rounded-rect Y terms outside the inner X loop.
+    const outerDy = inOuterY ? Math.max(Math.abs(y - cy) - 38, 0) : 0;
+    const outerDySq = outerDy * outerDy;
+
+    const inHeadY = y >= cy - 38 && y <= cy + 50;
+    const headDy = inHeadY ? Math.max(Math.abs(y - (cy + 6)) - 20, 0) : 0;
+    const headDySq = headDy * headDy;
+
+    const inCrestY = y >= cy - 46 && y <= cy - 14;
+    const crestDy = inCrestY ? Math.max(Math.abs(y - (cy - 30)) - 6, 0) : 0;
+    const crestDySq = crestDy * crestDy;
+
+    const inEyesY = y >= cy - 3 && y <= cy + 27;
+    const eyesDy = inEyesY ? Math.max(Math.abs(y - (cy + 12)) - 8, 0) : 0;
+    const eyesDySq = eyesDy * eyesDy;
+
+    const dotDy = y - (cy + 104);
+    const dotDySq = dotDy * dotDy;
+
+    const barDy = inBarY ? Math.max(Math.abs(y - (cy + 104)) - 1, 0) : 0;
+    const barDySq = barDy * barDy;
+
+    let idx = rowStart;
+    for (let x = 0; x < WIDTH; x++, idx += 3) {
       // Subtle radial glow behind the Doug badge (`#0a0a0a` stage)
-      const dist = Math.hypot((x - cx) / 220, (y - cy) / 140);
-      const glow = Math.max(0, 1 - dist) * 0.12;
-      let r = Math.round(10 + 156 * glow);
-      let g = Math.round(10 + 250 * glow);
-      let b = Math.round(10 + 5 * glow);
+      const d2 = (DX_GLOW_SQ[x] ?? 1) + dyGlowSq;
+      let r = 10;
+      let g = 10;
+      let b = 10;
+      if (d2 < 1) {
+        const glow = (1 - Math.sqrt(d2)) * 0.12;
+        r = Math.round(10 + 156 * glow);
+        g = Math.round(10 + 250 * glow);
+        b = Math.round(10 + 5 * glow);
+      }
 
       // Outer DougBot green squircle (`#9cfa05`, 144x144 centered)
-      if (inRoundedRect(x, y, cx, cy, 72, 72, 34)) {
-        r = 156;
-        g = 250;
-        b = 5;
+      if (inOuterY && x >= cx - 72 && x <= cx + 72) {
+        const odx = Math.max(Math.abs(x - cx) - 38, 0);
+        if (odx * odx + outerDySq <= 1156) {
+          r = 156;
+          g = 250;
+          b = 5;
 
-        // Inner dark Doug head silhouette (`#0a0a0a`)
-        if (inRoundedRect(x, y, cx, cy + 6, 48, 44, 24)) {
-          r = 10;
-          g = 10;
-          b = 10;
-        }
-        // Iconic crest notch on top of the Doug silhouette
-        if (inRoundedRect(x, y, cx + 10, cy - 30, 24, 16, 10)) {
-          r = 10;
-          g = 10;
-          b = 10;
-        }
-        // Two white pill eyes (`#ffffff`)
-        if (inRoundedRect(x, y, cx - 18, cy + 12, 8, 15, 7) || inRoundedRect(x, y, cx + 18, cy + 12, 8, 15, 7)) {
-          r = 255;
-          g = 255;
-          b = 255;
+          // Inner dark Doug head silhouette (`#0a0a0a`)
+          if (inHeadY && x >= cx - 48 && x <= cx + 48) {
+            const hdx = Math.max(Math.abs(x - cx) - 24, 0);
+            if (hdx * hdx + headDySq <= 576) {
+              r = 10;
+              g = 10;
+              b = 10;
+            }
+          }
+          // Iconic crest notch on top of the Doug silhouette
+          if (inCrestY && x >= cx - 14 && x <= cx + 34) {
+            const cdx = Math.max(Math.abs(x - (cx + 10)) - 14, 0);
+            if (cdx * cdx + crestDySq <= 100) {
+              r = 10;
+              g = 10;
+              b = 10;
+            }
+          }
+          // Two white pill eyes (`#ffffff`)
+          if (inEyesY) {
+            let inEye = false;
+            if (x >= cx - 26 && x <= cx - 10) {
+              const edx = Math.max(Math.abs(x - (cx - 18)) - 1, 0);
+              inEye = edx * edx + eyesDySq <= 49;
+            } else if (x >= cx + 10 && x <= cx + 26) {
+              const edx = Math.max(Math.abs(x - (cx + 18)) - 1, 0);
+              inEye = edx * edx + eyesDySq <= 49;
+            }
+            if (inEye) {
+              r = 255;
+              g = 255;
+              b = 255;
+            }
+          }
         }
       }
 
       // Subtle recording status dot (`#9cfa05`) at bottom center
-      if (Math.hypot(x - (cx - 48), y - (cy + 104)) <= 5) {
-        r = 156;
-        g = 250;
-        b = 5;
+      if (inDotY && x >= cx - 53 && x <= cx - 43) {
+        const ddx = x - (cx - 48);
+        if (ddx * ddx + dotDySq <= 25) {
+          r = 156;
+          g = 250;
+          b = 5;
+        }
       }
       // Subtle horizontal pill bar indicating "DougBot Notes"
-      if (inRoundedRect(x, y, cx + 12, cy + 104, 46, 3, 2)) {
-        r = 210;
-        g = 218;
-        b = 210;
+      if (inBarY && x >= cx - 34 && x <= cx + 58) {
+        const bdx = Math.max(Math.abs(x - (cx + 12)) - 44, 0);
+        if (bdx * bdx + barDySq <= 4) {
+          r = 210;
+          g = 218;
+          b = 210;
+        }
       }
 
-      const idx = (y * WIDTH + x) * 3;
-      pixels[idx] = r;
-      pixels[idx + 1] = g;
-      pixels[idx + 2] = b;
+      out[idx] = r;
+      out[idx + 1] = g;
+      out[idx + 2] = b;
     }
   }
 
-  const out = new Uint8Array(header.length + pixels.length);
-  out.set(header, 0);
-  out.set(pixels, header.length);
   return out;
 }
 

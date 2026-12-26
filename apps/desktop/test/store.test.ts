@@ -235,3 +235,58 @@ test("a tool its owner turned on from the apps: kept on the home for the popover
   store.dismissAllowed("h1");
   expect(store.home("h1")?.allowed).toBeNull();
 });
+
+test("reload batches subscriber notifications across homes and memoizes pairedHomes per snapshot", async () => {
+  const { pairedHomes } = await import("../src/control/store");
+  const runners = Array.from({ length: 5 }, (_, i) => ({
+    homeId: `h${i}`,
+    dir: `/tmp/h${i}`,
+    running: true,
+    hello: null,
+  }));
+  let onLine: (homeId: string, line: string) => void = () => {};
+  const host = {
+    window: "popover",
+    fake: true,
+    listRunners: async () => runners,
+    onLine: (cb: typeof onLine) => {
+      onLine = cb;
+      return () => {};
+    },
+    onRunnerState: () => () => {},
+    send: async (homeId: string, line: string) => {
+      const req = JSON.parse(line) as { id: string; type: string };
+      let data: unknown = {};
+      if (req.type === "status") {
+        data = {
+          ...status('"e1"'),
+          org: { id: homeId, name: `Org ${homeId}`, logoEtag: '"e1"' },
+        };
+      }
+      if (req.type === "jobs") data = { jobs: [] };
+      if (req.type === "access.pending") data = { requests: [] };
+      if (req.type === "access.get") data = { folders: [], tools: { claude: false, codex: false, commands: false } };
+      if (req.type === "org.logo") data = { logo: PNG };
+      queueMicrotask(() => onLine(homeId, JSON.stringify({ type: "reply", id: req.id, ok: true, data })));
+    },
+  } as unknown as Host;
+  const store = new DesktopStore(host, { idPrefix: "batch" });
+  let notifies = 0;
+  store.subscribe(() => {
+    notifies += 1;
+  });
+  const stop = store.start();
+  try {
+    await settle();
+    expect(notifies).toBeLessThanOrEqual(4);
+    const snap = store.getSnapshot();
+    const first = pairedHomes(snap);
+    const second = pairedHomes(snap);
+    expect(first).toHaveLength(5);
+    expect(first).toBe(second);
+    store.dismissAllowed("h0");
+    expect(pairedHomes(store.getSnapshot())).not.toBe(first);
+  } finally {
+    stop();
+  }
+});

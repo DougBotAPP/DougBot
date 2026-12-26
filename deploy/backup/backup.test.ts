@@ -371,3 +371,71 @@ test("the backup image carries restore.sh beside backup.sh", () => {
   expect(dockerfile).toContain("COPY --chmod=755 backup.sh restore.sh /usr/local/bin/");
   expect(existsSync(RESTORE)).toBe(true);
 });
+
+test("restore.sh extracts files in a single pass via staging swap and rolls back cleanly on a corrupt archive", () => {
+  const at = mkdtempSync(join(tmpdir(), "dougbot-restore-singlepass-"));
+  try {
+    const bin = join(at, "bin");
+    const bucket = join(at, "bucket");
+    const srcFiles = join(at, "src-files");
+    const dstFiles = join(at, "dst-files");
+    const tmp = join(at, "tmp");
+    const gzipLog = join(at, "gzip.log");
+    for (const folder of [
+      bin,
+      bucket,
+      srcFiles,
+      dstFiles,
+      tmp,
+      join(srcFiles, ".doug-update"),
+      join(srcFiles, "org-1"),
+    ]) {
+      mkdirSync(folder, { recursive: true });
+    }
+    writeFileSync(join(srcFiles, ".doug-update", "agent"), "ok");
+    writeFileSync(join(srcFiles, "org-1", "report final.pdf"), "pdf-payload");
+    Bun.spawnSync(["tar", "-czf", join(bucket, "dougbot-20261020-030000.files.tar.gz"), "-C", srcFiles, "."]);
+    writeFileSync(join(bucket, "dougbot-20261020-030000.dump"), "PGDMP");
+    const realGzip = Bun.which("gzip") ?? "/bin/gzip";
+    const stubs: Record<string, string> = {
+      rclone: `if [ "$1" = lsf ]; then ls -1 "${bucket}"; elif [ "$1" = copyto ]; then cp "${bucket}/\${2##*/}" "$3"; fi`,
+      pg_restore: "exit 0",
+      psql: "echo 0",
+      // Record every gzip call and fail loudly if restore.sh still runs a separate `gzip -t` pass.
+      gzip: `printf '%s\\n' "$*" >> "${gzipLog}"\nif [ "$1" = "-t" ]; then echo "unexpected gzip -t" >&2; exit 99; fi\nexec "${realGzip}" "$@"`,
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    }
+    const ok = run(RESTORE, ["20261020-030000"], {
+      PATH: `${bin}:${process.env.PATH}`,
+      TMPDIR: tmp,
+      S3_BACKUP_BUCKET: "backups",
+      DATABASE_URL: "postgres://x@127.0.0.1/dougbot",
+      RESTORE_FILES_DIR: dstFiles,
+    });
+    expect({ code: ok.code, out: ok.out }).toMatchObject({ code: 0 });
+    expect(readFileSync(join(dstFiles, ".doug-update", "agent"), "utf8")).toBe("ok");
+    expect(readFileSync(join(dstFiles, "org-1", "report final.pdf"), "utf8")).toBe("pdf-payload");
+    expect(readdirSync(dstFiles).filter((n) => n.includes("staging"))).toEqual([]);
+    const gzipCalls = existsSync(gzipLog) ? readFileSync(gzipLog, "utf8").trim().split("\n").filter(Boolean) : [];
+    expect(gzipCalls.length).toBeLessThanOrEqual(1);
+
+    // Corrupt archive with RESTORE_REPLACE=yes fails before modifying existing files or leaving staging dirs.
+    writeFileSync(join(bucket, "dougbot-20261020-030000.files.tar.gz"), "corrupted-bytes");
+    writeFileSync(join(dstFiles, "existing.txt"), "keep");
+    const bad = run(RESTORE, ["20261020-030000"], {
+      PATH: `${bin}:${process.env.PATH}`,
+      TMPDIR: tmp,
+      S3_BACKUP_BUCKET: "backups",
+      DATABASE_URL: "postgres://x@127.0.0.1/dougbot",
+      RESTORE_FILES_DIR: dstFiles,
+      RESTORE_REPLACE: "yes",
+    });
+    expect(bad.code).not.toBe(0);
+    expect(readFileSync(join(dstFiles, "existing.txt"), "utf8")).toBe("keep");
+    expect(readdirSync(dstFiles).filter((n) => n.includes("staging"))).toEqual([]);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});

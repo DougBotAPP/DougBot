@@ -8,6 +8,7 @@
  * tools from the popover (`host://new`).
  */
 import { execFile } from "node:child_process";
+import { api } from "./api";
 import { validHomeId } from "./ids";
 import { cancelled, checkTailnet, ensureServed, folder, isRunning, loopback } from "./local-server";
 import { isMac, runnerBinary, runnerRoot } from "./paths";
@@ -20,15 +21,60 @@ const EVERY_MS = 60_000;
 const SYNC_WAIT_MS = 60_000;
 export const NEW_HOME_EVENT = "host://new";
 
-/** This computer's name for the server (Settings › Computers): the Mac's own, else its host name (null: the runner takes the host's). */
-export function computerName(): Promise<string | null> {
-  if (!isMac()) return Promise.resolve(null);
+/** Re-read `scutil --get ComputerName` at most every 10 minutes, or right after macOS wakes from sleep. */
+export const COMPUTER_NAME_TTL_MS = 10 * 60_000;
+
+let cachedName: { value: string | null; at: number } | null = null;
+let pendingName: Promise<string | null> | null = null;
+let resumeWatched = false;
+
+function watchResume(): void {
+  if (resumeWatched || !process.versions.electron) return;
+  resumeWatched = true;
+  try {
+    const pm = (api() as { powerMonitor?: NodeJS.EventEmitter }).powerMonitor;
+    pm?.on?.("resume", () => {
+      cachedName = null;
+    });
+  } catch {
+    // Outside Electron (unit tests).
+  }
+}
+
+function queryMacComputerName(): Promise<string | null> {
   return new Promise((resolve) => {
     execFile("scutil", ["--get", "ComputerName"], { encoding: "utf8" }, (error, stdout) => {
       const name = error ? "" : stdout.trim();
       resolve(name && Array.from(name).length <= 64 ? name : null);
     });
   });
+}
+
+/** This computer's name for the server (Settings › Computers): the Mac's own, else its host name (null: the runner takes the host's). */
+export function computerName(options?: {
+  now?: number;
+  refresh?: boolean;
+  read?: () => Promise<string | null>;
+}): Promise<string | null> {
+  if (!isMac()) return Promise.resolve(null);
+  watchResume();
+  const now = options?.now ?? Date.now();
+  if (options?.refresh) cachedName = null;
+  if (cachedName && now - cachedName.at < COMPUTER_NAME_TTL_MS) {
+    return Promise.resolve(cachedName.value);
+  }
+  if (!pendingName) {
+    const read = options?.read ?? queryMacComputerName;
+    pendingName = read()
+      .then((value) => {
+        cachedName = { value, at: now };
+        return value;
+      })
+      .finally(() => {
+        pendingName = null;
+      });
+  }
+  return pendingName;
 }
 
 /** The one JSON line of `host --once`: the homes written (`fresh`: made now) and the organizations gone. */

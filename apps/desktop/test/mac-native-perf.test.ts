@@ -336,7 +336,8 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
 
     const mainSrc = readSrc("src/main.tsx");
     expect(mainSrc).toContain("document.documentElement.dataset.desktop = host.platform");
-    expect(mainSrc).toContain("{ webStrings: needWebAssets }");
+    expect(mainSrc).toContain("{ webStrings: needWebStrings }");
+    expect(mainSrc).toContain('host.window === "welcome" || host.window === "prefs"');
     expect(mainSrc).toContain('import("./styles.css")');
     expect(mainSrc).toContain('import("./WindowView")');
 
@@ -345,5 +346,29 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
 
     const graphicsSrc = readSrc("electron/main/graphics.ts");
     expect(graphicsSrc).toContain("DOUGBOT_DISABLE_GPU");
+
+    const windowViewSrc = readSrc("src/WindowView.tsx");
+    expect(windowViewSrc).toContain('import("./windows/Welcome")');
+    expect(windowViewSrc).toContain('import("./windows/Pointer")');
+    expect(windowViewSrc).not.toMatch(/^import[^\n]*from "\.\/windows\/(FirstRun|IphoneSetup|Pair|Pointer)"/m);
+
+    const nativeSrc = readSrc("electron/main/mac-native.ts");
+    expect(nativeSrc).toContain("const axStringScratch = Buffer.allocUnsafe(AX_STRING_BUF_SIZE)");
+    expect(nativeSrc).not.toContain("Buffer.alloc(maxBytes)");
+    expect(nativeSrc).toContain("const description = !title || !value ?");
+    expect(nativeSrc).toContain("const help = !title && !description ?");
+
+    const thisMacSrc = readSrc("src/windows/prefs/ThisMac.tsx");
+    expect(thisMacSrc).toContain('document.visibilityState === "visible"');
+    expect(thisMacSrc).toContain("sameAnswers(prev, next)");
+    expect(thisMacSrc).toContain("prevPhones.current === phones");
+
+    const hooksSrc = readSrc("src/hooks.ts");
+    const wifiSlice = hooksSrc.slice(
+      hooksSrc.indexOf("function useWifiIphones"),
+      hooksSrc.indexOf("function useAppInfo"),
+    );
+    expect(wifiSlice).toContain('document.visibilityState === "visible"');
+    expect(wifiSlice).toContain("sameWifiIphones(prev, next)");
   });
 });

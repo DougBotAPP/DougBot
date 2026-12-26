@@ -1,0 +1,1380 @@
+import type { EnvVarName } from "./schema";
+
+/**
+ * Documentation strings for `.env.example`, kept out of `schema.ts` so runtime
+ * config imports don't carry ~95 KB of self-hosting prose.
+ */
+interface EnvVarDoc {
+  readonly description: string;
+  readonly example?: string;
+}
+
+export const envVarDocs: Record<EnvVarName, EnvVarDoc> = {
+  NODE_ENV: {
+    description: "Runtime mode. Use `production` for any real deployment.",
+    example: "production",
+  },
+  HOST: {
+    description: "Interface the HTTP server binds to.",
+  },
+  PORT: {
+    description: "Port the HTTP and WebSocket server listens on.",
+  },
+  HOST_PORT: {
+    description:
+      "Port published on the Docker host. If the managed address cannot be restored, the local address uses this port rather than the container's internal PORT.",
+  },
+  PUBLIC_URL: {
+    description:
+      "Public base URL of this instance, without a trailing slash. Used for sign-in callbacks, invitation links and the allowed browser origin.",
+    example: "https://chat.example.com",
+  },
+  PUBLIC_TUNNEL: {
+    description:
+      "Give this server a managed HTTPS address through DougBot instead of needing Tailscale or your own domain. Cloudflare terminates HTTPS. Requires an existing owner or a protected owner link/key. The installer and desktop app set this only when you choose access from anywhere.",
+  },
+  TUNNEL_RELAY_URL: {
+    description:
+      "The trusted service that manages this installation's address when PUBLIC_TUNNEL=on. No path or trailing slash.",
+  },
+  DOUG_COMPOSE_SERVICE: {
+    description:
+      "The app's service name in the compose file that runs it, which the apps name in the command that makes a new-password link on a server with no email (`docker compose run --rm <service> password-link <email>`, ADR 0158). `docker-compose.yml` sets it. Unset (a compose file from before this, or no compose): the apps show the command under both names it has had, `dougbot` and `agentes`.",
+  },
+  EXTRA_TRUSTED_ORIGINS: {
+    description:
+      "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://dougbot.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
+    example: "http://192.168.0.10:3000,https://dougbot.tail1234.ts.net",
+  },
+  BROWSER_EXTENSION_IDS: {
+    description:
+      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension, from the Chrome Web Store (faacnnilogpdgohkdemnppmmbfjnfkgf) and unpacked (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name them there too to keep them.",
+    example: "abcdefghijklmnopabcdefghijklmnop",
+  },
+  LANDING_URL: {
+    description:
+      "Public URL of the DougBot landing page (its own site), without a trailing slash. That origin may call the waiting lists, the product's and the partner program's (CORS on `/api/waitlist` and `/api/partners/waitlist` only), and the confirmation email links there. With the bot check on, a token its page makes on this host counts for these lists and nothing else. Unset: the product's list takes the email field of this server's own landing (`/empresas`; on DougBot's own servers only with `LANDING_PAGE`) and its link opens there; no partner list.",
+    example: "https://dougbot.app",
+  },
+  APP_VERSION: {
+    description:
+      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the image's name from `DOUG_BUILT_AT` and `DOUG_COMMIT` (`2026.12.04-132086b`), else the server's own version.",
+    example: "2026.10.31.4",
+  },
+  DOUG_COMMIT: {
+    description:
+      "The commit of the official repository this image was built from. The Dockerfile sets it from its `DOUG_COMMIT` build argument; set it by hand only on an image built without it. The owner's update button compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Unset: this server doesn't know its version, and any published image with a commit is offered as newer.",
+    example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
+  },
+  DOUG_BUILT_AT: {
+    description:
+      "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
+    example: "2026-11-27T12:00:00Z",
+  },
+  DOUGBOT_IMAGE: {
+    description:
+      "The image the compose file runs (`ghcr.io/dougbotapp/dougbot:latest` unset), which it also passes to the app with the rest of `.env`. A version tag, a digest or an image of this machine holds that version: the updater leaves it, and the notice of a newer server takes this line out in its command.",
+    example: "ghcr.io/dougbotapp/dougbot:1.2.3",
+  },
+  SERVER_UPDATE_CHECK: {
+    description:
+      "Once a day, ask DougBot's site (`SERVER_UPDATE_URL`) which server version is the newest, and show this server's workspace owners and administrators a notice while this one is older, with the command that updates it (docs/adr/doug-0071-outdated-server-notice.md). The request carries only this server's commit, so the answer lists what changed since. `off`: no check and no notice. DougBot's own servers never check.",
+  },
+  SERVER_UPDATE_URL: {
+    description:
+      "The site `SERVER_UPDATE_CHECK` asks, at `/api/server/latest`. Default: DougBot's own. A fork that publishes its own server points it at a server of its own that answers the same.",
+    example: "https://dougbot.app",
+  },
+  UPDATES: {
+    description:
+      "Look for a newer published image (`UPDATE_IMAGE`) every few hours and offer the installation's owner the update in the app, which the machine's updater (`deploy/update/doug-update.sh`) carries out (docs/adr/doug-0063-update-from-the-app.md). `off`: no check and no button. Only Docker installs with `FILES_DIR` have it; never on DougBot's own servers.",
+  },
+  UPDATE_IMAGE: {
+    description:
+      "The published image `UPDATES` compares this server with, read from its registry without an account (a registry that hands out anonymous pull tokens at `/token`, as ghcr.io does). Set it to your own image when you run a modified version.",
+    example: "ghcr.io/your-org/your-fork:latest",
+  },
+  SOURCE_URL: {
+    description:
+      "Where people get this server's source code, shown as \"Source code\" on the About screen of every app (AGPL-3.0 section 13). Running a modified version: point it at your modified source. Default: DougBot's official repository (docs/adr/doug-0044-dougbot-official-repo.md).",
+    example: "https://github.com/your-org/your-fork",
+  },
+  SOURCE_ARCHIVE: {
+    description:
+      '`on` (the default): this server offers the source of the commit it was built from as a download at `/source/dougbot-source-<commit>.tar.gz`, and the About screen\'s "Source code" points at it instead of `SOURCE_URL` (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md). Anyone who reaches the server can download it, without an account. `off` turns it off. Only an image built with the archive offers it (`.source-offer/commit.tar` and `DOUG_COMMIT`): with none, or one that does not match, the server says `SOURCE_URL` as before, and logs why.',
+  },
+  SOURCE_ARCHIVE_DIR: {
+    description:
+      "Where the source archive `SOURCE_ARCHIVE` serves is, with its `source-offer.json`. The Docker image sets it.",
+  },
+  IOS_TESTFLIGHT_URL: {
+    description:
+      "The public TestFlight link of DougBot's iPhone app (docs/adr/doug-0055-plug-and-play-install.md): Settings › DougBot apps shows it with its code (the link's last part) and the steps to link the phone to this server, and the setup's last screen names it. Default: DougBot's own beta. `off` hides it, for a build of your own or once the App Store lists the app.",
+  },
+  ANDROID_APK_URL: {
+    description:
+      "Where to download DougBot's Android app as an APK before Google Play lists it: Settings › DougBot apps and the public `/download` page offer it. Default: DougBot's own build. `off` hides it, for a build of your own or once Google Play lists the app.",
+  },
+  WEB_DIR: {
+    description:
+      "Directory containing the built web app (single-page app). Served by this server when it exists; otherwise only the API runs.",
+  },
+  SHUTDOWN_DELAY_MS: {
+    description:
+      "On SIGTERM, how long the server keeps serving while `/api/health` answers 503, before it stops taking requests. Behind a reverse proxy with an active health check (and a retry window), set it above the check's interval so the proxy stops sending requests here first and holds them for the next instance instead of failing them (2000 for a check every second). 0 (default): stop taking requests at once.",
+  },
+  OUTBOX_MAX_IN_FLIGHT: {
+    description:
+      "How many jobs one server process runs at once besides its requests: agents' runs, routines, a message's routing, notifications, emails. Agents' runs spend most of their time waiting for their model or their computer, so this can be far above the number of CPUs. A job holds a database connection only while it reads or writes (`DATABASE_POOL_MAX`).",
+  },
+  OUTBOX_QUICK_SLOTS: {
+    description:
+      "Of `OUTBOX_MAX_IN_FLIGHT`, the slots only quick jobs may take (a message's routing, notifications, push, emails, search indexing), so they never wait behind agents' runs and routines, which hold the rest at most. Must be below `OUTBOX_MAX_IN_FLIGHT`. 0: no slots of their own.",
+  },
+  OUTBOX_MAX_IN_FLIGHT_CEILING: {
+    description:
+      "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. Unset (default): 24 for each CPU the server may use (its container's limit counted), or `OUTBOX_MAX_IN_FLIGHT` when that is more. Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
+  },
+  SERVER_ROLE: {
+    description:
+      "What this process does. `all` (default): serves the app and its API, and runs jobs. `worker`: only runs jobs (agents' runs, routines, notifications, emails; pushes stay with the app, which knows who has it open), and answers nothing over HTTP but its health check (`/api/health` on `PORT`). When jobs keep waiting for a slot (the log says so), start one more process with `SERVER_ROLE=worker` and the same settings: jobs share out across every process on the database, each workspace taking its turn. Processes booting together take turns on the migrations; a worker may leave them to the app (`RUN_MIGRATIONS_ON_BOOT=false`). Needs a PostgreSQL database, not the built-in one.",
+  },
+  DATABASE_URL: {
+    description:
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`dougbot-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
+    example: "postgres://dougbot:password@db.example.com:5432/dougbot?sslmode=require",
+  },
+  DATABASE_POOL_MAX: {
+    description:
+      "Maximum number of open connections per DougBot process, shared by its HTTP requests and its jobs (`OUTBOX_MAX_IN_FLIGHT`). Keep it, times the number of processes, under the database's `max_connections`.",
+  },
+  RUN_MIGRATIONS_ON_BOOT: {
+    description:
+      "Apply pending database migrations when the server starts. Disable only if you run migrations as a separate deployment step.",
+  },
+  DOUGBOT_SECRET: {
+    description:
+      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An install from before the DougBot name has it as `AGENTES_SECRET`, still read when this one is unset (docs/adr/doug-0210-dougbot-env-names.md).",
+    example: "<output of openssl rand -base64 48>",
+  },
+  ALLOW_SIGNUP: {
+    description:
+      "Forces sign-up open: anyone can create an account. When off (default), the **first** account can sign up (it becomes owner of the installation), and after it sign-up is by invitation only until the operator API's sign-up mode is set to open, live, with no restart (ADR 0078). Keep it off on a self-hosted instance reachable from the internet.",
+  },
+  OWNER_CLAIM_SHA256: {
+    description:
+      "SHA-256 (hex) of the token in an owner link (`<PUBLIC_URL>/owner#claim=<token>`). While no account exists, only that link creates the first account, the installation's owner; every other sign-up waits. Unset: the first account to sign up owns the installation.",
+  },
+  OWNER_KEY_SHA256: {
+    description:
+      "SHA-256 (hex) of the key the DougBot desktop app keeps when it runs this server on the same computer. Only that key creates the first account (the owner, with no password), and the app signs that owner in with it again whenever the session ends. Set by the desktop app.",
+  },
+  TERMS_URL: {
+    description:
+      "Your terms of service, linked on the sign-in and sign-up screens when `PRIVACY_URL` is set too, and where this server's /terms leads. Default when `LEGAL_COMPANY_NAME` is set: this server's own Terms, `/termos` (`docs/legal/`, the English at `/terms`). With neither, the sign-in screen links nothing.",
+    example: "https://example.com/terms",
+  },
+  PRIVACY_URL: {
+    description:
+      "Your privacy policy, linked on the sign-in and sign-up screens together with `TERMS_URL`, and where this server's /privacy leads. Default when `LEGAL_COMPANY_NAME` is set: this server's own Privacy Policy, `/privacidade` (`docs/legal/`, the English at `/privacy`, with the Data Processing Addendum as an annex). With neither, the sign-in screen links nothing.",
+    example: "https://example.com/privacy",
+  },
+  TRUSTED_PROXIES: {
+    description:
+      "Comma-separated IPs/CIDRs of your reverse proxies (load balancer, Cloudflare…). Used to find the real client IP for every rate limit. Only a connection from one of these, or from loopback or a private, shared (100.64.0.0/10) or link-local address (a proxy on this machine or its network, such as the compose's Caddy), may name the client in `X-Forwarded-For` or `X-Real-IP`; anyone else's are replaced by the address that connected. Leave empty if DougBot is reached directly.",
+    example: "10.0.0.0/8,172.16.0.0/12",
+  },
+  TRUSTED_PROXIES_STRICT: {
+    description:
+      "`on`: only a connection from an address listed in `TRUSTED_PROXIES` may name the client in `X-Forwarded-For` or `X-Real-IP`; loopback and private addresses no longer count by themselves. For a machine or network where others than your proxy can reach DougBot's port. List your proxy's own address first: with it missing, everyone behind the proxy counts as one client in every rate limit.",
+  },
+  TURNSTILE_SITE_KEY: {
+    description:
+      "For DougBot Cloud. Unset by default. Cloudflare Turnstile's site key. With `TURNSTILE_SECRET_KEY`, a bot check runs before email lookup, sign-in, sign-up, password reset, the code to ask to join and the waiting lists. The widget's hostnames in Cloudflare hold `PUBLIC_URL`'s host, and `LANDING_URL`'s when it is set. Unset: no check, and no page loads anything from Cloudflare.",
+  },
+  TURNSTILE_SECRET_KEY: {
+    description:
+      "For DougBot Cloud. Unset by default. Cloudflare Turnstile's secret key, which this server uses to check each answer with Cloudflare. A token counts only for the form it was made for, on `PUBLIC_URL`'s host. One made on `LANDING_URL`'s host counts only for the waiting lists. Set both keys or neither. A secret Cloudflare refuses stops the server at boot.",
+  },
+  GOOGLE_CLIENT_ID: {
+    description:
+      "Enables “Sign in with Google” when set together with `GOOGLE_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/auth/callback/google`.",
+  },
+  GOOGLE_CLIENT_SECRET: {
+    description: "OAuth client secret for Google sign-in.",
+  },
+  GOOGLE_RELAY_URL: {
+    description:
+      "“Continue with Google” with no Google client of your own (docs/adr/doug-0061-google-relay.md): a server without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, whose `PUBLIC_URL` is https, sends Google sign-in through DougBot's site, which holds the Google client and hands back only who signed in. DougBot's site then learns which Google account signs in to which server address, and keeps it a few minutes at most. Default: `https://dougbot.app`. `off` turns it off; a Google client of your own always takes its place.",
+  },
+  GOOGLE_RELAY_SERVE: {
+    description:
+      "Runs the Google sign-in relay at `/api/google-relay` for other servers (docs/adr/doug-0061-google-relay.md), with this server's `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: DougBot's own site only. The Google client needs `{PUBLIC_URL}/api/google-relay/callback` among its redirect URIs. `on` without a Google client serves nothing.",
+  },
+  GITHUB_CLIENT_ID: {
+    description:
+      "Enables “Sign in with GitHub” when set together with `GITHUB_CLIENT_SECRET`. Callback URL: `{PUBLIC_URL}/api/auth/callback/github`.",
+  },
+  GITHUB_CLIENT_SECRET: {
+    description: "OAuth client secret for GitHub sign-in.",
+  },
+  APPLE_CLIENT_ID: {
+    description:
+      "Services ID for “Sign in with Apple” (e.g. `app.dougbot.signin`). Enabled when set together with `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. Return URL: `{PUBLIC_URL}/api/auth/callback/apple`. Someone who hides their address behind Apple gets email from this server only once `EMAIL_FROM`'s domain is registered in Apple Developer › Sign in with Apple for Email Communication, with SPF and DKIM passing: until then they get no code to delete their account, nor any other email.",
+  },
+  APPLE_TEAM_ID: {
+    description:
+      "Apple Developer team id (10 characters) for Sign in with Apple and, with `APPLE_APP_BUNDLE_ID`, for links that open the iOS app.",
+  },
+  APPLE_KEY_ID: {
+    description: "Key id of the Sign in with Apple private key.",
+  },
+  APPLE_PRIVATE_KEY: {
+    description:
+      "Sign in with Apple private key (.p8): PEM, PEM with `\\n`, or base64 of the PEM file. The server signs Apple's client secret with it at boot (valid 150 days: restart at least that often).",
+  },
+  APPLE_APP_BUNDLE_ID: {
+    description:
+      "Bundle id of the iOS app (e.g. `app.dougbot`), so it can sign in with Apple natively. With `APPLE_TEAM_ID`, links to this server's pages the app has a screen for (conversations, messages, threads, agents, tasks, routines, approvals, the inbox, settings; invitations and password resets) open the app: `/.well-known/apple-app-site-association`, also at `/apple-app-site-association`. Comma-separated for several builds (e.g. `app.dougbot,app.dougbot.preview`): all get the links, the first signs in with Apple. The app must be built with this server's host in its Associated Domains (`EXPO_PUBLIC_API_URL`).",
+  },
+  ANDROID_APP_PACKAGE: {
+    description:
+      "Package of the Android app (e.g. `app.dougbot`). With `ANDROID_APP_CERT_SHA256`, links to this server's pages the app has a screen for open the app, as on iOS (`/.well-known/assetlinks.json`). Comma-separated for several builds (e.g. `app.dougbot,app.dougbot.preview`). The app must be built with this server's host (`EXPO_PUBLIC_API_URL`).",
+  },
+  ANDROID_APP_CERT_SHA256: {
+    description:
+      "SHA-256 fingerprints of the Android app's signing certificates (`AA:BB:…`), comma-separated: Google Play's app signing key (Play Console › Test and release › App integrity › App signing), and the upload key's for builds installed outside Play.",
+  },
+  AGENT_DEFAULT_MODEL: {
+    description:
+      "Unused: new agents start on Automático (`auto`, each run picks the model and effort), whatever this says. Still checked when set; to be removed.",
+  },
+  ROUTER_ENABLED: {
+    description:
+      "Let the router pick which agents (at most 4) answer messages that mention nobody. Off = agents answer only when @mentioned.",
+  },
+  ROUTER_MODEL: {
+    description:
+      "Small model the router uses on a Claude key when Jev doesn't decide. An OpenAI key uses `OPENAI_CHEAP_MODEL`, other providers their catalog's routing pick. Any model in the catalog. An organization can override it in its settings.",
+  },
+  ROUTER_STRATEGY: {
+    description:
+      "How the router starts: `jev` (TypeSafe Jev, with the server's Jev key from `TYPESAFE_API_KEY` or Settings › AI accounts) or `llm` (skips Jev). When a step can't decide, the next one does: a small model on the organization's keys, then, on a self-hosted server, the author's own plan, then simple rules. Default: `jev` when a Jev key is set.",
+  },
+  JEV_OPENCODE_GO_API_KEY: {
+    description:
+      "Optional server-wide OpenCode Go key for Jev decisions, including screen questions. Uses the Go subscription and takes precedence over TYPESAFE_API_KEY and saved keys. Does not select a chat account or model.",
+  },
+  TYPESAFE_API_KEY: {
+    description:
+      "Your TypeSafe key for Jev (https://console.typesafe.ai/keys), optional. Jev picks who answers messages nobody @mentioned, keeps memory tidy and finds what agents look for on their screens. An OpenRouter key (sk-or-…) works too: the same Jev, called and billed through OpenRouter. The installation's owner can also add one in Settings › AI accounts. This variable wins over that one. Never sent to a browser. Calls are billed to the key's account.",
+  },
+  JEV_TIMEOUT_MS: {
+    description:
+      "Timeout for each Jev call: picking who answers and its judgments (memory, stops, hand-offs, the tools a turn loads). Screen judgments wait at least 6 s. After it, the next step decides, as without Jev.",
+  },
+  JEV_VISION_MODEL: {
+    description:
+      "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
+  },
+  JEV_RELAY_URL: {
+    description:
+      "Jev's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): a server with no Jev key of its own may use DougBot's Jev for 7 days, once per DougBot account, while its owner connects their own. Started by the owner in Settings › AI accounts; during the week, the messages Jev reads go through DougBot's site to TypeSafe (nothing is stored there but a count). Default: `https://dougbot.app`. `off` hides the offer; a key of your own always takes its place.",
+  },
+  JEV_RELAY_SERVE: {
+    description:
+      "Runs the Jev relay at `/api/jev-relay/v1` and its consent page for other installations' courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own Jev key: DougBot's own site only. `on` without a Jev key serves nothing.",
+  },
+  SERVER_BROWSER: {
+    description:
+      "The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): a headless Chrome driven by `agent-browser` in this process, for the Doug's `web_task` when it has no place on the workspace's computer. Chrome reaches only public addresses, through a proxy in this process. On when `agent-browser` and a Chrome are found (the image ships both); `off` turns it off.",
+  },
+  SERVER_BROWSER_BIN: {
+    description:
+      "Where `agent-browser` is on this server (POSIX or Windows absolute path). Unset: a `bin/` beside the running program, `/usr/local/bin/agent-browser`, then `agent-browser` on the PATH.",
+  },
+  SERVER_BROWSER_DIR: {
+    description:
+      "Where the server's browser keeps each Doug browser's profile (its cookies and sign-ins): one per person who asked it, one shared per workspace. Under `/tmp` they go with the container; a volume keeps them. On Windows native installs, defaults to `dougbot-browser` under the OS temp folder.",
+  },
+  FFMPEG_PATH: {
+    description:
+      "Absolute path to `ffmpeg` (POSIX or Windows) for video previews, audio durations, animated agent pictures and WhatsApp media prep. Unset: `ffmpeg` on the PATH, a `bin/` beside the running program, Homebrew (`/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg`) on macOS, or standard install folders on Windows.",
+  },
+  SERVER_BROWSER_SESSIONS: {
+    description:
+      "Most Chromes the server's browser keeps open at once (about 300 MB each): past it, the one used longest ago closes. Each also closes after 10 idle minutes.",
+  },
+  NAVIGATOR_OPENROUTER_KEY: {
+    description:
+      "OpenRouter key (sk-or-…) for the Doug's navigator, optional (docs/adr/doug-0062-doug-server-browser.md): the fast model that plans `web_task`'s steps, while Jev finds each target and checks it. Its calls are billed to the Doug's budget like its own. Unset: a workspace's own OpenRouter key, else no `web_task`. Never sent to a browser.",
+  },
+  INCEPTION_API_KEY: {
+    description:
+      "Inception key for Mercury, optional (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09): the navigator's first model, with no thinking, before NAVIGATOR_MODELS. Where this server reaches Doug Wallet itself, each call is paid by the workspace's wallet. Never sent to a browser.",
+  },
+  NAVIGATOR_MODELS: {
+    description:
+      "OpenRouter models for the Doug's navigator, fastest first: when one can't answer (no provider serves it now, an outage) the next one does.",
+  },
+  OPENAI_CHEAP_MODEL: {
+    description:
+      "Small OpenAI model for the organization's own calls on an OpenAI key: picking who answers when Jev doesn't, summaries, reflection.",
+  },
+  ROUTER_MIN_SCORE: {
+    description: "Minimum router score (0–1) for an agent to answer a message without mentions.",
+  },
+  ROUTER_MENTION_THRESHOLD: {
+    description:
+      "When an agent @mentions another, minimum probability (0–1) that the message plainly asks that agent to do something for it to answer. A mention is credit or a reference unless it asks: agents ask each other with ask_agent and tell_agent.",
+  },
+  READ_CACHE: {
+    description:
+      "The hottest API reads kept in memory per person and workspace (`apps/server/src/http/read-cache.ts`, docs/adr/doug-0139-http-read-cache-and-precompressed-delivery.md). `on` (default) serves them from memory until a write or an event changes them; `off` answers every read from the database, the switch to use if a screen shows something old.",
+  },
+  QUICK_ACK: {
+    description:
+      "Opt-in opening line before an agent's first reply on a work request (`quick_ack`, docs/adr/doug-0037-conversation-pace.md, docs/adr/doug-0098-agent-communication-policy.md). `off` (default): agents start work directly without a stock confirmation or extra judge call; `on` enables it.",
+  },
+  STATUS_JUDGE: {
+    description:
+      "Opt-in judge calls (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md) that pick an agent's status line at the start of a run and recheck custom `set_status` lines mid-run. `off` (default): status lines come deterministically from tasks, missions, routines, tool activity and `set_status` with zero judge calls; `on` enables the judge.",
+  },
+  CONDUCT_JUDGES: {
+    description:
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
+  },
+  AGENT_MAX_OUTPUT_TOKENS: {
+    description: "Upper bound on tokens an agent may generate in one reply.",
+  },
+  AGENT_MAX_TOOL_TURNS: {
+    description:
+      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it the agent wraps up, and a conversation run ends with Continuar.",
+  },
+  AGENT_WORK_MAX_PER_ORG: {
+    description:
+      "How many background works (long tasks agents moved out of a conversation) may run at once in one workspace. Past it a new one waits in line and starts by itself when one ends. Each agent runs at most 3 at once.",
+  },
+  AGENT_CONTEXT_MESSAGES: {
+    description: "How many recent channel (or thread) messages are included in an agent's context.",
+  },
+  PROMPT_CACHE_TTL: {
+    description:
+      "How long Claude's API keeps an agent's prompt cached between calls. auto: an hour in conversations (a person may answer after a pause) and 5 minutes in background runs, whose calls follow one another. 1h or 5m: the same for both. Writing an hour's cache costs 2x the input price, 5 minutes' 1.25x; reading either costs a tenth.",
+  },
+  AGENT_MAX_HOPS: {
+    description:
+      "Depth backstop: the most agent replies in a row along one chain without a person. The per-stretch limit (50 runs agents start on their own since a person last acted) stops them long before; reaching this means some path lost its stretch.",
+  },
+  PLATFORM_ANTHROPIC_API_KEY: {
+    description:
+      "The server's own Claude API key. Workspaces without a key of their own can use it (the setup's key step offers it beside the providers), and the router uses its small model when a workspace has no key with one. Usage is still recorded per organization.",
+  },
+  PLATFORM_AI_USD_PER_MONTH: {
+    description:
+      "What the server's own AI keys may cost each workspace in a calendar month (US$), for a workspace the operator set no cap for. Past it the workspace's agents find no platform key and the apps ask it to connect its own. Unset: no cap.",
+  },
+  PLATFORM_ANTHROPIC_WORKSPACE_ID: {
+    description:
+      "Workspace id for the platform key, when the key is not scoped to a workspace (sent as `anthropic-workspace-id`).",
+  },
+  MODEL_ENDPOINTS_PRIVATE: {
+    description:
+      "Whether a workspace's own model endpoint (Settings › AI keys › Other provider) may be on this server's network or over http: an Ollama, vLLM, LM Studio or LiteLLM next to it. The same switch covers the other addresses a workspace names: custom MCP servers and their sign-in, its own bucket, server icons and the pages agents read. Unset: allowed, except with `ALLOW_SIGNUP=true` (and on the original project's hosted service), where only public https addresses are, checked again at every connection.",
+  },
+  SUMMARY_MODEL: {
+    description:
+      "Model that writes thread and channel summaries and extracts decisions, facts and lessons (reflection). An organization can override it. Billed to the organization (usage kind `summary`).",
+  },
+  REFLECT_EVERY_MESSAGES: {
+    description:
+      "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies. Each reflection is one call to `SUMMARY_MODEL`: a higher number costs less and learns later.",
+  },
+  REFLECT_IDLE_MINUTES: {
+    description: "Also reflect on a thread once it has been quiet this long.",
+  },
+  REFLECT_MAX_PER_THREAD: {
+    description: "Upper bound on reflections per thread (bounds cost and agent-to-agent loops).",
+  },
+  LEARN_MAX_PER_AGENT_DAY: {
+    description:
+      "Upper bound on background learning jobs per agent and day (an agent's run that figured something out or was corrected). 0 turns them off.",
+  },
+  LEARN_MIN_TOOL_CALLS: {
+    description:
+      "Without a judge, a run learns after a failed tool call later fixed only when it made at least this many tool calls.",
+  },
+  LEARN_SKILL_AFTER: {
+    description: "A how-to an agent reused successfully this many times becomes one of its skills.",
+  },
+  EMBEDDINGS_PROVIDER: {
+    description:
+      "Vector embeddings for search, so a request finds what was written in other words or another language (ADR 0167). `none`: full-text search only. `voyage`: Voyage AI (needs `VOYAGE_API_KEY`). `openai`: any server with OpenAI's embeddings API at `EMBEDDINGS_URL`: DeepInfra, OpenAI, or one of your own such as the compose file's `embeddings-fast` profile. Usage is recorded per organization (kind `embedding`). When the server can't answer, search goes on with words alone.",
+  },
+  VOYAGE_API_KEY: {
+    description: "Voyage AI API key, used when `EMBEDDINGS_PROVIDER=voyage`.",
+  },
+  EMBEDDINGS_URL: {
+    description:
+      "With `EMBEDDINGS_PROVIDER=openai`: the base of the embeddings API, requests go to `/embeddings` under it. DeepInfra: `https://api.deepinfra.com/v1/openai`. The compose file's `embeddings-fast` and `embeddings` profiles: `http://embeddings:8080/v1`. It may be on your own network: only this server calls it.",
+    example: "https://api.deepinfra.com/v1/openai",
+  },
+  EMBEDDINGS_API_KEY: {
+    description:
+      "The key that embeddings server asks for, sent as `Authorization: Bearer` (with `EMBEDDINGS_PROVIDER=openai`). A server of your own may need none.",
+  },
+  EMBEDDING_MODEL: {
+    description:
+      "Embedding model, with at most 1024 numbers per vector (fewer are padded with zeros). Default: `voyage-3.5` for `voyage`, `Qwen/Qwen3-Embedding-0.6B` for `openai`. Also `Qwen/Qwen3-Embedding-8B`, `BAAI/bge-m3` and `ibm-granite/granite-embedding-311m-multilingual-r2`, or any other the server knows. After a change, each workspace's documents of `EMBEDDINGS_KINDS` get vectors again in the background from the next start; until then search finds them by their words.",
+  },
+  EMBEDDINGS_KINDS: {
+    description:
+      "What gets vectors, comma-separated, from context_item (memories), wiki, file, issue, action and message. The rest is found by its words alone. Messages are most of what is indexed, and their vectors would take most of the disk.",
+    example: "context_item,wiki,file,issue,action",
+  },
+  EMBEDDINGS_QUERY_TIMEOUT_MS: {
+    description:
+      "How long a search waits for its query's vector before it goes on with words alone, in milliseconds. An agent's run searches its memory before it starts, so a run may start this much later. A model on a small CPU may need more.",
+  },
+  BRAVE_SEARCH_API_KEY: {
+    description:
+      "Brave Search API key (https://brave.com/search/api), optional. Agents' `web_search` uses it first when set. Without it: `SEARXNG_URL` when set, else the agent's own browser on its computer (Google, then Bing or DuckDuckGo), else DuckDuckGo's HTML page, with no key.",
+  },
+  SEARXNG_URL: {
+    description:
+      "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
+  },
+  FIRECRAWL_LOCAL: {
+    description:
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; every Docker compose file and native/desktop mode set `on` (and stay cleanly off when the binary is absent).",
+  },
+  FIRECRAWL_LOCAL_BIN: {
+    description:
+      "Where `firecrawl-local` is on this server (POSIX or Windows absolute path). Unset: `firecrawl-local` on the PATH, a `bin/` beside the running program, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local` (`.exe` on Windows).",
+  },
+  FIRECRAWL_LOCAL_PORT: {
+    description:
+      "The port Firecrawl Local listens on, on `127.0.0.1` only. `0` picks a free one at each start, so two servers on one machine never collide.",
+  },
+  FIRECRAWL_LOCAL_CLOUD: {
+    description:
+      "What Firecrawl Local may pass on to the hosted Firecrawl by itself (its `FIRECRAWL_CLOUD`). `off`: nothing leaves this server. `auto`: pages it can't load. `search`: its search only. It gets no key of this server's: `FIRECRAWL_API_KEY` is used by this server itself, below.",
+  },
+  FIRECRAWL_CHROME_PATH: {
+    description:
+      "The Chromium Firecrawl Local renders JavaScript pages with (POSIX or Windows absolute path). Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, standard Chrome/Edge/Brave/Chromium install folders on macOS and Windows, then the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
+  },
+  FIRECRAWL_API_KEY: {
+    description:
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch`, `web_map` and `web_crawl` ask Firecrawl Local on this server first, at no credits (`FIRECRAWL_LOCAL`), and the hosted Firecrawl only when that can't read the site. With Firecrawl Local off, `web_fetch` reads a page with this server's own GET first and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript). Each page Firecrawl reads is one of its credits. Never for a private or internal address.",
+  },
+  FIRECRAWL_URL: {
+    description:
+      "Base URL of your own Firecrawl (self-hosted), optional, asked in place of the hosted one when Firecrawl Local can't read a site; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+  },
+  COMPANY_INDEX_URL: {
+    description:
+      "Where agents' `people_search` reads which companies are open in a Brazilian city, by activity (docs/adr/doug-0199-people-search.md): files made once a month from the Receita Federal's open register, with companies only, no person. Any static host that answers byte ranges; build your own with `packages/engine/scripts/company-index.ts`. Empty, or with nothing there: the open register's own public search, which is slower and often busy.",
+  },
+  GOOGLE_PLACES_API_KEY: {
+    description:
+      "Google Places API (New) key, optional (docs/adr/doug-0054-rich-answers.md). Agents' `place_search` uses it first: places with their ratings, reviews, photos and whether they are open now, shown as cards and on a map in replies. Each search is billed by Google (Text Search Pro). Without it: OpenStreetMap's Nominatim, with names, addresses, positions and sites but no ratings nor photos.",
+  },
+  MAP_TILES_URL: {
+    description:
+      "Where the maps in agents' replies take their tiles, optional (docs/adr/doug-0054-rich-answers.md): an https address with `{z}`, `{x}` and `{y}`, of a service in a light look (the apps dim it in dark mode). This server fetches and keeps them, and the apps ask only this server, so no person's address reaches the tile service. Default: OpenStreetMap's own tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`), fine for light use under its tile policy; set your own service (a key in its address) for heavy use. `off` turns the maps off (the cards stay).",
+  },
+  APPROVAL_PORTAL_DOMAINS: {
+    description:
+      "Verified HTTPS hosts for the built-in client portal, one workspace per host. Verify ownership, point DNS at your proxy and serve the portal with TLS before listing a host. Choose it in the workspace's portal settings. See docs/adr/doug-0240-agency-portal.md.",
+    example: "0194e195-3b4e-7ed4-a398-3909a7516c12=portal.example.com",
+  },
+  APPROVAL_PORTAL_URL: {
+    description:
+      "Address of your own approval portal's bridge, optional: a small HTTP service you run next to a portal where your clients approve what the team made for them. With it and `APPROVAL_PORTAL_TOKEN`, one workspace of this server (the one that already has its tasks, else the first) has its Gestão page filled from there (each client's board: to do, in production, waiting for approval, adjustments, ready, posted) and agents get `send_for_approval`, which sends Drive files to the portal with no model in the way. It may be on your own network: only this server calls it. Every other workspace, and every one when this is unset (default), has its own portal kept in this server's database, with each client's page at `<PUBLIC_URL>/p/<token>` and no extra service (docs/adr/doug-0214-every-workspace-has-gestao.md).",
+    example: "http://127.0.0.1:8978",
+  },
+  APPROVAL_PORTAL_TOKEN: {
+    description:
+      "The bearer token your approval portal's bridge expects. Goes with `APPROVAL_PORTAL_URL`; it never leaves this server.",
+  },
+  BACKUP_GOOGLE_DRIVE_FOLDER_ID: {
+    description:
+      "Google Drive folder where approved final videos get a backup copy, optional (docs/adr/doug-0012-editor-delivery.md): its id, the end of the folder's address. With `BACKUP_GOOGLE_DRIVE_CLIENT_ID`, `BACKUP_GOOGLE_DRIVE_CLIENT_SECRET` and `BACKUP_GOOGLE_DRIVE_REFRESH_TOKEN`, every final an editor delivers is copied there, in a folder per workspace and client, after it is kept in the workspace's storage. Unset (default): finals stay in the workspace's storage only.",
+    example: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+  },
+  BACKUP_GOOGLE_DRIVE_CLIENT_ID: {
+    description:
+      "OAuth client id of the Google app the backup signs in with. Goes with `BACKUP_GOOGLE_DRIVE_FOLDER_ID`.",
+  },
+  BACKUP_GOOGLE_DRIVE_CLIENT_SECRET: {
+    description: "OAuth client secret of that Google app. Goes with `BACKUP_GOOGLE_DRIVE_FOLDER_ID`.",
+  },
+  BACKUP_GOOGLE_DRIVE_REFRESH_TOKEN: {
+    description:
+      "A refresh token of the Google account that owns the backup folder, with Drive access, for that Google app. Goes with `BACKUP_GOOGLE_DRIVE_FOLDER_ID`; it never leaves this server.",
+  },
+  ZIM_MEDIA_URL: {
+    description:
+      "Address of the Zim Mídia service, optional: image and video generation (Seedance, Kling, Veo, Nano Banana, GPT Image, Muse and others) paid from a credit wallet per workspace, topped up with Mercado Pago. With it and `ZIM_MEDIA_SECRET`, the workspace gets the Mídia page and agents get `generate_image` and `generate_video`. The provider keys and the wallet stay in that service; only this server calls it. Unset (default): no media generation anywhere.",
+    example: "https://media.example.com",
+  },
+  ZIM_MEDIA_SECRET: {
+    description:
+      "The secret this server signs its Zim Mídia calls with (HMAC, client `dougbot`). Goes with `ZIM_MEDIA_URL`; it never leaves this server.",
+  },
+  WALLET_RELAY_URL: {
+    description:
+      "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
+  },
+  WALLET_RECOVERY_KEY: {
+    description:
+      "What proves to DougBot's wallet relay that this is the same server after it is installed again from nothing, so the credits its workspaces bought come back by themselves (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). The installer and the desktop app write it and keep a copy in the person's home (`~/.config/dougbot/wallet-recovery-key`), outside the server's folder. Unset: derived from `DOUGBOT_SECRET`, which is enough while the `.env` stays. Only a hash of what is derived from it is kept at the relay.",
+  },
+  MARKETPLACE_FEED_URL: {
+    description:
+      "The Marketplace's catalog over the internet (docs/adr/doug-0151-marketplace-feed.md): every hour this server reads the bots and skills DougBot's site serves at `/api/marketplace-feed/v1/feed`, checks the feed's signature (`MARKETPLACE_FEED_PUBLIC_KEY`) and offers them in every workspace's Marketplace beside the ones built in, so a new item shows up with no update of this server; an item installed with automatic updates takes its new versions the same way. Workspaces send their own listings there to be reviewed. The request carries nothing of this server's but its address when a listing is sent. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise, so a test or a development server reads nothing unless this is set. `off`: only the built-in catalog and this server's own listings.",
+    example: "https://dougbot.app",
+  },
+  MODEL_FEED_URL: {
+    description:
+      "The AI models' list over the internet (docs/adr/doug-0225-model-list-feed.md): every five minutes this server asks DougBot's site for a list newer than its own (`/api/model-feed/v1/models`), checks its signature with the Marketplace feed's key (`MARKETPLACE_FEED_PUBLIC_KEY`) and uses it at once, so a new model of a provider it already knows shows up with no update and no restart. The request carries only the number of the list in use. A server with `MARKETPLACE_FEED_SERVE=on` serves its own. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise. `off`: only the models this version came with.",
+    example: "https://dougbot.app",
+  },
+  MARKETPLACE_FEED_PUBLIC_KEY: {
+    description:
+      "The Ed25519 public key (SPKI, base64) the Marketplace feed must be signed with (docs/adr/doug-0151-marketplace-feed.md). Unset (default): DougBot's own, built in. A fork that serves its own feed (`MARKETPLACE_FEED_URL`) sets the key of its `MARKETPLACE_FEED_SIGNING_KEY`.",
+  },
+  MARKETPLACE_FEED_SERVE: {
+    description:
+      "Serves the Marketplace feed at `/api/marketplace-feed/v1` for every other server (docs/adr/doug-0151-marketplace-feed.md): the items approved through the operator API's review (`/api/operator/v1/review/marketplace-feed/*`), signed with `MARKETPLACE_FEED_SIGNING_KEY`, and the queue of listings other servers send. DougBot's own site. This server's own workspaces read the feed from its database.",
+  },
+  MARKETPLACE_FEED_REVIEW: {
+    description:
+      "How a bot or skill sent to the Marketplace feed reaches every server (`MARKETPLACE_FEED_SERVE=on`, docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-09). `auto` (default): live at once once its checks pass (sizes, no secrets, no reserved author), signed with its publisher's name; an operator withdraws one through the operator API, and a withdrawn item's next version waits for a person. `people`: every submission waits for an operator's approval.",
+  },
+  MARKETPLACE_FEED_SIGNING_KEY: {
+    description:
+      "The Ed25519 private key (PKCS#8, base64) the served Marketplace feed is signed with (`MARKETPLACE_FEED_SERVE=on`, docs/adr/doug-0151-marketplace-feed.md). Its public key is the one every server checks (`MARKETPLACE_FEED_PUBLIC_KEY`). Never logged. Unset: the feed answers 503 `feed_unsigned`.",
+  },
+  WALLET_RELAY_SERVE: {
+    description:
+      "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
+  },
+  WALLET_RELAY_HOUSE_VOICE: {
+    description:
+      "Whether DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) serves the house voice to other installations (docs/adr/doug-0135-doug-wallet.md §8.2). `on`: their calls on the house voice are billed at least the list price by the minute, more when a call's provider cost plus the margin is more, and ended when what a call owes reaches what its wallet holds. Default `off` until a real long call was measured at the provider: other installations aren't offered the house voice. This server's own workspaces are not affected (their house voice depends on `EMPIRIO_API_KEY` alone).",
+  },
+  WALLET_RELAY_MEETINGS: {
+    description:
+      "How many Google Meet calls at once DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) joins for other installations with this server's meeting bot (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15), which must have a Google account. Keep it under the number of bots in `MEETING_BRIDGE_URL`, or this server's own workspaces find them all taken. Default `0`: none.",
+  },
+  PHONE_SERVICE_URL: {
+    description:
+      "Address of the server's built-in calling service, optional (docs/adr/doug-0035-phone-calls.md): when set with `PHONE_SERVICE_SECRET`, workspaces can place phone calls immediately without any owner connecting their own line. An owner's own line in `phone_lines` still wins when set. Unset (default): only workspaces whose owner connected a calling service can place phone calls.",
+    example: "https://phone.example.com",
+  },
+  PHONE_SERVICE_SECRET: {
+    description:
+      "Bearer token for the built-in calling service (`PHONE_SERVICE_URL`). Goes with `PHONE_SERVICE_URL`; it never leaves this server.",
+  },
+  DOUG_TEAM_TEXTS: {
+    description:
+      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0063-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the file the image was built with (`/usr/local/share/dougbot/doug-team-texts.json`, public in the published image), so the published image offers the team; a server built without it fetches the sealed bundle from DougBot's wallet relay (`WALLET_RELAY_URL`) and opens it with the relay's key, and without the relay says the team is away (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-06). `off`: the Doug team is not offered, and nothing is said of it.",
+    example: "https://raw.githubusercontent.com/acme/doug-texts/main/texts.json",
+  },
+  DOUG_TEAM_TEXTS_TOKEN: {
+    description:
+      "Bearer token for an `https://` `DOUG_TEAM_TEXTS` (a read-only token of the private repository that holds them). It never leaves this server.",
+  },
+  DOUG_TEAM_TEXTS_KEY: {
+    description:
+      "Key that opens the Doug team's texts when they come sealed, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): a `DOUG_TEAM_TEXTS` file or address answering an encrypted house craft bundle (`DOUGCRAFT1`, made by `packages/engine/scripts/doug-team-seal.ts`), or the sealed file an image carries (`/usr/local/share/dougbot/doug-team-texts.enc`). 64 hex characters or a passphrase. The bundle is opened only in this server's memory; nothing opened is written. Unset (default): a sealed bundle is opened with the key DougBot's wallet relay hands this installation, and without the relay the Doug team is not offered.",
+  },
+  DOUG_CRAFT_RELAY_KEY: {
+    description:
+      "The key DougBot's wallet relay hands registered installations to open the sealed Doug team texts its published image carries (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), at `POST /api/wallet-relay/v1/craft/unlock`. Only on a server with `WALLET_RELAY_SERVE=on`: DougBot's own. Never logged. Unset (default): the relay answers `craft_unavailable`.",
+  },
+  SONY_AUDIO_BANK_URL: {
+    description:
+      "Where the house's audio bank lives, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): an `https://` root that serves `index.json` (made by `bun run audio-bank:build`) and the recorded sound effects and tracks it lists, such as a storage machine of one's own. The video editor finds sounds there with `search_audio_bank` before it looks anywhere else, so effects are real recordings, never made in code. Read through the public-address guard with `SONY_AUDIO_BANK_TOKEN`, the index kept in memory for five minutes. Unset (default): `SONY_AUDIO_BANK_DIR`, `SONY_AUDIO_BANK_S3_*`, or DougBot's wallet relay when reachable; `off`: no audio bank.",
+    example: "https://audio.example.com/bank",
+  },
+  SONY_AUDIO_BANK_TOKEN: {
+    description: "Bearer token for an `https://` `SONY_AUDIO_BANK_URL`, sent only to it. It never leaves this server.",
+  },
+  SONY_AUDIO_BANK_DIR: {
+    description:
+      "A folder on this server holding the house's audio bank, optional: its `index.json` (made by `bun run audio-bank:build`) and the audio files it lists, read by `search_audio_bank` when `SONY_AUDIO_BANK_URL` is unset. Unset (default): no local bank.",
+    example: "/srv/audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ENDPOINT: {
+    description:
+      "S3 API endpoint for the house's audio bank bucket (`SONY_AUDIO_BANK_S3_BUCKET`), optional: used with path-style SigV4 signing to read `index.json` and hand presigned URLs to `search_audio_bank` (and serve `/api/wallet-relay/v1/audio-bank/search` when `WALLET_RELAY_SERVE=on`). Unset: falls back to `STORAGE_HOST_ENDPOINT` when `SONY_AUDIO_BANK_S3_BUCKET` is set.",
+    example: "https://s3.example.com",
+  },
+  SONY_AUDIO_BANK_S3_REGION: {
+    description: "S3 region for `SONY_AUDIO_BANK_S3_BUCKET`. Unset: `STORAGE_HOST_REGION` or `garage`.",
+    example: "garage",
+  },
+  SONY_AUDIO_BANK_S3_BUCKET: {
+    description:
+      "S3 bucket holding the house's audio bank (`index.json` and recorded `sfx/` / `music/` files). Unset: no S3 audio bank.",
+    example: "doug-audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ACCESS_KEY_ID: {
+    description: "Access key ID for `SONY_AUDIO_BANK_S3_BUCKET` (read-only is enough for the server).",
+  },
+  SONY_AUDIO_BANK_S3_SECRET_ACCESS_KEY: {
+    description: "Secret access key for `SONY_AUDIO_BANK_S3_BUCKET`. It never leaves this server.",
+  },
+  EMPIRIO_API_KEY: {
+    description:
+      "Empirio Labs key for the house voice, optional (docs/adr/doug-0036-house-voice.md): Qwen Audio 3.1 Realtime Flash on calls, Ouvir and voice samples, paid by each workspace in Zim Mídia credits by the minute. Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`. The apps' audio goes through this server to Empirio Labs; the key never leaves this server. Unset (default): calls use the workspace's own GPT-Live key.",
+  },
+  LIVE_VOICE_OPENAI_KEY: {
+    description:
+      "The house's OpenAI key for GPT-Live, optional (docs/adr/doug-0135-doug-wallet.md §8.3): a workspace with no GPT-Live key of its own (and no owner's OpenAI speech key) calls on it, paid by its Doug Wallet by the second (GPT-Live's price plus the wallet's margin). Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`; with `WALLET_RELAY_SERVE=on` it also answers other installations' GPT-Live sessions. The key never leaves this server. Unset (default): GPT-Live only on a workspace's own key, or through DougBot's wallet relay.",
+  },
+  LIVE_VOICE_GEMINI_KEY: {
+    description:
+      "The server's Gemini key for Gemini Live, optional (docs/adr/doug-0157-gemini-live-voice.md): a workspace that picks Gemini Live as its call voice and has no Gemini key of its own calls on it, billed to the agent's budget like any model call. The apps' audio goes through this server to Google; the key never leaves this server. Unset (default): Gemini Live only on a workspace's own Gemini key.",
+  },
+  GEMINI_LIVE_MODEL: {
+    description:
+      "The Gemini Live model calls use (docs/adr/doug-0157-gemini-live-voice.md), optional: a native audio model of Google's Live API, by its id. Unset (default): `gemini-2.5-flash-native-audio-preview-12-2025`.",
+  },
+  HOUSE_AI_DEEPSEEK_KEY: {
+    description:
+      "DeepSeek key for the house AI, optional (docs/adr/doug-0047-house-ai.md): when every AI a workspace has fails (its plans, its stand-in accounts, its own API key), the Doug and the WhatsApp agent answer with DeepSeek Flash on this key, paid by the workspace in Zim Mídia credits by the token. Each workspace turns it on and sets a monthly limit. Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`; the key never leaves this server. Unset (default): no house AI.",
+  },
+  GIPHY_API_KEY: {
+    description:
+      "GIPHY API key (https://developers.giphy.com), optional. With it, people search and send GIFs in chat and agents may follow a light reply with one; each workspace can turn GIFs off and pick their rating in Settings › GIFs and stickers. The installation's owner can also add it there, on a server that isn't DougBot's own. This variable wins over that one. This server searches GIPHY and serves every GIF itself, so browsers and the phone app never talk to GIPHY and the key never leaves the server. With no key: no GIFs anywhere; the agents' own stickers still work.",
+  },
+  WHATSAPP_GATEWAY_URL: {
+    description:
+      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose files set by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: QR numbers are off, while Meta's official WhatsApp Cloud API numbers still work.",
+    example: "http://whatsapp:8080",
+  },
+  WHATSAPP_GATEWAY_KEY: {
+    description:
+      "The Evolution Go server's `GLOBAL_API_KEY`. It never leaves this server: browsers and the phone app talk only to this server. The compose file uses `POSTGRES_PASSWORD` when it's empty: the gateway already holds that password for its own databases.",
+  },
+  WHATSAPP_HOOK_URL: {
+    description:
+      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000`, the compose file's default, so events never leave the machine. Empty: `PUBLIC_URL`.",
+    example: "http://dougbot:3000",
+  },
+  MEETING_BRIDGE_URL: {
+    description:
+      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090`, which the compose file sets in every install (addendum 2026-12-10). Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
+    example: "http://meeting-egress:8090",
+  },
+  MEETING_BRIDGE_KEY: {
+    description:
+      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only), at least 16 characters: a shorter one leaves the meeting bot off with a line in the log, and the app still starts. Never exposed to browsers or the meeting-bot container. The compose file uses `POSTGRES_PASSWORD` when it's empty, and gives the same to `meeting-egress`.",
+  },
+  MEETING_EGRESS_PORTS: {
+    description:
+      "Comma-separated TCP ports the `meeting-egress` proxy permits for external meetings. Default `80,443`.",
+    example: "80,443",
+  },
+  MEETING_MAX_DURATION_MIN: {
+    description: "Hard duration cap in minutes for a single external meeting bot session (default 240 = 4 hours).",
+    example: "240",
+  },
+  MEETING_LOBBY_TIMEOUT_SEC: {
+    description: "Maximum seconds the meeting bot waits in a call lobby before leaving cleanly (default 600 = 10 min).",
+    example: "600",
+  },
+  PORTAL_WHATSAPP_TOKEN: {
+    description:
+      'The bearer token your approval portal sends with each WhatsApp notice it asks this server to send (`POST /api/webhooks/approval-portal/whatsapp`: "a new version of post X", "post approved"). The portal runs on another server and has no WhatsApp of its own: a connected number here sends for it. Goes with `PORTAL_WHATSAPP_FROM` and `PORTAL_WHATSAPP_TO`; without the three, that address answers 404.',
+  },
+  PORTAL_WHATSAPP_FROM: {
+    description:
+      "The connected WhatsApp number that sends the portal's notices: its digits only, country code first, as the number shows once connected. While it isn't connected the notices are refused (409), never kept for later.",
+    example: "5511999990001",
+  },
+  PORTAL_WHATSAPP_TO: {
+    description:
+      "The only phone numbers the portal's notices may go to: digits only with country code, separated by commas. A notice to any other number is refused (403), so a leaked token can't write to strangers from your number.",
+    example: "5511987654321,5511912345678",
+  },
+  SPEECH_ENGINES: {
+    description:
+      "Speech engines for voice messages, in the order they are tried (ADR 0100): comma-separated, from groq, assemblyai, elevenlabs, soniox, openai, local and deepinfra. Empty: every one with a key, in that order (Groq first, the default). With none, the microphone stays hidden, unless the installation's owner sets one in Settings.",
+    example: "assemblyai,groq",
+  },
+  ASSEMBLYAI_API_KEY: {
+    description: "AssemblyAI key for voice messages, optional (ADR 0100). The audio goes to AssemblyAI to become text.",
+  },
+  ELEVENLABS_API_KEY: {
+    description:
+      "ElevenLabs key for voice messages, optional (ADR 0100). The audio goes to ElevenLabs to become text; agents on WhatsApp also speak with it (docs/adr/doug-0004-whatsapp-bridge.md).",
+  },
+  SONIOX_API_KEY: {
+    description: "Soniox key for voice messages, optional (ADR 0100). The audio goes to Soniox to become text.",
+  },
+  GROQ_API_KEY: {
+    description: "Groq key for voice messages, optional (ADR 0100). The audio goes to Groq to become text.",
+  },
+  OPENAI_SPEECH_API_KEY: {
+    description: "OpenAI key for voice messages, optional (ADR 0100). The audio goes to OpenAI to become text.",
+  },
+  DEEPINFRA_API_KEY: {
+    description: "DeepInfra key for voice messages, optional (ADR 0100). The audio goes to DeepInfra to become text.",
+  },
+  LOCAL_SPEECH_URL: {
+    description:
+      "A speech server of your own that speaks the OpenAI format, for voice messages (ADR 0100): the compose file's `speech` profile (Parakeet, at `http://speech:8000/v1`), Speaches or a local Whisper. The audio stays with you.",
+    example: "http://speech:8000/v1",
+  },
+  LOCAL_SPEECH_MODEL: {
+    description: "The model that speech server loads (default `whisper-1`).",
+  },
+  LOCAL_SPEECH_API_KEY: {
+    description: "The key that speech server asks for, if it asks for one (sent as `Authorization: Bearer`).",
+  },
+  LOCAL_DICTATION_FALLBACK_URL: {
+    description:
+      "Optional second OpenAI-compatible speech server for editable dictation only. Follows the environment's local engine if it fails or takes too long. Receives the recording and workspace hints. Does not apply to voice messages, meetings or an owner's replacement local engine.",
+    example: "http://whisper:8000/v1",
+  },
+  LOCAL_DICTATION_FALLBACK_MODEL: {
+    description: "Model on the second dictation server (default whisper-1).",
+  },
+  LOCAL_DICTATION_FALLBACK_API_KEY: {
+    description: "Bearer key for the second dictation server. The first server's key is never forwarded.",
+  },
+  LOCAL_SPEECH_POINTER: {
+    description:
+      "Enable short microphone clips from pinned Portuguese and English Qwen Pointer calls on your own Parakeet service at LOCAL_SPEECH_POINTER_URL or LOCAL_SPEECH_URL. Local transcripts can request pointing, navigation clicks, scrolling and opening supported apps through the normal approval flow. Requires the bundled speech service.",
+  },
+  LOCAL_SPEECH_POINTER_URL: {
+    description:
+      "Dedicated Parakeet endpoint for pinned voice commands when LOCAL_SPEECH_POINTER is on. The speech-pointer Compose profile runs it separately from dictation and voice notes. Leave unset to share LOCAL_SPEECH_URL.",
+    example: "http://speech-pointer:8000/v1",
+  },
+  LOCAL_SPEECH_POINTER_API_KEY: {
+    description: "Bearer key for the dedicated Pointer service. The dictation key is never forwarded to this endpoint.",
+  },
+  LOCAL_SPEECH_WARM: {
+    description:
+      "`on`: tell that speech server when someone starts recording (`POST <LOCAL_SPEECH_URL>/warm`, with the workspace in `X-DougBot-Org`, as every request to it has), so a model it loads on demand is ready when the recording arrives.",
+  },
+  VOICE_RETENTION_DAYS: {
+    description:
+      "Days a voice message's recording is kept (ADR 0100). After that its audio is deleted; the message and its words stay. 0 = keep it forever.",
+  },
+  VOICE_LIMIT_PERSON_MINUTES_PER_DAY: {
+    description:
+      "DougBot's own servers: minutes of voice messages one person may send in 24 hours (ADR 0100). 0 = no limit. Never applies on a self-hosted server.",
+  },
+  VOICE_LIMIT_ORG_MINUTES_PER_MEMBER: {
+    description:
+      "DougBot's own servers: minutes of voice messages a workspace may send in 24 hours, per member (ADR 0100). 0 = no limit for the workspace.",
+  },
+  VOICE_LIMIT_ORG_MIN_MINUTES_PER_DAY: {
+    description: "DougBot's own servers: the least a workspace's limit above may be, however few its members.",
+  },
+  CONNECTOR_GITHUB_CLIENT_ID: {
+    description:
+      "Client id of the GitHub OAuth app used to connect GitHub for agents (not sign-in). Set together with `CONNECTOR_GITHUB_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, GitHub can still be connected with an API key.",
+  },
+  CONNECTOR_GITHUB_CLIENT_SECRET: {
+    description: "Client secret of the GitHub OAuth app for the GitHub connector.",
+  },
+  GITHUB_APP_ID: {
+    description:
+      "Id of the GitHub App agents act as on GitHub (ADR 0156). With `GITHUB_APP_PRIVATE_KEY`, every GitHub call an agent makes (tools, git pushes and fetches) goes with a short installation token for that repository where the workspace installed the app from DougBot, so pull requests, issues, comments and commits come from the app's bot; the workspace's own GitHub connection elsewhere. Each token asks only what its tool needs. Permissions: read and write on the repository ones agents use (SELF_HOSTING.md, GitHub as an app), metadata read; on organizations, members read and projects read and write. Without these variables, the server's owner can create the app from Settings › Connectors (GitHub's manifest flow); set here, they win.",
+  },
+  GITHUB_APP_PRIVATE_KEY: {
+    description: "Private key of that GitHub App: PEM, PEM with `\\n`, or base64 of the PEM file.",
+  },
+  GITHUB_APP_SLUG: {
+    description:
+      "URL name of that GitHub App (`github.com/apps/{slug}`). Workspaces install it from the app; only installations made that way are used.",
+  },
+  GITHUB_APP_CLIENT_ID: {
+    description:
+      "Client id of that GitHub App, with Request user authorization (OAuth) during installation on. Callback URL: `{PUBLIC_URL}/api/app/github-app/callback`. Used to check that the person installing can see the installation.",
+  },
+  GITHUB_APP_CLIENT_SECRET: {
+    description: "Client secret of that GitHub App.",
+  },
+  GITHUB_APP_WEBHOOK_SECRET: {
+    description:
+      "Webhook secret of that GitHub App. Webhook URL: `{PUBLIC_URL}/api/github-app/webhook` (uninstalls, suspensions and repository changes). Optional: without the webhook, reading the GitHub panel checks the installations with GitHub.",
+  },
+  CONNECTOR_SENTRY_CLIENT_ID: {
+    description:
+      "Client id of the Sentry integration used to connect Sentry for agents (not sign-in). Set together with `CONNECTOR_SENTRY_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, Sentry can still be connected with an API key.",
+  },
+  CONNECTOR_SENTRY_CLIENT_SECRET: {
+    description: "Client secret of the Sentry integration for the Sentry connector.",
+  },
+  CONNECTOR_LINEAR_CLIENT_ID: {
+    description:
+      "Client id of the Linear OAuth app used to connect Linear for agents (not sign-in). Set together with `CONNECTOR_LINEAR_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, Linear can still be connected with an API key.",
+  },
+  CONNECTOR_LINEAR_CLIENT_SECRET: {
+    description: "Client secret of the Linear OAuth app for the Linear connector.",
+  },
+  CONNECTOR_X_CLIENT_ID: {
+    description:
+      "OAuth 2.0 client id of this server's X app (console.x.com, type Web App, Automated App or Bot; Read and write), for the X connector (ADR 0170). Set together with `CONNECTOR_X_CLIENT_SECRET`. Callback URL: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, X isn't offered. Steps: docs/social-apps-checklist.md.",
+  },
+  CONNECTOR_X_CLIENT_SECRET: {
+    description: "OAuth 2.0 client secret of this server's X app (not its API key).",
+  },
+  CONNECTOR_X_CALLS_PER_MONTH: {
+    description:
+      "X calls a workspace may make per calendar month (UTC): X bills this server's app per post written and read. At the cap its X tools stop until the next month. 0: no cap.",
+  },
+  CONNECTOR_THREADS_APP_ID: {
+    description:
+      "Threads app id of this server's Meta app with the Threads use case (its own id, not the main app's), for the Threads connector (ADR 0170). Set together with `CONNECTOR_THREADS_APP_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`; uninstall and delete callbacks: `{PUBLIC_URL}/api/webhooks/meta/deauthorize` and `/api/webhooks/meta/data-deletion`. Without it, Threads isn't offered. Steps: docs/social-apps-checklist.md.",
+  },
+  CONNECTOR_THREADS_APP_SECRET: {
+    description: "Threads app secret of this server's Meta app for Threads.",
+  },
+  CONNECTOR_META_ADS_APP_ID: {
+    description:
+      "App id of this server's Meta business app (Marketing API), for the Meta Ads connector (ADR 0170). Set together with `CONNECTOR_META_ADS_APP_SECRET` and `CONNECTOR_META_ADS_CONFIG_ID`. Valid OAuth redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`; deauthorize and data deletion callbacks as for Threads. Without them, Meta Ads isn't offered.",
+  },
+  CONNECTOR_META_ADS_APP_SECRET: {
+    description: "App secret of this server's Meta business app for Meta Ads.",
+  },
+  CONNECTOR_META_ADS_CONFIG_ID: {
+    description:
+      "Configuration ID of the app's Facebook Login for Business configuration (a system-user token that doesn't expire; ad accounts and Pages).",
+  },
+  CONNECTOR_TIKTOK_CLIENT_KEY: {
+    description:
+      "Client key of this server's TikTok for Developers app (Login Kit for Web and the Content Posting API), for the TikTok connector (ADR 0170). Set together with `CONNECTOR_TIKTOK_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, TikTok isn't offered.",
+  },
+  CONNECTOR_TIKTOK_CLIENT_SECRET: {
+    description: "Client secret of this server's TikTok app.",
+  },
+  CONNECTOR_GOOGLE_CLIENT_ID: {
+    description:
+      "OAuth 2.0 Web client id of your Google Cloud app for the integrated native Google Workspace connector (Gmail, Google Calendar and Google Drive, docs/adr/doug-0099-native-google-workspace.md). Set together with `CONNECTOR_GOOGLE_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Uses direct Google OAuth only (never `GOOGLE_RELAY`). Without it, the native Google Workspace connector isn't offered.",
+  },
+  CONNECTOR_GOOGLE_CLIENT_SECRET: {
+    description: "OAuth 2.0 client secret of your Google Cloud app for the native Google Workspace connector.",
+  },
+  CONNECTOR_GOOGLE_BUNDLES: {
+    description:
+      "Comma-separated Google Workspace bundles offered by the native connector (`calendar`, `drive`, `drive_file`, `gmail`). Empty (default): `calendar,drive,gmail` (for self-hosted Google Cloud Internal apps without Google verification, or verified apps). On multi-tenant clouds before CASA verification, set e.g. `calendar,drive_file`.",
+    example: "calendar,drive,gmail",
+  },
+  CONNECTOR_GOOGLE_PUBSUB_TOPIC: {
+    description:
+      "Optional Google Cloud Pub/Sub topic (`projects/<project>/topics/<topic>`) for Gmail `users.watch` push notifications (`POST /api/webhooks/google/gmail`). Without it, Gmail routines poll `users.history.list` on the `mailPoll` worker.",
+    example: "projects/my-gcp-project/topics/dougbot-gmail",
+  },
+  CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE: {
+    description:
+      "Optional OIDC JWT `aud` expected on Google Cloud Pub/Sub push calls to `/api/webhooks/google/gmail`. Defaults to `{PUBLIC_URL}/api/webhooks/google/gmail`.",
+  },
+  MCP_APPS: {
+    description:
+      "MCP Apps (SEP-1865, docs/adr/doug-0133-mcp-apps-inline-cards.md): the view a connected MCP server ships with a tool's result, shown inline on the agent's reply. `off` (default): MCP servers are not advertised UI capabilities, and no inline MCP App view is fetched or saved. `on`: agents' sessions advertise them, and a view runs in a sandboxed iframe with no network. A tool a server marks as its view's alone is never offered to a model, either way.",
+  },
+  MCP_CALLER_IDENTITY: {
+    description:
+      "MCP servers of your own that are told, verifiably, who is calling (ADR 0181), as `host=secret` pairs separated by commas: the host name of a server connected by address in Settings › Connectors (lower case, with no scheme, port or path) and a secret of at least 32 characters that the server holds too (`openssl rand -base64 48`). Every tool call an agent makes to that server carries, in the request's `params._meta[\"chat.agentes/caller\"]`, a statement signed with the secret (a JWT, HS256): this instance, the workspace, the agent, the run, the connection and the person the run acts for, good for 60 seconds. With it the server can refuse a call that doesn't come from the workspaces and agents it expects, even one that carries its key. Only over https on the default port; a host that isn't listed gets nothing. Unset (default): no call carries it.",
+    example: "tools.example.com=<output of openssl rand -base64 48>",
+  },
+  MILLIONSEND_API_KEY: {
+    description:
+      "MillionSend API key (transactional email: invitations, password reset, email verification, budget and approval alerts). Without it or `SMTP_URL`, emails are written to the log instead of sent, and password reset and email verification stay off.",
+  },
+  MILLIONSEND_API_URL: {
+    description:
+      "Base URL of the email API used with `MILLIONSEND_API_KEY`. Any Resend-compatible API works (Resend, a self-hosted MillionSend).",
+  },
+  SMTP_URL: {
+    description:
+      "SMTP server for transactional email when `MILLIONSEND_API_KEY` is not set: `smtps://` for implicit TLS (port 465), `smtp://` for STARTTLS (port 587), which is then required; `?requireTLS=false` at the end allows a relay without TLS on a trusted network. Percent-encode special characters in the user and password.",
+    example: "smtps://user:password@smtp.example.com:465",
+  },
+  EMAIL_FROM: {
+    description:
+      "Sender of transactional emails, e.g. `DougBot <ping@example.com>` (its domain must be verified with your email provider). Default: `DougBot <ping@HOST>`, HOST being the host of `PUBLIC_URL`.",
+  },
+  EMAIL_ART: {
+    description:
+      "Where emails get their pictures. `auto`: from this server's `/email/` when its address is public, else attached to each message. `attach`: always attached, for a server that people outside can't open.",
+  },
+  COMPOSIO_API_KEY: {
+    description:
+      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, Gmail and Outlook don't appear among the email connectors and those services are unavailable; IMAP mailboxes still work.",
+  },
+  COMPOSIO_WEBHOOK_SECRET: {
+    description:
+      "Signing secret of the Composio webhook subscription (Standard Webhooks). Point the subscription at `{PUBLIC_URL}/api/webhooks/composio`. Without it, routines can't wake on new Gmail/Outlook mail, and an expired connector account is only noticed when a call fails.",
+  },
+  COMPOSIO_GMAIL_AUTH_CONFIG_ID: {
+    description:
+      "Composio auth config for Gmail (`ac_…`). Optional: without it, one using Composio's managed Google app is created on first use. Set it to use our own Google OAuth app (white label).",
+  },
+  COMPOSIO_OUTLOOK_AUTH_CONFIG_ID: {
+    description:
+      "Composio auth config for Outlook (`ac_…`). Optional: without it, one using Composio's managed Microsoft app is created on first use.",
+  },
+  COMPOSIO_AUTH_CONFIGS: {
+    description:
+      "Composio auth configs for connectors, as `toolkit=ac_…` pairs separated by commas: an OAuth app of your own made in Composio's dashboard, or a white label. Each one wins over Composio's own app for its toolkit.",
+    example: "googledrive=ac_abc123,slack=ac_def456",
+  },
+  COMPOSIO_CALLS_PER_MONTH: {
+    description:
+      "Composio tool calls a workspace may make per calendar month (UTC), connectors and mailboxes together; at the cap its Composio tools stop until the next month and its admins are told. 0: no cap (a self-hosted server pays its own Composio project).",
+  },
+  COMPOSIO_RELAY_URL: {
+    description:
+      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0072-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
+  },
+  COMPOSIO_RELAY_SERVE: {
+    description:
+      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0072-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
+  },
+  COMPOSIO_RELAY_CALLS_PER_MONTH: {
+    description:
+      "With `COMPOSIO_RELAY_SERVE`: Composio calls (tool runs and mailbox address reads) one installation may make through the relay per calendar month (UTC); past it its calls are refused until the next month. 0: no cap. Each installation is also held to 2000 calls an hour and 60 new connections an hour.",
+  },
+  MAIL_IMAP_ENABLED: {
+    description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
+  },
+  AGENT_MAIL_DOMAIN: {
+    description:
+      "The domain of agents' own mailboxes, optional (docs/adr/doug-0134-agent-mailbox.md): each agent can get `<name>@<domain>`, and every message that arrives wakes the agent through its mail routine. Mail reaches this server through the Cloudflare Email Worker in `deploy/agent-mail/` (its `install.sh` sets the domain up). Goes with `AGENT_MAIL_SECRET`. Replies go out through this server's email sender (`MILLIONSEND_API_KEY` or `SMTP_URL`), which must be allowed to send as the domain. Unset (default): no agent mailboxes.",
+    example: "agents.example.com",
+  },
+  AGENT_MAIL_SECRET: {
+    description:
+      "The secret the Email Worker signs each message with (HMAC-SHA256), the same as its `DOUGBOT_SECRET`. Goes with `AGENT_MAIL_DOMAIN`; it never leaves this server and the Worker.",
+  },
+  AGENT_MAIL_RELAY_URL: {
+    description:
+      "Agents' own mailboxes with no domain of your own (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11): a server without `AGENT_MAIL_DOMAIN` and `AGENT_MAIL_SECRET` gives its agents addresses at DougBot's mail domain through DougBot's mail relay, which works behind NAT or on `127.0.0.1` (this server only ever calls out). The server registers there the first time someone opens an agent's mailbox, no account needed, sending its `PUBLIC_URL` and version; the relay keeps which addresses are this server's, holds arriving messages until this server takes them (at most 7 days) and sends its agents' replies, keeping none of their text once taken. Default: `https://dougbot.app/api/agent-mail-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off; a domain of your own always takes its place.",
+  },
+  AGENT_MAIL_RELAY_SERVE: {
+    description:
+      "Runs DougBot's mail relay at `/api/agent-mail-relay/v1` for other installations (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11), with this server's `AGENT_MAIL_DOMAIN`, `AGENT_MAIL_SECRET` and email sender: DougBot's own servers. `auto` (default): served where this server also runs the wallet relay (`WALLET_RELAY_SERVE=on`). `on`: served whenever the domain and its secret are set. `off`: never.",
+  },
+  MAIL_POLL_SECONDS: {
+    description: "How often IMAP folders watched by routines are checked for new mail.",
+  },
+  EMAIL_REPLY_TO: {
+    description: "Optional Reply-To address for transactional emails.",
+  },
+  APPROVAL_REMINDER_HOURS: {
+    description: "Email approvers a digest of requests still waiting after this many hours (requests expire at 24 h).",
+  },
+  FIREBASE_SERVICE_ACCOUNT: {
+    description:
+      "Android pushes straight to Firebase Cloud Messaging: the JSON key of a service account of the Firebase project the Android app is built with (Firebase console › Project settings › Service accounts), as the file's contents or base64 of the file. Only for a server that sends with its own Firebase project (`PUSH_SENDER`) or runs the push relay (`PUSH_RELAY_SERVE`); the app from the stores is reached through the relay.",
+  },
+  APNS_KEY: {
+    description:
+      "iPhone pushes straight to Apple (APNs): an APNs auth key (the .p8 file from the Apple Developer account › Keys, with the Apple Push Notifications service on) as PEM, PEM with `\\n` for newlines, or base64 of the file. Set it with `APNS_KEY_ID` and `APNS_TEAM_ID`. Only for a server that sends to an iPhone app signed by its own Apple team (`PUSH_SENDER`) or runs the push relay (`PUSH_RELAY_SERVE`); the app from the App Store is reached through the relay.",
+  },
+  APNS_KEY_ID: {
+    description: "The id of `APNS_KEY` (10 characters, shown beside the key in the Apple Developer account).",
+    example: "ABC123DEFG",
+  },
+  APNS_TEAM_ID: {
+    description: "The Apple Developer team that owns `APNS_KEY` and the iPhone app (10 characters).",
+    example: "XYZ987WVUT",
+  },
+  APNS_APP_IDS: {
+    description:
+      "The iPhone apps (bundle ids, separated by commas) this server pushes to with `APNS_KEY`; a push for any other is refused, since one key signs for every app of its team. The first is used for a phone that didn't say which app it runs.",
+  },
+  PUSH_SENDER: {
+    description:
+      "How pushes to the phone app are sent, each platform on its own. `auto` (default): Android straight to Firebase when `FIREBASE_SERVICE_ACCOUNT` is set and iPhones straight to Apple when `APNS_KEY` is, else through the push relay (the server that is the relay itself sends none for a platform without its credentials). `relay`: through DougBot's push relay on dougbot.app (`PUSH_RELAY_URL`, ADR doug-0044), which is what lets the app from the stores get this server's pushes; the server registers itself there on its first push, no account needed, and each push's text passes through it. `direct`: straight to Firebase with `FIREBASE_SERVICE_ACCOUNT` and to Apple with `APNS_KEY`, for an app built with your own Firebase project and Apple team. `off`: no phone pushes.",
+  },
+  PUSH_RELAY_URL: {
+    description:
+      "The push relay phone pushes go through with `PUSH_SENDER=relay` (or `auto` without the platform's own credentials).",
+  },
+  PUSH_RELAY_SERVE: {
+    description:
+      "Runs the push relay at `/api/push-relay/v1` for other installations' phone pushes, sent with this server's `FIREBASE_SERVICE_ACCOUNT` (Android) and `APNS_KEY` (iPhone): DougBot's own servers. `on` with neither serves nothing.",
+  },
+  WEB_PUSH: {
+    description:
+      "Push notifications to browsers (Web Push), for people who turn them on in the web app. Nothing to set up: the server makes its own key pair on first use and keeps it in the database. `off` turns it off.",
+  },
+  WEB_PUSH_VAPID_PUBLIC_KEY: {
+    description:
+      "Pins the Web Push key pair (VAPID public key, base64url) instead of the one the server makes; set it with `WEB_PUSH_VAPID_PRIVATE_KEY`. Changing it makes every browser subscribe again.",
+  },
+  WEB_PUSH_VAPID_PRIVATE_KEY: {
+    description: "The private half of `WEB_PUSH_VAPID_PUBLIC_KEY` (base64url).",
+  },
+  FILES_DIR: {
+    description:
+      "Absolute path of a folder on this server's disk for platform file storage (Drive files, uploads, photos), used when the `S3_*` bucket is not set. Without either, files are stored in Postgres. Choose before the first upload: files stay in the store they were written to.",
+    example: "/data/files",
+  },
+  S3_BACKUP_BUCKET: {
+    description:
+      "The bucket the `backup` service of the compose file writes its daily database dump to (`S3_ENDPOINT` and the other `S3_*` credentials are shared). The server itself writes nothing there: it reads this only so the Privacy Policy mentions backups when there are some.",
+    example: "doug-backups",
+  },
+  S3_ENDPOINT: {
+    description:
+      "S3-compatible endpoint for platform file storage (artifacts, uploads), e.g. a Cloudflare R2 endpoint. Used when S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are all set.",
+    example: "https://<account>.r2.cloudflarestorage.com",
+  },
+  S3_REGION: {
+    description: "Region of the platform bucket (`auto` for R2).",
+  },
+  S3_BUCKET: {
+    description: "Bucket for platform file storage. Each organization gets its own key prefix; objects stay private.",
+  },
+  S3_ACCESS_KEY_ID: {
+    description: "Access key id for the platform bucket.",
+  },
+  S3_SECRET_ACCESS_KEY: {
+    description: "Secret access key for the platform bucket.",
+  },
+  S3_PATH_STYLE: {
+    description:
+      "Path-style bucket URLs (`https://endpoint/bucket/key`), for MinIO, Garage and similar stores. Off: virtual-hosted URLs (`https://bucket.endpoint/key`), as R2 and AWS expect.",
+  },
+  STORAGE_HOST_ENDPOINT: {
+    description:
+      "A storage server this server hands out to workspaces (docs/adr/doug-0010-storage-server.md): its S3 API, reached path-style over HTTPS. With `STORAGE_HOST_ADMIN_URL` and `STORAGE_HOST_ADMIN_TOKEN`, Settings › Storage offers it, and a workspace that switches it on gets a bucket of its own there with a key allowed on that bucket alone. Garage only for now. Unset: not offered.",
+    example: "https://storage.example.com",
+  },
+  STORAGE_HOST_REGION: {
+    description: "The region the storage server signs with (Garage's `s3_region`).",
+  },
+  STORAGE_HOST_ADMIN_URL: {
+    description:
+      "The storage server's admin API (Garage's `[admin] api_bind_addr`, behind HTTPS), where each workspace's bucket and key are made. Keep it reachable from this server alone.",
+    example: "https://storage.example.com:3904",
+  },
+  STORAGE_HOST_ADMIN_TOKEN: {
+    description: "The storage server's admin token (Garage's `admin_token`).",
+  },
+  STORAGE_HOST_NAME: {
+    description: "What people read for the storage server in Settings › Storage.",
+    example: "Storage VM",
+  },
+  HOST_COMPUTER_TOKEN: {
+    description:
+      "Makes the machine this server runs on a computer for its agents: `dougbot-runner host` on it, with the same token, joins the organizations the installation's first account made and is an owner or admin of (one computer per organization). Can't be set with `ALLOW_SIGNUP=true` or `MACHINE_PROVISIONING=external`. Unset: off.",
+    example: "<output of openssl rand -base64 48>",
+  },
+  DESKTOP_RELEASES_TOKEN: {
+    description:
+      "Fine-grained GitHub token (read-only contents) for private desktop releases and the server's `v*` native packages. Without it native packages are off and desktop releases need `DESKTOP_RELEASES_PUBLIC`.",
+  },
+  DESKTOP_RELEASES_PUBLIC: {
+    description:
+      "Read published desktop installers and update manifests anonymously from `DESKTOP_RELEASES_REPO`. No token is sent for desktop requests, even if configured for native packages.",
+  },
+  DESKTOP_RELEASES_REPO: {
+    description:
+      "GitHub repository (`owner/repo`) whose releases tagged `dougbot-desktop-v<version>` hold the desktop app, and `v<version>` the packages without Docker.",
+  },
+  DESKTOP_DOWNLOADS_REPO: {
+    description:
+      "Public GitHub repository (`owner/repo`) that mirrors the desktop app's releases. A download of `/api/desktop/download/...` is sent there (a redirect to GitHub's own download, which is faster than this server passing the bytes on) when the mirror has the same file with the same size; otherwise this server streams it from `DESKTOP_RELEASES_REPO` as before. `off`: always streamed.",
+  },
+  DESKTOP_BRIDGE_MAC: {
+    description:
+      "Lets the desktop apps of the Tauri era on a Mac update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md). The Electron build needs macOS 13 and the Tauri apps ran on 11, and the update request can't say which system it comes from, so while this is off `/api/desktop/update` keeps offering a Mac the newest Tauri release (nothing to install for the app it already is). Windows and Linux are not affected. Turn it on once the Mac's bridge is wanted.",
+  },
+  DESKTOP_BRIDGE_LINUX: {
+    description:
+      "Lets the AppImage of the Tauri era on Linux update itself to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Linux AppImage the newest Tauri-era release (one with no `latest-linux*.yml`), which is the build it already is. A deb is never updated in place. Windows is not affected.",
+  },
+  DESKTOP_BRIDGE_WINDOWS: {
+    description:
+      "Lets the Windows apps of the Tauri era update themselves to the Electron build (docs/adr/doug-0104-desktop-electron.md), as `DESKTOP_BRIDGE_MAC` does for a Mac: while this is off `/api/desktop/update` keeps offering a Windows app (x64 and ARM64) the newest Tauri-era release (one with no `latest.yml`), which is the build it already is.",
+  },
+  DESKTOP_BRIDGE_TEST_IPS: {
+    description:
+      "Comma-separated IPv4 and IPv6 addresses or CIDR ranges. A desktop app update check whose real client address is in the list gets the Tauri→Electron bridge on all three systems, whatever `DESKTOP_BRIDGE_MAC`, `DESKTOP_BRIDGE_LINUX` and `DESKTOP_BRIDGE_WINDOWS` say, so the first real updates can be made from one's own address before the switches go on. The address is the one the server finds for its rate limits (`x-forwarded-for` from the right, past `TRUSTED_PROXIES`); the proxy in front must set that header to the client alone. An entry that isn't an address or a range stops the server at boot. Empty (default): nobody.",
+    example: "203.0.113.7, 2001:db8::/48",
+  },
+  PERSON_APPS_ENABLED: {
+    description:
+      "Offers `apps_list`, `apps_read` and `apps_act` to agents with Desktop and Run code. Off by default except on the server embedded in the desktop app. The computer's owner must still opt in locally per workspace and approve each action. Set false to disable these tools even in the desktop app (ADR doug-0191).",
+  },
+  TUNNEL_RELAY_SERVE: {
+    description:
+      "Run the address service for other installations. For the operator of DougBot's relay only; never needed to use an address.",
+  },
+  TUNNEL_DOMAIN: {
+    description:
+      "Relay only. A dedicated Cloudflare zone with wildcard HTTPS, separate from the product and relay websites.",
+  },
+  TUNNEL_RELAY_CAPACITY: {
+    description:
+      "Maximum simultaneous addresses issued by this relay. Set below the available tunnel and DNS record limits of the account.",
+  },
+  CLOUDFLARE_ACCOUNT_ID: {
+    description: "Relay only. Cloudflare account that owns the managed tunnels.",
+  },
+  CLOUDFLARE_TUNNEL_ZONE_ID: {
+    description: "Relay only. Cloudflare zone ID for TUNNEL_DOMAIN.",
+  },
+  CLOUDFLARE_TUNNEL_API_TOKEN: {
+    description:
+      "Relay only. A Cloudflare API token with Cloudflare Tunnel Edit on the account and DNS Edit only on the dedicated zone. Never distribute it to installations.",
+  },
+  OPERATOR_API_TOKEN: {
+    description:
+      "Turns on the operator API (ADR 0056): a second listener on `OPERATOR_API_PORT` that serves `/api/operator/v1` to your own automation, called with this value as `Authorization: Bearer`. It reaches every workspace and account on the instance, so never publish that port or put it behind your reverse proxy. While it is set the server also keeps 90 days of events for it (sign-ups, sign-ins with their IP address, workspaces, agents, runs; metadata only). Unset (default): nothing listens there and nothing is recorded. Generate with `openssl rand -base64 48`.",
+    example: "<output of openssl rand -base64 48>",
+  },
+  OPERATOR_API_READ_TOKEN: {
+    description:
+      "A second token for the operator API that only reads, for a caller that looks things up and changes nothing: accepted for `GET` requests alone, and never under `/review` (what a run or task did). Anything else it asks for is refused (403). It still reads every workspace's and account's names, emails and IP addresses, so keep it as private as the other. Needs `OPERATOR_API_TOKEN` and must differ from it. Unset (default): only `OPERATOR_API_TOKEN` is accepted. Generate with `openssl rand -base64 48`.",
+    example: "<output of openssl rand -base64 48>",
+  },
+  OPERATOR_API_PORT: {
+    description:
+      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `dougbot:3001`.",
+  },
+  SUPPORT_EMAIL: {
+    description:
+      "Where people write to whoever runs this server, shown with a workspace's hold notice, its suspended screen and the workspace's own computer when something on it doesn't work, and in Support under the account: Support shows only with this or `SUPPORT_WHATSAPP` set. It is also where an agent's `contact_support` call sends its summary. Unset (default): they are told to ask the people who run the server.",
+    example: "support@example.com",
+  },
+  SUPPORT_WHATSAPP: {
+    description:
+      "WhatsApp number people reach whoever runs this server at, shown in Support under the account. Write it with its country code (`SUPPORT_EMAIL`'s companion): the apps open it as a chat (`wa.me`). Unset (default): Support shows no WhatsApp line.",
+    example: "+55 11 99999-0000",
+  },
+  DOUG_PROJECT_MANAGEMENT: {
+    description:
+      "Whether new workspaces start with Gestão de projetos (the clients, the board, and the client's Portal). `off`: they start without it, and whoever configures one turns it on in Settings › General. Workspaces that already exist keep what they have.",
+  },
+  DOUG_CLIENT_CODE: {
+    description:
+      "This installation's client code, on a server a team runs for one client. The apps show it in Support, and an agent's `contact_support` and its email carry it, so whoever answers knows which installation to look at. It also names the client's folder under `clients/` of the source it was built from (`clients/064/`, ADR doug-0032): its `config.json` (today the product's name and the color the apps highlight; a color under 3:1 on either of the identity's stages is refused) and its `client.ts` (an `DougBotModule`) load at boot. A code with no such folder boots without overrides. Unset (default): no folder loads, and every server behaves the same.",
+    example: "064",
+  },
+  FEEDBACK_EMAIL: {
+    description:
+      "For DougBot Cloud. Unset by default. The address the DougBot team reads feedback at: what people write in the apps' feedback form there, and what other servers send to its inbox (`POST /api/feedback/inbox`, there only), one email per message, nothing kept. A self-hosted server leaves it unset: its feedback goes to that team (`FEEDBACK_RELAY`).",
+    example: "feedback@example.com",
+  },
+  FEEDBACK_RELAY: {
+    description:
+      "Off by default: dougbot.app takes relayed feedback only once its `FEEDBACK_EMAIL` is set (docs/adr/doug-0044-dougbot-official-repo.md). On: what a person writes in the feedback form goes to the DougBot team, who make the app (`FEEDBACK_URL`), and the form says so. Only when someone presses Send, and only that message: their text, their name and address to answer them, the workspace's name, the app's version and the pictures they added, never a conversation (https://dougbot.app/docs/install-on-a-server#data). `false`: the apps show no form.",
+  },
+  BUG_REPORTS_ORG_ID: {
+    description:
+      "Unset by default. The workspace behind `/reportabug` (docs/adr/doug-0064-report-a-bug.md): whoever signs in there and sends a report joins it as a member and talks with `BUG_REPORTS_AGENT_ID` in their own DM. Make it a workspace only for this, whose members' base role reads nothing else. Needs `BUG_REPORTS_AGENT_ID`; with either unset the page says it isn't open here.",
+  },
+  BUG_REPORTS_AGENT_ID: {
+    description:
+      "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
+  },
+  BUG_REPORTS_GITHUB_TOKEN: {
+    description:
+      "Unset by default. A GitHub token that reads the pull requests of the repository `/reportabug`'s agent fixes, for when that repository is private (docs/adr/doug-0064-report-a-bug.md): without it GitHub answers nothing there, and no pull request reads as merged or in production, on the page or in the operator's `/bug-pulls`. Read access to pull requests and contents is enough.",
+  },
+  FEEDBACK_INBOX: {
+    description:
+      "For DougBot Cloud. On DougBot's own servers, takes the feedback other servers send (`POST /api/feedback/inbox`) and mails each one to `FEEDBACK_EMAIL`, keeping nothing. `false` stops taking it. No other server has the route.",
+  },
+  FEEDBACK_URL: {
+    description: "Where `FEEDBACK_RELAY` sends a feedback (as JSON in a POST).",
+  },
+  LANDING_PAGE: {
+    description:
+      "Whether `/` shows DougBot's own landing page (the waiting list and the company request) to whoever isn't signed in. Unset: on only where `GOOGLE_RELAY_SERVE` is on, since only DougBot's public site serves that relay; elsewhere `/` opens sign-in, as a company's own server should. `true` or `false` decides it outright.",
+  },
+  COMPANY_REQUESTS_NOTIFY_EMAIL: {
+    description:
+      "Where a company's request from the page (`/empresas`, \"Quero o DougBot na minha empresa\") is emailed once its address is confirmed, to whoever runs this server. The installation's owner sees the same in the app, under Configurações › Pedidos de empresas. Needs email (`MILLIONSEND_API_KEY` or `SMTP_URL`); unset (default): only the app's notice.",
+    example: "you@example.com",
+  },
+  COMPANY_REQUESTS_RETENTION_DAYS: {
+    description:
+      "Days a company's request from the page (`/empresas`) is kept after the team last moved it, while it is new, discarded or talking and never became a client (LGPD). After that it is deleted with everything it holds, the consent included; a request marked a client (`deployed`) and one already invited are kept, and so is one the person never confirmed past its link's expiry plus a week. At least 1: a value of 0 promised no retention at all, so the Policy's section 12 is left out. The form is self-hosting's own: DougBot's Cloud serves none, and the Policy says nothing of it there.",
+  },
+  OUTBOX_RETENTION_DAYS: {
+    description:
+      "Days a finished background job's row is kept. Only jobs that can't be asked for twice go (a message's routing, its notifications and search entry, an agent's run): the others stay, since their row is what keeps a job from running again. Their contents are emptied after 30 days either way. At least 30; 0 keeps every row.",
+  },
+  AGENT_RUN_STEPS_RETENTION_DAYS: {
+    description:
+      "Days the steps of an agent's finished run are kept: what it called, what came back and how long it took, the largest table of a busy server. Past them, \"Ver passos\" on an old reply shows nothing and the operator API's reads of those runs are empty; the messages, files, usage, costs and audit log stay. At least 30. 0 (default): kept forever.",
+  },
+  OPS_REPORT_EMAIL: {
+    description:
+      "Where the daily stall-and-noise report goes, one address or several separated by commas: for each workspace, where agents stopped although someone waited on them and where they acted for nothing, over the previous UTC day and against the 7 days before it. Workspace names and counts only, never what anyone wrote. Needs email (`MILLIONSEND_API_KEY` or `SMTP_URL`). Unset (default): no report. `bun run report:autonomy` prints the same table at any time.",
+    example: "ops@example.com",
+  },
+  AUDIT_CHECKPOINT_SINK_URL: {
+    description:
+      "Where each workspace's daily audit checkpoint also goes (docs/adr/doug-0152-auditable-ai-governance.md): a POST of JSON with the workspace, the chain's last place and hash, the time, the Ed25519 signature and the server's public key, so a copy lives where this server can't rewrite it (an object-locked bucket's gateway, a mailer, a notary). Ids and hashes only, never what a row says. Unset (default): checkpoints stay in the database alone.",
+    example: "https://audit-sink.example.com/checkpoints",
+  },
+  BILLING_URL: {
+    description:
+      "Your billing service's address. With `BILLING_LINK_SECRET`, owners and admins get a Plan and billing page and buttons on billing holds and full workspaces that open it signed in. Unset (default): no billing anywhere.",
+    example: "https://billing.example.com",
+  },
+  ADMIN_COMMAND_KEY: {
+    description:
+      "Lets agents run a script as a computer's administrator (root) after a person who controls computers approves it on its card (`run_as_admin`, docs/adr/doug-0064-admin-commands.md). The server signs each approved script for one computer, once; the computer runs it only through its administrator door, set up with the key `admin-key <workspace or computer id>` prints. Unset (default): no `run_as_admin`.",
+    example: "<output of openssl rand -base64 48>",
+  },
+  BILLING_LINK_SECRET: {
+    description:
+      "Signs the link to the billing service (HMAC-SHA256, 5 minutes). The billing service holds the same value. Generate with `openssl rand -base64 48`.",
+    example: "<output of openssl rand -base64 48>",
+  },
+  BILLING_HOLD_NEW_WORKSPACES: {
+    description:
+      "New workspaces start on a payment hold: their agents wait until the billing service lifts it. Needs `BILLING_URL`, `BILLING_LINK_SECRET` and `OPERATOR_API_TOKEN`.",
+  },
+  AI_ACCOUNT_STAND_IN: {
+    description:
+      "Off by default. While an agent's AI account on a computer is at 90% of a window or at its plan's limit, another signed-in account of the same person and plan on that computer thinks for it, and its own takes over again when it resets (ADR doug-0003). A person's own backup order (Configurações › IA e uso) works without it. Not where each agent is its own system user. A provider may forbid this for its consumer plans (Google says so for personal Gemini plans): turning it on is your call.",
+  },
+  SESSION_SCREENING: {
+    description:
+      "For DougBot Cloud. Unset by default. While a person is in control of an agent's screen, reads the screen's text to screen it for abuse (needs `OPERATOR_API_TOKEN`).",
+  },
+  LOCAL_APPS: {
+    description:
+      "On by default. Lets workspace members create, preview, and publish HTML DougBot Apps, run workspace starter apps, and call server-gated RPCs (docs/adr/doug-0133-mini-apps.md, docs/adr/doug-0191-published-apps.md). Set `LOCAL_APPS=false` to turn off.",
+  },
+  APPS_HOSTING: {
+    description:
+      "On by default, and nothing is served until a person publishes an app. `false` turns published apps off at once, everywhere: their own addresses, `/a/<name>` on this server, and the certificate check (docs/adr/doug-0191-published-apps.md).",
+  },
+  APPS_DOMAIN: {
+    description:
+      "The domain published apps get their own addresses under, `https://<name>.<domain>` (for example `example.net`), with a wildcard DNS record and certificate pointing at this server (`deploy/apps-domain`). Best a registered domain of its own. Never `PUBLIC_URL`'s host, nor a name above or under it. Unset: apps are served at `<PUBLIC_URL>/a/<name>`.",
+  },
+  APPS_HOST_PREFIX: {
+    description:
+      "Optional subdomain label prefix for published apps when sharing `APPS_DOMAIN` (`https://<prefix><name>.<domain>`, for example `app-`), so app names sit under a distinct prefix under one wildcard certificate without colliding with another service on the same zone. Unset (default): `https://<name>.<domain>`.",
+    example: "app-",
+  },
+  HOME_WIDGETS: {
+    description:
+      "Off by default. Turns on Douggy Widgets (docs/adr/doug-0191-douggy-widgets.md): the private home widgets, their agent tools, state sync, questions, actions and runtime token routes. The only launch switch; when on, every member of every workspace sees it.",
+  },
+  MACHINE_PROVISIONING: {
+    description:
+      "Where workspaces get their computer. `off` (default): people connect their own computers. `server`: this server starts one sandboxed runner per workspace on its own host (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27), each agent in its own folder and, when the server runs as root on Linux, as its own OS user; set `SERVER_SANDBOX_DIR`. `external`: from a provisioner you run (ADR 0056 §10): every workspace without a ready computer is a request it reads on the operator API, its people see the computer being prepared, and it hands the computer a single-use code to connect with. People may still connect computers of their own under Settings › Devices: agents use them when they name them, but always live on the workspace's computer. Needs `OPERATOR_API_TOKEN`; can't be set with `HOST_COMPUTER_TOKEN`.",
+  },
+  SERVER_SANDBOX_DIR: {
+    description:
+      "With `MACHINE_PROVISIONING=server`: where each workspace's sandboxed runner keeps its home and its agents' folders, one folder per workspace (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).",
+  },
+  SERVER_SANDBOX_RUNNER: {
+    description:
+      "With `MACHINE_PROVISIONING=server`: the runner command this server starts for each workspace (the same runner people install, the same protocol).",
+  },
+  CLI_SESSION_DEFAULT: {
+    description:
+      "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
+  },
+  LAB_PATH_DEFAULT: {
+    description:
+      "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
+  },
+  TELEMETRY: {
+    description:
+      "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm dougbot telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
+  },
+  TELEMETRY_INVITE: {
+    description:
+      "The code of the DougBot invitation this server was installed from (the setup's `--invite`, from the install email). The usage report carries it, so the team that invited you sees this server's counts (workspaces, people, agents) beside your invitation: still never a name, message or file. Unset (default): the report is anonymous. Nothing is sent while `TELEMETRY` is `off`.",
+  },
+  TELEMETRY_URL: {
+    description:
+      "Where the usage report is sent (the report as JSON in a POST). Default: DougBot's own panel (docs/adr/doug-0055-plug-and-play-install.md).",
+  },
+  INSTALL_MODE: {
+    description:
+      "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `dougbot-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
+  },
+  LOG_LEVEL: {
+    description: "Minimum log level written to stdout.",
+  },
+  LOG_FORMAT: {
+    description:
+      "How each log line is written. json: time, level and msg. gcp: time, severity and message, the fields Google Cloud Logging reads.",
+  },
+  SENTRY_DSN: {
+    description:
+      "Error reports from this server to a Sentry-compatible server: the DSN of a project there. Each report holds the error, its stack, the release and internal ids, never message content, emails, IP addresses, cookies or tokens (https://dougbot.app/docs/install-on-a-server#data). Unset (default): no reports, and the reporting code isn't loaded.",
+    example: "https://<key>@errors.example.com/1",
+  },
+  SENTRY_WEB_DSN: {
+    description:
+      "The same for the web and desktop apps: every browser that opens this server gets this DSN (a browser DSN is public by design) and reports its own errors there. Unset (default): browsers report nothing and load no reporting code.",
+    example: "https://<key>@errors.example.com/2",
+  },
+  SENTRY_MOBILE_DSN: {
+    description:
+      "The same for the phone app, so its reports land in a project of their own. Unset (default): the phone app reports where `SENTRY_WEB_DSN` says, and nowhere without it.",
+    example: "https://<key>@errors.example.com/3",
+  },
+  SENTRY_ENVIRONMENT: {
+    description: "The environment error reports are filed under (`production`, `staging`).",
+  },
+  LEGAL_DRAFT: {
+    description:
+      'Whether the Terms of Use and the Privacy Policy (`/termos`, `/privacidade`) carry the "draft, subject to legal review" notice. Default `true`: set it to `false` once a lawyer has reviewed the documents. The notice also shows, whatever this says, while any of the `LEGAL_COMPANY_*`, `LEGAL_DPO_*` or `LEGAL_SERVER_LOCATION` fields is still unset.',
+  },
+  LEGAL_COMPANY_NAME: {
+    description:
+      "Legal name of the company that runs this installation, shown in the published Terms of Use and Privacy Policy (`/termos`, `/privacidade`) and in the Data Processing Addendum. Setting it also makes those pages the sign-in screen's Terms and Privacy links, when `TERMS_URL` and `PRIVACY_URL` are not set. Unset (default): the pages show `[a preencher]` where it belongs, which is how they read as a draft.",
+    example: "Padaria Aurora Serviços Ltda.",
+  },
+  LEGAL_COMPANY_TAX_ID: {
+    description: "The company's CNPJ, shown with its legal name in the Terms of Use. Unset (default): `[a preencher]`.",
+    example: "00.000.000/0001-00",
+  },
+  LEGAL_COMPANY_ADDRESS: {
+    description:
+      "The company's registered address, shown with its legal name in the Terms of Use. Unset (default): `[a preencher]`.",
+    example: "Rua das Flores, 100, São Paulo, SP",
+  },
+  LEGAL_DPO_NAME: {
+    description:
+      "Name of the company's data protection officer (encarregado, LGPD), shown in the Privacy Policy and in the rights it lists. Unset (default): `[a preencher]`.",
+    example: "Ana Lima",
+  },
+  LEGAL_DPO_EMAIL: {
+    description:
+      "The data protection officer's e-mail address, where people ask to exercise their LGPD rights. Shown in the Privacy Policy and as a link there. Unset (default): `[a preencher]`.",
+    example: "dpo@example.com",
+  },
+  LEGAL_SERVER_LOCATION: {
+    description:
+      "Where the Customer's installation and its data sit, as the Privacy Policy says it (a country and region, or the data center). Unset (default): `[a preencher]`.",
+    example: "Brasil (São Paulo)",
+  },
+  LEGAL_BACKUP_RETENTION_DAYS: {
+    description:
+      "Days the Privacy Policy says the installation's database backups are kept. Keep it equal to the `backup` service's `BACKUP_RETENTION_DAYS`. 0 = the Privacy Policy gives no number and says backups are kept until the backup bucket's own rules delete them. The paragraph shows only when `S3_BACKUP_BUCKET` is set.",
+    example: "14",
+  },
+  LEGAL_LOG_RETENTION: {
+    description:
+      "How long the Privacy Policy says this installation keeps its technical logs, in words (for example, `90 dias`). Unset (default): `[a preencher]`, since how long logs live depends on the server and the log collector.",
+    example: "90 dias",
+  },
+};

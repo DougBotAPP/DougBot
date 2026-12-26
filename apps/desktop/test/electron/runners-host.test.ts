@@ -12,7 +12,7 @@ import {
   servedHere,
   tailnetServers,
 } from "../../electron/main/discover";
-import { parse as parseHostSync } from "../../electron/main/host-sync";
+import { COMPUTER_NAME_TTL_MS, computerName, parse as parseHostSync } from "../../electron/main/host-sync";
 import { configurePaths } from "../../electron/main/paths";
 import * as r from "../../electron/main/runners";
 import * as t from "../../electron/main/tailscale";
@@ -404,5 +404,30 @@ describe("Tailscale", () => {
     expect(t.adminUrl("visit https://login.tailscale.com/f/serve?node=abc.")).toBe(
       "https://login.tailscale.com/f/serve?node=abc",
     );
+  });
+});
+
+describe("computerName cache", () => {
+  test("caches macOS computer name within TTL, deduplicates concurrent calls, and refreshes after TTL or refresh", async () => {
+    configurePaths({ home: root, platform: "darwin", env: {}, resources: null });
+    let reads = 0;
+    const read = async () => {
+      reads += 1;
+      await Bun.sleep(5);
+      return `Mac-${reads}`;
+    };
+    const t0 = 1_000_000;
+    // Concurrent calls share one lookup.
+    const [a, b] = await Promise.all([computerName({ now: t0, refresh: true, read }), computerName({ now: t0, read })]);
+    expect([a, b, reads]).toEqual(["Mac-1", "Mac-1", 1]);
+    // Within TTL: 0 extra spawns.
+    expect(await computerName({ now: t0 + COMPUTER_NAME_TTL_MS - 1, read })).toBe("Mac-1");
+    expect(reads).toBe(1);
+    // Past TTL: re-reads once.
+    expect(await computerName({ now: t0 + COMPUTER_NAME_TTL_MS, read })).toBe("Mac-2");
+    expect(reads).toBe(2);
+    // Explicit refresh invalidates cache.
+    expect(await computerName({ now: t0 + COMPUTER_NAME_TTL_MS + 10, refresh: true, read })).toBe("Mac-3");
+    expect(reads).toBe(3);
   });
 });

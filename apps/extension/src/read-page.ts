@@ -5,12 +5,18 @@
  */
 export function readPage(maxText: number): { url: string; title: string; selection: string; text: string } {
   const selection = String(window.getSelection?.() ?? "").trim();
-  const candidates = ["article", "main", "[role=main]"]
-    .map((q) => document.querySelector<HTMLElement>(q))
-    .filter((el): el is HTMLElement => Boolean(el && el.innerText.trim().length > 200));
-  const root = candidates[0] ?? document.body;
-  const text = (root?.innerText ?? "")
-    .replace(/[ \t ]+/g, " ")
+  let raw: string | null = null;
+  for (const q of ["article", "main", "[role=main]"]) {
+    const el = document.querySelector<HTMLElement>(q);
+    if (!el) continue;
+    const candidate = el.innerText;
+    if (candidate.trim().length > 200) {
+      raw = candidate;
+      break;
+    }
+  }
+  const text = (raw ?? document.body?.innerText ?? "")
+    .replace(/[ \t\u00a0]+/g, " ")
     .replace(/\n\s*\n\s*\n+/g, "\n\n")
     .trim()
     .slice(0, maxText)

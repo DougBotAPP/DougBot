@@ -210,4 +210,21 @@ describe("moving the homes", () => {
     expect(moveDougBotHomes("http://127.0.0.1:4310")).toEqual({ moved: 1, waiting: 0 });
     expect(existsSync(join(orgsRoot(), "0e7c1d2a-0000-4000-8000-000000000011", "config.json"))).toBe(true);
   });
+
+  test("steady-state cache returns immediately while unchanged and invalidates when a new home appears", () => {
+    legacyServer();
+    const server = "http://127.0.0.1:4310";
+    mkdirSync(sharedOrgsRoot(), { recursive: true });
+    expect(moveDougBotHomes(server)).toEqual({ moved: 0, waiting: 0 });
+    // Repeated steady-state ticks return {0, 0} from cache.
+    expect(moveDougBotHomes(server)).toEqual({ moved: 0, waiting: 0 });
+    // Adding a new host home mutates sharedOrgsRoot mtime and invalidates the cache.
+    homeIn(sharedOrgsRoot(), "0e7c1d2a-0000-4000-8000-000000000099", {
+      server,
+      managedBy: "host",
+      token: "agm_h",
+    });
+    expect(moveDougBotHomes(server)).toEqual({ moved: 1, waiting: 0 });
+    expect(existsSync(join(orgsRoot(), "0e7c1d2a-0000-4000-8000-000000000099", "config.json"))).toBe(true);
+  });
 });

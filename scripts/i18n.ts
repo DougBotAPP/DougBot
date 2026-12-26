@@ -27,7 +27,7 @@ import { en, ptBR } from "../packages/i18n/src/index";
 import { legalDocuments } from "../packages/i18n/src/legal";
 import { type AppLocale, isAppLocale, LOCALES, localeInfo } from "../packages/i18n/src/locale";
 import type { LocaleStrings } from "../packages/i18n/src/plurals";
-import { checkLocale, flatten, missingKeys, splitKey } from "../packages/i18n/test/check-locale";
+import { checkLocale, countPluralGaps, flatten, missingKeys, splitKey } from "../packages/i18n/test/check-locale";
 import identical from "../packages/i18n/test/identical.json";
 
 const ROOT = join(import.meta.dir, "..");
@@ -110,20 +110,28 @@ export function notesOf(source: string): Map<string, string> {
 
 type Forms = string | Record<string, string>;
 
+const groupedCache = new WeakMap<LocaleStrings, Map<string, { value: Forms; female?: Forms }>>();
+
 /** Each source base key with its text (a string, or its plural forms) and its feminine variant. */
 function grouped(tree: LocaleStrings) {
+  const cached = groupedCache.get(tree);
+  if (cached) return cached;
   const out = new Map<string, { value: Forms; female?: Forms }>();
   for (const [key, value] of flatten(tree)) {
     const { base, context, plural } = splitKey(key);
-    const entry = out.get(base) ?? { value: plural ? {} : "" };
+    let entry = out.get(base);
+    if (!entry) {
+      entry = { value: plural ? {} : "" };
+      out.set(base, entry);
+    }
     const slot = context ? "female" : "value";
     if (plural) {
       const forms = (typeof entry[slot] === "object" ? entry[slot] : {}) as Record<string, string>;
       forms[plural] = value;
       entry[slot] = forms;
     } else entry[slot] = value;
-    out.set(base, entry);
   }
+  groupedCache.set(tree, out);
   return out;
 }
 
@@ -143,14 +151,41 @@ type Sources = Record<string, Source>;
 type Changes = { shared: true; changes: Record<string, Source | null> };
 const usesShared = (saved: Sources | Changes): saved is Changes => saved.shared === true;
 
+const sharedSourcesCache = new Map<string, Sources>();
+
 /** The shared English is historic, independent of today's English and of each language being updated. */
-const sharedSources = (target: string): Sources =>
-  JSON.parse(readFileSync(join(ROOT, dirname(target), "shared.source.json"), "utf8"));
+const sharedSources = (target: string): Sources => {
+  const dir = dirname(target);
+  let cached = sharedSourcesCache.get(dir);
+  if (!cached) {
+    cached = JSON.parse(readFileSync(join(ROOT, dir, "shared.source.json"), "utf8")) as Sources;
+    sharedSourcesCache.set(dir, cached);
+  }
+  return cached;
+};
+
+function sameForms(a: Forms | undefined, b: Forms | undefined): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.hasOwn(b, k) || a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+function sameSource(a: Source | undefined, b: Source | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return sameForms(a.value, b.value) && sameForms(a.female, b.female);
+}
 
 export function sourceChanges(base: Sources, current: Sources): Changes {
   const changes: Changes["changes"] = Object.create(null);
   for (const [key, entry] of Object.entries(current)) {
-    if (JSON.stringify(base[key]) !== JSON.stringify(entry)) changes[key] = entry;
+    if (!sameSource(base[key], entry)) changes[key] = entry;
   }
   // A removed translation must not inherit an obsolete source when the key is later reused.
   for (const key of Object.keys(base)) if (!Object.hasOwn(current, key)) changes[key] = null;
@@ -183,9 +218,13 @@ export function outdatedKeys(
 ): Map<string, Source | undefined> {
   const now = grouped(source);
   const out = new Map<string, Source | undefined>();
-  for (const key of new Set(flatten(target).map(([k]) => splitKey(k).base))) {
+  const seen = new Set<string>();
+  for (const [k] of flatten(target)) {
+    const key = splitKey(k).base;
+    if (seen.has(key)) continue;
+    seen.add(key);
     const current = now.get(key);
-    if (current && JSON.stringify(current) !== JSON.stringify(sources[key])) out.set(key, sources[key]);
+    if (current && !sameSource(current, sources[key])) out.set(key, sources[key]);
   }
   return out;
 }
@@ -258,7 +297,12 @@ function ordered(source: LocaleStrings, target: LocaleStrings): LocaleStrings {
   const byBase = new Map<string, string[]>();
   for (const k of have.keys()) {
     const { base } = splitKey(k);
-    byBase.set(base, [...(byBase.get(base) ?? []), k]);
+    let list = byBase.get(base);
+    if (!list) {
+      list = [];
+      byBase.set(base, list);
+    }
+    list.push(k);
   }
   const ORDER = ["zero", "one", "two", "few", "many", "other"];
   const rank = (k: string) => {
@@ -344,28 +388,44 @@ function apply(code: AppLocale, file: string) {
 
 /** The share of English's keys a language has, per surface, and its plural forms missing. */
 function status() {
+  const leaves = (o: object): number =>
+    Object.values(o).reduce<number>((n, v) => n + (v && typeof v === "object" && !Array.isArray(v) ? leaves(v) : 1), 0);
+  const enWordsLeaves = leaves(WORDS.en);
+  const enPushCount = Object.keys(PUSH.en).length;
+  const enHelpCount = Object.keys(HELP.en).length;
+  const surfaceStats = Object.values(SURFACES).map((s) => ({
+    surface: s,
+    enGrouped: grouped(s.en),
+  }));
+  const share = (have: number, all: number) => `${Math.floor((have / all) * 100)}%`;
+
   const rows = LOCALES.filter((l) => l.code !== "en").map(({ code }) => {
-    const cells = Object.entries(SURFACES).map(([, s]) => {
+    const cells = surfaceStats.map(({ surface: s, enGrouped }) => {
       const target = code === "pt-BR" ? s.ptBR : read(s.target(code));
-      const total = new Set(flatten(s.en).map(([k]) => splitKey(k).base)).size;
-      const done = total - missingKeys(s.en, target).length;
-      const plurals = checkLocale({ source: s.en, target, code, ready: false }).filter((p) => / form$/.test(p)).length;
-      const stale = code === "pt-BR" ? 0 : outdatedKeys(s.en, target, readSources(s.target(code))).size;
+      const total = enGrouped.size;
+      const targetBases = new Set<string>();
+      for (const [k] of flatten(target)) targetBases.add(splitKey(k).base);
+      let missingCount = 0;
+      for (const base of enGrouped.keys()) if (!targetBases.has(base)) missingCount++;
+      const done = total - missingCount;
+      const plurals = countPluralGaps(s.en, target, code);
+      let stale = 0;
+      if (code !== "pt-BR") {
+        const sources = readSources(s.target(code));
+        for (const base of targetBases) {
+          const current = enGrouped.get(base);
+          if (current && !sameSource(current, sources[base])) stale++;
+        }
+      }
       const notes = [plurals ? `${plurals} plural` : "", stale ? `${stale} outdated` : ""].filter(Boolean).join(", ");
       return `${Math.floor((done / total) * 100)}%${notes ? ` (${notes})` : ""}`;
     });
-    const leaves = (o: object): number =>
-      Object.values(o).reduce<number>(
-        (n, v) => n + (v && typeof v === "object" && !Array.isArray(v) ? leaves(v) : 1),
-        0,
-      );
-    const share = (have: number, all: number) => `${Math.floor((have / all) * 100)}%`;
     return [
       code,
       ...cells,
-      share(leaves(WORDS[code]), leaves(WORDS.en)),
-      share(Object.keys(PUSH[code]).length, Object.keys(PUSH.en).length),
-      share(Object.keys(HELP[code]).length, Object.keys(HELP.en).length),
+      share(leaves(WORDS[code]), enWordsLeaves),
+      share(Object.keys(PUSH[code]).length, enPushCount),
+      share(Object.keys(HELP[code]).length, enHelpCount),
       share([legalDocuments.terms[code], legalDocuments.privacy[code]].filter(Boolean).length, 2),
     ];
   });

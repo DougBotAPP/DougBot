@@ -4,9 +4,9 @@ import {
   finalOf,
   pageLoaded,
   pointOf,
+  prepareFill,
   type Snapshot,
   selectContents,
-  setPickerValue,
   settlePage,
   snapshotPage,
   stateOf,
@@ -48,30 +48,57 @@ const send = <T = Record<string, unknown>>(tabId: number, method: string, params
 const network = createNetworkWatch();
 /** What the tab's DevTools would show: console errors and the requests (`devtools`, for an agent testing it). */
 const devlog = createDevtoolsLog();
+/** The isolated world of each tab's current document. */
+const worlds = new Map<number, { key: string; context: number }>();
+
+/** Memoized function sources sent to `Runtime.evaluate`, avoiding repeated `Function.prototype.toString()`. */
+const fnSources = new WeakMap<(...args: never[]) => unknown, string>();
+function sourceOf(fn: (...args: never[]) => unknown): string {
+  let src = fnSources.get(fn);
+  if (src === undefined) {
+    src = fn.toString();
+    fnSources.set(fn, src);
+  }
+  return src;
+}
+
 const watching = new Set<number>();
 let listening = false;
+function ensureDebuggerListener() {
+  if (listening || !chrome.debugger.onEvent) return;
+  listening = true;
+  chrome.debugger.onEvent.addListener((source, method, params) => {
+    if (source.tabId === undefined) return;
+    if (method === "Page.frameNavigated") {
+      const frame = (params as { frame?: { parentId?: string } } | undefined)?.frame;
+      if (!frame?.parentId) worlds.delete(source.tabId);
+    } else if (method === "Runtime.executionContextDestroyed") {
+      const destroyedId = (params as { executionContextId?: number } | undefined)?.executionContextId;
+      const known = worlds.get(source.tabId);
+      if (known && (destroyedId === undefined || known.context === destroyedId)) worlds.delete(source.tabId);
+    } else if (method === "Runtime.executionContextsCleared") {
+      worlds.delete(source.tabId);
+    }
+    const now = performance.now();
+    network.event(source.tabId, method, params, now);
+    devlog.event(source.tabId, method, params, now);
+  });
+}
+
 async function watchNetwork(tabId: number) {
-  if (!listening && chrome.debugger.onEvent) {
-    listening = true;
-    chrome.debugger.onEvent.addListener((source, method, params) => {
-      if (source.tabId === undefined) return;
-      const now = performance.now();
-      network.event(source.tabId, method, params, now);
-      devlog.event(source.tabId, method, params, now);
-    });
-  }
+  ensureDebuggerListener();
   if (watching.has(tabId)) return;
   watching.add(tabId);
   devlog.watched(tabId, performance.now());
   // An older Chrome or a page the debugger can't watch: the settle goes on the DOM alone. Answers are kept a while
   // (up to 1 MB each, 10 MB in all) so an agent testing the page can read what the API sent.
-  await send(tabId, "Network.enable", { maxTotalBufferSize: 10_000_000, maxResourceBufferSize: 1_000_000 }).catch(
-    () => {
-      watching.delete(tabId);
-    },
-  );
-  await send(tabId, "Runtime.enable").catch(() => undefined);
-  await send(tabId, "Log.enable").catch(() => undefined);
+  const [netRes] = await Promise.allSettled([
+    send(tabId, "Network.enable", { maxTotalBufferSize: 10_000_000, maxResourceBufferSize: 1_000_000 }),
+    send(tabId, "Runtime.enable"),
+    send(tabId, "Log.enable"),
+    send(tabId, "Page.enable"),
+  ]);
+  if (netRes.status === "rejected") watching.delete(tabId);
 }
 
 /**
@@ -84,33 +111,45 @@ export async function devtools(
 ): Promise<DevtoolsRead & { watchedMs: number }> {
   await watchNetwork(tabId);
   const now = performance.now();
-  const read = devlog.read(tabId, opts.filter);
+  let read = devlog.read(tabId, opts.filter);
   if (opts.bodies) {
     const wanted = read.requests
       .filter((r) => DATA_TYPES.has(r.type) && r.status !== null && r.body === undefined && !r.failed)
       .filter((r) => !r.mime || /json|text|xml|javascript/i.test(r.mime))
       .slice(-12);
-    for (const r of wanted) {
-      const out = await send<{ body: string; base64Encoded: boolean }>(tabId, "Network.getResponseBody", {
-        requestId: r.id,
-      }).catch(() => null);
-      if (out && !out.base64Encoded) devlog.setBody(tabId, r.id, out.body);
+    if (wanted.length > 0) {
+      const bodies = await Promise.all(
+        wanted.map((r) =>
+          send<{ body: string; base64Encoded: boolean }>(tabId, "Network.getResponseBody", {
+            requestId: r.id,
+          }).catch(() => null),
+        ),
+      );
+      let updated = false;
+      for (let i = 0; i < wanted.length; i++) {
+        const out = bodies[i];
+        const req = wanted[i];
+        if (out && req && !out.base64Encoded) {
+          devlog.setBody(tabId, req.id, out.body);
+          updated = true;
+        }
+      }
+      if (updated) read = devlog.read(tabId, opts.filter);
     }
   }
-  const fresh = devlog.read(tabId, opts.filter);
-  const rel = (at: number) => Math.round(at - fresh.since);
+  const rel = (at: number) => Math.round(at - read.since);
   return {
     since: 0,
-    watchedMs: Math.round(now - fresh.since),
-    console: fresh.console.slice(-80).map((c) => ({ ...c, at: rel(c.at) })),
-    requests: fresh.requests.slice(-120).map((r) => ({ ...r, at: rel(r.at) })),
+    watchedMs: Math.round(now - read.since),
+    console: read.console.slice(-80).map((c) => ({ ...c, at: rel(c.at) })),
+    requests: read.requests.slice(-120).map((r) => ({ ...r, at: rel(r.at) })),
   };
 }
 
-/** The isolated world of each tab's current document. */
-const worlds = new Map<number, { key: string; context: number }>();
-
 async function worldOf(tabId: number): Promise<number> {
+  const cached = worlds.get(tabId);
+  if (cached) return cached.context;
+  ensureDebuggerListener();
   const { frameTree } = await send<{ frameTree: { frame: { id: string; loaderId: string } } }>(
     tabId,
     "Page.getFrameTree",
@@ -129,6 +168,8 @@ async function worldOf(tabId: number): Promise<number> {
 /** Runs one of `page-scripts.ts`'s functions in the tab; a document replaced meanwhile is tried again on the new one. */
 async function run<A extends unknown[], T>(tabId: number, fn: (...args: A) => T, ...args: A): Promise<Awaited<T>> {
   let last: unknown;
+  const src = sourceOf(fn as (...args: never[]) => unknown);
+  const expression = `(${src})(...${JSON.stringify(args)})`;
   for (let i = 0; i < 3; i++) {
     try {
       const context = await worldOf(tabId);
@@ -136,7 +177,7 @@ async function run<A extends unknown[], T>(tabId: number, fn: (...args: A) => T,
         result: { value?: unknown };
         exceptionDetails?: { text?: string; exception?: { description?: string } };
       }>(tabId, "Runtime.evaluate", {
-        expression: `(${fn.toString()})(...${JSON.stringify(args)})`,
+        expression,
         contextId: context,
         returnByValue: true,
         awaitPromise: true,
@@ -331,20 +372,18 @@ async function act(tabId: number, action: TabAction): Promise<void> {
     }
     case "fill": {
       if (!("x" in action.at)) {
-        const s = await run(tabId, stateOf, action.at.ref.replace(/^@/, ""));
-        if ("error" in s) throw new Error(s.error);
-        if (s.select) {
-          const out = await run(tabId, chooseOption, action.at.ref.replace(/^@/, ""), action.text);
-          if ("error" in out) throw new Error(out.error);
-          return;
-        }
-        const picked = await run(tabId, setPickerValue, action.at.ref.replace(/^@/, ""), action.text);
-        if ("error" in picked) throw new Error(picked.error);
-        if ("set" in picked) return;
+        const ref = action.at.ref.replace(/^@/, "");
+        const prepared = await run(tabId, prepareFill, ref, action.text);
+        if ("error" in prepared) throw new Error(prepared.error);
+        if ("done" in prepared) return;
+        if (prepared.covered) throw new Error(`${action.at.ref} is covered by ${prepared.covered}`);
+        await pointHook?.(tabId, prepared, action.kind).catch(() => undefined);
+        await mouse(tabId, prepared);
+        await run(tabId, selectContents, ref);
+      } else {
+        await mouse(tabId, await aim(tabId, action.at, action.kind));
+        await press(tabId, "Control+a");
       }
-      await mouse(tabId, await aim(tabId, action.at, action.kind));
-      if (!("x" in action.at)) await run(tabId, selectContents, action.at.ref.replace(/^@/, ""));
-      else await press(tabId, "Control+a");
       if (action.text) await send(tabId, "Input.insertText", { text: action.text });
       else await press(tabId, "Backspace");
       return;
@@ -422,7 +461,7 @@ async function runInPage<A extends unknown[], T>(tabId: number, fn: (...args: A)
     tabId,
     "Runtime.evaluate",
     {
-      expression: `(${fn.toString()})(...${JSON.stringify(args)})`,
+      expression: `(${sourceOf(fn as (...args: never[]) => unknown)})(...${JSON.stringify(args)})`,
       returnByValue: true,
       awaitPromise: true,
     },
