@@ -32,8 +32,8 @@ import {
 import { addApprovalRules, addRoutineOwnActions, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { queueApprovalsDigest } from "./approvals-digest";
 import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH_COLUMNS } from "./audience";
-import { recordAudit } from "./audit";
-import { actingFor, byHand } from "./audit-chain";
+import { recordAudit, recordAuditBatch } from "./audit";
+import { actingFor, byHand, lockAuditChains } from "./audit-chain";
 import { approvalCardVia } from "./card-via";
 import { connectorEmail, mailboxFiles, namedFiles, type ReadEmail } from "./connector-email";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -49,7 +49,12 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { cutMarked } from "./format";
 import { type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
-import { notifyApproval, notifyNewcomers, resolveApprovalNotifications } from "./notification-producers";
+import {
+  notifyApproval,
+  notifyNewcomers,
+  resolveApprovalNotifications,
+  resolveApprovalNotificationsBatch,
+} from "./notification-producers";
 import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
@@ -84,6 +89,7 @@ const {
   mailAccounts,
   messages,
   notifications,
+  outbox,
   routines,
   users,
 } = schema;
@@ -556,13 +562,23 @@ export async function routineIds(db: Executor, rows: Approval[]): Promise<Set<st
  * Views with their context (connector, issue); `trail` only when asked (one approval's details). `viewer` reads a card
  * of their own connection with its whole name; anyone else, and a view with no one viewer, as others read it.
  */
-async function viewsOf(
+function applyViewerOwn(view: ApprovalView, own: ApprovalContext["own"] | undefined, viewer?: string): ApprovalView {
+  if (!own || own.userId !== viewer) return view;
+  return {
+    ...view,
+    connectorAccount: own.account,
+    title: view.title.startsWith(`${own.stored}: `) ? own.label + view.title.slice(own.stored.length) : view.title,
+  };
+}
+
+async function viewsWithOwnOf(
   db: Database,
   rows: Approval[],
   canDecide: (row: Approval) => boolean,
   trail = false,
   viewer?: string,
-) {
+): Promise<{ view: ApprovalView; own?: ApprovalContext["own"] }[]> {
+  if (rows.length === 0) return [];
   const [contexts, cardThreads, routine, drafts, posts] = await Promise.all([
     approvalContexts(db, rows, trail).catch(() => new Map<string, ApprovalContext>()),
     approvalCardThreads(db, rows).catch(() => new Map<string, string | null>()),
@@ -582,16 +598,27 @@ async function viewsOf(
       issue: null,
       trail: [],
     };
-    const view = approvalView(r, canDecide(r), routine.has(r.id));
-    const threadId = cardThreads.has(r.id) ? (cardThreads.get(r.id) ?? null) : view.threadId;
-    if (own && own.userId === viewer) {
-      context.connectorAccount = own.account;
-      if (view.title.startsWith(`${own.stored}: `)) view.title = own.label + view.title.slice(own.stored.length);
-    }
+    const base = approvalView(r, canDecide(r), routine.has(r.id));
+    const threadId = cardThreads.has(r.id) ? (cardThreads.get(r.id) ?? null) : base.threadId;
     const editableDraft = drafts.get(r.id) ?? null;
     const post = posts.get(r.id) ?? null;
-    return { ...view, threadId, ...context, editableDraft, post, ...(trail ? { trail: steps } : {}) };
+    const view = applyViewerOwn(
+      { ...base, threadId, ...context, editableDraft, post, ...(trail ? { trail: steps } : {}) },
+      own,
+      viewer,
+    );
+    return { view, own };
   });
+}
+
+async function viewsOf(
+  db: Database,
+  rows: Approval[],
+  canDecide: (row: Approval) => boolean,
+  trail = false,
+  viewer?: string,
+) {
+  return (await viewsWithOwnOf(db, rows, canDecide, trail, viewer)).map((entry) => entry.view);
 }
 
 /** Top-level scalar inputs of an approved action ("pullNumber", "owner", "repo", "environment"…), short. */
@@ -776,30 +803,33 @@ async function askingAgents(db: Executor, orgId: string, rows: readonly Pick<App
   return new Map<string, AskingAgent>(found.map((a) => [a.id, a]));
 }
 
-/** `decides` as SQL over `approvals` (the sidebar's count). */
-export const decidableBySql = (actorId: string) => sql`(case
+/** `decides` as SQL over `approvals` (the sidebar's count). Accepts a literal user id or a SQL column expression. */
+export const decidableBySql = (actorId: string | SQL) => {
+  const actor = typeof actorId === "string" ? sql`${actorId}::text` : actorId;
+  return sql`(case
   when coalesce((${approvals.approvers} ->> 'required')::boolean, false)
-    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
+    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actor})
   when ${approvals.tool} = ${REQUEST_PERMISSION_TOOL}
     then exists (select 1 from ${agents} pa where pa.id = ${approvals.agentId} and pa.org_id = ${approvals.orgId}
-        and ${managesAgentSql("pa", sql`${actorId}::text`)})
+        and ${managesAgentSql("pa", actor)})
       and (coalesce(${approvals.params} ->> 'permission', '') not like ${`${BROWSER_PROFILE_PREFIX}%`}
-        or ${maySql(approvals.orgId, actorId, "manage_connectors")})
-  when ${maySql(approvals.orgId, actorId, "approve_actions")} then true
-  when coalesce(${approvals.approvers} ->> 'requestedBy', '') = ${actorId}
+        or ${maySql(approvals.orgId, actor, "manage_connectors")})
+  when ${maySql(approvals.orgId, actor, "approve_actions")} then true
+  when coalesce(${approvals.approvers} ->> 'requestedBy', '') = ${actor}
     and not coalesce((${approvals.approvers} ->> 'requesterDecides')::boolean, false) then false
   when jsonb_array_length(coalesce(${approvals.approvers} -> 'userIds', '[]'::jsonb)) > 0
-    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actorId}::text)
-  else ${approvals.ownerUserId} is not distinct from ${actorId} end or ${coveredBySql(actorId)})`;
+    then ${approvals.approvers} -> 'userIds' @> to_jsonb(${actor})
+  else ${approvals.ownerUserId} is not distinct from ${actor} end or ${coveredBySql(actor)})`;
+};
 
-/** `coveredFor` as SQL: someone `actorId` covers now is asked this approval personally (ADR 0139). */
-const coveredBySql = (actorId: string) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
+/** `coveredFor` as SQL: someone `actor` covers now is asked this approval personally (ADR 0139). */
+const coveredBySql = (actor: SQL) => sql`(not coalesce((${approvals.approvers} ->> 'required')::boolean, false)
   and ${approvals.tool} <> ${REQUEST_PERMISSION_TOOL}
-  and ${approvals.requestedByUserId} is distinct from ${actorId}
-  and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actorId}
+  and ${approvals.requestedByUserId} is distinct from ${actor}
+  and coalesce(${approvals.approvers} ->> 'requestedBy', '') <> ${actor}
   and exists (select 1 from ${approvalCovers} join ${organizationMembers}
       on ${organizationMembers.orgId} = ${approvalCovers.orgId} and ${organizationMembers.userId} = ${approvalCovers.fromUserId}
-    where ${approvalCovers.orgId} = ${approvals.orgId} and ${approvalCovers.toUserId} = ${actorId}
+    where ${approvalCovers.orgId} = ${approvals.orgId} and ${approvalCovers.toUserId} = ${actor}
       and (${approvalCovers.endsAt} is null or ${approvalCovers.endsAt} > now())
       and (${approvalCovers.mode} = 'always' or (${organizationMembers.availability} = 'out'
         and (${organizationMembers.statusUntil} is null or ${organizationMembers.statusUntil} > now())))
@@ -912,6 +942,107 @@ export async function approverIds(db: Executor, approval: Askable, notified = fa
  */
 export const notifiedIds = (db: Database, approval: Askable) => approverIds(db, approval, true);
 
+function approverIdsKey(a: Askable, notified: boolean): string {
+  const isAdmin = adminsDecide({ tool: a.tool ?? "" });
+  const perm =
+    isAdmin && typeof a.params?.permission === "string" && a.params.permission.startsWith(BROWSER_PROFILE_PREFIX)
+      ? "bp"
+      : "";
+  const named = a.approvers
+    ? `${a.approvers.required ? 1 : 0}:${a.approvers.requesterDecides ? 1 : 0}:${a.approvers.requestedBy ?? ""}:${a.approvers.userIds.join(",")}`
+    : "";
+  return `${a.orgId}|${notified ? 1 : 0}|${isAdmin ? `A:${a.agentId ?? ""}:${perm}` : `O:${a.ownerUserId ?? ""}`}|${a.requestedByUserId ?? ""}|${a.highRisk ? 1 : 0}|${named}`;
+}
+
+/**
+ * Batched `approverIds` across many approvals: reads org members and active covers once per workspace for standard
+ * approvals, and deduplicates special (`request_permission` / single-owner personal) lookups by their decision key.
+ */
+export async function approverIdsBatch<T extends Askable>(
+  db: Executor,
+  rows: readonly T[],
+  notified = false,
+): Promise<Map<T, string[]>> {
+  const out = new Map<T, string[]>();
+  if (rows.length === 0) return out;
+  if (rows.length === 1) {
+    const only = rows[0];
+    if (only) out.set(only, await approverIds(db, only, notified));
+    return out;
+  }
+
+  const standardByOrg = new Map<string, T[]>();
+  const specialByKey = new Map<string, { sample: T; items: T[] }>();
+  for (const row of rows) {
+    const requiredSingle = row.approvers?.required && row.approvers.userIds.length === 1;
+    if (requiredSingle || adminsDecide({ tool: row.tool ?? "" })) {
+      const key = approverIdsKey(row, notified);
+      const group = specialByKey.get(key);
+      if (group) group.items.push(row);
+      else specialByKey.set(key, { sample: row, items: [row] });
+    } else {
+      const list = standardByOrg.get(row.orgId);
+      if (list) list.push(row);
+      else standardByOrg.set(row.orgId, [row]);
+    }
+  }
+
+  for (const [orgId, orgRows] of standardByOrg) {
+    const members = await db
+      .select({
+        userId: organizationMembers.userId,
+        admin: sql<boolean>`(${maySql(orgId, organizationMembers.userId, "approve_actions")})`,
+      })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .where(and(eq(organizationMembers.orgId, orgId), accountInUse));
+    const admins = members.filter((m) => m.admin).map((m) => m.userId);
+    const member = new Set(members.map((m) => m.userId));
+
+    const pending: { row: T; ids: Set<string>; personal: Set<string>; coverable: Coverable }[] = [];
+    const allPersonal = new Set<string>();
+    for (const row of orgRows) {
+      const named = row.approvers;
+      if (named?.required) {
+        out.set(
+          row,
+          named.userIds.filter((id) => member.has(id)),
+        );
+        continue;
+      }
+      const owner = row.ownerUserId && member.has(row.ownerUserId) ? row.ownerUserId : null;
+      const ids = new Set(
+        named?.userIds.length
+          ? named.userIds.filter((id) => member.has(id))
+          : [...(notified && owner ? [] : admins), ...(owner ? [owner] : [])],
+      );
+      const requester = named?.requestedBy;
+      if (requester && !named.requesterDecides && !admins.includes(requester)) ids.delete(requester);
+      const coverable: Coverable = { ...row, tool: row.tool ?? "" };
+      const personal = new Set([...ids].filter((id) => askedPersonally(coverable, id)));
+      for (const id of personal) allPersonal.add(id);
+      pending.push({ row, ids, personal, coverable });
+    }
+
+    const covers = allPersonal.size > 0 ? await activeCoversFrom(db, orgId, [...allPersonal]) : [];
+    for (const { row, ids, personal, coverable } of pending) {
+      for (const cover of covers) {
+        if (!personal.has(cover.fromUserId)) continue;
+        if (!member.has(cover.toUserId) || !coveredFor(coverable, cover.toUserId, [cover])) continue;
+        ids.add(cover.toUserId);
+        if (cover.fromOut) ids.delete(cover.fromUserId);
+      }
+      out.set(row, ids.size > 0 ? [...ids] : admins);
+    }
+  }
+
+  for (const { sample, items } of specialByKey.values()) {
+    const resolved = await approverIds(db, sample, notified);
+    for (const item of items) out.set(item, resolved);
+  }
+  return out;
+}
+
 /** People's names as a card says who decides: "Ana, Bruno e Caio" is the app's; here "Ana, Bruno, Caio +2". */
 export const namesLabel = (names: string[]) =>
   names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
@@ -1006,11 +1137,12 @@ export async function cancelMailboxApprovals(tx: Executor, orgId: string, userId
       ),
     )
     .returning();
-  for (const row of rows) {
-    await enqueueResume(tx, row);
-    await settleAheadRoutine(tx, row);
-    await auditDecision(tx, row, actorId);
-  }
+  await enqueueResumes(tx, rows);
+  await settleAheadRoutines(tx, rows);
+  await auditDecisions(
+    tx,
+    rows.map((row) => ({ row, personId: actorId })),
+  );
   return rows;
 }
 
@@ -1106,9 +1238,12 @@ export async function supersedeApprovals(tx: Executor, newer: Approval): Promise
     .returning();
   for (const row of rows) {
     if (row.runId) await markReplaced(tx, row.runId, row.id);
-    await enqueueResume(tx, row);
-    await auditDecision(tx, row, null);
   }
+  await enqueueResumes(tx, rows);
+  await auditDecisions(
+    tx,
+    rows.map((row) => ({ row, personId: null })),
+  );
   return rows;
 }
 
@@ -1126,42 +1261,77 @@ async function markReplaced(tx: Executor, runId: string, approvalId: string) {
     .where(eq(agentRuns.id, runId));
 }
 
+/**
+ * Tells the channel and every approver about a batch of approvals (cards in the chat, badges on the Approvals screen),
+ * loading contexts, approvers and notification resolutions in batch instead of once per approval.
+ */
+export async function publishApprovals(
+  deps: { db: Database; pubsub?: PubSub },
+  rows: readonly Approval[],
+  type: "approval.created" | "approval.decided",
+): Promise<{ view: ApprovalView; own?: ApprovalContext["own"] }[]> {
+  if (rows.length === 0) return [];
+  const list = [...rows];
+  const pendingRows = list.filter((r) => r.status === "pending");
+  const [entries, decidersMap, drafts] = await Promise.all([
+    viewsWithOwnOf(deps.db, list, () => false),
+    approverIdsBatch(deps.db, list, false),
+    pendingRows.length > 0 ? editableDrafts(deps.db, pendingRows).catch(() => null) : Promise.resolve(null),
+  ]);
+  for (let i = 0; i < list.length; i++) {
+    const approval = list[i];
+    if (!approval) continue;
+    const entry = entries[i] ?? { view: approvalView(approval) };
+    const view = entry.view;
+    await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: view });
+    const deciders = decidersMap.get(approval) ?? [];
+    // What a decider may edit goes to deciders alone: the channel's event says nothing of it.
+    const editableDraft = drafts?.get(approval.id) ?? null;
+    const personal = Boolean(approval.approvers?.personal && approval.connectionId);
+    for (const userId of deciders) {
+      const theirs = personal ? applyViewerOwn(view, entry.own, userId) : view;
+      await publishUserEvent(deps.pubsub, approval.orgId, userId, {
+        type,
+        approval: {
+          ...theirs,
+          editableDraft,
+          canDecide: approval.status === "pending",
+          canCancel: approval.status === "approved" && aheadLive(approval),
+        },
+      });
+    }
+  }
+  // The inbox: waiting for whoever is told (`notifiedIds`); out of it once decided or expired.
+  if (type === "approval.created" && pendingRows.length > 0) {
+    const toldMap = await approverIdsBatch(deps.db, pendingRows, true);
+    const toldByOrg = new Map<string, Set<string>>();
+    for (const approval of pendingRows) {
+      const told = toldMap.get(approval) ?? [];
+      await notifyApproval(deps, approval, told).catch(() => {});
+      let set = toldByOrg.get(approval.orgId);
+      if (!set) {
+        set = new Set<string>();
+        toldByOrg.set(approval.orgId, set);
+      }
+      for (const userId of told) set.add(userId);
+    }
+    // Several waiting on one of them: the right hand sums them up on one card, a little later.
+    for (const [orgId, told] of toldByOrg) {
+      await queueApprovalsDigest(deps.db, orgId, [...told]).catch(() => {});
+    }
+  } else if (type === "approval.decided") {
+    await resolveApprovalNotificationsBatch(deps, list).catch(() => {});
+  }
+  return entries;
+}
+
 /** Tells the channel and every approver about an approval (card in the chat, badge on the Approvals screen). */
 export async function publishApproval(
   deps: { db: Database; pubsub?: PubSub },
   approval: Approval,
   type: "approval.created" | "approval.decided",
 ) {
-  const [view = approvalView(approval)] = await viewsOf(deps.db, [approval], () => false);
-  await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: view });
-  const deciders = await approverIds(deps.db, approval);
-  // What a decider may edit goes to deciders alone: the channel's event says nothing of it.
-  const drafts = await editableDrafts(deps.db, [approval]).catch(() => null);
-  const editableDraft = drafts?.get(approval.id) ?? null;
-  for (const userId of deciders) {
-    const [theirs = view] =
-      approval.approvers?.personal && approval.connectionId
-        ? await viewsOf(deps.db, [approval], () => false, false, userId)
-        : [view];
-    await publishUserEvent(deps.pubsub, approval.orgId, userId, {
-      type,
-      approval: {
-        ...theirs,
-        editableDraft,
-        canDecide: approval.status === "pending",
-        canCancel: approval.status === "approved" && aheadLive(approval),
-      },
-    });
-  }
-  // The inbox: waiting for whoever is told (`notifiedIds`); out of it once decided or expired.
-  if (type === "approval.created" && approval.status === "pending") {
-    const told = await notifiedIds(deps.db, approval);
-    await notifyApproval(deps, approval, told).catch(() => {});
-    // Several waiting on one of them: the right hand sums them up on one card, a little later.
-    await queueApprovalsDigest(deps.db, approval.orgId, told).catch(() => {});
-  } else if (type === "approval.decided") {
-    await resolveApprovalNotifications(deps, approval).catch(() => {});
-  }
+  await publishApprovals(deps, [approval], type);
 }
 
 /** What a decision wakes: the run that asked. */
@@ -1175,6 +1345,27 @@ async function enqueueResume(tx: Executor, row: Pick<Approval, "id" | "orgId" | 
       maxAttempts: 4,
     });
   }
+}
+
+/** Multi-row outbox insert for waking all runs whose approvals were decided, expired or canceled together. */
+async function enqueueResumes(
+  tx: Executor,
+  rows: readonly Pick<Approval, "id" | "orgId" | "runId">[],
+  pointResume = false,
+) {
+  const now = new Date();
+  const values = rows
+    .filter((row): row is Pick<Approval, "id" | "orgId" | "runId"> & { runId: string } => Boolean(row.runId))
+    .map((row) => ({
+      orgId: row.orgId,
+      kind: "agent_run.execute",
+      payload: { runId: row.runId, ...(pointResume ? { pointResume: true } : {}) },
+      dedupeKey: `agent_run.execute:${row.runId}:approval:${row.id}`,
+      nextAttemptAt: now,
+      maxAttempts: 4,
+    }));
+  if (values.length === 0) return;
+  await tx.insert(outbox).values(values).onConflictDoNothing();
 }
 
 /**
@@ -1357,7 +1548,24 @@ export async function decideApprovals(
   const at = deps.now?.() ?? new Date();
   const ids = [...new Set(input.ids)];
   const vias = new Map<string, string | null>();
-  if (input.via) for (const id of ids) vias.set(id, await approvalCardVia(db, orgId, input.via, id));
+  if (input.via && /^[0-9a-f-]{36}$/i.test(input.via) && ids.length > 0) {
+    const [cardRow] = await db
+      .select({ agentId: messages.authorAgentId, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, input.via)));
+    const card = cardRow?.meta.actionCard as { kind?: unknown; params?: unknown } | undefined;
+    const listed =
+      cardRow?.agentId &&
+      card?.kind === "approvals" &&
+      card.params &&
+      typeof card.params === "object" &&
+      Array.isArray((card.params as { approvalIds?: unknown }).approvalIds)
+        ? new Set((card.params as { approvalIds: unknown[] }).approvalIds)
+        : null;
+    if (listed && cardRow?.agentId) {
+      for (const id of ids) vias.set(id, listed.has(id) ? cardRow.agentId : null);
+    }
+  }
   const membership = await requirePermission(db, actorId, orgId, "read");
   const covers = await activeCoversTo(db, orgId, actorId, at);
   // The agents of the access requests among them, once their rows are read (`decides`).
@@ -1367,6 +1575,7 @@ export async function decideApprovals(
   const allowed = (r: Approval) => direct(r) || forUserOf(r) !== null;
   /** Some still wait and none is this person's to decide. */
   let theirs = false;
+  const reason = input.reason?.trim().slice(0, APPROVAL_REASON_MAX) || null;
   const decided = await db.transaction(async (tx) => {
     const rows = ids.length
       ? await tx
@@ -1376,47 +1585,92 @@ export async function decideApprovals(
           .orderBy(asc(approvals.createdAt))
           .for("update")
       : [];
-    const out: Approval[] = [];
-    const resumed = new Set<string>();
     asking = await askingAgents(tx, orgId, rows);
     const mine = rows.filter(allowed);
     theirs = rows.length > 0 && mine.length === 0;
     const routine = input.only ? await routineIds(tx, mine) : null;
-    for (const row of routine ? mine.filter((r) => routine.has(r.id)) : mine) {
-      if (input.decision === "approve" && requiresControlCard(row)) continue;
-      const expired = row.expiresAt <= at;
-      const [updated] = await tx
-        .update(approvals)
-        .set(
-          expired
-            ? { status: "expired" }
-            : {
-                status: input.decision === "approve" ? "approved" : "refused",
-                decidedByUserId: actorId,
-                decidedForUserId: forUserOf(row),
-                decidedAt: at,
-                reason: input.reason?.trim().slice(0, APPROVAL_REASON_MAX) || null,
-              },
-        )
-        .where(eq(approvals.id, row.id))
-        .returning();
-      if (!updated) continue;
-      await auditDecision(tx, updated, expired ? null : actorId, null, vias.get(row.id) ?? null);
-      if (updated.status === "refused") await settleAheadRoutine(tx, updated);
-      if (!row.runId || !resumed.has(row.runId)) await enqueueResume(tx, row);
-      if (row.runId) resumed.add(row.runId);
-      out.push(updated);
+    const targets = (routine ? mine.filter((r) => routine.has(r.id)) : mine).filter(
+      (row) => !(input.decision === "approve" && requiresControlCard(row)),
+    );
+    if (targets.length === 0) return [];
+
+    const expiredIds: string[] = [];
+    const byCover = new Map<string | null, string[]>();
+    for (const row of targets) {
+      if (row.expiresAt <= at) {
+        expiredIds.push(row.id);
+      } else {
+        const covered = forUserOf(row);
+        const list = byCover.get(covered);
+        if (list) list.push(row.id);
+        else byCover.set(covered, [row.id]);
+      }
     }
+
+    const updatedById = new Map<string, Approval>();
+    if (expiredIds.length > 0) {
+      const updatedExpired = await tx
+        .update(approvals)
+        .set({ status: "expired" })
+        .where(and(inArray(approvals.id, expiredIds), eq(approvals.status, "pending")))
+        .returning();
+      for (const u of updatedExpired) updatedById.set(u.id, u);
+    }
+    const nextStatus = input.decision === "approve" ? "approved" : "refused";
+    for (const [decidedForUserId, groupIds] of byCover) {
+      const updatedGroup = await tx
+        .update(approvals)
+        .set({
+          status: nextStatus,
+          decidedByUserId: actorId,
+          decidedForUserId,
+          decidedAt: at,
+          reason,
+        })
+        .where(and(inArray(approvals.id, groupIds), eq(approvals.status, "pending")))
+        .returning();
+      for (const u of updatedGroup) updatedById.set(u.id, u);
+    }
+
+    const out: Approval[] = [];
+    const resumed = new Set<string>();
+    const resumeRows: Approval[] = [];
+    for (const row of targets) {
+      const updated = updatedById.get(row.id);
+      if (!updated) continue;
+      out.push(updated);
+      if (row.runId && !resumed.has(row.runId)) {
+        resumed.add(row.runId);
+        resumeRows.push(row);
+      }
+    }
+    if (out.length === 0) return out;
+
+    await auditDecisions(
+      tx,
+      out.map((updated) => ({
+        row: updated,
+        personId: updated.status === "expired" ? null : actorId,
+        via: vias.get(updated.id) ?? null,
+      })),
+    );
+    if (input.decision === "refuse") {
+      await settleAheadRoutines(
+        tx,
+        out.filter((u) => u.status === "refused"),
+      );
+    }
+    await enqueueResumes(tx, resumeRows);
     return out;
   });
   if (theirs) throw new ForbiddenError("Only the agent's owner or an admin can decide this");
-  for (const row of decided) await publishApproval(deps, row, "approval.decided");
+  const published = await publishApprovals(deps, decided, "approval.decided");
   for (const row of decided) {
     if (row.status === "refused") await learnFromRefusal(deps, row).catch(() => null);
   }
   const done = new Set(decided.map((r) => r.id));
   return {
-    approvals: await viewsOf(db, decided, () => false, false, actorId),
+    approvals: published.map(({ view, own }) => applyViewerOwn(view, own, actorId)),
     skipped: ids.filter((id) => !done.has(id)),
   };
 }
@@ -1477,6 +1731,83 @@ async function auditDecision(
   return personId ? byHand(personId, write) : write();
 }
 
+interface AuditDecisionItem {
+  row: Approval;
+  personId: string | null;
+  always?: (RememberedKind & { connectionId: string | null }) | null;
+  via?: string | null;
+  edited?: readonly DraftField[];
+}
+
+/** Batched audit writer for bulk decisions, expiries and cancellations: one connection read + one `recordAuditBatch` per org/actor. */
+async function auditDecisions(tx: Executor, items: readonly AuditDecisionItem[]) {
+  if (items.length === 0) return;
+  if (items.length === 1) {
+    const first = items[0];
+    if (!first) return;
+    return auditDecision(tx, first.row, first.personId, first.always ?? null, first.via ?? null, first.edited);
+  }
+  const connectionIds = [...new Set(items.map((i) => i.row.connectionId).filter((id): id is string => Boolean(id)))];
+  const connRows = connectionIds.length
+    ? await tx
+        .select({
+          id: connectorConnections.id,
+          label: connectorConnections.label,
+          accountLabel: connectorConnections.accountLabel,
+          ownerUserId: connectorConnections.ownerUserId,
+        })
+        .from(connectorConnections)
+        .where(inArray(connectorConnections.id, connectionIds))
+    : [];
+  const connById = new Map(connRows.map((c) => [c.id, c]));
+
+  const orgIds = [...new Set(items.map((i) => i.row.orgId))];
+  if (orgIds.length > 1) await lockAuditChains(tx, orgIds);
+
+  // Group into consecutive `(orgId, personId)` runs so each batch writes in input order under the right `byHand` scope.
+  const groups: { orgId: string; personId: string | null; items: AuditDecisionItem[] }[] = [];
+  for (const item of items) {
+    const last = groups.at(-1);
+    if (last && last.orgId === item.row.orgId && last.personId === item.personId) {
+      last.items.push(item);
+    } else {
+      groups.push({ orgId: item.row.orgId, personId: item.personId, items: [item] });
+    }
+  }
+
+  for (const group of groups) {
+    const write = () => {
+      const who = group.personId ? actingFor(group.personId) : { actor: { type: "system" as const, id: null } };
+      const own = who.actor.type === "person";
+      const entries = group.items.map(({ row, always, via, edited }) => {
+        const c = row.connectionId ? connById.get(row.connectionId) : undefined;
+        const title =
+          !c?.ownerUserId || row.title.startsWith(`${auditLabel(c)}: `) ? row.title : `${auditLabel(c)}: ${row.tool}`;
+        return {
+          actor: who.actor,
+          action: `approval.${row.status}`,
+          target: { type: "approval", id: row.id },
+          details: {
+            tool: row.tool,
+            agentId: row.agentId,
+            title,
+            ...(row.reason ? { reason: row.reason } : {}),
+            ...(always ? { always } : {}),
+            ...(via ? { via } : {}),
+            ...(edited?.length ? { edited } : {}),
+            ...(c?.ownerUserId ? { label: auditLabel(c), personalOf: c.ownerUserId } : {}),
+          },
+          runId: row.runId,
+          channelId: row.channelId,
+          onBehalfOfUserId: own ? row.decidedForUserId : "onBehalfOfUserId" in who ? who.onBehalfOfUserId : null,
+        };
+      });
+      return recordAuditBatch(tx, group.orgId, entries);
+    };
+    await (group.personId ? byHand(group.personId, write) : write());
+  }
+}
+
 /**
  * Marks pending approvals past their deadline as expired and resumes their runs (worker, every minute), and actions
  * approved ahead that didn't run by their time and grace (a routine paused or moved, a run too late): from then on
@@ -1489,10 +1820,6 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
       .set({ status: "expired" })
       .where(and(eq(approvals.status, "pending"), lt(approvals.expiresAt, now)))
       .returning();
-    for (const row of rows) {
-      await enqueueResume(tx, row);
-      await auditDecision(tx, row, null);
-    }
     const lapsed = await tx
       .update(approvals)
       .set({ status: "expired" })
@@ -1504,10 +1831,15 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
         ),
       )
       .returning();
-    for (const row of lapsed) await auditDecision(tx, row, null);
-    return [...rows, ...lapsed];
+    const all = [...rows, ...lapsed];
+    await enqueueResumes(tx, rows);
+    await auditDecisions(
+      tx,
+      all.map((row) => ({ row, personId: null })),
+    );
+    return all;
   });
-  for (const row of expired) await publishApproval(deps, row, "approval.decided");
+  await publishApprovals(deps, expired, "approval.decided");
   await resolveStaleApprovalNotifications(deps).catch(() => {});
   return expired.length;
 }
@@ -1536,7 +1868,7 @@ export async function resolveStaleApprovalNotifications(deps: { db: Database; pu
         ne(approvals.status, "pending"),
       ),
     );
-  for (const row of stale) await resolveApprovalNotifications(deps, row);
+  await resolveApprovalNotificationsBatch(deps, stale);
   return stale.length;
 }
 
@@ -1546,19 +1878,36 @@ export async function resolveStaleApprovalNotifications(deps: { db: Database; pu
  */
 async function settleAheadRoutine(tx: Executor, row: Pick<Approval, "orgId" | "routineId">) {
   if (!row.routineId) return;
-  await tx
-    .update(routines)
-    .set({ active: false, nextRunAt: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(routines.orgId, row.orgId),
-        eq(routines.id, row.routineId),
-        eq(routines.triggerType, "once"),
-        eq(routines.active, true),
-        sql`not exists (select 1 from ${approvals} a where a.routine_id = ${row.routineId}
-          and a.executed_at is null and a.status in ('pending', 'approved'))`,
-      ),
-    );
+  await settleAheadRoutines(tx, [row]);
+}
+
+async function settleAheadRoutines(tx: Executor, rows: readonly Pick<Approval, "orgId" | "routineId">[]) {
+  const byOrg = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!row.routineId) continue;
+    let set = byOrg.get(row.orgId);
+    if (!set) {
+      set = new Set<string>();
+      byOrg.set(row.orgId, set);
+    }
+    set.add(row.routineId);
+  }
+  const now = new Date();
+  for (const [orgId, routineIdSet] of byOrg) {
+    await tx
+      .update(routines)
+      .set({ active: false, nextRunAt: null, updatedAt: now })
+      .where(
+        and(
+          eq(routines.orgId, orgId),
+          inArray(routines.id, [...routineIdSet]),
+          eq(routines.triggerType, "once"),
+          eq(routines.active, true),
+          sql`not exists (select 1 from ${approvals} a where a.routine_id = ${routines.id}
+            and a.executed_at is null and a.status in ('pending', 'approved'))`,
+        ),
+      );
+  }
 }
 
 /**
@@ -1585,14 +1934,15 @@ async function withdrawAhead(
         ),
       )
       .returning();
-    for (const row of ended) {
-      await enqueueResume(tx, row);
-      if (settle) await settleAheadRoutine(tx, row);
-      await auditDecision(tx, row, actorId);
-    }
+    await enqueueResumes(tx, ended);
+    if (settle) await settleAheadRoutines(tx, ended);
+    await auditDecisions(
+      tx,
+      ended.map((row) => ({ row, personId: actorId })),
+    );
     return ended;
   });
-  for (const row of rows) await publishApproval(deps, row, "approval.decided");
+  await publishApprovals(deps, rows, "approval.decided");
   return rows;
 }
 

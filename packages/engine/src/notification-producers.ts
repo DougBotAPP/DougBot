@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, rowsOf, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import { withoutQuotes } from "@dougbot/ui/quote";
 import { approvalActionTitle } from "./approval-action-title";
-import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
+import { approvalCardThreads, approvalOriginOf, approverIdsBatch, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
@@ -16,6 +16,7 @@ import { boardReadersAmong } from "./kanban-access";
 import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
+import { PLACE_KEPT_MS } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
@@ -79,6 +80,43 @@ type MissionRow = typeof missions.$inferSelect;
 
 const person = (id: string | null | undefined): NotificationActor | null => (id ? { type: "user", id } : null);
 const agent = (id: string | null | undefined): NotificationActor | null => (id ? { type: "agent", id } : null);
+
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Slack below the UUIDv7 timestamp: covers `PLACE_KEPT_MS` (10 min) plus 60 s of clock skew. */
+const UUIDV7_LOWER_SLACK_MS = PLACE_KEPT_MS + 60_000;
+/** Slack above the UUIDv7 timestamp: covers 60 s of app/database clock skew. */
+const UUIDV7_UPPER_SLACK_MS = 60_000;
+
+/** Extracts the 48-bit Unix ms timestamp from a UUIDv7, or null for non-UUIDv7 / out-of-range IDs. */
+export function uuidV7TimestampMs(id: string): number | null {
+  if (!UUIDV7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000 || ms > 4_102_444_800_000) return null;
+  return ms;
+}
+
+function uuidV7MessageBounds(id: string): { floor: Date; ceiling: Date } | null {
+  const ms = uuidV7TimestampMs(id);
+  if (ms === null) return null;
+  return { floor: new Date(ms - UUIDV7_LOWER_SLACK_MS), ceiling: new Date(ms + UUIDV7_UPPER_SLACK_MS) };
+}
+
+/**
+ * Point lookup on partitioned `messages` pruned by the UUIDv7 timestamp window, falling back to an unpruned scan for
+ * non-UUIDv7 or historical/backdated rows so partition pruning never misses a valid message.
+ */
+async function findMessagePruned<T>(
+  id: string,
+  query: (bounds?: { floor: Date; ceiling: Date }) => Promise<T[]>,
+): Promise<T | undefined> {
+  const bounds = uuidV7MessageBounds(id);
+  if (bounds) {
+    const [hit] = await query(bounds);
+    if (hit) return hit;
+  }
+  const [fallback] = await query();
+  return fallback;
+}
 
 /** `@handle` tokens (same rule as chat mentions), lower-cased. */
 function handlesIn(text: string): string[] {
@@ -221,12 +259,19 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     : undefined;
   const message =
     cachedMessage ??
-    (
-      await db
+    (await findMessagePruned(messageId, (bounds) =>
+      db
         .select()
         .from(messages)
-        .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)))
-    )[0];
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            eq(messages.id, messageId),
+            bounds ? gte(messages.createdAt, bounds.floor) : undefined,
+            bounds ? lte(messages.createdAt, bounds.ceiling) : undefined,
+          ),
+        ),
+    ));
   if (!message || message.deletedAt) return;
   const meta = message.meta;
   if (meta.questionId || meta.approvalId || meta.secretRequestId) return;
@@ -340,8 +385,35 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     message.mentionedUserIds.filter((u) => !done.has(u)),
     here,
   );
+  let cachedRoot:
+    | { authorUserId: string | null; body: string; meta: Record<string, unknown>; createdAt: Date }
+    | null
+    | undefined;
+  const loadThreadRoot = async (rootId: string) => {
+    if (cachedRoot !== undefined) return cachedRoot;
+    cachedRoot =
+      (await findMessagePruned(rootId, (bounds) =>
+        db
+          .select({
+            authorUserId: messages.authorUserId,
+            body: messages.body,
+            meta: messages.meta,
+            createdAt: messages.createdAt,
+          })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, orgId),
+              eq(messages.id, rootId),
+              bounds ? gte(messages.createdAt, bounds.floor) : undefined,
+              bounds ? lte(messages.createdAt, bounds.ceiling) : undefined,
+            ),
+          ),
+      )) ?? null;
+    return cachedRoot;
+  };
   let threadLabel: string | undefined;
-  if (message.threadId && !file) threadLabel = await threadTitle(deps, orgId, message.threadId);
+  if (message.threadId && !file) threadLabel = await threadTitle(deps, orgId, message.threadId, loadThreadRoot);
   if (mentioned.length > 0) {
     await notify(deps, {
       orgId,
@@ -358,19 +430,24 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // A reply in a thread: the people in it (who started it or wrote in it).
   // A routine's answer reaches its creator as `routine_finished` instead.
   if (!message.threadId || meta.viaRoutine || saysNothingNew(meta)) return;
-  const [root] = await db
-    .select({ authorUserId: messages.authorUserId, meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, message.threadId)));
+  const root = await loadThreadRoot(message.threadId);
+  const rootMs = uuidV7TimestampMs(message.threadId);
+  const rootFloor = root
+    ? new Date(root.createdAt.getTime() - PLACE_KEPT_MS)
+    : rootMs !== null
+      ? new Date(rootMs - UUIDV7_LOWER_SLACK_MS)
+      : null;
   const people = await db
     .selectDistinct({ userId: messages.authorUserId })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, orgId),
+        eq(messages.channelId, message.channelId),
         eq(messages.threadId, message.threadId),
         eq(messages.authorType, "person"),
         isNotNull(messages.authorUserId),
+        rootFloor ? gte(messages.createdAt, rootFloor) : undefined,
       ),
     );
   const starter = root && !root.meta.routine ? root.authorUserId : null;
@@ -412,16 +489,32 @@ async function quotedBody(deps: NotificationDeps, orgId: string, message: typeof
   );
 }
 
-async function threadTitle(deps: NotificationDeps, orgId: string, rootId: string) {
+async function threadTitle(
+  deps: NotificationDeps,
+  orgId: string,
+  rootId: string,
+  loadRoot?: (id: string) => Promise<{ body: string; meta: Record<string, unknown> } | null>,
+) {
   const [t] = await deps.db
     .select({ title: threads.title })
     .from(threads)
     .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, rootId)));
   if (t?.title) return t.title;
-  const [root] = await deps.db
-    .select({ body: messages.body, meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, rootId)));
+  const root = loadRoot
+    ? await loadRoot(rootId)
+    : await findMessagePruned(rootId, (bounds) =>
+        deps.db
+          .select({ body: messages.body, meta: messages.meta })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, orgId),
+              eq(messages.id, rootId),
+              bounds ? gte(messages.createdAt, bounds.floor) : undefined,
+              bounds ? lte(messages.createdAt, bounds.ceiling) : undefined,
+            ),
+          ),
+      );
   return root ? notificationSnippet(readableBody(root.body, root.meta), 80) || undefined : undefined;
 }
 
@@ -436,10 +529,19 @@ export async function notifyReaction(
   input: { orgId: string; messageId: string; userId?: string | null; agentId?: string | null },
 ) {
   const { db } = deps;
-  const [message] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, input.orgId), eq(messages.id, input.messageId)));
+  const message = await findMessagePruned(input.messageId, (bounds) =>
+    db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, input.orgId),
+          eq(messages.id, input.messageId),
+          bounds ? gte(messages.createdAt, bounds.floor) : undefined,
+          bounds ? lte(messages.createdAt, bounds.ceiling) : undefined,
+        ),
+      ),
+  );
   if (message?.authorType !== "person" || !message.authorUserId) return;
   if (input.userId && message.authorUserId === input.userId) return;
   const actor = input.userId ? person(input.userId) : agent(input.agentId);
@@ -632,29 +734,81 @@ const approvalLatest = (approval: ApprovalRow) => ({
  * card's oldest request still waiting that they are told about (`notifiedIds`), and leaves the inbox of whoever has
  * none left.
  */
+export async function resolveApprovalNotificationsBatch(
+  deps: NotificationDeps,
+  rows: readonly Pick<ApprovalRow, "id" | "orgId" | "messageId">[],
+) {
+  if (rows.length === 0) return;
+  const byOrg = new Map<string, Map<string, Pick<ApprovalRow, "id" | "orgId" | "messageId">>>();
+  for (const r of rows) {
+    let groups = byOrg.get(r.orgId);
+    if (!groups) {
+      groups = new Map();
+      byOrg.set(r.orgId, groups);
+    }
+    const key = approvalGroupKey(r);
+    if (!groups.has(key)) groups.set(key, r);
+  }
+  for (const [orgId, groups] of byOrg) {
+    const cardMessageIds: string[] = [];
+    const soloIds: string[] = [];
+    for (const r of groups.values()) {
+      if (r.messageId) cardMessageIds.push(r.messageId);
+      else soloIds.push(r.id);
+    }
+    const filter =
+      cardMessageIds.length > 0 && soloIds.length > 0
+        ? or(inArray(approvals.messageId, cardMessageIds), inArray(approvals.id, soloIds))
+        : cardMessageIds.length > 0
+          ? inArray(approvals.messageId, cardMessageIds)
+          : inArray(approvals.id, soloIds);
+    const allWaiting = await deps.db
+      .select()
+      .from(approvals)
+      .where(and(eq(approvals.orgId, orgId), filter, eq(approvals.status, "pending")))
+      .orderBy(asc(approvals.createdAt));
+
+    const waitingByGroup = new Map<string, ApprovalRow[]>();
+    for (const w of allWaiting) {
+      const key = approvalGroupKey(w);
+      if (!groups.has(key)) continue;
+      const list = waitingByGroup.get(key);
+      if (list) list.push(w);
+      else waitingByGroup.set(key, [w]);
+    }
+
+    const toResolve: string[] = [];
+    const toRetarget: [string, ApprovalRow[]][] = [];
+    for (const key of groups.keys()) {
+      const waiting = waitingByGroup.get(key);
+      if (!waiting || waiting.length === 0) toResolve.push(key);
+      else toRetarget.push([key, waiting]);
+    }
+    if (toResolve.length > 0) {
+      await resolveNotifications(deps, orgId, { groupKey: toResolve });
+    }
+    if (toRetarget.length > 0) {
+      const toldMap = await approverIdsBatch(
+        deps.db,
+        toRetarget.flatMap(([, list]) => list),
+        true,
+      );
+      for (const [groupKey, waiting] of toRetarget) {
+        const told = waiting.map((a) => new Set(toldMap.get(a) ?? []));
+        await retargetNotifications(deps, orgId, groupKey, (userId) => {
+          const next = waiting.find((_, i) => told[i]?.has(userId));
+          return next ? { source: { approvalId: next.id }, latest: approvalLatest(next) } : null;
+        });
+      }
+    }
+  }
+}
+
 export async function resolveApprovalNotifications(
   deps: NotificationDeps,
   approval: Pick<ApprovalRow, "id" | "orgId" | "messageId">,
 ) {
-  const groupKey = approvalGroupKey(approval);
-  // One with no card is its own group: still waiting (its deciders changed), its deciders keep their items.
-  const waiting = await deps.db
-    .select()
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, approval.orgId),
-        approval.messageId ? eq(approvals.messageId, approval.messageId) : eq(approvals.id, approval.id),
-        eq(approvals.status, "pending"),
-      ),
-    )
-    .orderBy(asc(approvals.createdAt));
-  if (waiting.length === 0) return resolveNotifications(deps, approval.orgId, { groupKey });
-  const told = await Promise.all(waiting.map(async (a) => new Set(await notifiedIds(deps.db, a))));
-  await retargetNotifications(deps, approval.orgId, groupKey, (userId) => {
-    const next = waiting.find((_, i) => told[i]?.has(userId));
-    return next ? { source: { approvalId: next.id }, latest: approvalLatest(next) } : null;
-  });
+  await resolveApprovalNotificationsBatch(deps, [approval]);
 }
 
 /**
