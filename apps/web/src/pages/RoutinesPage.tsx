@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentBrain,
+  Model,
   Routine,
   RoutineBrainInput,
   RoutineEvent,
@@ -158,6 +159,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { FoldedBody } from "@/chat/FoldedBody";
@@ -252,14 +254,50 @@ const RUN_SLOTS = 14;
 const OPEN_ALIASES: readonly string[] = [];
 type RoutineLayout = "grid" | "list";
 
-/** "now", ticking every minute ("próxima em 10 min" stays true). */
+let sharedNow: Date | null = null;
+const nowListeners = new Set<() => void>();
+let nowTimer: ReturnType<typeof setInterval> | null = null;
+
+function subscribeNow(listener: () => void) {
+  nowListeners.add(listener);
+  if (nowTimer === null) {
+    nowTimer = setInterval(() => {
+      sharedNow = new Date();
+      for (const l of nowListeners) l();
+    }, 60_000);
+  }
+  return () => {
+    nowListeners.delete(listener);
+    if (nowListeners.size === 0) {
+      if (nowTimer !== null) {
+        clearInterval(nowTimer);
+        nowTimer = null;
+      }
+      sharedNow = null;
+    }
+  };
+}
+
+function getSharedNow(): Date {
+  if (sharedNow === null) sharedNow = new Date();
+  return sharedNow;
+}
+
+/** "now", ticking every minute ("próxima em 10 min" stays true) over one shared timer for all relative-time leaves. */
 function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
+  return useSyncExternalStore(subscribeNow, getSharedNow, getSharedNow);
+}
+
+/** Pure filter helper extracted so React Compiler compiles RoutinesPage without a logical-chain bailout. */
+function matchesRoutine(
+  routine: Routine,
+  haystack: string,
+  agentSet: ReadonlySet<string> | null,
+  query: string,
+): boolean {
+  if (agentSet && !agentSet.has(`agent:${routine.agentId}`)) return false;
+  if (!query) return true;
+  return haystack.includes(query);
 }
 
 function useTargetLabel() {
@@ -270,23 +308,26 @@ function useTargetLabel() {
   const byChannel = useMemo(() => new Map(channels?.map((channel) => [channel.id, channel])), [channels]);
   const byDm = useMemo(() => new Map(dms?.map((dm) => [dm.channelId, dm])), [dms]);
   // A widget's routine (ADR 0135) is named by its widget's title when the caller has it.
-  return (target: RoutineTarget, widgetTitle?: string) => {
-    if (target.type === "channel") {
-      const c = byChannel.get(target.channelId);
-      return c ? `#${c.name}` : "#";
-    }
-    // From the chat: "na DM com o Jorge", "no #general (thread)".
-    if (target.type === "conversation") {
-      const dm = byDm.get(target.channelId);
-      if (dm) return t("routines.inDm", agentGrammar(dm.with.name));
-      const c = byChannel.get(target.channelId);
-      if (!c) return t("routines.inConversation");
-      return t(target.threadId ? "routines.inThread" : "routines.inChannel", { channel: c.name });
-    }
-    if (target.type === "widget")
-      return widgetTitle ? t("routines.target.widgetNamed", { title: widgetTitle }) : t("routines.target.widget");
-    return t(target.type === "dm" ? "routines.target.dmShort" : "routines.target.artifactShort");
-  };
+  return useCallback(
+    (target: RoutineTarget, widgetTitle?: string) => {
+      if (target.type === "channel") {
+        const c = byChannel.get(target.channelId);
+        return c ? `#${c.name}` : "#";
+      }
+      // From the chat: "na DM com o Jorge", "no #general (thread)".
+      if (target.type === "conversation") {
+        const dm = byDm.get(target.channelId);
+        if (dm) return t("routines.inDm", agentGrammar(dm.with.name));
+        const c = byChannel.get(target.channelId);
+        if (!c) return t("routines.inConversation");
+        return t(target.threadId ? "routines.inThread" : "routines.inChannel", { channel: c.name });
+      }
+      if (target.type === "widget")
+        return widgetTitle ? t("routines.target.widgetNamed", { title: widgetTitle }) : t("routines.target.widget");
+      return t(target.type === "dm" ? "routines.target.dmShort" : "routines.target.artifactShort");
+    },
+    [byChannel, byDm, t],
+  );
 }
 
 /** Opens a widget's panel on its board (a home board's opens on Home). */
@@ -399,7 +440,6 @@ export function RoutinesPage({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const routines = useRoutines(org.id);
-  const now = useNow();
   const [creating, setCreating] = useState(false);
   // The routine whose details are open, in the URL (`?open=…`).
   const [openId, setOpenId] = useOpenParam("open", OPEN_ALIASES);
@@ -479,18 +519,23 @@ export function RoutinesPage({
   const models = useModels(list.some((routine) => routine.brain?.own && routine.brain.kind === "model"));
   const agentNames = useAgentNames();
   const query = foldRoutineSearch(q.trim());
-  const matches = (routine: Routine) => {
-    if (agents.length && !agents.includes(`agent:${routine.agentId}`)) return false;
-    if (!query) return true;
-    const agent = dir.agentById.get(routine.agentId);
-    return (
-      foldRoutineSearch(`${routine.name} ${routine.prompt ?? ""} ${agent?.name ?? ""}`).includes(query) ||
-      (routine.trigger.type === "schedule" && routine.trigger.cron.includes(query)) ||
-      foldRoutineSearch(target(routine.target, routine.widget?.title)).includes(query) ||
-      foldRoutineSearch(when(routine)).includes(query)
-    );
-  };
-  const shown = list.filter(matches);
+  const agentFilterSet = useMemo(() => (agents.length > 0 ? new Set(agents) : null), [agents]);
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const routine of list) {
+      const agent = dir.agentById.get(routine.agentId);
+      const cron = routine.trigger.type === "schedule" ? routine.trigger.cron : "";
+      const haystack = foldRoutineSearch(
+        `${routine.name} ${routine.prompt ?? ""} ${agent?.name ?? ""} ${cron} ${target(routine.target, routine.widget?.title)} ${when(routine)}`,
+      );
+      map.set(routine.id, haystack);
+    }
+    return map;
+  }, [list, dir.agentById, target, when]);
+  const shown = useMemo(
+    () => list.filter((routine) => matchesRoutine(routine, searchIndex.get(routine.id) ?? "", agentFilterSet, query)),
+    [list, searchIndex, agentFilterSet, query],
+  );
   const unfinished = shown.filter((r) => !isDoneOnce(r));
   const done = shown.filter(isDoneOnce);
   // One-off tasks apart from routines that repeat (docs/adr/doug-0153-one-off-scheduled-tasks.md).
@@ -517,6 +562,10 @@ export function RoutinesPage({
   const live = current.filter((r) => byStatus(r) && !isPaused(r));
   const paused = current.filter((r) => byStatus(r) && isPaused(r));
   const open = list.find((r) => r.id === openId) ?? null;
+  const openIdRef = useRef(openId);
+  useEffect(() => {
+    openIdRef.current = openId;
+  }, [openId]);
   const showRoutine = useCallback(
     (id: string | null, runs?: { runId?: string }) => {
       setHistory(id && runs ? { id, ...runs } : null);
@@ -524,6 +573,14 @@ export function RoutinesPage({
     },
     [setOpenId],
   );
+  const toggleRoutine = useCallback(
+    (id: string) => {
+      showRoutine(openIdRef.current === id ? null : id);
+    },
+    [showRoutine],
+  );
+  const editRoutine = useCallback((id: string) => showRoutine(id), [showRoutine]);
+  const runsRoutine = useCallback((id: string, runId?: string) => showRoutine(id, { runId }), [showRoutine]);
   const includeDone = done.length > 0 && status === "all" && (kind === "all" || kind === "once");
   const filtered = agents.length > 0 || query.length > 0 || status !== "all" || kind !== "all";
   // "N" opens "New routine" (not while typing), for who may make one.
@@ -540,21 +597,24 @@ export function RoutinesPage({
     return () => window.removeEventListener("keydown", onKey);
   }, [mayCreate]);
   const filterKey = JSON.stringify([query, agents, kind, status]);
-  const renderRow = (routine: Routine) => (
-    <RoutineRow
-      key={routine.id}
-      routine={routine}
-      layout={layout}
-      now={now}
-      schedule={when(routine)}
-      destination={target(routine.target)}
-      agentNames={agentNames}
-      ownAiSummary={routineBrainSummary(t, routine.brain, models.data?.models ?? [], { onlyOwn: true })}
-      selected={routine.id === openId}
-      onOpen={() => showRoutine(openId === routine.id ? null : routine.id)}
-      onEdit={() => showRoutine(routine.id)}
-      onRuns={(runId) => showRoutine(routine.id, { runId })}
-    />
+  const modelList = models.data?.models ?? EMPTY_MODELS;
+  const renderRow = useCallback(
+    (routine: Routine) => (
+      <RoutineRow
+        key={routine.id}
+        routine={routine}
+        layout={layout}
+        schedule={when(routine)}
+        destination={target(routine.target)}
+        agentNames={agentNames}
+        ownAiLabel={routineBrainSummary(t, routine.brain, modelList, { onlyOwn: true })?.label ?? null}
+        selected={routine.id === openId}
+        onOpen={toggleRoutine}
+        onEdit={editRoutine}
+        onRuns={runsRoutine}
+      />
+    ),
+    [layout, when, target, agentNames, t, modelList, openId, toggleRoutine, editRoutine, runsRoutine],
   );
   const group = (title: string, rows: Routine[]) =>
     rows.length > 0 && (
@@ -620,7 +680,7 @@ export function RoutinesPage({
         )}
         {list.length > 0 && (
           <>
-            <RoutineHorizon routines={list} now={now} picked={agents} onPick={pickAgent} onOpen={showRoutine} />
+            <RoutineHorizon routines={list} picked={agents} onPick={pickAgent} onOpen={showRoutine} />
             <Toolbar
               actions={
                 <Segmented<RoutineLayout>
@@ -775,7 +835,6 @@ export function RoutinesPage({
         <RoutineDetails
           key={`${open.id}:${urlSearch?.tab ?? ""}:${urlSearch?.run ?? ""}`}
           routine={open}
-          now={now}
           history={
             open.id === history?.id
               ? history
@@ -807,12 +866,14 @@ function fixFor(r: Routine, agent: Agent | undefined): RoutineFix | null {
   return fix === "take_over" && !createsRoutinesFor(agent) ? null : fix;
 }
 
+const EMPTY_MODELS: Model[] = [];
+
 /** A title for the card: a routine made from a chat message may be named with its whole prompt. */
 /** The workspace's agents' stored names, for a title that names them (`shownNamesIn`). */
 function useAgentNames(): string[] {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  return dir.agents.map((a) => a.name);
+  return useMemo(() => dir.agents.map((a) => a.name), [dir.agents]);
 }
 
 /** The runs as words, for the strip's label and the horizon's tooltips. */
@@ -968,20 +1029,25 @@ function FixButton({ routine: r, fix, explain = false }: { routine: Routine; fix
   );
 }
 
+function RoutineNextLabel({ routine, running }: { routine: Routine; running: boolean }) {
+  const now = useNow();
+  const nextText = useNextText();
+  return <small className={cx(running && "is-live")}>{nextText(routine, now)}</small>;
+}
+
 function RoutineActivity({
   routine,
   layout,
   title,
-  now,
   onRuns,
 }: {
   routine: Routine;
   layout: RoutineLayout;
   title: string;
-  now: Date;
-  onRuns: (runId?: string) => void;
+  onRuns: (id: string, runId?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const say = useSay();
   const words = useRunWords();
   const [picked, setPicked] = useState<string | null>(null);
@@ -1021,7 +1087,7 @@ function RoutineActivity({
         type="button"
         aria-label={`${t("routines.openHistory", { name: title })}. ${caption}`}
         title={t("routines.runs")}
-        onClick={() => onRuns(index > 0 ? run?.id : undefined)}
+        onClick={() => onRuns(routine.id, index > 0 ? run?.id : undefined)}
       >
         {!canBrowse && strip}
         <small>
@@ -1068,14 +1134,13 @@ function RoutineActivity({
   );
 }
 
-function RoutineRow({
+const RoutineRow = memo(function RoutineRow({
   routine: r,
   layout,
-  now,
   schedule,
   destination,
   agentNames,
-  ownAiSummary,
+  ownAiLabel,
   selected,
   onOpen,
   onEdit,
@@ -1083,15 +1148,14 @@ function RoutineRow({
 }: {
   routine: Routine;
   layout: RoutineLayout;
-  now: Date;
   schedule: string;
   destination: string;
   agentNames: string[];
-  ownAiSummary: ReturnType<typeof routineBrainSummary>;
+  ownAiLabel: string | null;
   selected: boolean;
-  onOpen: () => void;
-  onEdit: () => void;
-  onRuns: (runId?: string) => void;
+  onOpen: (id: string) => void;
+  onEdit: (id: string) => void;
+  onRuns: (id: string, runId?: string) => void;
 }) {
   const { t } = useTranslation();
   const actors = useActors();
@@ -1099,8 +1163,8 @@ function RoutineRow({
   const controls = useRoutineControls(r);
   const action = controls.action;
   const [deleting, setDeleting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const openWidget = useOpenWidget();
-  const nextText = useNextText();
   const agent = { type: "agent" as const, id: r.agentId };
   const widget = isWidgetRoutine(r) ? r.widget : null;
   // A widget's routine reads as its widget (ADR 0135 §4). Its agent's name in capitals ("MARK · radar") in display case
@@ -1171,9 +1235,11 @@ function RoutineRow({
           },
         ] satisfies MenuEntry[])
       : r.canManage
-        ? ([{ kind: "item", id: "edit", label: t("routines.edit"), icon: "edit", run: onEdit }] satisfies MenuEntry[])
+        ? ([
+            { kind: "item", id: "edit", label: t("routines.edit"), icon: "edit", run: () => onEdit(r.id) },
+          ] satisfies MenuEntry[])
         : []),
-    { kind: "item", id: "runs", label: t("routines.runs"), icon: "waiting", run: () => onRuns() },
+    { kind: "item", id: "runs", label: t("routines.runs"), icon: "waiting", run: () => onRuns(r.id) },
     // A copy is a new routine of mine for its agent: the server's create check (`duplicateRoutine`), not its editor's.
     ...(!widget && createsRoutinesFor(itsAgent)
       ? ([
@@ -1225,7 +1291,7 @@ function RoutineRow({
       onClick={(e) => {
         // The row opens the details; its own controls don't.
         if ((e.target as HTMLElement).closest("button, a, input, [role=switch], [role=menu]")) return;
-        onOpen();
+        onOpen(r.id);
       }}
     >
       <span className="routine-row__who">
@@ -1237,7 +1303,13 @@ function RoutineRow({
         />
       </span>
       <div className="routine-row__main">
-        <button type="button" className="routine-row__title" title={title} aria-expanded={selected} onClick={onOpen}>
+        <button
+          type="button"
+          className="routine-row__title"
+          title={title}
+          aria-expanded={selected}
+          onClick={() => onOpen(r.id)}
+        >
           {title}
         </button>
         <span className="routine-row__sub">
@@ -1275,9 +1347,9 @@ function RoutineRow({
               {t("promiseCheck.selfCancel.chip")}
             </Chip>
           )}
-          {ownAiSummary && (
+          {ownAiLabel && (
             <Chip icon="sparkle" className="routine-row__chip">
-              {t("routines.ai.ownChip", { model: ownAiSummary.label })}
+              {t("routines.ai.ownChip", { model: ownAiLabel })}
             </Chip>
           )}
           {mailTrouble(r) && (
@@ -1312,17 +1384,10 @@ function RoutineRow({
           <b>{schedule}</b>
         </span>
         <span className="ac-mediarow__body routine-row__when-text">
-          <small className={cx(running && "is-live")}>{nextText(r, now)}</small>
+          <RoutineNextLabel routine={r} running={running} />
         </span>
       </div>
-      <RoutineActivity
-        key={`${layout}:${r.lastRun?.id}`}
-        routine={r}
-        title={title}
-        now={now}
-        layout={layout}
-        onRuns={onRuns}
-      />
+      <RoutineActivity key={`${layout}:${r.lastRun?.id}`} routine={r} title={title} layout={layout} onRuns={onRuns} />
       <div className="routine-row__actions">
         {layout === "list" &&
           (toggle ?? <span className="routine-row__ph routine-row__ph--switch" aria-hidden="true" />)}
@@ -1359,11 +1424,13 @@ function RoutineRow({
           <span className="routine-row__ph" aria-hidden="true" />
         )}
         <Menu
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
           align="end"
           label={more}
           trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={more} />}
         >
-          <MenuEntries entries={entries()} />
+          {menuOpen ? <MenuEntries entries={entries()} /> : null}
         </Menu>
       </div>
       {repair && <FixButton routine={r} fix={repair} explain />}
@@ -1403,7 +1470,7 @@ function RoutineRow({
       )}
     </article>
   );
-}
+});
 
 const HORIZON_AGENTS = 5;
 const HORIZON_TIMES = 4;
@@ -1521,18 +1588,17 @@ function RoutineSpotlight({
 
 const RoutineHorizon = memo(function RoutineHorizon({
   routines,
-  now,
   picked,
   onPick,
   onOpen,
 }: {
   routines: Routine[];
-  now: Date;
   picked: string[];
   onPick: (agentId: string) => void;
   onOpen: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const { org } = useOrg();
   const look = useLook();
   const actors = useActors();
@@ -1830,7 +1896,6 @@ export function RoutineDetailsDialog({ routineId, onClose }: { routineId: string
   const { org } = useOrg();
   const toast = useToast();
   const routines = useRoutines(org.id);
-  const now = useNow();
   const routine = routines.data?.find((r) => r.id === routineId);
   // Gone, or not one the viewer may see: says so and closes.
   const gone = routines.isError || (routines.isSuccess && !routine);
@@ -1840,7 +1905,7 @@ export function RoutineDetailsDialog({ routineId, onClose }: { routineId: string
     onClose();
   }, [gone, toast, t, onClose]);
   if (!routine) return null;
-  return <RoutineDetails routine={routine} now={now} onClose={onClose} />;
+  return <RoutineDetails routine={routine} onClose={onClose} />;
 }
 
 /** Who sees what it delivers: a conversation in a DM is the person's alone, not everyone in a channel. */
@@ -1862,16 +1927,15 @@ function useWhereHint() {
  */
 function RoutineDetails({
   routine: r,
-  now,
   history,
   onClose,
 }: {
   routine: Routine;
-  now: Date;
   history?: { runId?: string };
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const { org } = useOrg();
   const actors = useActors();
   const controls = useRoutineControls(r);

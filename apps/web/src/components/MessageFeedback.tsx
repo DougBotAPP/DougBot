@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "./org-context";
-import { ReactButton, reactionOf, useMessageReactions } from "./Reactions";
+import { type MessageReactionsState, ReactButton, reactionOf, useMessageReactions } from "./Reactions";
 
 /**
  * The bar on an agent reply: Reagir (any emoji), `quick` ("Responder") and "…", the same three a person's message has.
@@ -20,6 +20,7 @@ export function MessageFeedback({
   initial,
   quick,
   more,
+  reactions,
 }: {
   messageId: string;
   agentName: string;
@@ -31,12 +32,58 @@ export function MessageFeedback({
   quick?: ReactNode;
   /** The "…" menu (Ajudou, Não ajudou, Corrigir resposta, Salvar na wiki, Copiar link…). */
   more?: ReactNode;
+  /** Shared reactions state lifted to the row so the timeline avoids redundant subscriptions. */
+  reactions?: MessageReactionsState;
+}) {
+  if (reactions) {
+    return <MessageFeedbackBar agentName={agentName} quick={quick} more={more} toggle={reactions.toggle} />;
+  }
+  return (
+    <OwnMessageFeedback
+      messageId={messageId}
+      agentName={agentName}
+      active={active}
+      initial={initial}
+      quick={quick}
+      more={more}
+    />
+  );
+}
+
+function OwnMessageFeedback({
+  messageId,
+  agentName,
+  active,
+  initial,
+  quick,
+  more,
+}: {
+  messageId: string;
+  agentName: string;
+  active: boolean;
+  initial?: ReactionCount[];
+  quick?: ReactNode;
+  more?: ReactNode;
+}) {
+  const reactions = useMessageReactions(messageId, initial, { feedback: true, load: active });
+  return <MessageFeedbackBar agentName={agentName} quick={quick} more={more} toggle={reactions.toggle} />;
+}
+
+function MessageFeedbackBar({
+  agentName,
+  quick,
+  more,
+  toggle,
+}: {
+  agentName: string;
+  quick?: ReactNode;
+  more?: ReactNode;
+  toggle: (reaction: string) => void;
 }) {
   const { t } = useTranslation();
-  const reactions = useMessageReactions(messageId, initial, { feedback: true, load: active });
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: agentName })}>
-      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
+      <ReactButton onPick={(emoji) => toggle(reactionOf(emoji))} />
       {quick}
       {more}
     </div>

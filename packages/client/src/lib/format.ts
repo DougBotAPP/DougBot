@@ -16,24 +16,52 @@ export function formatUsd(locale: string, value: number) {
   return formatMoneyUsd(locale, value);
 }
 
+const MAX_INTL_FORMATS = 64;
+const MAX_DATE_FORMATS = 128;
+
+function cachedFormat<V>(map: Map<string, V>, key: string, max: number, create: () => V): V {
+  let value = map.get(key);
+  if (value !== undefined) return value;
+  if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  value = create();
+  map.set(key, value);
+  return value;
+}
+
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const relativeDayFormats = new Map<string, Intl.RelativeTimeFormat>();
+const ordinalRulesCache = new Map<string, Intl.PluralRules>();
+
+function numberFormat(locale: string, tag: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  return cachedFormat(
+    numberFormats,
+    `${locale}|${tag}`,
+    MAX_INTL_FORMATS,
+    () => new Intl.NumberFormat(locale, options),
+  );
+}
+
 /** Budget use: "37,5%", "12%", "<1%" (members never see money, only this). */
 export function formatPercent(locale: string, value: number) {
   const fmt = (v: number, digits: number) =>
-    new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits }).format(v / 100);
+    numberFormat(locale, `pct:${digits}`, { style: "percent", maximumFractionDigits: digits }).format(v / 100);
   if (value > 0 && value < 1) return `<${fmt(1, 0)}`;
   return fmt(value, value < 10 ? 1 : 0);
 }
 
 /** "1.240" */
-export const formatInt = (locale: string, value: number) => new Intl.NumberFormat(locale).format(Math.round(value));
+export const formatInt = (locale: string, value: number) => numberFormat(locale, "int").format(Math.round(value));
 
 /** "0,042" / "0.0001": a price of a fraction of a cent, in the locale's decimal sign. */
 export const formatDecimal = (locale: string, value: number) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value);
+  numberFormat(locale, "dec:4", { maximumFractionDigits: 4 }).format(value);
 
 /** "3,1 mi" / "12 mil" / "940" */
 export function formatTokensShort(t: TFunction, locale: string, value: number) {
-  const fmt = (v: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v);
+  const fmt = (v: number) => numberFormat(locale, "dec:1", { maximumFractionDigits: 1 }).format(v);
   if (value >= 1_000_000) return t("format.tokensMillions", { value: fmt(value / 1_000_000) });
   if (value >= 10_000) return t("format.tokensThousands", { value: fmt(value / 1_000) });
   return formatInt(locale, value);
@@ -62,13 +90,12 @@ const dateFormats = new Map<string, ReturnType<typeof makeDateFormat>>();
 
 function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
   const key = `${locale}|${JSON.stringify(options)}`;
-  let format = dateFormats.get(key);
-  if (!format) {
-    format = makeDateFormat(locale, options);
-    dateFormats.set(key, format);
-  }
-  return format;
+  return cachedFormat(dateFormats, key, MAX_DATE_FORMATS, () => makeDateFormat(locale, options));
 }
+
+/** Formats a local `Date` or ISO string through the bounded `Intl.DateTimeFormat` cache. */
+export const formatDateWith = (locale: string, date: Date | string, options: Intl.DateTimeFormatOptions) =>
+  dateFormat(locale, options).format(date instanceof Date ? date : new Date(date));
 
 /** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). */
 export function uses12h(locale: string) {
@@ -211,14 +238,27 @@ const RELATIVE_DAYS: Record<AppLocale, readonly [string, string, string]> = {
 
 /** "ontem", "today", "明日": the language's word for the day `offset` (-1, 0, 1) away, lowercase where it writes it so. */
 export function relativeDay(locale: string, offset: -1 | 0 | 1): string {
-  if (typeof Intl.RelativeTimeFormat === "function")
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(offset, "day");
+  if (typeof Intl.RelativeTimeFormat === "function") {
+    return cachedFormat(
+      relativeDayFormats,
+      locale,
+      MAX_INTL_FORMATS,
+      () => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }),
+    ).format(offset, "day");
+  }
   return RELATIVE_DAYS[appLocale([locale], true) ?? "en"][offset + 1] as string;
 }
 
 /** The ordinal plural form of `n` ("one" for 1st, "few" for 3rd), with English's and French's rules where Intl.PluralRules is missing (Hermes). */
 export function ordinalForm(locale: string, n: number): Intl.LDMLPluralRule {
-  if (typeof Intl.PluralRules === "function") return new Intl.PluralRules(locale, { type: "ordinal" }).select(n);
+  if (typeof Intl.PluralRules === "function") {
+    return cachedFormat(
+      ordinalRulesCache,
+      locale,
+      MAX_INTL_FORMATS,
+      () => new Intl.PluralRules(locale, { type: "ordinal" }),
+    ).select(n);
+  }
   const code = appLocale([locale], true);
   if (code === "fr") return n === 1 ? "one" : "other";
   if (code !== "en" || (n % 100 >= 11 && n % 100 <= 13)) return "other";
@@ -450,7 +490,8 @@ export function shortTarget(text: string, max = 40) {
 /** "1,2 s", "760 ms", "22 min", "1,5 h": a line's time, finer than the block's (and the work states' one clock). */
 export function formatLineTime(locale: string, ms: number) {
   if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
-  if (ms < 60_000) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+  if (ms < 60_000) return `${numberFormat(locale, "dec:1", { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
   if (ms < 3600_000) return `${Math.round(ms / 60_000)} min`;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: ms < 10 * 3600_000 ? 1 : 0 }).format(ms / 3600_000)} h`;
+  const digits = ms < 10 * 3600_000 ? 1 : 0;
+  return `${numberFormat(locale, `dec:${digits}`, { maximumFractionDigits: digits }).format(ms / 3600_000)} h`;
 }

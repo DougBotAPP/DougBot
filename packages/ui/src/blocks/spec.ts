@@ -2497,6 +2497,23 @@ export interface BlockWords {
   thousand: string;
 }
 
+const MAX_BLOCK_NUMBER_FORMATS = 64;
+const blockNumberFormats = new Map<string, Intl.NumberFormat>();
+
+function blockNumberFormat(locale: string, digits: number): Intl.NumberFormat {
+  const key = `${locale}|${digits}`;
+  let fmt = blockNumberFormats.get(key);
+  if (!fmt) {
+    if (blockNumberFormats.size >= MAX_BLOCK_NUMBER_FORMATS) {
+      const oldest = blockNumberFormats.keys().next().value;
+      if (oldest !== undefined) blockNumberFormats.delete(oldest);
+    }
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: digits });
+    blockNumberFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** A value written for a person: the formats of the kit, and "–" for nothing. */
 export function formatBlockValue(
   v: Value | undefined,
@@ -2505,8 +2522,7 @@ export function formatBlockValue(
   words: BlockWords,
 ) {
   if (v === undefined || v === null || (typeof v === "number" && !Number.isFinite(v))) return "–";
-  const num = (x: number, digits = 1) =>
-    new Intl.NumberFormat(words.locale, { maximumFractionDigits: digits }).format(x);
+  const num = (x: number, digits = 1) => blockNumberFormat(words.locale, digits).format(x);
   const asNumber = typeof v === "number" ? v : toNumber(v);
   const numeric = typeof v === "number" || (format && format !== "number" && Number.isFinite(asNumber));
   if (numeric && format && format !== "number") {
@@ -4033,7 +4049,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
         const r = resolveScopeBuilder(p, state);
         const curr = p.currency ?? "brl";
         const fmtMoney = (n: number) => {
-          const val = new Intl.NumberFormat(words.locale, { maximumFractionDigits: 0 }).format(n);
+          const val = blockNumberFormat(words.locale, 0).format(n);
           return curr === "usd" ? `US$ ${val}` : curr === "eur" ? `€ ${val}` : `R$ ${val}`;
         };
         return {

@@ -11,7 +11,7 @@ import { AgentWorkLine } from "@/components/AgentWorkLine";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 
 /**
  * Under an agent's name while it works, as the mock and the sidebar's row (docs/adr/doug-0055-redesign-vidro.md): the
@@ -37,7 +37,7 @@ export function AgentDoingLine({
   const presence = useAgentPresence(agentId);
   const work = presence?.work ?? null;
   // Its run at work here, for its step in lay words when it set no line of its own.
-  const run = useStreams((s) =>
+  const run = useStreamsStructural((s) =>
     Object.values(s.runs).find((r) => r.agentId === agentId && agentStateOfRun(r) !== "idle"),
   );
   const asked = useAskedStep(

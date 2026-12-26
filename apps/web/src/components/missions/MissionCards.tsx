@@ -81,7 +81,7 @@ import { useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 import { MissionAiSwitch } from "./MissionAiPicker";
 import { CommandApprovalSelect, ExecutorMark, MissionHead, MissionStatusChip, useMissionPanel } from "./MissionBits";
 import { BlockedCommands } from "./MissionCommandCard";
@@ -158,7 +158,7 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
   const names = useNamesComputers(org.id);
   const offline = Boolean(m?.machine && !m.machine.online);
   // The main session is still drafting the plan (its run is live in the mission's thread).
-  const drafting = useStreams((st) =>
+  const drafting = useStreamsStructural((st) =>
     Object.values(st.runs).some((r) => r.agentId === m?.agentId && r.threadId === m?.threadId && r.status !== "failed"),
   );
   const waitPlan = drafting && items.length === 0;

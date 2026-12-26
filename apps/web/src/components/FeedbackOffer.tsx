@@ -1,4 +1,4 @@
-import { type Message, useAuthConfig, useFeedbackOffer, useMe, useSetChatPrefs } from "@dougbot/client";
+import { type Message, type Organization, useAuthConfig, useFeedbackOffer, useSetChatPrefs } from "@dougbot/client";
 import { feedbackOfferFor } from "@dougbot/client/lib/feedback-offer";
 import { EventPillAction, Icon } from "@dougbot/ui";
 import { useState } from "react";
@@ -6,6 +6,8 @@ import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "./org-context";
 import { RequestDone } from "./RequestCard";
 import "./agent-actions.css";
+
+type ShownFeedbackOffer = NonNullable<ReturnType<typeof feedbackOfferFor>>;
 
 /**
  * A report about the app the agent offered on its own (`meta.feedbackOffer`, ADR 0160 §12), under its reply and only
@@ -15,13 +17,25 @@ import "./agent-actions.css";
  * Always send) says so and holds "Ask before sending". Put away, it is gone.
  */
 export function FeedbackOfferRow({ message }: { message: Message }) {
+  const { org, me } = useOrg();
+  const offer = message.author.type === "agent" ? feedbackOfferFor(message.meta, me.user.id) : null;
+  if (!offer) return null;
+  return <FeedbackOfferInner message={message} org={org} offer={offer} />;
+}
+
+function FeedbackOfferInner({
+  message,
+  org,
+  offer,
+}: {
+  message: Message;
+  org: Organization;
+  offer: ShownFeedbackOffer;
+}) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const meId = useMe().data?.user.id;
   const auth = useAuthConfig().data;
   // Read by the DougBot team: on its own servers, and from one whose operator gave no address.
   const cloud = auth?.cloud === true || auth?.feedbackRelay === true;
-  const offer = message.author.type === "agent" ? feedbackOfferFor(message.meta, meId) : null;
   const decide = useFeedbackOffer(org.id, {
     channelId: message.channelId,
     threadId: message.threadId,
@@ -29,7 +43,6 @@ export function FeedbackOfferRow({ message }: { message: Message }) {
   });
   const prefs = useSetChatPrefs(org.id);
   const [open, setOpen] = useState(false);
-  if (!offer) return null;
   const always = org.chatPrefs?.feedbackAuto === true;
   const report = (
     <>

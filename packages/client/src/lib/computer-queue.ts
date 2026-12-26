@@ -226,6 +226,24 @@ export interface ConversationWait {
   runId: string | null;
 }
 
+const messageIndexCache = new WeakMap<
+  readonly Pick<Message, "id" | "author">[],
+  Map<string, { msg: Pick<Message, "id" | "author">; index: number }>
+>();
+
+function messageIndexOf(messages: readonly Pick<Message, "id" | "author">[]) {
+  let index = messageIndexCache.get(messages);
+  if (!index) {
+    index = new Map();
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (m) index.set(m.id, { msg: m, index: i });
+    }
+    messageIndexCache.set(messages, index);
+  }
+  return index;
+}
+
 /**
  * The waits for a computer a conversation shows, one per run however many messages went into it: what the receipts
  * say, so a read of the line that hasn't heard of the run, or lost it, never takes one away. A run with a live row
@@ -237,13 +255,29 @@ export function conversationWaits(
   receipts: ReceiptsState,
   hasRow: (runId: string) => boolean,
 ): ConversationWait[] {
+  const queuedReceipts: { id: string; receipt: MessageReceipt; queued: [string, ReceiptPhase][] }[] = [];
+  for (const [id, receipt] of Object.entries(receipts)) {
+    const queued = receipt.agents.filter(([, phase]) => phase === "queued");
+    if (queued.length > 0) queuedReceipts.push({ id, receipt, queued });
+  }
+  if (queuedReceipts.length === 0 || messages.length === 0) return [];
+  const byId = messageIndexOf(messages);
+  const matched: {
+    index: number;
+    msg: Pick<Message, "id" | "author">;
+    receipt: MessageReceipt;
+    queued: [string, ReceiptPhase][];
+  }[] = [];
+  for (const entry of queuedReceipts) {
+    const found = byId.get(entry.id);
+    if (found) matched.push({ index: found.index, msg: found.msg, receipt: entry.receipt, queued: entry.queued });
+  }
+  if (matched.length > 1) matched.sort((a, b) => a.index - b.index);
   const waits = new Map<string, ConversationWait>();
-  for (const m of messages) {
-    const receipt = receipts[m.id];
-    const queued = receipt?.agents.filter(([, phase]) => phase === "queued") ?? [];
-    if (queued.length === 0 || fanShows(m, fanOutOf(receipt), receipt)) continue;
+  for (const { msg, receipt, queued } of matched) {
+    if (fanShows(msg, fanOutOf(receipt), receipt)) continue;
     for (const [agentId] of queued) {
-      const runId = receipt?.runOf?.[agentId] ?? null;
+      const runId = receipt.runOf?.[agentId] ?? null;
       if (!runId || !hasRow(runId)) waits.set(runId ?? agentId, { agentId, runId });
     }
   }

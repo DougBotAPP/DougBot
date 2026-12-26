@@ -56,6 +56,19 @@ export interface ChannelActions {
   replyToMission?: (missionId: string, label: string) => void;
   /** Open the 1-click "Save as Skill" dialog for an agent run. */
   saveSkill?: (runId: string) => void;
+  /** Pin or unpin a message via a single channel-level mutation. */
+  pinMessage?: (
+    input: { channelId: string; messageId: string; pinned: boolean },
+    callbacks?: { onSuccess?: () => void },
+  ) => void;
+  /** Create or open a task from a message via a single channel-level mutation. */
+  taskFromMessage?: (
+    messageId: string,
+    callbacks?: {
+      onSuccess?: (task: { number: number; created: boolean }) => void;
+      onError?: (error: unknown) => void;
+    },
+  ) => void;
 }
 export const ChannelActionsContext = createContext<ChannelActions | null>(null);
 export const useChannelActions = () => useContext(ChannelActionsContext);

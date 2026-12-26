@@ -19,7 +19,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { useQuery } from "@tanstack/react-query";
 import { useOrg } from "@/components/org-context";
-import { useStreams } from "@/realtime/context";
+import { useStreamsStructural } from "@/realtime/context";
 
 /** Outside the agent's conversations no event says when its request changes: it's asked again this often. */
 const HANDOFF_POLL_MS = 30_000;
@@ -28,12 +28,12 @@ const RUNNING_POLL_MS = 30_000;
 
 /** The agent's run at work on its computer now, among the conversations this tab listens to. */
 function useScreenRun(agentId: string): LiveRun | undefined {
-  const runId = useStreams(
+  const runId = useStreamsStructural(
     (s) =>
       Object.values(s.runs).find((r) => r.agentId === agentId && agentStateOfRun(r) !== "idle" && usesScreen(r))
         ?.runId ?? "",
   );
-  return useStreams((s) => (runId ? s.runs[runId] : undefined));
+  return useStreamsStructural((s) => (runId ? s.runs[runId] : undefined));
 }
 
 /**

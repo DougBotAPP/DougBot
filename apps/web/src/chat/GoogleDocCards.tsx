@@ -1,5 +1,10 @@
 import { useGoogleDocsAvailable } from "@dougbot/client";
-import { type GoogleFileKind, googleFileLinksIn, type OpenGoogleFile } from "@dougbot/client/lib/google-docs-links";
+import {
+  type GoogleFileKind,
+  type GoogleFileLink,
+  googleFileLinksIn,
+  type OpenGoogleFile,
+} from "@dougbot/client/lib/google-docs-links";
 import { Button, Icon, type IconName } from "@dougbot/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,8 +22,13 @@ const ICONS: Record<GoogleFileKind, IconName> = { document: "file", spreadsheets
  * Nor for the file already open beside: every message that names it would offer it again. Closed, they offer it.
  */
 export function GoogleDocCards({ orgId, body }: { orgId: string; body: string }) {
-  const { t } = useTranslation();
   const links = useMemo(() => googleFileLinksIn(body), [body]);
+  if (links.length === 0) return null;
+  return <GoogleDocCardsInner orgId={orgId} links={links} />;
+}
+
+function GoogleDocCardsInner({ orgId, links }: { orgId: string; links: GoogleFileLink[] }) {
+  const { t } = useTranslation();
   const panel = useGoogleDocPanel();
   const editor = useEditorHere();
   const documents = links.some((l) => l.kind === "document");

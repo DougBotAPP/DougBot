@@ -971,7 +971,67 @@ export function groupsAreClients(
   const known = !at.portalOn || at.clients !== undefined || at.failed;
   if (!known) return true;
   const clients = at.clients;
-  return Boolean(clients && channels.some((c) => clientRoomOf(c, clients)));
+  if (!clients || clients.length === 0) return false;
+  const match = clientRoomMatcher(clients);
+  return channels.some((c) => match(c) !== null);
+}
+
+/**
+ * Pre-normalizes portal client keys once so matching many channels against many clients avoids repeated Unicode NFD
+ * normalization and regex work while keeping exact `clients.find()` precedence for both exact and substring matches.
+ */
+export function clientRoomMatcher<C extends { client: string; name?: string | null }>(
+  clients: readonly C[],
+): (channel: { name: string; displayName?: string | null }) => C | null {
+  if (clients.length === 0) return () => null;
+  const exact = new Map<string, number>();
+  const entries: { client: C; idx: number; keys: string[] }[] = [];
+  for (let i = 0; i < clients.length; i++) {
+    const c = clients[i];
+    if (!c) continue;
+    const k1 = plainName(c.client);
+    const k2 = c.name ? plainName(c.name) : "";
+    const keys: string[] = [];
+    if (k1.length >= 3) {
+      keys.push(k1);
+      if (!exact.has(k1)) exact.set(k1, i);
+    }
+    if (k2.length >= 3 && k2 !== k1) {
+      keys.push(k2);
+      if (!exact.has(k2)) exact.set(k2, i);
+    }
+    if (keys.length > 0) entries.push({ client: c, idx: i, keys });
+  }
+  if (entries.length === 0) return () => null;
+  return (channel) => {
+    const h1 = plainName(channel.name);
+    const h2 = channel.displayName ? plainName(channel.displayName) : "";
+    if (!h1 && !h2) return null;
+    const e1 = h1 ? exact.get(h1) : undefined;
+    const e2 = h2 ? exact.get(h2) : undefined;
+    let exactIdx = Number.POSITIVE_INFINITY;
+    if (e1 !== undefined) exactIdx = e1;
+    if (e2 !== undefined && e2 < exactIdx) exactIdx = e2;
+    if (exactIdx < Number.POSITIVE_INFINITY) {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (!entry) continue;
+        if (entry.idx >= exactIdx) break;
+        for (const k of entry.keys) {
+          if ((h1 && h1.includes(k)) || (h2 && h2.includes(k))) return entry.client;
+        }
+      }
+      return clients[exactIdx] ?? null;
+    }
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry) continue;
+      for (const k of entry.keys) {
+        if ((h1 && h1.includes(k)) || (h2 && h2.includes(k))) return entry.client;
+      }
+    }
+    return null;
+  };
 }
 
 /**
@@ -983,11 +1043,5 @@ export function clientRoomOf<C extends { client: string; name?: string | null }>
   channel: { name: string; displayName?: string | null },
   clients: readonly C[],
 ): C | null {
-  const here = [plainName(channel.name), plainName(channel.displayName ?? "")].filter(Boolean);
-  return (
-    clients.find((c) => {
-      const keys = [plainName(c.client), plainName(c.name ?? "")].filter((k) => k.length >= 3);
-      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
-    }) ?? null
-  );
+  return clientRoomMatcher(clients)(channel);
 }

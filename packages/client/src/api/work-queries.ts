@@ -44,6 +44,7 @@ export const useIssues = (orgId: string, q = "", project = "") => {
     queryKey: keys.issueList(orgId, q, project),
     queryFn: () => api.issues.list(orgId, { ...(q ? { q } : {}), ...(project ? { projectId: project } : {}) }),
     placeholderData: (prev) => prev,
+    structuralSharing: false,
     // While an agent works on an issue its steps change without an event: look again every 10 s.
     refetchInterval: (query) => (query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false),
   });
