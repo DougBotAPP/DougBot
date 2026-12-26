@@ -6,6 +6,7 @@ import { type AiStatusDeps, agentAiStates, orgHasAi } from "./ai-status";
 import { portalDigest, portalZone } from "./approval-portal-watch";
 import { seesAgentDetails } from "./audience";
 import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
+import { getOrgSettingsCached } from "./cache";
 import { listChannels } from "./channels";
 import type { WorkspaceComputer } from "./context";
 import { DOUG_CENTRAL_PROMPT, dougCentralPrefsOf } from "./doug-central-prefs";
@@ -208,16 +209,13 @@ export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Pro
   const { orgId, agent, personId } = input;
   const inDm = input.inDm && personId !== null;
   const membership = personId ? await getMembership(db, personId, orgId) : null;
-  const [person, personal, [settings]] = await Promise.all([
+  const [person, personal, settings] = await Promise.all([
     personId
       ? db.select({ name: users.name, dougCentral: users.dougCentral }).from(users).where(eq(users.id, personId))
       : [],
     // A personal workspace (ADR 0159): one person and their agents, so no team words and no nudge to invite people.
     isPersonalWorkspace(db, orgId),
-    db
-      .select({ dougTeam: schema.organizationSettings.dougTeam })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId)),
+    getOrgSettingsCached(db, orgId),
   ]);
   // The computers this person connected themselves, read only in their private conversation.
   const own = inDm

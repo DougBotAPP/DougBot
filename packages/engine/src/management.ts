@@ -9,7 +9,7 @@ import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import type { AutoModels } from "./auto-model";
 import { type BusyMessageMode, DEFAULT_BUSY_MESSAGE_MODE, isBusyMessageMode } from "./busy-mode";
-import { caches } from "./cache";
+import { caches, invalidateOrgSettings } from "./cache";
 import { channelLeadModeCacheKey } from "./channel-lead";
 import {
   CHANNEL_BROWSER_MODES,
@@ -327,6 +327,7 @@ export async function updateOrgSettings(
     }
   });
   caches.orgs.delete(`${orgId}:`);
+  invalidateOrgSettings(orgId);
   caches.membership.deletePrefix(`${orgId}:`);
   caches.orgs.delete(`${orgId}:agent-budget`);
   // Agents on the default budget whose runs wait for it look again now (the rest park again quietly).

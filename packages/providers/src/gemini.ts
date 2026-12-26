@@ -189,9 +189,14 @@ export function createGeminiProvider(
               built.step.signature = d.signature;
               out(d.signature);
             } else if (d.type === "thought_summary" && d.content) {
-              built.step.summary = [...((built.step.summary as unknown[] | undefined) ?? []), d.content];
-              out(JSON.stringify(d.content));
+              let summary = built.step.summary as unknown[] | undefined;
+              if (!Array.isArray(summary)) {
+                summary = [];
+                built.step.summary = summary;
+              }
+              summary.push(d.content);
               const piece = thoughtSummaryText(d.content);
+              out(piece);
               if (piece) onReasoning?.(piece);
             }
           } else if (event.event_type === "step.stop" && event.usage) {

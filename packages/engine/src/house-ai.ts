@@ -100,14 +100,35 @@ export type HouseAiState = "unconfigured" | "off" | "limit" | "empty" | "ready";
 
 /** The wallet's balance, read at most once a minute per workspace (a charge sets it right away). */
 const BALANCE_TTL_MS = 60_000;
+const MAX_BALANCE_ENTRIES = 1_000;
 const balances = new Map<string, { balance: number; at: number }>();
+
+function rememberBalance(orgId: string, balance: number, now = Date.now()) {
+  if (balances.has(orgId)) {
+    balances.delete(orgId);
+  } else if (balances.size >= MAX_BALANCE_ENTRIES) {
+    for (const [k, v] of balances) {
+      if (now - v.at >= BALANCE_TTL_MS) balances.delete(k);
+    }
+    while (balances.size >= MAX_BALANCE_ENTRIES) {
+      const oldest = balances.keys().next().value;
+      if (oldest === undefined) break;
+      balances.delete(oldest);
+    }
+  }
+  balances.set(orgId, { balance, at: now });
+}
 
 async function walletBalance(house: HouseAi, orgId: string): Promise<number | null> {
   const seen = balances.get(orgId);
-  if (seen && Date.now() - seen.at < BALANCE_TTL_MS) return seen.balance;
+  const now = Date.now();
+  if (seen) {
+    if (now - seen.at < BALANCE_TTL_MS) return seen.balance;
+    balances.delete(orgId);
+  }
   const read = await house.media.balance(orgId).catch(() => null);
   if (!read) return null;
-  balances.set(orgId, { balance: read.balance, at: Date.now() });
+  rememberBalance(orgId, read.balance, Date.now());
   return read.balance;
 }
 
@@ -213,7 +234,7 @@ async function chargeOnce(db: Executor, house: HouseAi, call: HouseAiCall): Prom
     cachedInputTokens: call.cacheReadTokens,
     outputTokens: call.outputTokens,
   });
-  balances.set(call.orgId, { balance: charged.balance, at: Date.now() });
+  rememberBalance(call.orgId, charged.balance);
   await db
     .update(schema.houseAiUses)
     .set({ credits: charged.credits, chargedAt: new Date() })

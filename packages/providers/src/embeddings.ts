@@ -125,6 +125,8 @@ export function createVoyageEmbeddings(
  * the queries that wait behind it within their timeout.
  */
 const OPENAI_BATCH = 16;
+/** Concurrent batch requests in `createOpenAIEmbeddings`: hides HTTP RTT while keeping server load bounded. */
+const OPENAI_EMBED_CONCURRENCY = 6;
 
 /**
  * Embeddings from any server with OpenAI's embeddings API (ADR 0167): DeepInfra, OpenAI, or one of your own
@@ -145,16 +147,20 @@ export function createOpenAIEmbeddings(options: {
     id: "openai",
     model,
     async embed(texts, { apiKey, inputType, signal }) {
+      if (texts.length === 0) return { vectors: [], tokens: 0, model };
       const prefix = inputType === "query" ? (info?.queryPrefix ?? "") : "";
-      const vectors: number[][] = [];
-      let tokens = 0;
-      for (let i = 0; i < texts.length; i += OPENAI_BATCH) {
-        const input = texts.slice(i, i + OPENAI_BATCH).map((text) => prefix + text);
+      const headers = {
+        "content-type": "application/json",
+        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+      };
+      const embedBatch = async (start: number): Promise<{ vectors: number[][]; tokens: number }> => {
+        const slice = texts.slice(start, start + OPENAI_BATCH);
+        const input = prefix ? slice.map((text) => prefix + text) : slice;
         let res: Response;
         try {
           res = await http(endpoint, {
             method: "POST",
-            headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+            headers,
             body: JSON.stringify({
               model,
               input,
@@ -182,16 +188,62 @@ export function createOpenAIEmbeddings(options: {
           throw new ProviderError(`the embeddings server runs ${body.model}, not ${model}`, false);
         }
         const data = orderedEmbeddings(body.data, input.length);
-        for (const { embedding } of data) {
+        const batchVectors: number[][] = new Array(data.length);
+        for (let j = 0; j < data.length; j++) {
+          const item = data[j];
+          if (!item) continue;
+          const { embedding } = item;
           if (embedding.length > EMBEDDING_DIMENSIONS) {
             throw new ProviderError(
               `${model} returns ${embedding.length} numbers per vector, more than the ${EMBEDDING_DIMENSIONS} search keeps`,
               false,
             );
           }
-          vectors.push(embedding.concat(new Array<number>(EMBEDDING_DIMENSIONS - embedding.length).fill(0)));
+          batchVectors[j] =
+            embedding.length === EMBEDDING_DIMENSIONS
+              ? embedding
+              : embedding.concat(new Array<number>(EMBEDDING_DIMENSIONS - embedding.length).fill(0));
         }
-        tokens += body.usage?.total_tokens ?? body.usage?.prompt_tokens ?? 0;
+        return {
+          vectors: batchVectors,
+          tokens: body.usage?.total_tokens ?? body.usage?.prompt_tokens ?? 0,
+        };
+      };
+
+      const batchCount = Math.ceil(texts.length / OPENAI_BATCH);
+      if (batchCount === 1) {
+        const single = await embedBatch(0);
+        return { vectors: single.vectors, tokens: single.tokens, model };
+      }
+
+      const batchResults = new Array<{ vectors: number[][]; tokens: number }>(batchCount);
+      let nextBatch = 0;
+      let firstError: unknown;
+      let hasError = false;
+      const workerCount = Math.min(OPENAI_EMBED_CONCURRENCY, batchCount);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (!hasError) {
+          const batchIndex = nextBatch++;
+          if (batchIndex >= batchCount) return;
+          try {
+            batchResults[batchIndex] = await embedBatch(batchIndex * OPENAI_BATCH);
+          } catch (error) {
+            if (!hasError) {
+              hasError = true;
+              firstError = error;
+            }
+            return;
+          }
+        }
+      });
+      await Promise.all(workers);
+      if (hasError) throw firstError;
+
+      const vectors: number[][] = [];
+      let tokens = 0;
+      for (const batch of batchResults) {
+        for (const v of batch.vectors) vectors.push(v);
+        tokens += batch.tokens;
       }
       return { vectors, tokens, model };
     },

@@ -18,7 +18,7 @@ import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema
 import { z } from "zod";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
-import { caches } from "./cache";
+import { getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { ForbiddenError, NotFoundError, UsageCapExceededError, ValidationError } from "./errors";
 import { notify } from "./notifications";
 import { can, requirePermission } from "./organizations";
@@ -403,17 +403,10 @@ export const capReasonCode = (cap: Pick<UsageCapState, "scope" | "period" | "uni
 
 // ── Config loading, DB totals & CRUD ─────────────────────────────────────────
 
-const orgCacheKey = (orgId: string) => `${orgId}:usage-caps`;
-
 /** Reads and caches the workspace's usage caps configuration (`{}` -> `{ stops: "unattended", ... }`). */
 export async function orgUsageCaps(db: Executor, orgId: string): Promise<UsageCapsConfig> {
-  return (await caches.orgs.getOrLoad(orgCacheKey(orgId), async () => {
-    const [row] = await db
-      .select({ usageCaps: organizationSettings.usageCaps })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return normalizeUsageCapsConfig(row?.usageCaps);
-  })) as UsageCapsConfig;
+  const row = await getOrgSettingsCached(db, orgId);
+  return normalizeUsageCapsConfig(row?.usageCaps);
 }
 
 /** Aggregates today's & this month's UTC usage across `usage_records` for the org and every agent in one query. */
@@ -622,7 +615,7 @@ export async function setUsageCaps(
       target: organizationSettings.orgId,
       set: { usageCaps: value, updatedAt: new Date() },
     });
-  caches.orgs.delete(orgCacheKey(orgId));
+  invalidateOrgSettings(orgId);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
@@ -669,7 +662,7 @@ export async function setAgentUsageCaps(
       target: organizationSettings.orgId,
       set: { usageCaps: value, updatedAt: new Date() },
     });
-  caches.orgs.delete(orgCacheKey(orgId));
+  invalidateOrgSettings(orgId);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),

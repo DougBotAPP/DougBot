@@ -5,7 +5,6 @@ import type {
   ResponseFunctionCallOutputItem,
   ResponseInputItem,
   ResponseOutputItem,
-  ResponseStreamEvent,
 } from "openai/resources/responses/responses";
 import { MODEL_CATALOG } from "./catalog";
 import { initialUsage } from "./stream-usage";
@@ -93,13 +92,16 @@ export function createOpenAIProvider(
       /** OpenAI took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
-        const stream = client(apiKey, organization, project).responses.stream(
+        // Consume the raw SSE stream directly (`responses.create({ stream: true })`) instead of
+        // `responses.stream()`, which wraps events in a Proxy and deep-clones snapshots per delta.
+        const stream = await client(apiKey, organization, project).responses.create(
           {
             model: request.model,
             ...prompt(request, session, { id, muse }),
             max_output_tokens: request.maxTokens,
             store: false,
             include: ["reasoning.encrypted_content"],
+            stream: true,
             ...(request.tools && request.tools.length > 0 ? { tools: toTools(request) } : {}),
             ...(request.outputSchema
               ? {
@@ -119,10 +121,15 @@ export function createOpenAIProvider(
           },
           { signal: request.signal },
         );
-        stream.on("connect", () => {
-          reading = true;
-        });
-        stream.on("event", (event: ResponseStreamEvent) => {
+        reading = true;
+        let response: Response | undefined;
+        const doneItems = new Map<number, ResponseOutputItem>();
+        for await (const event of stream) {
+          if (event.type === "error") {
+            const err =
+              "error" in event && typeof event.error === "object" && event.error !== null ? event.error : event;
+            throw new OpenAI.APIError(undefined, err, event.message, undefined);
+          }
           // An item added is the model at work: its reasoning streams nothing else here.
           if (event.type === "response.output_item.added" || event.type.endsWith(".delta")) onOutput?.();
           if (event.type === "response.output_text.delta") {
@@ -138,9 +145,25 @@ export function createOpenAIProvider(
             const delta = (event as { delta: string }).delta;
             partial.outputChars += delta.length;
             onReasoning?.(delta);
+          } else if (event.type === "response.output_item.done") {
+            doneItems.set(event.output_index, event.item);
+          } else if (
+            event.type === "response.created" ||
+            event.type === "response.queued" ||
+            event.type === "response.in_progress" ||
+            event.type === "response.completed" ||
+            event.type === "response.failed" ||
+            event.type === "response.incomplete"
+          ) {
+            response = event.response;
           }
-        });
-        const response = await stream.finalResponse();
+        }
+        if (request.signal?.aborted || stream.controller.signal.aborted) {
+          throw new OpenAI.APIUserAbortError();
+        }
+        if (!response) {
+          throw droppedReply("could not read the model's reply: the stream ended early");
+        }
         // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
         if (response.status === "failed") {
           throw new OpenAI.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
@@ -148,7 +171,13 @@ export function createOpenAIProvider(
         // A stream that just ends hands back what it had so far: never a reply.
         if (response.status === "in_progress" || response.status === "queued")
           throw droppedReply("could not read the model's reply: the stream ended early");
-        return fromResponse(response as unknown as Response, id);
+        if (!Array.isArray(response.output) && doneItems.size > 0) {
+          response = {
+            ...response,
+            output: [...doneItems.entries()].sort(([a], [b]) => a - b).map(([, item]) => item),
+          };
+        }
+        return fromResponse(response, id);
       } catch (error) {
         const known = openAIError(error);
         const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;

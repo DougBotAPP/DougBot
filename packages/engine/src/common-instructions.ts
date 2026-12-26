@@ -1,7 +1,7 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, getMembership, type Membership } from "./organizations";
 
@@ -45,16 +45,13 @@ export function canEditCommonInstructions(membership: Membership | null | undefi
 }
 
 /**
- * Reads the workspace's standing instructions for all agents, cached in `caches.commonInstructions`
- * (`${orgId}:org`) so prompt building across channels shares a single cached prefix.
+ * Reads the workspace's standing instructions for all agents, projecting from the unified `organization_settings`
+ * cache and keeping `caches.commonInstructions` (`${orgId}:org`) populated so cold runs share a single DB query.
  */
 export async function commonInstructionsForOrg(db: Executor, orgId: string): Promise<string> {
   const load = async () => {
-    const [row] = await db
-      .select({ instructions: organizationSettings.commonInstructions })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return (row?.instructions ?? "").trim();
+    const row = await getOrgSettingsCached(db, orgId);
+    return (row?.commonInstructions ?? "").trim();
   };
   if ("rollback" in db) return load();
   return caches.commonInstructions.getOrLoad(`${orgId}:org`, load) as Promise<string>;
@@ -164,5 +161,6 @@ export async function setCommonInstructions(
     });
   });
   caches.commonInstructions.delete(`${orgId}:org`);
+  invalidateOrgSettings(orgId);
   return { instructions: clean, canEdit: true };
 }

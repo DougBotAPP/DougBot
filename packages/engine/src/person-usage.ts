@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, gte, inArray, rowsOf, schema, sq
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { getOrgSettingsCached, invalidateOrgSettings } from "./cache";
 import { ConflictError, ForbiddenError, PersonLimitError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { messageView } from "./messages";
@@ -68,15 +68,10 @@ export const anyPersonLimit = (l: PersonLimits) =>
 
 const periodOf = (at: Date) => monthStartUtc(at).toISOString().slice(0, 10);
 
-/** The workspace's limits (cached; dropped when saved). */
+/** The workspace's limits (cached via unified `organization_settings` row; dropped when saved). */
 export async function orgPersonLimits(db: Executor, orgId: string): Promise<PersonLimits> {
-  return (await caches.orgs.getOrLoad(`${orgId}:person-limits`, async () => {
-    const [row] = await db
-      .select({ limits: organizationSettings.personLimits })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return personLimitsOf(row?.limits);
-  })) as PersonLimits;
+  const row = await getOrgSettingsCached(db, orgId);
+  return personLimitsOf(row?.personLimits);
 }
 
 /** Where a person's limit comes from: a raise this month, their own, a role's, the default, or none (owners). */
@@ -556,7 +551,7 @@ export async function setPersonLimits(db: Database, actorId: string, orgId: stri
     .insert(organizationSettings)
     .values({ orgId, personLimits: value })
     .onConflictDoUpdate({ target: organizationSettings.orgId, set: { personLimits: value, updatedAt: new Date() } });
-  caches.orgs.delete(`${orgId}:person-limits`);
+  invalidateOrgSettings(orgId);
   await recordAudit(db, {
     orgId,
     ...actingFor(actorId),
