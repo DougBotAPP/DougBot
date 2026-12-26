@@ -267,13 +267,37 @@ export function jevRequestMostTokens(request: Record<string, unknown>): number {
     if (typeof data !== "string" || (format !== "jpeg" && format !== "png") || Object.keys(other).length > 0) {
       throw bad("assets: each one { data_base64, format: jpeg | png }");
     }
-    const size = imageSizeOf(Buffer.from(data, "base64"), format);
+    const size = imageSizeOfBase64(data, format);
     if (!size || size.width > JEV_HOLD_RULES.imageMaxSide || size.height > JEV_HOLD_RULES.imageMaxSide) {
       throw bad(`assets: an image of at most ${JEV_HOLD_RULES.imageMaxSide} pixels a side`);
     }
     tokens += Buffer.byteLength(name, "utf8") + (size.width * size.height) / JEV_HOLD_RULES.pixelsPerImageToken;
   }
   return Math.ceil(tokens);
+}
+
+/** Base64 prefix sizes (multiples of 4) that cover PNG IHDR (24 B) and typical/extended JPEG headers (1 KB / 64 KB). */
+const PNG_HEADER_BASE64 = 32;
+const JPEG_HEADER_TIERS = [1368, 87_384] as const;
+
+/** Reads image dimensions from base64 by decoding only the header bytes first, falling back to full decode for large JPEG metadata. */
+function imageSizeOfBase64(data: string, format: "jpeg" | "png"): { width: number; height: number } | null {
+  if (format === "png") {
+    const head = data.slice(0, PNG_HEADER_BASE64);
+    const size = imageSizeOf(Buffer.from(head, "base64"), "png");
+    if (size || data.length <= PNG_HEADER_BASE64 || !/\s/.test(head)) return size;
+    return imageSizeOf(Buffer.from(data.replace(/\s+/g, "").slice(0, PNG_HEADER_BASE64), "base64"), "png");
+  }
+  for (let i = 0; i < JPEG_HEADER_TIERS.length; i++) {
+    const chars = JPEG_HEADER_TIERS[i] as number;
+    const truncated = data.length > chars;
+    const bytes = Buffer.from(truncated ? data.slice(0, chars) : data, "base64");
+    const size = imageSizeOf(bytes, "jpeg");
+    if (size || !truncated) return size;
+    // Non-JPEG data never gains a valid SOI marker in later bytes.
+    if (i === 0 && bytes.length >= 2 && (bytes[0] !== 0xff || bytes[1] !== 0xd8)) return null;
+  }
+  return imageSizeOf(Buffer.from(data, "base64"), "jpeg");
 }
 
 /** An image's dimensions from its own header (PNG's IHDR, a JPEG's start of frame); null when it has none. */

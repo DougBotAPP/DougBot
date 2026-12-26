@@ -1021,4 +1021,31 @@ describe("meeting GPT-Live 1.2 speech through Doug Wallet relay (doug-0238)", ()
     expect(billed[0]?.service).toBe("gpt-live");
     await p.close();
   });
+
+  test("GET speech/voices/:voice/preview emits Cache-Control + ETag and returns 304 on If-None-Match", async () => {
+    const { pair: p } = await relayPair({ credits: 100 });
+    const voice = RECOMMENDED_VOICES[0].id;
+    const first = await p.installation.client.request(`speech/voices/${voice}/preview`, { org: ORG });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("private, max-age=86400");
+    const etag = first.headers.get("etag");
+    expect(etag).toMatch(/^"voice-preview-/);
+    expect(new Uint8Array(await first.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+
+    const cached = await p.installation.client.request(`speech/voices/${voice}/preview`, {
+      org: ORG,
+      headers: { "if-none-match": etag ?? "" },
+    });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("etag")).toBe(etag);
+    expect(cached.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(await cached.text()).toBe("");
+
+    // Unknown voice is still refused with 400 even with If-None-Match.
+    const bad = await p.installation.client.request("speech/voices/not-recommended/preview", {
+      org: ORG,
+      headers: { "if-none-match": "*" },
+    });
+    expect(bad.status).toBe(400);
+  });
 });

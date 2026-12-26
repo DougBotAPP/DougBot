@@ -1,11 +1,12 @@
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
-import { storedFileOfArtifact } from "./artifacts";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { requireChannelAccess } from "./channels";
 import { line, submitEditorVideo } from "./editor-delivery";
 import { NotFoundError, ValidationError } from "./errors";
 import { openTaskConversation } from "./issues";
+import { requireActiveMembership } from "./organizations";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { answerRounds } from "./review-rounds";
+import { fileSeenSql } from "./task-access";
 import {
   cleanReviewText,
   DESIGN_PAGES,
@@ -15,7 +16,8 @@ import {
   type VideoReviewSummary,
 } from "./video-reviews";
 
-const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
+const { artifacts, artifactVersions, issues, videoReviews, videoReviewVersions } = schema;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /*
  * A person's work sent for review from Revisão itself (docs/adr/doug-0015-team-work-review.md): a video or a design
@@ -99,23 +101,47 @@ async function checkFiles(
   if (files.length > DESIGN_PAGES) {
     throw new ValidationError(`At most ${DESIGN_PAGES} slides a piece`, "video_review.too_many_pages");
   }
+  await requireActiveMembership(deps.db, userId, orgId);
+  if (files.some((id) => !UUID.test(id))) throw new NotFoundError("Artifact not found");
+  const rows = await deps.db
+    .select({
+      id: artifacts.id,
+      kind: artifacts.kind,
+      channelId: artifacts.channelId,
+      currentVersion: artifacts.currentVersion,
+      version: artifactVersions.version,
+      fileName: artifactVersions.fileName,
+    })
+    .from(artifacts)
+    .leftJoin(
+      artifactVersions,
+      and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+    )
+    .where(
+      and(
+        eq(artifacts.orgId, orgId),
+        inArray(artifacts.id, files),
+        isNull(artifacts.deletedAt),
+        fileSeenSql(sql`${userId}::text`),
+      ),
+    );
+  const byId = new Map(rows.map((r) => [r.id, r]));
   for (const id of files) {
-    const file = await storedFileOfArtifact(deps.artifacts, { type: "person", userId }, orgId, id);
-    const [placed] = await deps.db
-      .select({ channelId: artifacts.channelId })
-      .from(artifacts)
-      .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, id), isNull(artifacts.deletedAt)));
-    if (placed?.channelId !== channelId) {
+    const row = byId.get(id);
+    if (!row) throw new NotFoundError("Artifact not found");
+    if (row.kind !== "file") throw new ValidationError(`this artifact is a ${row.kind}, not an uploaded file`);
+    if (row.version === null) {
+      throw new NotFoundError("Version not found", "artifact.version_not_found", { latest: row.currentVersion });
+    }
+    if (row.channelId !== channelId) {
       throw new ValidationError("Upload the file to the conversation it goes to first", "editor_delivery.bad_file");
     }
-    if (medium === "video" && !VIDEO.test(file.name)) {
-      throw new ValidationError(
-        `${file.name} is not a video (.mp4, .mov, .m4v, .webm or .mkv)`,
-        "video_review.not_video",
-      );
+    const name = row.fileName ?? "file";
+    if (medium === "video" && !VIDEO.test(name)) {
+      throw new ValidationError(`${name} is not a video (.mp4, .mov, .m4v, .webm or .mkv)`, "video_review.not_video");
     }
-    if (medium === "design" && !PICTURE.test(file.name)) {
-      throw new ValidationError(`${file.name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
+    if (medium === "design" && !PICTURE.test(name)) {
+      throw new ValidationError(`${name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
     }
   }
 }

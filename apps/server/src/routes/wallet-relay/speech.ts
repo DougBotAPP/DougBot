@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   cleanTerms,
   createFfmpegSpeechAudio,
@@ -558,12 +559,42 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     if (tooMany) return tooMany;
     const sample = await voiceOut.preview(voice).catch(() => null);
     if (!sample) return relayError(c, 404, "not_found", "This voice has no sample");
+    const etag = previewEtagOf(voice, sample.bytes);
+    const cacheControl = "private, max-age=86400";
+    if (ifNoneMatchMatches(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
     return new Response(sample.bytes as Uint8Array<ArrayBuffer>, {
-      headers: { "content-type": sample.mimeType, "content-length": String(sample.bytes.byteLength) },
+      headers: {
+        "content-type": sample.mimeType,
+        "content-length": String(sample.bytes.byteLength),
+        "cache-control": cacheControl,
+        etag,
+      },
     });
   });
 
   return app;
+}
+
+const previewHashes = new WeakMap<Uint8Array, string>();
+function previewEtagOf(voice: string, bytes: Uint8Array): string {
+  let hash = previewHashes.get(bytes);
+  if (!hash) {
+    hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+    previewHashes.set(bytes, hash);
+  }
+  return `"voice-preview-${voice}-${hash}"`;
+}
+
+function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
 }
 
 /** The terms of a request: a JSON list of short strings, at most the engines' own limit; null when it isn't one. */

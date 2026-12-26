@@ -415,7 +415,18 @@ export function knowledgeRoutes(deps: AppDeps) {
       }
       const o = schema.outcomes;
       const rows = await db
-        .select()
+        .select({
+          id: o.id,
+          agentId: o.agentId,
+          runId: o.runId,
+          kind: o.kind,
+          polarity: o.polarity,
+          subject: o.subject,
+          summary: o.summary,
+          source: o.source,
+          channelId: o.channelId,
+          createdAt: o.createdAt,
+        })
         .from(o)
         .where(and(eq(o.orgId, orgId), agentId ? eq(o.agentId, agentId) : undefined))
         .orderBy(desc(o.createdAt))

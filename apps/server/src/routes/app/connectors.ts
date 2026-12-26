@@ -311,14 +311,19 @@ export function connectorRoutes(deps: AppDeps) {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
       // Who may remove it, before anything is undone at GitHub.
-      await connectionFor(db, userId, orgId, connectionId, "remove");
-      const rows = await listConnections(db, userId, orgId, { others: true });
+      const conn = await connectionFor(db, userId, orgId, connectionId, "remove");
       const github = githubAccess(deps);
       const githubApp = github.app;
-      if (githubApp && rows.find((r) => r.id === connectionId)?.authType === GITHUB_APP_AUTH) {
-        for (const i of await listGitHubAppInstallations(db, userId, orgId)) {
-          await uninstallInstallation(githubApp, github.http, i.installationId);
-        }
+      if (githubApp && conn.authType === GITHUB_APP_AUTH) {
+        const installs = await listGitHubAppInstallations(db, userId, orgId);
+        let next = 0;
+        const workers = Array.from({ length: Math.min(6, installs.length) }, async () => {
+          while (next < installs.length) {
+            const i = installs[next++];
+            if (i) await uninstallInstallation(githubApp, github.http, i.installationId);
+          }
+        });
+        await Promise.all(workers);
       }
       await revokeAtProvider(connectorDeps, orgId, connectionId).catch(() => false);
       await revokeConnection(db, c.get("user").id, orgId, connectionId, composio);

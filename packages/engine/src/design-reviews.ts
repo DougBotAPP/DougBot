@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, type Database, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
@@ -54,6 +55,45 @@ export const DESIGN_SOURCE_BYTES = 40 * 1024 * 1024;
 /** A slide's picture, by the name it was stored with. */
 const PICTURE_NAME = /\.(png|jpe?g|webp|avif|gif)$/i;
 const PAGE_NAME = /\.html?$/i;
+
+/** Runs async work across `items` with bounded concurrency, preserving exact item order. */
+async function pMap<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed) {
+      const i = next++;
+      if (i >= items.length) return;
+      try {
+        results[i] = await fn(items[i] as T, i);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
+
+function designEtag(prefix: "design-page" | "design-source", seed: string): string {
+  return `"${prefix}-${createHash("sha256").update(seed).digest("hex").slice(0, 16)}"`;
+}
+
+function designEtagMatches(header: string, etag: string): boolean {
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
+}
 
 /**
  * What in a page would load from elsewhere: the page runs cut off from the network (ADR 0019), so a photo or a font
@@ -123,8 +163,8 @@ export async function sendDesignForReview(
   if (pages.length > DESIGN_PAGES) {
     throw new ValidationError(`At most ${DESIGN_PAGES} slides a piece`, "video_review.too_many_pages");
   }
-  for (const id of pages) {
-    const file = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, id);
+  const checkedFiles = await pMap(pages, 10, (id) => storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, id));
+  for (const file of checkedFiles) {
     if (!PICTURE_NAME.test(file.name)) {
       throw new ValidationError(`${file.name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
     }
@@ -465,6 +505,15 @@ const inFlightPreviews = new Map<
   Promise<{ body: Uint8Array; contentType: string; previewWidth: DesignPreviewWidth | null }>
 >();
 
+export type DesignPageBaseResult = {
+  body: Uint8Array;
+  contentType: string;
+  previewWidth: DesignPreviewWidth | null;
+};
+export type DesignPageConditionalResult =
+  | (DesignPageBaseResult & { etag: string })
+  | { notModified: true; etag: string };
+
 /**
  * One slide's picture, after the same check as the review itself. When `options.width` is given, serves a light
  * preview (WebP/JPEG snapped to `DESIGN_PREVIEW_WIDTHS`) cached beside the artifact version's bytes and in process
@@ -477,28 +526,53 @@ export async function designPage(
   reviewId: string,
   version: number,
   page: number,
-  options: { width?: number } = {},
-): Promise<{ body: Uint8Array; contentType: string; previewWidth: DesignPreviewWidth | null }> {
+  options: { width?: number; ifNoneMatch: string | undefined },
+): Promise<DesignPageConditionalResult>;
+export async function designPage(
+  deps: Pick<VideoReviewDeps, "db" | "artifacts" | "imagePreview">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  page: number,
+  options?: { width?: number },
+): Promise<DesignPageBaseResult>;
+export async function designPage(
+  deps: Pick<VideoReviewDeps, "db" | "artifacts" | "imagePreview">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  page: number,
+  options: { width?: number; ifNoneMatch?: string } = {},
+): Promise<DesignPageBaseResult | DesignPageConditionalResult> {
   const review = await designReview(deps, userId, orgId, reviewId);
   const v = await versionRow(deps, review.id, version);
   const slide = (v.pages ?? [])[page - 1];
   if (!slide) throw new NotFoundError("No such slide");
   const file = await reviewVersionFile(deps, orgId, slide.artifactId);
   if (!file) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
-  if (options.width === undefined) {
+  const snappedWidth = options.width !== undefined ? previewWidthOf(options.width) : null;
+  const conditional = "ifNoneMatch" in options;
+  const etag = conditional ? designEtag("design-page", `${file.blobKey}:${snappedWidth ?? "orig"}`) : undefined;
+  if (etag && options.ifNoneMatch && designEtagMatches(options.ifNoneMatch, etag)) {
+    return { notModified: true, etag };
+  }
+  const finish = (result: DesignPageBaseResult) => (etag ? { ...result, etag } : result);
+  if (snappedWidth === null) {
     const object = await file.store.get(file.blobKey);
     if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
-    return { body: object.body, contentType: object.contentType || "image/png", previewWidth: null };
+    return finish({ body: object.body, contentType: object.contentType || "image/png", previewWidth: null });
   }
-  const width = previewWidthOf(options.width);
+  const width = snappedWidth;
   const key = previewKey(file.blobKey, width);
   const cacheId = `${orgId}:${file.storageConfigId ?? "platform"}:${key}`;
   if (cachesEnabled()) {
     const hit = caches.designPreviews.get(cacheId);
-    if (hit) return { ...hit, previewWidth: width };
+    if (hit) return finish({ ...hit, previewWidth: width });
   }
   const existing = inFlightPreviews.get(cacheId);
-  if (existing) return existing;
+  if (existing) return finish(await existing);
   const load = (async () => {
     const cached = await file.store.get(key).catch(() => null);
     if (cached && cached.body.byteLength > 0) {
@@ -521,7 +595,7 @@ export async function designPage(
     inFlightPreviews.delete(cacheId);
   });
   inFlightPreviews.set(cacheId, load);
-  return load;
+  return finish(await load);
 }
 
 /**
@@ -560,6 +634,10 @@ export async function designPagesZip(
   );
 }
 
+export type DesignSourceConditionalResult =
+  | { notModified: true; etag: string }
+  | { notModified: false; html: string; etag: string };
+
 /** A version's editable page, as text: the editor runs it in a frame cut off from the app and the network. */
 export async function designSource(
   deps: Pick<VideoReviewDeps, "db" | "artifacts">,
@@ -567,11 +645,36 @@ export async function designSource(
   orgId: string,
   reviewId: string,
   version: number,
-): Promise<string> {
+): Promise<string>;
+export async function designSource(
+  deps: Pick<VideoReviewDeps, "db" | "artifacts">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  options: { ifNoneMatch?: string },
+): Promise<DesignSourceConditionalResult>;
+export async function designSource(
+  deps: Pick<VideoReviewDeps, "db" | "artifacts">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  options?: { ifNoneMatch?: string },
+): Promise<string | DesignSourceConditionalResult> {
   const review = await designReview(deps, userId, orgId, reviewId);
   const v = await versionRow(deps, review.id, version);
   if (!v.sourceArtifactId) throw new NotFoundError("This version has no editable page");
-  return new TextDecoder().decode((await bytesOf(deps, orgId, v.sourceArtifactId)).body);
+  const file = await reviewVersionFile(deps, orgId, v.sourceArtifactId);
+  if (!file) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+  const etag = designEtag("design-source", file.blobKey);
+  if (options?.ifNoneMatch && designEtagMatches(options.ifNoneMatch, etag)) {
+    return { notModified: true, etag };
+  }
+  const object = await file.store.get(file.blobKey);
+  if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+  const html = new TextDecoder().decode(object.body);
+  return options ? { notModified: false, html, etag } : html;
 }
 
 const slug = (text: string) =>
@@ -706,7 +809,7 @@ export async function pictureApprovedEdit(
       return;
     }
     const name = `${review.title.slice(0, 60)} V${version}`;
-    for (const [i, bytes] of pictures.entries()) {
+    const madePages = await pMap(pictures, 8, async (bytes, i) => {
       const slide = String(i + 1).padStart(2, "0");
       const made = await createFileArtifact(deps.artifacts, { type: "person", userId }, orgId, {
         title: `${name} · ${slide}`,
@@ -717,8 +820,9 @@ export async function pictureApprovedEdit(
         placed: true,
         bytes,
       });
-      pages = [...pages, { artifactId: made.id }];
-    }
+      return { artifactId: made.id };
+    });
+    pages = [...pages, ...madePages];
     await deps.db
       .update(videoReviewVersions)
       .set({ pages, artifactId: pages[0]?.artifactId ?? v.artifactId })

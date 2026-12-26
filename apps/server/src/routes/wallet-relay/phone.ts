@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, gt, isNull, lt, or, schema, sql } from "@dougbot/db";
+import { and, asc, eq, gt, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import {
   CALL_HOLD_SLACK_SECONDS,
   HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE,
@@ -190,17 +190,10 @@ async function closeStaleCall(deps: WalletRelayDeps, call: typeof calls.$inferSe
   return true;
 }
 
-/** Calls past their size and grace (`staleCall`), as one condition. */
-const staleSql = (at: Date) =>
-  and(
-    isNull(calls.endedAt),
-    sql`${calls.createdAt} + make_interval(secs => ${calls.maxSeconds} + ${WALLET_RELAY_PHONE_ORPHAN_SECONDS}) < ${at}`,
-  );
-
 /**
  * The relay's own clean-up of its phone line: claims a dead process left (`charged_at` with no end) let go so the
- * calling service's next report is charged, calls whose report never came closed (`closeStaleCall`), and ended calls
- * and verifications past `KEEP_MS` forgotten. Returns the calls closed.
+ * calling service's next report is charged, calls whose report never came closed in one batched transaction, and ended
+ * calls and verifications past `KEEP_MS` forgotten. Returns the calls closed.
  */
 export async function pruneWalletRelayPhone(deps: WalletRelayDeps, at = new Date()) {
   await deps.db
@@ -209,8 +202,74 @@ export async function pruneWalletRelayPhone(deps: WalletRelayDeps, at = new Date
     .where(and(isNull(calls.endedAt), lt(calls.chargedAt, new Date(at.getTime() - STUCK_CLAIM_MS))))
     .catch(() => undefined);
   let closed = 0;
-  const stale = await deps.db.select().from(calls).where(staleSql(at)).limit(STALE_BATCH);
-  for (const call of stale) if (await closeStaleCall(deps, call).catch(() => false)) closed++;
+  try {
+    const staleAt = at.toISOString();
+    const endedAt = new Date().toISOString();
+    closed = await deps.db.transaction(async (tx) => {
+      const updated = rowsOf<{ id: string; status: string; charged_at: string | null }>(
+        await tx.execute(sql`
+          with picked as (
+            select id from wallet_relay_phone_calls
+            where ended_at is null
+              and created_at + make_interval(secs => max_seconds + ${WALLET_RELAY_PHONE_ORPHAN_SECONDS}) < ${staleAt}::timestamptz
+            limit ${STALE_BATCH}
+            for update skip locked
+          )
+          update wallet_relay_phone_calls c
+          set
+            status = case when c.status in ('live', 'taken_over') then 'ended' else 'failed' end,
+            ended_at = ${endedAt}::timestamptz
+          from picked
+          where c.id = picked.id
+          returning c.id, c.status, c.charged_at
+        `),
+      );
+      if (updated.length === 0) return 0;
+      const toRelease = updated.filter((r) => r.charged_at === null).map((r) => r.id);
+      if (toRelease.length > 0) {
+        const releaseCsv = toRelease.join(",");
+        await tx.execute(sql`
+          delete from wallet_relay_holds
+          where id = any(string_to_array(${releaseCsv}, ',')::uuid[])
+        `);
+      }
+      const idsCsv = updated.map((r) => r.id).join(",");
+      const statusesCsv = updated.map((r) => r.status).join(",");
+      await tx.execute(sql`
+        with targets as (
+          select t.id, t.status
+          from unnest(
+            string_to_array(${idsCsv}, ',')::uuid[],
+            string_to_array(${statusesCsv}, ',')::text[]
+          ) as t(id, status)
+        ),
+        max_seq as (
+          select call_id, coalesce(max(seq), 0)::int as seq
+          from wallet_relay_phone_events
+          where call_id in (select id from targets)
+          group by call_id
+        )
+        insert into wallet_relay_phone_events (id, call_id, seq, kind, payload)
+        select
+          gen_random_uuid(),
+          t.id,
+          coalesce(m.seq, 0) + 1,
+          'report',
+          jsonb_build_object(
+            'status', t.status,
+            'seconds', null::jsonb,
+            'lines', '[]'::jsonb,
+            'recording', false,
+            'stale', true
+          )
+        from targets t
+        left join max_seq m on m.call_id = t.id
+      `);
+      return updated.length;
+    });
+  } catch {
+    closed = 0;
+  }
   const before = new Date(at.getTime() - KEEP_MS);
   await deps.db
     .delete(calls)
@@ -653,14 +712,67 @@ export function walletRelayPhoneRoutes(deps: WalletRelayDeps) {
     if (!res?.ok) return failed(c);
     const declared = Number(res.headers.get("content-length") ?? "0");
     const type = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-    if (!RECORDING_MIME_EXT[type] || (Number.isFinite(declared) && declared > PHONE_RECORDING_MAX_BYTES)) {
+    if (!RECORDING_MIME_EXT[type] || (Number.isFinite(declared) && declared > PHONE_RECORDING_MAX_BYTES) || !res.body) {
       await res.body?.cancel().catch(() => undefined);
       return relayError(c, 404, "not_found", "No recording for this call");
     }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength === 0 || bytes.byteLength > PHONE_RECORDING_MAX_BYTES)
+    // Peek the first non-empty chunk so empty/oversized streams still return 404 without buffering up to 25 MB in RAM.
+    const reader = res.body.getReader();
+    let first: Uint8Array | null = null;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          first = value;
+          break;
+        }
+      }
+    } catch {
+      await reader.cancel().catch(() => undefined);
+      return failed(c);
+    }
+    if (!first || first.byteLength > PHONE_RECORDING_MAX_BYTES) {
+      await reader.cancel().catch(() => undefined);
       return relayError(c, 404, "not_found", "No recording for this call");
-    return new Response(bytes, { status: 200, headers: { "content-type": type, "cache-control": "no-store" } });
+    }
+    let totalBytes = first.byteLength;
+    let pending: Uint8Array | null = first;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (pending) {
+          const chunk = pending;
+          pending = null;
+          controller.enqueue(chunk);
+          return;
+        }
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+              controller.close();
+              return;
+            }
+            if (!value || value.byteLength === 0) continue;
+            totalBytes += value.byteLength;
+            if (totalBytes > PHONE_RECORDING_MAX_BYTES) {
+              await reader.cancel().catch(() => undefined);
+              controller.error(new Error("Recording exceeds maximum size"));
+              return;
+            }
+            controller.enqueue(value);
+            return;
+          }
+        } catch (error) {
+          await reader.cancel().catch(() => undefined);
+          controller.error(error);
+        }
+      },
+      async cancel() {
+        await reader.cancel().catch(() => undefined);
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": type, "cache-control": "no-store" } });
   });
 
   app.post("/phone/caller-id/verify", async (c) => {

@@ -375,6 +375,32 @@ async function editableVersion(deps: VideoReviewDeps, orgId: string, agentId: st
   return { review, html: new TextDecoder().decode(object.body) };
 }
 
+/** Runs async work across `items` with bounded concurrency, preserving exact item order. */
+async function pMap<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed) {
+      const i = next++;
+      if (i >= items.length) return;
+      try {
+        results[i] = await fn(items[i] as T, i);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
+
 /** Pictures named by file id, read as data: URLs the page carries inlined. */
 async function picturesOf(
   deps: VideoReviewDeps,
@@ -382,13 +408,8 @@ async function picturesOf(
   orgId: string,
   edits: (DesignEdit & { imageFile?: string })[],
 ): Promise<DesignEdit[]> {
-  const out: DesignEdit[] = [];
-  for (const edit of edits) {
-    const { imageFile, ...rest } = edit as DesignEdit & { imageFile?: string };
-    if (!imageFile) {
-      out.push(rest as DesignEdit);
-      continue;
-    }
+  const uniqueIds = [...new Set(edits.flatMap((e) => (e.imageFile ? [e.imageFile] : [])))];
+  const loaded = await pMap(uniqueIds, 8, async (imageFile) => {
     const file = await storedFileOfArtifact(deps.artifacts, actor, orgId, imageFile);
     if (!PICTURE_NAME.test(file.name))
       throw new ValidationError(`${file.name} is not a picture`, "design_edit.invalid");
@@ -399,9 +420,14 @@ async function picturesOf(
     const object = stored ? await stored.store.get(stored.blobKey) : null;
     if (!object) throw new NotFoundError(`${file.name} is missing`);
     const type = object.contentType?.startsWith("image/") ? object.contentType : "image/png";
-    out.push({ ...rest, image: `data:${type};base64,${Buffer.from(object.body).toString("base64")}` } as DesignEdit);
-  }
-  return out;
+    return [imageFile, `data:${type};base64,${Buffer.from(object.body).toString("base64")}`] as const;
+  });
+  const dataUrls = new Map(loaded);
+  return edits.map((edit) => {
+    const { imageFile, ...rest } = edit as DesignEdit & { imageFile?: string };
+    if (!imageFile) return rest as DesignEdit;
+    return { ...rest, image: dataUrls.get(imageFile) } as DesignEdit;
+  });
 }
 
 /** The changes made, stored as the agent's files and returned as the next version's page and slides. */
@@ -423,26 +449,27 @@ export async function editDesign(
   const piece = await editDesignPage(deps.pageMeasurer?.pageWork?.bind(deps.pageMeasurer), html, edits);
   const next = review.version + 1;
   const name = `${(review.title || "peca").slice(0, 60)} v${next}`;
-  const page = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
-    title: name,
-    name: `${name}.html`,
-    bytes: new TextEncoder().encode(piece.html),
-    contentType: "text/html",
-    channelId: ctx.channelId,
-    threadId: replyThreadOf(ctx),
-  });
-  const pages: string[] = [];
-  for (const [i, bytes] of piece.pictures.entries()) {
-    const slide = String(i + 1).padStart(2, "0");
-    const made = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
-      title: `${name} · ${slide}`,
-      name: `${name} ${slide}.png`,
-      bytes,
-      contentType: "image/png",
+  const [page, pages] = await Promise.all([
+    createFileArtifact(deps.artifacts, actor, ctx.orgId, {
+      title: name,
+      name: `${name}.html`,
+      bytes: new TextEncoder().encode(piece.html),
+      contentType: "text/html",
       channelId: ctx.channelId,
       threadId: replyThreadOf(ctx),
-    });
-    pages.push(made.id);
-  }
+    }),
+    pMap(piece.pictures, 8, async (bytes, i) => {
+      const slide = String(i + 1).padStart(2, "0");
+      const made = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
+        title: `${name} · ${slide}`,
+        name: `${name} ${slide}.png`,
+        bytes,
+        contentType: "image/png",
+        channelId: ctx.channelId,
+        threadId: replyThreadOf(ctx),
+      });
+      return made.id;
+    }),
+  ]);
   return { reviewId: review.id, sourceArtifactId: page.id, pages, findings: piece.findings };
 }

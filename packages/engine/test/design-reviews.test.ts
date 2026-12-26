@@ -448,4 +448,66 @@ describe("design review", () => {
     const stored = await store.get(previewKey(ver?.blobKey ?? "", 720));
     expect(stored?.body).toEqual(WEBP);
   });
+
+  test("conditional designPage and designSource return notModified before blob store GET and preserve 404 after delete", async () => {
+    f = await setup();
+    const s1 = await picture("01.png");
+    const html = await page();
+    const sent = await sendDesignForReview(deps(), ctx(), {
+      pages: [s1.id],
+      sourceArtifactId: html.id,
+      title: "Post ETag",
+    });
+
+    const store = await f.artifactDeps.blobs.forConfig(f.org.id, null);
+    const realGet = store.get.bind(store);
+    let blobGets = 0;
+    store.get = async (key) => {
+      blobGets++;
+      return realGet(key);
+    };
+    try {
+      const p1 = await designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1, { ifNoneMatch: undefined });
+      if ("notModified" in p1) throw new Error("expected full page");
+      expect(p1.body).toEqual(PNG);
+      expect(blobGets).toBe(1);
+
+      // Matching If-None-Match skips store.get completely.
+      const p304 = await designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1, { ifNoneMatch: p1.etag });
+      expect(p304).toEqual({ notModified: true, etag: p1.etag });
+      expect(blobGets).toBe(1);
+
+      // Width variant uses a distinct ETag.
+      const pSmall = await designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1, {
+        width: 320,
+        ifNoneMatch: p1.etag,
+      });
+      expect("notModified" in pSmall).toBe(false);
+      if ("notModified" in pSmall) throw new Error("expected preview");
+      expect(pSmall.etag).not.toBe(p1.etag);
+      const pSmall304 = await designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1, {
+        width: 320,
+        ifNoneMatch: pSmall.etag,
+      });
+      expect(pSmall304).toEqual({ notModified: true, etag: pSmall.etag });
+
+      // designSource conditional ETag skips store.get on hit.
+      const beforeSourceGets = blobGets;
+      const src1 = await designSource(deps(), f.owner.id, f.org.id, sent.review.id, 1, { ifNoneMatch: undefined });
+      if (src1.notModified) throw new Error("expected source html");
+      expect(src1.html).toBe(PAGE);
+      expect(blobGets).toBe(beforeSourceGets + 1);
+      const src304 = await designSource(deps(), f.owner.id, f.org.id, sent.review.id, 1, { ifNoneMatch: src1.etag });
+      expect(src304).toEqual({ notModified: true, etag: src1.etag });
+      expect(blobGets).toBe(beforeSourceGets + 1);
+
+      // Trashing the slide returns 404 even when If-None-Match matches the old ETag.
+      await deleteArtifact(f.artifactDeps, f.owner.id, f.org.id, s1.id);
+      await expect(
+        designPage(deps(), f.owner.id, f.org.id, sent.review.id, 1, 1, { ifNoneMatch: p1.etag }),
+      ).rejects.toMatchObject({ code: "video_review.file_removed" });
+    } finally {
+      store.get = realGet;
+    }
+  });
 });

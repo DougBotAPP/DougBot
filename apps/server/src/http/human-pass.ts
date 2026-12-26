@@ -32,6 +32,7 @@ export interface HumanPasses {
  */
 export function createHumanPasses(secret: string, now: () => number = Date.now): HumanPasses {
   const used = new Map<string, { count: number; until: number }>();
+  let lastSweep = 0;
   const sign = (until: number, email: string, network: string) =>
     createHmac("sha256", secret).update(`${until}\n${email.trim().toLowerCase()}\n${network}`).digest("base64url");
   return {
@@ -43,12 +44,17 @@ export function createHumanPasses(secret: string, now: () => number = Date.now):
       if (!PASS_ACTIONS.has(action) || !pass.startsWith(HUMAN_PASS_PREFIX)) return false;
       const [expiry, signature, ...rest] = pass.slice(HUMAN_PASS_PREFIX.length).split(".");
       const until = Number(expiry);
-      if (!signature || rest.length > 0 || !Number.isSafeInteger(until) || until <= now()) return false;
+      const t = now();
+      if (!signature || rest.length > 0 || !Number.isSafeInteger(until) || until <= t) return false;
       const given = Buffer.from(signature);
       const made = Buffer.from(sign(until, email, network));
       if (given.length !== made.length || !timingSafeEqual(given, made)) return false;
-      for (const [key, entry] of used) if (entry.until <= now()) used.delete(key);
-      const entry = used.get(signature) ?? { count: 0, until };
+      if (t - lastSweep >= 10_000 || (used.size > 4096 && t - lastSweep >= 1_000)) {
+        lastSweep = t;
+        for (const [key, entry] of used) if (entry.until <= t) used.delete(key);
+      }
+      const existing = used.get(signature);
+      const entry = existing && existing.until > t ? existing : { count: 0, until };
       if (entry.count >= PASS_USES) return false;
       used.set(signature, { count: entry.count + 1, until });
       return true;

@@ -205,6 +205,18 @@ export async function refreshServerIcon(deps: ServerIconDeps, c: ConnectorConnec
   if (before) await blobs.delete(blobKey(c.orgId, c.id, before)).catch(() => undefined);
 }
 
+export type ConnectorIconResult = { body: Uint8Array; contentType: string; etag: string };
+export type ConnectorIconConditionalResult = ConnectorIconResult | { notModified: true; etag: string };
+
+function iconEtagMatches(header: string, etag: string): boolean {
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => {
+    const candidate = part.trim();
+    return candidate === "*" || norm(candidate) === target;
+  });
+}
+
 /** A stored icon for `GET /api/app/connector-icons/{orgId}/{connectionId}/{file}`: only for the org's members. */
 export async function connectorIconFile(
   deps: { db: Database; blobs: BlobStore },
@@ -212,12 +224,44 @@ export async function connectorIconFile(
   orgId: string,
   connectionId: string,
   file: string,
-) {
+): Promise<ConnectorIconResult>;
+export async function connectorIconFile(
+  deps: { db: Database; blobs: BlobStore },
+  viewerId: string,
+  orgId: string,
+  connectionId: string,
+  file: string,
+  options: { ifNoneMatch?: string },
+): Promise<ConnectorIconConditionalResult>;
+export async function connectorIconFile(
+  deps: { db: Database; blobs: BlobStore },
+  viewerId: string,
+  orgId: string,
+  connectionId: string,
+  file: string,
+  options?: { ifNoneMatch?: string },
+): Promise<ConnectorIconConditionalResult> {
   if (!ICON_FILE.test(file) || !/^[0-9a-f-]{36}$/.test(connectionId)) throw new NotFoundError("Not found");
   await requirePermission(deps.db, viewerId, orgId, "read").catch(() => {
     throw new NotFoundError("Not found");
   });
+  const [row] = await deps.db
+    .select({ icon: connectorConnections.icon })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.id, connectionId),
+        eq(connectorConnections.orgId, orgId),
+        isNull(connectorConnections.revokedAt),
+      ),
+    );
+  const currentFile = row?.icon ? ICON_PATH.exec(row.icon)?.[1] : null;
+  if (currentFile !== file) throw new NotFoundError("Not found");
+  const etag = `"conn-icon-${file}"`;
+  if (options?.ifNoneMatch && iconEtagMatches(options.ifNoneMatch, etag)) {
+    return { notModified: true, etag };
+  }
   const object = await deps.blobs.get(blobKey(orgId, connectionId, file));
   if (!object) throw new NotFoundError("Not found");
-  return object;
+  return { ...object, etag };
 }

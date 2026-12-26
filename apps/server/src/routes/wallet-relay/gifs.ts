@@ -99,11 +99,17 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
     const id = c.req.param("id");
     const size = (c.req.query("size") ?? "full") as GifSize;
     if (!GIF_ID_PATTERN.test(id) || !GIF_SIZES.includes(size)) return notFound(c);
-    const file = await gifs.media(id, size, ratingOf(c)).catch(() => null);
+    const rating = ratingOf(c);
+    const etag = `"gif-media-${id}-${size}-${rating}"`;
+    const cacheControl = "private, max-age=86400, immutable";
+    if (etagMatchesExact(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
+    const file = await gifs.media(id, size, rating).catch(() => null);
     if (!file) return notFound(c);
     return new Response(file.body, {
       status: 200,
-      headers: { "content-type": file.contentType, "cache-control": "private, max-age=86400" },
+      headers: { "content-type": file.contentType, "cache-control": cacheControl, etag },
     });
   });
 
@@ -114,11 +120,17 @@ export function walletRelayGifsRoutes(deps: WalletRelayDeps) {
     if (!gifs) return off(c);
     const id = c.req.param("id");
     if (!GIF_ID_PATTERN.test(id) || !gifs.video) return notFound(c);
-    const video = await gifs.video(id, ratingOf(c)).catch(() => null);
+    const rating = ratingOf(c);
+    const etag = `"gif-video-${id}-${rating}"`;
+    const cacheControl = "private, max-age=86400, immutable";
+    if (etagMatchesExact(c.req.header("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers: { etag, "cache-control": cacheControl } });
+    }
+    const video = await gifs.video(id, rating).catch(() => null);
     if (!video) return notFound(c);
     return new Response(video.bytes, {
       status: 200,
-      headers: { "content-type": video.contentType, "cache-control": "private, max-age=86400" },
+      headers: { "content-type": video.contentType, "cache-control": cacheControl, etag },
     });
   });
 
@@ -162,6 +174,14 @@ function paging(c: Context<WalletRelayEnv>) {
 }
 
 const notFound = (c: Context<WalletRelayEnv>) => relayError(c, 404, "gif_not_found", "No such GIF");
+
+/** Matches a concrete ETag (never `*`, since the check runs before probing upstream existence). */
+function etagMatchesExact(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  const norm = (value: string) => value.trim().replace(/^W\//i, "");
+  const target = norm(etag);
+  return header.split(",").some((part) => norm(part) === target);
+}
 
 function limited(c: Context<WalletRelayEnv>, resetAt: Date) {
   c.header("retry-after", String(Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))));

@@ -230,4 +230,70 @@ describe("a custom server's own icon", () => {
     const [row] = await f.db.select().from(schema.connectorConnections);
     expect(row?.icon).toBeNull();
   });
+
+  test("conditional connectorIconFile returns notModified before blobs.get while preserving 404 checks", async () => {
+    f = await setup();
+    const inner = createPostgresBlobStore(f.db);
+    let gets = 0;
+    const blobs = {
+      ...inner,
+      async get(key: string) {
+        gets++;
+        return inner.get(key);
+      },
+    };
+    const http = (async () => new Response(PNG)) as unknown as typeof fetch;
+    const mcp = iconMcp([{ src: "https://tickets.example.com/icon.png", sizes: ["64x64"] }]);
+    const deps: CustomDeps = {
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      publicUrl: "https://chat.example.com",
+      resolveHost: async () => ["93.184.216.34"],
+      http,
+      connect: mcp.connect,
+      blobs,
+    };
+    const started = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: SERVER,
+      apiKey: "tk_secret_12345",
+      label: "Tickets",
+    });
+    if (started.status !== "connected") throw new Error("expected connected");
+    const id = started.server.id;
+    const file = started.server.iconUrl?.split("/").pop() ?? "";
+
+    const first = await connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, file, {
+      ifNoneMatch: undefined,
+    });
+    if ("notModified" in first) throw new Error("expected full body");
+    expect(first.etag).toBe(`"conn-icon-${file}"`);
+    expect(gets).toBe(1);
+
+    // Matching ETag short-circuits before blobs.get.
+    const cached = await connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, file, {
+      ifNoneMatch: first.etag,
+    });
+    expect(cached).toEqual({ notModified: true, etag: first.etag });
+    expect(gets).toBe(1);
+
+    // Non-member and mismatched file still throw NotFoundError even with If-None-Match.
+    const outsider = await addUser(f.db, "outsider");
+    await createOrganization(f.db, outsider.id, { name: "Other" });
+    await expect(
+      connectorIconFile({ db: f.db, blobs }, outsider.id, f.org.id, id, file, { ifNoneMatch: first.etag }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, "0000000000000000.png", {
+        ifNoneMatch: '"conn-icon-0000000000000000.png"',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    // After icon is removed, stale If-None-Match returns 404 (not 304).
+    mcp.state.icons = [];
+    await refreshCustomServer(deps, f.owner.id, f.org.id, id);
+    await expect(
+      connectorIconFile({ db: f.db, blobs }, f.owner.id, f.org.id, id, file, { ifNoneMatch: first.etag }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(gets).toBe(1);
+  });
 });

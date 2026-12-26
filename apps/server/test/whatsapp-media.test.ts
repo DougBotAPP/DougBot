@@ -116,13 +116,27 @@ describe("files play in pieces", () => {
     const url = `/accounts/${account.id}/messages/${doc?.id}/file`;
     const whole = await api(url);
     expect([whole.status, whole.headers.get("accept-ranges")]).toEqual([200, "bytes"]);
-    const piece = await api(url, { headers: { range: "bytes=0-3" } });
+    const etag = whole.headers.get("etag") ?? "";
+    expect(etag).toMatch(/^"wa-file-/);
+    const notModified = await api(url, { headers: { "if-none-match": etag } });
+    expect(notModified.status).toBe(304);
+    expect(notModified.headers.get("etag")).toBe(etag);
+    expect(await notModified.text()).toBe("");
+    // Range requests still serve 206 even when If-None-Match is sent, and missing messages still return 404.
+    const piece = await api(url, { headers: { range: "bytes=0-3", "if-none-match": etag } });
     expect([piece.status, piece.headers.get("content-range"), await piece.text()]).toEqual([
       206,
       "bytes 0-3/27",
       "%PDF",
     ]);
     expect((await api(url, { headers: { range: "bytes=999-" } })).status).toBe(416);
+    expect(
+      (
+        await api(`/accounts/${account.id}/messages/00000000-0000-4000-8000-000000000000/file`, {
+          headers: { "if-none-match": etag },
+        })
+      ).status,
+    ).toBe(404);
   });
 
   test("a video without a picture of its own has no thumb to show, and a text has none", async () => {

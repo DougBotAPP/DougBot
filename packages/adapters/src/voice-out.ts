@@ -119,6 +119,9 @@ export const VOICE_OUT_NANO_USD_PER_CHAR: Record<VoiceOutModel, number> = {
   [VOICE_OUT_FAST_MODEL]: 50_000,
 };
 const TIMEOUT_MS = 60_000;
+const PREVIEW_TTL_MS = 24 * 60 * 60_000;
+const PREVIEW_MAX_ENTRIES = 32;
+const PREVIEW_MAX_BYTES = 32 * 1024 * 1024;
 
 export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: typeof fetch } = {}): VoiceOut {
   const http = options.fetch ?? fetch;
@@ -149,19 +152,29 @@ export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: type
     sharing?: { rate?: unknown } | null;
   };
   let listed: { at: number; voices: Listed[] } | null = null;
+  let listInflight: Promise<Listed[]> | null = null;
   const list = async () => {
     if (listed && Date.now() - listed.at < 10 * 60_000) return listed.voices;
-    const answer = await call("/v1/voices").catch((error: unknown) => {
-      // Who may speak in which voice is read from this list: a slip of the provider's keeps the last one.
-      if (listed) return null;
-      throw error;
+    if (listInflight) return listInflight;
+    listInflight = (async () => {
+      const answer = await call("/v1/voices").catch((error: unknown) => {
+        // Who may speak in which voice is read from this list: a slip of the provider's keeps the last one.
+        if (listed) return null;
+        throw error;
+      });
+      if (!answer && listed) return listed.voices;
+      const body = (await answer?.json().catch(() => null)) as { voices?: unknown } | null;
+      const voices = Array.isArray(body?.voices) ? (body.voices as Listed[]) : [];
+      listed = { at: Date.now(), voices };
+      return voices;
+    })().finally(() => {
+      listInflight = null;
     });
-    if (!answer && listed) return listed.voices;
-    const body = (await answer?.json().catch(() => null)) as { voices?: unknown } | null;
-    const voices = Array.isArray(body?.voices) ? (body.voices as Listed[]) : [];
-    listed = { at: Date.now(), voices };
-    return voices;
+    return listInflight;
   };
+  const previews = new Map<string, { at: number; sample: { bytes: Uint8Array; mimeType: string } }>();
+  let previewBytes = 0;
+  const previewInflight = new Map<string, Promise<{ bytes: Uint8Array; mimeType: string } | null>>();
   const optionOf = (v: Listed): VoiceOutOption | null => {
     if (!isVoiceOutId(v.voice_id) || typeof v.name !== "string") return null;
     const known = recommendedOf(v.voice_id);
@@ -240,23 +253,57 @@ export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: type
       return res.body;
     },
     async preview(voice) {
-      const found = (await list()).find((v) => v.voice_id === voice);
-      const url = typeof found?.preview_url === "string" ? found.preview_url : "";
-      // Only the provider's own storage, over HTTPS: the address comes from its answer, never from a person.
-      let address: URL;
-      try {
-        address = new URL(url);
-      } catch {
-        return null;
+      const cached = previews.get(voice);
+      if (cached) {
+        if (Date.now() - cached.at < PREVIEW_TTL_MS) {
+          previews.delete(voice);
+          previews.set(voice, cached);
+          return cached.sample;
+        }
+        previews.delete(voice);
+        previewBytes -= cached.sample.bytes.byteLength;
       }
-      const host = address.hostname;
-      if (address.protocol !== "https:" || !(host.endsWith(".googleapis.com") || host.endsWith("elevenlabs.io"))) {
-        return null;
-      }
-      const res = await http(address, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
-      if (!res?.ok) return null;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      return bytes.byteLength > 0 && bytes.byteLength < 5_000_000 ? { bytes, mimeType: "audio/mpeg" } : null;
+      const pending = previewInflight.get(voice);
+      if (pending) return pending;
+      const load = (async () => {
+        const found = (await list()).find((v) => v.voice_id === voice);
+        const url = typeof found?.preview_url === "string" ? found.preview_url : "";
+        // Only the provider's own storage, over HTTPS: the address comes from its answer, never from a person.
+        let address: URL;
+        try {
+          address = new URL(url);
+        } catch {
+          return null;
+        }
+        const host = address.hostname;
+        if (address.protocol !== "https:" || !(host.endsWith(".googleapis.com") || host.endsWith("elevenlabs.io"))) {
+          return null;
+        }
+        const res = await http(address, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(
+          () => null,
+        );
+        if (!res?.ok) return null;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!(bytes.byteLength > 0 && bytes.byteLength < 5_000_000)) return null;
+        const sample = { bytes, mimeType: "audio/mpeg" };
+        const prev = previews.get(voice);
+        if (prev) {
+          previews.delete(voice);
+          previewBytes -= prev.sample.bytes.byteLength;
+        }
+        previews.set(voice, { at: Date.now(), sample });
+        previewBytes += bytes.byteLength;
+        for (const [key, entry] of previews) {
+          if (previews.size <= PREVIEW_MAX_ENTRIES && previewBytes <= PREVIEW_MAX_BYTES) break;
+          previews.delete(key);
+          previewBytes -= entry.sample.bytes.byteLength;
+        }
+        return sample;
+      })().finally(() => {
+        previewInflight.delete(voice);
+      });
+      previewInflight.set(voice, load);
+      return load;
     },
   };
 }

@@ -9,6 +9,7 @@ import {
   createRelayVoiceClient,
   type DialSocket,
   openPhoneRelay,
+  PHONE_RECORDING_MAX_BYTES,
   type PhoneDeps,
   type PhoneRelay,
   phoneLineView,
@@ -352,12 +353,12 @@ function callingService() {
   return { asked, fetch };
 }
 
-async function phoneWorld(credits = 5_000) {
+async function phoneWorld(credits = 5_000, fetchOverride?: (next: typeof fetch) => typeof fetch) {
   f = await setup({ rightHand: true });
   const house = callingService();
   pair = await createWalletRelayPair({
     credits,
-    fetch: house.fetch,
+    fetch: fetchOverride ? fetchOverride(house.fetch) : house.fetch,
     served: { "phone-call": () => true, "gpt-live": () => true },
     services: { phone: { houseLine: { url: HOUSE, token: HOUSE_TOKEN }, publicUrl: "https://relay.example" } },
   });
@@ -733,4 +734,203 @@ describe("the house phone line through the relay", () => {
       credits: { perMinute: 134, balance: 2_400 },
     });
   }, 30_000);
+
+  test("pruneWalletRelayPhone closes a batch of stale calls, releases holds, and appends sequenced report events", async () => {
+    const w = await phoneWorld(20_000);
+    const { fx, d, house } = w;
+    const p = w.pair;
+    await setPhoneEngine(d, fx.owner.id, fx.org.id, "gpt-live");
+
+    // Place 3 calls: one left in calling, one answered (live with 2 prior events), one taken_over.
+    for (let i = 0; i < 3; i++) {
+      await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+        target: "other",
+        to: `+551199999020${i}`,
+        about: `call-${i}`,
+      });
+    }
+    const callAsks = house.asked.filter((a) => a.path === "/call");
+    expect(callAsks).toHaveLength(3);
+    expect((await hook(p, callAsks[1]?.body.events, { type: "answered" })).status).toBe(200);
+    expect(
+      (await hook(p, callAsks[1]?.body.events, { type: "line", line: { who: "person", text: "Oi" } })).status,
+    ).toBe(200);
+    expect((await hook(p, callAsks[2]?.body.events, { type: "taken_over" })).status).toBe(200);
+
+    const relayCalls = await p.relay.db
+      .select()
+      .from(schema.walletRelayPhoneCalls)
+      .orderBy(schema.walletRelayPhoneCalls.createdAt);
+    expect(relayCalls).toHaveLength(3);
+    for (const c of relayCalls) {
+      const long = (c.maxSeconds + WALLET_RELAY_PHONE_ORPHAN_SECONDS + 10) * 1000;
+      await p.relay.db
+        .update(schema.walletRelayPhoneCalls)
+        .set({ createdAt: new Date(Date.now() - long) })
+        .where(eq(schema.walletRelayPhoneCalls.id, c.id));
+    }
+
+    expect(await pruneWalletRelayPhone(p.relay as unknown as WalletRelayDeps)).toBe(3);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+
+    const after = await p.relay.db
+      .select()
+      .from(schema.walletRelayPhoneCalls)
+      .orderBy(schema.walletRelayPhoneCalls.createdAt);
+    expect(after.map((c) => c.status)).toEqual(["failed", "ended", "ended"]);
+    expect(after.every((c) => c.endedAt !== null && c.chargedAt === null)).toBe(true);
+
+    const allEvents = await p.relay.db.select().from(schema.walletRelayPhoneEvents);
+    const reportFor = (id: string) => allEvents.find((e) => e.callId === id && e.kind === "report");
+    expect(reportFor(relayCalls[0]?.id ?? "")).toMatchObject({ seq: 1, payload: { status: "failed", stale: true } });
+    expect(reportFor(relayCalls[1]?.id ?? "")).toMatchObject({ seq: 3, payload: { status: "ended", stale: true } });
+    expect(reportFor(relayCalls[2]?.id ?? "")).toMatchObject({ seq: 2, payload: { status: "ended", stale: true } });
+  }, 30_000);
+
+  test("GET phone/calls/:id/recording streams chunks, returns 404 on empty stream, and enforces max bytes", async () => {
+    let mode: "chunked" | "empty" | "oversized" = "chunked";
+    let cancelled = false;
+    const w = await phoneWorld(5_000, (next) => {
+      return (async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input).endsWith("/call/rec-stream/recording")) {
+          if (mode === "empty") {
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.close();
+                },
+              }),
+              { status: 200, headers: { "content-type": "audio/mpeg" } },
+            );
+          }
+          if (mode === "oversized") {
+            const chunk = new Uint8Array(1024 * 1024).fill(7);
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                pull(controller) {
+                  controller.enqueue(chunk);
+                },
+                cancel() {
+                  cancelled = true;
+                },
+              }),
+              { status: 200, headers: { "content-type": "audio/mpeg" } },
+            );
+          }
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array([1, 2, 3]));
+                controller.enqueue(new Uint8Array([4, 5, 6]));
+                controller.close();
+              },
+            }),
+            { status: 200, headers: { "content-type": "audio/mpeg" } },
+          );
+        }
+        return next(input, init);
+      }) as typeof fetch;
+    });
+    const { fx, d, house } = w;
+    const p = w.pair;
+    await setPhoneEngine(d, fx.owner.id, fx.org.id, "gpt-live");
+    await requestPhoneCall(d, fx.owner.id, fx.org.id, {
+      target: "other",
+      to: "+5511999990301",
+      about: "rec",
+    });
+    const [relayCall] = await p.relay.db.select().from(schema.walletRelayPhoneCalls);
+    if (!relayCall) throw new Error("no relay call");
+    await p.relay.db
+      .update(schema.walletRelayPhoneCalls)
+      .set({ recordingPath: "/call/rec-stream/recording", endedAt: new Date() })
+      .where(eq(schema.walletRelayPhoneCalls.id, relayCall.id));
+
+    const ok = await p.installation.client.request(`phone/calls/${relayCall.id}/recording`, { org: fx.org.id });
+    expect(ok.status).toBe(200);
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5, 6]));
+
+    mode = "empty";
+    const empty = await p.installation.client.request(`phone/calls/${relayCall.id}/recording`, { org: fx.org.id });
+    expect(empty.status).toBe(404);
+
+    mode = "oversized";
+    const over = await p.installation.client.request(`phone/calls/${relayCall.id}/recording`, { org: fx.org.id });
+    expect(over.status).toBe(200);
+    let readBytes = 0;
+    let errored = false;
+    try {
+      const reader = over.body?.getReader();
+      while (reader) {
+        const part = await reader.read();
+        if (part.done) break;
+        readBytes += part.value.byteLength;
+      }
+    } catch {
+      errored = true;
+    }
+    expect(errored).toBe(true);
+    expect(readBytes).toBeLessThanOrEqual(PHONE_RECORDING_MAX_BYTES);
+    expect(cancelled).toBe(true);
+    expect(house.asked.some((a) => a.path === "/call")).toBe(true);
+  }, 30_000);
+});
+
+describe("GIFs relay ETag 304", () => {
+  test("media and video routes emit immutable ETag and return 304 before calling provider", async () => {
+    const inner = createFakeGifs();
+    let mediaCalls = 0;
+    let videoCalls = 0;
+    const gifs = {
+      ...inner,
+      async media(id: string, size: Parameters<typeof inner.media>[1], rating: Parameters<typeof inner.media>[2]) {
+        mediaCalls++;
+        return inner.media(id, size, rating);
+      },
+      async video(id: string, rating: Parameters<NonNullable<typeof inner.video>>[1]) {
+        videoCalls++;
+        return inner.video ? inner.video(id, rating) : null;
+      },
+    };
+    pair = await createWalletRelayPair({
+      services: { gifs: { gifs } },
+    });
+    const page = await pair.installation.client.request("gifs/trending", { org: ORG });
+    const firstId = ((await page.json()) as { gifs: { id: string }[] }).gifs[0]?.id ?? "";
+    expect(firstId).toBeTruthy();
+
+    const m1 = await pair.installation.client.request(`gifs/${firstId}/media?size=full`, { org: ORG });
+    expect(m1.status).toBe(200);
+    const mEtag = m1.headers.get("etag") ?? "";
+    expect(mEtag).toBe(`"gif-media-${firstId}-full-g"`);
+    expect(mediaCalls).toBe(1);
+
+    const m304 = await pair.installation.client.request(`gifs/${firstId}/media?size=full`, {
+      org: ORG,
+      headers: { "if-none-match": mEtag },
+    });
+    expect(m304.status).toBe(304);
+    expect(mediaCalls).toBe(1);
+
+    // Wildcard If-None-Match does not short-circuit an unknown GIF into 304.
+    const unknown = await pair.installation.client.request("gifs/missinggif999/media?size=full", {
+      org: ORG,
+      headers: { "if-none-match": "*" },
+    });
+    expect(unknown.status).toBe(404);
+    expect(mediaCalls).toBe(2);
+
+    const v1 = await pair.installation.client.request(`gifs/${firstId}/video`, { org: ORG });
+    expect(v1.status).toBe(200);
+    const vEtag = v1.headers.get("etag") ?? "";
+    expect(vEtag).toBe(`"gif-video-${firstId}-g"`);
+    expect(videoCalls).toBe(1);
+
+    const v304 = await pair.installation.client.request(`gifs/${firstId}/video`, {
+      org: ORG,
+      headers: { "if-none-match": vEtag },
+    });
+    expect(v304.status).toBe(304);
+    expect(videoCalls).toBe(1);
+  });
 });

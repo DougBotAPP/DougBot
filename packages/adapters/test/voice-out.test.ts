@@ -146,3 +146,67 @@ test("a list the provider fails to give again is the last one it gave", async ()
   const never = createElevenLabsVoiceOut("key-1", { fetch: http });
   expect(await never.voices().catch((e) => e)).toBeInstanceOf(VoiceOutError);
 });
+
+test("preview caches samples with singleflight, 24h TTL expiry, and bounded LRU eviction", async () => {
+  const voiceIds = Array.from({ length: 34 }, (_, i) => `VOICEID${String(i).padStart(13, "0")}`);
+  let listCalls = 0;
+  const previewFetches = new Map<string, number>();
+  const gate = Promise.withResolvers<void>();
+  let holdFirst = true;
+  const http = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.endsWith("/v1/voices")) {
+      listCalls++;
+      return Response.json({
+        voices: voiceIds.map((id) => ({
+          voice_id: id,
+          name: id,
+          preview_url: `https://storage.googleapis.com/x/${id}.mp3`,
+        })),
+      });
+    }
+    const id =
+      url
+        .split("/")
+        .pop()
+        ?.replace(/\.mp3$/, "") ?? "";
+    previewFetches.set(id, (previewFetches.get(id) ?? 0) + 1);
+    if (id === voiceIds[0] && holdFirst) {
+      holdFirst = false;
+      await gate.promise;
+    }
+    return new Response(new Uint8Array([1, 2, 3, 4]));
+  }) as typeof fetch;
+
+  const voiceOut = createElevenLabsVoiceOut("key-1", { fetch: http });
+  const firstId = voiceIds[0] as string;
+  // 10 concurrent cold callers share one /v1/voices call and one GCS fetch.
+  const concurrent = Promise.all(Array.from({ length: 10 }, () => voiceOut.preview(firstId)));
+  await Bun.sleep(5);
+  gate.resolve();
+  const samples = await concurrent;
+  expect(samples.every((s) => s?.bytes.byteLength === 4)).toBe(true);
+  expect(listCalls).toBe(1);
+  expect(previewFetches.get(firstId)).toBe(1);
+
+  // Warm hit avoids upstream fetch.
+  expect((await voiceOut.preview(firstId))?.bytes.byteLength).toBe(4);
+  expect(previewFetches.get(firstId)).toBe(1);
+
+  // 24h TTL expiry triggers a fresh fetch.
+  const baseTime = Date.now();
+  setSystemTime(new Date(baseTime + 25 * 60 * 60_000));
+  try {
+    expect((await voiceOut.preview(firstId))?.bytes.byteLength).toBe(4);
+    expect(previewFetches.get(firstId)).toBe(2);
+    // Filling past 32 entries evicts the oldest (firstId).
+    for (let i = 1; i <= 32; i++) {
+      await voiceOut.preview(voiceIds[i] as string);
+    }
+    expect(previewFetches.get(firstId)).toBe(2);
+    await voiceOut.preview(firstId);
+    expect(previewFetches.get(firstId)).toBe(3);
+  } finally {
+    setSystemTime();
+  }
+});
