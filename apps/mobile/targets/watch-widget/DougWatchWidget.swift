@@ -39,14 +39,30 @@ enum WatchWidgetGroup {
     return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
   }
 
+  /// App Group watch-faces directory resolved once per extension process.
+  private static let facesFolder: URL? = {
+    guard let groupID else { return nil }
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?
+      .appendingPathComponent("watch-faces", isDirectory: true)
+  }()
+
+  /// Bounded in-memory cache of decoded face PNGs (respects WidgetKit's memory ceiling).
+  private static let faceCache: NSCache<NSString, UIImage> = {
+    let store = NSCache<NSString, UIImage>()
+    store.countLimit = 12
+    return store
+  }()
+
   /// `watch-faces/<safeId>.png` in the group's container, as the app cached it. Never another agent's face.
   static func face(for agentId: String) -> UIImage? {
     let safe = safeId(agentId)
-    guard !safe.isEmpty, let groupID,
-      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
-    else { return nil }
-    let file = container.appendingPathComponent("watch-faces", isDirectory: true).appendingPathComponent("\(safe).png")
-    return UIImage(contentsOfFile: file.path)
+    guard !safe.isEmpty, let folder = facesFolder else { return nil }
+    let key = safe as NSString
+    if let cached = faceCache.object(forKey: key) { return cached }
+    let file = folder.appendingPathComponent("\(safe).png")
+    guard let image = UIImage(contentsOfFile: file.path) else { return nil }
+    faceCache.setObject(image, forKey: key)
+    return image
   }
 }
 

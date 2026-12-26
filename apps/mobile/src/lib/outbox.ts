@@ -1,4 +1,4 @@
-import type { OutboxStorage } from "@dougbot/client";
+import type { OutboxStorage } from "@dougbot/client/boot";
 import { File, Paths } from "expo-file-system";
 import { perServer } from "./server";
 

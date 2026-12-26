@@ -280,6 +280,128 @@ interface MenuItem {
 }
 
 /**
+ * Hoisted routine menu opener for virtualized lists: registers `useRoutineAction(orgId)` once at the list level
+ * instead of once per row, building menu items on demand when a row is long-pressed.
+ */
+export function useRoutineMenuOpener(from: "list" | "screen", onDeleted?: () => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const failed = useFailed();
+  const sheet = useSheet();
+  const action = useRoutineAction(useOrgId());
+
+  return useCallback(
+    (r: Routine) => {
+      const title = routineTitle(r);
+      const remove = () =>
+        Alert.alert(
+          t("routines.deleteTitle", { name: title }),
+          t("common.joinSentences", {
+            a: isRunning(r) ? t("routines.deleteBodyRunning") : t("routines.deleteBody"),
+            b: t("common.cantUndo"),
+          }),
+          [
+            { text: t("mobile.common.cancel"), style: "cancel" },
+            {
+              text: t("routines.deleteConfirm"),
+              style: "destructive",
+              onPress: () =>
+                action.mutate(
+                  { type: "delete", id: r.id },
+                  {
+                    onSuccess: () => {
+                      successHaptic();
+                      toast({ title: t("routines.deleted") });
+                      onDeleted?.();
+                    },
+                    onError: failed,
+                  },
+                ),
+            },
+          ],
+        );
+      const duplicate = () =>
+        action.mutate(
+          { type: "duplicate", id: r.id, name: t("routines.copyName", { name: r.name }) },
+          {
+            onSuccess: (copy) => {
+              const name = (copy as Routine | undefined)?.name ?? r.name;
+              toast({ ...toastParts(t("routines.duplicated", { name })), agentId: r.agentId });
+            },
+            onError: failed,
+          },
+        );
+      const hookUrl = routineHookUrl(r);
+      const copyWebhook = async () => {
+        const ok = await copyText(hookUrl ?? "");
+        toast(ok ? { title: t("routines.webhookCopied") } : { title: t("mobile.app.failed"), icon: "x" });
+      };
+      const items: MenuItem[] = [];
+      // A widget's routine is changed from its widget (ADR 0135): "Open widget" stands for Edit, and it isn't duplicated.
+      const widget = r.target.type === "widget" ? r.target : null;
+      if (widget)
+        items.push({
+          key: "widget",
+          icon: "chart",
+          label: t("widgets.notice.openWidget"),
+          run: () => router.push(widgetHref(widget.widgetId, widget.dashboardId)),
+        });
+      else if (r.canManage)
+        items.push({
+          key: "edit",
+          icon: "pen",
+          label: t("routines.edit"),
+          run: () => router.push(editRoutineHref(r.id)),
+        });
+      // Everyone sees the runs ("Ver execuções" opens the routine's screen).
+      if (from === "list")
+        items.push({
+          key: "runs",
+          icon: "list",
+          label: t("routines.runs"),
+          run: () => router.push(routineHref(r.id)),
+        });
+      if (r.canManage && !widget)
+        items.push({ key: "duplicate", icon: "copy", label: t("routines.duplicate"), run: duplicate });
+      if (r.canManage && hookUrl)
+        items.push({
+          key: "webhook",
+          icon: "share",
+          label: t("routines.copyWebhook"),
+          run: () => void copyWebhook(),
+        });
+      if (r.canManage) items.push({ key: "delete", icon: "x", label: t("routines.delete"), danger: true, run: remove });
+      if (items.length === 0) return;
+      if (Platform.OS === "ios") {
+        const danger = items.findIndex((i) => i.danger);
+        ActionSheetIOS.showActionSheetWithOptions(
+          {
+            title,
+            options: [...items.map((i) => i.label), t("mobile.common.cancel")],
+            cancelButtonIndex: items.length,
+            ...(danger >= 0 ? { destructiveButtonIndex: danger } : {}),
+          },
+          (i) => items[i]?.run(),
+        );
+        return;
+      }
+      const list: ActionItem[] = items.map((i) => ({
+        key: i.key,
+        icon: i.icon,
+        label: i.label,
+        ...(i.danger ? { danger: true } : {}),
+        onPress: () => {
+          sheet.close();
+          i.run();
+        },
+      }));
+      sheet.open(<ActionList items={list} />);
+    },
+    [t, toast, failed, sheet, action, from, onDeleted],
+  );
+}
+
+/**
  * The routine's "…": Editar, Ver execuções (from the list), Duplicar, Copiar URL do webhook and Apagar (with a
  * confirmation), only what the viewer may do. iOS shows the system's action sheet; Android's alert takes three
  * buttons at most, so there it is the app's own list in a sheet (the screen hosts it: `SheetHostProvider`).
@@ -287,115 +409,9 @@ interface MenuItem {
  */
 export function useRoutineMenu(r: Routine, from: "list" | "screen", onDeleted?: () => void) {
   const { t } = useTranslation();
-  const toast = useToast();
-  const failed = useFailed();
-  const sheet = useSheet();
-  const action = useRoutineAction(useOrgId());
+  const openFor = useRoutineMenuOpener(from, onDeleted);
   const title = routineTitle(r);
-  const remove = () =>
-    Alert.alert(
-      t("routines.deleteTitle", { name: title }),
-      t("common.joinSentences", {
-        a: isRunning(r) ? t("routines.deleteBodyRunning") : t("routines.deleteBody"),
-        b: t("common.cantUndo"),
-      }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("routines.deleteConfirm"),
-          style: "destructive",
-          onPress: () =>
-            action.mutate(
-              { type: "delete", id: r.id },
-              {
-                onSuccess: () => {
-                  successHaptic();
-                  toast({ title: t("routines.deleted") });
-                  onDeleted?.();
-                },
-                onError: failed,
-              },
-            ),
-        },
-      ],
-    );
-  const duplicate = () =>
-    action.mutate(
-      { type: "duplicate", id: r.id, name: t("routines.copyName", { name: r.name }) },
-      {
-        onSuccess: (copy) => {
-          const name = (copy as Routine | undefined)?.name ?? r.name;
-          toast({ ...toastParts(t("routines.duplicated", { name })), agentId: r.agentId });
-        },
-        onError: failed,
-      },
-    );
-  const hookUrl = routineHookUrl(r);
-  const copyWebhook = async () => {
-    const ok = await copyText(hookUrl ?? "");
-    toast(ok ? { title: t("routines.webhookCopied") } : { title: t("mobile.app.failed"), icon: "x" });
-  };
-  const items: MenuItem[] = [];
-  // A widget's routine is changed from its widget (ADR 0135): "Open widget" stands for Edit, and it isn't duplicated.
-  const widget = r.target.type === "widget" ? r.target : null;
-  if (widget)
-    items.push({
-      key: "widget",
-      icon: "chart",
-      label: t("widgets.notice.openWidget"),
-      run: () => router.push(widgetHref(widget.widgetId, widget.dashboardId)),
-    });
-  else if (r.canManage)
-    items.push({
-      key: "edit",
-      icon: "pen",
-      label: t("routines.edit"),
-      run: () => router.push(editRoutineHref(r.id)),
-    });
-  // Everyone sees the runs ("Ver execuções" opens the routine's screen).
-  if (from === "list")
-    items.push({
-      key: "runs",
-      icon: "list",
-      label: t("routines.runs"),
-      run: () => router.push(routineHref(r.id)),
-    });
-  if (r.canManage && !widget)
-    items.push({ key: "duplicate", icon: "copy", label: t("routines.duplicate"), run: duplicate });
-  if (r.canManage && hookUrl)
-    items.push({
-      key: "webhook",
-      icon: "share",
-      label: t("routines.copyWebhook"),
-      run: () => void copyWebhook(),
-    });
-  if (r.canManage) items.push({ key: "delete", icon: "x", label: t("routines.delete"), danger: true, run: remove });
-  const open = () => {
-    if (items.length === 0) return;
-    if (Platform.OS === "ios") {
-      const danger = items.findIndex((i) => i.danger);
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title,
-          options: [...items.map((i) => i.label), t("mobile.common.cancel")],
-          cancelButtonIndex: items.length,
-          ...(danger >= 0 ? { destructiveButtonIndex: danger } : {}),
-        },
-        (i) => items[i]?.run(),
-      );
-      return;
-    }
-    const list: ActionItem[] = items.map((i) => ({
-      key: i.key,
-      icon: i.icon,
-      label: i.label,
-      ...(i.danger ? { danger: true } : {}),
-      onPress: () => {
-        sheet.close();
-        i.run();
-      },
-    }));
-    sheet.open(<ActionList items={list} />);
-  };
-  return { open, any: items.length > 0, label: t("routines.more", { name: title }) };
+  const any = from === "list" || r.target.type === "widget" || Boolean(r.canManage);
+  const open = useCallback(() => openFor(r), [openFor, r]);
+  return { open, any, label: t("routines.more", { name: title }) };
 }

@@ -9,6 +9,7 @@ import { approvedKit, type KitFile } from "@dougbot/client/lib/delivery-kit";
 import { hostParts, type QrPayload, qrCopyText, qrOpenUrl, readQr } from "@dougbot/client/lib/qr-safety";
 import { scanFromURLAsync } from "expo-camera";
 import { File, Paths } from "expo-file-system";
+import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -115,9 +116,12 @@ export function usePhoneDeliveryKit(channelId: string) {
   return { count: items.length, run };
 }
 
+/** Wait for swipe momentum to settle before checking/downloading/scanning a picture for QR codes. */
+const QR_SETTLE_MS = 350;
+
 /**
  * The QR code in the picture shown, read on the phone from its light copy (never sent anywhere): its text, or null.
- * Read once per picture, when it shows.
+ * Waits briefly for pager swiping to settle and reuses expo-image's cached file when already on disk.
  */
 export function usePictureQr(detail: ArtifactDetail | undefined): string | null {
   const orgId = useOrgId();
@@ -128,21 +132,37 @@ export function usePictureQr(detail: ArtifactDetail | undefined): string | null 
   useEffect(() => {
     if (!picture) return;
     let live = true;
-    const copy = pictureCopy(orgId, picture.id, "view", picture.shownVersion);
-    const file = new File(Paths.cache, `qr-${picture.id}-${picture.shownVersion}.webp`);
-    (async () => {
-      try {
-        const local = file.exists
-          ? file
-          : await File.downloadFileAsync(copy.uri, file, { headers: copy.headers, idempotent: true });
-        const codes = await scanFromURLAsync(local.uri, ["qr"]);
-        if (live) setFound({ key, text: codes.find((c) => c.data)?.data ?? null });
-      } catch {
-        if (live) setFound({ key, text: null });
-      }
-    })();
+    const timer = setTimeout(() => {
+      if (!live) return;
+      const copy = pictureCopy(orgId, picture.id, "view", picture.shownVersion);
+      void (async () => {
+        try {
+          let uri: string | null = null;
+          try {
+            const cached = await Image.getCachePathAsync(copy.cacheKey);
+            if (cached) uri = cached.startsWith("file://") ? cached : `file://${cached}`;
+          } catch {
+            // Cache path unavailable: fall back to the local cache copy.
+          }
+          if (!live) return;
+          if (!uri) {
+            const file = new File(Paths.cache, `qr-${picture.id}-${picture.shownVersion}.webp`);
+            const local = file.exists
+              ? file
+              : await File.downloadFileAsync(copy.uri, file, { headers: copy.headers, idempotent: true });
+            uri = local.uri;
+          }
+          if (!live) return;
+          const codes = await scanFromURLAsync(uri, ["qr"]);
+          if (live) setFound({ key, text: codes.find((c) => c.data)?.data ?? null });
+        } catch {
+          if (live) setFound({ key, text: null });
+        }
+      })();
+    }, QR_SETTLE_MS);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [key, orgId]);
   return found?.key === key ? found.text : null;

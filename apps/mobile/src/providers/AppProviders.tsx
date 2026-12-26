@@ -1,4 +1,4 @@
-import { ApiProvider, createSnapshot, outbox } from "@dougbot/client";
+import { ApiProvider, createSnapshot, outbox } from "@dougbot/client/boot";
 import { textSizeOf } from "@dougbot/client/lib/chat-look";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Image as ExpoImage } from "expo-image";

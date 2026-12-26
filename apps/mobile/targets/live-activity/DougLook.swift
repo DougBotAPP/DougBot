@@ -89,19 +89,35 @@ enum FaceStore {
     return "group.\(app)"
   }
 
+  /// App Group faces directory resolved once per extension process.
+  private static let folder: URL? = {
+    guard let group else { return nil }
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+      .appendingPathComponent("live")
+  }()
+
+  /// Bounded in-memory cache of decoded face PNGs (respects WidgetKit's 30 MB memory ceiling).
+  private static let cache: NSCache<NSString, UIImage> = {
+    let store = NSCache<NSString, UIImage>()
+    store.countLimit = 12
+    return store
+  }()
+
   /// `<agentId>-<look>-<dark|light>.png`, the name the app leaves each face under (`faceFile` in the app).
   static func file(_ agentId: String, look: String, dark: Bool) -> String {
     "\(agentId.lowercased())-\(look)-\(dark ? "dark" : "light").png"
   }
 
   static func image(agentId: String, look: String, dark: Bool) -> UIImage? {
-    guard !agentId.isEmpty, !agentId.contains("/"), let group,
-      let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
-        .appendingPathComponent("live")
-    else { return nil }
+    guard !agentId.isEmpty, !agentId.contains("/"), let folder else { return nil }
     // The look asked for, else the same agent's still face: never another agent's.
     for name in [file(agentId, look: look, dark: dark), file(agentId, look: "ok", dark: dark)] {
-      if let image = UIImage(contentsOfFile: folder.appendingPathComponent(name).path) { return image }
+      let key = name as NSString
+      if let cached = cache.object(forKey: key) { return cached }
+      if let image = UIImage(contentsOfFile: folder.appendingPathComponent(name).path) {
+        cache.setObject(image, forKey: key)
+        return image
+      }
     }
     return nil
   }

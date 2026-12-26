@@ -1,6 +1,6 @@
 import { keys, useWhatsApp, useWhatsAppChats, type WhatsAppChat, whatsappPhotoUrl } from "@dougbot/client";
 import { Stack } from "expo-router";
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -51,6 +51,13 @@ const LIST_FRESH_MS = 20_000;
 const ROW_H = 76;
 const PHOTO = 52;
 const FILTERS: ChatFilter[] = ["all", "suggestions", "needs_person", "unread", "groups", "ignored"];
+const getChatLayout = (_: ArrayLike<WhatsAppChat> | null | undefined, index: number) => ({
+  length: ROW_H,
+  offset: ROW_H * index,
+  index,
+});
+
+const chatKey = (chat: WhatsAppChat) => chat.id;
 
 /**
  * A number's conversations (docs/adr/doug-0001-whatsapp-numbers.md) drawn as the phone's WhatsApp: the number at
@@ -80,16 +87,40 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const [query, setQuery] = useState("");
   const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
   const list = useMemo(() => filterChats(all, filter, query, w), [all, filter, query, w]);
-  const active = filter === "ignored" ? (inbox.data?.pages.flatMap((page) => page.chats) ?? []) : all;
-  const counts: Partial<Record<ChatFilter, number>> = {
-    suggestions: suggestedChats(active),
-    needs_person: needsPersonChats(active),
-    unread: unreadChats(active),
-    ignored: account?.ignoredCount ?? 0,
-  };
+  const active = useMemo(
+    () => (filter === "ignored" ? (inbox.data?.pages.flatMap((page) => page.chats) ?? []) : all),
+    [filter, inbox.data, all],
+  );
+  const counts: Partial<Record<ChatFilter, number>> = useMemo(
+    () => ({
+      suggestions: suggestedChats(active),
+      needs_person: needsPersonChats(active),
+      unread: unreadChats(active),
+      ignored: account?.ignoredCount ?? 0,
+    }),
+    [active, account?.ignoredCount],
+  );
   const agentId = account?.agentOn ? account.agentId : null;
   const agentName = agentId ? dir.nameOf({ type: "agent", id: agentId }) || w.chat.theAi : "";
-  const numbers = accountsInOrder(overview.data?.accounts ?? []).filter((a) => a.mine);
+  const numbers = useMemo(
+    () => accountsInOrder(overview.data?.accounts ?? []).filter((a) => a.mine),
+    [overview.data?.accounts],
+  );
+  const suggestMode = account?.agentMode === "suggest";
+  const renderChat = useCallback(
+    ({ item }: { item: WhatsAppChat }) => (
+      <ChatRow
+        chat={item}
+        accountId={accountId}
+        agentId={agentId}
+        agentName={agentName}
+        suggestMode={suggestMode}
+        wa={wa}
+        w={w}
+      />
+    ),
+    [accountId, agentId, agentName, suggestMode, wa, w],
+  );
 
   const switchNumber = async () => {
     const picked = await pickOne({
@@ -270,24 +301,15 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
       </View>
       <FlatList
         data={body ? [] : list}
-        keyExtractor={(chat) => chat.id}
+        keyExtractor={chatKey}
+        getItemLayout={getChatLayout}
         ListHeaderComponent={
           <>
             {head}
             {body}
           </>
         }
-        renderItem={({ item }) => (
-          <ChatRow
-            chat={item}
-            accountId={accountId}
-            agentId={agentId}
-            agentName={agentName}
-            suggestMode={account?.agentMode === "suggest"}
-            wa={wa}
-            w={w}
-          />
-        )}
+        renderItem={renderChat}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
@@ -328,7 +350,10 @@ const ChatRow = memo(function ChatRow({
   const orgId = useOrgId();
   const when = useWhen();
   const title = chatTitle(chat, w);
-  const photo = chat.photo ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
+  const photo = useMemo(
+    () => (chat.photo ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null),
+    [orgId, accountId, chat],
+  );
   const unread = chat.unread > 0;
   const hasSuggestion = Boolean(chat.suggestion);
   const answering = agentId && !hasSuggestion && !suggestMode && agentAnswering(chat);

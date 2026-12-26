@@ -4,6 +4,13 @@ import Foundation
 import WatchKit
 import WidgetKit
 
+/// High-frequency audio level isolated from `WatchStore` so 50–100 Hz meter ticks only redraw leaf glow/waveform views
+/// instead of triggering root SwiftUI body diffs across `WatchRootView` and `LiveCallView`.
+@MainActor
+final class WatchAudioMeter: ObservableObject {
+  @Published var level: Double = 0
+}
+
 /// Everything the watch app shows and does (docs/adr/doug-0170-apple-watch.md): the session the phone handed over,
 /// the workspace's agents, their work, approvals and questions, the conversation with the chosen agent, and the call.
 /// It wakes on what it cached (never a cookie: that is the keychain's), reads the server, follows the socket, and
@@ -19,11 +26,15 @@ final class WatchStore: ObservableObject {
   @Published var brand = "DougBot"
   @Published var userName = ""
   @Published var locale = Locale.preferredLanguages.first ?? "en"
-  @Published var agents: [WatchAgent] = []
+  @Published var agents: [WatchAgent] = [] {
+    didSet { rebuildAgentIndex() }
+  }
   @Published var selectedAgentId: String?
   @Published var approvals: [WatchApproval] = []
   @Published var questions: [WatchQuestion] = []
-  @Published var activeRuns: [WatchActiveRun] = []
+  @Published var activeRuns: [WatchActiveRun] = [] {
+    didSet { rebuildRunIndex() }
+  }
   @Published var messagesByChannel: [String: [WatchMessage]] = [:]
   @Published var streamingDraftByChannel: [String: String] = [:]
   @Published var callState: WatchCallState = .idle
@@ -34,7 +45,7 @@ final class WatchStore: ObservableObject {
   @Published var isWorking = false
   @Published var activeDelegationText: String?
   @Published var transcript: [WatchTranscriptLine] = []
-  @Published var audioLevel: Double = 0
+  let audioMeter = WatchAudioMeter()
   @Published var isRefreshing = false
   @Published var isPhoneReachable = false
   @Published var lastError: String?
@@ -46,6 +57,10 @@ final class WatchStore: ObservableObject {
   @Published private(set) var walkieQuestion: WatchQuestion?
   /// The item just sent to the phone, for a moment's "Sent to iPhone".
   @Published private(set) var sentToPhoneId: String?
+
+  /// Pre-grouped O(1) lookup tables kept in sync with `agents` and `activeRuns`.
+  private(set) var agentsById: [String: WatchAgent] = [:]
+  private(set) var runsByAgent: [String: [WatchActiveRun]] = [:]
 
   // What the phone said about the workspace (doug-0170 §2–3).
   private var userId: String?
@@ -74,17 +89,30 @@ final class WatchStore: ObservableObject {
 
   init() {}
 
+  private func rebuildAgentIndex() {
+    var byId: [String: WatchAgent] = [:]
+    byId.reserveCapacity(agents.count)
+    for agent in agents where byId[agent.id] == nil {
+      byId[agent.id] = agent
+    }
+    agentsById = byId
+  }
+
+  private func rebuildRunIndex() {
+    runsByAgent = Dictionary(grouping: activeRuns, by: \.agentId)
+  }
+
   // MARK: - Derived
 
   var selectedAgent: WatchAgent? {
-    if let id = selectedAgentId, let agent = agents.first(where: { $0.id == id }) { return agent }
-    if let id = defaultAgentId, let agent = agents.first(where: { $0.id == id }) { return agent }
+    if let id = selectedAgentId, let agent = agentsById[id] { return agent }
+    if let id = defaultAgentId, let agent = agentsById[id] { return agent }
     return agents.first(where: { $0.isRightHand }) ?? agents.first
   }
 
   var callAgent: WatchAgent? {
     guard let id = callAgentId else { return nil }
-    return agents.first(where: { $0.id == id })
+    return agentsById[id]
   }
 
   var pendingApprovalsCount: Int { approvals.filter { $0.status == "pending" }.count }
@@ -312,10 +340,11 @@ final class WatchStore: ObservableObject {
       let boot = try await bootRead
       guard org == orgId else { return }
       if !boot.failedParts.contains("agents") {
+        let existingById = agentsById
         agents = boot.agents.map { agent in
           var fresh = agent
           // A DM the phone opened that the server's list doesn't have yet.
-          if fresh.dmChannelId == nil { fresh.dmChannelId = agents.first(where: { $0.id == agent.id })?.dmChannelId }
+          if fresh.dmChannelId == nil { fresh.dmChannelId = existingById[agent.id]?.dmChannelId }
           return fresh
         }
       }
@@ -425,7 +454,7 @@ final class WatchStore: ObservableObject {
   // MARK: - Agents and conversations
 
   func selectAgent(_ agentId: String) {
-    guard agents.contains(where: { $0.id == agentId }) else { return }
+    guard agentsById[agentId] != nil else { return }
     selectedAgentId = agentId
     WatchAppGroup.defaults.set(agentId, forKey: Self.selectedAgentKey)
     subscribeVisible()
@@ -470,7 +499,7 @@ final class WatchStore: ObservableObject {
 
   /// The agent's DM, opened on the server the first time.
   private func channel(for agent: WatchAgent) async throws -> String {
-    if let id = agents.first(where: { $0.id == agent.id })?.dmChannelId ?? agent.dmChannelId { return id }
+    if let id = agentsById[agent.id]?.dmChannelId ?? agent.dmChannelId { return id }
     guard let client else { throw WatchAPIError.notSignedIn }
     let id = try await client.openDm(orgId: orgId, agentId: agent.id)
     if let index = agents.firstIndex(where: { $0.id == agent.id }) { agents[index].dmChannelId = id }
@@ -563,7 +592,7 @@ final class WatchStore: ObservableObject {
   func hushAgent() {
     guard callState.isLive, callState != .connecting else { return }
     voice.hush()
-    audioLevel = 0
+    audioMeter.level = 0
     callState = isMuted ? .muted : .listening
     haptic(.click)
   }
@@ -653,9 +682,9 @@ final class WatchStore: ObservableObject {
         callState = isMuted ? .muted : (isWorking ? .working : .listening)
       }
     case .level(let value):
-      audioLevel = value
+      audioMeter.level = value
     case .clipLevel(let value):
-      if callState == .walkieRecording { audioLevel = value }
+      if callState == .walkieRecording { audioMeter.level = value }
     case .closed:
       guard callState.isLive else { return }
       let sessionId = callSessionId
@@ -733,7 +762,7 @@ final class WatchStore: ObservableObject {
     transcript = []
     openLines = []
     callRunIds = []
-    audioLevel = 0
+    audioMeter.level = 0
     walkieQuestion = nil
   }
 
@@ -778,13 +807,13 @@ final class WatchStore: ObservableObject {
     guard let clip = voice.stopClipRecording(), let channelId = callChannelId, let client else {
       // Too short to say anything.
       callState = .idle
-      audioLevel = 0
+      audioMeter.level = 0
       walkieQuestion = nil
       haptic(.retry)
       return
     }
     callState = .walkieSending
-    audioLevel = 0
+    audioMeter.level = 0
     haptic(.stop)
     defer { try? FileManager.default.removeItem(at: clip.url) }
     if let question = walkieQuestion {
@@ -800,7 +829,7 @@ final class WatchStore: ObservableObject {
       callState = .idle
       callStartedAt = nil
       socket.subscribe(channelId: channelId)
-      if !socket.isConnected, let agent = agents.first(where: { $0.id == agentId }) {
+      if !socket.isConnected, let agentId, let agent = agentsById[agentId] {
         await loadMessages(for: agent)
       }
     } catch WatchAPIError.unauthorized {
@@ -817,7 +846,7 @@ final class WatchStore: ObservableObject {
     voice.cancelClipRecording()
     callState = .idle
     callStartedAt = nil
-    audioLevel = 0
+    audioMeter.level = 0
     walkieQuestion = nil
     haptic(.click)
   }
@@ -909,7 +938,7 @@ final class WatchStore: ObservableObject {
     walkieQuestion = nil
     callState = .idle
     callStartedAt = nil
-    audioLevel = 0
+    audioMeter.level = 0
   }
 
   // MARK: - Approvals and questions
@@ -1063,7 +1092,7 @@ final class WatchStore: ObservableObject {
         } else {
           activeRuns.append(
             WatchActiveRun(
-              id: runId, agentId: agentId, agentName: agents.first(where: { $0.id == agentId })?.name ?? "",
+              id: runId, agentId: agentId, agentName: agentsById[agentId]?.name ?? "",
               channelId: channelId, status: status, phase: phase, line: "", stepsDone: 0, stepsTotal: 0,
               since: Date()))
         }
@@ -1098,7 +1127,7 @@ final class WatchStore: ObservableObject {
 
   private func updateAgentStatus(_ agentId: String) {
     guard let index = agents.firstIndex(where: { $0.id == agentId }) else { return }
-    let mine = activeRuns.filter { $0.agentId == agentId }
+    let mine = runsByAgent[agentId] ?? []
     if mine.contains(where: { $0.phase == "wait" }) {
       agents[index].status = "waiting"
     } else if mine.contains(where: { $0.phase == "work" }) {
@@ -1119,7 +1148,7 @@ final class WatchStore: ObservableObject {
       snapshot = .signedOut
     } else {
       let agent = selectedAgent
-      let runs = agent.map { a in activeRuns.filter { $0.agentId == a.id } } ?? []
+      let runs = agent.flatMap { runsByAgent[$0.id] } ?? []
       let lead = runs.first(where: { $0.phase == "wait" }) ?? runs.first(where: { $0.phase == "work" }) ?? runs.first
       let waiting = attentionCount
       snapshot = WatchWidgetSnapshot(

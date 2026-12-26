@@ -2,7 +2,7 @@ import { type ArtifactDetail, useApi } from "@dougbot/client";
 import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, FlatList, PixelRatio, Pressable, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -17,6 +17,8 @@ import { ZoomableImage } from "./ZoomableImage";
 const LIST_PX = 1440;
 const ZOOM_PX = 2400;
 const GAP = 8;
+/** Keep decoded PDF metadata and page URIs warm while scrolling back or reopening the same PDF. */
+const PDF_CACHE_GC_MS = 5 * 60_000;
 
 /**
  * A PDF on Android, whose web view draws none: the app draws its pages itself (modules/device-files), one under the
@@ -38,7 +40,7 @@ export function PdfPages({ detail, onFailed }: { detail: ArtifactDetail; onFaile
       return { uri, pages: await pdfPages(uri) };
     },
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
+    gcTime: PDF_CACHE_GC_MS,
     retry: 1,
   });
   // A PDF the phone can't read, or one whose pages keep not coming: the file's card (`usePreviewGivesWay`).
@@ -57,16 +59,38 @@ export function PdfPages({ detail, onFailed }: { detail: ArtifactDetail; onFaile
   const data = pdf.data;
   const width = size.width || window.width;
   const count = data?.pages.length ?? 0;
+  const pageLayouts = useMemo(() => {
+    const pages = data?.pages;
+    if (!pages || pages.length === 0) return [];
+    const out: { length: number; offset: number; index: number }[] = new Array(pages.length);
+    let offset = 0;
+    for (let i = 0; i < pages.length; i++) {
+      const length = Math.round(width * (pages[i] ?? 1));
+      out[i] = { length, offset, index: i };
+      offset += length + GAP;
+    }
+    return out;
+  }, [data?.pages, width]);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<number> | null | undefined, index: number) =>
+      pageLayouts[index] ?? { length: Math.round(width), offset: Math.round(width) * index, index },
+    [pageLayouts, width],
+  );
 
   return (
     <View
       style={[styles.fill, { backgroundColor: c.sunken }]}
-      onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        const h = e.nativeEvent.layout.height;
+        setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }}
     >
       {data && size.width > 0 ? (
         <FlatList
           data={data.pages}
           keyExtractor={(_, i) => String(i)}
+          getItemLayout={getItemLayout}
           initialNumToRender={2}
           windowSize={5}
           maxToRenderPerBatch={2}
@@ -106,7 +130,7 @@ function usePage(uri: string, index: number, px: number) {
     queryKey: ["pdf-page", uri, index, px] as const,
     queryFn: () => pdfPage(uri, index, px),
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
+    gcTime: PDF_CACHE_GC_MS,
     retry: false,
   });
 }

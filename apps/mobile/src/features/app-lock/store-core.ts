@@ -3,6 +3,8 @@ import {
   applyPinAttempt,
   hashPinAsyncWith,
   lockoutRemainingMs,
+  type Pbkdf2DeriveFn,
+  PIN_PBKDF2_ITERATIONS,
   type PinAttemptOutcome,
   parsePinRecord,
   serializePinRecord,
@@ -21,6 +23,7 @@ export interface AppLockPersistence {
   readPinRaw: () => string | null;
   writePinRaw: (value: string | null) => Promise<void>;
   randomBytes: (size: number) => Uint8Array;
+  deriveKey?: Pbkdf2DeriveFn | undefined;
   now?: () => number;
 }
 
@@ -84,7 +87,7 @@ export function createAppLockStore(persistence: AppLockPersistence): AppLockStor
       return parsePinRecord(persistence.readPinRaw());
     },
     async setPin(pin) {
-      const record = await hashPinAsyncWith(persistence.randomBytes, pin);
+      const record = await hashPinAsyncWith(persistence.randomBytes, pin, PIN_PBKDF2_ITERATIONS, persistence.deriveKey);
       await persistence.writePinRaw(serializePinRecord(record));
       return record;
     },
@@ -98,7 +101,7 @@ export function createAppLockStore(persistence: AppLockPersistence): AppLockStor
       if (lockoutRemainingMs(record, ts) > 0) {
         return applyPinAttempt(record, false, ts);
       }
-      const matched = await verifyPinHashAsync(record, pin);
+      const matched = await verifyPinHashAsync(record, pin, persistence.deriveKey);
       const outcome = applyPinAttempt(record, matched, ts);
       await persistence.writePinRaw(serializePinRecord(outcome.nextRecord));
       return outcome;

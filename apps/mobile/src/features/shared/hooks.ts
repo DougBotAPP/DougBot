@@ -333,12 +333,18 @@ const clockHub = createClockHub({
   },
 });
 
+const noopSubscribe = () => () => {};
+
 /**
  * The current time, refreshed every `ms` (fuses, "expira em", clocks), from the app's shared clock (`createClockHub`).
  * A new `ms` reads that pace's time in the render that asks for it, never older than the pace (`pacedClock`).
+ * Pass `enabled = false` when a row is no longer live so it unsubscribes and runs zero timers.
  */
-export function useNow(ms = 30_000): number {
-  const subscribe = useCallback((listener: () => void) => clockHub.subscribe(ms, listener), [ms]);
+export function useNow(ms = 30_000, enabled = true): number {
+  const subscribe = useCallback(
+    (listener: () => void) => (enabled ? clockHub.subscribe(ms, listener) : noopSubscribe()),
+    [ms, enabled],
+  );
   const read = useCallback(() => clockHub.read(ms), [ms]);
   return useSyncExternalStore(subscribe, read, read);
 }

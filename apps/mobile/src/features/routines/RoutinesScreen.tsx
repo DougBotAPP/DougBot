@@ -2,7 +2,7 @@ import { type Routine, useRoutines } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { routineRunPreview, routineStateTime, routineStateWords } from "@dougbot/client/lib/routine-view";
 import { isOnceTask } from "@dougbot/client/lib/routines";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -28,9 +28,9 @@ import { mayCreate } from "../new/logic";
 import { AgentFace } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useNamesComputers, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PushedLargeTitleList } from "../shared/PushedLargeTitle";
 import { SheetHostProvider } from "../shared/SheetHost";
-import { useRoutineMenu, useSay, useWhenText } from "./hooks";
+import { useRoutineMenuOpener, useSay, useWhenText } from "./hooks";
 import {
   isAtWork,
   isDoneOnce,
@@ -68,6 +68,14 @@ export function RoutinesScreen({ agentId = null }: { agentId?: string | null }) 
   );
 }
 
+type RoutineFlatItem =
+  | { kind: "header"; key: string; title: string; count: number }
+  | { kind: "row"; key: string; routine: Routine; divider: boolean; live: boolean }
+  | { kind: "empty"; key: "empty" }
+  | { kind: "doneToggle"; key: "done-toggle"; count: number };
+
+const routineFlatKey = (item: RoutineFlatItem) => item.key;
+
 function RoutineList({ agentId }: { agentId: string | null }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -76,6 +84,8 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   const routines = useRoutines(orgId);
   const pull = usePullRefresh(routines.refetch);
   const now = useNow(60_000);
+  const namesComputers = useNamesComputers();
+  const openMenu = useRoutineMenuOpener("list");
   const whenText = useWhenText(routines.data?.some((routine) => routine.trigger.type === "email") ?? false);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -96,131 +106,169 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   }, [working, refetch]);
   const openNew = () =>
     router.push(agentId ? { pathname: "/routines/new", params: { agent: agentId } } : "/routines/new");
-  const clear = () => {
+  const clear = useCallback(() => {
     setQ("");
     setStatus("all");
     setKind("all");
-  };
+  }, []);
   // Some agent this person may make a routine for (`createsRoutinesFor`: they set up its routines and it answers them).
   const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
   const mayNew = mayCreate(useOrg().org, "routine", { createsRoutines });
   // A routine paused, resumed, deleted or filtered out while the person watches fades, and the rest slide into place.
   const moves = useOpenMotion();
-  const fade = { entering: moves.in, exiting: moves.out };
+  const fade = useMemo(() => ({ entering: moves.in, exiting: moves.out }), [moves.in, moves.out]);
   const layout = moves.slide;
-  let row = 0;
-  const rows = (items: Routine[]) =>
-    items.map((r, i) => {
-      row += 1;
-      return (
-        <Animated.View key={r.id} {...fade} layout={layout}>
-          <RoutineListRow routine={r} whenText={whenText} divider={i > 0} live={row <= LIVE_ROWS} />
-        </Animated.View>
-      );
-    });
-  return (
-    <PushedLargeTitle
-      title={t("routines.title")}
-      {...(mayNew ? { right: <IconButton icon="plus" label={t("routines.new")} onPress={openNew} /> } : {})}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
-      {routines.isLoading ? (
-        // Loading: the rows' own shape, never a spinner.
-        <SkeletonList rows={4} />
-      ) : routines.isError && !routines.data ? (
-        <View style={styles.center}>
-          <Text tone="muted" style={styles.centerText}>
-            {t("mobile.routines.loadFailed")}
-          </Text>
-          <Button variant="secondary" size="sm" label={t("mobile.common.retry")} onPress={() => void refetch()} />
-        </View>
-      ) : scopedList.length === 0 ? (
-        <FirstUse place="routines" acts={mayNew} label={t("routines.new")} onPress={openNew} />
-      ) : (
-        // Loaded, the list fades in over the spinner; the rows it starts with don't each fade again.
-        <Animated.View {...fade}>
-          <LayoutAnimationConfig skipEntering>
-            <View style={styles.search}>
-              <SearchField
-                value={q}
-                onChangeText={setQ}
-                placeholder={t("routines.search")}
-                accessibilityLabel={t("routines.search")}
-                returnKeyType="search"
+  const loaded = !routines.isLoading && !(routines.isError && !routines.data) && scopedList.length > 0;
+  const flatItems = useMemo<RoutineFlatItem[]>(() => {
+    if (!loaded) return [];
+    const out: RoutineFlatItem[] = [];
+    let row = 0;
+    const pushRows = (items: Routine[]) => {
+      for (let i = 0; i < items.length; i++) {
+        const r = items[i];
+        if (!r) continue;
+        row += 1;
+        const divider = i > 0;
+        const live = row <= LIVE_ROWS;
+        out.push({ kind: "row", key: r.id, routine: r, divider, live });
+      }
+    };
+    if (sections.live.length > 0) {
+      out.push({
+        kind: "header",
+        key: "h:live",
+        title: status === "paused" ? t("routines.groupPaused") : t("routines.groupLive"),
+        count: sections.live.length,
+      });
+      pushRows(sections.live);
+    }
+    if (sections.paused.length > 0) {
+      out.push({ kind: "header", key: "h:paused", title: t("routines.groupPaused"), count: sections.paused.length });
+      pushRows(sections.paused);
+    }
+    if (
+      sections.live.length === 0 &&
+      sections.paused.length === 0 &&
+      sections.filtered &&
+      !(status === "all" && sections.done.length > 0)
+    ) {
+      out.push({ kind: "empty", key: "empty" });
+    }
+    if (sections.done.length > 0 && kind === "done") {
+      out.push({ kind: "header", key: "h:done", title: t("routines.done"), count: sections.done.length });
+      pushRows(sections.done);
+    }
+    if (sections.done.length > 0 && status === "all" && kind !== "done") {
+      out.push({ kind: "doneToggle", key: "done-toggle", count: sections.done.length });
+      if (showDone) pushRows(sections.done);
+    }
+    return out;
+  }, [loaded, sections, status, kind, showDone, t]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: RoutineFlatItem }) => {
+      switch (item.kind) {
+        case "header":
+          return <SectionHeader title={item.title} count={item.count} />;
+        case "row":
+          return (
+            <Animated.View {...fade} layout={layout}>
+              <RoutineListRow
+                routine={item.routine}
+                whenText={whenText}
+                divider={item.divider}
+                live={item.live}
+                namesComputers={namesComputers}
+                onOpenMenu={openMenu}
               />
-            </View>
-            {/* What kind: routines that repeat apart from one-off tasks (docs/adr/doug-0153-one-off-scheduled-tasks.md). */}
-            <Filters
-              items={KIND_FILTERS.map((k) => ({ key: k, label: t(`routines.kind.${k}`) }))}
-              value={kind}
-              onChange={(choice) => {
-                setKind(choice as KindFilter);
-                if (choice === "done") setStatus("all");
-              }}
-            />
-            {/* One row of filters, words only: the sections below say how many. */}
-            {kind === "done" ? null : (
-              <Filters
-                items={STATUS_FILTERS.map((s) => ({ key: s, label: t(`routines.status.${s}`) }))}
-                value={status}
-                onChange={(k) => setStatus(k as StatusFilter)}
+            </Animated.View>
+          );
+        case "empty":
+          return (
+            <Animated.View {...fade} layout={layout}>
+              <EmptyState
+                size="inline"
+                title={t("routines.noResults")}
+                action={<Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={clear} />}
               />
-            )}
-            <RoutineHorizon routines={scopedList} now={now} />
-            {sections.live.length > 0 ? (
-              <Animated.View {...fade} layout={layout}>
-                <SectionHeader
-                  title={status === "paused" ? t("routines.groupPaused") : t("routines.groupLive")}
-                  count={sections.live.length}
-                />
-                {rows(sections.live)}
-              </Animated.View>
-            ) : null}
-            {sections.paused.length > 0 ? (
-              <Animated.View {...fade} layout={layout}>
-                <SectionHeader title={t("routines.groupPaused")} count={sections.paused.length} />
-                {rows(sections.paused)}
-              </Animated.View>
-            ) : null}
-            {sections.live.length === 0 &&
-            sections.paused.length === 0 &&
-            sections.filtered &&
-            !(status === "all" && sections.done.length > 0) ? (
-              <Animated.View {...fade} layout={layout}>
-                <EmptyState
-                  size="inline"
-                  title={t("routines.noResults")}
-                  action={<Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={clear} />}
-                />
-              </Animated.View>
-            ) : null}
-            {sections.done.length > 0 && kind === "done" ? (
-              <Animated.View {...fade} layout={layout}>
-                <SectionHeader title={t("routines.done")} count={sections.done.length} />
-                {rows(sections.done)}
-              </Animated.View>
-            ) : null}
-            {sections.done.length > 0 && status === "all" && kind !== "done" ? (
-              <Animated.View {...fade} layout={layout}>
-                <Pressable
-                  onPress={() => setShowDone((v) => !v)}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: showDone }}
-                  hitSlop={4}
-                  style={({ pressed }) => [styles.doneToggle, pressed && styles.pressed]}
-                >
-                  <Icon name={showDone ? "chev" : "right"} size={15} color={c.muted} />
-                  <Text variant="small" tone="muted" style={styles.bold}>
-                    {t("routines.doneToggle", { count: sections.done.length })}
-                  </Text>
-                </Pressable>
-                {showDone ? rows(sections.done) : null}
-              </Animated.View>
-            ) : null}
-          </LayoutAnimationConfig>
-        </Animated.View>
+            </Animated.View>
+          );
+        case "doneToggle":
+          return (
+            <Pressable
+              onPress={() => setShowDone((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showDone }}
+              hitSlop={4}
+              style={({ pressed }) => [styles.doneToggle, pressed && styles.pressed]}
+            >
+              <Icon name={showDone ? "chev" : "right"} size={15} color={c.muted} />
+              <Text variant="small" tone="muted" style={styles.bold}>
+                {t("routines.doneToggle", { count: item.count })}
+              </Text>
+            </Pressable>
+          );
+      }
+    },
+    [fade, layout, whenText, namesComputers, openMenu, t, clear, showDone, c.muted],
+  );
+
+  const header = routines.isLoading ? (
+    // Loading: the rows' own shape, never a spinner.
+    <SkeletonList rows={4} />
+  ) : routines.isError && !routines.data ? (
+    <View style={styles.center}>
+      <Text tone="muted" style={styles.centerText}>
+        {t("mobile.routines.loadFailed")}
+      </Text>
+      <Button variant="secondary" size="sm" label={t("mobile.common.retry")} onPress={() => void refetch()} />
+    </View>
+  ) : scopedList.length === 0 ? (
+    <FirstUse place="routines" acts={mayNew} label={t("routines.new")} onPress={openNew} />
+  ) : (
+    <>
+      <View style={styles.search}>
+        <SearchField
+          value={q}
+          onChangeText={setQ}
+          placeholder={t("routines.search")}
+          accessibilityLabel={t("routines.search")}
+          returnKeyType="search"
+        />
+      </View>
+      {/* What kind: routines that repeat apart from one-off tasks (docs/adr/doug-0153-one-off-scheduled-tasks.md). */}
+      <Filters
+        items={KIND_FILTERS.map((k) => ({ key: k, label: t(`routines.kind.${k}`) }))}
+        value={kind}
+        onChange={(choice) => {
+          setKind(choice as KindFilter);
+          if (choice === "done") setStatus("all");
+        }}
+      />
+      {/* One row of filters, words only: the sections below say how many. */}
+      {kind === "done" ? null : (
+        <Filters
+          items={STATUS_FILTERS.map((s) => ({ key: s, label: t(`routines.status.${s}`) }))}
+          value={status}
+          onChange={(k) => setStatus(k as StatusFilter)}
+        />
       )}
-    </PushedLargeTitle>
+      <RoutineHorizon routines={scopedList} now={now} />
+    </>
+  );
+
+  return (
+    <LayoutAnimationConfig skipEntering>
+      <PushedLargeTitleList
+        title={t("routines.title")}
+        {...(mayNew ? { right: <IconButton icon="plus" label={t("routines.new")} onPress={openNew} /> } : {})}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+        header={header}
+        data={flatItems}
+        keyExtractor={routineFlatKey}
+        renderItem={renderItem}
+      />
+    </LayoutAnimationConfig>
   );
 }
 
@@ -235,21 +283,23 @@ const RoutineListRow = memo(function RoutineListRow({
   whenText,
   divider,
   live,
+  namesComputers,
+  onOpenMenu,
 }: {
   routine: Routine;
   whenText: (routine: Routine) => string;
   divider: boolean;
   live: boolean;
+  namesComputers: boolean;
+  onOpenMenu: (routine: Routine) => void;
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const say = useSay();
-  const names = useNamesComputers();
-  const menu = useRoutineMenu(r, "list");
   const paused = isPaused(r);
   const done = isDoneOnce(r);
   const running = isRunning(r);
-  const state = routineStateWords(r, routineStateTime(t, i18n.language, r), names);
+  const state = routineStateWords(r, routineStateTime(t, i18n.language, r), namesComputers);
   const trouble = mailTrouble(r);
   const needsLook = !done && (state.tone === "waiting" || Boolean(trouble));
   // A one-off task says so before its moment ("Tarefa única · Uma vez · …").
@@ -265,13 +315,16 @@ const RoutineListRow = memo(function RoutineListRow({
   const href = r.target.type === "widget" ? widgetHref(r.target.widgetId, r.target.dashboardId) : routineHref(r.id);
   const tint = needsLook ? c.amber : paused || done ? c.faint : c.muted;
   const preview = routineRunPreview(r, say);
+  const title = routineTitle(r);
+  const menuLabel = t("routines.more", { name: title });
+  const openRowMenu = useCallback(() => onOpenMenu(r), [onOpenMenu, r]);
   return (
     <ListRow
       divider={divider}
       leading={
         <AgentFace agentId={r.agentId} size={52} live={live} mode={running ? "run" : paused ? "rest" : "idle"} />
       }
-      title={routineTitle(r)}
+      title={title}
       sub={
         <View style={styles.result}>
           <View style={styles.when}>
@@ -287,12 +340,12 @@ const RoutineListRow = memo(function RoutineListRow({
           ) : null}
         </View>
       }
-      accessibilityLabel={[routineTitle(r), line, preview].filter(Boolean).join(", ")}
-      accessibilityActions={[{ name: "menu", label: menu.label }]}
+      accessibilityLabel={[title, line, preview].filter(Boolean).join(", ")}
+      accessibilityActions={[{ name: "menu", label: menuLabel }]}
       onAccessibilityAction={(e) => {
-        if (e.nativeEvent.actionName === "menu") menu.open();
+        if (e.nativeEvent.actionName === "menu") openRowMenu();
       }}
-      onLongPress={menu.open}
+      onLongPress={openRowMenu}
       delayLongPress={380}
       onPress={() => router.push(href)}
     />

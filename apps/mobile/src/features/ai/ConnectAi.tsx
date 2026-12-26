@@ -45,6 +45,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { runWithConcurrency } from "@/lib/concurrency";
 import { useOrg } from "@/providers/org";
 import { Button, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -239,14 +240,18 @@ export function ConnectAiSheet() {
     if (!account || to.length === 0) return;
     setSharing(true);
     // One that doesn't take it stays waiting: the last step offers it on its own.
-    for (const id of to) {
+    const succeeded: string[] = [];
+    await runWithConcurrency(to, 6, async (id) => {
       try {
         await api.agents.setBrain(orgId, id, { brain: account.kind, account: account.id });
-        setLinked((l) => [...l, id]);
-        void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, id) });
+        succeeded.push(id);
       } catch (error) {
         toast({ title: errorText(t, error), icon: "x" });
       }
+    });
+    if (succeeded.length > 0) {
+      setLinked((l) => [...l, ...succeeded]);
+      for (const id of succeeded) void qc.invalidateQueries({ queryKey: keys.agentBrain(orgId, id) });
     }
     void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });

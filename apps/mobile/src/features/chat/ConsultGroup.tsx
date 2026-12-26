@@ -8,7 +8,6 @@ import {
 } from "@dougbot/client";
 import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import {
-  asExchanges,
   buildConsultationTree,
   type ConsultationTreeNode,
   type ConsultLineState,
@@ -16,10 +15,8 @@ import {
   consultLineKey,
   consultLineState,
   consultPair,
-  firstOfRun,
   formatDurationMs,
   formatTokenCount,
-  groupsByRun,
   openableConsultation,
   pairItemOf,
   type RelayedAnswer,
@@ -30,17 +27,18 @@ import { joinNames, namesText } from "@dougbot/client/lib/format";
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { consultationHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { usePresenceOf } from "../status/hooks";
 import { askForConsult } from "./ask-store";
 import { useWaitingAsks } from "./asks";
+import { consultIndexOf, firstMessageIdByRunOf, firstMessageIdForRun } from "./consult-index";
 import { rowBodyInset } from "./logic";
 import { useCardTop, useRowLook } from "./look";
 import { withOpacity } from "./turn";
@@ -55,22 +53,12 @@ export const consultLineLabel = (
   to: ReturnType<typeof agentGrammar>,
 ) => t(consultLineKey(state, c), { name: to.name, context: to.context });
 
-/** A clock for the open questions' times; still once none is out. */
-function useTick(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
-
 const NO_ITEMS: ConsultPairItem[] = [];
 const NO_CONSULTED: MessageConsultation[] = [];
 
 const NO_REACHED: ReadonlySet<string> = new Set();
+
+export { consultIndexOf, firstMessageIdByRunOf, firstMessageIdForRun };
 
 /**
  * The questions a pair row stands for: those of run `runId` on the run's first message here (`messageId`; null: its
@@ -88,20 +76,17 @@ export function useRunConsults(
   const orgId = useOrgId();
   const qc = useQueryClient();
   const list = useConsultations(orgId, where.channelId, Boolean(runId));
-  const group = useMemo(
-    () => (runId ? groupsByRun(asExchanges(list.data ?? [])).get(runId) : undefined),
-    [list.data, runId],
-  );
-  const listed = useMemo(() => new Set((list.data ?? []).map((c) => c.id)), [list.data]);
-  const loaded =
+  const index = consultIndexOf(list.data);
+  const group = runId ? index.byRun.get(runId) : undefined;
+  const listed = index.idSet;
+  const first =
     group && runId
-      ? [
-          ...(qc.getQueryData<Message[]>(keys.messages(orgId, where.channelId)) ?? []),
-          ...((where.threadId && qc.getQueryData<Message[]>(keys.thread(orgId, where.channelId, where.threadId))) ||
-            []),
-        ]
-      : [];
-  const first = group && runId ? firstOfRun(loaded, runId) : null;
+      ? firstMessageIdForRun(
+          qc.getQueryData<Message[]>(keys.messages(orgId, where.channelId)),
+          where.threadId ? qc.getQueryData<Message[]>(keys.thread(orgId, where.channelId, where.threadId)) : undefined,
+          runId,
+        )
+      : null;
   const draws = group !== undefined && (messageId === null ? first === null : !first || first === messageId);
   return useMemo(() => {
     const run = group ?? NO_ITEMS;
@@ -118,7 +103,7 @@ export function useRunConsults(
 export function useConsultById(channelId: string, id: string | undefined): RunConsultation | null {
   const orgId = useOrgId();
   const list = useConsultations(orgId, channelId, Boolean(id));
-  const listed = useMemo(() => (id && list.data?.find((c) => c.id === id)) || null, [list.data, id]);
+  const listed = id ? (consultIndexOf(list.data).byId.get(id) ?? null) : null;
   const alone = useConsultationConversation(orgId, channelId, id && list.isSuccess && !listed ? id : null);
   return listed ?? alone.data?.consultation ?? null;
 }
@@ -167,7 +152,7 @@ export function ConsultPairRow({
   const nestedCount = Math.max(0, subtree.length - items.length);
   const totalTokens = useMemo(() => treeNodes.reduce((sum, n) => sum + n.totalTokens, 0), [treeNodes]);
   const live = items.some((x) => x.status === "open") || treeNodes.some((n) => n.anyOpen);
-  const now = useTick(live);
+  const now = useNow(1000, live);
   // The hand-off's run waits on me (from local ask cards or agent presence, ADR 0084 / 0095 addendum): the pill
   // says so in amber and tapping jumps straight to the card here when present, as the web's row does.
   const waitingAsks = useWaitingAsks();
@@ -351,7 +336,7 @@ export function MobileConsultTree({
   const c = useColors();
   const nodes = useMemo(() => buildConsultationTree(items), [items]);
   const anyOpen = nodes.some((n) => n.anyOpen);
-  const now = useTick(anyOpen);
+  const now = useNow(1000, anyOpen);
   if (nodes.length === 0) return null;
   const totalCount = nodes.reduce((sum, n) => sum + n.totalCount, 0);
   const totalTokens = nodes.reduce((sum, n) => sum + n.totalTokens, 0);

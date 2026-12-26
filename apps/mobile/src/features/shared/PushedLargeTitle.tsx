@@ -1,6 +1,13 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactElement, ReactNode } from "react";
-import { Platform, type RefreshControlProps, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  type ListRenderItem,
+  Platform,
+  type RefreshControlProps,
+  Text as RNText,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { FadeIn, FadeOutUp, LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
@@ -94,6 +101,114 @@ export function PushedLargeTitle({
           </LayoutAnimationConfig>
           {children}
         </Animated.ScrollView>
+      </FocusLive>
+      {dock}
+    </View>
+  );
+}
+
+/**
+ * Virtualized companion to `PushedLargeTitle`: the same fading large title and bar over an `Animated.FlatList` so
+ * long screens (Tarefas, Rotinas) mount only the visible window instead of every row eagerly.
+ */
+export function PushedLargeTitleList<T>({
+  title,
+  right,
+  refreshControl,
+  onScrollBeginDrag,
+  bottomInset = 24,
+  collapsed = false,
+  grouped = false,
+  keyboard = false,
+  dock,
+  aside,
+  header,
+  footer,
+  empty,
+  data,
+  keyExtractor,
+  renderItem,
+  initialNumToRender = 12,
+  maxToRenderPerBatch = 10,
+  windowSize = 7,
+}: {
+  title: string;
+  right?: ReactNode;
+  refreshControl?: ReactElement<RefreshControlProps>;
+  onScrollBeginDrag?: () => void;
+  bottomInset?: number;
+  collapsed?: boolean;
+  grouped?: boolean;
+  keyboard?: boolean;
+  dock?: ReactNode;
+  aside?: ReactNode;
+  /** Rendered directly below the fading large title, scrolling with the list. */
+  header?: ReactNode;
+  footer?: ReactElement | null;
+  empty?: ReactElement | null;
+  data: readonly T[];
+  keyExtractor: (item: T, index: number) => string;
+  renderItem: ListRenderItem<T>;
+  initialNumToRender?: number;
+  maxToRenderPerBatch?: number;
+  windowSize?: number;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const { y, onScroll } = useCoverScroll(Platform.OS === "ios" ? headerHeight : 0);
+  const titleFade = useScrollFade(y, 0, TITLE_GONE);
+  const listHeader = (
+    <>
+      <LayoutAnimationConfig skipEntering>
+        {collapsed ? null : (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOutUp.duration(180)}>
+            <Animated.View style={[styles.head, aside ? styles.headRow : null, titleFade]}>
+              <RNText
+                accessibilityRole="header"
+                numberOfLines={3}
+                style={[styles.title, aside ? styles.titleBeside : null, { color: c.ink }]}
+              >
+                {title}
+              </RNText>
+              {aside}
+            </Animated.View>
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
+      {header}
+    </>
+  );
+  return (
+    <View style={[styles.screen, { backgroundColor: grouped ? c.grouped : c.bg }]}>
+      <PushedHeader
+        title={<FadingHeaderTitle y={y} from={BAR_TITLE_FROM} to={BAR_TITLE_TO} text={title} />}
+        right={right}
+        solid={false}
+        grouped={grouped}
+      />
+      <FocusLive>
+        <Animated.FlatList
+          data={data}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
+          ListHeaderComponent={listHeader}
+          {...(footer ? { ListFooterComponent: footer } : {})}
+          {...(empty ? { ListEmptyComponent: empty } : {})}
+          onScroll={onScroll}
+          onScrollBeginDrag={onScrollBeginDrag}
+          scrollEventThrottle={16}
+          contentInsetAdjustmentBehavior="automatic"
+          refreshControl={refreshControl}
+          keyboardDismissMode={keyboard ? "interactive" : "on-drag"}
+          automaticallyAdjustKeyboardInsets={keyboard}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={initialNumToRender}
+          maxToRenderPerBatch={maxToRenderPerBatch}
+          windowSize={windowSize}
+          removeClippedSubviews={Platform.OS === "android"}
+          contentContainerStyle={{ paddingBottom: insets.bottom + bottomInset }}
+        />
       </FocusLive>
       {dock}
     </View>

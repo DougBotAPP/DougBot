@@ -30,9 +30,10 @@ import { humanize } from "@dougbot/client/lib/custom-tools";
 import { formatTime, whenAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import type { TFunction } from "i18next";
-import { Fragment, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -46,16 +47,20 @@ import {
   LineIcon,
   SCREEN_X,
   Text,
+  useTheme,
   useToast,
 } from "@/ui";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { Note } from "../ai/parts";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useEmptyLook } from "../shared/FirstUse";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
-import { copyText, Tile } from "../shared/parts";
+import { copyText, PushedHeader, Tile } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Gap, SettingsPage } from "./parts";
 
@@ -81,9 +86,20 @@ const MARK_ICON: Record<AuditMark, IconName> = {
   waiting: "wait",
 };
 
+/** Matches `GroupedList`'s card corner radius so virtualized rows look identical to grouped cards. */
+const AUDIT_GROUP_RADIUS = 22;
+
+type AuditListItem =
+  | { kind: "day"; key: string; day: string }
+  | { kind: "row"; key: string; row: AuditRow; time: string; first: boolean; last: boolean };
+
+const auditItemKey = (item: AuditListItem) => item.key;
+
 export function AuditScreen({ agentId: first = null }: { agentId?: string | null } = {}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
+  const insets = useSafeAreaInsets();
+  const simple = useSimpleMode();
   const when = useWhen();
   const dir = useDirectory();
   const { orgId, org } = useOrg();
@@ -94,6 +110,26 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
   const audit = useAudit(orgId, auditQueryOf(show, agentId), admin);
   const rows = useMemo(() => audit.data?.pages.flatMap((p) => p.rows) ?? [], [audit.data]);
   const days = useMemo(() => byDay(rows, when.day), [rows, when.day]);
+  const items = useMemo<AuditListItem[]>(() => {
+    if (!admin) return [];
+    const out: AuditListItem[] = [];
+    for (const [day, list] of days) {
+      out.push({ kind: "day", key: `d:${day}`, day });
+      for (let i = 0; i < list.length; i++) {
+        const row = list[i];
+        if (!row) continue;
+        out.push({
+          kind: "row",
+          key: row.id,
+          row,
+          time: formatTime(i18n.language, row.at),
+          first: i === 0,
+          last: i === list.length - 1,
+        });
+      }
+    }
+    return out;
+  }, [admin, days, i18n.language]);
   const agent = agentId ? dir.agentById.get(agentId) : undefined;
   // In the app's picker: "Qualquer agente" first, then each agent with its face and role, the one shown checked.
   const pickAgent = () =>
@@ -113,8 +149,18 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
       if (key !== null) setAgentId(key === ANY_AGENT ? null : key);
     });
 
-  return (
-    <SettingsPage title={t("settings.section.audit")}>
+  const renderItem = useCallback(
+    ({ item }: { item: AuditListItem }) =>
+      item.kind === "day" ? (
+        <GroupedHeader>{item.day}</GroupedHeader>
+      ) : (
+        <VirtualAuditCell row={item.row} time={item.time} first={item.first} last={item.last} />
+      ),
+    [],
+  );
+
+  const header = (
+    <>
       <GroupedFooter>{t("settings.sectionText.audit")}</GroupedFooter>
       {!admin ? (
         <View style={styles.note}>
@@ -175,34 +221,91 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
               />
             )
           ) : null}
-          {days.map(([day, list]) => (
-            <Fragment key={day}>
-              <GroupedHeader>{day}</GroupedHeader>
-              <GroupedList>
-                {list.map((row) => (
-                  <AuditRowView key={row.id} row={row} time={formatTime(i18n.language, row.at)} />
-                ))}
-              </GroupedList>
-            </Fragment>
-          ))}
-          {audit.hasNextPage ? (
-            <>
-              <Gap />
-              <GroupedList>
-                <GroupedRow
-                  icon="down"
-                  label={t("audit.loadMore")}
-                  disabled={audit.isFetchingNextPage}
-                  onPress={() => void audit.fetchNextPage()}
-                />
-              </GroupedList>
-            </>
-          ) : null}
         </>
       )}
-    </SettingsPage>
+    </>
+  );
+
+  const footer =
+    admin && audit.hasNextPage ? (
+      <>
+        <Gap />
+        <GroupedList>
+          <GroupedRow
+            icon="down"
+            label={t("audit.loadMore")}
+            disabled={audit.isFetchingNextPage}
+            onPress={() => void audit.fetchNextPage()}
+          />
+        </GroupedList>
+      </>
+    ) : null;
+
+  return (
+    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
+      <PushedHeader title={t("settings.section.audit")} solid={false} grouped />
+      <FlatList
+        data={items}
+        keyExtractor={auditItemKey}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+        {...(footer ? { ListFooterComponent: footer } : {})}
+        style={styles.fill}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+        contentContainerStyle={[styles.body, simple && styles.simpleBody, { paddingBottom: 24 + insets.bottom }]}
+      />
+    </View>
   );
 }
+
+/** One virtualized row inside a day's glass group card: rounded corners on first/last, hairline divider in between. */
+const VirtualAuditCell = memo(function VirtualAuditCell({
+  row,
+  time,
+  first,
+  last,
+}: {
+  row: AuditRow;
+  time: string;
+  first: boolean;
+  last: boolean;
+}) {
+  const { colors: c, scheme } = useTheme();
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, "card", simple, c);
+  const radius = simple ? SIMPLE_LAYOUT.cardRadius : AUDIT_GROUP_RADIUS;
+  const box = glassBox(look, radius);
+  return (
+    <View
+      style={[
+        styles.cell,
+        {
+          backgroundColor: box.backgroundColor,
+          borderColor: box.borderColor,
+          borderTopColor: box.borderTopColor,
+          borderBottomColor: box.borderBottomColor,
+          borderLeftWidth: box.borderWidth,
+          borderRightWidth: box.borderWidth,
+          borderTopWidth: first ? box.borderWidth : 0,
+          borderBottomWidth: last ? box.borderWidth : 0,
+          borderTopLeftRadius: first ? radius : 0,
+          borderTopRightRadius: first ? radius : 0,
+          borderBottomLeftRadius: last ? radius : 0,
+          borderBottomRightRadius: last ? radius : 0,
+        },
+      ]}
+    >
+      <GlassFill look={look} />
+      {!first ? <View style={[styles.divider, { backgroundColor: c.line }]} /> : null}
+      <AuditRowView row={row} time={time} />
+    </View>
+  );
+});
 
 /** The rows under each day's heading ("Hoje", "Ontem", "terça-feira, 27 de outubro"), newest first. */
 function byDay(rows: AuditRow[], day: (iso: string) => string): [string, AuditRow[]][] {
@@ -217,7 +320,7 @@ function byDay(rows: AuditRow[], day: (iso: string) => string): [string, AuditRo
 }
 
 /** One row: the face, "Ada criou uma tarefa", the line under it, and how it ended with the time. */
-function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
+const AuditRowView = memo(function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
   const { t, i18n } = useTranslation();
   const { name, text } = auditSentence(t, row, i18n.language);
   // The system's reason beside what it was about (docs/adr/doug-0152-auditable-ai-governance.md).
@@ -241,7 +344,7 @@ function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
       onPress={() => router.push(`/settings/audit/${row.id}`)}
     />
   );
-}
+});
 
 /** Who did it: the agent's or the person's face; a gear for the system. */
 function AuditFace({ row }: { row: AuditRow }) {
@@ -453,6 +556,11 @@ function KeyValues({ entries }: { entries: [string, unknown][] }) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  body: { paddingHorizontal: 16, paddingTop: 4 },
+  simpleBody: { paddingHorizontal: SIMPLE_LAYOUT.inset },
+  cell: { overflow: "hidden" },
+  divider: { height: 1 },
   shrink: { flexShrink: 1 },
   // The other settings screens' note: on the groups' edge, not indented past it.
   note: { paddingHorizontal: 4, paddingTop: 10 },

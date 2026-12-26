@@ -45,8 +45,9 @@ describe("Tarefas' projects on the phone", () => {
   test("both views ask the server for the project's tasks, and say each task's project only among every task", () => {
     const screen = src("IssuesScreen.tsx");
     expect(screen.match(/useIssues\(orgId, "", project\)/g)).toHaveLength(2);
-    expect(screen).toContain('<BoardCard issue={i} live={card <= LIVE_CARDS} project={project === ""} />');
-    expect(screen).toContain('project={project === ""} />');
+    expect(screen).toContain("<BoardCard");
+    expect(screen).toContain('const showProject = project === "";');
+    expect(screen).toContain("project={showProject}");
     expect(screen).toContain("{project && i.project ? <ProjectName project={i.project} /> : null}");
     expect(src("parts.tsx")).toContain("{project && i.project ? <ProjectName project={i.project} /> : null}");
     // A long name wraps inside the card's line, its dot on the first line: never cut.

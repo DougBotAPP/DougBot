@@ -1,20 +1,30 @@
 import {
   type Issue,
+  type IssueColumn,
   MISSIONS_WAITING_COUNT,
   useIssueColumns,
   useIssueProjects,
   useIssues,
   useMissionList,
   useTeamAgenda,
+  useUnreadTasks,
 } from "@dougbot/client";
 import { dueLabel } from "@dougbot/client/lib/format";
 import { liveProjectFilter, NO_PROJECT, projectFilterRows } from "@dougbot/client/lib/issue-projects";
 import { assigneeNames } from "@dougbot/client/lib/issues";
 import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
-import { Fragment, memo, type ReactNode, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import {
+  FlatList,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
@@ -43,7 +53,7 @@ import { mayCreate } from "../new/logic";
 import { Face } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PushedLargeTitle, PushedLargeTitleList } from "../shared/PushedLargeTitle";
 import { ActionList, FocusLive, PushedHeader } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { type BoardColumn, issueBoard, taskListSections } from "./logic";
@@ -214,6 +224,12 @@ function MissionsRow() {
   );
 }
 
+type TaskListItem =
+  | { kind: "header"; key: string; sectionKey: string; count: number }
+  | { kind: "issue"; key: string; issue: Issue; divider: boolean; live: boolean };
+
+const taskListKey = (item: TaskListItem) => item.key;
+
 /** Lista: the search, the views, then the sections ("Para você", Em andamento, Em revisão, A fazer, Feitas hoje). */
 function TaskList({
   right,
@@ -243,65 +259,77 @@ function TaskList({
     const shown = query ? all.filter((i) => `${i.title} #${i.number}`.toLowerCase().includes(query)) : all;
     return taskListSections(shown, meId);
   }, [issues.data, query, meId]);
-  let row = 0;
+  const showList = !issues.isLoading && !(issues.isError && !issues.data) && !empty;
+  const items = useMemo<TaskListItem[]>(() => {
+    if (!showList) return [];
+    const out: TaskListItem[] = [];
+    let row = 0;
+    for (const s of sections) {
+      out.push({ kind: "header", key: `h:${s.key}`, sectionKey: s.key, count: s.items.length });
+      for (let n = 0; n < s.items.length; n++) {
+        const i = s.items[n];
+        if (!i) continue;
+        row += 1;
+        const divider = n > 0;
+        const live = row <= LIVE_CARDS;
+        out.push({ kind: "issue", key: i.id, issue: i, divider, live });
+      }
+    }
+    return out;
+  }, [showList, sections]);
+  const showProject = project === "";
+  const renderItem = useCallback(
+    ({ item }: { item: TaskListItem }) =>
+      item.kind === "header" ? (
+        <SectionHeader title={t(`mobile.issues.list.${item.sectionKey}`)} count={item.count} />
+      ) : (
+        <TaskRow issue={item.issue} divider={item.divider} live={item.live} project={showProject} />
+      ),
+    [t, showProject],
+  );
+  const header = issues.isLoading ? (
+    // Loading: the rows' own shape, never a spinner.
+    <SkeletonList rows={4} />
+  ) : issues.isError && !issues.data ? (
+    <View style={styles.center}>
+      <Text tone="muted" style={styles.centerText}>
+        {t("mobile.issues.loadFailed")}
+      </Text>
+      <View>
+        <Button variant="secondary" size="sm" label={t("mobile.common.retry")} onPress={() => void issues.refetch()} />
+      </View>
+    </View>
+  ) : empty ? (
+    <FirstUse place="tasks" acts={mayNew} label={t("mobile.issues.new")} onPress={onNew} />
+  ) : (
+    <>
+      <View style={styles.search}>
+        <SearchField
+          value={q}
+          onChangeText={setQ}
+          placeholder={t("mobile.issues.search")}
+          accessibilityLabel={t("mobile.issues.search")}
+          returnKeyType="search"
+        />
+      </View>
+      {views}
+      {sections.length === 0 ? (
+        <Text variant="subhead" tone="faint" style={styles.none}>
+          {query ? t("mobile.issues.noMatch") : t("mobile.issues.columnEmpty")}
+        </Text>
+      ) : null}
+    </>
+  );
   return (
-    <PushedLargeTitle
+    <PushedLargeTitleList
       title={t("mobile.issues.title")}
       {...(right ? { right } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
-      {issues.isLoading ? (
-        // Loading: the rows' own shape, never a spinner.
-        <SkeletonList rows={4} />
-      ) : issues.isError && !issues.data ? (
-        <View style={styles.center}>
-          <Text tone="muted" style={styles.centerText}>
-            {t("mobile.issues.loadFailed")}
-          </Text>
-          <View>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("mobile.common.retry")}
-              onPress={() => void issues.refetch()}
-            />
-          </View>
-        </View>
-      ) : empty ? (
-        <FirstUse place="tasks" acts={mayNew} label={t("mobile.issues.new")} onPress={onNew} />
-      ) : (
-        <>
-          <View style={styles.search}>
-            <SearchField
-              value={q}
-              onChangeText={setQ}
-              placeholder={t("mobile.issues.search")}
-              accessibilityLabel={t("mobile.issues.search")}
-              returnKeyType="search"
-            />
-          </View>
-          {views}
-          {sections.length === 0 ? (
-            <Text variant="subhead" tone="faint" style={styles.none}>
-              {query ? t("mobile.issues.noMatch") : t("mobile.issues.columnEmpty")}
-            </Text>
-          ) : null}
-          <FocusLive>
-            {sections.map((s) => (
-              <Fragment key={s.key}>
-                <SectionHeader title={t(`mobile.issues.list.${s.key}`)} count={s.items.length} />
-                {s.items.map((i, n) => {
-                  row += 1;
-                  return (
-                    <TaskRow key={i.id} issue={i} divider={n > 0} live={row <= LIVE_CARDS} project={project === ""} />
-                  );
-                })}
-              </Fragment>
-            ))}
-          </FocusLive>
-        </>
-      )}
-    </PushedLargeTitle>
+      header={header}
+      data={items}
+      keyExtractor={taskListKey}
+      renderItem={renderItem}
+    />
   );
 }
 
@@ -374,6 +402,8 @@ const TaskRow = memo(function TaskRow({
   );
 });
 
+type UnreadCounts = { unread: number; mentions: number };
+
 /** Quadro: the stages side by side, as before, under the title and the views. */
 function Board({
   right,
@@ -393,6 +423,12 @@ function Board({
   const { width, form } = usePane();
   const issues = useIssues(orgId, "", project);
   const columns = useIssueColumns(orgId);
+  const unreadTasks = useUnreadTasks(orgId).data;
+  const unreadMap = useMemo(() => {
+    const map = new Map<string, UnreadCounts>();
+    for (const u of unreadTasks ?? []) map.set(u.issueId, { unread: u.unread, mentions: u.mentions });
+    return map;
+  }, [unreadTasks]);
   const pull = usePullRefresh(issues.refetch);
   const pager = useRef<ScrollViewInstance>(null);
   const [tab, setTab] = useState(0);
@@ -449,7 +485,15 @@ function Board({
           onScroll={(e) => onPagerScroll(e.nativeEvent.contentOffset.x)}
         >
           {board.map((b) => (
-            <Column key={b.stage} column={b} width={columnWidth} pull={pull} mayNew={mayNew} project={project} />
+            <Column
+              key={b.stage}
+              column={b}
+              width={columnWidth}
+              pull={pull}
+              mayNew={mayNew}
+              project={project}
+              unreadMap={unreadMap}
+            />
           ))}
         </ScrollView>
       </FocusLive>
@@ -457,18 +501,26 @@ function Board({
   );
 }
 
+type ColumnItem =
+  | { kind: "header"; key: string; column: IssueColumn; count: number }
+  | { kind: "card"; key: string; issue: Issue; live: boolean };
+
+const columnItemKey = (item: ColumnItem) => item.key;
+
 function Column({
   column: b,
   width,
   pull,
   mayNew,
   project,
+  unreadMap,
 }: {
   column: BoardColumn;
   width: number;
   pull: ReturnType<typeof usePullRefresh>;
   mayNew: boolean;
   project: string;
+  unreadMap: ReadonlyMap<string, UnreadCounts>;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -477,50 +529,81 @@ function Column({
   // A task that moves to another stage while the person watches leaves this column and fades into its new one;
   // the rest slide into place. The cards there when the board loads don't each fade.
   const moves = useOpenMotion();
-  const fade = { entering: moves.in, exiting: moves.out };
+  const fade = useMemo(() => ({ entering: moves.in, exiting: moves.out }), [moves.in, moves.out]);
   const layout = moves.slide;
-  const newIn = (column: string) => () =>
-    router.push({
-      pathname: "/issues/new",
-      params: { column, ...(project && project !== NO_PROJECT ? { project } : {}) },
-    });
-  let card = 0;
+  const newIn = useCallback(
+    (column: string) => () =>
+      router.push({
+        pathname: "/issues/new",
+        params: { column, ...(project && project !== NO_PROJECT ? { project } : {}) },
+      }),
+    [project],
+  );
+  const items = useMemo<ColumnItem[]>(() => {
+    const out: ColumnItem[] = [];
+    let card = 0;
+    for (const g of b.groups) {
+      if (b.showColumns && g.column) {
+        out.push({ kind: "header", key: `h:${g.key}`, column: g.column, count: g.items.length });
+      }
+      for (const i of g.items) {
+        card += 1;
+        out.push({ kind: "card", key: i.id, issue: i, live: card <= LIVE_CARDS });
+      }
+    }
+    return out;
+  }, [b.groups, b.showColumns]);
+  const showProject = project === "";
+  const renderItem = useCallback(
+    ({ item }: { item: ColumnItem }) => {
+      if (item.kind === "header") {
+        const g = item;
+        return (
+          <ColumnHeader
+            label={columnLabel(g.column)}
+            count={g.count}
+            {...(mayNew && g.column.stage === "todo" ? { onNew: newIn(g.column.id) } : {})}
+          />
+        );
+      }
+      const counts = unreadMap.get(item.issue.id);
+      return (
+        <Animated.View {...fade} layout={layout}>
+          <BoardCard
+            issue={item.issue}
+            live={item.live}
+            project={showProject}
+            mentions={counts?.mentions ?? 0}
+            unread={counts?.unread ?? 0}
+          />
+        </Animated.View>
+      );
+    },
+    [columnLabel, mayNew, newIn, unreadMap, fade, layout, showProject],
+  );
   return (
-    <ScrollView
-      style={[styles.column, { width, backgroundColor: c.sunken }]}
-      contentContainerStyle={[styles.columnBody, { paddingBottom: insets.bottom + 24 }]}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
-      <LayoutAnimationConfig skipEntering>
-        {b.groups.length === 0 ? (
+    <LayoutAnimationConfig skipEntering>
+      <FlatList
+        data={items}
+        keyExtractor={columnItemKey}
+        renderItem={renderItem}
+        style={[styles.column, { width, backgroundColor: c.sunken }]}
+        contentContainerStyle={[styles.columnBody, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === "android"}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+        ListEmptyComponent={
           <Animated.View {...fade}>
             <Text variant="subhead" tone="faint" style={styles.none}>
               {t("mobile.issues.columnEmpty")}
             </Text>
           </Animated.View>
-        ) : null}
-        {b.groups.map((g) => (
-          <Fragment key={g.key}>
-            {b.showColumns && g.column ? (
-              <ColumnHeader
-                label={columnLabel(g.column)}
-                count={g.items.length}
-                {...(mayNew && g.column.stage === "todo" ? { onNew: newIn(g.column.id) } : {})}
-              />
-            ) : null}
-            {g.items.map((i) => {
-              card += 1;
-              return (
-                <Animated.View key={i.id} {...fade} layout={layout}>
-                  <BoardCard issue={i} live={card <= LIVE_CARDS} project={project === ""} />
-                </Animated.View>
-              );
-            })}
-          </Fragment>
-        ))}
-      </LayoutAnimationConfig>
-    </ScrollView>
+        }
+      />
+    </LayoutAnimationConfig>
   );
 }
 
@@ -531,31 +614,96 @@ function Column({
  * pick the range; the agenda is read once for the week and cut here, so switching is instant.
  */
 function TeamView({ right, views, admin }: { right: ReactNode; views: ReactNode; admin: boolean }) {
-  const { t } = useTranslation();
+  return admin ? (
+    <AdminTeamView right={right} views={views} admin={admin} />
+  ) : (
+    <MemberTeamView right={right} views={views} />
+  );
+}
+
+function AdminTeamView({ right, views, admin }: { right: ReactNode; views: ReactNode; admin: boolean }) {
   const orgId = useOrgId();
-  const meId = useMeId();
-  const dir = useDirectory();
   const today = localDay(new Date());
   const [range, setRange] = useState<LaneRange>("week");
   const [who, setWho] = useState<LaneWho>("all");
-  // Only owners and admins ask for the agenda (the server refuses anyone else).
+  // Only owners and admins ask for the agenda (the server refuses anyone else), and admins skip subscribing to useIssues here.
   const agenda = useTeamAgenda(orgId, today, WEEK_DAYS, admin);
+  const tasks = useMemo(() => agendaTasks(agenda.data), [agenda.data]);
+  const inReview = useMemo(() => agendaInReviewTasks(agenda.data, who), [agenda.data, who]);
+  return (
+    <TeamViewBody
+      right={right}
+      views={views}
+      admin
+      today={today}
+      range={range}
+      onRange={setRange}
+      who={who}
+      onWho={setWho}
+      source={agenda}
+      tasks={tasks}
+      inReview={inReview}
+    />
+  );
+}
+
+function MemberTeamView({ right, views }: { right: ReactNode; views: ReactNode }) {
+  const orgId = useOrgId();
+  const meId = useMeId();
+  const today = localDay(new Date());
+  const [range, setRange] = useState<LaneRange>("week");
   const issues = useIssues(orgId);
-  const source = admin ? agenda : issues;
+  const tasks = useMemo(() => myLaneTasks(issues.data, meId), [issues.data, meId]);
+  const inReview = useMemo(() => myReviewTasks(issues.data, meId), [issues.data, meId]);
+  return (
+    <TeamViewBody
+      right={right}
+      views={views}
+      admin={false}
+      today={today}
+      range={range}
+      onRange={setRange}
+      who="all"
+      source={issues}
+      tasks={tasks}
+      inReview={inReview}
+    />
+  );
+}
+
+function TeamViewBody({
+  right,
+  views,
+  admin,
+  today,
+  range,
+  onRange,
+  who,
+  onWho,
+  source,
+  tasks,
+  inReview,
+}: {
+  right: ReactNode;
+  views: ReactNode;
+  admin: boolean;
+  today: string;
+  range: LaneRange;
+  onRange: (range: LaneRange) => void;
+  who: LaneWho;
+  onWho?: (who: LaneWho) => void;
+  source: { data: unknown; isLoading: boolean; isError: boolean; refetch: () => Promise<unknown> };
+  tasks: LaneTask[];
+  inReview: ReturnType<typeof agendaInReviewTasks>;
+}) {
+  const { t } = useTranslation();
+  const dir = useDirectory();
   const pull = usePullRefresh(source.refetch);
-  const tasks = useMemo(
-    () => (admin ? agendaTasks(agenda.data) : myLaneTasks(issues.data, meId)),
-    [admin, agenda.data, issues.data, meId],
-  );
-  const inReview = useMemo(
-    () => (admin ? agendaInReviewTasks(agenda.data, who) : myReviewTasks(issues.data, meId)),
-    [admin, agenda.data, who, issues.data, meId],
-  );
   const lanes = useMemo(
     () => teamLanes(tasks, { today, range, who: admin ? who : "all", name: (a) => dir.nameOf(a) ?? "" }),
     [tasks, today, range, who, admin, dir],
   );
-  const open = (task: LaneTask) => router.push(`/issues/${task.number}`);
+  const open = useCallback((task: LaneTask) => router.push(`/issues/${task.number}`), []);
   return (
     <PushedLargeTitle
       title={t("mobile.issues.title")}
@@ -563,7 +711,7 @@ function TeamView({ right, views, admin }: { right: ReactNode; views: ReactNode;
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
       {views}
-      <LaneFilters range={range} onRange={setRange} {...(admin ? { who, onWho: setWho } : {})} />
+      <LaneFilters range={range} onRange={onRange} {...(admin && onWho ? { who, onWho } : {})} />
       {source.isLoading || (!source.data && !source.isError) ? (
         <SkeletonList rows={4} />
       ) : source.isError && !source.data ? (

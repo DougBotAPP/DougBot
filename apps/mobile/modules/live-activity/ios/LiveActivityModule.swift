@@ -112,7 +112,7 @@ public class LiveActivityModule: Module {
     }
 
     /// A face the app drew (a PNG, base64) left where the widget reads it, under the name it reads it by.
-    Function("saveFace") { (file: String, png: String) -> Bool in
+    AsyncFunction("saveFace") { (file: String, png: String) -> Bool in
       guard Self.safe(file), let data = Data(base64Encoded: png), data.count < 400_000, let folder = Self.folder
       else { return false }
       do {
@@ -157,7 +157,9 @@ public class LiveActivityModule: Module {
       ) { [weak self] _ in
         self?.sendEvent("onPress", [:])
       }
-      Self.forgetOldFaces()
+      DispatchQueue.global(qos: .utility).async {
+        Self.forgetOldFaces()
+      }
     }
 
     OnDestroy {
@@ -214,13 +216,13 @@ public class LiveActivityModule: Module {
     group.flatMap { UserDefaults(suiteName: $0) } ?? .standard
   }
 
-  private static var folder: URL? {
+  private static let folder: URL? = {
     guard let group, let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     else { return nil }
     let folder = base.appendingPathComponent("live")
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder
-  }
+  }()
 
   /// `<agent id>-<look>-<theme>.png` only: never a path.
   private static func safe(_ file: String) -> Bool {

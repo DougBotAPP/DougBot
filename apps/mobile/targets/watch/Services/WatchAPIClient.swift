@@ -168,8 +168,9 @@ struct WatchAPIClient: Sendable {
     }
 
     // Where each agent's work is, from its runs: waiting on someone first, then working, then in line.
+    let runsByAgent = Dictionary(grouping: runs, by: \.agentId)
     for index in agents.indices {
-      let mine = runs.filter { $0.agentId == agents[index].id }
+      let mine = runsByAgent[agents[index].id] ?? []
       if mine.contains(where: { $0.phase == "wait" }) {
         agents[index].status = "waiting"
       } else if mine.contains(where: { $0.phase == "work" }) {
@@ -399,11 +400,26 @@ struct WatchAPIClient: Sendable {
     return line.count > 120 ? String(line.prefix(119)) + "…" : line
   }
 
+  private final class CachedISO8601Parser: @unchecked Sendable {
+    private let lock = NSLock()
+    private let precise: ISO8601DateFormatter = {
+      let formatter = ISO8601DateFormatter()
+      formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+      return formatter
+    }()
+    private let basic = ISO8601DateFormatter()
+
+    func parse(_ iso: String) -> Date? {
+      lock.lock()
+      defer { lock.unlock() }
+      return precise.date(from: iso) ?? basic.date(from: iso)
+    }
+  }
+
+  private static let isoParser = CachedISO8601Parser()
+
   static func date(_ iso: String) -> Date? {
-    let precise = ISO8601DateFormatter()
-    precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let date = precise.date(from: iso) { return date }
-    return ISO8601DateFormatter().date(from: iso)
+    isoParser.parse(iso)
   }
 
   // MARK: - Requests

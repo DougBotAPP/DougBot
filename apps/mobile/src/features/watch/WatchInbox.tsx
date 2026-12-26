@@ -133,7 +133,8 @@ function WatchSync() {
         const key = faceKeyOf(a, a.kit.look);
         if (facesSent.get(a.id) === key) continue;
         const png = liveFace(a.kit, "ok", true);
-        if (png && watchBridge.transferFace(a.id, png)) facesSent.set(a.id, key);
+        if (png && (await watchBridge.transferFace(a.id, png))) facesSent.set(a.id, key);
+        if (stopped) return;
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     })();

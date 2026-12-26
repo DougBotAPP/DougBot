@@ -26,16 +26,40 @@ export function TeamNowScreen() {
   const waiting = useWaitingItems().items;
   const presenceOf = usePresenceOf();
   const now = useNow();
-  const doug = dir.agents.find(isRightHand);
+  const doug = useMemo(() => dir.agents.find(isRightHand), [dir.agents]);
   const team = useMemo(() => dir.agents.filter((a) => !isRightHand(a) && !hidden.has(a.id)), [dir.agents, hidden]);
 
+  // Pre-group active work and waiting items once in O(W + Q) instead of filtering both arrays per agent.
+  const workByAgent = useMemo(() => {
+    const map = new Map<string, typeof work>();
+    for (const w of work) {
+      const list = map.get(w.agentId);
+      if (list) list.push(w);
+      else map.set(w.agentId, [w]);
+    }
+    return map;
+  }, [work]);
+
+  const waitingByAgent = useMemo(() => {
+    const map = new Map<string, typeof waiting>();
+    for (const w of waiting) {
+      if (!w.agentId) continue;
+      const list = map.get(w.agentId);
+      if (list) list.push(w);
+      else map.set(w.agentId, [w]);
+    }
+    return map;
+  }, [waiting]);
+
   const rows = useMemo(() => {
+    const emptyWork: typeof work = [];
+    const emptyWaiting: typeof waiting = [];
     const out: (TeamNowRow & { order: number })[] = team.map((a, i) => {
       const shown = presenceOf.agent(a.id);
       const state: TeamNow = teamNowOf({
         presence: shown?.presence ?? null,
-        work: work.filter((w) => w.agentId === a.id),
-        waiting: waiting.filter((w) => w.agentId === a.id),
+        work: workByAgent.get(a.id) ?? emptyWork,
+        waiting: waitingByAgent.get(a.id) ?? emptyWaiting,
         // What the server says it waits on; undefined only where an older server says nothing of it.
         theirs: shown?.status ? shown.status.work : null,
       });
@@ -97,10 +121,17 @@ export function TeamNowScreen() {
       }
     });
     return out.sort((a, b) => a.order - b.order);
-  }, [team, presenceOf, work, waiting, now, t, i18n.language]);
+  }, [team, presenceOf, workByAgent, waitingByAgent, now, t, i18n.language]);
 
-  const working = rows.filter((r) => r.mode === "run").length;
-  const asking = rows.filter((r) => r.waiting).length;
+  const { working, asking } = useMemo(() => {
+    let runCount = 0;
+    let askCount = 0;
+    for (const r of rows) {
+      if (r.mode === "run") runCount++;
+      if (r.waiting) askCount++;
+    }
+    return { working: runCount, asking: askCount };
+  }, [rows]);
   const sub = [
     working > 0 ? t("mobile.teamNow.working", { count: working }) : null,
     asking > 0 ? t("mobile.teamNow.asking", { count: asking }) : null,

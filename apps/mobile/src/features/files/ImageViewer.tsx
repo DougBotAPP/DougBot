@@ -4,20 +4,20 @@ import { keepWhole } from "@dougbot/client/lib/format";
 import { type PictureComparison, pictureShares, usePictureComparison } from "@dougbot/client/lib/picture-comparison";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  type ScrollViewInstance,
+  type FlatList as RNFlatList,
   type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
-import { ScrollView } from "react-native-gesture-handler";
+import { FlatList } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -79,8 +79,9 @@ const PLATE = "rgba(255,255,255,0.14)";
 /** The glass bar's fill and rim: opaque enough to read over any picture's colors. */
 const BAR = "rgba(18,20,18,0.82)";
 const RIM = "rgba(255,255,255,0.12)";
-/** The strip's tiles. */
+/** The strip's tiles and per-slot width (`thumb + border + horizontal margin`). */
 const THUMB = 48;
+const THUMB_SLOT = THUMB + 4 + 8;
 /** The bar's icon buttons: 44, a thumb's reach. */
 const ACT = 44;
 /** ‹ and ›'s plate: they sit on the picture itself, and a white chevron on a light plate vanishes on a light picture. */
@@ -104,8 +105,8 @@ function Viewer({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const pager = useRef<ScrollViewInstance>(null);
-  const files = decodeFileList(rawFiles);
+  const pager = useRef<RNFlatList<(typeof files)[number]>>(null);
+  const files = useMemo(() => decodeFileList(rawFiles), [rawFiles]);
   const first = Math.min(Math.max(Number(at) || 0, 0), Math.max(files.length - 1, 0));
   const [index, setIndex] = useState(first);
   const [zoomed, setZoomed] = useState(false);
@@ -124,7 +125,8 @@ function Viewer({
   const approval = useApproveAct(detail);
   const qr = usePictureQr(detail);
   const [qrOpen, setQrOpen] = useState(false);
-  const close = () => goBack();
+  const close = useCallback(() => goBack(), []);
+  const toggleChrome = useCallback(() => setChrome((v) => !v), []);
   useAndroidBackDismiss(() => {
     if (details) setDetails(false);
     else if (pictures?.comparing) pictures.select(String(pictures.shown));
@@ -134,18 +136,79 @@ function Viewer({
     if (from) tellViewerPlace(from, index);
   }, [from, index]);
 
-  const onPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== index && i >= 0 && i < files.length) setIndex(i);
-  };
+  const onPage = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const i = Math.round(e.nativeEvent.contentOffset.x / width);
+      if (i !== index && i >= 0 && i < files.length) setIndex(i);
+    },
+    [width, index, files.length],
+  );
   const prev = pageStep(index, -1, files.length);
   const next = pageStep(index, 1, files.length);
   // The side buttons and the strip: the pager slides there (at once with reduced motion), as a swipe would.
-  const turn = (to: number | null) => {
-    if (to === null) return;
-    setIndex(to);
-    pager.current?.scrollTo({ x: to * width, y: 0, animated: !reduced });
-  };
+  const turn = useCallback(
+    (to: number | null) => {
+      if (to === null) return;
+      setIndex(to);
+      pager.current?.scrollToOffset({ offset: to * width, animated: !reduced });
+    },
+    [width, reduced],
+  );
+  const pageLayout = useCallback(
+    (_: ArrayLike<(typeof files)[number]> | null | undefined, i: number) => ({
+      length: width,
+      offset: width * i,
+      index: i,
+    }),
+    [width],
+  );
+  const thumbLayout = useCallback(
+    (_: ArrayLike<(typeof files)[number]> | null | undefined, i: number) => ({
+      length: THUMB_SLOT,
+      offset: THUMB_SLOT * i,
+      index: i,
+    }),
+    [],
+  );
+  const pageKey = useCallback(
+    (f: (typeof files)[number], i: number) => {
+      const shown = picked?.index === i ? picked.version : f.version;
+      return `${f.id}@${shown ?? ""}`;
+    },
+    [picked],
+  );
+  const thumbKey = useCallback((f: (typeof files)[number]) => `${f.id}@${f.version ?? ""}`, []);
+  const renderPage = useCallback(
+    ({ item: f, index: i }: { item: (typeof files)[number]; index: number }) => {
+      const shown = picked?.index === i ? picked.version : f.version;
+      return (
+        <Page
+          id={f.id}
+          {...(shown !== undefined ? { version: shown } : {})}
+          width={width}
+          height={height}
+          drag={drag}
+          near={Math.abs(i - index) <= 1}
+          onZoomChange={setZoomed}
+          onTap={toggleChrome}
+          onDismiss={close}
+        />
+      );
+    },
+    [picked, width, height, drag, index, toggleChrome, close],
+  );
+  const renderThumb = useCallback(
+    ({ item: f, index: i }: { item: (typeof files)[number]; index: number }) => (
+      <Thumb
+        id={f.id}
+        index={i}
+        current={i === index}
+        label={t("mobile.files.place", { index: i + 1, count: files.length })}
+        onSelect={turn}
+      />
+    ),
+    [index, files.length, t, turn],
+  );
 
   const backdrop = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(Math.abs(drag.value) / (height * 0.6), 0.85),
@@ -182,34 +245,23 @@ function Viewer({
         {current ? <Ground id={current.id} version={version} /> : null}
       </Animated.View>
       {!comparing && (
-        <ScrollView
+        <FlatList
           ref={pager}
+          data={files}
+          keyExtractor={pageKey}
+          renderItem={renderPage}
+          getItemLayout={pageLayout}
+          initialScrollIndex={first}
           horizontal
           pagingEnabled
           scrollEnabled={!zoomed && files.length > 1}
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: index * width, y: 0 }}
+          windowSize={3}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
           onMomentumScrollEnd={onPage}
           style={StyleSheet.absoluteFill}
-        >
-          {files.map((f, i) => {
-            const shown = picked?.index === i ? picked.version : f.version;
-            return (
-              <Page
-                key={`${f.id}@${shown ?? ""}`}
-                id={f.id}
-                {...(shown !== undefined ? { version: shown } : {})}
-                width={width}
-                height={height}
-                drag={drag}
-                near={Math.abs(i - index) <= 1}
-                onZoomChange={setZoomed}
-                onTap={() => setChrome((v) => !v)}
-                onDismiss={close}
-              />
-            );
-          })}
-        </ScrollView>
+        />
       )}
 
       <Chrome
@@ -319,22 +371,19 @@ function Viewer({
           />
         </View>
         {files.length > 1 ? (
-          <ScrollView
+          <FlatList
+            data={files}
+            keyExtractor={thumbKey}
+            renderItem={renderThumb}
+            getItemLayout={thumbLayout}
             horizontal
             showsHorizontalScrollIndicator={false}
+            windowSize={5}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
             contentContainerStyle={styles.strip}
             accessibilityLabel={t("mediaGen.viewerStrip")}
-          >
-            {files.map((f, i) => (
-              <Thumb
-                key={`${f.id}@${f.version ?? ""}`}
-                id={f.id}
-                current={i === index}
-                label={t("mobile.files.place", { index: i + 1, count: files.length })}
-                onPress={() => turn(i)}
-              />
-            ))}
-          </ScrollView>
+          />
         ) : null}
       </Chrome>
 
@@ -349,13 +398,16 @@ function Viewer({
 }
 
 /** The picture's small copy behind it, blurred to its colors and dimmed, so the bars read on any picture. */
-function Ground({ id, version }: { id: string; version?: number | undefined }) {
+const Ground = memo(function Ground({ id, version }: { id: string; version?: number | undefined }) {
   const orgId = useOrgId();
-  const copy = pictureCopy(orgId, id, "tile", version);
+  const source = useMemo(() => {
+    const copy = pictureCopy(orgId, id, "tile", version);
+    return { uri: copy.uri, headers: copy.headers, cacheKey: copy.cacheKey };
+  }, [orgId, id, version]);
   return (
     <>
       <Image
-        source={{ uri: copy.uri, headers: copy.headers, cacheKey: copy.cacheKey }}
+        source={source}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         blurRadius={60}
@@ -365,31 +417,47 @@ function Ground({ id, version }: { id: string; version?: number | undefined }) {
       <View style={[StyleSheet.absoluteFill, styles.dim]} />
     </>
   );
-}
+});
 
 /** One of the message's pictures in the strip: the one on screen ringed in the green. */
-function Thumb({ id, current, label, onPress }: { id: string; current: boolean; label: string; onPress: () => void }) {
+const Thumb = memo(function Thumb({
+  id,
+  index,
+  current,
+  label,
+  onSelect,
+}: {
+  id: string;
+  index: number;
+  current: boolean;
+  label: string;
+  onSelect: (index: number) => void;
+}) {
   const orgId = useOrgId();
   const c = useColors();
-  const src = thumbSource(orgId, id);
+  const source = useMemo(() => {
+    const src = thumbSource(orgId, id);
+    return { uri: src.uri, headers: src.headers };
+  }, [orgId, id]);
+  const handlePress = useCallback(() => onSelect(index), [onSelect, index]);
   return (
     <PressScale
       to={0.92}
-      onPress={onPress}
+      onPress={handlePress}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: current }}
       style={[styles.thumb, { borderColor: current ? c.green : "transparent" }]}
     >
       <Image
-        source={{ uri: src.uri, headers: src.headers }}
+        source={source}
         style={[styles.thumbImg, { opacity: current ? 1 : 0.6 }]}
         contentFit="cover"
         accessible={false}
       />
     </PressScale>
   );
-}
+});
 
 /** The details sheet: the request (copied with one tap), then the model, format, length and cost Mídia used. */
 function Details({ detail, name }: { detail: NonNullable<ReturnType<typeof useArtifact>["data"]>; name: string }) {
@@ -565,7 +633,7 @@ function VersionImage({
   );
 }
 
-function Page({
+const Page = memo(function Page({
   id,
   version,
   width,
@@ -612,7 +680,7 @@ function Page({
       )}
     </View>
   );
-}
+});
 
 /** The bars: fade with a tap, and while the picture is dragged away. */
 function Chrome({
@@ -746,8 +814,16 @@ const styles = StyleSheet.create({
   },
   act: { width: ACT, height: ACT, borderRadius: 12 },
   save: { alignSelf: "center", width: "100%", maxWidth: 420 },
-  strip: { gap: 8, paddingHorizontal: 2, alignItems: "center", flexGrow: 1, justifyContent: "center" },
-  thumb: { width: THUMB + 4, height: THUMB + 4, borderRadius: 10, borderWidth: 2, padding: 0, overflow: "hidden" },
+  strip: { paddingHorizontal: 2, alignItems: "center", flexGrow: 1, justifyContent: "center" },
+  thumb: {
+    width: THUMB + 4,
+    height: THUMB + 4,
+    marginHorizontal: 4,
+    borderRadius: 10,
+    borderWidth: 2,
+    padding: 0,
+    overflow: "hidden",
+  },
   thumbImg: { width: THUMB, height: THUMB, borderRadius: 8 },
   details: { gap: 16, paddingHorizontal: SCREEN_X, paddingBottom: 16 },
   section: { gap: 4 },

@@ -208,7 +208,7 @@ describe("viewer", () => {
     );
     // The count is its own pill beside ×, as the web's gallery; the strip under the buttons jumps the same way.
     expect(viewer).toContain("{keepWhole(place)}");
-    expect(viewer).toContain("onPress={() => turn(i)}");
+    expect(viewer).toContain("onSelect={turn}");
     expect(viewer).toContain(
       '<Round icon="left" label={t("mobile.files.previous")} plate={SCRIM} onPress={() => turn(prev)} />',
     );
@@ -216,7 +216,7 @@ describe("viewer", () => {
       '<Round icon="right" label={t("mobile.files.next")} plate={SCRIM} onPress={() => turn(next)} />',
     );
     expect(viewer).toContain("visible={chrome && !zoomed}");
-    expect(viewer).toContain("pager.current?.scrollTo({ x: to * width, y: 0, animated: !reduced })");
+    expect(viewer).toContain("pager.current?.scrollToOffset({ offset: to * width, animated: !reduced })");
     // The count took the dots' place: one place says where you are.
     expect(viewer).not.toContain("styles.dots");
   });
