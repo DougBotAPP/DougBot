@@ -14,6 +14,7 @@ import {
   lt,
   ne,
   or,
+  rowsOf,
   type SQL,
   schema,
   sql,
@@ -61,7 +62,7 @@ import {
 } from "./invite-choices";
 import { assertMemberRoom } from "./limits";
 import { mailboxOf, oneLine } from "./mail/text";
-import { notify, resolveNotifications } from "./notifications";
+import { notify, publishResolvedNotifications, resolveNotifications } from "./notifications";
 import { recordOperatorEvent, recordSignUp } from "./operator-events";
 import {
   announceMembers,
@@ -1533,50 +1534,85 @@ export async function turnOffInviteLink(deps: Deps, actorId: string, orgId: stri
  */
 export async function pruneJoinRequests(deps: Deps, now = new Date()) {
   const dayAgo = new Date(now.getTime() - DAY_MS);
-  await deps.db
-    .delete(codes)
-    .where(and(lt(codes.expiresAt, dayAgo), or(isNull(codes.verifiedUntil), lt(codes.verifiedUntil, dayAgo))));
-  await deps.db.delete(codeEvents).where(lt(codeEvents.at, dayAgo));
-  // ponytail: a scan of the outbox once a day; an index on the key's prefix if the outbox grows past millions.
-  await deps.db
-    .delete(outbox)
-    .where(
-      and(
-        eq(outbox.kind, "email.send"),
-        or(...Object.values(CODE_EMAILS).map((key) => like(outbox.dedupeKey, `email:${key}:%`))),
-        lt(outbox.createdAt, dayAgo),
-      ),
-    );
-  // What a request kept for its approval goes once nothing can use it (ADR 0090): a password nobody approved in time
-  // the day its request runs out, with the page's key; an answered request's password at once, and its key a day
-  // after the answer (the page checks every 15 s while open).
   const pending = eq(requests.status, "pending");
   const keyGoes = or(pending, lt(requests.decidedAt, dayAgo));
-  await deps.db
-    .update(requests)
-    .set({ passwordHash: null, claimHash: sql`case when ${keyGoes} then null else ${requests.claimHash} end` })
-    .where(
-      or(
-        and(pending, lt(requests.expiresAt, now), or(isNotNull(requests.passwordHash), isNotNull(requests.claimHash))),
-        and(ne(requests.status, "pending"), isNotNull(requests.passwordHash)),
-        and(ne(requests.status, "pending"), lt(requests.decidedAt, dayAgo), isNotNull(requests.claimHash)),
+  await Promise.all([
+    deps.db
+      .delete(codes)
+      .where(and(lt(codes.expiresAt, dayAgo), or(isNull(codes.verifiedUntil), lt(codes.verifiedUntil, dayAgo)))),
+    deps.db.delete(codeEvents).where(lt(codeEvents.at, dayAgo)),
+    // ponytail: a scan of the outbox once a day; an index on the key's prefix if the outbox grows past millions.
+    deps.db
+      .delete(outbox)
+      .where(
+        and(
+          eq(outbox.kind, "email.send"),
+          or(...Object.values(CODE_EMAILS).map((key) => like(outbox.dedupeKey, `email:${key}:%`))),
+          lt(outbox.createdAt, dayAgo),
+        ),
       ),
-    );
+    // What a request kept for its approval goes once nothing can use it (ADR 0090): a password nobody approved in time
+    // the day its request runs out, with the page's key; an answered request's password at once, and its key a day
+    // after the answer (the page checks every 15 s while open).
+    deps.db
+      .update(requests)
+      .set({ passwordHash: null, claimHash: sql`case when ${keyGoes} then null else ${requests.claimHash} end` })
+      .where(
+        or(
+          and(
+            pending,
+            lt(requests.expiresAt, now),
+            or(isNotNull(requests.passwordHash), isNotNull(requests.claimHash)),
+          ),
+          and(ne(requests.status, "pending"), isNotNull(requests.passwordHash)),
+          and(ne(requests.status, "pending"), lt(requests.decidedAt, dayAgo), isNotNull(requests.claimHash)),
+        ),
+      ),
+  ]);
   const cutoff = new Date(now.getTime() - JOIN_REQUEST_KEEP_DAYS * DAY_MS);
-  const gone = await deps.db
-    .delete(requests)
-    .where(
-      or(
-        and(ne(requests.status, "pending"), lt(requests.decidedAt, cutoff)),
-        and(eq(requests.status, "pending"), lt(requests.expiresAt, cutoff)),
+  const nowIso = now.toISOString();
+  const [gone, settledResult] = await Promise.all([
+    deps.db
+      .delete(requests)
+      .where(
+        or(
+          and(ne(requests.status, "pending"), lt(requests.decidedAt, cutoff)),
+          and(eq(requests.status, "pending"), lt(requests.expiresAt, cutoff)),
+        ),
+      )
+      .returning({ id: requests.id }),
+    deps.db.execute(sql`
+      with open_orgs as (
+        select distinct org_id
+        from ${notifications}
+        where kind = 'join_request' and done_at is null
       ),
-    )
-    .returning({ id: requests.id });
-  const open = await deps.db
-    .selectDistinct({ orgId: notifications.orgId })
-    .from(notifications)
-    .where(and(eq(notifications.kind, "join_request"), isNull(notifications.doneAt)));
-  for (const { orgId } of open) await settleJoinRequests(deps, orgId, now);
+      settled_orgs as (
+        select o.org_id
+        from open_orgs o
+        where not exists (
+          select 1 from ${requests} r
+          where r.org_id = o.org_id
+            and r.status = 'pending'
+            and r.expires_at > ${nowIso}::timestamptz
+        )
+      )
+      update ${notifications} as n
+      set done_at = ${nowIso}::timestamptz
+      from settled_orgs s
+      where n.org_id = s.org_id
+        and n.group_key = 'join_requests:' || s.org_id::text
+        and n.done_at is null
+      returning n.id, n.org_id, n.user_id
+    `),
+  ]);
+  const settled = rowsOf<{ id: string; org_id: string; user_id: string }>(settledResult);
+  if (settled.length > 0) {
+    await publishResolvedNotifications(
+      { ...deps, now: () => now },
+      settled.map((r) => ({ id: r.id, orgId: r.org_id, userId: r.user_id })),
+    );
+  }
   return gone.length;
 }
 
