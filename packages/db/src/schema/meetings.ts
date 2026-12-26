@@ -163,7 +163,7 @@ export const meetingUsage = pgTable(
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.orgId, t.startedAt)],
+  (t) => [index().on(t.orgId, t.startedAt), index("meeting_usage_org_session_idx").on(t.orgId, t.sessionId)],
 );
 
 /**
@@ -223,6 +223,7 @@ export const meetingUtterances = pgTable(
   (t) => [
     index().on(t.orgId, t.sessionId),
     uniqueIndex("meeting_utterances_speaking_uidx").on(t.sessionId).where(sql`${t.status} = 'speaking'`),
+    index("meeting_utterances_turn_kind_idx").on(t.turnId, t.kind).where(sql`${t.turnId} is not null`),
   ],
 );
 

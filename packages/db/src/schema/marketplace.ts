@@ -137,5 +137,6 @@ export const marketplaceInstalls = pgTable(
   (t) => [
     index("marketplace_installs_org_idx").on(t.orgId),
     index("marketplace_installs_item_idx").on(t.orgId, t.itemKey),
+    index("marketplace_installs_item_key_idx").on(t.itemKey),
   ],
 );

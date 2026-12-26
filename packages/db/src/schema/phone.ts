@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
@@ -147,7 +148,11 @@ export const walletRelayPhoneCalls = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("wallet_relay_phone_calls_installation_index").on(t.installationId, t.createdAt)],
+  (t) => [
+    index("wallet_relay_phone_calls_installation_index").on(t.installationId, t.createdAt),
+    index("wallet_relay_phone_calls_ended_at_idx").on(t.endedAt).where(sql`${t.endedAt} is not null`),
+    index("wallet_relay_phone_calls_open_created_idx").on(t.createdAt).where(sql`${t.endedAt} is null`),
+  ],
 );
 
 /** What the calling service reported on a relayed call, in order: read by the installation that placed it. */
@@ -182,5 +187,8 @@ export const walletRelayPhoneVerifications = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   // A call's verified number is looked up per installation and workspace: a number one workspace verified is its own.
-  (t) => [index("wallet_relay_phone_verifications_lookup").on(t.installationId, t.remoteOrgId, t.number, t.status)],
+  (t) => [
+    index("wallet_relay_phone_verifications_lookup").on(t.installationId, t.remoteOrgId, t.number, t.status),
+    index("wallet_relay_phone_verifications_created_at_idx").on(t.createdAt),
+  ],
 );

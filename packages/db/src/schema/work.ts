@@ -245,7 +245,12 @@ export const issueActivity = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.issueId, t.createdAt)],
+  (t) => [
+    index().on(t.issueId, t.createdAt),
+    index("issue_activity_org_agent_asked_msg_idx")
+      .on(t.orgId, sql`(${t.data} ->> 'messageId')`, t.createdAt)
+      .where(sql`${t.event} = 'agent_asked'`),
+  ],
 );
 
 /**
@@ -325,7 +330,13 @@ export const routines = pgTable(
     /** Deleted: never fires again; its run history stays. */
     deletedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.orgId), index().on(t.active, t.nextRunAt)],
+  (t) => [
+    index().on(t.orgId),
+    index().on(t.active, t.nextRunAt),
+    index("routines_ronda_org_agent_user_idx")
+      .on(t.orgId, t.agentId, t.createdByUserId)
+      .where(sql`(${t.target} ->> 'ronda') = 'true'`),
+  ],
 );
 
 /** One firing of a routine; `(routine_id, at)` is unique, so a slot never fires twice. */

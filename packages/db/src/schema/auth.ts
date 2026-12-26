@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
@@ -8,49 +9,53 @@ import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-
  *
  * Agents are NOT users: they live in `agents` (docs/adr/0006-auth-and-tenancy.md).
  */
-export const users = pgTable("users", {
-  id: text().primaryKey(),
-  name: text().notNull(),
-  email: text().notNull().unique(),
-  emailVerified: boolean().notNull().default(false),
-  image: text(),
-  /** The app's language (a code of `@dougbot/i18n/locale`): emails and pushes are written in it. */
-  locale: text(),
-  /**
-   * The language follows each device's own ("Automático", the default) until the person picks one; the devices
-   * then show that one everywhere (ADR 0122). Not a Better Auth field.
-   */
-  localeAuto: boolean().notNull().default(true),
-  /**
-   * Blocked by the people who run this server (operator API, ADR 0056): no sign-in and no membership
-   * anywhere (`standing.ts`). Not a Better Auth field, so it never reaches a session.
-   */
-  blockedAt: timestamp({ withTimezone: true }),
-  blockedReason: text(),
-  /**
-   * Deleted by the person, gone for good at this date (ADR 0088 §10): until then it signs in only to the waiting
-   * screen, and every membership check reads it as no member (`accountInUse`). Not a Better Auth field.
-   */
-  deletionDueAt: timestamp({ withTimezone: true }),
-  deletionRequestedAt: timestamp({ withTimezone: true }),
-  /**
-   * The person's own area, asked once during the onboarding: an id of `WORK_AREAS`
-   * (`@dougbot/client/lib/work-area`) or `skipped`; null until asked. About the person, not a workspace, read by
-   * the operator API's account (which kinds of people stay). Not a Better Auth field.
-   */
-  workArea: text(),
-  /**
-   * The person's Doug Central (docs/adr/doug-0212-doug-central.md): whether they turned it on, said no to its offer, and
-   * open the app in it. About the person across their workspaces, so not a membership's. Only the keys they set; read
-   * by `dougCentralPrefsOf`. Made by `EXTRA_COLUMNS`. Not a Better Auth field.
-   */
-  dougCentral: jsonb()
-    .$type<{ enabled?: boolean; offerDismissed?: boolean; startHere?: boolean }>()
-    .notNull()
-    .default({}),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: boolean().notNull().default(false),
+    image: text(),
+    /** The app's language (a code of `@dougbot/i18n/locale`): emails and pushes are written in it. */
+    locale: text(),
+    /**
+     * The language follows each device's own ("Automático", the default) until the person picks one; the devices
+     * then show that one everywhere (ADR 0122). Not a Better Auth field.
+     */
+    localeAuto: boolean().notNull().default(true),
+    /**
+     * Blocked by the people who run this server (operator API, ADR 0056): no sign-in and no membership
+     * anywhere (`standing.ts`). Not a Better Auth field, so it never reaches a session.
+     */
+    blockedAt: timestamp({ withTimezone: true }),
+    blockedReason: text(),
+    /**
+     * Deleted by the person, gone for good at this date (ADR 0088 §10): until then it signs in only to the waiting
+     * screen, and every membership check reads it as no member (`accountInUse`). Not a Better Auth field.
+     */
+    deletionDueAt: timestamp({ withTimezone: true }),
+    deletionRequestedAt: timestamp({ withTimezone: true }),
+    /**
+     * The person's own area, asked once during the onboarding: an id of `WORK_AREAS`
+     * (`@dougbot/client/lib/work-area`) or `skipped`; null until asked. About the person, not a workspace, read by
+     * the operator API's account (which kinds of people stay). Not a Better Auth field.
+     */
+    workArea: text(),
+    /**
+     * The person's Doug Central (docs/adr/doug-0212-doug-central.md): whether they turned it on, said no to its offer, and
+     * open the app in it. About the person across their workspaces, so not a membership's. Only the keys they set; read
+     * by `dougCentralPrefsOf`. Made by `EXTRA_COLUMNS`. Not a Better Auth field.
+     */
+    dougCentral: jsonb()
+      .$type<{ enabled?: boolean; offerDismissed?: boolean; startHere?: boolean }>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("users_deletion_due_idx").on(t.deletionDueAt).where(sql`${t.deletionDueAt} is not null`)],
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -106,5 +111,5 @@ export const verifications = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.identifier)],
+  (t) => [index().on(t.identifier), index("verifications_expires_at_idx").on(t.expiresAt)],
 );

@@ -355,7 +355,10 @@ export const missionEvents = pgTable(
     data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.missionId, t.createdAt)],
+  (t) => [
+    index().on(t.missionId, t.createdAt),
+    index("mission_events_mission_kind_created_idx").on(t.missionId, t.kind, t.createdAt),
+  ],
 );
 
 /**
