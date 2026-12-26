@@ -191,6 +191,42 @@ const addImageKey = (op: Json) => madePictureKey(op) ?? `image|${str(op.image).t
  * SVGs and addresses, brought in through `pictures.ts`. Keyed by the Markdown's address (`asset:…`, `file:…`, the web
  * address) or by `add_image`'s picture (`addImageKey`).
  */
+const PICTURE_CONCURRENCY = 8;
+
+async function runBoundedOrdered<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, slot: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let firstFailSlot = items.length;
+  let firstError: unknown = null;
+  let hasError = false;
+  const workers = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (;;) {
+        const slot = next++;
+        if (slot >= items.length || slot >= firstFailSlot) return;
+        try {
+          results[slot] = await fn(items[slot] as T, slot);
+        } catch (error) {
+          if (slot < firstFailSlot) {
+            firstFailSlot = slot;
+            firstError = error;
+            hasError = true;
+          }
+          return;
+        }
+      }
+    }),
+  );
+  if (hasError) throw firstError;
+  return results;
+}
+
 async function pictures(
   deps: LiveFileToolDeps,
   ctx: ToolContext,
@@ -199,19 +235,28 @@ async function pictures(
   brought: Brought,
 ): Promise<Pictures> {
   const out: Pictures = { ids: new Map(), alts: new Map() };
-  const made: [string, Json, number][] = [];
+  const seenMade = new Set<string>();
+  const uniqueMade: [string, Json, number][] = [];
   for (const [index, op] of ops.entries()) {
     const key = op.op === "add_image" ? madePictureKey(op) : null;
-    if (key) made.push([key, op, index]);
-    for (const url of webPictureLines(str(op.markdown))) made.push([url, { url }, index]);
+    if (key && !seenMade.has(key)) {
+      seenMade.add(key);
+      uniqueMade.push([key, op, index]);
+    }
+    for (const url of webPictureLines(str(op.markdown))) {
+      if (seenMade.has(url)) continue;
+      seenMade.add(url);
+      uniqueMade.push([url, { url }, index]);
+    }
   }
-  for (const [key, op, index] of made) {
-    if (out.ids.has(key)) continue;
-    const picture = await bringMadePicture({ artifacts: deps.artifacts, web: deps.web }, ctx, fileId, op).catch(
-      (error: unknown) => {
-        throw new OpError(index, str(ops[index]?.op), error);
-      },
-    );
+  const broughtMade = await runBoundedOrdered(uniqueMade, PICTURE_CONCURRENCY, async ([_key, op, index]) =>
+    bringMadePicture({ artifacts: deps.artifacts, web: deps.web }, ctx, fileId, op).catch((error: unknown) => {
+      throw new OpError(index, str(ops[index]?.op), error);
+    }),
+  );
+  for (let i = 0; i < uniqueMade.length; i++) {
+    const [key] = uniqueMade[i] as [string, Json, number];
+    const picture = broughtMade[i] as Awaited<ReturnType<typeof bringMadePicture>>;
     out.ids.set(key, picture.asset.id);
     if (picture.alt) out.alts.set(key, picture.alt);
     brought.notes.push(picture.note);
@@ -222,31 +267,39 @@ async function pictures(
   for (const op of ops) for (const m of str(op.markdown).matchAll(PICTURE)) if (m[1]) refs.add(m[1]);
   // `add_image {image}`: one of the document's pictures, else a Drive picture's file id.
   const named = ops.filter((op) => op.op === "add_image" && !madePictureKey(op)).map((op) => str(op.image).trim());
+  const namedSet = new Set(named);
   const own = [
     ...[...refs].filter((ref) => ref.startsWith("asset:")).map((ref) => ref.slice(6)),
     ...named.filter((id) => UUID_LIKE.test(id)),
   ];
   const rows = own.length ? await ownAssets(deps.artifacts.db, ctx.orgId, fileId, own) : [];
+  const rowSet = new Set(rows);
   for (const id of named) {
-    if (rows.includes(id)) out.ids.set(`image|${id}`, id);
+    if (rowSet.has(id)) out.ids.set(`image|${id}`, id);
     else refs.add(`file:${id}`);
   }
+  const driveRefs: { ref: string; id: string }[] = [];
   for (const ref of refs) {
     const id = ref.slice(ref.indexOf(":") + 1);
     if (ref.startsWith("asset:")) {
-      if (!rows.includes(id)) throw new ValidationError(`This document has no picture ${id}`);
+      if (!rowSet.has(id)) throw new ValidationError(`This document has no picture ${id}`);
       out.ids.set(ref, id);
       continue;
     }
-    const asset = await copyAssetFrom(deps.artifacts, actorOf(ctx), ctx.orgId, fileId, { artifactId: id }).catch(
-      (error: unknown) => {
-        throw new ValidationError(
-          `The picture ${id} can't be used: ${error instanceof Error ? error.message : String(error)}. Give a picture's Drive file id (an uploaded image) as file:<id>.`,
-        );
-      },
-    );
+    driveRefs.push({ ref, id });
+  }
+  const copied = await runBoundedOrdered(driveRefs, PICTURE_CONCURRENCY, async ({ id }) =>
+    copyAssetFrom(deps.artifacts, actorOf(ctx), ctx.orgId, fileId, { artifactId: id }).catch((error: unknown) => {
+      throw new ValidationError(
+        `The picture ${id} can't be used: ${error instanceof Error ? error.message : String(error)}. Give a picture's Drive file id (an uploaded image) as file:<id>.`,
+      );
+    }),
+  );
+  for (let i = 0; i < driveRefs.length; i++) {
+    const { ref, id } = driveRefs[i] as { ref: string; id: string };
+    const asset = copied[i] as Awaited<ReturnType<typeof copyAssetFrom>>;
     out.ids.set(ref, asset.id);
-    if (named.includes(id)) out.ids.set(`image|${id}`, asset.id);
+    if (namedSet.has(id)) out.ids.set(`image|${id}`, asset.id);
   }
   return out;
 }

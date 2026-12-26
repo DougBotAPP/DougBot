@@ -16,7 +16,7 @@ import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twi
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor, runAutomatically, withAuditOperation } from "./audit-chain";
-import { invalidateOrg } from "./cache";
+import { invalidateBrandMissing, invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
 import { insertContextItem, isAccess, memoryReach, normalizeSubject } from "./context/items";
 import { holdsPersonRules } from "./context/skill-rules";
@@ -953,7 +953,10 @@ async function syncSkills(
         .from(agentSkills)
         .where(and(eq(agentSkills.skillId, r.skill.id), eq(agentSkills.enabled, true)))
         .limit(1);
-      if (!used) await db.update(skills).set({ deletedAt: new Date() }).where(eq(skills.id, r.skill.id));
+      if (!used) {
+        await db.update(skills).set({ deletedAt: new Date() }).where(eq(skills.id, r.skill.id));
+        if (!r.skill.ownerUserId) invalidateBrandMissing(r.skill.orgId);
+      }
     }
     // What crosses: a skill whose text every other copy's company may read, in every copy that has it.
     const staying = new Set(

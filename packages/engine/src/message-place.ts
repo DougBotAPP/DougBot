@@ -31,6 +31,39 @@ export function messagePositionOf(orgId: string, channelId: string, id: string, 
  */
 export const PLACE_KEPT_MS = 10 * 60_000;
 
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Placement slack (`PLACE_KEPT_MS`) plus clock skew allowance when pruning partitioned `messages` by UUIDv7 ids. */
+const UUID_V7_SKEW_MS = PLACE_KEPT_MS + 60_000;
+
+/** Milliseconds since epoch embedded in a UUIDv7 id, or null for non-UUIDv7 (e.g. legacy UUIDv4) ids. */
+export function uuidV7TimestampMs(id: string): number | null {
+  if (!UUID_V7.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Earliest `messages.created_at` a row with `id` (or replies/effects after it) can have, for partition pruning.
+ * Accounts for `PLACE_KEPT_MS` plus clock skew; returns null when `id` is not UUIDv7.
+ */
+export function uuidV7Floor(id: string, slackMs = UUID_V7_SKEW_MS): Date | null {
+  const ms = uuidV7TimestampMs(id);
+  return ms === null ? null : new Date(ms - slackMs);
+}
+
+/**
+ * `[from, to]` window around a UUIDv7 id's embedded timestamp for point-lookup partition pruning.
+ * Pair with an unpruned fallback on miss for legacy or backdated rows.
+ */
+export function uuidV7Window(
+  id: string,
+  beforeMs = UUID_V7_SKEW_MS,
+  afterMs = 60_000,
+): { from: Date; to: Date } | null {
+  const ms = uuidV7TimestampMs(id);
+  return ms === null ? null : { from: new Date(ms - beforeMs), to: new Date(ms + afterMs) };
+}
+
 type Column = SQL | typeof schema.messages.createdAt | typeof schema.messages.id;
 
 /**

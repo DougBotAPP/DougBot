@@ -33,6 +33,7 @@ import {
   sendForReview,
   ValidationError,
   type VideoReviewDeps,
+  type VideoTimelineProject,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -3071,5 +3072,141 @@ describe("send_for_review checks the edit first", () => {
     expect(
       fixes(measure, null, negatedStructuredStyleTl).filter((c) => c === "html_aesthetic").length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  test("indexed interval/window checks preserve exact findings for full-length background clips, out-of-order captions, mixed source ranges, and tied camera timestamps", () => {
+    const measure = render(
+      [
+        [2000, 0],
+        [1200, 1],
+        [2000, 0],
+        [1200, 2],
+        [9600, 0],
+      ],
+      {
+        flashes: [{ startMs: 1960, endMs: 2040, kind: "black", frames: 2 }],
+        blacks: [{ startMs: 7000, endMs: 7900, durationMs: 900 }],
+        freezes: [
+          // Covered by `blacks` above -> must be ignored as dark, not reported as mid_shot_freeze.
+          { startMs: 7050, endMs: 7850, durationMs: 800, midShot: true },
+          // Real mid-shot freeze on A-roll -> must be reported as fix.
+          { startMs: 10000, endMs: 11200, durationMs: 1200, midShot: true },
+        ],
+        camera: [
+          // Two events with the same atMs + rapid burst exceeding rate limit
+          punch(1000, 1.12),
+          punch(1000, 1.12),
+          reset(3600, 1.12),
+          punch(4200, 1.12),
+        ],
+        captionBand: {
+          band: { ...band, textFrac: 0.5, medianLuma: 30 },
+          top: band,
+          bottom: band,
+          lowContrast: [{ startMs: 8000, endMs: 9000, backgroundLuma: 180, contrastRatio: 2.5 }],
+          unsafeText: [],
+        },
+      },
+    );
+    const timeline: VideoTimelineProject = {
+      version: 1,
+      durationMs: 16000,
+      fps: 30,
+      resolution: { width: 1080, height: 1920 },
+      tracks: [
+        { id: "v0", code: "V0", name: "BG", kind: "video" },
+        { id: "v1", code: "V1", name: "Main", kind: "video" },
+        { id: "t1", code: "T1", name: "Captions", kind: "text" },
+      ],
+      clips: [
+        // Full-length background clip spanning [0, 16000] tests segment tree pruning past spanning clips.
+        { id: "bg", trackId: "v0", kind: "footage", label: "Full BG", shotRole: "aroll", startMs: 0, endMs: 16000 },
+        // Mixed known + unknown source ranges for the same B-roll asset:
+        // clip 1: [0, 1000), clip 2: [2000, 3000) (distinct!), clip 3: [500, 1500) (overlaps clip 1 -> must cite clip 1 at 0:02.0!),
+        // clip 4: unknown source range -> matches clip 1 at 0:02.0!
+        {
+          id: "b1",
+          trackId: "v1",
+          kind: "broll",
+          label: "City",
+          shotRole: "broll",
+          sourceAssetId: "city.mp4",
+          sourceInMs: 0,
+          sourceOutMs: 1000,
+          startMs: 2000,
+          endMs: 3200,
+        },
+        {
+          id: "b2",
+          trackId: "v1",
+          kind: "broll",
+          label: "City",
+          shotRole: "broll",
+          sourceAssetId: "city.mp4",
+          sourceInMs: 2000,
+          sourceOutMs: 3000,
+          startMs: 5200,
+          endMs: 6400,
+        },
+        {
+          id: "b3",
+          trackId: "v1",
+          kind: "broll",
+          label: "City",
+          shotRole: "broll",
+          sourceAssetId: "city.mp4",
+          sourceInMs: 500,
+          sourceOutMs: 1500,
+          startMs: 12000,
+          endMs: 13200,
+        },
+        {
+          id: "b4",
+          trackId: "v1",
+          kind: "broll",
+          label: "City",
+          shotRole: "broll",
+          sourceAssetId: "city.mp4",
+          startMs: 14000,
+          endMs: 15200,
+        },
+        // Out-of-order low-contrast caption clips to exercise LSM out-of-order insertion + `Findings.covers`.
+        {
+          id: "c-late",
+          trackId: "t1",
+          kind: "lettering",
+          label: "Late",
+          startMs: 8200,
+          endMs: 8800,
+          text: { content: "Already covered by captionBand", contrastRatio: 2.1, animated: true },
+        },
+        {
+          id: "c-early",
+          trackId: "t1",
+          kind: "lettering",
+          label: "Early",
+          startMs: 1000,
+          endMs: 1800,
+          text: { content: "Uncovered early low contrast", contrastRatio: 2.1, animated: true },
+        },
+      ],
+    };
+
+    const res = checkVideoEdit({ measure, timeline });
+    const dupes = res.findings.filter((x) => x.code === "duplicate_broll_reuse");
+    expect(dupes).toHaveLength(2);
+    expect(dupes[0]?.atMs).toBe(12000);
+    expect(dupes[0]?.message).toContain("0:02.0");
+    expect(dupes[1]?.atMs).toBe(14000);
+    expect(dupes[1]?.message).toContain("0:02.0");
+
+    // Only the real 10000ms freeze is reported; the 7050ms dark-covered freeze is ignored.
+    const freezeFindings = res.findings.filter((x) => x.code === "mid_shot_freeze");
+    expect(freezeFindings).toHaveLength(1);
+    expect(freezeFindings[0]?.atMs).toBe(10000);
+
+    // `c-late` at 8200-8800 was covered by captionBand (8000-9000); `c-early` at 1000-1800 was added out of order.
+    const lowContrast = res.findings.filter((x) => x.code === "low_caption_contrast");
+    expect(lowContrast.map((x) => x.atMs)).toEqual([1000, 8000]);
   });
 });

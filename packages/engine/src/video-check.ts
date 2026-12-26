@@ -284,6 +284,256 @@ const isScaleChange = (c: VideoCameraEvent) => c.kind === "punch_in" || c.kind =
 /** How far a camera event takes the picture from the frame as shot: a reset's, back the other way. */
 const reach = (c: VideoCameraEvent) => (c.scaleRatio >= 1 ? c.scaleRatio : 1 / Math.max(0.01, c.scaleRatio));
 
+/** First index `i` with `arr[i] >= target` (or `arr.length` if none). */
+function lowerBoundNum(arr: ArrayLike<number>, target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((arr[mid] as number) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First index `i` with `arr[i] > target` (or `arr.length` if none). */
+function upperBoundNum(arr: ArrayLike<number>, target: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((arr[mid] as number) <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function hasPointWithin(sortedPoints: ArrayLike<number>, target: number, radius: number): boolean {
+  if (sortedPoints.length === 0) return false;
+  const idx = lowerBoundNum(sortedPoints, target - radius);
+  return idx < sortedPoints.length && Math.abs((sortedPoints[idx] as number) - target) <= radius;
+}
+
+/**
+ * Static interval index backed by start-sorted arrays, prefix `maxEnd` (O(log N) existence queries), and a flat
+ * max-end segment tree (O(log N + K log N) enumeration even when long background clips span the entire timeline).
+ */
+class IntervalIndex<T> {
+  readonly n: number;
+  private readonly items: T[];
+  private readonly origIdx: Int32Array;
+  private readonly starts: Float64Array;
+  private readonly prefixMaxEnd: Float64Array;
+  private readonly size: number;
+  private readonly segMaxEnd: Float64Array;
+
+  constructor(list: readonly T[], startOf: (item: T) => number, endOf: (item: T) => number) {
+    const n = list.length;
+    this.n = n;
+    if (n === 0) {
+      this.items = [];
+      this.origIdx = new Int32Array(0);
+      this.starts = new Float64Array(0);
+      this.prefixMaxEnd = new Float64Array(0);
+      this.size = 0;
+      this.segMaxEnd = new Float64Array(0);
+      return;
+    }
+    const order = Array.from({ length: n }, (_, i) => i);
+    order.sort((a, b) => startOf(list[a] as T) - startOf(list[b] as T) || a - b);
+    const items = new Array<T>(n);
+    const origIdx = new Int32Array(n);
+    const starts = new Float64Array(n);
+    const prefixMaxEnd = new Float64Array(n);
+    let size = 1;
+    while (size < n) size <<= 1;
+    const segMaxEnd = new Float64Array(size << 1);
+    segMaxEnd.fill(-Infinity);
+    let maxEnd = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const oi = order[i] as number;
+      const item = list[oi] as T;
+      const e = endOf(item);
+      items[i] = item;
+      origIdx[i] = oi;
+      starts[i] = startOf(item);
+      if (e > maxEnd) maxEnd = e;
+      prefixMaxEnd[i] = maxEnd;
+      segMaxEnd[size + i] = e;
+    }
+    for (let p = size - 1; p >= 1; p--) {
+      const l = segMaxEnd[p << 1] as number;
+      const r = segMaxEnd[(p << 1) | 1] as number;
+      segMaxEnd[p] = l > r ? l : r;
+    }
+    this.items = items;
+    this.origIdx = origIdx;
+    this.starts = starts;
+    this.prefixMaxEnd = prefixMaxEnd;
+    this.size = size;
+    this.segMaxEnd = segMaxEnd;
+  }
+
+  /** Whether any indexed interval satisfies `item.start < endMs && item.end > startMs`. */
+  hasOverlap(startMs: number, endMs: number): boolean {
+    if (this.n === 0) return false;
+    const hi = lowerBoundNum(this.starts, endMs) - 1;
+    return hi >= 0 && (this.prefixMaxEnd[hi] as number) > startMs;
+  }
+
+  /**
+   * Visits every indexed interval matching `start (< or <=) startBound && end > minEndExclusive`.
+   * Return `true` from `cb` to stop early.
+   */
+  forEachMatching(
+    maxStartInclusive: boolean,
+    startBound: number,
+    minEndExclusive: number,
+    cb: (item: T, origIdx: number) => boolean | undefined,
+  ): void {
+    if (this.n === 0) return;
+    const hi =
+      (maxStartInclusive ? upperBoundNum(this.starts, startBound) : lowerBoundNum(this.starts, startBound)) - 1;
+    if (hi < 0 || (this.prefixMaxEnd[hi] as number) <= minEndExclusive) return;
+    const stackNode: number[] = [1];
+    const stackL: number[] = [0];
+    const stackR: number[] = [this.size - 1];
+    while (stackNode.length > 0) {
+      const node = stackNode.pop() as number;
+      const l = stackL.pop() as number;
+      const r = stackR.pop() as number;
+      if (l > hi || (this.segMaxEnd[node] as number) <= minEndExclusive) continue;
+      if (l === r) {
+        if (l < this.n && cb(this.items[l] as T, this.origIdx[l] as number) === true) return;
+        continue;
+      }
+      const mid = (l + r) >> 1;
+      const rightNode = (node << 1) | 1;
+      if (mid + 1 <= hi && (this.segMaxEnd[rightNode] as number) > minEndExclusive) {
+        stackNode.push(rightNode);
+        stackL.push(mid + 1);
+        stackR.push(r);
+      }
+      const leftNode = node << 1;
+      if ((this.segMaxEnd[leftNode] as number) > minEndExclusive) {
+        stackNode.push(leftNode);
+        stackL.push(l);
+        stackR.push(mid);
+      }
+    }
+  }
+
+  /** All intervals overlapping `[startMs, endMs)`, in their original input array order. */
+  queryOrdered(startMs: number, endMs: number): T[] {
+    if (this.n === 0) return [];
+    const hits: { item: T; origIdx: number }[] = [];
+    this.forEachMatching(false, endMs, startMs, (item, origIdx) => {
+      hits.push({ item, origIdx });
+      return undefined;
+    });
+    if (hits.length > 1) hits.sort((a, b) => a.origIdx - b.origIdx);
+    return hits.map((h) => h.item);
+  }
+
+  /** Whether any interval overlapping `[startMs, endMs)` satisfies `pred`. */
+  someOverlapping(startMs: number, endMs: number, pred: (item: T) => boolean): boolean {
+    let found = false;
+    this.forEachMatching(false, endMs, startMs, (item) => {
+      if (pred(item)) {
+        found = true;
+        return true;
+      }
+      return undefined;
+    });
+    return found;
+  }
+
+  /** First match in original array order satisfying `start (< or <=) startBound && end > minEndExclusive`. */
+  firstOrigMatch(maxStartInclusive: boolean, startBound: number, minEndExclusive: number): T | null {
+    let best: T | null = null;
+    let bestIdx = Number.POSITIVE_INFINITY;
+    this.forEachMatching(maxStartInclusive, startBound, minEndExclusive, (item, origIdx) => {
+      if (origIdx < bestIdx) {
+        bestIdx = origIdx;
+        best = item;
+      }
+      return undefined;
+    });
+    return best;
+  }
+}
+
+/**
+ * Coordinate-compressed min-index segment tree over source `[inMs, outMs)` ranges: answers the earliest prior clip
+ * index `j < i` overlapping `[L, R)` in O(log N) even when every B-roll clip reuses the same source stretch.
+ */
+class SourceRangeMinTree {
+  private readonly size: number;
+  private readonly nodeMin: Int32Array;
+  private readonly subMin: Int32Array;
+  static readonly INF = 0x7fffffff;
+
+  constructor(elementaryCount: number) {
+    let size = 1;
+    while (size < elementaryCount) size <<= 1;
+    this.size = size;
+    this.nodeMin = new Int32Array(size << 1);
+    this.subMin = new Int32Array(size << 1);
+    this.nodeMin.fill(SourceRangeMinTree.INF);
+    this.subMin.fill(SourceRangeMinTree.INF);
+  }
+
+  query(ql: number, qr: number): number {
+    if (ql >= qr) return SourceRangeMinTree.INF;
+    return this.queryNode(1, 0, this.size, ql, qr);
+  }
+
+  private queryNode(node: number, nl: number, nr: number, ql: number, qr: number): number {
+    if (ql >= nr || qr <= nl) return SourceRangeMinTree.INF;
+    const own = this.nodeMin[node] as number;
+    if (ql <= nl && nr <= qr) {
+      const sub = this.subMin[node] as number;
+      return own < sub ? own : sub;
+    }
+    const mid = (nl + nr) >>> 1;
+    let best = own;
+    if (ql < mid) {
+      const left = this.queryNode(node << 1, nl, mid, ql, qr);
+      if (left < best) best = left;
+    }
+    if (qr > mid) {
+      const right = this.queryNode((node << 1) | 1, mid, nr, ql, qr);
+      if (right < best) best = right;
+    }
+    return best;
+  }
+
+  /** Records clip index `idx` (called in strictly increasing order `0, 1, 2, ...`) over `[ql, qr)`. */
+  update(ql: number, qr: number, idx: number): void {
+    if (ql >= qr) return;
+    this.updateNode(1, 0, this.size, ql, qr, idx);
+  }
+
+  private updateNode(node: number, nl: number, nr: number, ql: number, qr: number, idx: number): void {
+    if (ql >= nr || qr <= nl) return;
+    if ((this.nodeMin[node] as number) <= idx) return;
+    if (ql <= nl && nr <= qr) {
+      this.nodeMin[node] = idx;
+      if (idx < (this.subMin[node] as number)) this.subMin[node] = idx;
+      return;
+    }
+    if (idx < (this.subMin[node] as number)) this.subMin[node] = idx;
+    const mid = (nl + nr) >>> 1;
+    if (ql < mid) this.updateNode(node << 1, nl, mid, ql, qr, idx);
+    if (qr > mid) this.updateNode((node << 1) | 1, mid, nr, ql, qr, idx);
+  }
+}
+
+function medianShotMsOf(shots: readonly VideoShot[]): number | null {
+  const inner = shots.length >= 3 ? shots.slice(1, -1) : shots;
+  return median(inner.map((s) => s.durationMs));
+}
+
 /** The cadence of a measured video: cuts, shot lengths, setups and the main setup's longest hold. */
 function cadenceOf(measure: VideoMeasure): ReferenceBlueprint["cadence"] {
   const shots = measure.shots;
@@ -291,6 +541,11 @@ function cadenceOf(measure: VideoMeasure): ReferenceBlueprint["cadence"] {
   const minutes = Math.max(measure.durationMs, 1) / 60_000;
   const setups = new Set(shots.filter((s) => !s.flat).map((s) => s.group)).size;
   const pictured = shots.filter((s) => !s.flat);
+  let longestHoldMs = 0;
+  for (const h of holdsOf(measure)) {
+    const len = h.endMs - h.startMs;
+    if (len > longestHoldMs) longestHoldMs = len;
+  }
   return {
     cuts: measure.cutsMs.length,
     cutsPerMin: round(measure.cutsMs.length / minutes, 1),
@@ -298,7 +553,7 @@ function cadenceOf(measure: VideoMeasure): ReferenceBlueprint["cadence"] {
     shortShotShare: inner.length ? round(inner.filter((s) => s.durationMs < 800).length / inner.length, 2) : 0,
     setups,
     pureFace: pictured.length > 0 && pictured.every((s) => s.aRoll),
-    longestHoldMs: Math.max(0, ...holdsOf(measure).map((h) => h.endMs - h.startMs)),
+    longestHoldMs,
     reusesBroll: measure.duplicateShots.length > 0,
     flashes: measure.flashes.length,
   };
@@ -307,19 +562,24 @@ function cadenceOf(measure: VideoMeasure): ReferenceBlueprint["cadence"] {
 /** Stretches of the main setup with no cut and no camera change. */
 function holdsOf(measure: VideoMeasure): Array<{ startMs: number; endMs: number }> {
   const holds: Array<{ startMs: number; endMs: number }> = [];
+  const sortedCamera = [...measure.camera].sort((a, b) => a.atMs - b.atMs);
+  const camTimes = new Float64Array(sortedCamera.length);
+  for (let i = 0; i < sortedCamera.length; i++) camTimes[i] = (sortedCamera[i] as VideoCameraEvent).atMs;
   for (const shot of measure.shots) {
     if (!shot.aRoll || shot.flat) continue;
     let from = shot.startMs;
-    const moves = measure.camera
-      .filter((c) => c.atMs > shot.startMs && c.atMs < shot.endMs)
-      .sort((a, b) => a.atMs - b.atMs);
-    for (const move of moves) {
-      holds.push({ startMs: from, endMs: move.atMs });
+    for (
+      let k = upperBoundNum(camTimes, shot.startMs);
+      k < sortedCamera.length && (camTimes[k] as number) < shot.endMs;
+      k++
+    ) {
+      const move = sortedCamera[k] as VideoCameraEvent;
+      if (move.atMs > from) holds.push({ startMs: from, endMs: move.atMs });
       from = Math.max(from, move.endMs);
     }
-    holds.push({ startMs: from, endMs: shot.endMs });
+    if (shot.endMs > from) holds.push({ startMs: from, endMs: shot.endMs });
   }
-  return holds.filter((h) => h.endMs > h.startMs);
+  return holds;
 }
 
 /** The camera's scale changes of a measured video, as counts, rates and spacing. */
@@ -331,35 +591,50 @@ function movesOf(measure: VideoMeasure): ReferenceBlueprint["moves"] {
     const gap = (changes[i] as VideoCameraEvent).atMs - (changes[i - 1] as VideoCameraEvent).atMs;
     minSpacing = minSpacing === null ? gap : Math.min(minSpacing, gap);
   }
+  let maxScale = 1;
+  let drifts = 0;
+  for (const c of measure.camera) {
+    const r = reach(c);
+    if (r > maxScale) maxScale = r;
+    if (c.kind === "push" || c.kind === "pull") drifts++;
+  }
+  const shotIndex = new IntervalIndex(
+    measure.shots,
+    (s) => s.startMs,
+    (s) => s.endMs,
+  );
   return {
     scaleChanges: changes.length,
     perMin: round(changes.length / minutes, 1),
     mostInAMinute: mostInAMinute(changes),
     minSpacingMs: minSpacing,
-    maxScale: round(Math.max(1, ...measure.camera.map(reach)), 3),
-    alternates: alternations(changes, 8000, measure.shots).length > 0,
-    drifts: measure.camera.filter((c) => c.kind === "push" || c.kind === "pull").length,
+    maxScale: round(maxScale, 3),
+    alternates: alternations(changes, 8000, measure.shots, shotIndex).length > 0,
+    drifts,
   };
 }
 
 function mostInAMinute(changes: VideoCameraEvent[]): number {
   let most = 0;
+  let j = 0;
   for (let i = 0; i < changes.length; i++) {
-    let n = 0;
-    for (
-      let j = i;
-      j < changes.length && (changes[j] as VideoCameraEvent).atMs - (changes[i] as VideoCameraEvent).atMs < 60_000;
-      j++
-    )
-      n++;
-    most = Math.max(most, n);
+    const startAt = (changes[i] as VideoCameraEvent).atMs;
+    if (j < i) j = i;
+    while (j < changes.length && (changes[j] as VideoCameraEvent).atMs - startAt < 60_000) j++;
+    const n = j - i;
+    if (n > most) most = n;
   }
   return most;
 }
 
-function shotGroupAt(shots: VideoShot[], atMs: number): number | null {
-  for (const s of shots) {
-    if (atMs >= s.startMs && atMs < s.endMs) return s.group;
+function shotGroupAt(shots: VideoShot[], atMs: number, shotIndex?: IntervalIndex<VideoShot>): number | null {
+  if (shotIndex) {
+    const hit = shotIndex.firstOrigMatch(true, atMs, atMs);
+    if (hit) return hit.group;
+  } else {
+    for (const s of shots) {
+      if (atMs >= s.startMs && atMs < s.endMs) return s.group;
+    }
   }
   const last = shots[shots.length - 1];
   if (last && atMs === last.endMs) return last.group;
@@ -374,11 +649,12 @@ function alternations(
   changes: VideoCameraEvent[],
   withinMs = 8000,
   shots: VideoShot[] = [],
+  shotIndex?: IntervalIndex<VideoShot>,
 ): Array<{ startMs: number; endMs: number; steps: number }> {
   const onShot = changes.filter((c) => c.via !== "across_cut").sort((a, b) => a.atMs - b.atMs);
   const byGroup = new Map<number, VideoCameraEvent[]>();
   for (const c of onShot) {
-    const g = shots.length > 0 ? (shotGroupAt(shots, c.atMs) ?? -1) : -1;
+    const g = shots.length > 0 ? (shotGroupAt(shots, c.atMs, shotIndex) ?? -1) : -1;
     const list = byGroup.get(g);
     if (list) list.push(c);
     else byGroup.set(g, [c]);
@@ -859,8 +1135,39 @@ export function incompleteMeasureGaps(measure: Pick<VideoMeasure, "gaps" | "pict
 /** What a timeline says about a stretch of the video: its active visible clips there, by track. */
 class TimelineReader {
   private readonly tracks: Map<string, VideoTimelineProject["tracks"][number]>;
+  private readonly pictureIndex: IntervalIndex<VideoTimelineClip>;
+  private readonly whipPoints: Float64Array;
+  private readonly kineticBorderPoints: Float64Array;
+
   constructor(private readonly timeline: VideoTimelineProject | null) {
     this.tracks = new Map((timeline?.tracks ?? []).map((t) => [t.id, t]));
+    const pictureClips: VideoTimelineClip[] = [];
+    const whips: number[] = [];
+    const borders: number[] = [];
+    for (const c of timeline?.clips ?? []) {
+      if (c.endMs <= c.startMs) continue;
+      const track = this.tracks.get(c.trackId);
+      if (!track || track.hidden || track.muted) continue;
+      if (track.kind === "video" || track.kind === "motion") {
+        const isPictureClip = c.kind === "footage" || c.kind === "broll" || c.kind === "motion" || c.kind === "3d";
+        const isAudioRole = c.shotRole === "sfx" || c.shotRole === "music" || c.shotRole === "voice";
+        if (isPictureClip && !isAudioRole) pictureClips.push(c);
+      }
+      if (c.transitionIn?.type && WHIP_TRANSITION.test(c.transitionIn.type)) whips.push(c.startMs);
+      if (c.transitionOut?.type && WHIP_TRANSITION.test(c.transitionOut.type)) whips.push(c.endMs);
+      if (isKineticCutClip(c)) {
+        borders.push(c.startMs, c.endMs);
+      }
+    }
+    this.pictureIndex = new IntervalIndex(
+      pictureClips,
+      (c) => c.startMs,
+      (c) => c.endMs,
+    );
+    whips.sort((a, b) => a - b);
+    borders.sort((a, b) => a - b);
+    this.whipPoints = Float64Array.from(whips);
+    this.kineticBorderPoints = Float64Array.from(borders);
   }
   get clips(): VideoTimelineClip[] {
     return this.timeline?.clips ?? [];
@@ -875,16 +1182,15 @@ class TimelineReader {
     const track = this.trackOf(clip);
     return Boolean(track && !track.hidden && !track.muted);
   }
+  hasWhipNear(atMs: number, radius: number): boolean {
+    return hasPointWithin(this.whipPoints, atMs, radius);
+  }
+  hasKineticBorderNear(cutMs: number, radius: number): boolean {
+    return hasPointWithin(this.kineticBorderPoints, cutMs, radius);
+  }
   /** Active visible picture clips (non-hidden, unmuted video/motion tracks and visual clip kinds) over `[startMs, endMs)`. */
   pictureAt(startMs: number, endMs: number): VideoTimelineClip[] {
-    return this.clips.filter((c) => {
-      if (c.endMs <= c.startMs) return false;
-      const track = this.trackOf(c);
-      if (!track || (track.kind !== "video" && track.kind !== "motion") || track.hidden || track.muted) return false;
-      const isPictureClip = c.kind === "footage" || c.kind === "broll" || c.kind === "motion" || c.kind === "3d";
-      const isAudioRole = c.shotRole === "sfx" || c.shotRole === "music" || c.shotRole === "voice";
-      return isPictureClip && !isAudioRole && c.startMs < endMs && c.endMs > startMs;
-    });
+    return this.pictureIndex.queryOrdered(startMs, endMs);
   }
   kineticAt(startMs: number, endMs: number, maxDurationMs = 1000): boolean {
     const shotLen = Math.max(1, endMs - startMs);
@@ -1027,8 +1333,52 @@ class TimelineReader {
   }
 }
 
+type Span = { s: number; e: number };
+
+function mergeSpanLists(a: Span[], b: Span[]): Span[] {
+  const out: Span[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    const next =
+      j >= b.length || (i < a.length && (a[i] as Span).s <= (b[j] as Span).s) ? (a[i++] as Span) : (b[j++] as Span);
+    const last = out[out.length - 1];
+    if (last && next.s <= last.e) {
+      if (next.e > last.e) last.e = next.e;
+    } else {
+      out.push({ s: next.s, e: next.e });
+    }
+  }
+  return out;
+}
+
+/** Whether a sorted disjoint list of closed-right spans covers `[startMs, endMs)` (`s < endMs && e >= startMs`). */
+function spanListCovers(spans: readonly Span[], startMs: number, endMs: number): boolean {
+  if (spans.length === 0) return false;
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((spans[mid] as Span).s < endMs) lo = mid + 1;
+    else hi = mid;
+  }
+  const idx = lo - 1;
+  return idx >= 0 && (spans[idx] as Span).e >= startMs;
+}
+
+interface CodeSpans {
+  /** Monotonic fast-path merged spans (O(1) append for chronological findings). */
+  fast: Span[];
+  /** Power-of-2 merged buckets for out-of-order inserts (O(log N) amortized insert, O(log^2 N) query). */
+  levels: Span[][];
+  /** Defensive fallback for inverted intervals (`endMs < atMs`). */
+  inverted: Span[];
+}
+
 class Findings {
   readonly list: VideoCheckFinding[] = [];
+  private readonly byCode = new Map<VideoCheckCode, CodeSpans>();
+
   add(
     level: VideoCheckFinding["level"],
     code: VideoCheckCode,
@@ -1041,6 +1391,40 @@ class Findings {
     if (atMs !== undefined) finding.atMs = Math.round(atMs);
     if (endMs !== undefined) finding.endMs = Math.round(endMs);
     this.list.push(finding);
+    if (finding.atMs !== undefined) {
+      const s = finding.atMs;
+      const e = finding.endMs ?? s;
+      let bucket = this.byCode.get(code);
+      if (!bucket) {
+        bucket = { fast: [], levels: [], inverted: [] };
+        this.byCode.set(code, bucket);
+      }
+      if (e < s) {
+        bucket.inverted.push({ s, e });
+      } else {
+        const last = bucket.fast[bucket.fast.length - 1];
+        if (!last) {
+          bucket.fast.push({ s, e });
+        } else if (s >= last.s) {
+          if (s <= last.e) {
+            if (e > last.e) last.e = e;
+          } else {
+            bucket.fast.push({ s, e });
+          }
+        } else {
+          let carry: Span[] = [{ s, e }];
+          for (let k = 0; ; k++) {
+            const cur = bucket.levels[k];
+            if (!cur || cur.length === 0) {
+              bucket.levels[k] = carry;
+              break;
+            }
+            carry = mergeSpanLists(cur, carry);
+            bucket.levels[k] = [];
+          }
+        }
+      }
+    }
   }
   fix(code: VideoCheckCode, message: string, fixHint: string, atMs?: number, endMs?: number) {
     this.add("fix", code, message, fixHint, atMs, endMs);
@@ -1050,9 +1434,21 @@ class Findings {
   }
   /** A finding of this code already covers part of [startMs, endMs). */
   covers(code: VideoCheckCode, startMs: number, endMs: number): boolean {
-    return this.list.some(
-      (f) => f.code === code && f.atMs !== undefined && f.atMs < endMs && (f.endMs ?? f.atMs) >= startMs,
-    );
+    const bucket = this.byCode.get(code);
+    if (!bucket) return false;
+    if (startMs > endMs) {
+      return this.list.some(
+        (f) => f.code === code && f.atMs !== undefined && f.atMs < endMs && (f.endMs ?? f.atMs) >= startMs,
+      );
+    }
+    if (spanListCovers(bucket.fast, startMs, endMs)) return true;
+    for (const lvl of bucket.levels) {
+      if (lvl.length > 0 && spanListCovers(lvl, startMs, endMs)) return true;
+    }
+    for (const inv of bucket.inverted) {
+      if (inv.s < endMs && inv.e >= startMs) return true;
+    }
+    return false;
   }
 }
 
@@ -1068,13 +1464,14 @@ export function checkVideoEdit(input: VideoCheckInput): VideoCheckResult {
   const policy = videoCheckPolicy(reference, templateId, timeline);
   const found = new Findings();
   const shots = measure.shots;
+  const medianShotMs = medianShotMsOf(shots);
   const measured: VideoCheckResult["measured"] = {
     durationMs: measure.durationMs,
     width: measure.picture?.width ?? null,
     height: measure.picture?.height ?? null,
     fps: measure.picture ? round(measure.picture.fps, 2) : null,
     cuts: measure.cutsMs.length,
-    medianShotMs: cadenceOf(measure).medianShotMs,
+    medianShotMs,
     scaleChanges: measure.camera.filter(isScaleChange).length,
     integratedLufs: measure.audio?.integratedLufs ?? null,
     truePeakDbtp: measure.audio?.truePeakDbtp ?? null,
@@ -1123,15 +1520,20 @@ export function checkVideoEdit(input: VideoCheckInput): VideoCheckResult {
     authenticLiveFootage(reader, found);
   }
   if (measure.picture) {
+    const shotIndex = new IntervalIndex(
+      shots,
+      (s) => s.startMs,
+      (s) => s.endMs,
+    );
     flashes(measure, policy, reference, reader, found);
     shortShots(shots, measure, policy, reader, found);
     duplicates(measure, policy, reader, found);
     if (timeline) brollQuality(measure, timeline, reader, found);
-    camera(measure, policy, reference, reader, found);
+    camera(measure, policy, reference, reader, found, shotIndex);
     stillness(measure, policy, reference, found);
-    freezes(measure, reader, found);
+    freezes(measure, reader, found, shotIndex);
     captions(measure, reader, found);
-    if (reference) drift(measure, reference, found);
+    if (reference) drift(measure, reference, found, medianShotMs);
   }
   if (measure.audio && !measure.audio.silentTrack) sound(measure, policy, found);
   return finish(found, policy, measured, true);
@@ -1359,7 +1761,15 @@ function shortShots(
   reader: TimelineReader,
   found: Findings,
 ) {
-  const flashed = (s: VideoShot) => measure.flashes.some((f) => overlaps(f, s) >= (s.endMs - s.startMs) / 2);
+  const flashIndex = new IntervalIndex(
+    measure.flashes,
+    (f) => f.startMs,
+    (f) => f.endMs,
+  );
+  const flashed = (s: VideoShot) =>
+    s.endMs <= s.startMs
+      ? measure.flashes.some((f) => overlaps(f, s) >= (s.endMs - s.startMs) / 2)
+      : flashIndex.someOverlapping(s.startMs, s.endMs, (f) => overlaps(f, s) >= (s.endMs - s.startMs) / 2);
   for (let i = 1; i + 1 < shots.length; i++) {
     const s = shots[i] as VideoShot;
     if (s.flat || flashed(s)) continue;
@@ -1427,33 +1837,66 @@ function duplicates(measure: VideoMeasure, policy: VideoCheckPolicy, reader: Tim
     if (!insert || (kind !== "video" && kind !== "motion")) continue;
     const key = c.sourceAssetId?.trim().toLowerCase() || c.label.trim().toLowerCase();
     if (!key) continue;
-    bySource.set(key, [...(bySource.get(key) ?? []), c]);
+    let list = bySource.get(key);
+    if (!list) {
+      list = [];
+      bySource.set(key, list);
+    }
+    list.push(c);
   }
+  const hasKnownSourceRange = (c: VideoTimelineClip) =>
+    c.sourceInMs !== undefined && c.sourceOutMs !== undefined && c.sourceOutMs > c.sourceInMs;
   for (const clips of bySource.values()) {
+    if (clips.length < 2) continue;
     const sorted = [...clips].sort((a, b) => a.startMs - b.startMs);
+    const rawCoords: number[] = [];
+    for (const c of sorted) {
+      if (hasKnownSourceRange(c)) rawCoords.push(c.sourceInMs as number, c.sourceOutMs as number);
+    }
+    rawCoords.sort((a, b) => a - b);
+    const coords: number[] = [];
+    for (const v of rawCoords) {
+      if (coords.length === 0 || coords[coords.length - 1] !== v) coords.push(v);
+    }
+    const elementary = Math.max(0, coords.length - 1);
+    const tree = elementary > 0 ? new SourceRangeMinTree(elementary) : null;
+    let firstUnknownIdx = SourceRangeMinTree.INF;
+    const first = sorted[0] as VideoTimelineClip;
+    if (hasKnownSourceRange(first)) {
+      tree?.update(
+        lowerBoundNum(coords, first.sourceInMs as number),
+        lowerBoundNum(coords, first.sourceOutMs as number),
+        0,
+      );
+    } else {
+      firstUnknownIdx = 0;
+    }
     for (let i = 1; i < sorted.length; i++) {
       const b = sorted[i] as VideoTimelineClip;
-      if (found.covers("duplicate_broll_reuse", b.startMs, b.endMs)) continue;
-      for (let j = 0; j < i; j++) {
-        const a = sorted[j] as VideoTimelineClip;
-        const known =
-          a.sourceInMs !== undefined &&
-          a.sourceOutMs !== undefined &&
-          b.sourceInMs !== undefined &&
-          b.sourceOutMs !== undefined &&
-          a.sourceOutMs > a.sourceInMs &&
-          b.sourceOutMs > b.sourceInMs;
-        const sameStretch =
-          !known || Math.min(a.sourceOutMs ?? 0, b.sourceOutMs ?? 0) > Math.max(a.sourceInMs ?? 0, b.sourceInMs ?? 0);
-        if (!sameStretch) continue;
-        found.fix(
-          "duplicate_broll_reuse",
-          `"${b.label}" at ${tc(b.startMs)} shows the same footage as at ${tc(a.startMs)}.`,
-          "Use another clip, or another moment of that source, the second time.",
-          b.startMs,
-          b.endMs,
-        );
-        break;
+      const bKnown = hasKnownSourceRange(b);
+      const bL = bKnown && tree ? lowerBoundNum(coords, b.sourceInMs as number) : 0;
+      const bR = bKnown && tree ? lowerBoundNum(coords, b.sourceOutMs as number) : 0;
+      if (!found.covers("duplicate_broll_reuse", b.startMs, b.endMs)) {
+        let matchJ = bKnown ? firstUnknownIdx : 0;
+        if (bKnown && tree) {
+          const q = tree.query(bL, bR);
+          if (q < matchJ) matchJ = q;
+        }
+        if (matchJ < i) {
+          const a = sorted[matchJ] as VideoTimelineClip;
+          found.fix(
+            "duplicate_broll_reuse",
+            `"${b.label}" at ${tc(b.startMs)} shows the same footage as at ${tc(a.startMs)}.`,
+            "Use another clip, or another moment of that source, the second time.",
+            b.startMs,
+            b.endMs,
+          );
+        }
+      }
+      if (bKnown) {
+        tree?.update(bL, bR, i);
+      } else if (i < firstUnknownIdx) {
+        firstUnknownIdx = i;
       }
     }
   }
@@ -1694,14 +2137,18 @@ function authenticLiveFootage(reader: TimelineReader, found: Findings) {
 
   const liveClips = reader.clips.filter(isLiveFootageClip);
   if (liveClips.length === 0) return;
+  const liveIndex = new IntervalIndex(
+    liveClips,
+    (c) => c.startMs,
+    (c) => c.endMs,
+  );
 
   for (const c of reader.clips) {
     if (!reader.isActiveTrack(c) || c.endMs <= c.startMs) continue;
     const isLive = isLiveFootageClip(c);
     const isAdjOrFx = c.kind === "adjustment" || reader.kindOf(c) === "fx";
     const isOverlay = isAdjOrFx || c.kind === "motion";
-    const overlapsLive =
-      isLive || (isOverlay && liveClips.some((live) => live.startMs < c.endMs && live.endMs > c.startMs));
+    const overlapsLive = isLive || (isOverlay && liveIndex.hasOverlap(c.startMs, c.endMs));
     if (!overlapsLive) continue;
 
     if (isLive || isAdjOrFx) {
@@ -1799,6 +2246,21 @@ function brollQuality(measure: VideoMeasure, timeline: VideoTimelineProject, rea
       c.endMs > c.startMs &&
       (c.kind === "voice" || c.shotRole === "voice" || c.shotRole === "aroll" || (c.kind === "footage" && !c.shotRole)),
   );
+  const voiceIndex = new IntervalIndex(
+    voiceOrAroll,
+    (v) => v.startMs,
+    (v) => v.endMs,
+  );
+  const nonArollShots: { shot: VideoShot; idx: number }[] = [];
+  for (let i = 0; i < measure.shots.length; i++) {
+    const s = measure.shots[i] as VideoShot;
+    if (!s.aRoll && !s.flat) nonArollShots.push({ shot: s, idx: i });
+  }
+  const nonArollShotIndex = new IntervalIndex(
+    nonArollShots,
+    (entry) => entry.shot.startMs,
+    (entry) => entry.shot.endMs,
+  );
 
   for (const c of rawBrollClips) {
     if (!c.kineticBeat && !reader.declaredFreezeAt(c.startMs, c.endMs)) {
@@ -1820,8 +2282,8 @@ function brollQuality(measure: VideoMeasure, timeline: VideoTimelineProject, rea
       }
     }
 
-    const overlapsSpeech = voiceOrAroll.some((v) => v.startMs < c.endMs && v.endMs > c.startMs);
     const loudGain = c.audio?.gainDb !== undefined && c.audio.gainDb > L.brollVoiceClashDb;
+    const overlapsSpeech = loudGain && voiceIndex.hasOverlap(c.startMs, c.endMs);
     if (c.broll?.audioCleaned === false || (overlapsSpeech && loudGain)) {
       found.fix(
         "broll_audio_clash",
@@ -1836,15 +2298,14 @@ function brollQuality(measure: VideoMeasure, timeline: VideoTimelineProject, rea
     if (!hasColorGrade && !found.covers("broll_grade_mismatch", c.startMs, c.endMs)) {
       let bestIdx = -1;
       let bestOverlap = 0;
-      for (let i = 0; i < measure.shots.length; i++) {
-        const s = measure.shots[i] as VideoShot;
-        if (s.aRoll || s.flat) continue;
+      nonArollShotIndex.forEachMatching(false, c.endMs, c.startMs, ({ shot: s, idx }) => {
         const ov = overlaps(s, c);
-        if (ov >= 400 && ov > bestOverlap) {
+        if (ov >= 400 && (ov > bestOverlap || (ov === bestOverlap && (bestIdx < 0 || idx < bestIdx)))) {
           bestOverlap = ov;
-          bestIdx = i;
+          bestIdx = idx;
         }
-      }
+        return undefined;
+      });
       if (bestIdx >= 0) {
         const shot = measure.shots[bestIdx] as VideoShot;
         const neighbors = [measure.shots[bestIdx - 1], measure.shots[bestIdx + 1]].filter((adj): adj is VideoShot =>
@@ -1892,23 +2353,14 @@ const WHIP_TRANSITION = /whip|zoom[-_ ]?(?:in|out|through)/i;
 const isKineticCutClip = (clip: VideoTimelineClip) =>
   clip.kind === "motion" || clip.kind === "3d" || clip.shotRole === "title" || clip.shotRole === "card";
 
-function isKineticWhipAtCut(c: VideoCameraEvent, measure: VideoMeasure, reader: TimelineReader): boolean {
-  const cutsNear = measure.cutsMs.filter((cutMs) => Math.abs(cutMs - c.atMs) <= 350);
-  if (cutsNear.length === 0) return false;
-  return cutsNear.some((cutMs) => {
-    let hasWhip = false;
-    let hasKineticBorder = false;
-    for (const clip of reader.clips) {
-      if (!reader.isActiveTrack(clip) || clip.endMs <= clip.startMs) continue;
-      const startsAtEvent = Math.abs(clip.startMs - c.atMs) <= 350;
-      const endsAtEvent = Math.abs(clip.endMs - c.atMs) <= 350;
-      const bordersCut = Math.abs(clip.startMs - cutMs) <= 350 || Math.abs(clip.endMs - cutMs) <= 350;
-      if (startsAtEvent && clip.transitionIn?.type && WHIP_TRANSITION.test(clip.transitionIn.type)) hasWhip = true;
-      if (endsAtEvent && clip.transitionOut?.type && WHIP_TRANSITION.test(clip.transitionOut.type)) hasWhip = true;
-      if (bordersCut && isKineticCutClip(clip)) hasKineticBorder = true;
-    }
-    return hasWhip && hasKineticBorder;
-  });
+function isKineticWhipAtCut(c: VideoCameraEvent, sortedCuts: Float64Array, reader: TimelineReader): boolean {
+  if (sortedCuts.length === 0 || !reader.hasWhipNear(c.atMs, 350)) return false;
+  for (let k = lowerBoundNum(sortedCuts, c.atMs - 350); k < sortedCuts.length; k++) {
+    const cutMs = sortedCuts[k] as number;
+    if (cutMs - c.atMs > 350) break;
+    if (reader.hasKineticBorderNear(cutMs, 350)) return true;
+  }
+  return false;
 }
 
 function camera(
@@ -1917,17 +2369,22 @@ function camera(
   reference: ReferenceBlueprint | null,
   reader: TimelineReader,
   found: Findings,
+  shotIndex: IntervalIndex<VideoShot>,
 ) {
   const by = reference ? "the reference" : policy.source === "template" ? "this style" : "a talking head";
   const changes = measure.camera.filter(isScaleChange).sort((a, b) => a.atMs - b.atMs);
+  const sortedCuts =
+    policy.maxPunchesPerMin > 0 && measure.cutsMs.length > 0
+      ? Float64Array.from([...measure.cutsMs].sort((a, b) => a - b))
+      : new Float64Array(0);
   const nonWhipChanges =
-    policy.maxPunchesPerMin > 0 ? changes.filter((c) => !isKineticWhipAtCut(c, measure, reader)) : changes;
+    policy.maxPunchesPerMin > 0 ? changes.filter((c) => !isKineticWhipAtCut(c, sortedCuts, reader)) : changes;
   const limit = policy.maxScale + L.scaleSlack;
 
   if (policy.maxPunchesPerMin === 0) {
     const punchedByGroup = new Map<number, boolean>();
     for (const c of changes) {
-      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, c.atMs) ?? -1) : -1;
+      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, c.atMs, shotIndex) ?? -1) : -1;
       const punched = punchedByGroup.get(g) ?? false;
       // A reset answers the punch-in already found in the same setup; one with none before it is a change of its own.
       if (c.kind === "reset" && punched) {
@@ -1947,7 +2404,7 @@ function camera(
     const oversizedByGroup = new Map<number, number>();
     for (const c of changes) {
       const r = reach(c);
-      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, c.atMs) ?? -1) : -1;
+      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, c.atMs, shotIndex) ?? -1) : -1;
       if (r <= limit) {
         if (c.kind === "reset") oversizedByGroup.delete(g);
         continue;
@@ -1970,17 +2427,24 @@ function camera(
       );
     }
     // Rate: the scale changes in any minute of the video (excluding declared kinetic whip transitions at cuts).
+    let right = 0;
     for (let i = 0; i < nonWhipChanges.length; i++) {
       const first = nonWhipChanges[i] as VideoCameraEvent;
-      const inMinute = nonWhipChanges.filter((c) => c.atMs >= first.atMs && c.atMs - first.atMs < 60_000);
-      if (inMinute.length <= policy.maxPunchesPerMin) continue;
-      const over = inMinute[policy.maxPunchesPerMin] as VideoCameraEvent;
+      if (i > 0 && (nonWhipChanges[i - 1] as VideoCameraEvent).atMs === first.atMs) continue;
+      if (right < i) right = i;
+      while (right < nonWhipChanges.length && (nonWhipChanges[right] as VideoCameraEvent).atMs - first.atMs < 60_000) {
+        right++;
+      }
+      const count = right - i;
+      if (count <= policy.maxPunchesPerMin) continue;
+      const over = nonWhipChanges[i + policy.maxPunchesPerMin] as VideoCameraEvent;
+      const last = nonWhipChanges[right - 1] as VideoCameraEvent;
       found.fix(
         "unmotivated_punch_in",
-        `${inMinute.length} scale changes within a minute (${tc(first.atMs)}–${tc((inMinute[inMinute.length - 1] as VideoCameraEvent).atMs)}); ${by} makes ${policy.maxPunchesPerMin} at most.`,
+        `${count} scale changes within a minute (${tc(first.atMs)}–${tc(last.atMs)}); ${by} makes ${policy.maxPunchesPerMin} at most.`,
         `Keep the punch-ins that stress the key words, ${policy.maxPunchesPerMin} a minute at most, and hold the framing elsewhere.`,
         over.atMs,
-        (inMinute[inMinute.length - 1] as VideoCameraEvent).atMs,
+        last.atMs,
       );
       break;
     }
@@ -1989,7 +2453,7 @@ function camera(
   // In, out and in again on the same shot: the scale bouncing by itself.
   const bounces = policy.allowAlternatingZoom
     ? []
-    : alternations(changes, Math.max(2 * policy.minPunchSpacingMs, 6000), measure.shots);
+    : alternations(changes, Math.max(2 * policy.minPunchSpacingMs, 6000), measure.shots, shotIndex);
   for (const run of bounces)
     found.fix(
       "aba_zoom_oscillation",
@@ -2006,7 +2470,7 @@ function camera(
     const onShot = nonWhipChanges.filter((c) => c.via !== "across_cut");
     const lastByGroup = new Map<number, VideoCameraEvent>();
     for (const b of onShot) {
-      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, b.atMs) ?? -1) : -1;
+      const g = measure.shots.length > 0 ? (shotGroupAt(measure.shots, b.atMs, shotIndex) ?? -1) : -1;
       const a = lastByGroup.get(g);
       lastByGroup.set(g, b);
       if (!a) continue;
@@ -2071,11 +2535,21 @@ function stillness(
   }
 }
 
-function freezes(measure: VideoMeasure, reader: TimelineReader, found: Findings) {
+function freezes(measure: VideoMeasure, reader: TimelineReader, found: Findings, shotIndex: IntervalIndex<VideoShot>) {
+  if (measure.freezes.length === 0) return;
+  const darks = [...measure.flashes, ...measure.blacks];
+  const darkIndex = new IntervalIndex(
+    darks,
+    (b) => b.startMs,
+    (b) => b.endMs,
+  );
   for (const f of measure.freezes) {
-    const dark = [...measure.flashes, ...measure.blacks].some((b) => overlaps(b, f) >= f.durationMs / 2);
+    const dark =
+      f.durationMs <= 0 || f.endMs <= f.startMs
+        ? darks.some((b) => overlaps(b, f) >= f.durationMs / 2)
+        : darkIndex.someOverlapping(f.startMs, f.endMs, (b) => overlaps(b, f) >= f.durationMs / 2);
     if (dark || reader.declaredFreezeAt(f.startMs, f.endMs)) continue;
-    const shot = measure.shots.find((s) => s.startMs <= f.startMs + 1 && f.startMs < s.endMs);
+    const shot = shotIndex.firstOrigMatch(true, f.startMs + 1, f.startMs);
     if (f.durationMs >= L.freezeFixMs && (f.midShot || shot?.aRoll)) {
       found.fix(
         "mid_shot_freeze",
@@ -2242,7 +2716,12 @@ function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings
   }
 }
 
-function drift(measure: VideoMeasure, reference: ReferenceBlueprint, found: Findings) {
+function drift(
+  measure: VideoMeasure,
+  reference: ReferenceBlueprint,
+  found: Findings,
+  editMedian = medianShotMsOf(measure.shots),
+) {
   const theirs = reference.orientation;
   const ours = orientationOf(measure.picture?.width, measure.picture?.height);
   if (theirs && ours && theirs !== ours)
@@ -2252,7 +2731,6 @@ function drift(measure: VideoMeasure, reference: ReferenceBlueprint, found: Find
       `Render in the reference's shape (${theirs === "portrait" ? "1080×1920" : theirs === "landscape" ? "1920×1080" : "1080×1080"}).`,
     );
   const refMedian = reference.cadence.medianShotMs;
-  const editMedian = cadenceOf(measure).medianShotMs;
   if (
     refMedian === null ||
     editMedian === null ||

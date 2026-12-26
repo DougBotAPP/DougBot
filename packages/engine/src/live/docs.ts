@@ -1326,8 +1326,10 @@ export function createLiveDocs(deps: LiveDeps): LiveDocs {
       }
     };
     const deadline = Date.now() + timing.progressiveMs;
+    const hasHumanViewer = () => h.sessions.size > 0 || board.remoteOf(h.fileId).some((p) => p.kind === "person");
     const step = opts.progressive
       ? async () => {
+          if (Date.now() >= deadline || !hasHumanViewer()) return;
           await storeCaptured();
           const wait = Math.min(timing.stepMs, deadline - Date.now());
           if (wait > 0) await Bun.sleep(wait);

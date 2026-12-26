@@ -14,9 +14,13 @@ export interface Activity {
 }
 
 interface Entry extends Activity {
-  title: Set<string>;
-  /** The words of its index, each with how much of the index says it, 0 to 1. */
-  words: Map<string, number>;
+  bonus: number;
+  askedMask: number;
+}
+
+interface Posting {
+  idf: number;
+  list: { idx: number; tf: number }[];
 }
 
 /** Everyday names IBGE's index says another way, or that its words would send elsewhere. */
@@ -147,31 +151,60 @@ const stems = (text: string): string[] =>
     .filter((w) => w.length > 1 && !IGNORED.has(w))
     .map(stem);
 
-let loaded: { all: Entry[]; byCode: Map<number, Entry>; rarity: Map<string, number> } | null = null;
+let loaded: {
+  all: Entry[];
+  byCode: Map<number, Entry>;
+  postings: Map<string, Posting>;
+  unknownWeight: number;
+  accum: Float64Array;
+} | null = null;
 function load() {
   if (loaded) return loaded;
-  const all: Entry[] = ACTIVITY_LINES.split("\n").map((line) => {
-    const [code = "", companies = "", name = "", words = ""] = line.split("|");
-    return {
-      code: Number(code),
-      companies: Number(companies),
+  const lines = ACTIVITY_LINES.split("\n");
+  const all: Entry[] = new Array(lines.length);
+  const byCode = new Map<number, Entry>();
+  const rawPostings = new Map<string, { idx: number; tf: number }[]>();
+  for (let idx = 0; idx < lines.length; idx++) {
+    const [codeStr = "", companiesStr = "", name = "", wordsStr = ""] = (lines[idx] as string).split("|");
+    const code = Number(codeStr);
+    const companies = Number(companiesStr);
+    const division = Math.floor(code / 100000);
+    let askedMask = 0;
+    for (let k = 0; k < ASKED.length; k++) {
+      if ((ASKED[k] as (typeof ASKED)[number]).codes(division)) askedMask |= 1 << k;
+    }
+    const entry: Entry = {
+      code,
+      companies,
       name,
-      title: new Set(stems(name)),
-      words: new Map(
-        words
-          .split(" ")
-          .filter(Boolean)
-          .map((w) => {
-            const share = /\d$/.test(w) ? Number(w.at(-1)) : 0;
-            return [stem(w.replace(/\d$/, "")), (share + 1) / 10] as const;
-          }),
-      ),
+      bonus: 0.03 * Math.log10(1 + companies),
+      askedMask,
     };
-  });
-  const rarity = new Map<string, number>();
-  for (const e of all)
-    for (const w of new Set([...e.title, ...e.words.keys()])) rarity.set(w, (rarity.get(w) ?? 0) + 1);
-  loaded = { all, byCode: new Map(all.map((e) => [e.code, e])), rarity };
+    all[idx] = entry;
+    byCode.set(code, entry);
+    const title = new Set(stems(name));
+    const words = new Map<string, number>();
+    for (const w of wordsStr.split(" ")) {
+      if (!w) continue;
+      const share = /\d$/.test(w) ? Number(w.at(-1)) : 0;
+      words.set(stem(w.replace(/\d$/, "")), (share + 1) / 10);
+    }
+    for (const w of new Set([...title, ...words.keys()])) {
+      const tf = title.has(w) ? 1 : 0.75 * (words.get(w) ?? 0) ** 0.5;
+      let list = rawPostings.get(w);
+      if (!list) {
+        list = [];
+        rawPostings.set(w, list);
+      }
+      list.push({ idx, tf });
+    }
+  }
+  const n = all.length;
+  const postings = new Map<string, Posting>();
+  for (const [w, list] of rawPostings) {
+    postings.set(w, { idf: Math.log(1 + n / list.length), list });
+  }
+  loaded = { all, byCode, postings, unknownWeight: Math.log(1 + n), accum: new Float64Array(n) };
   return loaded;
 }
 
@@ -189,7 +222,7 @@ export const activityCode = (code: number): string =>
 
 /** The codes a kind of business is registered under, the likeliest first; none when no word of it is known. */
 export function findActivities(text: string, max = 4): Activity[] {
-  const { all, byCode, rarity } = load();
+  const { all, byCode, postings, unknownWeight, accum } = load();
   // A code given as one: 8630504, 8630-5/04.
   const given = [...text.matchAll(/\b\d{4}-?\d\/?\d{2}\b/g)].flatMap((m) => {
     const e = byCode.get(Number(m[0].replace(/\D/g, "")));
@@ -197,33 +230,58 @@ export function findActivities(text: string, max = 4): Activity[] {
   });
   if (given.length > 0) return given.slice(0, max);
   const said = plain(text);
-  const asked = ASKED.filter((a) => a.words.test(said));
+  let askedMask = 0;
+  let rest = said;
+  for (let k = 0; k < ASKED.length; k++) {
+    const a = ASKED[k] as (typeof ASKED)[number];
+    if (a.words.test(said)) {
+      askedMask |= 1 << k;
+      rest = rest.replace(a.words, " ");
+    }
+  }
   // A maker, a wholesaler or a renter of it isn't the everyday shop.
-  if (!asked.some((a) => ASKED.indexOf(a) < 3)) {
+  if ((askedMask & 0b111) === 0) {
     for (const [words, codes] of SAID)
       if (words.test(said)) return codes.flatMap((c) => activityByCode(c) ?? []).slice(0, max);
   }
   // What asks for a kind of trade isn't what is traded: "distribuidora de bebidas" looks for drinks, in wholesale.
-  const rest = asked.reduce((t, a) => t.replace(a.words, " "), said);
-  const query = [...new Set(stems(stems(rest).length > 0 ? rest : said))];
+  const restStems = stems(rest);
+  const query = [...new Set(restStems.length > 0 ? restStems : stems(said))];
   if (query.length === 0) return [];
-  const weight = (w: string) => Math.log(1 + all.length / (rarity.get(w) ?? all.length));
-  const whole = query.reduce((sum, w) => sum + (rarity.has(w) ? weight(w) : Math.log(1 + all.length)), 0);
-  const ranked = all
-    .map((e) => {
-      let score = 0;
-      for (const w of query) score += weight(w) * (e.title.has(w) ? 1 : 0.75 * (e.words.get(w) ?? 0) ** 0.5);
-      if (score === 0) return { e, score };
-      score /= whole;
+  let whole = 0;
+  const touched: number[] = [];
+  const ranked: { idx: number; e: Entry; score: number }[] = [];
+  try {
+    for (const w of query) {
+      const posting = postings.get(w);
+      if (!posting) {
+        whole += unknownWeight;
+        continue;
+      }
+      const wIdf = posting.idf;
+      whole += wIdf;
+      for (const { idx, tf } of posting.list) {
+        if (accum[idx] === 0) touched.push(idx);
+        accum[idx] = (accum[idx] as number) + wIdf * tf;
+      }
+    }
+    for (const idx of touched) {
+      let score = (accum[idx] as number) / whole;
       // Half of what was said, or it is another trade.
-      if (score < 0.35) return { e, score: 0 };
-      score += 0.03 * Math.log10(1 + e.companies);
-      const division = Math.floor(e.code / 100000);
-      for (const a of ASKED) if (a.codes(division) !== asked.includes(a)) score *= 0.5;
-      return { e, score };
-    })
-    .filter((r) => r.score > 0)
-    .sort((a, b) => b.score - a.score);
+      if (score < 0.35) continue;
+      const e = all[idx] as Entry;
+      score += e.bonus;
+      let diff = e.askedMask ^ askedMask;
+      while (diff !== 0) {
+        diff &= diff - 1;
+        score *= 0.5;
+      }
+      if (score > 0) ranked.push({ idx, e, score });
+    }
+  } finally {
+    for (const idx of touched) accum[idx] = 0;
+  }
+  ranked.sort((a, b) => b.score - a.score || a.idx - b.idx);
   const best = ranked[0]?.score ?? 0;
   return ranked
     .filter((r) => r.score >= best * 0.82)

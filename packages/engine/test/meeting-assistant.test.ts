@@ -2236,4 +2236,96 @@ describe("human turn-taking, barge-in, GPT-Live 1.2 streaming & conversation int
 
     await silenceAll(w, id);
   }, 20_000);
+
+  test("deduplicates resolveOwnOpenAiKey and readMeetingSession within one live utterance while re-checking queued turns", async () => {
+    const w = await world();
+    await updateMeetingSettings(w.deps, f.owner.id, f.org.id, { speechMode: "chain" });
+    const id = await join(w);
+    const sealed = await sealSecret(f.keyWrapper, "sk-dedup-byok-1234", `live-voice-key|${f.org.id}`);
+    await f.db.insert(schema.liveVoiceKeys).values({
+      orgId: f.org.id,
+      ...sealed,
+      keyHint: "1234",
+      updatedBy: f.owner.id,
+    });
+    w.deps.synthesizeSpeech = undefined;
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      createVoice: () => ({
+        id: "gpt-live",
+        model: "gpt-live-1.2",
+        async *speakStream() {
+          yield new Uint8Array(24_000);
+        },
+        async speakPcm() {
+          return { pcm: new Uint8Array(24_000), model: "gpt-live-1.2", voice: "tempo", durationMs: 500 };
+        },
+        closeSession() {},
+        closeAll() {},
+      }),
+    });
+
+    const sessionRow = await row(id);
+    const queries: string[] = [];
+    const client = (f.db as unknown as { $client: { query: (...args: unknown[]) => Promise<unknown> } }).$client;
+    const orig = client.query.bind(client);
+    client.query = async (text: unknown, ...rest: unknown[]) => {
+      queries.push(typeof text === "string" ? text : String((text as { text?: string })?.text ?? ""));
+      return orig(text, ...rest);
+    };
+    try {
+      const res = await speakInMeeting(w.deps, sessionRow, { text: "Oi pessoal!", kind: "holding" });
+      expect(res.ok).toBe(true);
+      const lvLookups = queries.filter((q) => q.includes("live_voice_keys"));
+      const sessionSelects = queries.filter((q) => q.includes("select ") && q.includes("meeting_sessions"));
+      // Single utterance turn resolves own OpenAI key ONCE (not twice across availability + synthesis).
+      expect(lvLookups).toHaveLength(1);
+      // Holding utterance reuses freshly read session across floor/startLine and skips post-playback screenShare read.
+      expect(sessionSelects.length).toBeLessThanOrEqual(4);
+    } finally {
+      client.query = orig;
+    }
+
+    // Queued utterance behind an active line must still re-check key/wallet availability when its turn starts.
+    let walletReady: "ready" | "empty" = "ready";
+    await f.db.delete(schema.liveVoiceKeys).where(eq(schema.liveVoiceKeys.orgId, f.org.id));
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let callsCount = 0;
+    w.deps.gptLiveVoiceFor = createMeetingGptLiveResolver({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      houseApiKey: "sk-house-queued",
+      wallet: {
+        ready: async () => walletReady,
+        charge: async () => {},
+      },
+      createVoice: () => ({
+        id: "gpt-live",
+        model: "gpt-live-1.2",
+        async *speakStream() {
+          callsCount++;
+          if (callsCount === 1) await firstGate;
+          yield new Uint8Array(24_000);
+        },
+        async speakPcm() {
+          return { pcm: new Uint8Array(24_000), model: "gpt-live-1.2", voice: "tempo", durationMs: 500 };
+        },
+        closeSession() {},
+        closeAll() {},
+      }),
+    });
+    const first = speakInMeeting(w.deps, await row(id), { text: "Primeira linha.", kind: "answer" });
+    const second = speakInMeeting(w.deps, await row(id), { text: "Segunda linha.", kind: "answer" });
+    // Drain wallet while second is queued behind first: second must NOT reuse stale wallet access.
+    await until("first line entered speakStream", () => callsCount === 1);
+    walletReady = "empty";
+    releaseFirst();
+    expect((await first).ok).toBe(true);
+    expect((await second).ok).toBe(false);
+    await silenceAll(w, id);
+  }, 20_000);
 });

@@ -5,7 +5,13 @@ import { getAgent } from "./agents";
 import { editsAgent, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches, howToPresenceKey, strategiesPresenceKey, teamMemoryPresenceKey } from "./cache";
+import {
+  caches,
+  howToPresenceKey,
+  invalidateBrandMissing,
+  strategiesPresenceKey,
+  teamMemoryPresenceKey,
+} from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { getIssue, type IssueView, setCriterion, updateIssue, type WorkActor } from "./issues";
@@ -536,6 +542,7 @@ handlers["skill.created"] = async (deps, a, _userId, direction) => {
     .update(schema.skills)
     .set({ deletedAt: direction === "undo" ? new Date() : null, updatedAt: new Date() })
     .where(eq(schema.skills.id, skill.id));
+  if (!skill.ownerUserId) invalidateBrandMissing(a.orgId);
   // Its how-tos come back while it is gone, and leave again with it.
   if (noteIds.length > 0)
     await setMemory(

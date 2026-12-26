@@ -1,6 +1,8 @@
-import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, eq, gte, inArray, isNull, lte, schema, sql } from "@dougbot/db";
+import { invalidateBrandMissing } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
+import { messageAt, uuidV7Window } from "../message-place";
 import { PermanentJobError } from "../outbox";
 import { type SkillDeps, saveSkill, teamSkillReader } from "../skills";
 import type { DougSkillItem } from "./create";
@@ -51,16 +53,26 @@ export async function installDougSkills(deps: SkillDeps, orgId: string, payload:
   const items = (Array.isArray(payload.items) ? payload.items : []) as DougSkillItem[];
   if (!cardId || !userId || !url || items.length === 0) throw new PermanentJobError("doug_team.skills: bad payload");
   const out: DougSkillsOutcome = { installed: [], given: [], failed: [] };
-  const [card] = await deps.db
-    .select({
-      state: sql<string>`${messages.meta}->'actionCard'->>'state'`,
-      // What a try before this one already put on the card: a repeat adds none of them again.
-      listed: sql<string[]>`coalesce(${messages.meta}->'actionCard'->'created'->'skillIds', '[]'::jsonb)`,
-      // When the card was posted: a skill from this link made after it is this job's work (or a repeat's).
-      since: messages.createdAt,
-    })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, cardId)));
+  const cardWindow = uuidV7Window(cardId);
+  const loadCard = (window: { from: Date; to: Date } | null) =>
+    deps.db
+      .select({
+        state: sql<string>`${messages.meta}->'actionCard'->>'state'`,
+        // What a try before this one already put on the card: a repeat adds none of them again.
+        listed: sql<string[]>`coalesce(${messages.meta}->'actionCard'->'created'->'skillIds', '[]'::jsonb)`,
+        // When the card was posted: a skill from this link made after it is this job's work (or a repeat's).
+        since: messages.createdAt,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.id, cardId),
+          ...(window ? [gte(messages.createdAt, window.from), lte(messages.createdAt, window.to)] : []),
+        ),
+      );
+  let [card] = await loadCard(cardWindow);
+  if (!card && cardWindow) [card] = await loadCard(null);
   const listed = new Set<string>(Array.isArray(card?.listed) ? card.listed : []);
   // Undone, denied or replaced: nothing to install or give.
   if (card?.state === "undone" || card?.state === "denied" || card?.state === "superseded") return out;
@@ -69,7 +81,13 @@ export async function installDougSkills(deps: SkillDeps, orgId: string, payload:
   const have = new Map(
     (
       await deps.db
-        .select({ id: skills.id, slug: skills.slug })
+        .select({
+          id: skills.id,
+          slug: skills.slug,
+          metadata: skills.metadata,
+          sourceUrl: skills.sourceUrl,
+          createdAt: skills.createdAt,
+        })
         .from(skills)
         .where(
           and(
@@ -82,7 +100,7 @@ export async function installDougSkills(deps: SkillDeps, orgId: string, payload:
             ),
           ),
         )
-    ).map((r) => [r.slug, r.id]),
+    ).map((r) => [r.slug, r]),
   );
   const missing = items.filter((i) => !have.has(i.slug));
   const made = new Map<string, string>();
@@ -117,73 +135,91 @@ export async function installDougSkills(deps: SkillDeps, orgId: string, payload:
   // this job's tries put it here: marked with this card, or installed from the team's own link after the card was
   // posted (a repeat after a failure). One a person installed before, even from the same link, keeps its `metadata`
   // as it is and stays theirs.
+  const toMark = new Map<string, Record<string, unknown>>();
   for (const item of items) {
-    const id = have.get(item.slug);
-    if (!id || made.has(item.slug)) continue;
-    const [row] = await deps.db
-      .select({ metadata: skills.metadata, sourceUrl: skills.sourceUrl, createdAt: skills.createdAt })
-      .from(skills)
-      .where(eq(skills.id, id));
-    const meta = row?.metadata ?? {};
-    const marked = meta.dougTeam === cardId;
-    const ours = marked || (row?.sourceUrl === item.source && card !== undefined && row.createdAt > card.since);
+    const row = have.get(item.slug);
+    if (!row || made.has(item.slug)) continue;
+    const meta = row.metadata ?? {};
+    const marked = meta.dougTeam === cardId || toMark.has(row.id);
+    const ours = marked || (row.sourceUrl === item.source && card !== undefined && row.createdAt > card.since);
     if (!ours) continue;
     // Counted on the receipt even when the mark was already there and the list missed it (a try that failed after
     // marking it).
-    if (!listed.has(id)) fresh.add(id);
+    if (!listed.has(row.id)) fresh.add(row.id);
     if (marked) continue;
+    toMark.set(row.id, { ...meta, dougTeam: cardId, ...(item.license ? { license: item.license } : {}) });
+  }
+  if (toMark.size === 1) {
+    const [[id, metadata]] = [...toMark.entries()] as [[string, Record<string, unknown>]];
     await deps.db
       .update(skills)
-      .set({ metadata: { ...meta, dougTeam: cardId, ...(item.license ? { license: item.license } : {}) } })
-      .where(eq(skills.id, id));
+      .set({ metadata })
+      .where(and(eq(skills.orgId, orgId), eq(skills.id, id)));
+  } else if (toMark.size > 1) {
+    const values = sql.join(
+      [...toMark.entries()].map(([id, metadata]) => sql`(${id}::uuid, ${JSON.stringify(metadata)}::jsonb)`),
+      sql`, `,
+    );
+    await deps.db.execute(
+      sql`update ${skills} set metadata = v.metadata from (values ${values}) as v(id, metadata) where ${skills.orgId} = ${orgId}::uuid and ${skills.id} = v.id`,
+    );
   }
   // Given only to the team's agents still here.
+  const allAgentIds = [...new Set(items.flatMap((i) => i.agentIds))];
   const live = new Set(
-    (
-      await deps.db
-        .select({ id: agents.id })
-        .from(agents)
-        .where(
-          and(
-            eq(agents.orgId, orgId),
-            isNull(agents.archivedAt),
-            inArray(
-              agents.id,
-              items.flatMap((i) => i.agentIds),
-            ),
-          ),
-        )
-    ).map((a) => a.id),
+    allAgentIds.length === 0
+      ? []
+      : (
+          await deps.db
+            .select({ id: agents.id })
+            .from(agents)
+            .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), inArray(agents.id, allAgentIds)))
+        ).map((a) => a.id),
   );
+  const assignments: { orgId: string; agentId: string; skillId: string; enabled: boolean }[] = [];
+  const seenPairs = new Set<string>();
   for (const item of items) {
-    const skillId = made.get(item.slug) ?? have.get(item.slug);
+    const skillId = made.get(item.slug) ?? have.get(item.slug)?.id;
     const to = item.agentIds.filter((id) => live.has(id));
     if (!skillId || to.length === 0) continue;
+    for (const agentId of to) {
+      const pairKey = `${agentId}:${skillId}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      assignments.push({ orgId, agentId, skillId, enabled: true });
+    }
+    out.given.push(item.slug);
+  }
+  if (assignments.length > 0) {
     await deps.db
       .insert(agentSkills)
-      .values(to.map((agentId) => ({ orgId, agentId, skillId, enabled: true })))
+      .values(assignments)
       .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
-    out.given.push(item.slug);
   }
   // Desfazer during this job (a slow download): the card was undone after it was read, so what this try installed goes
   // with it, and its deliveries too. The card's lists keep nothing of it either.
-  if (await undoneSince(deps, orgId, cardId)) {
+  if (await undoneSince(deps, orgId, cardId, card.since)) {
     await takeBackInstalled(deps, orgId, cardId);
     return { installed: out.installed, given: [], failed: out.failed };
   }
   // The card's own lists, merged under a row lock so two folders' jobs at once each add theirs: the skills Desfazer
   // takes back (`skillIds`) and the ones that failed for good (`failedSkills`, which the receipt shows with its code).
-  if (fresh.size > 0 || out.failed.length > 0) await mergeCardCreated(deps, orgId, cardId, [...fresh], out.failed);
+  if (fresh.size > 0 || out.failed.length > 0) {
+    await mergeCardCreated(deps, orgId, cardId, card.since, [...fresh], out.failed);
+  }
   if (out.given.length > 0) await publishAgentsChanged(deps.pubsub, orgId);
   return out;
 }
 
 /** Whether the card reads undone now (it may have been undone while the job installed its skills). */
-async function undoneSince(deps: SkillDeps, orgId: string, cardId: string) {
-  const [row] = await deps.db
-    .select({ state: sql<string>`${messages.meta}->'actionCard'->>'state'` })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, cardId)));
+async function undoneSince(deps: SkillDeps, orgId: string, cardId: string, since: Date) {
+  const load = (pruned: boolean) =>
+    deps.db
+      .select({ state: sql<string>`${messages.meta}->'actionCard'->>'state'` })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), pruned ? messageAt(cardId, since) : eq(messages.id, cardId)));
+  let [row] = await load(true);
+  if (!row) [row] = await load(false);
   return row?.state === "undone" || row?.state === "denied" || row?.state === "superseded";
 }
 
@@ -204,6 +240,7 @@ async function takeBackInstalled(deps: SkillDeps, orgId: string, cardId: string)
     .set({ deletedAt: new Date() })
     .where(and(eq(skills.orgId, orgId), inArray(skills.id, ids)));
   await deps.db.delete(agentSkills).where(and(eq(agentSkills.orgId, orgId), inArray(agentSkills.skillId, ids)));
+  invalidateBrandMissing(orgId);
 }
 
 /** Adds to a created card's `created.skillIds` and `created.failedSkills`, reading it again under a row lock. */
@@ -211,16 +248,20 @@ async function mergeCardCreated(
   deps: SkillDeps,
   orgId: string,
   cardId: string,
+  since: Date,
   skillIds: string[],
   failed: DougSkillsOutcome["failed"],
 ) {
   await deps.db.transaction(async (raw) => {
     const tx = raw as unknown as typeof deps.db;
-    const [row] = await tx
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, cardId)))
-      .for("update");
+    const loadForUpdate = (pruned: boolean) =>
+      tx
+        .select({ meta: messages.meta, createdAt: messages.createdAt })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), pruned ? messageAt(cardId, since) : eq(messages.id, cardId)))
+        .for("update");
+    let [row] = await loadForUpdate(true);
+    if (!row) [row] = await loadForUpdate(false);
     const meta = (row?.meta ?? {}) as Record<string, unknown>;
     const actionCard = (meta.actionCard ?? {}) as Record<string, unknown>;
     if (actionCard.state !== "created") return;
@@ -240,6 +281,6 @@ async function mergeCardCreated(
     await tx
       .update(messages)
       .set({ meta: { ...meta, actionCard: next } })
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, cardId)));
+      .where(and(eq(messages.orgId, orgId), row ? messageAt(cardId, row.createdAt) : eq(messages.id, cardId)));
   });
 }

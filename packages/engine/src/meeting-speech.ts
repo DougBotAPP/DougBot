@@ -576,14 +576,33 @@ function languageHintOf(text: string): "pt" | "en" {
   return /\b(the|hold on|hi everyone|done,|i'll|let me|screen|can't)\b/.test(lower) ? "en" : "pt";
 }
 
+/** Resolves voice availability and GPT-Live access once for a single utterance turn. */
+async function resolveVoiceForTurn(
+  deps: Pick<MeetingDeps, "voiceOut" | "gptLiveVoice" | "gptLiveVoiceFor" | "synthesizeSpeech">,
+  orgId: string,
+  speechMode: string,
+): Promise<{ voiced: boolean; gptAccess: MeetingGptLiveAccess | null }> {
+  if (deps.synthesizeSpeech) return { voiced: true, gptAccess: null };
+  if (speechMode === "local_only") return { voiced: false, gptAccess: null };
+  const gptAccess = await resolveGptLive(deps, orgId);
+  if (gptAccess) return { voiced: true, gptAccess };
+  const eleven = Boolean(deps.voiceOut && ((await deps.voiceOut.availableFor?.(orgId)) ?? true));
+  return { voiced: eleven, gptAccess: null };
+}
+
 async function soundOf(
   deps: MeetingDeps,
   session: MeetingSessionRow,
   line: { id: string; text: string; kind: MeetingUtteranceKind },
   signal: AbortSignal,
+  prefetchedGptAccess?: { resolved: true; access: MeetingGptLiveAccess | null },
 ): Promise<SoundSource> {
   const chosen = await configuredVoiceOf(deps, session.orgId);
-  const gptAccess = deps.synthesizeSpeech ? null : await resolveGptLive(deps, session.orgId);
+  const gptAccess = deps.synthesizeSpeech
+    ? null
+    : prefetchedGptAccess
+      ? prefetchedGptAccess.access
+      : await resolveGptLive(deps, session.orgId);
   const maker = deps.synthesizeSpeech ?? gptAccess?.voice ?? deps.voiceOut;
   if (!maker) throw new Error("no voice engine");
 
@@ -705,14 +724,15 @@ async function moveLine(
   return row ?? null;
 }
 
-/** The session's one `speaking` place, waiting for whoever has it. False: cancelled, or it never came free. */
+/** The session's one `speaking` place, waiting for whoever has it. `took: false`: cancelled, or it never came free. */
 async function takeFloor(
   deps: MeetingDeps,
   session: MeetingSessionRow,
   id: string,
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<{ took: boolean; waited: boolean }> {
   const until = Date.now() + TURN_WAIT_MS;
+  let waited = false;
   while (!signal.aborted && Date.now() < until) {
     const lost = await deps.db
       .update(meetingUtterances)
@@ -761,12 +781,13 @@ async function takeFloor(
           startedAt: new Date(),
         }),
       );
-      return took !== null;
+      return { took: took !== null, waited };
     } catch {
+      waited = true;
       await pause(400, signal);
     }
   }
-  return false;
+  return { took: false, waited };
 }
 
 /** The words as the worker keeps them for its `media_state`, within its 2 KiB. */
@@ -789,6 +810,7 @@ async function startLine(
   session: MeetingSessionRow,
   line: { id: string; text: string },
   signal: AbortSignal,
+  freshSession?: MeetingSessionRow,
 ): Promise<MeetingMediaLink> {
   if (signal.aborted) throw new PreStartCancelError("cancelled");
   // Cross-replica cancellation fence: verify utterance row, live session, and governance pause right before unmuting.
@@ -797,7 +819,7 @@ async function startLine(
     .from(meetingUtterances)
     .where(eq(meetingUtterances.id, line.id));
   if (utt?.status !== "speaking") throw new PreStartCancelError(utt?.reason ?? "cancelled");
-  const fresh = await readMeetingSession(deps, session.orgId, session.id);
+  const fresh = freshSession ?? (await readMeetingSession(deps, session.orgId, session.id));
   const refusal = fresh ? mediaRefusal(deps.bridge, fresh, "microphone") : "not_live";
   if (!fresh || refusal) throw new PreStartCancelError(refusal ?? "not_live");
   if (await checkGuardrailPause(deps.db, fresh.orgId, { agentId: fresh.agentId, personWaiting: false })) {
@@ -828,18 +850,21 @@ async function waitForClearFloor(
   session: MeetingSessionRow,
   deadline: number,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
   const link = mediaLinkOf(deps.bridge, session);
-  if (!link) return;
+  if (!link) return false;
+  let waited = false;
   while (!signal.aborted && Date.now() < deadline) {
     const status = await link.media.mediaStatus(link.workerUrl, session.id).catch(() => null);
-    if (!status) return;
+    if (!status) return waited;
     const active = status.participantSpeaking === true;
     const recentGap =
       typeof status.lastParticipantSpeechMs === "number" && status.lastParticipantSpeechMs < FLOOR_GAP_MS;
-    if (!active && !recentGap) return;
+    if (!active && !recentGap) return waited;
+    waited = true;
     await pause(220, signal);
   }
+  return waited;
 }
 
 /** Sends one PCM chunk with backpressure retry and periodic DB/guardrail checks. */
@@ -1146,29 +1171,34 @@ async function sayLine(
     }
     return { ok: false, reason };
   }
-  if (!(await takeFloor(deps, session, line.id, signal))) {
+  const floor = await takeFloor(deps, session, line.id, signal);
+  if (!floor.took) {
     await moveLine(deps, line.id, ["queued"], { status: "cancelled", reason: "cancelled", endedAt: new Date() });
     return { ok: false, reason: "cancelled" };
   }
-  // Re-check right after acquiring the floor in case the turn finished or screen switched while waiting in queue.
-  const freshAfterFloor = await readMeetingSession(deps, asked.orgId, asked.id);
-  const staleAfterFloor = freshAfterFloor ? await staleReasonOf(deps, freshAfterFloor, line) : "superseded";
-  if (staleAfterFloor) {
-    await moveLine(deps, line.id, ["speaking"], { status: "cancelled", reason: "superseded", endedAt: new Date() });
-    return { ok: false, reason: "superseded" };
+  // Re-check only when `takeFloor` actually waited; on immediate floor acquisition reuse the session just read.
+  const freshAfterFloor = floor.waited ? await readMeetingSession(deps, asked.orgId, asked.id) : session;
+  if (floor.waited) {
+    const staleAfterFloor = freshAfterFloor ? await staleReasonOf(deps, freshAfterFloor, line) : "superseded";
+    if (staleAfterFloor) {
+      await moveLine(deps, line.id, ["speaking"], { status: "cancelled", reason: "superseded", endedAt: new Date() });
+      return { ok: false, reason: "superseded" };
+    }
   }
   // Polite turn-taking: share one floor-wait deadline across the utterance so it never double-waits.
   const floorDeadline = Date.now() + (line.kind === "holding" ? FLOOR_WAIT_HOLDING_MS : FLOOR_WAIT_MS);
-  await waitForClearFloor(deps, session, floorDeadline, signal);
+  const waitedFloor = await waitForClearFloor(deps, session, floorDeadline, signal);
   if (signal.aborted) {
     await moveLine(deps, line.id, ["speaking"], { status: "cancelled", reason: "cancelled", endedAt: new Date() });
     return { ok: false, reason: "cancelled" };
   }
-  const freshBeforeMic = await readMeetingSession(deps, asked.orgId, asked.id);
-  const staleBeforeMic = freshBeforeMic ? await staleReasonOf(deps, freshBeforeMic, line) : "superseded";
-  if (staleBeforeMic) {
-    await moveLine(deps, line.id, ["speaking"], { status: "cancelled", reason: "superseded", endedAt: new Date() });
-    return { ok: false, reason: "superseded" };
+  const freshBeforeMic = waitedFloor ? await readMeetingSession(deps, asked.orgId, asked.id) : freshAfterFloor;
+  if (waitedFloor) {
+    const staleBeforeMic = freshBeforeMic ? await staleReasonOf(deps, freshBeforeMic, line) : "superseded";
+    if (staleBeforeMic) {
+      await moveLine(deps, line.id, ["speaking"], { status: "cancelled", reason: "superseded", endedAt: new Date() });
+      return { ok: false, reason: "superseded" };
+    }
   }
   await refreshMeetingLive(deps, session.id);
   let ending: Ending = { status: "failed", reason: "worker" };
@@ -1185,7 +1215,7 @@ async function sayLine(
   try {
     if (ready.kind === "buffer") {
       startAttempted = true;
-      link = await startLine(deps, session, line, signal);
+      link = await startLine(deps, session, line, signal, freshBeforeMic ?? undefined);
       ending = await stream(deps, session, link, line.id, ready.pcm, signal);
     } else {
       // Reserve worst-case wallet credits atomically BEFORE opening OpenAI on Cloud house key.
@@ -1264,7 +1294,7 @@ async function sayLine(
             ending = { status: "cancelled", ...(staleNow ? { reason: staleNow } : {}) };
           } else {
             startAttempted = true;
-            link = await startLine(deps, session, line, signal);
+            link = await startLine(deps, session, line, signal, latestBeforeStart ?? undefined);
             handedToStreamLive = true;
             const live = await streamLive(
               deps,
@@ -1364,7 +1394,7 @@ async function sayLine(
       channelId: session.channelId,
     }).catch(() => {});
   }
-  const latest = spoken ? await readMeetingSession(deps, session.orgId, session.id) : null;
+  const latest = spoken && line.kind !== "holding" ? await readMeetingSession(deps, session.orgId, session.id) : null;
   const followUpWindow = latest?.screenShare ? MEETING_PRESENTING_FOLLOW_UP_MS : MEETING_FOLLOW_UP_MS;
   await refreshMeetingLive(
     deps,
@@ -1409,19 +1439,20 @@ export async function speakInMeeting(
   const done = Promise.withResolvers<void>();
   lane.tail = previous.then(() => done.promise);
   lane.open++;
+  const aloneInLane = lane.open === 1;
   try {
     if (await checkGuardrailPause(deps.db, asked.orgId, { agentId: asked.agentId, personWaiting: false })) {
       return { ok: false, reason: "paused" };
     }
-    const [voiced, dlp] = await Promise.all([
-      meetingVoiceAvailable(deps, asked.orgId, asked.speechMode),
+    const [voiceTurn, dlp] = await Promise.all([
+      resolveVoiceForTurn(deps, asked.orgId, asked.speechMode),
       checkGuardrailDlp(deps.db, asked.orgId, words, {
         target: { type: "meeting_session", id: asked.id },
         agentId: asked.agentId,
         channelId: asked.channelId,
       }),
     ]);
-    const reason = !voiced ? "no_voice" : dlp.text === null ? "blocked" : null;
+    const reason = !voiceTurn.voiced ? "no_voice" : dlp.text === null ? "blocked" : null;
     await deps.db.insert(meetingUtterances).values({
       id,
       orgId: asked.orgId,
@@ -1445,18 +1476,23 @@ export async function speakInMeeting(
     const lineStop = new AbortController();
     const signal = AbortSignal.any([laneSignal, lineStop.signal]);
     lane.lines.set(id, { turnId: input.turnId ?? null, stop: lineStop });
+    // Reuse the GPT-Live access resolved above when this utterance didn't wait behind an earlier line on the lane
+    // (avoiding a duplicate `resolveOwnOpenAiKey` + wallet probe while preserving fresh re-checks after queue waits).
+    const prefetched = aloneInLane ? { resolved: true as const, access: voiceTurn.gptAccess } : undefined;
     // Buffer-based engines synthesize eagerly while waiting in queue; live streaming engines open only at their turn.
-    const makeSound = () =>
-      soundOf(deps, asked, line, signal).catch((error) => {
+    const makeSound = (reusePrefetched: boolean) =>
+      soundOf(deps, asked, line, signal, reusePrefetched ? prefetched : undefined).catch((error) => {
         if (!signal.aborted) deps.log?.warn("meeting speech not made", { sessionId: asked.id, error: String(error) });
         return null;
       });
-    const eagerSound = deps.synthesizeSpeech || (!deps.gptLiveVoice && !deps.gptLiveVoiceFor) ? makeSound() : null;
+    const eagerSound = deps.synthesizeSpeech || (!deps.gptLiveVoice && !deps.gptLiveVoiceFor) ? makeSound(true) : null;
     await previous;
-    return await sayLine(deps, asked, line, eagerSound ?? makeSound(), signal).catch((error): SpeakResult => {
-      deps.log?.warn("meeting speech failed", { sessionId: asked.id, error: String(error) });
-      return { ok: false, reason: "failed" };
-    });
+    return await sayLine(deps, asked, line, eagerSound ?? makeSound(aloneInLane), signal).catch(
+      (error): SpeakResult => {
+        deps.log?.warn("meeting speech failed", { sessionId: asked.id, error: String(error) });
+        return { ok: false, reason: "failed" };
+      },
+    );
   } finally {
     lane.lines.delete(id);
     lane.open--;

@@ -422,4 +422,76 @@ describe("the skills job", () => {
       .where(and(eq(schema.skills.orgId, f.org.id), inArray(schema.skills.id, after)));
     expect(live.every((s) => s.deletedAt !== null)).toBe(true);
   });
+
+  test("batched retry marks multiple card-owned skills, preserves person-owned skills, deduplicates assignments, and handles backdated cards", async () => {
+    f = await setup({ rightHand: true });
+    const made = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["doug", "rosa", "junin"] });
+    const beforeSkillIds = (await cardOf(made.messageId)).created?.skillIds ?? [];
+    const orgAgents = await f.db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(eq(schema.agents.orgId, f.org.id));
+    const agentIds = orgAgents.map((a) => a.id);
+    // Backdate the card well outside the UUIDv7 window to verify unpruned fallback works cleanly.
+    const oldCardDate = new Date(Date.now() - 3 * 24 * 3600_000);
+    await f.db.update(schema.messages).set({ createdAt: oldCardDate }).where(eq(schema.messages.id, made.messageId));
+
+    const items: DougSkillItem[] = [];
+    // 1. Pre-existing person skill (created BEFORE card): must keep its metadata untouched.
+    const personSlug = "person-owned-skill";
+    await f.db.insert(schema.skills).values({
+      orgId: f.org.id,
+      slug: personSlug,
+      name: personSlug,
+      description: "Mine",
+      body: "Body",
+      source: "url",
+      sourceUrl: `https://github.com/acme/skills/tree/abc123/skills/${personSlug}`,
+      metadata: { custom: "keep" },
+      createdByUserId: f.owner.id,
+      createdAt: new Date(oldCardDate.getTime() - 60_000),
+    });
+    items.push({
+      slug: personSlug,
+      dir: `skills/${personSlug}`,
+      source: `https://github.com/acme/skills/tree/abc123/skills/${personSlug}`,
+      agentIds: [agentIds[0]!, agentIds[0]!], // duplicate agentId tests bulk upsert deduplication
+      license: "MIT",
+    });
+    // 2. Three unmarked skills installed after the card (simulating a partial prior try).
+    for (let i = 0; i < 3; i++) {
+      const slug = `team-retry-${i}`;
+      const source = `https://github.com/acme/skills/tree/abc123/skills/${slug}`;
+      await f.db.insert(schema.skills).values({
+        orgId: f.org.id,
+        slug,
+        name: slug,
+        description: `Retry ${i}`,
+        body: `Body ${i}`,
+        source: "url",
+        sourceUrl: source,
+        createdByUserId: f.owner.id,
+        createdAt: new Date(oldCardDate.getTime() + 5_000),
+      });
+      items.push({ slug, dir: `skills/${slug}`, source, agentIds, license: "MIT" });
+    }
+
+    const out = await installDougSkills(
+      skillDeps(async () => new Response("404", { status: 404 })),
+      f.org.id,
+      { cardId: made.messageId, userId: f.owner.id, url: "https://github.com/acme/skills/tree/abc123/skills", items },
+    );
+    expect(out.installed).toEqual([]);
+    expect(out.failed).toEqual([]);
+    expect(out.given).toEqual([personSlug, "team-retry-0", "team-retry-1", "team-retry-2"]);
+    expect((await skillBySlug(personSlug))?.metadata).toEqual({ custom: "keep" });
+    for (let i = 0; i < 3; i++) {
+      expect((await skillBySlug(`team-retry-${i}`))?.metadata).toMatchObject({
+        dougTeam: made.messageId,
+        license: "MIT",
+      });
+    }
+    const card = await cardOf(made.messageId);
+    expect(card.created?.skillIds).toHaveLength(beforeSkillIds.length + 3);
+  });
 });

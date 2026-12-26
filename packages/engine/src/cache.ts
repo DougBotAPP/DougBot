@@ -288,6 +288,11 @@ export function markOrgResource(orgId: string, resource: string): void {
   caches.orgResources.delete(`${orgId}:${resource}`);
 }
 
+/** Evicts the cached `brandMissing` result for `orgId` after brand-skill or Doug-team changes. */
+export function invalidateBrandMissing(orgId: string): void {
+  caches.orgSettings.delete(`${orgId}:brandMissing`);
+}
+
 /**
  * Per-run read memoization for repeated lookups within the same pre-model preparation (e.g. `machines`,
  * `machine_accounts`, and the CLI session binding just upserted). Strictly scoped to one `executeRun` invocation

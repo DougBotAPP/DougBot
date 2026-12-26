@@ -3,11 +3,17 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   brandMissing,
   createBrandToolSource,
+  createFileArtifact,
+  deleteSkill,
+  enableCaches,
   getBrand,
+  invalidateOrg,
   openPersonAgentDm,
   postPersonMessage,
+  restoreSkill,
   rightHandId,
   rightHandPrompt,
+  saveBrand,
   saveOnboarding,
   type ToolContext,
   useDougTeam,
@@ -112,5 +118,72 @@ describe("save_brand, the Doug's", () => {
     expect(await brandMissing(f.db, f.org.id)).toBe(false);
     expect(await source.tools(ctx)).toEqual([]);
     expect(await prompt()).not.toContain("The workspace has no brand yet");
+  });
+
+  test("brandMissing caches when caches are enabled, invalidates on every write/delete/restore, and bypasses inside transactions", async () => {
+    await dougTeam();
+    enableCaches(true);
+    try {
+      const queries: string[] = [];
+      const client = (f.db as unknown as { $client: { query: (...args: unknown[]) => Promise<unknown> } }).$client;
+      const orig = client.query.bind(client);
+      client.query = async (text: unknown, ...rest: unknown[]) => {
+        queries.push(typeof text === "string" ? text : String((text as { text?: string })?.text ?? ""));
+        return orig(text, ...rest);
+      };
+      try {
+        expect(await brandMissing(f.db, f.org.id)).toBe(true);
+        queries.length = 0;
+        // Repeated reads hit cache with zero SQL queries.
+        for (let i = 0; i < 10; i++) expect(await brandMissing(f.db, f.org.id)).toBe(true);
+        expect(queries).toHaveLength(0);
+
+        // Saving brand invalidates cache immediately; parallel file resolution keeps exact order.
+        const f1 = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+          title: "Manual A",
+          name: "a.txt",
+          contentType: "text/plain",
+          bytes: new TextEncoder().encode("A"),
+        });
+        const f2 = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+          title: "Manual B",
+          name: "b.txt",
+          contentType: "text/plain",
+          bytes: new TextEncoder().encode("B"),
+        });
+        const saved = await saveBrand({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+          company: "Aurora",
+          tones: ["proximo"],
+          files: [f1.id, f2.id],
+        });
+        expect(saved.brand.files.map((x) => x.id)).toEqual([f1.id, f2.id]);
+        expect(await brandMissing(f.db, f.org.id)).toBe(false);
+
+        // Deleting the brand skill invalidates cache -> missing becomes true.
+        await deleteSkill(f.db, f.owner.id, f.org.id, saved.skillId);
+        expect(await brandMissing(f.db, f.org.id)).toBe(true);
+
+        // Restoring the brand skill invalidates cache -> missing becomes false.
+        await restoreSkill(f.db, f.owner.id, f.org.id, saved.skillId);
+        expect(await brandMissing(f.db, f.org.id)).toBe(false);
+
+        // Inside a transaction, `brandMissing` bypasses cache and sees uncommitted changes.
+        await f.db.transaction(async (tx) => {
+          await tx.update(schema.skills).set({ deletedAt: new Date() }).where(eq(schema.skills.id, saved.skillId));
+          expect(await brandMissing(tx as unknown as typeof f.db, f.org.id)).toBe(true);
+          await tx.update(schema.skills).set({ deletedAt: null }).where(eq(schema.skills.id, saved.skillId));
+        });
+
+        // `invalidateOrg` clears the cached entry.
+        invalidateOrg(f.org.id);
+        queries.length = 0;
+        expect(await brandMissing(f.db, f.org.id)).toBe(false);
+        expect(queries.length).toBeGreaterThan(0);
+      } finally {
+        client.query = orig;
+      }
+    } finally {
+      enableCaches(false);
+    }
   });
 });

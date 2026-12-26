@@ -1217,4 +1217,71 @@ describe("suggest mode (ADR doug-0141)", () => {
     expect(await answerWhatsAppChat(deps, job5)).toBe("handoff");
     expect([(await chat())?.needsPerson, (await chat())?.agentNote]).toEqual([true, "Pediu gerente"]);
   });
+
+  test("knowledgeFor prunes large unmatched skills via SQL left/btrim and preserves exact small-skill fallback", async () => {
+    const seenPrompts: string[] = [];
+    f = await setup({
+      reply: (req) => {
+        seenPrompts.push(JSON.stringify(req.messages));
+        return answerOf({ messages: ["Certo!"] })();
+      },
+    });
+    const { deps, hears } = await answering();
+
+    // Case 1: 18 tiny skills (<= 12 KB combined) with NO keyword match -> fallback includes ALL bodies.
+    const tinyIds: string[] = [];
+    for (let i = 0; i < 18; i++) {
+      const [row] = await f.db
+        .insert(schema.skills)
+        .values({
+          orgId: f.org.id,
+          slug: `regra-pequena-${i}`,
+          name: `regra-pequena-${i}`,
+          description: `Instrucao curta ${i}`,
+          body: `TINY_BODY_${i}`,
+          source: "manual",
+          createdByUserId: f.owner.id,
+        })
+        .returning({ id: schema.skills.id });
+      tinyIds.push(row!.id);
+    }
+    await f.db
+      .insert(schema.agentSkills)
+      .values(tinyIds.map((skillId) => ({ orgId: f.org.id, agentId: f.agent.id, skillId, enabled: true })));
+    const job1 = await hears("ola tudo bem?");
+    expect(await answerWhatsAppChat(deps, job1!)).toBe("reply");
+    expect(seenPrompts[0]).toContain("TINY_BODY_0");
+    expect(seenPrompts[0]).toContain("TINY_BODY_17");
+
+    // Case 2: Add 4 large matched skills (> 12 KB combined) + body with whitespace right at char 5000 boundary.
+    const boundaryBody = `${"a".repeat(4998)}     TAIL_AFTER_5000`;
+    const bigIds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const [row] = await f.db
+        .insert(schema.skills)
+        .values({
+          orgId: f.org.id,
+          slug: `boleto-cobranca-${i}`,
+          name: `boleto-cobranca-${i}`,
+          description: "Como emitir segunda via do boleto e cobranca",
+          body: i === 0 ? boundaryBody : `MATCH_BIG_${i} ${"x".repeat(6500)}`,
+          source: "manual",
+          createdByUserId: f.owner.id,
+        })
+        .returning({ id: schema.skills.id });
+      bigIds.push(row!.id);
+    }
+    await f.db
+      .insert(schema.agentSkills)
+      .values(bigIds.map((skillId) => ({ orgId: f.org.id, agentId: f.agent.id, skillId, enabled: true })));
+    const job2 = await hears("preciso da segunda via do boleto de cobranca");
+    expect(await answerWhatsAppChat(deps, job2!)).toBe("reply");
+    const prompt2 = seenPrompts[1] ?? "";
+    // Boundary body (>5000 chars with spaces spanning char 5000) MUST still be marked cut.
+    expect(prompt2).toContain("[… cut]");
+    expect(prompt2).not.toContain("TAIL_AFTER_5000");
+    // Unmatched tiny skills appear by name/description only (bodies excluded because matched > 12 KB).
+    expect(prompt2).toContain("regra-pequena-0");
+    expect(prompt2).not.toContain("TINY_BODY_0");
+  });
 });

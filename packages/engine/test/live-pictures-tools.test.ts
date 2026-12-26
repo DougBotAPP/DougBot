@@ -301,4 +301,69 @@ describe("on a slide and in a document", () => {
       type: "image/png",
     });
   });
+
+  test("document pictures deduplicates repeated URLs, preserves note order under concurrency, and reports lowest-index OpError", async () => {
+    const run = await runFor();
+    const doc = await createArtifact(f.artifactDeps, personActor(f.owner.id), f.org.id, {
+      title: "Galeria",
+      content: { kind: "document", markdown: "# Galeria" },
+    });
+    const fetchCounts = new Map<string, number>();
+    let inFlight = 0;
+    let peak = 0;
+    const parallelWeb = {
+      fetch: async (url: string) => {
+        fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
+        inFlight++;
+        if (inFlight > peak) peak = inFlight;
+        try {
+          if (url.endsWith("/slow-fail.png")) {
+            await Bun.sleep(45);
+            return new Response("not found", { status: 404 });
+          }
+          if (url.endsWith("/fast-fail.png")) {
+            await Bun.sleep(5);
+            return new Response("not found", { status: 404 });
+          }
+          // Vary delays inversely so naive completion-order pushing would scramble notes.
+          const idx = Number(/p(\d+)\.png$/.exec(url)?.[1] ?? 0);
+          await Bun.sleep((6 - idx) * 6);
+          return new Response(PNG as Uint8Array<ArrayBuffer>, { headers: { "content-type": "image/png" } });
+        } finally {
+          inFlight--;
+        }
+      },
+      resolveHost: async () => ["93.184.216.34"],
+    };
+    source = createLiveFileToolSource({ artifacts: f.artifactDeps, live: docs, web: parallelWeb });
+
+    // 1. Duplicate URLs are fetched once; concurrency runs > 1; resulting blocks preserve op order.
+    const out = await ok(run, "edit_document", {
+      file: doc.id,
+      ops: [
+        { op: "add_image", url: "https://pics.example.com/p1.png", alt: "First" },
+        { op: "add_image", url: "https://pics.example.com/p2.png", alt: "Second" },
+        { op: "add_image", url: "https://pics.example.com/p1.png", alt: "First Again" },
+        { op: "add_image", url: "https://pics.example.com/p3.png", alt: "Third" },
+        { op: "add_image", url: "https://pics.example.com/p4.png", alt: "Fourth" },
+      ],
+    });
+    expect(peak).toBeGreaterThan(1);
+    expect(fetchCounts.get("https://pics.example.com/p1.png")).toBe(1);
+    const blocks = await readHead(doc.id, (d) => readDocument(d));
+    const alts = blocks.filter((b) => b.type === "image").map((b) => b.alt);
+    expect(alts).toEqual(["First", "Second", "First Again", "Third", "Fourth"]);
+    expect(out.content).toContain("added a picture");
+
+    // 2. Deterministic lowest-index OpError: ops[0] fails slower than ops[1], yet ops[0] must be reported.
+    const failOut = await call(run, "edit_document", {
+      file: doc.id,
+      ops: [
+        { op: "add_image", url: "https://pics.example.com/slow-fail.png", alt: "SlowFail" },
+        { op: "add_image", url: "https://pics.example.com/fast-fail.png", alt: "FastFail" },
+      ],
+    });
+    expect(failOut.isError).toBe(true);
+    expect(failOut.content).toContain("ops[0]");
+  });
 });
