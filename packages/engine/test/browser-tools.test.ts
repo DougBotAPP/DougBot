@@ -1372,3 +1372,64 @@ test("reading the same page again sends only what changed; a moved number comes 
   b.s.respond = () => page(second.join("\n"), "https://shop.example/checkout");
   expect((await b.call("browser_read", {})).content).toContain("product 40");
 });
+
+test("tools() checks extra computers concurrently and trigger message lookup falls back when createdAt is outside the UUIDv7 window", async () => {
+  const b = await browserSetup();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+
+  // Backdate the trigger message's createdAt by 10 days (outside the +/-1d UUIDv7 partition window)
+  // with personal-browser intent: the fallback query must still find it and guide to the person's browser.
+  await f.db
+    .update(schema.messages)
+    .set({
+      body: "olha a aba que está aberta no meu navegador pessoal",
+      createdAt: new Date(Date.now() - 10 * 86_400_000),
+    })
+    .where(eq(schema.messages.id, b.ctx.triggerMessageId));
+  const guided = await b.call("browser_read", {});
+  expect(guided.isError).toBe(true);
+  expect(guided.content).toContain("personal browser");
+
+  // Pair 6 extra connected Macs and disable own-machine browser so tools() inspects all Macs concurrently.
+  const macIds: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const p = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: `Mac ${i}` });
+    await f.db
+      .update(schema.machines)
+      .set({ os: "darwin", online: true, lastSeenAt: new Date() })
+      .where(eq(schema.machines.id, p.machineId));
+    macIds.push(p.machineId);
+  }
+  await f.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, f.agent.id));
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const concurrentSource = createBrowserToolSource({
+    machines: {
+      hub: {
+        status: async (id) => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await Bun.sleep(20);
+          inFlight--;
+          return {
+            id,
+            orgId: f.org.id,
+            name: macIds.includes(id) ? `M-${id.slice(0, 4)}` : "Other",
+            online: true,
+            execAllowed: true,
+            os: "darwin",
+            protocol: 12,
+            executors: { browser: { available: true, version: "0.39.1" } },
+            paused: null,
+            access: { folders: [], tools: { claude: true, codex: true, commands: true, browser: true } },
+          };
+        },
+        call: b.hub.call,
+      },
+    },
+    publicUrl: "http://localhost:3000",
+  });
+  const listed = await concurrentSource.tools(b.ctx);
+  expect(listed.length).toBeGreaterThan(0);
+  expect(maxInFlight).toBeGreaterThan(1);
+});

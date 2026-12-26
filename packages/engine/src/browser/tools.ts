@@ -28,7 +28,7 @@ import {
   vaultAad,
   vaultRuleLabel,
 } from "@dougbot/adapters";
-import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gte, isNull, lte, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
 import { channelBrowserVerdict } from "../channel-policies";
@@ -941,6 +941,17 @@ export function createBrowserToolSource(
     return agentBrowserStatus(ctx.db, hub, ctx.orgId, ctx.agentId, mission?.machineId ?? null);
   }
 
+  const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const UUIDV7_WINDOW_MS = 86_400_000;
+
+  /** Extracts the embedded Unix ms timestamp from a UUIDv7 for `messages.created_at` partition pruning (null otherwise). */
+  function uuidV7TimeMs(id: string): number | null {
+    if (!UUIDV7_RE.test(id)) return null;
+    const ms = Number.parseInt(`${id.slice(0, 8)}${id.slice(9, 13)}`, 16);
+    if (!Number.isFinite(ms) || ms < Date.UTC(2020, 0, 1) || ms > Date.UTC(2100, 0, 1)) return null;
+    return ms;
+  }
+
   /**
    * The agent's browser for this call: its computer (or a connected device named in `computer`,
    * docs/adr/doug-0100-vps-to-mac-direct-bridge.md), the agent, its sites (or why it can't be used), and what the
@@ -948,7 +959,7 @@ export function createBrowserToolSource(
    */
   async function linkFor(
     ctx: ToolContext,
-    opts: { own?: boolean; computer?: string } = {},
+    opts: { own?: boolean; computer?: string; policyChecked?: boolean } = {},
   ): Promise<
     | {
         ok: true;
@@ -966,17 +977,38 @@ export function createBrowserToolSource(
       }
     | { ok: false; text: string; noComputer?: true }
   > {
-    const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
-    if (!policy.allowed) return { ok: false, text: policy.text };
+    if (!opts.policyChecked) {
+      const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+      if (!policy.allowed) return { ok: false, text: policy.text };
+    }
     // When the person explicitly asked about their own personal browser tab, prioritize `person_browser_*`
     // (or guide them to connect the Chrome extension panel) instead of opening the agent's separate browser profile.
     if (!opts.own && ctx.triggerMessageId) {
-      const [trigger] = await ctx.db
-        .select({ body: schema.messages.body, meta: schema.messages.meta })
-        .from(schema.messages)
-        .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
-        .limit(1)
-        .catch(() => []);
+      const approxMs = uuidV7TimeMs(ctx.triggerMessageId);
+      let [trigger] =
+        approxMs !== null
+          ? await ctx.db
+              .select({ body: schema.messages.body, meta: schema.messages.meta })
+              .from(schema.messages)
+              .where(
+                and(
+                  eq(schema.messages.orgId, ctx.orgId),
+                  eq(schema.messages.id, ctx.triggerMessageId),
+                  gte(schema.messages.createdAt, new Date(approxMs - UUIDV7_WINDOW_MS)),
+                  lte(schema.messages.createdAt, new Date(approxMs + UUIDV7_WINDOW_MS)),
+                ),
+              )
+              .limit(1)
+              .catch(() => [])
+          : [];
+      if (!trigger) {
+        [trigger] = await ctx.db
+          .select({ body: schema.messages.body, meta: schema.messages.meta })
+          .from(schema.messages)
+          .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
+          .limit(1)
+          .catch(() => []);
+      }
       if (trigger && explicitPersonalBrowserRequest(trigger.body)) {
         const person = await personBehindCall(ctx).catch(() => null);
         if (person) {
@@ -1253,7 +1285,7 @@ export function createBrowserToolSource(
     extra?: (data: unknown) => Record<string, unknown>,
     computer?: string,
   ): Promise<ToolOutput> {
-    const linked = await linkFor(ctx, { computer });
+    const linked = await linkFor(ctx, { computer, policyChecked: true });
     if (!linked.ok) return { content: linked.text, isError: true };
     const r = await linked.link.act(cmd);
     if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
@@ -1399,7 +1431,7 @@ export function createBrowserToolSource(
       const refused = s.do === "open" && s.url ? await outboundRefusal(ctx, s.url) : null;
       if (refused) return refused;
     }
-    const linked = await linkFor(ctx, { computer: options.computer });
+    const linked = await linkFor(ctx, { computer: options.computer, policyChecked: true });
     if (!linked.ok) return { content: linked.text, isError: true };
     if (!linked.remoteMachineId && deps.onUseBrowser) {
       void Promise.resolve(deps.onUseBrowser(ctx)).catch(() => {});
@@ -1583,7 +1615,7 @@ export function createBrowserToolSource(
         return { content: undoneText(vaultItemName(item), kept) };
       }
       const computer = str(input.computer).trim() || undefined;
-      const linked = await linkFor(ctx, { computer });
+      const linked = await linkFor(ctx, { computer, policyChecked: true });
       if (!linked.ok) return { content: linked.text, isError: true };
       const at = await linked.link.act({ command: "get", args: ["url"], timeoutSeconds: COMMAND_SECONDS });
       const website = at.ok ? pageOrigin(urlOf(at.data)) : null;
@@ -1845,7 +1877,7 @@ export function createBrowserToolSource(
         if (input.viewport === undefined) return plan(ctx, [{ do: "open", url }], { computer });
         const args = viewportArgs(input.viewport);
         if (!args) return { content: VIEWPORT_HELP, isError: true };
-        const linked = await linkFor(ctx, { computer });
+        const linked = await linkFor(ctx, { computer, policyChecked: true });
         if (!linked.ok) return { content: linked.text, isError: true };
         if (linked.status.protocol < BROWSER_VIEWPORT_PROTOCOL) {
           return {
@@ -1958,7 +1990,7 @@ export function createBrowserToolSource(
         // The whole tree: the compact one (`-c`) can drop a page's text. Only the controls: compact is fine.
         const controls = input.interactive_only === true;
         let selector = str(input.selector);
-        const linked = await linkFor(ctx, { computer: str(input.computer).trim() || undefined });
+        const linked = await linkFor(ctx, { computer: str(input.computer).trim() || undefined, policyChecked: true });
         if (!linked.ok) return { content: linked.text, isError: true };
         const look = () =>
           linked.link.act({
@@ -2151,7 +2183,7 @@ export function createBrowserToolSource(
         if (!computer && (await runBrowserProfile(ctx.db, ctx))) {
           return { content: PROFILE_FILES_TEXT, isError: true };
         }
-        const linked = await linkFor(ctx, { computer });
+        const linked = await linkFor(ctx, { computer, policyChecked: true });
         if (!linked.ok) return { content: linked.text, isError: true };
         const field = await selectorFor(ctx, str(input.target), linked.link, "upload", linked.remoteMachineId);
         if (typeof field !== "string") return { content: field.error, isError: true };
@@ -2338,7 +2370,7 @@ export function createBrowserToolSource(
         const path = /\.png$/i.test(chosen) ? chosen : `${chosen.replace(/\.[^./]*$/, "")}.png`;
         const computer = str(input.computer).trim() || undefined;
         if (!computer && (await runBrowserProfile(ctx.db, ctx))) {
-          const linked = await linkFor(ctx, { computer });
+          const linked = await linkFor(ctx, { computer, policyChecked: true });
           if (!linked.ok) return { content: linked.text, isError: true };
           const shot = await linked.link.capture({ forAgent: true });
           if (!shot?.data) return { content: PROFILE_FILES_TEXT, isError: true };
@@ -2412,7 +2444,7 @@ export function createBrowserToolSource(
             ...(images ? { images } : {}),
           };
         }
-        const linked = await linkFor(ctx, { computer });
+        const linked = await linkFor(ctx, { computer, policyChecked: true });
         if (!linked.ok) return { content: linked.text, isError: true };
         const r = await linked.link.act({
           command: "screenshot",
@@ -2442,7 +2474,7 @@ export function createBrowserToolSource(
       { type: "object", properties: { ...computerProp(devices) }, additionalProperties: false },
       async (input, ctx) => {
         const computer = str(input.computer).trim() || undefined;
-        const linked = await linkFor(ctx, { computer });
+        const linked = await linkFor(ctx, { computer, policyChecked: true });
         if (!linked.ok) return { content: linked.text, isError: true };
         forgetPage(ctx, await seenKey(ctx, linked.remoteMachineId ?? undefined));
         const r = await linked.link.act({ command: "close", args: [], timeoutSeconds: COMMAND_SECONDS });
@@ -2585,15 +2617,18 @@ export function createBrowserToolSource(
         const requester = await deviceRequester(ctx);
         if (requester) {
           const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
-          for (const c of computers) {
-            if (c.id === ownMachineId || c.os !== "darwin" || c.kind !== "connected") continue;
-            if (!(await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId }))) continue;
-            const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
-            if (st.available) {
-              hasBrowserDevice = true;
-              break;
-            }
-          }
+          const candidates = computers.filter(
+            (c) => c.id !== ownMachineId && c.os === "darwin" && c.kind === "connected",
+          );
+          const available = await Promise.all(
+            candidates.map(async (c) => {
+              if (!(await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId }))) {
+                return false;
+              }
+              return (await machineBrowserStatus(hub, ctx.orgId, c.id)).available;
+            }),
+          );
+          hasBrowserDevice = available.some(Boolean);
         }
       }
       if (!status.available && profiles.length === 0 && !hasBrowserDevice) return [];

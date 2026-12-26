@@ -734,31 +734,46 @@ async function doList(
       return; // unreadable folder: skip it
     }
     items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const visible: { item: Dirent; childAbs: string; childRel: string }[] = [];
     for (const item of items) {
-      if (entries.length >= MAX_LIST_ENTRIES) return;
       const childAbs = path.join(abs, item.name);
       if (target.inHome && hiddenIn(root, childAbs)) continue;
       const childRel = rel ? `${rel.replace(/\/+$/, "")}/${item.name}` : item.name;
-      let isDir = item.isDirectory();
-      let size = 0;
-      let descend = isDir;
-      try {
-        if (item.isSymbolicLink()) {
-          const real = await realpath(childAbs);
-          if (!isInside(root, real)) continue; // leaves the workspace (or the allowed folder)
-          if (target.inHome && hiddenIn(root, real)) continue;
-          const s = await stat(real);
-          isDir = s.isDirectory();
-          size = isDir ? 0 : s.size;
-          descend = false; // never follow links while walking (no loops)
-        } else if (!isDir) {
-          size = (await lstat(childAbs)).size;
-        }
-      } catch {
-        continue; // dangling link or vanished file
+      visible.push({ item, childAbs, childRel });
+    }
+    const STAT_CONCURRENCY = 32;
+    for (let offset = 0; offset < visible.length; offset += STAT_CONCURRENCY) {
+      if (entries.length >= MAX_LIST_ENTRIES) return;
+      const chunk = visible.slice(offset, offset + STAT_CONCURRENCY);
+      const resolved = await Promise.all(
+        chunk.map(async ({ item, childAbs, childRel }) => {
+          let isDir = item.isDirectory();
+          let size = 0;
+          let descend = isDir;
+          try {
+            if (item.isSymbolicLink()) {
+              const real = await realpath(childAbs);
+              if (!isInside(root, real)) return null; // leaves the workspace (or the allowed folder)
+              if (target.inHome && hiddenIn(root, real)) return null;
+              const s = await stat(real);
+              isDir = s.isDirectory();
+              size = isDir ? 0 : s.size;
+              descend = false; // never follow links while walking (no loops)
+            } else if (!isDir) {
+              size = (await lstat(childAbs)).size;
+            }
+          } catch {
+            return null; // dangling link or vanished file
+          }
+          return { childAbs, childRel, isDir, size, descend };
+        }),
+      );
+      for (const r of resolved) {
+        if (entries.length >= MAX_LIST_ENTRIES) return;
+        if (!r) continue;
+        entries.push({ path: r.childRel, isDir: r.isDir, size: r.size });
+        if (r.descend && level < depth) await walk(r.childAbs, r.childRel, level + 1);
       }
-      entries.push({ path: childRel, isDir, size });
-      if (descend && level < depth) await walk(childAbs, childRel, level + 1);
     }
   };
   await walk(target.abs, target.rel, 1);

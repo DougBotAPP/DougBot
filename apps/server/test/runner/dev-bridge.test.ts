@@ -652,3 +652,107 @@ describe("handleDevBridge containment, passive peek, and T3 MCP flow", () => {
     },
   );
 });
+
+describe("OrcaBridge concurrent inspect", () => {
+  test("inspect runs stage-1 queries and stage-2 worker-list calls concurrently while preserving sessions", async () => {
+    let stage1InFlight = 0;
+    let stage1Max = 0;
+    let stage2InFlight = 0;
+    let stage2Max = 0;
+    const wt = "/tmp/fake-wt-concurrent";
+    const runs = Array.from({ length: 6 }, (_, i) => ({
+      runId: `run_${i + 1}`,
+      goal: `Goal ${i + 1}`,
+      state: "running",
+    }));
+
+    const bridge = new OrcaBridge({
+      findBinary: () => "/usr/local/bin/orca-ide",
+      mode: () => "user",
+      exec: async (_bin, args) => {
+        const key = `${args[0]} ${args[1] ?? ""}`.trim();
+        if (args[0] === "status") {
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              ok: true,
+              result: {
+                app: { running: true, pid: 10 },
+                runtime: { state: "ready", reachable: true, appVersion: "0.0.81" },
+                graph: { state: "ready" },
+              },
+            }),
+            stderr: "",
+            timedOut: false,
+          };
+        }
+        if (key === "worktree show" || key === "agent list" || key === "orchestration run-list") {
+          stage1InFlight++;
+          stage1Max = Math.max(stage1Max, stage1InFlight);
+          await Bun.sleep(20);
+          stage1InFlight--;
+          if (key === "worktree show") {
+            return {
+              code: 0,
+              stdout: JSON.stringify({ ok: true, result: { id: "wt_1", branch: BRANCH, path: wt } }),
+              stderr: "",
+              timedOut: false,
+            };
+          }
+          if (key === "agent list") {
+            return {
+              code: 0,
+              stdout: JSON.stringify({
+                ok: true,
+                result: {
+                  agents: [{ sessionId: "sess_1", kind: "chat", agentId: "claude", status: "running", title: "Chat" }],
+                },
+              }),
+              stderr: "",
+              timedOut: false,
+            };
+          }
+          return {
+            code: 0,
+            stdout: JSON.stringify({ ok: true, result: { runs } }),
+            stderr: "",
+            timedOut: false,
+          };
+        }
+        if (key === "orchestration worker-list") {
+          const runId = args[args.indexOf("--run") + 1] ?? "";
+          stage2InFlight++;
+          stage2Max = Math.max(stage2Max, stage2InFlight);
+          await Bun.sleep(20);
+          stage2InFlight--;
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              ok: true,
+              result: {
+                workers: [
+                  {
+                    dispatchId: `w_${runId}`,
+                    worktreeId: "wt_1",
+                    status: "running",
+                    title: `Worker ${runId}`,
+                  },
+                ],
+              },
+            }),
+            stderr: "",
+            timedOut: false,
+          };
+        }
+        return { code: 0, stdout: JSON.stringify({ ok: true, result: {} }), stderr: "", timedOut: false };
+      },
+    });
+
+    const out = await bridge.inspect(wt);
+    expect(stage1Max).toBeGreaterThanOrEqual(2);
+    expect(stage2Max).toBeGreaterThanOrEqual(2);
+    // 1 agent session + up to 5 capped worker runs
+    expect(out.sessions).toHaveLength(6);
+    expect(out.sessions.map((s) => s.id)).toEqual(["sess_1", "w_run_1", "w_run_2", "w_run_3", "w_run_4", "w_run_5"]);
+  });
+});

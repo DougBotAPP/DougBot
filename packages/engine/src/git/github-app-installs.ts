@@ -384,8 +384,20 @@ export async function reconcileGitHubAppInstallations(deps: GitHubAppInstallDeps
   reconciled.set(orgId, now);
   const rows = await deps.db.select().from(githubAppInstallations).where(eq(githubAppInstallations.orgId, orgId));
   const system = { type: "system" as const, id: null };
-  for (const row of rows) {
-    const facts = await installationStatus(app, http(deps), row.installationId);
+  const client = http(deps);
+  // Fetch installation statuses from GitHub concurrently (bounded conc=6), then apply DB mutations deterministically.
+  const checks = new Array<Awaited<ReturnType<typeof installationStatus>>>(rows.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < rows.length) {
+      const i = next++;
+      checks[i] = await installationStatus(app, client, (rows[i] as GitHubAppInstallation).installationId);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, rows.length) }, worker));
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as GitHubAppInstallation;
+    const facts = checks[i];
     if (facts === "gone") {
       await unbind(deps.db, row, system, "github_app.uninstalled");
       continue;

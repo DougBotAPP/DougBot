@@ -1270,11 +1270,12 @@ export class DelegatedTools {
     const st = await statOrNull(dir);
     if (!st) return fail(`Directory does not exist: ${dir}`);
     if (!st.isDirectory()) return fail(`Path is not a directory: ${dir}`);
+    // Multi-threaded `rg --files` (without `--sort=modified`, which forces single-threaded traversal),
+    // then bounded parallel `stat` in JS to sort exact `mtimeMs` descending.
     const out = await this.runRg(r, dir, [
       "--files",
       "--hidden",
       "--no-ignore",
-      "--sort=modified",
       "--glob",
       glob,
       ...VCS_FOLDERS.flatMap((f) => ["--glob", `!${f}/`]),
@@ -1282,11 +1283,22 @@ export class DelegatedTools {
     ]);
     if (out.exitCode === 127) return fail(NO_RIPGREP);
     if (rgFailed(out)) return fail(out.stderr.trim() || `Exit code ${out.exitCode}`);
-    const files = out.stdout
-      .split("\n")
-      .filter(Boolean)
-      .map((f) => relativeTo(s.cwd, path.join(dir, bareDot(f))));
-    if (files.length === 0) return result("No files found");
+    const raw = out.stdout.split("\n").filter(Boolean);
+    if (raw.length === 0) return result("No files found");
+    const STAT_CONCURRENCY = 64;
+    const stamped = new Array<{ rel: string; mtimeMs: number; idx: number }>(raw.length);
+    let next = 0;
+    const statWorker = async () => {
+      while (next < raw.length) {
+        const idx = next++;
+        const abs = path.join(dir, bareDot(raw[idx] as string));
+        const info = await statOrNull(abs);
+        stamped[idx] = { rel: relativeTo(s.cwd, abs), mtimeMs: info?.mtimeMs ?? 0, idx };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(STAT_CONCURRENCY, raw.length) }, statWorker));
+    stamped.sort((a, b) => b.mtimeMs - a.mtimeMs || a.idx - b.idx);
+    const files = stamped.map((e) => e.rel);
     const shown = files.slice(0, GLOB_MAX_FILES);
     return result(
       [

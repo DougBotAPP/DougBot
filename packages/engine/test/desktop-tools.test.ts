@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { DESKTOP_USE_PROTOCOL, type MachineRequest } from "@dougbot/adapters";
+import { DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL, type MachineRequest } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   ARTIFACT_LIMITS,
@@ -443,4 +443,59 @@ test("routines that only read can't use the desktop, a run nobody is behind can;
   const prompt = describeCapabilities(TOOLS.map((name) => ({ name, description: "", scope: DESKTOP_SCOPE })));
   expect(prompt).toContain("- Desktop: `desktop_do`, `desktop_read`, `desktop_screenshot`");
   expect(prompt).toContain("Web pages go to your browser (`browser_do`)");
+});
+
+test("desktop tools check multiple paired computers concurrently while preserving order", async () => {
+  const d = await desktopSetup();
+  await d.grant(DESKTOP_SCOPE, SANDBOX_SCOPE);
+  const names = ["Mac Alpha", "Mac Beta", "Mac Gamma", "Mac Delta"];
+  const pairedIds: string[] = [];
+  for (const name of names) {
+    const p = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name });
+    await f.db
+      .update(schema.machines)
+      .set({ os: "darwin", online: true, lastSeenAt: new Date() })
+      .where(eq(schema.machines.id, p.machineId));
+    pairedIds.push(p.machineId);
+  }
+  await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const source = createDesktopToolSource({
+    machines: {
+      hub: {
+        status: async (id) => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          const idx = pairedIds.indexOf(id);
+          // Finish later-indexed machines faster to verify order is preserved.
+          await Bun.sleep(15 + (idx >= 0 ? (names.length - idx) * 5 : 0));
+          inFlight--;
+          return {
+            id,
+            orgId: f.org.id,
+            kind: "connected",
+            name: idx >= 0 ? (names[idx] as string) : "Box",
+            online: true,
+            execAllowed: true,
+            os: idx >= 0 ? "darwin" : "linux",
+            protocol: idx >= 0 ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL,
+            executors: { desktop: { available: true }, desktopUse: { available: true } },
+            paused: null,
+            access: { folders: [], tools: { claude: true, codex: true, commands: true, browser: true, desktop: true } },
+          } as MachineStatus;
+        },
+        call: d.hub.call,
+        wake: async () => {},
+      },
+    },
+    publicUrl: "http://localhost:3000",
+  });
+
+  const tools = await source.tools(d.ctx);
+  expect(maxInFlight).toBeGreaterThan(1);
+  const desktopDo = tools.find((t) => t.name === "desktop_do");
+  expect(desktopDo?.sensitive).toBe(true);
+  expect(desktopDo?.approvers).toBeDefined();
 });

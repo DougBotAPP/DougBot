@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { callTab, TabLinkError, tabLinkOf } from "@dougbot/engine";
+import { answerTabCall, callTab, TabLinkError, tabLinkOf } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 /**
@@ -211,4 +211,97 @@ test("the panel's sessions: a message from a panel starts one, its replies stay 
   expect(sessions.map((s) => s.id)).toEqual([root.id]);
   expect(sessions[0]).toMatchObject({ agentId, tabLink: linkId });
   expect((await stranger(`/api/app/organizations/${orgId}/panel-sessions`)).status).toBe(403);
+});
+
+test("tab call cleanup is throttled per minute and large replies round-trip with escaped characters", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  const userId = await userIdOf("owner@example.com");
+  const linkId = "panel-perf-1";
+  const link = { linkId, allowed: true, mode: "auto" as const };
+  const pubsub = t.adapters.pubsub;
+
+  // Seed two expired tab-call rows before the first call.
+  const baseTime = Date.now();
+  await t.db.insert(schema.verifications).values({
+    id: crypto.randomUUID(),
+    identifier: "tab-call:expired-1",
+    value: "{}",
+    expiresAt: new Date(baseTime - 10_000),
+  });
+
+  const richSnapshot = `${'line "quoted" \\ slash \n café '.repeat(2_000)}END`;
+  const bigSound = "A".repeat(1_500_000);
+  const off = pubsub.subscribe(userTopic(orgId, userId), (event) => {
+    if (event.type !== "tab.call") return;
+    void answerTabCall(
+      { db: t.db, pubsub },
+      {
+        orgId,
+        userId,
+        id: event.id as string,
+        reply: {
+          ok: true,
+          look: { snapshot: richSnapshot, url: "https://shop.example/big", title: 'Big "Page"' },
+          sound: { data: bigSound, type: "audio/webm" },
+        },
+      },
+    );
+  });
+
+  // First call triggers background cleanup of expired rows and round-trips a large reply intact.
+  const first = await callTab(
+    { db: t.db, pubsub, now: () => baseTime },
+    { orgId, userId, link, call: { agent: { id: agentId, name: "Dev" }, op: "look" }, timeoutMs: 5000 },
+  );
+  expect(first.look?.snapshot).toBe(richSnapshot);
+  expect(first.look?.title).toBe('Big "Page"');
+  expect(first.sound).toEqual({ data: bigSound, type: "audio/webm" });
+  // Let the fire-and-forget cleanup settle.
+  for (let i = 0; i < 30; i++) {
+    const left = await t.db
+      .select()
+      .from(schema.verifications)
+      .where(eq(schema.verifications.identifier, "tab-call:expired-1"));
+    if (left.length === 0) break;
+    await Bun.sleep(10);
+  }
+  expect(
+    await t.db.select().from(schema.verifications).where(eq(schema.verifications.identifier, "tab-call:expired-1")),
+  ).toEqual([]);
+
+  // Seed another expired row: a call 5 seconds later skips cleanup (throttled within 60s).
+  await t.db.insert(schema.verifications).values({
+    id: crypto.randomUUID(),
+    identifier: "tab-call:expired-2",
+    value: "{}",
+    expiresAt: new Date(baseTime - 5_000),
+  });
+  await callTab(
+    { db: t.db, pubsub, now: () => baseTime + 5_000 },
+    { orgId, userId, link, call: { agent: { id: agentId, name: "Dev" }, op: "look" }, timeoutMs: 5000 },
+  );
+  await Bun.sleep(30);
+  expect(
+    await t.db.select().from(schema.verifications).where(eq(schema.verifications.identifier, "tab-call:expired-2")),
+  ).toHaveLength(1);
+
+  // After 61 seconds, cleanup runs again and sweeps the expired row.
+  await callTab(
+    { db: t.db, pubsub, now: () => baseTime + 61_000 },
+    { orgId, userId, link, call: { agent: { id: agentId, name: "Dev" }, op: "look" }, timeoutMs: 5000 },
+  );
+  for (let i = 0; i < 30; i++) {
+    const left = await t.db
+      .select()
+      .from(schema.verifications)
+      .where(eq(schema.verifications.identifier, "tab-call:expired-2"));
+    if (left.length === 0) break;
+    await Bun.sleep(10);
+  }
+  off();
+  expect(
+    await t.db.select().from(schema.verifications).where(eq(schema.verifications.identifier, "tab-call:expired-2")),
+  ).toEqual([]);
 });

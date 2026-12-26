@@ -743,6 +743,27 @@ async function checkDef(
   return probeHttp(deps, def.url ?? "", { ...(def.headers ?? {}), ...extraHeaders });
 }
 
+/** Runs `fn` across `items` with at most `limit` concurrent calls, preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const CHECK_CONCURRENCY = 10;
+
 export async function inspectCodexMcps(
   deps: CliMcpDeps,
   opts: { check?: boolean; cached?: CliMcpEngineSnapshot } = {},
@@ -767,8 +788,7 @@ export async function inspectCodexMcps(
     const listed = run && run.code === 0 ? parseCodexList(run.stdout) : null;
     if (listed) rows = listed;
   }
-  const servers: CliMcpServer[] = [];
-  for (const { name, def, auth, bearerEnv } of rows) {
+  const servers = await mapLimit(rows, CHECK_CONCURRENCY, async ({ name, def, auth, bearerEnv }) => {
     const base: CliMcpServer = {
       id: name,
       name,
@@ -779,14 +799,15 @@ export async function inspectCodexMcps(
       removable: true,
       ...(def.transport !== "stdio" ? { authCommand: `codex mcp login ${name}` } : {}),
     };
-    if (def.enabled === false) servers.push({ ...base, status: "disabled" });
-    else if (auth === "not_logged_in") servers.push({ ...base, status: "needs_auth" });
-    else if (opts.check) {
+    if (def.enabled === false) return { ...base, status: "disabled" as const };
+    if (auth === "not_logged_in") return { ...base, status: "needs_auth" as const };
+    if (opts.check) {
       const token = bearerEnv ? deps.env[bearerEnv] : undefined;
       const r = await checkDef(deps, def, token ? { authorization: `Bearer ${token}` } : {});
-      servers.push({ ...base, status: r.status, ...(r.error ? { error: r.error } : {}) });
-    } else servers.push(base);
-  }
+      return { ...base, status: r.status, ...(r.error ? { error: r.error } : {}) };
+    }
+    return base;
+  });
   const checked = opts.check ? servers : withCached(servers, opts.cached);
   // The login command only where it can help: a remote server that asks for it.
   const out = checked.map((s) => (s.status === "needs_auth" || s.transport === "stdio" ? s : withoutAuth(s)));
@@ -885,8 +906,7 @@ export async function inspectOpencodeMcps(
         entries.map(([n]) => n),
       );
   }
-  const servers: CliMcpServer[] = [];
-  for (const [name, def, source] of entries) {
+  const servers = await mapLimit(entries, CHECK_CONCURRENCY, async ([name, def, source]) => {
     const base: CliMcpServer = {
       id: name,
       name,
@@ -896,22 +916,16 @@ export async function inspectOpencodeMcps(
       status: "unchecked",
       ...(source === "user" ? { removable: true } : {}),
     };
-    if (def.enabled === false) {
-      servers.push({ ...base, status: "disabled" });
-      continue;
-    }
-    if (!opts.check) {
-      servers.push(base);
-      continue;
-    }
+    if (def.enabled === false) return { ...base, status: "disabled" as const };
+    if (!opts.check) return base;
     const r = said.get(name) ?? (await checkDef(deps, def));
-    servers.push({
+    return {
       ...base,
       status: r.status,
       ...(r.error ? { error: r.error } : {}),
       ...(r.status === "needs_auth" && def.transport !== "stdio" ? { authCommand: `opencode mcp auth ${name}` } : {}),
-    });
-  }
+    };
+  });
   return {
     engine: "opencode",
     installed,

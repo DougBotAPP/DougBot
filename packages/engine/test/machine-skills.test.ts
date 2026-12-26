@@ -158,3 +158,46 @@ test("only the person who connected it, while it is on, and only skill folders",
   const saved = await f.db.select().from(schema.skills);
   expect(saved.filter((s) => s.name === "notes")).toEqual([]);
 });
+
+test("importComputerSkills reads folders in bounded parallel (<= 8), preserves input order and rejects duplicate names before saving", async () => {
+  f = await setup();
+  const mac = await computer(f.owner.id);
+  const count = 12;
+  const picks = Array.from({ length: count }, (_, i) => `.claude/skills/skill-${String(i).padStart(2, "0")}`);
+  let readInFlight = 0;
+  let maxReadInFlight = 0;
+
+  const parallelDeps = (duplicateLast = false): MachineSkillsDeps => ({
+    db: f.db,
+    blobs: f.artifactDeps.blobs,
+    hub: {
+      status: async () => ({ online: true }) as never,
+      call: (async (_id: string, req: { op: string; folder?: string }) => {
+        readInFlight++;
+        maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+        const idx = Number(req.folder?.match(/skill-(\d+)/)?.[1] ?? 0);
+        await Bun.sleep(10 + ((count - idx) % 4) * 5);
+        readInFlight--;
+        const name = duplicateLast && idx === count - 1 ? "skill-00" : `skill-${String(idx).padStart(2, "0")}`;
+        return { files: [{ path: "SKILL.md", base64: b64(md(name, `Skill ${idx}.`)) }] };
+      }) as never,
+    },
+  });
+
+  // Duplicate skill names across two selected folders reject before anything is saved.
+  const dupErr = await importComputerSkills(parallelDeps(true), f.owner.id, f.org.id, mac.id, picks).catch(
+    (e: unknown) => e,
+  );
+  expect(dupErr).toBeInstanceOf(ValidationError);
+  expect(String((dupErr as Error).message)).toContain("skill-00");
+  expect(await f.db.select().from(schema.skills)).toEqual([]);
+
+  // Clean import runs reads in bounded parallel (<= 8) and returns saved skills in exact requested order.
+  maxReadInFlight = 0;
+  const installed = await importComputerSkills(parallelDeps(false), f.owner.id, f.org.id, mac.id, picks);
+  expect(maxReadInFlight).toBeGreaterThan(1);
+  expect(maxReadInFlight).toBeLessThanOrEqual(8);
+  expect(installed.map((s) => s.name)).toEqual(
+    Array.from({ length: count }, (_, i) => `skill-${String(i).padStart(2, "0")}`),
+  );
+});

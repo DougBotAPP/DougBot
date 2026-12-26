@@ -2813,3 +2813,87 @@ test("getAgentBrain and listAiAccounts expose paused, and the right hand prefers
     expect(rhBrain.computer?.paused).toBe(false);
   }
 });
+
+test("syncMachineAccounts settles existing, new, dead signed-out and duplicate shared Gemini accounts in one batched sync", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine(ANTIGRAVITY_PROTOCOL);
+  const deadId = crypto.randomUUID();
+  const liveClaudeId = crypto.randomUUID();
+  const dupKeepId = crypto.randomUUID();
+  const dupDropId = crypto.randomUUID();
+  const freshCodexId = crypto.randomUUID();
+
+  await f.db.insert(schema.machineAccounts).values([
+    {
+      id: deadId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Claude Dead",
+      status: "signed_out",
+      createdBy: f.owner.id,
+      shared: false,
+      updatedAt: new Date(Date.now() - 2 * ACCOUNT_LOGIN_TTL_MS),
+    },
+    {
+      id: liveClaudeId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Claude",
+      status: "active",
+      email: "live@example.com",
+      plan: "pro",
+      createdBy: f.owner.id,
+      shared: false,
+    },
+    {
+      id: dupKeepId,
+      orgId: f.org.id,
+      machineId,
+      kind: "antigravity",
+      label: "Gemini 1",
+      status: "active",
+      email: "team@example.com",
+      createdBy: f.owner.id,
+      shared: true,
+      createdAt: new Date(Date.now() - 60_000),
+    },
+    {
+      id: dupDropId,
+      orgId: f.org.id,
+      machineId,
+      kind: "antigravity",
+      label: "Gemini 2",
+      status: "active",
+      email: "TEAM@example.com",
+      createdBy: f.owner.id,
+      shared: true,
+    },
+  ]);
+
+  const removed = await syncMachineAccounts({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, [
+    { id: deadId, kind: "claude_code", loggedIn: false },
+    { id: liveClaudeId, kind: "claude_code", loggedIn: true, email: "live@example.com", plan: "max" },
+    { id: dupKeepId, kind: "antigravity", loggedIn: true, shared: true, email: "team@example.com" },
+    { id: dupDropId, kind: "antigravity", loggedIn: true, shared: true, email: "TEAM@example.com" },
+    { id: freshCodexId, kind: "codex", loggedIn: true, email: "codex@example.com", plan: "plus" },
+  ]);
+
+  // Dead signed-out Claude account and duplicate shared Gemini account are both pruned and scheduled for removal.
+  expect(removed.map((r) => r.id)).toContain(deadId);
+  expect(removed.map((r) => r.id)).toContain(dupDropId);
+
+  const rows = (await accountRows(machineId)).filter((r) => r.status !== "removing");
+  expect(rows.map((r) => r.id).sort()).toEqual([liveClaudeId, dupKeepId, freshCodexId].sort());
+  expect(rows.find((r) => r.id === liveClaudeId)).toMatchObject({
+    status: "active",
+    email: "live@example.com",
+    plan: "max",
+  });
+  expect(rows.find((r) => r.id === freshCodexId)).toMatchObject({
+    kind: "codex",
+    status: "active",
+    email: "codex@example.com",
+  });
+});

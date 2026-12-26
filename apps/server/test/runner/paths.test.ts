@@ -165,3 +165,32 @@ test("each agent works in its own folder, named <handle>-<id>, kept across a ren
     ),
   ).toBe("bad_request");
 });
+
+test("list preserves exact sorted DFS order, sizes and symlink filtering across >64 entries", async () => {
+  const ws = tempDir();
+  const outside = tempDir("runner-outside-");
+  dirs.push(ws, outside);
+  writeFileSync(path.join(outside, "leak.txt"), "secret");
+  mkdirSync(path.join(ws, "dir-a"));
+  writeFileSync(path.join(ws, "dir-a", "nested.txt"), "hello!");
+  for (let i = 0; i < 80; i++) {
+    const name = `file-${String(i).padStart(2, "0")}.txt`;
+    writeFileSync(path.join(ws, name), "x".repeat(i));
+  }
+  symlinkSync(path.join(ws, "dir-a", "nested.txt"), path.join(ws, "file-00-link.txt"));
+  symlinkSync(path.join(outside, "leak.txt"), path.join(ws, "file-00-outside.txt"));
+
+  const ctx = { workspaceReal: ws, exec: false, token: "agm_x" };
+  const listed = (await handleRequest(ctx, { op: "list", path: "", depth: 3 }, scope())) as {
+    entries: { path: string; isDir: boolean; size: number }[];
+  };
+  expect(listed.entries.some((e) => e.path === "file-00-outside.txt")).toBe(false);
+  expect(listed.entries.slice(0, 4)).toEqual([
+    { path: "dir-a", isDir: true, size: 0 },
+    { path: "dir-a/nested.txt", isDir: false, size: 6 },
+    { path: "file-00-link.txt", isDir: false, size: 6 },
+    { path: "file-00.txt", isDir: false, size: 0 },
+  ]);
+  expect(listed.entries.at(-1)).toEqual({ path: "file-79.txt", isDir: false, size: 79 });
+  expect(listed.entries).toHaveLength(83);
+});

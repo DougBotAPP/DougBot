@@ -309,14 +309,12 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
     const person = await interactivePerson(ctx);
     if (!person) return [];
     const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
-    const out: DeviceComputer[] = [];
-    for (const c of computers) {
-      if (!isPersonalMac(c)) continue;
-      if (c.pairedByUserId !== person) continue;
-      const st = await machineDesktopUseStatus(hub, ctx.orgId, c.id);
-      if (st.available && st.os === c.os && st.kind === c.kind) out.push(c);
-    }
-    return out;
+    const candidates = computers.filter((c) => isPersonalMac(c) && c.pairedByUserId === person);
+    const statuses = await Promise.all(candidates.map((c) => machineDesktopUseStatus(hub, ctx.orgId, c.id)));
+    return candidates.filter((c, i) => {
+      const st = statuses[i];
+      return Boolean(st?.available && st.os === c.os && st.kind === c.kind);
+    });
   }
 
   /** Resolves a `computer` target if given, enforcing strict owner-only access on connected Macs. */

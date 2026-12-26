@@ -1831,6 +1831,11 @@ test.if(posix)(
       await t.act("open", ["https://heavy.example/"]);
       await waitFor(() => devtools.asked.includes("Network.enable page-0"));
       const ran = (command: string) => t.logged().filter((l) => l.args.includes(command)).length;
+      const ranInBatchOrArgs = (command: string) =>
+        t
+          .logged()
+          .filter((l) => l.args.includes(command) || (l.args.includes("batch") && l.stdin.includes(`"${command}"`)))
+          .length;
       t.page({ delayMs: 400 });
       // The agents reached their limit and the kernel stopped the page while a click ran.
       const clicked = t.act("click", ["@e1"]);
@@ -1860,8 +1865,9 @@ test.if(posix)(
       expect((await first).answers).toEqual([{ success: false, data: null, error: RELOADED_UNDER }]);
       // Under the settling after it, whose failure the server ignores: the action's answer says it, in place of its
       // own and the settling's, and the look doesn't run.
+      const evalsBefore = ranInBatchOrArgs("eval");
       const second = batch();
-      await waitFor(() => ran("eval") === 1);
+      await waitFor(() => ranInBatchOrArgs("eval") > evalsBefore);
       devtools.crash(0);
       expect((await second).answers).toEqual([{ success: false, data: null, error: RELOADED_UNDER }]);
       t.page({ delayMs: 0 });
@@ -1909,7 +1915,11 @@ test.if(posix)(
           (await t.manager.batch(dev, folder, { op: "browser.batch", commands })).answers.map(reply),
         capture: async () => null,
       };
-      const ran = (command: string) => t.logged().filter((l) => l.args.includes(command)).length;
+      const ran = (command: string) =>
+        t
+          .logged()
+          .filter((l) => l.args.includes(command) || (l.args.includes("batch") && l.stdin.includes(`"${command}"`)))
+          .length;
       const evals = ran("eval");
       t.page({ delayMs: 400 });
       const judge = { name: "none", ask: () => Promise.reject(new Error("no judge here")) };
@@ -1917,7 +1927,7 @@ test.if(posix)(
         { do: "click", target: "e1" },
       ]);
       // The click went through, and the page died while the plan waited for it to settle.
-      await waitFor(() => ran("eval") === evals + 1);
+      await waitFor(() => ran("eval") >= evals + 1);
       devtools.crash(0);
       const report = await plan;
       expect(report.steps.map((s) => s.status)).toEqual(["failed"]);
@@ -2132,8 +2142,8 @@ test.if(posix)("capture: the page as a JPEG with its numbered elements, and the 
   });
   expect([...Buffer.from(shot.data, "base64").subarray(0, 2)]).toEqual([0xff, 0xd8]);
   expect(readdirSync(path.join(await t.folder(), ".dougbot", "captures"))).toEqual([]);
-  const call = t.logged().find((c) => c.args.includes("--annotate"));
-  expect(call?.args).toContain("jpeg");
+  const call = t.logged().find((c) => c.args.includes("--annotate") || c.stdin.includes("--annotate"));
+  expect(call?.args.includes("jpeg") || call?.stdin.includes('"jpeg"')).toBe(true);
 });
 
 test.if(posix)("the first screenshot works: its folder is made before", async () => {
@@ -5231,4 +5241,253 @@ test("before a start every copy of the tabs Chrome saved goes, Chrome 156's encr
   expect(existsSync(path.join(def, "Session Storage"))).toBe(true);
   // A profile Chrome never ran on: nothing to remove, nothing fails.
   await forgetTabs(path.join(profile, "none"));
+});
+
+describe("batched browser calls, allowlist boundaries, capture and control naming", () => {
+  test.if(posix)(
+    "batch coalesces contiguous read/wait/eval/snapshot runs into one batch call and falls back cleanly on batch failure",
+    async () => {
+      const t = setup();
+      await t.act("open", ["https://shop.example.com/"]);
+      const before = t.logged().length;
+      const res = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        commands: [
+          { command: "click", args: ["@e1"], timeoutSeconds: 10 },
+          { command: "eval", args: ["1+1"], tolerate: true, timeoutSeconds: 10 },
+          { command: "wait", args: ["50"], tolerate: true, timeoutSeconds: 10 },
+          { command: "eval", args: ["document.readyState"], tolerate: true, timeoutSeconds: 10 },
+          { command: "snapshot", args: ["-i"], timeoutSeconds: 10 },
+        ],
+      });
+      expect(res.answers).toHaveLength(5);
+      expect(res.answers.every((a) => a.success)).toBe(true);
+      expect((res.answers[4]?.data as { snapshot?: string })?.snapshot).toContain('button "Go"');
+      const calls = t.logged().slice(before);
+      const batchCalls = calls.filter((c) => c.args.includes("batch") && c.args.includes("--omit-command"));
+      expect(batchCalls).toHaveLength(1);
+      const batchInput = JSON.parse(batchCalls[0]?.stdin ?? "[]") as string[][];
+      expect(batchInput.map((c) => c[0])).toEqual(["eval", "wait", "eval", "eval", "snapshot"]);
+      // The injected eval before snapshot is NAME_CONTROLS.
+      expect(batchInput[3]?.[1]).toBe(NAME_CONTROLS);
+      // 18 trait reads coalesce into a single batch invocation.
+      const beforeTraits = t.logged().length;
+      const traits = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        commands: Array.from({ length: 18 }, (_, i) => ({
+          command: "get",
+          args: ["attr", `@e${i + 1}`, "aria-label"],
+          tolerate: true,
+          timeoutSeconds: 10,
+        })),
+      });
+      expect(traits.answers).toHaveLength(18);
+      expect(traits.answers.every((a) => a.success)).toBe(true);
+      const traitCalls = t.logged().slice(beforeTraits);
+      expect(traitCalls.filter((c) => c.args.includes("batch"))).toHaveLength(1);
+      expect(traitCalls).toHaveLength(1);
+
+      // If agent-browser rejects batch, every step still succeeds through single-call fallback.
+      t.page({ failBatch: true });
+      const fallback = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        commands: [
+          { command: "eval", args: ["1+1"], tolerate: true, timeoutSeconds: 10 },
+          { command: "wait", args: ["10"], tolerate: true, timeoutSeconds: 10 },
+          { command: "snapshot", args: ["-i"], timeoutSeconds: 10 },
+        ],
+      });
+      expect(fallback.answers).toHaveLength(3);
+      expect(fallback.answers.every((a) => a.success)).toBe(true);
+      expect((fallback.answers[2]?.data as { snapshot?: string })?.snapshot).toContain('button "Go"');
+    },
+  );
+
+  test.if(posix)(
+    "allowedDomains avoids redundant per-step get url on tolerated eval/wait while never snapshotting a disallowed redirect",
+    async () => {
+      const t = setup();
+      await t.act("open", ["https://shop.example.com/"], { allowedDomains: ["shop.example.com"] });
+      const beforeOk = t.logged().length;
+      const ok = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        allowedDomains: ["shop.example.com"],
+        commands: [
+          { command: "click", args: ["@e1"], timeoutSeconds: 10 },
+          { command: "eval", args: ["1+1"], tolerate: true, timeoutSeconds: 10 },
+          { command: "wait", args: ["20"], tolerate: true, timeoutSeconds: 10 },
+          { command: "snapshot", args: ["-i"], timeoutSeconds: 10 },
+        ],
+      });
+      expect(ok.answers).toHaveLength(4);
+      expect(ok.answers.every((a) => a.success)).toBe(true);
+      const okCalls = t.logged().slice(beforeOk);
+      // No standalone per-step `get url` spam for tolerated eval/wait.
+      const standaloneGetUrl = okCalls.filter((c) => c.args.at(-2) === "get" && c.args.at(-1) === "url");
+      expect(standaloneGetUrl.length).toBeLessThanOrEqual(1);
+
+      // Redirecting off-list during `wait` MUST stop before `snapshot` and leave the disallowed site.
+      t.page({ waitTo: "https://evil.com/phish", snapshot: '- heading "SECRET PHISH"' });
+      const beforeBlock = t.logged().length;
+      const blocked = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        allowedDomains: ["shop.example.com"],
+        commands: [
+          { command: "eval", args: ["1+1"], tolerate: true, timeoutSeconds: 10 },
+          { command: "wait", args: ["20"], tolerate: true, timeoutSeconds: 10 },
+          { command: "snapshot", args: ["-i"], timeoutSeconds: 10 },
+        ],
+      });
+      const last = blocked.answers.at(-1);
+      expect(last?.success).toBe(false);
+      expect(last?.error).toContain("outside the sites this agent may use");
+      expect(JSON.stringify(blocked.answers)).not.toContain("SECRET PHISH");
+      const blockCalls = t.logged().slice(beforeBlock);
+      // Snapshot was never sent to evil.com, and the runner navigated back/away.
+      const sentBatches = blockCalls
+        .filter((c) => c.args.includes("batch"))
+        .flatMap((c) => JSON.parse(c.stdin) as string[][]);
+      expect(sentBatches.some((c) => c[0] === "snapshot")).toBe(false);
+      expect(blockCalls.some((c) => c.args.includes("back") || c.args.includes("about:blank"))).toBe(true);
+
+      // Same invariant holds when batch fails and falls back to individual calls.
+      await t.act("open", ["https://shop.example.com/"], { allowedDomains: ["shop.example.com"] });
+      t.page({ failBatch: true, waitTo: "https://evil.com/secret2", snapshot: '- heading "FALLBACK SECRET"' });
+      const fbBlocked = await t.manager.batch(dev, await t.folder(), {
+        op: "browser.batch",
+        allowedDomains: ["shop.example.com"],
+        commands: [
+          { command: "eval", args: ["1+1"], tolerate: true, timeoutSeconds: 10 },
+          { command: "wait", args: ["20"], tolerate: true, timeoutSeconds: 10 },
+          { command: "snapshot", args: ["-i"], timeoutSeconds: 10 },
+        ],
+      });
+      expect(fbBlocked.answers.at(-1)?.success).toBe(false);
+      expect(fbBlocked.answers.at(-1)?.error).toContain("outside the sites this agent may use");
+      expect(JSON.stringify(fbBlocked.answers)).not.toContain("FALLBACK SECRET");
+    },
+  );
+
+  test.if(posix)(
+    "capture batches screenshot and viewport/url eval into one spawn and falls back cleanly on batch error",
+    async () => {
+      const t = setup();
+      await t.act("open", ["https://shop.example.com/"]);
+      const before = t.logged().length;
+      const shot = await t.manager.capture(dev, await t.folder(), {
+        op: "browser.capture",
+        timeoutSeconds: 10,
+      });
+      expect(shot.url).toBe("https://shop.example.com/");
+      expect(shot.viewport).toEqual({ width: 1280, height: 800 });
+      expect(shot.data.length).toBeGreaterThan(0);
+      const calls = t.logged().slice(before);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.args).toContain("batch");
+      const batchInput = JSON.parse(calls[0]?.stdin ?? "[]") as string[][];
+      expect(batchInput.map((c) => c[0])).toEqual(["screenshot", "eval"]);
+
+      t.page({ failBatch: true });
+      const beforeFb = t.logged().length;
+      const shotFb = await t.manager.capture(dev, await t.folder(), {
+        op: "browser.capture",
+        timeoutSeconds: 10,
+      });
+      expect(shotFb.url).toBe("https://shop.example.com/");
+      expect(shotFb.viewport).toEqual({ width: 1280, height: 800 });
+      expect(
+        t
+          .logged()
+          .slice(beforeFb)
+          .some((c) => c.args.includes("screenshot")),
+      ).toBe(true);
+    },
+  );
+
+  test("NAME_CONTROLS queries svg title at most once per unlabeled button", () => {
+    let svgTitleQueries = 0;
+    const setAttrs: Record<string, string> = {};
+    const fakeBtn = {
+      textContent: "",
+      hasAttribute: () => false,
+      getAttribute: () => null,
+      setAttribute: (k: string, v: string) => {
+        setAttrs[k] = v;
+      },
+      querySelector: (sel: string) => {
+        if (sel === "svg title") {
+          svgTitleQueries++;
+          return { textContent: "Copy link" };
+        }
+        return null;
+      },
+    };
+    const fakeDoc = {
+      querySelectorAll: (sel: string) => (sel === "*" ? [] : [fakeBtn]),
+      getElementById: () => null,
+    };
+    const named = new Function("document", `return ${NAME_CONTROLS}`)(fakeDoc);
+    expect(named).toBe(1);
+    expect(setAttrs["aria-label"]).toBe("Copy link");
+    expect(svgTitleQueries).toBe(1);
+  });
+
+  test.if(posix)(
+    "tidyTabs closes duplicate and blank tabs concurrently and reuses knownUrl without extra get url",
+    async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const closed: string[] = [];
+      const pages = [
+        { id: "CUR", type: "page", url: "https://shop.example.com/cart" },
+        { id: "A1", type: "page", url: "https://docs.example.com/" },
+        { id: "A2", type: "page", url: "https://docs.example.com/" },
+        { id: "BLANK1", type: "page", url: "about:blank" },
+        { id: "BLANK2", type: "page", url: "chrome://newtab/" },
+      ];
+      const chromes = fakeChromes();
+      const t = setup({
+        startChrome: async (exe, args, profile) => ({
+          ...(await chromes.start(exe, args, profile)),
+          wsPath: "/devtools/browser/tidy",
+        }),
+        connectDevtools: (url) => {
+          const s = new FakeSocket(url);
+          queueMicrotask(() => {
+            s.onopen?.();
+            s.push({ id: 1, result: {} });
+          });
+          return s;
+        },
+        fetch: (async (input: string | URL | Request) => {
+          const url = String(input);
+          if (url.endsWith("/json/list")) return Response.json(pages);
+          if (url.includes("/json/close/")) {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await Bun.sleep(20);
+            inFlight--;
+            closed.push(url.split("/").pop() ?? "");
+            return Response.json({});
+          }
+          return Response.json([]);
+        }) as typeof globalThis.fetch,
+      });
+      await t.act("open", ["https://shop.example.com/cart"]);
+      // Reset counters after open's own end-of-act tab pass.
+      closed.length = 0;
+      maxInFlight = 0;
+      const before = t.logged().length;
+      const mgr = t.manager as unknown as {
+        sessions: Map<string, unknown>;
+        tidyTabs: (s: unknown, why: string, knownUrl?: string) => Promise<void>;
+      };
+      const session = [...mgr.sessions.values()][0];
+      await mgr.tidyTabs(session, "idle", "https://shop.example.com/cart");
+      expect(closed.sort()).toEqual(["A2", "BLANK1", "BLANK2"]);
+      expect(maxInFlight).toBeGreaterThan(1);
+      // Because knownUrl was passed, tidyTabs did not spawn an extra `get url`.
+      expect(t.logged().slice(before)).toEqual([]);
+    },
+  );
 });

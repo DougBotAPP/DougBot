@@ -351,7 +351,12 @@ export class OrcaBridge {
       return { status, worktree: { linked: false, canActivate: false }, sessions: [], agents };
     }
     const canonical = normPath(worktreePath);
-    const wtRes = await this.runJson(["worktree", "show", "--worktree", `path:${worktreePath}`], signal);
+    // Stage 1: fetch worktree link, standalone agents, and orchestration runs in parallel.
+    const [wtRes, agentRes, runsRes] = await Promise.all([
+      this.runJson(["worktree", "show", "--worktree", `path:${worktreePath}`], signal),
+      this.runJson(["agent", "list", "--worktree", `path:${worktreePath}`], signal),
+      this.runJson(["orchestration", "run-list", "--limit", "10"], signal),
+    ]);
     let linked = false;
     let linkedWorktreeId: string | undefined;
     let branch: string | undefined;
@@ -371,7 +376,6 @@ export class OrcaBridge {
 
     const sessions: DevBridgeSession[] = [];
     const seen = new Set<string>();
-    const agentRes = await this.runJson(["agent", "list", "--worktree", `path:${worktreePath}`], signal);
     if (agentRes.ok) {
       const list = Array.isArray(agentRes.result)
         ? agentRes.result
@@ -418,20 +422,25 @@ export class OrcaBridge {
       }
     }
 
-    // Orchestration workers (experimental in Orca — failure here never fails overall inspection).
-    const runsRes = await this.runJson(["orchestration", "run-list", "--limit", "10"], signal);
+    // Stage 2: orchestration workers across up to 5 runs in parallel (failure here never fails overall inspection).
     if (runsRes.ok && sessions.length < DEV_BRIDGE_LIMITS.sessions) {
       const runs = Array.isArray(runsRes.result)
         ? runsRes.result
         : Array.isArray(asObj(runsRes.result)?.runs)
           ? (asObj(runsRes.result)?.runs as unknown[])
           : [];
-      for (const rawRun of runs.slice(0, 5)) {
+      const targetRuns = runs.slice(0, 5).flatMap((rawRun) => {
         const runObj = asObj(rawRun);
         const runId = safeId(runObj?.runId ?? runObj?.id);
-        if (!runId) continue;
-        const workersRes = await this.runJson(["orchestration", "worker-list", "--run", runId], signal);
-        if (!workersRes.ok) continue;
+        return runId ? [{ runObj, runId }] : [];
+      });
+      const workerLists = await Promise.all(
+        targetRuns.map(({ runId }) => this.runJson(["orchestration", "worker-list", "--run", runId], signal)),
+      );
+      for (let idx = 0; idx < targetRuns.length; idx++) {
+        const { runObj } = targetRuns[idx] as { runObj: Record<string, unknown> | null; runId: string };
+        const workersRes = workerLists[idx];
+        if (!workersRes?.ok) continue;
         const workers = Array.isArray(workersRes.result)
           ? workersRes.result
           : Array.isArray(asObj(workersRes.result)?.workers)

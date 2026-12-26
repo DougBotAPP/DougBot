@@ -453,6 +453,25 @@ export async function accountsToRemove(db: Executor, orgId: string, machineId: s
   return rows.map((r) => ({ id: r.id, kind: kindOf(r) }));
 }
 
+/** Runs `fn` across `items` with at most `limit` concurrent executions, preserving input order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 /** Signs these out and deletes their folders on the computer now; offline, it happens at its next hello. */
 async function removeOnComputer(
   deps: MachineAccountHubDeps,
@@ -460,14 +479,26 @@ async function removeOnComputer(
   machineId: string,
   refs: MachineAccountRef[],
 ) {
-  for (const ref of refs) {
+  if (refs.length === 0) return;
+  const results = await mapLimit(refs, 6, async (ref) => {
     try {
       await deps.hub.call(machineId, { op: "account", action: "remove", kind: ref.kind, accountId: ref.id });
+      return ref.id;
     } catch (error) {
-      if (!(error instanceof MachineRequestError && error.code === "not_found")) continue;
+      return error instanceof MachineRequestError && error.code === "not_found" ? ref.id : null;
     }
-    await forgetRemovedAccount(deps.db, orgId, ref.id);
-  }
+  });
+  const doneIds = results.filter((id): id is string => id !== null);
+  if (doneIds.length === 0) return;
+  await deps.db
+    .delete(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        inArray(machineAccounts.id, doneIds),
+        eq(machineAccounts.status, "removing"),
+      ),
+    );
 }
 
 type AccountKey = Pick<MachineAccountRow, "orgId" | "machineId" | "kind" | "createdBy" | "provider">;
@@ -610,21 +641,58 @@ async function deadLogins(
  * tombstones for the runner to remove: what was left before a new sign-in cleared them by itself. The refs to remove.
  */
 async function sweepDeadLogins(db: Executor, orgId: string, machineId: string, now: Date) {
-  const live = await db
+  const quiet = new Date(now.getTime() - DEAD_LOGIN_QUIET_MS);
+  const rows = await db
     .select()
     .from(machineAccounts)
     .where(
       and(
         eq(machineAccounts.orgId, orgId),
         eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.status, "active"),
+        or(
+          eq(machineAccounts.status, "active"),
+          and(
+            eq(machineAccounts.status, "signed_out"),
+            isNull(machineAccounts.lastSuccessAt),
+            sql`${machineAccounts.updatedAt} < ${quiet.toISOString()}`,
+            sql`not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId}
+              and ${agents.brainAccountId} = ${machineAccounts.id})`,
+            sql`not exists (select 1 from ${rightHandBrains} where ${rightHandBrains.orgId} = ${machineAccounts.orgId}
+              and ${rightHandBrains.brainAccountId} = ${machineAccounts.id})`,
+          ),
+        ),
       ),
     );
-  const dead = new Map<string, MachineAccountRow>();
-  const quiet = new Date(now.getTime() - DEAD_LOGIN_QUIET_MS);
-  for (const row of live) for (const d of await deadLogins(db, row, true, quiet)) dead.set(d.id, d);
-  await tombstone(db, orgId, [...dead.keys()], now);
-  return [...dead.values()].map((r) => ({ kind: kindOf(r), id: r.id }));
+  const groupKey = (r: Pick<MachineAccountRow, "kind" | "createdBy" | "provider">) =>
+    `${r.kind}\0${r.createdBy ?? "\x01"}\0${r.provider ?? "\x01"}`;
+  const liveByGroup = new Map<string, MachineAccountRow[]>();
+  const candidates: MachineAccountRow[] = [];
+  for (const row of rows) {
+    if (row.status === "active") {
+      const key = groupKey(row);
+      const list = liveByGroup.get(key);
+      if (list) list.push(row);
+      else liveByGroup.set(key, [row]);
+    } else {
+      candidates.push(row);
+    }
+  }
+  if (liveByGroup.size === 0 || candidates.length === 0) return [];
+  const dead: MachineAccountRow[] = [];
+  for (const candidate of candidates) {
+    const live = liveByGroup.get(groupKey(candidate));
+    if (!live) continue;
+    const isKey = Boolean(candidate.provider);
+    if (live.some((l) => l.id !== candidate.id && mayBeSame(candidate, l, isKey))) dead.push(candidate);
+  }
+  if (dead.length === 0) return [];
+  await tombstone(
+    db,
+    orgId,
+    dead.map((d) => d.id),
+    now,
+  );
+  return dead.map((r) => ({ kind: kindOf(r), id: r.id }));
 }
 
 /**
@@ -647,15 +715,21 @@ async function foldSameLogins(
   db: Executor,
   live: MachineAccountRow,
   now: Date,
+  preloadedOthers?: MachineAccountRow[],
 ): Promise<{ row: MachineAccountRow; folded: MachineAccountRef[]; moved: string[] } | null> {
   if (live.status !== "active" || !live.shared || !foldsLogins(live.kind)) return null;
-  const where = sameAccountWhere(live, live);
-  if (!where) return null;
-  const others = await db
-    .select()
-    .from(machineAccounts)
-    .where(and(where, ne(machineAccounts.id, live.id), eq(machineAccounts.shared, true)))
-    .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  let others: MachineAccountRow[];
+  if (preloadedOthers !== undefined) {
+    others = preloadedOthers;
+  } else {
+    const where = sameAccountWhere(live, live);
+    if (!where) return null;
+    others = await db
+      .select()
+      .from(machineAccounts)
+      .where(and(where, ne(machineAccounts.id, live.id), eq(machineAccounts.shared, true)))
+      .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  }
   if (others.length === 0) return null;
   const older = (a: MachineAccountRow, b: MachineAccountRow) =>
     a.createdAt.getTime() < b.createdAt.getTime() || (a.createdAt.getTime() === b.createdAt.getTime() && a.id < b.id);
@@ -710,27 +784,50 @@ async function foldSameLogins(
 
 /** Every signed-in login on a computer folds in its account's others (`foldSameLogins`), oldest first. */
 async function foldAllSameLogins(db: Executor, orgId: string, machineId: string, now: Date) {
-  const live = await db
+  const rows = await db
     .select()
     .from(machineAccounts)
     .where(
       and(
         eq(machineAccounts.orgId, orgId),
         eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.status, "active"),
+        inArray(machineAccounts.status, LISTED_ACCOUNT_STATUSES),
         eq(machineAccounts.shared, true),
         eq(machineAccounts.kind, "antigravity"),
       ),
     )
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  const groups = new Map<string, MachineAccountRow[]>();
+  for (const row of rows) {
+    const idPart = row.provider ? row.keyHint : row.email?.toLowerCase();
+    if (!idPart) continue;
+    const key = `${row.createdBy ?? "\x01"}\0${row.provider ?? "\x01"}\0${idPart}`;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
   const folded: MachineAccountRef[] = [];
+  const foldedIds = new Set<string>();
   const moved: string[] = [];
-  for (const row of live) {
-    if (folded.some((f) => f.id === row.id)) continue;
-    const done = await foldSameLogins(db, row, now);
-    if (!done) continue;
-    folded.push(...done.folded);
-    moved.push(...done.moved);
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (const row of group) {
+      if (row.status !== "active" || foldedIds.has(row.id)) continue;
+      const others = group.filter(
+        (o) =>
+          o.id !== row.id &&
+          !foldedIds.has(o.id) &&
+          (row.provider || !row.providerOrgId || !o.providerOrgId || o.providerOrgId === row.providerOrgId),
+      );
+      if (others.length === 0) continue;
+      const done = await foldSameLogins(db, row, now, others);
+      if (!done) continue;
+      for (const f of done.folded) {
+        folded.push(f);
+        foldedIds.add(f.id);
+      }
+      moved.push(...done.moved);
+    }
   }
   return { folded, moved };
 }
@@ -791,11 +888,16 @@ async function settleAccount(
   info: RunnerAccountInfo,
   dedupe: boolean,
   now = new Date(),
+  preloadedRow?: MachineAccountRow,
 ): Promise<Settled> {
-  const [row] = await db
-    .select()
-    .from(machineAccounts)
-    .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, info.id)));
+  const row =
+    preloadedRow ??
+    (
+      await db
+        .select()
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, info.id)))
+    )[0];
   if (!row || row.machineId !== machine.id || row.kind !== info.kind)
     return { row: null, released: [], changed: false };
   if (row.status === "removing") {
@@ -981,9 +1083,16 @@ export async function syncMachineAccounts(
       .select()
       .from(machineAccounts)
       .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.machineId, machineId)));
+    const existingById = new Map(existing.map((r) => [r.id, r]));
     let changed = false;
     const released: string[] = [];
     const remove: MachineAccountRef[] = [];
+    const removeIds = new Set<string>();
+    const addRemove = (ref: MachineAccountRef) => {
+      if (removeIds.has(ref.id)) return;
+      removeIds.add(ref.id);
+      remove.push(ref);
+    };
     if (accounts.length < MAX_MACHINE_ACCOUNTS) {
       const gone = existing.filter(
         (r) =>
@@ -1002,26 +1111,37 @@ export async function syncMachineAccounts(
               inArray(machineAccounts.id, ids),
             ),
           );
+        for (const id of ids) existingById.delete(id);
         changed ||= gone.some((r) => LISTED_ACCOUNT_STATUSES.includes(r.status));
       }
     }
+    // Batch-load any reported ids not already on this machine to avoid per-id re-SELECTs.
+    const unknownIds = [...reported.keys()].filter((id) => !existingById.has(id));
+    const elsewhereById =
+      unknownIds.length > 0
+        ? new Map(
+            (
+              await tx
+                .select()
+                .from(machineAccounts)
+                .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, unknownIds)))
+            ).map((r) => [r.id, r]),
+          )
+        : new Map<string, MachineAccountRow>();
     for (const a of reported.values()) {
-      const row = existing.find((r) => r.id === a.id);
+      const row = existingById.get(a.id);
       if (row?.status === "removing") {
-        remove.push({ kind: kindOf(row), id: row.id });
+        addRemove({ kind: kindOf(row), id: row.id });
         continue;
       }
       if (row) {
-        const settled = await settleAccount(tx, orgId, machine, a, false, now);
+        const settled = await settleAccount(tx, orgId, machine, a, false, now, row);
         if (settled.changed) changed = true;
         released.push(...settled.released);
-        remove.push(...(settled.cleared ?? []));
+        for (const c of settled.cleared ?? []) addRemove(c);
         continue;
       }
-      const [elsewhere] = await tx
-        .select()
-        .from(machineAccounts)
-        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, a.id)));
+      const elsewhere = elsewhereById.get(a.id);
       if (!elsewhere) {
         // Signed in on the computer itself (the desktop app): its pairer's.
         const owner = machine.pairedByUserId;
@@ -1034,7 +1154,7 @@ export async function syncMachineAccounts(
         const candidate = { orgId, machineId, id: a.id, kind: a.kind, createdBy: owner, provider };
         const same = await sameAccount(tx, candidate, a);
         if (same && (await duplicateOf(tx, candidate, a, a.shared === true))) {
-          remove.push({ kind: a.kind, id: a.id });
+          addRemove({ kind: a.kind, id: a.id });
           continue;
         }
         const inserted = await tx
@@ -1087,16 +1207,16 @@ export async function syncMachineAccounts(
           ),
         )
         .returning({ status: machineAccounts.status });
-      if (moved?.status === "removing") remove.push({ kind: a.kind, id: a.id });
+      if (moved?.status === "removing") addRemove({ kind: a.kind, id: a.id });
       else if (moved) changed = true;
     }
     // What a report can't say by itself: logins left dead beside one that works (ADR 0059, addendum 2026-11-27),
     // and one account's several logins for all agents, one entry again once their emails are known.
     const swept = await sweepDeadLogins(tx, orgId, machineId, now);
-    remove.push(...swept.filter((d) => !remove.some((r) => r.id === d.id)));
+    for (const d of swept) addRemove(d);
     changed ||= swept.length > 0;
     const same = await foldAllSameLogins(tx, orgId, machineId, now);
-    remove.push(...same.folded.filter((d) => !remove.some((r) => r.id === d.id)));
+    for (const d of same.folded) addRemove(d);
     released.push(...same.moved);
     changed ||= same.folded.length > 0;
     return { changed, released, remove };
@@ -1231,64 +1351,95 @@ export async function recheckStuckPlans(deps: Pick<MachineAccountHubDeps, "db" |
     );
   const owned = (
     await db
-      .select({ id: machines.id, orgId: machines.orgId, executors: machines.executors })
+      .select({
+        id: machines.id,
+        orgId: machines.orgId,
+        ownUsage: sql<OwnPlanUsage | null>`${machines.executors}->'ownUsage'`,
+      })
       .from(machines)
       .where(and(isNull(machines.deletedAt), sql`${machines.executors}->'ownUsage' is not null`))
   ).flatMap((m) =>
     ACCOUNT_KINDS.flatMap((kind) => {
-      const usage = m.executors?.ownUsage?.[kind];
+      const usage = m.ownUsage?.[kind];
       return usage ? [{ machineId: m.id, orgId: m.orgId, kind, usage }] : [];
     }),
   );
   if (rows.length === 0 && owned.length === 0) return [];
   // A limit the engine no longer believes (`withoutStaleLimit`) stops showing and stops holding runs: the reading
   // loses it, kept only if nothing newer came meanwhile, and what waited on it goes on.
-  for (const r of rows) {
+  const staleRows = rows.flatMap((r) => {
     const fresh = r.usage ? withoutStaleLimit(r.usage, now) : null;
-    if (!fresh || !r.usage) continue;
+    return fresh && r.usage ? [{ row: r, prevAt: r.usage.at, fresh }] : [];
+  });
+  await mapLimit(staleRows, 8, async ({ row: r, prevAt, fresh }) => {
     const [kept] = await db
       .update(machineAccounts)
       .set({ usage: fresh })
-      .where(and(eq(machineAccounts.id, r.id), sql`${machineAccounts.usage}->>'at' = ${r.usage.at}`))
+      .where(and(eq(machineAccounts.id, r.id), sql`${machineAccounts.usage}->>'at' = ${prevAt}`))
       .returning({ id: machineAccounts.id });
-    if (!kept) continue;
+    if (!kept) return;
     r.usage = fresh;
-    await clearAiLimit({ db }, r.orgId, r.id, now).catch(() => {});
-    await wakeOnRoom(db, r.orgId, r.machineId, kindOf(r), r.id, fresh, now).catch(() => []);
-  }
+    await Promise.all([
+      clearAiLimit({ db }, r.orgId, r.id, now).catch(() => {}),
+      wakeOnRoom(db, r.orgId, r.machineId, kindOf(r), r.id, fresh, now).catch(() => []),
+    ]);
+  });
+  // Group stale ownUsage updates per machine so two kinds on the same machine don't contend on the same row.
+  const staleOwnedByMachine = new Map<string, { item: (typeof owned)[number]; fresh: PlanUsage }[]>();
   for (const o of owned) {
     const fresh = withoutStaleLimit(o.usage, now);
     if (!fresh) continue;
-    await db
-      .update(machines)
-      .set({
-        executors: sql`jsonb_set(${machines.executors}, array['ownUsage', ${o.kind}::text], ${JSON.stringify(fresh)}::jsonb)`,
-      })
-      .where(
-        and(
-          eq(machines.id, o.machineId),
-          sql`${machines.executors}->'ownUsage'->${o.kind}::text->>'at' = ${o.usage.at}`,
-        ),
-      );
-    o.usage = fresh;
-    await wakeOnRoom(db, o.orgId, o.machineId, o.kind, undefined, fresh, now).catch(() => []);
+    const list = staleOwnedByMachine.get(o.machineId);
+    if (list) list.push({ item: o, fresh });
+    else staleOwnedByMachine.set(o.machineId, [{ item: o, fresh }]);
   }
-  const { agentRuns } = schema;
-  const waitKey = sql<string>`${agentRuns.transcript}->'waitingForBrain'->>'waitKey'`;
-  const waiting = new Set(
-    (
+  await mapLimit([...staleOwnedByMachine.values()], 8, async (group) => {
+    for (const { item: o, fresh } of group) {
       await db
-        .selectDistinct({ key: waitKey })
-        .from(agentRuns)
+        .update(machines)
+        .set({
+          executors: sql`jsonb_set(${machines.executors}, array['ownUsage', ${o.kind}::text], ${JSON.stringify(fresh)}::jsonb)`,
+        })
         .where(
           and(
-            eq(agentRuns.status, "waiting_input"),
-            inArray(agentRuns.orgId, [...new Set([...rows, ...owned].map((r) => r.orgId))]),
-            sql`${agentRuns.transcript}->'waitingForBrain'->>'code' in ('plan_limit', 'usage_pause')`,
+            eq(machines.id, o.machineId),
+            sql`${machines.executors}->'ownUsage'->${o.kind}::text->>'at' = ${o.usage.at}`,
           ),
-        )
-    ).map((r) => r.key),
-  );
+        );
+      o.usage = fresh;
+      await wakeOnRoom(db, o.orgId, o.machineId, o.kind, undefined, fresh, now).catch(() => []);
+    }
+  });
+  // Only query `agent_runs` for orgs that actually have a paused-band reading whose waitKey could trigger a recheck.
+  const pauseOrgs = new Set<string>();
+  const checkPauseOrg = (orgId: string, usage: PlanUsage) => {
+    const { state, used } = planState(usage, now);
+    if (state !== "limited" && used >= PLAN_PAUSE && !resetSinceRead(usage, now)) pauseOrgs.add(orgId);
+  };
+  for (const r of rows) if (r.usage) checkPauseOrg(r.orgId, r.usage);
+  for (const o of owned) checkPauseOrg(o.orgId, o.usage);
+  const { agentRuns } = schema;
+  const waitKey = sql<string>`${agentRuns.transcript}->'waitingForBrain'->>'waitKey'`;
+  const waiting =
+    pauseOrgs.size === 0
+      ? new Set<string>()
+      : new Set(
+          (
+            await db
+              .selectDistinct({ key: waitKey })
+              .from(agentRuns)
+              .where(
+                and(
+                  eq(agentRuns.status, "waiting_input"),
+                  isNull(agentRuns.waitingMachineId),
+                  inArray(agentRuns.orgId, [...pauseOrgs]),
+                  isNotNull(agentRuns.transcript),
+                  sql`${agentRuns.transcript} ? 'waitingForBrain'`,
+                  sql`${agentRuns.transcript}->'waitingForBrain'->>'code' in ('plan_limit', 'usage_pause')`,
+                ),
+              )
+          ).map((r) => r.key),
+        );
   const byMachine = new Map<string, { fresh: string[]; tokens: string[]; own: AccountKind[] }>();
   const consider = (
     machineId: string,
