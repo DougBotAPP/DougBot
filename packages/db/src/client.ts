@@ -3645,6 +3645,13 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Partial ASC B-tree indexes for every agent run's `retrieveForRun` queries on `context_items` (pinned, access
+  // holders, person-given preferences, most-used memories via backward incremental sort, and recent high-trust recall).
+  `CREATE INDEX IF NOT EXISTS "context_items_org_pinned_updated_idx" ON "context_items" ("org_id", "updated_at") WHERE "status" = 'active' AND "superseded_by" IS NULL AND "pinned" = true`,
+  `CREATE INDEX IF NOT EXISTS "context_items_org_holders_updated_idx" ON "context_items" ("org_id", "updated_at") WHERE "status" = 'active' AND "superseded_by" IS NULL AND "kind" = 'fact' AND "agent_id" IS NULL AND 'whoholds' = ANY(string_to_array("subject_key", ' '))`,
+  `CREATE INDEX IF NOT EXISTS "context_items_org_agent_said_updated_idx" ON "context_items" ("org_id", "agent_id", "updated_at") WHERE "status" = 'active' AND "superseded_by" IS NULL AND "agent_id" IS NOT NULL AND "kind" = 'preference' AND "created_by_kind" = 'person' AND "trust" = 'high'`,
+  `CREATE INDEX IF NOT EXISTS "context_items_org_agent_often_idx" ON "context_items" ("org_id", "agent_id", "use_count", "updated_at") WHERE "status" = 'active' AND "superseded_by" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "context_items_org_recent_updated_idx" ON "context_items" ("org_id", "updated_at") WHERE "status" = 'active' AND "superseded_by" IS NULL AND "disputed" = false AND "trust" = 'high' AND "kind" <> 'rule' AND "kind" <> 'thread_summary'`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

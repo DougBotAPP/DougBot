@@ -142,6 +142,11 @@ const CARD_META_KEYS = [
 ];
 
 const uuids = (ids: string[]) => sql`${`{${ids.join(",")}}`}::uuid[]`;
+/** Postgres array literal for nullable values: quotes every string, unquoted NULL for nulls. */
+const pgArray = (values: (string | null)[]) =>
+  `{${values.map((v) => (v === null ? "NULL" : `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`)).join(",")}}`;
+/** Max documents per batched `unnest(...)` upsert statement, keeping parameter payloads bounded. */
+const UPSERT_BATCH_SIZE = 200;
 
 /** The SQL condition on `messages m` for a filter, or null when it filters nothing. */
 function messageConditions(f: MessageFilter) {
@@ -203,9 +208,14 @@ const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x 
 /**
  * One HNSW index holds every workspace's vectors, and by default pgvector takes the 40 nearest before any filter: a
  * small workspace could get almost none of its own. An iterative scan (pgvector 0.8) reads on until enough rows pass.
+ * `random_page_cost = 1.1` (transaction-scoped) prevents Postgres's HDD default (`4.0`) from rejecting the HNSW index
+ * in favor of a full sequential scan that detoasts every 1024-dim vector.
  */
 const ITERATIVE_SCAN = sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true),
-  set_config('hnsw.ef_search', '100', true)`;
+  set_config('hnsw.ef_search', '100', true),
+  set_config('random_page_cost', '1.1', true)`;
+/** Older pgvector (< 0.8) still benefits from SSD random-page costing on HNSW scans. */
+const RANDOM_PAGE_COST = sql`select set_config('random_page_cost', '1.1', true)`;
 /** `SET LOCAL` in its function form: the timeout lasts the transaction only (Postgres and PGlite alike). */
 const STATEMENT_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true)`;
 
@@ -270,24 +280,70 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
       return {
         backend: "postgres",
         async upsert(docs) {
+          if (docs.length === 0) return;
+          // Deduplicate within the batch (last write wins) so a single ON CONFLICT DO UPDATE never updates one
+          // `(kind, source_id)` twice in the same statement.
+          const byKey = new Map<string, SearchDocument>();
           for (const d of docs) {
             if (d.orgId !== orgId) throw new Error("document belongs to another organization");
-            // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
-            const title = d.keywords?.trim()
-              ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}`
-              : (d.title ?? "");
-            // The channel may have been purged while the message was being embedded. FOR SHARE makes deletion
-            // wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
-            const messageChannel =
-              d.kind === "message"
-                ? sql`from ${schema.channels} c where c.org_id = ${orgId} and c.id = ${d.channelIds[0] ?? null}
-                    and c.deleted_at is null for share`
-                : sql``;
-            await db.execute(sql`insert into ${t}
-              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
-              select ${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${title}, ${d.body},
-                ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
-                ${d.createdAt.toISOString()}::timestamptz ${messageChannel}
+            byKey.set(`${d.kind}:${d.sourceId}`, d);
+          }
+          const unique = [...byKey.values()];
+          for (let i = 0; i < unique.length; i += UPSERT_BATCH_SIZE) {
+            const batch = unique.slice(i, i + UPSERT_BATCH_SIZE);
+            const kinds: string[] = [];
+            const sourceIds: string[] = [];
+            const channelIdsRaw: string[] = [];
+            const messageChannelIds: (string | null)[] = [];
+            const titles: string[] = [];
+            const bodies: string[] = [];
+            const embeddings: (string | null)[] = [];
+            const embeddingModels: (string | null)[] = [];
+            const createdAts: string[] = [];
+            const lockedChannels = new Set<string>();
+            for (const d of batch) {
+              kinds.push(d.kind);
+              sourceIds.push(d.sourceId);
+              channelIdsRaw.push(`{${d.channelIds.join(",")}}`);
+              const messageChannelId = d.kind === "message" ? (d.channelIds[0] ?? null) : null;
+              messageChannelIds.push(messageChannelId);
+              if (messageChannelId) lockedChannels.add(messageChannelId);
+              // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
+              titles.push(
+                d.keywords?.trim() ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}` : (d.title ?? ""),
+              );
+              bodies.push(d.body);
+              embeddings.push(d.embedding ? vectorLiteral(d.embedding) : null);
+              embeddingModels.push(d.embedding ? (d.embeddingModel ?? null) : null);
+              createdAts.push(d.createdAt.toISOString());
+            }
+            const msgChannelIds = [...lockedChannels].sort();
+            // Channels may have been purged while messages were being embedded. FOR SHARE makes deletion wait for
+            // this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion; locking in id
+            // order avoids deadlocks across concurrent batches.
+            await db.execute(sql`with live_channels as materialized (
+                select c.id from ${schema.channels} c
+                where c.org_id = ${orgId}::uuid and c.id = any(${uuids(msgChannelIds)}) and c.deleted_at is null
+                order by c.id
+                for share
+              )
+              insert into ${t}
+                (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+              select ${orgId}::uuid, v.kind, v.source_id, v.channel_ids_raw::uuid[], v.title, v.body,
+                v.embedding::vector, v.embedding_model, v.source_created_at
+              from unnest(
+                ${pgArray(kinds)}::text[],
+                ${uuids(sourceIds)},
+                ${pgArray(channelIdsRaw)}::text[],
+                ${pgArray(messageChannelIds)}::uuid[],
+                ${pgArray(titles)}::text[],
+                ${pgArray(bodies)}::text[],
+                ${pgArray(embeddings)}::text[],
+                ${pgArray(embeddingModels)}::text[],
+                ${pgArray(createdAts)}::timestamptz[]
+              ) as v(kind, source_id, channel_ids_raw, message_channel_id, title, body, embedding, embedding_model, source_created_at)
+              where v.kind <> 'message'
+                or (v.message_channel_id is not null and v.message_channel_id in (select id from live_channels))
               on conflict (kind, source_id) do update set
                 org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
                 body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
@@ -412,7 +468,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                       ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
                     order by distance limit 50
                   ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
-                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
+                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : RANDOM_PAGE_COST;
                 const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
                   (r) => r.id,
                 );

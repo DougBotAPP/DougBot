@@ -138,8 +138,16 @@ function lockFolder(folder: string): () => void {
  * PGlite starts Postgres with fsync off (`-F`), and its Node filesystem has no fsync, so a commit reached the
  * system's cache with no promise of reaching the disk: a power cut could lose it or leave the folder unopenable.
  * Here Postgres syncs, through fsync() (PGlite's fdatasync does nothing), and each sync reaches the disk.
+ * `random_page_cost=1.1` matches local RAM/SSD storage so the planner favors index scans (including pgvector HNSW)
+ * instead of assuming 1990s spinning-disk seek costs (`4.0`).
  */
-const DURABLE_START = [...PGlite.defaultStartParams.filter((p) => p !== "-F"), "-c", "wal_sync_method=fsync"];
+const DURABLE_START = [
+  ...PGlite.defaultStartParams.filter((p) => p !== "-F"),
+  "-c",
+  "wal_sync_method=fsync",
+  "-c",
+  "random_page_cost=1.1",
+];
 
 type EmscriptenOptions = Parameters<NodeFS["init"]>[1];
 type PostgresModule = Parameters<NonNullable<EmscriptenOptions["preRun"]>[number]>[0];

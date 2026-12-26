@@ -62,6 +62,36 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
   });
+
+  test("context_items retrieveForRun partial ASC indexes install cleanly", async () => {
+    const wanted = [
+      "context_items_org_pinned_updated_idx",
+      "context_items_org_holders_updated_idx",
+      "context_items_org_agent_said_updated_idx",
+      "context_items_org_agent_often_idx",
+      "context_items_org_recent_updated_idx",
+    ];
+    const rows = rowsOf<{ indexname: string; indexdef: string }>(
+      await db.execute(sql`
+        select indexname, indexdef from pg_indexes
+        where schemaname = 'public'
+          and tablename = 'context_items'
+          and indexname in (
+            'context_items_org_pinned_updated_idx',
+            'context_items_org_holders_updated_idx',
+            'context_items_org_agent_said_updated_idx',
+            'context_items_org_agent_often_idx',
+            'context_items_org_recent_updated_idx'
+          )
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+    for (const row of rows) {
+      expect(row.indexdef).toContain("WHERE");
+      // Strictly ASC so unordered scans never flip row ordering.
+      expect(row.indexdef).not.toMatch(/\bDESC\b/i);
+    }
+  });
 });
 
 describe("agents", () => {

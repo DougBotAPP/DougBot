@@ -179,10 +179,10 @@ test("commits reach the disk: Postgres syncs, and its syncs reach the system", a
   const sync = spyOn(fs, "fsyncSync");
   try {
     await ready;
-    const { rows } = await pg.query<{ fsync: string; method: string }>(
-      "select current_setting('fsync') as fsync, current_setting('wal_sync_method') as method",
+    const { rows } = await pg.query<{ fsync: string; method: string; rpc: string }>(
+      "select current_setting('fsync') as fsync, current_setting('wal_sync_method') as method, current_setting('random_page_cost') as rpc",
     );
-    expect(rows[0]).toEqual({ fsync: "on", method: "fsync" });
+    expect(rows[0]).toEqual({ fsync: "on", method: "fsync", rpc: "1.1" });
     sync.mockClear();
     await pg.query("update users set name = 'Ana' where id = 'u1'");
     expect(sync).toHaveBeenCalled();
