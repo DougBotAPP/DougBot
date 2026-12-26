@@ -2,7 +2,7 @@ import { and, type Executor, eq, inArray, isNull, lte, notInArray, or, type SQL,
 import { decidableBySql } from "./approvals";
 import { markOrgResource } from "./cache";
 import { publishUserEvent } from "./events";
-import { noticeOn, noticePrefsOf } from "./notice-prefs";
+import { type NoticePrefs, noticeOn, noticePrefsOf } from "./notice-prefs";
 import {
   type NotificationActor,
   type NotificationDeps,
@@ -12,12 +12,28 @@ import {
   type NotificationView,
   notificationView,
 } from "./notifications";
-import { pushWorthy } from "./push";
 
 const { notifications, organizationMembers, outbox, pushDevices, userBlocks } = schema;
 
 const CHUNK = 500;
+const ALERT_PUSH_WITHIN_MS = 36 * 3600_000;
 const LISTED = notInArray(notifications.kind, ["connector_tool_changed", "whatsapp_message"]);
+
+/** Mirrors `pushWorthy` in `push.ts` without importing `push.ts` (avoids an ESM cycle with `notice-prefs.ts`). */
+function isPushWorthy(
+  row: Pick<typeof notifications.$inferSelect, "kind" | "waiting" | "readAt" | "doneAt" | "snoozedUntil" | "latest">,
+  now: Date,
+  prefs: NoticePrefs = {},
+): boolean {
+  if (!noticeOn(prefs, row.kind, row.waiting)) return false;
+  if (row.kind === "routine_alert") {
+    const due = row.latest && typeof row.latest === "object" ? (row.latest as { dueAt?: unknown }).dueAt : undefined;
+    const at = typeof due === "string" ? Date.parse(due) : Number.NaN;
+    if (!Number.isNaN(at) && at - now.getTime() > ALERT_PUSH_WITHIN_MS) return false;
+  }
+  if (row.readAt || row.doneAt) return false;
+  return !(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime());
+}
 
 export interface BatchNotificationItem {
   orgId: string;
@@ -354,7 +370,7 @@ export async function insertNotificationsBatch(
       });
     }
     affectedPairs.set(`${row.orgId}\0${row.userId}`, [row.orgId, row.userId]);
-    if (!silent && pushWorthy(row, now, prefs)) pushCandidates.push(row);
+    if (!silent && isPushWorthy(row, now, prefs)) pushCandidates.push(row);
   }
 
   for (const orgId of waitingOrgs) markOrgResource(orgId, "waitingNotifications");
