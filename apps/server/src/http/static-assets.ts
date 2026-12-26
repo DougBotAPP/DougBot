@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
+import { cachesEnabled } from "@dougbot/engine";
 import type { MiddlewareHandler } from "hono";
 
 export type SupportedEncoding = "zstd" | "br" | "gzip";
@@ -10,9 +11,20 @@ export interface PrecompressedStaticOptions {
   path?: string;
   /** Optional bounded in-memory asset cache size in bytes (default 32 MiB). */
   maxCacheBytes?: number;
+  /** Optional stat/sidecar metadata cache TTL in ms for non-fingerprinted files (default: 5_000 when caches enabled, 0 otherwise). */
+  statTtlMs?: number;
+  /** Optional bounded cap on cached stat/sidecar metadata entries (default 2048). */
+  maxStatEntries?: number;
 }
 
 const DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
+const DEFAULT_STAT_TTL_MS = 5_000;
+const DEFAULT_MAX_STAT_ENTRIES = 2048;
+/**
+ * Vite content-hashed assets under `/assets/` (e.g. `/assets/index-B4xK9a2Z.js`): 8+ char hash segment containing
+ * at least one digit or uppercase letter so plain filenames remain revalidated when mutated in place.
+ */
+const FINGERPRINTED_ASSET_RE = /^\/assets\/[^/]+-(?=[A-Za-z0-9_-]{8,}\.[^./]+$)(?=.*[0-9A-Z])[A-Za-z0-9_-]+\.[^./]+$/;
 const ENCODING_ORDER: readonly SupportedEncoding[] = ["br", "zstd", "gzip"];
 const ENCODING_EXT: Record<SupportedEncoding, string> = {
   zstd: ".zst",
@@ -141,7 +153,7 @@ function stripWeak(tag: string): string {
   return tag.startsWith("W/") ? tag.slice(2) : tag;
 }
 
-function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+export function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
   if (!header) return false;
   const trimmed = header.trim();
   if (trimmed === "*") return true;
@@ -179,14 +191,31 @@ interface CacheEntry {
   etag: string;
 }
 
+interface FileMeta {
+  mtimeMs: number;
+  size: number;
+}
+
+interface StatCacheEntry {
+  resolvedPath: string;
+  baseStat: FileMeta;
+  baseStamp: string;
+  sidecars: Partial<Record<SupportedEncoding, FileMeta & { path: string }>>;
+  sidecarsProbed: boolean;
+  immutable: boolean;
+  checkedAt: number;
+}
+
 /**
  * Bounded LRU RAM-cached static & SPA middleware negotiating precompressed sidecars
- * (`zstd` -> `br` -> `gzip` -> raw) with weak ETags, `304 Not Modified`, and `HEAD` support.
+ * (`zstd` -> `br` -> `gzip` -> raw) with weak ETags, `304 Not Modified`, `HEAD` support,
+ * and a bounded stat/sidecar metadata cache (immutable for fingerprinted `/assets/*`, short TTL otherwise).
  */
 export function createPrecompressedStatic(options: PrecompressedStaticOptions): MiddlewareHandler {
   const rootDir = resolve(options.root);
   const rootPrefix = rootDir.endsWith(sep) ? rootDir : `${rootDir}${sep}`;
   const maxCacheBytes = Math.max(0, options.maxCacheBytes ?? DEFAULT_MAX_CACHE_BYTES);
+  const maxStatEntries = Math.max(0, options.maxStatEntries ?? DEFAULT_MAX_STAT_ENTRIES);
   const fixedPath = options.path !== undefined ? resolve(rootDir, options.path.replace(/^\/+/, "")) : null;
 
   if (fixedPath && fixedPath !== rootDir && !fixedPath.startsWith(rootPrefix)) {
@@ -194,7 +223,27 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
   }
 
   const cache = new Map<string, CacheEntry>();
+  const statCache = new Map<string, StatCacheEntry>();
   let cacheBytes = 0;
+
+  function getStatCached(key: string): StatCacheEntry | null {
+    const entry = statCache.get(key);
+    if (!entry) return null;
+    statCache.delete(key);
+    statCache.set(key, entry);
+    return entry;
+  }
+
+  function setStatCached(key: string, entry: StatCacheEntry): void {
+    if (maxStatEntries === 0) return;
+    if (statCache.has(key)) {
+      statCache.delete(key);
+    } else if (statCache.size >= maxStatEntries) {
+      const oldest = statCache.keys().next().value;
+      if (oldest !== undefined) statCache.delete(oldest);
+    }
+    statCache.set(key, entry);
+  }
 
   function getCached(key: string, stamp: string): CacheEntry | null {
     const entry = cache.get(key);
@@ -236,9 +285,10 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       return;
     }
 
-    let basePath: string;
+    let lookupPath: string;
+    let isFingerprinted = false;
     if (fixedPath) {
-      basePath = fixedPath;
+      lookupPath = fixedPath;
     } else {
       let decoded: string;
       try {
@@ -257,53 +307,85 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
         await next();
         return;
       }
-      basePath = candidate;
+      lookupPath = candidate;
+      isFingerprinted = FINGERPRINTED_ASSET_RE.test(decoded);
     }
 
-    let baseStat = await statFile(basePath);
-    if (baseStat?.isDirectory) {
-      const indexCandidate = join(basePath, "index.html");
-      const indexStat = await statFile(indexCandidate);
-      if (indexStat && !indexStat.isDirectory) {
-        basePath = indexCandidate;
-        baseStat = indexStat;
+    const ttlMs = options.statTtlMs ?? (cachesEnabled() ? DEFAULT_STAT_TTL_MS : 0);
+    const now = Date.now();
+    let statEntry = getStatCached(lookupPath);
+    if (!statEntry || (!statEntry.immutable && !(ttlMs > 0 && now - statEntry.checkedAt < ttlMs))) {
+      let resolvedPath = lookupPath;
+      let rawStat = await statFile(resolvedPath);
+      if (rawStat?.isDirectory) {
+        const indexCandidate = join(resolvedPath, "index.html");
+        const indexStat = await statFile(indexCandidate);
+        if (indexStat && !indexStat.isDirectory) {
+          resolvedPath = indexCandidate;
+          rawStat = indexStat;
+        } else {
+          rawStat = null;
+        }
+      }
+      if (!rawStat || rawStat.isDirectory) {
+        statCache.delete(lookupPath);
+        await next();
+        return;
+      }
+      const baseStamp = `${rawStat.mtimeMs}:${rawStat.size}`;
+      if (statEntry && statEntry.resolvedPath === resolvedPath && statEntry.baseStamp === baseStamp) {
+        statEntry.checkedAt = now;
       } else {
-        baseStat = null;
+        statEntry = {
+          resolvedPath,
+          baseStat: { mtimeMs: rawStat.mtimeMs, size: rawStat.size },
+          baseStamp,
+          sidecars: {},
+          sidecarsProbed: false,
+          immutable: isFingerprinted,
+          checkedAt: now,
+        };
+        setStatCached(lookupPath, statEntry);
       }
     }
-    if (!baseStat || baseStat.isDirectory) {
-      await next();
-      return;
-    }
 
+    const basePath = statEntry.resolvedPath;
     const tiers = acceptedEncodingTiers(c.req.header("accept-encoding"));
-    let chosenEncoding: SupportedEncoding | null = null;
-    let servePath = basePath;
-    let serveStat = baseStat;
-
-    for (const tier of tiers) {
-      const candidates = await Promise.all(
-        tier.map(async (encoding) => {
+    if (tiers.length > 0 && !statEntry.sidecarsProbed) {
+      const probed = await Promise.all(
+        ENCODING_ORDER.map(async (encoding) => {
           const sidecarPath = `${basePath}${ENCODING_EXT[encoding]}`;
           const sidecarStat = await statFile(sidecarPath);
-          return sidecarStat && !sidecarStat.isDirectory ? { encoding, sidecarPath, sidecarStat } : null;
+          return sidecarStat && !sidecarStat.isDirectory
+            ? { encoding, path: sidecarPath, mtimeMs: sidecarStat.mtimeMs, size: sidecarStat.size }
+            : null;
         }),
       );
-      let best: {
-        encoding: SupportedEncoding;
-        sidecarPath: string;
-        sidecarStat: { mtimeMs: number; size: number; isDirectory: boolean };
-      } | null = null;
-      for (const candidate of candidates) {
+      const sidecars: StatCacheEntry["sidecars"] = {};
+      for (const item of probed) {
+        if (item) sidecars[item.encoding] = { path: item.path, mtimeMs: item.mtimeMs, size: item.size };
+      }
+      statEntry.sidecars = sidecars;
+      statEntry.sidecarsProbed = true;
+    }
+
+    let chosenEncoding: SupportedEncoding | null = null;
+    let servePath = basePath;
+    let serveStat: FileMeta = statEntry.baseStat;
+
+    for (const tier of tiers) {
+      let best: { encoding: SupportedEncoding; path: string; mtimeMs: number; size: number } | null = null;
+      for (const encoding of tier) {
+        const candidate = statEntry.sidecars[encoding];
         if (!candidate) continue;
-        if (!best || candidate.sidecarStat.size < best.sidecarStat.size) {
-          best = candidate;
+        if (!best || candidate.size < best.size) {
+          best = { encoding, ...candidate };
         }
       }
       if (best) {
         chosenEncoding = best.encoding;
-        servePath = best.sidecarPath;
-        serveStat = best.sidecarStat;
+        servePath = best.path;
+        serveStat = { mtimeMs: best.mtimeMs, size: best.size };
         break;
       }
     }

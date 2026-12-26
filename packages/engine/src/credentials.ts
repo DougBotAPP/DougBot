@@ -31,6 +31,7 @@ import {
   type EndpointNet,
   endpointAddress,
   loadEndpointModels,
+  loadEndpointModelsBatch,
   type StoredEndpoint,
 } from "./endpoints";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -148,7 +149,7 @@ export async function modelInfoFor(db: Executor, model: string, orgId?: string):
  */
 export async function pickerModels(db: Executor, orgIds: readonly string[] = []): Promise<[string, ModelInfo][]> {
   if (await openRouterInUse(db)) await ensureOpenRouterModels();
-  for (const orgId of orgIds) await loadEndpointModels(db, orgId);
+  await loadEndpointModelsBatch(db, orgIds);
   return [...listedModels(), ...orgIds.flatMap((orgId) => customModelsOf(orgId))];
 }
 

@@ -6,22 +6,38 @@ import {
   asc,
   type Database,
   eq,
+  inArray,
+  isNotNull,
   isNull,
   schema,
   sql,
 } from "@dougbot/db";
 import {
+  AUTO_MODEL,
   type ContextLimit,
+  customModelId,
+  endpointModelId,
   isAutoModel,
   isContextLimit,
   isCustomModel,
+  MODEL_CATALOG,
+  type ModelInfo,
   modelProvider,
   PROVIDERS,
+  parseCustomModel,
 } from "@dougbot/providers";
-import { autoPlanModel, claudeCodeModel, modelLimitOf, ownLimitsModel, planOf } from "@dougbot/providers/plans";
+import {
+  autoPlanModel,
+  claudeCodeModel,
+  modelLimitOf,
+  ownLimitsModel,
+  planModelById,
+  planOf,
+} from "@dougbot/providers/plans";
 import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
+  normalizeAgentBrainChain,
   policyViolation,
   type RoutineBrainSetting,
   readAccountPolicy,
@@ -29,10 +45,13 @@ import {
   routineBrainOf,
   usedPercentOf,
 } from "./account-policy";
-import { updateAgent } from "./agents";
+import { type Agent, sameAgentValue, updateAgent } from "./agents";
 import { listsAgentTo, managesAgent } from "./audience";
+import { type AuditEntry, recordAuditBatch } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   type AiComputer,
+  AUTO_BRAINS,
   type BrainComputer,
   type BrainEffortSetting,
   type BrainMachineOptions,
@@ -42,7 +61,9 @@ import {
   candidateMachines,
   defaultBrainModel,
   isBrainEffortSetting,
+  isBrainKind,
   listAiAccounts,
+  normalizeBrainModel,
   setAgentBrain,
 } from "./brain-settings";
 import { effectiveFallbackMode, loadAgentFallbacks, resolveApiSlotTarget } from "./brains/fallback-chain";
@@ -63,7 +84,9 @@ import {
   STAND_IN_MODELS,
   standInEffortOf,
 } from "./brains/select";
-import { BRAIN_NAMES, type BrainKind, type ComputerBrainKind } from "./brains/types";
+import { BRAIN_NAMES, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./brains/types";
+import { caches } from "./cache";
+import { modelInfoFor } from "./credentials";
 import { loadEndpointModels } from "./endpoints";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -77,14 +100,18 @@ import {
   isFreeComputerBrain,
 } from "./guardrails";
 import { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL, onHouseAi } from "./house-ai";
-import type { MachineAccountView } from "./machine-accounts";
+import { LISTED_ACCOUNT_STATUSES, type MachineAccountView } from "./machine-accounts";
 import type { MachineStatus } from "./machine-hub";
-import { machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
+import { type MachineRow, machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
 import { lackedModelsOf, modelSpent } from "./model-quota";
+import { planModelDroppedGroup } from "./notification-producers";
+import { resolveNotifications } from "./notifications";
 import { can, requirePermission } from "./organizations";
+import { wakeParkedOnAiChange } from "./outage-wake";
 import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand, servingPlans, thinkingAgent } from "./right-hand";
 import { routineThinkerResolved } from "./routine-brain";
+import { wakeAgentsBrainWaits } from "./usage-pause";
 
 export interface AiCockpitAgent {
   agentId: string;
@@ -260,6 +287,129 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
   };
 }
 
+type CockpitCredRow = {
+  id: string;
+  provider: string;
+  label: string;
+  options: { organization?: string; project?: string; endpoint?: schema.StoredEndpoint };
+};
+
+type CockpitAccountRow = typeof schema.machineAccounts.$inferSelect;
+
+function validateContextBrainInMemory(
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+  credById: Map<string, CockpitCredRow>,
+  listedAccountById: Map<string, CockpitAccountRow>,
+): RoutineBrainSetting | null {
+  if (raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new ValidationError("Choose a valid brain for this context", "brain.invalid");
+  }
+  const r = raw as Record<string, unknown>;
+  if (!isBrainKind(r.brain)) {
+    throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+  }
+  const kind = r.brain;
+  if (r.effort !== undefined && r.effort !== null && !isBrainEffortSetting(r.effort)) {
+    throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+  }
+  const effort = (r.effort ?? null) as BrainEffortSetting | null;
+  if (kind === "model") {
+    const modelRaw = typeof r.model === "string" ? r.model.trim().slice(0, 80) : null;
+    const model = modelRaw || null;
+    let credentialId: string | null = null;
+    if (r.credentialId !== undefined && r.credentialId !== null) {
+      if (typeof r.credentialId !== "string") {
+        throw new ValidationError("Credential id is invalid", "brain.invalid");
+      }
+      const cred = credById.get(r.credentialId);
+      if (!cred) throw new ValidationError("API key not found", "brain.invalid");
+      credentialId = cred.id;
+    }
+    return { brain: "model", model, account: null, effort, ...(credentialId ? { credentialId } : {}) };
+  }
+  const model = normalizeBrainModel(kind, r.model ?? null);
+  const accId = typeof r.account === "string" && r.account ? r.account : null;
+  if (!machine) throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+  if (!accId) {
+    if (!ownSignInServes(machine, agent.ownerUserId)) {
+      throw new ForbiddenError(
+        "The computer's own sign-in thinks only for the agents of whoever connected that computer",
+        "account.not_owner",
+      );
+    }
+    return { brain: kind, model, account: null, effort };
+  }
+  const row = listedAccountById.get(accId);
+  if (!row || row.machineId !== machine.id || row.kind !== kind) {
+    throw new ValidationError("Choose an account of this brain on the agent's computer", "account.invalid", {
+      brain: kind,
+    });
+  }
+  if (!accountServes(row, agent.ownerUserId)) {
+    throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+  }
+  return { brain: kind, model, account: row.id, effort };
+}
+
+function validateBrainChainInMemory(
+  agent: Pick<Agent, "ownerUserId">,
+  machine: MachineRow | null,
+  raw: unknown,
+  credById: Map<string, CockpitCredRow>,
+  listedAccountById: Map<string, CockpitAccountRow>,
+): AgentBrainChain | null {
+  const chain = normalizeAgentBrainChain(raw);
+  if (!chain) return null;
+  if (chain.mode === "custom" && chain.steps) {
+    if (!machine) {
+      throw new ConflictError("The agent needs a connected computer first", "brain.no_computer");
+    }
+    const validated = [];
+    for (const step of chain.steps) {
+      const row = listedAccountById.get(step.accountId);
+      if (!row || row.machineId !== machine.id) {
+        throw new ValidationError("Choose accounts on the agent's computer", "account.invalid");
+      }
+      if (!accountServes(row, agent.ownerUserId)) {
+        throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+      }
+      const stepModel = step.model ? normalizeBrainModel(row.kind as BrainKind, step.model) : undefined;
+      validated.push({
+        accountId: row.id,
+        ...(stepModel ? { model: stepModel } : {}),
+        ...(step.effort ? { effort: step.effort } : {}),
+      });
+    }
+    chain.steps = validated;
+  }
+  if (chain.end === "api" && chain.apiFallback?.credentialId) {
+    if (!credById.has(chain.apiFallback.credentialId)) {
+      throw new ValidationError("API fallback key not found", "brain.invalid");
+    }
+  }
+  return chain;
+}
+
+function resolveEndpointModelInMemory(
+  model: string | undefined,
+  credentialId: string | null | undefined,
+  credById: Map<string, CockpitCredRow>,
+): string | undefined {
+  if (!model || !credentialId || parseCustomModel(model)) return model;
+  const cred = credById.get(credentialId);
+  if (cred?.provider !== "custom") return model;
+  const models = cred.options?.endpoint?.models ?? [];
+  if (!isAutoModel(model)) {
+    return models.some((m) => m.id === model) ? customModelId(cred.id, model) : model;
+  }
+  const picked = endpointModelId(cred.id, models);
+  if (!picked) throw new ValidationError("An endpoint needs at least one model");
+  return picked;
+}
+
 /**
  * `POST …/ai-cockpit/batch` (`docs/adr/doug-0171-surgical-plan-control.md`): applies chat, context AI, reserve chain,
  * and context-limit updates across a selected set of agents cleanly, skipping non-editable/unsuitable agents with reasons.
@@ -275,28 +425,674 @@ export async function batchSetAiCockpit(
   }
   const agentIds = [...new Set(input.agentIds.filter((id): id is string => typeof id === "string" && id.length > 0))];
   if (agentIds.length === 0) throw new ValidationError("Select between 1 and 100 agents", "agent.invalid");
-  await requirePermission(deps.db, userId, orgId, "read");
+  const membership = await requirePermission(deps.db, userId, orgId, "read");
 
-  const updatedIds: string[] = [];
-  const skipped: { agentId: string; reason: string }[] = [];
-  let publishAgents = false;
-  let publishMachines = false;
   const { patch } = input;
   const chat = patch.chat;
+  const onlyOwner = chat?.onlyOwner !== undefined ? chat.onlyOwner : patch.onlyOwner;
+  const hasApiPatch = Boolean(chat && (chat.apiModel !== undefined || chat.credentialId !== undefined));
+  const hasBrainPatch =
+    chat?.brain !== undefined ||
+    chat?.model !== undefined ||
+    chat?.account !== undefined ||
+    chat?.effort !== undefined ||
+    chat?.speed !== undefined ||
+    onlyOwner !== undefined ||
+    patch.routineBrain !== undefined ||
+    patch.handoffBrain !== undefined ||
+    patch.brainChain !== undefined ||
+    patch.contextTokens !== undefined;
+  if (!hasApiPatch && !hasBrainPatch) return { updatedIds: [...agentIds], skipped: [] };
+
+  const requestedAccountId = typeof chat?.account === "string" && chat.account ? chat.account : null;
+
+  // Pre-fetch all target agents, machines, accounts, credentials, and account holders in one parallel wave.
+  const [agentRows, machineRows, accountRows, credRows, holderRows] = await Promise.all([
+    deps.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), inArray(schema.agents.id, agentIds), isNull(schema.agents.deletedAt))),
+    hasBrainPatch
+      ? deps.db
+          .select()
+          .from(schema.machines)
+          .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt)))
+      : Promise.resolve([]),
+    hasBrainPatch
+      ? deps.db.select().from(schema.machineAccounts).where(eq(schema.machineAccounts.orgId, orgId))
+      : Promise.resolve([]),
+    deps.db
+      .select({
+        id: schema.providerCredentials.id,
+        provider: schema.providerCredentials.provider,
+        label: schema.providerCredentials.label,
+        options: schema.providerCredentials.options,
+      })
+      .from(schema.providerCredentials)
+      .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt))),
+    hasBrainPatch && requestedAccountId
+      ? deps.db
+          .select({ id: schema.agents.id, name: schema.agents.name })
+          .from(schema.agents)
+          .where(
+            and(
+              eq(schema.agents.orgId, orgId),
+              eq(schema.agents.brainAccountId, requestedAccountId),
+              isNull(schema.agents.archivedAt),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+
+  const agentById = new Map(agentRows.map((a) => [a.id, a]));
+  const machineById = new Map(machineRows.map((m) => [m.id, m]));
+  const accountById = new Map(accountRows.map((a) => [a.id, a]));
+  const listedAccountById = new Map(
+    accountRows.filter((a) => LISTED_ACCOUNT_STATUSES.includes(a.status)).map((a) => [a.id, a]),
+  );
+  const credById = new Map<string, CockpitCredRow>(credRows.map((c) => [c.id, c]));
+
+  // Warm model catalog / custom endpoint registry once for API patches.
+  const modelInfoCache = new Map<string, ModelInfo | undefined>();
+  const getModelInfo = async (model: string): Promise<ModelInfo | undefined> => {
+    if (modelInfoCache.has(model)) return modelInfoCache.get(model);
+    const info = await modelInfoFor(deps.db, model, orgId);
+    modelInfoCache.set(model, info);
+    return info;
+  };
+  if (hasApiPatch && credRows.some((c) => c.provider === "custom")) {
+    await loadEndpointModels(deps.db, orgId);
+  }
+  if (hasApiPatch && typeof chat?.apiModel === "string" && chat.apiModel && !isAutoModel(chat.apiModel)) {
+    await getModelInfo(chat.apiModel);
+  }
+
+  type BulkAgentUpdate = {
+    id: string;
+    model: string;
+    credential_id: string | null;
+    brain: string;
+    brain_model: string | null;
+    brain_account_id: string | null;
+    brain_account_lent_by: string | null;
+    brain_account_pinned: boolean;
+    fallback_mode: string;
+    brain_effort: string | null;
+    brain_speed: string;
+    context_tokens: number | null;
+    routine_brain: schema.StoredContextBrain | null;
+    handoff_brain: schema.StoredContextBrain | null;
+    brain_chain: AgentBrainChain | null;
+    lab_from: schema.LabFrom | null;
+    lab_optout: boolean;
+    cli_session: boolean;
+    brain_extra_usage: boolean;
+  };
+
+  const bulkRows: BulkAgentUpdate[] = [];
+  const auditEntries: Omit<AuditEntry, "orgId">[] = [];
+  const changedAgentIds: string[] = [];
+  const apiChangedIds: string[] = [];
+  const compactionResetIds: string[] = [];
+  const droppedNotifyIds: string[] = [];
+  const wakeBrainIds: string[] = [];
+  const wakeParkedIds: string[] = [];
+  const pickedModelAccountIds = new Set<string>();
+  const delegateIds: string[] = [];
+  const outcomes = new Map<string, { ok: true } | { ok: false; reason: string }>();
+
+  let publishAgents = false;
+  let publishMachines = false;
+  const pickedPlanModel = typeof chat?.model === "string" ? planModelById(chat.model) : undefined;
+  const requestedAccountRow = requestedAccountId ? (listedAccountById.get(requestedAccountId) ?? null) : null;
+  // Track in-memory holder of a single-agent (`shared = false`) account so subsequent agents skip without DB calls.
+  let singleAccountHolder: { id: string; name: string } | null =
+    requestedAccountRow && !requestedAccountRow.shared ? (holderRows[0] ?? null) : null;
+
+  const isDomainError = (err: unknown): err is ForbiddenError | ConflictError | NotFoundError | ValidationError =>
+    err instanceof ForbiddenError ||
+    err instanceof ConflictError ||
+    err instanceof NotFoundError ||
+    err instanceof ValidationError;
 
   for (const agentId of agentIds) {
+    const current = agentById.get(agentId);
+    if (!current) {
+      outcomes.set(agentId, { ok: false, reason: "not_found" });
+      continue;
+    }
+
+    // Rare cases (at most 1 right-hand per workspace, `moveAccount`, or the single claimant of an unshared account)
+    // run through the exact single-agent path to preserve row-level locking, `planOpened`, and `releaseAgents`.
+    const wantsUnshared =
+      hasBrainPatch &&
+      requestedAccountRow !== null &&
+      !requestedAccountRow.shared &&
+      current.brainAccountId !== requestedAccountRow.id;
+    if (isRightHand(current) || (hasBrainPatch && chat?.moveAccount === true)) {
+      delegateIds.push(agentId);
+      continue;
+    }
+    if (wantsUnshared) {
+      if (!singleAccountHolder || singleAccountHolder.id === current.id) {
+        delegateIds.push(agentId);
+        // Optimistically assume this agent may claim it; delegate path updates actual state.
+        singleAccountHolder = { id: current.id, name: current.name };
+        continue;
+      }
+      // Another agent already holds this single-agent account: let normal permission/validation checks below run,
+      // and `account.in_use` will skip it in memory with 0 DB calls.
+    }
+
+    try {
+      let working: Agent = current;
+      let apiChanged = false;
+      const agentAudits: Omit<AuditEntry, "orgId">[] = [];
+      let agentUpdatedModel = working.model;
+      let agentUpdatedCredId = working.credentialId;
+
+      if (hasApiPatch) {
+        const manages = managesAgent(current, userId, membership);
+        if (!manages && current.ownerUserId !== userId) throw new ForbiddenError();
+
+        let apiPatch: { model?: string; credentialId?: string | null } = {
+          ...(chat?.apiModel !== undefined ? { model: chat.apiModel as string } : {}),
+          ...(chat?.credentialId !== undefined ? { credentialId: (chat.credentialId as string | null) ?? null } : {}),
+        };
+        if (apiPatch.model && !isAutoModel(apiPatch.model) && !parseCustomModel(apiPatch.model)) {
+          const sentKey = apiPatch.credentialId !== undefined;
+          if (sentKey || !(await getModelInfo(apiPatch.model))) {
+            const credId = sentKey ? apiPatch.credentialId : current.credentialId;
+            const qualified = resolveEndpointModelInMemory(apiPatch.model, credId, credById);
+            if (qualified && qualified !== apiPatch.model) apiPatch = { ...apiPatch, model: qualified };
+          }
+        }
+        if (
+          apiPatch.credentialId === undefined &&
+          apiPatch.model &&
+          !isAutoModel(apiPatch.model) &&
+          !parseCustomModel(apiPatch.model) &&
+          current.credentialId
+        ) {
+          const key = credById.get(current.credentialId);
+          const mInfo = await getModelInfo(apiPatch.model);
+          if (key && mInfo && key.provider !== mInfo.provider) {
+            apiPatch = { ...apiPatch, credentialId: null };
+          }
+        }
+        if (apiPatch.credentialId !== undefined || isAutoModel(apiPatch.model)) {
+          const targetModel = apiPatch.model ?? current.model;
+          const targetCred = apiPatch.credentialId === undefined ? current.credentialId : apiPatch.credentialId;
+          const selected = resolveEndpointModelInMemory(targetModel, targetCred, credById);
+          if (selected && selected !== targetModel) apiPatch = { ...apiPatch, model: selected };
+        }
+
+        // Validate model + credentialId (exact parity with `validateAgentFields`).
+        const modelInfo =
+          apiPatch.model && !isAutoModel(apiPatch.model) ? await getModelInfo(apiPatch.model) : undefined;
+        if (apiPatch.model !== undefined && !isAutoModel(apiPatch.model) && !modelInfo) {
+          const cred = apiPatch.credentialId ? credById.get(apiPatch.credentialId) : undefined;
+          if (cred?.provider === "custom") {
+            const listed = (cred.options?.endpoint?.models ?? []).map((m) => m.id);
+            throw new ValidationError(
+              listed.length > 0
+                ? `The endpoint ${cred.label} has no model ${apiPatch.model}. Its models: ${listed.join(", ")} (or their full id, ${customModelId(cred.id, listed[0] ?? "")})`
+                : `The endpoint ${cred.label} lists no models yet`,
+            );
+          }
+          throw new ValidationError(
+            `model must be ${AUTO_MODEL}, one of: ${Object.keys(MODEL_CATALOG).join(", ")}, or one OpenRouter lists`,
+          );
+        }
+        if (apiPatch.credentialId) {
+          const cred = credById.get(apiPatch.credentialId);
+          if (!cred) throw new ValidationError("credentialId does not belong to this organization");
+          const pinnedCred = apiPatch.model ? parseCustomModel(apiPatch.model)?.credentialId : undefined;
+          if (pinnedCred && pinnedCred !== cred.id) {
+            throw new ValidationError("An endpoint's model runs only on its own endpoint");
+          }
+          if (modelInfo && modelInfo.provider !== cred.provider) {
+            throw new ValidationError(
+              `The model ${apiPatch.model} is from ${modelInfo.provider}, but this key is from ${cred.provider}`,
+            );
+          }
+        }
+
+        const nextModel = apiPatch.model !== undefined ? apiPatch.model : current.model;
+        const nextCredId = apiPatch.credentialId !== undefined ? apiPatch.credentialId : current.credentialId;
+        if (!sameAgentValue(current.model, nextModel) || !sameAgentValue(current.credentialId, nextCredId)) {
+          apiChanged = true;
+          agentUpdatedModel = nextModel;
+          agentUpdatedCredId = nextCredId;
+          const changedKeys = Object.keys(apiPatch).filter((k) => apiPatch[k as keyof typeof apiPatch] !== undefined);
+          if (changedKeys.length > 0) {
+            agentAudits.push({
+              ...actingFor(userId),
+              action: "agent.updated",
+              target: { type: "agent", id: current.id },
+              details: { name: current.name, changed: changedKeys, ...apiPatch },
+            });
+          }
+          working = { ...current, model: nextModel, credentialId: nextCredId };
+        }
+      }
+
+      let brainThinks = false;
+      let brainMachineRelevant = false;
+      let nextBrain = working.brain;
+      let nextBrainModel = working.brainModel;
+      let nextAccount = working.brainAccountId;
+      let nextLentBy = working.brainAccountLentBy ?? null;
+      let nextPinned = working.brainAccountPinned;
+      let nextFallbackMode = effectiveFallbackMode(working);
+      let nextEffort = working.brainEffort;
+      let nextSpeed = working.brainSpeed;
+      let nextContextTokens = working.contextTokens;
+      let nextRoutineBrain = routineBrainOf(working.routineBrain);
+      let nextHandoffBrain = routineBrainOf(working.handoffBrain);
+      let nextBrainChain = readAgentBrainChain(working.brainChain);
+      let nextLabFrom = working.labFrom;
+      let nextLabOptout = working.labOptout;
+      let nextCliSession = working.cliSession;
+      let nextBrainExtraUsage = working.brainExtraUsage;
+      let needsCompactionReset = false;
+      let needsDropNotify = false;
+      let needsWakeBrain = false;
+
+      if (hasBrainPatch) {
+        if (working.archivedAt) throw new NotFoundError("Agent not found");
+        const admin = managesAgent(working, userId, membership);
+        if (!admin && working.ownerUserId !== userId) {
+          throw new ForbiddenError("Only an admin or the agent's owner can see who thinks for it", "agent.not_owner");
+        }
+        const from = brainOf(working.brain);
+        if (chat?.brain !== undefined && !isBrainKind(chat.brain)) {
+          throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+        }
+        if (onlyOwner !== undefined && typeof onlyOwner !== "boolean") {
+          throw new ValidationError("onlyOwner is on or off", "brain.invalid");
+        }
+        const brain = (chat?.brain as BrainKind | undefined) ?? from;
+        const changed = brain !== from;
+        const machine = working.machineId ? (machineById.get(working.machineId) ?? null) : null;
+        if (changed && isComputerBrain(brain)) {
+          const option = brainOptions(machine).find((o) => o.kind === brain);
+          if (!option?.available) {
+            throw new ConflictError(
+              machine
+                ? `${BRAIN_NAMES[brain]} isn't available on ${machine.name}`
+                : "The agent needs a connected computer first",
+              machine ? "brain.unavailable" : "brain.no_computer",
+              { brain, reason: option?.reason ?? "no_computer", computer: machine?.name ?? null },
+            );
+          }
+        }
+        const prevRoutineBrain = routineBrainOf(working.routineBrain);
+        const prevHandoffBrain = routineBrainOf(working.handoffBrain);
+        const prevChain = readAgentBrainChain(working.brainChain);
+        nextRoutineBrain =
+          patch.routineBrain !== undefined
+            ? validateContextBrainInMemory(working, machine, patch.routineBrain, credById, listedAccountById)
+            : prevRoutineBrain;
+        nextHandoffBrain =
+          patch.handoffBrain !== undefined
+            ? validateContextBrainInMemory(working, machine, patch.handoffBrain, credById, listedAccountById)
+            : prevHandoffBrain;
+        nextBrainChain =
+          patch.brainChain !== undefined
+            ? validateBrainChainInMemory(working, machine, patch.brainChain, credById, listedAccountById)
+            : prevChain;
+
+        const currentFallbackMode = effectiveFallbackMode(working);
+        nextFallbackMode = currentFallbackMode;
+        nextPinned = working.brainAccountPinned;
+        if (patch.brainChain !== undefined) {
+          nextPinned = nextBrainChain?.mode === "pinned";
+          nextFallbackMode = nextPinned ? "pinned" : currentFallbackMode === "pinned" ? "inherit" : currentFallbackMode;
+        }
+
+        if (nextBrainChain?.end === "api" && nextBrainChain.apiFallback?.model && isComputerBrain(brain)) {
+          agentUpdatedModel = nextBrainChain.apiFallback.model;
+          if (nextBrainChain.apiFallback.credentialId !== undefined) {
+            agentUpdatedCredId = nextBrainChain.apiFallback.credentialId ?? null;
+          }
+        }
+
+        const carried = isAutoModel(working.brainModel) || (changed && AUTO_BRAINS.has(brain)) ? AUTO_MODEL : null;
+        nextBrainModel =
+          chat?.model !== undefined
+            ? normalizeBrainModel(brain, chat.model, changed ? null : working.brainModel)
+            : brain === "model" || changed
+              ? carried
+              : working.brainModel;
+
+        // Resolve account (`nextBrainAccount` logic in memory).
+        const kept = changed ? null : working.brainAccountId;
+        let lent = false;
+        if (chat?.account === undefined) {
+          nextAccount = kept;
+        } else {
+          if (chat.account !== null && typeof chat.account !== "string") {
+            throw new ValidationError("Choose an account on the agent's computer", "account.invalid");
+          }
+          const wanted = chat.account || null;
+          if (wanted === kept) {
+            nextAccount = kept;
+          } else {
+            const owner = working.ownerUserId;
+            const chooses = admin || owner === userId;
+            if (wanted === null) {
+              if (machine && !(chooses && ownSignInServes(machine, owner))) {
+                throw new ForbiddenError(
+                  "The computer's own sign-in thinks only for the agents of whoever connected that computer",
+                  "account.not_owner",
+                );
+              }
+              nextAccount = null;
+            } else {
+              const accRow = machine && isComputerBrain(brain) ? (listedAccountById.get(wanted) ?? null) : null;
+              if (!accRow || accRow.machineId !== machine?.id || accRow.kind !== brain) {
+                throw new ValidationError(
+                  "Choose an account of this brain on the agent's computer",
+                  "account.invalid",
+                  {
+                    brain,
+                  },
+                );
+              }
+              lent = accRow.createdBy !== owner;
+              if (!chooses || !accountServes(accRow, owner)) {
+                throw new ForbiddenError("This plan thinks only for its owner's agents", "account.not_owner");
+              }
+              if (!accRow.shared && singleAccountHolder && singleAccountHolder.id !== working.id) {
+                throw new ConflictError(
+                  `That account already thinks for ${singleAccountHolder.name}`,
+                  "account.in_use",
+                  {
+                    agent: singleAccountHolder.name,
+                    agentId: singleAccountHolder.id,
+                  },
+                );
+              }
+              nextAccount = accRow.id;
+            }
+          }
+        }
+
+        const accountChanged = nextAccount !== working.brainAccountId;
+        nextLentBy = !accountChanged ? (working.brainAccountLentBy ?? null) : lent ? userId : null;
+        const lentNow = accountChanged && nextLentBy !== null;
+        const planOwner =
+          nextLentBy && nextAccount ? (accountById.get(nextAccount)?.createdBy ?? null) : working.ownerUserId;
+        const ownerSwitch = accountChanged && (nextLentBy !== null || working.brainAccountLentBy != null);
+
+        if (chat?.effort !== undefined && chat.effort !== null && !isBrainEffortSetting(chat.effort)) {
+          throw new ValidationError("Choose auto, low, medium, high, xhigh or max", "brain.invalid_effort");
+        }
+        nextEffort =
+          chat?.effort !== undefined
+            ? (chat.effort as BrainEffortSetting | null)
+            : changed && chat?.model === undefined && isAutoModel(nextBrainModel)
+              ? AUTO_MODEL
+              : working.brainEffort;
+
+        if (chat?.speed !== undefined && !isBrainSpeed(chat.speed)) {
+          throw new ValidationError("Choose standard or fast", "brain.invalid_speed");
+        }
+        nextSpeed = chat?.speed === undefined ? working.brainSpeed : chat.speed;
+
+        if (patch.contextTokens !== undefined && patch.contextTokens !== null && !isContextLimit(patch.contextTokens)) {
+          throw new ValidationError("Choose 128000, 200000, 400000 or 1000000 tokens", "brain.invalid_context");
+        }
+        nextContextTokens =
+          patch.contextTokens === undefined ? working.contextTokens : (patch.contextTokens as number | null);
+
+        if (nextAccount && pickedPlanModel) pickedModelAccountIds.add(nextAccount);
+
+        const fallbackModeChanged = nextFallbackMode !== currentFallbackMode;
+        const routineChanged = JSON.stringify(nextRoutineBrain) !== JSON.stringify(prevRoutineBrain);
+        const handoffChanged = JSON.stringify(nextHandoffBrain) !== JSON.stringify(prevHandoffBrain);
+        const chainChanged = JSON.stringify(nextBrainChain) !== JSON.stringify(prevChain);
+
+        brainThinks =
+          changed ||
+          nextBrainModel !== working.brainModel ||
+          nextAccount !== working.brainAccountId ||
+          nextEffort !== working.brainEffort ||
+          nextSpeed !== working.brainSpeed ||
+          nextContextTokens !== working.contextTokens ||
+          nextPinned !== working.brainAccountPinned ||
+          fallbackModeChanged ||
+          routineChanged ||
+          handoffChanged ||
+          chainChanged;
+
+        if (brainThinks) {
+          nextBrain = brain;
+          brainMachineRelevant =
+            changed ||
+            nextAccount !== working.brainAccountId ||
+            nextContextTokens !== working.contextTokens ||
+            nextPinned !== working.brainAccountPinned ||
+            routineChanged ||
+            handoffChanged ||
+            chainChanged;
+          if (
+            working.labFrom &&
+            (brain !== "opencode" || nextAccount !== working.brainAccountId || nextBrainModel !== working.brainModel)
+          ) {
+            nextLabFrom = null;
+            nextLabOptout = true;
+            nextCliSession = working.labFrom.cliSession;
+          }
+          if (ownerSwitch) nextBrainExtraUsage = false;
+          if (nextContextTokens !== working.contextTokens) needsCompactionReset = true;
+          if (changed || nextBrainModel !== working.brainModel || nextAccount !== working.brainAccountId) {
+            needsDropNotify = true;
+          }
+          if (
+            changed ||
+            nextBrainModel !== working.brainModel ||
+            nextAccount !== working.brainAccountId ||
+            nextPinned !== working.brainAccountPinned ||
+            fallbackModeChanged ||
+            routineChanged ||
+            handoffChanged ||
+            chainChanged
+          ) {
+            needsWakeBrain = true;
+          }
+          agentAudits.push({
+            ...actingFor(userId),
+            action: "agent.brain",
+            target: { type: "agent", id: working.id },
+            details: {
+              from: {
+                brain: from,
+                model: working.brainModel,
+                account: working.brainAccountId,
+                effort: working.brainEffort,
+                speed: working.brainSpeed,
+                contextTokens: working.contextTokens,
+                autoCompact: working.autoCompact !== false,
+                accountPinned: working.brainAccountPinned,
+                ...(fallbackModeChanged ? { fallbackMode: currentFallbackMode, fallbacksCount: undefined } : {}),
+              },
+              to: {
+                brain,
+                model: nextBrainModel,
+                account: nextAccount,
+                effort: nextEffort,
+                speed: nextSpeed,
+                contextTokens: nextContextTokens,
+                autoCompact: working.autoCompact !== false,
+                accountPinned: nextPinned,
+                ...(fallbackModeChanged ? { fallbackMode: nextFallbackMode, fallbacksCount: undefined } : {}),
+              },
+            },
+          });
+          if (lentNow && nextAccount) {
+            agentAudits.push({
+              ...actingFor(userId),
+              action: "account.lent",
+              target: { type: "machine_account", id: nextAccount },
+              details: { agentId: working.id, owner: planOwner },
+            });
+          }
+        }
+      }
+
+      if (apiChanged || brainThinks) {
+        bulkRows.push({
+          id: current.id,
+          model: agentUpdatedModel,
+          credential_id: agentUpdatedCredId,
+          brain: nextBrain,
+          brain_model: nextBrainModel,
+          brain_account_id: nextAccount,
+          brain_account_lent_by: nextLentBy,
+          brain_account_pinned: nextPinned,
+          fallback_mode: nextFallbackMode,
+          brain_effort: nextEffort,
+          brain_speed: nextSpeed,
+          context_tokens: nextContextTokens,
+          routine_brain: nextRoutineBrain,
+          handoff_brain: nextHandoffBrain,
+          brain_chain: nextBrainChain,
+          lab_from: nextLabFrom,
+          lab_optout: nextLabOptout,
+          cli_session: nextCliSession,
+          brain_extra_usage: nextBrainExtraUsage,
+        });
+        auditEntries.push(...agentAudits);
+        changedAgentIds.push(current.id);
+        if (apiChanged) apiChangedIds.push(current.id);
+        if (needsCompactionReset) compactionResetIds.push(current.id);
+        if (needsDropNotify) droppedNotifyIds.push(current.id);
+        if (needsWakeBrain) wakeBrainIds.push(current.id);
+        if (apiChanged || needsWakeBrain) wakeParkedIds.push(current.id);
+        publishAgents = true;
+        if (brainMachineRelevant) publishMachines = true;
+      }
+      outcomes.set(agentId, { ok: true });
+    } catch (err) {
+      if (isDomainError(err)) {
+        outcomes.set(agentId, { ok: false, reason: err.code ?? err.message });
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  // Persist all bulk-eligible agent updates, compaction resets, and audits in 1 transaction.
+  if (bulkRows.length > 0 || (pickedPlanModel && pickedModelAccountIds.size > 0)) {
+    const now = new Date();
+    await deps.db.transaction(async (tx) => {
+      if (pickedPlanModel && pickedModelAccountIds.size > 0) {
+        const { machineAccounts } = schema;
+        await tx
+          .update(machineAccounts)
+          .set({ usage: sql`${machineAccounts.usage} #- ${`{models,${pickedPlanModel.id}}`}::text[]` })
+          .where(
+            and(
+              eq(machineAccounts.orgId, orgId),
+              inArray(machineAccounts.id, [...pickedModelAccountIds]),
+              sql`${machineAccounts.usage}->'models' ? ${pickedPlanModel.id}`,
+            ),
+          );
+      }
+      if (bulkRows.length > 0) {
+        await tx.execute(sql`update ${schema.agents} as a
+          set model = v.model,
+            credential_id = v.credential_id,
+            brain = v.brain,
+            brain_model = v.brain_model,
+            brain_account_id = v.brain_account_id,
+            brain_account_lent_by = v.brain_account_lent_by,
+            brain_account_pinned = v.brain_account_pinned,
+            fallback_mode = v.fallback_mode,
+            brain_effort = v.brain_effort,
+            brain_speed = v.brain_speed,
+            context_tokens = v.context_tokens,
+            routine_brain = v.routine_brain,
+            handoff_brain = v.handoff_brain,
+            brain_chain = v.brain_chain,
+            lab_from = v.lab_from,
+            lab_optout = v.lab_optout,
+            cli_session = v.cli_session,
+            brain_extra_usage = v.brain_extra_usage,
+            updated_at = ${now}
+          from jsonb_to_recordset(${JSON.stringify(bulkRows)}::jsonb) as v(
+            id uuid,
+            model text,
+            credential_id uuid,
+            brain text,
+            brain_model text,
+            brain_account_id uuid,
+            brain_account_lent_by text,
+            brain_account_pinned boolean,
+            fallback_mode text,
+            brain_effort text,
+            brain_speed text,
+            context_tokens int,
+            routine_brain jsonb,
+            handoff_brain jsonb,
+            brain_chain jsonb,
+            lab_from jsonb,
+            lab_optout boolean,
+            cli_session boolean,
+            brain_extra_usage boolean
+          )
+          where a.id = v.id and a.org_id = ${orgId}::uuid and a.deleted_at is null`);
+      }
+      if (compactionResetIds.length > 0) {
+        await tx
+          .update(schema.brainSessions)
+          .set({
+            compactionStoppedReason: null,
+            ineffectiveCompactions: 0,
+            failedCompactions: 0,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(schema.brainSessions.orgId, orgId),
+              inArray(schema.brainSessions.agentId, compactionResetIds),
+              isNotNull(schema.brainSessions.compactionStoppedReason),
+            ),
+          );
+      }
+      if (auditEntries.length > 0) {
+        await recordAuditBatch(tx, orgId, auditEntries);
+      }
+    });
+  }
+
+  for (const id of changedAgentIds) caches.agents.delete(`${orgId}:${id}`);
+  if (apiChangedIds.length > 0) caches.agents.delete(`${orgId}:team`);
+
+  if (droppedNotifyIds.length > 0) {
+    await resolveNotifications(deps, orgId, {
+      groupKeyPrefixes: droppedNotifyIds.map((id) => planModelDroppedGroup(id)),
+      kind: "plan_model_dropped",
+    });
+  }
+  if (wakeBrainIds.length > 0) await wakeAgentsBrainWaits(deps, orgId, wakeBrainIds);
+  if (wakeParkedIds.length > 0) await wakeParkedOnAiChange(deps.db, orgId, wakeParkedIds);
+
+  // Process any rare delegated agents (right-hand, `moveAccount`, single-agent account claimant).
+  for (const agentId of delegateIds) {
     try {
       let changedThis = false;
-      const onlyOwner = chat?.onlyOwner !== undefined ? chat.onlyOwner : patch.onlyOwner;
-      if (chat && (chat.apiModel !== undefined || chat.credentialId !== undefined)) {
-        const res = await updateAgent(
+      if (hasApiPatch) {
+        await updateAgent(
           deps.db,
           userId,
           orgId,
           agentId,
           {
-            ...(chat.apiModel !== undefined ? { model: chat.apiModel as string } : {}),
-            ...(chat.credentialId !== undefined ? { credentialId: (chat.credentialId as string | null) ?? null } : {}),
+            ...(chat?.apiModel !== undefined ? { model: chat.apiModel as string } : {}),
+            ...(chat?.credentialId !== undefined ? { credentialId: (chat.credentialId as string | null) ?? null } : {}),
           },
           {
             remember: false,
@@ -305,19 +1101,7 @@ export async function batchSetAiCockpit(
             },
           },
         );
-        void res;
       }
-      const hasBrainPatch =
-        chat?.brain !== undefined ||
-        chat?.model !== undefined ||
-        chat?.account !== undefined ||
-        chat?.effort !== undefined ||
-        chat?.speed !== undefined ||
-        onlyOwner !== undefined ||
-        patch.routineBrain !== undefined ||
-        patch.handoffBrain !== undefined ||
-        patch.brainChain !== undefined ||
-        patch.contextTokens !== undefined;
       if (hasBrainPatch) {
         await setAgentBrain(
           { db: deps.db },
@@ -348,19 +1132,22 @@ export async function batchSetAiCockpit(
         );
       }
       if (changedThis) publishAgents = true;
-      updatedIds.push(agentId);
+      outcomes.set(agentId, { ok: true });
     } catch (err) {
-      if (
-        err instanceof ForbiddenError ||
-        err instanceof ConflictError ||
-        err instanceof NotFoundError ||
-        err instanceof ValidationError
-      ) {
-        skipped.push({ agentId, reason: err.code ?? err.message });
+      if (isDomainError(err)) {
+        outcomes.set(agentId, { ok: false, reason: err.code ?? err.message });
       } else {
         throw err;
       }
     }
+  }
+
+  const updatedIds: string[] = [];
+  const skipped: { agentId: string; reason: string }[] = [];
+  for (const agentId of agentIds) {
+    const out = outcomes.get(agentId);
+    if (!out || out.ok) updatedIds.push(agentId);
+    else skipped.push({ agentId, reason: out.reason });
   }
 
   if (publishMachines) await publishMachineAgentsChanged(deps.pubsub, orgId);

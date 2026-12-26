@@ -877,6 +877,8 @@ export async function resolveNotifications(
     /** One group, or several in one go. */
     groupKey?: string | string[];
     groupKeyPrefix?: string;
+    /** Several group-key prefixes resolved in one statement (e.g. batched agent brain changes). */
+    groupKeyPrefixes?: string[];
     ids?: string[];
     userIds?: string[];
     kind?: NotificationKind;
@@ -885,8 +887,10 @@ export async function resolveNotifications(
     through?: Date;
   },
 ): Promise<number> {
-  if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
+  if (!match.groupKey && !match.groupKeyPrefix && !match.groupKeyPrefixes?.length && !match.ids?.length && !match.place)
+    return 0;
   if (match.userIds && match.userIds.length === 0) return 0;
+  if (match.groupKeyPrefixes && match.groupKeyPrefixes.length === 0) return 0;
   const rows = await deps.db
     .update(notifications)
     .set({ doneAt: nowOf(deps) })
@@ -896,6 +900,9 @@ export async function resolveNotifications(
         isNull(notifications.doneAt),
         match.groupKey ? inArray(notifications.groupKey, [match.groupKey].flat()) : undefined,
         match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
+        match.groupKeyPrefixes?.length
+          ? or(...match.groupKeyPrefixes.map((p) => like(notifications.groupKey, `${escapeLike(p)}%`)))
+          : undefined,
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
         match.kind ? eq(notifications.kind, match.kind) : undefined,

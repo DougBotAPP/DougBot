@@ -660,15 +660,20 @@ export async function reorderRoles(
       if (!outranks(actor, r.position) && next[i] !== r.id)
         throw new ForbiddenError("Only someone above a role moves it", "role.above_you");
     });
-    for (const [i, id] of next.entries()) {
-      await tx.update(orgRoles).set({ position: i }).where(eq(orgRoles.id, id));
+    const currentPos = new Map(current.map((r) => [r.id, r.position]));
+    const nameById = new Map(current.map((r) => [r.id, r.name]));
+    const updates = next.map((id, position) => ({ id, position })).filter((u) => currentPos.get(u.id) !== u.position);
+    if (updates.length > 0) {
+      await tx.execute(sql`update ${orgRoles} as r set position = v.position
+        from jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) as v(id uuid, position int)
+        where r.id = v.id and r.org_id = ${orgId}::uuid`);
     }
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
       action: "role.reordered",
       target: { type: "organization", id: orgId },
-      details: { order: next.map((id) => current.find((r) => r.id === id)?.name ?? id) },
+      details: { order: next.map((id) => nameById.get(id) ?? id) },
     });
   });
   await announceRoles(options.pubsub, orgId);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { nameIsPassword } from "@dougbot/client/lib/text";
 import type { Config } from "@dougbot/config";
 import { type Database, schema, sql } from "@dougbot/db";
-import { onUserCreated, pinnedOwner, recordSignUp, safeEqual, sha256 } from "@dougbot/engine";
+import { caches, onUserCreated, pinnedOwner, recordSignUp, safeEqual, sha256 } from "@dougbot/engine";
 import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthEndpoint, formCsrfMiddleware, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -40,14 +40,29 @@ export function ownerClaimProof(config: Config, token: string) {
 }
 
 const OWNER_EXISTS = "OWNER_EXISTS";
+const SERVER_HAS_ACCOUNTS_KEY = "has-accounts";
 
-export async function serverHasAccounts(db: Database) {
+async function queryServerHasAccounts(db: Database): Promise<boolean> {
   const [account] = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
   return Boolean(account);
 }
 
+/**
+ * Whether this installation has at least one account. When engine caches are enabled, a `true` result is kept
+ * in `caches.pinnedOwner` (cleared across processes by `deleteAccount`); `false` is never cached so first-run
+ * sign-up is observed immediately, and transactions always query the database directly.
+ */
+export async function serverHasAccounts(db: Database): Promise<boolean> {
+  if ("rollback" in db) return queryServerHasAccounts(db);
+  return (await caches.pinnedOwner.getOrLoad(
+    SERVER_HAS_ACCOUNTS_KEY,
+    () => queryServerHasAccounts(db),
+    (has) => has === true,
+  )) as boolean;
+}
+
 export async function requireEmptyServer(db: Database) {
-  if (await serverHasAccounts(db)) {
+  if (await queryServerHasAccounts(db)) {
     throw new APIError("CONFLICT", {
       code: OWNER_EXISTS,
       message: "This server already has its owner: sign in instead",
