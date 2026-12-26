@@ -564,7 +564,7 @@ function IssuesBody({
         id: actorKey(actor),
         name,
         items: inOrder(issues.filter((i) => isAssignee(i, actor.type, actor.id))),
-        lead: <ActorAvatar actor={actor} name={name} size="xs" />,
+        lead: <ActorAvatar actor={actor} name={name} size="xs" state="idle" />,
         dropText: t("issues.drop.assignee", { name }),
       });
     }
@@ -863,7 +863,14 @@ function StalledLine({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number) 
             <span className="issues-stalled__who">
               <AvatarStack>
                 {groups.slice(0, 4).map((g) => (
-                  <AgentAvatar key={g.agent.id} agentId={g.agent.id} name={g.name} size="sm" expression="closed" />
+                  <AgentAvatar
+                    key={g.agent.id}
+                    agentId={g.agent.id}
+                    name={g.name}
+                    size="sm"
+                    state="idle"
+                    expression="closed"
+                  />
                 ))}
               </AvatarStack>
               {names}
@@ -947,7 +954,7 @@ function StalledDialog({
         {groups.map((g) => (
           <div key={g.agent.id} className="issues-stalled__group">
             <h3 className="issues-stalled__grouphead">
-              <AgentAvatar agentId={g.agent.id} name={g.name} size="xs" />
+              <AgentAvatar agentId={g.agent.id} name={g.name} size="xs" state="idle" />
               {g.name}
               <span>· {g.issues.length}</span>
             </h3>

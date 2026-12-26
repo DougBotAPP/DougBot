@@ -13,7 +13,7 @@ import {
 } from "@dougbot/client/lib/presence";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Avatar, Button, Icon, matchesWords, OPEN_LAYER, PixelSpinner, RoleMark, SearchField } from "@dougbot/ui";
-import { type KeyboardEvent, type TouchEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type TouchEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentWorkLine } from "@/components/AgentWorkLine";
@@ -171,6 +171,8 @@ function MembersList({ channelId, people, agents, onAdd }: Lists) {
   const { org, me } = useOrg();
   const presences = usePresences();
   const roles = useRoles(org.id).data?.roles ?? [];
+  const channelsData = useChannels(org.id).data;
+  const channelNames = useMemo(() => new Map((channelsData ?? []).map((c) => [c.id, c.name])), [channelsData]);
   const busyKey = useStreamsStructural((s) =>
     agents
       .filter((a) => agentStateIn(s, a.id) !== "idle")
@@ -235,7 +237,12 @@ function MembersList({ channelId, people, agents, onAdd }: Lists) {
                 </ErrorBoundary>
               ) : (
                 <ErrorBoundary key={r.agent.id} resetKey={r.agent} fallback={unshownRow}>
-                  <AgentRow agent={r.agent} channelId={channelId} busy={busy.has(r.agent.id)} />
+                  <AgentRow
+                    agent={r.agent}
+                    channelId={channelId}
+                    busy={busy.has(r.agent.id)}
+                    channelNames={channelNames}
+                  />
                 </ErrorBoundary>
               ),
             )}
@@ -313,11 +320,20 @@ function PersonRow({ member: m, you }: { member: Member; you: boolean }) {
  * An agent: its face, what it is doing (its work first: for whom or where, "aqui" for this conversation, what it waits
  * on, how long; then its line, its role, its presence), the orbit and the trail while it works, anywhere.
  */
-function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string; busy: boolean }) {
+function AgentRow({
+  agent,
+  channelId,
+  busy,
+  channelNames,
+}: {
+  agent: Agent;
+  channelId: string;
+  busy: boolean;
+  channelNames: ReadonlyMap<string, string>;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const channels = useChannels(org.id).data;
   const state = useStreamsStructural((s) => agentStateIn(s, agent.id, channelId));
   const shown = useAgentPresence(agent.id);
   const work = shown?.work ?? null;
@@ -328,7 +344,7 @@ function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string;
     work,
     {
       agentName: (id) => dir.agentById.get(id)?.name,
-      channelName: (id) => channels?.find((c) => c.id === id)?.name,
+      channelName: (id) => channelNames.get(id),
       here: channelId,
     },
     clock,

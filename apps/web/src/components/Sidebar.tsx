@@ -250,6 +250,7 @@ export function Sidebar() {
   // No one else is a member (yet, or while the list loads): a personal workspace then lists no people and no #general.
   const alone = !dir.members.some((m) => m.userId !== me.user.id);
   const channels = useChannels(orgId);
+  const channelNames = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c.name])), [channels.data]);
   const overview = useOverview(orgId);
   // A new channel: `true` with no category, or the category whose + opened it.
   const [creatingChannel, setCreatingChannel] = useState<boolean | string>(false);
@@ -545,6 +546,7 @@ export function Sidebar() {
           drag={organize && arranges ? drag.row(a.id) : undefined}
           menuExtra={[...hideEntry(a), ...(arranges ? groupEntries(a) : [])]}
           noAi={aiStateOf(aiStatus.data, a.id) === "no_ai"}
+          channelNames={channelNames}
         />
       </ErrorBoundary>
     );
@@ -714,6 +716,7 @@ export function Sidebar() {
           unread={rightHandDm?.unread ?? 0}
           onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
           onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
+          channelNames={channelNames}
         />
       )}
       {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
@@ -771,6 +774,7 @@ export function Sidebar() {
           unread={rightHandDm?.unread ?? 0}
           onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
           onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
+          channelNames={channelNames}
         />
       )}
       {fixed.map(agentRow)}
@@ -2188,6 +2192,7 @@ function AgentRow({
   drag,
   menuExtra,
   noAi,
+  channelNames,
 }: {
   agent: Agent;
   unread: number;
@@ -2201,6 +2206,7 @@ function AgentRow({
   onOpen: () => void;
   drag?: ReturnType<ReturnType<typeof useAgentDrag>["row"]>;
   menuExtra?: MenuEntry[];
+  channelNames: ReadonlyMap<string, string>;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -2219,9 +2225,8 @@ function AgentRow({
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const dir = useDirectory(org.id);
-  const channelList = useChannels(org.id).data;
-  const here = workingIn ? channelList?.find((c) => c.id === workingIn)?.name : undefined;
-  const channelName = (id: string) => channelList?.find((c) => c.id === id)?.name;
+  const here = workingIn ? channelNames.get(workingIn) : undefined;
+  const channelName = (id: string) => channelNames.get(id);
   const out = shown?.presence === "out" && line ? line.text : null;
   // Under its name: for whom or where it works, what it waits on, and for how long; a return it set comes after why it
   // is out. A routine at work keeps the row's normal subtitle (only the working face shows).
@@ -2357,6 +2362,7 @@ function RightHandRow({
   onPrefetch,
   onOpen,
   rail = false,
+  channelNames,
 }: {
   agent: Agent;
   unread: number;
@@ -2364,6 +2370,7 @@ function RightHandRow({
   onOpen: () => void;
   /** In the rail its face is the Doug drawn whole, round as the others', never the square logo. */
   rail?: boolean;
+  channelNames: ReadonlyMap<string, string>;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -2375,14 +2382,13 @@ function RightHandRow({
   const fresh = seenFresh && statusesIn;
   const label = t("rightHand.label");
   const dir = useDirectory(org.id);
-  const channelList = useChannels(org.id).data;
   // At work, its line says what it does, in lime and without the time (the mock's "··· relatório da semana").
   const work = shown?.work ?? null;
   const doing =
     work?.state === "working"
       ? workLine(t, i18n.language, work, {
           agentName: (id) => dir.agentById.get(id)?.name,
-          channelName: (id) => channelList?.find((c) => c.id === id)?.name,
+          channelName: (id) => channelNames.get(id),
         })
       : null;
   return (
