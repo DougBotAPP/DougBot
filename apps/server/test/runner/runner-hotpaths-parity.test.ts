@@ -648,9 +648,10 @@ if (tool === "xcrun") {
     const logs: string[] = [];
     const pm = new PhoneManager({
       home: dir,
+      lockDir: path.join(dir, "locks"),
       platform: "darwin",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
-      dirs: [bin],
+      env: { PATH: bin, HOME: dir },
+      dirs: [],
       adbServer: async () => null,
       ios: null,
       iosScreen: null,
