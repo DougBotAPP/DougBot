@@ -4,7 +4,7 @@ import { zoneOf } from "./context";
 import { isRightHandId, rightHandReader } from "./right-hand";
 import { type RunUsageRow, runsUsage, runUsageDetail } from "./run-usage";
 import type { ToolDefinition, ToolSource } from "./tools/types";
-import { checkUsageCap } from "./usage-caps";
+import { evaluateUsageCaps, orgUsageCaps, orgUsageCapTotals } from "./usage-caps";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
 const { agents, usageRecords } = schema;
@@ -113,20 +113,28 @@ const kinds = (k: TokenKinds) =>
   `${fmt(k.input)} fresh input, ${fmt(k.output)} output (${fmt(k.input + k.output)} together, what the caps count), ${fmt(k.cacheRead)} read from the prompt cache, ${fmt(k.cacheWrite)} written to it`;
 
 async function overview(db: Database, orgId: string, person: string, now: Date) {
-  const team = await agentTokenTotals(db, orgId, { person }, now);
+  const [team, config] = await Promise.all([
+    agentTokenTotals(db, orgId, { person }, now),
+    orgUsageCaps(db, orgId).catch(() => null),
+  ]);
   if (team.length === 0) return "You see no agents in this workspace.";
-  const lines = await Promise.all(
-    team.map(async (a) => {
-      const cap = await checkUsageCap(db, orgId, { agentId: a.id, personWaiting: true, now }).catch(() => null);
-      const caps = (cap?.states ?? [])
-        .filter((s) => s.scope === "agent" && s.unit === "tokens")
-        .map(
-          (s) =>
-            `${s.period === "day" ? "daily" : "monthly"} cap ${fmt(s.used)} / ${fmt(s.limit)}${s.reached ? " (reached)" : ""}`,
-        );
-      return `- ${a.name} (@${a.handle}): today ${kinds(a.day)}; this month ${kinds(a.month)}.${caps.length > 0 ? ` Usage caps: ${caps.join("; ")}.` : ""}`;
-    }),
-  );
+  const hasAgentTokenCaps =
+    config !== null &&
+    team.some((a) => {
+      const lim = config.agents[a.id];
+      return lim !== undefined && ((lim.dailyTokens ?? 0) > 0 || (lim.monthlyTokens ?? 0) > 0);
+    });
+  const totals = hasAgentTokenCaps ? await orgUsageCapTotals(db, orgId, now).catch(() => null) : null;
+  const lines = team.map((a) => {
+    const states = config && totals ? evaluateUsageCaps(config, totals, now, a.id) : [];
+    const caps = states
+      .filter((s) => s.scope === "agent" && s.unit === "tokens")
+      .map(
+        (s) =>
+          `${s.period === "day" ? "daily" : "monthly"} cap ${fmt(s.used)} / ${fmt(s.limit)}${s.reached ? " (reached)" : ""}`,
+      );
+    return `- ${a.name} (@${a.handle}): today ${kinds(a.day)}; this month ${kinds(a.month)}.${caps.length > 0 ? ` Usage caps: ${caps.join("; ")}.` : ""}`;
+  });
   return [
     "Tokens per agent, today and this month (UTC days and months, as the usage caps count them: every model call made for the agent, its own and the ones that routed or judged its work). Fresh input plus output is what the caps count; the prompt cache is apart (its reads are cheap but many). get_my_usage reads the same numbers.",
     ...lines,
@@ -194,12 +202,14 @@ export function createTeamUsageToolSource(): ToolSource {
       const db = ctx.db as Database;
       const now = new Date();
       const args = (input ?? {}) as { agent?: string; days?: number; run_id?: string };
-      const zone = await zoneOf(db, ctx.orgId, person);
-      const when = whenIn(zone);
       if (args.run_id) {
         if (!/^[0-9a-f-]{36}$/i.test(args.run_id)) return { content: "`run_id` is a run's id.", isError: true };
-        const detail = await runUsageDetail(db, person, ctx.orgId, args.run_id).catch(() => null);
+        const [zone, detail] = await Promise.all([
+          zoneOf(db, ctx.orgId, person),
+          runUsageDetail(db, person, ctx.orgId, args.run_id).catch(() => null),
+        ]);
         if (!detail) return { content: "No such run with usage that this person may see.", isError: true };
+        const when = whenIn(zone);
         const calls = detail.calls
           .slice(0, CALLS_LISTED)
           .map(
@@ -228,9 +238,20 @@ export function createTeamUsageToolSource(): ToolSource {
       }
       if (args.agent) {
         const wanted = args.agent.replace(/^@/, "").trim().toLowerCase();
-        const team = await agentTokenTotals(db, ctx.orgId, { person }, now);
-        const agent = team.find((a) => a.handle.toLowerCase() === wanted || a.name.toLowerCase() === wanted);
+        const [zone, found] = await Promise.all([
+          zoneOf(db, ctx.orgId, person),
+          db.execute(sql`select a.id, a.handle
+            from ${agents} a
+            where a.org_id = ${ctx.orgId}::uuid
+              and a.archived_at is null and a.deleted_at is null
+              and ${seesAgentDetailsSql("a", sql`${person}::text`)}
+              and (lower(a.handle) = ${wanted} or lower(a.name) = ${wanted})
+            order by (lower(a.handle) = ${wanted}) desc, a.name
+            limit 1`),
+        ]);
+        const [agent] = rowsOf<{ id: string; handle: string }>(found);
         if (!agent) return { content: `No agent "${args.agent}" this person sees.`, isError: true };
+        const when = whenIn(zone);
         const days = Math.max(1, Math.min(31, Math.round(args.days ?? 1)));
         const list = await runsUsage(db, person, ctx.orgId, {
           from: new Date(now.getTime() - days * DAY_MS),

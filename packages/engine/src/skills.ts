@@ -1,4 +1,4 @@
-import { type BlobStoreResolver, type PubSub, readCapped } from "@dougbot/adapters";
+import { type BlobStore, type BlobStoreResolver, type PubSub, readCapped } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, or, type SQL, schema, sql } from "@dougbot/db";
 import { SKILL_ASSET_BYTES, SKILL_TEXT_BYTES, SKILL_ZIP_BYTES } from "@dougbot/tokens/skills";
 import type * as AppApi from "@dougbot/ui/app-api";
@@ -333,7 +333,23 @@ export interface SkillDetail extends SkillView {
   changes: SkillAgentChange[];
 }
 
-/** The columns `view` reads: what a list shows of a skill, without its text (`body`, `linkBase`). */
+type ViewedPendingUpdate = {
+  scripts: string[];
+  at: string;
+  dismissed?: boolean | null;
+  dismissedAt?: string | null;
+  edited?: boolean | null;
+};
+
+type ViewedLastUpdate = {
+  version: number;
+  from: { version: number };
+  at: string;
+  agentId?: string | null;
+  waited?: unknown;
+};
+
+/** The columns `view` reads: what a list shows of a skill, without its text (`body`, `linkBase`, or update diffs). */
 const viewColumns = {
   id: skills.id,
   name: skills.name,
@@ -353,14 +369,29 @@ const viewColumns = {
   lastUsedAt: skills.lastUsedAt,
   autoUpdate: skills.autoUpdate,
   checkedAt: skills.checkedAt,
-  pendingUpdate: skills.pendingUpdate,
+  pendingUpdate: sql<ViewedPendingUpdate | null>`case when ${skills.pendingUpdate} is null then null else jsonb_build_object(
+    'scripts', ${skills.pendingUpdate}->'scripts',
+    'at', ${skills.pendingUpdate}->'at',
+    'dismissed', ${skills.pendingUpdate}->'dismissed',
+    'dismissedAt', ${skills.pendingUpdate}->'dismissedAt',
+    'edited', ${skills.pendingUpdate}->'edited'
+  ) end`,
   updateError: skills.updateError,
-  lastUpdate: skills.lastUpdate,
+  lastUpdate: sql<ViewedLastUpdate | null>`case when ${skills.lastUpdate} is null or (${skills.lastUpdate}->'version') is distinct from to_jsonb(${skills.version}) then null else jsonb_build_object(
+    'version', ${skills.lastUpdate}->'version',
+    'from', jsonb_build_object('version', ${skills.lastUpdate}->'from'->'version'),
+    'at', ${skills.lastUpdate}->'at',
+    'agentId', ${skills.lastUpdate}->'agentId',
+    'waited', (${skills.lastUpdate}->'waited' is not null and ${skills.lastUpdate}->'waited' <> 'null'::jsonb and ${skills.lastUpdate}->'waited' <> 'false'::jsonb)
+  ) end`,
   agentsImprove: skills.agentsImprove,
   createdAt: skills.createdAt,
   updatedAt: skills.updatedAt,
 };
-type ViewedSkill = Pick<SkillRow, keyof typeof viewColumns>;
+type ViewedSkill = Omit<Pick<SkillRow, keyof typeof viewColumns>, "pendingUpdate" | "lastUpdate"> & {
+  pendingUpdate: ViewedPendingUpdate | null;
+  lastUpdate: ViewedLastUpdate | null;
+};
 
 const view = (s: ViewedSkill): SkillView => ({
   id: s.id,
@@ -1593,17 +1624,33 @@ export async function importSkillFromUrl(
     await turnOnFor(deps, actorId, orgId, options.forAgentId, [skill.id]);
     return skill;
   }
+  const paths = [...link.found.keys()];
+  const abouts = await mapInBatches(paths, BLOB_BATCH, async (path) => {
+    try {
+      const { name, description } = await link.about(path);
+      return { ok: true as const, choice: { path, name, description } as SkillChoice };
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      return {
+        ok: false as const,
+        err,
+        skipped: {
+          path,
+          code: err.code,
+          message: err.message,
+          ...(err.params ? { params: err.params } : {}),
+        } as SkillSkipped,
+      };
+    }
+  });
   const choices: SkillChoice[] = [];
   const skipped: SkillSkipped[] = [];
   let refused: unknown;
-  for (const path of link.found.keys()) {
-    try {
-      const { name, description } = await link.about(path);
-      choices.push({ path, name, description });
-    } catch (err) {
-      if (!(err instanceof ValidationError)) throw err;
-      refused ??= err;
-      skipped.push({ path, code: err.code, message: err.message, ...(err.params ? { params: err.params } : {}) });
+  for (const r of abouts) {
+    if (r.ok) choices.push(r.choice);
+    else {
+      refused ??= r.err;
+      skipped.push(r.skipped);
     }
   }
   if (choices.length === 0) throw refused;
@@ -1675,10 +1722,20 @@ export async function importPickedSkills(
   const dirs = [...new Set(paths)];
   // Every pick's limits and text are checked before any is saved, by the SKILL.md alone: its files are inflated one
   // skill at a time, since a small archive can declare the most a skill keeps for each of the 100 it may hold.
-  const names: string[] = [];
   for (const dir of dirs) {
     if (!link.found.has(dir)) throw new ValidationError(`That link holds no skill at ${dir}`);
-    names.push((await named(dir, () => link.about(dir))).name);
+  }
+  const abouts = await mapInBatches(dirs, BLOB_BATCH, async (dir) => {
+    try {
+      return { ok: true as const, name: (await named(dir, () => link.about(dir))).name };
+    } catch (err) {
+      return { ok: false as const, err };
+    }
+  });
+  const names: string[] = [];
+  for (const r of abouts) {
+    if (!r.ok) throw r.err;
+    names.push(r.name);
   }
   const twin = names.find((name, i) => names.indexOf(name) !== i);
   if (twin) throw new ValidationError(`Two of the skills picked are named ${twin}. Pick one of them.`);
@@ -1775,29 +1832,31 @@ export async function listSkills(db: Database, actorId: string, orgId: string, o
 
 /** `listSkills`' rows once its caller checked who may see everyone else's personal skills (`others`). */
 async function skillsWithCounts(db: Database, actorId: string, orgId: string, others: boolean) {
-  const rows = await db
-    .select({
-      ...viewColumns,
-      slug: skills.slug,
-      marketplaceSource: skills.marketplaceSource,
-      // Only a skill from the Marketplace has its text compared (`marketplaceOriginForSkills`); the list shows none.
-      body: sql<string | null>`case when ${skills.marketplaceSource} is not null then ${skills.body} end`,
-    })
-    .from(skills)
-    .where(
-      and(
-        eq(skills.orgId, orgId),
-        isNull(skills.deletedAt),
-        others ? undefined : or(isNull(skills.ownerUserId), eq(skills.ownerUserId, actorId)),
-      ),
-    )
-    .orderBy(asc(skills.name));
-  const counts = await db
-    .select({ skillId: agentSkills.skillId, n: sql<number>`count(*)::int` })
-    .from(agentSkills)
-    .innerJoin(schema.agents, eq(schema.agents.id, agentSkills.agentId))
-    .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true), isNull(schema.agents.archivedAt)))
-    .groupBy(agentSkills.skillId);
+  const [rows, counts] = await Promise.all([
+    db
+      .select({
+        ...viewColumns,
+        slug: skills.slug,
+        marketplaceSource: skills.marketplaceSource,
+        // Only a skill from the Marketplace has its text compared (`marketplaceOriginForSkills`); the list shows none.
+        body: sql<string | null>`case when ${skills.marketplaceSource} is not null then ${skills.body} end`,
+      })
+      .from(skills)
+      .where(
+        and(
+          eq(skills.orgId, orgId),
+          isNull(skills.deletedAt),
+          others ? undefined : or(isNull(skills.ownerUserId), eq(skills.ownerUserId, actorId)),
+        ),
+      )
+      .orderBy(asc(skills.name)),
+    db
+      .select({ skillId: agentSkills.skillId, n: sql<number>`count(*)::int` })
+      .from(agentSkills)
+      .innerJoin(schema.agents, eq(schema.agents.id, agentSkills.agentId))
+      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true), isNull(schema.agents.archivedAt)))
+      .groupBy(agentSkills.skillId),
+  ]);
   const byId = new Map(counts.map((c) => [c.skillId, Number(c.n)]));
   const visible = rows.filter((r) => !r.ownerUserId || r.ownerUserId === actorId);
   const origins = await marketplaceOriginForSkills(db, orgId, visible);
@@ -2126,18 +2185,11 @@ export async function agentMadeSkills(db: Database, actorId: string, orgId: stri
   }));
 }
 
-/**
- * The skills the actor sees with whether this agent has each one on, and someone else's personal skill while it is on
- * for this agent (name and person only), so who edits the agent (`editsAgent`) can turn it off.
- */
-export async function agentSkillList(db: Database, actorId: string, orgId: string, agentId: string) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
-  if (!agent) throw new NotFoundError("Agent not found");
+async function agentSkillListChecked(db: Database, actorId: string, orgId: string, agentId: string, others: boolean) {
   const [all, mine] = await Promise.all([
-    skillsWithCounts(db, actorId, orgId, editsAgent(agent, actorId, membership)),
+    skillsWithCounts(db, actorId, orgId, others),
     db
-      .select()
+      .select({ skillId: agentSkills.skillId, enabled: agentSkills.enabled })
       .from(agentSkills)
       .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.agentId, agentId))),
   ]);
@@ -2146,6 +2198,21 @@ export async function agentSkillList(db: Database, actorId: string, orgId: strin
     .map((s) => ({ ...s, enabled: on.get(s.id) ?? false }))
     .filter((s) => !s.ownerUserId || s.ownerUserId === actorId || s.enabled);
 }
+
+/**
+ * The skills the actor sees with whether this agent has each one on, and someone else's personal skill while it is on
+ * for this agent (name and person only), so who edits the agent (`editsAgent`) can turn it off.
+ */
+export async function agentSkillList(db: Database, actorId: string, orgId: string, agentId: string) {
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+  ]);
+  if (!agent) throw new NotFoundError("Agent not found");
+  return agentSkillListChecked(db, actorId, orgId, agentId, editsAgent(agent, actorId, membership));
+}
+
+const AGENT_SKILL_UPSERT_BATCH = 500;
 
 /**
  * Turns skills on or off for an agent: who edits it (`editsAgent`: its owner, who manages it, its "Quem pode editar",
@@ -2158,8 +2225,10 @@ export async function setAgentSkills(
   agentId: string,
   input: { skillId: string; enabled: boolean }[],
 ) {
-  const membership = await requirePermission(db, actorId, orgId, "read");
-  const agent = await getAgent(db, orgId, agentId);
+  const [membership, agent] = await Promise.all([
+    requirePermission(db, actorId, orgId, "read"),
+    getAgent(db, orgId, agentId),
+  ]);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!editsAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only who can edit the agent changes its skills");
@@ -2177,11 +2246,18 @@ export async function setAgentSkills(
     if (input.some((i) => i.enabled && others.has(i.skillId) && others.get(i.skillId)?.enabled !== true))
       throw new ForbiddenError("Only its person turns a personal skill on for an agent");
   }
-  for (const i of input) {
+  // Deduplicate by skillId (last write wins) before multi-row upsert so Postgres never hits a duplicate conflict key.
+  const bySkill = new Map<string, boolean>();
+  for (const i of input) bySkill.set(i.skillId, i.enabled);
+  const upserts = [...bySkill.entries()].map(([skillId, enabled]) => ({ orgId, agentId, skillId, enabled }));
+  for (let i = 0; i < upserts.length; i += AGENT_SKILL_UPSERT_BATCH) {
     await db
       .insert(agentSkills)
-      .values({ orgId, agentId, skillId: i.skillId, enabled: i.enabled })
-      .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: i.enabled } });
+      .values(upserts.slice(i, i + AGENT_SKILL_UPSERT_BATCH))
+      .onConflictDoUpdate({
+        target: [agentSkills.agentId, agentSkills.skillId],
+        set: { enabled: sql`excluded.enabled` },
+      });
   }
   await recordAudit(db, {
     orgId,
@@ -2190,7 +2266,7 @@ export async function setAgentSkills(
     target: { type: "agent", id: agentId },
     details: { skills: input },
   });
-  return agentSkillList(db, actorId, orgId, agentId);
+  return agentSkillListChecked(db, actorId, orgId, agentId, true);
 }
 
 /**
@@ -2490,9 +2566,21 @@ export async function skillFolderFiles(deps: SkillDeps, s: SkillRow, paths?: str
         maxBytes === undefined ? undefined : lte(skillFiles.size, maxBytes),
       ),
     );
+  const stores = new Map<string | null, Promise<BlobStore>>();
+  const storeFor = (storageConfigId: string | null) => {
+    let pending = stores.get(storageConfigId);
+    if (!pending) {
+      pending = deps.blobs.forConfig(s.orgId, storageConfigId).catch((err) => {
+        stores.delete(storageConfigId);
+        throw err;
+      });
+      stores.set(storageConfigId, pending);
+    }
+    return pending;
+  };
   const read = await mapInBatches(rows, BLOB_BATCH, async (f) => {
     if (f.status === "ignored" || !f.blobKey) return null;
-    const store = await deps.blobs.forConfig(s.orgId, f.storageConfigId);
+    const store = await storeFor(f.storageConfigId);
     const object = await store.get(f.blobKey);
     return object ? { path: f.path, status: f.status as SkillFileStatus, data: object.body } : null;
   });

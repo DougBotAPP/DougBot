@@ -28,6 +28,7 @@ import {
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { mapInBatches } from "./batches";
 import { caches } from "./cache";
 import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
@@ -192,6 +193,20 @@ async function activeConfig(db: Database, orgId: string) {
   })) as StorageConfigRow | null;
 }
 
+async function configById(db: Database, orgId: string, storageConfigId: string) {
+  return (await caches.storageConfig.getOrLoad(
+    `${orgId}:cfg:${storageConfigId}`,
+    async () => {
+      const [row] = await db
+        .select()
+        .from(storageConfigs)
+        .where(and(eq(storageConfigs.id, storageConfigId), eq(storageConfigs.orgId, orgId)));
+      return row ?? null;
+    },
+    (row) => row !== null,
+  )) as StorageConfigRow | null;
+}
+
 /** New files go to the workspace's own bucket. */
 export const usesOwnBucket = async (db: Database, orgId: string) => (await activeConfig(db, orgId)) !== null;
 
@@ -210,10 +225,7 @@ export function createBlobStoreResolver(deps: StorageDeps): BlobStoreResolver {
     },
     async forConfig(orgId, storageConfigId) {
       if (!storageConfigId) return deps.platform;
-      const [row] = await deps.db
-        .select()
-        .from(storageConfigs)
-        .where(and(eq(storageConfigs.id, storageConfigId), eq(storageConfigs.orgId, orgId)));
+      const row = await configById(deps.db, orgId, storageConfigId);
       if (!row) throw new NotFoundError("Storage settings not found");
       return storeOf(deps, row);
     },
@@ -405,7 +417,7 @@ export async function saveStorage(
         });
       }
     });
-    caches.storageConfig.delete(`${orgId}:active`);
+    caches.storageConfig.deletePrefix(`${orgId}:`);
     return getStorage(deps.db, actorId, orgId);
   }
   const { fingerprint } = await resolveInput(deps, orgId, input.s3);
@@ -443,7 +455,7 @@ export async function saveStorage(
       details: { endpoint: optionsOf(tested).endpoint, bucket: optionsOf(tested).bucket },
     });
   });
-  caches.storageConfig.delete(`${orgId}:active`);
+  caches.storageConfig.deletePrefix(`${orgId}:`);
   return getStorage(deps.db, actorId, orgId);
 }
 
@@ -577,7 +589,7 @@ async function switchOnProvided(deps: StorageDeps, provided: ProvidedStorage, ac
       details: { name: provided.name, bucket },
     });
   });
-  caches.storageConfig.delete(`${orgId}:active`);
+  caches.storageConfig.deletePrefix(`${orgId}:`);
 }
 
 function migrationView(m: MigrationRow | undefined | null): StorageMigrationView | null {
@@ -872,7 +884,51 @@ async function purgePrefixes(platform: BlobStore, prefixes: string[], limit: num
   return full;
 }
 
-/** Job `storage.migrate`: copies in batches, saving progress after each object. */
+const MIGRATION_COPY_CONCURRENCY = 8;
+const MIGRATION_DELETE_CONCURRENCY = 16;
+
+interface CopiedItem<T> {
+  item: T;
+  source: BlobStore;
+  key: string;
+}
+
+/**
+ * Copies a batch with bounded concurrency while preserving sequential error semantics: stops launching new chunks
+ * after a failure and returns only the longest contiguous succeeded prefix from index 0 plus the first error.
+ */
+async function copyMigrationBatch<T extends { storageConfigId: string | null; blobKey: string }>(
+  batch: readonly T[],
+  sourceFor: (storageConfigId: string | null) => Promise<BlobStore>,
+  target: BlobLocation,
+  keyFor: (item: T) => string,
+): Promise<{ prefix: CopiedItem<T>[]; error: unknown; failed: boolean }> {
+  const prefix: CopiedItem<T>[] = [];
+  for (let i = 0; i < batch.length; i += MIGRATION_COPY_CONCURRENCY) {
+    const chunk = batch.slice(i, i + MIGRATION_COPY_CONCURRENCY);
+    const settled = await Promise.all(
+      chunk.map(async (item) => {
+        try {
+          const source = await sourceFor(item.storageConfigId);
+          const object = await source.get(item.blobKey);
+          if (!object) throw new StorageError("not_found", `missing object ${item.blobKey}`);
+          const key = keyFor(item);
+          await target.store.put(key, object.body, { contentType: object.contentType });
+          return { ok: true as const, item, source, key };
+        } catch (error) {
+          return { ok: false as const, error };
+        }
+      }),
+    );
+    for (const r of settled) {
+      if (!r.ok) return { prefix, error: r.error, failed: true };
+      prefix.push({ item: r.item, source: r.source, key: r.key });
+    }
+  }
+  return { prefix, error: null, failed: false };
+}
+
+/** Job `storage.migrate`: copies in batches, checkpointing progress per batch. */
 export async function runMigration(deps: StorageDeps, migrationId: string, options: { batch?: number } = {}) {
   const { db } = deps;
   const [m] = await db.select().from(storageMigrations).where(eq(storageMigrations.id, migrationId));
@@ -887,119 +943,185 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
       .where(eq(storageMigrations.id, m.id));
     return;
   }
+  const sourceStores = new Map<string | null, Promise<BlobStore>>();
+  const sourceFor = (storageConfigId: string | null) => {
+    let pending = sourceStores.get(storageConfigId);
+    if (!pending) {
+      pending = resolver.forConfig(m.orgId, storageConfigId).catch((err) => {
+        sourceStores.delete(storageConfigId);
+        throw err;
+      });
+      sourceStores.set(storageConfigId, pending);
+    }
+    return pending;
+  };
+  const batchSize = options.batch ?? 50;
   let copied = m.copied;
   let cursor = m.cursor;
+  const fail = (error: unknown) =>
+    db
+      .update(storageMigrations)
+      .set({ status: "failed", error: storageErrorText(error), copied, cursor, updatedAt: new Date() })
+      .where(eq(storageMigrations.id, m.id));
+  const deleteKeys = (items: { source: BlobStore; key: string }[]) =>
+    mapInBatches(items, MIGRATION_DELETE_CONCURRENCY, ({ source, key }) => source.delete(key).catch(() => undefined));
+
   for (;;) {
     const batch = await db
-      .select()
+      .select({
+        id: artifactVersions.id,
+        artifactId: artifactVersions.artifactId,
+        version: artifactVersions.version,
+        storageConfigId: artifactVersions.storageConfigId,
+        blobKey: artifactVersions.blobKey,
+      })
       .from(artifactVersions)
       .where(and(notAt(m.orgId, m.toStorageConfigId), cursor ? gt(artifactVersions.id, cursor) : undefined))
       .orderBy(asc(artifactVersions.id))
-      .limit(options.batch ?? 50);
+      .limit(batchSize);
     if (batch.length === 0) break;
-    for (const v of batch) {
+    const { prefix, error, failed } = await copyMigrationBatch(
+      batch,
+      sourceFor,
+      target,
+      (v) => `${target.prefix}artifacts/${v.artifactId}/v${v.version}`,
+    );
+    if (prefix.length > 0) {
       try {
-        const source = await resolver.forConfig(m.orgId, v.storageConfigId);
-        const object = await source.get(v.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${v.blobKey}`);
-        const key = `${target.prefix}artifacts/${v.artifactId}/v${v.version}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
-        await db
-          .update(artifactVersions)
-          .set({ storageConfigId: target.storageConfigId, blobKey: key })
-          .where(eq(artifactVersions.id, v.id));
+        const tuples = sql.join(
+          prefix.map((r) => sql`(${r.item.id}::uuid, ${r.key}::text)`),
+          sql`, `,
+        );
+        await db.execute(sql`update ${artifactVersions} as t
+          set storage_config_id = ${target.storageConfigId}::uuid, blob_key = v.blob_key
+          from (values ${tuples}) as v(id, blob_key)
+          where t.id = v.id`);
+      } catch (dbErr) {
+        await fail(dbErr);
+        return;
+      }
+      const toDelete: { source: BlobStore; key: string }[] = [];
+      for (const { item: v, source, key } of prefix) {
         caches.artifactVersions.delete(`${m.orgId}:${v.artifactId}:${v.version}`);
         // The row now points at the target copy. Drop the old object only when it was on our platform store,
         // so cycling off the platform frees our disk; a workspace's own bucket is theirs (and may be a backup),
         // so its copies stay. Never delete the key the row now holds (a store that overwrote in place).
         if (v.storageConfigId === null && v.blobKey !== key) {
-          await source.delete(v.blobKey).catch(() => undefined);
-          await source.delete(transcriptKey(v.blobKey)).catch(() => undefined);
-          // A light copy is made again from the moved bytes the next time it's watched.
-          await source.delete(lightKey(v.blobKey)).catch(() => undefined);
-          await source.delete(postKey(v.blobKey)).catch(() => undefined);
-          for (const s of PICTURE_SIZES) await source.delete(pictureKey(v.blobKey, s)).catch(() => undefined);
+          toDelete.push(
+            { source, key: v.blobKey },
+            { source, key: transcriptKey(v.blobKey) },
+            // A light copy is made again from the moved bytes the next time it's watched.
+            { source, key: lightKey(v.blobKey) },
+            { source, key: postKey(v.blobKey) },
+            ...PICTURE_SIZES.map((s) => ({ source, key: pictureKey(v.blobKey, s) })),
+          );
         }
-      } catch (error) {
-        await db
-          .update(storageMigrations)
-          .set({ status: "failed", error: storageErrorText(error), copied, cursor, updatedAt: new Date() })
-          .where(eq(storageMigrations.id, m.id));
-        return;
       }
-      copied++;
-      cursor = v.id;
-      await db
-        .update(storageMigrations)
-        .set({ copied, cursor, updatedAt: new Date() })
-        .where(eq(storageMigrations.id, m.id));
+      if (toDelete.length > 0) await deleteKeys(toDelete);
+      copied += prefix.length;
+      cursor = prefix[prefix.length - 1]?.item.id ?? cursor;
     }
+    if (failed) {
+      await fail(error);
+      return;
+    }
+    await db
+      .update(storageMigrations)
+      .set({ copied, cursor, updatedAt: new Date() })
+      .where(eq(storageMigrations.id, m.id));
+    if (batch.length < batchSize) break;
   }
   // Voice recordings after the Drive: each one copied stops matching, so a resumed copy needs no cursor.
   for (;;) {
     const batch = await db
-      .select()
+      .select({
+        id: voiceClips.id,
+        storageConfigId: voiceClips.storageConfigId,
+        blobKey: voiceClips.blobKey,
+      })
       .from(voiceClips)
       .where(clipsNotAt(m.orgId, m.toStorageConfigId))
-      .limit(options.batch ?? 50);
+      .limit(batchSize);
     if (batch.length === 0) break;
-    for (const clip of batch) {
+    const { prefix, error, failed } = await copyMigrationBatch(
+      batch,
+      sourceFor,
+      target,
+      (clip) => `${target.prefix}voice/${clip.id}`,
+    );
+    if (prefix.length > 0) {
       try {
-        const source = await resolver.forConfig(m.orgId, clip.storageConfigId);
-        const object = await source.get(clip.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${clip.blobKey}`);
-        const key = `${target.prefix}voice/${clip.id}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
-        await db
-          .update(voiceClips)
-          .set({ storageConfigId: target.storageConfigId, blobKey: key })
-          .where(eq(voiceClips.id, clip.id));
-        // As for the Drive's files: only our own store frees the old copy.
-        if (clip.storageConfigId === null && clip.blobKey !== key)
-          await source.delete(clip.blobKey).catch(() => undefined);
-      } catch (error) {
-        await db
-          .update(storageMigrations)
-          .set({ status: "failed", error: storageErrorText(error), copied, cursor, updatedAt: new Date() })
-          .where(eq(storageMigrations.id, m.id));
+        const tuples = sql.join(
+          prefix.map((r) => sql`(${r.item.id}::uuid, ${r.key}::text)`),
+          sql`, `,
+        );
+        await db.execute(sql`update ${voiceClips} as t
+          set storage_config_id = ${target.storageConfigId}::uuid, blob_key = v.blob_key
+          from (values ${tuples}) as v(id, blob_key)
+          where t.id = v.id`);
+      } catch (dbErr) {
+        await fail(dbErr);
         return;
       }
-      copied++;
-      await db.update(storageMigrations).set({ copied, updatedAt: new Date() }).where(eq(storageMigrations.id, m.id));
+      // As for the Drive's files: only our own store frees the old copy.
+      const toDelete = prefix
+        .filter(({ item: clip, key }) => clip.storageConfigId === null && clip.blobKey !== key)
+        .map(({ item: clip, source }) => ({ source, key: clip.blobKey }));
+      if (toDelete.length > 0) await deleteKeys(toDelete);
+      copied += prefix.length;
     }
+    if (failed) {
+      await fail(error);
+      return;
+    }
+    await db.update(storageMigrations).set({ copied, updatedAt: new Date() }).where(eq(storageMigrations.id, m.id));
+    if (batch.length < batchSize) break;
   }
   // Live files' pictures last, the same way: each one copied stops matching.
   for (;;) {
     const batch = await db
-      .select()
+      .select({
+        id: liveAssets.id,
+        artifactId: liveAssets.artifactId,
+        storageConfigId: liveAssets.storageConfigId,
+        blobKey: liveAssets.blobKey,
+      })
       .from(liveAssets)
       .where(assetsNotAt(m.orgId, m.toStorageConfigId))
-      .limit(options.batch ?? 50);
+      .limit(batchSize);
     if (batch.length === 0) break;
-    for (const asset of batch) {
+    const { prefix, error, failed } = await copyMigrationBatch(
+      batch,
+      sourceFor,
+      target,
+      (asset) => `${target.prefix}artifacts/${asset.artifactId}/assets/${asset.id}`,
+    );
+    if (prefix.length > 0) {
       try {
-        const source = await resolver.forConfig(m.orgId, asset.storageConfigId);
-        const object = await source.get(asset.blobKey);
-        if (!object) throw new StorageError("not_found", `missing object ${asset.blobKey}`);
-        const key = `${target.prefix}artifacts/${asset.artifactId}/assets/${asset.id}`;
-        await target.store.put(key, object.body, { contentType: object.contentType });
-        await db
-          .update(liveAssets)
-          .set({ storageConfigId: target.storageConfigId, blobKey: key })
-          .where(and(eq(liveAssets.artifactId, asset.artifactId), eq(liveAssets.id, asset.id)));
-        if (asset.storageConfigId === null && asset.blobKey !== key) {
-          await source.delete(asset.blobKey).catch(() => undefined);
-        }
-      } catch (error) {
-        await db
-          .update(storageMigrations)
-          .set({ status: "failed", error: storageErrorText(error), copied, cursor, updatedAt: new Date() })
-          .where(eq(storageMigrations.id, m.id));
+        const tuples = sql.join(
+          prefix.map((r) => sql`(${r.item.artifactId}::uuid, ${r.item.id}::uuid, ${r.key}::text)`),
+          sql`, `,
+        );
+        await db.execute(sql`update ${liveAssets} as t
+          set storage_config_id = ${target.storageConfigId}::uuid, blob_key = v.blob_key
+          from (values ${tuples}) as v(artifact_id, id, blob_key)
+          where t.artifact_id = v.artifact_id and t.id = v.id`);
+      } catch (dbErr) {
+        await fail(dbErr);
         return;
       }
-      copied++;
-      await db.update(storageMigrations).set({ copied, updatedAt: new Date() }).where(eq(storageMigrations.id, m.id));
+      const toDelete = prefix
+        .filter(({ item: asset, key }) => asset.storageConfigId === null && asset.blobKey !== key)
+        .map(({ item: asset, source }) => ({ source, key: asset.blobKey }));
+      if (toDelete.length > 0) await deleteKeys(toDelete);
+      copied += prefix.length;
     }
+    if (failed) {
+      await fail(error);
+      return;
+    }
+    await db.update(storageMigrations).set({ copied, updatedAt: new Date() }).where(eq(storageMigrations.id, m.id));
+    if (batch.length < batchSize) break;
   }
   await db
     .update(storageMigrations)
