@@ -22,23 +22,9 @@ mock.module("expo-secure-store", () => ({
 }));
 mock.module("expo-constants", () => ({ default: {} }));
 mock.module("react-native", () => ({
-  Platform: { OS: "android", select: <T>(obj: Record<string, T>) => obj.android ?? obj.default },
-  Dimensions: {
-    get: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
-    addEventListener: () => ({ remove: () => undefined }),
-  },
-  StyleSheet: { create: <T>(s: T) => s, absoluteFill: {} },
-  View: () => null,
+  Platform: { OS: "android" },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
-mock.module("react-native-svg", () => ({ SvgXml: () => null }));
-mock.module("react-native-safe-area-context", () => ({
-  SafeAreaInsetsContext: { Provider: () => null },
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}));
-mock.module("expo-router", () => ({ useNavigationContainerRef: () => ({ addListener: () => () => {} }) }));
-mock.module("expo-router/react-navigation", () => ({ CommonActions: {}, StackActions: {}, TabActions: {} }));
-mock.module("@/ui/navigation", () => ({ router: {} }));
 mock.module("@/providers/org", () => ({ useOrg: () => ({ orgId: "o1" }) }));
 mock.module("@/providers/realtime", () => ({ useRealtime: () => ({ connection: null }) }));
 mock.module("@/ui", () => ({
@@ -49,8 +35,8 @@ mock.module("@/ui", () => ({
 }));
 
 const { presenceOf } = await import("../src/features/status/hooks");
-const { whereStoreFor } = await import("../src/features/wide/useWhere");
-const { DOUG_LOGO_XML, scopeSvgIds } = await import("../src/ui/DougLogo");
+const { whereStoreFor } = await import("../src/features/wide/where-store");
+const { DOUG_LOGO_XML, scopeSvgIds } = await import("../src/ui/doug-logo-svg");
 
 const MOBILE = join(import.meta.dir, "..");
 const readSrc = (rel: string) => readFileSync(join(MOBILE, rel), "utf8");
