@@ -13,6 +13,14 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import type { ReviewWords } from "./words";
 
+function setPlayerRef(ref: RefObject<string | null>, value: string | null) {
+  ref.current = value;
+}
+
+function seekVideo(el: HTMLVideoElement, seconds: number) {
+  el.currentTime = seconds;
+}
+
 export function useStoryboard(
   review: VideoReview,
   shown: VideoReviewVersion | undefined,
@@ -30,9 +38,10 @@ export function useStoryboard(
   const recent = useVideoReviews(org.id, enabled && !!review.taskId && !review.filmParts);
   const slots = useMemo(() => (enabled ? filmSlots(review, recent.data ?? []) : []), [enabled, review, recent.data]);
   const slot = slots.findIndex((p) => p.review?.id === review.id);
+  const shownScenes = shown?.scenes;
   const scenes = useMemo(
-    () => (!enabled ? [] : shown?.scenes?.length ? shown.scenes : timedScenes(duration)),
-    [shown?.scenes, duration, enabled],
+    () => (!enabled ? [] : shownScenes?.length ? shownScenes : timedScenes(duration)),
+    [shownScenes, duration, enabled],
   );
   const index = sceneIndex(scenes, nowMs);
   const [whole, setWhole] = useState(false);
@@ -93,7 +102,7 @@ export function useStoryboard(
         return;
       }
       video.current?.pause();
-      player.current = play ? id : null;
+      setPlayerRef(player, play ? id : null);
       void navigate({
         to: "/org/$orgId/video-studio/review/$reviewId",
         params: { orgId: org.id, reviewId: id },
@@ -118,7 +127,7 @@ export function useStoryboard(
       if (!v) return;
       v.pause();
       setLoop(null);
-      v.currentTime = ms / 1000;
+      seekVideo(v, ms / 1000);
     },
     [video],
   );

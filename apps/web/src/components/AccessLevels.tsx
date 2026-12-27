@@ -330,6 +330,7 @@ export function AccessMatrixSection() {
   if (!admin) return null;
   const first = list.map((a) => access.byAgent.get(a.id)).find((x) => x !== undefined);
   const columns = first ? resourcesOf(first).filter((r) => r.kind === kind) : [];
+  const columnNames = new Map(columns.map((col) => [col.id, resourceName(t, col, items)]));
   const table = first !== undefined && columns.length > 0 && !access.loading;
   const busyAgents = new Set(Object.keys(pending).map((k) => k.split("|")[0]));
   const levelLabel = (l: LevelState) => t(`access.level.${l}`);
@@ -408,7 +409,7 @@ export function AccessMatrixSection() {
               <tr>
                 <th scope="col">{t("access.agentCol")}</th>
                 {columns.map((r) => {
-                  const name = resourceName(t, r, items);
+                  const name = columnNames.get(r.id) ?? r.label;
                   return (
                     <th key={r.id} scope="col">
                       <span className="level-matrix__head ac-iconline">
@@ -423,7 +424,7 @@ export function AccessMatrixSection() {
             <tbody>
               {list.map((a) => {
                 const tree = access.byAgent.get(a.id);
-                const mine = tree ? resourcesOf(tree) : [];
+                const mineById = new Map((tree ? resourcesOf(tree) : []).map((x) => [x.id, x]));
                 return (
                   <tr key={a.id}>
                     <th scope="row">
@@ -436,8 +437,8 @@ export function AccessMatrixSection() {
                       </span>
                     </th>
                     {columns.map((col) => {
-                      const r = mine.find((x) => x.id === col.id);
-                      const name = resourceName(t, col, items);
+                      const r = mineById.get(col.id);
+                      const name = columnNames.get(col.id) ?? col.label;
                       if (!r) {
                         return (
                           <td key={col.id}>

@@ -199,9 +199,8 @@ export function ReconnectThisMacButton({ orgId, primary = false }: { orgId: stri
       void qc.invalidateQueries({ queryKey: THIS_MAC_KEY });
     } catch {
       toast.show(t("machines.thisMac.failed"), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <Button

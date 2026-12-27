@@ -60,14 +60,15 @@ export function AddressBar({
     setError(null);
     try {
       await onOpen(to);
-      setDraft(null);
-      // Unlocked first: `Locked` hands the focus back, and a page that opened takes it away from the bar.
-      flushSync(() => setBusy(false));
-      input.current?.blur();
     } catch (e) {
       setError(t(openRefusalKey(e instanceof ApiError ? e.code : undefined, cloud), grammar));
       setBusy(false);
+      return;
     }
+    setDraft(null);
+    // Unlocked first: `Locked` hands the focus back, and a page that opened takes it away from the bar.
+    flushSync(() => setBusy(false));
+    input.current?.blur();
   };
   return (
     <form

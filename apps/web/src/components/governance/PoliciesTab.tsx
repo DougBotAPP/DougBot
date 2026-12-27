@@ -41,7 +41,7 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
@@ -52,7 +52,7 @@ import { useToast } from "@/lib/toast";
 const LIMITS = { domains: 100, emailDomains: 100, whatsappNumbers: 100, tools: 50, customTerms: 50 } as const;
 
 /** The policies as the form edits them: lists as the text their fields hold, parsed only when saved or tried. */
-interface Draft {
+export interface PoliciesDraft {
   dlpMode: DlpMode;
   dlpScope: DlpScope;
   detectors: DlpDetectorsConfig;
@@ -70,7 +70,9 @@ interface Draft {
   aiSources: AiSourcesPolicyConfig;
 }
 
-const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
+type Draft = PoliciesDraft;
+
+export const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
   dlpMode: c.dlp.mode,
   dlpScope: c.dlp.scope,
   detectors: { ...c.dlp.detectors },
@@ -89,7 +91,7 @@ const draftOf = (c: WorkspaceGuardrailsConfig): Draft => ({
 });
 
 /** Everything but the pause, as the server takes it: the categories in their fixed order. */
-const patchOf = (d: Draft) =>
+export const patchOf = (d: Draft) =>
   ({
     dlp: {
       mode: d.dlpMode,
@@ -113,6 +115,72 @@ const patchOf = (d: Draft) =>
     aiSources: { ...d.aiSources },
   }) satisfies GuardrailPoliciesPatch;
 
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+export type PoliciesPatch = ReturnType<typeof patchOf>;
+
+/** Structural dirty check against the saved draft/patch without full JSON serialization on every keystroke. */
+export function isPoliciesDraftDirty(draft: Draft, saved: Draft, savedPatch: PoliciesPatch): boolean {
+  if (draft === saved) return false;
+  if (
+    draft.dlpMode !== saved.dlpMode ||
+    draft.dlpScope !== saved.dlpScope ||
+    draft.codeExecScope !== saved.codeExecScope ||
+    draft.overrideNeverAsk !== saved.overrideNeverAsk ||
+    draft.domainsMode !== saved.domainsMode ||
+    draft.emailMode !== saved.emailMode ||
+    draft.whatsappMode !== saved.whatsappMode
+  ) {
+    return true;
+  }
+  if (
+    draft.aiSources.allowSubscriptions !== saved.aiSources.allowSubscriptions ||
+    draft.aiSources.allowFreeModels !== saved.aiSources.allowFreeModels ||
+    draft.aiSources.blockPaidApis !== saved.aiSources.blockPaidApis
+  ) {
+    return true;
+  }
+  for (const id of DLP_DETECTOR_IDS) {
+    if (draft.detectors[id] !== saved.detectors[id]) return true;
+  }
+  if (draft.categories !== saved.categories) {
+    for (const c of MANDATORY_APPROVAL_CATEGORIES) {
+      if (draft.categories.includes(c) !== saved.categories.includes(c)) return true;
+    }
+  }
+  if (
+    draft.customTerms !== saved.customTerms &&
+    !sameStringList(parseListLines(draft.customTerms), savedPatch.dlp.customTerms)
+  ) {
+    return true;
+  }
+  if (draft.tools !== saved.tools && !sameStringList(parseListLines(draft.tools), savedPatch.requireApproval.tools)) {
+    return true;
+  }
+  if (draft.domains !== saved.domains && !sameStringList(parseListLines(draft.domains), savedPatch.domains.list)) {
+    return true;
+  }
+  if (
+    draft.emails !== saved.emails &&
+    !sameStringList(parseListLines(draft.emails), savedPatch.outbound.emailDomains)
+  ) {
+    return true;
+  }
+  if (
+    draft.whatsapp !== saved.whatsapp &&
+    !sameStringList(parseListLines(draft.whatsapp), savedPatch.outbound.whatsappNumbers)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Governança › Políticas (docs/adr/doug-0136-guardrails-and-governance.md): sensitive data, required approvals, websites
  * and recipients, edited together and saved from one bar. Who doesn't configure the workspace reads them locked.
@@ -123,14 +191,15 @@ export function PoliciesTab({ overview }: { overview: GovernanceOverview }) {
   const { org } = useOrg();
   const toast = useToast();
   const save = useUpdateGuardrailPolicies(org.id);
-  const saved = draftOf(overview.config);
-  const savedKey = JSON.stringify(patchOf(saved));
+  const saved = useMemo(() => draftOf(overview.config), [overview.config]);
+  const savedPatch = useMemo(() => patchOf(saved), [saved]);
+  const savedKey = useMemo(() => JSON.stringify(savedPatch), [savedPatch]);
   const [draft, setDraft] = useState<Draft>(saved);
   // A save (or another person's) changes what is saved: the form starts from it again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `savedKey` stands for `overview.config`'s content.
-  useEffect(() => setDraft(draftOf(overview.config)), [savedKey]);
+  useEffect(() => setDraft(saved), [savedKey]);
   const readOnly = !overview.canEdit;
-  const dirty = JSON.stringify(patchOf(draft)) !== savedKey;
+  const dirty = isPoliciesDraftDirty(draft, saved, savedPatch);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const busy = readOnly || save.isPending;
 
@@ -171,7 +240,7 @@ export function PoliciesTab({ overview }: { overview: GovernanceOverview }) {
             <Icon name="edit" size={14} />
             <b>{t("governance.unsaved")}</b>
           </span>
-          <Button disabled={save.isPending} onClick={() => setDraft(draftOf(overview.config))}>
+          <Button disabled={save.isPending} onClick={() => setDraft(saved)}>
             {t("governance.discard")}
           </Button>
           <Button variant="primary" loading={save.isPending} onClick={submit}>

@@ -8,8 +8,9 @@ function useCopy() {
   const { t } = useTranslation();
   const toast = useToast();
   return async (text: string, done: string | null) => {
+    const clipboard = navigator.clipboard;
     try {
-      await navigator.clipboard?.writeText(text);
+      if (clipboard) await clipboard.writeText(text);
       if (done) toast.show(done);
       return true;
     } catch {

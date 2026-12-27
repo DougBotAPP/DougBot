@@ -60,9 +60,8 @@ export function PictureCrop({ src, id, version, name }: { src: string; id: strin
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       toast.show(t("mediaGen.cropFailed"), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <>

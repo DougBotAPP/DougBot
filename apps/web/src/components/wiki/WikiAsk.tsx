@@ -42,23 +42,22 @@ export function WikiAskDialog({
   const send = async () => {
     if (!agent || !text.trim()) return;
     setSending(true);
+    const quoted = quote
+      ? `\n\n${quote
+          .split("\n")
+          .map((l) => `> ${l}`)
+          .join("\n")}`
+      : "";
+    const body = `${t("wiki.ask.message", { title })}${quoted}\n\n${text.trim()}`;
     try {
-      const quoted = quote
-        ? `\n\n${quote
-            .split("\n")
-            .map((l) => `> ${l}`)
-            .join("\n")}`
-        : "";
-      const body = `${t("wiki.ask.message", { title })}${quoted}\n\n${text.trim()}`;
       const { channelId } = await api.dms.open(org.id, { agentId: agent.id });
       await api.chat.post(org.id, channelId, { body });
       toast.show(t("wiki.ask.sent", { name: agent.name }));
       onClose();
     } catch (e) {
       toast.show(errorText(t, e), "error");
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   };
   return (
     <Dialog

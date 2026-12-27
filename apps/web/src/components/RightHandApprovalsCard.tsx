@@ -51,7 +51,12 @@ function Digest({ id, author, approvalIds }: { id: string; author: Agent | undef
   const list = useApprovals(org.id).data;
   // The person asked to read them one by one: the group is gone for as long as the card stays on screen.
   const [each, setEach] = useState(false);
-  const items = approvalIds.flatMap((approvalId) => list?.find((a) => a.id === approvalId) ?? []);
+  const byId = new Map((list ?? []).map((a) => [a.id, a]));
+  const items: Approval[] = [];
+  for (const approvalId of approvalIds) {
+    const match = byId.get(approvalId);
+    if (match) items.push(match);
+  }
   const routine = each ? [] : digestGroups(items).routine;
   const grouped = new Set(routine.map((a) => a.id));
   const counted = digestLine(t, digestCounts(items));
@@ -103,6 +108,7 @@ function RoutineGroup({
       CODE_APPROVAL_TOOLS.has(a.tool) ? "" : approvalDetail(a, { title: approvalTitle(t, a), service: viaOf(a).name }),
     all,
   );
+  const routineById = new Map(routine.map((a) => [a.id, a]));
   return (
     <RequestCard
       id={`digest-${id}`}
@@ -123,7 +129,7 @@ function RoutineGroup({
         <ul className="rq__items">
           {rows.map((row) => {
             const under = [dir.anyAgent(row.agentId)?.name, row.detail].filter(Boolean).join(" · ");
-            const first = routine.find((a) => a.id === row.id);
+            const first = routineById.get(row.id);
             return (
               <li key={row.id} className="rq__item">
                 <div className="rq__well">

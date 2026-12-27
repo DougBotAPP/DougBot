@@ -155,33 +155,35 @@ export function SaveRunSkillDialog({
       ...(showPersonalToggle || !isManager ? { personal } : {}),
     };
 
+    let saved: Awaited<ReturnType<typeof save.mutateAsync>>;
     try {
-      const saved = await save.mutateAsync({ runId, input: payload });
-      onClose();
-      const openSaved = () =>
-        void navigate({
-          to: "/org/$orgId/settings/$section",
-          params: { orgId: org.id, section: "skills" },
-          search: { skill: saved.id } as never,
-        });
-      const actions = wasUpdating
-        ? [{ label: t("skills.fromRun.open"), run: openSaved }]
-        : [
-            { label: t("skills.fromRun.open"), run: openSaved },
-            {
-              label: t("skills.fromRun.undo"),
-              run: () => {
-                void api.skills.remove(org.id, saved.id).then(() => {
-                  void qc.invalidateQueries({ queryKey: keys.skills(org.id) });
-                  toast.show(t("skills.fromRun.undone"));
-                });
-              },
-            },
-          ];
-      toast.show(t("skills.fromRun.saved", { name: saved.name }), "success", actions);
+      saved = await save.mutateAsync({ runId, input: payload });
     } catch {
       // Inline Alert displays `errorText(t, save.error)`.
+      return;
     }
+    onClose();
+    const openSaved = () =>
+      void navigate({
+        to: "/org/$orgId/settings/$section",
+        params: { orgId: org.id, section: "skills" },
+        search: { skill: saved.id } as never,
+      });
+    const actions = wasUpdating
+      ? [{ label: t("skills.fromRun.open"), run: openSaved }]
+      : [
+          { label: t("skills.fromRun.open"), run: openSaved },
+          {
+            label: t("skills.fromRun.undo"),
+            run: () => {
+              void api.skills.remove(org.id, saved.id).then(() => {
+                void qc.invalidateQueries({ queryKey: keys.skills(org.id) });
+                toast.show(t("skills.fromRun.undone"));
+              });
+            },
+          },
+        ];
+    toast.show(t("skills.fromRun.saved", { name: saved.name }), "success", actions);
   };
 
   const canSave = Boolean(draft.data) && !draft.isLoading && keptSteps.length > 0 && name.trim().length > 0;

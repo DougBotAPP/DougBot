@@ -380,6 +380,7 @@ function PickerBody({
   const words = useDeferredValue(q.trim());
   const list = useArtifacts(org.id, { kind: "file", sort: "recent", ...(words ? { q: words } : {}) });
   const [picked, setPicked] = useState<PortalCardFile[]>([]);
+  const pickedIds = new Set(picked.map((f) => f.id));
   const has = new Set(taken.map((f) => f.id));
   const files = (list.artifacts ?? []).filter((a) => a.kind === "file" && !has.has(a.id) && fits(a.title, accept));
   const full = picked.length >= room;
@@ -406,7 +407,7 @@ function PickerBody({
           <ul className="portal-pick__list">
             {files.map((a) => {
               const file = { id: a.id, name: a.title };
-              const on = picked.some((f) => f.id === a.id);
+              const on = pickedIds.has(a.id);
               const boxId = `portal-pick-${a.id}`;
               return (
                 <li key={a.id} className="portal-pick__row">

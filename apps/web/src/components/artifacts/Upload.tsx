@@ -40,13 +40,12 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
     setQueue(list);
     // Upload multiple files concurrently (up to 4 at once) instead of strictly sequentially.
     const concurrency = Math.min(4, files.length);
-    let cursor = 0;
+    const pending = files.map((file, i) => ({ file, i }));
     const worker = async () => {
-      for (;;) {
-        const i = cursor++;
-        if (i >= files.length) return;
-        const file = files[i];
-        if (!file) return;
+      while (pending.length > 0) {
+        const next = pending.shift();
+        if (!next) return;
+        const { file, i } = next;
         if (!fitsUpload(file)) {
           toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
           mark(i, "failed");
@@ -54,10 +53,11 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
         }
         setCurrent(file.name);
         mark(i, "sending");
+        const input = target ? { file, artifactId: target.artifactId } : { file };
         try {
-          const saved = await mutation.mutateAsync(target ? { file, artifactId: target.artifactId } : { file });
+          const saved = await mutation.mutateAsync(input);
           mark(i, "done");
-          onUploaded?.(saved, file);
+          if (onUploaded) onUploaded(saved, file);
         } catch (error) {
           mark(i, "failed");
           failed(error);

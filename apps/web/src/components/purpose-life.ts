@@ -1,5 +1,5 @@
 import { type PurposeKind, SCENE_ACTIVITIES, SCENE_FACES } from "@dougbot/client/lib/purpose-scene";
-import { playAgentReaction, prefersReducedMotion } from "@dougbot/ui";
+import { onSight, playAgentReaction, prefersReducedMotion, sight } from "@dougbot/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** The wake's step from one agent to the next (ADR 0162). */
@@ -56,7 +56,9 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
     setWaking(chosen && !prefersReducedMotion());
   }
   const hotNow = useRef(hot);
-  hotNow.current = hot;
+  useEffect(() => {
+    hotNow.current = hot;
+  }, [hot]);
   const was = useRef(chosen);
   useEffect(() => {
     const before = was.current;
@@ -84,12 +86,31 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
     }
     const pills = SCENE_ACTIVITIES[kind];
     let n = 0;
-    const loop = setInterval(() => {
-      if (hotNow.current === null) setWorking(pills[n++ % pills.length]?.agent ?? null);
-    }, WORK_EVERY_MS);
+    let loop: ReturnType<typeof setInterval> | null = null;
+    // Pause the calm loop whenever nobody is actively looking at the app (ADR 0228).
+    const syncLoop = (s = sight()) => {
+      if (s !== "present") {
+        if (loop !== null) {
+          clearInterval(loop);
+          loop = null;
+        }
+        return;
+      }
+      if (loop !== null) return;
+      loop = setInterval(() => {
+        if (hotNow.current === null) {
+          const pill = pills[n % pills.length];
+          n = n + 1;
+          setWorking(pill?.agent ?? null);
+        }
+      }, WORK_EVERY_MS);
+    };
+    syncLoop();
+    const offSight = onSight(syncLoop);
     return () => {
+      offSight();
       for (const t of timers) clearTimeout(t);
-      clearInterval(loop);
+      if (loop !== null) clearInterval(loop);
     };
   }, [chosen, kind, order]);
   const point = useCallback(

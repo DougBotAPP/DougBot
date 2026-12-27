@@ -61,19 +61,20 @@ function useTaskUpload(issueId: string) {
   const stopper = useRef<AbortController | null>(null);
   const upload = async (file: File) => {
     const place = await api.issues.conversation(org.id, issueId);
-    stopper.current = new AbortController();
+    const controller = new AbortController();
+    stopper.current = controller;
     setProgress(0);
-    try {
-      return await api.artifacts.upload(org.id, file, {
+    return api.artifacts
+      .upload(org.id, file, {
         channelId: place.channelId,
         threadId: place.rootId,
-        signal: stopper.current.signal,
+        signal: controller.signal,
         onProgress: setProgress,
+      })
+      .finally(() => {
+        setProgress(null);
+        stopper.current = null;
       });
-    } finally {
-      setProgress(null);
-      stopper.current = null;
-    }
   };
   return { upload, progress, cancel: () => stopper.current?.abort() };
 }
@@ -396,12 +397,15 @@ function VideoStep({ issue, review }: { issue: Issue; review: VideoReview | null
     setError(null);
     if (!VIDEO.test(file.name)) return setError(w.notVideo);
     if (file.size > MAX_BYTES) return setError(w.tooBig);
+    const reviewPart = review ? { reviewId: review.id } : {};
+    const trimmedNote = note.trim();
+    const notePart = trimmedNote ? { note: trimmedNote } : {};
     try {
       const uploaded = await files.upload(file);
       await send.mutateAsync({
         artifactId: uploaded.id,
-        ...(review ? { reviewId: review.id } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
+        ...reviewPart,
+        ...notePart,
       });
       setNote("");
     } catch (e) {

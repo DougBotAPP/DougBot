@@ -18,6 +18,11 @@
     animation: dw-spin 900ms linear infinite;
   }
 }
+/* Pause Shadow DOM spinner animations when the window is away or hidden (ADR 0228). */
+:host-context(html[data-sight="away"]) .spin,
+:host-context(html[data-sight="hidden"]) .spin {
+  animation-play-state: paused;
+}
 @keyframes dw-spin {
   to {
     transform: rotate(360deg);

@@ -13,7 +13,7 @@ import {
   WEBHOOK_PROVIDER_NAMES,
   webhookTestState,
 } from "@dougbot/client/lib/routine-webhooks";
-import { Button, Field, Icon, Input, SearchSelect, Spinner } from "@dougbot/ui";
+import { Button, Field, Icon, Input, onSight, SearchSelect, Spinner, sight } from "@dougbot/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAdminButton } from "@/components/AdminAsk";
@@ -50,8 +50,25 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   useEffect(() => {
     setPolling(testing);
     if (!testing) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    // Pause the 1 Hz countdown refresh while nobody is actively looking at the app (ADR 0228).
+    const sync = (s = sight()) => {
+      if (s !== "present") {
+        if (timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+        return;
+      }
+      setNow(Date.now());
+      if (timer === null) timer = setInterval(() => setNow(Date.now()), 1000);
+    };
+    sync();
+    const off = onSight(sync);
+    return () => {
+      off();
+      if (timer !== null) clearInterval(timer);
+    };
   }, [testing]);
   const [more, setMore] = useState(false);
 

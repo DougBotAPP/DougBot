@@ -16,7 +16,10 @@ export function useRoving(ref: RefObject<HTMLElement | null>) {
     const settle = (current: HTMLElement | null) => {
       const list = items();
       const keep = current && list.includes(current) ? current : list[0];
-      for (const b of list) b.tabIndex = b === keep ? 0 : -1;
+      for (const b of list) {
+        const next = b === keep ? 0 : -1;
+        if (b.tabIndex !== next) b.tabIndex = next;
+      }
     };
     settle(null);
     const onFocus = (e: FocusEvent) => settle(e.target as HTMLElement);
@@ -34,14 +37,23 @@ export function useRoving(ref: RefObject<HTMLElement | null>) {
             : (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length;
       list[next]?.focus();
     };
+    let pending = false;
+    let disposed = false;
     const watch = new MutationObserver(() => {
-      const active = document.activeElement as HTMLElement | null;
-      settle(active && el.contains(active) ? active : el.querySelector<HTMLElement>("[tabindex='0']"));
+      if (pending) return;
+      pending = true;
+      queueMicrotask(() => {
+        pending = false;
+        if (disposed) return;
+        const active = document.activeElement as HTMLElement | null;
+        settle(active && el.contains(active) ? active : el.querySelector<HTMLElement>("[tabindex='0']"));
+      });
     });
     watch.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
     el.addEventListener("focusin", onFocus);
     el.addEventListener("keydown", onKey);
     return () => {
+      disposed = true;
       watch.disconnect();
       el.removeEventListener("focusin", onFocus);
       el.removeEventListener("keydown", onKey);

@@ -25,7 +25,7 @@ export function ServerOutdatedBanner({ reload }: { reload?: () => void } = {}) {
     flow.phase === "done" ||
     (flow.phase === "failed" && Boolean(flow.update?.updater));
   if (!notice && !hasOneClick) return null;
-  return <Outdated notice={notice} reload={flow.reload} />;
+  return <Outdated notice={notice} reload={flow.reload} flow={flow} />;
 }
 
 /** The newer versions hidden since the page loaded: the next load shows them again. */
@@ -36,15 +36,36 @@ export function resetOutdatedHidden() {
   hiddenNow.clear();
 }
 
+type ServerUpdateFlow = ReturnType<typeof useServerUpdateFlow>;
+
 export function Outdated({
   notice,
   reload = () => window.location.reload(),
+  flow,
 }: {
   notice?: ServerUpdateNotice | null;
   reload?: () => void;
+  flow?: ServerUpdateFlow;
+}) {
+  if (flow) return <OutdatedView notice={notice} reload={reload} flow={flow} />;
+  return <OutdatedWithFlow notice={notice} reload={reload} />;
+}
+
+function OutdatedWithFlow({ notice, reload }: { notice?: ServerUpdateNotice | null; reload: () => void }) {
+  const flow = useServerUpdateFlow({ reload });
+  return <OutdatedView notice={notice} reload={reload} flow={flow} />;
+}
+
+function OutdatedView({
+  notice,
+  reload,
+  flow,
+}: {
+  notice?: ServerUpdateNotice | null;
+  reload: () => void;
+  flow: ServerUpdateFlow;
 }) {
   const { t, i18n } = useTranslation();
-  const flow = useServerUpdateFlow({ reload });
   const key = notice
     ? hiddenKey(notice)
     : flow.update?.latest
