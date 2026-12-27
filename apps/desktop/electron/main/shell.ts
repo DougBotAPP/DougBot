@@ -36,6 +36,24 @@ import * as windowState from "./window-state";
 const LOGIN_ACTIVATION_MS = 3000;
 let startedInBackground = false;
 let openedAt = 0;
+let leaving = false;
+/** Known server origins for O(1) Chromium permission checks without cloning `servers.get()` on every call. */
+let knownServerOrigins = new Set<string>();
+
+/** Refreshes the cached origin set from `servers`. */
+export function refreshKnownServerOrigins(): void {
+  knownServerOrigins = new Set(servers.get().servers);
+}
+
+/** Whether `url` belongs to one of the configured servers (zero-allocation `Set` lookup). */
+export function isServerPage(url: string): boolean {
+  if (knownServerOrigins.size === 0) return false;
+  try {
+    return knownServerOrigins.has(new URL(url).origin);
+  } catch {
+    return false;
+  }
+}
 
 /** The hooks the modules of the main process call. */
 export function windowHooks(): Partial<AppHooks> {
@@ -66,6 +84,7 @@ export function windowHooks(): Partial<AppHooks> {
       ui.present(name);
     },
     prepareToLeave: () => {
+      leaving = true;
       // Every server window's place is kept and every window hides at once; the children then stop in peace.
       cover.dispose();
       const shown = allServerWindows();
@@ -91,7 +110,10 @@ export function windowHooks(): Partial<AppHooks> {
       if (isMac()) menus.hereChanged();
       else tray.refresh();
     },
-    serversChanged: menus.serversChanged,
+    serversChanged: () => {
+      refreshKnownServerOrigins();
+      menus.serversChanged();
+    },
     menuLabels: menus.labels,
     workspaceNotice: main.workspaceNotice,
     islandTell: (before, after) => void island.tell(before, after).catch(() => {}),
@@ -161,13 +183,7 @@ export function installShell(): void {
 /** Once the app is ready: the sessions' policy, the pages' scheme, the facts the server windows' pages read, and what they show first. */
 export function prepareSession(): void {
   installProtocol({ theme: () => cover.savedTheme() });
-  const isServerPage = (url: string) => {
-    try {
-      return servers.get().servers.includes(new URL(url).origin);
-    } catch {
-      return false;
-    }
-  };
+  refreshKnownServerOrigins();
   // Every session a server window loads in gets the same policy and downloads: the default one now, a server's own
   // partition when its first window is made (docs/adr/doug-0156-desktop-multi-server-windows.md).
   sessions.setSessionPreparer((target) => {
@@ -188,6 +204,7 @@ export function prepareSession(): void {
  */
 export function openFirstWindows(started: BootResult): void {
   const { atLogin, resume } = started;
+  leaving = false;
   startedInBackground = atLogin;
   openedAt = Date.now();
   tray.create();
@@ -211,12 +228,16 @@ export function openFirstWindows(started: BootResult): void {
   // The last opening with the graphics card never painted: this one draws without it, and Preferences says so (when it
   // next opens, after a start at login).
   if (graphics.fallBack() && !atLogin) ui.present("prefs");
-  // The app icon picked on this computer (ADR 0179).
-  appIcon.show();
   ui.prewarmPopover();
-  pointer.installShortcuts();
-  if (!atLogin && !resume && servers.current() !== null && pointer.needsSetup()) {
-    pointer.requestSetup();
-    ui.present("welcome");
-  }
+  // Defer icon PNG decode, global shortcut registration and pointer helper spawn until the main window is underway.
+  setImmediate(() => {
+    if (leaving) return;
+    // The app icon picked on this computer (ADR 0179).
+    appIcon.show();
+    pointer.installShortcuts();
+    if (!atLogin && !resume && servers.current() !== null && pointer.needsSetup()) {
+      pointer.requestSetup();
+      ui.present("welcome");
+    }
+  });
 }

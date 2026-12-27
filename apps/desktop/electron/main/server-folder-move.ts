@@ -9,7 +9,7 @@
  * app's record (`local-server.json`) says it set one up. A terminal install is the person's own, run by its service
  * with that folder written in it, and stays. A folder a live server holds stays this time, and moves at a later start.
  */
-import { lstatSync, readdirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
+import { lstatSync, opendirSync, readFileSync, renameSync, rmdirSync } from "node:fs";
 import { Folder, installed, notHeld, taken } from "./server-folder";
 
 // The runner homes move after the local server. Its previous path is gone by then.
@@ -34,11 +34,16 @@ export function folderPlan(facts: FolderFacts): FolderPlan {
   return facts.legacy === "app" && facts.madeByApp ? "move" : "own";
 }
 
-/** Something is at `path` other than an empty folder. */
-function holdsSomething(path: string): boolean {
+/** Something is at `path` other than an empty folder. Stops after reading the first directory entry. */
+export function holdsSomething(path: string): boolean {
   if (!taken(path)) return false;
   try {
-    return readdirSync(path).length > 0;
+    const dir = opendirSync(path);
+    try {
+      return dir.readSync() !== null;
+    } finally {
+      dir.closeSync();
+    }
   } catch {
     // A file, or a folder that can't be read: never moved over.
     return true;
@@ -56,11 +61,12 @@ export function settleServerFolder(
   madeByApp: boolean,
   note: (line: string) => void,
 ): string {
-  if (lstatSync(own, { throwIfNoEntry: false })?.isSymbolicLink())
-    throw new Error(`Refusing a linked data folder: ${own}`);
+  const ownStat = lstatSync(own, { throwIfNoEntry: false });
+  if (ownStat?.isSymbolicLink()) throw new Error(`Refusing a linked data folder: ${own}`);
+  if (ownStat && holdsSomething(own)) return own;
   if (!lstatSync(legacy, { throwIfNoEntry: false })?.isDirectory()) return own;
   const from = new Folder(legacy);
-  const plan = folderPlan({ ownTaken: holdsSomething(own), legacy: installed(from), madeByApp });
+  const plan = folderPlan({ ownTaken: false, legacy: installed(from), madeByApp });
   if (plan === "own") return own;
   // A stale local-server.json can survive removal of DougBot's original server.
   if (taken(from.env())) {

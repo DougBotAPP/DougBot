@@ -3,6 +3,8 @@
  * (`takeNoticeClick`): within thirty seconds of it, the popover opens, where its banner says what happened.
  */
 
+import { api } from "./api";
+
 /** When the server here last told something with the system's notification. */
 let noticeAt: number | null = null;
 
@@ -11,18 +13,44 @@ const NOTICE_OPENS_FOR_MS = 30_000;
 
 /**
  * Notifications on screen, held until they go: one the garbage collector takes loses its click (Windows keeps the
- * toast in the Action Center, where a click then does nothing).
+ * toast in the Action Center, where a click then does nothing). Bounded with FIFO eviction and an unref'd TTL because
+ * macOS/Linux Notification Center often never emits `close` for expired banners.
  */
-const showing = new Set<import("electron").Notification>();
+export const MAX_SHOWING = 20;
+const SHOWING_TTL_MS = 5 * 60_000;
+const showing = new Map<import("electron").Notification, ReturnType<typeof setTimeout>>();
+
+function dropShowing(notification: import("electron").Notification): void {
+  const timer = showing.get(notification);
+  if (timer !== undefined) clearTimeout(timer);
+  showing.delete(notification);
+}
+
+/** Number of notifications currently retained (for tests). */
+export const showingCount = (): number => showing.size;
+
+/** Clears retained notification references and timers (for tests). */
+export function resetNotify(): void {
+  for (const timer of showing.values()) clearTimeout(timer);
+  showing.clear();
+  noticeAt = null;
+}
 
 /** Shows a system notification; nothing where the system has none or it is refused. */
 export async function systemNotify(title: string, body: string, onClick?: () => void): Promise<void> {
   try {
-    const { Notification } = await import("electron");
-    if (!Notification.isSupported()) return;
+    const { Notification } = api();
+    if (!Notification?.isSupported?.()) return;
     const notification = new Notification({ title, body });
-    showing.add(notification);
-    const done = () => showing.delete(notification);
+    while (showing.size >= MAX_SHOWING) {
+      const oldest = showing.keys().next().value;
+      if (!oldest) break;
+      dropShowing(oldest);
+    }
+    const ttl = setTimeout(() => dropShowing(notification), SHOWING_TTL_MS);
+    ttl.unref?.();
+    showing.set(notification, ttl);
+    const done = () => dropShowing(notification);
     notification.on("click", () => {
       done();
       onClick?.();

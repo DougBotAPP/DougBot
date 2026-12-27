@@ -1,5 +1,5 @@
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Select, Switch } from "@dougbot/ui";
-import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   defaultHold,
@@ -36,7 +36,7 @@ export function useShortcutKeys() {
   return (accelerator: string) => accelerator.split("+").map((part) => labels[part] ?? part);
 }
 
-export function PointerShortcutRow() {
+export const PointerShortcutRow = memo(function PointerShortcutRow() {
   const { t } = useTranslation();
   const host = useHost();
   const toast = useToast();
@@ -44,6 +44,7 @@ export function PointerShortcutRow() {
   const [settings, setSettings] = useState<PointerShortcutSettings | null>(null);
   const [editor, setEditor] = useState<{ kind: PointerShortcutKind; mode: "record" | "test" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const showLoadError = useEffectEvent(() => toast(t("desktop.common.error"), "alert"));
   useEffect(() => {
     let live = true;
     host
@@ -52,12 +53,12 @@ export function PointerShortcutRow() {
         if (live) setSettings(value);
       })
       .catch(() => {
-        if (live) toast(t("desktop.common.error"), "alert");
+        if (live) showLoadError();
       });
     return () => {
       live = false;
     };
-  }, [host, t, toast]);
+  }, [host]);
 
   const toggle = async (on: boolean) => {
     setBusy(true);
@@ -256,7 +257,7 @@ export function PointerShortcutRow() {
       )}
     </>
   );
-}
+});
 
 type Phase = "checking" | "ready" | "tested" | "unavailable" | "error";
 

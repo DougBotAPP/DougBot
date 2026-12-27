@@ -16,13 +16,32 @@ import {
   withAsked,
 } from "../control/permissions";
 import { readPref, usePending, writePref } from "../hooks";
-import type { Host } from "../host/types";
+import type { AppInfo, Host } from "../host/types";
 import { hintFor, PrefCard, PrefRow } from "./settings";
 import { useToast } from "./Toast";
 
+const appInfoCache = new WeakMap<Host, Promise<AppInfo>>();
+
+/** Process-static app metadata (version, OS, macOS version), cached per host instance. */
+export function cachedAppInfo(host: Host): Promise<AppInfo> {
+  let pending = appInfoCache.get(host);
+  if (!pending) {
+    pending = host.appInfo().catch((error) => {
+      appInfoCache.delete(host);
+      throw error;
+    });
+    appInfoCache.set(host, pending);
+  }
+  return pending;
+}
+
+function sameGrants(a: Grants | null, b: Grants): boolean {
+  return a !== null && MAC_PERMISSIONS.every((p) => a[p] === b[p]);
+}
+
 /** This Mac's permissions now, nothing asked. */
 export async function macGrants(host: Host): Promise<Grants> {
-  const { version, system } = await host.appInfo();
+  const { version, system } = await cachedAppInfo(host);
   return readGrants(host, askedIn(readPref<Asked | null>(MAC_ASKED_PREF, null), version), hasLocalNetwork(system));
 }
 
@@ -45,6 +64,7 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
   const host = useHost();
   const toast = useToast();
   const [grants, setGrants] = useState<Grants | null>(null);
+  const grantsRef = useRef<Grants | null>(null);
   const [pending, run] = usePending<MacPermission>();
   // The window may close before this Mac answers: a late setState would still be dispatched and read `window`.
   const alive = useRef(true);
@@ -58,7 +78,9 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
     () =>
       macGrants(host)
         .then((next) => {
-          if (alive.current) setGrants(next);
+          if (!alive.current || sameGrants(grantsRef.current, next)) return;
+          grantsRef.current = next;
+          setGrants((prev) => (sameGrants(prev, next) ? prev : next));
         })
         .catch(() => {}),
     [host],
@@ -73,7 +95,7 @@ export function useMacGrants(beforeQuit?: () => Promise<void>): MacGrants {
     run(p, async () => {
       try {
         if (p === "screen" || p === "disk") await beforeQuit?.();
-        const { version } = await host.appInfo();
+        const { version } = await cachedAppInfo(host);
         writePref(MAC_ASKED_PREF, withAsked(readPref<Asked | null>(MAC_ASKED_PREF, null), version, p));
         // Screen Recording always through the app's ask: it clears a grant left by an earlier build before the pane.
         if (p === "screen") await host.requestScreenAccess();

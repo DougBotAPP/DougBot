@@ -77,6 +77,7 @@ let cachedNotch: Notch | null | undefined;
 let cachedPlacement: Placement | null | undefined;
 let interactive = false;
 let expanded = false;
+let keyboardActive = false;
 let collapseTimer: ReturnType<typeof setTimeout> | null = null;
 let keyboardReturn: BrowserWindow | null = null;
 let pointerGate: PointerForwardingGate | null = null;
@@ -129,7 +130,12 @@ function cancelCollapse(): void {
   collapseTimer = null;
 }
 
+function sameBounds(a: Rect | null, b: Rect): boolean {
+  return a !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 function applyNotchBounds(made: BrowserWindow, next: Rect): void {
+  if (sameBounds(cachedBounds, next)) return;
   cachedBounds = next;
   made.setBounds(next, false);
 }
@@ -158,8 +164,11 @@ export function provideNative(fake: Native | null): void {
   cachedPlacement = undefined;
 }
 
-async function mac(): Promise<typeof import("./mac-native")> {
-  return import("./mac-native");
+let macModule: Promise<typeof import("./mac-native")> | null = null;
+
+function mac(): Promise<typeof import("./mac-native")> {
+  macModule ??= import("./mac-native");
+  return macModule;
 }
 
 const appKit = async (): Promise<Native> => native ?? (await mac());
@@ -252,12 +261,11 @@ async function replace(existing: BrowserWindow): Promise<void> {
 function watchScreens(): void {
   if (stopWatching) return;
   const { screen } = api();
-  let pending = false;
+  let screenTimer: ReturnType<typeof setTimeout> | null = null;
   const changed = () => {
-    if (pending) return;
-    pending = true;
-    setTimeout(() => {
-      pending = false;
+    if (screenTimer !== null) return;
+    screenTimer = setTimeout(() => {
+      screenTimer = null;
       invalidateNotch();
       if (wanted) {
         const existing = window();
@@ -268,12 +276,18 @@ function watchScreens(): void {
         }
       }
       emitTo(LABEL, SCREEN_EVENT, null);
-    }, 100).unref?.();
+      emitTo("prefs", SCREEN_EVENT, null);
+    }, 100);
+    screenTimer.unref?.();
   };
   screen.on("display-metrics-changed", changed);
   screen.on("display-added", changed);
   screen.on("display-removed", changed);
   stopWatching = () => {
+    if (screenTimer !== null) {
+      clearTimeout(screenTimer);
+      screenTimer = null;
+    }
     screen.removeListener("display-metrics-changed", changed);
     screen.removeListener("display-added", changed);
     screen.removeListener("display-removed", changed);
@@ -295,6 +309,7 @@ export async function setEnabled(on: boolean, where: IslandSpot = "bar"): Promis
     disposePointerGate();
     interactive = false;
     expanded = false;
+    keyboardActive = false;
     keyboardReturn = null;
     window()?.destroy();
     stopWatching?.();
@@ -352,7 +367,7 @@ async function makeWindow(): Promise<void> {
       spellcheck: false,
       devTools: inspectorBuild(),
       v8CacheOptions: "bypassHeatCheck",
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
   win = made;
@@ -416,6 +431,7 @@ async function makeWindow(): Promise<void> {
     const want = boundsFor(cachedPlacement, interactive || expanded || collapseTimer !== null);
     const cur = made.getBounds?.();
     if (!cur || cur.x !== want.x || cur.y !== want.y) {
+      cachedBounds = cur ?? null;
       applyNotchBounds(made, want);
     } else {
       cachedBounds = cur;
@@ -427,6 +443,7 @@ async function makeWindow(): Promise<void> {
     disposePointerGate();
     interactive = false;
     expanded = false;
+    keyboardActive = false;
     keyboardReturn = null;
     unregisterPage(LABEL, contents);
     if (win === made) win = null;
@@ -459,9 +476,20 @@ async function makeWindow(): Promise<void> {
 export async function setInteractive(on: boolean, keyboard = false, isExpanded = false): Promise<void> {
   const found = window();
   if (!found || !isMac()) return;
+  const wantsKeyboard = on && keyboard;
+  if (
+    interactive === on &&
+    expanded === isExpanded &&
+    keyboardActive === wantsKeyboard &&
+    !wantsKeyboard &&
+    !found.isFocused?.()
+  ) {
+    return;
+  }
   const placement = await resolvePlacement();
   interactive = on;
   expanded = isExpanded;
+  keyboardActive = wantsKeyboard;
   cancelCollapse();
   const needsTall = interactive || expanded;
   if (needsTall && placement) {
@@ -474,7 +502,6 @@ export async function setInteractive(on: boolean, keyboard = false, isExpanded =
   } else {
     pointerGate?.setInteractive(false);
   }
-  const wantsKeyboard = on && keyboard;
   if (wantsKeyboard && keyboardReturn === null) {
     const focused = api().BrowserWindow.getFocusedWindow?.() ?? null;
     if (focused && focused !== found) keyboardReturn = focused;
@@ -570,6 +597,7 @@ export function resetNotch(): void {
   disposePointerGate();
   interactive = false;
   expanded = false;
+  keyboardActive = false;
   keyboardReturn = null;
   stopWatching?.();
   stopWatching = null;

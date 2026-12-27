@@ -1,6 +1,6 @@
 import { ALL_AGENTS, type RunnerFolderGrant } from "@dougbot/adapters/machine-protocol";
 import { Button, Checkbox, Dialog, DialogFooter, Icon, Popover, Segmented } from "@dougbot/ui";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { ControlError } from "../../control/client";
@@ -10,6 +10,8 @@ import { AgentFace, HelpLink, OrgTile } from "../../ui/bits";
 import { PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { baseName, listNames, shortPath } from "../../ui/time";
+
+const EMPTY_AGENTS: NonNullable<NonNullable<Home["status"]>["agents"]> = [];
 
 export function Folders() {
   const { t } = useTranslation();
@@ -23,12 +25,19 @@ export function Folders() {
   const [removing, setRemoving] = useState<RunnerFolderGrant | null>(null);
   const [pending, run] = usePending<"add" | "remove">();
   const home = homes.find((h) => h.homeId === picked) ?? homes[0];
+  const handleOpenChange = useCallback((path: string, open: boolean) => {
+    setOpenFor(open ? path : null);
+  }, []);
+  const handleRemove = useCallback((folder: RunnerFolderGrant) => {
+    setRemoving(folder);
+  }, []);
 
   // Preferences shows this tab only while an organization's agents work here: no empty state of its own.
   if (!home) return <PrefHead title={t("desktop.prefs.folders.title")} lead={t("desktop.prefs.folders.lead")} />;
 
   // The shared folder (ADR 0115) is every agent's, always: nothing to choose here.
   const folders = (home.access?.folders ?? []).filter((f) => !f.agents.includes(ALL_AGENTS));
+  const agents = home.status?.agents ?? EMPTY_AGENTS;
   const org = orgName(home);
 
   const add = async () => {
@@ -94,11 +103,12 @@ export function Folders() {
         {folders.map((f) => (
           <FolderRow
             key={f.path}
-            home={home}
+            homeId={home.homeId}
+            agents={agents}
             folder={f}
             open={openFor === f.path}
-            onOpenChange={(o) => setOpenFor(o ? f.path : null)}
-            onRemove={() => setRemoving(f)}
+            onOpenChange={handleOpenChange}
+            onRemove={handleRemove}
           />
         ))}
       </PrefCard>
@@ -129,32 +139,34 @@ export function Folders() {
   );
 }
 
-function FolderRow({
-  home,
+const FolderRow = memo(function FolderRow({
+  homeId,
+  agents,
   folder,
   open,
   onOpenChange,
   onRemove,
 }: {
-  home: Home;
+  homeId: string;
+  agents: NonNullable<NonNullable<Home["status"]>["agents"]>;
   folder: RunnerFolderGrant;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRemove: () => void;
+  onOpenChange: (path: string, open: boolean) => void;
+  onRemove: (folder: RunnerFolderGrant) => void;
 }) {
   const { t, i18n } = useTranslation();
   const store = useStore();
   const toast = useToast();
-  const agents = home.status?.agents ?? [];
   const name = baseName(folder.path);
-  const using = agents.filter((a) => folder.agents.includes(a.id));
+  const granted = useMemo(() => new Set(folder.agents), [folder.agents]);
+  const using = useMemo(() => agents.filter((a) => granted.has(a.id)), [agents, granted]);
   // Each change sends the whole list: the next waits for the one before it.
   const [pending, run] = usePending<"agents">();
 
   const toggle = async (agentId: string, on: boolean) => {
     const next = on ? [...new Set([...folder.agents, agentId])] : folder.agents.filter((id) => id !== agentId);
     try {
-      await store.request(home.homeId, { type: "folders.setAgents", path: folder.path, agents: next });
+      await store.request(homeId, { type: "folders.setAgents", path: folder.path, agents: next });
     } catch {
       toast(t("desktop.common.error"), "alert");
     }
@@ -198,7 +210,7 @@ function FolderRow({
             side="bottom"
             align="end"
             open={open}
-            onOpenChange={onOpenChange}
+            onOpenChange={(o) => onOpenChange(folder.path, o)}
             trigger={
               <Button size="sm" icon="members">
                 {t("desktop.prefs.folders.agents")}
@@ -211,12 +223,12 @@ function FolderRow({
                 <p className="dk-help dk-drop__empty">{t("desktop.prefs.folders.noOrgAgents")}</p>
               )}
               {agents.map((a) => {
-                const id = `fa-${home.homeId}-${a.id}-${name}`.replace(/[^\w-]/g, "");
+                const id = `fa-${homeId}-${a.id}-${name}`.replace(/[^\w-]/g, "");
                 return (
                   <label key={a.id} htmlFor={id} className="dk-drop__row">
                     <Checkbox
                       id={id}
-                      checked={folder.agents.includes(a.id)}
+                      checked={granted.has(a.id)}
                       disabled={pending !== null}
                       onCheckedChange={(on) => void run("agents", () => toggle(a.id, on))}
                     />
@@ -233,10 +245,10 @@ function FolderRow({
             iconOnly
             icon="close"
             aria-label={t("desktop.prefs.folders.removeLabel", { folder: name })}
-            onClick={onRemove}
+            onClick={() => onRemove(folder)}
           />
         </>
       }
     />
   );
-}
+});

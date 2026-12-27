@@ -19,7 +19,7 @@ import {
   ProviderLogo,
   Segmented,
 } from "@dougbot/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useStore } from "../../app";
 import {
@@ -65,6 +65,7 @@ const KINDS: Record<
 };
 
 type Loaded = { state: "loading" } | { state: "ready"; accounts: RunnerAccountInfo[] } | { state: "hidden" };
+const EMPTY_ACCOUNTS: RunnerAccountInfo[] = [];
 
 export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: ControlStatus["executors"] }) {
   const { t } = useTranslation();
@@ -111,13 +112,20 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
     };
   }, [homeId, running, load]);
 
+  const accounts = loaded.state === "ready" ? loaded.accounts : EMPTY_ACCOUNTS;
+  const accountsByKind = useMemo<Record<DesktopKind, RunnerAccountInfo[]>>(
+    () => ({
+      claude_code: accountsOf(accounts, "claude_code"),
+      codex: accountsOf(accounts, "codex"),
+    }),
+    [accounts],
+  );
   const kinds = (["claude_code", "codex"] as const).filter((k) =>
     k === "claude_code" ? !!executors.claude : !!executors.codex,
   );
   if (!home || kinds.length === 0 || loaded.state === "hidden" || !seen.current) return null;
 
   const org = orgName(home);
-  const accounts = loaded.state === "ready" ? loaded.accounts : [];
 
   const remove = async () => {
     if (!removing || !homeId) return;
@@ -188,7 +196,7 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
                 )
               }
             />
-            {accountsOf(accounts, kind).map((a) => {
+            {accountsByKind[kind].map((a) => {
               const plan = planLabel(a.plan);
               return (
                 <PrefRow

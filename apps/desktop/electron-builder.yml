@@ -6,10 +6,6 @@ appId: app.dougbot.desktop
 productName: DougBot
 copyright: Copyright © 2026 ZIM INOVA SIMPLES (I.S.)
 asar: true
-# What is unpacked from the archive: a native module can't be loaded from inside it.
-asarUnpack:
-  - node_modules/koffi/**/*
-  - node_modules/@koromix/koffi-*/**/*
 artifactName: ${productName}_${version}_${arch}.${ext}
 directories:
   output: release
@@ -18,6 +14,10 @@ files:
   - out/**/*
   - package.json
   - "!node_modules/**/*.map"
+  - "!node_modules/**/*.d.ts"
+  - "!node_modules/koffi/{lib,vendor,doc}/**"
+  - "!node_modules/koffi/src/koffi/src/**"
+  - "!node_modules/koffi/{cnoke.cjs,CHANGELOG.md,README.md}"
 # The fuses switch off, at the binary, what the app never uses: running as plain Node, Node's own environment hooks
 # and debugging flags, and loading anything but the packed app; and they check the archive's integrity.
 electronFuses:
@@ -73,6 +73,10 @@ extraResources:
 # (`resources/binaries/<arch>` -> `bin` on Mac and Windows, where a single run builds both installers and one manifest;
 # on Linux each architecture's runner builds its own).
 mac:
+  # Native FFI bindings are loaded only on macOS and Windows and cannot load from inside the ASAR archive.
+  asarUnpack:
+    - node_modules/koffi/**/*
+    - node_modules/@koromix/koffi-*/**/*
   category: public.app-category.productivity
   minimumSystemVersion: "13.0"
   hardenedRuntime: true
@@ -151,6 +155,9 @@ dmg:
     width: 720
     height: 500
 win:
+  asarUnpack:
+    - node_modules/koffi/**/*
+    - node_modules/@koromix/koffi-*/**/*
   icon: build/icons/app-icon-tile.png
   extraResources:
     - from: resources/binaries/${arch}
@@ -194,6 +201,10 @@ nsis:
   include: build/installer/installer.nsh
 linux:
   executableName: dougbot
+  # koffi is never required on Linux (darwin/win32 only), so omit its JS wrapper and native Linux binaries.
+  files:
+    - "!node_modules/koffi/**"
+    - "!node_modules/@koromix/koffi-*/**"
   extraResources:
     - from: resources/binaries
       to: bin
