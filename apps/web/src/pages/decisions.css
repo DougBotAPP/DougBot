@@ -97,6 +97,11 @@ html:not([data-pointer]) .dc-chip:focus-visible {
   min-width: 0;
   border-radius: 22px;
   outline: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+.dc-item:is(:hover, :focus-within, .is-open, .is-new, .is-leaving) {
+  content-visibility: visible;
 }
 /* Open, its whole card takes the page's width under it. */
 .dc-item.is-open {
@@ -164,10 +169,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   object-fit: cover;
 }
 /* An agent's own face is the lead itself, at the tile's size. */
-.dc-row__lead:has(> .ac-avatar) {
+.dc-row__lead[data-avatar] {
   overflow: visible;
 }
-.dc-row__lead:has(> .ac-avatar--lg) {
+.dc-row__lead[data-avatar="lg"] {
   background: none;
   box-shadow: none;
 }
@@ -392,7 +397,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-head {
     margin-bottom: 5px;
   }
-  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
+  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act)[data-has-label] > svg {
     display: none;
   }
 }
@@ -413,10 +418,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-row__meta {
     font-size: 12px;
   }
-  .dc:is(.page, .dc--part)
-    .dc-row
-    :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act)
-    > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
+  .dc:is(.page, .dc--part) .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act)[data-has-label] > svg {
     display: none;
   }
 }

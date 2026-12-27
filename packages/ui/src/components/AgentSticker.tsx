@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { addLiveSticker, drawLiveSticker, type LiveSticker, stickerNow } from "../agent/sticker-live";
 import { type StickerMood, stickerSeed } from "../agent/stickers";
 import { PIXEL_ART } from "../brand/doug";
@@ -52,11 +52,7 @@ export function AgentSticker(props: AgentStickerProps) {
 
 function BotSticker({ appearance, mood, playFor, size = 120, label, className, who }: AgentStickerProps) {
   const picked = appearance?.shape ? appearance : null;
-  const key = `${who?.name ?? ""}|${who?.handle ?? ""}|${who?.role ?? ""}|${who?.builtin ?? ""}|${
-    picked ? `${picked.shape}/${picked.color ?? ""}/${picked.eyes ?? ""}/${picked.accessory ?? ""}` : ""
-  }`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key is who it is and how it looks
-  const bot = useMemo(() => botDoAgente({ ...(who ?? DOUG), look: picked }), [key]);
+  const bot = botDoAgente({ ...(who ?? DOUG), look: picked });
   return (
     <span
       className={cx("ac-sticker", "ac-sticker--bot", className)}
@@ -78,15 +74,27 @@ function BotSticker({ appearance, mood, playFor, size = 120, label, className, w
 function PixelSticker({ appearance, mood, playFor, size = 120, seed, label, className }: AgentStickerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [shownAt] = useState(stickerNow);
-  const spec = useRef<ReturnType<LiveSticker["spec"]>>({ look: {}, mood, size, seed: 0 });
-  spec.current = {
-    look: { color: appearance?.color, eyes: appearance?.eyes, accessory: appearance?.accessory },
+  const color = appearance?.color;
+  const eyes = appearance?.eyes;
+  const accessory = appearance?.accessory;
+  const liveSeed = playFor === undefined ? stickerSeed(seed ?? "") : -shownAt;
+  const spec = useRef<ReturnType<LiveSticker["spec"]>>({
+    look: { color, eyes, accessory },
     mood,
     size,
-    seed: playFor === undefined ? stickerSeed(seed ?? "") : -shownAt,
+    seed: liveSeed,
     end: playFor,
-  };
+  });
   const live = useRef<LiveSticker | null>(null);
+  useLayoutEffect(() => {
+    spec.current = {
+      look: { color, eyes, accessory },
+      mood,
+      size,
+      seed: liveSeed,
+      end: playFor,
+    };
+  }, [color, eyes, accessory, mood, size, liveSeed, playFor]);
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;
@@ -98,7 +106,6 @@ function PixelSticker({ appearance, mood, playFor, size = 120, seed, label, clas
     };
   }, []);
   // The loop stands still with reduced motion: a new look or mood is drawn at once.
-  const { color, eyes, accessory } = spec.current.look;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
     if (live.current) drawLiveSticker(live.current, stickerNow());

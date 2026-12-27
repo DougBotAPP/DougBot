@@ -74,10 +74,12 @@ export function DecisionsHead({
 export function DecisionLead({
   picture,
   icon,
+  avatar,
   children,
 }: {
   picture?: string | null;
   icon: IconName;
+  avatar?: "md" | "lg";
   children?: ReactNode;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
@@ -88,7 +90,11 @@ export function DecisionLead({
       </span>
     );
   return (
-    <span className="dc-row__lead" aria-hidden={children ? undefined : true}>
+    <span
+      className="dc-row__lead"
+      data-avatar={children ? avatar : undefined}
+      aria-hidden={children ? undefined : true}
+    >
       {children ?? <Icon name={icon} size={18} />}
     </span>
   );
@@ -205,7 +211,7 @@ function IdeaRow({ p, title, who, meta }: { p: Proposal; title: string; who: str
         className="dc-row__main"
         title={t("decisionsPage.ideas.openTip")}
       >
-        <DecisionLead icon="bulb">
+        <DecisionLead icon="bulb" avatar={p.target.type === "memory" || proposer ? "lg" : undefined}>
           {p.target.type === "memory" ? (
             <Avatar name={who} size="lg" />
           ) : proposer ? (

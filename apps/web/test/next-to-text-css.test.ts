@@ -53,9 +53,9 @@ test("a thread floats over the window like a dialog, 10px in, over a scrim; a ph
 test("on a phone a thread's head keeps its actions on top and gives the faces, the title and its line the row under them", async () => {
   const css = await sheets();
   const phone = atRule(css, "@media (max-width: 760px)");
-  expect(last(phone, ".thread-head:has(> .thread-head__text)", "flex-wrap")).toBe("wrap");
-  expect(last(phone, ".thread-head:has(> .thread-head__text)::after", "flex-basis")).toBe("100%");
-  expect(last(phone, ".thread-head:has(> .thread-head__text)::after", "order")).toBe("1");
+  expect(last(phone, ".thread-head[data-has-text]", "flex-wrap")).toBe("wrap");
+  expect(last(phone, ".thread-head[data-has-text]::after", "flex-basis")).toBe("100%");
+  expect(last(phone, ".thread-head[data-has-text]::after", "order")).toBe("1");
   for (const part of [".thread-head>.thread-head__who", ".thread-head>.thread-head__text"])
     expect(last(phone, part, "order")).toBe("2");
   expect(last(phone, ".thread-head>.thread-head__text+*", "margin-left")).toBe("auto");

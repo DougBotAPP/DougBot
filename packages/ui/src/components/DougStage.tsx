@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { type Landing, openingFrame, switchFrame } from "../motion/doug-walk";
 import { type DougStageHandle, mountDougStage } from "../stage/doug-stage";
@@ -39,10 +39,12 @@ export function DougStage({
   const exitAt = useRef<number | null>(null);
   const clock = useRef<{ start: number; ask: () => void } | null>(null);
   const left = useRef(onLeft);
-  left.current = onLeft;
   const target = useRef(landOn);
-  target.current = landOn;
   const land = useRef<Landing | null>(null);
+  useLayoutEffect(() => {
+    left.current = onLeft;
+    target.current = landOn;
+  });
 
   useEffect(() => {
     const node = svg.current;

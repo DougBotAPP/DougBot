@@ -1,13 +1,7 @@
 import type { InlinePart } from "@dougbot/adapters";
 import type { AppLocale } from "@dougbot/i18n/locale";
-import {
-  botDoAgente,
-  CORES_LIVRES,
-  DougBot,
-  type DougBotOpcoes,
-  FORMAS_LIVRES,
-  OLHOS_LIVRES,
-} from "@dougbot/ui/brand/dougbot-time";
+import DougBot, { type DougBotOpcoes } from "@dougbot/ui/brand/dougbot-avatar";
+import { botDoAgente, CORES_LIVRES, FORMAS_LIVRES, OLHOS_LIVRES } from "@dougbot/ui/brand/dougbot-time";
 import { initialsOf } from "@dougbot/ui/names";
 
 /** The recipient's language: every language of the app (`@dougbot/i18n/locale`). */

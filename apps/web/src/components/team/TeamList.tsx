@@ -124,7 +124,7 @@ function AgentsTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
     const channels = (a.channelIds ?? []).flatMap((id) => look.channelById.get(id) ?? []);
     const directory = look.dir.agentById.get(a.id);
     return (
-      <tr key={a.id} className="team-table__row">
+      <tr key={a.id} className="team-table__row" data-has-menu={manages ? "" : undefined}>
         <td>
           <Link to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId: a.id }} className="team-who">
             <AgentAvatar agentId={a.id} name={a.name} size="sm" />
@@ -134,9 +134,11 @@ function AgentsTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
             </span>
           </Link>
         </td>
-        <td className="team-table__role">{a.role || <span className="muted">—</span>}</td>
+        <td className="team-table__role" data-empty={!a.role ? "" : undefined}>
+          {a.role || <span className="muted">—</span>}
+        </td>
         {showSector && (
-          <td>
+          <td data-empty={!sector ? "" : undefined}>
             {sector ? (
               <span className="team-sector">
                 <SectorMark group={sector} size={14} />
@@ -147,7 +149,7 @@ function AgentsTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
             )}
           </td>
         )}
-        <td>
+        <td data-empty={!a.ownerUserId ? "" : undefined}>
           {a.ownerUserId ? (
             <span className="team-who">
               <PersonAvatar id={a.ownerUserId} name={look.personName(a.ownerUserId)} size="xs" />
@@ -157,7 +159,7 @@ function AgentsTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
             <span className="muted">{t("team.noOwner")}</span>
           )}
         </td>
-        <td>
+        <td data-empty={channels.length === 0 ? "" : undefined}>
           {channels.length === 0 ? (
             <span className="muted">{t("team.list.noChannel")}</span>
           ) : (
@@ -383,7 +385,7 @@ function PeopleTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
                     </span>
                   </span>
                 </td>
-                <td>
+                <td data-empty={held.length === 0 ? "" : undefined}>
                   {held.length === 0 ? (
                     <span className="muted">—</span>
                   ) : (
@@ -397,7 +399,7 @@ function PeopleTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
                     </span>
                   )}
                 </td>
-                <td>
+                <td data-empty={mine.length === 0 ? "" : undefined}>
                   {mine.length === 0 ? (
                     <span className="muted">—</span>
                   ) : (
@@ -416,7 +418,7 @@ function PeopleTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
                     </span>
                   )}
                 </td>
-                <td>
+                <td data-empty={leads.length === 0 ? "" : undefined}>
                   {leads.length === 0 ? (
                     <span className="muted">—</span>
                   ) : (

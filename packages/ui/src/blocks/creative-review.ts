@@ -468,13 +468,17 @@ export function viewCreativePart(
   switch (p.type) {
     case "comment_proof": {
       const ids = new Set(p.items.map((x) => x.id));
-      const selected = [...new Set(stringsOf(values[p.name]).filter((id) => ids.has(id)))];
+      const selectedSet = new Set<string>();
+      for (const id of stringsOf(values[p.name])) {
+        if (ids.has(id)) selectedSet.add(id);
+      }
+      const selected = [...selectedSet];
       return {
         key,
         kind: "comment_proof",
         name: p.name,
         label,
-        items: p.items.map((x) => ({ ...x, selected: selected.includes(x.id) })),
+        items: p.items.map((x) => ({ ...x, selected: selectedSet.has(x.id) })),
         selected,
       };
     }

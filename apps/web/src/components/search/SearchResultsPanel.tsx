@@ -169,7 +169,7 @@ export function SearchResultsPanel({
       : t("searchPage.panel.count", { count: hits.length });
   return (
     <section className="shell__main shell__main--chat thread-panel__chat" hidden={hidden}>
-      <header className="channel__header thread-head thread-head--panel search-panel__head">
+      <header className="channel__header thread-head thread-head--panel search-panel__head" data-has-text="">
         <span className="thread-head__who" aria-hidden="true">
           <Icon name="search" size={18} />
         </span>

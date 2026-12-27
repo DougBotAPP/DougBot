@@ -1,9 +1,11 @@
-import { useId, useMemo, useRef } from "react";
+import { lazy, Suspense, useId, useMemo, useRef } from "react";
 import { kitSvg, stillFaceSpec } from "../brand/bot-still";
-import DougBot, { type DougBotEstado, type DougBotOpcoes } from "../brand/dougbot-avatar.js";
+import type { DougBotEstado, DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
 import { useDocumentFundo } from "../hooks/useDocumentFundo";
 import { useFaceWidth } from "../hooks/useFaceWidth";
+
+const LazyBotMarcaFace = lazy(() => import("./BotMarcaFace").then((m) => ({ default: m.BotMarcaFace })));
 
 /** Each drawing's picture once, kept: faces alike get the same address, so the browser decodes it once. */
 const pictures = new Map<string, string>();
@@ -23,17 +25,8 @@ function pictureOf(svg: string): string {
  * The face as SVG: the avatar kit's own figure, so a still face and a living one (`BotVivo`) are the same bot
  * (docs/adr/doug-0083-bot-alive.md). `marca` is the product's mark instead: the Doug peeking from his green piece.
  */
-function drawing(
-  bot: DougBotOpcoes,
-  o: { estado: DougBotEstado; px: number; claro: boolean; id: string; marca: boolean },
-): string {
-  if (!o.marca) return kitSvg(stillFaceSpec(bot), { estado: o.estado, size: o.px, claro: o.claro, id: o.id });
-  return (
-    DougBot.avatar({ ...bot, estado: o.estado, tamanho: o.px, brilho: false, id: o.id })
-      .replace(/ width="\d+(\.\d+)?" height="\d+(\.\d+)?"/, "")
-      // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
-      .replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ' aria-hidden="true" focusable="false">')
-  );
+function drawing(bot: DougBotOpcoes, o: { estado: DougBotEstado; px: number; claro: boolean; id: string }): string {
+  return kitSvg(stillFaceSpec(bot), { estado: o.estado, size: o.px, claro: o.claro, id: o.id });
 }
 
 /**
@@ -55,6 +48,27 @@ export function BotFace({
   marca?: boolean;
   className?: string;
 }) {
+  if (marca) {
+    return (
+      <Suspense fallback={<BotKitFace bot={bot} estado={estado} guess={guess} className={className} />}>
+        <LazyBotMarcaFace bot={bot} estado={estado} guess={guess} className={className} />
+      </Suspense>
+    );
+  }
+  return <BotKitFace bot={bot} estado={estado} guess={guess} className={className} />;
+}
+
+function BotKitFace({
+  bot,
+  estado,
+  guess,
+  className,
+}: {
+  bot: DougBotOpcoes;
+  estado: DougBotEstado;
+  guess: number;
+  className?: string;
+}) {
   const claro = useDocumentFundo() === "claro";
   const box = useRef<HTMLSpanElement>(null);
   const px = useFaceWidth(box) ?? guess;
@@ -66,20 +80,20 @@ export function BotFace({
   const ownId = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const staticKey = live
     ? null
-    : `${bot.bot ?? ""}|${bot.forma ?? ""}|${bot.cor ?? ""}|${bot.olhos ?? ""}|${bot.acessorio ?? ""}|${estado}|${px}|${claro ? 1 : 0}|${marca ? 1 : 0}`;
+    : `${bot.bot ?? ""}|${bot.forma ?? ""}|${bot.cor ?? ""}|${bot.olhos ?? ""}|${bot.acessorio ?? ""}|${estado}|${px}|${claro ? 1 : 0}`;
   const picture = useMemo(() => {
     if (!staticKey) return null;
     const cached = staticPictures.get(staticKey);
     if (cached) return cached;
-    const svg = drawing(bot, { estado, px, claro, id: "b", marca });
+    const svg = drawing(bot, { estado, px, claro, id: "b" });
     const url = pictureOf(svg);
     if (staticPictures.size > 400) staticPictures.clear();
     staticPictures.set(staticKey, url);
     return url;
-  }, [staticKey, bot, estado, px, claro, marca]);
+  }, [staticKey, bot, estado, px, claro]);
   const svg = useMemo(
-    () => (live ? drawing(bot, { estado, px, claro, id: ownId, marca }) : ""),
-    [live, bot, estado, px, claro, ownId, marca],
+    () => (live ? drawing(bot, { estado, px, claro, id: ownId }) : ""),
+    [live, bot, estado, px, claro, ownId],
   );
   if (picture) {
     return (

@@ -92,7 +92,17 @@ function numberDecorations(doc: PMNode): DecorationSet {
     const numbers = listNumbers(kids.map(({ node }) => (node.type === N.paragraph ? node.attrs : {})));
     kids.forEach(({ node, pos }, i) => {
       const n = numbers[i];
-      if (n !== null && n !== undefined) found.push(Decoration.node(pos, pos + node.nodeSize, { "data-n": String(n) }));
+      const next = kids[i + 1]?.node;
+      const isList = node.type === N.paragraph && (node.attrs.list === "bullet" || node.attrs.list === "ordered");
+      const nextIsList =
+        isList && next?.type === N.paragraph && (next.attrs.list === "bullet" || next.attrs.list === "ordered");
+      if (n !== null && n !== undefined && nextIsList) {
+        found.push(Decoration.node(pos, pos + node.nodeSize, { "data-n": String(n), "data-list-next": "" }));
+      } else if (n !== null && n !== undefined) {
+        found.push(Decoration.node(pos, pos + node.nodeSize, { "data-n": String(n) }));
+      } else if (nextIsList) {
+        found.push(Decoration.node(pos, pos + node.nodeSize, { "data-list-next": "" }));
+      }
       if (node.type === N.blockquote) visit(node, pos + 1);
       else if (node.type === N.table) {
         node.forEach((row, rowOffset) => {

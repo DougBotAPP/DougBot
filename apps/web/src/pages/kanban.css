@@ -218,7 +218,7 @@
 .kb-template[data-on] {
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-html:not([data-pointer]) .kb-template:has(:focus-visible) {
+html:not([data-pointer]) .kb-template:focus-within {
   /* The kit's rings, inside and out: ink is no ring color (focus-rings-css.test.ts). */
   box-shadow: var(--focus-ring-inset), var(--focus-ring);
 }

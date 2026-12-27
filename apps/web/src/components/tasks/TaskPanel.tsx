@@ -126,7 +126,7 @@ export function TaskPanel({
 
   return (
     <SidePanel className="tm-panel" label={title} onClose={onClose}>
-      <header className="channel__header thread-head thread-head--panel">
+      <header className="channel__header thread-head thread-head--panel" data-has-text="">
         <span className="thread-head__who">
           <OpensAgent agentId={source.agentId}>
             <AgentAvatar agentId={source.agentId} name={name} size="sm" />

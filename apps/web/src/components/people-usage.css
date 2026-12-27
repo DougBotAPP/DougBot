@@ -1,7 +1,6 @@
 /* Usage per person (PeopleUsage.tsx): Orçamento e uso › Pessoas, the person drawer, Limites and Seu uso. */
 
-.ac-tabpanel:has(.pu-head),
-.ac-tabpanel:has(.pu-mine) {
+.ac-tabpanel[data-pu]:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 16px;

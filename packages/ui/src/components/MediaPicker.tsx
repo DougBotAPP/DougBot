@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { StickerMood } from "../agent/stickers";
 import type { AgenteParaBot } from "../brand/dougbot-time";
 import { cx } from "../cx";
@@ -148,7 +148,9 @@ export function GifPicker({
   const typed = query.trim() !== "";
   // Read by the observer and the scroll: the latest, without observing again on each render.
   const more = useRef({ hasMore, loadingMore, onLoadMore });
-  more.current = { hasMore, loadingMore, onLoadMore };
+  useLayoutEffect(() => {
+    more.current = { hasMore, loadingMore, onLoadMore };
+  });
   const loadMore = () => {
     const m = more.current;
     if (m.hasMore && !m.loadingMore) m.onLoadMore();

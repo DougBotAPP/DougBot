@@ -193,7 +193,7 @@ html:not([data-pointer]) .thread-pop__row:focus-visible {
   border-radius: var(--radius-item);
 }
 .pins-pop__item:hover,
-html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
+html:not([data-pointer]) .pins-pop__item:focus-within {
   background: var(--plate);
 }
 .pins-pop__item > .thread-pop__row {
@@ -227,7 +227,7 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .returns-pop__still {
   cursor: default;
 }
-.pins-pop__item:has(> .returns-pop__still):hover {
+.pins-pop__item[data-still]:hover {
   background: transparent;
 }
 
@@ -265,6 +265,11 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
     background-color 0.14s ease,
     box-shadow 0.14s ease,
     opacity 0.14s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+.threads-panel__card:is(:hover, :focus-within) {
+  content-visibility: visible;
 }
 .threads-panel__card:hover {
   background: var(--plate);
@@ -350,7 +355,7 @@ html:not([data-pointer]) .threads-panel__item:focus-visible {
   display: inline-flex;
   flex: none;
 }
-.threads-panel__faces .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not(:has(img)))) + .ac-avatar {
+.threads-panel__faces .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not([data-photo]))) + .ac-avatar {
   margin-left: -3px;
 }
 .threads-panel__kind {
@@ -439,7 +444,7 @@ html:not([data-pointer]) .threads-panel__item:focus-visible {
   font-size: 12px;
   color: var(--faint);
 }
-.threads-panel__card:has(> .threads-panel__quick) .threads-panel__count {
+.threads-panel__card[data-has-quick] .threads-panel__count {
   max-width: calc(100% - 112px);
 }
 .threads-panel__count {
@@ -457,10 +462,10 @@ html:not([data-pointer]) .threads-panel__item:focus-visible {
     opacity 0.14s ease,
     color 0.14s ease;
 }
-.threads-panel__card:has(> .threads-panel__quick):is(:hover, :focus-within) .threads-panel__chev {
+.threads-panel__card[data-has-quick]:is(:hover, :focus-within) .threads-panel__chev {
   opacity: 0;
 }
-.threads-panel__card:not(:has(> .threads-panel__quick)):hover .threads-panel__chev {
+.threads-panel__card:not([data-has-quick]):hover .threads-panel__chev {
   opacity: 1;
   color: var(--ink2);
   transform: translateX(2px);
@@ -478,7 +483,7 @@ html:not([data-pointer]) .threads-panel__item:focus-visible {
   pointer-events: auto;
 }
 @media (hover: none) {
-  .threads-panel__card:has(> .threads-panel__quick) .threads-panel__chev {
+  .threads-panel__card[data-has-quick] .threads-panel__chev {
     display: none;
   }
   .threads-panel__quick {
@@ -588,12 +593,12 @@ html:not([data-pointer]) .threads-panel__item:focus-visible {
 /* A phone: the back and the actions keep the top row, and the faces, the title and its line take the row under it,
    whole. Beside the back and three actions the line had 42px at 320 and cut its replies and time. */
 @media (max-width: 760px) {
-  .thread-head:has(> .thread-head__text) {
+  .thread-head[data-has-text] {
     flex-wrap: wrap;
     row-gap: var(--space-1);
   }
   /* The break: a line of its own (so a row gap on each side), which keeps the faces with the title. */
-  .thread-head:has(> .thread-head__text)::after {
+  .thread-head[data-has-text]::after {
     content: "";
     order: 1;
     flex-basis: 100%;
@@ -1179,7 +1184,7 @@ html:not([data-pointer]) .thread-line:focus-visible {
 }
 /* Framed faces, agents and people one size: they barely overlap, so none is cut. Not after a person's initials, which
    fill their tile (the kit's `.ac-avatar-stack` keeps the next face past it). */
-.thread-line__who .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not(:has(img)))) + .ac-avatar {
+.thread-line__who .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not([data-photo]))) + .ac-avatar {
   margin-left: -3px;
 }
 .thread-line__state {
@@ -1358,7 +1363,7 @@ html:not([data-pointer]) .thread-line:focus-visible {
 /* The agent's profile (the lab's list of rows) reads as a column: floating over a narrower window it keeps the
    thread's width, and the conversation behind it stays in sight. */
 @media (min-width: 861px) {
-  .thread-panel--wide:has(> .thread-panel__page > .lab-prof) {
+  .thread-panel--wide[data-narrow-prof] {
     width: min(560px, calc(100vw - 20px));
   }
 }
@@ -1376,7 +1381,7 @@ html:not([data-pointer]) .thread-line:focus-visible {
   right: 14px;
 }
 /* Over an agent's cover the × is glass, as the cover's own buttons; anywhere else a plain header glyph. */
-.thread-panel:has(.agp-cover) > .thread-panel__close {
+.thread-panel[data-has-cover] > .thread-panel__close {
   background: var(--sky-glass);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
@@ -1545,10 +1550,10 @@ html:not([data-pointer]) .thread-line:focus-visible {
     padding: 6px 12px;
   }
   /* The threads list panel only has its icon, title and close button: keep them on one clean row on phones. */
-  .threads-panel__head:has(> .thread-head__text) {
+  .threads-panel__head[data-has-text] {
     flex-wrap: nowrap;
   }
-  .threads-panel__head:has(> .thread-head__text)::after {
+  .threads-panel__head[data-has-text]::after {
     display: none;
   }
   .threads-panel__head > .thread-head__who,

@@ -38,11 +38,11 @@ import { daysBetween, formatTime, joinNames, nextLabel, whenAt } from "@dougbot/
 import { changeLine, roundTitle, type Words } from "@dougbot/client/lib/google-doc-words";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, cx, DougApprove, Icon, type IconName } from "@dougbot/ui";
+import { Button, cx, Icon, type IconName } from "@dougbot/ui";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ApprovalChanges } from "@/components/ApprovalChanges";
@@ -67,6 +67,10 @@ import {
   useApprovalVia,
 } from "@/pages/approvals-helpers";
 import { type RequestAnswer, RequestCard, useExpired } from "./RequestCard";
+
+const LazyDougApprove = lazy(() =>
+  import("@dougbot/ui/components/doug-scenes").then((m) => ({ default: m.DougApprove })),
+);
 
 /** The warning line's icon, by what it warns of. */
 const WARNING_ICON: Record<ApprovalWarning, IconName> = {
@@ -213,7 +217,13 @@ function OneApprovalAsk({
   ) : undefined;
   return (
     <RequestCard
-      peek={doug ? <DougApprove decided={dougDecided} celebrate={importantApproval(approval.tool)} /> : undefined}
+      peek={
+        doug ? (
+          <Suspense fallback={null}>
+            <LazyDougApprove decided={dougDecided} celebrate={importantApproval(approval.tool)} />
+          </Suspense>
+        ) : undefined
+      }
       id={approval.id}
       kind="approval"
       agent={agent}

@@ -85,6 +85,7 @@ export function RoutineTemplateSelect({
         }}
         options={options}
         matches={matches}
+        optionAlign="start"
         placeholder={t("routines.presets.placeholder")}
         labels={{
           search: t("routines.presets.search"),

@@ -31,7 +31,7 @@ export function TaskConversationHeader({
     t,
   );
   return (
-    <header className={cx("channel__header thread-head", onClose && "thread-head--panel")}>
+    <header className={cx("channel__header thread-head", onClose && "thread-head--panel")} data-has-text="">
       {!onClose && <NavToggle />}
       <span className="thread-head__who" aria-hidden="true">
         {people.length > 0 ? (

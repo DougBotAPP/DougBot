@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefersReducedMotion, skiesHeld } from "../sky/engine";
 
 /** How long the night takes to become day. */
@@ -12,7 +12,9 @@ export function useDawn(on: boolean, { dusk = false }: { dusk?: boolean } = {}) 
   const [day, setDay] = useState(on ? 1 : 0);
   const was = useRef(on);
   const now = useRef(day);
-  now.current = day;
+  useLayoutEffect(() => {
+    now.current = day;
+  }, [day]);
   useEffect(() => {
     const before = was.current;
     was.current = on;

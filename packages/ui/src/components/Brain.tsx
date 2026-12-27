@@ -32,8 +32,10 @@ export interface BrainPortraitProps {
 export function BrainPortrait({ kind, state = "idle", size = 48, agent, label, className }: BrainPortraitProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef({ kind, state, agentLook: agent });
-  look.current = { kind, state, agentLook: agent };
   const live = useRef<LiveBrain | null>(null);
+  useLayoutEffect(() => {
+    look.current = { kind, state, agentLook: agent };
+  }, [kind, state, agent]);
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;

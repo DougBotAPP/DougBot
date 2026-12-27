@@ -629,14 +629,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 
 /* Calm chat's agent at work (addendum 2026-12-04): tiny borderless floating Doug head hopping playfully beside
    three small pulsing dots, vertically centered together and aligned neatly under the agent bubbles column. */
-.vd-inl-list:has(> .calm-typing),
-.vd-inl-list:has(> .calm-typing-wrap) {
+.vd-inl-list[data-calm] {
   padding-left: calc(var(--name-face, 24px) + 8px);
 }
 /* On a phone the composer's 12px side padding leaves the Stop's 17px right side of its 44px target 5px off screen:
    keep that 5px inside the list so the whole target stays on screen and still 1px clear of the toggle. */
 @media (max-width: 760px) {
-  .vd-inl-list:has(> .calm-typing-wrap) {
+  .vd-inl-list[data-calm-wrap] {
     padding-right: 5px;
   }
 }
@@ -694,14 +693,14 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
-.active-work-strip:has(.calm-work) {
+.active-work-strip[data-calm] {
   container-type: inline-size;
   max-height: 25dvh;
   overflow: auto;
 }
 /* The Stop's 44px target reaches past a 32/40px row; its 6px vertical room lives inside the strip so the strip never
    scrolls by the few px the target overhangs the row. */
-.active-work-strip:has(.active-work-strip__row) {
+.active-work-strip[data-has-row] {
   padding-block: 6px;
   margin-top: -6px;
   margin-bottom: calc(var(--space-2) - 6px);

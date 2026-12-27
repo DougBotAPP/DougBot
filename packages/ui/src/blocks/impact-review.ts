@@ -394,8 +394,17 @@ export function viewImpactPart(
   switch (p.type) {
     case "impact_review": {
       const ids = new Set(p.items.map((x) => x.id));
-      const selected = [...new Set(stringsOf(values[p.name]).filter((id) => ids.has(id)))];
-      const items = p.items.map((x) => ({ ...x, selected: selected.includes(x.id) }));
+      const selectedSet = new Set<string>();
+      for (const id of stringsOf(values[p.name])) {
+        if (ids.has(id)) selectedSet.add(id);
+      }
+      const selected = [...selectedSet];
+      let corrections = 0;
+      const items = p.items.map((x) => {
+        const isSelected = selectedSet.has(x.id);
+        if (isSelected && x.status === "sent") corrections += 1;
+        return { ...x, selected: isSelected };
+      });
       return {
         key,
         kind: "impact_review",
@@ -407,14 +416,18 @@ export function viewImpactPart(
         items,
         kept: p.kept,
         selected,
-        corrections: items.filter((x) => x.selected && x.status === "sent").length,
+        corrections,
       };
     }
     case "art_xray": {
       const draft = p.draft !== false;
       const fixable = (f: ArtFact) => draft && !!f.fix && f.status !== "confirmed" && f.status !== "calculated";
       const ids = new Set(p.facts.filter(fixable).map((f) => f.id));
-      const selected = [...new Set(stringsOf(values[p.name]).filter((id) => ids.has(id)))];
+      const selectedSet = new Set<string>();
+      for (const id of stringsOf(values[p.name])) {
+        if (ids.has(id)) selectedSet.add(id);
+      }
+      const selected = [...selectedSet];
       const counts = { confirmed: 0, calculated: 0, presumed: 0, contradictory: 0 } as Record<FactStatus, number>;
       for (const f of p.facts) counts[f.status] += 1;
       return {
@@ -425,14 +438,18 @@ export function viewImpactPart(
         artifactId: p.artifactId,
         version: p.version ?? null,
         draft,
-        facts: p.facts.map((f) => ({ ...f, fixable: fixable(f), selected: selected.includes(f.id) })),
+        facts: p.facts.map((f) => ({ ...f, fixable: ids.has(f.id), selected: selectedSet.has(f.id) })),
         counts,
         selected,
       };
     }
     case "version_restore": {
       const ids = new Set(p.details.map((d) => d.id));
-      const selected = [...new Set(stringsOf(values[p.name]).filter((id) => ids.has(id)))];
+      const selectedSet = new Set<string>();
+      for (const id of stringsOf(values[p.name])) {
+        if (ids.has(id)) selectedSet.add(id);
+      }
+      const selected = [...selectedSet];
       return {
         key,
         kind: "version_restore",
@@ -440,7 +457,7 @@ export function viewImpactPart(
         label,
         artifactId: p.artifactId,
         current: p.current,
-        details: p.details.map((d) => ({ ...d, selected: selected.includes(d.id) })),
+        details: p.details.map((d) => ({ ...d, selected: selectedSet.has(d.id) })),
         selected,
       };
     }

@@ -488,7 +488,7 @@ function AuditPanel({
 
   return (
     <SidePanel className="audit-panel" label={t("audit.panel.label")} onClose={onClose}>
-      <header className="channel__header thread-head thread-head--panel">
+      <header className="channel__header thread-head thread-head--panel" data-has-text="">
         <span className="thread-head__who" aria-hidden="true">
           <Face row={row} />
         </span>

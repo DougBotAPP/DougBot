@@ -187,7 +187,10 @@ export function ThreadHeader({
       onError: (error) => toast.show(errorText(t, error), "error"),
     });
   return (
-    <header className={onClose ? "channel__header thread-head thread-head--panel" : "channel__header thread-head"}>
+    <header
+      className={onClose ? "channel__header thread-head thread-head--panel" : "channel__header thread-head"}
+      data-has-text=""
+    >
       {!onClose && (
         <>
           <NavToggle />

@@ -291,7 +291,7 @@ function TeamMark({ ctx }: { ctx: Ctx }) {
 
 function Brand({ ctx }: { ctx: Ctx }) {
   return (
-    <div className="cp-brand">
+    <div className="cp-brand" data-team={ctx.data.team.logo ? "" : undefined}>
       {ctx.data.team.logo ? <TeamMark ctx={ctx} /> : <Mark ctx={ctx} />}
       <div className="cp-brand__words">
         <strong>{ctx.data.client.name}</strong>
@@ -451,7 +451,7 @@ function Rows({ ctx, posts, onOpen }: { ctx: Ctx; posts: ClientPost[]; onOpen: (
         const cover = coverOf(p, ctx.files);
         return (
           <li key={p.id}>
-            <button type="button" className="cp-row" onClick={() => onOpen(p.id)}>
+            <button type="button" className="cp-row" data-thumb-first="" onClick={() => onOpen(p.id)}>
               <span className="cp-thumb">{cover && <img src={cover} alt="" />}</span>
               <span className="cp-row__words">
                 <strong>{p.title}</strong>
@@ -614,10 +614,21 @@ function PostScreen({
       />
     </Card>
   );
+  const actionRows =
+    (post.can.approve || post.can.mark) && current
+      ? 1 +
+        (compact && marking ? 1 : 0) +
+        (canMark && !marking && (isVideo || drafts.length > 0) ? 1 : 0) +
+        (drafts.length > 0 ? 1 : 0)
+      : 0;
   const when = post.publishedAt ?? post.scheduledFor;
 
   return (
-    <div className="cp-post" data-marking={marking || undefined}>
+    <div
+      className="cp-post"
+      data-marking={marking || undefined}
+      data-action-rows={actionRows >= 3 ? "3" : actionRows === 2 ? "2" : undefined}
+    >
       <header className="cp-post__bar">
         <Button variant="ghost" size="sm" icon="chevronLeft" onClick={onBack}>
           {w.back}
@@ -1021,7 +1032,7 @@ function Marks({ ctx, marks, onSeek }: { ctx: Ctx; marks: PostMark[]; onSeek: (m
       <GroupHeading title={w.marks} count={marks.length} note={drafts > 0 ? w.toSend(drafts) : undefined} level={3} />
       <ul className="cp-list">
         {marks.map((m, i) => (
-          <li key={m.id} className="cp-markrow" data-draft={!m.sentAt || undefined}>
+          <li key={m.id} className="cp-markrow" data-has-words="" data-draft={!m.sentAt || undefined}>
             <button type="button" className="cp-markrow__n" onClick={() => onSeek(m)} aria-label={String(i + 1)}>
               {i + 1}
             </button>

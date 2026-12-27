@@ -1,6 +1,9 @@
-import { Button, codeAndBold, DougSide } from "@dougbot/ui";
+import { Button, codeAndBold } from "@dougbot/ui";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { type AppUpdateStore, appDownloadUrl, appUpdate, progressOf, useAppUpdate } from "@/lib/app-update";
+
+const LazyDougSide = lazy(() => import("@dougbot/ui/components/doug-scenes").then((m) => ({ default: m.DougSide })));
 
 /**
  * The desktop app's new version, at the corner where toasts land (`lib/app-update.ts`): the Doug rises over the card's
@@ -32,7 +35,9 @@ export function AppUpdateCard({ store = appUpdate }: { store?: AppUpdateStore })
       aria-busy={busy || undefined}
     >
       <span className="ac-appup__doug" aria-hidden="true">
-        <DougSide />
+        <Suspense fallback={null}>
+          <LazyDougSide />
+        </Suspense>
       </span>
       <div className="ac-appup__body">
         <div className="ac-appup__head">

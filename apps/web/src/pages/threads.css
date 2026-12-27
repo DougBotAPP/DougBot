@@ -68,6 +68,11 @@
   border-top: 1px solid var(--line);
   cursor: pointer;
   transition: background 0.12s;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.thread-row:is(:hover, :focus-within, .is-open, .is-picked, [data-menu-open]) {
+  content-visibility: visible;
 }
 .thread-row:first-child {
   border-top: 0;
@@ -113,7 +118,7 @@
   opacity: 1;
 }
 .thread-row:hover .thread-row__face,
-.thread-row:has(.thread-row__check:focus-visible) .thread-row__face,
+.thread-row__lead:focus-within .thread-row__face,
 .thread-row.is-picked .thread-row__face,
 .threads-groups[data-selecting] .thread-row__face {
   opacity: 0;
@@ -209,7 +214,7 @@ html:not([data-pointer]) .thread-row__name:focus-visible {
 }
 .thread-row:hover .thread-row__actions,
 .thread-row:focus-within .thread-row__actions,
-.thread-row__actions:has([aria-expanded="true"]) {
+.thread-row__actions[data-menu-open] {
   display: flex;
 }
 .thread-row:hover .thread-row__ago,

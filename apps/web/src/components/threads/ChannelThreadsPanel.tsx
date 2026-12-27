@@ -235,7 +235,7 @@ export function ChannelThreadsPanel({
 
   return (
     <section ref={panelRef} className="shell__main shell__main--chat thread-panel__chat threads-panel">
-      <header className="channel__header thread-head thread-head--panel threads-panel__head">
+      <header className="channel__header thread-head thread-head--panel threads-panel__head" data-has-text="">
         <span className="thread-head__who" aria-hidden="true">
           <Icon name="thread" size={18} />
         </span>
@@ -515,6 +515,7 @@ function ThreadPanelCard({
       data-tone={workTone === "you" || workTone === "working" ? workTone : undefined}
       data-dim={thread.state !== "open" || undefined}
       data-picked={picked || undefined}
+      data-has-quick={!selecting && thread.canManage ? "" : undefined}
     >
       <button
         type="button"
