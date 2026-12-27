@@ -145,6 +145,20 @@ import { UsageBadge } from "../UsageLine";
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
 
 const LazyWhatsAppParts = lazy(() => import("./WhatsAppParts").then((m) => ({ default: m.WhatsAppParts })));
+const LazyColumnGrip = lazy(() => import("./LabEditors").then((m) => ({ default: m.ColumnGrip })));
+const LazyEditablePages = lazy(() => import("./LabEditors").then((m) => ({ default: m.EditablePages })));
+const LazyLayoutNotice = lazy(() => import("./LabEditors").then((m) => ({ default: m.LayoutNotice })));
+const loadDesktop = () => import("@/lib/desktop");
+const loadSideDrag = () => import("./side-drag");
+const loadPartDrag = () => import("./part-drag");
+
+function readLabArrangement(key: string): ListArrangement {
+  try {
+    return arrangementOf(JSON.parse(storage.get(key) ?? "null"));
+  } catch {
+    return arrangementOf(null);
+  }
+}
 
 import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
@@ -152,19 +166,16 @@ import { ChannelPhoto } from "../ProfilePhoto";
 import { openPalette, openRailSetup, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
-import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useCustomLayout } from "./custom-layout";
-import { ColumnGrip, EditablePages, LayoutEditor, LayoutNotice } from "./LayoutEditor";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
-import { attachPartDrag, type PartDrag, type PartDragOptions } from "./part-drag";
+import type { PartDrag, PartDragOptions } from "./part-drag";
 import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
-import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
 import { railClass } from "./rail-class";
-import { attachSideDrag, type SideDrag, type SideDragOptions } from "./side-drag";
+import type { SideDrag, SideDragOptions } from "./side-drag";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -380,7 +391,7 @@ export function LabSidebar() {
     warmedDesktopForRef.current = orgId;
     let alive = true;
     let stop: (() => void) | undefined;
-    void import("@/lib/desktop").then((m) => {
+    void loadDesktop().then((m) => {
       if (!alive) return;
       stop = m.scheduleWarmDesktopDmRoutes(router, orgId, firstAgentId, firstPersonId);
     });
@@ -904,11 +915,17 @@ export function LabSidebar() {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !stripOn || railed) return;
-    const drag = attachSideDrag(el, () => dragWith.current);
-    dragRef.current = drag;
+    let alive = true;
+    let drag: SideDrag | null = null;
+    void loadSideDrag().then(({ attachSideDrag }) => {
+      if (!alive) return;
+      drag = attachSideDrag(el, () => dragWith.current);
+      dragRef.current = drag;
+    });
     return () => {
+      alive = false;
       dragRef.current = null;
-      drag.detach();
+      drag?.detach();
     };
   }, [stripOn, railed]);
   // A row moved to another part by hand (`part-drag.ts`): on Todas in parts, with the pinned as rows (the strip's own
@@ -932,11 +949,17 @@ export function LabSidebar() {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !partsDraggable) return;
-    const drag = attachPartDrag(el, () => partDragWith.current);
-    partDragRef.current = drag;
+    let alive = true;
+    let drag: PartDrag | null = null;
+    void loadPartDrag().then(({ attachPartDrag }) => {
+      if (!alive) return;
+      drag = attachPartDrag(el, () => partDragWith.current);
+      partDragRef.current = drag;
+    });
     return () => {
+      alive = false;
       partDragRef.current = null;
-      drag.detach();
+      drag?.detach();
     };
   }, [partsDraggable]);
   const movingKeys = moving.join(" ");
@@ -949,8 +972,8 @@ export function LabSidebar() {
   useLayoutEffect(() => {
     dragRef.current?.settle();
   }, [stripKeys]);
-  const renderMenu = useCallback((r: Row) => menuOf.current(r), []);
-  const renderEntries = useCallback((r: Row) => entriesOf.current(r), []);
+  const renderMenu = (r: Row) => menuOf.current(r);
+  const renderEntries = (r: Row) => entriesOf.current(r);
   const rowOf = (r: Row) => (
     <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
@@ -1047,7 +1070,11 @@ export function LabSidebar() {
       aria-label={t("shell.nav")}
       {...drawer?.navProps}
     >
-      <ColumnGrip column="chatSide" />
+      {editing && (
+        <Suspense fallback={null}>
+          <LazyColumnGrip column="chatSide" />
+        </Suspense>
+      )}
       <div className="lab-side__top" inert={editing}>
         <Menu
           align="start"
@@ -1486,16 +1513,9 @@ interface ListPartOf {
 /** How Todas stands for this person in this workspace, kept in this browser (`ListArrangement`). */
 function useArrangement(userId: string, orgId: string) {
   const key = `${STORAGE_KEYS.sidebarArrangement}.${userId}.${orgId}`;
-  const read = (k: string) => {
-    try {
-      return arrangementOf(JSON.parse(storage.get(k) ?? "null"));
-    } catch {
-      return arrangementOf(null);
-    }
-  };
-  const [saved, setSaved] = useState(() => ({ key, value: read(key) }));
+  const [saved, setSaved] = useState(() => ({ key, value: readLabArrangement(key) }));
   // The sidebar stays mounted when the workspace changes: that one's own choice.
-  if (saved.key !== key) setSaved({ key, value: read(key) });
+  if (saved.key !== key) setSaved({ key, value: readLabArrangement(key) });
   const change = (next: Partial<ListArrangement>) =>
     setSaved((prev) => {
       const value = { ...prev.value, ...next };
@@ -2216,7 +2236,7 @@ interface RailPage {
 }
 
 /** Every page this person has here, in the default order, with what waits in each, and the bar before any choice. */
-function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
+export function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
@@ -2227,7 +2247,6 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const localAppsOn = useLocalAppsOn();
   const homeWidgetsOn = useHomeWidgetsOn();
   const reviews = useVideoReviews(orgId);
-  const reviewWords = useReviewWords();
   const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
@@ -2249,7 +2268,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
-      ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
+      ? page("review", "/org/$orgId/review", "video", t("places.review"), inReview + decisions).map((p) => ({
           ...p,
           ...(reviewWaits.length > 0 ? { aria: `${p.label} · ${reviewWaits.join(", ")}` } : {}),
         }))
@@ -2341,7 +2360,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     return (
       <nav ref={railRef} className={railClass(view)} aria-label={t("lab.pages")}>
         <RailLabel rail={railRef} side={beside} />
-        <EditablePages pages={allPages} byDefault={byDefault} />
+        <Suspense fallback={null}>
+          <LazyEditablePages pages={allPages} byDefault={byDefault} />
+        </Suspense>
       </nav>
     );
 
@@ -2429,7 +2450,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Menu>
       </div>
       {/* Doug Wallet's balance right above the foot's buttons, outside their group (the owner, 4 December 2026). */}
-      {notice && <LayoutNotice close={() => setNotice(false)} />}
+      {notice && (
+        <Suspense fallback={null}>
+          <LazyLayoutNotice close={() => setNotice(false)} />
+        </Suspense>
+      )}
       <RailWallet inline={inline} />
       <div
         ref={endGroupRef}
@@ -2469,21 +2494,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
     </nav>
   );
-}
-
-/**
- * "Personalizar a barra lateral", opened by `openRailSetup`: outside the rail (org.$orgId.tsx), so what it changes about
- * the rail never closes it.
- */
-export function RailSetup({ onClose }: { onClose: () => void }) {
-  const { org } = useOrg();
-  const { pages, byDefault } = useRailPages();
-  return <RailSetupDialog orgId={org.id} pages={pages} byDefault={byDefault} onClose={onClose} />;
-}
-
-export function LayoutPanel() {
-  const { pages, byDefault } = useRailPages();
-  return <LayoutEditor pages={pages} byDefault={byDefault} />;
 }
 
 function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number; glide: boolean } }) {

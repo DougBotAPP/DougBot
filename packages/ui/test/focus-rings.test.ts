@@ -55,6 +55,30 @@ describe("focus rings only for the keys", () => {
     fireEvent.pointerDown(button, { pointerType: "mouse" });
     press(radio2, "Tab", button, { altKey: true });
     expect(mode()).toEqual(["keys", true]);
+    // Repeated events in the same input mode never mutate `data-pointer` on <html>.
+    fireEvent.pointerDown(button, { pointerType: "mouse" });
+    expect(mode()).toEqual(["pointer", false]);
+    const origToggle = html.toggleAttribute.bind(html);
+    let toggles = 0;
+    html.toggleAttribute = ((name: string, force?: boolean) => {
+      if (name === "data-pointer") toggles += 1;
+      return origToggle(name, force);
+    }) as typeof html.toggleAttribute;
+    try {
+      fireEvent.pointerDown(button, { pointerType: "mouse" });
+      fireEvent.pointerDown(button, { pointerType: "mouse" });
+      expect(toggles).toBe(0);
+      press(button, "Tab", box);
+      expect(toggles).toBe(1);
+      press(box, "Tab", radio);
+      expect(toggles).toBe(1);
+      fireEvent.pointerDown(button, { pointerType: "mouse" });
+      expect(toggles).toBe(2);
+      fireEvent.pointerDown(button, { pointerType: "mouse" });
+      expect(toggles).toBe(2);
+    } finally {
+      html.toggleAttribute = origToggle;
+    }
   });
 
   test("the ring is a gray one a pixel off the control; while the pointer leads, not even the browser's own", async () => {

@@ -1,7 +1,3 @@
-// Not compiled by React Compiler: views here read the live store and refs while rendering (the rows'
-// memoization is written by hand).
-"use no memo";
-
 import type {
   Agent,
   AgentQuestion,
@@ -434,7 +430,7 @@ import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { useInviteOffer } from "@/components/invite/InviteOffer";
+import { InviteOfferRow, useInviteOffer } from "@/components/invite/InviteOffer";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { LiveCodeToggle } from "@/components/LiveCode";
@@ -732,9 +728,10 @@ const LazyQueueWaitTurns = lazy(() =>
 const LazyWaitToolOffAction = lazy(() =>
   import("@/components/devices/ToolOneClick").then((m) => ({ default: m.WaitToolOffAction })),
 );
-const LazyInviteOfferRow = lazy(() =>
-  import("@/components/invite/InviteOffer").then((m) => ({ default: m.InviteOfferRow })),
-);
+const loadReactionsPopover = () => import("@/components/ReactionsPopover");
+function setScrollTop(el: HTMLElement, top: number) {
+  el.scrollTop = top;
+}
 const LazyTeamChecks = lazy(() => import("@/components/TeamChecks").then((m) => ({ default: m.TeamChecks })));
 const LazyReviewCards = lazy(() =>
   import("@/components/video-review/ReviewCards").then((m) => ({ default: m.ReviewCards })),
@@ -1123,6 +1120,8 @@ function ChannelView({
   adjustThreadId?: string;
   thread?: ThreadInfo;
 }) {
+  // Synchronously updates live-store/slot/action refs during render; memoized child views compile normally.
+  "use no memo";
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -4222,6 +4221,16 @@ function ChannelView({
             });
           },
         };
+  const cancelMissionReply = useCallback(() => setMissionReply(null), []);
+  const openDetails = useCallback(() => setDetailsOpen(true), []);
+  const openPaneForAgent = useCallback(
+    (agentId: string) => {
+      if (side) {
+        if (!side.open) side.toggle();
+      } else openAgentPanel(agentId);
+    },
+    [side, openAgentPanel],
+  );
   const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
@@ -4257,7 +4266,7 @@ function ChannelView({
                         agents={channelAgents}
                         membersOpen={!paneOpen && membersColumn.open}
                         onMembers={() => toggleColumn(membersColumn)}
-                        onDetails={() => setDetailsOpen(true)}
+                        onDetails={openDetails}
                         onSearch={openSearch}
                         searching={searchOpen}
                       />
@@ -4564,11 +4573,7 @@ function ChannelView({
                                 member={isMember}
                                 inlineSlot={inlineSlot}
                                 named={!side}
-                                onSeePane={(agentId) => {
-                                  if (side) {
-                                    if (!side.open) side.toggle();
-                                  } else openAgentPanel(agentId);
-                                }}
+                                onSeePane={openPaneForAgent}
                               />
                               {adjustThreadId ? (
                                 <RangeBar adjust={adjust} />
@@ -4625,7 +4630,7 @@ function ChannelView({
                                       agentByHandle={dir.agentByHandle}
                                       agentById={dir.agentById}
                                       missionReply={missionReply}
-                                      onCancelMissionReply={() => setMissionReply(null)}
+                                      onCancelMissionReply={cancelMissionReply}
                                       uploading={uploading || sendingAnnotated}
                                       failedFiles={hasFailedFiles}
                                       failedNotice={
@@ -4710,8 +4715,7 @@ function ChannelView({
                                         format: formatLabels,
                                         emoji: {
                                           button: mediaTabs ? mediaTabs.button : t("channel.emoji"),
-                                          loadLabels: () =>
-                                            import("@/components/ReactionsPopover").then((m) => m.buildEmojiLabels(t)),
+                                          loadLabels: () => loadReactionsPopover().then((m) => m.buildEmojiLabels(t)),
                                         },
                                         pickerTabs: mediaTabs?.tabs,
                                         pickerLabels: mediaTabs?.labels,
@@ -5299,11 +5303,13 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
     { join: draftKey ? draftJoins(draftKey) : false },
   );
   const latestDraftRef = useRef(draft);
-  latestDraftRef.current = draft;
-  bridgeRef.current = {
-    get: () => latestDraftRef.current,
-    set: setDraft,
-  };
+  useLayoutEffect(() => {
+    latestDraftRef.current = draft;
+    bridgeRef.current = {
+      get: () => latestDraftRef.current,
+      set: setDraft,
+    };
+  }, [bridgeRef, draft, setDraft]);
   const [handed] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
   const finishing = handed !== undefined && /:\s*$/.test(handed) && draft === handed;
   const draftAgents = useMemo(() => {
@@ -5508,9 +5514,7 @@ const Timeline = memo(function Timeline({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ top: number; height: number } | null>(null);
   /** The first mounted row's key: rows arriving at the end never push it out (`chat/timeline-window.ts`). */
-  const keptRef = useRef<string | null>(null);
-  /** Bumped when the window is set again (opened, trimmed at rest): the start may then move forward. */
-  const [trims, setTrims] = useState(0);
+  const [kept, setKept] = useState<string | null>(null);
 
   // Starting with the state we already have shouldn't remount the tail after the first layout.
   const windowFor = useRef({ channelId, progressive });
@@ -5518,29 +5522,29 @@ const Timeline = memo(function Timeline({
     if (windowFor.current.channelId === channelId && windowFor.current.progressive === progressive) return;
     windowFor.current = { channelId, progressive };
     setLimit(initialWindow);
-    keptRef.current = null;
-    setTrims((n) => n + 1);
+    setKept(null);
     scrollAnchorRef.current = null;
   }, [channelId, progressive, initialWindow]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `trims` lets the start move forward after a trim at rest
+  const dividerKey = divider?.key;
   const from = useMemo(() => {
     if (!progressive) return 0;
     return windowStart({
       keys: items.map((i) => i.key),
       limit,
-      kept: keptRef.current,
+      kept,
       focus: [
         {
           index: focusMessageId ? items.findIndex((i) => i.kind === "message" && i.message.id === focusMessageId) : -1,
           before: 8,
         },
-        { index: divider?.key ? items.findIndex((i) => i.key === divider.key) : -1, before: 4 },
+        { index: dividerKey ? items.findIndex((i) => i.key === dividerKey) : -1, before: 4 },
       ],
     });
-  }, [progressive, items, limit, focusMessageId, divider?.key, trims]);
+  }, [progressive, items, limit, focusMessageId, dividerKey, kept]);
   useLayoutEffect(() => {
-    keptRef.current = progressive ? (items[from]?.key ?? null) : null;
+    const nextKept = progressive ? (items[from]?.key ?? null) : null;
+    setKept((prev) => (prev === nextKept ? prev : nextKept));
   }, [progressive, items, from]);
   const overflows = progressive && windowOverflows(items.length, from, WINDOW_STEP);
 
@@ -5603,9 +5607,8 @@ const Timeline = memo(function Timeline({
       trimTimer = setTimeout(() => {
         trimTimer = null;
         if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
-          keptRef.current = null;
+          setKept(null);
           setLimit(WINDOW_STEP);
-          setTrims((n) => n + 1);
         }
       }, 350);
     };
@@ -5625,7 +5628,7 @@ const Timeline = memo(function Timeline({
     // Chromium may have already anchored the visible row. Adding the growth to its new offset
     // would count the prepend twice and send a reader straight back to the end.
     if (box && box.scrollHeight > before.height) {
-      box.scrollTop = before.top + (box.scrollHeight - before.height);
+      setScrollTop(box, before.top + (box.scrollHeight - before.height));
     }
   }, [from, scroller]);
   const secondaryReady = useContext(SecondaryReadyContext);
@@ -5641,11 +5644,12 @@ const Timeline = memo(function Timeline({
   const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
   const markUnshown = (key: string | null) => key !== null && setUnshown((s) => (s.has(key) ? s : new Set(s).add(key)));
   // Keys of the first load (idempotent, so a double render in StrictMode agrees).
-  const initialKeys = useRef<Set<string> | null>(null);
-  if (ready && initialKeys.current === null) initialKeys.current = new Set(items.map((i) => i.key));
-  const initial = initialKeys.current;
-  // A block slides in once, when it first shows (not the ones already working when the page opened).
-  const blockEnters = useRef(new Map<string, boolean>());
+  const [initial, setInitial] = useState<ReadonlySet<string> | null>(() =>
+    ready ? new Set(items.map((i) => i.key)) : null,
+  );
+  useLayoutEffect(() => {
+    if (ready && initial === null) setInitial(new Set(items.map((i) => i.key)));
+  }, [ready, initial, items]);
   const threadsView = useChannelThreadsView();
   // Threads a mission link card already points to (the agent's reply): their start marker stays out.
   const linked = useMemo(
@@ -5766,19 +5770,17 @@ const Timeline = memo(function Timeline({
   const stops = useMemo(() => stopsOf(shownMessages, slots), [shownMessages, slots]);
   const rows: ReactElement<{ message?: MessageType }>[] = [];
   const afterUnshown = () => unshown.has(rows.at(-1)?.key ?? "");
-  const blockRow = (slot: RunSlot) => {
-    if (!blockEnters.current.has(slot.key)) blockEnters.current.set(slot.key, ready && Date.now() - mountedAt > 1500);
-    return (
-      <RunBlock
-        key={slot.key}
-        runId={slot.runId}
-        editOf={editing(shownMessages, slot.agentId) ? shownMessages.at(-1)?.id : undefined}
-        grouped={false}
-        entering={blockEnters.current.get(slot.key) ?? false}
-        modelLabels={modelLabels}
-      />
-    );
-  };
+  const blockRow = (slot: RunSlot) => (
+    <RunBlock
+      key={slot.key}
+      runId={slot.runId}
+      editOf={editing(shownMessages, slot.agentId) ? shownMessages.at(-1)?.id : undefined}
+      grouped={false}
+      ready={ready}
+      mountedAt={mountedAt}
+      modelLabels={modelLabels}
+    />
+  );
   let sessionPlaced = false;
   let lateAt = 0;
   // A row after a consulted agent's words folded into its asker's quote (or replaced by a pair row) doesn't group under them.
@@ -5977,6 +5979,9 @@ function RunBlock({
   runId,
   message,
   grouped,
+  entering,
+  ready,
+  mountedAt,
   ...rest
 }: {
   runId: string;
@@ -5984,7 +5989,9 @@ function RunBlock({
   message?: MessageType;
   channelName?: string;
   grouped: boolean;
-  entering: boolean;
+  entering?: boolean;
+  ready?: boolean;
+  mountedAt?: number;
   modelLabels: Map<string, string>;
   contextMark?: boolean;
   replyContext?: ReplyRef;
@@ -5992,6 +5999,9 @@ function RunBlock({
   run?: RunPosition;
   relay?: RelayedAnswer<MessageType>;
 }) {
+  // Keeps live-run placeholder refs synced during render so a live block swaps into its saved message without flashing.
+  "use no memo";
+  const [slotEnters] = useState(() => Boolean(ready && mountedAt !== undefined && Date.now() - mountedAt > 1500));
   const run = useLiveRun(message ? null : runId);
   const last = useRef<LiveRun | undefined>(undefined);
   if (run) last.current = run;
@@ -6035,7 +6045,7 @@ function RunBlock({
       seenLive={message ? last.current : undefined}
       grouped={together}
       {...rest}
-      entering={rest.entering || Boolean(message && !message.rewrite && !wasDrawn.current)}
+      entering={(entering ?? slotEnters) || Boolean(message && !message.rewrite && !wasDrawn.current)}
     />
   );
 }
@@ -6584,8 +6594,8 @@ function ActivityBar({
   const runs = all.filter((r) => r.status !== "failed");
   const typing = useLiveSlice("typing", (ty) => ty[channelId]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
-  const asking = useRef(false);
-  const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);
+  const [asking, setAsking] = useState(false);
+  const now = useSecond(runs.length > 0 || Boolean(typing) || asking);
   // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
   const heard = useLiveSlice(
     "consults",
@@ -6618,7 +6628,10 @@ function ActivityBar({
       (id) => lineStep(t, agentLines.get(id)),
     ),
   }));
-  asking.current = consults.length > 0;
+  const hasConsults = consults.length > 0;
+  useEffect(() => {
+    setAsking(hasConsults);
+  }, [hasConsults]);
   const helped = calm && heard.some((c) => c.status === "asking");
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now, me.user.id, threadId);
   // At work, its row shows only what it has to show meanwhile (its browser card): the bar says what it does, for how
@@ -7258,7 +7271,7 @@ const TimelineRow = memo(function TimelineRow({
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
   // The other message it shows a piece of: its routine's report.
-  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
+  const shownIds = routine?.noticeId ? [routine.noticeId] : [];
   const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
   const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
@@ -9198,11 +9211,7 @@ function AddMembersDialog({
               })
             }
           />
-          {invite && (
-            <Suspense fallback={null}>
-              <LazyInviteOfferRow email={invite} channel={channel} onPick={onInvite} />
-            </Suspense>
-          )}
+          {invite && <InviteOfferRow email={invite} channel={channel} onPick={onInvite} />}
           {!invite && inviteDialog && can(org, "invite_people") && (
             <button
               type="button"

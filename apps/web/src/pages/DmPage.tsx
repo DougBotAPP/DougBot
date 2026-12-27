@@ -132,7 +132,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       {guide.button}
     </>
   );
-  const header = ({
+  const renderHeader = ({
     onSearch,
     side,
     searching,
@@ -279,7 +279,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         createdAt: "",
       }}
       chrome={{
-        header,
+        header: renderHeader,
         guide: guide.steps,
         newTab: parallel?.create,
         takeInitial: parallel?.takeInitial,

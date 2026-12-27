@@ -1,10 +1,35 @@
 import { type Me, useDougCentral } from "@dougbot/client";
 import { centralWorkspaces, showsDougCentralEntry } from "@dougbot/client/lib/doug-central-view";
 import { badgeCount } from "@dougbot/client/lib/unread";
-import { DougTileLogo, MenuItem } from "@dougbot/ui";
+import { MenuItem } from "@dougbot/ui";
+import { DOUG_LOGO_URL } from "@dougbot/ui/boot";
 import { useNavigate } from "@tanstack/react-router";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import "./entry.css";
+
+/** Green official Doug tile using the boot logo URL so switcher menus never pull the multi-color logo table. */
+function GreenDougTile({ size }: { size: number }) {
+  return (
+    <span
+      className="db-doug-tile"
+      style={{ "--doug-tile-size": `${size}px` } as CSSProperties}
+      data-color="green"
+      role="img"
+      aria-hidden="true"
+    >
+      <img
+        className="db-doug-tile__logo"
+        src={DOUG_LOGO_URL}
+        width={size}
+        height={size}
+        alt=""
+        draggable={false}
+        decoding="async"
+      />
+    </span>
+  );
+}
 
 /**
  * The workspace switcher's first entry (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18): "Doug Central", the
@@ -29,7 +54,7 @@ export function DougCentralMenuItem({ me }: { me: Pick<Me, "organizations" | "do
   if (!entry.shown) return null;
   return (
     <MenuItem
-      leading={<DougTileLogo color="green" size={20} />}
+      leading={<GreenDougTile size={20} />}
       description={t("dougCentral.yourDougs", { count: entry.workspaces })}
       hint={entry.pending > 0 ? <span className="dgc-count">{badgeCount(entry.pending)}</span> : undefined}
       onSelect={() => void navigate({ to: "/central" })}
@@ -60,7 +85,7 @@ export function DougCentralSwitchRow({
         void navigate({ to: "/central" });
       }}
     >
-      <DougTileLogo color="green" size={32} />
+      <GreenDougTile size={32} />
       <span className="vd-wsmenu__text">
         <b>{t("dougCentral.title")}</b>
         <small>{t("dougCentral.yourDougs", { count: entry.workspaces })}</small>

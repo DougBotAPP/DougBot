@@ -1,4 +1,3 @@
-import { reviewLinksIn } from "@dougbot/client";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
@@ -25,6 +24,7 @@ import { useOrgIfAny } from "@/components/org-context";
 import { TableCard } from "@/components/TableCard";
 import { besideClick } from "@/lib/extension";
 import { parseMarkdownCached } from "@/lib/markdown-cache";
+import { reviewLinksIn } from "@/lib/review-links";
 
 const LazyMermaidOrCode = lazy(() =>
   import("@/components/artifacts/Mermaid").then((m) => ({ default: m.MermaidOrCode })),

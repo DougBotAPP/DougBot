@@ -7,7 +7,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useInsertionEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
-import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
+import { KeptChannels } from "@/chat/channel-keep-alive";
+import { conversationReady } from "@/chat/channel-loaders";
 import { usePageTextSize } from "@/chat/page-text-size";
 import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
 import { ConnectAiProvider } from "@/components/ConnectAiProvider";
@@ -53,8 +54,8 @@ const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then(
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
 const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
 const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
-const LazyLayoutPanel = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LayoutPanel })));
-const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
+const LazyLayoutPanel = lazy(() => import("@/components/lab/LabEditors").then((m) => ({ default: m.LayoutPanel })));
+const LazyRailSetup = lazy(() => import("@/components/lab/LabEditors").then((m) => ({ default: m.RailSetup })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
 const LazyLeaveChannelDialog = lazy(() =>

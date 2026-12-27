@@ -3,7 +3,8 @@ import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
-import { LazyChannelPage, loadChannelPage, useChannelsKept } from "@/chat/channel-keep-alive";
+import { useChannelsKept } from "@/chat/channel-keep-alive";
+import { LazyChannelPage, loadChannelPage } from "@/chat/channel-loaders";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 

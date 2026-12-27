@@ -256,6 +256,7 @@ const NOSCRIPT_RE = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const STYLESHEET_LINK_RE = /<link\b(?=[^>]*\brel=(?:"stylesheet"|'stylesheet'|stylesheet\b))[^>]*>/gi;
 const HREF_RE = /\bhref=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i;
 const GRAIN_DECL_RE = /--vd-grain\s*:\s*url\([^)]+\)/;
+const INTER_LATIN_PRELOAD_RE = /url\(\s*["']?([^"')]*inter-latin-wght-normal-[^"')]*\.woff2)["']?\s*\)/i;
 
 /** Parses CSS into top-level statements and brace-delimited blocks without allocating an AST for values. */
 export function parseCssBlocks(css: string): CssNode[] {
@@ -515,10 +516,14 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
 
       const h = node.header;
       if (h.startsWith("@font-face")) {
-        if (!top || /Inter Variable/i.test(node.body)) crit.push(node.raw);
-        else fontsDef.push(node.raw);
+        if (!top || /Inter Variable/i.test(node.body)) {
+          crit.push(node.raw);
+          if (top) fontsDef.push(node.raw);
+          else all.push(node.raw);
+        } else fontsDef.push(node.raw);
       } else if (h.startsWith("@property")) {
         crit.push(node.raw);
+        all.push(node.raw);
       } else if (h.startsWith("@keyframes") || h.startsWith("@-webkit-keyframes")) {
         const name = h.slice(h.indexOf(" ") + 1).trim();
         if (name) {
@@ -560,18 +565,17 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   let criticalCss = crit.join("");
 
   const usedKeyframes: string[] = [];
-  const deferredKeyframes: string[] = [];
+  const allKeyframes: string[] = [];
   for (const [name, raws] of keyframes) {
+    allKeyframes.push(...raws);
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`).test(criticalCss)) {
       usedKeyframes.push(...raws);
-    } else {
-      deferredKeyframes.push(...raws);
     }
   }
   criticalCss += usedKeyframes.join("");
 
-  const deferredCss = `${fontsDef.join("")}${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
+  const deferredCss = `${fontsDef.join("")}${all.join("")}${allKeyframes.join("")}${deferredExtra.join("")}`;
   return { critical: criticalCss, deferred: deferredCss };
 }
 
@@ -616,6 +620,7 @@ export function splitCss(): Plugin {
         origTag: string;
         critHref: string;
         defHref: string;
+        interLatinHref: string | null;
       }> = [];
       const removedCssFiles = new Set<string>();
 
@@ -649,6 +654,7 @@ export function splitCss(): Plugin {
           origTag: tag,
           critHref: `${hrefPrefix}${critFile}`,
           defHref: `${hrefPrefix}${defFile}`,
+          interLatinHref: INTER_LATIN_PRELOAD_RE.exec(critical)?.[1] ?? null,
         });
         removedCssFiles.add(fileName);
       }
@@ -682,6 +688,14 @@ export function splitCss(): Plugin {
         }
       }
       html = prioritizeHeadStylesheets(html);
+      const emittedPreloads = new Set<string>();
+      for (const rep of replacements) {
+        if (!rep.interLatinHref || emittedPreloads.has(rep.interLatinHref)) continue;
+        emittedPreloads.add(rep.interLatinHref);
+        const critTag = `<link rel="stylesheet" crossorigin href="${rep.critHref}" fetchpriority="high">`;
+        const fontPreload = `<link rel="preload" as="font" type="font/woff2" href="${rep.interLatinHref}" crossorigin>`;
+        if (html.includes(critTag)) html = html.replace(critTag, `${critTag}\n    ${fontPreload}`);
+      }
       htmlAsset.source = html;
 
       for (const oldFile of removedCssFiles) {

@@ -41,10 +41,12 @@ export function trackInput() {
   tracked = document;
   const root = document.documentElement;
   const set = (keys: boolean) => {
+    if (byKeys === keys) return;
     byKeys = keys;
     root.toggleAttribute("data-pointer", !keys);
   };
-  set(false);
+  byKeys = false;
+  root.setAttribute("data-pointer", "");
   // The Enter that confirms a word in an input method (Japanese, Chinese, Korean) is the input method's: it ends
   // here, so that no field's own Enter (send, pick, save) takes it for the person's.
   document.addEventListener(

@@ -1,6 +1,5 @@
 /** Minimal boot entry for initial web chunks without importing non-boot components/avatars. */
 export { BRAND_NAME, brandName, setClientProductName, subscribeBrand } from "./brand/doug";
-export { installLiquidGlass } from "./brand/liquid-glass";
 export {
   type AgentAppearance,
   type AgentColor,
