@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findFfmpeg } from "./ffmpeg";
@@ -55,8 +55,8 @@ export function avatarGifArgs(
   const colors = options.colors ?? AVATAR_GIF.colors;
   const fps = options.fps ?? AVATAR_GIF.fps;
   const seconds = options.seconds ?? (options.loop === "bounce" ? AVATAR_GIF.bounceSeconds : AVATAR_GIF.seconds);
-  // The middle square, scaled down, at a steady rate; a bounce adds the clip played backwards.
-  const base = `trim=0:${seconds},setpts=PTS-STARTPTS,crop='min(iw,ih)':'min(iw,ih)',scale=${side}:${side}:flags=lanczos,fps=${fps}`;
+  // Drop excess frames before cropping/scaling so lanczos only runs on kept frames; `-t` stops demuxing early.
+  const base = `trim=0:${seconds},setpts=PTS-STARTPTS,fps=${fps},crop='min(iw,ih)':'min(iw,ih)',scale=${side}:${side}:flags=lanczos`;
   const clip =
     options.loop === "bounce"
       ? `[0:v]${base},split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0[v]`
@@ -67,6 +67,8 @@ export function avatarGifArgs(
     "-loglevel",
     "error",
     "-y",
+    "-t",
+    String(seconds),
     "-i",
     input,
     "-filter_complex",
@@ -87,9 +89,12 @@ export function createFfmpegAvatarGif(binary = findFfmpeg()): AvatarGif | null {
   const run = async (args: string[]) => {
     const proc = Bun.spawn([binary, ...args], { stdout: "ignore", stderr: "pipe" });
     const timer = setTimeout(() => proc.kill(), GIF_TIMEOUT_MS);
-    const code = await proc.exited.finally(() => clearTimeout(timer));
+    timer.unref?.();
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]).finally(() =>
+      clearTimeout(timer),
+    );
     if (code !== 0) {
-      const why = (await new Response(proc.stderr).text()).trim().slice(-400);
+      const why = stderr.trim().slice(-400);
       throw new Error(`ffmpeg ended with ${code}: ${why}`);
     }
   };
@@ -104,7 +109,7 @@ export function createFfmpegAvatarGif(binary = findFfmpeg()): AvatarGif | null {
       let size = 0;
       for (const step of GIF_STEPS) {
         await run(avatarGifArgs(input, output, { ...options, ...step }));
-        const gif = new Uint8Array(await readFile(output));
+        const gif = await Bun.file(output).bytes();
         if (gif.byteLength <= AVATAR_GIF_MAX_BYTES) return gif;
         size = gif.byteLength;
       }

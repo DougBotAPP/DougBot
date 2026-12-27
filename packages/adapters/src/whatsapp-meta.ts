@@ -178,8 +178,13 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
       const form = new FormData();
       form.set("messaging_product", "whatsapp");
       form.set("type", bareMime);
-      const blob = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>], { type: bareMime });
-      form.set("file", new File([blob], fileName, { type: bareMime }), fileName);
+      const file =
+        bytes instanceof File && bytes.name === fileName && bytes.type === bareMime
+          ? bytes
+          : new File([bytes instanceof Blob ? bytes : (bytes as Uint8Array<ArrayBuffer>)], fileName, {
+              type: bareMime,
+            });
+      form.set("file", file, fileName);
 
       let uploadRes: Response;
       try {
@@ -187,7 +192,7 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
           method: "POST",
           headers: { Authorization: `Bearer ${creds.accessToken}` },
           body: form,
-          signal: AbortSignal.timeout(fileTimeoutMs(blob.size)),
+          signal: AbortSignal.timeout(fileTimeoutMs(file.size)),
         });
       } catch (error) {
         throw new WhatsAppGatewayError(0, `Meta Cloud API didn't answer: ${String(error)}`);

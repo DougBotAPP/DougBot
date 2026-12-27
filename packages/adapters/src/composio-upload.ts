@@ -16,7 +16,7 @@ export async function putComposioFile(
     res = await http(url, {
       method: "PUT",
       headers: { "content-type": input.contentType },
-      body: new Uint8Array(data),
+      body: data as Uint8Array<ArrayBuffer>,
       redirect: "error",
       signal: AbortSignal.timeout(120_000),
     });

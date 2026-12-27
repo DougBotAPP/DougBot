@@ -1,6 +1,6 @@
 import type { EmailMessage, EmailSender } from "./email";
-import { mailAttachmentFilename, mailAttachmentType, trimReferences } from "./imap-parse";
 import { MailError } from "./mail";
+import { mailAttachmentFilename, mailAttachmentType, trimReferences } from "./mail-format";
 
 /**
  * Agents' own mailboxes through DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11). A

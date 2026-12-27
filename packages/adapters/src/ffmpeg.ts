@@ -60,11 +60,34 @@ export interface FindFfmpegOptions extends SidecarSources {
   which?: (name: string) => string | null;
 }
 
-/**
- * ffmpeg on this machine, or null: `FFMPEG_PATH`, the PATH, a bundled copy (`sidecarDirs`), then where Homebrew,
- * the distributions, Chocolatey and WinGet put it.
- */
-export function findFfmpeg(options: FindFfmpegOptions = {}): string | null {
+interface BinaryCacheEntry {
+  platform: NodeJS.Platform;
+  ffmpegPath: string;
+  pathEnv: string;
+  execPath: string;
+  argv1: string;
+  whichRef: typeof Bun.which;
+  programData: string;
+  localAppData: string;
+  result: string | null;
+}
+
+let ffmpegCache: BinaryCacheEntry | null = null;
+let ffprobeCache: BinaryCacheEntry | null = null;
+
+function isDefaultFindOptions(options: FindFfmpegOptions | undefined): boolean {
+  return (
+    options === undefined ||
+    (options.platform === undefined &&
+      options.execPath === undefined &&
+      !("argv1" in options) &&
+      options.env === undefined &&
+      options.exists === undefined &&
+      options.which === undefined)
+  );
+}
+
+function resolveFfmpeg(options: FindFfmpegOptions): string | null {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
@@ -89,11 +112,7 @@ export function findFfmpeg(options: FindFfmpegOptions = {}): string | null {
   return places.find((p) => exists(p)) ?? null;
 }
 
-/**
- * ffprobe on this machine, or null: beside `FFMPEG_PATH` (every build ships the two together, so no variable of its
- * own), the PATH, a bundled copy (`sidecarDirs`), then where Homebrew, the distributions, Chocolatey and WinGet put it.
- */
-export function findFfprobe(options: FindFfmpegOptions = {}): string | null {
+function resolveFfprobe(options: FindFfmpegOptions): string | null {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
@@ -119,4 +138,78 @@ export function findFfprobe(options: FindFfmpegOptions = {}): string | null {
           ]
         : ["/usr/bin/ffprobe", "/usr/local/bin/ffprobe"];
   return places.find((file) => exists(file)) ?? null;
+}
+
+/**
+ * ffmpeg on this machine, or null: `FFMPEG_PATH`, the PATH, a bundled copy (`sidecarDirs`), then where Homebrew,
+ * the distributions, Chocolatey and WinGet put it.
+ */
+export function findFfmpeg(options?: FindFfmpegOptions): string | null {
+  if (isDefaultFindOptions(options)) {
+    const whichRef = Bun.which;
+    // Bypass memoization whenever Bun.which is spied/mocked in tests.
+    if (typeof whichRef === "function" && !("mock" in whichRef)) {
+      const platform = process.platform;
+      const ffmpegPath = process.env.FFMPEG_PATH ?? "";
+      const pathEnv = process.env.PATH ?? "";
+      const execPath = process.execPath;
+      const argv1 = process.argv[1] ?? "";
+      const programData = platform === "win32" ? (process.env.PROGRAMDATA ?? process.env.ProgramData ?? "") : "";
+      const localAppData = platform === "win32" ? (process.env.LOCALAPPDATA ?? "") : "";
+      if (
+        ffmpegCache !== null &&
+        ffmpegCache.platform === platform &&
+        ffmpegCache.ffmpegPath === ffmpegPath &&
+        ffmpegCache.pathEnv === pathEnv &&
+        ffmpegCache.execPath === execPath &&
+        ffmpegCache.argv1 === argv1 &&
+        ffmpegCache.whichRef === whichRef &&
+        ffmpegCache.programData === programData &&
+        ffmpegCache.localAppData === localAppData
+      ) {
+        return ffmpegCache.result;
+      }
+      const result = resolveFfmpeg({});
+      ffmpegCache = { platform, ffmpegPath, pathEnv, execPath, argv1, whichRef, programData, localAppData, result };
+      return result;
+    }
+  }
+  return resolveFfmpeg(options ?? {});
+}
+
+/**
+ * ffprobe on this machine, or null: beside `FFMPEG_PATH` (every build ships the two together, so no variable of its
+ * own), the PATH, a bundled copy (`sidecarDirs`), then where Homebrew, the distributions, Chocolatey and WinGet put it.
+ */
+export function findFfprobe(options?: FindFfmpegOptions): string | null {
+  if (isDefaultFindOptions(options)) {
+    const whichRef = Bun.which;
+    // Bypass memoization whenever Bun.which is spied/mocked in tests.
+    if (typeof whichRef === "function" && !("mock" in whichRef)) {
+      const platform = process.platform;
+      const ffmpegPath = process.env.FFMPEG_PATH ?? "";
+      const pathEnv = process.env.PATH ?? "";
+      const execPath = process.execPath;
+      const argv1 = process.argv[1] ?? "";
+      const programData = platform === "win32" ? (process.env.PROGRAMDATA ?? process.env.ProgramData ?? "") : "";
+      const localAppData = platform === "win32" ? (process.env.LOCALAPPDATA ?? "") : "";
+      if (
+        ffprobeCache !== null &&
+        ffprobeCache.platform === platform &&
+        ffprobeCache.ffmpegPath === ffmpegPath &&
+        ffprobeCache.pathEnv === pathEnv &&
+        ffprobeCache.execPath === execPath &&
+        ffprobeCache.argv1 === argv1 &&
+        ffprobeCache.whichRef === whichRef &&
+        ffprobeCache.programData === programData &&
+        ffprobeCache.localAppData === localAppData
+      ) {
+        return ffprobeCache.result;
+      }
+      const result = resolveFfprobe({});
+      ffprobeCache = { platform, ffmpegPath, pathEnv, execPath, argv1, whichRef, programData, localAppData, result };
+      return result;
+    }
+  }
+  return resolveFfprobe(options ?? {});
 }

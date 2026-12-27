@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findFfmpeg } from "./ffmpeg";
@@ -117,9 +117,12 @@ export function createFfmpegVideoCopies(binary = findFfmpeg()): VideoCopies | nu
     const args = kind === "post" ? postCopyArgs(input, output) : lightCopyArgs(input, output);
     const proc = Bun.spawn([binary, ...args], { stdout: "ignore", stderr: "pipe" });
     const timer = setTimeout(() => proc.kill(), kind === "post" ? POST_TIMEOUT_MS : LIGHT_TIMEOUT_MS * 3);
-    const code = await proc.exited.finally(() => clearTimeout(timer));
+    timer.unref?.();
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]).finally(() =>
+      clearTimeout(timer),
+    );
     if (code !== 0) {
-      const why = (await new Response(proc.stderr).text()).trim().slice(-400);
+      const why = stderr.trim().slice(-400);
       throw new Error(`ffmpeg ended with ${code}: ${why}`);
     }
   };
@@ -136,12 +139,16 @@ export function createFfmpegLightCopy(binary = findFfmpeg()): LightCopy | null {
       await writeFile(input, video);
       const proc = Bun.spawn([binary, ...lightCopyArgs(input, output)], { stdout: "ignore", stderr: "pipe" });
       const timer = setTimeout(() => proc.kill(), LIGHT_TIMEOUT_MS);
-      const code = await proc.exited.finally(() => clearTimeout(timer));
+      timer.unref?.();
+      const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]).finally(() =>
+        clearTimeout(timer),
+      );
       if (code !== 0) {
-        const why = (await new Response(proc.stderr).text()).trim().slice(-400);
+        const why = stderr.trim().slice(-400);
         throw new Error(`ffmpeg ended with ${code}: ${why}`);
       }
-      return new Uint8Array(await readFile(output));
+      const out = await Bun.file(output).bytes();
+      return out;
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }

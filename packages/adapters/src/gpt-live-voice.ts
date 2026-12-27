@@ -13,6 +13,9 @@ export const GPT_LIVE_SAMPLE_RATE = 24_000;
 /** 100 ms of 24 kHz mono 16-bit PCM = 4,800 bytes. */
 const FRAME_BYTES = (GPT_LIVE_SAMPLE_RATE / 10) * 2;
 const SILENCE_FRAME_B64 = Buffer.alloc(FRAME_BYTES).toString("base64");
+const SILENCE_FRAME_MSG = JSON.stringify({ type: "session.input_audio.append", audio: SILENCE_FRAME_B64 });
+const SESSION_CLOSE_MSG = JSON.stringify({ type: "session.close" });
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 /** RMS threshold separating active speech from GPT-Live's continuous full-duplex silence floor. */
 const SPEECH_RMS_THRESHOLD = 120;
 /** Consecutive silent 100 ms output frames after speech before the silence fallback completes an utterance (1.6 s). */
@@ -50,8 +53,9 @@ export const GPT_LIVE_VOICES = [
   "noeul",
 ] as const;
 
-export const isGptLiveVoiceId = (v: unknown): v is string =>
-  typeof v === "string" && (GPT_LIVE_VOICES as readonly string[]).includes(v);
+const GPT_LIVE_VOICE_SET: ReadonlySet<string> = new Set(GPT_LIVE_VOICES);
+
+export const isGptLiveVoiceId = (v: unknown): v is string => typeof v === "string" && GPT_LIVE_VOICE_SET.has(v);
 
 export interface GptLiveSpeakInput {
   /** Reuse a warm WebSocket across turns in the same meeting session. */
@@ -93,13 +97,21 @@ const defaultSocketFactory: GptLiveSocketFactory = (url, headers) =>
   new WebSocket(url, { headers } as unknown as string[]) as unknown as GptLiveSocketLike;
 
 function pcmRms(buf: Uint8Array): number {
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const samples = Math.floor(buf.byteLength / 2);
+  const samples = buf.byteLength >> 1;
   if (samples === 0) return 0;
   let sum = 0;
-  for (let i = 0; i < samples; i++) {
-    const s = view.getInt16(i * 2, true);
-    sum += s * s;
+  if (IS_LITTLE_ENDIAN && (buf.byteOffset & 1) === 0) {
+    const pcm = new Int16Array(buf.buffer, buf.byteOffset, samples);
+    for (let i = 0; i < samples; i++) {
+      const s = pcm[i] ?? 0;
+      sum += s * s;
+    }
+  } else {
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    for (let i = 0; i < samples; i++) {
+      const s = view.getInt16(i * 2, true);
+      sum += s * s;
+    }
   }
   return Math.sqrt(sum / samples);
 }
@@ -177,7 +189,7 @@ export function createGptLiveVoice(
     if (conn.closed) return;
     markClosed(conn);
     try {
-      if (conn.ws.readyState === 1) conn.ws.send(JSON.stringify({ type: "session.close" }));
+      if (conn.ws.readyState === 1) conn.ws.send(SESSION_CLOSE_MSG);
     } catch {}
     try {
       conn.ws.close();
@@ -351,6 +363,7 @@ export function createGptLiveVoice(
     }
 
     const queue: Array<Uint8Array | null> = [];
+    let queueHead = 0;
     let wake: (() => void) | null = null;
     let finished = false;
     let completedNormally = false;
@@ -377,7 +390,7 @@ export function createGptLiveVoice(
     const keepalive = setInterval(() => {
       if (!finished && !conn.closed && conn.ws.readyState === 1) {
         try {
-          conn.ws.send(JSON.stringify({ type: "session.input_audio.append", audio: SILENCE_FRAME_B64 }));
+          conn.ws.send(SILENCE_FRAME_MSG);
         } catch {}
       }
     }, 100);
@@ -412,7 +425,7 @@ export function createGptLiveVoice(
         return;
       }
       if (type === "session.output_audio.delta" && typeof parsed.delta === "string") {
-        const bytes = new Uint8Array(Buffer.from(parsed.delta, "base64"));
+        const bytes = Buffer.from(parsed.delta, "base64");
         const rms = pcmRms(bytes);
         if (rms >= SPEECH_RMS_THRESHOLD) {
           if (!spokenStarted) {
@@ -445,9 +458,17 @@ export function createGptLiveVoice(
       );
 
       for (;;) {
-        while (queue.length > 0) {
-          const item = queue.shift()!;
-          if (item === null) {
+        while (queueHead < queue.length) {
+          const item = queue[queueHead];
+          queue[queueHead++] = null;
+          if (queueHead === queue.length) {
+            queue.length = 0;
+            queueHead = 0;
+          } else if (queueHead >= 256 && queueHead * 2 >= queue.length) {
+            queue.splice(0, queueHead);
+            queueHead = 0;
+          }
+          if (item == null) {
             if (streamError && !aborted) throw streamError;
             return;
           }

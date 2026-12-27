@@ -48,10 +48,12 @@ export function withRelayedMeetings(
     // Never waits for a relay that is away: it is asked behind the scenes.
     if (!client!.available()) return null;
     // A screen waits on this: an answer that takes longer counts for the next time it is asked.
-    return Promise.race([
-      client!.services().catch(() => null),
-      new Promise<null>((done) => setTimeout(() => done(null), OFFERED_WAIT_MS)),
-    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((done) => {
+      timer = setTimeout(() => done(null), OFFERED_WAIT_MS);
+      timer.unref?.();
+    });
+    return Promise.race([client!.services().catch(() => null), timeout]).finally(() => clearTimeout(timer));
   }
 
   async function offered() {
@@ -229,12 +231,14 @@ export function withRelayedMeetings(
 
     async startSession(tunnel, session, route) {
       const wantsInteractive = Boolean(session.interactive);
-      const relayable =
+      const canRelay =
         route?.relay === true &&
         session.platform === "google_meet" &&
         // A fixed IP is this workspace's own way out, kept from the start of the call to its end.
-        tunnel.mode === "direct" &&
-        (wantsInteractive ? await offeredInteractive() : await offered());
+        tunnel.mode === "direct";
+      // Probe own workers concurrently with relay capability check when both apply.
+      const ownHealthPromise = canRelay && own ? own.health().catch(() => []) : null;
+      const relayable = canRelay && (wantsInteractive ? await offeredInteractive() : await offered());
       if (!relayable) {
         if (!own) {
           throw new MeetingBridgeError(
@@ -280,8 +284,8 @@ export function withRelayedMeetings(
 
       // This server's own bot first when it has an account of its own (and V2 media when interactive); else DougBot's,
       // and this one's guest only when DougBot's can't go: a guest is mostly turned down on Google Meet.
-      const ownAccount = own
-        ? (await own.health().catch(() => [])).some(
+      const ownAccount = ownHealthPromise
+        ? (await ownHealthPromise).some(
             (w) =>
               w.account &&
               !w.busy &&
