@@ -116,3 +116,14 @@ export function placeCorrection(
   const target = place.scroll + moved;
   return Math.abs(now.scroll - target) > PLACE_SLACK ? target : null;
 }
+
+/**
+ * How many points the floating composer dock rises above its resting place while the keyboard moves.
+ * `keyboardHeight` is the signed animation value from `useReanimatedKeyboardAnimation` (0 when closed,
+ * negative when open). Clamped at 0 so a short, split or floating keyboard — or one that resizes the
+ * window below `lift` — never pushes the composer down behind the bottom bar.
+ */
+export function composerLift(keyboardHeight: number, progress: number, lift: number): number {
+  "worklet";
+  return Math.max(0, -keyboardHeight - lift * progress);
+}

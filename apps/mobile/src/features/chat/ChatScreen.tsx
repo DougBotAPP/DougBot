@@ -151,7 +151,6 @@ import {
   KeyboardController,
   KeyboardEvents,
   KeyboardGestureArea,
-  KeyboardStickyView,
   useKeyboardHandler,
   useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
@@ -330,6 +329,7 @@ import { SessionsSheet, useAgentTabs, useChatSessions, useNewSession, useReopenS
 import { SwipeReply } from "./SwipeReply";
 import {
   appendedKeys,
+  composerLift,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -3568,6 +3568,11 @@ function Chat({
   // at once instead of laying out empty first.
   const listSize = useMemo(() => ({ width: windowWidth, height: windowHeight }), [windowWidth, windowHeight]);
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP);
+  // Clamped dock rise: unlike `KeyboardStickyView`, never pushes the composer below its resting place when a
+  // tablet's floating, split or window-resizing keyboard is shorter than `lift`.
+  const dockRiseStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -composerLift(keyboardAt.height.value, keyboardAt.progress.value, lift) }],
+  }));
   // A conversation whose messages couldn't be read shows its error and "Tentar de novo", whatever runs are live here.
   const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
@@ -4422,9 +4427,8 @@ function Chat({
                   {/* No greeting card over the messages (the redesign: nothing floats over the conversation): what arrived
                 since the last visit is marked in the timeline by the quiet "Novas" line. */}
                   {peeking ? null : (
-                    <KeyboardStickyView
-                      offset={{ opened: lift }}
-                      style={[styles.composerDock, readingMissions && { opacity: 0 }]}
+                    <Animated.View
+                      style={[styles.composerDock, dockRiseStyle, readingMissions && { opacity: 0 }]}
                       accessibilityElementsHidden={readingMissions}
                       importantForAccessibility={readingMissions ? "no-hide-descendants" : "auto"}
                       pointerEvents={readingMissions ? "none" : "box-none"}
@@ -4567,7 +4571,7 @@ function Chat({
                           </>
                         )}
                       </View>
-                    </KeyboardStickyView>
+                    </Animated.View>
                   )}
                 </AndroidBlurTargetProvider>
               </KeyboardGestureArea>

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   appendedKeys,
+  composerLift,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -123,5 +124,21 @@ describe("placeCorrection", () => {
     expect(placeCorrection({ end: true }, list(900, 0))).toBeNull();
     expect(placeCorrection({ end: true }, list(900, 30))).toBeNull();
     expect(placeCorrection({ end: true }, list(0, 900))).toBe("end");
+  });
+});
+
+describe("composerLift", () => {
+  test("stays at 0 when the keyboard is closed", () => {
+    expect(composerLift(0, 0, 28)).toBe(0);
+  });
+  test("rises by keyboard height minus lift on a normal keyboard and follows progress", () => {
+    expect(composerLift(-300, 1, 28)).toBe(272);
+    expect(composerLift(-150, 0.5, 28)).toBe(136);
+  });
+  test("clamps at 0 when a short, floating or resizing tablet keyboard is below lift", () => {
+    expect(composerLift(0, 1, 64)).toBe(0);
+    expect(composerLift(-20, 1, 64)).toBe(0);
+    expect(composerLift(-64, 1, 64)).toBe(0);
+    expect(composerLift(-65, 1, 64)).toBe(1);
   });
 });
