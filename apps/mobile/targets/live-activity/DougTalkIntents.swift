@@ -26,15 +26,17 @@ enum DougTalk {
   }
 
   /// `group.<the app's bundle id>`, the group the share extension already has.
-  static var defaults: UserDefaults {
+  nonisolated(unsafe) static let defaults: UserDefaults = {
     guard var id = Bundle.main.bundleIdentifier else { return .standard }
     if Bundle.main.bundlePath.hasSuffix(".appex"), let dot = id.lastIndex(of: ".") { id = String(id[..<dot]) }
     return UserDefaults(suiteName: "group.\(id)") ?? .standard
-  }
+  }()
+
+  private nonisolated(unsafe) static let decoder = JSONDecoder()
 
   static var config: Config? {
     guard let data = defaults.data(forKey: "doug.talk.config") else { return nil }
-    return try? JSONDecoder().decode(Config.self, from: data)
+    return try? decoder.decode(Config.self, from: data)
   }
 
   /// The link a widget opens. `k` proves that it came from this phone: a site can open the link, never with it.
@@ -92,7 +94,8 @@ struct DougAgentQuery: EntityStringQuery {
   private var all: [DougAgentEntity] { (DougTalk.config?.agents ?? []).map(DougAgentEntity.init) }
 
   func entities(for identifiers: [DougAgentEntity.ID]) async throws -> [DougAgentEntity] {
-    all.filter { identifiers.contains($0.id) }
+    let wanted = Set(identifiers)
+    return all.filter { wanted.contains($0.id) }
   }
 
   func entities(matching string: String) async throws -> [DougAgentEntity] {

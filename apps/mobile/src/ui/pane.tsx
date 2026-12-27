@@ -1,5 +1,5 @@
-import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { createContext, type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
+import { Dimensions, type ScaledSize, StyleSheet, View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Form, sideOf } from "./pane-layout";
 
@@ -30,12 +30,77 @@ type Given = Omit<Pane, "fontScale" | "scale">;
 
 const PaneContext = createContext<Given | null>(null);
 
+let windowSnap: ScaledSize | null = null;
+let windowSub: ReturnType<typeof Dimensions.addEventListener> | null = null;
+const windowListeners = new Set<() => void>();
+
+function sameWindow(a: ScaledSize, b: ScaledSize): boolean {
+  return a.width === b.width && a.height === b.height && a.scale === b.scale && a.fontScale === b.fontScale;
+}
+
+function readWindowSnapshot(): ScaledSize {
+  if (windowSnap === null) {
+    windowSnap = Dimensions.get("window");
+    return windowSnap;
+  }
+  if (windowListeners.size === 0) {
+    const latest = Dimensions.get("window");
+    if (!sameWindow(windowSnap, latest)) windowSnap = latest;
+  }
+  return windowSnap;
+}
+
+function subscribeWindow(notify: () => void): () => void {
+  if (windowListeners.size === 0) {
+    const latest = Dimensions.get("window");
+    if (windowSnap === null || !sameWindow(windowSnap, latest)) windowSnap = latest;
+    windowSub = Dimensions.addEventListener(
+      "change",
+      ({ window: next }: { window: ScaledSize; screen: ScaledSize }) => {
+        if (windowSnap !== null && sameWindow(windowSnap, next)) return;
+        windowSnap = next;
+        for (const listener of windowListeners) listener();
+      },
+    );
+  }
+  windowListeners.add(notify);
+  return () => {
+    windowListeners.delete(notify);
+    if (windowListeners.size === 0) {
+      windowSub?.remove();
+      windowSub = null;
+    }
+  };
+}
+
+/** Single shared `Dimensions` subscription across all `usePane()` and `PaneWidth` callers. */
+function useSharedWindowDimensions(): ScaledSize {
+  return useSyncExternalStore(subscribeWindow, readWindowSnapshot, readWindowSnapshot);
+}
+
 export function usePane(): Pane {
-  const window = useWindowDimensions();
+  const window = useSharedWindowDimensions();
   const pane = useContext(PaneContext);
-  return pane
-    ? { ...pane, fontScale: window.fontScale, scale: window.scale }
-    : { ...window, form: "phone", part: "page", beside: false, x: 0, home: false, side: 0 };
+  const w = pane ? pane.width : window.width;
+  const h = pane ? pane.height : window.height;
+  return useMemo<Pane>(
+    () =>
+      pane
+        ? { ...pane, fontScale: window.fontScale, scale: window.scale }
+        : {
+            width: w,
+            height: h,
+            fontScale: window.fontScale,
+            scale: window.scale,
+            form: "phone",
+            part: "page",
+            beside: false,
+            x: 0,
+            home: false,
+            side: 0,
+          },
+    [pane, w, h, window.fontScale, window.scale],
+  );
 }
 
 /** The device's form, without following the size: for what only shows or hides. */
@@ -95,7 +160,7 @@ export function PaneRoom({
 
 /** The same room, narrower (a centred column, a sheet), starting `inset` further in: its safe area stays. */
 export function PaneWidth({ width, inset = 0, children }: { width: number; inset?: number; children?: ReactNode }) {
-  const window = useWindowDimensions();
+  const window = useSharedWindowDimensions();
   const pane = useContext(PaneContext);
   const value = useMemo(
     () => ({

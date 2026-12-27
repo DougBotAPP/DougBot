@@ -16,9 +16,11 @@ enum WatchAppGroup {
     return "group.\(base)"
   }()
 
-  static var defaults: UserDefaults {
+  nonisolated(unsafe) static let defaults: UserDefaults =
     groupID.flatMap { UserDefaults(suiteName: $0) } ?? .standard
-  }
+
+  nonisolated(unsafe) static let decoder = JSONDecoder()
+  nonisolated(unsafe) static let encoder = JSONEncoder()
 
   /// `watch-faces/` in the group's container, made the first time it is asked for.
   static let facesDirectory: URL? = {
@@ -81,11 +83,11 @@ struct WatchWidgetSnapshot: Codable, Sendable, Equatable {
 
   static func read() -> WatchWidgetSnapshot? {
     guard let data = WatchAppGroup.defaults.data(forKey: WatchAppGroup.widgetSnapshotKey) else { return nil }
-    return try? JSONDecoder().decode(WatchWidgetSnapshot.self, from: data)
+    return try? WatchAppGroup.decoder.decode(WatchWidgetSnapshot.self, from: data)
   }
 
   func write() {
-    guard let data = try? JSONEncoder().encode(self) else { return }
+    guard let data = try? WatchAppGroup.encoder.encode(self) else { return }
     WatchAppGroup.defaults.set(data, forKey: WatchAppGroup.widgetSnapshotKey)
   }
 }
@@ -382,7 +384,7 @@ struct WatchCachedMetadata: Codable, Sendable {
 
   static func read() -> WatchCachedMetadata? {
     guard let data = WatchAppGroup.defaults.data(forKey: WatchAppGroup.cachedMetadataKey) else { return nil }
-    return try? JSONDecoder().decode(WatchCachedMetadata.self, from: data)
+    return try? WatchAppGroup.decoder.decode(WatchCachedMetadata.self, from: data)
   }
 
   func write() {
@@ -392,7 +394,7 @@ struct WatchCachedMetadata: Codable, Sendable {
       a.lastMessagePreview = nil
       return a
     }
-    guard let data = try? JSONEncoder().encode(copy) else { return }
+    guard let data = try? WatchAppGroup.encoder.encode(copy) else { return }
     WatchAppGroup.defaults.set(data, forKey: WatchAppGroup.cachedMetadataKey)
   }
 

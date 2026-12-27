@@ -218,7 +218,7 @@ class ApkUpdaterModule : Module() {
       true
     }
 
-    Function("clearDownloaded") {
+    AsyncFunction("clearDownloaded") {
       cleanDirectoryExcept(cacheDir(), null)
       true
     }
@@ -227,6 +227,7 @@ class ApkUpdaterModule : Module() {
       val headConn = openHttpsConnection(url, "HEAD")
       val sizeBytes: Long?
       val lastModifiedHeader: String?
+      val resolvedUrl: String
       try {
         val code = headConn.responseCode
         if (code == 404 || code == 410) return@AsyncFunction null
@@ -237,15 +238,17 @@ class ApkUpdaterModule : Module() {
           null
         }
         lastModifiedHeader = if (code in 200..299) headConn.getHeaderField("Last-Modified") else null
+        val finalUrl = headConn.url?.toString()
+        resolvedUrl = if (finalUrl != null && finalUrl.startsWith("https://", ignoreCase = true)) finalUrl else url
       } finally {
         headConn.disconnect()
       }
 
-      val tail = readRangeBytes(url, "bytes=-$EOCD_TAIL_BYTES") ?: return@AsyncFunction null
+      val tail = readRangeBytes(resolvedUrl, "bytes=-$EOCD_TAIL_BYTES") ?: return@AsyncFunction null
       val eocd = findZipEocd(tail) ?: return@AsyncFunction null
       if (eocd.cdSize <= 0L || eocd.cdSize > MAX_CD_BYTES) return@AsyncFunction null
 
-      val cd = readRangeBytes(url, "bytes=${eocd.cdOffset}-${eocd.cdOffset + eocd.cdSize - 1}")
+      val cd = readRangeBytes(resolvedUrl, "bytes=${eocd.cdOffset}-${eocd.cdOffset + eocd.cdSize - 1}")
         ?: return@AsyncFunction null
       val entry = findZipEntry(cd, "AndroidManifest.xml") ?: return@AsyncFunction null
       if (entry.compressedSize <= 0L || entry.compressedSize > MAX_MANIFEST_COMPRESSED_BYTES) {
@@ -253,12 +256,12 @@ class ApkUpdaterModule : Module() {
       }
 
       val guessEnd = entry.localHeaderOffset + 30L + 256L + entry.compressedSize - 1L
-      var localBuf = readRangeBytes(url, "bytes=${entry.localHeaderOffset}-$guessEnd") ?: return@AsyncFunction null
+      var localBuf = readRangeBytes(resolvedUrl, "bytes=${entry.localHeaderOffset}-$guessEnd") ?: return@AsyncFunction null
       val headerSizes = zipLocalHeaderSizes(localBuf) ?: return@AsyncFunction null
       val needed = 30 + headerSizes.first + headerSizes.second + entry.compressedSize.toInt()
       if (needed > localBuf.size) {
         if (headerSizes.first + headerSizes.second > 8192) return@AsyncFunction null
-        localBuf = readRangeBytes(url, "bytes=${entry.localHeaderOffset}-${entry.localHeaderOffset + needed - 1L}")
+        localBuf = readRangeBytes(resolvedUrl, "bytes=${entry.localHeaderOffset}-${entry.localHeaderOffset + needed - 1L}")
           ?: return@AsyncFunction null
       }
 
@@ -477,65 +480,53 @@ class ApkUpdaterModule : Module() {
     }
   }
 
-  private fun readStringPool(xml: ByteArray, bb: ByteBuffer, pos: Int, headerSize: Int, chunkSize: Int): List<String> {
-    if (chunkSize < 28) return emptyList()
-    val count = u32(bb, pos + 8).toInt()
-    val flags = u32(bb, pos + 16)
-    val stringsStart = u32(bb, pos + 20).toInt()
-    val utf8 = (flags and FLAG_UTF8) != 0L
-    val chunkEnd = pos + chunkSize
-    val out = ArrayList<String>(count.coerceAtLeast(0).coerceAtMost(8192))
-    for (i in 0 until count) {
-      val idxOff = pos + headerSize + i * 4
-      if (idxOff + 4 > chunkEnd) break
+  /**
+   * Lazy view over an Android binary AXML string pool chunk: decodes only the specific string indices accessed by
+   * `<manifest>` (`readStringAt`) instead of eagerly allocating all ~1,800 manifest strings.
+   */
+  private inner class StringPoolView(
+    private val xml: ByteArray,
+    private val bb: ByteBuffer,
+    private val pos: Int,
+    private val headerSize: Int,
+    chunkSize: Int,
+  ) {
+    private val valid = chunkSize >= 28
+    private val count = if (valid) u32(bb, pos + 8).toInt().coerceAtLeast(0) else 0
+    private val utf8 = valid && (u32(bb, pos + 16) and FLAG_UTF8) != 0L
+    private val stringsStart = if (valid) u32(bb, pos + 20).toInt() else 0
+    private val chunkEnd = pos + chunkSize
+
+    fun readStringAt(index: Int): String? {
+      if (!valid || index < 0 || index >= count) return null
+      val idxOff = pos + headerSize + index * 4
+      if (idxOff + 4 > chunkEnd) return null
       var off = pos + stringsStart + u32(bb, idxOff).toInt()
-      if (off < pos || off >= chunkEnd) {
-        out.add("")
-        continue
-      }
-      if (utf8) {
+      if (off < pos || off >= chunkEnd) return ""
+      return if (utf8) {
         if ((u8(xml, off++) and 0x80) != 0) off++
-        if (off >= chunkEnd) {
-          out.add("")
-          continue
-        }
+        if (off >= chunkEnd) return ""
         var byteLen = u8(xml, off++)
         if ((byteLen and 0x80) != 0) {
-          if (off >= chunkEnd) {
-            out.add("")
-            continue
-          }
+          if (off >= chunkEnd) return ""
           byteLen = ((byteLen and 0x7F) shl 8) or u8(xml, off++)
         }
-        if (off + byteLen > chunkEnd) {
-          out.add("")
-          continue
-        }
-        out.add(String(xml, off, byteLen, StandardCharsets.UTF_8))
+        if (off + byteLen > chunkEnd) return ""
+        String(xml, off, byteLen, StandardCharsets.UTF_8)
       } else {
-        if (off + 2 > chunkEnd) {
-          out.add("")
-          continue
-        }
+        if (off + 2 > chunkEnd) return ""
         var charLen = u16(bb, off)
         off += 2
         if ((charLen and 0x8000) != 0) {
-          if (off + 2 > chunkEnd) {
-            out.add("")
-            continue
-          }
+          if (off + 2 > chunkEnd) return ""
           charLen = ((charLen and 0x7FFF) shl 16) or u16(bb, off)
           off += 2
         }
         val byteLen = charLen * 2
-        if (off + byteLen > chunkEnd) {
-          out.add("")
-          continue
-        }
-        out.add(String(xml, off, byteLen, StandardCharsets.UTF_16LE))
+        if (off + byteLen > chunkEnd) return ""
+        String(xml, off, byteLen, StandardCharsets.UTF_16LE)
       }
     }
-    return out
   }
 
   private fun parseBinaryManifest(xml: ByteArray): ManifestMeta? {
@@ -545,7 +536,7 @@ class ApkUpdaterModule : Module() {
     val rootHeaderSize = u16(bb, 2)
     if (rootHeaderSize < 8 || rootHeaderSize > xml.size) return null
 
-    var strings: List<String> = emptyList()
+    var pool: StringPoolView? = null
     val resIds = ArrayList<Long>()
     var pos = rootHeaderSize
 
@@ -556,7 +547,7 @@ class ApkUpdaterModule : Module() {
       if (size < 8 || headerSize < 8 || pos + size > xml.size) break
 
       when (type) {
-        RES_STRING_POOL_TYPE -> strings = readStringPool(xml, bb, pos, headerSize, size)
+        RES_STRING_POOL_TYPE -> pool = StringPoolView(xml, bb, pos, headerSize, size)
         RES_XML_RESOURCE_MAP_TYPE -> {
           val n = (size - headerSize) / 4
           for (i in 0 until n) resIds.add(u32(bb, pos + headerSize + i * 4))
@@ -565,7 +556,7 @@ class ApkUpdaterModule : Module() {
           val ext = pos + headerSize
           if (ext + 20 > pos + size) break
           val nameIdx = u32(bb, ext + 4).toInt()
-          if (strings.getOrNull(nameIdx) == "manifest") {
+          if (pool?.readStringAt(nameIdx) == "manifest") {
             val attrStart = u16(bb, ext + 8)
             val attrSize = u16(bb, ext + 10)
             val attrCount = u16(bb, ext + 12)
@@ -582,22 +573,29 @@ class ApkUpdaterModule : Module() {
               val rawStrIdx = bb.getInt(a + 8)
               val valType = u8(xml, a + 15)
               val valData = u32(bb, a + 16)
-              val attrName = strings.getOrNull(aNameIdx) ?: ""
               val resId = resIds.getOrNull(aNameIdx) ?: 0L
 
               fun asString(): String =
                 when {
-                  valType == TYPE_STRING && valData.toInt() in strings.indices -> strings[valData.toInt()]
-                  rawStrIdx >= 0 && rawStrIdx in strings.indices -> strings[rawStrIdx]
+                  valType == TYPE_STRING -> pool?.readStringAt(valData.toInt()) ?: ""
+                  rawStrIdx >= 0 -> pool?.readStringAt(rawStrIdx) ?: ""
                   else -> ""
                 }
 
               when {
-                resId == ATTR_VERSION_CODE || (resId == 0L && attrName == "versionCode") ->
+                resId == ATTR_VERSION_CODE ->
                   if (valType == TYPE_INT_DEC || valType == TYPE_INT_HEX) verCodeLow = valData
-                resId == ATTR_VERSION_NAME || (resId == 0L && attrName == "versionName") ->
+                resId == ATTR_VERSION_NAME ->
                   verName = asString().trim()
-                attrName == "package" && pkg.isEmpty() ->
+                resId == 0L -> when (pool?.readStringAt(aNameIdx)) {
+                  "versionCode" ->
+                    if (valType == TYPE_INT_DEC || valType == TYPE_INT_HEX) verCodeLow = valData
+                  "versionName" ->
+                    verName = asString().trim()
+                  "package" ->
+                    if (pkg.isEmpty()) pkg = asString().trim()
+                }
+                pkg.isEmpty() && pool?.readStringAt(aNameIdx) == "package" ->
                   pkg = asString().trim()
               }
             }

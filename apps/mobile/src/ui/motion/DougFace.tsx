@@ -1,7 +1,16 @@
-import { type DougArt, type DougFaceName, eyeShape, eyeStroke, faceSwap } from "@dougbot/ui/motion/doug-face";
+import {
+  artFrame,
+  artTransform,
+  type DougArt,
+  type DougFaceName,
+  eyePathD,
+  eyeShape,
+  eyeStroke,
+  faceSwap,
+} from "@dougbot/ui/motion/doug-face";
 import { Canvas, Group, Path, Skia, usePathValue } from "@shopify/react-native-skia";
 import { memo, useEffect, useId, useMemo } from "react";
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,7 +25,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { SvgXml } from "react-native-svg";
+import Svg, { G, Path as SvgPath, SvgXml } from "react-native-svg";
 import { useLivePaused } from "@/agent/live";
 import { scopeSvgIds } from "../DougLogo";
 import { useReducedMotion, useTheme } from "../theme";
@@ -68,6 +77,42 @@ export interface DougFaceProps {
 /** A face change: the eyes close, the shape swaps, they open. */
 const SWAP_MS = 180;
 const BLINK_HALF = 70;
+
+export interface StaticEyePaths {
+  readonly viewBox: string;
+  readonly transform: string;
+  readonly leftD: string;
+  readonly leftWidth: number;
+  readonly rightD: string;
+  readonly rightWidth: number;
+}
+
+const staticEyeCache = new Map<string, StaticEyePaths>();
+
+/**
+ * Precomputed 2-path SVG eye geometry for a static `DougFace` (identical curve points & coordinate frame to Skia's
+ * `DougEyes`, without mounting a Skia GPU `<Canvas>` or registering 9 Reanimated worklets).
+ */
+export function staticEyePaths(art: DougArt, face: DougFaceName): StaticEyePaths {
+  const key = `${art}:${face}`;
+  let cached = staticEyeCache.get(key);
+  if (!cached) {
+    const f = artFrame(art);
+    const motion = { lookX: 0, lookY: face === "thinking" ? -0.5 : 0, open: 1, blink: 0 };
+    const left = eyeStroke(eyeShape(face, 0), motion);
+    const right = eyeStroke(eyeShape(face, 1), motion);
+    cached = Object.freeze({
+      viewBox: `0 0 ${f.box} ${f.box}`,
+      transform: artTransform(art),
+      leftD: eyePathD(left),
+      leftWidth: left.width,
+      rightD: eyePathD(right),
+      rightWidth: right.width,
+    });
+    staticEyeCache.set(key, cached);
+  }
+  return cached;
+}
 
 /** Whether an eye's six points and its width are all numbers (a worklet: it runs where the path is built). */
 function allFinite(s: { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; width: number }) {
@@ -269,12 +314,84 @@ export function DougEyes({ eyes, ink }: { eyes: ReturnType<typeof useDougEyes>; 
   );
 }
 
+const IS_WEB = Platform.OS === "web";
+
+/** Static 2-path SVG eyes: zero Skia GPU `<Canvas>` and zero Reanimated worklets when the face does not animate. */
+const DougFaceStatic = memo(function DougFaceStatic({
+  size,
+  art,
+  face,
+  ink,
+  figure,
+}: {
+  size: number;
+  art: DougArt;
+  face: DougFaceName;
+  ink: string;
+  figure: string;
+}) {
+  const paths = staticEyePaths(art, face);
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={StyleSheet.absoluteFill} shouldRasterizeIOS renderToHardwareTextureAndroid>
+        <SvgXml xml={figure} width={size} height={size} />
+      </View>
+      <Svg width={size} height={size} viewBox={paths.viewBox} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <G transform={paths.transform}>
+          <SvgPath d={paths.leftD} stroke={ink} strokeWidth={paths.leftWidth} strokeLinecap="round" fill="none" />
+          <SvgPath d={paths.rightD} stroke={ink} strokeWidth={paths.rightWidth} strokeLinecap="round" fill="none" />
+        </G>
+      </Svg>
+    </View>
+  );
+});
+
+const DougFaceAnimated = memo(function DougFaceAnimated({
+  size,
+  art,
+  face,
+  alive,
+  drive,
+  seed,
+  ink,
+  figure,
+}: {
+  size: number;
+  art: DougArt;
+  face: DougFaceName;
+  alive: boolean;
+  drive?: DougDrive;
+  seed: number;
+  ink: string;
+  figure: string;
+}) {
+  const eyes = useDougEyes({ art, size, face, alive, seed, ...(drive ? { drive } : {}) });
+  const { breath, dHead } = eyes;
+  const dHeadOpacity = drive?.headOpacity;
+  const headStyle = useAnimatedStyle(() => ({
+    opacity: dHeadOpacity ? dHeadOpacity.value : 1,
+    transform: [{ translateY: size * ((dHead ? dHead.value : 0) + 0.012 * breath.value) }],
+  }));
+
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
+      <View style={StyleSheet.absoluteFill} shouldRasterizeIOS renderToHardwareTextureAndroid>
+        <SvgXml xml={figure} width={size} height={size} />
+      </View>
+      <Canvas style={StyleSheet.absoluteFill}>
+        <DougEyes eyes={eyes} ink={ink} />
+      </Canvas>
+    </Animated.View>
+  );
+});
+
 /**
  * The Doug's face that moves (docs/adr/doug-0060-animations.md): the identity's own drawing, still, with his eyes drawn
  * over it by Skia from `@dougbot/ui/motion/doug-face`, every change on the UI thread (Reanimated drives Skia's values
  * directly: no render, no JS loop). Idle he blinks now and then; the faces are idle, looking left or right, happy,
  * thinking, sleeping, surprised and a wink. One component for the launch, empty states and his avatar (pull to refresh
- * draws his head and these eyes in its own masked canvas, `PullDoug`). Hidden from screen readers (the place around it
+ * draws his head and these eyes in its own masked canvas, `PullDoug`). Static faces (`!drive` and `!alive` or no motion)
+ * draw 2 SVG paths directly with zero Skia canvas and zero worklets. Hidden from screen readers (the place around it
  * says what it means).
  */
 export const DougFace = memo(function DougFace({
@@ -289,21 +406,23 @@ export const DougFace = memo(function DougFace({
   style,
 }: DougFaceProps) {
   const { scheme } = useTheme();
+  const reduced = useReducedMotion();
+  const light = useLightMotion();
   const dark = resolveDougDark(scheme, surface);
   const logo = art === "logo";
-  // Each drawing's inner ids made its own: on the web every inline SVG shares one id space, and a screen kept under
+  // Each drawing's inner ids made its own on web: every inline SVG shares one id space there, and a screen kept under
   // another (the stack) would lend its gradients and clips to this one, painting nothing (`scopeSvgIds`).
-  const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const figure = useMemo(() => scopeSvgIds(logo ? logoFigure() : headArt(dark), `${scope}f`), [logo, dark, scope]);
-  const ground = useMemo(() => (logo ? scopeSvgIds(logoGround(), `${scope}g`) : null), [logo, scope]);
+  const rawScope = useId();
+  const scope = IS_WEB ? rawScope.replace(/[^a-zA-Z0-9]/g, "") : "";
+  const rawFigure = logo ? logoFigure() : headArt(dark);
+  const figure = useMemo(() => (IS_WEB ? scopeSvgIds(rawFigure, `${scope}f`) : rawFigure), [rawFigure, scope]);
+  const rawGround = logo ? logoGround() : null;
+  const ground = useMemo(
+    () => (rawGround ? (IS_WEB ? scopeSvgIds(rawGround, `${scope}g`) : rawGround) : null),
+    [rawGround, scope],
+  );
   const ink = eyeInk(art, dark);
-  const eyes = useDougEyes({ art, size, face, alive, seed, ...(drive ? { drive } : {}) });
-  const { breath, dHead } = eyes;
-  const dHeadOpacity = drive?.headOpacity;
-  const headStyle = useAnimatedStyle(() => ({
-    opacity: dHeadOpacity ? dHeadOpacity.value : 1,
-    transform: [{ translateY: size * ((dHead ? dHead.value : 0) + 0.012 * breath.value) }],
-  }));
+  const isStatic = !drive && (!alive || (!light && reduced));
 
   return (
     <View
@@ -317,14 +436,20 @@ export const DougFace = memo(function DougFace({
       pointerEvents="none"
     >
       {ground ? <SvgXml xml={ground} width={size} height={size} style={StyleSheet.absoluteFill} /> : null}
-      <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
-        <View style={StyleSheet.absoluteFill} shouldRasterizeIOS renderToHardwareTextureAndroid>
-          <SvgXml xml={figure} width={size} height={size} />
-        </View>
-        <Canvas style={StyleSheet.absoluteFill}>
-          <DougEyes eyes={eyes} ink={ink} />
-        </Canvas>
-      </Animated.View>
+      {isStatic ? (
+        <DougFaceStatic size={size} art={art} face={face} ink={ink} figure={figure} />
+      ) : (
+        <DougFaceAnimated
+          size={size}
+          art={art}
+          face={face}
+          alive={alive}
+          {...(drive ? { drive } : {})}
+          seed={seed}
+          ink={ink}
+          figure={figure}
+        />
+      )}
     </View>
   );
 });

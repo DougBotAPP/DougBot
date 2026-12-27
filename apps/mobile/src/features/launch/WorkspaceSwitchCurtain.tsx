@@ -1,0 +1,283 @@
+import { switchFrame, WALK } from "@dougbot/ui/motion/doug-walk";
+import { Canvas, Fill, ImageShader, Shader, type SkImage } from "@shopify/react-native-skia";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { StyleSheet, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { TAB_LOGO, TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
+import { Text } from "@/ui";
+import { DougFace } from "@/ui/motion/DougFace";
+import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
+import { VIDRO_ORB_REFRACT_SHADER, VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
+import { useReducedMotion, useTheme } from "@/ui/theme";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
+import { captureBackdropOnce, getAppBackdropRef } from "./backdrop-ref";
+import { CURTAIN, switchOrbFrame } from "./curtain";
+
+/** The tile's side on the curtain. */
+const TILE = 96;
+/** The curtain stays at least this long, so "Switching workspace" can be read; then the Doug flies home and it goes. */
+const SWITCH_MIN_MS = 1100;
+const SWITCH_ORB_MS = 1350;
+const SPLASH_HEAD = CURTAIN.splashHead;
+
+export interface SwitchCurtainProps {
+  name: string;
+  onDone: () => void;
+  width: number;
+  height: number;
+}
+
+/**
+ * Full crystal-orb / walking-stage workspace switch curtain, lazily loaded by `WorkspaceSwitch` only when `!CALM` so
+ * cold start under `CALM` never eagerly imports Skia, `DougWalkStage`, or `doug-walk`.
+ */
+export function SwitchCurtainContent({ name, onDone, width, height }: SwitchCurtainProps) {
+  const reduced = useReducedMotion();
+  const orbEffect = getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
+  const orbRefractEffect = getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER);
+  const useCrystalOrb = !reduced && Boolean(orbRefractEffect || orbEffect);
+
+  if (useCrystalOrb) {
+    return (
+      <SwitchCrystalOrb
+        name={name}
+        onDone={onDone}
+        width={width}
+        height={height}
+        orbEffect={orbEffect}
+        orbRefractEffect={orbRefractEffect}
+      />
+    );
+  }
+  return <SwitchWalkCurtain name={name} onDone={onDone} width={width} height={height} />;
+}
+
+function SwitchCrystalOrb({
+  name,
+  onDone,
+  width,
+  height,
+  orbEffect,
+  orbRefractEffect,
+}: SwitchCurtainProps & {
+  orbEffect: ReturnType<typeof getVidroEffect>;
+  orbRefractEffect: ReturnType<typeof getVidroEffect>;
+}) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const progress = useSharedValue(0);
+  const [bgImage, setBgImage] = useState<SkImage | null>(null);
+  const [started, setStarted] = useState(false);
+  const bgImageRef = useRef<SkImage | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  const finish = useCallback(() => doneRef.current(), []);
+
+  useEffect(() => {
+    const prev = bgImageRef.current;
+    bgImageRef.current = bgImage;
+    if (prev && prev !== bgImage) {
+      try {
+        prev.dispose();
+      } catch {}
+    }
+  }, [bgImage]);
+
+  useEffect(() => {
+    let alive = true;
+    const ref = getAppBackdropRef();
+    const capture = async () => {
+      if (orbRefractEffect && ref?.current) {
+        const snap = await captureBackdropOnce(ref, 280);
+        if (alive && snap) setBgImage(snap);
+        else if (snap) {
+          try {
+            snap.dispose();
+          } catch {}
+        }
+      }
+      if (alive) setStarted(true);
+    };
+    void capture();
+    return () => {
+      alive = false;
+      cancelAnimation(progress);
+      if (bgImageRef.current) {
+        try {
+          bgImageRef.current.dispose();
+        } catch {}
+        bgImageRef.current = null;
+      }
+    };
+  }, [orbRefractEffect, progress]);
+
+  useEffect(() => {
+    if (!started) return;
+    const raf = requestAnimationFrame(() => {
+      progress.value = withTiming(1, { duration: SWITCH_ORB_MS, easing: Easing.linear }, (finished) => {
+        if (finished) scheduleOnRN(finish);
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [started, progress, finish]);
+
+  const dockX = 16 + TAB_LOGO / 2;
+  const dockY = insets.top + TOP_GAP + (TOP_ROW - TAB_LOGO) / 2 + TAB_LOGO / 2;
+  const frame = useDerivedValue(() => switchOrbFrame(progress.value, width, height, dockX, dockY, TAB_LOGO));
+  const darkFlag = scheme === "dark" ? 1 : 0;
+
+  const orbUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [frame.value.cx, frame.value.cy],
+    uRadius: frame.value.radius,
+    uCornerRatio: frame.value.cornerRatio,
+    uDark: darkFlag,
+    uOpacity: frame.value.orbOpacity,
+    uHandover: 1,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
+
+  const orbRefractUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [frame.value.cx, frame.value.cy],
+    uRadius: frame.value.radius,
+    uCornerRatio: frame.value.cornerRatio,
+    uGlassBody: frame.value.glassBody,
+    uRefraction: 1.0,
+    uChroma: 1.0,
+    uSquash: frame.value.squash,
+    uDark: darkFlag,
+    uOpacity: frame.value.orbOpacity,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
+
+  const headStyle = useAnimatedStyle(() => ({
+    opacity: frame.value.dougOpacity,
+    transform: [
+      { translateX: frame.value.dougTranslateX },
+      { translateY: frame.value.dougTranslateY },
+      { rotate: `${frame.value.peekDeg}deg` },
+      { scale: frame.value.dougScale },
+    ],
+  }));
+
+  const wordsStyle = useAnimatedStyle(() => ({
+    opacity: frame.value.statusOpacity,
+  }));
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityLiveRegion="polite">
+      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Fill>
+          {bgImage && orbRefractEffect ? (
+            <Shader source={orbRefractEffect} uniforms={orbRefractUniforms}>
+              <ImageShader image={bgImage} fit="fill" rect={{ x: 0, y: 0, width, height }} />
+            </Shader>
+          ) : orbEffect ? (
+            <Shader source={orbEffect} uniforms={orbUniforms} />
+          ) : null}
+        </Fill>
+      </Canvas>
+      <Animated.View
+        style={[styles.orbHead, { left: (width - SPLASH_HEAD) / 2, top: height * 0.44 - SPLASH_HEAD / 2 }, headStyle]}
+      >
+        <SectionErrorBoundary component="DougWalkStage" silent>
+          <DougFace art="head" size={SPLASH_HEAD} surface="light" alive={false} face="happy" />
+        </SectionErrorBoundary>
+      </Animated.View>
+      <Animated.View style={[styles.words, { top: height * 0.44 + 104 }, wordsStyle]}>
+        <Text variant="title" style={styles.center}>
+          {`${t("mobile.splash.switching")}…`}
+        </Text>
+        {name ? (
+          <Text variant="callout" tone="muted" style={styles.center}>
+            {t("mobile.splash.opening", { name })}
+          </Text>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+function SwitchWalkCurtain({ name, onDone, width, height }: SwitchCurtainProps) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const reduced = useReducedMotion();
+  const tile: StageBox = { x: width / 2 - TILE / 2, y: height * 0.4 - TILE / 2, size: TILE };
+
+  const clock = useSharedValue(0);
+  const exitAt = useSharedValue(-1);
+  const sent = useSharedValue(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLeaving(true), SWITCH_MIN_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const leave = useSharedValue(false);
+  useEffect(() => {
+    leave.value = leaving;
+  }, [leaving, leave]);
+  useFrameCallback((f) => {
+    clock.value += f.timeSincePreviousFrame ?? 16;
+    if (leave.value && exitAt.value < 0) exitAt.value = clock.value;
+  });
+  const frame = useDerivedValue(() => switchFrame(clock.value, exitAt.value < 0 ? null : exitAt.value, reduced));
+  const done = useRef(onDone);
+  done.current = onDone;
+  const finish = () => done.current();
+  useAnimatedReaction(
+    () => frame.value.done,
+    (over) => {
+      if (!over || sent.value) return;
+      sent.value = true;
+      scheduleOnRN(finish);
+    },
+  );
+  const stage = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
+  const words = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents={leaving ? "none" : "auto"} accessibilityLiveRegion="polite">
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, stage]} />
+      <SectionErrorBoundary component="DougWalkStage" silent>
+        <DougWalkStage frame={frame} tile={tile} />
+      </SectionErrorBoundary>
+      <Animated.View style={[styles.words, { top: tile.y + TILE + 24 + TILE * WALK.stepHop }, words]}>
+        <Text variant="title" style={styles.center}>
+          {`${t("mobile.splash.switching")}…`}
+        </Text>
+        {name ? (
+          <Text variant="callout" tone="muted" style={styles.center}>
+            {t("mobile.splash.opening", { name })}
+          </Text>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  orbHead: {
+    position: "absolute",
+    width: SPLASH_HEAD,
+    height: SPLASH_HEAD,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  words: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },
+  center: { textAlign: "center" },
+});

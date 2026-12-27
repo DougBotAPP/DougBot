@@ -122,7 +122,7 @@ final class WatchSessionBridge: NSObject {
 
   /// The payload in what came: a JSON string or data under `payload`, else the dictionary itself.
   nonisolated static func payload(from dictionary: [String: Any]) -> WatchSyncPayload? {
-    let decoder = JSONDecoder()
+    let decoder = WatchAppGroup.decoder
     if let text = dictionary["payload"] as? String, let data = text.data(using: .utf8) {
       return try? decoder.decode(WatchSyncPayload.self, from: data)
     }

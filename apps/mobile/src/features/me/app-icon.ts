@@ -17,8 +17,15 @@ interface AppIconNative {
 
 const native = requireOptionalNativeModule<AppIconNative>("AppIcon");
 
-/** Every icon's native name (Android's aliases, the shipped one first; iOS reads none of them). */
-const NAMES = Platform.OS === "android" ? phoneIcons().map((icon) => nativeIconName(icon, "android") ?? "") : [];
+let cachedNames: string[] | null = null;
+
+/** Every icon's native name (Android's aliases, the shipped one first; iOS reads none of them), built lazily on first use. */
+export function nativeIconNames(): string[] {
+  if (cachedNames === null) {
+    cachedNames = Platform.OS === "android" ? phoneIcons().map((icon) => nativeIconName(icon, "android") ?? "") : [];
+  }
+  return cachedNames;
+}
 
 /**
  * Each icon's picture in the picker, as the home screen shows it in light and in dark: bundled assets (`require`
@@ -57,15 +64,16 @@ export function useAppIcon() {
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async (): Promise<{ supported: boolean; icon: PhoneIcon }> => {
       if (!native) return { supported: false, icon: DEFAULT_APP_ICON };
-      const supported = await native.supported(NAMES).catch(() => false);
+      const names = nativeIconNames();
+      const supported = await native.supported(names).catch(() => false);
       if (!supported) return { supported: false, icon: DEFAULT_APP_ICON };
-      const name = await native.get(NAMES).catch(() => null);
+      const name = await native.get(names).catch(() => null);
       return { supported: true, icon: iconOfNativeName(name, Platform.OS) };
     },
   });
   const set = async (icon: PhoneIcon) => {
     if (!native) return;
-    await native.set(NAMES, nativeIconName(icon, Platform.OS));
+    await native.set(nativeIconNames(), nativeIconName(icon, Platform.OS));
     qc.setQueryData(KEY, { supported: true, icon });
   };
   return { supported: query.data?.supported ?? false, icon: query.data?.icon ?? null, set };

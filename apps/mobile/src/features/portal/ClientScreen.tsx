@@ -1,4 +1,4 @@
-import type { PortalBoardCard, PortalItem, PortalPlan } from "@dougbot/client";
+import type { PlanCard, PortalBoardCard, PortalItem, PortalPlan } from "@dougbot/client";
 import {
   isPortalOff,
   usePortalBoard,
@@ -8,16 +8,15 @@ import {
   usePortalToSchedule,
 } from "@dougbot/client";
 import {
-  portalClientColors,
-  portalClientLogos,
   portalClientName,
   portalMonthName,
   portalPostedEntriesByMonth,
   portalTaskNumbers,
   portalWhen,
 } from "@dougbot/client/lib/portal";
+import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { Stack } from "expo-router";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   KeyboardAvoidingView,
@@ -26,7 +25,6 @@ import {
   RefreshControl,
   type RefreshControlProps,
   Text as RNText,
-  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -34,17 +32,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { EmptyState, Icon, SkeletonList, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
-import { glassInk } from "@/ui/glass-look";
+import { glassInk, glassLook } from "@/ui/glass-look";
 import { goBack } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { GlassSegment } from "./glass-parts";
 import { usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
-import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
+import { glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
 import { PortalTurnedOff } from "./PortalTurnedOff";
@@ -251,8 +250,8 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
   const ink = glassInk(scheme);
   const clients = usePortalOverview(orgId).data?.clients;
   const summary = clients?.find((x) => x.client === client);
-  const logo = portalClientLogos(clients).get(client);
-  const color = portalClientColors(clients).get(client);
+  const logo = summary?.logo || undefined;
+  const color = summary?.color || undefined;
   const name = summary?.name || portalClientName(client);
   const { changes } = usePortalRights();
   const e = usePortalWords().clientEdit;
@@ -307,6 +306,15 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
   );
 }
 
+type PostedEntry = ReturnType<typeof portalPostedEntriesByMonth>[number]["entries"][number];
+type PostedVirtualItem =
+  | { type: "head"; key: string; month: string | null; count: number; first: boolean }
+  | { type: "item"; key: string; entry: Extract<PostedEntry, { kind: "item" }>; last: boolean }
+  | { type: "card"; key: string; entry: Exclude<PostedEntry, { kind: "item" }>; last: boolean };
+
+const postedItemKey = (it: PostedVirtualItem) => it.key;
+const postedItemType = (it: PostedVirtualItem) => it.type;
+
 /** What went out or was delivered manually, newest first under the month it went out. */
 function Posted({
   w,
@@ -326,68 +334,166 @@ function Posted({
   refresh: ReactElement<RefreshControlProps>;
 }) {
   const { i18n } = useTranslation();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   const ink = glassInk(scheme);
+  const cardLook = glassLook(scheme, "card", simple, colors);
+  const radius = Math.min(20, cardLook.radiusLimit ?? 20);
   const insets = useSafeAreaInsets();
-  const paint = glassBoardPaint(scheme === "dark");
+  const paint = useMemo(() => glassBoardPaint(scheme === "dark"), [scheme]);
+  // Pre-index plan cards once in O(M) instead of flatMap+find per posted item (O(N*M) -> O(N+M)).
+  const cardByItemId = useMemo(() => {
+    const map = new Map<string, PlanCard>();
+    if (!plan) return map;
+    for (const list of plan.lists) {
+      for (const card of list.cards) {
+        if (card.item && !map.has(card.item)) map.set(card.item, card);
+      }
+    }
+    for (const card of plan.unlisted) {
+      if (card.item && !map.has(card.item)) map.set(card.item, card);
+    }
+    return map;
+  }, [plan]);
+  const virtualItems = useMemo<PostedVirtualItem[]>(() => {
+    const out: PostedVirtualItem[] = [];
+    const groups = portalPostedEntriesByMonth(items, cards);
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g];
+      if (!group) continue;
+      const monthKey = group.month ?? "none";
+      out.push({ type: "head", key: `h:${monthKey}`, month: group.month, count: group.entries.length, first: g === 0 });
+      const lastIdx = group.entries.length - 1;
+      for (let i = 0; i < group.entries.length; i++) {
+        const entry = group.entries[i];
+        if (!entry) continue;
+        if (entry.kind === "item") {
+          out.push({ type: "item", key: `i:${entry.id}`, entry, last: i === lastIdx });
+        } else {
+          out.push({ type: "card", key: `c:${entry.id}`, entry, last: i === lastIdx });
+        }
+      }
+    }
+    return out;
+  }, [items, cards]);
+
+  const cardShellStyle = useMemo(
+    () => ({
+      backgroundColor: cardLook.solid,
+      borderLeftWidth: cardLook.rimWidth,
+      borderRightWidth: cardLook.rimWidth,
+      borderLeftColor: cardLook.rim.borderLeftColor,
+      borderRightColor: cardLook.rim.borderRightColor,
+    }),
+    [cardLook],
+  );
+  const headShellStyle = useMemo(
+    () => [
+      cardShellStyle,
+      {
+        borderTopWidth: cardLook.rimWidth,
+        borderTopColor: cardLook.rim.borderTopColor,
+        borderTopLeftRadius: radius,
+        borderTopRightRadius: radius,
+      },
+    ],
+    [cardShellStyle, cardLook.rimWidth, cardLook.rim.borderTopColor, radius],
+  );
+  const tailShellStyle = useMemo(
+    () => ({
+      borderBottomWidth: cardLook.rimWidth,
+      borderBottomColor: cardLook.rim.borderBottomColor,
+      borderBottomLeftRadius: radius,
+      borderBottomRightRadius: radius,
+      paddingBottom: 8,
+    }),
+    [cardLook.rimWidth, cardLook.rim.borderBottomColor, radius],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: LegendListRenderItemProps<PostedVirtualItem>) => {
+      if (item.type === "head") {
+        return (
+          <View
+            style={[styles.monthHead, headShellStyle, item.first ? null : styles.monthGap]}
+            accessibilityRole="header"
+          >
+            <View style={[styles.monthDot, { backgroundColor: stageDot("posted", scheme === "dark") }]} />
+            <RNText style={[styles.monthName, { color: ink.ink }]}>
+              {item.month ? portalMonthName(i18n.language, item.month) : w.noDate}
+            </RNText>
+            <RNText style={[styles.tabular, styles.monthCount, { color: ink.ink3 }]}>{String(item.count)}</RNText>
+          </View>
+        );
+      }
+      if (item.type === "item") {
+        return (
+          <View style={[styles.monthEntry, cardShellStyle, item.last ? tailShellStyle : styles.monthEntryGap]}>
+            <PostCard
+              w={w}
+              client={client}
+              item={item.entry.item}
+              card={cardByItemId.get(item.entry.item.id) ?? null}
+              column="posted"
+              paint={paint}
+              numbers={numbers}
+              posted
+            />
+          </View>
+        );
+      }
+      return (
+        <View style={[styles.monthEntry, cardShellStyle, item.last ? tailShellStyle : styles.monthEntryGap]}>
+          <Pressable
+            onPress={() => openCard(client, item.entry.card.id)}
+            accessibilityRole="button"
+            accessibilityLabel={item.entry.card.title}
+            style={[styles.deliveredCard, { backgroundColor: paint.card }]}
+          >
+            <RNText style={[styles.deliveredTitle, { color: ink.ink }]}>{item.entry.card.title}</RNText>
+            <RNText style={[styles.deliveredMeta, { color: ink.ink3 }]}>
+              {[
+                w.types[item.entry.card.type],
+                w.manualStage.deliveredBadge,
+                item.entry.card.approvalChannel
+                  ? w.externalApproval.badge(w.externalApproval.channels[item.entry.card.approvalChannel])
+                  : null,
+                portalWhen(i18n.language, item.entry.at),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </RNText>
+          </Pressable>
+        </View>
+      );
+    },
+    [
+      cardByItemId,
+      cardShellStyle,
+      client,
+      headShellStyle,
+      i18n.language,
+      ink.ink,
+      ink.ink3,
+      numbers,
+      paint,
+      scheme,
+      tailShellStyle,
+      w,
+    ],
+  );
+
   if (items.length === 0 && cards.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
   return (
-    <ScrollView refreshControl={refresh} contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}>
-      {portalPostedEntriesByMonth(items, cards).map((group) => (
-        <GlassCard key={group.month ?? "none"} radius={20} style={styles.month}>
-          <View>
-            <View style={styles.monthHead} accessibilityRole="header">
-              <View style={[styles.monthDot, { backgroundColor: stageDot("posted", scheme === "dark") }]} />
-              <RNText style={[styles.monthName, { color: ink.ink }]}>
-                {group.month ? portalMonthName(i18n.language, group.month) : w.noDate}
-              </RNText>
-              <RNText style={[styles.tabular, styles.monthCount, { color: ink.ink3 }]}>
-                {String(group.entries.length)}
-              </RNText>
-            </View>
-            <View style={styles.monthCards}>
-              {group.entries.map((entry) =>
-                entry.kind === "item" ? (
-                  <PostCard
-                    key={entry.id}
-                    w={w}
-                    client={client}
-                    item={entry.item}
-                    card={cardOfItem(plan, entry.item.id)}
-                    column="posted"
-                    paint={paint}
-                    numbers={numbers}
-                    posted
-                  />
-                ) : (
-                  <Pressable
-                    key={entry.id}
-                    onPress={() => openCard(client, entry.card.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={entry.card.title}
-                    style={[styles.deliveredCard, { backgroundColor: paint.card }]}
-                  >
-                    <RNText style={[styles.deliveredTitle, { color: ink.ink }]}>{entry.card.title}</RNText>
-                    <RNText style={[styles.deliveredMeta, { color: ink.ink3 }]}>
-                      {[
-                        w.types[entry.card.type],
-                        w.manualStage.deliveredBadge,
-                        entry.card.approvalChannel
-                          ? w.externalApproval.badge(w.externalApproval.channels[entry.card.approvalChannel])
-                          : null,
-                        portalWhen(i18n.language, entry.at),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </RNText>
-                  </Pressable>
-                ),
-              )}
-            </View>
-          </View>
-        </GlassCard>
-      ))}
-    </ScrollView>
+    <LegendList
+      data={virtualItems}
+      keyExtractor={postedItemKey}
+      getItemType={postedItemType}
+      renderItem={renderItem}
+      estimatedItemSize={120}
+      refreshControl={refresh}
+      contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}
+    />
   );
 }
 
@@ -428,8 +534,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 10,
   },
-  posted: { padding: 16, gap: 12 },
-  month: { overflow: "hidden" },
+  posted: { padding: 16 },
+  monthGap: { marginTop: 12 },
   monthHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -441,7 +547,8 @@ const styles = StyleSheet.create({
   monthDot: { width: 8, height: 8, borderRadius: 4 },
   monthName: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.titulo800, fontSize: 14.5 },
   monthCount: { fontFamily: DB_FONTES.texto500, fontSize: 12 },
-  monthCards: { paddingHorizontal: 8, paddingBottom: 8, gap: 8 },
+  monthEntry: { paddingHorizontal: 8 },
+  monthEntryGap: { paddingBottom: 8 },
   deliveredCard: { borderRadius: 14, padding: 12, gap: 4 },
   deliveredTitle: { fontFamily: DB_FONTES.titulo700, fontSize: 15, lineHeight: 20 },
   deliveredMeta: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },

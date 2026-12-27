@@ -206,20 +206,37 @@ export function glassLook(scheme: Scheme, kind: GlassKind, simple = false, color
   return (scheme === "dark" ? DARK : LIGHT)[kind];
 }
 
+const FOCUS_RIM_GLASS: Readonly<Record<Scheme, GlassRim>> = Object.freeze({
+  dark: Object.freeze(
+    rim("rgba(184, 255, 51, 0.62)", "rgba(184, 255, 51, 0.42)", "rgba(184, 255, 51, 0.32)", "rgba(184, 255, 51, 0.48)"),
+  ),
+  light: Object.freeze(
+    rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)"),
+  ),
+});
+
+const FOCUS_RIM_SIMPLE: Readonly<Record<Scheme, GlassRim>> = Object.freeze({
+  dark: Object.freeze(uniformRim(SIMPLE_ACCENT.dark)),
+  light: Object.freeze(uniformRim(SIMPLE_ACCENT.light)),
+});
+
+const focusRimAccentCache = new Map<string, GlassRim>();
+
+export const FOCUS_RIM = Object.freeze({ glass: FOCUS_RIM_GLASS, simple: FOCUS_RIM_SIMPLE });
+
 /** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
-export const focusRim = (scheme: Scheme, simple = false, accent?: string): GlassRim =>
-  accent
-    ? uniformRim(accent)
-    : simple
-      ? uniformRim(SIMPLE_ACCENT[scheme])
-      : scheme === "dark"
-        ? rim(
-            "rgba(184, 255, 51, 0.62)",
-            "rgba(184, 255, 51, 0.42)",
-            "rgba(184, 255, 51, 0.32)",
-            "rgba(184, 255, 51, 0.48)",
-          )
-        : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
+export function focusRim(scheme: Scheme, simple = false, accent?: string): GlassRim {
+  if (accent) {
+    let cached = focusRimAccentCache.get(accent);
+    if (!cached) {
+      cached = Object.freeze(uniformRim(accent));
+      if (focusRimAccentCache.size >= 16) focusRimAccentCache.clear();
+      focusRimAccentCache.set(accent, cached);
+    }
+    return cached;
+  }
+  return simple ? FOCUS_RIM_SIMPLE[scheme] : FOCUS_RIM_GLASS[scheme];
+}
 
 /** A glass piece's own box: its rim as a per-side border, its corner, its fill clipped to it. */
 export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
@@ -269,40 +286,50 @@ export interface StageLook {
   bottomRightSilver: StageGlowRegion;
 }
 
-export const stageLook = (scheme: Scheme): StageLook =>
-  scheme === "dark"
-    ? {
-        base: "#070807",
-        baseRgb: [7 / 255, 8 / 255, 7 / 255],
-        light: ["rgba(205, 212, 220, 0.11)", "rgba(205, 212, 220, 0.03)", "rgba(205, 212, 220, 0)"],
-        touch: ["rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"],
-        topLeftGreen: {
-          rgba: [156 / 255, 250 / 255, 5 / 255, 0.17],
-          radii: [0.78, 0.34],
-          fallback: ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"],
-        },
-        bottomRightSilver: {
-          rgba: [220 / 255, 226 / 255, 232 / 255, 0.12],
-          radii: [0.58, 0.4],
-          fallback: ["rgba(220, 226, 232, 0.11)", "rgba(220, 226, 232, 0.035)", "rgba(220, 226, 232, 0)"],
-        },
-      }
-    : {
-        base: "#EEF0EC",
-        baseRgb: [238 / 255, 240 / 255, 236 / 255],
-        light: ["rgba(255, 255, 255, 0.9)", "rgba(226, 230, 234, 0.45)", "rgba(226, 230, 234, 0)"],
-        touch: ["rgba(156, 250, 5, 0.07)", "rgba(156, 250, 5, 0)"],
-        topLeftGreen: {
-          rgba: [127 / 255, 216 / 255, 0, 0.13],
-          radii: [0.78, 0.34],
-          fallback: ["rgba(127, 216, 0, 0.12)", "rgba(127, 216, 0, 0.04)", "rgba(127, 216, 0, 0)"],
-        },
-        bottomRightSilver: {
-          rgba: [252 / 255, 254 / 255, 255 / 255, 0.68],
-          radii: [0.58, 0.4],
-          fallback: ["rgba(255, 255, 255, 0.65)", "rgba(255, 255, 255, 0.22)", "rgba(255, 255, 255, 0)"],
-        },
-      };
+export const STAGE_LOOK: Readonly<Record<Scheme, StageLook>> = Object.freeze({
+  dark: Object.freeze({
+    base: "#070807",
+    baseRgb: Object.freeze([7 / 255, 8 / 255, 7 / 255] as const),
+    light: Object.freeze(["rgba(205, 212, 220, 0.11)", "rgba(205, 212, 220, 0.03)", "rgba(205, 212, 220, 0)"] as const),
+    touch: Object.freeze(["rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"] as const),
+    topLeftGreen: Object.freeze({
+      rgba: Object.freeze([156 / 255, 250 / 255, 5 / 255, 0.17] as const),
+      radii: Object.freeze([0.78, 0.34] as const),
+      fallback: Object.freeze(["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"] as const),
+    }),
+    bottomRightSilver: Object.freeze({
+      rgba: Object.freeze([220 / 255, 226 / 255, 232 / 255, 0.12] as const),
+      radii: Object.freeze([0.58, 0.4] as const),
+      fallback: Object.freeze([
+        "rgba(220, 226, 232, 0.11)",
+        "rgba(220, 226, 232, 0.035)",
+        "rgba(220, 226, 232, 0)",
+      ] as const),
+    }),
+  }),
+  light: Object.freeze({
+    base: "#EEF0EC",
+    baseRgb: Object.freeze([238 / 255, 240 / 255, 236 / 255] as const),
+    light: Object.freeze(["rgba(255, 255, 255, 0.9)", "rgba(226, 230, 234, 0.45)", "rgba(226, 230, 234, 0)"] as const),
+    touch: Object.freeze(["rgba(156, 250, 5, 0.07)", "rgba(156, 250, 5, 0)"] as const),
+    topLeftGreen: Object.freeze({
+      rgba: Object.freeze([127 / 255, 216 / 255, 0, 0.13] as const),
+      radii: Object.freeze([0.78, 0.34] as const),
+      fallback: Object.freeze(["rgba(127, 216, 0, 0.12)", "rgba(127, 216, 0, 0.04)", "rgba(127, 216, 0, 0)"] as const),
+    }),
+    bottomRightSilver: Object.freeze({
+      rgba: Object.freeze([252 / 255, 254 / 255, 255 / 255, 0.68] as const),
+      radii: Object.freeze([0.58, 0.4] as const),
+      fallback: Object.freeze([
+        "rgba(255, 255, 255, 0.65)",
+        "rgba(255, 255, 255, 0.22)",
+        "rgba(255, 255, 255, 0)",
+      ] as const),
+    }),
+  }),
+});
+
+export const stageLook = (scheme: Scheme): StageLook => STAGE_LOOK[scheme];
 
 /**
  * Static SkSL shader drawing the stage's base plus the subtle top-left lime-green focal glow and subtle
@@ -422,24 +449,35 @@ export const androidGlassBarTint = (scheme: Scheme): string =>
  * `label`: a small caps name on glass (a widget's, a card field's). On the dark stage the faint tone keeps 4.8:1, but
  * on a card where its sheen is brightest it fell to 4.1:1, so there it reads at the quiet one (5.1:1).
  */
-export const glassInk = (scheme: Scheme) =>
-  scheme === "dark"
-    ? {
-        ink: "#F2F3EF",
-        ink2: "rgba(242, 243, 239, 0.62)",
-        ink3: "rgba(242, 243, 239, 0.5)",
-        label: "rgba(242, 243, 239, 0.62)",
-        green: "#BFF36A",
-        hair: "rgba(255, 255, 255, 0.07)",
-      }
-    : {
-        ink: "#0D0E0C",
-        ink2: "rgba(13, 14, 12, 0.64)",
-        ink3: "rgba(13, 14, 12, 0.62)",
-        label: "rgba(13, 14, 12, 0.62)",
-        green: "#336B00",
-        hair: "rgba(13, 14, 12, 0.08)",
-      };
+export interface GlassInk {
+  readonly ink: string;
+  readonly ink2: string;
+  readonly ink3: string;
+  readonly label: string;
+  readonly green: string;
+  readonly hair: string;
+}
+
+export const GLASS_INK: Readonly<Record<Scheme, GlassInk>> = Object.freeze({
+  dark: Object.freeze({
+    ink: "#F2F3EF",
+    ink2: "rgba(242, 243, 239, 0.62)",
+    ink3: "rgba(242, 243, 239, 0.5)",
+    label: "rgba(242, 243, 239, 0.62)",
+    green: "#BFF36A",
+    hair: "rgba(255, 255, 255, 0.07)",
+  }),
+  light: Object.freeze({
+    ink: "#0D0E0C",
+    ink2: "rgba(13, 14, 12, 0.64)",
+    ink3: "rgba(13, 14, 12, 0.62)",
+    label: "rgba(13, 14, 12, 0.62)",
+    green: "#336B00",
+    hair: "rgba(13, 14, 12, 0.08)",
+  }),
+});
+
+export const glassInk = (scheme: Scheme): GlassInk => GLASS_INK[scheme];
 
 /**
  * Tokens for the static carbon-fiber + top-left green glow header backdrop on tab screens, in both themes.

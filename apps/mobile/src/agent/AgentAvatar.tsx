@@ -1,7 +1,6 @@
 import { type BotKitState, photoMoodOfState, resolveBotState } from "@dougbot/client/lib/bot-state";
-import { bodyTones, drawAccessory, drawAgent, drawSleep, type Expression, EYE_COLOR } from "@dougbot/ui/agent/engine";
+import type { Expression } from "@dougbot/ui/agent/engine";
 import { kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
-import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@dougbot/ui/sky/avatar";
 import { Image } from "expo-image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,13 +11,7 @@ import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { BotVivoMobile } from "./BotVivoMobile";
 import type { AgentLookInput } from "./looks";
-import { type AgentMode, agentLayout, framedLayout, poseFor, STILL_T } from "./poses";
-import { asCtx, compile, RecordingContext } from "./recorder";
-
-const GAZE: Record<Gaze, { look: [number, number]; turn: [number, number] }> = {
-  up: { look: [0, -0.14], turn: [0, -0.35] },
-  down: { look: [0, 0.14], turn: [0, 0.35] },
-};
+import type { AgentMode } from "./poses";
 
 export interface AgentAvatarProps {
   agent: AgentLookInput;
@@ -59,59 +52,6 @@ export type Gaze = "up" | "down";
 export const PHOTO_INSET = 10 / 120;
 export const PHOTO_RADIUS = 28 / 120;
 
-/** One frame of an agent as drawing commands (the engine draws, the recorder keeps the commands). */
-export function agentFrame(
-  agent: AgentLookInput,
-  size: number,
-  mode: AgentMode,
-  t: number,
-  seed: number,
-  reduced: boolean,
-  frame?: { dark: boolean },
-  expression?: Expression,
-  dark = frame?.dark ?? false,
-  extra?: { gaze?: Gaze | undefined; bodyless?: boolean | undefined },
-) {
-  const accessory = agent.accessory && agent.accessory !== "none" ? agent.accessory : undefined;
-  const box = frame ? framedLayout(size, Boolean(accessory)) : agentLayout(size, Boolean(accessory));
-  const rec = new RecordingContext();
-  if (frame) {
-    // The tile's sky (`@dougbot/ui/sky/avatar`): a Bayer dither from the top tone to the bottom one.
-    const [top, bottom] = avatarSkyTones(agent.color, frame.dark);
-    const n = avatarSkyCells(size * 2);
-    const cell = size / n;
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
-        rec.fillStyle = avatarSkyCell(x, y, n) ? bottom : top;
-        rec.fillRect(x * cell, y * cell, cell, cell);
-      }
-  }
-  // Away on a routine: the frame keeps its sky and waits for it.
-  if (frame && extra?.bodyless) return compile(rec.commands);
-  const base = poseFor(mode, t, seed, reduced);
-  const looked = extra?.gaze ? { ...base, ...GAZE[extra.gaze] } : base;
-  drawAgent(asCtx(rec), box.x, box.y, box.inner, {
-    color: agent.color,
-    eyes: agent.eyes,
-    cells: box.cells,
-    pose: expression ? { ...looked, expression, blink: false } : looked,
-    after: (ctx, side, body) => {
-      if (box.withAccessory && accessory) drawAccessory(ctx, side, accessory, body, t, mode === "run");
-      // A sleeping agent's zz: the body's darkest tone on a light page, white on a dark one.
-      if (mode === "sleep")
-        drawSleep(
-          ctx,
-          side,
-          body,
-          dark ? EYE_COLOR : (bodyTones(agent.color)[0] ?? EYE_COLOR),
-          // A still frame shows both z's.
-          reduced || t === STILL_T ? undefined : t,
-        );
-    },
-  });
-  return compile(rec.commands);
-}
-
 /**
  * Whether this agent's face wears the peeking-corner Doug logo (false now that Doug is drawn as the avatar kit 0.3
  * Doug — green glass piece with centered black head — so his bottom-right presence corner is clear, matching the web).
@@ -138,27 +78,38 @@ function AgentAvatarView({
   radius,
 }: AgentAvatarProps) {
   const { t: tr } = useTranslation();
+  const estado = resolveBotState({ estado: estadoProp, bodyless, expression, mode });
+  const photo = useMemo(() => photoSource(agent.photo ?? null, serverUrl(), appHeaders(lastCookie())), [agent.photo]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (photo?.uri) setFailed(false);
+  }, [photo?.uri]);
+  // Skip bot kit resolution & SVG spec generation whenever a loaded photo is shown.
+  const needsBot = !photo || failed;
   const bot = useMemo(
     () =>
-      botDoAgente({
-        name: agent.name ?? name,
-        handle: agent.handle,
-        role: agent.role,
-        builtin: agent.builtin,
-        id: agent.id ?? agent.color,
-        look:
-          agent.shape || agent.figure || agent.material
-            ? {
-                shape: agent.shape,
-                figure: agent.figure,
-                material: agent.material,
-                color: agent.color,
-                eyes: agent.eyes,
-                accessory: agent.accessory,
-              }
-            : null,
-      }),
+      needsBot
+        ? botDoAgente({
+            name: agent.name ?? name,
+            handle: agent.handle,
+            role: agent.role,
+            builtin: agent.builtin,
+            id: agent.id ?? agent.color,
+            look:
+              agent.shape || agent.figure || agent.material
+                ? {
+                    shape: agent.shape,
+                    figure: agent.figure,
+                    material: agent.material,
+                    color: agent.color,
+                    eyes: agent.eyes,
+                    accessory: agent.accessory,
+                  }
+                : null,
+          })
+        : null,
     [
+      needsBot,
       agent.name,
       name,
       agent.handle,
@@ -173,13 +124,7 @@ function AgentAvatarView({
       agent.accessory,
     ],
   );
-  const spec = useMemo(() => kitFaceSpec(bot), [bot]);
-  const estado = resolveBotState({ estado: estadoProp, bodyless, expression, mode });
-  const photo = useMemo(() => photoSource(agent.photo ?? null, serverUrl(), appHeaders(lastCookie())), [agent.photo]);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (photo?.uri) setFailed(false);
-  }, [photo?.uri]);
+  const spec = useMemo(() => (bot ? kitFaceSpec(bot) : null), [bot]);
   // The photo animated in the state it is in (doug-0167), where it moves at all: the still photo otherwise, and when
   // the GIF doesn't load. expo-image plays a GIF on both systems.
   const moodPath = photo && live ? agent.photoMoods?.[photoMoodOfState(estado)] : undefined;
@@ -193,7 +138,7 @@ function AgentAvatarView({
     ? tr(working ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
     : tr("mobile.a11y.agentPlain");
   const inset = Math.round(size * PHOTO_INSET);
-  const seedKey = agent.id ?? agent.handle ?? agent.name ?? name ?? spec.nome;
+  const seedKey = agent.id ?? agent.handle ?? agent.name ?? name ?? spec?.nome ?? "";
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
@@ -236,7 +181,7 @@ function AgentAvatarView({
             },
           ]}
         />
-      ) : (
+      ) : bot && spec ? (
         <BotVivoMobile
           spec={spec}
           estado={estado}
@@ -245,7 +190,7 @@ function AgentAvatarView({
           live={live}
           material={bot.materialDoKit}
         />
-      )}
+      ) : null}
     </View>
   );
 }

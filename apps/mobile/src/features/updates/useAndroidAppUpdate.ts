@@ -156,7 +156,7 @@ export async function checkForAndroidUpdate(force = false): Promise<"available" 
       const now = Date.now();
       if (!isNewerAndroidApk(installed, remote)) {
         try {
-          apkUpdaterNative?.clearDownloaded();
+          void Promise.resolve(apkUpdaterNative?.clearDownloaded()).catch(() => {});
         } catch {
           // Non-fatal cleanup
         }

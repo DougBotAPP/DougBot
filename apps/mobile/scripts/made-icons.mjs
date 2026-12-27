@@ -54,11 +54,15 @@ function jobs() {
   return list;
 }
 
-function draw(dir, job) {
+function draw(dir, job, madeDirs) {
   const svg = job.layer === "legacy" ? rounded(iconSvg(job.icon)) : iconSvg(job.icon, job.layer);
   const bytes = job.opaque ? opaquePng(svg, job.width) : png(svg, job.width);
   const full = join(dir, job.path);
-  mkdirSync(dirname(full), { recursive: true });
+  const parent = dirname(full);
+  if (!madeDirs.has(parent)) {
+    mkdirSync(parent, { recursive: true });
+    madeDirs.add(parent);
+  }
   writeFileSync(full, bytes);
 }
 
@@ -80,8 +84,9 @@ export async function writeMadeIcons(dir, threads = Math.max(1, Math.min(8, avai
 
 if (!isMainThread) {
   const { dir, part, threads } = workerData;
+  const madeDirs = new Set();
   jobs().forEach((job, i) => {
-    if (i % threads === part) draw(dir, job);
+    if (i % threads === part) draw(dir, job, madeDirs);
   });
 } else if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [, , dir] = process.argv;
