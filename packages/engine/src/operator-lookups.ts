@@ -1,12 +1,13 @@
 import {
   and,
   asc,
-  count,
   type Database,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
+  lte,
   or,
   rowsOf,
   type SQL,
@@ -40,7 +41,6 @@ const {
   channels,
   channelMembers,
   messages,
-  agentRuns,
   issues,
   artifacts,
   machines,
@@ -52,7 +52,19 @@ const {
   contextItems,
 } = schema;
 
-const asDate = (v: string | Date) => new Date(v);
+const asNullableDate = (v: string | Date | null) => (v ? new Date(v) : null);
+
+/** Extracts `[lo, hi]` timestamp bounds (±5 min) from a UUIDv7 so queries on partitioned `messages` prune partitions. */
+function uuidv7CreatedBounds(id: string): [Date, Date] | null {
+  if (id.length !== 36 || id[14] !== "7") return null;
+  const variant = id[19];
+  if (variant !== "8" && variant !== "9" && variant !== "a" && variant !== "b") return null;
+  const msVal = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  // Sanity window: 2020-01-01 to 2100-01-01 UTC.
+  if (!Number.isFinite(msVal) || msVal < 1_577_836_800_000 || msVal > 4_102_444_800_000) return null;
+  const marginMs = 5 * 60_000;
+  return [new Date(msVal - marginMs), new Date(msVal + marginMs)];
+}
 
 /** A page of accounts ends at this key: `[createdAt (ms), id]`. An account's id is not a uuid. */
 const UserCursor = z.tuple([z.iso.datetime(), z.string().min(1).max(200)]);
@@ -68,10 +80,6 @@ export interface OperatorUserQuery extends PageQuery {
   /** Part of an address or of a name; any case, matched literally. */
   q?: string;
 }
-
-// In a select list over one table drizzle writes columns without their table, so in a subquery a bare
-// "id" would be the subquery's own: the outer row is named in full.
-const USER_ID = sql.raw(`"users"."id"`);
 
 /** Accounts by their address, or by part of an address or of a name: newest first, in keyset pages. */
 export async function operatorFindUsers(db: Database, query: OperatorUserQuery) {
@@ -89,8 +97,6 @@ export async function operatorFindUsers(db: Database, query: OperatorUserQuery) 
       blockedAt: users.blockedAt,
       blockedReason: users.blockedReason,
       deletionDueAt: users.deletionDueAt,
-      lastSignInAt: sql<Date | null>`(select max(${sessions.createdAt}) from ${sessions}
-        where ${sessions.userId} = ${USER_ID})`.mapWith(asDate),
     })
     .from(users)
     .where(
@@ -108,35 +114,55 @@ export async function operatorFindUsers(db: Database, query: OperatorUserQuery) 
   const page = pageOf(rows, query.limit, (u) => [u.createdAt, u.id]);
   const ids = page.items.map((u) => u.id);
   // One account can be in every workspace of the instance: each one's list is cut in the database.
-  const memberships =
+  const [sessionRows, memberships] =
     ids.length === 0
-      ? []
-      : rowsOf<{
-          userId: string;
-          orgId: string;
-          name: string;
-          role: "owner" | "admin" | "member";
-          total: string | number;
-        }>(
-          await db.execute(sql`
-            select m.user_id as "userId", m.org_id as "orgId", o.name as "name", m.total as "total",
-              ${operatorRole(sql`m.org_id`, sql`m.user_id`, sql`m.role`)} as "role"
-            from (
-              select om.org_id, om.user_id, om.role,
-                row_number() over (partition by om.user_id order by om.created_at, om.org_id) as n,
-                count(*) over (partition by om.user_id) as total
-              from ${organizationMembers} om
-              where ${inArray(sql`om.user_id`, ids)}
-            ) m
-            join ${organizations} o on o.id = m.org_id
-            where m.n <= ${OPERATOR_USER_ORGS}
-            order by m.user_id, m.n`),
-        );
+      ? [[], []]
+      : await Promise.all([
+          db
+            .select({
+              userId: sessions.userId,
+              last: sql<Date | null>`max(${sessions.createdAt})`.mapWith(asNullableDate),
+            })
+            .from(sessions)
+            .where(inArray(sessions.userId, ids))
+            .groupBy(sessions.userId),
+          db
+            .execute(sql`
+              select m.user_id as "userId", m.org_id as "orgId", o.name as "name", m.total as "total",
+                ${operatorRole(sql`m.org_id`, sql`m.user_id`, sql`m.role`)} as "role"
+              from (
+                select om.org_id, om.user_id, om.role,
+                  row_number() over (partition by om.user_id order by om.created_at, om.org_id) as n,
+                  count(*) over (partition by om.user_id) as total
+                from ${organizationMembers} om
+                where ${inArray(sql`om.user_id`, ids)}
+              ) m
+              join ${organizations} o on o.id = m.org_id
+              where m.n <= ${OPERATOR_USER_ORGS}
+              order by m.user_id, m.n`)
+            .then(
+              rowsOf<{
+                userId: string;
+                orgId: string;
+                name: string;
+                role: "owner" | "admin" | "member";
+                total: string | number;
+              }>,
+            ),
+        ]);
+  const lastSignInByUser = new Map(sessionRows.map((s) => [s.userId, s.last]));
+  const membershipsByUser = new Map<string, typeof memberships>();
+  for (const m of memberships) {
+    const list = membershipsByUser.get(m.userId);
+    if (list) list.push(m);
+    else membershipsByUser.set(m.userId, [m]);
+  }
   return {
     users: page.items.map((u) => {
-      const own = memberships.filter((m) => m.userId === u.id);
+      const own = membershipsByUser.get(u.id) ?? [];
       return {
         ...u,
+        lastSignInAt: lastSignInByUser.get(u.id) ?? null,
         orgs: own.map(({ orgId, name, role }) => ({ orgId, name, role })),
         orgCount: Number(own[0]?.total ?? 0),
       };
@@ -224,8 +250,6 @@ export async function operatorMembers(db: Database, orgId: string, query: PageQu
 
 export const OPERATOR_CHANNEL_KINDS = ["channel", "dm", "task", "file"] as const;
 
-const CHANNEL_ID = sql.raw(`"channels"."id"`);
-
 /**
  * A workspace's channels, direct conversations and tasks' and live files' conversations, newest first, in keyset
  * pages: how many people and agents are in each, never what was said there. Null: no such workspace.
@@ -236,34 +260,53 @@ export async function operatorChannels(
   query: PageQuery & { kind?: (typeof OPERATOR_CHANNEL_KINDS)[number] },
 ) {
   const after = query.cursor ? decodeCursor(query.cursor, UuidCursor) : null;
-  if (!(await orgExists(db, orgId))) return null;
   const createdAt = ms(channels.createdAt);
-  const rows = await db
-    .select({
-      id: channels.id,
-      name: channels.name,
-      kind: channels.kind,
-      visibility: channels.visibility,
-      people: sql<number>`(select count(*) from ${channelMembers}
-        where ${channelMembers.channelId} = ${CHANNEL_ID} and ${channelMembers.userId} is not null)`.mapWith(Number),
-      agents: sql<number>`(select count(*) from ${channelMembers}
-        where ${channelMembers.channelId} = ${CHANNEL_ID} and ${channelMembers.agentId} is not null)`.mapWith(Number),
-      createdAt,
-      archivedAt: channels.archivedAt,
-      deletedAt: channels.deletedAt,
-    })
-    .from(channels)
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        query.kind ? eq(channels.kind, query.kind) : undefined,
-        after ? sql`(${createdAt}, ${channels.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : undefined,
-      ),
-    )
-    .orderBy(desc(createdAt), desc(channels.id))
-    .limit(query.limit + 1);
+  const [exists, rows] = await Promise.all([
+    orgExists(db, orgId),
+    db
+      .select({
+        id: channels.id,
+        name: channels.name,
+        kind: channels.kind,
+        visibility: channels.visibility,
+        createdAt,
+        archivedAt: channels.archivedAt,
+        deletedAt: channels.deletedAt,
+      })
+      .from(channels)
+      .where(
+        and(
+          eq(channels.orgId, orgId),
+          query.kind ? eq(channels.kind, query.kind) : undefined,
+          after ? sql`(${createdAt}, ${channels.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : undefined,
+        ),
+      )
+      .orderBy(desc(createdAt), desc(channels.id))
+      .limit(query.limit + 1),
+  ]);
+  if (!exists) return null;
   const page = pageOf(rows, query.limit, (c) => [c.createdAt, c.id]);
-  return { channels: page.items, next: page.next };
+  const ids = page.items.map((c) => c.id);
+  const counts =
+    ids.length === 0
+      ? []
+      : await db
+          .select({
+            channelId: channelMembers.channelId,
+            people: sql<number>`count(${channelMembers.userId})::int`,
+            agents: sql<number>`count(${channelMembers.agentId})::int`,
+          })
+          .from(channelMembers)
+          .where(and(eq(channelMembers.orgId, orgId), inArray(channelMembers.channelId, ids)))
+          .groupBy(channelMembers.channelId);
+  const countsByChannel = new Map(counts.map((c) => [c.channelId, c]));
+  return {
+    channels: page.items.map((c) => {
+      const m = countsByChannel.get(c.id);
+      return { ...c, people: Number(m?.people ?? 0), agents: Number(m?.agents ?? 0) };
+    }),
+    next: page.next,
+  };
 }
 
 // ── A workspace's agents ─────────────────────────────────────────────────────
@@ -346,42 +389,43 @@ export const operatorAccountColumns = {
  * skills, routines and memories it has. Never its instructions nor the text of any of those. Null: no such agent.
  */
 export async function operatorAgent(db: Database, agentId: string) {
-  const [agent] = await db
-    .select({ ...agentColumns, previousHandles: agents.previousHandles })
-    .from(agents)
-    .where(eq(agents.id, agentId));
-  if (!agent) return null;
-  const { orgId } = agent;
-  const [credentials, accounts, computers, inChannels, skillCount, routineCount, memoryCount] = await Promise.all([
-    agent.credentialId
-      ? db
-          .select({
-            id: providerCredentials.id,
-            provider: providerCredentials.provider,
-            revokedAt: providerCredentials.revokedAt,
-          })
-          .from(providerCredentials)
-          .where(and(eq(providerCredentials.orgId, orgId), eq(providerCredentials.id, agent.credentialId)))
-      : [],
-    agent.accountId
-      ? db
-          .select(operatorAccountColumns)
-          .from(machineAccounts)
-          .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, agent.accountId)))
-      : [],
-    agent.machineId
-      ? db
-          .select({
-            id: machines.id,
-            name: machines.name,
-            kind: machines.kind,
-            online: machines.online,
-            lastSeenAt: machines.lastSeenAt,
-            deletedAt: machines.deletedAt,
-          })
-          .from(machines)
-          .where(and(eq(machines.orgId, orgId), eq(machines.id, agent.machineId)))
-      : [],
+  const [[row], inChannels] = await Promise.all([
+    db
+      .select({
+        agent: { ...agentColumns, previousHandles: agents.previousHandles },
+        credential: {
+          id: providerCredentials.id,
+          provider: providerCredentials.provider,
+          revokedAt: providerCredentials.revokedAt,
+        },
+        account: operatorAccountColumns,
+        machine: {
+          id: machines.id,
+          name: machines.name,
+          kind: machines.kind,
+          online: machines.online,
+          lastSeenAt: machines.lastSeenAt,
+          deletedAt: machines.deletedAt,
+        },
+        skillCount: sql<number>`(select count(*)::int from ${agentSkills}
+          inner join ${skills} on ${skills.id} = ${agentSkills.skillId}
+          where ${agentSkills.agentId} = ${agents.id} and ${agentSkills.enabled} = true and ${skills.deletedAt} is null)`,
+        routineCount: sql<number>`(select count(*)::int from ${routines}
+          where ${routines.agentId} = ${agents.id} and ${routines.deletedAt} is null)`,
+        memoryCount: sql<number>`(select count(*)::int from ${contextItems}
+          where ${contextItems.agentId} = ${agents.id} and ${contextItems.status} = 'active')`,
+      })
+      .from(agents)
+      .leftJoin(
+        providerCredentials,
+        and(eq(providerCredentials.orgId, agents.orgId), eq(providerCredentials.id, agents.credentialId)),
+      )
+      .leftJoin(
+        machineAccounts,
+        and(eq(machineAccounts.orgId, agents.orgId), eq(machineAccounts.id, agents.brainAccountId)),
+      )
+      .leftJoin(machines, and(eq(machines.orgId, agents.orgId), eq(machines.id, agents.machineId)))
+      .where(eq(agents.id, agentId)),
     db
       .select({ id: channels.id, name: channels.name, autoReply: channelMembers.autoReply })
       .from(channelMembers)
@@ -389,27 +433,14 @@ export async function operatorAgent(db: Database, agentId: string) {
       .where(and(eq(channelMembers.agentId, agentId), eq(channels.kind, "channel"), isNull(channels.deletedAt)))
       .orderBy(asc(channels.name))
       .limit(OPERATOR_AGENT_CHANNELS),
-    db
-      .select({ n: count() })
-      .from(agentSkills)
-      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
-      .where(and(eq(agentSkills.agentId, agentId), eq(agentSkills.enabled, true), isNull(skills.deletedAt))),
-    db
-      .select({ n: count() })
-      .from(routines)
-      .where(and(eq(routines.agentId, agentId), isNull(routines.deletedAt))),
-    db
-      .select({ n: count() })
-      .from(contextItems)
-      .where(and(eq(contextItems.agentId, agentId), eq(contextItems.status, "active"))),
   ]);
-  const credential = credentials[0] ?? null;
-  const machine = computers[0];
+  if (!row) return null;
+  const { agent, credential, account, machine } = row;
   return {
     ...withHold(agent),
     provider: credential?.provider ?? modelInfo(agent.model)?.provider ?? null,
-    credential,
-    account: accounts[0] ?? null,
+    credential: credential ?? null,
+    account: account ?? null,
     machine: machine
       ? {
           id: machine.id,
@@ -421,9 +452,9 @@ export async function operatorAgent(db: Database, agentId: string) {
       : null,
     channels: inChannels,
     counts: {
-      skills: skillCount[0]?.n ?? 0,
-      routines: routineCount[0]?.n ?? 0,
-      memories: memoryCount[0]?.n ?? 0,
+      skills: Number(row.skillCount ?? 0),
+      routines: Number(row.routineCount ?? 0),
+      memories: Number(row.memoryCount ?? 0),
     },
   };
 }
@@ -559,32 +590,15 @@ const findMessages = async (db: Database, where: Where) =>
       .limit(OPERATOR_RESOLVE_MAX)
   ).map(matchOf("message"));
 
-const findRuns = async (db: Database, where: Where) =>
-  (
-    await db
-      .select({
-        id: agentRuns.id,
-        orgId: agentRuns.orgId,
-        agentId: agentRuns.agentId,
-        channelId: agentRuns.channelId,
-        threadRootId: agentRuns.threadRootId,
-        createdAt: agentRuns.createdAt,
-      })
-      .from(agentRuns)
-      .where(where)
-      .orderBy(asc(agentRuns.id))
-      .limit(OPERATOR_RESOLVE_MAX)
-  ).map(matchOf("run"));
-
 const findTasks = async (db: Database, where: Where) =>
   (
     await db
       .select({
         id: issues.id,
         orgId: issues.orgId,
-        number: issues.number,
         channelId: issues.conversationChannelId,
         threadRootId: issues.conversationRootId,
+        number: issues.number,
         createdAt: issues.createdAt,
       })
       .from(issues)
@@ -610,53 +624,118 @@ const findFiles = async (db: Database, where: Where) =>
       .limit(OPERATOR_RESOLVE_MAX)
   ).map(matchOf("file"));
 
-const findComputers = async (db: Database, where: Where) =>
-  (
-    await db
-      .select({ id: machines.id, orgId: machines.orgId, name: machines.name, createdAt: machines.createdAt })
-      .from(machines)
-      .where(where)
-      .orderBy(asc(machines.id))
-      .limit(OPERATOR_RESOLVE_MAX)
-  ).map(matchOf("computer"));
-
-const findAiAccounts = async (db: Database, where: Where) =>
-  (
-    await db
-      .select({ id: machineAccounts.id, orgId: machineAccounts.orgId, createdAt: machineAccounts.createdAt })
-      .from(machineAccounts)
-      .where(where)
-      .orderBy(asc(machineAccounts.id))
-      .limit(OPERATOR_RESOLVE_MAX)
-  ).map(matchOf("ai_account"));
-
 /** Everything whose id is in `lo`..`hi` (one id, or the ids starting alike), in `orgId` when given. */
 async function findById(db: Database, lo: string, hi: string, orgId: string | undefined): Promise<OperatorMatch[]> {
-  const idIn = (id: unknown, org: unknown) =>
-    and(sql`${id} between ${lo}::uuid and ${hi}::uuid`, orgId ? sql`${org} = ${orgId}::uuid` : undefined);
-  const found = await Promise.all([
-    lo === hi && (!orgId || orgId === lo)
-      ? db
-          .select({
-            id: organizations.id,
-            orgId: organizations.id,
-            name: organizations.name,
-            createdAt: organizations.createdAt,
-          })
-          .from(organizations)
-          .where(eq(organizations.id, lo))
-          .then((rows) => rows.map(matchOf("workspace")))
-      : [],
-    findAgents(db, idIn(agents.id, agents.orgId)),
-    findChannels(db, idIn(channels.id, channels.orgId)),
-    findMessages(db, idIn(messages.id, messages.orgId)),
-    findRuns(db, idIn(agentRuns.id, agentRuns.orgId)),
-    findTasks(db, idIn(issues.id, issues.orgId)),
-    findFiles(db, idIn(artifacts.id, artifacts.orgId)),
-    findComputers(db, idIn(machines.id, machines.orgId)),
-    findAiAccounts(db, idIn(machineAccounts.id, machineAccounts.orgId)),
-  ]);
-  return found.flat();
+  const exact = lo === hi;
+  const idPred = (col: SQL) => (exact ? sql`${col} = ${lo}::uuid` : sql`${col} between ${lo}::uuid and ${hi}::uuid`);
+  const scope = (col: SQL, orgCol: SQL) => (orgId ? sql`${idPred(col)} and ${orgCol} = ${orgId}::uuid` : idPred(col));
+  const msgBounds = exact ? uuidv7CreatedBounds(lo) : null;
+  const msgScope = msgBounds
+    ? sql`${scope(sql`id`, sql`org_id`)} and created_at >= ${msgBounds[0].toISOString()}::timestamptz and created_at <= ${msgBounds[1].toISOString()}::timestamptz`
+    : scope(sql`id`, sql`org_id`);
+
+  const branches: SQL[] = [];
+  if (exact && (!orgId || orgId === lo)) {
+    branches.push(sql`(
+      select 0 as ord, 'workspace'::text as kind, id, id as org_id, name,
+        null::text as handle, null::uuid as channel_id, null::uuid as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, null::int as number, null::int as version, created_at
+      from organizations where id = ${lo}::uuid
+    )`);
+  }
+  branches.push(
+    sql`(
+      select 1 as ord, 'agent'::text as kind, id, org_id, name, handle,
+        null::uuid as channel_id, null::uuid as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, null::int as number, null::int as version, created_at
+      from agents where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 2 as ord,
+        case kind::text
+          when 'dm' then 'dm'
+          when 'task' then 'task_conversation'
+          when 'file' then 'file_conversation'
+          else 'channel'
+        end as kind,
+        id, org_id,
+        case when kind = 'channel' then name else null end as name,
+        null::text as handle, null::uuid as channel_id, null::uuid as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, null::int as number, null::int as version, created_at
+      from channels where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 3 as ord, 'message'::text as kind, id, org_id, null::text as name, null::text as handle,
+        channel_id, thread_id as thread_root_id, author_agent_id as agent_id, agent_run_id as run_id,
+        null::int as number, null::int as version, created_at
+      from messages where ${msgScope} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 4 as ord, 'run'::text as kind, id, org_id, null::text as name, null::text as handle,
+        channel_id, thread_root_id, agent_id, null::uuid as run_id,
+        null::int as number, null::int as version, created_at
+      from agent_runs where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 5 as ord, 'task'::text as kind, id, org_id, null::text as name, null::text as handle,
+        conversation_channel_id as channel_id, conversation_root_id as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, number, null::int as version, created_at
+      from issues where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 6 as ord, 'file'::text as kind, id, org_id, null::text as name, null::text as handle,
+        channel_id, thread_id as thread_root_id, null::uuid as agent_id, null::uuid as run_id,
+        null::int as number, current_version as version, created_at
+      from artifacts where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 7 as ord, 'computer'::text as kind, id, org_id, name, null::text as handle,
+        null::uuid as channel_id, null::uuid as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, null::int as number, null::int as version, created_at
+      from machines where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+    sql`(
+      select 8 as ord, 'ai_account'::text as kind, id, org_id, null::text as name, null::text as handle,
+        null::uuid as channel_id, null::uuid as thread_root_id,
+        null::uuid as agent_id, null::uuid as run_id, null::int as number, null::int as version, created_at
+      from machine_accounts where ${scope(sql`id`, sql`org_id`)} order by id asc limit ${OPERATOR_RESOLVE_MAX}
+    )`,
+  );
+
+  const rows = rowsOf<{
+    kind: OperatorMatch["kind"];
+    id: string;
+    org_id: string | null;
+    name: string | null;
+    handle: string | null;
+    channel_id: string | null;
+    thread_root_id: string | null;
+    agent_id: string | null;
+    run_id: string | null;
+    number: number | null;
+    version: number | null;
+    created_at: string | Date;
+  }>(
+    await db.execute(
+      sql`select * from (${sql.join(branches, sql` union all `)}) found order by ord asc, id asc limit ${OPERATOR_RESOLVE_MAX}`,
+    ),
+  );
+
+  return rows.map((r) => ({
+    ...NOTHING,
+    kind: r.kind,
+    id: r.id,
+    orgId: r.org_id,
+    name: r.name,
+    handle: r.handle,
+    channelId: r.channel_id,
+    threadRootId: r.thread_root_id,
+    agentId: r.agent_id,
+    runId: r.run_id,
+    number: r.number === null ? null : Number(r.number),
+    version: r.version === null ? null : Number(r.version),
+    createdAt: new Date(r.created_at),
+  }));
 }
 
 async function matchesOf(
@@ -674,7 +753,13 @@ async function matchesOf(
   const message = parseMessageLink(path);
   if (message) {
     const here = !orgId || orgId === message.orgId;
-    const where = and(eq(messages.orgId, message.orgId), eq(messages.id, message.messageId));
+    const bounds = uuidv7CreatedBounds(message.messageId.toLowerCase());
+    const where = and(
+      eq(messages.orgId, message.orgId),
+      eq(messages.id, message.messageId),
+      bounds ? gte(messages.createdAt, bounds[0]) : undefined,
+      bounds ? lte(messages.createdAt, bounds[1]) : undefined,
+    );
     return { form: "message_link", matches: here ? await findMessages(db, where) : [] };
   }
   const file = parseFileLink(path);

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
-import { createAgent } from "@dougbot/engine";
+import { countQueries, eq, schema } from "@dougbot/db";
+import { createAgent, sharedMarketplaceItem } from "@dougbot/engine";
 import { previewLine, withSharedPreview } from "../src/http/shared-page";
 import { browser, createTestServer, signUp, type TestServer } from "./harness";
 
@@ -44,10 +44,19 @@ test("a bot's link is read without a session and added to another person's works
   // Anyone reads it, with no cookie at all, but only the start of its instructions; signed in, all of them.
   const page = await server.app.request(`/api/app/marketplace-share/${share.shareId}`);
   expect(page.status).toBe(200);
+  const shareEtag = page.headers.get("etag");
+  expect(shareEtag).toMatch(/^W\/"[0-9a-f]+"$/);
+  const page304 = await server.app.request(`/api/app/marketplace-share/${share.shareId}`, {
+    headers: { "if-none-match": shareEtag ?? "" },
+  });
+  expect(page304.status).toBe(304);
   const item = (await page.json()) as { name: string; preview: boolean; bot: { instructions: string } };
   expect(item.name).toBe("Garimpo");
   expect(item.preview).toBe(true);
   expect(item.bot.instructions).toBe("Leia os…");
+  const singleSql = await countQueries(() => sharedMarketplaceItem({ db: server.db }, share.shareId));
+  expect(singleSql.queries).toBe(1);
+  expect(singleSql.result?.installCount).toBe(0);
   const whole = (await (await ana.person(`/api/app/marketplace-share/${share.shareId}`)).json()) as {
     preview: boolean;
     bot: { instructions: string };
@@ -61,6 +70,9 @@ test("a bot's link is read without a session and added to another person's works
     json: {},
   });
   expect(added.status).toBe(201);
+  const afterInstall = await countQueries(() => sharedMarketplaceItem({ db: server.db }, share.shareId));
+  expect(afterInstall.queries).toBe(1);
+  expect(afterInstall.result?.installCount).toBe(1);
   const result = (await added.json()) as { kind: string; agentId: string };
   expect(result.kind).toBe("bot");
   const [copy] = await server.db.select().from(schema.agents).where(eq(schema.agents.id, result.agentId));

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { DESKTOP_TEXT_PROTOCOL } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
 import {
   createSessionScreening,
   enableOperatorEvents,
@@ -353,4 +353,96 @@ test("no review without a reason and who reads; an unknown id is a 404 and leave
   expect((await review(`message/${id}`)).status).toBe(400);
   expect((await review("run/not-a-uuid")).status).toBe(400);
   expect(await views()).toBe(before);
+});
+
+test("large tool steps truncate in SQL while keeping key: value formatting, credential masking, and 1-SQL task reads", async () => {
+  const [msg] = await t.db
+    .insert(schema.messages)
+    .values({
+      orgId: org.orgId,
+      channelId: org.channelId,
+      authorType: "person",
+      body: "run large tool",
+    })
+    .returning();
+  if (!msg) throw new Error("no message");
+  const [run] = await t.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: org.orgId,
+      agentId: org.agentId,
+      channelId: org.channelId,
+      threadRootId: msg.id,
+      triggerMessageId: msg.id,
+      trigger: "mention",
+      hop: 1,
+      status: "done",
+    })
+    .returning();
+  if (!run) throw new Error("no run");
+  await t.db.insert(schema.agentRunSteps).values([
+    {
+      orgId: org.orgId,
+      runId: run.id,
+      seq: 1,
+      kind: "tool_call",
+      data: {
+        toolUseId: "tu-large",
+        name: "deploy",
+        input: {
+          env: "prod",
+          token: SECRETS.github,
+          payload: "x".repeat(40_000),
+        },
+      },
+    },
+    {
+      orgId: org.orgId,
+      runId: run.id,
+      seq: 2,
+      kind: "tool_result",
+      data: {
+        toolUseId: "tu-large",
+        isError: false,
+        content: `${["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ")}\n${SECRETS.privateKey}\n${"A".repeat(40_000)}\n${["-----END", "RSA PRIVATE KEY-----"].join(" ")}`,
+      },
+    },
+  ]);
+
+  const { text } = await body<{ text: string }>(await review(`run/${run.id}`));
+  expect(text).toContain("Tool call 1: deploy");
+  expect(text).toContain("env: prod");
+  expect(text).toContain("token: ***");
+  expect(text).toContain("payload: ");
+  expect(text).toContain("••••");
+  expectNoSecret(text);
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(REVIEW_MAX_BYTES);
+
+  // Task review joins machine_tasks + agent_runs + messages in 1 SELECT (+ 1 content.viewed insert).
+  const [machine] = await t.db.insert(schema.machines).values({ orgId: org.orgId, name: "Runner" }).returning();
+  if (!machine) throw new Error("no machine");
+  const [task] = await t.db
+    .insert(schema.machineTasks)
+    .values({
+      orgId: org.orgId,
+      agentId: org.agentId,
+      machineId: machine.id,
+      channelId: org.channelId,
+      runId: run.id,
+      title: "Big task",
+      executor: "shell",
+      command: `echo ${"z".repeat(10_000)}`,
+      prompt: `prompt ${SECRETS.anthropic}`,
+      result: `ok ${"r".repeat(10_000)}`,
+      status: "done",
+    })
+    .returning();
+  if (!task) throw new Error("no task");
+  const taskQ = await countQueries(() => review(`task/${task.id}`, "reason=audit&operator=ops"));
+  expect(taskQ.result.status).toBe(200);
+  expect(taskQ.queries).toBeLessThanOrEqual(2);
+  const taskBody = await body<{ text: string }>(taskQ.result);
+  expect(taskBody.text).toContain("run large tool");
+  expect(taskBody.text).toContain("Big task");
+  expectNoSecret(taskBody.text);
 });

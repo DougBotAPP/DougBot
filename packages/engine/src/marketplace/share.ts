@@ -1,4 +1,4 @@
-import { and, count, type Database, desc, eq, isNotNull, schema } from "@dougbot/db";
+import { and, count, type Database, desc, eq, isNotNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -410,9 +410,17 @@ function feedBase(shareId: string, item: MarketplaceFeedItem, installCount: numb
  */
 export async function sharedMarketplaceItem(deps: ShareDeps, shareId: string): Promise<SharedMarketplaceItem | null> {
   const { db } = deps;
-  const listing = await sharedListing(db, shareId);
-  if (!listing) {
-    const shared = SHARE_ID_PATTERN.test(shareId) ? await feedShared(deps, shareId) : null;
+  if (!SHARE_ID_PATTERN.test(shareId)) return null;
+  const [row] = await db
+    .select({
+      listing: marketplaceListings,
+      installs: sql<number>`(select count(*)::int from ${marketplaceInstalls} where ${marketplaceInstalls.listingId} = ${marketplaceListings.id})`,
+    })
+    .from(marketplaceListings)
+    .innerJoin(organizations, eq(organizations.id, marketplaceListings.orgId))
+    .where(and(eq(marketplaceListings.shareId, shareId), isNotNull(marketplaceListings.shareId), openOrg));
+  if (!row) {
+    const shared = await feedShared(deps, shareId);
     if (!shared) return null;
     const [installs] = await db
       .select({ n: count() })
@@ -424,10 +432,7 @@ export async function sharedMarketplaceItem(deps: ShareDeps, shareId: string): P
       shared.item.payload,
     );
   }
-  const [installs] = await db
-    .select({ n: count() })
-    .from(marketplaceInstalls)
-    .where(eq(marketplaceInstalls.listingId, listing.id));
+  const { listing } = row;
   const base: SharedBase = {
     shareId,
     kind: listing.kind,
@@ -438,7 +443,7 @@ export async function sharedMarketplaceItem(deps: ShareDeps, shareId: string): P
     tags: listing.tags,
     authorName: listing.authorName,
     version: listing.version,
-    installCount: Math.max(listing.installCount, Number(installs?.n ?? 0)),
+    installCount: Math.max(listing.installCount, Number(row.installs ?? 0)),
     updatedAt: listing.updatedAt.toISOString(),
   };
   return sharedItemOf(base, listing.kind, listing.payload);

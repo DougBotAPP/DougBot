@@ -1,12 +1,11 @@
 import type { PlatformCredentials } from "@dougbot/adapters";
-import { and, count, type Database, type Executor, eq, gt, gte, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import { and, count, type Database, type Executor, eq, gte, rowsOf, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
 import { ConflictError } from "./errors";
 import { formatBytes } from "./format";
 import type { Judge } from "./judge";
 import { recordOperatorEvent } from "./operator-events";
 import { can, requirePermission } from "./organizations";
-import { storedBytes, usesOwnBucket } from "./storage";
 import { monthStartUtc } from "./usage";
 
 /**
@@ -33,15 +32,7 @@ export interface OrgLimits {
   connectorUsdPerMonth: number | null;
 }
 
-const {
-  organizations,
-  organizationMembers,
-  artifactVersions,
-  skillFiles,
-  usageRecords,
-  liveAssets,
-  connectorUsageDays,
-} = schema;
+const { organizations, organizationMembers, usageRecords, connectorUsageDays } = schema;
 
 /** `usage_records.cost_nano_usd`'s unit, in which the platform cap is kept. */
 const NANO_PER_USD = 1e9;
@@ -146,18 +137,53 @@ const memberCount = async (db: Executor, orgId: string) =>
  * couldn't be accepted.
  */
 export async function assertMemberRoom(db: Executor, orgId: string) {
-  const [org] = await db
-    .select({ limit: organizations.limitMembers })
-    .from(organizations)
-    .where(eq(organizations.id, orgId));
-  if (!org || org.limit === null) return;
+  const { members: limit } = await getOrgLimits(db, orgId);
+  if (limit === null) return;
   const members = await memberCount(db, orgId);
-  if (members >= org.limit) {
-    throw new ConflictError("This workspace is full", "org.members_full", { members, limit: org.limit });
+  if (members >= limit) {
+    throw new ConflictError("This workspace is full", "org.members_full", { members, limit });
   }
 }
 
-const LAST_DAY = sql`now() - interval '24 hours'`;
+/**
+ * Shared CTEs summing both live platform storage (excluding trashed artifacts) and last-24h uploads (including trash)
+ * in a single scan of `artifact_versions`, `skill_files` and `live_assets`.
+ */
+const storageCtesSql = (orgId: string) => sql`
+  with av as (
+    select
+      coalesce(sum(v.size) filter (where a.id is not null and a.deleted_at is null), 0) as total_bytes,
+      coalesce(sum(v.size) filter (where v.created_at > now() - interval '24 hours'), 0) as day_bytes
+    from artifact_versions v
+    left join artifacts a on a.id = v.artifact_id and a.org_id = ${orgId}::uuid
+    where v.org_id = ${orgId}::uuid and v.storage_config_id is null
+  ), sf as (
+    select
+      coalesce(sum(size), 0) as total_bytes,
+      coalesce(sum(size) filter (where created_at > now() - interval '24 hours'), 0) as day_bytes
+    from skill_files
+    where org_id = ${orgId}::uuid and storage_config_id is null and blob_key is not null
+  ), la as (
+    select
+      coalesce(sum(l.size) filter (where a.id is not null and a.deleted_at is null), 0) as total_bytes,
+      coalesce(sum(l.size) filter (where l.created_at > now() - interval '24 hours'), 0) as day_bytes
+    from live_assets l
+    left join artifacts a on a.id = l.artifact_id and a.org_id = ${orgId}::uuid
+    where l.org_id = ${orgId}::uuid and l.storage_config_id is null
+  )`;
+
+const totalStorageExprSql = (orgId: string) => sql`(
+  (select total_bytes from av)
+  + (select total_bytes from sf)
+  + (select total_bytes from la)
+  + (select coalesce(sum(size), 0) from voice_clips where org_id = ${orgId}::uuid and storage_config_id is null and audio_deleted_at is null)
+  + (select coalesce(sum(size), 0) from portal_post_files where org_id = ${orgId}::uuid and storage_config_id is null)
+  + (select coalesce(sum(size), 0) from portal_uploads where org_id = ${orgId}::uuid and storage_config_id is null)
+  + (select coalesce(sum(ld.state_bytes), 0) from live_docs ld inner join artifacts a on a.id = ld.artifact_id where ld.org_id = ${orgId}::uuid and a.org_id = ${orgId}::uuid and a.deleted_at is null)
+  + (select coalesce(sum(bytes_used), 0) from local_app_collections where org_id = ${orgId}::uuid)
+)`;
+
+const dailyUploadExprSql = sql`((select day_bytes from av) + (select day_bytes from sf) + (select day_bytes from la))`;
 
 /**
  * What a workspace keeps on this server's storage (`storedBytes`' platform bytes: the trash left out, so deleting a
@@ -168,41 +194,45 @@ export async function storageUsage(
   db: Executor,
   orgId: string,
 ): Promise<{ usedBytes: number; uploadBytes24h: number }> {
-  const [stored, [files], [skills], [pictures], [collections]] = await Promise.all([
-    storedBytes(db, orgId),
-    db
-      .select({ day: sql<string>`coalesce(sum(${artifactVersions.size}), 0)` })
-      .from(artifactVersions)
-      .where(
-        and(
-          eq(artifactVersions.orgId, orgId),
-          isNull(artifactVersions.storageConfigId),
-          gt(artifactVersions.createdAt, LAST_DAY),
-        ),
-      ),
-    db
-      .select({ day: sql<string>`coalesce(sum(${skillFiles.size}), 0)` })
-      .from(skillFiles)
-      .where(
-        and(
-          eq(skillFiles.orgId, orgId),
-          isNull(skillFiles.storageConfigId),
-          isNotNull(skillFiles.blobKey),
-          gt(skillFiles.createdAt, LAST_DAY),
-        ),
-      ),
-    // Pictures added to live files (ADR 0196 §8): uploads like any other.
-    db
-      .select({ day: sql<string>`coalesce(sum(${liveAssets.size}), 0)` })
-      .from(liveAssets)
-      .where(and(eq(liveAssets.orgId, orgId), isNull(liveAssets.storageConfigId), gt(liveAssets.createdAt, LAST_DAY))),
-    db
-      .select({ bytes: sql<string>`coalesce(sum(${schema.localAppCollections.bytesUsed}),0)` })
-      .from(schema.localAppCollections)
-      .where(eq(schema.localAppCollections.orgId, orgId)),
-  ]);
-  const day = Number(files?.day ?? 0) + Number(skills?.day ?? 0) + Number(pictures?.day ?? 0);
-  return { usedBytes: stored.platformBytes + Number(collections?.bytes ?? 0), uploadBytes24h: day };
+  const [row] = rowsOf<{ used_bytes: string | number; upload_bytes_24h: string | number }>(
+    await db.execute(sql`
+      ${storageCtesSql(orgId)}
+      select
+        ${totalStorageExprSql(orgId)} as used_bytes,
+        ${dailyUploadExprSql} as upload_bytes_24h`),
+  );
+  return { usedBytes: Number(row?.used_bytes ?? 0), uploadBytes24h: Number(row?.upload_bytes_24h ?? 0) };
+}
+
+/** Daily-only upload sum (skips total-only tables and artifact joins when only `uploadBytesPerDay` is set). */
+async function uploadBytes24hOnly(db: Executor, orgId: string): Promise<number> {
+  const [row] = rowsOf<{ upload_bytes_24h: string | number }>(
+    await db.execute(sql`
+      select (
+        (select coalesce(sum(size), 0) from artifact_versions where org_id = ${orgId}::uuid and storage_config_id is null and created_at > now() - interval '24 hours')
+        + (select coalesce(sum(size), 0) from skill_files where org_id = ${orgId}::uuid and storage_config_id is null and blob_key is not null and created_at > now() - interval '24 hours')
+        + (select coalesce(sum(size), 0) from live_assets where org_id = ${orgId}::uuid and storage_config_id is null and created_at > now() - interval '24 hours')
+      ) as upload_bytes_24h`),
+  );
+  return Number(row?.upload_bytes_24h ?? 0);
+}
+
+/** Total-storage-only sum (skips 24h filters and uses inner joins when only `storageBytes` is checked). */
+async function totalStorageOnly(db: Executor, orgId: string): Promise<number> {
+  const [row] = rowsOf<{ used_bytes: string | number }>(
+    await db.execute(sql`
+      select (
+        (select coalesce(sum(v.size), 0) from artifact_versions v inner join artifacts a on a.id = v.artifact_id where v.org_id = ${orgId}::uuid and a.org_id = ${orgId}::uuid and a.deleted_at is null and v.storage_config_id is null)
+        + (select coalesce(sum(size), 0) from skill_files where org_id = ${orgId}::uuid and storage_config_id is null and blob_key is not null)
+        + (select coalesce(sum(l.size), 0) from live_assets l inner join artifacts a on a.id = l.artifact_id where l.org_id = ${orgId}::uuid and a.org_id = ${orgId}::uuid and a.deleted_at is null and l.storage_config_id is null)
+        + (select coalesce(sum(size), 0) from voice_clips where org_id = ${orgId}::uuid and storage_config_id is null and audio_deleted_at is null)
+        + (select coalesce(sum(size), 0) from portal_post_files where org_id = ${orgId}::uuid and storage_config_id is null)
+        + (select coalesce(sum(size), 0) from portal_uploads where org_id = ${orgId}::uuid and storage_config_id is null)
+        + (select coalesce(sum(ld.state_bytes), 0) from live_docs ld inner join artifacts a on a.id = ld.artifact_id where ld.org_id = ${orgId}::uuid and a.org_id = ${orgId}::uuid and a.deleted_at is null)
+        + (select coalesce(sum(bytes_used), 0) from local_app_collections where org_id = ${orgId}::uuid)
+      ) as used_bytes`),
+  );
+  return Number(row?.used_bytes ?? 0);
 }
 
 /**
@@ -217,7 +247,15 @@ export async function assertStorageRoom(db: Executor, orgId: string, incoming: n
   const { storageBytes, uploadBytesPerDay } = await getOrgLimits(db, orgId);
   const perDay = daily ? uploadBytesPerDay : null;
   if (storageBytes === null && perDay === null) return;
-  const { usedBytes, uploadBytes24h } = await storageUsage(db, orgId);
+  let usedBytes = 0;
+  let uploadBytes24h = 0;
+  if (storageBytes !== null && perDay !== null) {
+    ({ usedBytes, uploadBytes24h } = await storageUsage(db, orgId));
+  } else if (storageBytes !== null) {
+    usedBytes = await totalStorageOnly(db, orgId);
+  } else {
+    uploadBytes24h = await uploadBytes24hOnly(db, orgId);
+  }
   if (storageBytes !== null && usedBytes + incoming > storageBytes) {
     throw new ConflictError(
       `The workspace's file storage is full (${formatBytes(usedBytes)} of ${formatBytes(storageBytes)}): nothing was saved. Tell the person who asked: an admin can free space or raise the limit.`,
@@ -388,42 +426,42 @@ export async function connectorBudgetLeft(
   most: number,
   now = new Date(),
 ): Promise<string | null> {
-  const [org] = await db
-    .select({ limit: organizations.limitConnectorNanoUsd })
-    .from(organizations)
-    .where(eq(organizations.id, orgId));
-  if (!org || org.limit === null) return null;
+  const { connectorUsdPerMonth } = await getOrgLimits(db, orgId);
+  if (connectorUsdPerMonth === null) return null;
+  const limit = Math.round(connectorUsdPerMonth * NANO_PER_USD);
   const spent = await connectorSpendNano(db, orgId, now);
-  if (spent + most <= org.limit) return null;
+  if (spent + most <= limit) return null;
   const usd = (nano: number) => `US$ ${(Math.floor(nano / 1e7) / 100).toFixed(2)}`;
-  return `${vendor} budget for this month used: this workspace's ${vendor} calls cost ${usd(spent)} of its ${usd(org.limit)} this month, and this one could cost up to ${usd(most)}. Nothing was done. It comes back on the 1st (UTC). Tell the person who asked.`;
+  return `${vendor} budget for this month used: this workspace's ${vendor} calls cost ${usd(spent)} of its ${usd(limit)} this month, and this one could cost up to ${usd(most)}. Nothing was done. It comes back on the 1st (UTC). Tell the person who asked.`;
 }
 
 /** What the operator reads of a workspace's use against its limits (`GET /orgs/{orgId}`). */
-export async function orgMeters(db: Database, orgId: string) {
-  const [usage, ownStorage, platformUsdThisMonth, connectorUsdThisMonth] = await Promise.all([
-    storageUsage(db, orgId),
-    usesOwnBucket(db, orgId),
-    platformSpendThisMonth(db, orgId),
-    connectorSpendThisMonth(db, orgId),
-  ]);
+export async function orgMeters(db: Database, orgId: string, now = new Date()) {
+  const monthStartIso = monthStartUtc(now).toISOString();
+  const monthStartDay = monthStartIso.slice(0, 10);
+  const [row] = rowsOf<{
+    used_bytes: string | number;
+    upload_bytes_24h: string | number;
+    own_storage: boolean;
+    plat_nano: string | number;
+    conn_nano: string | number;
+  }>(
+    await db.execute(sql`
+      ${storageCtesSql(orgId)}
+      select
+        ${totalStorageExprSql(orgId)} as used_bytes,
+        ${dailyUploadExprSql} as upload_bytes_24h,
+        exists (select 1 from storage_configs where org_id = ${orgId}::uuid and status = 'active') as own_storage,
+        (select coalesce(sum(cost_nano_usd), 0) from usage_records where org_id = ${orgId}::uuid and billed_to = 'platform' and created_at >= ${monthStartIso}::timestamptz) as plat_nano,
+        (select coalesce(sum(cost_nano_usd), 0) from connector_usage_days where org_id = ${orgId}::uuid and day >= ${monthStartDay}) as conn_nano`),
+  );
   return {
-    storageBytes: usage.usedBytes,
-    uploadBytes24h: usage.uploadBytes24h,
-    ownStorage,
-    platformUsdThisMonth,
-    connectorUsdThisMonth,
+    storageBytes: Number(row?.used_bytes ?? 0),
+    uploadBytes24h: Number(row?.upload_bytes_24h ?? 0),
+    ownStorage: Boolean(row?.own_storage),
+    platformUsdThisMonth: Number(row?.plat_nano ?? 0) / NANO_PER_USD,
+    connectorUsdThisMonth: Number(row?.conn_nano ?? 0) / NANO_PER_USD,
   };
-}
-
-/** The payer's name while they are in the workspace, as the members list shows them; else null. */
-async function memberName(db: Executor, orgId: string, userId: string) {
-  const [row] = await db
-    .select({ name: schema.users.name })
-    .from(organizationMembers)
-    .innerJoin(schema.users, eq(schema.users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  return row?.name ?? null;
 }
 
 /**
@@ -431,15 +469,37 @@ async function memberName(db: Executor, orgId: string, userId: string) {
  * full workspace before anyone tries. `members.payer`, when the billing service said who pays: whether it is the
  * viewer, and to whoever manages billing, the payer's name while they are in the workspace.
  */
-export async function orgLimitsView(db: Database, actorId: string, orgId: string) {
+export async function orgLimitsView(db: Database, actorId: string, orgId: string, now = new Date()) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const [limits, members, usage, ownStorage, connectorUsd] = await Promise.all([
+  const canSeePayer = can(membership, "manage_billing");
+  const monthStartDay = monthStartUtc(now).toISOString().slice(0, 10);
+  const [limits, snapRows] = await Promise.all([
     getOrgLimits(db, orgId),
-    memberCount(db, orgId),
-    storageUsage(db, orgId),
-    usesOwnBucket(db, orgId),
-    connectorSpendThisMonth(db, orgId),
+    db.execute(sql`
+      ${storageCtesSql(orgId)}
+      select
+        (select count(*)::int from organization_members where org_id = ${orgId}::uuid) as members,
+        ${totalStorageExprSql(orgId)} as used_bytes,
+        ${dailyUploadExprSql} as upload_bytes_24h,
+        exists (select 1 from storage_configs where org_id = ${orgId}::uuid and status = 'active') as own_storage,
+        (select coalesce(sum(cost_nano_usd), 0) from connector_usage_days where org_id = ${orgId}::uuid and day >= ${monthStartDay}) as conn_nano,
+        ${
+          canSeePayer
+            ? sql`(select u.name from organizations o
+                inner join organization_members om on om.org_id = o.id and om.user_id = o.payer_user_id
+                inner join users u on u.id = om.user_id
+                where o.id = ${orgId}::uuid and o.payer_user_id is not null and o.payer_user_id <> ${actorId})`
+            : sql`null::text`
+        } as payer_name`),
   ]);
+  const [snap] = rowsOf<{
+    members: number;
+    used_bytes: string | number;
+    upload_bytes_24h: string | number;
+    own_storage: boolean;
+    conn_nano: string | number;
+    payer_name: string | null;
+  }>(snapRows);
   const payerId = limits.payerUserId;
   const you = payerId === actorId;
   const payer =
@@ -447,18 +507,22 @@ export async function orgLimitsView(db: Database, actorId: string, orgId: string
       ? null
       : {
           you,
-          name: !you && can(membership, "manage_billing") ? await memberName(db, orgId, payerId) : null,
+          name: !you && canSeePayer ? (snap?.payer_name ?? null) : null,
         };
   return {
     members: {
-      used: members,
+      used: Number(snap?.members ?? 0),
       limit: limits.members,
       max: limits.membersMax,
       canAddSeats: limits.members !== null && limits.membersMax !== null && limits.members < limits.membersMax,
       payer,
     },
-    storage: { usedBytes: usage.usedBytes, limitBytes: limits.storageBytes, ownStorage },
-    uploads: { usedBytes24h: usage.uploadBytes24h, limitBytesPerDay: limits.uploadBytesPerDay },
-    connectors: { usedUsd: connectorUsd, limitUsd: limits.connectorUsdPerMonth },
+    storage: {
+      usedBytes: Number(snap?.used_bytes ?? 0),
+      limitBytes: limits.storageBytes,
+      ownStorage: Boolean(snap?.own_storage),
+    },
+    uploads: { usedBytes24h: Number(snap?.upload_bytes_24h ?? 0), limitBytesPerDay: limits.uploadBytesPerDay },
+    connectors: { usedUsd: Number(snap?.conn_nano ?? 0) / NANO_PER_USD, limitUsd: limits.connectorUsdPerMonth },
   };
 }

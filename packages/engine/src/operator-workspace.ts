@@ -1,5 +1,21 @@
 import { isObject } from "@dougbot/adapters";
-import { and, count, type Database, desc, eq, gt, gte, inArray, isNull, lt, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  count,
+  type Database,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  notInArray,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { AUDIENCE_MODES } from "./audience";
 import { connectorKeyOf } from "./connector-usage";
 import { CUSTOM_PREFIX } from "./connectors/custom";
@@ -341,15 +357,6 @@ export async function operatorAudit(db: Database, orgId: string, query: Operator
 export const OPERATOR_ASK_KINDS = ["approval", "question", "secret", "handoff", "consultation"] as const;
 type AskKind = (typeof OPERATOR_ASK_KINDS)[number];
 
-/** The states in which an ask of each kind still waits. */
-const WAITING: Record<AskKind, string[]> = {
-  approval: ["pending"],
-  question: ["open"],
-  secret: ["pending"],
-  handoff: ["pending", "active"],
-  consultation: ["open"],
-};
-
 interface Ask {
   kind: AskKind;
   id: string;
@@ -369,6 +376,8 @@ interface Ask {
   expiresAt: Date;
   resolvedAt: Date | null;
 }
+
+type KeyedAsk = Ask & { storedAt: string };
 
 /** What only some kinds of ask have. */
 const NOT_ITS_KIND = {
@@ -406,39 +415,79 @@ export interface OperatorAskQuery extends PageQuery {
  */
 export async function operatorAsks(db: Database, orgId: string, query: OperatorAskQuery) {
   const after = query.cursor ? decodeCursor(query.cursor, UuidCursor) : null;
-  if (!(await orgExists(db, orgId))) return null;
   const more = query.limit + 1;
-  type Asked = { orgId: unknown; id: unknown; createdAt: unknown; status: unknown };
-  /** Where a kind's rows are in the page asked for, and their time as it orders them. */
-  const asked = (kind: AskKind, t: Asked, agent: unknown, run: unknown) => {
-    const at = ms(t.createdAt);
-    const waiting = sql`${t.status}::text in (${sql.join(
-      WAITING[kind].map((s) => sql`${s}`),
-      sql`, `,
-    )})`;
-    const where = and(
+  type Asked = { orgId: unknown; id: unknown; createdAt: unknown };
+  // Native typed status predicates and raw `createdAt` ordering keep enum/partial/composite indexes usable.
+  const whereOf = (kind: AskKind, t: Asked, agent: unknown, run: unknown, statusCond: SQL | undefined) => ({
+    wanted: !query.kind || query.kind === kind,
+    where: and(
       sql`${t.orgId} = ${orgId}::uuid`,
       query.agentId ? sql`${agent} = ${query.agentId}::uuid` : undefined,
       query.runId ? sql`${run} = ${query.runId}::uuid` : undefined,
-      query.open === undefined ? undefined : query.open ? waiting : sql`not ${waiting}`,
+      statusCond,
       query.from ? sql`${t.createdAt} >= ${query.from.toISOString()}::timestamptz` : undefined,
       query.to ? sql`${t.createdAt} < ${query.to.toISOString()}::timestamptz` : undefined,
-      olderThan(at, t.id, after),
-    );
-    return { at, where, wanted: !query.kind || query.kind === kind };
-  };
-  const approval = asked("approval", approvals, approvals.agentId, approvals.runId);
-  const question = asked("question", agentQuestions, agentQuestions.agentId, agentQuestions.runId);
-  const secret = asked("secret", secretRequests, secretRequests.agentId, secretRequests.runId);
-  const handoff = asked("handoff", browserHandoffs, browserHandoffs.agentId, browserHandoffs.runId);
-  const consultation = asked(
+      olderThan(t.createdAt, t.id, after),
+    ),
+  });
+  const approval = whereOf(
+    "approval",
+    approvals,
+    approvals.agentId,
+    approvals.runId,
+    query.open === undefined
+      ? undefined
+      : query.open
+        ? eq(approvals.status, "pending")
+        : ne(approvals.status, "pending"),
+  );
+  const question = whereOf(
+    "question",
+    agentQuestions,
+    agentQuestions.agentId,
+    agentQuestions.runId,
+    query.open === undefined
+      ? undefined
+      : query.open
+        ? eq(agentQuestions.status, "open")
+        : ne(agentQuestions.status, "open"),
+  );
+  const secret = whereOf(
+    "secret",
+    secretRequests,
+    secretRequests.agentId,
+    secretRequests.runId,
+    query.open === undefined
+      ? undefined
+      : query.open
+        ? eq(secretRequests.status, "pending")
+        : ne(secretRequests.status, "pending"),
+  );
+  const handoff = whereOf(
+    "handoff",
+    browserHandoffs,
+    browserHandoffs.agentId,
+    browserHandoffs.runId,
+    query.open === undefined
+      ? undefined
+      : query.open
+        ? inArray(browserHandoffs.status, ["pending", "active"])
+        : notInArray(browserHandoffs.status, ["pending", "active"]),
+  );
+  const consultation = whereOf(
     "consultation",
     agentConsultations,
     agentConsultations.askerAgentId,
     agentConsultations.askerRunId,
+    query.open === undefined
+      ? undefined
+      : query.open
+        ? eq(agentConsultations.status, "open")
+        : ne(agentConsultations.status, "open"),
   );
   const text = (column: unknown) => sql<string>`${column}::text`;
-  const [toApprove, questions, secrets, handoffs, consultations] = await Promise.all([
+  const [exists, toApprove, questions, secrets, handoffs, consultations] = await Promise.all([
+    orgExists(db, orgId),
     !approval.wanted
       ? []
       : db
@@ -454,13 +503,14 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
             approvers: approvals.approvers,
             ownerUserId: approvals.ownerUserId,
             byUserId: approvals.decidedByUserId,
-            createdAt: approval.at,
+            createdAt: approvals.createdAt,
+            storedAt: micros(approvals.createdAt),
             expiresAt: approvals.expiresAt,
             resolvedAt: approvals.decidedAt,
           })
           .from(approvals)
           .where(approval.where)
-          .orderBy(desc(approval.at), desc(approvals.id))
+          .orderBy(desc(approvals.createdAt), desc(approvals.id))
           .limit(more),
     !question.wanted
       ? []
@@ -475,13 +525,14 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
             messageId: agentQuestions.messageId,
             forUserId: agentQuestions.requestedForUserId,
             byUserId: agentQuestions.answeredByUserId,
-            createdAt: question.at,
+            createdAt: agentQuestions.createdAt,
+            storedAt: micros(agentQuestions.createdAt),
             expiresAt: agentQuestions.expiresAt,
             resolvedAt: agentQuestions.answeredAt,
           })
           .from(agentQuestions)
           .where(question.where)
-          .orderBy(desc(question.at), desc(agentQuestions.id))
+          .orderBy(desc(agentQuestions.createdAt), desc(agentQuestions.id))
           .limit(more),
     !secret.wanted
       ? []
@@ -495,13 +546,14 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
             threadRootId: secretRequests.threadId,
             messageId: secretRequests.messageId,
             forUserId: secretRequests.requestedForUserId,
-            createdAt: secret.at,
+            createdAt: secretRequests.createdAt,
+            storedAt: micros(secretRequests.createdAt),
             expiresAt: secretRequests.expiresAt,
             resolvedAt: secretRequests.deliveredAt,
           })
           .from(secretRequests)
           .where(secret.where)
-          .orderBy(desc(secret.at), desc(secretRequests.id))
+          .orderBy(desc(secretRequests.createdAt), desc(secretRequests.id))
           .limit(more),
     !handoff.wanted
       ? []
@@ -514,13 +566,14 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
             variant: text(browserHandoffs.kind),
             forUserId: browserHandoffs.requestedForUserId,
             byUserId: browserHandoffs.controllerUserId,
-            createdAt: handoff.at,
+            createdAt: browserHandoffs.createdAt,
+            storedAt: micros(browserHandoffs.createdAt),
             expiresAt: browserHandoffs.expiresAt,
             resolvedAt: browserHandoffs.resolvedAt,
           })
           .from(browserHandoffs)
           .where(handoff.where)
-          .orderBy(desc(handoff.at), desc(browserHandoffs.id))
+          .orderBy(desc(browserHandoffs.createdAt), desc(browserHandoffs.id))
           .limit(more),
     !consultation.wanted
       ? []
@@ -535,48 +588,59 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
             variant: text(agentConsultations.kind),
             forAgentId: agentConsultations.targetAgentId,
             answerRunId: agentConsultations.targetRunId,
-            createdAt: consultation.at,
+            createdAt: agentConsultations.createdAt,
+            storedAt: micros(agentConsultations.createdAt),
             expiresAt: agentConsultations.expiresAt,
             resolvedAt: agentConsultations.answeredAt,
           })
           .from(agentConsultations)
           .where(consultation.where)
-          .orderBy(desc(consultation.at), desc(agentConsultations.id))
+          .orderBy(desc(agentConsultations.createdAt), desc(agentConsultations.id))
           .limit(more),
   ]);
+  if (!exists) return null;
   const one = (userId: string | null) => (userId ? [userId] : []);
-  const page = mergedPage<Ask>(
-    [
-      toApprove.map(({ approvers, ownerUserId, tool, ...row }) => {
-        // The people an approval names decide it; with none named, its agent's owner is who it is asked of.
-        const named = stringsOf(approvers?.userIds).flatMap((id) => wordOf(id) ?? []);
-        return {
-          ...NOT_ITS_KIND,
-          ...row,
-          kind: "approval",
-          tool: codeOf(tool),
-          forUserIds: named.length > 0 ? named : one(ownerUserId),
-        };
-      }),
-      questions.map(({ forUserId, ...row }) => ({
+  const combined: KeyedAsk[] = [
+    ...toApprove.map(({ approvers, ownerUserId, tool, ...row }) => {
+      // The people an approval names decide it; with none named, its agent's owner is who it is asked of.
+      const named = stringsOf(approvers?.userIds).flatMap((id) => wordOf(id) ?? []);
+      return {
         ...NOT_ITS_KIND,
         ...row,
-        kind: "question",
-        forUserIds: one(forUserId),
-      })),
-      secrets.map(({ forUserId, ...row }) => ({ ...NOT_ITS_KIND, ...row, kind: "secret", forUserIds: one(forUserId) })),
-      handoffs.map(({ forUserId, variant, ...row }) => ({
-        ...NOT_ITS_KIND,
-        ...row,
-        kind: "handoff",
-        variant: codeOf(variant),
-        forUserIds: one(forUserId),
-      })),
-      consultations.map((row) => ({ ...NOT_ITS_KIND, ...row, kind: "consultation", forUserIds: [] })),
-    ],
-    query.limit,
+        kind: "approval" as const,
+        tool: codeOf(tool),
+        forUserIds: named.length > 0 ? named : one(ownerUserId),
+      };
+    }),
+    ...questions.map(({ forUserId, ...row }) => ({
+      ...NOT_ITS_KIND,
+      ...row,
+      kind: "question" as const,
+      forUserIds: one(forUserId),
+    })),
+    ...secrets.map(({ forUserId, ...row }) => ({
+      ...NOT_ITS_KIND,
+      ...row,
+      kind: "secret" as const,
+      forUserIds: one(forUserId),
+    })),
+    ...handoffs.map(({ forUserId, variant, ...row }) => ({
+      ...NOT_ITS_KIND,
+      ...row,
+      kind: "handoff" as const,
+      variant: codeOf(variant),
+      forUserIds: one(forUserId),
+    })),
+    ...consultations.map((row) => ({ ...NOT_ITS_KIND, ...row, kind: "consultation" as const, forUserIds: [] })),
+  ].sort((a, b) =>
+    a.storedAt < b.storedAt ? 1 : a.storedAt > b.storedAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0,
   );
-  return { asks: page.items, next: page.next };
+  const page = combined.slice(0, query.limit);
+  const last = page.at(-1);
+  return {
+    asks: page.map(({ storedAt: _storedAt, ...item }) => item),
+    next: combined.length > query.limit && last ? encodeCursor([last.storedAt, last.id]) : null,
+  };
 }
 
 // ── Routines ─────────────────────────────────────────────────────────────────

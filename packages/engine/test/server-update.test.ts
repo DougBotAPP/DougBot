@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  changesBetween,
   githubRepoOf,
   parseImage,
   publishedCommit,
@@ -169,5 +170,47 @@ describe("asking for the update", () => {
     const nextDay = new Date(done.getTime() + 25 * 60 * 60_000);
     await beat(nextDay);
     expect((await serverUpdateView(deps({ now: () => nextDay }))).state).toBe("idle");
+  });
+
+  test("coalesces concurrent upstream fetches and caches failed compares briefly", async () => {
+    let compareFetches = 0;
+    const delayedFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/compare/")) {
+        compareFetches += 1;
+        await Bun.sleep(10);
+        return Response.json({
+          ahead_by: 1,
+          commits: [{ commit: { message: "Fix cache" }, parents: [{}] }],
+        });
+      }
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+
+    const results = await Promise.all(Array.from({ length: 10 }, () => changesBetween(SOURCE, OLD, NEW, delayedFetch)));
+    expect(compareFetches).toBe(1);
+    for (const r of results) expect(r).toEqual({ behind: 1, changes: ["Fix cache"] });
+
+    // Concurrent publishedCommit calls via serverUpdateView share one registry chain.
+    resetServerUpdateCache();
+    const calls: string[] = [];
+    const slowNet = (async (input: string | URL | Request, init?: RequestInit) => {
+      await Bun.sleep(5);
+      return fakeNet(NEW, calls)(input, init);
+    }) as typeof fetch;
+    await Promise.all(Array.from({ length: 6 }, () => serverUpdateView(deps({ fetch: slowNet }))));
+    expect(calls.filter((u) => u.endsWith("/manifests/latest"))).toHaveLength(1);
+    expect(calls.filter((u) => u.includes("/compare/"))).toHaveLength(1);
+
+    // Failed compares are negatively cached for a short window to prevent storming GitHub.
+    let failCalls = 0;
+    const failFetch = (async () => {
+      failCalls += 1;
+      return new Response("", { status: 500 });
+    }) as unknown as typeof fetch;
+    const missingFrom = "3333333ccccccccccccccccccccccccccccccccc";
+    expect(await changesBetween(SOURCE, missingFrom, NEW, failFetch)).toEqual({ behind: null, changes: [] });
+    expect(await changesBetween(SOURCE, missingFrom, NEW, failFetch)).toEqual({ behind: null, changes: [] });
+    expect(failCalls).toBe(1);
   });
 });

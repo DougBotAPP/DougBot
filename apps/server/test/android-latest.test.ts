@@ -165,6 +165,8 @@ describe("GET /api/android/latest", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+    const etag = res.headers.get("etag");
+    expect(etag).toMatch(/^W\/"[0-9a-f]+"$/);
     expect(await res.json()).toEqual({
       url: "https://cdn.example.com/doug-android.apk",
       packageName: "app.dougbot",
@@ -173,6 +175,9 @@ describe("GET /api/android/latest", () => {
       sizeBytes: apk.length,
       updatedAt: "2026-12-10T21:15:00.000Z",
     });
+    const res304 = await t.app.request("/api/android/latest", { headers: { "if-none-match": etag ?? "" } });
+    expect(res304.status).toBe(304);
+    expect(res304.headers.get("access-control-allow-origin")).toBe("*");
 
     const spec = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Record<string, unknown> };
     expect(spec.paths["/android/latest"] ?? spec.paths["/api/android/latest"]).toBeDefined();

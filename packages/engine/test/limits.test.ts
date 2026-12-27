@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createMemoryRateLimiter } from "@dougbot/adapters";
-import { eq, schema, sql } from "@dougbot/db";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   acceptInvitation,
   approveJoinRequest,
   askToJoin,
   assertMemberRoom,
+  assertStorageRoom,
   cappedPlatformCredentials,
+  clearCaches,
+  connectorBudgetLeft,
   createFakeJudge,
   createFileArtifact,
   createInvitation,
   deleteArtifact,
+  enableCaches,
   enableOperatorEvents,
   getOrgLimits,
   inviteLink,
@@ -19,6 +23,8 @@ import {
   messageRouter,
   type OrgLimits,
   operatorOrg,
+  orgLimitsView,
+  orgMeters,
   PLATFORM_CAP,
   parseSkillMarkdown,
   platformCapJudge,
@@ -479,6 +485,64 @@ describe("the platform's AI", () => {
       expect(await keys.available?.(f.org.id, "anthropic")).toBe(false);
     } finally {
       setPlatformCapDefault(null);
+    }
+  });
+
+  test("consolidated query budgets and cached limit lookups", async () => {
+    f = await setup();
+    await limit({
+      members: 5,
+      storageBytes: 10_000,
+      uploadBytesPerDay: 5_000,
+      platformUsdPerMonth: 10,
+      connectorUsdPerMonth: 20,
+    });
+    const storageQ = await countQueries(() => storageUsage(f.db, f.org.id));
+    expect(storageQ.queries).toBe(1);
+    expect(storageQ.result).toEqual({ usedBytes: 0, uploadBytes24h: 0 });
+
+    const metersQ = await countQueries(() => orgMeters(f.db, f.org.id));
+    expect(metersQ.queries).toBe(1);
+    expect(metersQ.result).toEqual({
+      storageBytes: 0,
+      uploadBytes24h: 0,
+      ownStorage: false,
+      platformUsdThisMonth: 0,
+      connectorUsdThisMonth: 0,
+    });
+
+    const viewQ = await countQueries(() => orgLimitsView(f.db, f.owner.id, f.org.id));
+    // requirePermission (1) + getOrgLimits (1) + consolidated meters/payer (1) = 3 cold
+    expect(viewQ.queries).toBeLessThanOrEqual(3);
+    expect(viewQ.result.storage.limitBytes).toBe(10_000);
+    expect(viewQ.result.members.used).toBe(1);
+
+    try {
+      enableCaches(true);
+      // Warm caches (membership + getOrgLimits)
+      await orgLimitsView(f.db, f.owner.id, f.org.id);
+
+      // Warm orgLimitsView uses 1 consolidated SQL query (membership + getOrgLimits cached).
+      const warmViewQ = await countQueries(() => orgLimitsView(f.db, f.owner.id, f.org.id));
+      expect(warmViewQ.queries).toBe(1);
+
+      // assertStorageRoom uses 1 SQL warm (0 for getOrgLimits + 1 for storageUsage)
+      const roomQ = await countQueries(() => assertStorageRoom(f.db, f.org.id, 100));
+      expect(roomQ.queries).toBe(1);
+
+      // connectorBudgetLeft uses 1 SQL warm (0 for getOrgLimits + 1 for connector spend)
+      const budgetQ = await countQueries(() => connectorBudgetLeft(f.db, f.org.id, "Perplexity", 1_000_000));
+      expect(budgetQ.queries).toBe(1);
+      expect(budgetQ.result).toBeNull();
+
+      // Uncapped org skips DB completely for assertMemberRoom and connectorBudgetLeft when warm
+      await limit({ members: null, connectorUsdPerMonth: null });
+      await getOrgLimits(f.db, f.org.id);
+      expect((await countQueries(() => assertMemberRoom(f.db, f.org.id))).queries).toBe(0);
+      expect((await countQueries(() => connectorBudgetLeft(f.db, f.org.id, "Perplexity", 1_000_000))).queries).toBe(0);
+    } finally {
+      enableCaches(false);
+      clearCaches();
     }
   });
 });

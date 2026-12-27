@@ -87,7 +87,10 @@ export function telemetrySends(config: { TELEMETRY: "on" | "off"; PUBLIC_URL: st
 
 /** The installation's row, made on first use with its random id. */
 export async function telemetryState(db: Database) {
-  await db.insert(instanceTelemetry).values({}).onConflictDoNothing();
+  const [existing] = await db.select().from(instanceTelemetry).where(eq(instanceTelemetry.id, 1));
+  if (existing) return existing;
+  const [inserted] = await db.insert(instanceTelemetry).values({}).onConflictDoNothing().returning();
+  if (inserted) return inserted;
   const [row] = await db.select().from(instanceTelemetry).where(eq(instanceTelemetry.id, 1));
   if (!row) throw new Error("instance_telemetry has no row");
   return row;
@@ -148,41 +151,71 @@ export async function buildTelemetryReport(
   db: Database,
   facts: TelemetryFacts,
   now = new Date(),
+  preloadedState?: Awaited<ReturnType<typeof telemetryState>>,
 ): Promise<TelemetryReport> {
-  const state = await telemetryState(db);
   const since = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
   const day = since(1);
+  const d7 = since(7);
+  const d30 = since(30);
 
-  const [counts] = rowsOf<Record<string, unknown>>(
-    await db.execute(sql`
+  const [state, countsRes, activeRes, machinesRes, usageRes] = await Promise.all([
+    preloadedState ? Promise.resolve(preloadedState) : telemetryState(db),
+    db.execute(sql`
       select
         (select count(*) from organizations) as organizations,
         (select count(*) from users) as people,
         (select count(*) from agents where archived_at is null and builtin is null) as agents,
         (select count(*) from agent_runs where created_at >= ${day}) as runs,
         (select count(*) from agent_run_steps where kind = 'tool_call' and created_at >= ${day}) as tool_calls,
-        (select coalesce(sum((details->>'seconds')::numeric), 0) from audit_log
-          where action in ('desktop.watched', 'desktop.controlled') and created_at >= ${day}
-            -- A browser card's view of the screen (ADR 0058 §7) is no one using the desktop.
-            and coalesce(details->>'preview', 'false') <> 'true') as desktop_seconds,
-        (select coalesce(sum((details->>'seconds')::numeric), 0) from audit_log
-          where action = 'terminal.session' and created_at >= ${day}) as terminal_seconds`),
-  );
-  // Active: their app was open (a socket to a workspace) or their session was used.
-  const [active] = rowsOf<Record<string, unknown>>(
-    await db.execute(sql`
+        a.desktop_seconds,
+        a.terminal_seconds
+      from (
+        select
+          coalesce(sum((details->>'seconds')::numeric) filter (
+            where action in ('desktop.watched', 'desktop.controlled')
+              -- A browser card's view of the screen (ADR 0058 §7) is no one using the desktop.
+              and coalesce(details->>'preview', 'false') <> 'true'
+          ), 0) as desktop_seconds,
+          coalesce(sum((details->>'seconds')::numeric) filter (where action = 'terminal.session'), 0) as terminal_seconds
+        from audit_log
+        where created_at >= ${day} and action in ('desktop.watched', 'desktop.controlled', 'terminal.session')
+      ) a`),
+    // Active: their app was open (a socket to a workspace) or their session was used.
+    db.execute(sql`
       select
-        count(*) filter (where seen >= ${since(1)}) as d1,
-        count(*) filter (where seen >= ${since(7)}) as d7,
-        count(*) filter (where seen >= ${since(30)}) as d30
+        count(*) filter (where seen >= ${day}) as d1,
+        count(*) filter (where seen >= ${d7}) as d7,
+        count(*) as d30
       from (
         select user_id, max(at) as seen from (
-          select user_id, last_seen_at as at from organization_members where last_seen_at is not null
+          select user_id, last_seen_at as at from organization_members where last_seen_at >= ${d30}
           union all
-          select user_id, updated_at from sessions
+          select user_id, updated_at from sessions where updated_at >= ${d30}
         ) seen group by user_id
       ) people`),
-  );
+    db.execute(sql`
+      select m.kind, m.os, m.arch, m.size, p.specs, m.load, m.browser_traffic,
+        coalesce(ac.agents, 0) as agents
+      from machines m
+      left join machine_provisioning p on m.kind = 'managed' and p.org_id = m.org_id
+      left join (
+        select machine_id, count(*)::int as agents
+        from agents
+        where archived_at is null and machine_id is not null
+        group by machine_id
+      ) ac on ac.machine_id = m.id
+      where m.deleted_at is null and m.last_seen_at >= ${d30}
+      order by m.created_at`),
+    db.execute(sql`
+      select provider, model, count(*) as calls,
+        sum(input_tokens + cache_read_tokens + cache_write_tokens) as input_tokens, sum(output_tokens) as output_tokens
+      from usage_records
+      where created_at >= ${day} and provider <> ${WEB_USAGE_PROVIDER}
+      group by provider, model`),
+  ]);
+
+  const [counts] = rowsOf<Record<string, unknown>>(countsRes);
+  const [active] = rowsOf<Record<string, unknown>>(activeRes);
   const machines = rowsOf<{
     kind: schema.MachineKind;
     os: string;
@@ -192,15 +225,7 @@ export async function buildTelemetryReport(
     load: schema.MachineLoadRecord | null;
     browser_traffic: schema.MachineTrafficRecord | null;
     agents: unknown;
-  }>(
-    await db.execute(sql`
-      select m.kind, m.os, m.arch, m.size, p.specs, m.load, m.browser_traffic,
-        (select count(*) from agents a where a.machine_id = m.id and a.archived_at is null) as agents
-      from machines m
-      left join machine_provisioning p on m.kind = 'managed' and p.org_id = m.org_id
-      where m.deleted_at is null and m.last_seen_at >= ${since(30)}
-      order by m.created_at`),
-  );
+  }>(machinesRes);
   type One = Omit<TelemetryComputer, "count" | "browserTraffic"> & { traffic: BrowserTraffic | null };
   const each: One[] = [];
   let host: One | undefined;
@@ -257,14 +282,7 @@ export async function buildTelemetryReport(
     .sort((a, b) => b.count - a.count)
     .slice(0, MAX_COMPUTERS);
 
-  const usage = rowsOf<Record<string, unknown>>(
-    await db.execute(sql`
-      select provider, model, count(*) as calls,
-        sum(input_tokens + cache_read_tokens + cache_write_tokens) as input_tokens, sum(output_tokens) as output_tokens
-      from usage_records
-      where created_at >= ${day} and provider <> ${WEB_USAGE_PROVIDER}
-      group by provider, model`),
-  );
+  const usage = rowsOf<Record<string, unknown>>(usageRes);
   const byModel = new Map<string, TelemetryReport["lastDay"]["models"][number]>();
   for (const r of usage) {
     const provider = PROVIDER_ID.test(String(r.provider)) ? String(r.provider) : "other";

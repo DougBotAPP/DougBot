@@ -11,7 +11,7 @@ import { can, type Membership, requirePermission } from "../organizations";
 import { channelReaderSql } from "../task-access";
 import { syncAppCollections } from "./records";
 import { appHtmlHash, validateAppManifest, versionManifest } from "./scan";
-import { ensureStarterApps, isStarterAppId, STARTER_APPS } from "./starters";
+import { ensureStarterApps, invalidateStarterAppsCache, isStarterAppId, STARTER_APPS } from "./starters";
 import { extractArtifactPage } from "./sync";
 import type {
   AppAccessEntry,
@@ -540,6 +540,7 @@ export async function restoreStarterLocalApp(
   await deps.db
     .delete(localAppRemovedStarters)
     .where(and(eq(localAppRemovedStarters.orgId, orgId), eq(localAppRemovedStarters.starterId, starterId)));
+  invalidateStarterAppsCache(deps.db, orgId);
   await ensureStarterApps(deps.db, orgId);
   await publishListChanged(deps.pubsub, orgId, "local_apps");
   return getLocalApp(deps, userId, orgId, starterId);

@@ -373,4 +373,26 @@ describe("android APK ZIP & AXML parser", () => {
     }) as unknown as typeof fetch;
     expect(await readRemoteAndroidApk({ url, fetch: failingFetch, now: () => clock })).toEqual(second);
   });
+
+  test("coalesces concurrent cold fetches for the same APK URL into one Range sequence", async () => {
+    const manifest = buildSyntheticAxml({ packageName: "app.dougbot", versionCode: 50, versionName: "1.1.0" });
+    const bytes = buildSyntheticZip([{ name: "AndroidManifest.xml", data: manifest, method: 8 }]);
+    const { fetcher, calls } = mockRangeFetcher(() => ({
+      bytes,
+      etag: '"v50"',
+      lastModified: "Thu, 10 Dec 2026 23:00:00 GMT",
+    }));
+    const delayed = (async (input: string | URL | Request, init?: RequestInit) => {
+      await Bun.sleep(5);
+      return fetcher(input, init);
+    }) as typeof fetch;
+
+    const url = "https://cdn.example.com/concurrent.apk";
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () => readRemoteAndroidApk({ url, fetch: delayed, now: () => 1_700_000_000_000 })),
+    );
+    // 1 HEAD + 3 Range GETs (tail, CD, local header) = 4 total requests across all 12 callers.
+    expect(calls).toHaveLength(4);
+    for (const r of results) expect(r).toMatchObject({ versionCode: 50, versionName: "1.1.0" });
+  });
 });

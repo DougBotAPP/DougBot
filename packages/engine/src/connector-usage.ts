@@ -1,17 +1,16 @@
 import { type ComposioExecution, MAIL_PRESETS } from "@dougbot/adapters";
 import {
   and,
+  count,
   type Database,
-  desc,
   type Executor,
   eq,
   gt,
   gte,
-  inArray,
   isNull,
-  lt,
   lte,
   ne,
+  or,
   rowsOf,
   type SQL,
   schema,
@@ -20,7 +19,7 @@ import {
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { GITHUB_APP_AUTH } from "./connectors/connections";
 import { CUSTOM_PREFIX } from "./connectors/custom";
-import { MCP_PRESETS, mcpPreset, presetForServer } from "./connectors/presets";
+import { MCP_PRESETS, presetForServer } from "./connectors/presets";
 import { ValidationError } from "./errors";
 import { getOrMake, utcDayMs } from "./format";
 import { orgOfComposioUser } from "./mail/accounts";
@@ -64,18 +63,33 @@ const OWN_LABELS = new Map([
 /** An IMAP mailbox's key: its preset's id, or `imap` when the person typed the hosts. */
 const imapKey = (preset: string | null) => (preset && preset !== "custom" ? preset : "imap");
 
+const PRESET_BY_ID = new Map(MCP_PRESETS.map((p) => [p.id, p]));
+const PRESET_BY_HOST = new Map<string, string>();
+const PRESET_HOST_BY_ID = new Map<string, string>();
+for (const p of MCP_PRESETS) {
+  try {
+    const host = new URL(p.serverUrl).hostname;
+    if (!PRESET_BY_HOST.has(host)) PRESET_BY_HOST.set(host, p.id);
+    PRESET_HOST_BY_ID.set(p.id, host);
+  } catch {}
+}
+const MAIL_PRESET_LABELS = new Map<string, string>();
+for (const p of MAIL_PRESETS) {
+  const key = imapKey(p.id);
+  if (!MAIL_PRESET_LABELS.has(key)) MAIL_PRESET_LABELS.set(key, p.label);
+}
+const MAIL_CONNECTOR_KEYS = new Set<string>(["gmail", "outlook", "imap", ...MAIL_PRESET_LABELS.keys()]);
+
 /**
  * A custom server's preset id (its URL's, else the first preset's on its host), else its lowercase hostname (never
  * its path or query), else `custom`.
  */
 function customKey(serverUrl: string) {
   try {
-    const preset = presetForServer(serverUrl);
-    if (preset) return preset.id;
     const host = new URL(serverUrl).hostname;
-    // Another URL on a preset's server (Supabase's `?project_ref=`, a path of its own) is still that service.
-    const onHost = MCP_PRESETS.find((p) => new URL(p.serverUrl).hostname === host);
-    if (onHost) return onHost.id;
+    // Only URLs on a preset's host can match a preset (exact URL, toolkit URL, or another path/query on that host).
+    const onHost = PRESET_BY_HOST.get(host);
+    if (onHost) return presetForServer(serverUrl)?.id ?? onHost;
     // A hostname has a dot and our ids never do, so the two can't meet.
     return HOSTNAME.test(host) && host.includes(".") ? host : "custom";
   } catch {
@@ -122,9 +136,9 @@ export const mailboxConnector = (account: { provider: string; via: string; prese
 export function connectorLabelOf(key: string): string {
   return (
     CONNECTOR_CATALOG[key]?.label ??
-    mcpPreset(key)?.label ??
+    PRESET_BY_ID.get(key)?.label ??
     OWN_LABELS.get(key) ??
-    MAIL_PRESETS.find((p) => imapKey(p.id) === key)?.label ??
+    MAIL_PRESET_LABELS.get(key) ??
     key
   );
 }
@@ -137,7 +151,7 @@ const nameOf = (name: string, max: number) => (name.length <= max && NAME.test(n
  * they all count as `other`.
  */
 const namedForEveryone = ({ key, via }: { key: string; via: ConnectorVia }) =>
-  via !== "mcp" || Object.hasOwn(CONNECTOR_CATALOG, key) || mcpPreset(key) !== null;
+  via !== "mcp" || Object.hasOwn(CONNECTOR_CATALOG, key) || PRESET_BY_ID.has(key);
 const today = sql`(now() at time zone 'utc')::date`;
 
 /** One call of a connector's tool, or an approval of one, added to today's row. Never fails what it counts. */
@@ -263,142 +277,298 @@ export function analyticsRange(from: string, to: string, maxDays = ANALYTICS_MAX
 }
 type Range = ReturnType<typeof analyticsRange>;
 
-const total = (column: unknown) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
 /** Rows, or distinct values of `column`, among the rows where `filter` holds when there is one. */
 export const howMany = (filter?: SQL, column?: unknown) => {
   const what = column === undefined ? sql`*` : sql`distinct ${column}`;
   return (filter ? sql<number>`count(${what}) filter (where ${filter})` : sql<number>`count(${what})`).mapWith(Number);
 };
-/** Distinct workspaces or agents with at least one call. */
-const using = (column: typeof used.orgId | typeof used.agentId) => howMany(sql`${used.calls} > 0`, column);
 const usedIn = (r: Range) => and(gte(used.day, r.from), lte(used.day, r.to));
 // Connected accounts are only the month's: every other read is of executions and events.
 const compIn = (r: Range) => and(gte(comp.day, r.from), lte(comp.day, r.to), ne(comp.action, CONNECTION));
-const usage = {
-  calls: total(used.calls),
-  errors: total(used.errors),
-  approvalsAsked: total(used.approvalsAsked),
-  approvalsGiven: total(used.approvalsGiven),
-};
-const composio = { executions: total(comp.executions), failures: total(comp.failures), events: total(comp.events) };
+
+const asciiCompare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Accounts connected now, and how many of them were added in the dates, per connector key and way (and per
- * workspace with `byOrg`), from every table that keeps them. A custom server's URL becomes its key here by the
- * same `connectorKeyOf` its tools use. A mailbox whose sign-in never finished isn't connected.
- * ponytail: every active row's group is read and keyed here. Read only the key's table once a drill-down slows.
+ * Accounts connected now, and how many of them were added in the dates, per connector key and way across all four
+ * account tables in one round trip. A custom server's URL becomes its key here by the same `connectorKeyOf` its tools
+ * use. A mailbox whose sign-in never finished isn't connected.
  */
-async function accountCounts(db: Database, r: Range, byOrg: boolean) {
-  const cc = connectorConnections;
-  const custom = sql`${cc.connector} like ${`${CUSTOM_PREFIX}%`}`;
-  const accounts = howMany();
+async function accountCountsAll(db: Database, r: Range) {
   const [start, end] = [r.start.toISOString(), r.end.toISOString()];
-  const added = (createdAt: unknown) =>
-    howMany(sql`${createdAt} >= ${start}::timestamptz and ${createdAt} < ${end}::timestamptz`);
-  const org = (orgId: unknown) => (byOrg ? sql<string>`${orgId}` : sql<string>`''`);
-  const [connections, installations, mailboxes, databases] = await Promise.all([
-    db
+  const customPrefixLike = `${CUSTOM_PREFIX}%`;
+  const rows = rowsOf<{
+    src: "mcp" | "github" | "mail" | "postgres";
+    k1: string;
+    k2: string;
+    k3: string;
+    accounts: number;
+    added: number;
+  }>(
+    await db.execute(sql`
+      select 'mcp'::text as src,
+        case when ${connectorConnections.connector} like ${customPrefixLike} then ${CUSTOM_PREFIX} else ${connectorConnections.connector} end as k1,
+        case when ${connectorConnections.connector} like ${customPrefixLike} then ${connectorConnections.serverUrl} else '' end as k2,
+        ''::text as k3,
+        count(*)::int as accounts,
+        count(*) filter (where ${connectorConnections.createdAt} >= ${start}::timestamptz and ${connectorConnections.createdAt} < ${end}::timestamptz)::int as added
+      from ${connectorConnections}
+      where ${connectorConnections.revokedAt} is null and ${connectorConnections.authType} <> ${GITHUB_APP_AUTH}
+      group by 2, 3
+      union all
+      select 'github'::text, 'github'::text, ''::text, ''::text,
+        count(*)::int,
+        count(*) filter (where ${githubAppInstallations.createdAt} >= ${start}::timestamptz and ${githubAppInstallations.createdAt} < ${end}::timestamptz)::int
+      from ${githubAppInstallations}
+      where ${githubAppInstallations.suspendedAt} is null
+      having count(*) > 0
+      union all
+      select 'mail'::text, ${mailAccounts.provider}, ${mailAccounts.via}, coalesce(${mailAccounts.preset}, ''),
+        count(*)::int,
+        count(*) filter (where ${mailAccounts.createdAt} >= ${start}::timestamptz and ${mailAccounts.createdAt} < ${end}::timestamptz)::int
+      from ${mailAccounts}
+      where ${mailAccounts.revokedAt} is null and ${mailAccounts.status} <> 'pending'
+      group by 2, 3, 4
+      union all
+      select 'postgres'::text, 'postgres'::text, ''::text, ''::text,
+        count(*)::int,
+        count(*) filter (where ${dbConnections.createdAt} >= ${start}::timestamptz and ${dbConnections.createdAt} < ${end}::timestamptz)::int
+      from ${dbConnections}
+      where ${dbConnections.revokedAt} is null
+      having count(*) > 0`),
+  );
+  return rows.map((row) => {
+    if (row.src === "mcp") {
+      return {
+        connector: connectorKeyOf({ connector: row.k1, serverUrl: row.k2 }),
+        via: "mcp" as const,
+        accounts: Number(row.accounts),
+        added: Number(row.added),
+      };
+    }
+    if (row.src === "mail") {
+      const { key, via } = mailboxConnector({ provider: row.k1, via: row.k2, preset: row.k3 || null });
+      return { connector: key, via, accounts: Number(row.accounts), added: Number(row.added) };
+    }
+    return {
+      connector: row.src === "github" ? "github" : "postgres",
+      via: "native" as const,
+      accounts: Number(row.accounts),
+      added: Number(row.added),
+    };
+  });
+}
+
+/**
+ * Connected accounts per workspace for a single queried connector key, reading only the table(s) that can hold it.
+ */
+async function accountCountsForConnector(
+  db: Database,
+  connector: string,
+): Promise<{ orgId: string; via: ConnectorVia; accounts: number }[]> {
+  if (connector === "postgres") {
+    const rows = await db
+      .select({ orgId: dbConnections.orgId, accounts: count() })
+      .from(dbConnections)
+      .where(isNull(dbConnections.revokedAt))
+      .groupBy(dbConnections.orgId);
+    return rows.map((d) => ({ orgId: d.orgId, via: "native" as const, accounts: Number(d.accounts) }));
+  }
+
+  if (MAIL_CONNECTOR_KEYS.has(connector)) {
+    const rows = await db
       .select({
-        orgId: org(cc.orgId),
-        connector: sql<string>`case when ${custom} then ${CUSTOM_PREFIX} else ${cc.connector} end`,
-        serverUrl: sql<string>`case when ${custom} then ${cc.serverUrl} else '' end`,
-        accounts,
-        added: added(cc.createdAt),
-      })
-      .from(cc)
-      // GitHub through the app alone is no account: its installations are counted below.
-      .where(and(isNull(cc.revokedAt), ne(cc.authType, GITHUB_APP_AUTH)))
-      .groupBy(sql`1`, sql`2`, sql`3`),
-    db
-      .select({ orgId: org(githubAppInstallations.orgId), accounts, added: added(githubAppInstallations.createdAt) })
-      .from(githubAppInstallations)
-      .where(isNull(githubAppInstallations.suspendedAt))
-      .groupBy(sql`1`),
-    db
-      .select({
-        orgId: org(mailAccounts.orgId),
+        orgId: mailAccounts.orgId,
         provider: mailAccounts.provider,
         via: mailAccounts.via,
         preset: mailAccounts.preset,
-        accounts,
-        added: added(mailAccounts.createdAt),
+        accounts: count(),
       })
       .from(mailAccounts)
-      .where(and(isNull(mailAccounts.revokedAt), ne(mailAccounts.status, "pending")))
-      .groupBy(sql`1`, mailAccounts.provider, mailAccounts.via, mailAccounts.preset),
-    db
-      .select({ orgId: org(dbConnections.orgId), accounts, added: added(dbConnections.createdAt) })
-      .from(dbConnections)
-      .where(isNull(dbConnections.revokedAt))
-      .groupBy(sql`1`),
-  ]);
-  return [
-    ...connections.map(({ orgId, accounts, added, ...c }) => ({
-      orgId,
-      accounts,
-      added,
-      connector: connectorKeyOf(c),
-      via: "mcp" as const,
-    })),
-    ...installations.map((i) => ({ ...i, connector: "github", via: "native" as const })),
-    ...mailboxes.map(({ orgId, accounts, added, ...m }) => {
+      .where(
+        and(
+          isNull(mailAccounts.revokedAt),
+          ne(mailAccounts.status, "pending"),
+          sql`((${mailAccounts.via} = 'imap' and coalesce(nullif(${mailAccounts.preset}, 'custom'), 'imap') = ${connector})
+            or (${mailAccounts.via} <> 'imap' and ${mailAccounts.provider} = ${connector}))`,
+        ),
+      )
+      .groupBy(mailAccounts.orgId, mailAccounts.provider, mailAccounts.via, mailAccounts.preset);
+    const out: { orgId: string; via: ConnectorVia; accounts: number }[] = [];
+    for (const m of rows) {
       const { key, via } = mailboxConnector(m);
-      return { orgId, accounts, added, connector: key, via };
-    }),
-    ...databases.map((d) => ({ ...d, connector: "postgres", via: "native" as const })),
-  ];
-}
+      if (key === connector) out.push({ orgId: m.orgId, via, accounts: Number(m.accounts) });
+    }
+    return out;
+  }
 
-const WORK_EVENTS = ["run.finished", "task.finished"];
+  if (connector === "github") {
+    const rows = rowsOf<{ org_id: string; via: ConnectorVia; accounts: number }>(
+      await db.execute(sql`
+        select ${connectorConnections.orgId}::text as org_id, 'mcp'::text as via, count(*)::int as accounts
+        from ${connectorConnections}
+        where ${connectorConnections.revokedAt} is null
+          and ${connectorConnections.authType} <> ${GITHUB_APP_AUTH}
+          and ${connectorConnections.connector} = 'github'
+        group by ${connectorConnections.orgId}
+        union all
+        select ${githubAppInstallations.orgId}::text as org_id, 'native'::text as via, count(*)::int as accounts
+        from ${githubAppInstallations}
+        where ${githubAppInstallations.suspendedAt} is null
+        group by ${githubAppInstallations.orgId}`),
+    );
+    return rows.map((r) => ({ orgId: r.org_id, via: r.via, accounts: Number(r.accounts) }));
+  }
+
+  const presetHost = PRESET_HOST_BY_ID.get(connector);
+  const customPossible =
+    presetHost !== undefined || connector.includes(".") || connector === "custom" || connector === "other";
+
+  if (!customPossible) {
+    const rows = await db
+      .select({ orgId: connectorConnections.orgId, accounts: count() })
+      .from(connectorConnections)
+      .where(
+        and(
+          isNull(connectorConnections.revokedAt),
+          ne(connectorConnections.authType, GITHUB_APP_AUTH),
+          eq(connectorConnections.connector, connector),
+        ),
+      )
+      .groupBy(connectorConnections.orgId);
+    return rows.map((r) => ({ orgId: r.orgId, via: "mcp" as const, accounts: Number(r.accounts) }));
+  }
+
+  const cc = connectorConnections;
+  const custom = sql`${cc.connector} like ${`${CUSTOM_PREFIX}%`}`;
+  const hostFilter = presetHost ?? (connector.includes(".") ? connector : null);
+  const matchCond = hostFilter
+    ? or(eq(cc.connector, connector), and(custom, sql`lower(${cc.serverUrl}) like ${`%${hostFilter}%`}`))
+    : or(eq(cc.connector, connector), custom);
+
+  const [connections, mailOther] = await Promise.all([
+    db
+      .select({
+        orgId: cc.orgId,
+        connector: sql<string>`case when ${custom} then ${CUSTOM_PREFIX} else ${cc.connector} end`,
+        serverUrl: sql<string>`case when ${custom} then ${cc.serverUrl} else '' end`,
+        accounts: count(),
+      })
+      .from(cc)
+      .where(and(isNull(cc.revokedAt), ne(cc.authType, GITHUB_APP_AUTH), matchCond))
+      .groupBy(sql`1`, sql`2`, sql`3`),
+    connector === "other"
+      ? db
+          .select({
+            orgId: mailAccounts.orgId,
+            provider: mailAccounts.provider,
+            via: mailAccounts.via,
+            preset: mailAccounts.preset,
+            accounts: count(),
+          })
+          .from(mailAccounts)
+          .where(and(isNull(mailAccounts.revokedAt), ne(mailAccounts.status, "pending")))
+          .groupBy(mailAccounts.orgId, mailAccounts.provider, mailAccounts.via, mailAccounts.preset)
+      : [],
+  ]);
+
+  const out: { orgId: string; via: ConnectorVia; accounts: number }[] = [];
+  for (const { orgId, accounts, ...c } of connections) {
+    if (connectorKeyOf(c) === connector) out.push({ orgId, via: "mcp", accounts: Number(accounts) });
+  }
+  for (const { orgId, accounts, ...m } of mailOther) {
+    const { key, via } = mailboxConnector(m);
+    if (key === connector) out.push({ orgId, via, accounts: Number(accounts) });
+  }
+  return out;
+}
 
 /**
  * The product's numbers per UTC day from the operator's events feed (kept `OPERATOR_EVENTS_KEEP_DAYS`), and its
- * active workspaces.
+ * active workspaces, in a single scan via `GROUPING SETS`.
  */
 async function productDays(db: Database, r: Range) {
-  const e = operatorEvents;
-  const inRange = and(gte(e.createdAt, r.start), lt(e.createdAt, r.end));
-  const day = sql<string>`to_char(${e.createdAt} at time zone 'utc', 'YYYY-MM-DD')`;
-  const of = (type: string) => howMany(eq(e.type, type));
-  const active = howMany(inArray(e.type, WORK_EVENTS), e.orgId);
-  const [days, [all]] = await Promise.all([
-    db
-      .select({
-        day,
-        runs: of("run.finished"),
-        tasks: of("task.finished"),
-        activeWorkspaces: active,
-        newWorkspaces: of("organization.created"),
-        signUps: of("user.signed_up"),
-      })
-      .from(e)
-      .where(and(inRange, inArray(e.type, [...WORK_EVENTS, "organization.created", "user.signed_up"])))
-      .groupBy(day)
-      .orderBy(day),
-    db
-      .select({ n: active })
-      .from(e)
-      .where(and(inRange, inArray(e.type, WORK_EVENTS))),
-  ]);
-  return { days, activeWorkspaces: all?.n ?? 0, keptDays: OPERATOR_EVENTS_KEEP_DAYS };
+  const [start, end] = [r.start.toISOString(), r.end.toISOString()];
+  const rows = rowsOf<{
+    g_day: number;
+    day: string | null;
+    runs: number;
+    tasks: number;
+    active_workspaces: number;
+    new_workspaces: number;
+    sign_ups: number;
+  }>(
+    await db.execute(sql`
+      select
+        grouping(to_char(${operatorEvents.createdAt} at time zone 'utc', 'YYYY-MM-DD'))::int as g_day,
+        to_char(${operatorEvents.createdAt} at time zone 'utc', 'YYYY-MM-DD') as day,
+        count(*) filter (where ${operatorEvents.type} = 'run.finished')::int as runs,
+        count(*) filter (where ${operatorEvents.type} = 'task.finished')::int as tasks,
+        count(distinct ${operatorEvents.orgId}) filter (where ${operatorEvents.type} in ('run.finished', 'task.finished'))::int as active_workspaces,
+        count(*) filter (where ${operatorEvents.type} = 'organization.created')::int as new_workspaces,
+        count(*) filter (where ${operatorEvents.type} = 'user.signed_up')::int as sign_ups
+      from ${operatorEvents}
+      where ${operatorEvents.createdAt} >= ${start}::timestamptz
+        and ${operatorEvents.createdAt} < ${end}::timestamptz
+        and ${operatorEvents.type} in ('run.finished', 'task.finished', 'organization.created', 'user.signed_up')
+      group by grouping sets ((), (to_char(${operatorEvents.createdAt} at time zone 'utc', 'YYYY-MM-DD')))`),
+  );
+  let activeWorkspaces = 0;
+  const days: {
+    day: string;
+    runs: number;
+    tasks: number;
+    activeWorkspaces: number;
+    newWorkspaces: number;
+    signUps: number;
+  }[] = [];
+  for (const row of rows) {
+    if (row.g_day === 1) {
+      activeWorkspaces = Number(row.active_workspaces);
+    } else if (row.day !== null) {
+      days.push({
+        day: row.day,
+        runs: Number(row.runs),
+        tasks: Number(row.tasks),
+        activeWorkspaces: Number(row.active_workspaces),
+        newWorkspaces: Number(row.new_workspaces),
+        signUps: Number(row.sign_ups),
+      });
+    }
+  }
+  days.sort((a, b) => asciiCompare(a.day, b.day));
+  return { days, activeWorkspaces, keptDays: OPERATOR_EVENTS_KEEP_DAYS };
 }
 
-/** Composio's month (UTC) so far: what was counted since the 1st, connected accounts made included. */
-async function composioMonth(db: Database) {
-  const [month] = await db
-    .select({
-      month: sql<string>`to_char(now() at time zone 'utc', 'YYYY-MM')`,
-      ...composio,
-      connections: total(comp.connections),
-    })
-    .from(comp)
-    .where(gte(comp.day, sql`date_trunc('month', now() at time zone 'utc')::date`));
+/** Composio's month (UTC) so far plus the earliest counted day across both usage tables. */
+async function composioMonthAndSince(db: Database) {
+  const [row] = rowsOf<{
+    month: string | null;
+    since: string | null;
+    executions: string | number;
+    failures: string | number;
+    events: string | number;
+    connections: string | number;
+  }>(
+    await db.execute(sql`
+      select
+        to_char(now() at time zone 'utc', 'YYYY-MM') as month,
+        least((select min(${used.day}) from ${used}), (select min(${comp.day}) from ${comp}))::text as since,
+        coalesce(sum(${comp.executions}), 0) as executions,
+        coalesce(sum(${comp.failures}), 0) as failures,
+        coalesce(sum(${comp.events}), 0) as events,
+        coalesce(sum(${comp.connections}), 0) as connections
+      from ${comp}
+      where ${comp.day} >= date_trunc('month', now() at time zone 'utc')::date`),
+  );
   return {
-    month: month?.month ?? new Date().toISOString().slice(0, 7),
-    executions: month?.executions ?? 0,
-    failures: month?.failures ?? 0,
-    events: month?.events ?? 0,
-    connections: month?.connections ?? 0,
+    since: row?.since ?? null,
+    month: {
+      month: row?.month ?? new Date().toISOString().slice(0, 7),
+      executions: Number(row?.executions ?? 0),
+      failures: Number(row?.failures ?? 0),
+      events: Number(row?.events ?? 0),
+      connections: Number(row?.connections ?? 0),
+    },
   };
 }
 
@@ -428,47 +598,51 @@ const mostUsed = (a: Used, b: Used) =>
  */
 export async function operatorAnalytics(db: Database, query: { from: string; to: string }) {
   const r = analyticsRange(query.from, query.to);
-  const [first, [totals], days, connectors, toolkits, billed, compDays, month, accounts, product] = await Promise.all([
-    db.execute(sql`select least((select min(${used.day}) from ${used}), (select min(${comp.day}) from ${comp}))::text
-      as since`),
-    db
-      .select({ ...usage, workspaces: using(used.orgId), agents: using(used.agentId) })
-      .from(used)
-      .where(usedIn(r)),
-    db
-      .select({ day: used.day, via: used.via, ...usage, workspaces: using(used.orgId) })
-      .from(used)
-      .where(usedIn(r))
-      .groupBy(used.day, used.via)
-      .orderBy(used.day, used.via),
-    db
-      .select({
-        connector: used.connector,
-        via: used.via,
-        ...usage,
-        workspaces: using(used.orgId),
-        agents: using(used.agentId),
-      })
-      .from(used)
-      .where(usedIn(r))
-      .groupBy(used.connector, used.via),
-    db
-      .select({ toolkit: comp.toolkit, ...composio })
-      .from(comp)
-      .where(compIn(r))
-      .groupBy(comp.toolkit),
+  const [usedRes, compRes, billed, monthAndSince, accounts, product] = await Promise.all([
+    db.execute(sql`
+      select
+        grouping(${used.day})::int as g_day,
+        grouping(${used.connector})::int as g_conn,
+        ${used.day}::text as day,
+        ${used.connector} as connector,
+        ${used.via} as via,
+        coalesce(sum(${used.calls}), 0) as calls,
+        coalesce(sum(${used.errors}), 0) as errors,
+        coalesce(sum(${used.approvalsAsked}), 0) as approvals_asked,
+        coalesce(sum(${used.approvalsGiven}), 0) as approvals_given,
+        count(distinct ${used.orgId}) filter (where ${used.calls} > 0)::int as workspaces,
+        count(distinct ${used.agentId}) filter (where ${used.calls} > 0)::int as agents
+      from ${used}
+      where ${used.day} >= ${r.from} and ${used.day} <= ${r.to}
+      group by grouping sets ((), (${used.day}, ${used.via}), (${used.connector}, ${used.via}))`),
+    db.execute(sql`
+      select
+        grouping(${comp.toolkit})::int as g_tk,
+        grouping(${comp.day})::int as g_day,
+        ${comp.toolkit} as toolkit,
+        ${comp.day}::text as day,
+        coalesce(sum(${comp.executions}), 0) as executions,
+        coalesce(sum(${comp.failures}), 0) as failures,
+        coalesce(sum(${comp.events}), 0) as events
+      from ${comp}
+      where ${comp.day} >= ${r.from} and ${comp.day} <= ${r.to} and ${comp.action} <> ${CONNECTION}
+      group by grouping sets ((${comp.toolkit}), (${comp.day}))`),
     composioWorkspaces(db, r),
-    db
-      .select({ day: comp.day, ...composio })
-      .from(comp)
-      .where(compIn(r))
-      .groupBy(comp.day)
-      .orderBy(comp.day),
-    composioMonth(db),
-    accountCounts(db, r, false),
+    composioMonthAndSince(db),
+    accountCountsAll(db, r),
     productDays(db, r),
   ]);
 
+  let totals = { calls: 0, errors: 0, approvalsAsked: 0, approvalsGiven: 0, workspaces: 0, agents: 0 };
+  const days: {
+    day: string;
+    via: ConnectorVia;
+    calls: number;
+    errors: number;
+    approvalsAsked: number;
+    approvalsGiven: number;
+    workspaces: number;
+  }[] = [];
   const rows = new Map<string, ConnectorRow>();
   const row = (connector: string, via: ConnectorVia) =>
     getOrMake(rows, `${via} ${connector}`, () => ({
@@ -487,9 +661,61 @@ export async function operatorAnalytics(db: Database, query: { from: string; to:
       executionFailures: 0,
       events: 0,
     }));
-  for (const c of connectors) Object.assign(row(c.connector, c.via), c);
-  for (const { toolkit, failures, ...t } of toolkits)
-    Object.assign(row(toolkit, "composio"), t, { executionFailures: failures });
+
+  for (const u of rowsOf<{
+    g_day: number;
+    g_conn: number;
+    day: string | null;
+    connector: string | null;
+    via: ConnectorVia | null;
+    calls: string | number;
+    errors: string | number;
+    approvals_asked: string | number;
+    approvals_given: string | number;
+    workspaces: number;
+    agents: number;
+  }>(usedRes)) {
+    const counts = {
+      calls: Number(u.calls),
+      errors: Number(u.errors),
+      approvalsAsked: Number(u.approvals_asked),
+      approvalsGiven: Number(u.approvals_given),
+    };
+    if (u.g_day === 1 && u.g_conn === 1) {
+      totals = { ...counts, workspaces: Number(u.workspaces), agents: Number(u.agents) };
+    } else if (u.g_day === 0 && u.day !== null && u.via !== null) {
+      days.push({ day: u.day, via: u.via, ...counts, workspaces: Number(u.workspaces) });
+    } else if (u.g_conn === 0 && u.connector !== null && u.via !== null) {
+      Object.assign(row(u.connector, u.via), {
+        ...counts,
+        workspaces: Number(u.workspaces),
+        agents: Number(u.agents),
+      });
+    }
+  }
+  days.sort((a, b) => asciiCompare(a.day, b.day) || asciiCompare(a.via, b.via));
+
+  const compDays: { day: string; executions: number; failures: number; events: number }[] = [];
+  for (const c of rowsOf<{
+    g_tk: number;
+    g_day: number;
+    toolkit: string | null;
+    day: string | null;
+    executions: string | number;
+    failures: string | number;
+    events: string | number;
+  }>(compRes)) {
+    const executions = Number(c.executions);
+    const failures = Number(c.failures);
+    const events = Number(c.events);
+    if (c.g_tk === 0 && c.toolkit !== null) {
+      Object.assign(row(c.toolkit, "composio"), { executions, executionFailures: failures, events });
+    } else if (c.g_day === 0 && c.day !== null) {
+      compDays.push({ day: c.day, executions, failures, events });
+    }
+  }
+  compDays.sort((a, b) => asciiCompare(a.day, b.day));
+
   for (const { toolkit, workspaces } of billed) row(toolkit, "composio").workspaces = workspaces;
   for (const a of accounts) {
     const found = row(a.connector, a.via);
@@ -502,12 +728,12 @@ export async function operatorAnalytics(db: Database, query: { from: string; to:
   return {
     from: r.from,
     to: r.to,
-    since: rowsOf<{ since: string | null }>(first)[0]?.since ?? null,
-    totals: totals ?? { calls: 0, errors: 0, approvalsAsked: 0, approvalsGiven: 0, workspaces: 0, agents: 0 },
+    since: monthAndSince.since,
+    totals,
     days,
     connectors: ranked.slice(0, ANALYTICS_ROWS_MAX),
     connectorsMore: ranked.length > ANALYTICS_ROWS_MAX,
-    composio: { days: compDays, month },
+    composio: { days: compDays, month: monthAndSince.month },
     product,
   };
 }
@@ -536,51 +762,42 @@ interface ConnectorRow {
 export async function operatorConnectorAnalytics(db: Database, connector: string, query: { from: string; to: string }) {
   const r = analyticsRange(query.from, query.to);
   if (!CONNECTOR_KEY.test(connector)) throw new ValidationError("Not a connector key", "analytics.connector");
-  const ofUsed = and(eq(used.connector, connector), usedIn(r));
-  const ofComp = and(eq(comp.toolkit, connector), compIn(r));
-  const lastDay = (day: unknown) => sql<string>`max(${day})::text`;
-  const calls = { calls: usage.calls, errors: usage.errors, approvals: usage.approvalsAsked };
-  const [days, composioDays, tools, actions, orgs, composioOrgs, accounts] = await Promise.all([
-    db
-      .select({ day: used.day, via: used.via, ...calls })
-      .from(used)
-      .where(ofUsed)
-      .groupBy(used.day, used.via),
-    db
-      .select({ day: comp.day, executions: composio.executions, events: composio.events })
-      .from(comp)
-      .where(ofComp)
-      .groupBy(comp.day),
-    db
-      .select({ via: used.via, tool: used.tool, ...calls, workspaces: using(used.orgId) })
-      .from(used)
-      .where(ofUsed)
-      .groupBy(used.via, used.tool)
-      .orderBy(desc(usage.calls), used.via, used.tool)
-      .limit(ANALYTICS_LIST_MAX),
-    db
-      .select({ action: comp.action, ...composio, workspaces: howMany(undefined, comp.orgId) })
-      .from(comp)
-      .where(ofComp)
-      .groupBy(comp.action)
-      .orderBy(desc(composio.executions), desc(composio.events), comp.action)
-      .limit(ANALYTICS_LIST_MAX),
-    db
-      .select({ orgId: used.orgId, via: used.via, ...calls, agents: using(used.agentId), lastDay: lastDay(used.day) })
-      .from(used)
-      .where(ofUsed)
-      .groupBy(used.orgId, used.via),
-    db
-      .select({
-        orgId: comp.orgId,
-        executions: composio.executions,
-        events: composio.events,
-        lastDay: lastDay(comp.day),
-      })
-      .from(comp)
-      .where(ofComp)
-      .groupBy(comp.orgId),
-    accountCounts(db, r, true),
+  const [usedRes, compRes, accounts] = await Promise.all([
+    db.execute(sql`
+      select
+        grouping(${used.day})::int as g_day,
+        grouping(${used.tool})::int as g_tool,
+        grouping(${used.orgId})::int as g_org,
+        ${used.day}::text as day,
+        ${used.via} as via,
+        ${used.tool} as tool,
+        ${used.orgId}::text as org_id,
+        coalesce(sum(${used.calls}), 0) as calls,
+        coalesce(sum(${used.errors}), 0) as errors,
+        coalesce(sum(${used.approvalsAsked}), 0) as approvals,
+        count(distinct ${used.orgId}) filter (where ${used.calls} > 0)::int as workspaces,
+        count(distinct ${used.agentId}) filter (where ${used.calls} > 0)::int as agents,
+        max(${used.day})::text as last_day
+      from ${used}
+      where ${used.connector} = ${connector} and ${used.day} >= ${r.from} and ${used.day} <= ${r.to}
+      group by grouping sets ((${used.day}, ${used.via}), (${used.via}, ${used.tool}), (${used.orgId}, ${used.via}))`),
+    db.execute(sql`
+      select
+        grouping(${comp.day})::int as g_day,
+        grouping(${comp.action})::int as g_action,
+        grouping(${comp.orgId})::int as g_org,
+        ${comp.day}::text as day,
+        ${comp.action} as action,
+        ${comp.orgId}::text as org_id,
+        coalesce(sum(${comp.executions}), 0) as executions,
+        coalesce(sum(${comp.failures}), 0) as failures,
+        coalesce(sum(${comp.events}), 0) as events,
+        count(distinct ${comp.orgId})::int as workspaces,
+        max(${comp.day})::text as last_day
+      from ${comp}
+      where ${comp.toolkit} = ${connector} and ${comp.day} >= ${r.from} and ${comp.day} <= ${r.to} and ${comp.action} <> ${CONNECTION}
+      group by grouping sets ((${comp.day}), (${comp.action}), (${comp.orgId}))`),
+    accountCountsForConnector(db, connector),
   ]);
 
   const dayRows = new Map<string, { day: string; via: ConnectorVia } & Record<DayCount, number>>();
@@ -594,8 +811,6 @@ export async function operatorConnectorAnalytics(db: Database, connector: string
       executions: 0,
       events: 0,
     }));
-  for (const d of days) Object.assign(dayRow(d.day, d.via), d);
-  for (const d of composioDays) Object.assign(dayRow(d.day, "composio"), d);
 
   const orgRows = new Map<string, OrgRow>();
   const orgRow = (orgId: string, via: ConnectorVia) =>
@@ -615,12 +830,79 @@ export async function operatorConnectorAnalytics(db: Database, connector: string
         lastDay: null,
       }),
     );
-  for (const o of orgs) Object.assign(orgRow(o.orgId, o.via), o);
-  for (const { lastDay: day, ...o } of composioOrgs) {
-    const found = Object.assign(orgRow(o.orgId, "composio"), o);
-    if (!found.lastDay || day > found.lastDay) found.lastDay = day;
+
+  const tools: {
+    via: ConnectorVia;
+    tool: string;
+    calls: number;
+    errors: number;
+    approvals: number;
+    workspaces: number;
+  }[] = [];
+
+  for (const u of rowsOf<{
+    g_day: number;
+    g_tool: number;
+    g_org: number;
+    day: string | null;
+    via: ConnectorVia;
+    tool: string | null;
+    org_id: string | null;
+    calls: string | number;
+    errors: string | number;
+    approvals: string | number;
+    workspaces: number;
+    agents: number;
+    last_day: string | null;
+  }>(usedRes)) {
+    const calls = Number(u.calls);
+    const errors = Number(u.errors);
+    const approvals = Number(u.approvals);
+    if (u.g_day === 0 && u.day !== null) {
+      Object.assign(dayRow(u.day, u.via), { calls, errors, approvals });
+    } else if (u.g_tool === 0 && u.tool !== null) {
+      tools.push({ via: u.via, tool: u.tool, calls, errors, approvals, workspaces: Number(u.workspaces) });
+    } else if (u.g_org === 0 && u.org_id !== null) {
+      Object.assign(orgRow(u.org_id, u.via), {
+        calls,
+        errors,
+        approvals,
+        agents: Number(u.agents),
+        lastDay: u.last_day,
+      });
+    }
   }
-  for (const a of accounts) if (a.connector === connector) orgRow(a.orgId, a.via).accounts += a.accounts;
+  tools.sort((a, b) => b.calls - a.calls || asciiCompare(a.via, b.via) || asciiCompare(a.tool, b.tool));
+
+  const actions: { action: string; executions: number; failures: number; events: number; workspaces: number }[] = [];
+  for (const c of rowsOf<{
+    g_day: number;
+    g_action: number;
+    g_org: number;
+    day: string | null;
+    action: string | null;
+    org_id: string | null;
+    executions: string | number;
+    failures: string | number;
+    events: string | number;
+    workspaces: number;
+    last_day: string | null;
+  }>(compRes)) {
+    const executions = Number(c.executions);
+    const failures = Number(c.failures);
+    const events = Number(c.events);
+    if (c.g_day === 0 && c.day !== null) {
+      Object.assign(dayRow(c.day, "composio"), { executions, events });
+    } else if (c.g_action === 0 && c.action !== null) {
+      actions.push({ action: c.action, executions, failures, events, workspaces: Number(c.workspaces) });
+    } else if (c.g_org === 0 && c.org_id !== null) {
+      const found = Object.assign(orgRow(c.org_id, "composio"), { executions, events });
+      if (c.last_day && (!found.lastDay || c.last_day > found.lastDay)) found.lastDay = c.last_day;
+    }
+  }
+  actions.sort((a, b) => b.executions - a.executions || b.events - a.events || asciiCompare(a.action, b.action));
+
+  for (const a of accounts) orgRow(a.orgId, a.via).accounts += a.accounts;
   const ranked = [...orgRows.values()].sort(
     (a, b) => mostUsed(a, b) || a.orgId.localeCompare(b.orgId) || a.via.localeCompare(b.via),
   );
@@ -630,8 +912,8 @@ export async function operatorConnectorAnalytics(db: Database, connector: string
     from: r.from,
     to: r.to,
     days: [...dayRows.values()].sort((a, b) => a.day.localeCompare(b.day) || a.via.localeCompare(b.via)),
-    tools,
-    actions,
+    tools: tools.slice(0, ANALYTICS_LIST_MAX),
+    actions: actions.slice(0, ANALYTICS_LIST_MAX),
     orgs: ranked.slice(0, ANALYTICS_ROWS_MAX),
     orgsMore: ranked.length > ANALYTICS_ROWS_MAX,
   };

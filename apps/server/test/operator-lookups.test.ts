@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
 import { createLogger } from "../src/logger";
 import { createOperatorApp } from "../src/operator/app";
 import { createTestServer, type TestServer } from "./harness";
@@ -895,4 +895,33 @@ test("404 for a workspace or an agent that isn't there, 400 for an id or a curso
     });
   }
   expect(await refusal(await get(`/orgs/${ADA}/channels?cursor=${users.next}`))).toEqual([400, "invalid_cursor"]);
+});
+
+test("resolve UUID and agent detail stay within consolidated SQL budgets and resolve UUIDv7 messages", async () => {
+  // Exact UUID resolve uses 1 UNION ALL query across all entity tables.
+  const resolved = await countQueries(() => get(`/resolve?ref=${DEV}`));
+  expect(resolved.result.status).toBe(200);
+  expect(resolved.queries).toBe(1);
+
+  // UUIDv7 message created now resolves in 1 SQL query with partition bounds applied.
+  const v7Id = Bun.randomUUIDv7();
+  await t.db.insert(schema.messages).values({
+    id: v7Id,
+    orgId: ADA,
+    channelId: GENERAL,
+    authorType: "person",
+    authorUserId: "u-ada",
+    body: "v7 message",
+  });
+  const v7Res = await countQueries(() => get(`/resolve?ref=${v7Id}`));
+  expect(v7Res.queries).toBe(1);
+  expect(await ok(v7Res.result)).toMatchObject({
+    form: "id",
+    matches: [{ kind: "message", id: v7Id, orgId: ADA, channelId: GENERAL }],
+  });
+
+  // Agent detail collapses org/agent/machine/account/channels/counts into 2 queries.
+  const agentQ = await countQueries(() => get(`/agents/${DEV}`));
+  expect(agentQ.result.status).toBe(200);
+  expect(agentQ.queries).toBeLessThanOrEqual(2);
 });
