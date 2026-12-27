@@ -483,12 +483,13 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
       if (meetingOpen) return meetingRefusal(meetingOpen.url);
       // The workspace's domain policy (docs/adr/doug-0136-guardrails-and-governance.md) on every address the navigator
       // opens, as the Tool Gateway checks a plan's own `open` steps: the navigator plans its addresses inside the call.
-      const domains = (await getGuardrailsConfig(ctx.db, ctx.orgId)).domains;
+      const hasOpen = pending.some((s) => s.do === "open" && webUrl(s.url));
+      const domains = hasOpen ? (await getGuardrailsConfig(ctx.db, ctx.orgId)).domains : null;
       const blocked: string[] = [];
       const plan = pending
         .filter((s) => s.do !== "open" || webUrl(s.url))
         .filter((s) => {
-          if (s.do !== "open" || domains.mode === "off") return true;
+          if (s.do !== "open" || !domains || domains.mode === "off") return true;
           const verdict = checkDomainPolicy([s.url as string], domains);
           if (!verdict.allowed) blocked.push(verdict.blockedDomain ?? (s.url as string));
           return verdict.allowed;
@@ -736,12 +737,14 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
       });
     }),
     async tools(ctx) {
+      if (!deps.serverBrowser && !deps.seatLink) return [];
       // The Doug's alone: other agents have their own browser on their computer.
       if (!isRightHand(await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))) return [];
-      if (!deps.serverBrowser && !deps.seatLink) return [];
-      const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-      if (!isAllowed(toolAccess(granted, tool))) return [];
-      if (!(await deps.gateway.navigatorReady(ctx.orgId))) return [];
+      const [granted, ready] = await Promise.all([
+        grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+        deps.gateway.navigatorReady(ctx.orgId),
+      ]);
+      if (!isAllowed(toolAccess(granted, tool)) || !ready) return [];
       return [tool];
     },
   };

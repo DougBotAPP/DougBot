@@ -1,4 +1,5 @@
 import { and, type Executor, eq, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled } from "./cache";
 import { NotFoundError } from "./errors";
 import { stringsOf, wholeIn } from "./format";
 import { maySql } from "./permissions";
@@ -170,6 +171,8 @@ export interface LodiPrefsOfMember {
   dayTimezone: string;
 }
 
+const lodiPrefsCacheKey = (orgId: string, userId: string) => `${orgId}:${userId}:lodiPrefs`;
+
 /** `lock`: inside a transaction, the member's row is held until it ends, so a save reads what the last one wrote. */
 export async function readLodiPrefs(
   db: Executor,
@@ -177,20 +180,26 @@ export async function readLodiPrefs(
   userId: string,
   lock = false,
 ): Promise<LodiPrefsOfMember> {
-  const [row] = rowsOf<{ team_week: unknown; admin: boolean; tz: string | null; own_tz: string | null }>(
-    await db.execute(sql`select m.team_week, s.timezone as tz, m.timezone as own_tz,
-        ${maySql(sql`m.org_id`, sql`m.user_id`, "administrator")} as admin
-      from organization_members m left join organization_settings s on s.org_id = m.org_id
-      where m.org_id = ${orgId} and m.user_id = ${userId}${lock ? sql` for update of m` : sql``}`),
-  );
-  if (!row) throw new NotFoundError("Not a member of this workspace");
-  const timezone = row.tz || "UTC";
-  return {
-    prefs: lodiPrefsOf(row.team_week),
-    admin: row.admin === true,
-    timezone,
-    dayTimezone: row.own_tz || timezone,
+  const load = async (): Promise<LodiPrefsOfMember> => {
+    const [row] = rowsOf<{ team_week: unknown; admin: boolean; tz: string | null; own_tz: string | null }>(
+      await db.execute(sql`select m.team_week, s.timezone as tz, m.timezone as own_tz,
+          ${maySql(sql`m.org_id`, sql`m.user_id`, "administrator")} as admin
+        from organization_members m left join organization_settings s on s.org_id = m.org_id
+        where m.org_id = ${orgId} and m.user_id = ${userId}${lock ? sql` for update of m` : sql``}`),
+    );
+    if (!row) throw new NotFoundError("Not a member of this workspace");
+    const timezone = row.tz || "UTC";
+    return {
+      prefs: lodiPrefsOf(row.team_week),
+      admin: row.admin === true,
+      timezone,
+      dayTimezone: row.own_tz || timezone,
+    };
   };
+  if (!lock && cachesEnabled() && !("rollback" in db)) {
+    return caches.membership.getOrLoad(lodiPrefsCacheKey(orgId, userId), load) as Promise<LodiPrefsOfMember>;
+  }
+  return load();
 }
 
 /** What the apps read and save: the choice, an older build's view of it and the time zones. */
@@ -216,7 +225,7 @@ export async function setLodiPrefs(
   userId: string,
   patch: LodiPrefsPatch,
 ): Promise<LodiPrefsView> {
-  return db.transaction(async (tx) => {
+  const view = await db.transaction(async (tx) => {
     const now = await readLodiPrefs(tx, orgId, userId, true);
     const prefs = patchLodiPrefs(now.prefs, patch, now.admin);
     const stored = { ...prefs, ...legacyTeamWeek(prefs, now.admin) };
@@ -226,4 +235,6 @@ export async function setLodiPrefs(
       .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, userId)));
     return viewOf({ ...now, prefs });
   });
+  caches.membership.delete(lodiPrefsCacheKey(orgId, userId));
+  return view;
 }

@@ -70,9 +70,18 @@ export const AGENT_ONLY_NOTICES: readonly NoticeKind[] = [
   "meeting_request",
 ];
 
+const AGENT_ONLY_SET: ReadonlySet<string> = new Set(AGENT_ONLY_NOTICES);
+
+const sqlLiteralList = (kinds: readonly NoticeKind[]): SQL =>
+  sql.raw(kinds.map((k) => `'${k.replace(/'/g, "''")}'`).join(", "));
+
+const AGENT_ONLY_LIST = sqlLiteralList(AGENT_ONLY_NOTICES);
+
 /** Whether a message is a notice only its agent reads (`AGENT_ONLY_NOTICES`). */
-export const isAgentOnlyNotice = (meta: Record<string, unknown> | null | undefined) =>
-  AGENT_ONLY_NOTICES.includes((meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+export const isAgentOnlyNotice = (meta: Record<string, unknown> | null | undefined) => {
+  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind;
+  return typeof kind === "string" && AGENT_ONLY_SET.has(kind);
+};
 
 /**
  * The person a `portal_watch` notice works for (its `refs.personId`, written by the server): they asked nothing and
@@ -85,10 +94,7 @@ export function watchedFor(meta: Record<string, unknown> | null | undefined): st
 
 /** The same, in SQL, on a message's `meta` (`sql\`m.meta\``). */
 export const agentOnlyNoticeSql = (meta: SQL): SQL =>
-  sql`coalesce(${meta}->'notice'->>'kind', '') in (${sql.join(
-    AGENT_ONLY_NOTICES.map((k) => sql`${k}`),
-    sql`, `,
-  )})`;
+  sql`coalesce((${meta}->'notice'->>'kind') in (${AGENT_ONLY_LIST}), false)`;
 
 /**
  * Notices people see in the conversation but that are never news: a person stopping a task is a receipt (ADR 0128), a
@@ -107,10 +113,16 @@ export const QUIET_NOTICES: readonly NoticeKind[] = [
   "provider_retrying",
 ];
 
+/** Every notice kind kept out of previews, unread counts, notifications and search. */
+export const ALL_QUIET_NOTICES: readonly NoticeKind[] = [...AGENT_ONLY_NOTICES, ...QUIET_NOTICES];
+const ALL_QUIET_SET: ReadonlySet<string> = new Set(ALL_QUIET_NOTICES);
+const QUIET_LIST = sqlLiteralList(ALL_QUIET_NOTICES);
+
 /** Agent-only or quiet (`QUIET_NOTICES`): never news, never found. */
-export const isQuietNotice = (meta: Record<string, unknown> | null | undefined) =>
-  isAgentOnlyNotice(meta) ||
-  QUIET_NOTICES.includes((meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+export const isQuietNotice = (meta: Record<string, unknown> | null | undefined) => {
+  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind;
+  return typeof kind === "string" && ALL_QUIET_SET.has(kind);
+};
 
 /**
  * Notices that report on what the agent's own run did (its mention woke nobody, its work moved on, a person stopped
@@ -168,11 +180,7 @@ export const isHeadsUp = (meta: Record<string, unknown> | null | undefined) =>
   (meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true;
 
 /** Agent-only or quiet, in SQL, on a message's `meta`: left out of previews, unread counts and thread activity. */
-export const quietNoticeSql = (meta: SQL): SQL =>
-  sql`(${agentOnlyNoticeSql(meta)} or coalesce(${meta}->'notice'->>'kind', '') in (${sql.join(
-    QUIET_NOTICES.map((k) => sql`${k}`),
-    sql`, `,
-  )}))`;
+export const quietNoticeSql = (meta: SQL): SQL => sql`coalesce((${meta}->'notice'->>'kind') in (${QUIET_LIST}), false)`;
 
 /**
  * A safety-net background anchor (`meta.longWork.silent`) when the run already spoke to the person: hidden in calm chat,
@@ -186,7 +194,7 @@ export const isAutoMovedWork = (meta: Record<string, unknown> | null | undefined
   meta?.bodyCode === "work_auto_moved" || isSilentAutoWork(meta);
 
 /** SQL counterpart of `isSilentAutoWork`, left out of conversation previews, unread counts and thread reply lists. */
-export const silentAutoWorkSql = (meta: SQL): SQL => sql`coalesce(${meta}->'longWork'->>'silent', '') = 'true'`;
+export const silentAutoWorkSql = (meta: SQL): SQL => sql`coalesce((${meta}->'longWork'->>'silent') = 'true', false)`;
 
 export interface Notice {
   kind: NoticeKind;

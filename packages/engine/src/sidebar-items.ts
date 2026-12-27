@@ -94,14 +94,25 @@ export function sidebarItemsOf(raw: unknown): SidebarItems {
 const mine = (orgId: string, userId: string) =>
   and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId));
 
-/** Where the person put each item they moved, in this workspace. */
-export async function mySidebarItems(db: Database, orgId: string, userId: string): Promise<SidebarItems> {
-  await requirePermission(db, userId, orgId, "read");
+async function readSidebarRow(
+  db: Database,
+  orgId: string,
+  userId: string,
+): Promise<Record<string, unknown> | undefined> {
   const [row] = await db
     .select({ items: organizationMembers.sidebarItems })
     .from(organizationMembers)
     .where(mine(orgId, userId));
-  return sidebarItemsOf(row?.items);
+  return row?.items as Record<string, unknown> | undefined;
+}
+
+/** Where the person put each item they moved, in this workspace. */
+export async function mySidebarItems(db: Database, orgId: string, userId: string): Promise<SidebarItems> {
+  const [, items] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    readSidebarRow(db, orgId, userId),
+  ]);
+  return sidebarItemsOf(items);
 }
 
 /**
@@ -200,13 +211,13 @@ export async function mySidebarOrderState(
   orgId: string,
   userId: string,
 ): Promise<{ order: SidebarSection[]; saved: boolean }> {
-  await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  const raw = (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY];
-  const order = sidebarOrderOf(raw, (await defaultsOf(db, orgId)).sections);
+  const [, items, defaults] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    readSidebarRow(db, orgId, userId),
+    defaultsOf(db, orgId),
+  ]);
+  const raw = items?.[ORDER_KEY];
+  const order = sidebarOrderOf(raw, defaults.sections);
   return { order, saved: Array.isArray(raw) && sidebarOrderOf(raw).join() === (raw as unknown[]).join() };
 }
 
@@ -221,20 +232,20 @@ export async function setMySidebarOrder(
   if (order !== null && sidebarOrderOf(order).join() !== order.join())
     throw new ValidationError("the order must list every section once");
   const items = organizationMembers.sidebarItems;
-  const [row] = await db
-    .update(organizationMembers)
-    .set({
-      sidebarItems:
-        order === null
-          ? sql`${items} - ${ORDER_KEY}::text`
-          : sql`${items} || jsonb_build_object(${ORDER_KEY}::text, ${JSON.stringify(order)}::jsonb)`,
-    })
-    .where(mine(orgId, userId))
-    .returning({ items });
-  return sidebarOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY],
-    (await defaultsOf(db, orgId)).sections,
-  );
+  const [[row], defaults] = await Promise.all([
+    db
+      .update(organizationMembers)
+      .set({
+        sidebarItems:
+          order === null
+            ? sql`${items} - ${ORDER_KEY}::text`
+            : sql`${items} || jsonb_build_object(${ORDER_KEY}::text, ${JSON.stringify(order)}::jsonb)`,
+      })
+      .where(mine(orgId, userId))
+      .returning({ items }),
+    defaultsOf(db, orgId),
+  ]);
+  return sidebarOrderOf((row?.items as Record<string, unknown> | undefined)?.[ORDER_KEY], defaults.sections);
 }
 
 const TOOLS_KEY = "tools";
@@ -251,15 +262,12 @@ export function sidebarToolOrderOf(raw: unknown, base: readonly SidebarItem[] = 
 
 /** The person's order of the tools in this workspace. */
 export async function mySidebarToolOrder(db: Database, orgId: string, userId: string): Promise<SidebarItem[]> {
-  await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return sidebarToolOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[TOOLS_KEY],
-    (await defaultsOf(db, orgId)).tools,
-  );
+  const [, items, defaults] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    readSidebarRow(db, orgId, userId),
+    defaultsOf(db, orgId),
+  ]);
+  return sidebarToolOrderOf(items?.[TOOLS_KEY], defaults.tools);
 }
 
 /**
@@ -274,20 +282,20 @@ export async function setMySidebarToolOrder(
 ): Promise<SidebarItem[]> {
   await requirePermission(db, userId, orgId, "read");
   const items = organizationMembers.sidebarItems;
-  const [row] = await db
-    .update(organizationMembers)
-    .set({
-      sidebarItems:
-        order === null
-          ? sql`${items} - ${TOOLS_KEY}::text`
-          : sql`${items} || jsonb_build_object(${TOOLS_KEY}::text, ${JSON.stringify(sidebarToolOrderOf(order))}::jsonb)`,
-    })
-    .where(mine(orgId, userId))
-    .returning({ items });
-  return sidebarToolOrderOf(
-    (row?.items as Record<string, unknown> | undefined)?.[TOOLS_KEY],
-    (await defaultsOf(db, orgId)).tools,
-  );
+  const [[row], defaults] = await Promise.all([
+    db
+      .update(organizationMembers)
+      .set({
+        sidebarItems:
+          order === null
+            ? sql`${items} - ${TOOLS_KEY}::text`
+            : sql`${items} || jsonb_build_object(${TOOLS_KEY}::text, ${JSON.stringify(sidebarToolOrderOf(order))}::jsonb)`,
+      })
+      .where(mine(orgId, userId))
+      .returning({ items }),
+    defaultsOf(db, orgId),
+  ]);
+  return sidebarToolOrderOf((row?.items as Record<string, unknown> | undefined)?.[TOOLS_KEY], defaults.tools);
 }
 
 const VIEW_KEY = "view";
@@ -492,12 +500,11 @@ export function sidebarViewOf(raw: unknown): SidebarView {
 
 /** The person's sidebar view in this workspace. */
 export async function mySidebarView(db: Database, orgId: string, userId: string): Promise<SidebarView> {
-  await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ items: organizationMembers.sidebarItems })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
+  const [, items] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    readSidebarRow(db, orgId, userId),
+  ]);
+  return sidebarViewOf(items?.[VIEW_KEY]);
 }
 
 /**
@@ -527,8 +534,7 @@ export async function setMySidebarView(
     whatsapp?: boolean;
   },
 ): Promise<SidebarView> {
-  await requirePermission(db, userId, orgId, "read");
-  const saved =
+  const needSaved = !(
     view.hiddenAgents &&
     view.folders &&
     view.rail !== undefined &&
@@ -540,8 +546,12 @@ export async function setMySidebarView(
     view.avatarSize &&
     view.chatWidth !== undefined &&
     view.whatsapp !== undefined
-      ? null
-      : await mySidebarView(db, orgId, userId);
+  );
+  const [, savedItems] = await Promise.all([
+    requirePermission(db, userId, orgId, "read"),
+    needSaved ? readSidebarRow(db, orgId, userId) : Promise.resolve(undefined),
+  ]);
+  const saved = needSaved ? sidebarViewOf(savedItems?.[VIEW_KEY]) : null;
   const clean = sidebarViewOf({
     ...view,
     hiddenAgents: view.hiddenAgents ?? saved?.hiddenAgents,

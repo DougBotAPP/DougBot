@@ -1,5 +1,10 @@
-import { isAccountKind, T3_CODE_LIMITS, type T3CodeAccountRef } from "@dougbot/adapters/machine-protocol";
-import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
+import {
+  ACCOUNT_KINDS,
+  isAccountKind,
+  T3_CODE_LIMITS,
+  type T3CodeAccountRef,
+} from "@dougbot/adapters/machine-protocol";
+import { and, type Database, type Executor, eq, inArray, ne, or, schema, sql } from "@dougbot/db";
 
 const { machineAccounts } = schema;
 
@@ -22,14 +27,15 @@ export async function authorizedT3Accounts(
   input: AuthorizedT3AccountsInput,
 ): Promise<T3CodeAccountRef[]> {
   const effectiveUserId = input.requesterUserId ?? input.agentOwnerUserId ?? null;
+  const servesFilter = effectiveUserId
+    ? or(ne(machineAccounts.serves, "owner"), eq(machineAccounts.createdBy, effectiveUserId))
+    : ne(machineAccounts.serves, "owner");
   const rows = await db
     .select({
       id: machineAccounts.id,
       kind: machineAccounts.kind,
       label: machineAccounts.label,
       provider: machineAccounts.provider,
-      serves: machineAccounts.serves,
-      createdBy: machineAccounts.createdBy,
       authMethod: machineAccounts.authMethod,
     })
     .from(machineAccounts)
@@ -38,14 +44,16 @@ export async function authorizedT3Accounts(
         eq(machineAccounts.orgId, input.orgId),
         eq(machineAccounts.machineId, input.machineId),
         eq(machineAccounts.status, "active"),
+        inArray(machineAccounts.kind, [...ACCOUNT_KINDS]),
+        servesFilter,
       ),
     )
-    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
+    .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id)
+    .limit(T3_CODE_LIMITS.accounts);
 
   const out: T3CodeAccountRef[] = [];
   for (const row of rows) {
     if (!isAccountKind(row.kind)) continue;
-    if (row.serves === "owner" && (!effectiveUserId || row.createdBy !== effectiveUserId)) continue;
     out.push({
       kind: row.kind,
       id: row.id,
@@ -53,7 +61,6 @@ export async function authorizedT3Accounts(
       ...(row.provider ? { provider: row.provider } : {}),
       ...(row.authMethod ? { mode: row.authMethod } : {}),
     });
-    if (out.length >= T3_CODE_LIMITS.accounts) break;
   }
   return out;
 }

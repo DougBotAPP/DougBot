@@ -34,6 +34,10 @@ export function looksLikeRead(request: string) {
   return text.length <= 240 && lookup.test(text) && !/[\n@`"“”‘’]|https?:/iu.test(text);
 }
 
+const NEGATION =
+  /(?:^|[^\p{L}\p{N}])(?:n[aã]o|sem|somente|apenas|s[oó]|nunca|exclusivamente|only|without|never|not|don't)(?![\p{L}\p{N}])/iu;
+const CAMEL_SPLIT = /([a-z0-9])([A-Z])/g;
+
 /**
  * A shortcut past a discovery call for one named app. Only the tool name is
  * evidence of a match. Every specific word of that name must be accounted for.
@@ -45,22 +49,27 @@ export function namedReadHint(
   granted: readonly ToolDefinition[],
   shown: readonly ToolDefinition[],
   cli: boolean,
-  matches = namedConnections(request, granted),
+  matches?: ReturnType<typeof namedConnections>,
 ): { text: string; exact: boolean } | null {
   if (!looksLikeRead(request)) return null;
+  const resolvedMatches = matches ?? namedConnections(request, granted);
+  const app = resolvedMatches.length === 1 ? resolvedMatches[0] : null;
+  if (!app?.connectionId || !app.connectorLabel) return null;
+  let shownNames: Set<string> | null = null;
+  if (!cli) {
+    let hasOnDemandUse = false;
+    shownNames = new Set<string>();
+    for (const t of shown) {
+      shownNames.add(t.name);
+      if (!hasOnDemandUse && t.name === ON_DEMAND_USE && directoryRole(t)?.kind === "use") hasOnDemandUse = true;
+    }
+    if (!hasOnDemandUse) return null;
+  }
   const task = request.trim().replace(/^@\S+\s+/, "");
   const key = requestedRecord(task);
   const selection = key ? requestedFields(task, key) : undefined;
   const text = selection ? task.slice(0, task.indexOf("?")) : task.replace(totalOnly, "");
-  if (
-    /(?:^|[^\p{L}\p{N}])(?:n[aã]o|sem|somente|apenas|s[oó]|nunca|exclusivamente|only|without|never|not|don't)(?![\p{L}\p{N}])/iu.test(
-      text,
-    )
-  )
-    return null;
-  if (!cli && !shown.some((t) => t.name === ON_DEMAND_USE && directoryRole(t)?.kind === "use")) return null;
-  const app = matches.length === 1 ? matches[0] : null;
-  if (!app?.connectionId || !app.connectorLabel) return null;
+  if (NEGATION.test(text)) return null;
   const label = translatedTerms(toolWords(app.connectorLabel));
   const asked = translatedTerms(toolWords(text));
   const specs = [];
@@ -79,12 +88,12 @@ export function namedReadHint(
       toolKind(t).kind !== "read"
     )
       continue;
+    if (cli ? listedByName(t.name) : shownNames?.has(t.name)) continue;
     // getSales and get_sales both require "sales". A search index can also
     // store the joined spelling, but requiring both would reject natural language.
-    const words = toolWords(t.name.replace(/([a-z0-9])([A-Z])/g, "$1 $2"));
+    const words = toolWords(t.name.replace(CAMEL_SPLIT, "$1 $2"));
     const subject = words.filter((word) => !label.has(word) && !generic.has(word));
     if (!subject.length || !subject.every((word) => asked.has(word))) continue;
-    if (cli ? listedByName(t.name) : shown.some((s) => s.name === t.name)) continue;
     const key = subject.sort().join(" ");
     if (specs.length === 2 || subjects.has(key)) return null;
     subjects.add(key);

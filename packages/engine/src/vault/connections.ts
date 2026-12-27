@@ -35,6 +35,29 @@ import { connectionView, sourceNameOf } from "./views";
 
 const { vaultConnections, vaultItems } = schema;
 
+/** Non-secret columns of `vault_connections` (avoids pulling encrypted credential blobs on metadata-only paths). */
+const CONNECTION_META_COLUMNS = {
+  id: vaultConnections.id,
+  orgId: vaultConnections.orgId,
+  kind: vaultConnections.kind,
+  ownerUserId: vaultConnections.ownerUserId,
+  label: vaultConnections.label,
+  config: vaultConnections.config,
+  audienceEveryone: vaultConnections.audienceEveryone,
+  audienceRoleIds: vaultConnections.audienceRoleIds,
+  audienceUserIds: vaultConnections.audienceUserIds,
+  allAgents: vaultConnections.allAgents,
+  agentIds: vaultConnections.agentIds,
+  status: vaultConnections.status,
+  errorCode: vaultConnections.errorCode,
+  syncedAt: vaultConnections.syncedAt,
+  createdByUserId: vaultConnections.createdByUserId,
+  createdAt: vaultConnections.createdAt,
+  updatedAt: vaultConnections.updatedAt,
+};
+
+type ConnectionMetaRow = Omit<ConnectionRow, "secretCiphertext" | "wrappedDataKey" | "kekId">;
+
 const notFound = () => new NotFoundError("Not found", "vault.not_found");
 
 /** A connection the person manages; any other (someone else's, or a team one without the permission) is not found. */
@@ -48,7 +71,23 @@ async function managedConnection(db: Executor, orgId: string, connectionId: stri
   return row;
 }
 
-async function itemCount(db: Executor, row: ConnectionRow) {
+/** Metadata-only projection of a managed connection (omits `secretCiphertext`/`wrappedDataKey`/`kekId`). */
+async function managedConnectionMeta(
+  db: Executor,
+  orgId: string,
+  connectionId: string,
+  viewer: VaultViewer | null,
+): Promise<ConnectionMetaRow> {
+  if (!UUID.test(connectionId)) throw notFound();
+  const [row] = await db
+    .select(CONNECTION_META_COLUMNS)
+    .from(vaultConnections)
+    .where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, connectionId)));
+  if (!row || (viewer && !viewerManages(row.ownerUserId, viewer))) throw notFound();
+  return row;
+}
+
+async function itemCount(db: Executor, row: Pick<ConnectionRow, "orgId" | "id">) {
   const [found] = await db
     .select({ n: count() })
     .from(vaultItems)
@@ -56,8 +95,13 @@ async function itemCount(db: Executor, row: ConnectionRow) {
   return found?.n ?? 0;
 }
 
-async function view(deps: VaultDeps, row: ConnectionRow, viewer: VaultViewer | null): Promise<VaultConnection> {
-  return connectionView(deps.sources, row, viewer, await itemCount(deps.db, row));
+async function view(deps: VaultDeps, row: ConnectionMetaRow, viewer: VaultViewer | null): Promise<VaultConnection> {
+  return connectionView(
+    deps.sources,
+    { ...row, secretCiphertext: "", wrappedDataKey: "", kekId: "" },
+    viewer,
+    await itemCount(deps.db, row),
+  );
 }
 
 /** What a source asks for, as strings only (what a form sends). */
@@ -78,7 +122,7 @@ function auditConnection(
   db: Executor,
   userId: string,
   action: string,
-  row: ConnectionRow,
+  row: Pick<ConnectionRow, "orgId" | "id" | "kind" | "label" | "ownerUserId">,
   extra: Record<string, unknown> = {},
 ) {
   return recordAudit(db, {
@@ -162,7 +206,7 @@ export async function updateVaultConnection(
 ): Promise<VaultConnection> {
   const { db } = deps;
   const viewer = await vaultViewer(db, userId, orgId);
-  const current = await managedConnection(db, orgId, connectionId, viewer);
+  const current = await managedConnectionMeta(db, orgId, connectionId, viewer);
   const set: Partial<typeof vaultConnections.$inferInsert> = {};
   const fields: string[] = [];
   if (patch.access !== undefined) {
@@ -182,6 +226,20 @@ export async function updateVaultConnection(
     fields.push("credentials");
   }
   if (fields.length === 0) return view(deps, current, viewer);
+  if (patch.input === undefined) {
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(vaultConnections)
+        .set({ ...set, updatedAt: vaultNow(deps) })
+        .where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, current.id)))
+        .returning(CONNECTION_META_COLUMNS);
+      if (!row) throw notFound();
+      await auditConnection(tx, userId, "vault.connection_changed", row, { fields });
+      return row;
+    });
+    await publishVaultChanged(deps.pubsub, orgId);
+    return view(deps, updated, viewer);
+  }
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(vaultConnections)
@@ -193,7 +251,6 @@ export async function updateVaultConnection(
     return row;
   });
   await publishVaultChanged(deps.pubsub, orgId);
-  if (patch.input === undefined) return view(deps, updated, viewer);
   const { row, error } = await syncConnectionRow(deps, updated);
   if (error) throw error;
   return view(deps, row, viewer);
@@ -224,14 +281,27 @@ export async function deleteVaultConnection(
   connectionId: string,
 ): Promise<void> {
   const { db } = deps;
-  const viewer = await vaultViewer(db, userId, orgId);
-  const current = await managedConnection(db, orgId, connectionId, viewer);
+  const [viewer, row] = await Promise.all([
+    vaultViewer(db, userId, orgId),
+    UUID.test(connectionId)
+      ? db
+          .select({
+            id: vaultConnections.id,
+            orgId: vaultConnections.orgId,
+            kind: vaultConnections.kind,
+            label: vaultConnections.label,
+            ownerUserId: vaultConnections.ownerUserId,
+          })
+          .from(vaultConnections)
+          .where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, connectionId)))
+          .then((r) => r[0])
+      : Promise.resolve(undefined),
+  ]);
+  if (!row || !viewerManages(row.ownerUserId, viewer)) throw notFound();
   await db.transaction(async (tx) => {
     // Its items cascade (`vault_items.connection_id`), with their uses.
-    await tx
-      .delete(vaultConnections)
-      .where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, current.id)));
-    await auditConnection(tx, userId, "vault.connection_removed", current);
+    await tx.delete(vaultConnections).where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, row.id)));
+    await auditConnection(tx, userId, "vault.connection_removed", row);
   });
   await publishVaultChanged(deps.pubsub, orgId);
 }

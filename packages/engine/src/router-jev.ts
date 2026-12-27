@@ -220,17 +220,19 @@ export function createJevRouterStrategy(options: {
         timeoutMs: options.timeoutMs ?? 2000,
       });
       const costNanoUsd = jevCostOf(body.usage);
-      await way.paid(costNanoUsd);
-      await options
-        .recordUsage({
-          orgId: input.orgId,
-          model: body.model ?? options.model ?? "jev-latest",
-          inputTokens: body.usage?.input_tokens ?? 0,
-          outputTokens: body.usage?.output_tokens ?? 0,
-          costNanoUsd,
-          ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
-        })
-        .catch(() => {});
+      await Promise.all([
+        way.paid(costNanoUsd),
+        options
+          .recordUsage({
+            orgId: input.orgId,
+            model: body.model ?? options.model ?? "jev-latest",
+            inputTokens: body.usage?.input_tokens ?? 0,
+            outputTokens: body.usage?.output_tokens ?? 0,
+            costNanoUsd,
+            ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
+          })
+          .catch(() => {}),
+      ]);
       const answers = body.answers ?? {};
       const best = answers.best_agent?.probabilities ?? {};
       const to = answers.addressee?.probabilities ?? {};

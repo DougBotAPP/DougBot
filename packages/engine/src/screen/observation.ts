@@ -366,11 +366,65 @@ const STRUCTURE = new Set(["heading", "dialog", "alertdialog", "alert", "status"
  * characters (the rest counted).
  */
 export function screenOverview(o: ScreenObservation, max = 6000): { text: string; omitted: number } {
-  const keep = o.lines.filter((l) => {
-    const head = headOf(l.trim());
-    return head.ref !== null || STRUCTURE.has(head.role);
-  });
-  return clipLines(keep, max);
+  const { lines, elements } = o;
+  const lineCount = lines.length;
+  const refIndices = new Set<number>();
+  for (let i = 0; i < elements.length; i++) {
+    const idx = (elements[i] as ScreenElement).index;
+    if (idx < lineCount) refIndices.add(idx);
+  }
+  const out: string[] = [];
+  let size = 0;
+  let clipped = false;
+  let omitted = 0;
+  for (let i = 0; i < lineCount; i++) {
+    const l = lines[i] as string;
+    let keep = refIndices.has(i);
+    if (!keep) {
+      let pos = 0;
+      const len = l.length;
+      while (pos < len) {
+        const c = l.charCodeAt(pos);
+        if (c !== 32 && c !== 9 && c !== 13) break;
+        pos++;
+      }
+      if (pos < len && l.charCodeAt(pos) === 45) {
+        let rStart = pos + 1;
+        while (rStart < len) {
+          const c = l.charCodeAt(rStart);
+          if (c !== 32 && c !== 9) break;
+          rStart++;
+        }
+        if (rStart > pos + 1 && rStart < len) {
+          const first = l.charCodeAt(rStart);
+          if ((first >= 65 && first <= 90) || (first >= 97 && first <= 122)) {
+            let rEnd = rStart + 1;
+            while (rEnd < len) {
+              const c = l.charCodeAt(rEnd);
+              if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95 || c === 45) {
+                rEnd++;
+              } else break;
+            }
+            const role = l.slice(rStart, rEnd);
+            if (STRUCTURE.has(role)) {
+              keep = true;
+            } else if (l.indexOf("ref=", rEnd) >= 0) {
+              keep = headOf(l.trim()).ref !== null;
+            }
+          }
+        }
+      }
+    }
+    if (!keep) continue;
+    if (!clipped && size + l.length + 1 <= max) {
+      out.push(l);
+      size += l.length + 1;
+    } else {
+      clipped = true;
+      omitted++;
+    }
+  }
+  return { text: out.join("\n"), omitted };
 }
 
 /** Lines up to `max` characters; how many were left out. */

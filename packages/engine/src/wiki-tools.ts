@@ -1,6 +1,9 @@
+import { and, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
 import { type ActionRecord, actWithUndo } from "./agent-actions";
 import { getAgentCached } from "./agents";
 import { agentRoom } from "./artifacts";
+import { UUID } from "./authority";
+import { NotFoundError } from "./errors";
 import { cutText } from "./format";
 import { can, getMembership } from "./organizations";
 import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
@@ -19,7 +22,34 @@ import {
   wikiPageHeld,
 } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
+import { wikiSlug } from "./wiki-links";
 import { inWorkspaceWords } from "./workspace-mode";
+
+const { wikiPages } = schema;
+
+/** Minimal projection for undo version tracking: avoids loading the 200 KB TOAST body and backlinks/versions. */
+async function wikiPageVersion(db: Executor, orgId: string, ref: string): Promise<number> {
+  const key = ref.trim();
+  if (UUID.test(key)) {
+    const [row] = await db
+      .select({ version: wikiPages.version })
+      .from(wikiPages)
+      .where(and(eq(wikiPages.orgId, orgId), eq(wikiPages.id, key), isNull(wikiPages.deletedAt)));
+    return row?.version ?? 0;
+  }
+  const slug = wikiSlug(key) || key;
+  const rows = await db
+    .select({ slug: wikiPages.slug, version: wikiPages.version })
+    .from(wikiPages)
+    .where(
+      and(
+        eq(wikiPages.orgId, orgId),
+        isNull(wikiPages.deletedAt),
+        or(eq(wikiPages.slug, slug), sql`${slug} = any(${wikiPages.aliases})`),
+      ),
+    );
+  return (rows.find((r) => r.slug === slug) ?? rows[0])?.version ?? 0;
+}
 
 /** `search_wiki` as a personal workspace's agents read it (ADR 0159). */
 const WIKI_PERSONAL = {
@@ -79,8 +109,10 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
   async function writer(ctx: ToolContext): Promise<WikiActor | null> {
     // A routine's instructions are its creator's request, in a room no person reads: a run its report woke sits in a
     // conversation, whose private text is no routine's to publish. An agent's own message is nobody's.
-    const inRoom = await agentRoom(ctx.db, ctx.orgId, ctx.channelId);
-    const userId = (await personBehindCall(ctx)) ?? (inRoom ? await routineCreatorOfCall(ctx) : null);
+    let userId = await personBehindCall(ctx);
+    if (!userId && (await agentRoom(ctx.db, ctx.orgId, ctx.channelId))) {
+      userId = await routineCreatorOfCall(ctx);
+    }
     // A run stays its person's for good: someone who left asks for nothing.
     const membership = userId ? await getMembership(ctx.db, userId, ctx.orgId) : null;
     if (!userId || !membership) return null;
@@ -137,13 +169,21 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
       async execute(input, ctx) {
         try {
           const actor = await wikiActorOfCall(ctx);
-          if (
-            (await wikiPageHeld(ctx.db, actor, ctx.orgId, str(input.page))) &&
-            (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx)))
-          ) {
-            return { content: RESTRICTED_HERE };
+          const ref = str(input.page);
+          let p: Awaited<ReturnType<typeof getWikiPage>>;
+          try {
+            p = await getWikiPage(ctx.db, actor, ctx.orgId, ref);
+          } catch (error) {
+            if (
+              error instanceof NotFoundError &&
+              error.code === "wiki.page_not_found" &&
+              (await wikiPageHeld(ctx.db, actor, ctx.orgId, ref)) &&
+              (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx)))
+            ) {
+              return { content: RESTRICTED_HERE };
+            }
+            throw error;
           }
-          const p = await getWikiPage(ctx.db, actor, ctx.orgId, str(input.page));
           await recordWikiReads(ctx.db, {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
@@ -249,24 +289,25 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           if (mode === "replace_section" && !str(input.section)) {
             return { content: "replace_section needs `section`.", isError: true };
           }
-          let before = 0;
+          let before = mode === "replace" ? (input.base_version as number) : 0;
           const p = await actWithUndo(
             ctx,
             async (db) => {
               const deps = { ...wiki(ctx), db };
-              before = (await getWikiPage(db, actor, ctx.orgId, page)).version;
-              return mode === "replace"
-                ? updateWikiPage(deps, actor, ctx.orgId, page, {
-                    baseVersion: input.base_version as number,
-                    body: str(input.content),
-                    note: str(input.note) || undefined,
-                  })
-                : appendToWikiPage(deps, actor, ctx.orgId, page, {
-                    text: str(input.content),
-                    section: str(input.section) || null,
-                    mode: mode === "replace_section" ? "replace_section" : "append",
-                    note: str(input.note) || undefined,
-                  });
+              if (mode === "replace") {
+                return updateWikiPage(deps, actor, ctx.orgId, page, {
+                  baseVersion: input.base_version as number,
+                  body: str(input.content),
+                  note: str(input.note) || undefined,
+                });
+              }
+              before = await wikiPageVersion(db, ctx.orgId, page);
+              return appendToWikiPage(deps, actor, ctx.orgId, page, {
+                text: str(input.content),
+                section: str(input.section) || null,
+                mode: mode === "replace_section" ? "replace_section" : "append",
+                note: str(input.note) || undefined,
+              });
             },
             (saved) => wikiEdit(saved, before),
           );
@@ -303,8 +344,9 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           const p = await actWithUndo(
             ctx,
             async (db) => {
-              before = (await getWikiPage(db, actor, ctx.orgId, str(input.page))).version;
-              return appendToWikiPage({ ...wiki(ctx), db }, actor, ctx.orgId, str(input.page), {
+              const ref = str(input.page);
+              before = await wikiPageVersion(db, ctx.orgId, ref);
+              return appendToWikiPage({ ...wiki(ctx), db }, actor, ctx.orgId, ref, {
                 text: targets.map((t) => `- [[${t}]]`).join("\n"),
                 section: str(input.section) || "See also",
               });
