@@ -837,7 +837,7 @@ export function createOutboxPump(
     ? Math.max(1, Math.floor(options.memoryBytes / (512 * 1024 ** 2)))
     : limits.lanes.long;
   let importing = 0;
-  let claiming = false;
+  let claimPromise: Promise<unknown> | null = null;
   let lastSaturated = false;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
@@ -856,25 +856,26 @@ export function createOutboxPump(
         lastSaturated = true;
         return 0;
       }
-      if (claiming) return 0;
+      if (claimPromise) return 0;
       const held = options.holdLong?.() === true;
       let jobs: ClaimedJob[];
-      claiming = true;
+      const pending = claimJobsWithMeta(db, {
+        ...options,
+        holdLong: held,
+        onTiming,
+        batchSize: free,
+        maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
+        maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
+        maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
+        maxTeamImports: importLimit - importing,
+      });
+      claimPromise = pending;
       try {
-        const result = await claimJobsWithMeta(db, {
-          ...options,
-          holdLong: held,
-          onTiming,
-          batchSize: free,
-          maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
-          maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
-          maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
-          maxTeamImports: importLimit - importing,
-        });
+        const result = await pending;
         jobs = result.jobs;
         lastSaturated = result.saturated;
       } finally {
-        claiming = false;
+        if (claimPromise === pending) claimPromise = null;
       }
       for (const job of jobs) {
         if (job.long) longRunning++;
@@ -899,7 +900,10 @@ export function createOutboxPump(
     inFlight: () => running.size,
     longInFlight: () => longRunning,
     async idle() {
-      while (running.size > 0) await Promise.all(running);
+      while (running.size > 0 || claimPromise) {
+        if (running.size > 0) await Promise.all(running);
+        if (claimPromise) await claimPromise.catch(() => {});
+      }
     },
     async tune({
       now = new Date(),
