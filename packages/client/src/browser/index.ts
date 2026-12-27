@@ -13,14 +13,124 @@ import { isBlankPage } from "../lib/sites";
 import type { LiveWork } from "../realtime/streams";
 import { noteHandoffPlace } from "./held";
 
-export * from "./cursor";
-export * from "./frame-bytes";
-export * from "./held";
-export * from "./input";
-export * from "./live";
-export * from "./profiles";
-export * from "./trail";
-export * from "./watches";
+export {
+  AGENT_ARROW,
+  type CountedPointer,
+  CURSOR_FLIP_AT,
+  CURSOR_IDLE_MS,
+  CURSOR_REST_OPACITY,
+  CURSOR_TAG_BELOW,
+  type CursorSpot,
+  cursorTagLifts,
+  desktopPointerOf,
+  frameView,
+  glideMs,
+  glidePoint,
+  glideStart,
+  nextPointer,
+  type PointerView,
+  pointerAtRest,
+  pointerInView,
+  pointerShare,
+} from "./cursor";
+export { type BrowserFrameBytes, browserFrameDataUrl, decodeBrowserFrameBytes } from "./frame-bytes";
+export {
+  controlledBy,
+  HELD_STALE_MS,
+  type HeldPlace,
+  heldRowsIn,
+  heldTakeoversHere,
+  isHeldTakeover,
+  noteHandoffPlace,
+  rememberHeldPlace,
+  resetHeldPlaces,
+  useAgentsBrowserHandoffs,
+  useHeldPlaces,
+} from "./held";
+export {
+  clickEvents,
+  createTouchInput,
+  dragEvent,
+  fitFrame,
+  frameMetadata,
+  framePoint,
+  isSpecialKey,
+  jpegSize,
+  keyboardEvents,
+  keyEvents,
+  modifiersOf,
+  pagePoint,
+  pasteEvents,
+  pressEvents,
+  releaseEvent,
+  SPECIAL_KEYS,
+  type SpecialKey,
+  type TouchMode,
+  wheelEvent,
+} from "./input";
+export {
+  BROWSER_DEVICES,
+  BROWSER_DRAG_FLUSH_MS,
+  BROWSER_HOVER_MS,
+  BROWSER_INPUT_BATCH,
+  BROWSER_POINTER_ACTS,
+  type BrowserDevice,
+  type BrowserFrame,
+  type BrowserFrameMetadata,
+  type BrowserInputEvent,
+  type BrowserLiveConnection,
+  type BrowserLiveMessage,
+  type BrowserLiveOptions,
+  type BrowserLiveStatus,
+  type BrowserLiveUnavailable,
+  type BrowserModifiers,
+  type BrowserPointer,
+  browserRetryDelay,
+  createBrowserLiveConnection,
+  inputProblem,
+  isBrowserDevice,
+  parseBrowserLiveMessage,
+  parseBrowserPointer,
+  TEXT_EVENT_MAX,
+} from "./live";
+export {
+  machineProfiles,
+  profileLiveKey,
+  profilesApply,
+  profilesOfAgent,
+  profileUser,
+  runProfile,
+  useBrowserProfileMutations,
+  useBrowserProfiles,
+} from "./profiles";
+export {
+  type BrowserTrailKind,
+  type BrowserTrailLine,
+  type BrowserTrailPage,
+  type BrowserTrailStep,
+  browserTrailHosts,
+  browserTrailHref,
+  browserTrailKind,
+  browserTrailLines,
+  browserTrailOf,
+  browserTrailPages,
+  browserTrailSpanMs,
+  desktopTrailOf,
+  screenTrailOf,
+  splitSite,
+  trailProfile,
+} from "./trail";
+export {
+  BROWSER_FPS,
+  BROWSER_UNWATCH_DELAY_MS,
+  type BrowserWatch,
+  type BrowserWatcher,
+  type BrowserWatches,
+  type BrowserWatchesFrame,
+  browserFps,
+  browserWatchFrame,
+  createBrowserWatches,
+} from "./watches";
 
 /**
  * The agent browser on connected computers (ADR 0040), shared by the web and

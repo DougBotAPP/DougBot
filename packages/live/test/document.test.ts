@@ -425,6 +425,59 @@ describe("Markdown", () => {
     expect(mapped).toEqual([{ type: "image", asset: "asset42", alt: "a" }]);
   });
 
+  test("inline edge cases: Unicode, nested marks, bare URLs, autolinks, <br> bounds, escapes, lookahead budget", () => {
+    // Bare URLs: balanced parens kept, trailing sentence punctuation trimmed, mid-word http not linked, uppercase HTTP linked.
+    expect(
+      markdownToBlocks(
+        "olá 🚀 https://ex.com/a_(b) (https://ex.com/c) HTTP://EX.COM/D. xhttps://no.com http:// https://",
+      )[0],
+    ).toEqual({
+      type: "paragraph",
+      runs: [
+        { text: "olá 🚀 " },
+        { text: "https://ex.com/a_(b)", link: "https://ex.com/a_(b)" },
+        { text: " (" },
+        { text: "https://ex.com/c", link: "https://ex.com/c" },
+        { text: ") " },
+        { text: "HTTP://EX.COM/D", link: "HTTP://EX.COM/D" },
+        { text: ". xhttps://no.com http:// https://" },
+      ],
+    });
+
+    // <br> variants within 6 chars break; 7-char `<br  />` stays literal; autolinks & <u> work alongside `<` comparisons.
+    expect(
+      markdownToBlocks(
+        "a<br>b<br/>c<br />d<br  >e<br  />f <https://ex.com/x> <mailto:hi@ex.com> <bad> 1 < 2 <u>sub **bold**</u>",
+      )[0],
+    ).toEqual({
+      type: "paragraph",
+      runs: [
+        { text: "a\nb\nc\nd\ne<br  />f " },
+        { text: "https://ex.com/x", link: "https://ex.com/x" },
+        { text: " " },
+        { text: "hi@ex.com", link: "mailto:hi@ex.com" },
+        { text: " <bad> 1 < 2 " },
+        { text: "sub ", underline: true },
+        { text: "bold", underline: true, bold: true },
+      ],
+    });
+
+    // Unclosed backticks, escapes, nested links, and lookahead budget exhaustion on adversarial openers.
+    expect(markdownToBlocks("pre \\*esc\\* ```unclosed and [nested **ok**](https://ex.com)")[0]).toEqual({
+      type: "paragraph",
+      runs: [
+        { text: "pre *esc* ```unclosed and " },
+        { text: "nested ", link: "https://ex.com" },
+        { text: "ok", link: "https://ex.com", bold: true },
+      ],
+    });
+
+    const adversarial = `${"_a ".repeat(4000)}https://ex.com/end`;
+    const blocks = markdownToBlocks(adversarial);
+    expect(blocks).toHaveLength(1);
+    expect(blocksText(blocks)).toBe(adversarial);
+  });
+
   test("writing reads back the same", () => {
     const blocks: DocBlock[] = normalizeBlocks([
       { type: "heading", level: 2, runs: [{ text: "A " }, { text: "b", bold: true }] },

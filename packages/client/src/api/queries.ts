@@ -44,6 +44,7 @@ import {
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
+import { burstPacer } from "../lib/pace";
 import { pageRefOf } from "../lib/page-ref";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
@@ -1936,15 +1937,21 @@ export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: strin
   if (message.threadId && message.clientId) qc.setQueryData<Message[]>(channelKey, withoutLocal);
   // A thread no one read yet stays unread: a list started by one reply would pass for the whole thread, and open
   // without the replies before it. A read on its way may have missed this one, which it keeps (`withLocalCopies`).
-  const query = qc.getQueryCache().find({ queryKey: key, exact: true });
-  if (message.threadId && query?.state.data === undefined && query?.state.fetchStatus !== "fetching") {
+  const state = qc.getQueryState(key);
+  if (message.threadId && state?.data === undefined && state?.fetchStatus !== "fetching") {
     // Open on a read that failed: this one mustn't be lost with the rest of the thread.
     void qc.refetchQueries({ queryKey: key, exact: true, type: "active" });
     return;
   }
   // While that read is on its way, the root stands in as `useThreadMessages` shows it.
-  const root = message.threadId ? cachedTopLevel(qc, orgId, message.threadId, message.channelId) : undefined;
-  qc.setQueryData<Message[]>(key, (list) => upsertMessage(withoutLocal(list) ?? (root && [root]), message));
+  qc.setQueryData<Message[]>(key, (list) => {
+    let base = withoutLocal(list);
+    if (base == null && message.threadId) {
+      const root = cachedTopLevel(qc, orgId, message.threadId, message.channelId);
+      if (root) base = [root];
+    }
+    return upsertMessage(base, message);
+  });
 }
 
 /**
@@ -1958,15 +1965,35 @@ export function repliedThread(event: Extract<ChannelEvent, { type: "message.crea
     : null;
 }
 
+const THREAD_REFRESH_MS = 200;
+const threadRefreshPacers = new WeakMap<QueryClient, ReturnType<typeof burstPacer>>();
+const NO_CANCEL_REFETCH = { cancelRefetch: false } as const;
+
 /** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */
 export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgId: string, threadId: string) {
-  void qc.invalidateQueries({
-    queryKey: keys.threads(orgId),
-    predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
+  let pace = threadRefreshPacers.get(qc);
+  if (!pace) {
+    pace = burstPacer(THREAD_REFRESH_MS);
+    threadRefreshPacers.set(qc, pace);
+  }
+  pace(`${orgId}:thread-lists`, () => {
+    void qc.invalidateQueries(
+      {
+        queryKey: keys.threads(orgId),
+        predicate: (q) => q.queryKey[3] !== "one",
+      },
+      NO_CANCEL_REFETCH,
+    );
+  });
+  pace(`${orgId}:thread:${threadId}`, () => {
+    void qc.invalidateQueries({ queryKey: keys.threadInfo(orgId, threadId), exact: true }, NO_CANCEL_REFETCH);
   });
   // A task's conversation: its count and last line on the task's dialog.
-  if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
-    invalidate(qc, keys.issues(orgId));
+  if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task") {
+    pace(`${orgId}:thread-issues`, () => {
+      void qc.invalidateQueries({ queryKey: keys.issues(orgId) }, NO_CANCEL_REFETCH);
+    });
+  }
 }
 
 /**
@@ -4987,16 +5014,23 @@ export function useChannelTopics(orgId: string, channelId: string, enabled = tru
   };
 }
 
+const findTopLevel = (data: Message[] | { pages: Message[] } | undefined, id: string): Message | undefined =>
+  (Array.isArray(data) ? data : data?.pages)?.find((m) => m.id === id && !m.threadId && !m.local);
+
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
 function cachedTopLevel(qc: QueryClient, orgId: string, id: string, channelId?: string): Message | undefined {
+  if (channelId) {
+    return (
+      findTopLevel(qc.getQueryData<Message[]>(keys.messages(orgId, channelId)), id) ??
+      findTopLevel(qc.getQueryData<{ pages: Message[] }>(keys.olderPages(orgId, channelId)), id)
+    );
+  }
   const lists = qc.getQueriesData<Message[] | { pages: Message[] }>({
     queryKey: ["org", orgId],
-    predicate: (q) =>
-      (q.queryKey[2] === "channel" && q.queryKey[4] === "messages" && (!channelId || q.queryKey[3] === channelId)) ||
-      (q.queryKey[2] === "older-pages" && (!channelId || q.queryKey[3] === channelId)),
+    predicate: (q) => (q.queryKey[2] === "channel" && q.queryKey[4] === "messages") || q.queryKey[2] === "older-pages",
   });
   for (const [, data] of lists) {
-    const found = (Array.isArray(data) ? data : data?.pages)?.find((m) => m.id === id && !m.threadId && !m.local);
+    const found = findTopLevel(data, id);
     if (found) return found;
   }
   return undefined;

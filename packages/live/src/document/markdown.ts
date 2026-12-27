@@ -20,7 +20,14 @@ type Marks = Omit<DocRun, "text">;
 // ── Inline ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ESCAPABLE = "\\`*_{}[]()#+-.!|~<>";
-const BARE_URL = /^https?:\/\/[^\s<>"'`]+/i;
+const BARE_URL_Y = /https?:\/\/[^\s<>"'`]+/iy;
+/** Matches `/^<br\s*\/?>/i` within the original 6-char window (`<br>`, `<br/>`, `<br >`, `<br />`, `<br  >`). */
+const BR_Y = /<br(?:\/?>|\s\/?>|\s\s>)/iy;
+const AUTO_LINK_Y = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy;
+const INLINE_TRIGGER = new Uint8Array(128);
+for (const ch of "\\`<![]*_~hH") {
+  if (ch !== "]") INLINE_TRIGGER[ch.charCodeAt(0)] = 1;
+}
 
 /**
  * How far the inline reader may still look ahead for where a mark, a link, a code span or an address ends. Each look
@@ -36,9 +43,11 @@ const isSpace = (ch: string | undefined) => ch === undefined || /\s/.test(ch);
 const isWordEdge = (ch: string | undefined) => ch === undefined || /[\s.,;:!?()[\]{}"'“”‘’-]/.test(ch);
 
 function pairAt(src: string, i: number): string {
-  for (const delim of ["**", "__", "~~"]) if (src.startsWith(delim, i)) return delim;
   const ch = src[i];
-  return ch === "*" || ch === "_" ? ch : "";
+  if (ch === "*") return src[i + 1] === "*" ? "**" : "*";
+  if (ch === "_") return src[i + 1] === "_" ? "__" : "_";
+  if (ch === "~") return src[i + 1] === "~" ? "~~" : "";
+  return "";
 }
 
 function pairMarks(pair: string, marks: Marks): Marks {
@@ -154,7 +163,16 @@ function closingParen(src: string, from: number): number {
 /** A bare address's end: trailing punctuation that closes the sentence stays out of it. */
 function bareUrl(src: string, at: number): string | null {
   if (lookahead <= 0) return null;
-  const match = BARE_URL.exec(src.slice(at));
+  if (
+    (src.charCodeAt(at) | 32) !== 104 ||
+    (src.charCodeAt(at + 1) | 32) !== 116 ||
+    (src.charCodeAt(at + 2) | 32) !== 116 ||
+    (src.charCodeAt(at + 3) | 32) !== 112
+  ) {
+    return null;
+  }
+  BARE_URL_Y.lastIndex = at;
+  const match = BARE_URL_Y.exec(src);
   if (!match) return null;
   const url = match[0];
   lookahead -= url.length;
@@ -194,105 +212,151 @@ function parseInline(src: string, marks: Marks, out: DocRun[]): void {
   /** The text lowercased once, where `</u>` is looked for. */
   let lowered: string | undefined;
   let buffer = "";
-  const flush = () => {
-    if (buffer) out.push({ text: buffer, ...marks });
-    buffer = "";
+  let plainStart = -1;
+  const flushPlain = (end: number) => {
+    if (plainStart !== -1) {
+      buffer += src.slice(plainStart, end);
+      plainStart = -1;
+    }
+  };
+  const flush = (end: number) => {
+    if (plainStart !== -1) {
+      const text = buffer ? buffer + src.slice(plainStart, end) : src.slice(plainStart, end);
+      buffer = "";
+      plainStart = -1;
+      if (text) out.push({ text, ...marks });
+      return;
+    }
+    if (buffer) {
+      out.push({ text: buffer, ...marks });
+      buffer = "";
+    }
   };
   let i = 0;
-  while (i < src.length) {
-    const ch = src[i] ?? "";
-    const next = src[i + 1];
-    if (ch === "\\" && next !== undefined && ESCAPABLE.includes(next)) {
-      buffer += next;
-      i += 2;
+  const len = src.length;
+  while (i < len) {
+    const code = src.charCodeAt(i);
+    if (code >= 128 || INLINE_TRIGGER[code] === 0) {
+      if (plainStart === -1) plainStart = i;
+      i++;
       continue;
     }
-    if (ch === "`") {
+    if (code === 92) {
+      // '\\'
+      const next = src[i + 1];
+      if (next !== undefined && ESCAPABLE.includes(next)) {
+        flushPlain(i);
+        buffer += next;
+        i += 2;
+        continue;
+      }
+    } else if (code === 96) {
+      // '`'
       const ticks = tickRun(src, i);
       const end = codeEnd(src, i, ticks);
       if (end > 0) {
-        flush();
-        let code = src.slice(i + ticks, end).replace(/\n/g, " ");
-        if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-        out.push({ text: code, ...marks, code: true });
+        flush(i);
+        let codeText = src.slice(i + ticks, end).replace(/\n/g, " ");
+        if (codeText.length > 2 && codeText.startsWith(" ") && codeText.endsWith(" ") && codeText.trim()) {
+          codeText = codeText.slice(1, -1);
+        }
+        out.push({ text: codeText, ...marks, code: true });
         i = end + ticks;
         continue;
       }
-      buffer += "`".repeat(ticks);
+      if (plainStart === -1) plainStart = i;
       i += ticks;
       continue;
-    }
-    if (ch === "<") {
-      const lower = src.slice(i, i + 6).toLowerCase();
-      const br = /^<br\s*\/?>/i.exec(src.slice(i, i + 6));
-      if (br) {
-        buffer += "\n";
-        i += br[0].length;
-        continue;
-      }
-      if (lower.startsWith("<u>") && lookahead > 0) {
+    } else if (code === 60) {
+      // '<'
+      const c1 = src.charCodeAt(i + 1) | 32;
+      if (c1 === 98) {
+        // 'b' -> <br>, <br/>, <br />
+        BR_Y.lastIndex = i;
+        const br = BR_Y.exec(src);
+        if (br) {
+          flushPlain(i);
+          buffer += "\n";
+          i += br[0].length;
+          continue;
+        }
+      } else if (c1 === 117 && src.charCodeAt(i + 2) === 62 && lookahead > 0) {
+        // 'u' followed by '>' -> <u>
         lowered ??= src.toLowerCase();
         const close = lowered.indexOf("</u>", i + 3);
-        lookahead -= (close < 0 ? src.length : close) - i;
+        lookahead -= (close < 0 ? len : close) - i;
         if (close > i + 3) {
-          flush();
+          flush(i);
           parseInline(src.slice(i + 3, close), { ...marks, underline: true }, out);
           i = close + 4;
           continue;
         }
+      } else if (c1 === 104 || c1 === 109) {
+        // 'h' or 'm' -> <https://...> or <mailto:...>
+        AUTO_LINK_Y.lastIndex = i;
+        const auto = AUTO_LINK_Y.exec(src);
+        if (auto?.[1] && isRichHref(auto[1])) {
+          flush(i);
+          out.push({ text: auto[1].replace(/^mailto:/i, ""), ...marks, link: auto[1] });
+          i += auto[0].length;
+          continue;
+        }
       }
-      const auto = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(src.slice(i));
-      if (auto?.[1] && isRichHref(auto[1])) {
-        flush();
-        out.push({ text: auto[1].replace(/^mailto:/i, ""), ...marks, link: auto[1] });
-        i += auto[0].length;
-        continue;
+    } else if (code === 33) {
+      // '!'
+      if (src.charCodeAt(i + 1) === 91) {
+        const image = bracketAt(src, i + 1);
+        if (image) {
+          // A picture inside text can't be a block: its description stays, linked when it has a web address.
+          flush(i);
+          const alt = image.label || image.href;
+          if (isRichHref(image.href)) out.push({ text: alt, ...marks, link: image.href });
+          else if (alt) out.push({ text: alt, ...marks });
+          i = image.end;
+          continue;
+        }
       }
-    }
-    if (ch === "!" && next === "[") {
-      const image = bracketAt(src, i + 1);
-      if (image) {
-        // A picture inside text can't be a block: its description stays, linked when it has a web address.
-        flush();
-        const alt = image.label || image.href;
-        if (isRichHref(image.href)) out.push({ text: alt, ...marks, link: image.href });
-        else if (alt) out.push({ text: alt, ...marks });
-        i = image.end;
-        continue;
-      }
-    }
-    if (ch === "[") {
+    } else if (code === 91) {
+      // '['
       const link = bracketAt(src, i);
       if (link?.label && isRichHref(link.href)) {
-        flush();
+        flush(i);
         parseInline(link.label, { ...marks, link: link.href }, out);
         i = link.end;
         continue;
       }
-    }
-    const pair = pairAt(src, i);
-    if (pair && !isSpace(src[i + pair.length]) && (!pair.startsWith("_") || isWordEdge(src[i - 1]))) {
-      const end = closing(src, i, pair);
-      if (end > i + pair.length) {
-        flush();
-        parseInline(src.slice(i + pair.length, end), pairMarks(pair, marks), out);
-        i = end + pair.length;
-        continue;
+    } else if (code === 42 || code === 95 || code === 126) {
+      // '*', '_', '~'
+      const pair = pairAt(src, i);
+      if (pair && !isSpace(src[i + pair.length]) && (code !== 95 || isWordEdge(src[i - 1]))) {
+        const end = closing(src, i, pair);
+        if (end > i + pair.length) {
+          flush(i);
+          parseInline(src.slice(i + pair.length, end), pairMarks(pair, marks), out);
+          i = end + pair.length;
+          continue;
+        }
       }
-    }
-    if (!marks.link && (ch === "h" || ch === "H") && isWordEdge(src[i - 1])) {
+    } else if (
+      !marks.link &&
+      (src.charCodeAt(i + 1) | 32) === 116 &&
+      (src.charCodeAt(i + 2) | 32) === 116 &&
+      (src.charCodeAt(i + 3) | 32) === 112 &&
+      isWordEdge(src[i - 1])
+    ) {
+      // 'h' or 'H' starting "http"
       const url = bareUrl(src, i);
       if (url) {
-        flush();
+        flush(i);
         out.push({ text: url, ...marks, link: url });
         i += url.length;
         continue;
       }
     }
-    buffer += ch;
+    if (plainStart === -1) plainStart = i;
     i++;
   }
-  flush();
+  flush(len);
 }
 
 // ── Blocks ────────────────────────────────────────────────────────────────────────────────────────────────────────

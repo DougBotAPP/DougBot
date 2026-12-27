@@ -448,3 +448,70 @@ test("reconcileChannelWorks refreshes stale active works in olderPages when runI
   expect(await reconcileChannelWorks(apiDone, qc, "o1", "c1", [], Date.parse("2026-10-16T04:10:00.000Z"))).toBe(false);
   expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("live");
 });
+
+test("cacheMessage on warm and cold in-flight threads uses O(1) lookups without scanning getQueriesData", async () => {
+  const qc = new QueryClient();
+  const root = msg({ id: "root", channelId: "c1" });
+  const oldRoot = msg({ id: "old", channelId: "c1" });
+  qc.setQueryData(keys.messages("o1", "c1"), [root]);
+  qc.setQueryData(keys.olderPages("o1", "c1"), { pages: [oldRoot], done: false });
+  qc.setQueryData(keys.thread("o1", "c1", "root"), [root]);
+
+  let scans = 0;
+  const origGetQueriesData = qc.getQueriesData.bind(qc);
+  qc.getQueriesData = ((...args: Parameters<QueryClient["getQueriesData"]>) => {
+    scans++;
+    return origGetQueriesData(...args);
+  }) as QueryClient["getQueriesData"];
+
+  // Warm thread reply: cachedTopLevel must not even run.
+  cacheMessage(qc, "o1", msg({ id: "r1", channelId: "c1", threadId: "root", createdAt: "2026-10-16T04:25:00.000Z" }));
+  expect(scans).toBe(0);
+  expect(qc.getQueryData<Message[]>(keys.thread("o1", "c1", "root"))?.map((m) => m.id)).toEqual(["root", "r1"]);
+
+  // Cold in-flight thread reply: cachedTopLevel uses two O(1) getQueryData calls when channelId is known.
+  let resolveFetch = (_: Message[]) => {};
+  const coldKey = keys.thread("o1", "c1", "old");
+  const reading = qc.fetchQuery({
+    queryKey: coldKey,
+    queryFn: () =>
+      new Promise<Message[]>((r) => {
+        resolveFetch = r;
+      }),
+  });
+  cacheMessage(qc, "o1", msg({ id: "r2", channelId: "c1", threadId: "old", createdAt: "2026-10-16T04:25:00.000Z" }));
+  expect(scans).toBe(0);
+  expect(qc.getQueryData<Message[]>(coldKey)?.map((m) => m.id)).toEqual(["old", "r2"]);
+  resolveFetch([oldRoot]);
+  await reading;
+});
+
+test("refreshRepliedThread coalesces reply bursts into 1 leading + 1 trailing refetch with cancelRefetch: false", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const fetches = { list: 0, t1: 0, t2: 0 };
+  const mk = (k: keyof typeof fetches) => async () => {
+    fetches[k]++;
+    await Bun.sleep(10);
+    return {};
+  };
+  const obs = [
+    new QueryObserver(qc, { queryKey: keys.channelThreads("o1", "c1", "all"), queryFn: mk("list") }),
+    new QueryObserver(qc, { queryKey: keys.threadInfo("o1", "t1"), queryFn: mk("t1") }),
+    new QueryObserver(qc, { queryKey: keys.threadInfo("o1", "t2"), queryFn: mk("t2") }),
+  ];
+  const offs = obs.map((o) => o.subscribe(() => {}));
+  await Bun.sleep(30);
+  fetches.list = fetches.t1 = fetches.t2 = 0;
+
+  for (let i = 0; i < 30; i++) {
+    refreshRepliedThread(qc, "o1", i % 2 === 0 ? "t1" : "t2");
+  }
+  await Bun.sleep(30);
+  expect(fetches).toEqual({ list: 1, t1: 1, t2: 1 });
+
+  await Bun.sleep(240);
+  expect(fetches).toEqual({ list: 2, t1: 2, t2: 2 });
+
+  for (const off of offs) off();
+  qc.clear();
+});

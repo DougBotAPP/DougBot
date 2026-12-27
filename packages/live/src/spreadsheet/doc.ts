@@ -11,6 +11,7 @@
 import * as Y from "yjs";
 import { type LiveEditCode, LiveEditError } from "../errors";
 import { newId } from "../ids";
+import { liveMapSize } from "../map-size";
 import type { SheetLocale } from "./locale";
 import type { CellValue } from "./values";
 
@@ -299,7 +300,7 @@ export function getCell(doc: Y.Doc, sheetId: string, row: number, col: number): 
 export function sheetIds(doc: Y.Doc): string[] {
   const sheets = sheetsMap(doc);
   const ids = idList(sheetOrderArray(doc)).filter((id) => sheets.get(id) instanceof Y.Map);
-  if (ids.length < sheets.size) {
+  if (ids.length < liveMapSize(sheets)) {
     const listed = new Set(ids);
     const missing = [...sheets.keys()].filter((id) => !listed.has(id) && sheets.get(id) instanceof Y.Map).sort();
     ids.push(...missing);
@@ -559,7 +560,7 @@ export function cellCount(doc: Y.Doc): number {
   let n = 0;
   for (const sheet of sheetsMap(doc).values()) {
     const cells = sheet instanceof Y.Map ? sheet.get("cells") : null;
-    if (cells instanceof Y.Map) n += cells.size;
+    if (cells instanceof Y.Map) n += liveMapSize(cells);
   }
   return n;
 }
