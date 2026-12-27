@@ -1,4 +1,8 @@
-import { withoutTrailingSlashes } from "./server";
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
 
 /**
  * What an agent writes runs apart from the app (ADR 0019): a frame sandboxed with no `allow-same-origin`, so an
@@ -31,7 +35,7 @@ export const PAGE_CSP = [
  * reaches nothing: `default-src 'none'` covers every connection. `libBase` is the server's, never the app's.
  */
 export function appPageCsp(libBase: string): string {
-  const at = new URL(`${withoutTrailingSlashes(libBase)}/`);
+  const at = new URL(`${stripTrailingSlashes(libBase)}/`);
   if (!/^https?:$/.test(at.protocol) || /[\s;,'"]/.test(at.href)) throw new Error("Not an address for a page's policy");
   return PAGE_CSP.replace(
     "script-src 'unsafe-inline'",

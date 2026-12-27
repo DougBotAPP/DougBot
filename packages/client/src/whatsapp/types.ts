@@ -1,5 +1,10 @@
 import type { AgentBrain, AgentBrainLine, BrainKind } from "../api/types";
-import { withoutTrailingSlashes } from "../lib/server";
+
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
 /** WhatsApp numbers as the apps read them (`apps/server/src/routes/app/whatsapp.ts`). */
 
 export type WhatsAppStatus = "pending" | "qr" | "connected" | "disconnected" | "logged_out";
@@ -399,7 +404,7 @@ export interface WhatsAppFileSent {
 /** Where a video's picture (its first frame) loads from. */
 export function whatsappThumbUrl(orgId: string, accountId: string, messageId: string, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/accounts/${encodeURIComponent(accountId)}/messages/${encodeURIComponent(messageId)}/thumb`;
-  return `${withoutTrailingSlashes(base)}${path}`;
+  return `${stripTrailingSlashes(base)}${path}`;
 }
 
 /**
@@ -414,7 +419,7 @@ export function whatsappFileUrl(
   options: { as?: "m4a" } = {},
 ) {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/accounts/${encodeURIComponent(accountId)}/messages/${encodeURIComponent(messageId)}/file`;
-  return `${withoutTrailingSlashes(base)}${path}${options.as ? `?as=${options.as}` : ""}`;
+  return `${stripTrailingSlashes(base)}${path}${options.as ? `?as=${options.as}` : ""}`;
 }
 
 /** Where a conversation's profile photo loads from (our server fetches it from WhatsApp); null when it has none. */
@@ -426,7 +431,7 @@ export function whatsappPhotoUrl(
 ) {
   if (!chat.photo) return null;
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/accounts/${encodeURIComponent(accountId)}/chats/${encodeURIComponent(chat.id)}/photo`;
-  return `${withoutTrailingSlashes(base)}${path}`;
+  return `${stripTrailingSlashes(base)}${path}`;
 }
 
 /** The voices a number's agent may speak in: `on` false when the server has no voice. */
@@ -452,7 +457,7 @@ export interface WhatsAppVoice {
 /** Where a voice's sample loads from (our server fetches it from the provider). */
 export function whatsappVoicePreviewUrl(orgId: string, voiceId: string, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/whatsapp/voices/${encodeURIComponent(voiceId)}/preview`;
-  return `${withoutTrailingSlashes(base)}${path}`;
+  return `${stripTrailingSlashes(base)}${path}`;
 }
 
 export interface WhatsAppChatPage {

@@ -18,7 +18,13 @@ import type {
 } from "../api/types";
 import { agentGrammar } from "./grammar";
 import { plainLine } from "./markdown";
-import { withoutTrailingSlashes } from "./server";
+
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 import { isVoiceMeta, voiceLength, voiceOf, voiceWord } from "./voice";
 
 /**
@@ -161,7 +167,7 @@ export function gifsOfPages(pages: readonly GifPage[] | undefined): Gif[] {
  */
 export function gifMediaUrl(orgId: string, id: string, size: GifSize, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/gifs/${encodeURIComponent(id)}/media`;
-  return `${withoutTrailingSlashes(base)}${path}?size=${size}`;
+  return `${stripTrailingSlashes(base)}${path}?size=${size}`;
 }
 
 /** A GIF picked in the picker as a message's media (the optimistic copy: the server writes the real one). */
