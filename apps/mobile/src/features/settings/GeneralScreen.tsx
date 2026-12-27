@@ -78,16 +78,16 @@ function pickZone(zone: string | null) {
   for (const listener of zoneListeners) listener();
 }
 
+const subscribeZonePick = (listener: () => void) => {
+  zoneListeners.add(listener);
+  return () => {
+    zoneListeners.delete(listener);
+  };
+};
+const getZonePick = () => zonePick;
+
 function useZonePick(): string | null {
-  return useSyncExternalStore(
-    (listener) => {
-      zoneListeners.add(listener);
-      return () => {
-        zoneListeners.delete(listener);
-      };
-    },
-    () => zonePick,
-  );
+  return useSyncExternalStore(subscribeZonePick, getZonePick, getZonePick);
 }
 
 /**

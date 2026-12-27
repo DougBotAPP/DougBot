@@ -1,7 +1,6 @@
 import {
   useComputerSetup,
   useConnections,
-  useInvitations,
   useJoinRequests,
   useMachines,
   useOverview,
@@ -10,7 +9,6 @@ import {
   useWorkspaceUsesApi,
 } from "@dougbot/client";
 import { computerEdition } from "@dougbot/client/lib/computer";
-import { can } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { Fragment, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -285,12 +283,11 @@ export function DeleteWorkspaceRow() {
 /** Each area's value, as the web's tiles count (`areaValues`): asked only for the areas shown. */
 export function useAreaValues(areas: readonly SettingsEntry[]) {
   const { t, i18n } = useTranslation();
-  const { orgId, org } = useOrg();
+  const { orgId } = useOrg();
   const shown = (id: string) => areas.some((s) => s.id === id);
   const overview = useOverview(orgId);
-  const invitations = useInvitations(orgId, can(org, "invite_people"));
   const waiting = useJoinRequests(orgId, shown("invites"));
-  const connections = useConnections(orgId);
+  const connections = useConnections(orgId, shown("connectors"));
   const skills = useSkills(orgId, shown("skills"));
   const machines = useMachines(orgId, shown("computers"));
   const storage = useStorage(orgId, shown("storage"));
@@ -299,7 +296,6 @@ export function useAreaValues(areas: readonly SettingsEntry[]) {
   return areaValues(t, i18n.language, {
     overview: overview.data,
     usesApi,
-    invitations: invitations.data?.length,
     waiting: waiting.data?.length,
     connectors: connections.data?.filter((x) => !x.revokedAt).map((x) => x.label),
     skills: skills.data?.length,

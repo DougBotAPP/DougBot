@@ -1,6 +1,7 @@
 import * as Updates from "expo-updates";
 import { useEffect } from "react";
-import { useAppActive } from "@/lib/useAppActive";
+import { AppState } from "react-native";
+import { subscribeAppActive } from "@/lib/useAppActive";
 import { shouldAutoCheck } from "./android-update-logic";
 
 /**
@@ -25,10 +26,13 @@ async function fetchLiveUpdate(): Promise<void> {
 
 /** Mounted once, inside Conversas. */
 export function useLiveUpdateWatcher(): void {
-  const active = useAppActive();
   useEffect(() => {
-    if (active) void fetchLiveUpdate();
-  }, [active]);
+    if (!Updates.isEnabled || !Updates.channel) return;
+    if (AppState.currentState === "active") void fetchLiveUpdate();
+    return subscribeAppActive((active) => {
+      if (active) void fetchLiveUpdate();
+    });
+  }, []);
 }
 
 /** Whether a downloaded update waits for the app to start again, and the way to do it now. */

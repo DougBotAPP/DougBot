@@ -1,6 +1,6 @@
 import type { Message } from "@dougbot/client";
 import { voiceAudioGone, voiceAudioUrl, voiceExpired, voiceFixLine, voiceOf } from "@dougbot/client/lib/voice";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { appHeaders, authedFetch, lastCookie } from "@/lib/auth";
@@ -32,14 +32,10 @@ export const VoiceMessage = memo(function VoiceMessage({
   const orgId = useOrgId();
   const voice = voiceOf(message.meta);
   const clipId = voice?.clipId ?? "";
-  const [gone, setGone] = useState(() => expired.has(clipId) || Boolean(voice && voiceExpired(voice)));
-  const [open, setOpen] = useState(() => opened.has(message.id));
-  // A recycled row takes on another message.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the row shows another recording
-  useEffect(() => {
-    setGone(expired.has(clipId) || Boolean(voice && voiceExpired(voice)));
-    setOpen(opened.has(message.id));
-  }, [clipId, message.id]);
+  // Derive recycled-row state directly from the module sets so FlashList/LegendList recycling commits cleanly in one pass.
+  const [, bump] = useState(0);
+  const gone = expired.has(clipId) || Boolean(voice && voiceExpired(voice));
+  const open = opened.has(message.id);
 
   // A player says nothing of why a file failed: the server is asked first.
   const load = useCallback(async () => {
@@ -48,19 +44,20 @@ export const VoiceMessage = memo(function VoiceMessage({
     return { uri: url, headers: appHeaders(lastCookie()) };
   }, [orgId, clipId]);
   const lose = useCallback(() => {
+    if (expired.has(clipId)) return;
     expired.add(clipId);
-    setGone(true);
+    bump((n) => n + 1);
   }, [clipId]);
+  const flip = useCallback(() => {
+    if (opened.has(message.id)) opened.delete(message.id);
+    else opened.add(message.id);
+    bump((n) => n + 1);
+  }, [message.id]);
 
   const words = useMemo(() => spokenWords(message), [message]);
   if (!voice) return null;
   const fixed = voiceFixLine(voice);
   const more = words && !open && (words.length > ONE_LINE || words.includes("\n"));
-  const flip = () => {
-    if (open) opened.delete(message.id);
-    else opened.add(message.id);
-    setOpen(!open);
-  };
   return (
     <VoicePlayer
       id={clipId}

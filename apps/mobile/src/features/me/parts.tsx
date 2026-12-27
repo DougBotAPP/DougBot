@@ -75,16 +75,16 @@ export function setAccountDraft(next: AccountDraft | null) {
   for (const listener of draftListeners) listener();
 }
 
+const subscribeAccountDraft = (listener: () => void) => {
+  draftListeners.add(listener);
+  return () => {
+    draftListeners.delete(listener);
+  };
+};
+const getAccountDraft = () => accountDraft;
+
 export function useAccountDraft(): AccountDraft | null {
-  return useSyncExternalStore(
-    (listener) => {
-      draftListeners.add(listener);
-      return () => {
-        draftListeners.delete(listener);
-      };
-    },
-    () => accountDraft,
-  );
+  return useSyncExternalStore(subscribeAccountDraft, getAccountDraft, getAccountDraft);
 }
 
 /** What a change to my profile here touches: the account, and this workspace's members and people. */

@@ -22,15 +22,28 @@ export function noticeClosed() {
   for (const l of listeners) l();
 }
 
+const getClosings = () => closings;
+const parsedCache = new Map<string, { raw: string | null; list: string[] }>();
+
 /** Renders again whenever a notice is closed, anywhere. */
-export const useNoticeClosings = () => useSyncExternalStore(subscribeClosedNotices, () => closings);
+export const useNoticeClosings = () => useSyncExternalStore(subscribeClosedNotices, getClosings, getClosings);
 
 /** The notices closed and remembered on the phone under `name`, as kept now. */
-export const closedNotices = (name: string): string[] => dismissedOutages(readValueSync(name));
+export const closedNotices = (name: string): string[] => {
+  const raw = readValueSync(name);
+  const hit = parsedCache.get(name);
+  if (hit && hit.raw === raw) return hit.list;
+  const list = dismissedOutages(raw);
+  parsedCache.set(name, { raw, list });
+  return list;
+};
 
 /** Remembers `list` as the closed notices under `name`, read back at once, and says so. */
 export function keepClosedNotices(name: string, list: readonly string[]) {
-  writeValueSync(name, JSON.stringify(list));
+  const raw = JSON.stringify(list);
+  const copy = [...list];
+  parsedCache.set(name, { raw, list: copy });
+  writeValueSync(name, raw);
   noticeClosed();
 }
 

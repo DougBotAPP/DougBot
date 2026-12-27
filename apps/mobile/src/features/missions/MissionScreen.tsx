@@ -1,4 +1,6 @@
 import {
+  type MachineTask,
+  type Mission as MissionItem,
   useDms,
   useMission,
   useMissionCommands,
@@ -8,6 +10,7 @@ import {
   useThreadInfo,
   useThreadTasks,
 } from "@dougbot/client";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -71,17 +74,18 @@ function Mission({ id }: { id: string }) {
   const c = useColors();
   const sheet = useSheet();
   const when = useWhen();
-  const now = useNow(60_000);
   const insets = useSafeAreaInsets();
   const mission = useMission(orgId, id);
   const m = mission.data;
   const thread = useThreadInfo(orgId, m?.threadId);
   const dms = useDms(orgId);
   const tasks = useThreadTasks(orgId, m?.threadId);
-  const reviews = useMissionReviews(orgId, id);
+  // Reviews, commands and deliveries only populate "Waiting on you" when the viewer can act on the mission.
+  const actId = m?.canAct ? id : null;
+  const reviews = useMissionReviews(orgId, actId);
   const decisions = useMissionDecisions(orgId, id);
-  const commands = useMissionCommands(orgId, id);
-  const deliveries = useMissionDeliveries(orgId, id);
+  const commands = useMissionCommands(orgId, actId);
+  const deliveries = useMissionDeliveries(orgId, actId);
   const computer = useComputerKind(orgId, m?.machine?.id);
   const cloud = useEdition() === "cloud";
   const names = useNamesComputers();
@@ -109,7 +113,6 @@ function Mission({ id }: { id: string }) {
   const agent = dir.agentById.get(m.agentId);
   const color = agentLook(agent).color;
   const { done, total } = planProgress(m);
-  const hours = hoursSince(m.startedAt, now);
   const sessions = liveSessions(tasks.data, m.id);
   const waiting = m.canAct
     ? waitingCards(reviews.data, decisions.data, commands.data?.commands, deliveries.data)
@@ -165,16 +168,7 @@ function Mission({ id }: { id: string }) {
           <Text variant="display" style={styles.title}>
             {m.title}
           </Text>
-          <Text variant="body" tone="muted">
-            {[
-              agent ? t("mobile.mission.owner", { name: agent.name }) : null,
-              m.startedAt ? t("mobile.mission.since", { when: when.short(m.startedAt) }) : null,
-              hours !== null && hours > 0 ? t("mobile.mission.hours", { count: hours }) : null,
-              m.status !== "active" ? t(`mobile.mission.status.${m.status}`) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
+          <MissionSubtitle agentName={agent?.name ?? null} startedAt={m.startedAt} status={m.status} live={live} />
           {m.branch ? (
             <View style={[styles.row, styles.baseline]}>
               <Text style={[styles.mono, styles.shrink, { color: c.muted }]} numberOfLines={1}>
@@ -300,11 +294,13 @@ function Mission({ id }: { id: string }) {
                     ) : null}
                   </View>
                   <View style={styles.meta}>
-                    <Text variant="caption" tone="faint">
-                      {s.status === "queued"
-                        ? t("mobile.mission.queued")
-                        : t("mobile.mission.minutes", { count: sessionMinutes(s, now) })}
-                    </Text>
+                    {s.status === "queued" ? (
+                      <Text variant="caption" tone="faint">
+                        {t("mobile.mission.queued")}
+                      </Text>
+                    ) : (
+                      <SessionElapsed task={s} />
+                    )}
                     {s.branch ? (
                       <Text style={[styles.mono, { color: c.faint }]} numberOfLines={1}>
                         {s.branch}
@@ -392,6 +388,73 @@ function Mission({ id }: { id: string }) {
     </View>
   );
 }
+
+const MissionSubtitle = memo(function MissionSubtitle({
+  agentName,
+  startedAt,
+  status,
+  live,
+}: {
+  agentName: string | null;
+  startedAt: string | null;
+  status: MissionItem["status"];
+  live: boolean;
+}) {
+  if (live && startedAt) return <LiveMissionSubtitle agentName={agentName} startedAt={startedAt} status={status} />;
+  return <StaticMissionSubtitle agentName={agentName} startedAt={startedAt} status={status} now={Date.now()} />;
+});
+
+function LiveMissionSubtitle({
+  agentName,
+  startedAt,
+  status,
+}: {
+  agentName: string | null;
+  startedAt: string;
+  status: MissionItem["status"];
+}) {
+  // Hours tick once per hour, isolated here so the full mission screen never re-renders on clock ticks.
+  const now = useNow(3_600_000);
+  return <StaticMissionSubtitle agentName={agentName} startedAt={startedAt} status={status} now={now} />;
+}
+
+function StaticMissionSubtitle({
+  agentName,
+  startedAt,
+  status,
+  now,
+}: {
+  agentName: string | null;
+  startedAt: string | null;
+  status: MissionItem["status"];
+  now: number;
+}) {
+  const { t } = useTranslation();
+  const when = useWhen();
+  const hours = hoursSince(startedAt, now);
+  return (
+    <Text variant="body" tone="muted">
+      {[
+        agentName ? t("mobile.mission.owner", { name: agentName }) : null,
+        startedAt ? t("mobile.mission.since", { when: when.short(startedAt) }) : null,
+        hours !== null && hours > 0 ? t("mobile.mission.hours", { count: hours }) : null,
+        status !== "active" ? t(`mobile.mission.status.${status}`) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </Text>
+  );
+}
+
+const SessionElapsed = memo(function SessionElapsed({ task }: { task: MachineTask }) {
+  const { t } = useTranslation();
+  const now = useNow(60_000);
+  return (
+    <Text variant="caption" tone="faint">
+      {t("mobile.mission.minutes", { count: sessionMinutes(task, now) })}
+    </Text>
+  );
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

@@ -1,7 +1,7 @@
 import type { InviteLinkTtl } from "@dougbot/client";
 import { INVITE_LINK_TTL, type InviteStart } from "@dougbot/client/lib/invite-start";
 import { INVITE_NOTE_MAX } from "@dougbot/client/lib/join-requests";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { InviteAddress } from "./logic";
 
 /**
@@ -60,16 +60,16 @@ export function updateInviteDraft(key: string, change: (draft: InviteDraft) => I
   if (draft) setInviteDraft(key, change(draft));
 }
 
+const subscribeInviteDraft = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
 export function useInviteDraft(key: string): InviteDraft | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    () => drafts.get(key) ?? null,
-  );
+  const getSnapshot = useCallback(() => drafts.get(key) ?? null, [key]);
+  return useSyncExternalStore(subscribeInviteDraft, getSnapshot, getSnapshot);
 }
 
 /**

@@ -21,9 +21,13 @@ const TRAIL_LINES = 25;
  * no JavaScript stack anyone can read, and "was on /chat/:id, pulled to refresh, opened a menu" is the part that says
  * where it happened. Both are already scrubbed: a route's pattern, a kind of action, never words typed.
  */
+/** Bumped whenever this run writes a fresh crash file so the deferred startup check never deletes a new error. */
+let writeGen = 0;
+
 /** Writes an error to the same file: one that closed the app, or one caught on its way to closing it (`caught`). */
 export function keepError(error: unknown, where = "") {
   try {
+    writeGen += 1;
     const e = error instanceof Error ? error : new Error(String(error));
     const trail = formatBreadcrumbTrail(getBreadcrumbs().slice(-TRAIL_LINES));
     const head = `${new Date().toISOString()}${where ? ` ${where}` : ""}\n${e.message}\n${e.stack ?? ""}\n`;
@@ -73,15 +77,21 @@ export function keepLastCrash() {
     showError(isFatal ? "Erro que fecharia o app" : "Erro no app", errorText(error));
     previous(error, isFatal);
   });
-  // What the last run kept before it ended (a crash the handler saw), shown once at the next start.
-  try {
-    const file = new File(Paths.document, NAME);
-    if (file.exists) {
-      const text = file.textSync();
-      file.delete();
-      if (text.trim()) setTimeout(() => showError("Erro da última vez", text), 4000);
-    }
-  } catch {
-    // Nothing kept.
-  }
+  // What the last run kept before it ended (a crash the handler saw), read off the cold-boot path after 4 s.
+  const startGen = writeGen;
+  setTimeout(() => {
+    void (async () => {
+      if (writeGen !== startGen) return;
+      try {
+        const file = new File(Paths.document, NAME);
+        if (!file.exists) return;
+        const text = await file.text();
+        if (writeGen !== startGen) return;
+        file.delete();
+        if (text.trim()) showError("Erro da última vez", text);
+      } catch {
+        // Nothing kept.
+      }
+    })();
+  }, 4000);
 }

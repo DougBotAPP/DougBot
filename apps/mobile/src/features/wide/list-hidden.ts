@@ -16,12 +16,11 @@ export function setListHidden(next: boolean) {
   for (const listener of listeners) listener();
 }
 
-export const useListHidden = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    read,
-    read,
-  );
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+export const useListHidden = () => useSyncExternalStore(subscribe, read, read);

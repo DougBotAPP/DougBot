@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import {
   cancelAnimation,
@@ -54,37 +54,62 @@ function setSystemReduce(on: boolean) {
   for (const listener of reduceListeners) listener();
 }
 
+const getSystemReduce = () => systemReduce;
+
 /** Whether light motion moves: unless the person turned on Reduce Motion in the system's settings. */
 export function useLightMotion(): boolean {
-  return !useSyncExternalStore(subscribeReduce, () => systemReduce);
+  return !useSyncExternalStore(subscribeReduce, getSystemReduce, getSystemReduce);
 }
 
 // Whether the app is active, read once for the whole app. "Inactive" counts as away (see `loopRuns`).
 let appState: string | null | undefined = AppState.currentState;
+let wasBackground = appState === "background";
 const appListeners = new Set<() => void>();
+const wakeListeners = new Set<() => void>();
 let appWatch: { remove: () => void } | null = null;
+function ensureAppWatch() {
+  if (appWatch) return;
+  appState = AppState.currentState;
+  wasBackground = appState === "background";
+  appWatch = AppState.addEventListener("change", (next) => {
+    if (next === appState) return;
+    appState = next;
+    if (next === "background") {
+      wasBackground = true;
+    } else if (next === "active" && wasBackground) {
+      wasBackground = false;
+      for (const wake of wakeListeners) wake();
+    }
+    for (const notify of appListeners) notify();
+  });
+}
+function releaseAppWatch() {
+  if (appListeners.size === 0 && wakeListeners.size === 0) {
+    appWatch?.remove();
+    appWatch = null;
+  }
+}
 function subscribeApp(listener: () => void) {
   appListeners.add(listener);
-  if (!appWatch) {
-    appState = AppState.currentState;
-    appWatch = AppState.addEventListener("change", (next) => {
-      if (next === appState) return;
-      appState = next;
-      for (const notify of appListeners) notify();
-    });
-  }
+  ensureAppWatch();
   return () => {
     appListeners.delete(listener);
-    if (appListeners.size === 0) {
-      appWatch?.remove();
-      appWatch = null;
-    }
+    releaseAppWatch();
   };
 }
+function subscribeWake(listener: () => void) {
+  wakeListeners.add(listener);
+  ensureAppWatch();
+  return () => {
+    wakeListeners.delete(listener);
+    releaseAppWatch();
+  };
+}
+const getAppInFront = () => appState === "active";
 
 /** Whether the app is in front and active: every light loop stops the moment it isn't. */
 export function useAppInFront(): boolean {
-  return useSyncExternalStore(subscribeApp, () => appState === "active");
+  return useSyncExternalStore(subscribeApp, getAppInFront, getAppInFront);
 }
 
 /** A light loop's timing and repeat options: `ReduceMotion.Never`, since `loopRuns` already asked. */
@@ -109,6 +134,8 @@ function subscribeEntrance(listener: () => void) {
   return () => void entranceListeners.delete(listener);
 }
 
+const getEntranceTick = () => entranceTick;
+
 /**
  * A block of a screen root coming in: opacity and a small rise, `index` blocks after the first. Before the app's first
  * entrance (under the launch splash) it waits hidden; a screen first shown later is simply there, and so is one not on
@@ -116,7 +143,7 @@ function subscribeEntrance(listener: () => void) {
  */
 export function useEntranceStyle(index: number, onShow = true) {
   const light = useLightMotion();
-  const tick = useSyncExternalStore(subscribeEntrance, () => entranceTick);
+  const tick = useSyncExternalStore(subscribeEntrance, getEntranceTick, getEntranceTick);
   const shown = useSharedValue(entranceTick > 0 ? 1 : 0);
   const seen = useRef(entranceTick);
   useEffect(() => {
@@ -200,24 +227,18 @@ export function useOpenMotion(): OpenMotion {
  */
 export function useWakeStyle() {
   const light = useLightMotion();
+  const lightRef = useRef(light);
+  lightRef.current = light;
   const scale = useSharedValue(1);
-  const [wakes, setWakes] = useState(0);
-  useEffect(() => {
-    let away = false;
-    const sub = AppState.addEventListener("change", (next) => {
-      if (next === "background") away = true;
-      if (next === "active" && away) {
-        away = false;
-        setWakes((n) => n + 1);
-      }
-    });
-    return () => sub.remove();
-  }, []);
-  useEffect(() => {
-    if (wakes === 0 || !light) return;
-    cancelAnimation(scale);
-    scale.value = LIGHT.wakeFrom;
-    scale.value = withTiming(1, timing(LIGHT.wakeMs));
-  }, [wakes, light, scale]);
+  useEffect(
+    () =>
+      subscribeWake(() => {
+        if (!lightRef.current) return;
+        cancelAnimation(scale);
+        scale.value = LIGHT.wakeFrom;
+        scale.value = withTiming(1, timing(LIGHT.wakeMs));
+      }),
+    [scale],
+  );
   return useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 }

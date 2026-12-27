@@ -1,14 +1,19 @@
 import { asksPicture, desktopStatusState, useDesktopPicture, useDesktopStatus } from "@dougbot/client";
 import { pictureWhen } from "@dougbot/client/lib/agent-computer";
 import { activityLine } from "@dougbot/client/lib/task-manager";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, Text, weights } from "@/ui";
 import { openComputer } from "../computer/AgentComputerRow";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 
+const MonitorImage = memo(function MonitorImage({ source }: { source: { uri: string } }) {
+  return <Image source={source} resizeMode="contain" style={styles.image} />;
+});
+
 /** No live connection until the viewer opens the computer. Even a still must not start a sleeping desktop. */
-export function OfficeMonitor({
+export const OfficeMonitor = memo(function OfficeMonitor({
   agentId,
   activity,
   now,
@@ -29,11 +34,16 @@ export function OfficeMonitor({
   const screen = me && status.isSuccess && desktopStatusState(status.data, me) === null ? status.data : null;
   const available = asksPicture(visible, screen);
   const shot = useDesktopPicture(orgId, agentId, { enabled: available && !compact, working: true });
-  const open = () => openComputer(agentId);
+  const open = useCallback(() => openComputer(agentId), [agentId]);
+  const picture = available && !compact && shot.isSuccess && !shot.data.reason ? shot.data.picture : null;
+  const pictureData = picture?.data ?? null;
+  const pictureSource = useMemo(
+    () => (pictureData ? { uri: `data:image/jpeg;base64,${pictureData}` } : null),
+    [pictureData],
+  );
   if (compact)
     return available ? <Button variant="secondary" size="sm" label={t("teamOffice.screen")} onPress={open} /> : null;
-  const picture = available && shot.isSuccess && !shot.data.reason ? shot.data.picture : null;
-  if (picture)
+  if (picture && pictureSource)
     return (
       <Pressable
         accessibilityRole="button"
@@ -41,7 +51,7 @@ export function OfficeMonitor({
         onPress={open}
         style={[styles.frame, { backgroundColor: c.sunken }]}
       >
-        <Image source={{ uri: `data:image/jpeg;base64,${picture.data}` }} resizeMode="contain" style={styles.image} />
+        <MonitorImage source={pictureSource} />
         <View style={styles.row}>
           <Text variant="footnote" tone="muted">
             {pictureWhen(t, i18n.language, picture.capturedAt, new Date(now))}
@@ -77,7 +87,7 @@ export function OfficeMonitor({
       {available && <Button variant="text" size="sm" label={t("teamOffice.screen")} onPress={open} />}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   frame: { borderRadius: 14, overflow: "hidden" },

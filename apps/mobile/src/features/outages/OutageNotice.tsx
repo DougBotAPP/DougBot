@@ -1,5 +1,5 @@
 import { outageKey } from "@dougbot/client/lib/outages";
-import { useEffect } from "react";
+import { memo, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { STORED } from "@/lib/storage";
@@ -26,30 +26,42 @@ export const openSwitchComputer = (machineId: string) => router.push(`/switch-co
 export function OutageNotices({ flush = false }: { flush?: boolean } = {}) {
   const { outages, data } = useMachineOutages();
   const { dismissed, dismiss } = useDismissedOutages(outages, Boolean(data));
-  const shown = outages.filter((o) => !dismissed.includes(outageKey(o)));
+  if (outages.length === 0) return null;
+  const shown = dismissed.length === 0 ? outages : outages.filter((o) => !dismissed.includes(outageKey(o)));
   if (shown.length === 0) return null;
   return (
     <View style={[styles.list, flush ? styles.flush : null]}>
       {shown.map((o) => (
-        <OutageNotice key={o.machineId} outage={o} onDismiss={() => dismiss(o)} />
+        <OutageNotice key={o.machineId} outage={o} onDismiss={dismiss} />
       ))}
     </View>
   );
 }
 
+const EMPTY_DISMISSED: readonly string[] = [];
+
 /** The notices the person closed (kept on the phone), forgetting those whose computer came back. */
 function useDismissedOutages(outages: readonly MachineOutage[], loaded: boolean) {
   useNoticeClosings();
-  const live = outages.map(outageKey).join(",");
+  const live = outages.length > 0 ? outages.map(outageKey).join(",") : "";
   useEffect(() => {
     if (loaded) forgetClosedNotices(STORED.outagesDismissed, new Set(live ? live.split(",") : []));
   }, [loaded, live]);
-  const dismiss = (o: MachineOutage) =>
-    keepClosedNotices(STORED.outagesDismissed, [...closedNotices(STORED.outagesDismissed), outageKey(o)]);
-  return { dismissed: closedNotices(STORED.outagesDismissed), dismiss };
+  const dismiss = useCallback(
+    (o: MachineOutage) =>
+      keepClosedNotices(STORED.outagesDismissed, [...closedNotices(STORED.outagesDismissed), outageKey(o)]),
+    [],
+  );
+  return { dismissed: outages.length > 0 ? closedNotices(STORED.outagesDismissed) : EMPTY_DISMISSED, dismiss };
 }
 
-function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismiss: () => void }) {
+const OutageNotice = memo(function OutageNotice({
+  outage: o,
+  onDismiss,
+}: {
+  outage: MachineOutage;
+  onDismiss: (outage: MachineOutage) => void;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const surface = useSurface();
@@ -60,6 +72,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
   // The close's middle where the eye reads the title's first line, as the icon across from it.
   const fontScale = useFontScale();
   const closeTop = textLineOf("callout", fontScale).middle - CLOSE / 2;
+  const handleDismiss = useCallback(() => onDismiss(o), [onDismiss, o]);
   return (
     <View style={[styles.card, surface]}>
       <View style={styles.top}>
@@ -80,7 +93,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
           </View>
         </View>
         <View style={[styles.close, { marginTop: closeTop }]}>
-          <IconButton icon="x" label={t("mobile.outage.dismiss")} onPress={onDismiss} />
+          <IconButton icon="x" label={t("mobile.outage.dismiss")} onPress={handleDismiss} />
         </View>
       </View>
       {edition === "selfhost" && (
@@ -94,7 +107,7 @@ function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismi
       )}
     </View>
   );
-}
+});
 
 /** `IconButton`'s box. */
 const CLOSE = 40;

@@ -1,9 +1,9 @@
 import { GROUP_FACES } from "@dougbot/client/lib/group-faces";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { appHeaders, lastCookie } from "@/lib/auth";
-import { photoSource } from "@/lib/photo";
+import { type PhotoSource, photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
 import { useTheme } from "@/ui/theme";
 import { Face } from "./Face";
@@ -17,7 +17,7 @@ export type GroupFace = { type: string; id: string };
  * the stage's color with a thin ring. Without a photo, or when it fails, two of its faces (the redesign's `.pair`,
  * docs/adr/doug-0057-redesign-vidro-celular.md; `groupFaces` picks them: two agents), else the "#" tile.
  */
-export function GroupPhoto({
+export const GroupPhoto = memo(function GroupPhoto({
   icon,
   size,
   faces,
@@ -27,37 +27,48 @@ export function GroupPhoto({
   /** Two of the group's agents (`groupFaces`) stand in for a missing photo; fewer draw the "#". */
   faces?: readonly GroupFace[] | undefined;
 }) {
-  const { colors } = useTheme();
   const source = useMemo(() => photoSource(icon ?? null, serverUrl(), appHeaders(lastCookie())), [icon]);
-  const [failed, setFailed] = useState(false);
-  // Reset error state across FlashList/LegendList row recycling when the group photo changes.
-  useEffect(() => {
-    if (source?.uri) setFailed(false);
-  }, [source?.uri]);
+  const uri = source?.uri ?? null;
+  const [failed, setFailed] = useState<string | false>(false);
+  // Clear a previous failure synchronously during render when a FlashList/LegendList row recycles to a new photo.
+  if (failed && failed !== uri) setFailed(false);
+  const broken = Boolean(uri && failed === uri);
+  const onError = useCallback(() => {
+    if (uri) setFailed(uri);
+  }, [uri]);
   // Two faces or none: one alone reads as a conversation with that one (`groupFaces`).
-  if ((!source || failed) && faces && faces.length >= GROUP_FACES) return <FacePair faces={faces} size={size} />;
-  if (!source || failed) return <Tile icon="hash" size={size} />;
+  if ((!source || broken) && faces && faces.length >= GROUP_FACES) return <FacePair faces={faces} size={size} />;
+  if (!source || broken) return <Tile icon="hash" size={size} />;
+  return <GroupPhotoImage source={source} size={size} onError={onError} />;
+});
+
+function GroupPhotoImage({ source, size, onError }: { source: PhotoSource; size: number; onError: () => void }) {
+  const { colors } = useTheme();
+  const radius = size / 2;
+  const ringStyle = useMemo(
+    () => [
+      styles.ring,
+      {
+        width: size,
+        height: size,
+        borderRadius: radius,
+        borderColor: colors.glassEdge,
+        backgroundColor: colors.sunken,
+      },
+    ],
+    [size, radius, colors.glassEdge, colors.sunken],
+  );
+  const imageStyle = useMemo(() => ({ width: size, height: size, borderRadius: radius }), [size, radius]);
   return (
-    <View
-      style={[
-        styles.ring,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          borderColor: colors.glassEdge,
-          backgroundColor: colors.sunken,
-        },
-      ]}
-    >
+    <View style={ringStyle}>
       <Image
         source={source}
         cachePolicy="memory-disk"
         recyclingKey={source.uri}
         transition={0}
         contentFit="cover"
-        onError={() => setFailed(true)}
-        style={{ width: size, height: size, borderRadius: size / 2 }}
+        onError={onError}
+        style={imageStyle}
         accessibilityIgnoresInvertColors
       />
     </View>
@@ -68,7 +79,7 @@ export function GroupPhoto({
  * Two faces in one square (the mockups' `.pair`): the first at the top left, the second at the bottom right over it,
  * each two thirds of the square, ringed in the stage's color so they read apart.
  */
-export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: number }) {
+export const FacePair = memo(function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: number }) {
   const { scheme } = useTheme();
   const [first, second] = faces;
   if (!first || !second) return null;
@@ -94,7 +105,7 @@ export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: n
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   pairFace: { position: "absolute" },

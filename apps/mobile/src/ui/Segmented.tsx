@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text as RNText, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Count } from "./Count";
 import type { FiltersProps } from "./Filters";
 import { GlassFill } from "./GlassFill";
@@ -36,12 +36,13 @@ const RADIUS = 14;
 /** A screen's views: the button ruler's 48. */
 const PAGE_H = 48;
 const PAGE_RADIUS = 16;
+const PLATE_SPRING = { mass: 1, damping: 22, stiffness: 320 } as const;
 
 /**
  * A segmented control (the redesign's `.seg`): a recessed glass well track, the selected segment an elevated luminous
  * lens; the plate glides via spring physics to a new choice. Rims are directional per-side borders, never shadows.
  */
-export function Segmented(props: SegmentedProps) {
+export const Segmented = memo(function Segmented(props: SegmentedProps) {
   const simple = useSimpleMode();
   const { items, value, onChange, wide } = props;
   // Words alone across the whole width: on iOS the system's own control (doug-0070's addendum 2026-12-07). Counts,
@@ -64,10 +65,10 @@ export function Segmented(props: SegmentedProps) {
     );
   }
   return <OwnSegmented {...props} />;
-}
+});
 
 /** The app's own segmented control: Android, the board, and what the system's can't show. */
-function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
+const OwnSegmented = memo(function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
   const page = size === "page";
   const height = page ? PAGE_H : TOOL_H;
   const simple = useSimpleMode();
@@ -76,27 +77,38 @@ function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedP
   const track = glassLook(scheme, "well", simple);
   // The chosen lens: pure white elevated card in light, bright clear glass step in dark.
   const cell = glassLook(scheme, simple ? "plate" : scheme === "light" ? "card" : "clear", simple);
-  const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
-  const at = boxes[value];
+  const boxesRef = useRef<Record<string, { x: number; width: number }>>({});
+  const [ready, setReady] = useState(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const reducedRef = useRef(reducedMotion);
+  reducedRef.current = reducedMotion;
   const x = useSharedValue(0);
   const width = useSharedValue(0);
   // The first place is taken at once; only a change of choice slides.
   const placed = useRef(false);
   useEffect(() => {
+    const at = boxesRef.current[value];
     if (!at) return;
     if (reducedMotion || !placed.current) {
-      x.value = withTiming(at.x, { duration: 0 });
-      width.value = withTiming(at.width, { duration: 0 });
+      x.value = at.x;
+      width.value = at.width;
     } else {
-      const spring = { mass: 1, damping: 22, stiffness: 320 };
-      x.value = withSpring(at.x, spring);
-      width.value = withSpring(at.width, spring);
+      x.value = withSpring(at.x, PLATE_SPRING);
+      width.value = withSpring(at.width, PLATE_SPRING);
     }
     placed.current = true;
-  }, [at, x, width, reducedMotion]);
+  }, [value, x, width, reducedMotion]);
   const plate = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: width.value }));
   // The chosen segment: clear glass with its rim (the mockups' `.seg span.s`).
-  const raised = { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const };
+  const raised = useMemo(() => ({ ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const }), [cell]);
+  const hitSlop = useMemo(
+    () => ({
+      top: Math.max(0, (TOUCH - height) / 2) + PAD,
+      bottom: Math.max(0, (TOUCH - height) / 2) + PAD,
+    }),
+    [height],
+  );
   const cellFill = <GlassFill look={cell} />;
   return (
     <View
@@ -112,7 +124,7 @@ function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedP
       accessibilityRole="tablist"
     >
       <GlassFill look={track} />
-      {at ? (
+      {ready ? (
         <Animated.View
           pointerEvents="none"
           style={[{ position: "absolute", left: 0, top: PAD, bottom: PAD, borderRadius: radius - PAD }, raised, plate]}
@@ -134,19 +146,27 @@ function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedP
             accessibilityLabel={item.accessibilityLabel}
             onLayout={(e) => {
               const { x: left, width: w } = e.nativeEvent.layout;
-              setBoxes((b) =>
-                b[item.key]?.x === left && b[item.key]?.width === w ? b : { ...b, [item.key]: { x: left, width: w } },
-              );
+              const prev = boxesRef.current[item.key];
+              if (prev && prev.x === left && prev.width === w) return;
+              boxesRef.current[item.key] = { x: left, width: w };
+              if (item.key === valueRef.current) {
+                if (reducedRef.current || !placed.current) {
+                  x.value = left;
+                  width.value = w;
+                } else {
+                  x.value = withSpring(left, PLATE_SPRING);
+                  width.value = withSpring(w, PLATE_SPRING);
+                }
+                placed.current = true;
+                setReady(true);
+              }
             }}
             style={({ pressed }) => [
               wide === "fit" ? { flexGrow: 1, flexShrink: 1 } : wide ? { flex: 1 } : null,
               pressed && !on ? { opacity: 0.6 } : null,
             ]}
             // The slop gives a segment the 44 a finger needs, past the track's own padding (a page's is 48 already).
-            hitSlop={{
-              top: Math.max(0, (TOUCH - height) / 2) + PAD,
-              bottom: Math.max(0, (TOUCH - height) / 2) + PAD,
-            }}
+            hitSlop={hitSlop}
           >
             <View
               style={[
@@ -162,7 +182,7 @@ function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedP
                 },
                 // A screen's views: the button's height, less the same inset.
                 page ? { minHeight: PAGE_H - 2 * PAD } : null,
-                on && !at ? raised : null,
+                on && !ready ? raised : null,
               ]}
             >
               {item.icon ? <Icon name={item.icon} size={13} color={on ? colors.ink : colors.muted} /> : null}
@@ -188,4 +208,4 @@ function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedP
       })}
     </View>
   );
-}
+});

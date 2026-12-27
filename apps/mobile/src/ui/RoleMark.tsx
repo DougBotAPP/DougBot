@@ -1,43 +1,42 @@
 import { bodyTones } from "@dougbot/ui/agent/engine";
-import { useId } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Icon } from "./Icon";
 import { roleMarkFit, roleMarkIcon } from "./role-mark";
+
+const GRADIENT_START = { x: 0, y: 0 } as const;
+const GRADIENT_END = { x: 0, y: 1 } as const;
 
 /**
  * A workspace role's mark (ADR 0085), as the web's: the role's color in a full circle of glass (DougBot: no pixel dither; a soft light from the top) (never a
  * person's tile or an agent's cut corner), its icon in white on top with the web's one-point shadow. Decorative: the
  * role's name is always beside it. Without `icon` (Todos' and the owners' marks pass theirs) the circle alone.
  */
-export function RoleMark({ color, icon, size = 26 }: { color: string; icon?: string | null; size?: number }) {
-  const clip = `role-${useId().replace(/[^\w-]/g, "")}`;
-  const { cells, icon: px } = roleMarkFit(size);
+export const RoleMark = memo(function RoleMark({
+  color,
+  icon,
+  size = 26,
+}: {
+  color: string;
+  icon?: string | null;
+  size?: number;
+}) {
+  const { icon: px } = roleMarkFit(size);
   const name = icon ? roleMarkIcon(icon) : null;
-  const tones = bodyTones(color);
+  const colors = useMemo<[string, string]>(() => {
+    const tones = bodyTones(color);
+    return [tones[3] ?? color, tones[1] ?? color];
+  }, [color]);
   return (
-    <View
-      style={{ width: size, height: size }}
+    <LinearGradient
+      colors={colors}
+      start={GRADIENT_START}
+      end={GRADIENT_END}
+      style={[styles.circle, { width: size, height: size, borderRadius: size / 2 }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Svg width={size} height={size} viewBox={`0 0 ${cells} ${cells}`}>
-        <Defs>
-          <LinearGradient id={clip} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={tones[3] ?? color} />
-            <Stop offset="1" stopColor={tones[1] ?? color} />
-          </LinearGradient>
-        </Defs>
-        <Circle cx={cells / 2} cy={cells / 2} r={cells / 2} fill={`url(#${clip})`} />
-        <Circle
-          cx={cells / 2}
-          cy={cells / 2}
-          r={cells / 2 - 0.4}
-          fill="none"
-          stroke="rgba(255,255,255,0.28)"
-          strokeWidth={0.8}
-        />
-      </Svg>
       {name ? (
         <>
           <View style={[StyleSheet.absoluteFill, styles.center, styles.shadow]}>
@@ -48,11 +47,16 @@ export function RoleMark({ color, icon, size = 26 }: { color: string; icon?: str
           </View>
         </>
       ) : null}
-    </View>
+    </LinearGradient>
   );
-}
+});
 
 const styles = StyleSheet.create({
+  circle: {
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
   center: { alignItems: "center", justifyContent: "center" },
   shadow: { top: 1, bottom: -1 },
 });
