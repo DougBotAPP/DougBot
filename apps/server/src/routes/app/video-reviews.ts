@@ -232,6 +232,7 @@ const Review = Summary.extend({
       version: z.number().int(),
       artifactId: z.uuid(),
       note: z.string(),
+      warnings: z.array(z.object({ code: z.string(), atMs: z.number().nullable() })).optional(),
       light: z.boolean().openapi({ description: "Its light copy for phones is ready (`…/versions/{version}/video`)." }),
       pages: z.array(z.uuid()).openapi({ description: "A design version's slides, as picture files, in order." }),
       missingPages: z

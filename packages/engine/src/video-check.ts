@@ -15,8 +15,8 @@ import type { CameraPolicyMode, VideoTimelineClip, VideoTimelineEffect, VideoTim
  * (docs/adr/doug-0007-video-review.md, addendum 2026-12-15). A reference video becomes a blueprint once: its camera's
  * style (steady, a punch-in now and then, often, on every beat) with the limits that keep an edit inside it, its
  * cadence and its sound. An edit is then checked against that blueprint, else its house template's camera policy,
- * else a talking head's: every finding has its time in the video and what to do about it. `fix` findings keep the
- * edit from going to review; `look` findings are told and let through.
+ * else the timeline or requested profile. The default assumes a talking head. Review admission is decided
+ * separately in checkBeforeReview so a request for feedback preserves the original verdict.
  */
 
 /** Each limit the check holds an edit to, and why it is that number. */
@@ -75,6 +75,7 @@ export const VIDEO_CHECK_LIMITS = {
 };
 
 const L = VIDEO_CHECK_LIMITS;
+const captionsSeen = (band: { textFrac: number }) => band.textFrac >= 0.3;
 
 export type VideoCheckCode =
   | "unreadable_media"
@@ -118,7 +119,7 @@ export type VideoCheckCode =
 
 export interface VideoCheckFinding {
   code: VideoCheckCode;
-  /** `fix`: the edit doesn't go to review until it is fixed; `look`: worth a look, let through. */
+  /** A fix blocks normal delivery. Both levels are shown when reviewing a rough cut. */
   level: "fix" | "look";
   atMs?: number;
   endMs?: number;
@@ -129,7 +130,7 @@ export interface VideoCheckFinding {
 /** The camera an edit keeps to: a template's policy, or one read from a reference. */
 export interface VideoCheckPolicy {
   mode: CameraPolicyMode;
-  source: "reference" | "template" | "timeline" | "default";
+  source: "reference" | "template" | "timeline" | "animation" | "default";
   maxPunchesPerMin: number;
   minPunchSpacingMs: number;
   maxScale: number;
@@ -572,7 +573,7 @@ export function buildReferenceBlueprint(measure: VideoMeasure): ReferenceBluepri
     camera: cameraOf(style, moves),
     cadence,
     moves,
-    captions: band ? { seen: band.textFrac >= 0.3, onDarkBox: band.textFrac >= 0.3 && band.medianLuma < 60 } : null,
+    captions: band ? { seen: captionsSeen(band), onDarkBox: captionsSeen(band) && band.medianLuma < 60 } : null,
     sound: {
       integratedLufs: measure.audio?.integratedLufs ?? null,
       truePeakDbtp: measure.audio?.truePeakDbtp ?? null,
@@ -629,6 +630,7 @@ export function buildReferenceBlueprint(measure: VideoMeasure): ReferenceBluepri
 export interface VideoCheckInput {
   measure: VideoMeasure;
   reference?: ReferenceBlueprint | null;
+  profile?: "animation";
   /** The house template the edit follows (`VIDEO_TEMPLATES`); else the timeline's. */
   templateId?: string | null;
   timeline?: VideoTimelineProject | null;
@@ -683,11 +685,12 @@ function modeCamera(mode: CameraPolicyMode): ReferenceCamera {
   }
 }
 
-/** Reference first, then the house template, then the style the timeline names, then a talking head's. */
+/** Reference first, then the house template, then the style the timeline names, then the requested profile or a talking head. */
 export function videoCheckPolicy(
   reference: ReferenceBlueprint | null,
   templateId: string | null,
   timeline: VideoTimelineProject | null,
+  profile?: VideoCheckInput["profile"],
 ): VideoCheckPolicy {
   const template = templateId
     ? (VIDEO_TEMPLATES.find((t) => t.id === templateId || t.skillSlug === templateId) ?? null)
@@ -724,6 +727,17 @@ export function videoCheckPolicy(
   }
   const named = timeline?.cameraPolicyMode;
   if (named) return { ...common, ...modeCamera(named), mode: named, source: "timeline", deduplicateBroll: true };
+  if (profile === "animation") {
+    // A cut between drawings can change the framing. Keep the house scale ceiling and the flash checks.
+    return {
+      ...common,
+      ...modeCamera("dynamic"),
+      mode: "dynamic",
+      source: "animation",
+      maxScale: CAMERA_SCALE_CEILING,
+      deduplicateBroll: true,
+    };
+  }
   const p = fallback.cameraPolicy;
   return {
     ...common,
@@ -1049,9 +1063,14 @@ class Findings {
     this.add("look", code, message, fixHint, atMs, endMs);
   }
   /** A finding of this code already covers part of [startMs, endMs). */
-  covers(code: VideoCheckCode, startMs: number, endMs: number): boolean {
+  covers(code: VideoCheckCode, startMs: number, endMs: number, level?: VideoCheckFinding["level"]): boolean {
     return this.list.some(
-      (f) => f.code === code && f.atMs !== undefined && f.atMs < endMs && (f.endMs ?? f.atMs) >= startMs,
+      (f) =>
+        (!level || f.level === level) &&
+        f.code === code &&
+        f.atMs !== undefined &&
+        f.atMs < endMs &&
+        (f.endMs ?? f.atMs) >= startMs,
     );
   }
 }
@@ -1065,7 +1084,7 @@ export function checkVideoEdit(input: VideoCheckInput): VideoCheckResult {
   const reference = input.reference ?? null;
   const timeline = input.timeline ?? null;
   const templateId = input.templateId ?? timeline?.templateId ?? null;
-  const policy = videoCheckPolicy(reference, templateId, timeline);
+  const policy = videoCheckPolicy(reference, templateId, timeline, input.profile);
   const found = new Findings();
   const shots = measure.shots;
   const measured: VideoCheckResult["measured"] = {
@@ -1128,7 +1147,7 @@ export function checkVideoEdit(input: VideoCheckInput): VideoCheckResult {
     duplicates(measure, policy, reader, found);
     if (timeline) brollQuality(measure, timeline, reader, found);
     camera(measure, policy, reference, reader, found);
-    stillness(measure, policy, reference, found);
+    if (policy.source !== "animation") stillness(measure, policy, reference, found);
     freezes(measure, reader, found);
     captions(measure, reader, found);
     if (reference) drift(measure, reference, found);
@@ -1918,7 +1937,7 @@ function camera(
   reader: TimelineReader,
   found: Findings,
 ) {
-  const by = reference ? "the reference" : policy.source === "template" ? "this style" : "a talking head";
+  const by = reference ? "the reference" : policy.source === "default" ? "a talking head" : "this style";
   const changes = measure.camera.filter(isScaleChange).sort((a, b) => a.atMs - b.atMs);
   const nonWhipChanges =
     policy.maxPunchesPerMin > 0 ? changes.filter((c) => !isKineticWhipAtCut(c, measure, reader)) : changes;
@@ -2107,14 +2126,22 @@ function freezes(measure: VideoMeasure, reader: TimelineReader, found: Findings)
 function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings) {
   const band = measure.captionBand;
   const portrait = orientationOf(measure.picture?.width, measure.picture?.height) === "portrait";
-  for (const low of band?.lowContrast ?? [])
-    found.fix(
+  for (const low of band?.lowContrast ?? []) {
+    // Faint edges in the scenery can trigger the band detector without any lettering.
+    const confirmed =
+      (band && captionsSeen(band.band)) ||
+      reader.clips.some((c) => c.text?.content.trim() && reader.isActiveTrack(c) && overlaps(c, low) > 0);
+    found.add(
+      confirmed ? "fix" : "look",
       "low_caption_contrast",
-      `Captions at ${tc(low.startMs)}–${tc(low.endMs)} sit on a light background at about ${low.contrastRatio.toFixed(1)}:1: they don't read.`,
+      confirmed
+        ? `Captions at ${tc(low.startMs)}–${tc(low.endMs)} sit on a light background at about ${low.contrastRatio.toFixed(1)}:1: they don't read.`
+        : `Possible low-contrast text at ${tc(low.startMs)}–${tc(low.endMs)}. Check whether there are captions here.`,
       `Set the words over a cleaner dark area, grade/reframe the shot, or use a 2-layer same-color halo (no dark box or black drop shadow): ${L.captionContrast}:1 at least.`,
       low.startMs,
       low.endMs,
     );
+  }
   for (const unsafe of band?.unsafeText ?? []) {
     const where =
       unsafe.band === "top"
@@ -2152,7 +2179,7 @@ function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings
       });
     }
     if (text.contrastRatio !== undefined && text.contrastRatio < L.captionContrast) {
-      if (!found.covers("low_caption_contrast", c.startMs, c.endMs))
+      if (!found.covers("low_caption_contrast", c.startMs, c.endMs, "fix"))
         found.fix(
           "low_caption_contrast",
           `The words "${text.content.slice(0, 40)}" at ${tc(c.startMs)} have ${text.contrastRatio.toFixed(1)}:1 contrast (below ${L.captionContrast}:1).`,

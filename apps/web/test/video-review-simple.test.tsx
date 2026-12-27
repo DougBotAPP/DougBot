@@ -119,6 +119,31 @@ test("at rest the client sees two actions and the hint, with no editor's tools",
   expect(main.querySelector(".vr-keys")).toBeTruthy();
 });
 
+test("automatic warnings seek within this version without creating a reviewer note", async () => {
+  const warnings = [
+    { code: "mid_shot_freeze", atMs: 86900 },
+    { code: "low_caption_contrast", atMs: 0 },
+    { code: "missing_audio", atMs: null },
+    ...Array.from({ length: 27 }, (_, i) => ({ code: "unmotivated_punch_in", atMs: (i + 1) * 4000 })),
+  ];
+  const { main, calls } = await go(review({ version: 2, versions: [version(1), { ...version(2), warnings }] }));
+  const m = within(main);
+  const video = main.querySelector("video") as HTMLVideoElement;
+  Object.defineProperty(video, "currentTime", { configurable: true, value: 0, writable: true });
+  const title = m.getByText("Avisos automáticos");
+  await act(async () => fireEvent.click(title));
+  await settle(2);
+  expect(m.getByText("Sem faixa de áudio")).toBeTruthy();
+  await act(async () => fireEvent.click(m.getByRole("button", { name: "Possível congelamento · 1:26.9" })));
+  expect(video.currentTime).toBe(86.9);
+  await act(async () => fireEvent.click(m.getByRole("button", { name: "Possível contraste baixo no texto · 0:00.0" })));
+  expect(video.currentTime).toBe(0);
+  expect(calls).toEqual([]);
+  await act(async () => fireEvent.click(m.getByRole("button", { name: "Ver versão anterior" })));
+  await settle(2);
+  expect(m.queryByText("Avisos automáticos")).toBeNull();
+});
+
 test("Modo Dev shows the tools without the toggle", async () => {
   const { main } = await go(review(), true);
   const m = within(main);

@@ -1,5 +1,7 @@
 import {
   ApiError,
+  reviewWarning,
+  timecode,
   useApi,
   useVideoReview,
   useVideoReviews,
@@ -93,6 +95,7 @@ function Detail({ review }: { review: VideoReview }) {
   const reviews = useVideoReviews(orgId);
   const [version, setVersion] = useState(review.version);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [warningsVersion, setWarningsVersion] = useState<number | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   // The light copy plays (4G); HD swaps to the original at the same place.
   const [hd, setHd] = useState(false);
@@ -114,6 +117,8 @@ function Detail({ review }: { review: VideoReview }) {
   const open = reviewOpen(review, version);
   const notes = notesOf(review.notes, version);
   const shownVersion = review.versions.find((v) => v.version === version);
+  const warnings = shownVersion?.warnings ?? [];
+  const warningsOpen = warningsVersion === version;
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
   const dl = useReviewDownload();
   const canDownloadVideo = review.status !== "archived" && Boolean(file);
@@ -352,6 +357,39 @@ function Detail({ review }: { review: VideoReview }) {
         </Text>
       ) : null}
 
+      {warnings.length > 0 ? (
+        <>
+          <Pressable
+            onPress={() => setWarningsVersion(warningsOpen ? null : version)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: warningsOpen }}
+            style={styles.logToggle}
+          >
+            <GroupedHeader>{`${w.warningsTitle} · ${warnings.length}`}</GroupedHeader>
+            <Icon name={warningsOpen ? "down" : "right"} size={14} color={c.muted} />
+          </Pressable>
+          {warningsOpen ? (
+            <GroupedList>
+              {warnings.map(({ code, atMs }) => (
+                <GroupedRow
+                  key={`${code}:${atMs}`}
+                  label={reviewWarning(w, code)}
+                  labelLines={0}
+                  value={atMs === null ? undefined : timecode(atMs)}
+                  onPress={
+                    atMs === null
+                      ? undefined
+                      : () => {
+                          controls.current?.pauseAt(atMs);
+                          scroll.current?.scrollTo({ y: 0, animated: true });
+                        }
+                  }
+                />
+              ))}
+            </GroupedList>
+          ) : null}
+        </>
+      ) : null}
       <GroupedHeader>{w.notesTitle}</GroupedHeader>
       {notes.length > 0 ? (
         <ReviewNotes reviewId={review.id} notes={notes} onSeek={seek} />

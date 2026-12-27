@@ -24,6 +24,7 @@ export interface PicturePoint {
 
 /** What the screen around the player may do with it. */
 export interface StageControls {
+  pauseAt: (ms: number) => void;
   seekNote: (note: VideoReviewNote) => void;
   pause: () => void;
   now: () => number;
@@ -121,18 +122,14 @@ export function ReviewStage({
     setMs(at);
     onTime?.(at);
   };
-  const comments = useCommentSteps(
-    notes,
-    version,
-    ms,
-    (at) => {
-      player.pause();
-      seek(at);
-    },
-    w,
-  );
+  const pauseAt = (at: number) => {
+    player.pause();
+    seek(at);
+  };
+  const comments = useCommentSteps(notes, version, ms, pauseAt, w);
   useEffect(() => {
     controls.current = {
+      pauseAt,
       seekNote: comments.go,
       pause: () => player.pause(),
       now: () => player.currentTime * 1000,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "../src/api/http";
-import { reviewLinksIn, reviewWords, timecode, voiceFailure } from "../src/video-reviews/words";
+import { reviewLinksIn, reviewWarning, reviewWords, timecode, voiceFailure } from "../src/video-reviews/words";
 
 const ORG = "0198a4b2-1111-7aaa-8bbb-123456789abc";
 const R1 = "00148f70-2e9f-4ee2-a508-14b26906c861";
@@ -21,6 +21,12 @@ describe("video review words", () => {
     expect(reviewWords("pt-BR").open).toBe("Revisar");
     expect(reviewWords("es").open).toBe("Review");
     expect(timecode(83_400)).toBe("1:23.4");
+  });
+
+  test("check warnings use the reader's language, including unknown checks from a newer server", () => {
+    expect(reviewWarning(reviewWords("pt-BR"), "mid_shot_freeze")).toBe("Possível congelamento");
+    expect(reviewWarning(reviewWords("en"), "mid_shot_freeze")).toBe("Possible freeze");
+    expect(reviewWarning(reviewWords("pt-BR"), "new_check")).toBe("Conferir o vídeo");
   });
 
   test("a refused voice note says why, in each language, and leaves other failures alone", () => {

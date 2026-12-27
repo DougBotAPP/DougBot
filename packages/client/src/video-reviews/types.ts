@@ -124,6 +124,7 @@ export interface VideoReviewVersion {
   version: number;
   artifactId: string;
   note: string;
+  warnings?: { code: string; atMs: number | null }[];
   light: boolean;
   /** A design version's slides (picture files), in order; [] for a video or a page edited by hand. */
   pages: string[];
