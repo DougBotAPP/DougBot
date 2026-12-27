@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { isAbsoluteMachinePath } from "./machine-access";
 
 const { missions } = schema;
@@ -14,10 +15,18 @@ export async function heldFolders(
   run: { orgId: string; threadRootId?: string | null },
 ): Promise<string[]> {
   if (!run.threadRootId) return [];
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(run.orgId, "missions", async () => {
+      const [row] = await db.select({ id: missions.id }).from(missions).where(eq(missions.orgId, run.orgId)).limit(1);
+      return Boolean(row);
+    });
+    if (!any) return [];
+  }
   const [mission] = await db
     .select({ repoDir: missions.repoDir })
     .from(missions)
-    .where(and(eq(missions.orgId, run.orgId), eq(missions.threadRootId, run.threadRootId)));
+    .where(and(eq(missions.orgId, run.orgId), eq(missions.threadRootId, run.threadRootId)))
+    .limit(1);
   return mission && isAbsoluteMachinePath(mission.repoDir) ? [mission.repoDir] : [];
 }
 

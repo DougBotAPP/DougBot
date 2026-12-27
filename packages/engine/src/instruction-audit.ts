@@ -124,14 +124,14 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
       ["group", input.group],
       ["orgContext", input.orgContext],
     ] as const
-  ).filter((t): t is readonly [InstructionSource, string] => Boolean(t[1]?.trim()));
+  )
+    .filter((t): t is readonly [InstructionSource, string] => Boolean(t[1]?.trim()))
+    .map(([source, text]) => ({ source, text, lines: linesOutsideFences(text) }));
 
   // Embedded top-level headings: read as `##` under their block (`demoteEmbeddedH1`); one named like a system
   // section would have merged into it before.
-  for (const [source, text] of texts) {
-    const headings = linesOutsideFences(text)
-      .filter((l) => /^# /.test(l))
-      .map((l) => l.slice(2).trim());
+  for (const { source, lines } of texts) {
+    const headings = lines.filter((l) => /^# /.test(l)).map((l) => l.slice(2).trim());
     if (headings.length === 0) continue;
     const clash = headings.filter((h) => SYSTEM_HEADINGS.test(h));
     findings.push({
@@ -147,11 +147,9 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
 
   // Approvals level against the instructions' own words.
   if (input.approvalsLevel === "never" || input.approvalsLevel === "always") {
-    for (const [source, text] of texts) {
+    for (const { source, lines } of texts) {
       if (source === "orgContext") continue;
-      const line = linesOutsideFences(text).find((l) =>
-        input.approvalsLevel === "never" ? ASKS_FIRST.test(l) : NEVER_ASKS.test(l),
-      );
+      const line = lines.find((l) => (input.approvalsLevel === "never" ? ASKS_FIRST.test(l) : NEVER_ASKS.test(l)));
       if (!line) continue;
       findings.push({
         kind: "approval_contradiction",
@@ -166,8 +164,8 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
   }
 
   // Who may ask: anyone here (docs/adr/doug-0215-whoever-asks-is-heard.md).
-  for (const [source, text] of texts) {
-    const [line] = gatesOnWhoAsks(linesOutsideFences(text).join("\n"));
+  for (const { source, lines } of texts) {
+    const [line] = gatesOnWhoAsks(lines.join("\n"));
     if (!line) continue;
     findings.push({
       kind: "turns_people_away",
@@ -179,9 +177,12 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
 
   // Lines repeated across blocks, and lines that repeat what every agent reads.
   const seen = new Map<string, InstructionSource>();
-  for (const [source, text] of texts) {
+  for (const { source, lines } of texts) {
     if (source === "orgContext") continue;
-    for (const line of linesOutsideFences(text)) {
+    const trimmed: string[] = [];
+    for (const line of lines) {
+      const t = line.trim();
+      trimmed.push(t);
       const key = normalized(line);
       if (key.length < 20) continue;
       const first = seen.get(key);
@@ -190,18 +191,18 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
           kind: "redundant_boilerplate",
           severity: "info",
           source,
-          detail: `Repeats a line of the ${first} text: "${line.trim().slice(0, 120)}".`,
+          detail: `Repeats a line of the ${first} text: "${t.slice(0, 120)}".`,
         });
       } else if (!first) seen.set(key, source);
     }
     for (const b of BOILERPLATE) {
-      const line = linesOutsideFences(text).find((l) => b.pattern.test(l.trim()));
+      const line = trimmed.find((l) => b.pattern.test(l));
       if (line) {
         findings.push({
           kind: "redundant_boilerplate",
           severity: "info",
           source,
-          detail: `Every agent already reads "${b.rule}": "${line.trim().slice(0, 120)}" can go.`,
+          detail: `Every agent already reads "${b.rule}": "${line.slice(0, 120)}" can go.`,
         });
       }
     }
@@ -224,7 +225,7 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
       ["instructions", LIVE_VOICE_LIMITS.instructions],
     ];
     for (const [source, max] of limits) {
-      const text = texts.find(([s]) => s === source)?.[1].trim();
+      const text = texts.find((t) => t.source === source)?.text.trim();
       if (!text || text.length <= max) continue;
       findings.push({
         kind: "live_voice_truncation",

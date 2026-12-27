@@ -119,11 +119,21 @@ async function linksOf(db: Executor, incidentIds: string[]) {
   const out = new Map<string, AiIncidentLink[]>();
   if (incidentIds.length === 0) return out;
   const rows = await db
-    .select()
+    .select({
+      incidentId: aiIncidentAuditLinks.incidentId,
+      auditId: aiIncidentAuditLinks.auditId,
+      operationId: aiIncidentAuditLinks.operationId,
+    })
     .from(aiIncidentAuditLinks)
     .where(inArray(aiIncidentAuditLinks.incidentId, incidentIds));
-  for (const l of rows)
-    out.set(l.incidentId, [...(out.get(l.incidentId) ?? []), { auditId: l.auditId, operationId: l.operationId }]);
+  for (const l of rows) {
+    let list = out.get(l.incidentId);
+    if (!list) {
+      list = [];
+      out.set(l.incidentId, list);
+    }
+    list.push({ auditId: l.auditId, operationId: l.operationId });
+  }
   return out;
 }
 

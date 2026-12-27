@@ -84,14 +84,7 @@ export async function githubConnection(db: Database, orgId: string) {
   return (await activeConnections(db, orgId)).find((c) => c.connector === "github") ?? null;
 }
 
-/** What the agent may do on the workspace's GitHub, for the buttons and for each call. */
-export async function devAbilities(
-  db: Database,
-  orgId: string,
-  agentId: string,
-  connection: ConnectorConnection | null,
-): Promise<Record<DevAct, boolean>> {
-  const keys = connection ? await freshGrantedKeys(db, orgId, agentId) : new Set<string>();
+function abilitiesFromKeys(connection: ConnectorConnection | null, keys: Set<string>): Record<DevAct, boolean> {
   const has = (act: DevAct) =>
     Boolean(connection) &&
     isAllowed(
@@ -112,6 +105,17 @@ export async function devAbilities(
   };
 }
 
+/** What the agent may do on the workspace's GitHub, for the buttons and for each call. */
+export async function devAbilities(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  connection: ConnectorConnection | null,
+): Promise<Record<DevAct, boolean>> {
+  const keys = connection ? await freshGrantedKeys(db, orgId, agentId) : new Set<string>();
+  return abilitiesFromKeys(connection, keys);
+}
+
 export interface DevGitHub {
   repo: string;
   /** A call under `/repos/{owner}/{name}`; null when GitHub didn't answer at all. */
@@ -127,19 +131,25 @@ export async function devGitHub(
   at: { orgId: string; agentId: string },
   repo: string,
   act: DevAct,
+  preloaded?: { connection?: ConnectorConnection | null; abilities?: Record<DevAct, boolean> },
 ): Promise<DevGitHub> {
   const named = parseRepo(repo);
   if (!named) throw new DevGitHubError("repo_not_allowed", "Not a GitHub repository");
-  const connection = await githubConnection(deps.db, at.orgId);
+  const [connection, held, repos, keys] = await Promise.all([
+    preloaded && "connection" in preloaded
+      ? Promise.resolve(preloaded.connection ?? null)
+      : githubConnection(deps.db, at.orgId),
+    act !== "read" && act !== "issues" ? standingRefusal(deps.db, at.orgId, at.agentId) : Promise.resolve(null),
+    agentRepositoryList(deps.db, at.orgId, at.agentId),
+    preloaded?.abilities ? Promise.resolve(null) : freshGrantedKeys(deps.db, at.orgId, at.agentId),
+  ]);
   if (!connection) throw new DevGitHubError("not_connected", "GitHub isn't connected to this workspace");
-  if (act !== "read" && act !== "issues") {
-    const held = await standingRefusal(deps.db, at.orgId, at.agentId);
-    if (held) throw held;
-  }
-  if (!repoInList(await agentRepositoryList(deps.db, at.orgId, at.agentId), named.owner, named.repo)) {
+  if (held) throw held;
+  if (!repoInList(repos, named.owner, named.repo)) {
     throw new DevGitHubError("repo_not_allowed", `${repo} isn't one of this agent's repositories`);
   }
-  if (!(await devAbilities(deps.db, at.orgId, at.agentId, connection))[act]) {
+  const abilities = preloaded?.abilities ?? abilitiesFromKeys(connection, keys ?? new Set());
+  if (!abilities[act]) {
     throw new DevGitHubError("no_access", "This agent wasn't given this on GitHub");
   }
   const tenant = { db: deps.db, orgId: at.orgId };

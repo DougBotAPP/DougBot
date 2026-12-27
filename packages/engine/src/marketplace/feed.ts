@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { createPrivateKey, createPublicKey, type KeyObject, sign, verify } from "node:crypto";
 import type { schema } from "@dougbot/db";
 import { looksLikeSecret } from "../context/items";
 import { sha256 } from "../crypto";
@@ -85,6 +85,36 @@ export function feedRevision(items: readonly MarketplaceFeedItem[]): string {
   return sha256(canonicalJson(items.map((i) => [i.id, i.version, i.releaseHash, i.name, i.summary, i.description])));
 }
 
+const MAX_KEY_CACHE = 16;
+const publicKeyCache = new Map<string, KeyObject>();
+const privateKeyCache = new Map<string, { key: KeyObject; keyId: string }>();
+
+function cachedPublicKey(publicKey: string): KeyObject {
+  const hit = publicKeyCache.get(publicKey);
+  if (hit) return hit;
+  const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
+  if (publicKeyCache.size >= MAX_KEY_CACHE) {
+    const oldest = publicKeyCache.keys().next().value;
+    if (oldest !== undefined) publicKeyCache.delete(oldest);
+  }
+  publicKeyCache.set(publicKey, key);
+  return key;
+}
+
+function cachedPrivateKey(privateKey: string): { key: KeyObject; keyId: string } {
+  const hit = privateKeyCache.get(privateKey);
+  if (hit) return hit;
+  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), format: "der", type: "pkcs8" });
+  const publicKey = createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
+  const entry = { key, keyId: feedKeyId(publicKey) };
+  if (privateKeyCache.size >= MAX_KEY_CACHE) {
+    const oldest = privateKeyCache.keys().next().value;
+    if (oldest !== undefined) privateKeyCache.delete(oldest);
+  }
+  privateKeyCache.set(privateKey, entry);
+  return entry;
+}
+
 /** Signs a feed body with the serving server's private key (PKCS#8, base64). */
 export function signFeed(body: MarketplaceFeedBody, privateKey: string): SignedMarketplaceFeed {
   return signBody(body, privateKey);
@@ -92,13 +122,12 @@ export function signFeed(body: MarketplaceFeedBody, privateKey: string): SignedM
 
 /** Signs any body served with the feed's key; each kind of body names itself, so none is read as another. */
 export function signBody(body: object, privateKey: string): SignedMarketplaceFeed {
-  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), format: "der", type: "pkcs8" });
+  const { key, keyId } = cachedPrivateKey(privateKey);
   const bytes = Buffer.from(JSON.stringify(body));
-  const publicKey = createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
   return {
     body: bytes.toString("base64"),
     signature: sign(null, bytes, key).toString("base64"),
-    keyId: feedKeyId(publicKey),
+    keyId,
   };
 }
 
@@ -170,7 +199,7 @@ export function openSigned(signed: unknown, publicKey: string): unknown {
   const bytes = Buffer.from(body, "base64");
   let ok = false;
   try {
-    const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
+    const key = cachedPublicKey(publicKey);
     ok = verify(null, bytes, key, Buffer.from(signature, "base64"));
   } catch {
     ok = false;

@@ -245,15 +245,24 @@ export async function reauthorizeStream(db: Database, stream: Stream, mode: Desk
  * its holder's control alive (`touchControl`).
  */
 export async function recheckStream(db: Database, stream: Stream) {
-  if (stream.sessionToken) {
-    const [alive] = await db
-      .select({ id: sessions.id })
-      .from(sessions)
-      .where(and(eq(sessions.token, stream.sessionToken), gt(sessions.expiresAt, new Date())));
-    if (!alive) return refused(STREAM_CLOSE.forbidden, "signed_out");
+  const sessionCheck = stream.sessionToken
+    ? db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(and(eq(sessions.token, stream.sessionToken), gt(sessions.expiresAt, new Date())))
+        .limit(1)
+        .then((rows) => Boolean(rows[0]))
+    : Promise.resolve(true);
+  if (!stream.request) {
+    return (await sessionCheck) ? null : refused(STREAM_CLOSE.forbidden, "signed_out");
   }
-  if (stream.request.kind === "phone") return recheckPhoneStream(db, stream);
-  const access = await streamAccess(db, stream);
+  if (stream.request.kind === "phone") {
+    const [alive, phone] = await Promise.all([sessionCheck, recheckPhoneStream(db, stream)]);
+    if (!alive) return refused(STREAM_CLOSE.forbidden, "signed_out");
+    return phone;
+  }
+  const [alive, access] = await Promise.all([sessionCheck, streamAccess(db, stream)]);
+  if (!alive) return refused(STREAM_CLOSE.forbidden, "signed_out");
   if ("refused" in access) return access;
   if (access.control) await touchControl(db, access.control, stream.userId).catch(() => {});
   return null;
@@ -364,9 +373,13 @@ export async function desktopStatus(
   const wake = (served: StreamTarget) => {
     if (!peek && "machineId" in served) void deps.hub?.wake?.(served.machineId, "view").catch(() => {});
   };
-  if ((await screenAccess(db, userId, orgId, agentId, undefined, "desktop", shared)).refusal === "level") {
+  const checked = await screenAccess(db, userId, orgId, agentId, undefined, "desktop", shared);
+  if (checked.refusal === "level") {
     await requireBrowserAccess(db, userId, orgId, agentId, undefined, "browser", shared);
-    const served = await desktopTarget(db, ANYWHERE, orgId, agentId, "desktop", userId, undefined, false, shared);
+    const [served, held] = await Promise.all([
+      desktopTarget(db, ANYWHERE, orgId, agentId, "desktop", userId, undefined, false, shared),
+      standingRefusal(db, orgId, agentId).then((refusal) => refusal !== null),
+    ]);
     wake(served);
     // An agent with no screen to show isn't one whose browser alone they get.
     const none = "refused" in served && NO_SCREEN.includes(served.reason) ? served.reason : null;
@@ -381,11 +394,11 @@ export async function desktopStatus(
       viewers: 0,
       canControl: false,
       controlRefusal: none ? null : "role",
-      held: await standingRefusal(db, orgId, agentId).then((refusal) => refusal !== null),
+      held,
       browserOnDesktop: false,
     };
   }
-  await requireDesktopAccess(db, userId, orgId, agentId, shared);
+  if (checked.refusal) throw new ForbiddenError("You can't use this agent's desktop");
   const [served, open, controlRefusal, held, onDesk] = await Promise.all([
     desktopTarget(db, ANYWHERE, orgId, agentId, "desktop", userId, undefined, false, shared),
     openHandoffOn(db, orgId, agentId, "desktop", viewerSeat({ userId, shared })),
@@ -397,43 +410,51 @@ export async function desktopStatus(
     browserOnDesktop(db, orgId, agentId),
   ]);
   wake(served);
-  const online = "machineId" in served && deps.hub ? (await deps.hub.status(served.machineId))?.online === true : false;
-  const desktop: StreamTarget = "refused" in served || online ? served : refused(STREAM_CLOSE.unreachable, "offline");
-  let running = false;
-  let startedAt: string | null = null;
-  // A seat not made yet has no screen running: nothing is asked of the computer for it.
-  if ("machineId" in desktop && desktop.agent && deps.hub) {
-    try {
-      const reply = await deps.hub.call<"desktop.session.status">(
-        desktop.machineId,
-        { op: "desktop.session.status", agent: desktop.agent },
-        { timeoutMs: 5_000 },
-      );
-      running = reply.running;
-      startedAt = reply.startedAt ?? null;
-    } catch {
-      // Not known now: a stream finds out (and starts it).
-    }
-  }
-  const reasonOf = (t: StreamTarget) => ("refused" in t ? t.reason : null);
-  let detail: string | null = null;
-  if (reasonOf(desktop) === "desktop_unavailable") {
-    const [agent] = await db
-      .select({ orgId: agents.orgId, machineId: agents.machineId, builtin: agents.builtin })
-      .from(agents)
-      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
-    const machineId = await toolMachineId(db, agent);
-    const machine = machineId ? await getMachine(db, orgId, machineId) : null;
-    detail = machine?.executors?.desktop?.reason?.slice(0, 500) ?? null;
-  }
+  const [handoff, { desktop, reason, detail, running, startedAt }] = await Promise.all([
+    open ? handoffViewFor(db, open) : Promise.resolve(null),
+    (async () => {
+      const online =
+        "machineId" in served && deps.hub ? (await deps.hub.status(served.machineId))?.online === true : false;
+      const resolved: StreamTarget =
+        "refused" in served || online ? served : refused(STREAM_CLOSE.unreachable, "offline");
+      let isRunning = false;
+      let started: string | null = null;
+      // A seat not made yet has no screen running: nothing is asked of the computer for it.
+      if ("machineId" in resolved && resolved.agent && deps.hub) {
+        try {
+          const reply = await deps.hub.call<"desktop.session.status">(
+            resolved.machineId,
+            { op: "desktop.session.status", agent: resolved.agent },
+            { timeoutMs: 5_000 },
+          );
+          isRunning = reply.running;
+          started = reply.startedAt ?? null;
+        } catch {
+          // Not known now: a stream finds out (and starts it).
+        }
+      }
+      const why = "refused" in resolved ? resolved.reason : null;
+      let info: string | null = null;
+      if (why === "desktop_unavailable") {
+        const [agent] = await db
+          .select({ orgId: agents.orgId, machineId: agents.machineId, builtin: agents.builtin })
+          .from(agents)
+          .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
+        const machineId = await toolMachineId(db, agent);
+        const machine = machineId ? await getMachine(db, orgId, machineId) : null;
+        info = machine?.executors?.desktop?.reason?.slice(0, 500) ?? null;
+      }
+      return { desktop: resolved, reason: why, detail: info, running: isRunning, startedAt: started };
+    })(),
+  ]);
   return {
     available: "machineId" in desktop,
-    reason: reasonOf(desktop),
+    reason,
     detail,
     running,
     startedAt,
     controllerUserId: open?.status === "active" ? open.controllerUserId : null,
-    handoff: open ? await handoffViewFor(db, open) : null,
+    handoff,
     viewers: deps.streams?.count(("machineId" in desktop && desktop.agent?.id) || agentId, "desktop") ?? 0,
     canControl: controlRefusal === null,
     controlRefusal,

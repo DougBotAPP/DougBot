@@ -1,9 +1,88 @@
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, gte, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { isLiveKind } from "@dougbot/live";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { agentDesktopUseStatus, desktopUseUnavailableText } from "./desktop/status";
-import { activeCallsForAgent, type LiveVoiceDeps, setLiveCallScreen, setLiveCallStage } from "./live-voice";
+import {
+  activeCallsForAgent,
+  LIVE_VOICE_MAX_SECONDS,
+  type LiveVoiceDeps,
+  setLiveCallScreen,
+  setLiveCallStage,
+} from "./live-voice";
 import type { MachineCaller } from "./machine-hub";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+
+const { liveVoiceRooms, liveVoiceSessions } = schema;
+const PERSON_GONE_MS = 60_000;
+
+/**
+ * Narrow existence check for whether an agent is currently in an active voice call (live room with a present
+ * participant or open 1:1 agent session), avoiding full-row JSONB scans on every tool listing.
+ */
+async function hasActiveCallForAgent(deps: LiveVoiceDeps, orgId: string, agentId: string): Promise<boolean> {
+  const canCache = cachesEnabled() && !("rollback" in deps.db);
+  const [hasRooms, hasSessions] = canCache
+    ? await Promise.all([
+        hasOrgResource(orgId, "liveVoiceRooms", async () => {
+          const [row] = await deps.db
+            .select({ id: liveVoiceRooms.id })
+            .from(liveVoiceRooms)
+            .where(eq(liveVoiceRooms.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+        hasOrgResource(orgId, "liveVoiceSessions", async () => {
+          const [row] = await deps.db
+            .select({ id: liveVoiceSessions.id })
+            .from(liveVoiceSessions)
+            .where(eq(liveVoiceSessions.orgId, orgId))
+            .limit(1);
+          return Boolean(row);
+        }),
+      ])
+    : [true, true];
+  if (!hasRooms && !hasSessions) return false;
+  const at = deps.now?.() ?? new Date();
+  const personCutoff = new Date(at.getTime() - PERSON_GONE_MS);
+  const sessionCutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+  const [roomHit, sessionHit] = await Promise.all([
+    !hasRooms
+      ? Promise.resolve(false)
+      : deps.db
+          .select({ id: liveVoiceRooms.id })
+          .from(liveVoiceRooms)
+          .where(
+            and(
+              eq(liveVoiceRooms.orgId, orgId),
+              eq(liveVoiceRooms.status, "live"),
+              sql`${liveVoiceRooms.agentIds} ? ${agentId}`,
+              sql`exists (select 1 from jsonb_array_elements(${liveVoiceRooms.people}) as p where nullif(p->>'leftAt', '') is null and (p->>'seenAt')::timestamptz > ${personCutoff.toISOString()}::timestamptz)`,
+            ),
+          )
+          .limit(1)
+          .then((rows) => rows.length > 0),
+    !hasSessions
+      ? Promise.resolve(false)
+      : deps.db
+          .select({ id: liveVoiceSessions.id })
+          .from(liveVoiceSessions)
+          .where(
+            and(
+              eq(liveVoiceSessions.orgId, orgId),
+              eq(liveVoiceSessions.kind, "agent"),
+              eq(liveVoiceSessions.agentId, agentId),
+              isNull(liveVoiceSessions.endedAt),
+              gte(liveVoiceSessions.startedAt, sessionCutoff),
+              isNotNull(liveVoiceSessions.userId),
+              isNotNull(liveVoiceSessions.channelId),
+            ),
+          )
+          .limit(1)
+          .then((rows) => rows.length > 0),
+  ]);
+  return roomHit || sessionHit;
+}
 
 export const SHARE_CALL_SCREEN_TOOL = "share_call_screen";
 export const SHOW_CALL_FILE_TOOL = "show_call_file";
@@ -144,8 +223,10 @@ export function createLiveCallStageToolSource(deps: LiveCallStageToolDeps): Tool
     async tools(ctx: ToolContext) {
       const lv = voiceDeps();
       if (!lv) return [];
-      const calls = await activeCallsForAgent(lv, ctx.orgId, ctx.agentId);
-      if (!calls.length) return [];
+      const active = await onceInListing(`live-call-active:${ctx.orgId}:${ctx.agentId}`, () =>
+        hasActiveCallForAgent(lv, ctx.orgId, ctx.agentId),
+      );
+      if (!active) return [];
       return [shareCallScreen, showCallFile];
     },
   };

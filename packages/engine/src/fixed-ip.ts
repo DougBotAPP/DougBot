@@ -54,6 +54,8 @@ export function usesFixedIp(m: Pick<MachineRow, "kind" | "belongsToWorkspace" | 
 const UPSTREAM_TTL_MS = 60_000;
 /** The wallet is asked for a new address at most this often per workspace. */
 const REPLACE_EVERY_MS = 30 * 60_000;
+/** Maximum cached workspace entries retained in memory per process. */
+const MAX_ORG_ENTRIES = 2000;
 const aad = (orgId: string) => `fixed-ip:${orgId}`;
 
 export interface FixedIpDeps {
@@ -73,6 +75,38 @@ export function createFixedIp(deps: FixedIpDeps) {
   const now = deps.now ?? Date.now;
   const cache = new Map<string, { at: number; upstream: Promise<EgressUpstream | null> }>();
   const replacedAt = new Map<string, number>();
+
+  function setCache(orgId: string, entry: { at: number; upstream: Promise<EgressUpstream | null> }) {
+    if (cache.has(orgId)) {
+      cache.delete(orgId);
+    } else if (cache.size >= MAX_ORG_ENTRIES) {
+      const t = now();
+      for (const [k, v] of cache) {
+        if (t - v.at >= UPSTREAM_TTL_MS) cache.delete(k);
+      }
+      if (cache.size >= MAX_ORG_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+    }
+    cache.set(orgId, entry);
+  }
+
+  function setReplacedAt(orgId: string, at: number) {
+    if (replacedAt.has(orgId)) {
+      replacedAt.delete(orgId);
+    } else if (replacedAt.size >= MAX_ORG_ENTRIES) {
+      const t = now();
+      for (const [k, v] of replacedAt) {
+        if (t - v >= REPLACE_EVERY_MS) replacedAt.delete(k);
+      }
+      if (replacedAt.size >= MAX_ORG_ENTRIES) {
+        const oldest = replacedAt.keys().next().value;
+        if (oldest !== undefined) replacedAt.delete(oldest);
+      }
+    }
+    replacedAt.set(orgId, at);
+  }
 
   async function settingsOf(orgId: string) {
     const s = schema.organizationSettings;
@@ -100,7 +134,17 @@ export function createFixedIp(deps: FixedIpDeps) {
       .insert(schema.organizationSettings)
       .values({ orgId, ...set })
       .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set });
-    cache.delete(orgId);
+    const nextUpstream = on && set.fixedIpStatus === "on" ? upstream : null;
+    setCache(orgId, { at: now(), upstream: Promise.resolve(nextUpstream) });
+    return {
+      upstream: nextUpstream,
+      settings: {
+        on,
+        status: set.fixedIpStatus,
+        proxy: set.fixedIpProxy,
+        renewsAt: set.fixedIpRenewsAt,
+      },
+    };
   }
 
   async function readUpstream(orgId: string): Promise<EgressUpstream | null> {
@@ -120,7 +164,7 @@ export function createFixedIp(deps: FixedIpDeps) {
     const hit = cache.get(orgId);
     if (hit && now() - hit.at < UPSTREAM_TTL_MS) return hit.upstream;
     const read = readUpstream(orgId).catch(() => null);
-    cache.set(orgId, { at: now(), upstream: read });
+    setCache(orgId, { at: now(), upstream: read });
     return read;
   }
 
@@ -166,10 +210,9 @@ export function createFixedIp(deps: FixedIpDeps) {
           (answer.status === "on" && !s.proxy);
         if (s.on && changed && (answer.status !== "off" || s.status === "on")) {
           const before = await upstream(orgId);
-          await store(orgId, true, answer);
-          const after = await upstream(orgId);
-          if (JSON.stringify(before) !== JSON.stringify(after)) await tellComputers(orgId);
-          s = await settingsOf(orgId);
+          const stored = await store(orgId, true, answer);
+          if (JSON.stringify(before) !== JSON.stringify(stored.upstream)) await tellComputers(orgId);
+          s = stored.settings;
         }
       }
     }
@@ -214,14 +257,16 @@ export function createFixedIp(deps: FixedIpDeps) {
       await store(orgId, false, { status: "off" });
       status = "off";
     }
-    await recordAudit(deps.db, {
-      orgId,
-      ...actingFor(userId),
-      action: "fixed_ip.changed",
-      target: { type: "fixed_ip", id: orgId },
-      details: { on, status },
-    });
-    await tellComputers(orgId);
+    await Promise.all([
+      recordAudit(deps.db, {
+        orgId,
+        ...actingFor(userId),
+        action: "fixed_ip.changed",
+        target: { type: "fixed_ip", id: orgId },
+        details: { on, status },
+      }),
+      tellComputers(orgId),
+    ]);
     return view(userId, orgId);
   }
 
@@ -240,7 +285,7 @@ export function createFixedIp(deps: FixedIpDeps) {
     const media = deps.media;
     if (!media || now() - (replacedAt.get(orgId) ?? Number.NEGATIVE_INFINITY) < REPLACE_EVERY_MS) return false;
     if (!(await upstream(orgId))) return false;
-    replacedAt.set(orgId, now());
+    setReplacedAt(orgId, now());
     try {
       const answer = await media.replace(orgId, "unreachable");
       await store(orgId, true, answer);

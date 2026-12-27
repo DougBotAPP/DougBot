@@ -447,8 +447,12 @@ export function createJevKey(deps: {
   const trialHold = (): JevTrialHold | null =>
     trial ? { email: trial.email, endsAt: new Date(trial.endsAt).toISOString(), ended: now() >= trial.endsAt } : null;
 
-  async function readTrial() {
-    const [row] = await deps.db.select().from(instanceJevTrial).where(eq(instanceJevTrial.id, 1));
+  async function applyTrial(rows: (typeof instanceJevTrial.$inferSelect)[] | null) {
+    if (!rows) {
+      trial = null;
+      return;
+    }
+    const [row] = rows;
     if (!row) {
       trial = null;
       return;
@@ -468,10 +472,18 @@ export function createJevKey(deps: {
   }
 
   async function read() {
-    await readTrial().catch(() => {
+    const [trialRows, secretRows] = await Promise.all([
+      deps.db
+        .select()
+        .from(instanceJevTrial)
+        .where(eq(instanceJevTrial.id, 1))
+        .catch(() => null),
+      deps.db.select().from(instanceSecrets).where(eq(instanceSecrets.name, NAME)),
+    ]);
+    await applyTrial(trialRows).catch(() => {
       trial = null;
     });
-    const [row] = await deps.db.select().from(instanceSecrets).where(eq(instanceSecrets.name, NAME));
+    const [row] = secretRows;
     readAt = now();
     if (!row) {
       if (saved) restart("off");
@@ -532,6 +544,7 @@ export function createJevKey(deps: {
    * Each workspace's last `ready` answer, and when an empty wallet skips it until. `seen`: the wallet said `ready` for
    * it once in this process, so a relay away since is an outage, not a wallet that was never there (`there`).
    */
+  const MAX_ORG_MEMOS = 2000;
   const orgs = new Map<
     string,
     { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number; seen: boolean }
@@ -542,6 +555,16 @@ export function createJevKey(deps: {
   const memoOf = (orgId: string) => {
     let memo = orgs.get(orgId);
     if (!memo) {
+      if (orgs.size >= MAX_ORG_MEMOS) {
+        const t = now();
+        for (const [k, m] of orgs) {
+          if (!m.asking && t - m.at >= WALLET_READY_MS && t >= m.skip) orgs.delete(k);
+        }
+        if (orgs.size >= MAX_ORG_MEMOS) {
+          const oldest = orgs.keys().next().value;
+          if (oldest !== undefined) orgs.delete(oldest);
+        }
+      }
       memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0, seen: false };
       orgs.set(orgId, memo);
     }
@@ -565,7 +588,10 @@ export function createJevKey(deps: {
       });
     return memo.asking;
   };
-  const walletSkipped = (orgId: string) => now() < memoOf(orgId).skip || now() < relaySkipUntil;
+  const walletSkipped = (orgId: string) => {
+    const memo = orgs.get(orgId);
+    return (memo ? now() < memo.skip : false) || now() < relaySkipUntil;
+  };
   /** An empty wallet: that workspace waits a minute, never the others, never the installation's key. */
   const walletEmpty = (orgId: string) => {
     const memo = memoOf(orgId);
@@ -666,8 +692,8 @@ export function createJevKey(deps: {
       // Ready, or a relay away for now after it was ready in this process. Not asked yet, a relay never reached, an
       // empty wallet, off or not serving Jev: not there. A first call that fills the memo is read after it too
       // (`withJudgeFallback` asks `there` before and after).
-      const memo = memoOf(orgId);
-      return memo.ready === "ready" || (memo.ready === "unavailable" && memo.seen);
+      const memo = orgs.get(orgId);
+      return memo ? memo.ready === "ready" || (memo.ready === "unavailable" && memo.seen) : false;
     },
   });
 

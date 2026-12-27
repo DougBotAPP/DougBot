@@ -353,10 +353,11 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
   const repo = await repoOf(deps, mission);
   if (!repo) return { ...empty, state: "no_repo" };
   const db = deps.missions.db;
-  const can = await devAbilities(db, mission.orgId, mission.agentId, await githubConnection(db, mission.orgId));
+  const connection = await githubConnection(db, mission.orgId);
+  const can = await devAbilities(db, mission.orgId, mission.agentId, connection);
   let gh: DevGitHub;
   try {
-    gh = await devGitHub(deps.github, mission, repo, "read");
+    gh = await devGitHub(deps.github, mission, repo, "read", { connection, abilities: can });
   } catch (error) {
     if (!(error instanceof DevGitHubError)) throw error;
     return { ...empty, state: "no_github", miss: error.miss, repo, can };
@@ -372,7 +373,12 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
   const remoteSha = str(tip?.commit?.sha) || null;
   // A merged branch may be gone: its pull request still says which commit the checks ran on.
   const sha = pull?.headSha ?? remoteSha;
-  const [checks, previews] = sha ? await Promise.all([readChecks(gh, sha), readPreviews(gh, sha)]) : [[], []];
+  const against = pull?.baseBranch || mission.baseBranch;
+  const [checks, previews, remoteCommits] = await Promise.all([
+    sha ? readChecks(gh, sha) : Promise.resolve([]),
+    sha ? readPreviews(gh, sha) : Promise.resolve([]),
+    remoteSha && against ? commitsPast(gh, against, branch) : Promise.resolve(null),
+  ]);
   await keepPull(
     deps.missions,
     mission,
@@ -386,9 +392,8 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
       merge: pull.merge,
     },
   );
-  const against = pull?.baseBranch || mission.baseBranch;
   return {
-    remoteCommits: remoteSha && against ? await commitsPast(gh, against, branch) : null,
+    remoteCommits,
     state: "ready",
     miss: null,
     repo: gh.repo,
@@ -821,32 +826,33 @@ export async function noteDevGitHubEvent(
         sql`${missions.branch} in (select jsonb_array_elements_text(${JSON.stringify(branches)}::jsonb))`,
       ),
     );
-  let told = 0;
-  for (const mission of rows) {
-    const pull: schema.MissionPull | null =
-      event === "pull_request" && typeof p.number === "number"
-        ? {
-            number: p.number,
-            title: cut(p.title, 300),
-            url: link(p.html_url) ?? "",
-            state: p.merged === true ? "merged" : p.state === "closed" ? "closed" : "open",
-            draft: p.draft === true,
-            checks: mission.devPull?.number === p.number ? mission.devPull.checks : "none",
-            merge: mergeWord(p as RawPull),
-          }
-        : null;
-    const changed = pull && !samePull(pull, mission.devPull);
-    if (!mission.devRepo || changed) {
-      // A folder read or a different webhook may have identified the repository in the meantime.
-      const [updated] = await deps.db
-        .update(missions)
-        .set({ devRepo: mission.devRepo ? undefined : repo, devPull: changed ? pull : undefined })
-        .where(and(eq(missions.id, mission.id), eq(missions.branch, mission.branch ?? ""), sameRepo))
-        .returning({ id: missions.id });
-      if (!updated) continue;
-    }
-    await publishMissionEvent(deps, mission, "pull");
-    told++;
-  }
-  return told;
+  const results = await Promise.all(
+    rows.map(async (mission) => {
+      const pull: schema.MissionPull | null =
+        event === "pull_request" && typeof p.number === "number"
+          ? {
+              number: p.number,
+              title: cut(p.title, 300),
+              url: link(p.html_url) ?? "",
+              state: p.merged === true ? "merged" : p.state === "closed" ? "closed" : "open",
+              draft: p.draft === true,
+              checks: mission.devPull?.number === p.number ? mission.devPull.checks : "none",
+              merge: mergeWord(p as RawPull),
+            }
+          : null;
+      const changed = pull && !samePull(pull, mission.devPull);
+      if (!mission.devRepo || changed) {
+        // A folder read or a different webhook may have identified the repository in the meantime.
+        const [updated] = await deps.db
+          .update(missions)
+          .set({ devRepo: mission.devRepo ? undefined : repo, devPull: changed ? pull : undefined })
+          .where(and(eq(missions.id, mission.id), eq(missions.branch, mission.branch ?? ""), sameRepo))
+          .returning({ id: missions.id });
+        if (!updated) return 0;
+      }
+      await publishMissionEvent(deps, mission, "pull");
+      return 1;
+    }),
+  );
+  return results.reduce<number>((sum, n) => sum + n, 0);
 }

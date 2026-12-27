@@ -10,7 +10,15 @@ import { and, type Database, type Executor, eq, isNotNull, schema, sql } from "@
 import { serverText } from "@dougbot/i18n";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "./agents";
-import { type ArtifactDeps, cleanFileName, getArtifact, storedFileOfArtifact } from "./artifacts";
+import {
+  ARTIFACT_LIMITS,
+  type ArtifactDeps,
+  cleanFileName,
+  createFileArtifact,
+  fileReach,
+  getArtifact,
+  storedFileOfArtifact,
+} from "./artifacts";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import {
@@ -32,17 +40,21 @@ import { type DeviceWaitReason, startDeviceWait } from "./device-waits";
 import { type MachinePhoneRow, phoneHolder, phoneStoppedBy, phoneTargetOf } from "./devices";
 import { copyToComputer } from "./file-pulls";
 import { formatBytes } from "./format";
+import { imageSize, pictureSize } from "./image-size";
 import { fullMachinePath } from "./machine-access";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { formatDuration } from "./machine-task-text";
 import { MachineDroppedError, MachineOfflineError, pausedMessage } from "./machines";
+import { fileLinkLine } from "./message-links";
 import { lineLocale } from "./requester";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
 import { logOutput, SANDBOX_SCOPE, withConnectedMachine } from "./sandbox";
+import { BUILTIN_SCOPES, freshGrantedKeys, isAllowed, toolAccess } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { shareSavedFile } from "./uploads";
+import { personCardPlace } from "./works";
 
 const { machinePhones } = schema;
 
@@ -183,19 +195,91 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
     isError: true,
   });
 
+  const DRIVE_FILE = { name: "create_artifact", scope: "drive:write" };
+
   /** A file the host just saved in the agent's folder, shown in this conversation. */
   const share = (ctx: ToolContext, r: Reached, path: string, saved: ToolOutput) =>
     shareSavedFile(deps, ctx, r.host.id, path, saved);
 
-  /** The screenshot's pixels for the model too, when small enough to send. */
-  async function imageOf(ctx: ToolContext, r: Reached, path: string): Promise<ToolOutput["images"]> {
+  /** Shares already-fetched screenshot bytes directly into Drive, avoiding a second runner file transfer. */
+  async function shareBytes(
+    ctx: ToolContext,
+    path: string,
+    bytes: Uint8Array,
+    contentType: string | null,
+    saved: ToolOutput,
+  ): Promise<ToolOutput> {
+    const access = toolAccess(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), DRIVE_FILE);
+    if (!isAllowed(access)) {
+      const why =
+        access === "denied"
+          ? "making Drive files is turned off for you; tell the people"
+          : `that needs "${BUILTIN_SCOPES[DRIVE_FILE.scope]?.label}" (${DRIVE_FILE.scope}), which you don't have. Ask for it with request_permission, then take it again with share: true`;
+      return { ...saved, content: `${saved.content} It isn't shown in this conversation: ${why}.` };
+    }
+    try {
+      if (bytes.byteLength > ARTIFACT_LIMITS.heldFileBytes) {
+        const maxMb = Math.round(ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024);
+        throw new Error(`the file is too large (max ${maxMb} MB)`);
+      }
+      const place = await personCardPlace(ctx.db, ctx);
+      const name = path.split(/[\\/]/).filter(Boolean).pop() || "screenshot.png";
+      const artifact = await createFileArtifact(
+        deps.artifacts,
+        {
+          type: "agent",
+          agentId: ctx.agentId,
+          channelId: place.channelId,
+          threadId: place.threadId,
+          runId: ctx.runId,
+        },
+        ctx.orgId,
+        { title: name, name, bytes, contentType },
+      );
+      const size = bytes.byteLength;
+      const dims = imageSize(bytes);
+      return {
+        content:
+          artifact.channelId === ctx.channelId
+            ? `${saved.content} It is shown in this conversation: its card goes with your reply ("${artifact.title}" in the Drive, ${formatBytes(size)}, artifact ${artifact.id}). ${fileLinkLine(ctx.orgId, artifact.id)}`
+            : `${saved.content} Saved as "${artifact.title}" (${formatBytes(size)}), artifact ${artifact.id}. ${await fileReach(ctx.db, ctx.orgId, artifact.id)}`,
+        data: {
+          ...saved.data,
+          artifact: {
+            id: artifact.id,
+            version: artifact.version,
+            title: artifact.title,
+            ...pictureSize(dims ?? {}),
+          },
+        },
+        ...(saved.images ? { images: saved.images } : {}),
+      };
+    } catch (error) {
+      return {
+        ...saved,
+        content: `${saved.content} It couldn't be shown in this conversation: ${error instanceof Error ? error.message : String(error)}`,
+        isError: true,
+      };
+    }
+  }
+
+  /** The screenshot's pixels for the model too, when small enough to send, returning raw bytes for reuse. */
+  async function imageOf(
+    ctx: ToolContext,
+    r: Reached,
+    path: string,
+  ): Promise<{ bytes: Uint8Array | null; contentType: string | null; images: ToolOutput["images"] }> {
     const hub = hubOf();
-    if (!hub) return undefined;
+    if (!hub) return { bytes: null, contentType: null, images: undefined };
     const bytes = await withConnectedMachine(hub, ctx, { machineId: r.host.id, ...r.scope }, (c) =>
       c.provider.readFile(c.id, path),
     ).catch(() => null);
-    const type = bytes && bytes.byteLength <= MODEL_IMAGE_BYTES ? sniffModelImage(bytes) : null;
-    return bytes && type ? [{ mediaType: type, data: Buffer.from(bytes).toString("base64") }] : undefined;
+    const type = bytes ? sniffModelImage(bytes) : null;
+    const images =
+      bytes && type && bytes.byteLength <= MODEL_IMAGE_BYTES
+        ? [{ mediaType: type, data: Buffer.from(bytes).toString("base64") }]
+        : undefined;
+    return { bytes, contentType: type, images };
   }
 
   const isOutput = (v: unknown): v is ToolOutput =>
@@ -389,11 +473,14 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
       execute: phoneTool("Taking a screenshot", async (ctx, r, _input, label) => {
         const reply = await phoneOp(ctx, r, "phone.screenshot", {}, label);
         if (isOutput(reply)) return reply;
-        const images = await imageOf(ctx, r, reply.path);
-        const shared = await share(ctx, r, reply.path, {
+        const { bytes, contentType, images } = await imageOf(ctx, r, reply.path);
+        const base: ToolOutput = {
           content: `Took a screenshot of ${r.phone.name}${reply.width && reply.height ? ` (${reply.width}×${reply.height})` : ""}.`,
           data: { phoneId: r.phone.id },
-        });
+        };
+        const shared = bytes
+          ? await shareBytes(ctx, reply.path, bytes, contentType, base)
+          : await share(ctx, r, reply.path, base);
         return images ? { ...shared, images } : shared;
       }),
     },
@@ -616,7 +703,13 @@ export async function releaseRunPhones(
     if (!hasPhones) return 0;
   }
   const held = await deps.db
-    .select()
+    .select({
+      machineId: machinePhones.machineId,
+      platform: machinePhones.platform,
+      kind: machinePhones.kind,
+      serial: machinePhones.serial,
+      holder: machinePhones.holder,
+    })
     .from(machinePhones)
     .where(
       and(
@@ -625,17 +718,18 @@ export async function releaseRunPhones(
         sql`${machinePhones.holder}->>'runId' = ${run.id}`,
       ),
     );
-  let released = 0;
-  for (const p of held) {
-    if (!p.machineId) continue;
-    const ok = await deps.hub
-      .call<"phone.release">(p.machineId, {
-        op: "phone.release",
-        ...phoneTargetOf(p, phoneHolder({ runId: run.id, agentId: run.agentId, userId: p.holder?.userId ?? null })),
-      })
-      .then((r) => r.released)
-      .catch(() => false);
-    if (ok) released++;
-  }
-  return released;
+  if (held.length === 0) return 0;
+  const results = await Promise.all(
+    held.map((p) => {
+      if (!p.machineId) return Promise.resolve(false);
+      return deps.hub
+        .call<"phone.release">(p.machineId, {
+          op: "phone.release",
+          ...phoneTargetOf(p, phoneHolder({ runId: run.id, agentId: run.agentId, userId: p.holder?.userId ?? null })),
+        })
+        .then((r) => r.released)
+        .catch(() => false);
+    }),
+  );
+  return results.filter(Boolean).length;
 }

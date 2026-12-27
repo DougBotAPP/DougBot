@@ -1,9 +1,9 @@
-import { and, asc, type Database, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, gt, isNull, or, schema, sql } from "@dougbot/db";
 import { personOpensArtifact } from "./artifacts";
 import { requireChannelAccess } from "./channels";
 import { NotFoundError, ValidationError } from "./errors";
 
-const { artifacts, artifactVersions, artifactApprovals, channels, users } = schema;
+const { artifacts, artifactVersions, artifactApprovals, users } = schema;
 
 /*
  * Approved versions of a conversation's deliveries (docs/adr/doug-0195-delivery-kit.md): a person marks the version of
@@ -53,14 +53,8 @@ async function approvableFile(db: Database, userId: string, orgId: string, artif
   if (row.kind !== "file") throw new ValidationError("Only files' versions can be approved");
 }
 
-/** The approved versions of one file, oldest version first. */
-export async function deliveryApprovals(
-  db: Database,
-  userId: string,
-  orgId: string,
-  artifactId: string,
-): Promise<DeliveryApproval[]> {
-  await approvableFile(db, userId, orgId, artifactId);
+/** Approved versions of one file without repeating the access check. */
+async function listDeliveryApprovals(db: Database, orgId: string, artifactId: string): Promise<DeliveryApproval[]> {
   const rows = await db
     .select({
       version: artifactApprovals.version,
@@ -77,6 +71,17 @@ export async function deliveryApprovals(
     approvedAt: iso(r.approvedAt),
     approvedBy: r.userId ? { id: r.userId, name: r.name ?? "" } : null,
   }));
+}
+
+/** The approved versions of one file, oldest version first. */
+export async function deliveryApprovals(
+  db: Database,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+): Promise<DeliveryApproval[]> {
+  await approvableFile(db, userId, orgId, artifactId);
+  return listDeliveryApprovals(db, orgId, artifactId);
 }
 
 /** Approve one version (again is a no-op: the first approval stands). */
@@ -104,7 +109,7 @@ export async function approveDelivery(
     .insert(artifactApprovals)
     .values({ orgId, artifactId, version, approvedByUserId: userId })
     .onConflictDoNothing();
-  return deliveryApprovals(db, userId, orgId, artifactId);
+  return listDeliveryApprovals(db, orgId, artifactId);
 }
 
 /** Take an approval back. */
@@ -126,7 +131,7 @@ export async function unapproveDelivery(
         eq(artifactApprovals.version, version),
       ),
     );
-  return deliveryApprovals(db, userId, orgId, artifactId);
+  return listDeliveryApprovals(db, orgId, artifactId);
 }
 
 /**
@@ -140,11 +145,7 @@ export async function approvedDeliveries(
   orgId: string,
   channelId: string,
 ): Promise<{ conversation: string | null; items: ApprovedDeliveryRow[] }> {
-  await requireChannelAccess(db, userId, orgId, channelId);
-  const [channel] = await db
-    .select({ name: channels.name, displayName: channels.displayName, kind: channels.kind })
-    .from(channels)
-    .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
+  const { channel } = await requireChannelAccess(db, userId, orgId, channelId);
   const conversation =
     channel && channel.kind !== "dm" ? (channel.displayName?.trim() || channel.name || "").trim() || null : null;
   const rows = await db
@@ -152,6 +153,7 @@ export async function approvedDeliveries(
       artifactId: artifacts.id,
       title: artifacts.title,
       version: artifactVersions.version,
+      latest: sql<number>`(select max(v.version)::int from ${artifactVersions} v where v.org_id = ${artifactApprovals.orgId} and v.artifact_id = ${artifacts.id})`,
       fileName: artifactVersions.fileName,
       contentType: artifactVersions.contentType,
       size: artifactVersions.size,
@@ -184,16 +186,6 @@ export async function approvedDeliveries(
     )
     .orderBy(asc(artifactVersions.createdAt), asc(artifacts.id), asc(artifactVersions.version))
     .limit(KIT_MAX_FILES);
-  const ids = [...new Set(rows.map((r) => r.artifactId))];
-  const latest = new Map<string, number>();
-  if (ids.length > 0) {
-    const counts = await db
-      .select({ id: artifactVersions.artifactId, latest: sql<number>`max(${artifactVersions.version})::int` })
-      .from(artifactVersions)
-      .where(and(eq(artifactVersions.orgId, orgId), inArray(artifactVersions.artifactId, ids)))
-      .groupBy(artifactVersions.artifactId);
-    for (const c of counts) latest.set(c.id, Number(c.latest));
-  }
   return {
     conversation,
     items: rows.map((r) => ({
@@ -201,7 +193,7 @@ export async function approvedDeliveries(
       title: r.title,
       kind: "file" as const,
       version: r.version,
-      latest: latest.get(r.artifactId) ?? r.version,
+      latest: r.latest != null ? Number(r.latest) : r.version,
       fileName: r.fileName,
       contentType: r.contentType,
       size: r.size,
