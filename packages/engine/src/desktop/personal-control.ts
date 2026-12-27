@@ -1,4 +1,4 @@
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, eq, gte, isNull, lt, schema } from "@dougbot/db";
 import { steeredInChannels, UUID } from "../authority";
 import { ownTyped } from "../message-origin";
 import { answeredByOthers } from "../personal-use";
@@ -14,9 +14,22 @@ const { agentRuns, agents, liveVoiceSessions, messages, organizationMembers, use
 export const OWNER_ONLY =
   "Only the person who connected this computer can use their apps and screen, on their own interactive request. Never a teammate, admin or routine.";
 
+const UUIDV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MIN_UUIDV7_MS = Date.UTC(2020, 0, 1);
+const MAX_UUIDV7_MS = Date.UTC(2100, 0, 1);
+
+/** Extracts a padded `created_at` range from a UUIDv7 message id so PostgreSQL prunes monthly `messages` partitions. */
+function uuidv7Bounds(id: string, padMs = 60 * 60_000): { from: Date; to: Date } | null {
+  if (!UUIDV7.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < MIN_UUIDV7_MS || ms > MAX_UUIDV7_MS) return null;
+  return { from: new Date(ms - padMs), to: new Date(ms + padMs) };
+}
+
 export function interactivePerson(ctx: ToolContext): Promise<string | null> {
   if (ctx.background || !UUID.test(ctx.runId) || !UUID.test(ctx.triggerMessageId)) return Promise.resolve(null);
   return onceInListing(`interactive:${ctx.orgId}:${ctx.agentId}:${ctx.runId}:${ctx.triggerMessageId}`, async () => {
+    const bounds = uuidv7Bounds(ctx.triggerMessageId);
     const [trigger] = await ctx.db
       .select({
         builtin: agents.builtin,
@@ -47,6 +60,8 @@ export function interactivePerson(ctx: ToolContext): Promise<string | null> {
           ctx.personalControl ? isNull(agentRuns.workId) : undefined,
           eq(messages.id, ctx.triggerMessageId),
           eq(messages.channelId, agentRuns.channelId),
+          bounds ? gte(messages.createdAt, bounds.from) : undefined,
+          bounds ? lt(messages.createdAt, bounds.to) : undefined,
         ),
       );
     if (!trigger?.person || !ownTyped(trigger)) return null;

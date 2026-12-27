@@ -180,13 +180,38 @@ export async function readEvidence(db: Executor, run: { id: string; orgId: strin
   const steps = await db
     .select({
       kind: s.kind,
-      data: sql<Record<string, unknown>>`jsonb_build_object(
-      'name', ${s.data}->'name','toolUseId',${s.data}->'toolUseId',
-      'builtIn',${s.data}->'builtIn','isError',${s.data}->'isError',
-      'connector',${s.data}->'connector','service',${s.data}->'service','content',${s.data}->'content',
-      'evidenceChars',${s.data}->'evidenceChars',
-      'input',jsonb_build_object('item_id',${s.data}#>'{input,item_id}','artifact_id',${s.data}#>'{input,artifact_id}','file',${s.data}#>'{input,file}','offset',${s.data}#>'{input,offset}'),
-      'data',jsonb_build_object('url',${s.data}#>'{data,url}','cards',${s.data}#>'{data,cards}'))`,
+      data: sql<Record<string, unknown>>`(select jsonb_build_object(
+        'name', d->'name',
+        'toolUseId', d->'toolUseId',
+        'builtIn', d->'builtIn',
+        'isError', d->'isError',
+        'connector', d->'connector',
+        'service', d->'service',
+        'content', case
+          when ${s.kind} <> 'tool_result' or d->'isError' = 'true'::jsonb or jsonb_typeof(d->'content') <> 'string' then null
+          when d->>'name' in ('read_artifact', 'read_document', 'search_context', 'expand') then d->'content'
+          when jsonb_typeof(d->'evidenceChars') = 'number'
+            then to_jsonb(left(d->>'content', greatest(0, least(trunc((d->>'evidenceChars')::numeric), 16500))::int))
+          else to_jsonb(left(d->>'content', 16500))
+        end,
+        'evidenceChars', d->'evidenceChars',
+        'input', case
+          when ${s.kind} = 'tool_call' then jsonb_build_object(
+            'item_id', d#>'{input,item_id}',
+            'artifact_id', d#>'{input,artifact_id}',
+            'file', d#>'{input,file}',
+            'offset', d#>'{input,offset}'
+          )
+          else null
+        end,
+        'data', case
+          when ${s.kind} = 'tool_result' and d->'isError' is distinct from 'true'::jsonb then jsonb_build_object(
+            'url', d#>'{data,url}',
+            'cards', d#>'{data,cards}'
+          )
+          else null
+        end
+      ) from (select ${s.data} as d) _t)`,
     })
     .from(s)
     .where(and(eq(s.orgId, run.orgId), eq(s.runId, run.id), inArray(s.kind, ["tool_result", "tool_call"])))

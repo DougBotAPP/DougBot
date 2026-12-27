@@ -71,15 +71,15 @@ export function wikiPageRunVisibleSql(run: WikiRun) {
   if (run.channelId) {
     const inChannel = eq(channelMembers.channelId, run.channelId);
     parts.push(
-      sql`not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.userId} is not null
-        and not ${wikiPageVisibleSql(sql`${channelMembers.userId}`)})`,
-      sql`not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.agentId} is not null
-        and not ${wikiPageAgentVisibleSql(sql`${channelMembers.agentId}`)})`,
-      sql`not exists (select 1 from ${channels}
+      sql`(not ${wikiPages.restricted} or not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.userId} is not null
+        and not ${wikiPageVisibleSql(sql`${channelMembers.userId}`)}))`,
+      sql`(not ${wikiPages.agentsLimited} or not exists (select 1 from ${channelMembers} where ${inChannel} and ${channelMembers.agentId} is not null
+        and not ${wikiPageAgentVisibleSql(sql`${channelMembers.agentId}`)}))`,
+      sql`(not ${wikiPages.restricted} or not exists (select 1 from ${channels}
         join ${organizationMembers} on ${organizationMembers.orgId} = ${channels.orgId}
         where ${channels.id} = ${run.channelId}
         and ${channels.kind} = 'channel' and ${channels.visibility} = 'public'
-        and not ${wikiPageVisibleSql(sql`${organizationMembers.userId}`)})`,
+        and not ${wikiPageVisibleSql(sql`${organizationMembers.userId}`)}))`,
     );
   }
   return and(...parts) as SQL<unknown>;
@@ -156,9 +156,10 @@ export async function pagesBySlug(db: Executor, orgId: string, slugs: string[]) 
         or(inArray(wikiPages.slug, wanted), sql`${wikiPages.aliases} && ${literal}::text[]`),
       ),
     );
+  const wantedSet = new Set(wanted);
   // A current slug wins over another page's old one.
-  for (const r of rows) for (const a of r.aliases) if (wanted.includes(a) && !out.has(a)) out.set(a, r);
-  for (const r of rows) if (wanted.includes(r.slug)) out.set(r.slug, r);
+  for (const r of rows) for (const a of r.aliases) if (wantedSet.has(a) && !out.has(a)) out.set(a, r);
+  for (const r of rows) if (wantedSet.has(r.slug)) out.set(r.slug, r);
   return out;
 }
 

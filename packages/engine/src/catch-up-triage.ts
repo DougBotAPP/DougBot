@@ -1,4 +1,5 @@
-import { and, desc, type Executor, eq, gt, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, gt, gte, inArray, isNull, lte, ne, or, schema, sql } from "@dougbot/db";
+import { UUID } from "./authority";
 import { catchUpPosts, postFields, type WaitingConversation } from "./catch-up-news";
 import { ago } from "./context";
 import { andList, cutText, possessive } from "./format";
@@ -174,13 +175,26 @@ export async function triageSnapshot(
   since: number,
 ): Promise<TriageSnapshot> {
   const askIds = [run.triggerMessageId, ...run.pendingMessageIds];
+  const askFrom = new Date(trigger.createdAt.getTime() - 10 * 60_000);
+  const askTo =
+    askIds.length === 1
+      ? new Date(trigger.createdAt.getTime() + 10 * 60_000)
+      : new Date(Math.max(Date.now(), trigger.createdAt.getTime(), since) + 24 * 3600_000);
   const [asked, posted, reacted, task] = await Promise.all([
     db
       .select(postFields)
       .from(messages)
       .leftJoin(users, eq(users.id, messages.authorUserId))
       .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, askIds), isNull(messages.deletedAt))),
+      .where(
+        and(
+          eq(messages.orgId, run.orgId),
+          inArray(messages.id, askIds),
+          gte(messages.createdAt, askFrom),
+          lte(messages.createdAt, askTo),
+          isNull(messages.deletedAt),
+        ),
+      ),
     catchUpPosts(db, run, trigger.createdAt, askIds, STATE_MESSAGES, true),
     db
       .select({
@@ -221,6 +235,7 @@ export async function triageSnapshot(
   const owes = (run.transcript as { answerOwed?: boolean } | null | undefined)?.answerOwed === true;
   const owed = owes ? asked.find((m) => m.id === run.triggerMessageId)?.userId : undefined;
   const askers: TriageAsker[] = [];
+  const askerByUser = new Map<string, TriageAsker>();
   let notPeople = asked.length === 0;
   for (const m of asked) {
     if (!m.userId || m.via) {
@@ -229,7 +244,7 @@ export async function triageSnapshot(
     }
     const name = m.person ?? "Someone";
     keyOf("person", m.userId, name);
-    let a = askers.find((x) => x.userId === m.userId);
+    let a = askerByUser.get(m.userId);
     if (!a) {
       a = {
         key: `a${askers.length + 1}`,
@@ -239,18 +254,25 @@ export async function triageSnapshot(
         ...(m.userId === owed ? { owed: true } : {}),
       };
       askers.push(a);
+      askerByUser.set(m.userId, a);
     }
     a.asks.push({ id: m.id, text: m.body, at: m.at, editedSincePause: (m.editedAt?.getTime() ?? 0) > since });
+  }
+  const askerByMsg = new Map<string, TriageAsker>();
+  for (const x of asked) {
+    if (!x.userId) continue;
+    const a = askerByUser.get(x.userId);
+    if (a) askerByMsg.set(x.id, a);
   }
   const posts = posted.map((m): TriageSnapshot["posts"][number] => {
     const kind = m.via || (!m.userId && !m.agentId) ? ("app" as const) : m.userId ? ("person" as const) : "agent";
     const from = m.person ?? m.agent ?? "App";
     const key = kind === "app" ? null : keyOf(kind, (m.userId ?? m.agentId) as string, from, m.at.getTime());
-    const asker = askers.find((a) => asked.some((x) => x.id === m.threadId && x.userId === a.userId));
+    const asker = m.threadId ? askerByMsg.get(m.threadId) : undefined;
     return { id: m.id, key, kind, from, text: m.body, at: m.at, ...(asker ? { under: asker.key } : {}) };
   });
   const reactions = reacted.flatMap((r) => {
-    const on = askers.find((a) => asked.some((m) => m.id === r.messageId && m.userId === a.userId));
+    const on = askerByMsg.get(r.messageId);
     if (!on) return [];
     const key = r.userId
       ? keyOf("person", r.userId, r.person ?? "Someone", r.at.getTime())
@@ -278,9 +300,9 @@ export async function triageSnapshot(
     task: task ? { title: task.title, status: task.status, changedAt: task.changedAt, changedBy: taskBy } : null,
     // Askers first (they may close their own ask), then the most recent others: who answered last is likeliest the one.
     participants: [
-      ...[...people.values()].filter((p) => p.kind === "person" && askers.some((a) => a.userId === p.id)),
+      ...[...people.values()].filter((p) => p.kind === "person" && askerByUser.has(p.id)),
       ...[...people.values()]
-        .filter((p) => !(p.kind === "person" && askers.some((a) => a.userId === p.id)))
+        .filter((p) => !(p.kind === "person" && askerByUser.has(p.id)))
         .sort((a, b) => (lastAt.get(b.key) ?? 0) - (lastAt.get(a.key) ?? 0))
         .slice(0, MAX_PARTICIPANTS),
     ],
@@ -306,7 +328,9 @@ async function taskOf(db: Executor, orgId: string, issueId: string) {
     const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, change.id));
     name = u?.name ?? "Someone";
   } else if (change?.type === "agent") {
-    const [a] = await db.select({ name: agents.name }).from(agents).where(sql`${agents.id}::text = ${change.id}`);
+    const [a] = UUID.test(change.id)
+      ? await db.select({ name: agents.name }).from(agents).where(eq(agents.id, change.id))
+      : [];
     name = a?.name ?? "Agent";
   }
   return {
@@ -627,6 +651,8 @@ export async function overruledHere(
         gt(agentRuns.finishedAt, new Date(now - OVERRULE_HOLD_MS - ANSWER_ANYWAY_MS)),
         // The same conversation: its thread, or the main timeline.
         threadId ? eq(agentRuns.threadRootId, threadId) : inChannelRun(sql`${agentRuns}`),
+        sql`${agentRuns.transcript}->'catchUpTriage' ? 'overruledAt'`,
+        sql`(${agentRuns.transcript}->'catchUpTriage'->>'overruledAt') is not null`,
         sql`(${agentRuns.transcript}->'catchUpTriage'->>'overruledAt')::timestamptz > ${new Date(now - OVERRULE_HOLD_MS).toISOString()}::timestamptz`,
       ),
     )

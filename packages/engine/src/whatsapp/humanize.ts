@@ -13,10 +13,10 @@ const OPENER =
 
 /** Offers of help that close an answer: the last sentence, from where a sentence starts to the end. */
 const CLOSER =
-  /(?:^|(?<=[.!?…)\]]|\p{Extended_Pictographic}|\ufe0f)\s+|(?<=\S)\s*\n\s*)(?:espero (?:que isso (?:te |lhe |o |a )?ajude|ter ajudado)|fique à vontade para|sinta-se à vontade para|(?:estou|estamos|fico|ficamos) (?:sempre )?à (?:sua )?(?:inteira )?disposição|se (?:precisar de|tiver) (?:mais )?(?:algo|alguma|qualquer)(?: outra)?[^.!?\n]*?, (?:é só|estou|estamos|fique|conte|me avise)|i hope (?:this|that) helps|(?:please )?(?:feel|don['’]t hesitate) (?:free )?to|let me know if you (?:have|need) any)(?=[\s,.!?]|$)[^.!?\n]*[.!?…]*(?:\s|\p{Extended_Pictographic}|\ufe0f)*$/iu;
+  /(?:^|(?<=[.!?…)\]]|\p{Extended_Pictographic}|\ufe0f)[ \t]+|(?<=\n)[ \t]*)(?:espero (?:que isso (?:te |lhe |o |a )?ajude|ter ajudado)|fique à vontade para|sinta-se à vontade para|(?:estou|estamos|fico|ficamos) (?:sempre )?à (?:sua )?(?:inteira )?disposição|se (?:precisar de|tiver) (?:mais )?(?:algo|alguma|qualquer)(?: outra)?[^.!?\n]*?, (?:é só|estou|estamos|fique|conte|me avise)|i hope (?:this|that) helps|(?:please )?(?:feel|don['’]t hesitate) (?:free )?to|let me know if you (?:have|need) any)(?=[\s,.!?]|$)[^.!?\n]*(?:(?:[.!?…]+|\n)(?:\s|\p{Extended_Pictographic}|\ufe0f)*)?$/iu;
 
 /** Where a sentence starts inside a message. */
-const START = String.raw`(^|[.!?…]\s+|\n\s*)`;
+const START = String.raw`(^|[.!?…][ \t]+|\n[ \t]*)`;
 
 const FILLER = new RegExp(
   `${START}(?:no fim das contas|em sua essência|in essence|at its core|when all is said and done), `,

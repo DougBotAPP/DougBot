@@ -1,4 +1,4 @@
-import { and, type Executor, eq, gt, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, gt, gte, lte, rowsOf, schema, sql } from "@dougbot/db";
 import { UUID } from "./authority";
 import { cachesEnabled, hasOrgResource, memoizedRunRead } from "./cache";
 import { cutText } from "./format";
@@ -24,6 +24,10 @@ export interface OpenRequest {
  */
 function openRequestQueries(db: Executor, orgId: string, agentId: string, channelId: string) {
   const now = new Date();
+  // Handoff cards are inserted in the same transaction as `browser_handoffs` and expire within 24h;
+  // bounding `messages.created_at` prunes monthly partitions at both plan time and join time.
+  const minMsgAt = new Date(now.getTime() - 7 * 86_400_000);
+  const maxMsgAt = new Date(now.getTime() + 3600_000);
   const place = { channelName: channels.name, channelKind: channels.kind };
   return {
     handoffs: db
@@ -36,7 +40,17 @@ function openRequestQueries(db: Executor, orgId: string, agentId: string, channe
         ...place,
       })
       .from(browserHandoffs)
-      .innerJoin(messages, and(eq(messages.orgId, browserHandoffs.orgId), eq(messages.id, browserHandoffs.id)))
+      .innerJoin(
+        messages,
+        and(
+          eq(messages.orgId, browserHandoffs.orgId),
+          eq(messages.id, browserHandoffs.id),
+          gte(messages.createdAt, minMsgAt),
+          lte(messages.createdAt, maxMsgAt),
+          sql`${messages.createdAt} >= ${browserHandoffs.createdAt} - interval '1 hour'`,
+          sql`${messages.createdAt} <= ${browserHandoffs.createdAt} + interval '1 hour'`,
+        ),
+      )
       .innerJoin(channels, eq(channels.id, messages.channelId))
       .where(
         and(

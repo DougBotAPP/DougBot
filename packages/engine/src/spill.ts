@@ -1,5 +1,5 @@
 import type { PlanUsage } from "@dougbot/adapters";
-import { type AccountRunOrigin, and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { type AccountRunOrigin, and, type Executor, eq, gt, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
 import { ceilingWindow, policyViolation, usedPercentOf } from "./account-policy";
@@ -18,12 +18,13 @@ import {
   storedPlanUsage,
 } from "./brains/select";
 import type { BrainAccount, BrainKind, BrainSession } from "./brains/types";
-import { machineRule, mayUseDevice } from "./devices";
+import { audienceAllows, machineRule } from "./devices";
 import type { MachineStatus } from "./machine-hub";
+import { getMembership, type Membership } from "./organizations";
 import { accountServesSql } from "./plan-access";
 import { isRightHand } from "./right-hand";
 
-const { agentRuns, machineAccounts, machines } = schema;
+const { agentRuns, deviceAccessRequests, machineAccounts, machines } = schema;
 
 /** Where a spilled run thinks (`Transcript.spill`): `from` is the agent's own computer, which was full. */
 export interface SpillRecord {
@@ -446,9 +447,53 @@ export async function spillTarget(
       sql`${machines.pairedByUserId} = ${personId} desc nulls last`,
       sql`${machines.size}->>'memoryGb' desc nulls last`,
     );
+  let checkedOthers = false;
+  let membership: Membership | null = null;
+  let granted: Set<string> | null = null;
   for (const m of candidates) {
-    if (m.pairedByUserId !== personId && !(await mayUseDevice(deps.db, agent.orgId, personId, machineRule(m))))
-      continue;
+    if (m.pairedByUserId !== personId) {
+      if (!checkedOthers) {
+        checkedOthers = true;
+        membership = await getMembership(deps.db, personId, agent.orgId);
+        if (membership) {
+          const person = { userId: personId, roleIds: membership.roleIds };
+          const needGrant = candidates
+            .filter((c) => {
+              if (c.pairedByUserId === personId) return false;
+              const rule = machineRule(c);
+              return !audienceAllows(rule.audience, rule.ownerUserId, person, rule.belongsToWorkspace);
+            })
+            .map((c) => c.id);
+          if (needGrant.length > 0) {
+            const rows = await deps.db
+              .select({ machineId: deviceAccessRequests.machineId })
+              .from(deviceAccessRequests)
+              .where(
+                and(
+                  eq(deviceAccessRequests.orgId, agent.orgId),
+                  eq(deviceAccessRequests.requesterUserId, personId),
+                  eq(deviceAccessRequests.status, "once"),
+                  inArray(deviceAccessRequests.machineId, needGrant),
+                  gt(deviceAccessRequests.expiresAt, new Date()),
+                ),
+              );
+            granted = new Set(rows.flatMap((r) => (r.machineId ? [r.machineId] : [])));
+          }
+        }
+      }
+      if (!membership) continue;
+      const rule = machineRule(m);
+      if (
+        !audienceAllows(
+          rule.audience,
+          rule.ownerUserId,
+          { userId: personId, roleIds: membership.roleIds },
+          rule.belongsToWorkspace,
+        ) &&
+        !granted?.has(m.id)
+      )
+        continue;
+    }
     const moved = await spillPlan(deps, agent, plan, m.id, { id: session.id, resume: false });
     if (moved) return { machineId: m.id, plan: moved };
   }

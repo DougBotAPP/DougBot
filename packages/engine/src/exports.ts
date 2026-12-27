@@ -175,6 +175,25 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
     if (versionOf.get(f.skillId) === f.version)
       leftOut.push({ kind: "file", label: `${nameOf.get(f.skillId)}/${f.path}`.slice(0, 500) });
   }
+  const skillsByAgent = new Map<string, string[]>();
+  for (const s of skillsOn) {
+    let list = skillsByAgent.get(s.agentId);
+    if (!list) {
+      list = [];
+      skillsByAgent.set(s.agentId, list);
+    }
+    list.push(s.skillId);
+  }
+  const agentsByChannel = new Map<string, { key: string; autoReply: boolean }[]>();
+  for (const m of members) {
+    if (m.agentId === null) continue;
+    let list = agentsByChannel.get(m.channelId);
+    if (!list) {
+      list = [];
+      agentsByChannel.set(m.channelId, list);
+    }
+    list.push({ key: m.agentId, autoReply: m.autoReply });
+  }
   return {
     format: "agenteschat.bundle",
     version: 1,
@@ -189,16 +208,14 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
       instructions: a.instructions,
       model: a.model,
       appearance: a.appearance ?? {},
-      skills: skillsOn.filter((s) => s.agentId === a.id).map((s) => s.skillId),
+      skills: skillsByAgent.get(a.id) ?? [],
     })),
     skills: skillRows.map((s) => ({ key: s.id, markdown: skillMarkdown(s) })),
     channels: channelRows.map((c) => ({
       key: c.id,
       name: c.name,
       topic: c.topic,
-      agents: members
-        .filter((m) => m.channelId === c.id && m.agentId !== null)
-        .map((m) => ({ key: m.agentId as string, autoReply: m.autoReply })),
+      agents: agentsByChannel.get(c.id) ?? [],
     })),
     routines: bundleRoutines,
     notes: noteRows.map((n) => ({

@@ -16,7 +16,7 @@ export interface PlanTask {
 // Text signals come from the person’s request alone. Never inspect tool output or conversation history.
 const careful =
   /\b(?:deploy(?:ment)?|rollback|production|producao|migrations?|migracao|migracoes|restore|restaurar|security|seguranca|vulnerabilit\w*|vulnerabilidade\w*|incidentes?|incidents?|root cause|causa raiz|race condition|deadlock|auditoria|architecture|arquitetura)\b/;
-const steps = /(?:^|\n)\s*(?:[-*]|\d+[.)])\s+\S/g;
+const steps = /(?:^|\n)[ \t]*(?:[-*]|\d+[.)])[ \t]+\S/g;
 
 /** Keep the session model. Only CLIs with live per-turn effort can change it without a restart. */
 export function taskEffort(
