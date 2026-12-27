@@ -64,21 +64,31 @@
   outline: none;
 }
 .settings__body [data-found] {
+  position: relative;
   border-radius: var(--control-r-md);
   box-shadow: inset 0 0 0 2px var(--accent-text);
 }
 @media (prefers-reduced-motion: no-preference) {
   .settings__body [data-found] {
+    box-shadow: none;
+  }
+  .settings__body [data-found]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-color: color-mix(in srgb, var(--accent-text) 14%, transparent);
+    box-shadow: inset 0 0 0 2px var(--accent-text);
     animation: setting-found 2.4s ease-out both;
   }
 }
 @keyframes setting-found {
   0%,
   60% {
-    background-color: color-mix(in srgb, var(--accent-text) 14%, transparent);
-    box-shadow: inset 0 0 0 2px var(--accent-text);
+    opacity: 1;
   }
   100% {
-    box-shadow: inset 0 0 0 2px transparent;
+    opacity: 0;
   }
 }

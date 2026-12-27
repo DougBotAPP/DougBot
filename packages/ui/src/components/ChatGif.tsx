@@ -1,25 +1,11 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { cx } from "../cx";
+import { useMatchMedia } from "../hooks/useMatchMedia";
 
 /** The widest a GIF shows in a message (CSS pixels): bigger than a sticker, never a banner. */
 export const CHAT_GIF_MAX = 300;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
-const reducedNow = () => typeof matchMedia === "function" && matchMedia(REDUCE).matches;
-
-/** Whether the person asked for less motion, following the setting while the page is open. */
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(reducedNow);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const query = matchMedia(REDUCE);
-    const update = () => setReduced(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-  return reduced;
-}
 
 export interface ChatGifProps {
   /** The moving file (our server's media route, `size=full`). */
@@ -47,7 +33,7 @@ export interface ChatGifProps {
  * the GIF gone) leaves a quiet card of its size with its title and the mark, never a broken picture.
  */
 export function ChatGif({ src, still, width, height, label, title, mark, source, className }: ChatGifProps) {
-  const reduced = useReducedMotion();
+  const reduced = useMatchMedia(REDUCE);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const w = width > 0 ? width : 1;

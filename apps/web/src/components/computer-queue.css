@@ -105,6 +105,8 @@ html:not([data-pointer]) .cq__open:focus-visible {
   gap: 10px;
   padding: 8px;
   border-radius: 8px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 .cq__row .ac-avatar {
   margin: 1px;
@@ -370,8 +372,10 @@ html:not([data-pointer]) .cq__open:focus-visible {
   border-radius: 8px;
   font-size: 14px;
   line-height: 20px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
 }
-.uq__row:has(.uq__open:hover) {
+.uq__row[data-open-hover] {
   background: var(--sunken);
 }
 .uq__open {

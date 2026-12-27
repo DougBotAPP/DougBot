@@ -248,7 +248,7 @@ html:not([data-pointer]) .apps-client:focus-visible {
   gap: 8px;
 }
 @media (max-width: 640px) {
-  .consent__actions:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn--primary {
+  .consent__actions > .ac-btn--primary:only-child {
     flex: 1 1 auto;
   }
 }

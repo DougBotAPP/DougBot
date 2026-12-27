@@ -41,6 +41,7 @@
     0 2px 6px rgba(0, 0, 0, 0.18);
   overflow: hidden;
   animation: ni-in 0.55s cubic-bezier(0.3, 1.25, 0.4, 1) both;
+  will-change: transform, opacity;
 }
 :root[data-theme="dark"] .ni {
   --ni-bg: #000;
@@ -48,14 +49,14 @@
     0 18px 40px -14px rgba(0, 0, 0, 0.8),
     0 0 0 1px rgba(255, 255, 255, 0.12);
 }
-/* It grows out of a circle as tall as itself, and folds back into it. */
+/* It expands from center and folds back via GPU-composited transform + opacity (zero per-frame paint). */
 @keyframes ni-in {
   from {
-    clip-path: inset(0 calc(50% - var(--ni-r)) round var(--ni-r));
+    transform: scaleX(0.18) scaleY(0.96);
     opacity: 0.4;
   }
   to {
-    clip-path: inset(0 0 round var(--ni-r));
+    transform: scaleX(1) scaleY(1);
     opacity: 1;
   }
 }
@@ -65,9 +66,8 @@
 }
 @keyframes ni-out {
   to {
-    clip-path: inset(0 calc(50% - var(--ni-r)) round var(--ni-r));
+    transform: translateY(-6px) scaleX(0.18) scaleY(0.96);
     opacity: 0;
-    transform: translateY(-6px);
   }
 }
 

@@ -37,30 +37,83 @@ interface Entry {
   visible: boolean;
   tier: BotTier;
   onTier: (tier: BotTier) => void;
+  mark: number;
+  inActive: boolean;
+}
+
+function tierRank(tier: BotTier): number {
+  return tier === "vidro" ? 2 : tier === "chapado" ? 1 : 0;
+}
+
+function isBetter(a: Entry, b: Entry): boolean {
+  if (a.priority !== b.priority) return a.priority > b.priority;
+  const av = tierRank(a.tier);
+  const bv = tierRank(b.tier);
+  if (av !== bv) return av > bv;
+  return a.seq < b.seq;
+}
+
+function compareEntry(a: Entry, b: Entry): number {
+  return b.priority - a.priority || tierRank(b.tier) - tierRank(a.tier) || a.seq - b.seq;
 }
 
 export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
   const entries = new Map<unknown, Entry>();
+  const visible = new Set<Entry>();
+  const active: Entry[] = [];
+  const top: Entry[] = [];
   let seq = 0;
   let queued = false;
+  let gen = 0;
 
   const assign = (): void => {
     const { glassLimit, aliveLimit } = limits();
-    const shown: Entry[] = [];
-    for (const e of entries.values()) {
-      if (e.visible) shown.push(e);
+    const cap = Math.max(0, glassLimit, aliveLimit);
+    top.length = 0;
+    if (cap > 0 && visible.size > 0) {
+      if (cap > 32 && visible.size <= cap * 2) {
+        for (const e of visible) top.push(e);
+        top.sort(compareEntry);
+        if (top.length > cap) top.length = cap;
+      } else {
+        for (const e of visible) {
+          const len = top.length;
+          if (len < cap) {
+            let i = len;
+            while (i > 0 && isBetter(e, top[i - 1] as Entry)) {
+              top[i] = top[i - 1] as Entry;
+              i--;
+            }
+            top[i] = e;
+          } else if (isBetter(e, top[cap - 1] as Entry)) {
+            let i = cap - 1;
+            while (i > 0 && isBetter(e, top[i - 1] as Entry)) {
+              top[i] = top[i - 1] as Entry;
+              i--;
+            }
+            top[i] = e;
+          }
+        }
+      }
     }
-    shown.sort(
-      (a, b) =>
-        b.priority - a.priority ||
-        Number(b.tier === "vidro") - Number(a.tier === "vidro") ||
-        Number(b.tier === "chapado") - Number(a.tier === "chapado") ||
-        a.seq - b.seq,
-    );
-    for (let i = 0; i < shown.length; i++) {
-      const e = shown[i];
-      if (!e) continue;
+    const stamp = ++gen;
+    for (let i = 0; i < top.length; i++) (top[i] as Entry).mark = stamp;
+    for (let i = 0; i < active.length; i++) {
+      const e = active[i] as Entry;
+      e.inActive = false;
+      if (e.visible && e.mark !== stamp && e.tier !== "parado") {
+        e.tier = "parado";
+        e.onTier("parado");
+      }
+    }
+    active.length = 0;
+    for (let i = 0; i < top.length; i++) {
+      const e = top[i] as Entry;
       const tier: BotTier = i < glassLimit ? "vidro" : i < aliveLimit ? "chapado" : "parado";
+      if (tier !== "parado") {
+        e.inActive = true;
+        active.push(e);
+      }
       if (tier === e.tier) continue;
       e.tier = tier;
       e.onTier(tier);
@@ -77,10 +130,27 @@ export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
   };
 
   return {
-    join(key, { priority, visible, onTier }) {
-      const entry: Entry = { key, priority, seq: seq++, visible, tier: "parado", onTier };
+    join(key, { priority, visible: isVisible, onTier }) {
+      const existing = entries.get(key);
+      if (existing) {
+        existing.visible = false;
+        visible.delete(existing);
+      }
+      const entry: Entry = {
+        key,
+        priority,
+        seq: seq++,
+        visible: isVisible,
+        tier: "parado",
+        onTier,
+        mark: 0,
+        inActive: false,
+      };
       entries.set(key, entry);
-      if (visible) schedule();
+      if (isVisible) {
+        visible.add(entry);
+        schedule();
+      }
       return {
         get tier() {
           return entry.tier;
@@ -93,25 +163,37 @@ export function createBotBudget(limits: () => BotBudgetLimits): BotBudget {
         setVisible(v) {
           if (v === entry.visible) return;
           entry.visible = v;
+          if (v) {
+            visible.add(entry);
+            if (entry.tier !== "parado" && !entry.inActive) {
+              entry.inActive = true;
+              active.push(entry);
+            }
+          } else {
+            visible.delete(entry);
+          }
           schedule();
         },
         stop() {
-          entries.delete(key);
-          if (entry.visible && entry.tier !== "parado") schedule();
+          const shouldSchedule = entry.visible && entry.tier !== "parado";
+          entry.visible = false;
+          if (entries.get(key) === entry) entries.delete(key);
+          visible.delete(entry);
+          if (shouldSchedule) schedule();
         },
       };
     },
     assign,
     counts() {
-      const counts = { vidro: 0, chapado: 0, parado: 0, offscreen: 0 };
-      for (const e of entries.values()) {
-        if (!e.visible) counts.offscreen++;
-        else counts[e.tier]++;
-      }
+      const counts = { vidro: 0, chapado: 0, parado: 0, offscreen: entries.size - visible.size };
+      for (const e of visible) counts[e.tier]++;
       return counts;
     },
     reset() {
       entries.clear();
+      visible.clear();
+      active.length = 0;
+      top.length = 0;
       seq = 0;
       queued = false;
     },

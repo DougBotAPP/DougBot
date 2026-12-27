@@ -495,7 +495,7 @@ describe("the list", () => {
     // A short name stays whole beside a long phrase: the phrase ends in "…" first ("Ada ajudando o Bartolomeu Co…").
     const css = readFileSync(join(import.meta.dir, "../src/components/agora.css"), "utf8");
     expect(css).toContain(".agora-row__who > b:not([data-long]) {\n  flex: none;\n}");
-    expect(css).toContain(".agora-row__who:has(> b:not([data-long])) > .agora-row__phrase {\n  flex: 0 1 auto;");
+    expect(css).toContain(".agora-row__who > b:not([data-long]) + .agora-row__phrase {\n  flex: 0 1 auto;");
     await showIn(r.services, "en");
     await settle(4);
     expect(within(list("Now")).getAllByRole("heading")[0]?.textContent).toBe("Waiting for you1");

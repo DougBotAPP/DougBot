@@ -66,7 +66,7 @@
 .agora-row:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible) {
+html:not([data-pointer]) .agora-row[data-hit-focus] {
   box-shadow: var(--focus-ring-inset);
 }
 /*
@@ -113,13 +113,13 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
 .agora-row__who > b[data-long] {
   min-width: 2.5em;
 }
-.agora-row__who:has(> b[data-long]) > .agora-row__phrase {
+.agora-row__who > b[data-long] + .agora-row__phrase {
   max-width: calc(100% - 2.5em - var(--space-1));
 }
 .agora-row__who > b:not([data-long]) {
   flex: none;
 }
-.agora-row__who:has(> b:not([data-long])) > .agora-row__phrase {
+.agora-row__who > b:not([data-long]) + .agora-row__phrase {
   flex: 0 1 auto;
   min-width: 0;
   max-width: none;

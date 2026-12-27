@@ -36,7 +36,7 @@ import {
   Spinner,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { type FocusEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
 import { QueueDialog } from "@/components/ComputerQueue";
@@ -60,6 +60,17 @@ import "./agora.css";
  */
 
 const SECTIONS: AgoraSection[] = ["you", "working", "waiting"];
+
+function markHitFocus(e: FocusEvent<HTMLLIElement>) {
+  const target = e.target;
+  if (target instanceof Element && (target.matches(".tm-hit") || target.matches(".agora-row--all > a"))) {
+    e.currentTarget.setAttribute("data-hit-focus", "");
+  }
+}
+
+function clearHitFocus(e: FocusEvent<HTMLLIElement>) {
+  e.currentTarget.removeAttribute("data-hit-focus");
+}
 
 /**
  * `below`: its list opens under it (the Mac app's title bar, a phone's drawer), else on its right, clear of the
@@ -311,7 +322,7 @@ function AgoraList({ onLeave, onQueue }: { onLeave: () => void; onQueue: (machin
                     ),
                   )}
                   {s === "you" && allWaiting > 0 && (
-                    <li className="agora-row agora-row--all">
+                    <li className="agora-row agora-row--all" onFocus={markHitFocus} onBlur={clearHitFocus}>
                       <WaitMark still />
                       <Link to="/org/$orgId/waiting" params={{ orgId: org.id }} onClick={onLeave}>
                         {t("agora.allWaiting", { count: allWaiting })}
@@ -393,7 +404,13 @@ function AgoraRow({
   const title = `${name} ${phrase}`;
   const held = stopping || busy;
   return (
-    <li className="agora-row" data-state={item.state} data-held={held || undefined}>
+    <li
+      className="agora-row"
+      data-state={item.state}
+      data-held={held || undefined}
+      onFocus={markHitFocus}
+      onBlur={clearHitFocus}
+    >
       <AgentAvatar
         agentId={item.agentId}
         name={name}

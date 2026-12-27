@@ -4,6 +4,54 @@ import { useStripScroll } from "../hooks/useStripScroll";
 import { CountChip } from "./Chip";
 import { useFieldControl } from "./Field";
 
+type MeasureFn = () => void;
+
+const segCallbacks = new WeakMap<Element, MeasureFn>();
+const allSegCallbacks = new Set<MeasureFn>();
+let sharedSegRo: ResizeObserver | null = null;
+let sharedSegRoCtor: typeof ResizeObserver | null = null;
+let segObservedCount = 0;
+
+function getSegmentedResizeObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (sharedSegRo && sharedSegRoCtor === ResizeObserver) return sharedSegRo;
+  sharedSegRo?.disconnect();
+  sharedSegRoCtor = ResizeObserver;
+  sharedSegRo = new ResizeObserver((entries) => {
+    if (!entries || entries.length === 0) {
+      for (const cb of allSegCallbacks) cb();
+      return;
+    }
+    const notified = new Set<MeasureFn>();
+    for (const entry of entries) {
+      const cb = segCallbacks.get(entry.target);
+      if (cb && !notified.has(cb)) {
+        notified.add(cb);
+        cb();
+      }
+    }
+  });
+  return sharedSegRo;
+}
+
+function observeSegmented(ro: ResizeObserver, el: Element, cb: MeasureFn) {
+  if (!segCallbacks.has(el)) segObservedCount++;
+  segCallbacks.set(el, cb);
+  ro.observe(el);
+}
+
+function unobserveSegmented(ro: ResizeObserver, el: Element, cb: MeasureFn) {
+  if (segCallbacks.get(el) !== cb) return;
+  segCallbacks.delete(el);
+  ro.unobserve(el);
+  segObservedCount = Math.max(0, segObservedCount - 1);
+  if (segObservedCount === 0 && sharedSegRo === ro) {
+    ro.disconnect();
+    sharedSegRo = null;
+    sharedSegRoCtor = null;
+  }
+}
+
 export interface SegmentedOption<V extends string> {
   value: V;
   label: ReactNode;
@@ -53,29 +101,66 @@ export function Segmented<V extends string>({
   const pill = useRef<HTMLSpanElement>(null);
   const chosen = options.findIndex((o) => o.value === value);
   const index = Math.max(0, chosen);
-  // Counts, labels and fonts can move the selection even when its own size is unchanged.
-  const keys = JSON.stringify(options.map((option) => option.value));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a replaced button needs its own observation
-  useLayoutEffect(() => {
-    const el = refs.current[chosen];
+  const chosenRef = useRef(chosen);
+  chosenRef.current = chosen;
+  const lastMeasure = useRef<{ plate: HTMLSpanElement | null; x: number; w: number }>({
+    plate: null,
+    x: -1,
+    w: -1,
+  });
+  const measureRef = useRef<MeasureFn>(() => {
+    const el = refs.current[chosenRef.current];
     const list = track.current;
     const plate = pill.current;
     if (!el || !list || !plate) return;
-    const measure = () => {
-      const x = el.offsetLeft;
-      const w = el.offsetWidth;
-      const left = list.scrollLeft;
-      const right = left + list.clientWidth;
+    const x = el.offsetLeft;
+    const w = el.offsetWidth;
+    const left = list.scrollLeft;
+    const right = left + list.clientWidth;
+    const prev = lastMeasure.current;
+    if (prev.plate !== plate || prev.x !== x) {
       plate.style.setProperty("--x", `${x}px`);
+      prev.x = x;
+    }
+    if (prev.plate !== plate || prev.w !== w) {
       plate.style.setProperty("--w", `${w}px`);
-      if (x < left) list.scrollLeft = x;
-      else if (x + w > right) list.scrollLeft = left + x + w - right;
+      prev.w = w;
+    }
+    prev.plate = plate;
+    if (x < left) list.scrollLeft = x;
+    else if (x + w > right) list.scrollLeft = left + x + w - right;
+  });
+  // Counts, labels and fonts can move the selection even when its own size is unchanged.
+  let keys = "";
+  for (let i = 0; i < options.length; i++) {
+    if (i > 0) keys += "\0";
+    keys += options[i]?.value ?? "";
+  }
+  // Keep ResizeObserver subscriptions stable across `chosen` changes; only re-subscribe when option buttons change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a replaced button needs its own observation
+  useLayoutEffect(() => {
+    refs.current.length = options.length;
+    const list = track.current;
+    if (!list) return;
+    const ro = getSegmentedResizeObserver();
+    if (!ro) return;
+    const cb = measureRef.current;
+    const watched: Element[] = [list];
+    for (let i = 0; i < refs.current.length; i++) {
+      const button = refs.current[i];
+      if (button) watched.push(button);
+    }
+    allSegCallbacks.add(cb);
+    for (const el of watched) observeSegmented(ro, el, cb);
+    return () => {
+      allSegCallbacks.delete(cb);
+      for (const el of watched) unobserveSegmented(ro, el, cb);
     };
-    if (typeof ResizeObserver === "undefined") return measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(list);
-    for (const button of refs.current) if (button) ro.observe(button);
-    return () => ro.disconnect();
+  }, [keys]);
+  // Re-measure the pill position on selection or option-set changes without tearing down ResizeObserver.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when chosen option or option list changes
+  useLayoutEffect(() => {
+    measureRef.current();
   }, [chosen, keys]);
   const move = (step: number) => {
     if (disabled) return;

@@ -170,13 +170,19 @@ html:not([data-pointer]) .gen-card__arrow:focus-visible {
 .gen-card__arrow[disabled] {
   opacity: 0;
   pointer-events: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 @media (hover: hover) {
   .gen-card__view .gen-card__arrow:not([disabled]) {
     opacity: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .gen-card__view:is(:hover, :focus-within) .gen-card__arrow:not([disabled]) {
     opacity: 1;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 }
 .gen-card__count {

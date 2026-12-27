@@ -89,6 +89,8 @@ html:not([data-pointer]) .members-side__add:focus-visible {
   width: 100%;
   border-radius: var(--control-r-md);
   text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 46px;
 }
 .members-side__inner {
   position: relative;
@@ -147,11 +149,11 @@ html:not([data-pointer]) .members-side__row.profile-trigger:focus-visible {
   line-height: 19px;
   color: var(--ink);
 }
-.members-side__inner:has(> .members-side__text > :nth-child(2)) .members-side__name {
+.members-side__text > .members-side__name:not(:only-child) {
   margin-block-start: calc(var(--cap-top) - 9.5px);
 }
 @supports (top: 1lh) {
-  .members-side__inner:has(> .members-side__text > :nth-child(2)) .members-side__name {
+  .members-side__text > .members-side__name:not(:only-child) {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }

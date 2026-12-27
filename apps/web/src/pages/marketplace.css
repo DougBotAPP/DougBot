@@ -186,6 +186,8 @@
   font-size: 14px;
   line-height: 24px;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
 }
 /* On the name's first line, however many it takes. */
 .mp-agent > :is(.ac-check, .ac-chip) {

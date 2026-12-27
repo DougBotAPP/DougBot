@@ -65,8 +65,10 @@ export const localeInfo = (code: AppLocale): LocaleInfo => BY_CODE.get(code) ?? 
 
 export const isAppLocale = (v: unknown): v is AppLocale => typeof v === "string" && BY_CODE.has(v);
 
+const READY_LOCALES: LocaleInfo[] = LOCALES.filter((l) => l.ready);
+
 /** The languages people can pick, in the registry's order. */
-export const readyLocales = (): LocaleInfo[] => LOCALES.filter((l) => l.ready);
+export const readyLocales = (): LocaleInfo[] => READY_LOCALES;
 
 /**
  * One tag's language: pt-PT → pt-BR, es-MX → es, the old Android `in` → id, every Chinese tag → zh-Hans (Traditional
@@ -89,16 +91,30 @@ export function appLocale(tags: readonly (string | null | undefined)[], all = fa
   return null;
 }
 
+const INTL_CACHE_LIMIT = 128;
+const intlLocaleCache = new Map<string, string>();
+
 /**
  * The Intl tag to format with: the person's own browser tag when it is the same language (en-GB keeps 24h and
  * day-first dates), else the registry's.
  */
 export function intlLocale(code: AppLocale, browserTags: readonly string[] = []): string {
+  if (browserTags.length === 0) return localeInfo(code).intl;
+  const cacheKey = `${code}\0${browserTags.join("\0")}`;
+  const cached = intlLocaleCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const own = browserTags.find((tag) => tagLocale(tag) === code);
-  if (!own) return localeInfo(code).intl;
-  try {
-    return Intl.getCanonicalLocales(own.replace(/_/g, "-"))[0] ?? localeInfo(code).intl;
-  } catch {
-    return localeInfo(code).intl;
+  let resolved: string;
+  if (!own) {
+    resolved = localeInfo(code).intl;
+  } else {
+    try {
+      resolved = Intl.getCanonicalLocales(own.replace(/_/g, "-"))[0] ?? localeInfo(code).intl;
+    } catch {
+      resolved = localeInfo(code).intl;
+    }
   }
+  if (intlLocaleCache.size >= INTL_CACHE_LIMIT) intlLocaleCache.clear();
+  intlLocaleCache.set(cacheKey, resolved);
+  return resolved;
 }
