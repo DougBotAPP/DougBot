@@ -104,6 +104,7 @@ import {
   taskAgentSql,
   taskReaderSql,
 } from "./task-access";
+import { verifyDelivery } from "./verify-delivery";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkView, workViews } from "./works";
@@ -801,6 +802,8 @@ export async function insertMessageWithRuns(
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
+  if (input.author.type === "agent" && input.author.runId && Array.isArray(attached))
+    await verifyDelivery(tx, input.orgId, attached);
   const generations = input.author.type === "agent" && input.meta?.generations;
   const files =
     (Array.isArray(attached) && attached.length > 0) || (Array.isArray(generations) && generations.length > 0);

@@ -9,10 +9,12 @@ interface Address {
   agentId: string;
   userId: string;
   machineId: string;
+  brain?: string;
 }
 
 const pending = new WeakMap<Executor, Map<string, { id: string; until: number }>>();
-const keyOf = (a: Address) => JSON.stringify([a.orgId, a.channelId, a.conversation, a.agentId, a.userId, a.machineId]);
+const keyOf = (a: Address) =>
+  JSON.stringify([a.orgId, a.channelId, a.conversation, a.agentId, a.userId, a.machineId, a.brain ?? "claude_code"]);
 
 export function reserveFirstTurn(db: Executor, address: Address, until: number) {
   let entries = pending.get(db);

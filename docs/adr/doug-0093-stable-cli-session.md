@@ -181,3 +181,12 @@ The right hand answers for the whole workspace, so on a US$20 Claude plan it mee
 Measured on a real plan, three runs of each of five tasks: the medium tier passed the same checks as the flagship, in
 29 s against 43 s on the right hand's own eight messages, for US$ 0.149 against US$ 0.319 at API prices. Larger plans,
 the other agents and a model someone chose stay as they were.
+
+## Addendum 2026-12-26 · Automatic effort by task
+
+Claude Code and Codex can change effort without restarting the session. At the start of a run,
+`taskEffort` uses the existing short-answer decision, the person's request, mission membership and a
+retry after failure. The transcript keeps that choice through waits. The model stays pinned and the
+decision adds no judge call. A small plan for the right hand or a plan at its usage notice caps
+automatic effort at medium. Explicit levels still take precedence, including on a fallback account.
+The usage and approval gates apply independently.
