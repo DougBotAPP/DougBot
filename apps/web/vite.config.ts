@@ -55,6 +55,9 @@ export default defineConfig({
     },
     dedupe: ["yjs", "lib0", "y-protocols", "prosemirror-model", "prosemirror-state", "prosemirror-view"],
   },
+  // Emit JSON modules (such as lazy locale catalogs) via JSON.parse(...) instead of JS object-literal ASTs.
+  // Vite 8 / Rolldown ignores `stringify: true` when `namedExports` defaults to `true`, so both flags are required.
+  json: { namedExports: false, stringify: true },
   server: {
     port: 5173,
     proxy: {
