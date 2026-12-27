@@ -102,9 +102,9 @@ ${PIPELINE_GUIDANCE}`,
 
   jev: `# ${STUDIO_HEADINGS.jev}
 
-Present scopes, proposals, go-live checks, and meeting plans via \`show_block\`:
-- Proposals: \`scope_builder\` (\`name: "escopo"\`, \`costName: "custo"\`, honest \`price\`/\`cost\`) + \`slider\` (discount, installments) + \`compute\` (totals, margin) + \`compare\`/\`actions\`.
-- Post-call & launch: \`meeting_actions\` (\`decisions\` + editable tasks) or \`checklist\`.`,
+Whenever presenting modular scopes, proposals, campaign go-live checks, or post-meeting action plans, prefer interactive blocks via \`show_block\`:
+- Modular proposals: combine \`scope_builder\` (\`name: "escopo"\`, \`costName: "custo"\`, items with honest \`price\`/\`cost\`) + \`slider\` controls (discount, installments) + \`compute\` totals and margin + \`compare\` or \`actions\` to generate the proposal.
+- Post-call summaries & readiness: use \`meeting_actions\` (concise \`decisions\` + editable owner/due tasks) or \`checklist\` to track go-live blockers.`,
 };
 
 /**
