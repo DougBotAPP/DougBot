@@ -159,7 +159,8 @@ export interface CodexBrainDeps {
 
 /** Events pushed by a callback, read as an async iterable. */
 function channel<T>() {
-  const queue: T[] = [];
+  const queue: (T | undefined)[] = [];
+  let head = 0;
   let wake: (() => void) | null = null;
   let ended = false;
   return {
@@ -173,7 +174,20 @@ function channel<T>() {
     },
     async *read(): AsyncGenerator<T> {
       for (;;) {
-        while (queue.length) yield queue.shift() as T;
+        while (head < queue.length) {
+          const item = queue[head] as T;
+          queue[head] = undefined;
+          head++;
+          if (head === queue.length) {
+            queue.length = 0;
+            head = 0;
+          } else if (head >= 1024 && head * 2 >= queue.length) {
+            queue.copyWithin(0, head);
+            queue.length -= head;
+            head = 0;
+          }
+          yield item;
+        }
         if (ended) return;
         await new Promise<void>((r) => {
           wake = r;

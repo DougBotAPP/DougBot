@@ -2257,13 +2257,25 @@ async function executeRunInner(
    */
   const closeWorkNow = async (status: "done" | "failed" | "canceled", endedRun?: AgentRun | null) => {
     if (workClosed) return null;
-    let target = endedRun ?? null;
+    let target: Pick<AgentRun, "id" | "orgId" | "workId" | "error" | "replyMessageId" | "hop" | "transcript"> | null =
+      endedRun ?? null;
     if (target) {
       workChecked = true;
     } else {
       if (workChecked && !run.workId) return null;
       workChecked = true;
-      const [row] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+      const [row] = await db
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          workId: agentRuns.workId,
+          error: agentRuns.error,
+          replyMessageId: agentRuns.replyMessageId,
+          hop: agentRuns.hop,
+          transcript: transcriptKeys("interruptedTurn", "lastBrainError"),
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, run.id));
       target = row ?? null;
     }
     if (!target?.workId) return null;
@@ -2284,32 +2296,15 @@ async function executeRunInner(
     /** `waiting_input` on its plan's limit or its budget: the apps say it answers when that renews. */
     usage?: "plan" | "budget",
   ) => {
-    for (const id of withReceipts.splice(0)) {
-      await publishMessageActions({ db, pubsub: deps.pubsub }, run.orgId, id).catch(() => {});
-    }
-    if (reportMessage) {
-      const posted = reportMessage;
-      reportMessage = null;
-      await recordRoutineReportMessage({ db, pubsub: deps.pubsub }, { orgId: run.orgId, ...posted }).catch(() => {});
-    }
-    // The turn's bridge tokens die with it (a resumed turn gets a new one).
-    if (brainPlan && brainPlan.kind !== "model") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
-    if (status === "done" || status === "failed" || status === "canceled") {
-      await deps.releaseRunPhones?.(run).catch(() => {});
-      // Its one message was its answer: it ends in the main timeline, as it was asked (ADR 0261).
-      if (turnThread && (await closeEmptyTurnThread(db, run.id).catch(() => false))) placeTurn(null);
-    }
-    if (status === "done" && standInUsed && !run.background) {
-      const line = standInUsed;
-      standInUsed = null;
-      await postStandInLine({ db, pubsub: deps.pubsub }, run, line).catch((error) =>
-        addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
-      );
-    }
-    // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md): count completed 1:1 DM turns and
-    // flush any review notices held while this run was active. Check the cached org setting first so runs with the
-    // reviewer off (interval 0, the default) incur zero extra queries.
-    if (!run.background) {
+    const receipts = withReceipts.splice(0);
+    const postedReport = reportMessage;
+    if (postedReport) reportMessage = null;
+    const standInLine = status === "done" && standInUsed && !run.background ? standInUsed : null;
+    if (standInLine) standInUsed = null;
+    const terminal = status === "done" || status === "failed" || status === "canceled";
+
+    const runMemoryReview = async () => {
+      if (run.background) return;
       const reviewOn =
         (
           await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
@@ -2317,129 +2312,169 @@ async function executeRunInner(
             skillLearning: "automatic" as const,
           }))
         ).interval > 0;
-      if (reviewOn) {
-        if (status === "done") {
-          const memSteps = await db
-            .select({ name: sql<string>`${agentRunSteps.data}->>'name'` })
-            .from(agentRunSteps)
-            .where(
-              and(
-                eq(agentRunSteps.runId, run.id),
-                eq(agentRunSteps.kind, "tool_result"),
-                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget', 'create_skill', 'update_skill')`,
-                sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
-              ),
-            )
-            .catch(() => []);
-          const memoryCommitted = memSteps.some(
-            (s) => s.name === "remember" || s.name === "update_memory" || s.name === "forget",
-          );
-          const skillCommitted = memSteps.some((s) => s.name === "create_skill" || s.name === "update_skill");
-          await recordReviewTurn(
-            { db, pubsub: deps.pubsub },
-            { ...run, status: "done" },
-            { memoryCommitted, skillCommitted },
-          ).catch(() => {});
-        } else if (status === "failed" || status === "canceled") {
-          await flushHeldNotices(
-            { db, pubsub: deps.pubsub },
-            { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
-            run.id,
-          ).catch(() => {});
-        }
+      if (!reviewOn) return;
+      if (status === "done") {
+        const memSteps = await db
+          .select({ name: sql<string>`${agentRunSteps.data}->>'name'` })
+          .from(agentRunSteps)
+          .where(
+            and(
+              eq(agentRunSteps.runId, run.id),
+              eq(agentRunSteps.kind, "tool_result"),
+              sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget', 'create_skill', 'update_skill')`,
+              sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
+            ),
+          )
+          .catch(() => []);
+        const memoryCommitted = memSteps.some(
+          (s) => s.name === "remember" || s.name === "update_memory" || s.name === "forget",
+        );
+        const skillCommitted = memSteps.some((s) => s.name === "create_skill" || s.name === "update_skill");
+        await recordReviewTurn(
+          { db, pubsub: deps.pubsub },
+          { ...run, status: "done" },
+          { memoryCommitted, skillCommitted },
+        ).catch(() => {});
+      } else if (status === "failed" || status === "canceled") {
+        await flushHeldNotices(
+          { db, pubsub: deps.pubsub },
+          { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
+          run.id,
+        ).catch(() => {});
       }
-    }
+    };
+
+    const [, , , , closedEmpty] = await Promise.all([
+      receipts.length > 0
+        ? Promise.all(
+            receipts.map((id) => publishMessageActions({ db, pubsub: deps.pubsub }, run.orgId, id).catch(() => {})),
+          )
+        : Promise.resolve(),
+      postedReport
+        ? recordRoutineReportMessage({ db, pubsub: deps.pubsub }, { orgId: run.orgId, ...postedReport }).catch(() => {})
+        : Promise.resolve(),
+      // The turn's bridge tokens die with it (a resumed turn gets a new one).
+      brainPlan && brainPlan.kind !== "model"
+        ? revokeRunToolTokens(db, { runId: run.id }).catch(() => {})
+        : Promise.resolve(),
+      terminal && deps.releaseRunPhones ? deps.releaseRunPhones(run).catch(() => {}) : Promise.resolve(),
+      // Its one message was its answer: it ends in the main timeline, as it was asked (ADR 0261).
+      terminal && turnThread ? closeEmptyTurnThread(db, run.id).catch(() => false) : Promise.resolve(false),
+      standInLine
+        ? postStandInLine({ db, pubsub: deps.pubsub }, run, standInLine).catch((err) =>
+            addRunStep(db, run, "error", { reason: "stand_in_line", message: String(err) }),
+          )
+        : Promise.resolve(),
+      runMemoryReview(),
+    ]);
+    if (closedEmpty) placeTurn(null);
     // Done in a thread of its own with nothing waiting there: the thread closes itself, after its last line.
     if (status === "done" && run.replyInThread) await closeDoneTurnThread(db, deps.pubsub, run.id).catch(() => null);
-    await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
-    await publishChannelEvent(deps.pubsub, {
-      type: "run.finished",
-      ...where,
-      ...bg,
-      status,
-      ...(error ? { error, ...runErrorDetail(error) } : {}),
-      ...(outage ? { outage, ...quotaWait() } : {}),
-      ...(computer ? { computer } : {}),
-      ...(passed ? { passed } : {}),
-      ...(usage ? { usage } : {}),
-    });
+
     // Long work (ADR 0121): a wait pauses its promise (the card that stopped it is the update); an end goes home.
-    if (status === "waiting_approval" || status === "waiting_input") {
-      if (run.workId) {
-        const workDeps = { db, pubsub: deps.pubsub };
-        await saveActiveMs().catch(() => {});
-        await pauseWorkTimer(workDeps, run).catch(() => {});
-      }
-    } else {
-      await closeWorkNow(status);
-    }
-    // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
-    await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
-    // Back from its plan or budget and over: the turns its note took in still wait, so the note speaks on for them.
-    if (waitedOn && USAGE_WAIT_CODES.has(waitedOn) && status !== "waiting_input" && status !== "waiting_approval") {
-      await usageNoteHandOn(deps, run).catch(() => {});
-      // It may have headed its line with no reset known and left without a turn through (failed, ended early, moved
-      // to another sign-in): the next one re-checks the plan now instead of sleeping on its safety timer.
-      if (waitedKey) await lineHeadLooks(db, run.orgId, waitedKey).catch(() => {});
-    }
-    // It left its computer's "working now" (still in line, `brainUnavailable` already said so).
-    if (transcript?.roomAsk && computer !== "queued")
-      await publishQueueChanged(deps.pubsub, run.orgId, transcript.roomAsk.machineId);
-    await publishChannelEvent(deps.pubsub, {
-      type: "message.handled",
-      channelId: run.channelId,
-      messageId: run.triggerMessageId,
-      agentId: run.agentId,
-      runId: run.id,
-      status,
-      ...(error === NO_AI ? { reason: NO_AI } : {}),
-      ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
-      ...(outage ? { outage, ...quotaWait() } : {}),
-      ...(computer ? { computer } : {}),
-      ...(passed ? { passed } : {}),
-      ...(usage ? { usage } : {}),
-    });
+    const settleWork =
+      status === "waiting_approval" || status === "waiting_input"
+        ? run.workId
+          ? saveActiveMs()
+              .catch(() => {})
+              .then(() => pauseWorkTimer({ db, pubsub: deps.pubsub }, run).catch(() => {}))
+          : Promise.resolve()
+        : closeWorkNow(status);
+    const handOnUsage =
+      waitedOn && USAGE_WAIT_CODES.has(waitedOn) && status !== "waiting_input" && status !== "waiting_approval"
+        ? usageNoteHandOn(deps, run)
+            .catch(() => {})
+            .then(() => (waitedKey ? lineHeadLooks(db, run.orgId, waitedKey).catch(() => {}) : undefined))
+        : Promise.resolve();
+    await Promise.all([
+      publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg }),
+      publishChannelEvent(deps.pubsub, {
+        type: "run.finished",
+        ...where,
+        ...bg,
+        status,
+        ...(error ? { error, ...runErrorDetail(error) } : {}),
+        ...(outage ? { outage, ...quotaWait() } : {}),
+        ...(computer ? { computer } : {}),
+        ...(passed ? { passed } : {}),
+        ...(usage ? { usage } : {}),
+      }),
+      settleWork,
+      // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
+      announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {}),
+      handOnUsage,
+      // It left its computer's "working now" (still in line, `brainUnavailable` already said so).
+      transcript?.roomAsk && computer !== "queued"
+        ? publishQueueChanged(deps.pubsub, run.orgId, transcript.roomAsk.machineId)
+        : Promise.resolve(),
+      publishChannelEvent(deps.pubsub, {
+        type: "message.handled",
+        channelId: run.channelId,
+        messageId: run.triggerMessageId,
+        agentId: run.agentId,
+        runId: run.id,
+        status,
+        ...(error === NO_AI ? { reason: NO_AI } : {}),
+        ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
+        ...(outage ? { outage, ...quotaWait() } : {}),
+        ...(computer ? { computer } : {}),
+        ...(passed ? { passed } : {}),
+        ...(usage ? { usage } : {}),
+      }),
+    ]);
     deps.onTiming?.("run_ms", Date.now() - claimedAt, { runId: run.id, status });
     // Paused on a decision (an approval, a secret, a mission's): what came in during this turn and wasn't
     // read gets a run of its own; nothing sent to the agent waits behind the decision. Before the consultation hook:
     // a hand-off among them is being worked on again, not waiting on a person (`reportHandOffs`).
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
-    // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
-    // A task the right hand handed it may be held as a thread in an ordinary channel (`conversationFor`, ADR
-    // doug-0018): a run that owes a hand-off settles it wherever it worked, so the asker never hears "never got to it".
-    if (channelRow && (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false))))
-      await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
-        () => {},
-      );
-    // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
-    if (status === "done" && brainPlan?.missionId && !run.background)
-      await scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {});
-    // A routine's run is heard through its ledger (`closeRoutineRun`, on every ending), never from here.
-    if (!run.background && status === "done") {
-      if (!turnEnd || turnEnd.outcome === "continue")
-        await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
-      await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
-      const { resolveTeamIncidentsForThread } = await import("./team-incidents");
-      await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
-        () => {},
-      );
-    }
-    if (status === "done") {
-      await markConsultationsHandledForRun(
-        db,
-        run,
-        finishedTriggerMeta,
-        transcript?.consumedConsultationIds ?? [],
-      ).catch(() => {});
-    }
-    // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
-    // the run changed the file.
-    if (status === "done" && String(channelRow?.kind) === "file") {
-      await settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => []);
-    }
-    if (status === "failed" && error && !standingErrorDetail(error))
-      await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
+
+    await Promise.all([
+      // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
+      channelRow
+        ? (async () => {
+            if (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false))) {
+              await onConsultedRunFinished(
+                { db, pubsub: deps.pubsub, judge: deps.context?.judge },
+                run,
+                status,
+                error,
+              ).catch(() => {});
+            }
+          })()
+        : Promise.resolve(),
+      // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
+      status === "done" && brainPlan?.missionId && !run.background
+        ? scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {})
+        : Promise.resolve(),
+      // A routine's run is heard through its ledger (`closeRoutineRun`, on every ending), never from here.
+      !run.background && status === "done" && (!turnEnd || turnEnd.outcome === "continue")
+        ? addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {})
+        : Promise.resolve(),
+      !run.background && status === "done"
+        ? resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {})
+        : Promise.resolve(),
+      !run.background && status === "done"
+        ? import("./team-incidents")
+            .then(({ resolveTeamIncidentsForThread }) =>
+              resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id),
+            )
+            .catch(() => {})
+        : Promise.resolve(),
+      status === "done"
+        ? markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? []).catch(
+            () => {},
+          )
+        : Promise.resolve(),
+      // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
+      // the run changed the file.
+      status === "done" && String(channelRow?.kind) === "file"
+        ? settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => [])
+        : Promise.resolve(),
+      status === "failed" && error && !standingErrorDetail(error)
+        ? reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause)
+        : Promise.resolve(),
+    ]);
   };
 
   /**
@@ -3619,58 +3654,67 @@ async function executeRunInner(
     };
     const tagged = report && !note ? { routine: report } : {};
     const said = note ? body : await publishable(tx, threadId, body);
-    // Team actions (ADR 0064): what the run didn't repeat because the team already did it rides on its reply.
-    const teamChecks = note || !hadTools ? [] : await runChecksForReply(tx, run.orgId, run.id);
-    // Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): what it did since its last message, read from its
-    // steps, never from its words.
-    // Only after a call it executed since the last proof (`executedCalls`): a reply with nothing done since reads
-    // nothing (the query budget), and a call counted after this post leaves the mark where it was for the next one.
     const calls = transcript?.executedCalls ?? 0;
-    const proof =
-      note || !transcript || calls <= (transcript.proof?.calls ?? 0)
-        ? null
-        : await runProof(tx, run, transcript.proof ?? null).catch(() => null);
-    // Rich answers (docs/adr/doug-0054-rich-answers.md): the cards its `::card[…]` lines name and the sites it drew on.
-    const answer = note || !hadTools ? null : await answerMeta(tx, run, said).catch(() => null);
-    // "Ver o que ele fez" under the reply: how many tool calls so far, so the apps leave it out at 0, and one call
-    // per logo of the closed block, in order of first use: per service, else app, else screen, else tool (a
-    // connector's dozens of tools would push the next apps past the few kept). A reaction already shows on the
-    // message it reacts to, looking a tool up is how our tools load (`find_tools`, a big connector's own, a
-    // `use_tool` that named none), the line before slow work is a message already (`say_now`, ADR 0207), and the runner
-    // asking again about a command waiting on a person is that command's line (`promptPoll`): none is counted, as the
-    // apps leave them out of the opened block (`UNLISTED`).
     const name = sql<string>`${agentRunSteps.data}->>'name'`;
     const screen = sql`substring(${name} from '^(?:mcp__agentes__)?(browser|desktop)_')`;
     const app = sql`coalesce(${agentRunSteps.data}->>'service', ${agentRunSteps.data}->>'connector', ${screen}, ${name})`;
-    const tools = !hadTools
-      ? []
-      : await tx
-          .select({
-            name: sql<string>`min(${name})`,
-            connector: sql<string | null>`min(${agentRunSteps.data}->>'connector')`,
-            service: sql<string | null>`min(${agentRunSteps.data}->>'service')`,
-            serviceIcon: sql<string | null>`min(${agentRunSteps.data}->>'serviceIcon')`,
-            n: count(),
-          })
-          .from(agentRunSteps)
-          .where(
-            and(
-              eq(agentRunSteps.runId, run.id),
-              eq(agentRunSteps.kind, "tool_call"),
-              sql`coalesce(${name}, '') !~ ${UNCOUNTED_TOOLS}`,
-              sql`(${agentRunSteps.data}->>'name' is distinct from ${PERMISSION_TOOL} or ${agentRunSteps.data}->'input'->>'request_id' is null)`,
-            ),
-          )
-          .groupBy(app)
-          .orderBy(sql`min(${agentRunSteps.seq})`);
+    const opensTurn = !note && threadId === null && channelRow?.kind === "channel" && !run.workId && !run.background;
+    const line = opensTurn ? transcript?.turnLine : undefined;
+    const checkMentions = !note && channelRow !== null && !isAgentOnlyDm(channelRow);
+    const [teamChecks, proof, answer, tools, unreached, missed, preloadedWithoutHouse] = await Promise.all([
+      // Team actions (ADR 0064): what the run didn't repeat because the team already did it rides on its reply.
+      note || !hadTools ? Promise.resolve([]) : runChecksForReply(tx, run.orgId, run.id),
+      // Proof on delivery (docs/adr/doug-0040-proof-on-delivery.md): what it did since its last message.
+      note || !transcript || calls <= (transcript.proof?.calls ?? 0)
+        ? Promise.resolve(null)
+        : runProof(tx, run, transcript.proof ?? null).catch(() => null),
+      // Rich answers (docs/adr/doug-0054-rich-answers.md): the cards its `::card[…]` lines name and the sites it drew on.
+      note || !hadTools ? Promise.resolve(null) : answerMeta(tx, run, said).catch(() => null),
+      // "Ver o que ele fez" under the reply: tool step counts grouped by service/connector/tool.
+      !hadTools
+        ? Promise.resolve([])
+        : tx
+            .select({
+              name: sql<string>`min(${name})`,
+              connector: sql<string | null>`min(${agentRunSteps.data}->>'connector')`,
+              service: sql<string | null>`min(${agentRunSteps.data}->>'service')`,
+              serviceIcon: sql<string | null>`min(${agentRunSteps.data}->>'serviceIcon')`,
+              n: count(),
+            })
+            .from(agentRunSteps)
+            .where(
+              and(
+                eq(agentRunSteps.runId, run.id),
+                eq(agentRunSteps.kind, "tool_call"),
+                sql`coalesce(${name}, '') !~ ${UNCOUNTED_TOOLS}`,
+                sql`(${agentRunSteps.data}->>'name' is distinct from ${PERMISSION_TOOL} or ${agentRunSteps.data}->'input'->>'request_id' is null)`,
+              ),
+            )
+            .groupBy(app)
+            .orderBy(sql`min(${agentRunSteps.seq})`),
+      checkMentions
+        ? unreachedAgents(tx, { orgId: run.orgId, channelId: run.channelId, authorAgentId: run.agentId, body: said })
+        : Promise.resolve([]),
+      checkMentions
+        ? unreachedPeople(tx, { orgId: run.orgId, channelId: run.channelId, body: said })
+        : Promise.resolve([]),
+      // Without the house's material (doug-0136): load concurrently when `threadId` will not move into a turn thread.
+      note || line ? Promise.resolve(null) : houseAwayMark(tx, agent, run.channelId, threadId),
+    ]);
     // The one call beside the screens' (their cards show those steps): its time and outcome, for its own line.
     const besideScreens = tools.length > 1 ? tools.filter((t) => !SCREEN_TOOL.test(t.name)) : [];
     const leftover = besideScreens.length === 1 && besideScreens[0]?.n === 1 ? besideScreens[0] : null;
-    const leftoverCall = leftover ? await loneCall(tx, run.id, leftover.name) : {};
+    const singleTool = tools.length === 1 && tools[0]?.n === 1 ? tools[0] : null;
+    const [leftoverCall, singleCall, loadedEvidence, openedTurn] = await Promise.all([
+      leftover ? loneCall(tx, run.id, leftover.name) : Promise.resolve({}),
+      singleTool ? loneCall(tx, run.id, singleTool.name) : Promise.resolve({}),
+      !note && said.trim() && tools.length ? readEvidence(tx, run) : Promise.resolve([]),
+      line ? openTurnThread(tx, run.id, line) : Promise.resolve(false),
+    ]);
     const work = {
       steps: tools.reduce((n, t) => n + t.n, 0),
       durationMs: Math.max(0, Date.now() - run.createdAt.getTime()),
-      ...(tools.length === 1 && tools[0]?.n === 1 ? await loneCall(tx, run.id, tools[0].name) : {}),
+      ...singleCall,
       calls: tools.slice(0, WORK_CALLS).map((t) => ({
         name: t.name,
         n: t.n,
@@ -3680,39 +3724,19 @@ async function executeRunInner(
         ...(t === leftover ? leftoverCall : {}),
       })),
     };
-    // A mention reaches only this conversation's members: the agents it names that aren't here stay on the message,
-    // and the agent reads so in its next context (`toTurns`). Not where mentions start nobody anyway (the agents'
-    // DM).
-    const unreached =
-      note || !channelRow || isAgentOnlyDm(channelRow)
-        ? []
-        : await unreachedAgents(tx, {
-            orgId: run.orgId,
-            channelId: run.channelId,
-            authorAgentId: run.agentId,
-            body: said,
-          });
-    const missed =
-      note || !channelRow || isAgentOnlyDm(channelRow)
-        ? []
-        : await unreachedPeople(tx, { orgId: run.orgId, channelId: run.channelId, body: said });
-    // A second message of its own in a channel's main timeline goes under its first, and so does the rest of the run
-    // (ADR 0261): moved here, on the second, a run whose one message is its answer costs nothing more.
-    const opensTurn = !note && threadId === null && channelRow?.kind === "channel" && !run.workId && !run.background;
-    const line = opensTurn ? transcript?.turnLine : undefined;
-    if (line && (await openTurnThread(tx, run.id, line))) {
+    if (line && openedTurn) {
       placeTurn(line);
       threadId = line;
       // The apps keep a live row where it started: it ends in the main timeline and starts over in the thread.
-      await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
-      await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
+      await Promise.all([
+        publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg }),
+        publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg }),
+      ]);
     }
-    // Without the house's material (doug-0136): the server's own mark, since the model may not say it.
-    const withoutHouse = note ? {} : await houseAwayMark(tx, agent, run.channelId, threadId);
-    const origins =
-      note || !said.trim()
-        ? []
-        : matchOrigins(said, [...(tools.length ? await readEvidence(tx, run) : []), ...evidence]);
+    const withoutHouse = note
+      ? {}
+      : (preloadedWithoutHouse ?? (await houseAwayMark(tx, agent, run.channelId, threadId)));
+    const origins = note || !said.trim() ? [] : matchOrigins(said, [...loadedEvidence, ...evidence]);
     const m = await postAgentMessage(
       tx,
       run,
@@ -3737,12 +3761,6 @@ async function executeRunInner(
     );
     // Its first words in a channel's main timeline: kept, so what it posts after them goes in their thread.
     if (opensTurn && threadId === null && transcript) transcript.turnLine = m.id;
-    await linkRunChecks(
-      tx,
-      run.orgId,
-      teamChecks.map((c) => c.id),
-      m.id,
-    );
     if (report && !note && !reportMessage) {
       reportMessage = {
         routineRunId: report.runId,
@@ -3753,12 +3771,23 @@ async function executeRunInner(
         ...(report.nothingNew ? { nothingNew: true } : {}),
       };
     }
-    if (feedbackSend) await queueFeedback(tx, { orgId: run.orgId, ...feedbackSend });
     postedAt = new Date();
-    // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
-    if (hadTools && (await linkRunActions(tx, run.orgId, run.id, m.id)) > 0) withReceipts.push(m.id);
-    // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
-    if (!note && !run.background) await foldLateReply(tx, run, m);
+    const [, , linkedActions] = await Promise.all([
+      teamChecks.length > 0
+        ? linkRunChecks(
+            tx,
+            run.orgId,
+            teamChecks.map((c) => c.id),
+            m.id,
+          )
+        : Promise.resolve(),
+      feedbackSend ? queueFeedback(tx, { orgId: run.orgId, ...feedbackSend }) : Promise.resolve(),
+      // Act with undo (ADR 0037 round 2): the changes the run made so far become this message's receipts.
+      hadTools ? linkRunActions(tx, run.orgId, run.id, m.id) : Promise.resolve(0),
+      // A run of a closed session answering after the pencil: its session's written summary takes the reply too.
+      !note && !run.background ? foldLateReply(tx, run, m) : Promise.resolve(),
+    ]);
+    if (linkedActions > 0) withReceipts.push(m.id);
     if (!note && transcript) {
       transcript.lastPosted = body.trim();
       if (proof) transcript.proof = { ...proof.mark, calls };

@@ -175,7 +175,8 @@ export const defaultModelEffort = (model: string): BrainEffort | undefined => {
  * `fail` the buffered items are still yielded, then the error is thrown.
  */
 function eventQueue<T>() {
-  const items: T[] = [];
+  const items: (T | undefined)[] = [];
+  let head = 0;
   let closed = false;
   let failure: { error: unknown } | null = null;
   let wake: (() => void) | null = null;
@@ -201,7 +202,20 @@ function eventQueue<T>() {
     },
     async *drain(): AsyncGenerator<T> {
       for (;;) {
-        while (items.length > 0) yield items.shift() as T;
+        while (head < items.length) {
+          const item = items[head] as T;
+          items[head] = undefined;
+          head++;
+          if (head === items.length) {
+            items.length = 0;
+            head = 0;
+          } else if (head >= 1024 && head * 2 >= items.length) {
+            items.copyWithin(0, head);
+            items.length -= head;
+            head = 0;
+          }
+          yield item;
+        }
         if (closed) break;
         await new Promise<void>((resolve) => {
           wake = resolve;

@@ -9,6 +9,7 @@ import {
   type HistoryAttachment,
   type HistoryMessageRow,
   HistoryReferenceUnavailable,
+  loadBlockPagesForMessages,
   loadBlockTextForMessage,
   readConversationHistory,
   resolveConversationScope,
@@ -363,8 +364,10 @@ async function runHistorySearch(
   let more = page.messages.length > SEARCH_SCAN_ROWS;
   let lastScanned: string | undefined;
 
+  // Phase 1: scan rows in memory without encoding a cursor per row or issuing per-row DB queries.
+  const matches: { row: HistoryMessageRow; iso: string; text: string; offset: number; excerpt: string }[] = [];
   for (const row of scanned) {
-    if (result.messages.length === limit) {
+    if (matches.length === limit) {
       more = true;
       break;
     }
@@ -381,10 +384,26 @@ async function runHistorySearch(
 
     const rawStart = Math.max(0, match.start - 100, match.end - HISTORY_SEARCH_EXCERPT_CHARS);
     const { offset, slice: excerpt } = safeSlice(text, rawStart, rawStart + HISTORY_SEARCH_EXCERPT_CHARS);
-    const blockPage = await loadBlockTextForMessage(ctx.db, scope.orgId, row, {
-      includeText: false,
-      blobs,
-    });
+    matches.push({ row, iso, text, offset, excerpt });
+  }
+
+  // Phase 2: batch-load block page titles for matched rows in one query.
+  const blockPages =
+    matches.length > 0
+      ? await loadBlockPagesForMessages(
+          ctx.db,
+          scope.orgId,
+          matches.map((m) => m.row),
+        )
+      : null;
+
+  // Phase 3: assemble entries tracking serialized length incrementally instead of re-stringifying `result` per row.
+  const sampleCursorLen =
+    matches.length > 0 ? JSON.stringify(encodeCursor(scope, matches[0]!.row.id, input.query)).length : 4;
+  let currentLen = JSON.stringify({ ...result, nextCursor: "" }).length - 2 + sampleCursorLen;
+
+  for (const { row, iso, text, offset, excerpt } of matches) {
+    const blockPage = blockPages?.get(row.id) ?? null;
 
     const entry: HistoryEntry = {
       messageId: row.id,
@@ -405,11 +424,18 @@ async function runHistorySearch(
         : {}),
     };
 
+    const entryLen = JSON.stringify(entry).length;
+    const nextLen = currentLen + (result.messages.length > 0 ? 1 : 0) + entryLen;
     result.messages.push(entry);
     includedRows.push(row);
-    result.nextCursor = encodeCursor(scope, row.id, input.query);
 
-    if (JSON.stringify(result).length > HISTORY_SEARCH_MAX_CHARS) {
+    let exceeds = false;
+    if (nextLen > HISTORY_SEARCH_MAX_CHARS - 32) {
+      result.nextCursor = encodeCursor(scope, row.id, input.query);
+      exceeds = JSON.stringify(result).length > HISTORY_SEARCH_MAX_CHARS;
+    }
+
+    if (exceeds) {
       if (result.messages.length > 1) {
         result.messages.pop();
         includedRows.pop();
@@ -418,6 +444,9 @@ async function runHistorySearch(
         break;
       }
       fitEntryToMaximum(result, entry, text, offset, HISTORY_SEARCH_MAX_CHARS);
+      currentLen = JSON.stringify(result).length;
+    } else {
+      currentLen = nextLen;
     }
   }
 
@@ -521,14 +550,23 @@ async function runHistoryRead(
   }
 
   const sliceRows = page.messages.slice(0, limit);
-  const stepsByRun = input.includeWorkSteps
-    ? await loadCapturedWorkSteps(ctx.db, {
-        orgId: scope.orgId,
-        channelId: scope.channelId,
-        runIds: sliceRows.flatMap((m) => (m.agentRunId ? [m.agentRunId] : [])),
-        dmReads: scope.dmReads,
-      })
-    : new Map<string, string>();
+  const singleRow = input.messageId ? sliceRows[0] : undefined;
+  const [stepsByRun, blockPages, singleBlockPage] = await Promise.all([
+    input.includeWorkSteps
+      ? loadCapturedWorkSteps(ctx.db, {
+          orgId: scope.orgId,
+          channelId: scope.channelId,
+          runIds: sliceRows.flatMap((m) => (m.agentRunId ? [m.agentRunId] : [])),
+          dmReads: scope.dmReads,
+        })
+      : Promise.resolve(new Map<string, string>()),
+    !input.messageId && sliceRows.length > 0
+      ? loadBlockPagesForMessages(ctx.db, scope.orgId, sliceRows)
+      : Promise.resolve(null),
+    singleRow
+      ? loadBlockTextForMessage(ctx.db, scope.orgId, singleRow, { includeText: true, blobs })
+      : Promise.resolve(null),
+  ]);
 
   const result: HistoryPageResult = {
     messages: [],
@@ -539,6 +577,12 @@ async function runHistoryRead(
 
   let more = page.messages.length > limit;
   const includedRows: HistoryMessageRow[] = [];
+  let lastCursorMessageId: string | null = null;
+  const sampleCursorLen = sliceRows.length > 0 ? JSON.stringify(encodeCursor(scope, sliceRows[0]!.id, null)).length : 4;
+  let currentLen =
+    JSON.stringify({ messages: [], nextCursor: "", order: "newest-first", next: READ_CURSOR_HINT }).length -
+    2 +
+    sampleCursorLen;
 
   for (const row of sliceRows) {
     if (result.messages.length === limit) {
@@ -546,10 +590,7 @@ async function runHistoryRead(
       break;
     }
 
-    const blockPage = await loadBlockTextForMessage(ctx.db, scope.orgId, row, {
-      includeText: Boolean(input.messageId),
-      blobs,
-    });
+    const blockPage = input.messageId ? singleBlockPage : (blockPages?.get(row.id) ?? null);
     const combinedRaw =
       blockPage?.text !== null && blockPage?.text !== undefined
         ? row.body
@@ -610,26 +651,34 @@ async function runHistoryRead(
         stepOffset + stepSlice.length < stepText.length ? stepOffset + stepSlice.length : null;
     }
 
+    const entryLen = JSON.stringify(entry).length;
+    const nextLen = currentLen + (result.messages.length > 0 ? 1 : 0) + entryLen;
     result.messages.push(entry);
     includedRows.push(row);
-    result.nextCursor = encodeCursor(scope, row.id, null);
+    lastCursorMessageId = row.id;
 
-    if (JSON.stringify(result).length > HISTORY_READ_MAX_CHARS) {
+    let exceeds = false;
+    if (nextLen > HISTORY_READ_MAX_CHARS - 32) {
+      result.nextCursor = encodeCursor(scope, row.id, null);
+      exceeds = JSON.stringify(result).length > HISTORY_READ_MAX_CHARS;
+    }
+
+    if (exceeds) {
       if (result.messages.length > 1) {
         result.messages.pop();
         includedRows.pop();
-        const lastId = result.messages.at(-1)?.messageId ?? row.id;
-        result.nextCursor = encodeCursor(scope, lastId, null);
+        lastCursorMessageId = result.messages.at(-1)?.messageId ?? row.id;
         more = true;
         break;
       }
       fitEntryToMaximum(result, entry, text, offset, HISTORY_READ_MAX_CHARS);
+      currentLen = JSON.stringify(result).length;
+    } else {
+      currentLen = nextLen;
     }
   }
 
-  if (!more) {
-    result.nextCursor = null;
-  }
+  result.nextCursor = more && lastCursorMessageId ? encodeCursor(scope, lastCursorMessageId, null) : null;
   if (result.nextCursor === null) {
     delete result.next;
   }

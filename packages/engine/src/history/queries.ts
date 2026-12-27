@@ -179,7 +179,8 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
         eq(agentRuns.agentId, ctx.agentId),
         eq(agentRuns.channelId, ctx.channelId),
       ),
-    );
+    )
+    .limit(1);
   if (!run) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
   // If the caller supplied threadRootId, it must match the run's threadRootId (or channelId for flat runs).
@@ -199,73 +200,75 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
 
   // Verify the agent can access this channel: a public channel, or an explicit channel_members row.
   const isPublicChannel = channel.kind === "channel" && channel.visibility === "public" && !routineRoom;
-  if (!isPublicChannel && run.agentMember !== true && String(run.agentMember) !== "t")
+  if (!isPublicChannel && run.agentMember !== true && String(run.agentMember) !== "t") {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
+  }
 
   const authority = await runAuthorityForHeader(db, run);
   const agentsDm = isAgentOnlyDm(channel) && !routineRoom;
+  const checkPerson = !agentsDm && !routineRoom && authority.kind === "person";
+  const threadRootId = replyThreadOf(run);
+  const kind: "thread" | "channel" = threadRootId ? "thread" : "channel";
 
-  if (!agentsDm && !routineRoom && authority.kind === "person") {
-    const membership = await getMembership(db as Database, authority.personId, ctx.orgId);
+  const [membership, readsRows, dmReads, sessionWindow, threadInfo] = await Promise.all([
+    checkPerson ? getMembership(db as Database, authority.personId, ctx.orgId) : Promise.resolve(null),
+    checkPerson && !isPublicChannel
+      ? db
+          .execute(sql`select ${channelReaderSql(sql`${ctx.channelId}::uuid`, sql`${authority.personId}::text`)} as ok`)
+          .then((res) => rowsOf<{ ok: boolean }>(res))
+      : Promise.resolve(null),
+    agentsDm ? agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : Promise.resolve(null),
+    sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id, { fresh: true }),
+    threadRootId ? threadRunInfo(db as Database, ctx.orgId, threadRootId).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  if (checkPerson) {
     if (!membership || readRefusal(membership.standing)) {
       throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
     }
     if (!isPublicChannel) {
-      const [reads] = rowsOf<{ ok: boolean }>(
-        await db.execute(
-          sql`select ${channelReaderSql(sql`${ctx.channelId}::uuid`, sql`${authority.personId}::text`)} as ok`,
-        ),
-      );
+      const reads = readsRows?.[0];
       if (reads?.ok !== true && String(reads?.ok) !== "t") {
         throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
       }
     }
   }
 
-  const dmReads = agentsDm ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : null;
+  const rawRange = threadInfo?.range ?? null;
+  const [rangeVisible, earlierRows] = await Promise.all([
+    rawRange
+      ? rawRange.channelId === ctx.channelId
+        ? Promise.resolve(true)
+        : rangeStillVisible(db as Database, ctx.orgId, ctx.channelId, rawRange.channelId).catch(() => false)
+      : Promise.resolve(false),
+    sessionWindow
+      ? db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, ctx.orgId),
+              eq(messages.channelId, ctx.channelId),
+              isNull(messages.deletedAt),
+              threadRootId ? or(eq(messages.id, threadRootId), eq(messages.threadId, threadRootId)) : mainTimelineSql(),
+              lt(messages.createdAt, sql`${sessionWindow.fromIso ?? sessionWindow.from.toISOString()}::timestamptz`),
+              sql`not (${inSessionSql(sessionWindow, run.id)})`,
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
 
-  const sessionWindow = await sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id, { fresh: true });
-
-  const threadRootId = replyThreadOf(run);
-  const kind: "thread" | "channel" = threadRootId ? "thread" : "channel";
-
-  let range: ConversationScope["range"] = null;
-  if (threadRootId) {
-    const info = await threadRunInfo(db as Database, ctx.orgId, threadRootId).catch(() => null);
-    const rawRange = info?.range ?? null;
-    if (rawRange) {
-      const visible =
-        rawRange.channelId === ctx.channelId ||
-        (await rangeStillVisible(db as Database, ctx.orgId, ctx.channelId, rawRange.channelId).catch(() => false));
-      if (visible) {
-        range = {
+  const range: ConversationScope["range"] =
+    rawRange && rangeVisible
+      ? {
           channelId: rawRange.channelId,
           firstAt: rawRange.firstAt,
           lastAt: rawRange.lastAt,
           excluded: rawRange.excluded,
-        };
-      }
-    }
-  }
-
-  let hasEarlierChat = false;
-  if (sessionWindow) {
-    const [earlier] = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, ctx.orgId),
-          eq(messages.channelId, ctx.channelId),
-          isNull(messages.deletedAt),
-          threadRootId ? or(eq(messages.id, threadRootId), eq(messages.threadId, threadRootId)) : mainTimelineSql(),
-          lt(messages.createdAt, sql`${sessionWindow.fromIso ?? sessionWindow.from.toISOString()}::timestamptz`),
-          sql`not (${inSessionSql(sessionWindow, run.id)})`,
-        ),
-      )
-      .limit(1);
-    hasEarlierChat = Boolean(earlier);
-  }
+        }
+      : null;
+  const hasEarlierChat = Boolean(earlierRows[0]);
 
   return {
     orgId: ctx.orgId,
@@ -473,7 +476,16 @@ async function readHistoryPage(db: Executor, scope: ConversationScope, selection
       .limit(singleMessage ? 1 : batchSize);
 
     const readers = scope.dmReads;
-    const checks = readers ? await Promise.all(rows.map(({ row }) => readers.ofMessages([row.id]))) : null;
+    let checks: boolean[] | null = null;
+    if (readers && rows.length > 0) {
+      if (rows.length === 1) {
+        checks = [await readers.ofMessages([rows[0]!.row.id])];
+      } else if (await readers.ofMessages(rows.map(({ row }) => row.id))) {
+        checks = rows.map(() => true);
+      } else {
+        checks = await Promise.all(rows.map(({ row }) => readers.ofMessages([row.id])));
+      }
+    }
     for (const [i, { row, at, userName, agentName, handle }] of rows.entries()) {
       if (checks && checks[i] !== true) continue;
       if (row.authorUserId && userName != null) userNameMap.set(row.authorUserId, userName);
@@ -707,6 +719,71 @@ async function decodeBlockVersionBytes(
   } catch {
     return null;
   }
+}
+
+/**
+ * Batched list-mode (`includeText = false`) variant of `loadBlockTextForMessage`: inspects inline `meta.block`
+ * synchronously and loads all linked block/html artifacts for `rows` in a single `inArray` query.
+ */
+export async function loadBlockPagesForMessages(
+  db: Executor,
+  orgId: string,
+  rows: readonly Pick<HistoryMessageRow, "id" | "meta" | "blockTitle">[],
+): Promise<Map<string, MessageBlockPage>> {
+  const out = new Map<string, MessageBlockPage>();
+  const pending: { id: string; refIds: string[] }[] = [];
+  const allRefIds = new Set<string>();
+
+  for (const message of rows) {
+    const inlineBlock = message.meta?.block as
+      | { id?: unknown; title?: unknown; html?: unknown; spec?: unknown }
+      | undefined;
+    if (inlineBlock && typeof inlineBlock === "object") {
+      const title =
+        typeof inlineBlock.title === "string" && inlineBlock.title.trim() ? inlineBlock.title.trim() : "Block";
+      if (
+        (typeof inlineBlock.html === "string" && inlineBlock.html.trim()) ||
+        (inlineBlock.spec && typeof inlineBlock.spec === "object")
+      ) {
+        out.set(message.id, { title, hasPage: true, text: null });
+        continue;
+      }
+    }
+    if (message.blockTitle !== undefined) {
+      if (message.blockTitle !== null) out.set(message.id, { title: message.blockTitle, hasPage: true, text: null });
+      continue;
+    }
+    const refs = linkedArtifactIdsOf(message.meta);
+    if (refs.length === 0) continue;
+    const refIds = refs.map((r) => r.id);
+    pending.push({ id: message.id, refIds });
+    for (const id of refIds) allRefIds.add(id);
+  }
+
+  if (allRefIds.size === 0) return out;
+
+  const artRows = await db
+    .select({ id: artifacts.id, title: artifacts.title })
+    .from(artifacts)
+    .where(
+      and(
+        eq(artifacts.orgId, orgId),
+        inArray(artifacts.id, [...allRefIds]),
+        isNull(artifacts.deletedAt),
+        inArray(artifacts.kind, ["block", "html"]),
+      ),
+    );
+  const byId = new Map(artRows.map((a) => [a.id, a.title]));
+  for (const item of pending) {
+    for (const refId of item.refIds) {
+      const title = byId.get(refId);
+      if (title !== undefined) {
+        out.set(item.id, { title, hasPage: true, text: null });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /**

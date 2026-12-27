@@ -1,8 +1,8 @@
 import { createMemoryBlobStore, type PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gte, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
-import { type ArtifactDeps, createConversationArtifact, filesOfRun } from "./artifacts";
-import { fromOutside, runAuthority } from "./authority";
+import { type ArtifactDeps, createConversationArtifacts, filesOfRun } from "./artifacts";
+import { fromOutside, runAuthority, transcriptKeys } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { reviewOwner } from "./connection-review";
 import { sameSentence } from "./context/items";
@@ -519,33 +519,32 @@ async function postOfToday(
   input: { orgId: string; agentId: string; brief: RoutineBrief; adding: number },
 ): Promise<Message | null> {
   const { brief } = input;
-  const [routine] = await tx
-    .select({ timezone: routines.timezone })
-    .from(routines)
-    .where(eq(routines.id, brief.routineId));
   const now = new Date();
-  const [post] = await tx
-    .select()
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, input.orgId),
-        eq(messages.channelId, brief.deliverTo.channelId),
-        brief.deliverTo.threadId ? eq(messages.threadId, brief.deliverTo.threadId) : isNull(messages.threadId),
-        // A day back bounds the partitions read; the zone's day is checked below.
-        gte(messages.createdAt, new Date(now.getTime() - 24 * 3600_000)),
-        eq(messages.authorAgentId, input.agentId),
-        isNull(messages.deletedAt),
-        sql`${messages.meta} -> 'routine' ->> 'id' = ${brief.routineId}`,
-        sql`not (${messages.meta} ? 'media')`,
-        sql`not (${messages.meta} ? 'proactiveProposals')`,
-        sql`not (${messages.meta} ? 'routineReport')`,
-        // A sealed post (ADR 0190) keeps its words in `meta.sealedBody`, its body a stub: never added to.
-        sql`coalesce(${messages.meta} ->> 'confidential', '') <> 'true'`,
-      ),
-    )
-    .orderBy(desc(messages.createdAt))
-    .limit(1);
+  const [[routine], [post]] = await Promise.all([
+    tx.select({ timezone: routines.timezone }).from(routines).where(eq(routines.id, brief.routineId)),
+    tx
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, input.orgId),
+          eq(messages.channelId, brief.deliverTo.channelId),
+          brief.deliverTo.threadId ? eq(messages.threadId, brief.deliverTo.threadId) : isNull(messages.threadId),
+          // A day back bounds the partitions read; the zone's day is checked below.
+          gte(messages.createdAt, new Date(now.getTime() - 24 * 3600_000)),
+          eq(messages.authorAgentId, input.agentId),
+          isNull(messages.deletedAt),
+          sql`${messages.meta} -> 'routine' ->> 'id' = ${brief.routineId}`,
+          sql`not (${messages.meta} ? 'media')`,
+          sql`not (${messages.meta} ? 'proactiveProposals')`,
+          sql`not (${messages.meta} ? 'routineReport')`,
+          // A sealed post (ADR 0190) keeps its words in `meta.sealedBody`, its body a stub: never added to.
+          sql`coalesce(${messages.meta} ->> 'confidential', '') <> 'true'`,
+        ),
+      )
+      .orderBy(desc(messages.createdAt))
+      .limit(1),
+  ]);
   if (!post || post.body.length + input.adding + 2 > ROUTINE_POST_MAX) return null;
   const zone = routine?.timezone ?? "UTC";
   const dayOf = (at: Date) => localDateTimeOf(at, zone).slice(0, 10);
@@ -659,72 +658,89 @@ export async function deliverRoutineReport(
       urgent: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'urgent' = 'true'`,
     });
   if (!open) return null;
-  const relays = await runReadOutsideById(tx, run.orgId, run.id);
-  // A routine's report is what its people read of the run: it says which pages hid instructions from it.
-  const hidden = await hiddenHostsOfRun(tx, run.orgId, run.id);
-  const hiding = hidden.length > 0 ? { hiddenInstructions: hidden } : {};
   if (!input.wake) {
-    // Agents and people it names outside that conversation: its mention reaches nobody, and the tool's result says so.
-    const unreached = await unreachedAgents(tx, {
-      orgId: run.orgId,
-      channelId: brief.deliverTo.channelId,
-      authorAgentId: run.agentId,
-      body: text,
-      handedTo: run.id,
-    });
-    const missed = await unreachedPeople(tx, { orgId: run.orgId, channelId: brief.deliverTo.channelId, body: text });
-    // Promote explicitly requested by-product files created in the routine's private room during this run
-    // (such as downloaded email attachments) into the delivery channel so `filesOfRun` attaches them to the message.
-    if (input.artifactIds && input.artifactIds.length > 0 && run.channelId) {
-      const owned = await tx
-        .selectDistinct({ id: schema.artifacts.id })
-        .from(schema.artifacts)
-        .innerJoin(schema.artifactVersions, eq(schema.artifactVersions.artifactId, schema.artifacts.id))
-        .where(
-          and(
-            eq(schema.artifacts.orgId, run.orgId),
-            eq(schema.artifacts.channelId, run.channelId),
-            eq(schema.artifactVersions.runId, run.id),
-            inArray(schema.artifacts.id, input.artifactIds),
-            isNull(schema.artifacts.deletedAt),
-          ),
-        );
-      if (owned.length > 0) {
-        await tx
-          .update(schema.artifacts)
-          .set({
-            channelId: brief.deliverTo.channelId,
-            threadId: brief.deliverTo.threadId ?? null,
-            inDrive: true,
-            updatedAt: new Date(),
-          })
+    const needsPromote = Boolean(input.artifactIds && input.artifactIds.length > 0 && run.channelId);
+    const canAppendToday =
+      !input.proactiveId &&
+      !open.urgent &&
+      !input.gif &&
+      !input.proposals?.length &&
+      !input.report &&
+      parseMentionHandles(text).length === 0;
+    const loadFiles = async () => {
+      // Promote explicitly requested by-product files created in the routine's private room during this run
+      // (such as downloaded email attachments) into the delivery channel so `filesOfRun` attaches them to the message.
+      if (needsPromote && input.artifactIds && run.channelId) {
+        const owned = await tx
+          .selectDistinct({ id: schema.artifacts.id })
+          .from(schema.artifacts)
+          .innerJoin(schema.artifactVersions, eq(schema.artifactVersions.artifactId, schema.artifacts.id))
           .where(
             and(
               eq(schema.artifacts.orgId, run.orgId),
-              inArray(
-                schema.artifacts.id,
-                owned.map((r) => r.id),
-              ),
+              eq(schema.artifacts.channelId, run.channelId),
+              eq(schema.artifactVersions.runId, run.id),
+              inArray(schema.artifacts.id, input.artifactIds),
+              isNull(schema.artifacts.deletedAt),
             ),
           );
+        if (owned.length > 0) {
+          await tx
+            .update(schema.artifacts)
+            .set({
+              channelId: brief.deliverTo.channelId,
+              threadId: brief.deliverTo.threadId ?? null,
+              inDrive: true,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(schema.artifacts.orgId, run.orgId),
+                inArray(
+                  schema.artifacts.id,
+                  owned.map((r) => r.id),
+                ),
+              ),
+            );
+        }
       }
-    }
-    // Its saved files come with it, as a reply's do: no other card of the run reaches the people.
-    const files = await filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId);
+      // Its saved files come with it, as a reply's do: no other card of the run reaches the people.
+      return filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId);
+    };
+    const [relays, hidden, unreached, missed, files, [reporting], todayCandidate] = await Promise.all([
+      runReadOutsideById(tx, run.orgId, run.id),
+      // A routine's report is what its people read of the run: it says which pages hid instructions from it.
+      hiddenHostsOfRun(tx, run.orgId, run.id),
+      // Agents and people it names outside that conversation: its mention reaches nobody, and the tool's result says so.
+      unreachedAgents(tx, {
+        orgId: run.orgId,
+        channelId: brief.deliverTo.channelId,
+        authorAgentId: run.agentId,
+        body: text,
+        handedTo: run.id,
+      }),
+      unreachedPeople(tx, { orgId: run.orgId, channelId: brief.deliverTo.channelId, body: text }),
+      loadFiles(),
+      // A routine that ran without the house's material says so on its report, as a reply does (doug-0136).
+      tx
+        .select({ id: schema.agents.id, orgId: schema.agents.orgId, houseTemplate: schema.agents.houseTemplate })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, run.orgId), eq(schema.agents.id, run.agentId))),
+      canAppendToday && !needsPromote
+        ? postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length })
+        : Promise.resolve(null),
+    ]);
+    const hiding = hidden.length > 0 ? { hiddenInstructions: hidden } : {};
     const attached = [...files, ...(input.proposalArtifacts ?? [])];
     // Said again in the same place the same day: added to its post of today, which notifies nobody and counts as
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone, carries a
     // GIF, carries files, or carries structured proposals/report is a message of its own.
     const today =
-      input.proactiveId ||
-      open.urgent ||
-      input.gif ||
-      input.proposals?.length ||
-      input.report ||
-      files.length > 0 ||
-      parseMentionHandles(text).length > 0
-        ? null
-        : await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length });
+      canAppendToday && files.length === 0
+        ? needsPromote
+          ? await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length })
+          : todayCandidate
+        : null;
     if (today) {
       const before = Array.isArray(today.meta.artifacts) ? (today.meta.artifacts as { id: string }[]) : [];
       const artifacts = [...before, ...attached.filter((f) => !before.some((b) => b.id === f.id))];
@@ -742,8 +758,10 @@ export async function deliverRoutineReport(
         .where(and(eq(messages.orgId, run.orgId), messageAt(today.id, today.createdAt)))
         .returning();
       if (message) {
-        await enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id });
-        await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
+        await Promise.all([
+          enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id }),
+          tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId)),
+        ]);
         // What this run's text names out of reach, for the tool's result (not what earlier runs named).
         return {
           message: {
@@ -755,11 +773,6 @@ export async function deliverRoutineReport(
         };
       }
     }
-    // A routine that ran without the house's material says so on its report, as a reply does (doug-0136).
-    const [reporting] = await tx
-      .select({ id: schema.agents.id, orgId: schema.agents.orgId, houseTemplate: schema.agents.houseTemplate })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, run.orgId), eq(schema.agents.id, run.agentId)));
     const withoutHouse = reporting
       ? await houseAwayMark(tx, reporting, brief.deliverTo.channelId, brief.deliverTo.threadId ?? null)
       : {};
@@ -785,12 +798,22 @@ export async function deliverRoutineReport(
         ...withoutHouse,
       },
     });
-    await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
-    if (input.proactiveId)
-      await tx.execute(sql`update proactive_initiatives set message_id=${message.id}
-       where id=${input.proactiveId} and org_id=${run.orgId} and run_id=${run.id}`);
+    await Promise.all([
+      tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId)),
+      ...(input.proactiveId
+        ? [
+            tx.execute(sql`update proactive_initiatives set message_id=${message.id}
+       where id=${input.proactiveId} and org_id=${run.orgId} and run_id=${run.id}`),
+          ]
+        : []),
+    ]);
     return { message, runs: [] };
   }
+  const [relays, hidden] = await Promise.all([
+    runReadOutsideById(tx, run.orgId, run.id),
+    hiddenHostsOfRun(tx, run.orgId, run.id),
+  ]);
+  const hiding = hidden.length > 0 ? { hiddenInstructions: hidden } : {};
   return deliverNotice(tx, {
     orgId: run.orgId,
     agentId: run.agentId,
@@ -999,12 +1022,15 @@ async function buildProposalArtifacts(
   deps: HandOffDeps,
   ctx: ToolContext,
   proposals: RoutineProposal[],
+  knownBrief?: RoutineBrief,
 ): Promise<{ id: string; version: number; title: string }[]> {
   if (proposals.length === 0) return [];
-  const brief = await routineBriefOfRun(ctx.db, ctx);
+  const brief = knownBrief ?? (await routineBriefOfRun(ctx.db, ctx));
   if (!brief) return [];
-  const block = await routineDeliveryBlock(ctx.db, brief);
-  if (block) return [];
+  if (!knownBrief) {
+    const block = await routineDeliveryBlock(ctx.db, brief);
+    if (block) return [];
+  }
   const [routine] = await ctx.db
     .select({ creator: routines.createdByUserId })
     .from(routines)
@@ -1018,14 +1044,19 @@ async function buildProposalArtifacts(
     threadId: brief.deliverTo.threadId ?? null,
     runId: ctx.runId,
   };
-  const out: { id: string; version: number; title: string }[] = [];
-  for (const proposal of proposals) {
-    const built = proposalBlockSpec(proposal);
-    const a = await createConversationArtifact(artDeps, actor, ctx.orgId, {
+  const builtList = proposals.map((proposal) => ({ proposal, built: proposalBlockSpec(proposal) }));
+  const created = await createConversationArtifacts(
+    artDeps,
+    actor,
+    ctx.orgId,
+    builtList.map(({ proposal, built }) => ({
       title: proposal.title,
-      content: { kind: "block", spec: parseBlockSpec(built.spec) },
-    });
-    await ctx.db.insert(blockActions).values([
+      content: { kind: "block" as const, spec: parseBlockSpec(built.spec) },
+    })),
+  );
+  const actionRows = created.flatMap((a, i) => {
+    const built = builtList[i]!.built;
+    return [
       {
         orgId: ctx.orgId,
         artifactId: a.id,
@@ -1042,10 +1073,12 @@ async function buildProposalArtifacts(
         payload: {},
         forUserId,
       },
-    ]);
-    out.push({ id: a.id, version: a.version, title: a.title });
+    ];
+  });
+  if (actionRows.length > 0) {
+    await ctx.db.insert(blockActions).values(actionRows);
   }
-  return out;
+  return created.map((a) => ({ id: a.id, version: a.version, title: a.title }));
 }
 
 /** `hand_off`'s GIF (ADR 0091 addendum 2026-11-09), listed only when the agent may send one. */
@@ -1106,7 +1139,12 @@ export async function handOffHolds(db: Executor, run: { id: string; orgId: strin
   return (await heldRules(db, run, HAND_OFF_TOOL)).length;
 }
 
-type RunRow = typeof agentRuns.$inferSelect;
+type RunRow = Pick<
+  AgentRun,
+  "id" | "orgId" | "agentId" | "channelId" | "triggerMessageId" | "background" | "status"
+> & {
+  transcript?: Record<string, unknown> | null;
+};
 type RunTranscript = { continuation?: { count?: number }; request?: string; harnessTried?: string[] };
 
 /**
@@ -1117,28 +1155,27 @@ async function runEvidence(deps: ResourcefulDeps, ctx: ToolContext, run: RunRow)
   // Loaded here: the controller and the team pull in most of the engine, which imports this file.
   const [{ triedCalls }, { teammateMeans }] = await Promise.all([import("./continuation"), import("./team")]);
   const t = (run.transcript ?? {}) as RunTranscript;
-  const listed = await deps
-    .tools?.()
-    ?.list(ctx)
-    .catch(() => []);
+  const [listed, rightHand, authority, tried, [trigger]] = await Promise.all([
+    deps
+      .tools?.()
+      ?.list(ctx)
+      .catch(() => []),
+    ctx.bridge ? isRightHandId(ctx.db, ctx.orgId, ctx.agentId) : Promise.resolve(true),
+    ctx.bridge ? runAuthority(ctx.db, run).catch(() => null) : Promise.resolve(null),
+    triedCalls(ctx.db, run, Array.isArray(t.harnessTried) ? t.harnessTried : undefined),
+    t.request
+      ? Promise.resolve([])
+      : ctx.db
+          .select({ body: schema.messages.body })
+          .from(schema.messages)
+          .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId))),
+  ]);
   const names = new Set((listed ?? []).map((x) => x.name));
   // The right hand's turn (and one started by someone outside, ADR 0252) is locked (`RIGHT_HAND_TURN`): a nudge toward shell
   // or files would get it killed.
-  const own =
-    ctx.bridge &&
-    !(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) &&
-    !fromOutside(await runAuthority(ctx.db, run).catch(() => null))
-      ? ["your computer's own tools: shell and files"]
-      : [];
+  const own = ctx.bridge && !rightHand && !fromOutside(authority) ? ["your computer's own tools: shell and files"] : [];
   const teammates = reachesTeammates(names) ? await teammateMeans(ctx).catch(() => []) : [];
   const means = [...turnMeans(names, teammates), ...own];
-  const tried = await triedCalls(ctx.db, run, t.harnessTried);
-  const [trigger] = t.request
-    ? []
-    : await ctx.db
-        .select({ body: schema.messages.body })
-        .from(schema.messages)
-        .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)));
   return { request: t.request || (trigger?.body ?? ""), means, tried, names };
 }
 
@@ -1153,7 +1190,16 @@ async function holdUntried(deps: HandOffDeps, ctx: ToolContext, text: string): P
   if (!deps.judge || deps.conductJudges === false) return null;
   const { CONTINUE, continuationVerdict, untriedNudge } = await import("./continuation");
   const [run] = await ctx.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      background: agentRuns.background,
+      status: agentRuns.status,
+      transcript: transcriptKeys("continuation", "request", "harnessTried", "goal", "steeredBy", "steeredRelayed"),
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
   if (!run?.background || run.status !== "running") return null;
@@ -1336,7 +1382,16 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
     if (saysNeedsNothing(question)) return ASKS_NOTHING;
     if (!NAMES_SECRET.test(question)) return null;
     const [run] = await ctx.db
-      .select()
+      .select({
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        channelId: agentRuns.channelId,
+        triggerMessageId: agentRuns.triggerMessageId,
+        background: agentRuns.background,
+        status: agentRuns.status,
+        transcript: transcriptKeys("request", "harnessTried", "steeredBy", "steeredRelayed"),
+      })
       .from(agentRuns)
       .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
     if (run?.status !== "running") return null;
@@ -1368,12 +1423,21 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
   if (!deps.judge) return saysNeedsNothing(question) ? ASKS_NOTHING : null;
   const { findableNudge } = await import("./continuation");
   const [run] = await ctx.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      background: agentRuns.background,
+      status: agentRuns.status,
+      transcript: transcriptKeys("request", "harnessTried", "steeredBy", "steeredRelayed"),
+    })
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
   if (run?.status !== "running") return null;
-  const held = await heldRules(ctx.db, run, "ask_user");
-  const [{ request, means, tried, names }, reply] = await Promise.all([
+  const [held, { request, means, tried, names }, reply] = await Promise.all([
+    heldRules(ctx.db, run, "ask_user"),
     runEvidence(deps, ctx, run),
     turnNarration(ctx),
   ]);
@@ -1585,7 +1649,15 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const handed = await ctx.db.transaction(async (tx) => {
         // Locked: two calls in one turn hand off once.
         const [run] = await tx
-          .select()
+          .select({
+            id: agentRuns.id,
+            orgId: agentRuns.orgId,
+            agentId: agentRuns.agentId,
+            channelId: agentRuns.channelId,
+            triggerMessageId: agentRuns.triggerMessageId,
+            background: agentRuns.background,
+            status: agentRuns.status,
+          })
           .from(agentRuns)
           .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)))
           .for("update");
@@ -1689,6 +1761,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
               { ...deps, artifacts: { ...artifactDepsOf(deps, tx), blobs: storage, db: tx } },
               { ...ctx, db: tx },
               proposals,
+              brief,
             )
           : [];
         const delivered = await deliverRoutineReport(tx, {

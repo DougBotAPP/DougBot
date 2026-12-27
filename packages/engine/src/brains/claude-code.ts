@@ -407,7 +407,8 @@ type Item = { kind: "event"; event: BrainEvent } | { kind: "stream_end" } | { ki
 
 /** A tiny async queue with an optional wait limit. */
 class Queue {
-  private items: Item[] = [];
+  private items: (Item | undefined)[] = [];
+  private head = 0;
   private waiter: ((item: Item | null) => void) | null = null;
 
   push(item: Item) {
@@ -419,8 +420,20 @@ class Queue {
   }
 
   next(timeoutMs?: number): Promise<Item | null> {
-    const item = this.items.shift();
-    if (item) return Promise.resolve(item);
+    if (this.head < this.items.length) {
+      const item = this.items[this.head] as Item;
+      this.items[this.head] = undefined;
+      this.head++;
+      if (this.head === this.items.length) {
+        this.items.length = 0;
+        this.head = 0;
+      } else if (this.head >= 1024 && this.head * 2 >= this.items.length) {
+        this.items.copyWithin(0, this.head);
+        this.items.length -= this.head;
+        this.head = 0;
+      }
+      return Promise.resolve(item);
+    }
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | null = null;
       this.waiter = (i) => {

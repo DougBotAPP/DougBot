@@ -150,7 +150,7 @@ export function createAnthropicProvider(
           system: toSystem(request, compat ? undefined : room(request)),
           // Another company's endpoint (DeepSeek, Kimi, Z.ai, MiniMax) isn't trusted to take images, unless it says it does.
           messages: toMessageParams(
-            textOnly ? withoutImages(request.messages, request.model) : request.messages,
+            leftOut ? withoutImages(request.messages, request.model) : request.messages,
             id,
             withThinking,
             // Anthropic behind a compatible endpoint refuses a 1-hour breakpoint after the system's 5-minute ones.
@@ -200,38 +200,141 @@ export function createAnthropicProvider(
         }
       }
       const call = async (withThinking: boolean): Promise<ModelResult> => {
-        const stream = client(apiKey, workspaceId, baseURL).beta.messages.stream(params(withThinking), {
-          signal: request.signal,
-        });
-        stream.on("streamEvent", (event) => {
-          if (event.type === "content_block_start" || event.type === "content_block_delta") onOutput?.();
-          if (event.type === "message_start") {
-            partial.inputTokens = event.message.usage.input_tokens;
-            partial.cacheReadTokens = event.message.usage.cache_read_input_tokens ?? 0;
-            partial.cacheWriteTokens = event.message.usage.cache_creation_input_tokens ?? 0;
-            const long = event.message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
-            if (long > 0) partial.cacheWriteLongTokens = long;
-          } else if (event.type === "message_delta") {
-            partial.outputTokens = event.usage.output_tokens;
-          } else if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
-            partial.outputChars += event.delta.partial_json.length;
-          } else if (event.type === "content_block_delta" && event.delta.type === "thinking_delta") {
-            partial.outputChars += event.delta.thinking.length;
-            onReasoning?.(event.delta.thinking);
-          }
-        });
-        stream.on("text", (delta) => {
-          partial.outputChars += delta.length;
-          onDelta(delta);
-        });
         // Anthropic took the call: what fails from here on broke the reply off.
         let reading = false;
-        stream.on("connect", () => {
+        let message: BetaMessage | undefined;
+        let stopped = false;
+        const jsonBufs: (string | undefined)[] = [];
+        try {
+          const stream = await client(apiKey, workspaceId, baseURL).beta.messages.create(
+            { ...params(withThinking), stream: true },
+            { signal: request.signal },
+          );
           reading = true;
-        });
-        const message = await stream.finalMessage().catch((error: unknown) => {
-          throw reading && !request.signal?.aborted ? brokenOff(error) : error;
-        });
+          for await (const event of stream) {
+            if (event.type === "message_start") {
+              if (message) {
+                throw new Anthropic.AnthropicError(
+                  `Unexpected event order, got ${event.type} before receiving "message_stop"`,
+                );
+              }
+              message = event.message;
+              partial.inputTokens = event.message.usage.input_tokens;
+              partial.cacheReadTokens = event.message.usage.cache_read_input_tokens ?? 0;
+              partial.cacheWriteTokens = event.message.usage.cache_creation_input_tokens ?? 0;
+              const long = event.message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+              if (long > 0) partial.cacheWriteLongTokens = long;
+              continue;
+            }
+            if (!message) {
+              throw new Anthropic.AnthropicError(`Unexpected event order, got ${event.type} before "message_start"`);
+            }
+            switch (event.type) {
+              case "content_block_start":
+                onOutput?.();
+                message.content.push(event.content_block);
+                if (event.content_block.type === "fallback") {
+                  message.model = event.content_block.to.model;
+                }
+                break;
+              case "content_block_delta": {
+                onOutput?.();
+                const block = message.content[event.index];
+                switch (event.delta.type) {
+                  case "text_delta":
+                    if (block?.type === "text") {
+                      const delta = event.delta.text;
+                      block.text = (block.text || "") + delta;
+                      partial.outputChars += delta.length;
+                      onDelta(delta);
+                    }
+                    break;
+                  case "citations_delta":
+                    if (block?.type === "text") {
+                      if (!block.citations) block.citations = [];
+                      block.citations.push(event.delta.citation);
+                    }
+                    break;
+                  case "input_json_delta": {
+                    const piece = event.delta.partial_json;
+                    partial.outputChars += piece.length;
+                    if (block && tracksToolInput(block)) {
+                      jsonBufs[event.index] = (jsonBufs[event.index] ?? "") + piece;
+                    }
+                    break;
+                  }
+                  case "thinking_delta": {
+                    const piece = event.delta.thinking;
+                    if (block?.type === "thinking") block.thinking += piece;
+                    partial.outputChars += piece.length;
+                    onReasoning?.(piece);
+                    break;
+                  }
+                  case "signature_delta":
+                    if (block?.type === "thinking") block.signature = event.delta.signature;
+                    break;
+                  case "compaction_delta":
+                    if (block?.type === "compaction") {
+                      block.content = event.delta.content;
+                      if ("encrypted_content" in event.delta) {
+                        block.encrypted_content = event.delta.encrypted_content;
+                      }
+                    }
+                    break;
+                }
+                break;
+              }
+              case "content_block_stop": {
+                const block = message.content[event.index];
+                const raw = jsonBufs[event.index];
+                if (block && tracksToolInput(block) && raw !== undefined) {
+                  try {
+                    block.input = raw ? JSON.parse(raw) : {};
+                  } catch (err) {
+                    throw new Anthropic.AnthropicError(
+                      `Unable to parse tool parameter JSON from model. Please retry your request or adjust your prompt. Error: ${err}. JSON: ${raw}`,
+                    );
+                  }
+                }
+                break;
+              }
+              case "message_delta":
+                partial.outputTokens = event.usage.output_tokens;
+                message.stop_reason = event.delta.stop_reason;
+                message.stop_sequence = event.delta.stop_sequence;
+                message.stop_details = event.delta.stop_details;
+                message.usage.output_tokens = event.usage.output_tokens;
+                if (event.delta.container != null) message.container = event.delta.container;
+                if (event.context_management != null) message.context_management = event.context_management;
+                if (event.input_transformations != null) message.input_transformations = event.input_transformations;
+                if (event.usage.input_tokens != null) message.usage.input_tokens = event.usage.input_tokens;
+                if (event.usage.cache_creation_input_tokens != null) {
+                  message.usage.cache_creation_input_tokens = event.usage.cache_creation_input_tokens;
+                }
+                if (event.usage.cache_read_input_tokens != null) {
+                  message.usage.cache_read_input_tokens = event.usage.cache_read_input_tokens;
+                }
+                if (event.usage.server_tool_use != null) message.usage.server_tool_use = event.usage.server_tool_use;
+                if (event.usage.iterations != null) message.usage.iterations = event.usage.iterations;
+                if (event.usage.fallback_credit != null) message.usage.fallback_credit = event.usage.fallback_credit;
+                if (event.usage.output_tokens_details != null) {
+                  message.usage.output_tokens_details = event.usage.output_tokens_details;
+                }
+                break;
+              case "message_stop":
+                stopped = true;
+                break;
+            }
+          }
+          if (!message || !stopped) {
+            throw new Anthropic.AnthropicError("stream ended without producing a Message with role=assistant");
+          }
+        } catch (error: unknown) {
+          if (request.signal?.aborted) {
+            throw error instanceof Anthropic.APIUserAbortError ? error : new Anthropic.APIUserAbortError();
+          }
+          throw reading ? brokenOff(error) : error;
+        }
         const dropped: Record<string, number> = {};
         for (const t of message.input_transformations ?? [])
           if (t.type === "thinking_dropped") dropped[t.reason] = (dropped[t.reason] ?? 0) + 1;
@@ -301,6 +404,11 @@ export function createAnthropicProvider(
         }),
   };
 }
+
+const tracksToolInput = (
+  block: BetaContentBlock,
+): block is Extract<BetaContentBlock, { type: "tool_use" | "server_tool_use" | "mcp_tool_use" }> =>
+  block.type === "tool_use" || block.type === "server_tool_use" || block.type === "mcp_tool_use";
 
 const isAnswer = (b: ContentBlock): b is Extract<ContentBlock, { type: "tool_use" }> =>
   b.type === "tool_use" && b.name === STRUCTURED_OUTPUT;

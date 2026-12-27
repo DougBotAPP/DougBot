@@ -26,9 +26,16 @@ import { askAgentToImplement, createIssue, type IssuePriority, type IssueStatus,
 import { type getMessage, postPersonMessage } from "../messages";
 import { getMembership } from "../organizations";
 import { ACTIVE_RUN_STATUSES } from "../run-inbox";
-import { outageParkedOf, replyThreadOf } from "../runs";
+import { replyThreadOf } from "../runs";
 import type { AppPrincipal } from "./grants";
-import { type AppsToolDeps, cleanUntrusted, type RegisterTool, UNTRUSTED_NOTICE } from "./tools";
+import {
+  APP_RUN_COLUMNS,
+  type AppRunRow,
+  type AppsToolDeps,
+  cleanUntrusted,
+  type RegisterTool,
+  UNTRUSTED_NOTICE,
+} from "./tools";
 import { appsUrls } from "./urls";
 
 const { agentRuns, agentRunSteps, approvals, agentQuestions, appSends, auditLog, channels, users } = schema;
@@ -40,7 +47,7 @@ const { agentRuns, agentRunSteps, approvals, agentQuestions, appSends, auditLog,
  * permission is the person's own; text others wrote comes back fenced as `untrusted_text`.
  */
 
-type RunRow = typeof agentRuns.$inferSelect;
+type RunRow = AppRunRow;
 type Message = NonNullable<Awaited<ReturnType<typeof getMessage>>>;
 
 /** What `tools.ts` lends these tools: its own helpers, kept out of the engine's public surface. */
@@ -106,7 +113,7 @@ export async function taskActivity(db: Database, orgId: string, run: RunRow | nu
       .from(agentQuestions)
       .where(and(eq(agentQuestions.orgId, orgId), eq(agentQuestions.runId, run.id), eq(agentQuestions.status, "open"))),
   ]);
-  const wait = run.status === "waiting_input" ? consultationWait({ ...run, outage: outageParkedOf(run) }) : null;
+  const wait = run.status === "waiting_input" ? consultationWait(run) : null;
   const state =
     run.status === "queued"
       ? "queued"
@@ -258,7 +265,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
   /** A run of this workspace the person reads: its conversation's access checked, never the id alone. */
   const readableRun = async (runId: string) => {
     const [run] = await deps.db
-      .select()
+      .select(APP_RUN_COLUMNS)
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, p.orgId), eq(agentRuns.id, runId)));
     if (!run) throw new NotFoundError("No run with this id");
@@ -465,7 +472,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
         if (args.channel_id) await requireChannelAccess(deps.db, p.userId, p.orgId, args.channel_id);
         const channelId = args.channel_id ?? (await openDm(deps.db, p.userId, p.orgId, { agentId: agent.id })).id;
         [run = null] = await deps.db
-          .select()
+          .select(APP_RUN_COLUMNS)
           .from(agentRuns)
           .where(
             and(
@@ -530,7 +537,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
         channelId: run.channelId,
       });
       deps.wakeWorkers?.();
-      const [fresh] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+      const [fresh] = await deps.db.select(APP_RUN_COLUMNS).from(agentRuns).where(eq(agentRuns.id, run.id));
       const now = fresh ?? run;
       const reached = now.pendingMessageIds.includes(message.id) || now.afterMessageIds.includes(message.id);
       return {

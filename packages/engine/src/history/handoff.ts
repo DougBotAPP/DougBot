@@ -151,9 +151,44 @@ function cleanText(text: string, untrusted: boolean): string {
   return untrusted ? neutralizeUntrusted(scrubbed) : scrubbed;
 }
 
+const renderedHandoffCache = new WeakMap<
+  HistoryMessageRow,
+  {
+    id: string;
+    createdAt: number;
+    author: HistoryMessageRow["author"];
+    authorType: HistoryMessageRow["authorType"];
+    authorAgentId: string | null;
+    body: string;
+    editedAt: number | null;
+    authorName: string;
+    attachments: readonly HistoryMessageRow["attachments"][number][];
+    untrusted: boolean;
+    rendered: string;
+  }
+>();
+
 /** Formats one message for a replacement-session handoff packet, tagged with `[messageId: <id>]`. */
 export function renderHandoffMessage(row: HistoryMessageRow): string {
   const untrusted = row.meta?.readOutside === true;
+  const createdAt = row.createdAt.getTime();
+  const editedAt = row.editedAt?.getTime() ?? null;
+  const cached = renderedHandoffCache.get(row);
+  if (
+    cached &&
+    cached.id === row.id &&
+    cached.createdAt === createdAt &&
+    cached.author === row.author &&
+    cached.authorType === row.authorType &&
+    cached.authorAgentId === row.authorAgentId &&
+    cached.body === row.body &&
+    cached.editedAt === editedAt &&
+    cached.authorName === row.authorName &&
+    cached.attachments === row.attachments &&
+    cached.untrusted === untrusted
+  ) {
+    return cached.rendered;
+  }
   const body = cleanText(row.body, untrusted);
   const attachmentMetadata = row.attachments
     .map((a) => `[attachment: ${cleanText(a.name, false)}; ${cleanText(a.mimeType, false)}; ${a.size} bytes]`)
@@ -164,7 +199,7 @@ export function renderHandoffMessage(row: HistoryMessageRow): string {
       : row.author === "user"
         ? ` (${cleanText(row.authorName, false)})`
         : "";
-  return [
+  const rendered = [
     `[messageId: ${row.id}]`,
     `[${row.createdAt.toISOString()}] ${row.author}${sender}:`,
     body,
@@ -172,6 +207,20 @@ export function renderHandoffMessage(row: HistoryMessageRow): string {
   ]
     .filter(Boolean)
     .join("\n");
+  renderedHandoffCache.set(row, {
+    id: row.id,
+    createdAt,
+    author: row.author,
+    authorType: row.authorType,
+    authorAgentId: row.authorAgentId,
+    body: row.body,
+    editedAt,
+    authorName: row.authorName,
+    attachments: row.attachments,
+    untrusted,
+    rendered,
+  });
+  return rendered;
 }
 
 /** Charge the view that will be sent against the page budget. Counting raw lines
@@ -523,25 +572,46 @@ export async function lastFiringSteps(
         ? meta.routine.id
         : null;
   if (!routineId) return null;
-  const { agentRuns, agentRunSteps, messages } = schema;
-  const [last] = await db
+  const { agentRuns, agentRunSteps, messages, routineRuns } = schema;
+  // Fast indexed path: look up prior firings via `routine_runs` (scoped to this routine only) instead of scanning
+  // every run of the agent with a correlated `messages` subquery. Fall back only when no `routine_runs` row exists.
+  let [last] = await db
     .select({ id: agentRuns.id, channelId: agentRuns.channelId })
-    .from(agentRuns)
+    .from(routineRuns)
+    .innerJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
     .where(
       and(
+        eq(routineRuns.orgId, run.orgId),
+        eq(routineRuns.routineId, routineId),
         eq(agentRuns.orgId, run.orgId),
         eq(agentRuns.agentId, run.agentId),
         ne(agentRuns.id, run.id),
         eq(agentRuns.status, "done"),
-        // Each run's trigger read by its id, newest run first: joined, the planner reads every workspace's messages for
-        // the routine. A value and not `exists` or `in`, which it may turn back into that join; `limit 1` because a
-        // message's id is unique only with its date.
-        sql`(select coalesce(m.meta->'routineBrief'->>'routineId', m.meta->'routine'->>'id') from ${messages} m where m.org_id = ${agentRuns.orgId} and m.id = ${agentRuns.triggerMessageId} limit 1) = ${routineId}`,
         sql`exists (select 1 from ${agentRunSteps} s where s.run_id = ${agentRuns.id} and s.kind = 'tool_call')`,
       ),
     )
     .orderBy(desc(agentRuns.createdAt))
     .limit(1);
+  if (!last) {
+    [last] = await db
+      .select({ id: agentRuns.id, channelId: agentRuns.channelId })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, run.orgId),
+          eq(agentRuns.agentId, run.agentId),
+          ne(agentRuns.id, run.id),
+          eq(agentRuns.status, "done"),
+          // Each run's trigger read by its id, newest run first: joined, the planner reads every workspace's messages for
+          // the routine. A value and not `exists` or `in`, which it may turn back into that join; `limit 1` because a
+          // message's id is unique only with its date.
+          sql`(select coalesce(m.meta->'routineBrief'->>'routineId', m.meta->'routine'->>'id') from ${messages} m where m.org_id = ${agentRuns.orgId} and m.id = ${agentRuns.triggerMessageId} limit 1) = ${routineId}`,
+          sql`exists (select 1 from ${agentRunSteps} s where s.run_id = ${agentRuns.id} and s.kind = 'tool_call')`,
+        ),
+      )
+      .orderBy(desc(agentRuns.createdAt))
+      .limit(1);
+  }
   if (!last) return null;
   const steps = await loadCapturedWorkSteps(
     db,
@@ -657,6 +727,23 @@ export async function buildReplacementHandoff(
     triggerMessageId: run.triggerMessageId,
     question: options.question,
   });
+
+  if (isRoutine) {
+    const [history, lastSteps] = await Promise.all([
+      readHandoffHistory(
+        db,
+        scope,
+        {
+          excludeMessageId: options.excludeMessageId,
+          burstIds: options.burstIds,
+        },
+        render,
+      ),
+      lastFiringSteps(db, run).catch(() => null),
+    ]);
+    return renderRoutineHandoff(history, lastSteps, render);
+  }
+
   const history = await readHandoffHistory(
     db,
     scope,
@@ -666,11 +753,6 @@ export async function buildReplacementHandoff(
     },
     render,
   );
-
-  if (isRoutine) {
-    return renderRoutineHandoff(history, await lastFiringSteps(db, run).catch(() => null), render);
-  }
-
   // Batch-load captured work steps for the recent messages' runs without spawning any provider process.
   const runIds: string[] = [];
   const messageByRunId = new Map<string, string>();

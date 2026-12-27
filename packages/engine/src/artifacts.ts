@@ -39,7 +39,7 @@ import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit, recordAuditBatch } from "./audit";
-import { actingFor } from "./audit-chain";
+import { actingFor, isTransaction } from "./audit-chain";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
@@ -1818,6 +1818,125 @@ export async function createConversationArtifact(
     stored: encode(content),
   });
   return detail(artifact, 1, content);
+}
+
+/**
+ * Batch variant of `createConversationArtifact` for multiple conversation blocks in the same channel/thread
+ * (e.g. `hand_off` proposals): validates placement once, uploads blobs concurrently, inserts all `artifacts` and
+ * `artifact_versions` rows in two multi-row inserts, and writes one consecutive `recordAuditBatch` so outer
+ * transactions never interleave nested savepoints or collide on `audit_log_org_seq`.
+ */
+export async function createConversationArtifacts(
+  deps: ArtifactDeps,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  inputs: readonly { title: string; content: Extract<ArtifactContent, { kind: ConversationKind }> }[],
+): Promise<ArtifactDetailView[]> {
+  if (inputs.length === 0) return [];
+  if (inputs.length === 1) return [await createConversationArtifact(deps, actor, orgId, inputs[0]!)];
+  const firstPlace = await placeNew(deps.db, actor, orgId, inputs[0]!);
+  const prepared = await Promise.all(
+    inputs.map(async (input, i) => {
+      const title = i === 0 ? firstPlace.title : input.title.trim().slice(0, ARTIFACT_LIMITS.titleChars);
+      if (!title) throw new ValidationError("title is required");
+      const content = validateContent(input.content) as Extract<ArtifactContent, { kind: ConversationKind }>;
+      if (content.kind === "block" && content.spec) {
+        await checkOpeningFiles(deps, actor, orgId, firstPlace.channelId, content.spec);
+      }
+      const id = Bun.randomUUIDv7();
+      const versionId = Bun.randomUUIDv7();
+      const stored = encode(content);
+      const blob = await writeBlob(deps, orgId, id, 1, stored);
+      return { id, versionId, title, content, excerpt: excerptOf(content), stored, blob };
+    }),
+  );
+  const author = authorOf(actor);
+  const runId = actor.runId ?? null;
+  const sharing = firstPlace.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE;
+  const write = async (tx: Executor) => {
+    const aRows = await tx
+      .insert(artifacts)
+      .values(
+        prepared.map((p) => ({
+          id: p.id,
+          orgId,
+          kind: p.content.kind,
+          title: p.title,
+          channelId: firstPlace.channelId,
+          threadId: firstPlace.threadId,
+          untrusted: true,
+          inDrive: false,
+          excerpt: p.excerpt,
+          share: sharing.mode,
+          shareUserIds: sharing.userIds,
+          shareRoleIds: sharing.roleIds,
+          currentVersion: 1,
+          createdByType: author.type,
+          createdById: author.id,
+          updatedByType: author.type,
+          updatedById: author.id,
+        })),
+      )
+      .returning();
+    const vRows = await tx
+      .insert(artifactVersions)
+      .values(
+        prepared.map((p) => ({
+          id: p.versionId,
+          orgId,
+          artifactId: p.id,
+          version: 1,
+          storageConfigId: p.blob.storageConfigId,
+          blobKey: p.blob.key,
+          contentType: p.blob.contentType,
+          size: p.blob.size,
+          sha256: p.blob.sha,
+          fileName: null,
+          width: p.blob.width,
+          height: p.blob.height,
+          note: null,
+          authorType: author.type,
+          authorId: author.id,
+          runId,
+        })),
+      )
+      .returning();
+    const auditBy = auditActor(author);
+    await recordAuditBatch(
+      tx,
+      orgId,
+      prepared.map((p) => ({
+        ...auditBy,
+        action: "artifact.created",
+        target: { type: "artifact", id: p.id },
+        details: { kind: p.content.kind, version: 1, size: p.blob.size },
+      })),
+    );
+    return { aRows, vRows };
+  };
+  const { aRows, vRows } = isTransaction(deps.db) ? await write(deps.db) : await deps.db.transaction(write);
+  const byId = new Map(aRows.map((r) => [r.id, r]));
+  const vByArtifact = new Map(vRows.map((v) => [v.artifactId, v]));
+  const views: ArtifactDetailView[] = [];
+  const publishes: Promise<void>[] = [];
+  for (const p of prepared) {
+    const row = byId.get(p.id);
+    if (!row) throw new Error("artifact insert returned nothing");
+    const ver = vByArtifact.get(p.id);
+    if (cachesEnabled()) {
+      caches.artifacts.updateAndNotify(`${orgId}:${row.id}`, row);
+      if (ver) caches.artifactVersions.updateAndNotify(`${orgId}:${row.id}:1`, ver);
+    }
+    const artifact = view(row, editableKind(row.kind));
+    if (row.channelId) {
+      publishes.push(
+        publishChannelEvent(deps.pubsub, { type: "artifact.created", channelId: row.channelId, artifact }),
+      );
+    }
+    views.push(detail(artifact, 1, p.content));
+  }
+  await Promise.all(publishes);
+  return views;
 }
 
 /**

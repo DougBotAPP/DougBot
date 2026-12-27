@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { laidOut, type ModelRequest, stableToolsFirst } from "@dougbot/providers";
+import { type ModelRequest, type SystemBlock, stableToolsFirst, type ToolSpec } from "@dougbot/providers";
 
 /**
  * Where an API brain's prompt-cache prefix broke (docs/adr/0050-stable-prompt-prefix.md, "Measure"): every model call
@@ -38,23 +38,173 @@ const hash = (value: unknown) =>
     .digest("hex")
     .slice(0, 16);
 
+const EMPTY_LIST_HASH = hash("[]");
+
+const toolFragmentCache = new WeakMap<
+  ToolSpec,
+  { name: string; description: string; inputSchema: Record<string, unknown>; json: string }
+>();
+const schemaJsonCache = new WeakMap<Record<string, unknown>, string>();
+
+function toolFragment(t: ToolSpec): string {
+  const hit = toolFragmentCache.get(t);
+  if (hit && hit.name === t.name && hit.description === t.description && hit.inputSchema === t.inputSchema) {
+    return hit.json;
+  }
+  let json: string;
+  if (
+    typeof t.name === "string" &&
+    typeof t.description === "string" &&
+    t.inputSchema &&
+    typeof t.inputSchema === "object"
+  ) {
+    let schemaJson = schemaJsonCache.get(t.inputSchema);
+    if (schemaJson === undefined) {
+      schemaJson = JSON.stringify(t.inputSchema);
+      schemaJsonCache.set(t.inputSchema, schemaJson);
+    }
+    json = `[${JSON.stringify(t.name)},${JSON.stringify(t.description)},${schemaJson}]`;
+  } else {
+    json = JSON.stringify([t.name, t.description, t.inputSchema]);
+  }
+  toolFragmentCache.set(t, { name: t.name, description: t.description, inputSchema: t.inputSchema, json });
+  return json;
+}
+
+let lastToolsCache: {
+  tools: readonly ToolSpec[];
+  snapshot: {
+    tool: ToolSpec;
+    name: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+    stable: boolean;
+  }[];
+  hash: string;
+} | null = null;
+
+function hashTools(tools: readonly ToolSpec[] | undefined): string {
+  if (!tools || tools.length === 0) return EMPTY_LIST_HASH;
+  if (lastToolsCache && lastToolsCache.tools === tools && lastToolsCache.snapshot.length === tools.length) {
+    const snap = lastToolsCache.snapshot;
+    let same = true;
+    for (let i = 0; i < tools.length; i++) {
+      const t = tools[i]!;
+      const s = snap[i]!;
+      if (
+        t !== s.tool ||
+        t.name !== s.name ||
+        t.description !== s.description ||
+        t.inputSchema !== s.inputSchema ||
+        Boolean(t.stable) !== s.stable
+      ) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return lastToolsCache.hash;
+  }
+  const ordered = stableToolsFirst(tools);
+  const hasher = createHash("sha256");
+  hasher.update("[");
+  for (let i = 0; i < ordered.length; i++) {
+    if (i > 0) hasher.update(",");
+    hasher.update(toolFragment(ordered[i]!));
+  }
+  hasher.update("]");
+  const digest = hasher.digest("hex").slice(0, 16);
+  lastToolsCache = {
+    tools,
+    snapshot: tools.map((t) => ({
+      tool: t,
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      stable: Boolean(t.stable),
+    })),
+    hash: digest,
+  };
+  return digest;
+}
+
+let lastSystemCache: {
+  system: ModelRequest["system"];
+  snapshot: { text: string; cache: boolean; after: boolean }[] | null;
+  systemHash: string;
+  restHash: string;
+} | null = null;
+
+function hashSystem(system: ModelRequest["system"]): { systemHash: string; restHash: string } {
+  if (typeof system === "string") {
+    if (lastSystemCache && lastSystemCache.system === system) {
+      return { systemHash: lastSystemCache.systemHash, restHash: lastSystemCache.restHash };
+    }
+    const systemHash = system.length > 0 ? hash([system]) : EMPTY_LIST_HASH;
+    const restHash = EMPTY_LIST_HASH;
+    lastSystemCache = { system, snapshot: null, systemHash, restHash };
+    return { systemHash, restHash };
+  }
+  if (lastSystemCache && lastSystemCache.system === system && lastSystemCache.snapshot?.length === system.length) {
+    const snap = lastSystemCache.snapshot;
+    let same = true;
+    for (let i = 0; i < system.length; i++) {
+      const b = system[i]!;
+      const s = snap[i]!;
+      if (b.text !== s.text || Boolean(b.cache) !== s.cache || Boolean(b.after) !== s.after) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return { systemHash: lastSystemCache.systemHash, restHash: lastSystemCache.restHash };
+  }
+  const kept: SystemBlock[] = [];
+  let lastCache = -1;
+  for (let i = 0; i < system.length; i++) {
+    const b = system[i]!;
+    if (b.text.length > 0 && !b.after) {
+      if (b.cache) lastCache = kept.length;
+      kept.push(b);
+    }
+  }
+  const head: string[] = [];
+  const rest: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    if (i <= lastCache) head.push(kept[i]!.text);
+    else rest.push(kept[i]!.text);
+  }
+  const systemHash = head.length > 0 ? hash(head) : EMPTY_LIST_HASH;
+  const restHash = rest.length > 0 ? hash(rest) : EMPTY_LIST_HASH;
+  lastSystemCache = {
+    system,
+    snapshot: system.map((b) => ({ text: b.text, cache: Boolean(b.cache), after: Boolean(b.after) })),
+    systemHash,
+    restHash,
+  };
+  return { systemHash, restHash };
+}
+
+function firstMessage(
+  request: Pick<ModelRequest, "system" | "messages" | "notes">,
+): ModelRequest["messages"][number] | null {
+  const first = request.messages[0];
+  if (!first) return null;
+  const { notes } = request;
+  if (!notes || notes.at !== 0 || first.role !== "user" || typeof request.system === "string") return first;
+  const own = typeof first.content === "string" ? [{ type: "text" as const, text: first.content }] : [...first.content];
+  return { role: first.role, content: [...own, { type: "text" as const, text: notes.text }] };
+}
+
 /** The request's prefix, segment by segment, as the adapters lay it out (`laidOut`: notes after the trigger). */
 export function prefixHashes(
   request: Pick<ModelRequest, "model" | "system" | "messages" | "tools" | "notes">,
 ): PrefixHashes {
-  const sent = laidOut({ ...request, maxTokens: 0 });
-  const tools = stableToolsFirst(sent.tools ?? []).map((t) => [t.name, t.description, t.inputSchema]);
-  const blocks = typeof sent.system === "string" ? [{ text: sent.system, cache: true }] : sent.system;
-  const kept = blocks.filter((b) => b.text.length > 0 && !b.after);
-  const lastCache = kept.map((b) => Boolean(b.cache)).lastIndexOf(true);
-  const head = kept.slice(0, lastCache + 1).map((b) => b.text);
-  const rest = kept.slice(lastCache + 1).map((b) => b.text);
+  const { systemHash, restHash } = hashSystem(request.system);
   return {
-    model: hash(sent.model),
-    tools: hash(tools),
-    system: hash(head),
-    rest: hash(rest),
-    first: hash(sent.messages[0] ?? null),
+    model: hash(request.model),
+    tools: hashTools(request.tools),
+    system: systemHash,
+    rest: restHash,
+    first: hash(firstMessage(request)),
   };
 }
 

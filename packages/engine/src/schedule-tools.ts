@@ -12,7 +12,6 @@ import { getChannelCached } from "./context";
 import { schedulesOf } from "./context/summaries";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
-import { watchesFor } from "./mail/watches";
 import {
   ONCE_DELIVERIES,
   ONCE_WAITS_FOR,
@@ -25,7 +24,7 @@ import {
 } from "./once-tasks";
 import { getMembership } from "./organizations";
 import { relayedRefusal, relayedRequest } from "./requester";
-import { isRightHand } from "./right-hand";
+import { isRightHand, isRightHandId } from "./right-hand";
 import { ROUTINE_REPORT, routineReportOf } from "./routine-brief";
 import { MAX_ROUTINE_COOLDOWN_MINUTES } from "./routine-events";
 import { HOOK_METHODS, routineHookKeys } from "./routine-hooks";
@@ -63,7 +62,7 @@ import { localDateTimeOf } from "./schedule-reader";
 import { noAgentText } from "./team";
 import { RUN_APPROVED_ACTION } from "./tools/gateway";
 import { approvalsLevelOf, REFUSALS, WHY_MAX_CHARS, WHY_MIN_CHARS } from "./tools/run-policy";
-import { hasScope } from "./tools/scopes";
+import { freshGrantedKeys, grantKey } from "./tools/scopes";
 import type { AheadRequest, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 export const SCHEDULE_SCOPE = "schedule:write";
@@ -506,27 +505,30 @@ export const MAILBOX_NOT_GIVEN_TEXT = `You can't read any of this workspace's ma
  */
 async function mailboxOf(ctx: ToolContext, raw: string) {
   const { mailAccounts } = schema;
-  const accounts = await ctx.db
-    .select({
-      id: mailAccounts.id,
-      address: mailAccounts.address,
-      label: mailAccounts.label,
-      createdByUserId: mailAccounts.createdByUserId,
-    })
-    .from(mailAccounts)
-    .where(
-      and(eq(mailAccounts.orgId, ctx.orgId), isNull(mailAccounts.revokedAt), sql`${mailAccounts.status} <> 'pending'`),
-    );
-  const readable: typeof accounts = [];
   // The right hand watches a mailbox only for who connected it (`watchesFor`), and names no one else's to who asks.
-  const creator = await requesterOf(ctx);
-  for (const a of accounts) {
-    if (
-      (await hasScope(ctx.db, ctx.orgId, ctx.agentId, a.id, "mail:read")) &&
-      (await watchesFor(ctx.db, ctx.orgId, ctx.agentId, a, creator))
-    )
-      readable.push(a);
-  }
+  const [accounts, granted, rightHand, creator] = await Promise.all([
+    ctx.db
+      .select({
+        id: mailAccounts.id,
+        address: mailAccounts.address,
+        label: mailAccounts.label,
+        createdByUserId: mailAccounts.createdByUserId,
+      })
+      .from(mailAccounts)
+      .where(
+        and(
+          eq(mailAccounts.orgId, ctx.orgId),
+          isNull(mailAccounts.revokedAt),
+          sql`${mailAccounts.status} <> 'pending'`,
+        ),
+      ),
+    freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
+    isRightHandId(ctx.db, ctx.orgId, ctx.agentId),
+    requesterOf(ctx),
+  ]);
+  const readable = accounts.filter(
+    (a) => granted.has(grantKey(a.id, "mail:read")) && (!rightHand || (!!creator && a.createdByUserId === creator)),
+  );
   const name = raw.trim();
   const want = name.toLowerCase();
   const named = (a: (typeof accounts)[number]) => a.address.toLowerCase() === want || a.label.toLowerCase() === want;
@@ -1290,19 +1292,19 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
       },
       async execute(input, ctx) {
         try {
-          const person = await requesterOf(ctx);
-          const [handle = ""] = await currentHandles(ctx.db, ctx.orgId, [
-            str(input.agent).trim().replace(/^@/, "").toLowerCase(),
+          const { agents, channels } = schema;
+          const [person, [handle = ""], team] = await Promise.all([
+            requesterOf(ctx),
+            currentHandles(ctx.db, ctx.orgId, [str(input.agent).trim().replace(/^@/, "").toLowerCase()]),
+            ctx.db
+              .select({
+                id: agents.id,
+                handle: agents.handle,
+                ownerUserId: agents.ownerUserId,
+              })
+              .from(agents)
+              .where(and(eq(agents.orgId, ctx.orgId), isNull(agents.archivedAt))),
           ]);
-          const { agents } = schema;
-          const team = await ctx.db
-            .select({
-              id: agents.id,
-              handle: agents.handle,
-              ownerUserId: agents.ownerUserId,
-            })
-            .from(agents)
-            .where(and(eq(agents.orgId, ctx.orgId), isNull(agents.archivedAt)));
           const byId = new Map(team.map((a) => [a.id, a]));
           let agentId: string | undefined = ctx.agentId;
           if (handle === "all") agentId = undefined;
@@ -1312,9 +1314,12 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             agentId = found.id;
           }
           const mineOnly = agentId === ctx.agentId;
-          const talks = await speakerFor(ctx.db, ctx.orgId, person);
           const kind = str(input.kind) || "recurring";
-          const list = (await listOrgRoutines(ctx.db, ctx.orgId, { agentId, viewerId: person })).filter(
+          const [talks, allRoutines] = await Promise.all([
+            speakerFor(ctx.db, ctx.orgId, person),
+            listOrgRoutines(ctx.db, ctx.orgId, { agentId, viewerId: person }),
+          ]);
+          const list = allRoutines.filter(
             (r) =>
               (kind === "once" ? isOnceTask(r) : kind === "all" ? isRoutine(r) || isOnceTask(r) : isRoutine(r)) &&
               (!str(input.id) || r.id === str(input.id)) &&
@@ -1336,26 +1341,42 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           }
           const channelOf = (r: RoutineView) =>
             r.target.type === "channel" || r.target.type === "conversation" ? r.target.channelId : null;
-          const readable = person
-            ? new Set<string>()
-            : await readableChannels(ctx, [...new Set(list.flatMap((r) => channelOf(r) ?? []))]);
-          const lines = await Promise.all(
-            list.map(async (r) => {
-              const channelId = channelOf(r);
-              // A person behind the run sees what Settings › Rotinas shows them (`viewerId` above); the agent's own
-              // view only when nobody is.
-              const visible = person
-                ? r.prompt !== null
-                : r.agentId === ctx.agentId || (channelId ? readable.has(channelId) : r.target.type === "artifact");
-              return routineLine(
-                r,
-                await whereOf(ctx, r),
-                mineOnly ? null : (byId.get(r.agentId)?.handle ?? null),
-                visible ? (r.prompt ?? "") : null,
-                Boolean(str(input.id)),
-              );
-            }),
-          );
+          const channelIds = [...new Set(list.flatMap((r) => channelOf(r) ?? []))];
+          const otherChannelIds = channelIds.filter((id) => id !== ctx.channelId);
+          const [readable, channelRows] = await Promise.all([
+            person ? Promise.resolve(new Set<string>()) : readableChannels(ctx, channelIds),
+            otherChannelIds.length > 0
+              ? ctx.db
+                  .select({ id: channels.id, kind: channels.kind, name: channels.name })
+                  .from(channels)
+                  .where(and(eq(channels.orgId, ctx.orgId), inArray(channels.id, otherChannelIds)))
+              : Promise.resolve([]),
+          ]);
+          const channelsById = new Map(channelRows.map((c) => [c.id, c]));
+          const whereOfListed = (r: RoutineView) => {
+            const t = r.target;
+            if (t.type === "channel" || t.type === "conversation") {
+              if (t.channelId === ctx.channelId) return "this conversation";
+              const ch = channelsById.get(t.channelId);
+              return ch?.kind === "channel" ? `#${ch.name}` : "a direct message";
+            }
+            return t.type === "artifact" ? "a file in the Drive" : "a direct message";
+          };
+          const lines = list.map((r) => {
+            const channelId = channelOf(r);
+            // A person behind the run sees what Settings › Rotinas shows them (`viewerId` above); the agent's own
+            // view only when nobody is.
+            const visible = person
+              ? r.prompt !== null
+              : r.agentId === ctx.agentId || (channelId ? readable.has(channelId) : r.target.type === "artifact");
+            return routineLine(
+              r,
+              whereOfListed(r),
+              mineOnly ? null : (byId.get(r.agentId)?.handle ?? null),
+              visible ? (r.prompt ?? "") : null,
+              Boolean(str(input.id)),
+            );
+          });
           return { content: lines.join("\n") };
         } catch (error) {
           return failed(error);
@@ -1650,16 +1671,40 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             };
           }
           const by = { runId: ctx.runId, channelId: ctx.channelId };
+          const depsForRun = routineDeps(ctx);
+          type CancelOutcome = { ok: true; text: string } | { ok: false; missing: string };
+          const outcomes = new Array<CancelOutcome>(ids.length);
+          const CANCEL_CONCURRENCY = 8;
+          let nextIndex = 0;
+          let hasError = false;
+          let firstError: unknown;
+          const worker = async () => {
+            while (!hasError) {
+              const idx = nextIndex++;
+              if (idx >= ids.length) return;
+              const id = ids[idx]!;
+              try {
+                const r = await cancelReminder(depsForRun, requester, ctx.orgId, id, by);
+                outcomes[idx] = { ok: true, text: `${r.description}: ${r.message}` };
+              } catch (error) {
+                if (error instanceof NotFoundError) {
+                  outcomes[idx] = { ok: false, missing: id };
+                } else if (!hasError) {
+                  hasError = true;
+                  firstError = error;
+                  return;
+                }
+              }
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(CANCEL_CONCURRENCY, ids.length) }, () => worker()));
+          if (hasError) throw firstError;
           const done: string[] = [];
           const missing: string[] = [];
-          for (const id of ids) {
-            try {
-              const r = await cancelReminder(routineDeps(ctx), requester, ctx.orgId, id, by);
-              done.push(`${r.description}: ${r.message}`);
-            } catch (error) {
-              if (!(error instanceof NotFoundError)) throw error;
-              missing.push(id);
-            }
+          for (const outcome of outcomes) {
+            if (!outcome) continue;
+            if (outcome.ok) done.push(outcome.text);
+            else missing.push(outcome.missing);
           }
           if (done.length === 0)
             return { content: "Reminder not found (list_reminders shows the pending ones).", isError: true };
