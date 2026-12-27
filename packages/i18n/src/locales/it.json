@@ -10409,6 +10409,15 @@
     "projects": "Progetti",
     "noProject": "Nessun progetto",
     "ended": "Concluse",
+    "queue": {
+      "label": "Coda",
+      "count": "Coda {{count}}",
+      "position": "#{{position}}",
+      "add": "Aggiungi alla coda",
+      "remove": "Rimuovi dalla coda",
+      "moveUp": "Sposta su in coda",
+      "moveDown": "Sposta giù in coda"
+    },
     "emptyText": "Ogni richiesta ha il suo branch, la sua conversazione, i suoi controlli e la sua pull request.",
     "emptyViewer": "Quando qualcuno chiede codice a un agente, compare qui.",
     "gone": "Questa richiesta non c'è più",

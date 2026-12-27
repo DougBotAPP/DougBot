@@ -9620,6 +9620,15 @@
     "projects": "프로젝트",
     "noProject": "프로젝트 없음",
     "ended": "종료됨",
+    "queue": {
+      "label": "대기열",
+      "count": "대기열 {{count}}",
+      "position": "#{{position}}",
+      "add": "대기열에 추가",
+      "remove": "대기열에서 제거",
+      "moveUp": "대기열에서 위로 이동",
+      "moveDown": "대기열에서 아래로 이동"
+    },
     "emptyText": "요청마다 전용 브랜치, 대화, 검사, 풀 리퀘스트가 만들어져요.",
     "emptyViewer": "누군가 에이전트에게 코드를 요청하면 여기에 표시돼요.",
     "gone": "이 요청은 더 이상 없어요",

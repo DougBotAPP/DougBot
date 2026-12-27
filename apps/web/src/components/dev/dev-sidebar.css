@@ -161,13 +161,7 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
 }
 .dev-side__item {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.dev-side__item > .dev-side__row {
-  flex: 1;
-  min-width: 0;
+  display: block;
 }
 .dev-side__qbadge {
   display: inline-flex;
@@ -184,14 +178,22 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
   font-variant-numeric: tabular-nums;
 }
 .dev-side__qactions {
+  position: absolute;
+  right: var(--space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 2px;
   min-inline-size: 0;
   margin: 0;
-  padding: 0 var(--space-1) 0 0;
+  padding: 2px;
   border: 0;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--out);
 }
@@ -199,11 +201,7 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
 .dev-side__item:focus-within .dev-side__qactions,
 .dev-side__item.is-queued .dev-side__qactions {
   opacity: 1;
-}
-@media (hover: none) {
-  .dev-side__qactions {
-    opacity: 1;
-  }
+  pointer-events: auto;
 }
 .dev-side__qbtn {
   display: grid;

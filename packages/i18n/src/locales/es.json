@@ -10388,6 +10388,15 @@
     "projects": "Proyectos",
     "noProject": "Sin proyecto",
     "ended": "Terminados",
+    "queue": {
+      "label": "Cola",
+      "count": "Cola {{count}}",
+      "position": "#{{position}}",
+      "add": "Añadir a la cola",
+      "remove": "Quitar de la cola",
+      "moveUp": "Subir en la cola",
+      "moveDown": "Bajar en la cola"
+    },
     "emptyText": "Cada solicitud tiene su propio branch, conversación, checks y PR.",
     "emptyViewer": "Cuando alguien pida código a un agente, aparecerá aquí.",
     "gone": "Esta solicitud ya no está aquí",

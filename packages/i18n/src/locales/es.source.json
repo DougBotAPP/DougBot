@@ -1223,6 +1223,27 @@
     },
     "artifacts.selectedVersion": {
       "value": "Selected version"
+    },
+    "devArea.queue.label": {
+      "value": "Queue"
+    },
+    "devArea.queue.count": {
+      "value": "Queue {{count}}"
+    },
+    "devArea.queue.position": {
+      "value": "#{{position}}"
+    },
+    "devArea.queue.add": {
+      "value": "Add to queue"
+    },
+    "devArea.queue.remove": {
+      "value": "Remove from queue"
+    },
+    "devArea.queue.moveUp": {
+      "value": "Move up in queue"
+    },
+    "devArea.queue.moveDown": {
+      "value": "Move down in queue"
     }
   },
   "approval.deckAlways.button": {

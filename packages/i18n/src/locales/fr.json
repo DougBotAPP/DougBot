@@ -10394,6 +10394,15 @@
     "projects": "Projets",
     "noProject": "Sans projet",
     "ended": "Terminés",
+    "queue": {
+      "label": "File d'attente",
+      "count": "File {{count}}",
+      "position": "#{{position}}",
+      "add": "Ajouter à la file d'attente",
+      "remove": "Retirer de la file d'attente",
+      "moveUp": "Monter dans la file",
+      "moveDown": "Descendre dans la file"
+    },
     "emptyText": "Chaque demande a sa propre branch, sa conversation, ses checks et sa PR.",
     "emptyViewer": "Quand quelqu'un demandera du code à un agent, cela apparaîtra ici.",
     "gone": "Cette demande n'est plus ici",

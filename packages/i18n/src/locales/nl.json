@@ -10070,6 +10070,15 @@
     "projects": "Projecten",
     "noProject": "Geen project",
     "ended": "Afgerond",
+    "queue": {
+      "label": "Wachtrij",
+      "count": "Wachtrij {{count}}",
+      "position": "#{{position}}",
+      "add": "Toevoegen aan wachtrij",
+      "remove": "Verwijderen uit wachtrij",
+      "moveUp": "Omhoog in wachtrij",
+      "moveDown": "Omlaag in wachtrij"
+    },
     "emptyText": "Elk verzoek krijgt een eigen branch, gesprek, checks en pull request.",
     "emptyViewer": "Als iemand een agent om code vraagt, verschijnt dat hier.",
     "gone": "Dit verzoek is er niet meer",
