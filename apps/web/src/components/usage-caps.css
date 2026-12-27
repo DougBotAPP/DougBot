@@ -140,7 +140,7 @@
   gap: var(--space-3);
 }
 @media (max-width: 640px) {
-  .usage-caps__actions:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn--primary {
+  .usage-caps__actions > .ac-btn--primary:only-child {
     flex: 1 1 auto;
   }
 }

@@ -233,6 +233,8 @@ html:not([data-pointer]) .vd-mem__hit:focus-visible {
   border-radius: 14px;
   color: inherit;
   text-decoration: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 }
 .vd-mem__row:hover {
   background: var(--vd-pill);

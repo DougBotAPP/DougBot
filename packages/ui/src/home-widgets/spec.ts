@@ -209,7 +209,8 @@ export const isHomeWidgetStateType = (v: unknown): v is HomeWidgetStateType =>
 const issue = (path: string, code: string, message: string): SpecIssue => ({ path, code, message });
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const byteLength = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+const TEXT_ENCODER = new TextEncoder();
+const byteLength = (v: unknown) => TEXT_ENCODER.encode(JSON.stringify(v)).length;
 
 function checkStateSchema(raw: unknown, errors: SpecIssue[]): Record<string, StateFieldDef> {
   const out: Record<string, StateFieldDef> = {};
@@ -430,17 +431,46 @@ export function manifestOfSpec(
 /** True when `next` asks for anything `prev` did not: a new connector, host, wider scope, AI or write action. */
 export function manifestWidens(prev: HomeWidgetManifest, next: HomeWidgetManifest): boolean {
   if (next.ai && !prev.ai) return true;
-  for (const n of next.uses) {
-    const p = prev.uses.find(
-      (u) =>
-        u.connectorId === n.connectorId &&
-        u.host === n.host &&
-        (u.scope === n.scope || (u.scope === "read_write" && n.scope !== "read_write")),
-    );
-    if (!p) return true;
-    if (n.scope === "read_write" && p.scope !== "read_write") return true;
+  if (next.uses.length > 0) {
+    if (prev.uses.length <= 16) {
+      for (const n of next.uses) {
+        const p = prev.uses.find(
+          (u) =>
+            u.connectorId === n.connectorId &&
+            u.host === n.host &&
+            (u.scope === n.scope || (u.scope === "read_write" && n.scope !== "read_write")),
+        );
+        if (!p) return true;
+        if (n.scope === "read_write" && p.scope !== "read_write") return true;
+      }
+    } else {
+      // Bitmask per (connectorId, host) via 2-level Map (zero string allocation): 1 = undefined, 2 = read, 4 = read_write.
+      const byConnector = new Map<string | undefined, Map<string | undefined, number>>();
+      for (const u of prev.uses) {
+        let byHost = byConnector.get(u.connectorId);
+        if (!byHost) {
+          byHost = new Map();
+          byConnector.set(u.connectorId, byHost);
+        }
+        const bit = u.scope === "read_write" ? 4 : u.scope === "read" ? 2 : 1;
+        byHost.set(u.host, (byHost.get(u.host) ?? 0) | bit);
+      }
+      for (const n of next.uses) {
+        const mask = byConnector.get(n.connectorId)?.get(n.host);
+        if (mask === undefined) return true;
+        const needed = n.scope === "read_write" ? 4 : n.scope === "read" ? 6 : 5;
+        if ((mask & needed) === 0) return true;
+      }
+    }
   }
-  for (const action of next.actions) if (!prev.actions.includes(action)) return true;
+  if (next.actions.length > 0) {
+    if (prev.actions.length <= 16) {
+      for (const action of next.actions) if (!prev.actions.includes(action)) return true;
+    } else {
+      const prevActions = new Set(prev.actions);
+      for (const action of next.actions) if (!prevActions.has(action)) return true;
+    }
+  }
   return false;
 }
 

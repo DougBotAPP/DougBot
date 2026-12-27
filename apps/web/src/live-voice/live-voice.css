@@ -106,12 +106,22 @@
   outline-offset: -3px;
   transition: outline-color 160ms ease;
 }
-/* The one speaking: a ring that breathes with its voice, as a meeting app lights who talks. */
+/* The one speaking: a ring that breathes with its voice, composited via opacity/transform on ::before. */
 .lv-tile[data-speaking] {
   outline-color: var(--lv-glow);
+}
+.lv-tile[data-speaking]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
   box-shadow:
-    0 0 0 calc(var(--lv-level) * 6px) color-mix(in srgb, var(--lv-glow) 45%, transparent),
-    0 0 calc(12px + var(--lv-level) * 36px) color-mix(in srgb, var(--lv-glow) 55%, transparent);
+    inset 0 0 0 6px color-mix(in srgb, var(--lv-glow) 45%, transparent),
+    inset 0 0 36px color-mix(in srgb, var(--lv-glow) 55%, transparent);
+  opacity: calc(0.25 + var(--lv-level) * 0.75);
+  will-change: opacity;
 }
 .lv-tile__face {
   position: absolute;
@@ -119,12 +129,23 @@
   margin: auto;
   width: fit-content;
   height: fit-content;
+  isolation: isolate;
   border-radius: var(--radius-full);
   transition: transform 120ms ease;
   transform: scale(calc(1 + var(--lv-level) * 0.06));
+  will-change: transform;
 }
-.lv-tile[data-speaking] .lv-tile__face {
-  box-shadow: 0 0 0 calc(4px + var(--lv-level) * 10px) color-mix(in srgb, var(--lv-glow) 35%, transparent);
+.lv-tile[data-speaking] .lv-tile__face::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--lv-glow) 35%, transparent);
+  transform: scale(calc(0.76 + var(--lv-level) * 0.24));
+  opacity: calc(0.5 + var(--lv-level) * 0.5);
+  will-change: transform, opacity;
 }
 .lv-tile__name {
   position: relative;
@@ -359,11 +380,26 @@
 }
 .lv-listen__face {
   --lv-level: 0;
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   border-radius: var(--radius-full);
-  box-shadow: 0 0 0 calc(var(--lv-level) * 8px) color-mix(in srgb, #8ab4f8 50%, transparent);
-  transition: box-shadow 80ms linear;
+}
+.lv-listen__face::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, #8ab4f8 50%, transparent);
+  transform: scale(calc(0.71 + var(--lv-level) * 0.29));
+  opacity: var(--lv-level);
+  transition:
+    transform 80ms linear,
+    opacity 80ms linear;
+  will-change: transform, opacity;
 }
 @keyframes lv-pulse {
   50% {
@@ -376,6 +412,10 @@
   }
   .lv-tile__face {
     transform: none;
+  }
+  .lv-listen__face::before,
+  .lv-callbar__face::before {
+    transition: none;
   }
 }
 
@@ -475,9 +515,24 @@
 }
 .lv-callbar__face {
   --lv-level: 0;
+  position: relative;
+  isolation: isolate;
   border-radius: var(--radius-full);
-  box-shadow: 0 0 0 calc(var(--lv-level) * 8px) color-mix(in srgb, #8ab4f8 50%, transparent);
-  transition: box-shadow 80ms linear;
+}
+.lv-callbar__face::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, #8ab4f8 50%, transparent);
+  transform: scale(calc(0.71 + var(--lv-level) * 0.29));
+  opacity: var(--lv-level);
+  transition:
+    transform 80ms linear,
+    opacity 80ms linear;
+  will-change: transform, opacity;
 }
 .lv-callbar__time {
   font-weight: 400;

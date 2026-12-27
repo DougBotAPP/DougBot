@@ -23,15 +23,15 @@ test("in the closed island's pill, the face and Ver are round, and the small isl
   expect(apart.filter((rule) => /border-radius/.test(rule))).toEqual([]);
 });
 
-test("the island's corner and the clip it grows and folds with are one value, per shape", () => {
+test("the island's corner tracks --ni-r per shape and its motion stays compositor-only", () => {
   expect(last(".ni", "border-radius")).toBe("var(--ni-r)");
   expect(last(".ni", "--ni-r")).toBe("24px");
   expect(last(".ni--small", "--ni-r")).toBe("20px");
   expect(last(".ni--open", "--ni-r")).toMatch(/^calc\(32px \* \.3 \+ 20px\)|^29\.6px$/);
-  // A fixed `round 24px` ends the small and the open shapes on a corner that is not theirs.
+  // GPU-composited entrance/exit (transform + opacity) avoids per-frame clip-path paints and keeps border-radius per shape.
   const keyframes = built.match(/@keyframes ni-(in|out)\{[^@]*/g)?.join("") ?? "";
-  expect(keyframes).not.toContain("round 24px");
-  expect(keyframes.match(/round var\(--ni-r\)/g)?.length).toBe(3);
+  expect(keyframes).not.toContain("clip-path");
+  expect(keyframes).toContain("scaleX(");
 });
 
 test("boxes holding buttons take their corner from them: the button's plus the room around it", () => {

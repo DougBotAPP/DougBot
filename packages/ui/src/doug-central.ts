@@ -32,29 +32,102 @@ export interface DougCentralDecisionOrder {
   createdAt: string;
 }
 
-const time = (iso: string | null) => {
-  const t = iso ? Date.parse(iso) : Number.NaN;
+const RISK_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+const digit = (iso: string, i: number) => {
+  const d = iso.charCodeAt(i) - 48;
+  return d >= 0 && d <= 9 ? d : -1;
+};
+
+const time = (iso: string | null): number | null => {
+  if (!iso) return null;
+  if (
+    iso.length === 24 &&
+    iso.charCodeAt(4) === 45 &&
+    iso.charCodeAt(7) === 45 &&
+    iso.charCodeAt(10) === 84 &&
+    iso.charCodeAt(13) === 58 &&
+    iso.charCodeAt(16) === 58 &&
+    iso.charCodeAt(19) === 46 &&
+    iso.charCodeAt(23) === 90
+  ) {
+    const y0 = digit(iso, 0);
+    const y1 = digit(iso, 1);
+    const y2 = digit(iso, 2);
+    const y3 = digit(iso, 3);
+    const mo0 = digit(iso, 5);
+    const mo1 = digit(iso, 6);
+    const d0 = digit(iso, 8);
+    const d1 = digit(iso, 9);
+    const h0 = digit(iso, 11);
+    const h1 = digit(iso, 12);
+    const mi0 = digit(iso, 14);
+    const mi1 = digit(iso, 15);
+    const s0 = digit(iso, 17);
+    const s1 = digit(iso, 18);
+    const ms0 = digit(iso, 20);
+    const ms1 = digit(iso, 21);
+    const ms2 = digit(iso, 22);
+    if ((y0 | y1 | y2 | y3 | mo0 | mo1 | d0 | d1 | h0 | h1 | mi0 | mi1 | s0 | s1 | ms0 | ms1 | ms2) >= 0) {
+      const y = y0 * 1000 + y1 * 100 + y2 * 10 + y3;
+      const mo = mo0 * 10 + mo1;
+      const d = d0 * 10 + d1;
+      const h = h0 * 10 + h1;
+      const mi = mi0 * 10 + mi1;
+      const s = s0 * 10 + s1;
+      const ms = ms0 * 100 + ms1 * 10 + ms2;
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 28 && h <= 23 && mi <= 59 && s <= 59) {
+        return Date.UTC(y, mo - 1, d, h, mi, s, ms);
+      }
+      if (mo >= 1 && mo <= 12 && d >= 29 && d <= 31 && h <= 23 && mi <= 59 && s <= 59) {
+        const utc = Date.UTC(y, mo - 1, d, h, mi, s, ms);
+        // Verify calendar day did not roll over (matches Date.parse for valid dates; falls back otherwise).
+        if (new Date(utc).getUTCMonth() === mo - 1) return utc;
+      }
+    }
+  }
+  const t = Date.parse(iso);
   return Number.isFinite(t) ? t : null;
 };
+
+interface CachedOrderTimes {
+  dueAt: string | null;
+  due: number | null;
+  createdAt: string;
+  created: number;
+}
+
+const orderTimeCache = new WeakMap<DougCentralDecisionOrder, CachedOrderTimes>();
+
+function orderTimes(order: DougCentralDecisionOrder): CachedOrderTimes {
+  let cached = orderTimeCache.get(order);
+  if (cached && cached.dueAt === order.dueAt && cached.createdAt === order.createdAt) return cached;
+  cached = {
+    dueAt: order.dueAt,
+    due: time(order.dueAt),
+    createdAt: order.createdAt,
+    created: time(order.createdAt) ?? 0,
+  };
+  orderTimeCache.set(order, cached);
+  return cached;
+}
 
 /**
  * The triage's order: what is due first (a decision with a date before one without), then the riskier, then the one
  * waiting longest; the key settles the rest, so every device shows the same order.
  */
 export function compareDougCentralDecisions(a: DougCentralDecisionOrder, b: DougCentralDecisionOrder): number {
-  const da = time(a.dueAt);
-  const db = time(b.dueAt);
-  if (da !== db) {
-    if (da === null) return 1;
-    if (db === null) return -1;
-    return da - db;
+  const ta = orderTimes(a);
+  const tb = orderTimes(b);
+  if (ta.due !== tb.due) {
+    if (ta.due === null) return 1;
+    if (tb.due === null) return -1;
+    return ta.due - tb.due;
   }
-  const ra = DOUG_CENTRAL_RISKS.indexOf(a.risk);
-  const rb = DOUG_CENTRAL_RISKS.indexOf(b.risk);
+  const ra = RISK_RANK[a.risk] ?? -1;
+  const rb = RISK_RANK[b.risk] ?? -1;
   if (ra !== rb) return ra - rb;
-  const ca = time(a.createdAt) ?? 0;
-  const cb = time(b.createdAt) ?? 0;
-  if (ca !== cb) return ca - cb;
+  if (ta.created !== tb.created) return ta.created - tb.created;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 

@@ -253,7 +253,13 @@ function WaitingRows({
               className="uq__row"
               title={usageQueueMeta(t, i18n.language, row, person, new Date(now))}
             >
-              <button type="button" className="uq__open" onClick={() => openConversation(row)}>
+              <button
+                type="button"
+                className="uq__open"
+                onClick={() => openConversation(row)}
+                onMouseEnter={(e) => e.currentTarget.parentElement?.setAttribute("data-open-hover", "")}
+                onMouseLeave={(e) => e.currentTarget.parentElement?.removeAttribute("data-open-hover")}
+              >
                 <span className="uq__n">{i + 1}</span>
                 <span className="uq__what">
                   <b>{usageQueueWhere(t, row, me.user.id, person)}</b>
@@ -300,7 +306,13 @@ function SkippedRows({
     <ol className="uq__rows">
       {rows.map((row) => (
         <li key={row.runId} className="uq__row" data-two="">
-          <button type="button" className="uq__open" onClick={() => openConversation(row)}>
+          <button
+            type="button"
+            className="uq__open"
+            onClick={() => openConversation(row)}
+            onMouseEnter={(e) => e.currentTarget.parentElement?.setAttribute("data-open-hover", "")}
+            onMouseLeave={(e) => e.currentTarget.parentElement?.removeAttribute("data-open-hover")}
+          >
             <span className="uq__what">
               <b>{usageQueueSkippedWhere(t, row)}</b>
               <span className="uq__meta">{` · ${relativeTime(t, i18n.language, row.closed.at, new Date(now))}`}</span>
