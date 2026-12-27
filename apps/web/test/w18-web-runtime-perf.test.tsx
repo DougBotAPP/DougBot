@@ -353,7 +353,7 @@ describe("RunPeek closed popover guard", () => {
           <OrgProvider org={org} me={state.me as NonNullable<typeof state.me>}>
             <I18nextProvider i18n={i18n}>
               <TeamMapDialog plan={plan} open={open} onClose={() => {}} />
-              <LabelsDialog open={open} labels={[]} onClose={() => {}} />
+              <LabelsDialog open={open} labels={[{ id: "lbl-1", name: "Launch", color: "green" }]} onClose={() => {}} />
             </I18nextProvider>
           </OrgProvider>
         </ApiProvider>
