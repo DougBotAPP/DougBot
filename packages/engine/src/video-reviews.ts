@@ -22,6 +22,7 @@ import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schem
 import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
+import { runPerson } from "./authority";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -162,6 +163,7 @@ export interface VideoReviewVersionView {
   version: number;
   artifactId: string;
   note: string;
+  warnings?: { code: string; atMs: number | null }[];
   /** Its light copy is ready: the apps play it unless the person asks for the original (HD). */
   light: boolean;
   /** A design version's slides (picture files), in order; [] for a video or a page edited by hand. */
@@ -424,6 +426,9 @@ const cleanBrief = (text: string) => text.replace(/\r\n?/g, "\n").trim().slice(0
 // ---------- the agent's side ----------
 
 export interface SendForReviewInput {
+  /** A person explicitly asked to see this cut for comments before the agent finishes it. */
+  forFeedback?: boolean;
+  profile?: "animation";
   artifactId: string;
   title?: string;
   client?: string;
@@ -475,9 +480,7 @@ async function videoFileFor(deps: Pick<VideoReviewDeps, "artifacts">, ctx: RunPl
 /**
  * The agent sends a video for review, or the next version of one it sent. The file must be a video the agent sees
  * from this conversation (a file it uploaded here, or one of the Drive). Where this server measures videos, the edit
- * is checked first (`checkVideoEdit`, doug-0007 addendum 2026-12-15): one with something to fix is refused with every
- * fix and its time, and nothing is written. A file a person uploaded (a human editor's cut) is checked and goes in
- * whatever the check found, its findings shown to the team (doug-0019 addendum 2026-12-18).
+ * is checked first. A person's upload and a cut requested for feedback keep their findings for the team (doug-0007).
  */
 export async function sendForReview(
   deps: VideoReviewDeps,
@@ -736,13 +739,20 @@ export const REVIEW_CHANNEL_SCHEMA = {
     "The group where the team reviews it, by name (e.g. `acme-hq`, the client's group): the review, its card and the decision live there. Leave it out to keep it in this conversation. Required when you work in a conversation with no person in it (with another agent).",
 } as const;
 
+const PROFILE_SCHEMA = {
+  type: "string",
+  enum: ["animation"],
+  description:
+    "For animation or narrative cuts, use animation instead of the default talking-head camera. A reference, template or timeline camera still takes precedence.",
+} as const;
+
 function sendTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_FOR_REVIEW_TOOL,
     description:
       "Send a video you edited for the team's review: they play it, pin notes to seconds of it and approve it or ask for changes; the answer comes back to this conversation as a message with every note and its timecode. `artifact_id` is the video uploaded to this conversation or the Drive (a file on your computer goes up first with `upload_file`; keep the review copy under 50 MB: H.264, 1080 wide or less, the bitrate that fits). For the next version of a video already in review (after changes were asked), pass its `review_id`: never open a second review for the same video. `note` says in one or two lines what it is or what changed. " +
       (deps.videoMeasurer
-        ? `The edit is checked first, against the reference bound here (or its template's camera): one with something to fix is not sent, and the answer lists every fix with its time (\`${CHECK_VIDEO_EDIT_TOOL}\` runs the same check before). `
+        ? `The edit is checked first (\`${CHECK_VIDEO_EDIT_TOOL}\`). Fix issues before delivery. If a person asks to review the current cut as is, use \`for_feedback: true\` and share the warnings with them. `
         : "") +
       "Then post the link this answers with to the people who review, in your reply.",
     scope: "",
@@ -767,6 +777,12 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
         },
         reference_id: REFERENCE_SCHEMA,
         template_id: templateSchema(),
+        profile: PROFILE_SCHEMA,
+        for_feedback: {
+          type: "boolean",
+          description:
+            "Only when a person asks to see or annotate this cut as it stands. Keep the findings as warnings in Review. Omit for normal delivery.",
+        },
       },
       required: ["artifact_id"],
       additionalProperties: false,
@@ -789,8 +805,9 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           portalClient: toolText(input.portal_client) || undefined,
           referenceId: toolText(input.reference_id) || undefined,
           templateId: toolText(input.template_id) || undefined,
+          profile: input.profile === "animation" ? "animation" : undefined,
+          forFeedback: input.for_feedback === true,
         });
-        // A person's cut goes in with whatever the check found (`advisory`): its fixes are for the team to read.
         const looks = sent.qa?.findings.filter((f) => f.level === "look" || f.level === "fix") ?? [];
         return {
           content: [
@@ -1308,7 +1325,7 @@ function archiveTool(deps: VideoReviewDeps): ToolDefinition {
  * docs/adr/doug-0007-video-review.md, addendum 2026-12-15. A reference video a person gives is measured once in code
  * (`analyze_reference_video`) and kept as a blueprint, bound where the work is: this conversation and its thread, the
  * task, the review. An edit is measured the same way and checked against it (`check_video_edit`), and again by
- * `send_for_review`, which refuses one with something to fix before anything is written. Only numbers decide: cuts,
+ * `send_for_review` before anything is written. Only numbers decide: cuts,
  * shot lengths, the camera's scale changes, flashes, stills, captions and loudness.
  */
 
@@ -1469,6 +1486,7 @@ function againstLine(result: VideoCheckResult, reference: BoundReference | null)
       reference.via === "named" ? "named" : reference.via === "review" ? "bound to the review" : "measured here";
     return `the reference video ${found} (reference_id ${reference.id}), ${camera}`;
   }
+  if (result.policy.source === "animation") return `the animation profile, ${camera}`;
   if (result.policy.source === "template") return `its template's camera, ${camera}`;
   if (result.policy.source === "timeline") return `the camera its timeline names, ${camera}`;
   return `a talking head's camera, ${camera} (no reference bound here)`;
@@ -1491,6 +1509,19 @@ function measuredLine(result: VideoCheckResult): string {
     .join(", ");
 }
 
+/** Show each warning once at a given instant. The analyzer's prose and timeline data stay on the server. */
+function reviewWarnings(qa: Record<string, unknown> | null) {
+  const warnings = new Map<string, { code: string; atMs: number | null }>();
+  if (Array.isArray(qa?.findings)) {
+    for (const f of qa.findings) {
+      if (typeof f?.code !== "string") continue;
+      const atMs = typeof f.atMs === "number" ? f.atMs : null;
+      warnings.set(`${f.code}:${atMs}`, { code: f.code, atMs });
+    }
+  }
+  return [...warnings.values()].sort((a, b) => (a.atMs ?? -1) - (b.atMs ?? -1));
+}
+
 /** A version's QA as kept on it (`video_review_versions.qa`): the whole result and the reference it was held to. */
 function qaRecord(result: VideoCheckResult, reference: BoundReference | null): Record<string, unknown> {
   return {
@@ -1503,8 +1534,7 @@ function qaRecord(result: VideoCheckResult, reference: BoundReference | null): R
 
 /**
  * The check `send_for_review` makes before writing anything: the edit measured on this server's disk and held to its
- * reference. One with something to fix is refused with every fix, its time and what to do; one that couldn't be
- * measured here (`checked: false`) goes through, unchecked.
+ * reference. A feedback request can admit a playable rough cut. It never turns a failed check into a pass.
  */
 async function checkBeforeReview(
   deps: VideoReviewDeps,
@@ -1531,6 +1561,7 @@ async function checkBeforeReview(
         measure,
         reference: reference?.blueprint ?? null,
         templateId,
+        profile: input.profile,
         timeline,
       }),
     };
@@ -1545,11 +1576,18 @@ async function checkBeforeReview(
   }
   if (result.checked && !result.passed) {
     const fixes = result.findings.filter((f) => f.level === "fix");
+    const canRequestFeedback =
+      !fixes.some((f) => f.code === "unreadable_media" || f.code === "no_picture") &&
+      (await runPerson(deps.db, ctx.orgId, ctx.runId));
+    if (canRequestFeedback && input.forFeedback) return { result, reference };
     throw new ValidationError(
       [
         `the edit isn't ready for review. Checked against ${againstLine(result, reference)}: ${fixes.length} thing${fixes.length === 1 ? "" : "s"} to fix (score ${result.score}/100).`,
         ...fixes.map(findingLine),
         `Fix every one, render again, upload the new file and send that. \`${CHECK_VIDEO_EDIT_TOOL}\` checks a render and shows its frames before you send it.`,
+        canRequestFeedback
+          ? "If a person explicitly asked to see this cut for comments as it stands, send it with for_feedback: true."
+          : null,
         reference?.via === "conversation"
           ? "If that reference is another piece's, not this one's, name this one's (`reference_id`) or the template it follows (`template_id`)."
           : null,
@@ -1817,6 +1855,7 @@ function analyzeTool(deps: VideoReviewDeps): ToolDefinition {
 }
 
 export interface CheckEditInput {
+  profile?: "animation";
   artifactId: string;
   referenceId?: string;
   templateId?: string;
@@ -1846,7 +1885,13 @@ export async function checkReviewEdit(
   const store = await deps.artifacts.blobs.forConfig(ctx.orgId, file.storageConfigId);
   return onDisk(store, file.blobKey, async (path) => {
     const measure = await measurer(path, { evidence: true, signal: ctx.signal });
-    const result = checkVideoEdit({ measure, reference: reference?.blueprint ?? null, templateId, timeline });
+    const result = checkVideoEdit({
+      measure,
+      reference: reference?.blueprint ?? null,
+      templateId,
+      profile: input.profile,
+      timeline,
+    });
     return { result, reference, evidence: measure.evidence ?? [] };
   });
 }
@@ -1856,7 +1901,7 @@ function checkTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: CHECK_VIDEO_EDIT_TOOL,
     description:
-      "Check a rendered edit in code before sending it for review, exactly as `send_for_review` will: measured against the reference bound here (or its template's camera): cuts and flashes, shots too short, a B-roll used twice, punch-ins past the style's rate, scale or spacing, the zoom bouncing in and out, a talking head held too long, freezes, captions hard to read or out of the safe zone, loudness and peaks, and the timeline against the render. Answers ready or not, every finding with its time and what to do, what was measured, and pictures of the frames around each cut. Fix every `fix` finding, render again and check again: `send_for_review` refuses an edit with one.",
+      "Check a rendered edit in code before sending it for review, exactly as `send_for_review` will: measured against the reference bound here (or its template's camera): cuts and flashes, shots too short, a B-roll used twice, punch-ins past the style's rate, scale or spacing, the zoom bouncing in and out, a talking head held too long, freezes, captions hard to read or out of the safe zone, loudness and peaks, and the timeline against the render. Answers ready or not, every finding with its time and what to do, what was measured, and pictures of the frames around each cut. Fix every `fix` before delivery. When a person asks to annotate this cut as is, use `send_for_review` with `for_feedback: true`.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -1864,6 +1909,7 @@ function checkTool(deps: VideoReviewDeps): ToolDefinition {
         artifact_id: { type: "string", minLength: 36, maxLength: 36 },
         reference_id: REFERENCE_SCHEMA,
         template_id: templateSchema(),
+        profile: PROFILE_SCHEMA,
         review_id: {
           type: "string",
           minLength: 36,
@@ -1886,6 +1932,7 @@ function checkTool(deps: VideoReviewDeps): ToolDefinition {
           artifactId: toolText(input.artifact_id),
           referenceId: toolText(input.reference_id) || undefined,
           templateId: toolText(input.template_id) || undefined,
+          profile: input.profile === "animation" ? "animation" : undefined,
           reviewId: toolText(input.review_id) || undefined,
           timeline: input.timeline,
         });
@@ -2249,11 +2296,13 @@ export async function getVideoReview(
     links: review.links ?? [],
     versions: versions.map((v) => {
       const pageIds = (v.pages ?? []).map((p) => p.artifactId);
+      const warnings = reviewWarnings(v.qa);
       const missingPages = livePages ? pageIds.flatMap((id, idx) => (livePages.has(id) ? [] : [idx + 1])) : [];
       return {
         version: v.version,
         artifactId: v.artifactId,
         note: v.note,
+        ...(warnings.length ? { warnings } : {}),
         light: v.lightState === "ready",
         pages: pageIds,
         missingPages,

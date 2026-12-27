@@ -22,9 +22,12 @@ import {
   createVideoReviewToolSource,
   describeCapabilities,
   describeTools,
+  drainOutbox,
   FIND_REVIEWS_TOOL,
+  getVideoReview,
   mcpListing,
   parseVideoTimeline,
+  postPersonMessage,
   REFERENCE_BLUEPRINT_VERSION,
   type ReferenceBlueprint,
   resolveVideoReference,
@@ -227,10 +230,10 @@ describe("a reference read as a blueprint, an edit held to it", () => {
     });
     expect(fixes(twice, reference)).toEqual(["duplicate_broll_reuse"]);
 
-    // White words on a light wall.
+    // Sustained caption strokes over a light wall.
     const faint = calmEdit({
       captionBand: {
-        band,
+        band: { ...band, textFrac: 0.6 },
         top: band,
         bottom: band,
         lowContrast: [{ startMs: 2000, endMs: 4000, backgroundLuma: 205, contrastRatio: 1.7 }],
@@ -368,7 +371,20 @@ function fakeMeasurer(measures: Record<string, VideoMeasure>) {
   return { measurer, asked };
 }
 
+const animation = calmEdit({
+  camera: [punch(7000, 1.21)],
+  freezes: [{ startMs: 4000, endMs: 4930, durationMs: 930, midShot: true }],
+  captionBand: {
+    band,
+    top: band,
+    bottom: band,
+    lowContrast: [{ startMs: 2000, endMs: 4000, backgroundLuma: 205, contrastRatio: 1.7 }],
+    unsafeText: [],
+  },
+});
+
 const MEASURES = {
+  animation,
   "calm reference": calm(),
   "protocolar reference": protocolar(),
   "calm edit": calmEdit(),
@@ -612,6 +628,85 @@ describe("send_for_review checks the edit first", () => {
     const out = await tool.execute({ artifact_id: punched.id, title: "Short 01" }, ctx() as never);
     expect(out).toMatchObject({ isError: true });
     expect(out.content).toStartWith("Not sent for review: the edit isn't ready for review.");
+  });
+
+  test("a person can ask to annotate an agent's rough cut, with the findings on that version only", async () => {
+    f = await setup();
+    const deps = reviewDeps(fakeMeasurer(MEASURES).measurer);
+    const file = await upload("animation");
+    const tool = await toolOf(deps, SEND_FOR_REVIEW_TOOL);
+    const input = { artifact_id: file.id, profile: "animation", for_feedback: true };
+    expect((await tool.execute(input, ctx() as never)).isError).toBe(true);
+
+    const msg = await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Coloca o primeiro corte na Revisão para eu marcar a tela e comentar.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+    if (!run) throw new Error("no run");
+    const person = { ...ctx(), runId: run.id, triggerMessageId: msg.id, threadRootId: run.threadRootId };
+    const check = await toolOf(deps, CHECK_VIDEO_EDIT_TOOL);
+    const preview = await check.execute({ artifact_id: file.id, profile: "animation" }, person as never);
+    expect(preview.content).toContain("Held to the animation profile");
+    expect(preview.content).not.toContain("unmotivated_punch_in");
+    const regular = await tool.execute({ artifact_id: file.id, profile: "animation" }, person as never);
+    expect(regular.isError).toBe(true);
+    expect(regular.content).toContain("for_feedback: true");
+    const sent = await tool.execute(input, person as never);
+    expect(sent.isError).toBeFalsy();
+    expect(sent.data).toMatchObject({ qa: { checked: true, passed: false } });
+    expect(sent.content).toContain("mid_shot_freeze");
+    expect(sent.content).not.toContain("unmotivated_punch_in");
+    const id = String(sent.data?.reviewId);
+    await sendForReview(deps, person, { artifactId: (await upload("calm edit")).id, reviewId: id });
+    const review = await getVideoReview(deps, f.owner.id, f.org.id, id);
+    expect(review.status).toBe("in_review");
+    expect(review.versions[0]?.warnings).toEqual([
+      { code: "low_caption_contrast", atMs: 2000 },
+      { code: "mid_shot_freeze", atMs: 4000 },
+    ]);
+    expect(review.versions[1]?.warnings).toBeUndefined();
+    expect(review.notes).toEqual([]);
+    for (const gap of ["timeout", "unreadable"] as const) {
+      await expect(
+        sendForReview(
+          reviewDeps(async () => unavailableMeasure(gap)),
+          person,
+          {
+            artifactId: file.id,
+            forFeedback: true,
+          },
+        ),
+      ).rejects.toMatchObject({ code: "video_review.qa_failed" });
+    }
+  });
+
+  test("animation only replaces the fallback and faint scenery needs corroborating text", () => {
+    const result = checkVideoEdit({ measure: animation, profile: "animation" });
+    expect(result.findings.map((f) => [f.code, f.level])).toEqual([
+      ["mid_shot_freeze", "fix"],
+      ["low_caption_contrast", "look"],
+    ]);
+    expect(fixes(animation)).toContain("unmotivated_punch_in");
+    const reference = buildReferenceBlueprint(calm());
+    expect(checkVideoEdit({ measure: animation, profile: "animation", reference }).policy.source).toBe("reference");
+    expect(
+      checkVideoEdit({ measure: animation, profile: "animation", templateId: "edit-falando-premium" }).policy.source,
+    ).toBe("template");
+    const tl = (startMs: number, hidden = false) => ({
+      version: 1,
+      fps: 30,
+      durationMs: animation.durationMs,
+      tracks: [{ id: "t", code: "T1", name: "Text", kind: "text", hidden }],
+      clips: [
+        { id: "c", trackId: "t", label: "Text", kind: "lettering", startMs, endMs: 5000, text: { content: "Olá" } },
+      ],
+    });
+    const timeline = parseVideoTimeline({ ...tl(2000), cameraPolicyMode: "steady" });
+    expect(checkVideoEdit({ measure: animation, profile: "animation", timeline }).policy.source).toBe("timeline");
+    expect(fixes(animation, null, tl(2000))).toContain("low_caption_contrast");
+    expect(fixes(animation, null, tl(2000, true))).not.toContain("low_caption_contrast");
+    expect(fixes(animation, null, tl(4000))).not.toContain("low_caption_contrast");
   });
 
   test("a human editor's own cut goes in whatever the check finds: its fixes are shown, never a refusal", async () => {

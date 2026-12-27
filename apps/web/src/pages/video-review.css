@@ -511,6 +511,14 @@ html:not([data-pointer]) .vr-ask:focus-visible {
   }
 }
 
+.vr-checks > summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+.vr-checks .vr-notes__list {
+  max-height: 32vh;
+  overflow-y: auto;
+}
 .vr-notes {
   display: flex;
   flex-direction: column;

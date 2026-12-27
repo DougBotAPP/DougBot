@@ -86,3 +86,14 @@ A team's agents were told of a decision but could not see the notes themselves, 
 The web and phone put incoming videos and designs alongside pending decisions. The full library keeps work by sender and the changes requested on one's own submissions.
 
 Discarding a piece hides only its current version for that reviewer. This lets a teammate finish the review and keeps the next cut visible. The preference follows the reviewer across devices and can be reversed from history while the version is open. Approval and change requests remain team decisions. Feed actions carry the displayed version so a late tap cannot decide a replacement.
+
+## Addendum 2026-12-27 — Reviewing a rough cut
+
+A person may ask to annotate an agent's current cut before it is ready. For that request the agent sets
+`for_feedback` on `send_for_review`. The server verifies that the run acts for a workspace member. A measured,
+playable cut can then enter Review with warnings. The version keeps its actual QA verdict. Approval and client
+delivery remain separate decisions. The apps show warnings by version and let reviewers jump to the relevant frame.
+
+The optional `animation` profile replaces the talking-head fallback for narrative cuts. A reference, template or
+explicit timeline camera takes precedence. Faint edges alone are weak evidence of captions, so the contrast check
+looks for visible timeline text at that moment or sustained caption strokes in the render.

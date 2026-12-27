@@ -5,6 +5,7 @@ import {
   mixedIn,
   type ReviewWho,
   reviewTabsByWho,
+  reviewWarning,
   teamPeople,
   useAddReviewNote,
   useAddVoiceReviewNote,
@@ -954,16 +955,11 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     },
     [duration],
   );
-  const comments = useCommentSteps(
-    review.notes,
-    version,
-    nowMs,
-    (ms) => {
-      video.current?.pause();
-      seek(ms);
-    },
-    w,
-  );
+  const pauseAt = (ms: number) => {
+    video.current?.pause();
+    seek(ms);
+  };
+  const comments = useCommentSteps(review.notes, version, nowMs, pauseAt, w);
   const changeVersion = useCallback((v: number) => {
     setVersion(v);
     setNowMs(0);
@@ -1541,6 +1537,36 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           )}
         </div>
 
+        {shown?.warnings?.length ? (
+          <details key={version} className="vr-checks">
+            <summary className="vr-notes__title">
+              {w.warningsTitle} <span className="vr-muted">{shown.warnings.length}</span>
+            </summary>
+            <ul className="vr-notes__list">
+              {shown.warnings.map(({ code, atMs }) => {
+                const label = reviewWarning(w, code);
+                return (
+                  <li key={`${code}:${atMs}`} className="vr-note">
+                    {atMs !== null && (
+                      <button
+                        type="button"
+                        className="vr-note__time"
+                        aria-label={`${label} · ${timecode(atMs)}`}
+                        onClick={() => {
+                          pauseAt(atMs);
+                          video.current?.scrollIntoView?.({ block: "nearest" });
+                        }}
+                      >
+                        {timecode(atMs)}
+                      </button>
+                    )}
+                    <span className="vr-note__body">{label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ) : null}
         <section className="vr-notes" aria-label={w.notesTitle}>
           <h2 className="vr-notes__title">
             {w.notesTitle} {notes.length > 0 && <span className="vr-muted">{notes.length}</span>}
