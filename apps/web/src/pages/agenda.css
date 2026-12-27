@@ -107,7 +107,7 @@
 .agenda-write__facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2) var(--space-4);
   padding: 0 var(--space-4) var(--space-3);
 }
 .agenda-fact {
@@ -136,15 +136,6 @@ button.agenda-fact {
 }
 button.agenda-fact:hover {
   color: var(--vd-ink);
-}
-.agenda-fact--offer,
-button.agenda-fact--offer:hover {
-  color: var(--vd-accent);
-  font-weight: 600;
-}
-.agenda-fact--offer:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 /* ── The day ────────────────────────────────────────────────────────────── */

@@ -13,6 +13,8 @@ import {
   isGoAheadWord,
   isSmallTalk,
   pickAckLine,
+  plainGreeting,
+  recallQuery,
 } from "../src/quick-ack";
 import { cliAgent, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
@@ -25,6 +27,28 @@ afterEach(async () => {
 });
 
 const judgeKinds = () => (f.context.judge as ReturnType<typeof createFakeJudge>).calls.map((c) => c.kind);
+
+test("only a greeting on its own can start with the greeting tools", () => {
+  for (const body of ["@dev oi!", " @Dev: Olá… ", "Bom dia", "hello!"]) expect(plainGreeting(body, "dev")).toBe(true);
+  for (const body of [
+    "ok",
+    "sim",
+    "yes",
+    "obrigado",
+    "👍",
+    "@dev",
+    "@ops oi",
+    "@dev @ops oi",
+    "oi?",
+    "oi, crie um card",
+    "@dev oi!\nProssiga.",
+    "hello @dev",
+    "bom dia /skill:daily",
+    "Hey, send the quote.",
+    "oii@example.org",
+  ])
+    expect(plainGreeting(body, "dev")).toBe(false);
+});
 
 const agentMessages = () =>
   f.db
@@ -345,4 +369,19 @@ test("the run a request for a picture starts says so as it starts, so the pictur
   expect(thinking.some((e) => e.video && !e.image)).toBe(true);
   expect(thinking.at(-1)?.image).toBeUndefined();
   expect(thinking.at(-1)?.video).toBeUndefined();
+});
+
+test("only the addressed handle is removed for retrieval, and go-aheads and other people's handles survive", () => {
+  for (const [body, expected] of [
+    ["@DEV, bom dia!", ""],
+    ["oi", ""],
+    ["@dev ok", "ok"],
+    ["não", "não"],
+    ["@dev a @bia revisou?", "a @bia revisou?"],
+    ["@devops oi", "@devops oi"],
+    ["@dev oi, busque o contrato", "oi, busque o contrato"],
+    ["oi @bia", "oi @bia"],
+    ["o @dev revisou?", "o @dev revisou?"],
+  ] as const)
+    expect(recallQuery(body, "dev")).toBe(expected);
 });

@@ -111,9 +111,9 @@
   background: var(--side-hover);
 }
 .cp-nav__item[aria-current="page"] {
-  background: var(--vd-chosen, var(--side-chosen));
+  background: var(--cp-primary, var(--vd-chosen, var(--side-chosen)));
   box-shadow: var(--vd-pill-shadow, none);
-  color: var(--ink);
+  color: var(--cp-on-primary, var(--ink));
 }
 .cp-nav__item > span:first-of-type {
   flex: 1;
@@ -125,8 +125,8 @@
   height: 20px;
   padding: 0 6px;
   border-radius: var(--radius-full);
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
   font-size: 12px;
   font-weight: 700;
 }
@@ -179,13 +179,14 @@
   cursor: pointer;
 }
 
-/* The tab bar of a phone: three places, the app's own glass bar. */
+/* Older servers have no results tab. */
 .cp-tabbar {
   position: fixed;
   inset: auto var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom)) var(--space-3);
   z-index: 5;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding: var(--space-1);
   border-radius: 34px;
@@ -202,6 +203,7 @@
   align-items: center;
   gap: 2px;
   height: 58px;
+  padding-inline: 0;
   justify-content: center;
   border: 0;
   border-radius: 30px;
@@ -213,9 +215,9 @@
   cursor: pointer;
 }
 .cp-tabbar__item[aria-current="page"] {
-  background: var(--vd-chosen, var(--side-chosen));
+  background: var(--cp-primary, var(--vd-chosen, var(--side-chosen)));
   box-shadow: var(--vd-pill-shadow, none);
-  color: var(--ink);
+  color: var(--cp-on-primary, var(--ink));
 }
 .cp-tabbar__glyph {
   position: relative;
@@ -387,8 +389,8 @@
 }
 .cp-status[data-status="adjusted"],
 .cp-status[data-status="sent"] {
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
 }
 .cp-rows {
   display: flex;
@@ -642,8 +644,8 @@
   font-weight: 800;
 }
 .cp-line[aria-current] .cp-vtag {
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
 }
 .cp-hist__dot {
   flex: none;
@@ -706,8 +708,8 @@
   align-self: center;
 }
 .cp-markrow[data-draft] .cp-markrow__n {
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
 }
 .cp-where {
   display: inline-flex;
@@ -745,8 +747,8 @@
   height: 28px;
   border: 0;
   border-radius: 50%;
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
 }
 .cp-voice__wave {
   min-width: 0;
@@ -785,8 +787,8 @@
   margin: 0;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
   font-weight: 700;
 }
 
@@ -872,8 +874,8 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 .cp-pin[data-draft] {
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
   border-color: #000;
 }
 .cp-pin--mini {
@@ -1138,8 +1140,8 @@
   font-weight: 700;
 }
 .cp-month__cell[data-today] .cp-month__num {
-  background: var(--vd-accent, var(--action));
-  color: var(--vd-on-accent, var(--on-action));
+  background: var(--cp-accent, var(--vd-accent, var(--action)));
+  color: var(--cp-on-accent, var(--vd-on-accent, var(--on-action)));
 }
 .cp-event {
   display: flex;
@@ -1279,9 +1281,31 @@
 }
 
 /* ── Pieces of the live page ── */
+.cp-brand__words,
+.cp-side__foot {
+  overflow-wrap: anywhere;
+}
+.cp-brand:has(.cp-mark--team),
+.cp-row:has(> .cp-thumb:first-child) {
+  align-items: flex-start;
+}
+.cp-mark--team + .cp-brand__words strong,
+.cp-row > .cp-thumb:first-child + .cp-row__words strong {
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .cp-mark--team + .cp-brand__words strong,
+  .cp-row > .cp-thumb:first-child + .cp-row__words strong {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+.cp-mark--team img {
+  object-fit: contain;
+  background: var(--surface);
+}
 .cp-mark--team {
-  width: 32px;
-  height: 32px;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
 }
 .ig-slide video {
   cursor: pointer;
@@ -1481,4 +1505,33 @@
     display: flex;
     flex-direction: column;
   }
+}
+
+.cp-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.cp-results > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--card-pad);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+}
+.cp-results dt {
+  font-weight: 600;
+}
+.cp-results dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cp-results dd:first-of-type {
+  margin-top: auto;
+  font-size: var(--text-h1);
+  color: var(--ink);
+  font-weight: 700;
 }

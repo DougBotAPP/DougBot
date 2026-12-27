@@ -223,7 +223,9 @@ describe("read_conversation", () => {
     expect(latest).toContain("mensagem 4");
     expect(latest).not.toContain("mensagem 3");
     expect(latest).toContain(`ana in #general`);
+    expect(latest).toContain(`id=${said[5]?.id}`);
     expect(latest).toContain(messageLink(f.org.id, said[5] as { id: string; channelId: string }));
+    expect(latest).toContain("2026-");
     const around = (await read(ctx, { channel: "#general", around: said[1]?.createdAt.toISOString(), limit: 2 }))
       .content;
     expect(around).toContain("mensagem 1");

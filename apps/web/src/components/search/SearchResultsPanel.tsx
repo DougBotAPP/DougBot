@@ -9,18 +9,7 @@ import {
   searchChipLabel,
   searchTerms,
 } from "@dougbot/client/lib/search-filters";
-import {
-  Button,
-  CountChip,
-  DougSearch,
-  EmptyState,
-  Icon,
-  Menu,
-  MenuRadioGroup,
-  Message,
-  MessageText,
-  Select,
-} from "@dougbot/ui";
+import { Button, CountChip, EmptyState, Icon, Menu, MenuRadioGroup, Message, MessageText, Select } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,6 +22,7 @@ import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { groupHits, hitLink, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { SearchHitContext } from "./SearchHitContext";
+import { SearchRecovery } from "./SearchRecovery";
 import "./search.css";
 
 /**
@@ -185,7 +175,7 @@ export function SearchResultsPanel({
         </span>
         <div className="thread-head__text">
           <h1 className="channel__title thread-title" aria-live="polite">
-            {search.isSuccess || hits.length ? count : t("searchPage.panel.label")}
+            {ws.empty || hits.length ? count : t("searchPage.panel.label")}
           </h1>
           {what && (
             <span className="channel__topic thread-head__meta">
@@ -245,19 +235,9 @@ export function SearchResultsPanel({
             {t("searchPage.hint")}
           </EmptyState>
         )}
-        {ws.active && search.isLoading && <LoadingList count={4} avatar={false} />}
-        {ws.active && search.isError && !search.data && (
-          <ErrorState error={search.error} onRetry={() => void search.refetch()} />
-        )}
-        {ws.active && search.isSuccess && hits.length === 0 && (
-          <EmptyState
-            size="panel"
-            art={<DougSearch />}
-            actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
-          >
-            {t("searchPage.empty", { q: what })}
-          </EmptyState>
-        )}
+        {!hidden && <SearchRecovery ws={ws} />}
+        {ws.active && ws.pending && <LoadingList count={4} avatar={false} />}
+        {ws.active && search.isError && <ErrorState error={search.error} onRetry={() => void search.refetch()} />}
         {groupHits(hits).map(([kind, list]) =>
           kind === "message" ? (
             groupHitsByPlace(list).map((g) => {

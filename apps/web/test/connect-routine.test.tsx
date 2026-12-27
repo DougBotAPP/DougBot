@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { DEFAULT_PROACTIVITY, type ProactivityView } from "@dougbot/ui/proactivity";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -55,12 +56,15 @@ async function connected(api: ApiClient, connector = "stripe") {
 const made = async (api: ApiClient) => (await api.routines.list(ORG_ID)).filter((r) => r.name === ROUTINE);
 
 describe("the routine an app brings, at the end of connecting it (ADR 0242)", () => {
-  test("on, with the first agent that may run it; Done makes it in my DM and starts it, and Undo takes it back", async () => {
+  test("off until explicitly selected, with the first agent that may run it; Done makes it in my DM and starts it, and Undo takes it back", async () => {
     const { api } = workspace();
     const dialog = await connected(api);
     expect(within(dialog).getByText(ROUTINE)).toBeTruthy();
     expect(dialog.textContent).toContain("Ada confere recusas, reembolsos e contestações e te manda no privado.");
     const on = within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` });
+    expect(on.getAttribute("aria-checked")).toBe("false");
+    expect(dialog.textContent).toContain("Usa IA");
+    await click(on);
     expect(on.getAttribute("aria-checked")).toBe("true");
     expect(within(dialog).getByRole("combobox", { name: "Quem faz" }).textContent).toContain("Ada");
     expect(within(dialog).getByRole("combobox", { name: "Quando" }).textContent).toContain("De segunda a sexta");
@@ -106,6 +110,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     await act(async () => arrive());
     await settle(6);
     expect(within(dialog).queryByRole("status", { name: "Preparando a rotina…" })).toBeNull();
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     expect(within(dialog).getByRole("combobox", { name: "Quem faz" }).textContent).toContain("Ada");
     expect((within(dialog).getByRole("button", { name: "Pronto" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -113,6 +118,7 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
   test("another agent and another time, picked on the spot", async () => {
     const { api } = workspace();
     const dialog = await connected(api);
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
     await choose(within(dialog).getByRole("combobox", { name: "Quem faz" }), "Contas");
     expect(dialog.textContent).toContain("Contas confere recusas");
     await choose(within(dialog).getByRole("combobox", { name: "Quando" }), "Todos os dias, às 08:00");
@@ -123,10 +129,27 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     expect(JSON.stringify(routine?.trigger)).toContain("08:00");
   });
 
-  test("switched off, Pronto only closes", async () => {
+  test("the opt-out persists even before Done, so the background job cannot undo it", async () => {
     const { api } = workspace();
+    const view: ProactivityView = {
+      prefs: DEFAULT_PROACTIVITY,
+      items: [],
+      stats: { sent: 0, accepted: 0, dismissed: 0, ignored: 0, snoozed: 0, costUsd: 0 },
+    };
+    const declined: string[] = [];
+    api.proactivity = {
+      get: async () => view,
+      update: async (_org, patch) => {
+        if (patch.declineReview) declined.push(patch.declineReview);
+        return { ...view, declinedReviews: declined };
+      },
+      act: async () => view,
+    };
     const dialog = await connected(api);
     await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
+    await click(within(dialog).getByRole("switch", { name: `Criar a rotina ${ROUTINE}` }));
+    await settle(6);
+    expect(declined).toEqual(["conn-stripe"]);
     expect(within(dialog).queryByRole("combobox", { name: "Quem faz" })).toBeNull();
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
     await settle(8);
@@ -147,14 +170,27 @@ describe("the routine an app brings, at the end of connecting it (ADR 0242)", ()
     expect(within(dialog).getByRole("button", { name: "Pronto" })).toBeTruthy();
   });
 
-  test("an app that brings no routine ends as before", async () => {
+  test("an app without a specific template offers a private review", async () => {
     const { api } = workspace("notion");
     const before = (await api.routines.list(ORG_ID)).length;
+    const create = api.routines.create;
+    let extraRuns = 0;
+    api.routines.create = async (org, input) => {
+      expect(input.reviewId).toBe("conn-notion");
+      expect(input.reviewAi).toBe(true);
+      return { ...(await create(org, input)), reviewId: input.reviewId };
+    };
+    const runNow = api.routines.runNow;
+    api.routines.runNow = async (org, id) => {
+      extraRuns++;
+      return runNow(org, id);
+    };
     const dialog = await connected(api, "notion");
-    expect(within(dialog).queryByRole("switch")).toBeNull();
+    await click(within(dialog).getByRole("switch", { name: "Criar a rotina Resumo da conexão" }));
     await click(within(dialog).getByRole("button", { name: "Pronto" }));
     await settle(6);
-    expect(await api.routines.list(ORG_ID)).toHaveLength(before);
+    expect(await api.routines.list(ORG_ID)).toHaveLength(before + 1);
+    expect(extraRuns).toBe(0);
   });
 });
 
@@ -202,10 +238,10 @@ describe("a mailbox's routine, where its readers are chosen", () => {
     await click(
       within(within(who).getByRole("radiogroup", { name: "Nível de Ada" })).getByRole("radio", { name: "Ler" }),
     );
+    expect(routineSwitch().getAttribute("aria-checked")).toBe("false");
+    await click(routineSwitch());
     expect(routineSwitch().getAttribute("aria-checked")).toBe("true");
-    expect(who.textContent).toContain(
-      "Ada lê seus emails e te manda no privado o que precisa de resposta, já com rascunho.",
-    );
+    expect(who.textContent).toContain("Ada resume seus emails no privado, destaca prazos e sugere respostas.");
     // Only who reads it may run it.
     const agents = within(who).getByRole("combobox", { name: "Quem faz" });
     expect(agents.textContent).toContain("Ada");

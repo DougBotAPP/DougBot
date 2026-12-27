@@ -19,6 +19,19 @@ export const BYTES_PER_MS = (SAMPLE_RATE * BYTES_PER_SAMPLE) / 1000; // 32 bytes
 export const MIN_CHUNK_MS = 3_000;
 export const TARGET_CHUNK_MS = 9_000;
 export const MAX_CHUNK_MS = 20_000;
+export const INTERACTIVE = {
+  min: 1500,
+  target: 4500,
+  max: 10_000,
+  frame: 20,
+  preroll: 250,
+  /** Natural mid-sentence breath tolerance so Doug never slices a human's thought in half. */
+  silence: 750,
+  short: 200,
+  /** Sustained remote speech required to trigger local barge-in (ignores coughs, clicks and keyboard noise). */
+  bargeInMs: 260,
+  bargeInRms: 260,
+} as const;
 export const OVERLAP_MS = 300;
 export const DRIFT_CORRECTION_MS = 200;
 
@@ -86,7 +99,17 @@ export class SpeakerAudioCapturer {
   private stopped = false;
   private startedAtMonoMs = 0;
   private totalSamplesMs = 0;
-  private chunkStartMs = 0;
+  private pending = Promise.resolve();
+  private partial = new Uint8Array();
+  private voicedMs = 0;
+  private quietMs = 0;
+  private speaking = false;
+  private participantActive = false;
+  private lastParticipantVoiceAtMs: number | null = null;
+  private assistantSpeaking = false;
+  private bargeInVoicedMs = 0;
+  private bargeInFired = false;
+  private preroll = new Uint8Array();
   private pcmChunks: Uint8Array[] = [];
   private pcmBytes = 0;
   private overlapTail: Uint8Array = new Uint8Array(0);
@@ -99,8 +122,35 @@ export class SpeakerAudioCapturer {
     private readonly callbacks: {
       onChunk: (chunk: AudioChunkReady) => void;
       onDriftGap: (startMs: number, endMs: number) => void;
+      /** Real-time remote speech state changes (20 ms VAD resolution) for floor-wait & attentive avatar. */
+      onParticipantSpeech?: (speaking: boolean, speaker: string) => void;
+      /** Fired when a participant speaks continuously over Doug (>= 260 ms) so Doug yields immediately. */
+      onBargeIn?: (speaker: string) => void;
     },
+    private readonly options: { interactive?: boolean } = {},
   ) {}
+
+  /** Informs the capturer whether Doug is currently speaking so sustained remote audio triggers barge-in. */
+  setAssistantSpeaking(speaking: boolean) {
+    if (this.assistantSpeaking === speaking) return;
+    this.assistantSpeaking = speaking;
+    this.bargeInVoicedMs = 0;
+    this.bargeInFired = false;
+  }
+
+  /** Live snapshot of remote speech activity on the meeting audio monitor. */
+  getSpeechActivity(): { speaking: boolean; silenceMs: number | null; speaker: string | null } {
+    const silenceMs = this.participantActive
+      ? 0
+      : this.lastParticipantVoiceAtMs !== null
+        ? Math.max(0, Math.round(performance.now() - this.lastParticipantVoiceAtMs))
+        : null;
+    return {
+      speaking: this.participantActive,
+      silenceMs,
+      speaker: this.currentSpeaker || null,
+    };
+  }
 
   setPaused(paused: boolean) {
     if (this.paused === paused) return;
@@ -111,12 +161,14 @@ export class SpeakerAudioCapturer {
       this.pcmBytes = 0;
       this.overlapTail = new Uint8Array(0);
       this.speakerMs.clear();
+      this.partial = new Uint8Array();
+      this.resetVoice();
     }
   }
 
   /** Called by the DOM poller (~250 ms) with the currently active speaker name(s). */
   observeSpeaker(speakerName: string) {
-    const now = Date.now();
+    const now = performance.now();
     if (this.lastSpeakerTickMs === 0) this.lastSpeakerTickMs = now;
     const dt = Math.max(0, Math.min(2000, now - this.lastSpeakerTickMs));
     this.lastSpeakerTickMs = now;
@@ -128,7 +180,12 @@ export class SpeakerAudioCapturer {
     }
 
     const bufferedMs = this.pcmBytes / BYTES_PER_MS;
-    if (norm && this.currentSpeaker && norm !== this.currentSpeaker && bufferedMs >= MIN_CHUNK_MS) {
+    if (
+      norm &&
+      this.currentSpeaker &&
+      norm !== this.currentSpeaker &&
+      bufferedMs >= (this.options.interactive ? INTERACTIVE.min : MIN_CHUNK_MS)
+    ) {
       void this.flushChunk();
     }
     if (norm) this.currentSpeaker = norm;
@@ -136,8 +193,7 @@ export class SpeakerAudioCapturer {
 
   start() {
     if (this.proc || this.stopped) return;
-    this.startedAtMonoMs = Date.now();
-    this.chunkStartMs = 0;
+    this.startedAtMonoMs = performance.now();
     this.proc = Bun.spawn(
       [
         "parec",
@@ -163,93 +219,152 @@ export class SpeakerAudioCapturer {
         if (done || this.stopped) break;
         if (!value || value.byteLength === 0) continue;
 
-        const chunkMs = value.byteLength / BYTES_PER_MS;
-        this.totalSamplesMs += chunkMs;
-
-        // Sample clock vs monotonic clock drift check (> 200 ms corrected with silence + gap)
-        const monoElapsedMs = Date.now() - this.startedAtMonoMs;
-        const driftMs = monoElapsedMs - this.totalSamplesMs;
+        const driftMs =
+          performance.now() - this.startedAtMonoMs - this.totalSamplesMs - value.byteLength / BYTES_PER_MS;
         if (driftMs > DRIFT_CORRECTION_MS) {
-          const padMs = Math.min(5000, Math.floor(driftMs));
-          const gapStart = Math.round(this.totalSamplesMs);
-          this.totalSamplesMs += padMs;
-          if (!this.paused) {
-            this.callbacks.onDriftGap(gapStart, Math.round(this.totalSamplesMs));
-          }
+          const start = Math.round(this.totalSamplesMs);
+          const pad = Math.min(5000, Math.floor(driftMs));
+          if (!this.paused) this.callbacks.onDriftGap(start, start + pad);
+          this.acceptPcm(new Uint8Array(pad * BYTES_PER_MS));
         }
-
-        if (this.paused) continue;
-
-        this.pcmChunks.push(value);
-        this.pcmBytes += value.byteLength;
-        const bufferedMs = this.pcmBytes / BYTES_PER_MS;
-
-        if (bufferedMs >= MAX_CHUNK_MS) {
-          await this.flushChunk();
-        } else if (bufferedMs >= TARGET_CHUNK_MS && !hasSpeechEnergy(value, 140)) {
-          // Natural pause boundary between target (9 s) and max (20 s)
-          await this.flushChunk();
-        }
+        this.acceptPcm(value);
       }
     } finally {
       reader.releaseLock();
     }
   }
 
-  async flushChunk() {
-    if (this.pcmBytes < MIN_CHUNK_MS * BYTES_PER_MS * 0.5) return;
-    const chunks = this.pcmChunks;
-    const bodyBytes = this.pcmBytes;
-    const tail = this.overlapTail;
-    const startMs = Math.max(0, Math.round(this.chunkStartMs));
-    const durationMs = Math.round((tail.byteLength + bodyBytes) / BYTES_PER_MS);
-    const endMs = startMs + durationMs;
+  private resetVoice() {
+    this.voicedMs = 0;
+    this.quietMs = 0;
+    this.speaking = false;
+    this.bargeInVoicedMs = 0;
+    this.bargeInFired = false;
+    if (this.participantActive) {
+      this.participantActive = false;
+      this.callbacks.onParticipantSpeech?.(false, this.currentSpeaker);
+    }
+    this.preroll = new Uint8Array();
+  }
 
+  /** PCM arrives in arbitrary pipe reads. Only complete 20 ms frames advance the interactive detector. */
+  acceptPcm(value: Uint8Array) {
+    if (this.stopped) return;
+    if (this.paused) {
+      this.totalSamplesMs += value.length / BYTES_PER_MS;
+      return;
+    }
+    if (!this.options.interactive) {
+      this.totalSamplesMs += value.length / BYTES_PER_MS;
+      this.pcmChunks.push(value);
+      this.pcmBytes += value.length;
+      const ms = this.pcmBytes / BYTES_PER_MS;
+      if (ms >= MAX_CHUNK_MS || (ms >= TARGET_CHUNK_MS && !hasSpeechEnergy(value, 140))) void this.flushChunk();
+      return;
+    }
+    const p = INTERACTIVE;
+    const frameBytes = p.frame * BYTES_PER_MS;
+    const bytes = Buffer.concat([this.partial, value]);
+    let offset = 0;
+    for (; offset + frameBytes <= bytes.length; offset += frameBytes) {
+      const frame = bytes.subarray(offset, offset + frameBytes);
+      this.totalSamplesMs += p.frame;
+      this.speaking = hasSpeechEnergy(frame, this.speaking ? 140 : 220);
+      if (this.speaking) {
+        this.lastParticipantVoiceAtMs = performance.now();
+        if (!this.participantActive) {
+          this.participantActive = true;
+          this.callbacks.onParticipantSpeech?.(true, this.currentSpeaker);
+        }
+        if (this.assistantSpeaking && !this.bargeInFired && hasSpeechEnergy(frame, p.bargeInRms)) {
+          this.bargeInVoicedMs += p.frame;
+          if (this.bargeInVoicedMs >= p.bargeInMs) {
+            this.bargeInFired = true;
+            this.callbacks.onBargeIn?.(this.currentSpeaker);
+          }
+        }
+      } else {
+        this.bargeInVoicedMs = Math.max(0, this.bargeInVoicedMs - p.frame);
+        if (this.participantActive && this.quietMs >= 300) {
+          this.participantActive = false;
+          this.callbacks.onParticipantSpeech?.(false, this.currentSpeaker);
+        }
+      }
+      if (!this.speaking && !this.pcmBytes) {
+        this.preroll = Buffer.concat([this.preroll, frame]).subarray(-p.preroll * BYTES_PER_MS);
+        this.overlapTail = new Uint8Array();
+        continue;
+      }
+      if (!this.pcmBytes && this.preroll.length) {
+        this.pcmChunks.push(this.preroll);
+        this.pcmBytes += this.preroll.length;
+      }
+      this.pcmChunks.push(frame);
+      this.pcmBytes += frame.length;
+      this.voicedMs += this.speaking ? p.frame : 0;
+      this.quietMs = this.speaking ? 0 : this.quietMs + p.frame;
+      const elapsed = this.pcmBytes / BYTES_PER_MS;
+      const boundary = this.quietMs >= p.silence;
+      if (elapsed >= p.max || (boundary && (elapsed >= p.target || this.voicedMs >= p.short))) void this.flushChunk();
+      else if (boundary) {
+        // A click followed by silence must not accumulate toward the next short utterance.
+        this.pcmChunks = [];
+        this.pcmBytes = 0;
+        this.speakerMs.clear();
+        this.resetVoice();
+      }
+    }
+    this.partial = new Uint8Array(bytes.subarray(offset));
+  }
+
+  flushChunk(): Promise<void> {
+    if (!this.pcmBytes || (!this.options.interactive && this.pcmBytes < MIN_CHUNK_MS * BYTES_PER_MS * 0.5))
+      return this.pending;
+    const body = Buffer.concat(this.pcmChunks, this.pcmBytes);
     this.pcmChunks = [];
     this.pcmBytes = 0;
-    this.chunkStartMs = Math.max(0, endMs - OVERLAP_MS);
-
-    const speakerSnapshot = [...this.speakerMs.entries()]
+    const speakers = [...this.speakerMs.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([name, shareMs]) => ({ name, shareMs }));
+      .map(([name, shareMs]) => ({ name, shareMs: Math.round(shareMs) }));
     this.speakerMs.clear();
-
-    const combined = new Uint8Array(tail.byteLength + bodyBytes);
-    combined.set(tail, 0);
-    let offset = tail.byteLength;
-    for (const c of chunks) {
-      combined.set(c, offset);
-      offset += c.byteLength;
+    const voiced = this.options.interactive ? this.voicedMs >= INTERACTIVE.short : hasSpeechEnergy(body);
+    this.resetVoice();
+    if (!voiced) {
+      this.overlapTail = new Uint8Array();
+      return this.pending;
     }
-
-    const overlapBytes = Math.min(combined.byteLength, OVERLAP_MS * BYTES_PER_MS);
-    this.overlapTail = combined.slice(combined.byteLength - overlapBytes);
-
-    if (!hasSpeechEnergy(combined)) return; // Silence = zero STT cost
-
-    const encoded = await encodePcmToWebmOpus(combined);
-    if (encoded.byteLength === 0) return;
-
-    const confidence: "high" | "medium" | "low" =
-      speakerSnapshot.length === 1 ? "high" : speakerSnapshot.length > 1 ? "low" : "medium";
-    this.callbacks.onChunk({
-      bytes: encoded,
-      contentType: "audio/webm",
-      startMs,
-      endMs,
-      durationMs,
-      speakers: speakerSnapshot.slice(0, 2),
-      confidence,
-    });
+    // Never use the previous utterance as evidence of fresh speech.
+    const combined = Buffer.concat([this.overlapTail, body]);
+    this.overlapTail = new Uint8Array(combined.subarray(-OVERLAP_MS * BYTES_PER_MS));
+    const durationMs = Math.round(combined.length / BYTES_PER_MS);
+    const endMs = Math.round(this.totalSamplesMs);
+    const startMs = Math.max(0, endMs - durationMs);
+    this.pending = this.pending
+      .then(async () => {
+        const bytes = await encodePcmToWebmOpus(combined);
+        if (!bytes.length) throw new Error("empty audio encode");
+        this.callbacks.onChunk({
+          bytes,
+          contentType: "audio/webm",
+          startMs,
+          endMs,
+          durationMs,
+          speakers: speakers.slice(0, 2),
+          confidence: speakers.length === 1 ? "high" : speakers.length > 1 ? "low" : "medium",
+        });
+      })
+      .catch(() => this.callbacks.onDriftGap(startMs, endMs));
+    return this.pending;
   }
 
   async stop() {
     this.stopped = true;
-    if (!this.paused) await this.flushChunk().catch(() => {});
     try {
       this.proc?.kill();
     } catch {}
     this.proc = null;
+    if (!this.paused) await this.flushChunk();
+    await this.pending;
   }
 }
 

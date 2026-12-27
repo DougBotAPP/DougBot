@@ -239,6 +239,21 @@ export function InstructionProposalCard({ ids, review = false }: { ids: string[]
       }
     />
   );
+  if (only?.target.type === "memory") {
+    return (
+      <View style={styles.correction}>
+        <Text variant="body" style={styles.bold}>
+          {lead}
+        </Text>
+        {change?.content}
+        {buttons || (
+          <Text variant="footnote" tone="muted">
+            {rowStatus(t, only)}
+          </Text>
+        )}
+      </View>
+    );
+  }
   if (review) {
     return (
       <>
@@ -306,7 +321,8 @@ function ProseDiff({ lines }: { lines: ChangedLine[] }) {
   );
 }
 
-const isTextRow = (p: Proposal) => p.target.type === "agent_instructions" || p.target.type === "org_context";
+const isTextRow = (p: Proposal) =>
+  p.target.type === "memory" || p.target.type === "agent_instructions" || p.target.type === "org_context";
 
 /** What a role or access row changes: "Função: Dev → Revisora", or a chip per app turned on or off. */
 function SettingChange({ p }: { p: Proposal }) {
@@ -332,6 +348,7 @@ function SettingChange({ p }: { p: Proposal }) {
 }
 
 const styles = StyleSheet.create({
+  correction: { gap: 12 },
   steps: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   /** A row's first line, as tall as its switch: the face, the name and the state sit centered on it. */

@@ -19,6 +19,7 @@ import { LabModelPickerButton } from "@/components/ai/LabModelPicker";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
+import { useDmGuide } from "@/components/DmGuide";
 import { ErrorState } from "@/components/Loading";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { SessionTabs } from "@/components/lab/SessionTabs";
@@ -27,6 +28,7 @@ import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
+import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDmTabs } from "@/hooks/useDmTabs";
@@ -81,6 +83,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   // An agent named in capitals reads as a name here as in its row and its messages (`shownName`).
   const name = "agentId" in target ? shownName(stored) : stored;
   const rightHand = isRightHand(agent);
+  const guide = useDmGuide(rightHand && !!agent && canTalk(agent));
   // A new agent's setup checklist (ADR 0155 §2) for whoever sets it up: its greeting and the checklist on top.
   const setup = useSetupSteps(agent).length > 0;
   // Its DM is open, from its row or any other way in: its row's "Novo" goes.
@@ -122,6 +125,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         ? t("dm.subtitle", { role, owner: owner.name })
         : t("dm.subtitleNoOwner", { role })
     : undefined;
+  const activeChannel = parallel?.active ?? dmData.channelId;
+  const tools = (
+    <>
+      <ChannelThreadsButton key={activeChannel} channelId={activeChannel} />
+      {guide.button}
+    </>
+  );
   const header = ({
     onSearch,
     side,
@@ -154,6 +164,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           </DmWho>
           {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} parallel={parallel} />}
           <div className="lab-head__end">
+            {tools}
             {/* The model picker stays in calm chat too (docs/adr/doug-0046, addendum 2026-12-09): which AI answers is
                 a choice the person makes, not a trace of the work. */}
             {talkableAgent && agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
@@ -222,6 +233,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               beside the chat, or one tap away on a phone), so the line of glyphs keeps to one row. */}
             {agent && !rightHand && !sideSays && <ModelPickerButton agent={agent} className="channel__brain" />}
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
+            {tools}
             {/* The same field as a channel's, held to this DM. */}
             <HeaderSearch channelId={dmData.channelId} onOpen={onSearch} searching={searching} dm />
             {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); sessions and Doug phone calls only for reachable agents. */}
@@ -254,7 +266,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </header>
     );
   };
-  const activeChannel = parallel?.active ?? dmData.channelId;
   return (
     <ChannelPage
       channelId={activeChannel}
@@ -269,6 +280,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       }}
       chrome={{
         header,
+        guide: guide.steps,
         newTab: parallel?.create,
         takeInitial: parallel?.takeInitial,
         composerTarget: name,

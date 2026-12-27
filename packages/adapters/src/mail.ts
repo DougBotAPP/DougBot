@@ -46,6 +46,8 @@ export interface MailSummary {
   snippet: string;
   unread: boolean;
   flagged?: boolean;
+  important?: boolean;
+  promotional?: boolean;
   hasAttachments: boolean;
 }
 

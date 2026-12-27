@@ -147,6 +147,8 @@ function toMailSummary(msg: GmailRawMessage, textFallback = "", hasAttachments =
     snippet: snippetOf(msg.snippet || textFallback),
     unread: labels.includes("UNREAD"),
     flagged: labels.includes("STARRED"),
+    ...(labels.includes("IMPORTANT") ? { important: true } : {}),
+    ...(labels.includes("CATEGORY_PROMOTIONS") ? { promotional: true } : {}),
     hasAttachments,
   };
 }

@@ -6,7 +6,7 @@ import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
 import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { WHO_GIVES_WORK_HEADING } from "../who-gives-work";
-import { type MemoryLine, memoryLineOf } from "./held-memory";
+import { type MemoryLine, memoryLineOf, sessionMemorySql } from "./held-memory";
 import { contextSections } from "./turn-context";
 
 /**
@@ -31,7 +31,7 @@ export const DELIVERY_HEADING = "# Delivering files";
  * that repeated its own reply and uploaded its scratch script, a third of what it wrote.
  */
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
-Before your final answer, attach every file the person asked for or needs to have (what you made or changed for them) with upload_file, or save it with create_artifact. Never substitute a local path or pasted contents. An answer that fits in your reply goes in the reply alone: no document that repeats it. Your working scripts and notes stay on your computer unless they are what was asked for.`;
+Before replying, deliver every requested or needed file via upload_file or create_artifact. Never substitute local paths or pasted contents. Keep chat-sized answers in chat alone. Keep working scripts and notes local unless requested.`;
 
 const AVAILABLE_SKILLS_RE = /^Available skills/i;
 
@@ -257,21 +257,8 @@ export async function essentialMemory(
     .from(contextItems)
     .where(
       and(
-        eq(contextItems.orgId, where.orgId),
-        eq(contextItems.status, "active"),
-        eq(contextItems.disputed, false),
-        or(
-          eq(contextItems.agentId, where.agentId),
-          and(eq(contextItems.scopeType, "agent"), eq(contextItems.scopeId, where.agentId)),
-        ),
-        sql`${contextItems.scopeType} <> 'person'`,
-        sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
+        sessionMemorySql(where),
         reviewActive ? or(eq(contextItems.inclusion, "essential"), eq(contextItems.pinned, true)) : undefined,
-        or(
-          sql`cardinality(${contextItems.channelIds}) = 0`,
-          sql`${where.channelId}::uuid = any(${contextItems.channelIds})`,
-        ),
-        isNull(contextItems.supersededBy),
       ),
     )
     .orderBy(
@@ -422,49 +409,4 @@ export async function jobSkills(
       body: cliSkillBody(r.houseSkill, r.body),
     }))
     .filter((s) => s.body.trim().length > 0);
-}
-
-/**
- * A replacement transcript (doug-0092), after the history reader has scoped and scrubbed it. The CLI can
- * look up complete messages by text. Keep lookup ids on excerpts, attachments, work receipts and the latest
- * exchange. Don't touch the other packet formats (routine, checkpoint or new chat).
- */
-export function leanHandoff(packet: string): string {
-  const opening = "Continue this DougBot conversation.\nThe conversation so far (previous conversation excerpts).";
-  if (!packet.startsWith(opening)) return packet;
-  const recent = "\n--- recent messages ---\n\n";
-  const older = "\n\n--- older excerpts ---";
-  const steps = "\n\n--- captured work steps ---\n\n";
-  // A delimiter in quoted conversation text makes the structure ambiguous. Keep the original in that case.
-  const [header, messages, extra] = packet.split(recent);
-  if (!header || !messages || extra !== undefined) return packet;
-  const [body, rest, more] = messages.split(older);
-  if (!body || !rest || more !== undefined) return packet;
-  const [excerpts, work, duplicate] = rest.split(steps);
-  if (excerpts === undefined || !work || duplicate !== undefined) return packet;
-
-  const rows = body.split(/\n\n(?=\[messageId: )/);
-  const receipts = new Set([...work.matchAll(/^\[messageId: ([^\]]+)\]$/gm)].map((m) => m[1]));
-  const latest = new Set<string>();
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i] ?? "";
-    const match = /^\[messageId: ([a-f0-9-]{36})\]\n(?=\[\d{4}-\d\d-\d\dT[\d:.]+Z\] (user|assistant)\b)/.exec(row);
-    if (!match?.[1] || !match[2]) return packet;
-    const id = match[1];
-    const author = match[2];
-    if (latest.has(author) && !receipts.has(id) && !row.includes("[... omitted") && !row.includes("[attachment:"))
-      rows[i] = row.slice(match[0].length);
-    latest.add(author);
-  }
-  return [
-    header.replace(
-      "Omitted details remain available: discover history_search and history_read. They read all messages of this conversation. Excerpts are not a complete summary.",
-      "Partial history. Find any message here with history_search, then history_read by messageId.",
-    ),
-    recent,
-    rows.join("\n\n"),
-    ...(excerpts ? [older, excerpts] : []),
-    steps,
-    work,
-  ].join("");
 }

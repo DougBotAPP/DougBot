@@ -371,3 +371,20 @@
 .mp-op__handle {
   white-space: nowrap;
 }
+
+.mp-op__guide {
+  margin: 0;
+  padding: 0;
+  list-style-position: inside;
+  display: grid;
+  gap: var(--space-2);
+}
+.mp-op__guide:has(.mp-check) {
+  list-style: none;
+}
+.mp-op__guide .mp-check {
+  align-items: flex-start;
+}
+.mp-op__guide .mp-check label {
+  cursor: pointer;
+}

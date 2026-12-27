@@ -1,4 +1,5 @@
 import { cutText } from "./format";
+import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
 
 /**
@@ -62,6 +63,24 @@ export function isGoAheadWord(body: string): boolean {
     .replace(/[!.?,;~…\s]+$/u, "")
     .replace(/\s+/g, " ");
   return GO_AHEAD.test(text);
+}
+
+function withoutAddressee(body: string, handle: string) {
+  const address = /^\s*@([a-z0-9_-]+)(?=[\s,:!?]|$)[,:]?\s*/i.exec(body);
+  return address?.[1]?.toLowerCase() === handle.toLowerCase() ? body.slice(address[0].length) : body;
+}
+
+/** A salutation alone. No assent, emoji, other addressee or request can select the greeting catalog. */
+export function plainGreeting(body: string, handle: string) {
+  const text = withoutAddressee(body, handle).trim();
+  return text.length <= 40 && /^(?:oi+|ol[aá]|opa|bom dia|boa tarde|boa noite|hi|hey|hello)[!.…]*$/i.test(text);
+}
+
+/** Search for the request, without the addressee. A plain greeting can match hundreds of unrelated notes
+ * by handle alone. Replies that could answer a question and mentions of other agents keep their words. */
+export function recallQuery(body: string, handle: string): string {
+  const text = withoutAddressee(body, handle);
+  return !text.includes("@") && isSmallTalk(text) && !isGoAheadWord(text) ? "" : text;
 }
 
 /**
@@ -591,7 +610,7 @@ export async function asksForWork(
       late,
     ]);
     if (answers === "late") return false;
-    return (answers.work?.noul ?? 0) >= QUICK_ACK_THRESHOLD;
+    return (answers.work?.noul ?? 0) >= tunedBar("quick_ack", QUICK_ACK_THRESHOLD);
   } catch {
     return false;
   } finally {

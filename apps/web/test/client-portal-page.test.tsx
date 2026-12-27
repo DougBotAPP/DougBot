@@ -45,7 +45,7 @@ const post = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-function serve(posts: unknown[], source: string | null = null) {
+function serve(posts: unknown[], source: string | null = null, extra: Record<string, unknown> = {}) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -56,6 +56,7 @@ function serve(posts: unknown[], source: string | null = null) {
         team: { name: "Estúdio Farol" },
         client: { name: "Café Aurora", handle: "cafeaurora", logo: false },
         posts,
+        ...extra,
         notices: [{ id: "n1", kind: "new_post", postId: "p1", version: 1, at: "2026-12-01T12:00:00Z", read: false }],
       });
     }
@@ -286,4 +287,57 @@ describe("the client's page", () => {
     await settle(4);
     expect(view.getAllByText(/Café Aurora/).length).toBeGreaterThan(0);
   });
+});
+
+test("the agency mark and report use only the client's own page and open the period's publications", async () => {
+  const logo = "data:image/png;base64,AAAA";
+  const calls = serve(
+    [
+      post({ status: "published", publishedAt: "2026-12-01T10:00:00Z" }),
+      post({ id: "old", title: "Campanha antiga", status: "published", publishedAt: "2026-10-01T10:00:00Z" }),
+    ],
+    null,
+    {
+      team: { name: "Estúdio Sol", logo, primary: "#ffffff", accent: "#252525" },
+      report: {
+        from: "2026-11-02T10:00:00Z",
+        to: "2026-12-02T10:00:00Z",
+        current: { sent: 2, changes: 1, approved: 1, published: 1 },
+        previous: { sent: 12, changes: 7, approved: 10, published: 8 },
+      },
+    },
+  );
+  const view = render(<ClientPortalPage token="tok-123" />);
+  await settle(4);
+  expect(view.container.querySelector(".cp-brand img")?.getAttribute("src")).toBe(logo);
+  expect(view.container.querySelector<HTMLElement>(".cp")?.style.getPropertyValue("--cp-primary")).toBe("#ffffff");
+  await act(async () => fireEvent.click(view.getByRole("button", { name: /Relatório|Results|Resumo/ })));
+  expect(view.container.querySelector(".cp-results")?.textContent).toContain("12");
+  expect(view.queryByText("Campanha antiga")).toBeNull();
+  expect(calls.map((c) => c.url)).toEqual(["/p/api/tok-123"]);
+  await act(async () => fireEvent.click(view.getByText("Campanha de Verão")));
+  await settle(3);
+  expect(calls.some((c) => c.url === "/p/api/tok-123/posts/p1/open")).toBe(true);
+});
+
+test("the shared results link opens an empty report and changing tokens clears it before the next reply", async () => {
+  const previous = window.location.href;
+  try {
+    window.history.replaceState(null, "", "#resultados");
+    const counts = { sent: 0, changes: 0, approved: 0, published: 0 };
+    serve([], null, {
+      report: { from: "2026-11-02T10:00:00Z", to: "2026-12-02T10:00:00Z", current: counts, previous: counts },
+    });
+    const view = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(view.container.querySelector(".cp-results")).toBeTruthy();
+    expect(view.getByText(/Ainda não há publicações|Nothing was published/)).toBeTruthy();
+    globalThis.fetch = (async () => new Response(null, { status: 404 })) as unknown as typeof fetch;
+    view.rerender(<ClientPortalPage token="another" />);
+    expect(view.container.querySelector(".cp-results")).toBeNull();
+    expect(document.title).not.toContain("Café Aurora");
+    await settle(2);
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
 });
