@@ -25,6 +25,12 @@ export interface MarketplaceAppearance {
   shape?: string;
 }
 
+export interface MarketplaceOperationGuide<T = string> {
+  indicators: T[];
+  examples: T[];
+  checklist: T[];
+}
+
 export interface MarketplaceKnowledgeItem {
   kind: "rule" | "lesson" | "fact" | "preference" | "note";
   title: string;

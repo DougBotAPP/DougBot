@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { invalidateChannelLatest } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { NotFoundError, ValidationError } from "../errors";
@@ -12,6 +12,7 @@ import type { Approval } from "../tools/gateway";
 import {
   type ConsolidateResult,
   changesPermissions,
+  checkContent,
   consolidateItem,
   looksLikeSecret,
   type MemoryJudging,
@@ -75,6 +76,71 @@ export async function learnFromRefusal(
   return res;
 }
 
+// Keep the full correction for search and expand. The earlier reply is only
+// context and cannot close the quote early (e.g. a JSON field in the reply).
+export function correctionContent(reply: string, correction: string) {
+  return `A person corrected "${excerpt(reply).replaceAll('"', "”")}": ${correction}`;
+}
+
+// A vote on a later reply is weak evidence, not proof of causation. Count only
+// the correcting person's current votes in this channel, once per run and sign.
+// Removed reactions, deleted replies and agent reactions contribute nothing.
+export async function correctionFeedback(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  channelId: string,
+  ids: string[],
+) {
+  const scores = new Map<string, number>();
+  if (!ids.length) return scores;
+  const rows = await db
+    .select({
+      id: contextItems.id,
+      positive:
+        sql<number>`count(distinct ${contextUsage.runId}) filter (where ${messageReactions.reaction} = '+1')`.mapWith(
+          Number,
+        ),
+      negative:
+        sql<number>`count(distinct ${contextUsage.runId}) filter (where ${messageReactions.reaction} = '-1')`.mapWith(
+          Number,
+        ),
+    })
+    .from(contextItems)
+    .innerJoin(contextUsage, and(eq(contextUsage.orgId, orgId), eq(contextUsage.itemId, contextItems.id)))
+    .innerJoin(
+      messages,
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.agentRunId, contextUsage.runId),
+        eq(messages.channelId, channelId),
+        eq(messages.authorAgentId, agentId),
+        isNull(messages.deletedAt),
+      ),
+    )
+    .innerJoin(
+      messageReactions,
+      and(
+        eq(messageReactions.orgId, orgId),
+        eq(messageReactions.messageId, messages.id),
+        eq(messageReactions.userId, contextItems.createdById),
+        inArray(messageReactions.reaction, ["+1", "-1"]),
+      ),
+    )
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        eq(contextItems.agentId, agentId),
+        eq(contextItems.createdByKind, "person"),
+        inArray(contextItems.id, ids),
+      ),
+    )
+    .groupBy(contextItems.id);
+  for (const { id, positive, negative } of rows)
+    scores.set(id, (0.02 * (positive - negative)) / (positive + negative + 2));
+  return scores;
+}
+
 /**
  * A person corrects an agent's reply ("edits to an agent's output"): stored
  * as a verified lesson for that agent, with the reply and the correction as
@@ -94,6 +160,7 @@ export async function correctAgentMessage(
     throw new ValidationError("Only agent replies can be corrected");
   const text = correction.trim();
   if (!text) throw new ValidationError("The correction is empty");
+  checkContent(text);
   const res = await consolidateItem(
     deps.db,
     {
@@ -103,7 +170,7 @@ export async function correctAgentMessage(
       scopeId: message.authorAgentId,
       agentId: message.authorAgentId,
       subject: `correction ${excerpt(text, 80)}`,
-      content: `A person corrected "${excerpt(message.body)}": ${excerpt(text, 500)}`,
+      content: correctionContent(message.body, text),
       sourceIds: [message.id],
       channelIds: [message.channelId],
       trust: "high",
@@ -294,25 +361,25 @@ export async function recordContextUse(
   used: string[] = itemIds,
 ) {
   if (itemIds.length === 0) return;
-  await db
-    .insert(contextUsage)
-    .values(itemIds.map((itemId) => ({ orgId, runId, itemId })))
-    .onConflictDoNothing();
-  const counted = itemIds.filter((id) => used.includes(id));
-  const sent = itemIds.filter((id) => !used.includes(id));
-  if (counted.length > 0)
-    await db
-      .update(contextItems)
-      .set({
-        useCount: sql`${contextItems.useCount} + 1`,
-        // Each use moves it less the more it already has, so the most used items stop climbing (ADR 0120).
-        relevance: sql`${contextItems.relevance} + 0.05 * (1 - ${contextItems.relevance})`,
-        lastUsedAt: new Date(),
-      })
-      .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, counted)));
-  if (sent.length > 0)
-    await db
-      .update(contextItems)
-      .set({ lastUsedAt: new Date() })
-      .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, sent)));
+  const uniqueIds = [...new Set(itemIds)];
+  const usedSet = new Set(used);
+  const counted = uniqueIds.filter((id) => usedSet.has(id));
+  const allLit = `{${uniqueIds.join(",")}}`;
+  const countedLit = `{${counted.join(",")}}`;
+  const now = new Date();
+  // Single atomic CTE: logs usage and refreshes relevance/use_count/last_used_at in one round-trip.
+  await db.execute(sql`
+    with ins as (
+      insert into ${contextUsage} (org_id, run_id, item_id)
+      select ${orgId}::uuid, ${runId}::uuid, u.id
+      from unnest(${allLit}::uuid[]) as u(id)
+      on conflict do nothing
+    )
+    update ${contextItems}
+    set
+      use_count = case when ${contextItems.id} = any(${countedLit}::uuid[]) then ${contextItems.useCount} + 1 else ${contextItems.useCount} end,
+      relevance = case when ${contextItems.id} = any(${countedLit}::uuid[]) then ${contextItems.relevance} + 0.05 * (1 - ${contextItems.relevance}) else ${contextItems.relevance} end,
+      last_used_at = ${now}
+    where ${contextItems.orgId} = ${orgId}::uuid and ${contextItems.id} = any(${allLit}::uuid[])
+  `);
 }

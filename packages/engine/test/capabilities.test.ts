@@ -81,6 +81,9 @@ test("a CLI session's text: the same rules in fewer words, only the tools behind
   expect(compact).toContain("- Files (Drive): file_artifacts, share_artifact");
   expect(compact).toContain("- Connected apps: Asana");
   expect(compact).not.toContain("asana_tool_");
+  expect(compact.match(/\bgithub_merge_pr\b/g)).toHaveLength(1);
+  expect(compact).toMatch(/Done at once, no approval .*: update_routine\./);
+  expect(compact).not.toMatch(/^- Schedule and reminders: .*update_routine/m);
   // Each rule of the long text is still said.
   for (const rule of [
     "list_routines + update_routine",

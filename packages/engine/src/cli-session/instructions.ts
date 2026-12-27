@@ -22,7 +22,7 @@ export const INSTRUCTIONS_EDITED = "agent.instructions_changed";
 export const instructionsTool = (): BrainTool => ({
   name: EDIT_INSTRUCTIONS,
   description:
-    "Edit your own instructions in place, the file of your lasting rules (organized by heading, each rule once). `old_text`: text that appears exactly once, replaced by `new_text` (empty removes it); no `old_text`: `new_text` added at the end. Use it for a person's lasting rule for how you work in general, new or changed. Facts and preferences: remember; one task's rule: its skill; a method that worked: save_how_to. Only for a person who may edit you; they see the change and can undo it.",
+    "Edit lasting rules once each under headings for an authorized person who can review and undo. Replace unique old_text with new_text (empty deletes), or omit old_text to append. Use remember for facts/preferences, skills for task rules and save_how_to for methods.",
   inputSchema: {
     type: "object",
     properties: {

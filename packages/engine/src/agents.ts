@@ -335,7 +335,7 @@ export async function createAgent(
   },
   defaults: { model: string },
   /** `via`: the agent whose card it was created from (the audit's "via"). */
-  options: { remember?: boolean; via?: string; pubsub?: PubSub } = {},
+  options: { remember?: boolean; via?: string; pubsub?: PubSub; reviewFirst?: boolean } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
   const { autonomy, audienceMode, editors, appearance, setup, approvalsLevel, ...given } = input;
@@ -395,7 +395,8 @@ export async function createAgent(
   // A personal workspace's agent starts with broad access (ADR 0159 §3a): every app connected there and its
   // calendar. Only from someone who may give access, so a family member's own agent starts as a team's does.
   // Sensitive tools still ask a person on every call; mail, databases and the computer keep their own switches.
-  const broad = personal && can(membership, "manage_agents");
+  // Sector teams start without inherited app connections, even in a personal workspace (doug-0245).
+  const broad = !options.reviewFirst && personal && can(membership, "manage_agents");
   let agent: Agent;
   try {
     // One transaction: a value refused on the way (a role of its editors that isn't the workspace's) makes no agent.
@@ -406,7 +407,7 @@ export async function createAgent(
         .values({
           ...values,
           ...brainAuto,
-          ...(await approvalsLevelFields(tx, orgId, approvalsLevel)),
+          ...(await approvalsLevelFields(tx, orgId, options.reviewFirst ? "always" : approvalsLevel)),
           // A CLI session from the start, where the server and the workspace say so (docs/adr/doug-0068 addendum).
           ...((await newAgentCliSession(tx, orgId)) ? { cliSession: true } : {}),
           machineId: home,
@@ -470,7 +471,7 @@ export async function createAgent(
         );
       }
       // Its owner's personal connections go on for it, as for their other agents (ADR 0099 addendum).
-      if (made.ownerUserId) {
+      if (made.ownerUserId && !options.reviewFirst) {
         const own = await tx
           .select({ id: connectorConnections.id })
           .from(connectorConnections)
@@ -522,6 +523,7 @@ export async function createAgent(
     throw error;
   }
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   await publishAgentsChanged(options.pubsub, orgId);
   return agent;
 }
@@ -739,6 +741,7 @@ export async function updateAgent(
   if (!agent) throw new NotFoundError("Agent not found");
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   if (before && before.ownerUserId !== agent.ownerUserId) {
     // What its old owner approved for good was theirs to decide: the new owner is asked again.
     await dropAgentRules(db, orgId, [agentId], { type: "person", id: actorId });
@@ -928,6 +931,7 @@ export async function editAgent(
 function forgetAgentCaches(orgId: string, agentId: string) {
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
+  caches.agents.delete(`${orgId}:right-hand`);
   caches.agents.delete(`${orgId}:archived`);
   caches.agents.delete(`${orgId}:old-handles`);
   caches.channelMembers.deletePrefix(`${orgId}:`);

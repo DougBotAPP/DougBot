@@ -13,6 +13,11 @@ import "./client-portal/client-portal.css";
  * while it is in view, and when the client comes back to it.
  */
 export function ClientPortalPage({ token }: { token: string }) {
+  // A different client link must never render the previous client's data, even while the next read is pending.
+  return <ClientPortalSession key={token} token={token} />;
+}
+
+function ClientPortalSession({ token }: { token: string }) {
   const locale = useMemo(clientLocale, []);
   const w = WORDS[locale];
   const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "paused" | "failed">("loading");
@@ -50,8 +55,8 @@ export function ClientPortalPage({ token }: { token: string }) {
     };
   }, [load]);
   useEffect(() => {
-    if (data) document.title = `${w.approvals} · ${data.client.name}`;
-  }, [data, w]);
+    document.title = data && phase === "ready" ? `${w.approvals} · ${data.client.name}` : w.approvals;
+  }, [data, phase, w]);
 
   const actions = useMemo(() => portalActions(token, load), [token, load]);
   const files = useMemo(() => (data ? portalFiles(token, data) : null), [token, data]);
@@ -85,5 +90,15 @@ export function ClientPortalPage({ token }: { token: string }) {
       </main>
     );
   }
-  return <ClientPortalApp data={data} files={files} actions={actions} w={w} locale={locale} now={now} />;
+  return (
+    <ClientPortalApp
+      start={window.location.hash === "#resultados" && data.report ? { tab: "report" } : undefined}
+      data={data}
+      files={files}
+      actions={actions}
+      w={w}
+      locale={locale}
+      now={now}
+    />
+  );
 }

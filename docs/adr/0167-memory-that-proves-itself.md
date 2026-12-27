@@ -247,3 +247,15 @@ The addendum of 2026-11-25 refused a memory whose text the person neither wrote 
 3. **An address nobody wrote** no longer refuses the whole memory, only an order to use it: see [0117](0117-injection-hardening.md), addendum of the same day.
 
 The same 306 calls, replayed: 42 are refused.
+
+## 2026-12-26 · Matching passages in automatic recall
+
+A greeting can skip search while keeping standing instructions. On a request, automatic recall uses the words after the agent's initial mention. Within the authorized candidates it favors whole case numbers and passages that cover several distinct query words. For a comparison, the best available hit for each requested number gets a place before extra hits. General guidance, explicit links and verified corrections can still accompany it. Curated pages keep their opening instructions and excerpts remain expandable.
+
+For a long pinned record, an exact reference beyond the opening can use half of the same space. The excerpt keeps the introduction and accounts for references near the cut. Pinned and automatically included notes pass the same credential check as search results.
+
+A resumed terminal reuses the essential lines read for the current turn. Updates to other held items must still pass the workspace, agent, channel, status and trust checks of the opening. The persistent block admits only items with no source channel or just this one. Recall checks the full set of visible channels before including multi-channel evidence. Low-trust evidence stays in the external data envelope on recall.
+
+When an agent calls `search_context`, the index still selects the candidates. A second pass matching any word reuses the query vector within that call. For messages and memories the excerpt comes from the current authorized row already read for attribution. This avoids quoting a deleted message or the previous text of an edit. The same trust labels and envelopes apply. When two requested identifiers occur far apart in one source, they can share the excerpt budget in separate passages.
+
+`bun packages/engine/eval/agent-efficiency.ts` measures evidence in synthetic requests, extra reads to open search results, prompt size and local processing time. A scripted provider cannot measure answer quality or provider latency.

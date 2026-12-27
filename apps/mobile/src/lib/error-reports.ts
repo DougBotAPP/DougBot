@@ -45,9 +45,12 @@ const reportedRejections = new Set<unknown>();
 export function reportError(error: unknown, tags: ErrorTags = {}, unhandled = false, extra?: CaptureExtra) {
   const entries = getBreadcrumbs();
   const where = lastContext(entries);
+  const updateId = Constants.manifest2?.id;
   const all: ErrorTags = {
     ...scope,
     os: Platform.OS,
+    // The JavaScript running, when it came over the air (docs/adr/doug-0247-updates-over-the-air.md).
+    ...(updateId ? { update_id: updateId } : {}),
     ...(where.screen ? { last_screen: where.screen } : {}),
     ...(where.component ? { last_component: where.component } : {}),
     ...(where.action ? { last_action: where.action } : {}),

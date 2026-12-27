@@ -5307,7 +5307,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-pixstop[data-animated] > span {
-    animation: ac-pixstop-breathe 1600ms ease-in-out infinite;
+    animation: ac-pixstop-breathe 1600ms ease-in-out 1;
   }
 }
 @keyframes ac-pixstop-breathe {
@@ -7729,6 +7729,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
 }
 /* Chrome draws that "…" only when the field itself has it, on one line it doesn't wrap (empty, so nothing typed). */
 .ac-composer textarea:placeholder-shown {
+  /* Auto-focus leaves the caret visible. Resume the system blink as soon as there is text to edit. */
+  caret-animation: manual;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

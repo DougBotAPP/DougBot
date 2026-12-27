@@ -27,8 +27,12 @@ const plain = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .split(/[^\p{L}\p{N}]+/u);
 function kept(text: string, splitCase: boolean) {
-  // X is an app name. Keep the whole label and its tool prefix, never an isolated variable in a sentence.
-  const out: string[] = /^\s*\+?x\s*$/i.test(text) || (splitCase && /^x_\w+$/i.test(text)) ? ["x"] : [];
+  // X as an app label, a qualified prefix or an explicit destination. Exclude formulas and dimensions.
+  const x =
+    /^\s*\+?x\s*$/i.test(text) ||
+    (splitCase && /^x_\w+$/i.test(text)) ||
+    /\b(?:in|on|from|no|do|pelo)\s+\+?X[?!.]?\s*$/.test(text);
+  const out: string[] = x ? ["x"] : [];
   function add(raw: string) {
     const w = raw.toLowerCase();
     if (w.length > 1 && !FILLER.has(w)) out.push(stem(w));
@@ -90,6 +94,8 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   password: ["vault", "secret", "key", "password", "login"],
   // What people ask of their connected apps, whose tools are named in English.
   mensagem: ["message", "chat"],
+  mencao: ["mention"],
+  postagem: ["post"],
   conversa: ["conversation", "message", "chat", "thread"],
   canal: ["channel"],
   grupo: ["group", "conversation", "chat"],
@@ -115,6 +121,8 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   equipe: ["team"],
   pasta: ["folder", "drive"],
   pedido: ["order", "request"],
+  chamado: ["ticket"],
+  equipamento: ["equipment", "asset"],
   pagamento: ["payment", "charge"],
   fatura: ["invoice"],
   cobranca: ["charge", "invoice", "payment"],
@@ -162,6 +170,9 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   lixeira: ["trash"],
   codigo: ["code"],
   dominio: ["domain"],
+  endereco: ["address"],
+  mapa: ["map"],
+  rota: ["route"],
   musica: ["music", "track", "recording", "song"],
   som: ["sound", "audio"],
   efeito: ["effect"],
@@ -178,6 +189,7 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   consulta: ["query"],
   consultar: ["query", "get"],
   saldo: ["balance", "credit", "usage"],
+  conta: ["account"],
   credito: ["credit", "balance"],
   assinatura: ["subscription", "signature"],
   lembrete: ["reminder"],
@@ -267,6 +279,26 @@ for (const [word, ways] of Object.entries(QUERY_SYNONYMS)) {
 
 /** How much of a word's worth one said in other words keeps. */
 const OTHER_WORDS = 0.8;
+// "ler" may find get/list, but "read" expresses the exact operation. Literal matches still win.
+const CLOSEST = new Map([
+  ["ler", "read"],
+  ["listar", "list"],
+  ["buscar", "search"],
+  ["mensagem", "message"],
+]);
+
+/** Literal words and their direct translations only. A shared spelling prefix
+ * helps rank search results but cannot justify a shortcut past discovery. */
+export function translatedTerms(words: readonly string[]) {
+  const terms = new Set(words);
+  for (const word of words) {
+    const closest = CLOSEST.get(word);
+    if (closest) terms.add(closest);
+    else for (const other of synonyms.get(word) ?? []) terms.add(other);
+  }
+  return terms;
+}
+
 const COGNATE = 0.6;
 /** Letters two words start with alike to be one word in two languages or forms ("migração", "migration"). */
 const COGNATE_LETTERS = 5;
@@ -292,7 +324,12 @@ export function waysToSay(word: string, vocabulary: ReadonlySet<string>) {
 function variants(word: string, vocabulary: ReadonlySet<string>, candidates: Iterable<string>) {
   const ways = [{ w: word, share: 1 }];
   const others = synonyms.get(word);
-  if (others) for (const w of others) if (vocabulary.has(w)) ways.push({ w, share: OTHER_WORDS });
+  if (others) {
+    const closest = CLOSEST.get(word);
+    for (const w of others) {
+      if (vocabulary.has(w)) ways.push({ w, share: closest && w !== closest ? OTHER_WORDS / 2 : OTHER_WORDS });
+    }
+  }
   if (word.length >= COGNATE_LETTERS) {
     const start = word.slice(0, COGNATE_LETTERS);
     for (const w of candidates)

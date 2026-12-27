@@ -837,6 +837,10 @@ test("the agent's estimate: when it should be done, sent to the apps, and set ag
   const t0 = new Date();
   const again = await postWorkUpdate(deps(), run.id, { text: "Metade feita.", estimateMin: 2 }, t0);
   expect(again.ok && again.work.estimateAt?.getTime()).toBe(t0.getTime() + 2 * 60_000);
+  const view = await taskManager(f.db, f.owner.id, f.org.id);
+  expect(view.tasks.find((t) => t.runId === run.id)?.estimateAt).toBe(
+    new Date(t0.getTime() + 2 * 60_000).toISOString(),
+  );
   // Without one, an update keeps it as it was; a work that didn't say has none.
   const other = await working("@dev outra coisa");
   expect((await moved(other)).work.estimateAt).toBeNull();

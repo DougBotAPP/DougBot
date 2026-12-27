@@ -55,7 +55,7 @@ function deps(posted: Posted[], extra: Partial<LiveVoiceDeps> = {}): LiveVoiceDe
     fetch: (async (url: string | URL) =>
       String(url).endsWith("/live/sessions")
         ? Response.json({ session: { id: "sess_1" }, transport: { sdp: "v=0 answer" } }, { status: 201 })
-        : Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch,
+        : Response.json({ id: "gpt-live-1.2" })) as unknown as typeof globalThis.fetch,
     postMessage: async (userId, orgId, channelId, body, meta, attachments) => {
       const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, orgId, channelId, {
         body,

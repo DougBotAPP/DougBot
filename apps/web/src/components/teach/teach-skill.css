@@ -1,0 +1,45 @@
+.ac-card__head > .ac-card__action:has(.skills-head__acts) {
+  max-width: calc(100% - 32px);
+}
+.skills-head__acts {
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+
+.teach-skill,
+.teach-skill__frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.teach-skill > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.teach-skill__frame {
+  gap: var(--space-2);
+}
+
+.teach-skill img {
+  display: block;
+  width: 100%;
+  max-height: 55dvh;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.teach-skill__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-block: var(--row-py);
+}
+
+.teach-skill__choice label {
+  cursor: pointer;
+}

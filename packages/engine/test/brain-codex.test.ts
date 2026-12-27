@@ -174,6 +174,28 @@ test("each turn sends its tool names, sorted: a kept-alive Codex starts again wh
   expect(l.sent[0]?.mcp.token).toBe("tok");
 });
 
+test("Codex refreshes changed Drive forms while resuming the conversation", async () => {
+  const l = link({ events: [{ type: "done", text: "ok" }] });
+  const brain = new CodexBrain({ link: l, mcp: async () => ({ token: "tok" }) });
+  for (const allowed of [["table"], ["diagram"], ["document"], ["table", "document", "diagram"]]) {
+    const tool = {
+      name: "create_artifact",
+      description: "create",
+      inputSchema: { type: "object", properties: { kind: { enum: allowed } } },
+    };
+    await collect(
+      brain.run(turn({ tools: [tool], session: { id: SESSION, resume: true, machineId: "m1", cwd: "" } }), io()),
+    );
+  }
+  expect(l.sent.map((r) => r.mcp.tools)).toEqual([
+    "create_artifact:table",
+    "create_artifact:diagram",
+    "create_artifact:document",
+    "create_artifact",
+  ]);
+  expect(l.sent.every((r) => r.session?.resume && r.session.id === SESSION)).toBe(true);
+});
+
 test("a resumed turn sends only what came after the brain's last reply", () => {
   const t = turn({
     session: { id: SESSION, resume: true, machineId: "m1", cwd: "" },

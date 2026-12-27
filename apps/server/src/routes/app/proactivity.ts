@@ -19,7 +19,7 @@ const Prefs = z.strictObject({
   quietMeetings: z.boolean(),
   learning: z.boolean(),
 });
-const Patch = Prefs.partial().extend({ resetLearning: z.boolean().optional() });
+const Patch = Prefs.partial().extend({ declineReview: z.uuid().optional(), resetLearning: z.boolean().optional() });
 
 const DateTime = z.iso.datetime({ offset: true });
 const Action = z.discriminatedUnion("action", [
@@ -37,6 +37,7 @@ const Action = z.discriminatedUnion("action", [
 const View = z
   .object({
     prefs: Prefs,
+    declinedReviews: z.array(z.uuid()).optional(),
     items: z.array(
       z.object({
         id: z.uuid(),

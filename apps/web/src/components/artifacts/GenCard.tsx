@@ -93,7 +93,7 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
   const at = Math.min(index, slides.length - 1);
   const current = slides[at] ?? first;
   const many = slides.length > 1;
-  const ratio = aspectRatio(first.facts?.aspect ?? aspect);
+  const ratio = aspectRatio(first.facts?.aspect ?? aspect ?? (first.kind === "video" ? "16:9" : null));
   const go = (i: number) => {
     const el = track.current;
     const next = Math.max(0, Math.min(slides.length - 1, i));
@@ -207,12 +207,9 @@ function Foot({
   if (!facts) return null;
   const label = models?.find((m) => m.id === facts.model)?.label ?? null;
   const many = slides.length > 1;
-  const what =
-    current.state === "waiting"
-      ? t("mediaGen.making")
-      : many
-        ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
-        : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
+  const what = many
+    ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
+    : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
   const line = [
     what,
     facts.aspect,
@@ -278,8 +275,8 @@ function SlideView({
   // It was made while on screen: it arrives in passes. One already done is simply there.
   const [arriving, setArriving] = useState(false);
   const was = useRef(slide.state);
-  useEffect(() => {
-    if (was.current === "waiting" && slide.state === "done") setArriving(true);
+  useLayoutEffect(() => {
+    setArriving(was.current === "waiting" && slide.state === "done");
     was.current = slide.state;
   }, [slide.state]);
   if (slide.state === "failed")
@@ -293,9 +290,13 @@ function SlideView({
   if (slide.state === "waiting" || !slide.artifactId) return <Waiting kind={slide.kind} active={active} />;
   if (slide.kind === "video")
     return (
-      <Suspense fallback={null}>
-        <LazyArtifactCard artifact={{ id: slide.artifactId, version: slide.version ?? 1 }} />
-      </Suspense>
+      <GeneratedVideo
+        id={slide.artifactId}
+        version={slide.version ?? 1}
+        active={active}
+        arriving={arriving}
+        onArrived={() => setArriving(false)}
+      />
     );
   return (
     <Picture
@@ -305,6 +306,49 @@ function SlideView({
       arriving={arriving}
       onArrived={() => setArriving(false)}
     />
+  );
+}
+
+/** Reveal the player's own first frame, without downloading a second copy of the clip. */
+function GeneratedVideo({
+  id,
+  version,
+  active,
+  arriving,
+  onArrived,
+}: {
+  id: string;
+  version: number;
+  active: boolean;
+  arriving: boolean;
+  onArrived: () => void;
+}) {
+  const [frame, setFrame] = useState<HTMLVideoElement | null>(null);
+  const finish = useRef(onArrived);
+  finish.current = onArrived;
+  useEffect(() => {
+    if (!arriving) return;
+    // Release the player even if the browser only preloads metadata or can't draw the frame.
+    const guard = window.setTimeout(() => finish.current(), frame ? REVEAL_TOTAL_MS + 500 : 4000);
+    return () => window.clearTimeout(guard);
+  }, [arriving, frame]);
+  return (
+    <>
+      <div
+        className="gen-card__video"
+        inert={arriving || undefined}
+        onLoadedDataCapture={(event) => {
+          if (arriving && event.target instanceof HTMLVideoElement) setFrame(event.target);
+        }}
+        onErrorCapture={arriving ? onArrived : undefined}
+      >
+        <Suspense fallback={null}>
+          <LazyArtifactCard artifact={{ id, version }} />
+        </Suspense>
+      </div>
+      {arriving && <Waiting kind="video" active={active} />}
+      {arriving && frame && <Arrival src={frame} onDone={onArrived} />}
+    </>
   );
 }
 
@@ -455,7 +499,16 @@ function Waiting({ kind, active }: { kind: "image" | "video"; active: boolean })
 }
 
 /** The arrival over the picture: the passes drawn from the picture itself, then the canvas gives way to it. */
-function Arrival({ src, onDone }: { src: string; onDone: () => void }) {
+async function revealSource(src: string | HTMLVideoElement) {
+  if (typeof src !== "string") return src;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = src;
+  await img.decode();
+  return img;
+}
+
+function Arrival({ src, onDone }: { src: string | HTMLVideoElement; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const finish = useRef(onDone);
   finish.current = onDone;
@@ -465,16 +518,13 @@ function Arrival({ src, onDone }: { src: string; onDone: () => void }) {
     if (!canvas || !ctx) return;
     let frame = 0;
     let stop = false;
-    const img = new Image();
-    img.decoding = "async";
-    img.src = src;
-    void img
-      .decode()
-      .then(() => {
+    void revealSource(src)
+      .then((img) => {
         if (stop) return;
         const { w, h, k } = fit(canvas);
-        if (reducedMotion()) return fade(w, h);
-        const layers = [...REVEAL_PASSES.map((p) => passCanvas(img, p.cols, p.kind, w, h)), photoCanvas(img, w, h)];
+        const photo = photoCanvas(img, w, h);
+        if (reducedMotion()) return fade(photo, w, h);
+        const layers = [...REVEAL_PASSES.map((p) => passCanvas(photo, p.cols, p.kind, w, h)), photo];
         const start = performance.now();
         const doug = dougPlace(w, h, k);
         const cx = doug.x + (DOUG_CELLS * doug.cell) / 2;
@@ -508,7 +558,7 @@ function Arrival({ src, onDone }: { src: string; onDone: () => void }) {
       })
       .catch(() => finish.current());
     // Reduce Motion: the picture fades in over the wait's ground.
-    const fade = (w: number, h: number) => {
+    const fade = (img: HTMLCanvasElement, w: number, h: number) => {
       const start = performance.now();
       const tick = (now: number) => {
         const a = Math.min(1, (now - start) / REVEAL_FADE_MS);
@@ -534,7 +584,7 @@ function Arrival({ src, onDone }: { src: string; onDone: () => void }) {
 }
 
 /** The picture as the card shows it (`object-fit: contain` on the dark ground), as a layer of the arrival. */
-function photoCanvas(img: HTMLImageElement, w: number, h: number) {
+function photoCanvas(img: HTMLImageElement | HTMLVideoElement, w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
@@ -542,22 +592,23 @@ function photoCanvas(img: HTMLImageElement, w: number, h: number) {
   if (!x) return c;
   x.fillStyle = GEN_GROUND;
   x.fillRect(0, 0, w, h);
-  const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  const dw = img.naturalWidth * s;
-  const dh = img.naturalHeight * s;
+  const width = "videoWidth" in img ? img.videoWidth : img.naturalWidth;
+  const height = "videoHeight" in img ? img.videoHeight : img.naturalHeight;
+  const s = Math.min(w / width, h / height);
+  const dw = width * s;
+  const dh = height * s;
   x.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
   return c;
 }
 
 /** One pass: the shown picture sampled to `cols` cells, dithered, and drawn back up with its cells square. */
 function passCanvas(
-  img: HTMLImageElement,
+  photo: HTMLCanvasElement,
   cols: number,
   kind: (typeof REVEAL_PASSES)[number]["kind"],
   w: number,
   h: number,
 ) {
-  const photo = photoCanvas(img, w, h);
   const rows = passRows(cols, w, h);
   const small = document.createElement("canvas");
   small.width = cols;

@@ -119,6 +119,26 @@ test("custom layout previews, cancels and saves, survives a new session and rese
   });
 }, 20000);
 
+test("switching workspaces discards the preview without remounting the sidebar", async () => {
+  const beta = "00000000-0000-4000-8000-0000000000b2";
+  const state = seedState();
+  state.me?.organizations.push({ id: beta, name: "Beta", role: "owner", chatPrefs: {} });
+  const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+  await settle(8);
+  const side = document.querySelector(".lab-side");
+  await start();
+  await select("Conversas", "Direita");
+  expect(columns()).toEqual(["shell__work", "sidebar", "lab-rail"]);
+  for (const orgId of [beta, ORG_ID]) {
+    await act(() => router.navigate({ to: "/org/$orgId/home", params: { orgId } }));
+    await settle(8);
+    expect(document.querySelector(".lab-side")).toBe(side);
+    expect(document.querySelector(".layout-editor")).toBeNull();
+    expect(columns()).toEqual(["sidebar", "shell__work", "lab-rail"]);
+  }
+  expect(state.sidebarView).toBeUndefined();
+});
+
 test("a failed save leaves the draft visible for a retry", async () => {
   const state = seedState();
   const api = createFakeApi(state);

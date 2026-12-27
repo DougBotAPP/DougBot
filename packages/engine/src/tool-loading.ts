@@ -2,7 +2,7 @@ import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougb
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
-import { cutText } from "./format";
+import { cutText, pairFormat, singleValueFormat } from "./format";
 import { tunedBar } from "./jev-tuning";
 import { type Judge, judgeIsCalibrated } from "./judge";
 import { postedBySql } from "./message-place";
@@ -19,7 +19,7 @@ import {
   toolGroupKey,
   type WORD_GROUPS,
 } from "./tools/directory";
-import { labelWords } from "./tools/tool-words";
+import { labelWords, translatedTerms } from "./tools/tool-words";
 import type { ToolDefinition } from "./tools/types";
 
 /**
@@ -48,9 +48,22 @@ export interface ToolGroupChoice {
   /**
    * "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
    * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
-   * when a short lookup names an app whose entire group is already loaded.
+   * when a short lookup names an app with its group or matching reads available. "burst" keeps the regular work
+   * tools while the rest of a greeting's request is in the inbox.
    */
-  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app" | "answer";
+  source:
+    | "desktop"
+    | "judge"
+    | "timeout"
+    | "error"
+    | "none"
+    | "small_talk"
+    | "chat_only"
+    | "named_app"
+    | "local_checks"
+    | "supplied_text"
+    | "answer"
+    | "burst";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }
@@ -62,10 +75,141 @@ const normalized = (text: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+const quotes = new Map([
+  ['"', '"'],
+  ["“", "”"],
+  ["«", "»"],
+]);
+
+/** A single instruction followed by its source. Match the entire heading,
+ * not keywords in a quote. Never move any of the person's words into policy. */
+export function suppliedTextTask(message: string) {
+  const text = unaddressed(message);
+  const colon = text.indexOf(":");
+  if (colon < 1 || colon > 128 || text.length > 16_000) return;
+  const head = normalized(text.slice(0, colon))
+    .replace(/^(?:please|por favor),? +/, "")
+    .replace(/ +/g, " ")
+    .trimEnd();
+  const body = text.slice(colon + 1).trim();
+  if (!body || !/[\p{L}\p{N}]/u.test(body)) return;
+  // An instruction outside the closing delimiter can change the task.
+  const close = body.startsWith("```") ? "```" : quotes.get(body.charAt(0));
+  if (close) {
+    if (body.indexOf(close, close.length) !== body.length - close.length) return;
+    if (close === "```" && /^```[a-z-]*\s*```$/i.test(body)) return;
+  } else {
+    // Without delimiters, a link, file, reference or follow-up needs the ordinary work context.
+    const raw = normalized(body);
+    if (/[\r\n@`"“”«»]/.test(body) || asksForAction(raw) || needsLocalTools(raw) || needsExternalLookup(raw)) return;
+    if (/\b(?:acima|abaixo|anexo|anterior|ultimo|above|below|attached|previous|last|adjunto|arriba)\b/.test(raw))
+      return;
+  }
+  // The field names may vary, but the source must be explicit and there
+  // must be no delivery instruction outside it.
+  const source =
+    / (?:d[oa] (?:texto|trecho|mensagem|frase)|from (?:this|the(?: following)?) (?:text|message|passage)|del texto)(?: abaixo| a seguir| below| siguiente)?$/;
+  if (source.test(head)) {
+    const extract = head.replace(source, "");
+    if (
+      /^(?:extraia|extrae|extract) (?:[a-z0-9-]+ ){0,8}[a-z0-9-]+$/.test(extract) &&
+      !asksForAction(extract) &&
+      !/\b(?:depois|then|also|tambem|via|from|drive|wiki|site|arquivo|file|chat|web)\b/.test(extract)
+    )
+      return "extract";
+  }
+  const task = head.replace(
+    / (?:o texto|este texto|o trecho|a frase|a mensagem|the text|this text|the following(?: text)?|el texto|este mensaje)(?: abaixo| a seguir| below| siguiente)?\b/,
+    "",
+  );
+  if (
+    /^(?:traduza|traduz|translate|traduce) (?:para (?:o )?|pro |to |into |al |a )(?:ingles|portugues|espanhol|espanol|frances|italiano|alemao|english|portuguese|spanish|french|italian|german|japanese|japones|chinese|chines|korean|coreano|dutch|holandes|arabic|arabe)(?: (?:do brasil|de portugal))?$/.test(
+      task,
+    )
+  )
+    return "translate";
+  if (
+    head !== "resume" &&
+    /^(?:resuma|resume|resumir|summari[sz]e)(?: (?:em|en|in) (?:uma|um|one|una|[1-9]) (?:frases?|linhas?|pontos?|topicos?|sentences?|lines?|bullet points?|bullets?|palavras?|words?|oraciones?))?$/.test(
+      task,
+    )
+  )
+    return "summarize";
+  if (
+    /^(?:reescreva|reescreve|rewrite|rephrase|reescribe)(?: (?:em|in|en) (?:um |a |un )?(?:(?:tom|tono) )?(?:formal|informal|profissional|professional|claro|simple|plain|concise|profesional)(?: tone| english)?)?$/.test(
+      task,
+    )
+  )
+    return "rewrite";
+  if (
+    /^(?:corrija (?:a )?(?:ortografia|gramatica)|(?:fix|correct) (?:the )?(?:spelling|grammar)|proofread)$/.test(task)
+  )
+    return "proofread";
+}
+
+/** A self-contained local check needs no prediction of connector groups.
+ * Match the complete instruction, never infer a command or execute it here.
+ * A path, additional recipient, URL or second task keeps normal discovery. */
+export function localCheckRequest(message: string): { command?: string; report?: true } | undefined {
+  if (message.length > 240 || /[\r\n]/.test(message)) return;
+  const task = normalized(unaddressed(message))
+    .replace(/^(?:please|por favor),? +/, "")
+    .replace(/ +/g, " ")
+    .replace(/[.!]$/, "");
+  const check = task.replace(
+    /,? (?:and|e|y) (?:report (?:any |the )?(?:errors|failures)|tell me what failed|(?:me )?diz(?:a)? o que falhou|informe (?:as falhas|os erros)|informa los errores)$/,
+    "",
+  );
+  const command =
+    /^(?:run |rode |execute |ejecuta )?((?:npm|bun|pnpm|yarn) (?:run )?(?:test|lint|typecheck|build)|cargo (?:test|check)|go test|pytest)$/.exec(
+      check,
+    )?.[1];
+  if (command)
+    return unaddressed(message).includes(command)
+      ? { command, ...(check !== task ? { report: true as const } : {}) }
+      : undefined;
+  if (
+    /^(?:rode|rodar|roda|execute|executar|run|ejecuta) (?:os |o |the |las |el )?(?:(?:unit|integration|project|repository|local) )?(?:tests?(?: suite)?|testes?(?: unitarios| de integracao)?|pruebas(?: unitarias)?|lint|typecheck|build)(?: (?:do (?:projeto|repositorio)|del (?:proyecto|repositorio)|in (?:this|the) (?:project|repo|repository)))?(?: no (?:teu|seu) computador)?$/.test(
+      check,
+    ) ||
+    /^(?:review|revise|revisa) (?:the |this |my |o |as |a |el |los )?(?:changes?|diff|patch|code|codigo|mudancas|alteracoes|cambios)(?: (?:locais|locales|do repositorio|in this repo))?$/.test(
+      check,
+    )
+  )
+    return {};
+}
+
+function chatOnlySuffix(tail: string): boolean {
+  const pt = /^(?:responda|use|considere) (?:so|apenas|somente|exclusivamente) /;
+  const en = /^(?:answer|use|respond) (?:using )?only (?:from |using |based on )?/;
+  if (
+    pt.test(tail) &&
+    /^(?:(?:com base |com (?:as )?(?:informacoes|mensagens|dados) |(?:as )?mensagens )?(?:nest[ae]|dest[ae]) (?:conversa|chat|historico)|(?:com base n)?(?:o texto|a mensagem) acima)[.!]?$/.test(
+      tail.replace(pt, ""),
+    )
+  )
+    return true;
+  if (
+    en.test(tail) &&
+    /^(?:(?:the messages in )?this (?:chat|thread|conversation)|the (?:text|message) above)[.!]?$/.test(
+      tail.replace(en, ""),
+    )
+  )
+    return true;
+  return false;
+}
+
 /** A source limit for this turn. Skip optional retrieval and tool prediction, keeping tools available. */
 export function asksFromChatOnly(message: string) {
-  if (!message.includes("?")) return false;
-  const text = normalized(unaddressed(message)).replace(/\s+/g, " ");
+  if (!/[?？]/.test(message)) return false;
+  const text = normalized(unaddressed(message)).replace(/\s+/g, " ").replaceAll("？", "?");
+  // A separate final instruction applies to one question. Require the entire clause
+  // so a quote, a negation or a second source cannot suppress retrieval.
+  const at = text.indexOf("?");
+  if (at > 0 && at === text.lastIndexOf("?")) {
+    const tail = text.slice(at + 1).trim();
+    if (chatOnlySuffix(tail)) return true;
+  }
   // Match a leading instruction, not a quotation, a negation or a mention of some other conversation.
   const pt = /^(?:(?:com base|baseado|baseada|use|considere) )?(?:so|apenas|somente|exclusivamente) /;
   const en = /^(?:(?:based|use|using|answer) )?only (?:from |on |in |using )?/;
@@ -81,12 +225,7 @@ export function asksFromChatOnly(message: string) {
   );
 }
 
-/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
- * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
-export function asksForAnswer(message: string): boolean {
-  const text = unaddressed(message);
-  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
-  const words = normalized(text);
+function asksForAction(words: string) {
   const action =
     /\b(?:envie|mande|publique|agende|crie|gere|edite|altere|atualize|apague|exclua|salve|instale|execute|acesse|abra|compre|aprove|pague|lembre|anote|delegue|encaminhe)\b/;
   const infinitive =
@@ -97,22 +236,36 @@ export function asksForAnswer(message: string): boolean {
     /\b(?:send|post|publish|schedule|create|generate|edit|delete|update|save|install|run|buy|approve|pay|remember|delegate|forward)\b/;
   const task =
     /\b(?:pode|poderia|consegue|vamos|faca|fazer|prepare|monte|produza|pesquise|procure|busque|anexe|baixe|revise|implemente|corrija|programe|configure|conecte|can you|could you|would you|make|prepare|build|download|attach|fix|implement|configure|connect)\b/;
-  if (task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words))
-    return false;
+  return (
+    task.test(words) ||
+    action.test(words) ||
+    infinitive.test(words) ||
+    informal.test(words) ||
+    english.test(words) ||
+    /\b(?:escolher|escolha|decidir|decisao|enquete|simular|simule|avise|avisa|acompanhe|monitore|poll|choose|decide|simulate|notify|monitor)\b/.test(
+      words,
+    )
+  );
+}
+
+/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
+ * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
+export function asksForAnswer(message: string): boolean {
+  const text = unaddressed(message);
+  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
+  const words = normalized(text);
+  if (asksForAction(words)) return false;
   // A second sentence can specify a format. A second request, decision or follow-up needs the full list.
   const suffix = words.split(/[?？]/);
   if (suffix.length > 2) return false;
   const after = suffix[1]?.trim();
   if (
     after &&
+    !chatOnlySuffix(after) &&
+    !singleValueFormat(after) &&
+    !pairFormat(after) &&
     !/^(?:responda|diga|retorne|informe|so|somente|apenas|em uma? |se .+?, (?:diga|responda|retorne)|answer|respond|return|just|only|in one )\b/.test(
       after,
-    )
-  )
-    return false;
-  if (
-    /\b(?:escolher|escolha|decidir|decisao|enquete|simular|simule|avise|avisa|acompanhe|monitore|poll|choose|decide|simulate|notify|monitor)\b/.test(
-      words,
     )
   )
     return false;
@@ -122,6 +275,21 @@ export function asksForAnswer(message: string): boolean {
       words,
     )
   );
+}
+
+/** A comparison of two record IDs, with a field or two and no other work.
+ * Keep the usual automatic model choice even with the smaller catalog. */
+export function comparesRecords(message: string) {
+  const request = unaddressed(message);
+  if (request.length > 180 || !/^compar(?:e|a) /i.test(request)) return false;
+  const text = normalized(request);
+  if (/\b(?:entre|between|through|ate|todos?|todas?|all|except|exceto)\b/.test(text)) return false;
+  const match =
+    /^compar(?:e|a) (?:(?:[a-z]+ ){1,7}(?:de|d[ao]s?|of|for|del) )?([a-z]{2,16}-\d{3,12}) (?:e|and|y|vs|com|with|con) ([a-z]{2,16}-\d{3,12})[.!?]?$/.exec(
+      text,
+    );
+  if (!match || match[1] === match[2]) return false;
+  return !needsExternalLookup(text) && !needsLocalTools(text) && !asksForAction(text);
 }
 
 /** Questions about the computer itself can require a command or a native skill even if phrased as a fact. */
@@ -149,22 +317,32 @@ export function needsExternalLookup(message: string): boolean {
   );
 }
 
-/**
- * A single small connected app explicitly named by the person can supply its schemas now. Keep the extra
- * prompt bounded to one page of search results. Multiple accounts and large catalogs use regular selection.
- */
-export function namedAppGroup(message: string, tools: ToolDefinition[]): string | null {
-  if (!tools.some((t) => t.connectionId && t.connectorLabel)) return null;
+/** One representative per named connection. Multiple accounts still signal an external lookup,
+ * but neither a group nor a signature can be selected on the person's behalf. */
+export function namedConnections(message: string, tools: readonly ToolDefinition[]): ToolDefinition[] {
+  if (!tools.some((t) => t.connectionId && t.connectorLabel)) return [];
   const named = queryNames(message.replace(/^\s*@\S+\s+/, ""));
   const seen = new Set<string>();
-  let match: ToolDefinition | undefined;
+  const matches: ToolDefinition[] = [];
   for (const t of tools) {
     if (!t.connectionId || !t.connectorLabel || seen.has(t.connectionId)) continue;
     seen.add(t.connectionId);
     if (!named(t.connectorLabel) || !labelWords(t.connectorLabel).some((w) => w.length >= 4)) continue;
-    if (match) return null;
-    match = t;
+    matches.push(t);
   }
+  return matches;
+}
+
+/**
+ * A single small connected app explicitly named by the person can supply its schemas now. Keep the extra
+ * prompt bounded to one page of search results. Multiple accounts and large catalogs use regular selection.
+ */
+export function namedAppGroup(
+  message: string,
+  tools: ToolDefinition[],
+  matches = namedConnections(message, tools),
+): string | null {
+  const match = matches.length === 1 ? matches[0] : null;
   if (!match) return null;
   const group = toolGroupKey(match);
   let count = 0;
@@ -355,19 +533,53 @@ export const wordGroups = (message: string): (keyof typeof WORD_GROUPS)[] => [
 ];
 
 /**
- * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
- * run in this conversation called (the thread; in a channel's or DM's main timeline, its previous run there). Only
- * what that one run used, so a group comes along for the next message and drops once a run goes without it: a
- * greeting after computer work no longer carries the computer's tools. A miss costs one `find_tools` search.
+ * Keep groups used in the previous run here (ADR 0043). A matching request may also bring back
+ * one small group used successfully across recent runs of this session. Other groups stay discoverable.
  */
 export async function keptToolGroups(
   db: Database,
   run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
   previousRead = previousThreadRun(db, run, { model: false }),
+  request = "",
 ): Promise<string[]> {
   const previous = await previousRead;
   if (!previous) return [];
   const names = new Set(previous.tools);
-  return [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter((k) => !CORE_GROUPS.has(k));
+  const kept = [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter(
+    (k) => !CORE_GROUPS.has(k),
+  );
+  if (request && previous.successes) {
+    const group = recurringGroup(request, previous.successes, deferrableGroups(tools), kept);
+    if (group) kept.push(group);
+  }
+  return kept;
+}
+
+/** At most one extra small schema group. Never infer an account or a permission from history. */
+export function recurringGroup(request: string, turns: string[][], groups: ToolGroup[], kept: string[]) {
+  if (turns.length < 3) return;
+  const terms = translatedTerms(labelWords(request));
+  let best: string | undefined;
+  let high = 1;
+  for (const group of groups) {
+    if (kept.includes(group.key) || group.tools.length > FIND_DEFAULT || CORE_GROUPS.has(group.key)) continue;
+    if (group.tools.some((t) => t.connectionId)) continue;
+    const names = new Set(group.tools.map((t) => t.name));
+    const hits = turns.filter((turn) => turn.some((name) => names.has(name))).length;
+    if (hits <= high || hits * 2 < turns.length) continue;
+    if (
+      ![group.label, group.key, ...names].some((label) =>
+        labelWords(label.replaceAll("_", " ")).some(
+          (w) => w.length >= 4 && terms.has(w) && !["list", "read", "create", "update", "search", "delete"].includes(w),
+        ),
+      )
+    )
+      continue;
+    if (group.tools.reduce((sum, t) => sum + t.description.length + JSON.stringify(t.inputSchema).length, 0) > 8000)
+      continue;
+    best = group.key;
+    high = hits;
+  }
+  return best;
 }

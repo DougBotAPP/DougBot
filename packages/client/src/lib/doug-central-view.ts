@@ -101,14 +101,15 @@ export const targetNeedsConfirm = (target: DougCentralTarget) => target.mode !==
 /** Where a decision opens in its own workspace: its conversation, the proposals, or the Portal. */
 export type DougCentralPlace =
   | { kind: "channel"; orgId: string; channelId: string; threadId: string | null; messageId: string | null }
-  | { kind: "proposals"; orgId: string }
+  | { kind: "proposals"; orgId: string; proposalId?: string }
   | { kind: "portal"; orgId: string; link: string | null }
   | { kind: "workspace"; orgId: string };
 
 export function decisionPlace(d: DougCentralDecision): DougCentralPlace {
   const { place, channelId, threadId, messageId, link } = d.open;
   if (place === "conversation" && channelId) return { kind: "channel", orgId: d.orgId, channelId, threadId, messageId };
-  if (place === "proposals") return { kind: "proposals", orgId: d.orgId };
+  if (place === "proposals")
+    return { kind: "proposals", orgId: d.orgId, ...(d.kind === "proposal" ? { proposalId: d.targetId } : {}) };
   if (place === "portal") return { kind: "portal", orgId: d.orgId, link };
   return { kind: "workspace", orgId: d.orgId };
 }

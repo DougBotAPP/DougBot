@@ -199,6 +199,7 @@ export interface MeetingCalendarConnectionView {
 
 export interface MeetingHubRulesView {
   autoJoinMode: MeetingAutoJoinMode;
+  followUpDays: number;
   skipPrivate: boolean;
   skipOneOnOne: boolean;
   leadMinutes: number;
@@ -348,6 +349,7 @@ function calendarFailure(error: unknown): never {
 
 const DEFAULT_RULES: MeetingHubRulesView = {
   autoJoinMode: "manual",
+  followUpDays: 0,
   skipPrivate: true,
   skipOneOnOne: false,
   leadMinutes: 2,
@@ -360,6 +362,7 @@ function rulesView(row: RulesRow | undefined): MeetingHubRulesView {
     autoJoinMode: (MEETING_AUTO_JOIN_MODES as readonly string[]).includes(row.autoJoinMode)
       ? (row.autoJoinMode as MeetingAutoJoinMode)
       : "manual",
+    followUpDays: row.followUpDays,
     skipPrivate: row.skipPrivate,
     skipOneOnOne: row.skipOneOnOne,
     leadMinutes: row.leadMinutes,
@@ -396,7 +399,7 @@ export async function updateMeetingHubRules(
   orgId: string,
   patch: Partial<MeetingHubRulesView>,
 ): Promise<MeetingHubRulesView> {
-  await requireMember(deps.db, userId, orgId);
+  const member = await requireMember(deps.db, userId, orgId);
   const current = await readRules(deps.db, orgId, userId);
   const next: MeetingHubRulesView = { ...current };
   if (patch.autoJoinMode !== undefined) {
@@ -404,6 +407,13 @@ export async function updateMeetingHubRules(
       throw new ValidationError("Unknown auto-join mode.", "meeting_hub.rules_invalid");
     }
     next.autoJoinMode = patch.autoJoinMode;
+  }
+  if (patch.followUpDays !== undefined) {
+    if (![0, 1, 3, 7].includes(patch.followUpDays)) {
+      throw new ValidationError("Unknown meeting reminder interval.", "meeting_hub.rules_invalid");
+    }
+    if (patch.followUpDays && !can(member, "post")) throw new ForbiddenError();
+    next.followUpDays = patch.followUpDays;
   }
   if (patch.skipPrivate !== undefined) next.skipPrivate = patch.skipPrivate === true;
   if (patch.skipOneOnOne !== undefined) next.skipOneOnOne = patch.skipOneOnOne === true;
@@ -426,21 +436,32 @@ export async function updateMeetingHubRules(
     }
   }
   const at = nowOf(deps);
-  await deps.db
-    .insert(schema.meetingCalendarRules)
-    .values({ id: randomUUID(), orgId, userId, ...next, createdAt: at, updatedAt: at })
-    .onConflictDoUpdate({
-      target: [schema.meetingCalendarRules.orgId, schema.meetingCalendarRules.userId],
-      set: { ...next, updatedAt: at },
-    });
+  const saved = await deps.db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(schema.meetingCalendarRules)
+      .values({ id: randomUUID(), orgId, userId, ...next, createdAt: at, updatedAt: at })
+      .onConflictDoUpdate({
+        target: [schema.meetingCalendarRules.orgId, schema.meetingCalendarRules.userId],
+        set: { ...next, followUpDays: patch.followUpDays, updatedAt: at },
+      })
+      .returning();
+    if (patch.followUpDays === 0) {
+      const t = schema.meetingSessions;
+      await tx
+        .update(t)
+        .set({ actionCheckAt: null })
+        .where(and(eq(t.orgId, orgId), eq(t.requestedByUserId, userId), isNotNull(t.actionCheckAt)));
+    }
+    return rulesView(row);
+  });
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(userId),
     action: "meeting.rules_updated",
     target: { type: "meeting_calendar_rules", id: userId },
-    details: { autoJoinMode: next.autoJoinMode, leadMinutes: next.leadMinutes },
+    details: { autoJoinMode: saved.autoJoinMode, leadMinutes: saved.leadMinutes, followUpDays: saved.followUpDays },
   });
-  return next;
+  return saved;
 }
 
 // ─── Calendar connections ────────────────────────────────────────────────────

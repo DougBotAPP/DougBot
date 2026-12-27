@@ -120,3 +120,59 @@ test("the schedule parsers need org membership even when a timezone is given", a
   });
   expect(r.status).toBe(401);
 });
+
+test("the connect flow saves a private account review and exactly one first job through the app API", async () => {
+  const owner = browser(t);
+  await signUp(owner, "reader@example.com");
+  const { orgId, agentId, channelId } = await seedOrg(owner);
+  const [member] = await t.db.select().from(schema.organizationMembers);
+  if (!member) throw new Error("Missing membership");
+  const reviewId = Bun.randomUUIDv7();
+  await t.db.insert(schema.mailAccounts).values({
+    id: reviewId,
+    orgId,
+    provider: "imap",
+    via: "imap",
+    status: "active",
+    address: "reader@example.com",
+    createdByUserId: member.userId,
+  });
+  await t.db.insert(schema.agentScopes).values({ orgId, agentId, connectionId: reviewId, scope: "mail:read" });
+  const org = `/api/app/organizations/${orgId}`;
+  const decline = await owner(`${org}/me/proactivity`, { method: "PATCH", json: { declineReview: reviewId } });
+  expect(await decline.json()).toMatchObject({ declinedReviews: [reviewId] });
+  const input = {
+    reviewId,
+    agentId,
+    prompt: "Resuma meus emails",
+    target: { type: "dm" },
+    trigger: {
+      type: "schedule",
+      rule: {
+        freq: "daily",
+        interval: 1,
+        timezone: "America/Sao_Paulo",
+        times: ["08:00"],
+        start: new Date().toISOString().slice(0, 10),
+        until: null,
+        count: null,
+      },
+    },
+  };
+  const created = await owner(`${org}/routines`, { json: input });
+  expect(created.status, created.ok ? undefined : await created.clone().text()).toBe(201);
+  const routine = (await created.json()) as { id: string };
+  expect(routine).toMatchObject({ reviewId, active: true, agentId, target: { type: "dm" } });
+  expect((await owner(`${org}/routines`, { json: input })).ok).toBe(false);
+  expect(
+    (
+      await owner(`${org}/routines/${routine.id}`, {
+        method: "PATCH",
+        json: { target: { type: "channel", channelId } },
+      })
+    ).status,
+  ).toBe(403);
+  const slots = (await t.db.select().from(schema.routineRuns)).filter((r) => r.routineId === routine.id);
+  expect(slots).toHaveLength(1);
+  expect(slots[0]?.status).toBe("queued");
+});

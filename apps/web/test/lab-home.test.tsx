@@ -5,12 +5,14 @@ setupDom();
 
 import type {
   ApiClient,
+  Message,
   Routine,
   TaskQueueMove,
   TeamAgenda,
   TeamAgendaTask,
   VideoReviewSummary,
 } from "@dougbot/client";
+import { keys } from "@dougbot/client";
 import { localDay } from "@dougbot/client/lib/team-agenda";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import {
@@ -27,7 +29,7 @@ import {
 } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, showIn } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -231,7 +233,7 @@ describe("LabHome (Meu Mural Clean)", () => {
             kind: "agent_question",
             waiting: true,
             actors: [{ type: "agent", id: ADA_ID }],
-            source: { channelId: ENG_ID, messageId: "m-ask" },
+            source: { channelId: ENG_ID, messageId: "m-ask", questionId: "q-ask" },
             latest: { text: "Qual versão da capa devo usar?" },
             createdAt: ago(15),
           }),
@@ -271,8 +273,21 @@ describe("LabHome (Meu Mural Clean)", () => {
 
     const tile = screen().getByRole("region", { name: "Esperando você" });
     expect(within(tile).getByText("Qual versão da capa devo usar?")).toBeTruthy();
-    expect(within(tile).getByText("Corte final subiu no Drive.")).toBeTruthy();
-    expect(within(tile).getByText("Pauta de segunda-feira atualizada.")).toBeTruthy();
+    expect(tile.querySelector(".lab-mural__count")?.textContent).toBe("2");
+    expect(document.querySelector(".lab-home__subtitle")?.textContent).toContain("2 coisas esperando você");
+    const unread = within(tile).getByRole("button", { name: /Conversas não lidas.*2/ });
+    expect(unread.getAttribute("aria-expanded")).toBe("false");
+    expect(within(tile).queryByText("Corte final subiu no Drive.")).toBeNull();
+    await click(unread);
+    expect(unread.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(tile).getByRole("button", { name: /Corte final subiu no Drive.*2 mensagens não lidas/ }),
+    ).toBeTruthy();
+    expect(
+      within(tile).getByRole("button", { name: /Pauta de segunda-feira atualizada.*3 mensagens não lidas/ }),
+    ).toBeTruthy();
+    await click(unread);
+    expect(within(tile).queryByText("Pauta de segunda-feira atualizada.")).toBeNull();
 
     // Scheduling button opens ScheduleDialog.
     const scheduleBtn = within(tile).getByRole("button", { name: "Agendar Antes e depois" });
@@ -283,8 +298,9 @@ describe("LabHome (Meu Mural Clean)", () => {
     );
 
     // Clicking a waiting ask opens the conversation/channel.
-    await click(within(tile).getByRole("button", { name: /Qual versão da capa devo usar/ }), 6);
+    await click(within(tile).getByRole("button", { name: /Qual versão da capa devo usar.*Responder/ }), 6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(router.state.location.search).toMatchObject({ m: "m-ask" });
   });
 
   test("an agent's question with its conversation unread is one row of what waits, carrying the unread count", async () => {
@@ -296,7 +312,7 @@ describe("LabHome (Meu Mural Clean)", () => {
             kind: "agent_question",
             waiting: true,
             actors: [{ type: "agent", id: ATLAS_ID }],
-            source: { channelId: `dm-${ATLAS_ID}`, dmId: `dm-${ATLAS_ID}`, messageId: "m-ask" },
+            source: { channelId: `dm-${ATLAS_ID}`, dmId: `dm-${ATLAS_ID}`, messageId: "m-ask", questionId: "q-ask" },
             latest: { text: "Como deseja prosseguir?" },
             createdAt: ago(5),
           }),
@@ -311,7 +327,206 @@ describe("LabHome (Meu Mural Clean)", () => {
     const rows = within(tile).getAllByRole("button", { name: /Como deseja prosseguir/ });
     expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain("2");
-    expect(tile.querySelector(".lab-mural__count")?.textContent).toBe("1");
+    expect(within(tile).getByText("1 decisão")).toBeTruthy();
+    expect(within(tile).queryByRole("button", { name: /Conversas não lidas/ })).toBeNull();
+  });
+
+  test("two decisions in one conversation keep their own actions and jump to their own cards", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-question",
+            kind: "agent_question",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: ENG_ID, questionId: "q-1", messageId: "m-q" },
+            latest: { text: "Qual é o orçamento?" },
+          }),
+          notification({
+            id: "n-approval",
+            kind: "approval",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: ENG_ID, approvalId: "ap-merge", messageId: "msg-card" },
+            latest: { title: "Publicar a capa" },
+          }),
+        ],
+      }),
+      {},
+    );
+    seedDm(state, { type: "agent", id: ATLAS_ID }, { unread: 2 });
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = within(screen().getByRole("region", { name: "Esperando você" }));
+    expect(tile.getByRole("button", { name: /Conversas não lidas.*1/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(tile.getByText("2 decisões")).toBeTruthy();
+    expect(tile.getByRole("button", { name: /Qual é o orçamento.*Responder/ })).toBeTruthy();
+    await click(tile.getByRole("button", { name: /Publicar a capa.*Revisar/ }), 8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(router.state.location.search).toMatchObject({ m: "msg-card" });
+    expect(state.approvals.find((a) => a.id === "ap-merge")?.status).toBe("pending");
+    expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(false);
+  });
+
+  test("a signature request opens its own conversation card, including with the English labels", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-sign",
+            kind: "agent_question",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: ENG_ID, messageId: "m-sign" },
+            latest: { text: "Contrato de verão" },
+          }),
+        ],
+      }),
+      {},
+    );
+    seedDm(state, { type: "agent", id: ATLAS_ID }, { unread: 2 });
+    const { router, services } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    await showIn(services, "en");
+    const tile = within(screen().getByRole("region", { name: "Waiting on you" }));
+    expect(tile.getByText("1 decision")).toBeTruthy();
+    expect(tile.getByRole("button", { name: /Unread conversations.*1/ }).getAttribute("aria-expanded")).toBe("false");
+    await click(tile.getByRole("button", { name: /Contrato de verão.*Sign/ }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(router.state.location.search).toMatchObject({ m: "m-sign" });
+  });
+
+  test("reviewing an approval without a message opens that request and leaves it pending", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-approval",
+            kind: "approval",
+            waiting: true,
+            actors: [{ type: "agent", id: ATLAS_ID }],
+            source: { channelId: ENG_ID, approvalId: "ap-deploy" },
+            latest: { title: "Publicar versão" },
+          }),
+        ],
+      }),
+      {},
+    );
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = within(screen().getByRole("region", { name: "Esperando você" }));
+    await click(tile.getByRole("button", { name: /Publicar versão.*Revisar/ }), 12);
+    expect(screen().getByRole("dialog").querySelector('[data-approve="ap-deploy"]')).toBeTruthy();
+    expect(state.approvals.find((a) => a.id === "ap-deploy")?.status).toBe("pending");
+    expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(false);
+  });
+
+  test("a request in another DM tab opens that tab directly at its message", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-tab",
+            kind: "agent_question",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: "tab-a", dmId: "tab-a", messageId: "m-tab", questionId: "q-tab" },
+            latest: { text: "Qual versão?" },
+          }),
+        ],
+      }),
+      {},
+    );
+    const base = seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2, body: "Atualização da equipe" });
+    state.messages.push({
+      ...(state.messages.find((m) => m.channelId === base) as Message),
+      id: "m-tab",
+      channelId: "tab-a",
+      body: "Qual versão?",
+    });
+    const dm = state.dms.find((d) => d.channelId === base);
+    if (dm) Object.assign(dm, { tabs: [{ channelId: "tab-a", lastMessage: null, unread: 4 }] });
+    const api = createFakeApi(state);
+    api.dms.tabs = async () => ({
+      tabs: [
+        { id: base, name: null, title: "Principal", used: true, startedAt: ago(10), lastAt: ago(1) },
+        { id: "tab-a", name: null, title: "Campanha", used: true, startedAt: ago(5), lastAt: ago(3) },
+      ],
+    });
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+    const tile = within(screen().getByRole("region", { name: "Esperando você" }));
+    await click(tile.getByRole("button", { name: /Conversas não lidas.*1/ }));
+    expect(tile.getByRole("button", { name: /Atualização da equipe.*2 mensagens não lidas/ })).toBeTruthy();
+    await click(tile.getByRole("button", { name: /Qual versão.*4 mensagens não lidas.*Responder/ }), 8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
+    expect(router.state.location.search).toMatchObject({ m: "m-tab" });
+    expect(document.querySelector('[data-message-id="m-tab"]')).toBeTruthy();
+  });
+
+  test("an answer opens the exact message in a thread, even with other messages in the channel", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-q",
+            kind: "agent_question",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: ENG_ID, threadId: "thread-1", messageId: "m-q", questionId: "q-1" },
+            latest: { text: "Para qual time?" },
+          }),
+        ],
+      }),
+      {},
+    );
+    const channel = state.channels.find((c) => c.id === ENG_ID);
+    if (channel) channel.unreadCount = 8;
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = within(screen().getByRole("region", { name: "Esperando você" }));
+    expect(tile.getByRole("button", { name: /Conversas não lidas.*1/ })).toBeTruthy();
+    await click(tile.getByRole("button", { name: /Para qual time.*Responder/ }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/thread-1`);
+    expect(router.state.location.search).toMatchObject({ m: "m-q" });
+  });
+
+  test("an unread-only tile lists every conversation and updates as asks arrive and leave", async () => {
+    const state = withChatPrefs(seedState(), {});
+    seedDm(state, { type: "agent", id: ATLAS_ID }, { unread: 3, body: "Última versão no Drive" });
+    for (let i = 0; i < 4; i++) seedDm(state, { type: "person", id: `reader-${i}` }, { unread: 2, body: `Envio ${i}` });
+    const { services } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = within(screen().getByRole("region", { name: "Esperando você" }));
+    expect(document.querySelector(".lab-home__subtitle")?.textContent).toContain("Nada esperando você agora.");
+    expect(tile.queryByRole("listitem")).toBeNull();
+    await click(tile.getByRole("button", { name: /Conversas não lidas.*5/ }));
+    expect(tile.getAllByRole("listitem")).toHaveLength(5);
+    expect(tile.getByText("Envio 3")).toBeTruthy();
+    const item = {
+      id: "question",
+      kind: "agent_question",
+      asker: { type: "agent", id: ATLAS_ID },
+      source: { channelId: `dm-${ATLAS_ID}`, dmId: `dm-${ATLAS_ID}`, questionId: "q1", messageId: "m1" },
+      question: "Onde publico?",
+      since: ago(1),
+    };
+    await act(async () => {
+      services.queryClient.setQueryData(keys.waiting(ORG_ID), { items: [item], count: 1 });
+    });
+    await settle(5);
+    expect(tile.getByText("1 decisão")).toBeTruthy();
+    expect(tile.getByRole("button", { name: /Conversas não lidas.*4/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(tile.queryByText("Última versão no Drive")).toBeNull();
+    expect(tile.getByRole("button", { name: /Onde publico.*3 mensagens não lidas/ })).toBeTruthy();
+    await act(async () => {
+      services.queryClient.setQueryData(keys.waiting(ORG_ID), { items: [], count: 0 });
+    });
+    await settle(5);
+    expect(tile.getByRole("button", { name: /Conversas não lidas.*5/ })).toBeTruthy();
+    expect(tile.getByText("Última versão no Drive")).toBeTruthy();
+    expect(tile.queryByText("1 decisão")).toBeNull();
   });
 
   test("a routine's alert (doug-0165) is a row of what waits, with why, by when, Feito and Amanhã", async () => {

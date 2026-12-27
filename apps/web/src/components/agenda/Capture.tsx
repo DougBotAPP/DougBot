@@ -1,13 +1,11 @@
-import { type AgendaTaskInput, useAgendaWrite, useChannels, useIssueProjects, useSettings } from "@dougbot/client";
-import { type AgendaDay, atMinutes, shortLength } from "@dougbot/client/lib/agenda";
+import { type AgendaWriter, useAgendaWrite, useChannels, useIssueProjects, useSettings } from "@dougbot/client";
+import { shortLength } from "@dougbot/client/lib/agenda";
 import type { Phrase, PhraseMark } from "@dougbot/client/lib/agenda-phrase";
-import { formatTime, toYmd } from "@dougbot/client/lib/format";
 import { Button, Icon, type IconName } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
-import { useOrg } from "@/components/org-context";
 import { useDictation } from "@/hooks/useDictation";
 import { useToast } from "@/lib/toast";
 import { repeatWords, whenWords } from "./words";
@@ -26,35 +24,26 @@ export interface Draft {
  * typed and shown under it. A press on a piece takes it back into the title; a time that is taken offers the next free.
  */
 export function Capture({
-  now,
-  today,
+  write,
   agents,
-  fits,
   onDraft,
-  onAdd,
 }: {
-  now: Date;
-  /** Today, for what is already there at a time. */
-  today: AgendaDay;
+  write: AgendaWriter;
   agents: { id: string; name: string; handle?: string }[];
-  /** The next free time today for so many minutes, or null. */
-  fits: (minutes: number) => number | null;
   onDraft: (draft: Draft | null) => void;
-  onAdd: (input: AgendaTaskInput, agentId: string | null) => Promise<boolean>;
 }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { now, orgId, t, language } = write;
   const toast = useToast();
   const actors = useActors();
   const input = useRef<HTMLInputElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
-  const projects = useIssueProjects(org.id).data?.projects ?? [];
-  const settings = useSettings(org.id).data;
+  const projects = useIssueProjects(orgId).data?.projects ?? [];
+  const settings = useSettings(orgId).data;
   // The workspace's voice writes a recording down for a conversation the person reads; nothing is posted there.
-  const channelId = useChannels(org.id).data?.[0]?.id ?? "";
+  const channelId = useChannels(orgId).data?.[0]?.id ?? "";
 
-  const line = useAgendaWrite({ now, today, fits, onAdd, language: i18n.language, projects, agents });
-  const { text, phrase, day, time, minutes, noDay, past, clash, offer, saving, change, submit, drop } = line;
+  const line = useAgendaWrite({ write, projects, agents });
+  const { text, phrase, day, time, minutes, noDay, offer, saving, change, submit, drop } = line;
 
   // Once sent, the task itself takes its place.
   const draftKey = text.trim() && !saving ? JSON.stringify([phrase.title, day, time, minutes, phrase.agentId]) : "";
@@ -67,7 +56,7 @@ export function Capture({
   useEffect(() => () => say.current(null), []);
 
   const dictation = useDictation({
-    orgId: org.id,
+    orgId,
     channelId,
     server: Boolean(channelId && settings?.voiceAvailable && settings.voiceMessages),
     onText: (said) => {
@@ -131,7 +120,7 @@ export function Capture({
           iconOnly
           icon="send"
           aria-label={t("agenda.write.add")}
-          disabled={!phrase.title}
+          disabled={!line.canAdd}
           loading={saving}
         />
       </div>
@@ -145,7 +134,7 @@ export function Capture({
                 kinds={phrase.repeat ? [] : time !== null ? ["time", "day"] : ["day"]}
                 onDrop={drop}
               >
-                {whenWords(t, i18n.language, phrase.day, time, now)}
+                {whenWords(t, language, phrase.day, time, now)}
               </Piece>
             ) : (
               <button
@@ -155,7 +144,7 @@ export function Capture({
                 onClick={line.toggleDay}
               >
                 <Icon name="calendar" size={16} />
-                {day ? whenWords(t, i18n.language, day, time, now) : t("agenda.write.noDay")}
+                {day ? whenWords(t, language, day, time, now) : t("agenda.write.noDay")}
               </button>
             )}
             {phrase.minutes !== null && (
@@ -165,7 +154,7 @@ export function Capture({
             )}
             {phrase.repeat && day && (
               <Piece icon="repeat" phrase={phrase} kinds={["repeat"]} onDrop={drop}>
-                {repeatWords(t, i18n.language, { ...phrase.repeat, timezone: "UTC", start: day })}
+                {repeatWords(t, language, { ...phrase.repeat, timezone: "UTC", start: day })}
               </Piece>
             )}
             {phrase.priority && (
@@ -188,23 +177,25 @@ export function Capture({
                 {t("agenda.write.agent", { name: actors.name({ type: "agent", id: phrase.agentId }) })}
               </Piece>
             )}
-            {past && <span className="agenda-fact agenda-late">{t("agenda.write.past")}</span>}
-            {clash && (
-              <span className="agenda-fact agenda-late">{t("agenda.write.clash", { title: clash.title })}</span>
+            {line.checking && <span className="agenda-fact">{line.checking}</span>}
+            {line.warning && <span className="agenda-fact agenda-late">{line.warning}</span>}
+            {line.retry && (
+              <Button type="button" size="sm" onClick={line.retry}>
+                {t("common.retry")}
+              </Button>
             )}
             {offer !== null && (
-              <button
+              <Button
                 type="button"
-                className="agenda-fact agenda-fact--offer"
+                size="sm"
+                disabled={saving}
                 onClick={() => {
                   line.takeOffer();
                   input.current?.focus();
                 }}
               >
-                {t(time === null ? "agenda.write.fits" : "agenda.write.use", {
-                  time: formatTime(i18n.language, atMinutes(toYmd(now), offer).toISOString()),
-                })}
-              </button>
+                {offer}
+              </Button>
             )}
           </div>
         </div>

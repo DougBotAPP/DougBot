@@ -625,7 +625,7 @@ html:not([data-pointer]) .rh-tl__bar:focus-visible {
   color: var(--vd-ink);
   overflow-wrap: anywhere;
 }
-.rh-note[data-resolved] .rh-note__body {
+.rh-note[data-previous] .rh-note__body {
   color: var(--vd-ink-2);
 }
 .rh-note small {

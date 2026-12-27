@@ -1,5 +1,6 @@
 import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
 import type { ProactiveTopic, ProactivityPrefs } from "@dougbot/ui/proactivity";
+import { reviewSource, reviewTopic } from "./connection-review";
 import { zonedParts } from "./cron";
 import { sha256 } from "./crypto";
 import { cutText } from "./format";
@@ -81,7 +82,7 @@ export async function planInitiatives(
         .filter((x) => !q.scoped || x.agentId === agentId)
         .filter((x) => prefs.topics[x.topic] !== "off" && (!x.source || prefs.sources.includes(x.source)))
         .slice(0, 8)
-        .map((x) => ({ id: x.id, text: cutText(x.text, 450) }))
+        .map((x) => ({ id: x.id, text: cutText(x.text, 450), localNotice: x.localNotice }))
     : [];
   const signals = q.signals
     .filter((s) => prefs.topics[s.topic] !== "off" && (!s.expiresAt || Date.parse(s.expiresAt) > +now))
@@ -114,7 +115,12 @@ export async function planInitiatives(
       const learned = relevance(history, s.topic, hour);
       const digestOnly = prefs.topics[s.topic] === "digest" || (!s.urgent && learned.digest);
       const affinity = s.ownerAgentId === agentId ? 20 : specialization[s.topic]?.test(q.role) ? 12 : 0;
-      const score = (s.urgent ? 100 : 0) + (digestOnly ? 0 : 30) + affinity + learned.score;
+      const score =
+        (s.urgent ? 100 : 0) +
+        (digestOnly ? 0 : 30) +
+        affinity +
+        learned.score +
+        Math.min(12, (s.notice?.rank ?? 0) / 8);
       return { signal: { ...s, text: cutText(maskCredentials(s.text), 700), digestOnly, affinity }, score };
     })
     .sort((a, b) => b.score - a.score);
@@ -183,6 +189,7 @@ export async function canInterrupt(
   settings: Settings,
   now: Date,
   urgent: boolean,
+  append = false,
 ) {
   const { prefs, zone } = settings;
   if (!prefs.enabled) return false;
@@ -190,6 +197,8 @@ export async function canInterrupt(
     if (!inProactiveWindow(prefs, zonedParts(now, zone).hour)) return false;
     if (prefs.quietMeetings && (await inMeeting(tx, orgId, userId, now))) return false;
   }
+  // Further lines of the same DM already used one interruption under the membership lock.
+  if (append) return true;
   const [day] = rowsOf<{ n: number }>(
     await tx.execute(sql`select count(*)::int as n from proactive_initiatives
     where org_id=${orgId} and user_id=${userId} and sent_at>=${new Date(+now - 2 * DAY)}
@@ -211,18 +220,35 @@ export async function claimInitiative(
     text: string;
     signal?: unknown;
     privateWake?: boolean;
+    localLine?: "first" | "append" | "digest";
     now: Date;
   },
 ): Promise<Decision> {
-  const { orgId, agentId, runId, brief, event, now } = q;
+  const { orgId, agentId, runId, brief, now } = q;
+  const event = q.event ?? {};
   const userId = brief.creatorUserId;
-  if (event?.type !== "ronda.changes" || brief.trigger !== "schedule") return { kind: "post" };
+  if ((!brief.review && event.type !== "ronda.changes") || brief.trigger !== "schedule") return { kind: "post" };
   if (!userId) return { kind: "quiet" };
   const settings = await proactiveSettings(tx, orgId, userId, true);
   const { prefs } = settings;
   const plan = event.proactive as Plan | undefined;
-  const pick = plan?.picks[typeof q.signal === "number" ? q.signal - 1 : 0];
-  const opening = event.opening === true;
+  let pick = plan?.picks[typeof q.signal === "number" ? q.signal - 1 : 0];
+  if (brief.review) {
+    const topic = reviewTopic(brief.review, settings);
+    if (!topic || q.privateWake) return { kind: "quiet" };
+    pick = {
+      key: `review.${sha256(`${brief.review.id}:${q.text.toLowerCase().replace(/\s+/g, " ").trim()}`)}`,
+      source: reviewSource(brief.review.kind),
+      topic,
+      urgent: false,
+      affinity: 20,
+      text: q.text,
+      digestOnly: false,
+      sourceRef: { kind: "review", id: brief.review.id },
+      expiresAt: new Date(+now + 2 * DAY).toISOString(),
+    };
+  }
+  const opening = event.opening === true && q.localLine !== "digest";
   if (q.signal !== undefined && !pick) return { kind: "quiet" };
   const inGoogleMeeting = prefs.quietMeetings && typeof event.busyUntil === "number" && event.busyUntil > +now;
   const urgent = pick?.urgent ?? event.urgent === true;
@@ -232,7 +258,8 @@ export async function claimInitiative(
     (!prefs.sources.includes(pick.source) ||
       prefs.topics[pick.topic] === "off" ||
       (pick.taskId && !prefs.sources.includes("tasks")) ||
-      !(await liveSignal(tx, orgId, userId, agentId, pick, now)))
+      // A review already rechecked its connection and grants in routineDeliveryBlock in this transaction.
+      (!brief.review && !(await liveSignal(tx, orgId, userId, agentId, pick, now))))
   )
     return { kind: "quiet" };
   // A briefing is scheduled explicitly. It can include the digest, and never uses an extra interruption.
@@ -280,18 +307,21 @@ export async function claimInitiative(
   const key = pick?.key ?? `report.${sha256(q.text.toLowerCase().replace(/\s+/g, " ").trim())}`;
   const post =
     opening ||
-    (prefs.topics[topic] === "instant" &&
+    (q.localLine !== "digest" &&
+      prefs.topics[topic] === "instant" &&
       !(prefs.learning && pick?.digestOnly) &&
       (!inGoogleMeeting || (prefs.allowUrgent && urgent)) &&
-      (await canInterrupt(tx, orgId, userId, settings, now, urgent)));
+      (await canInterrupt(tx, orgId, userId, settings, now, urgent, q.localLine === "append")));
+  const ref =
+    pick?.sourceRef && q.localLine && pick.notice ? { ...pick.sourceRef, localNotice: true } : pick?.sourceRef;
   const [row] = rowsOf<{ id: string }>(
     await tx.execute(sql`insert into proactive_initiatives
     (org_id,user_id,agent_id,routine_id,run_id,event_key,topic,source,source_channel_id,task_id,channel_id,source_ref,plan_at,
       body,status,expires_at,sent_at,created_at)
     values (${orgId},${userId},${agentId},${brief.routineId},${runId},${key},${topic},${pick?.source ?? null},
       ${pick?.channelId ?? null},${pick?.taskId ?? null},${brief.deliverTo.channelId},
-      ${pick?.sourceRef ? JSON.stringify(pick.sourceRef) : null}::jsonb,${pick?.planAt ?? null},${cutText(maskCredentials(q.text), 1600)},
-      ${post ? "open" : "digest"},${pick?.expiresAt ?? null},${post && !opening ? now : null},${now})
+      ${ref ? JSON.stringify(ref) : null}::jsonb,${pick?.planAt ?? null},${cutText(maskCredentials(q.text), 1600)},
+      ${post ? "open" : "digest"},${pick?.expiresAt ?? null},${post && !opening && q.localLine !== "append" ? now : null},${now})
     on conflict(org_id,user_id,event_key) do nothing returning id`),
   );
   if (opening && row && plan?.digest.length) await markDigest(tx, orgId, userId, now, plan.digest);

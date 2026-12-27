@@ -1,4 +1,5 @@
 import { and, asc, type Executor, eq, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { readableChannelIds } from "./channels";
 import { cutText } from "./format";
 import {
@@ -128,6 +129,17 @@ export async function waitingOnPerson(
   exceptAgentId: string,
   channelId: string,
 ): Promise<WaitingOnPerson[]> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const anyWaiting = await hasOrgResource(orgId, "waitingNotifications", async () => {
+      const [row] = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(and(eq(notifications.orgId, orgId), eq(notifications.waiting, true)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!anyWaiting) return [];
+  }
   const asker = sql`${notifications.actors}->0->>'id'`;
   const rows = await db
     .select({

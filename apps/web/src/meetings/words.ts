@@ -32,9 +32,16 @@ const FAILURES = [
   "limit",
 ] as const;
 
+const ASSISTANT_STATES = ["idle", "listening", "thinking", "speaking", "sharing"] as const;
+
 export function meetingStatusText(t: TFunction, status: string): string {
   const known = STATES.find((s) => s === status);
   return known ? t(`meetings.status.${known}`) : status;
+}
+
+export function meetingAssistantStateText(t: TFunction, state: string): string {
+  const known = ASSISTANT_STATES.find((s) => s === state);
+  return known ? t(`meetings.assistant.${known}`) : state;
 }
 
 /** A reason from a newer bridge shows as it came, after "Motivo:". */

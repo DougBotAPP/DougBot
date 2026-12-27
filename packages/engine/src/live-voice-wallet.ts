@@ -538,9 +538,16 @@ export function parseGptLiveRequest(body: unknown): GptLiveRelayRequest | null {
   const session = b.session as Record<string, unknown> | undefined;
   const transport = b.transport as Record<string, unknown> | undefined;
   if (!session || typeof session !== "object" || !transport || typeof transport !== "object") return null;
-  const sessionKeys = new Set(["model", "instructions", "audio", "delegation"]);
+  const sessionKeys = new Set(["model", "instructions", "audio", "delegation", "speech_eagerness"]);
   if (Object.keys(session).some((k) => !sessionKeys.has(k))) return null;
   if (session.model !== undefined && session.model !== LIVE_VOICE_MODEL) return null;
+  if (
+    session.speech_eagerness !== undefined &&
+    session.speech_eagerness !== "low" &&
+    session.speech_eagerness !== "medium" &&
+    session.speech_eagerness !== "high"
+  )
+    return null;
   const delegation = session.delegation as { type?: unknown } | undefined;
   if (delegation !== undefined && (typeof delegation !== "object" || delegation?.type !== "client")) return null;
   const voice = (session.audio as { output?: { voice?: unknown } } | undefined)?.output?.voice;
@@ -1462,6 +1469,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
           model: LIVE_VOICE_MODEL,
           instructions: asked.instructions,
           audio: { output: { voice: asked.voice } },
+          speech_eagerness: "low",
           delegation: { type: "client" },
         },
         transport: { type: "webrtc", sdp: asked.sdp },
