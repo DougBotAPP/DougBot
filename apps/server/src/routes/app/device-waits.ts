@@ -38,9 +38,14 @@ export function deviceWaitRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const userId = c.get("user").id;
-      const decided = await decideDeviceAccess({ db, pubsub }, userId, orgId, requestId, c.req.valid("json").decision);
-      const owner = (await firstNames(db, [userId])).get(userId) ?? "The owner";
-      await afterDeviceAccessDecided({ db, pubsub }, orgId, decided, owner);
+      const [decided, names] = await Promise.allSettled([
+        decideDeviceAccess({ db, pubsub }, userId, orgId, requestId, c.req.valid("json").decision),
+        firstNames(db, [userId]),
+      ]);
+      if (decided.status === "rejected") throw decided.reason;
+      if (names.status === "rejected") throw names.reason;
+      const owner = names.value.get(userId) ?? "The owner";
+      await afterDeviceAccessDecided({ db, pubsub }, orgId, decided.value, owner);
       return c.body(null, 204);
     },
   );

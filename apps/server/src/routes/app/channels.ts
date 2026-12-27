@@ -1,3 +1,4 @@
+import { and, eq, schema } from "@dougbot/db";
 import {
   archiveChannel,
   CHANNEL_BROWSER_MODES,
@@ -9,6 +10,8 @@ import {
   createChannelCategory,
   deleteChannel,
   deleteChannelCategory,
+  getMembership,
+  isUuid,
   listArchivedChannels,
   listChannelCategories,
   listChannelOverrides,
@@ -44,6 +47,19 @@ import {
 import { Channel, ChannelCategory, Message } from "./schemas";
 
 const tags = ["Channels"];
+const CHANNEL_ICON_FILE_RE = /^[0-9a-f]{16}\.(jpg|png|webp)$/;
+
+/** Weak ETag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  if (header === etag) return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const raw of header.split(",")) {
+    const part = raw.trim();
+    if (part === "*" || part === etag || (part.startsWith("W/") ? part.slice(2) : part) === target) return true;
+  }
+  return false;
+}
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 const PinParams = ChannelParams.extend({ messageId: z.uuid() });
 const CategoryParams = OrgParams.extend({ categoryId: z.uuid() });
@@ -351,17 +367,39 @@ export function channelRoutes(deps: AppDeps) {
   );
 
   // The photo's file, for the org's members, like the workspace logo. The name is a content hash: cached for good.
-  app.get("/channel-icons/:orgId/:channelId/:file", async (c) =>
-    imageFile(
-      await channelIconFile(
-        { db, blobs: adapters.platformBlobs },
-        c.get("user").id,
-        c.req.param("orgId"),
-        c.req.param("channelId"),
-        c.req.param("file"),
-      ),
-    ),
-  );
+  app.get("/channel-icons/:orgId/:channelId/:file", async (c) => {
+    const orgId = c.req.param("orgId");
+    const channelId = c.req.param("channelId");
+    const file = c.req.param("file");
+    const userId = c.get("user").id;
+    const etag = `"${file}"`;
+    const inm = c.req.header("if-none-match");
+    if (inm && etagMatches(inm, etag) && CHANNEL_ICON_FILE_RE.test(file) && isUuid(orgId) && isUuid(channelId)) {
+      const expected = `/api/app/channel-icons/${encodeURIComponent(orgId)}/${encodeURIComponent(channelId)}/${file}`;
+      const [member, rows] = await Promise.all([
+        getMembership(db, userId, orgId),
+        db
+          .select({ icon: schema.channels.icon })
+          .from(schema.channels)
+          .where(and(eq(schema.channels.id, channelId), eq(schema.channels.orgId, orgId)))
+          .limit(1),
+      ]);
+      if (member && rows[0]?.icon === expected) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            etag,
+            "cache-control": "private, max-age=31536000, immutable",
+            "x-content-type-options": "nosniff",
+            "content-security-policy": "sandbox",
+          },
+        });
+      }
+    }
+    return imageFile(await channelIconFile({ db, blobs: adapters.platformBlobs }, userId, orgId, channelId, file), {
+      etag,
+    });
+  });
 
   endpoints.get(
     "/organizations/{orgId}/channels/{channelId}/permissions",
@@ -534,8 +572,13 @@ export function channelRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      await requireChannelAccess(db, c.get("user").id, orgId, channelId);
-      const rows = await channelMembersDetail(db, orgId, channelId);
+      const [access, detail] = await Promise.allSettled([
+        requireChannelAccess(db, c.get("user").id, orgId, channelId),
+        channelMembersDetail(db, orgId, channelId),
+      ]);
+      if (access.status === "rejected") throw access.reason;
+      if (detail.status === "rejected") throw detail.reason;
+      const rows = detail.value;
       return c.json(
         {
           members: rows.map((m) =>

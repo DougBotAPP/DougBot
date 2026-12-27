@@ -414,12 +414,17 @@ export function governanceRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const membership = await requirePermission(db, c.get("user").id, orgId, "read");
-      if (!canAccessGovernance(membership)) {
+      const [perm, guardrails] = await Promise.allSettled([
+        requirePermission(db, c.get("user").id, orgId, "read"),
+        getGuardrailsConfig(db, orgId),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (!canAccessGovernance(perm.value)) {
         throw new ForbiddenError("Only administrators see the workspace's governance", "guardrails.forbidden");
       }
+      if (guardrails.status === "rejected") throw guardrails.reason;
       const { text, dlp } = c.req.valid("json");
-      const current = (await getGuardrailsConfig(db, orgId)).dlp;
+      const current = guardrails.value.dlp;
       const merged = {
         mode: dlp?.mode ?? current.mode,
         detectors: { ...current.detectors, ...definedOf(dlp?.detectors) },

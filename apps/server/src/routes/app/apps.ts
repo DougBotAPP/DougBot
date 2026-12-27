@@ -186,12 +186,17 @@ export function appRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const list = await listApps(db, c.get("user").id, orgId, { all: c.req.valid("query").all === "1" });
+      const [list, serverPublic] = await Promise.allSettled([
+        listApps(db, c.get("user").id, orgId, { all: c.req.valid("query").all === "1" }),
+        reachableFromInternet(deps.config.PUBLIC_URL),
+      ]);
+      if (list.status === "rejected") throw list.reason;
+      if (serverPublic.status === "rejected") throw serverPublic.reason;
       return c.json(
         {
           serverUrl: appsUrls(deps.config.PUBLIC_URL).resource,
-          serverPublic: await reachableFromInternet(deps.config.PUBLIC_URL),
-          ...list,
+          serverPublic: serverPublic.value,
+          ...list.value,
         },
         200,
       );

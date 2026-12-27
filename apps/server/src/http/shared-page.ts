@@ -5,7 +5,10 @@
  */
 
 const escapeAttr = (value: string) =>
-  value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  value.replace(/[&"<>]/g, (ch) => (ch === "&" ? "&amp;" : ch === '"' ? "&quot;" : ch === "<" ? "&lt;" : "&gt;"));
+
+const PREVIEW_TAG_RE =
+  /<title>[^<]*<\/title>|<meta (name|property)="(description|og:url|og:title|og:description|twitter:title|twitter:description)" content="[^"]*"\s*\/?>/g;
 
 /** One line, cut at a word near `max` characters, for a preview's description. */
 export function previewLine(text: string, max = 200): string {
@@ -20,19 +23,49 @@ export function withSharedPreview(html: string, page: { title: string; descripti
   const title = escapeAttr(page.title);
   const description = escapeAttr(page.description);
   const url = escapeAttr(page.url);
-  const meta = (attr: "name" | "property", key: string, value: string) => (out: string) =>
-    out.replace(
-      new RegExp(`<meta ${attr}="${key}" content="[^"]*"\\s*/?>`),
-      `<meta ${attr}="${key}" content="${value}" />`,
-    );
-  const steps = [
-    (out: string) => out.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`),
-    meta("name", "description", description),
-    meta("property", "og:url", url),
-    meta("property", "og:title", title),
-    meta("property", "og:description", description),
-    meta("name", "twitter:title", title),
-    meta("name", "twitter:description", description),
-  ];
-  return steps.reduce((out, step) => step(out), html);
+  const headEnd = html.indexOf("</head>");
+  const target = headEnd === -1 ? html : html.slice(0, headEnd);
+  let seenMask = 0;
+  const replaced = target.replace(PREVIEW_TAG_RE, (match, attr: string | undefined, key: string | undefined) => {
+    if (!key) {
+      if (seenMask & 1) return match;
+      seenMask |= 1;
+      return `<title>${title}</title>`;
+    }
+    if (attr === "name") {
+      if (key === "description") {
+        if (seenMask & 2) return match;
+        seenMask |= 2;
+        return `<meta name="description" content="${description}" />`;
+      }
+      if (key === "twitter:title") {
+        if (seenMask & 32) return match;
+        seenMask |= 32;
+        return `<meta name="twitter:title" content="${title}" />`;
+      }
+      if (key === "twitter:description") {
+        if (seenMask & 64) return match;
+        seenMask |= 64;
+        return `<meta name="twitter:description" content="${description}" />`;
+      }
+    } else {
+      if (key === "og:url") {
+        if (seenMask & 4) return match;
+        seenMask |= 4;
+        return `<meta property="og:url" content="${url}" />`;
+      }
+      if (key === "og:title") {
+        if (seenMask & 8) return match;
+        seenMask |= 8;
+        return `<meta property="og:title" content="${title}" />`;
+      }
+      if (key === "og:description") {
+        if (seenMask & 16) return match;
+        seenMask |= 16;
+        return `<meta property="og:description" content="${description}" />`;
+      }
+    }
+    return match;
+  });
+  return headEnd === -1 ? replaced : replaced + html.slice(headEnd);
 }

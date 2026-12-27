@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   ACCESS_REVIEW_BATCH_MAX,
   ACCESS_REVIEW_CADENCES,
@@ -39,6 +40,26 @@ import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSe
 import { ApprovalsLevel } from "./schemas";
 
 const tags = ["AI governance"];
+
+const QUESTIONNAIRE_JSON = JSON.stringify({
+  questions: IMPACT_QUESTIONS.map((q) => ({ id: q.id, weight: q.weight })),
+  reviewEveryDays: REVIEW_EVERY_DAYS,
+  reviewDaysMin: REVIEW_DAYS_MIN,
+  reviewDaysMax: REVIEW_DAYS_MAX,
+});
+const QUESTIONNAIRE_ETAG = `W/"${createHash("sha256").update(QUESTIONNAIRE_JSON).digest("hex").slice(0, 16)}"`;
+
+/** Weak ETag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  if (header === etag) return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const raw of header.split(",")) {
+    const part = raw.trim();
+    if (part === "*" || part === etag || (part.startsWith("W/") ? part.slice(2) : part) === target) return true;
+  }
+  return false;
+}
 
 // The words of `packages/engine/src/ai-governance/` (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
 const DataClass = z.enum(DATA_CLASSES).openapi("AiDataClass");
@@ -322,15 +343,14 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
     async (c) => {
       await requireGovernanceReader(db, c.get("user").id, c.req.valid("param").orgId);
-      return c.json(
-        {
-          questions: IMPACT_QUESTIONS.map((q) => ({ id: q.id, weight: q.weight })),
-          reviewEveryDays: REVIEW_EVERY_DAYS,
-          reviewDaysMin: REVIEW_DAYS_MIN,
-          reviewDaysMax: REVIEW_DAYS_MAX,
-        },
-        200,
-      );
+      if (etagMatches(c.req.header("if-none-match"), QUESTIONNAIRE_ETAG)) {
+        return c.body(null, 304, { etag: QUESTIONNAIRE_ETAG, "cache-control": "private, max-age=3600" }) as never;
+      }
+      return c.body(QUESTIONNAIRE_JSON, 200, {
+        etag: QUESTIONNAIRE_ETAG,
+        "cache-control": "private, max-age=3600",
+        "content-type": "application/json; charset=UTF-8",
+      }) as never;
     },
   );
 
@@ -413,8 +433,13 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const reviews = await listAccessReviews(db, c.get("user").id, orgId);
-      return c.json({ reviews, everyMonths: await accessReviewCadence(db, orgId) }, 200);
+      const [reviews, cadence] = await Promise.allSettled([
+        listAccessReviews(db, c.get("user").id, orgId),
+        accessReviewCadence(db, orgId),
+      ]);
+      if (reviews.status === "rejected") throw reviews.reason;
+      if (cadence.status === "rejected") throw cadence.reason;
+      return c.json({ reviews: reviews.value, everyMonths: cadence.value }, 200);
     },
   );
 

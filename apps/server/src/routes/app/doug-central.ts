@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   bugReportDesk,
   cancelCouncil,
@@ -27,6 +28,7 @@ import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { DOUG_CENTRAL_DECISION_KINDS, DOUG_CENTRAL_RISKS } from "@dougbot/ui/doug-central";
 import { PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
 import { z } from "@hono/zod-openapi";
+import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
@@ -41,6 +43,18 @@ import {
 } from "./context";
 
 const tags = ["Doug Central"];
+
+/** Weak ETag comparison for `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  if (header === etag) return true;
+  const target = etag.startsWith("W/") ? etag.slice(2) : etag;
+  for (const raw of header.split(",")) {
+    const part = raw.trim();
+    if (part === "*" || part === etag || (part.startsWith("W/") ? part.slice(2) : part) === target) return true;
+  }
+  return false;
+}
 
 const Seat = z.object({ orgId: z.uuid(), agentId: z.uuid(), model: z.string().min(1) });
 const Candidate = Seat.extend({ name: z.string(), role: z.string() });
@@ -245,6 +259,9 @@ export function dougCentralRoutes(deps: AppDeps) {
   app.use("/doug-central", requireSession(deps.auth));
   app.use("/doug-central/*", requireSession(deps.auth));
   const audioCache = createBriefingAudioCache();
+  // Deduplicate concurrent TTS synthesis for the same user+org (e.g. Safari Range probes + playback or parallel tabs).
+  const inFlightAudio = new Map<string, Promise<{ bytes: Uint8Array; mimeType: string; text: string }>>();
+  const audioEtags = new WeakMap<Uint8Array, string>();
 
   const readDeps = (): DougCentralDeps => ({
     db,
@@ -316,18 +333,36 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const spoken = await dougCentralChapterAudio(
-        { ...readDeps(), voice: voice(), cache: audioCache, rateLimiter: adapters.rateLimiter },
-        c.get("user").id,
-        orgId,
-      );
-      return new Response(spoken.bytes as Uint8Array<ArrayBuffer>, {
-        headers: {
-          "content-type": spoken.mimeType,
-          "content-length": String(spoken.bytes.byteLength),
-          "cache-control": "private, no-store",
-          "x-content-type-options": "nosniff",
-        },
+      const userId = c.get("user").id;
+      const flightKey = `${userId}:${orgId}`;
+      let pending = inFlightAudio.get(flightKey);
+      if (!pending) {
+        pending = dougCentralChapterAudio(
+          { ...readDeps(), voice: voice(), cache: audioCache, rateLimiter: adapters.rateLimiter },
+          userId,
+          orgId,
+        ).finally(() => {
+          if (inFlightAudio.get(flightKey) === pending) inFlightAudio.delete(flightKey);
+        });
+        inFlightAudio.set(flightKey, pending);
+      }
+      const spoken = await pending;
+      let etag = audioEtags.get(spoken.bytes);
+      if (!etag) {
+        etag = `"${createHash("sha256").update(spoken.bytes).digest("hex").slice(0, 16)}"`;
+        audioEtags.set(spoken.bytes, etag);
+      }
+      if (etagMatches(c.req.header("if-none-match"), etag)) {
+        return new Response(null, {
+          status: 304,
+          headers: { etag, "cache-control": "private, no-cache", "x-content-type-options": "nosniff" },
+        }) as never;
+      }
+      return rangedResponse(spoken.bytes, c.req.header("range"), {
+        "content-type": spoken.mimeType,
+        etag,
+        "cache-control": "private, no-cache",
+        "x-content-type-options": "nosniff",
       }) as never;
     },
   );

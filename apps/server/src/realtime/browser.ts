@@ -68,11 +68,18 @@ export const FRAME_RENEW_MS = 1000;
 /** A frame socket backed up past this skips frames (the newest goes next), as the realtime socket does. */
 export const MAX_FRAME_BACKLOG = 1024 * 1024;
 
+const ACK_FRAME = Object.freeze({ type: "ack" as const });
+const BROWSER_NEEDLE = Buffer.from('"browser.');
+const ACK_PREFIX = '{"type":"browser.ack","agentId":"';
+const ACK_SUFFIX = '"}';
+const ACK_SEQ_TAIL = /^","seq":(?:0|[1-9]\d*)\}$/;
+
 /** What a person sends on a frame socket: only `{"type":"ack"}`, one per picture drawn. Null for anything else. */
 export function parseFrameSocketMessage(raw: string | Buffer): { type: "ack" } | null {
   if (typeof raw !== "string" || raw.length > 64) return null;
+  if (raw === '{"type":"ack"}') return ACK_FRAME;
   try {
-    return (JSON.parse(raw) as { type?: unknown } | null)?.type === "ack" ? { type: "ack" } : null;
+    return (JSON.parse(raw) as { type?: unknown } | null)?.type === "ack" ? ACK_FRAME : null;
   } catch {
     return null;
   }
@@ -97,9 +104,31 @@ function fps(value: unknown): number | undefined {
 /** A browser frame of the live view, checked; null when the frame isn't one (or is malformed). */
 export function parseBrowserClientFrame(raw: string | Buffer): BrowserClientFrame | null {
   if (raw.length > MAX_BROWSER_CLIENT_FRAME) return null;
-  const text = String(raw);
-  // Cheap test before parsing: every other client frame is small and never says "browser.".
-  if (!text.includes('"browser.')) return null;
+  let text: string;
+  if (typeof raw === "string") {
+    // Fast path for canonical 60 FPS `browser.ack` frames without JSON.parse.
+    if (raw.length >= 71 && raw.length <= 104 && raw.startsWith(ACK_PREFIX)) {
+      if (raw.length <= 79 && raw.endsWith(ACK_SUFFIX)) {
+        const agentId = raw.slice(ACK_PREFIX.length, -ACK_SUFFIX.length);
+        if (UUID.test(agentId)) return { type: "browser.ack", agentId };
+      } else if (raw.charCodeAt(raw.length - 1) === 125) {
+        const quoteEnd = raw.indexOf('"', ACK_PREFIX.length);
+        if (quoteEnd === ACK_PREFIX.length + 36 || quoteEnd === ACK_PREFIX.length + 44) {
+          const agentId = raw.slice(ACK_PREFIX.length, quoteEnd);
+          if (ACK_SEQ_TAIL.test(raw.slice(quoteEnd)) && UUID.test(agentId)) {
+            return { type: "browser.ack", agentId };
+          }
+        }
+      }
+    }
+    // Cheap test before parsing: every other client frame is small and never says "browser.".
+    if (!raw.includes('"browser.')) return null;
+    text = raw;
+  } else {
+    // Reject non-browser binary buffers before allocating a UTF-8 string.
+    if (!raw.includes(BROWSER_NEEDLE)) return null;
+    text = raw.toString("utf8");
+  }
   try {
     const frame = JSON.parse(text) as {
       type?: unknown;

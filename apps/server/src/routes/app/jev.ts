@@ -139,7 +139,8 @@ export function jevRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const jev = await ownerOnly(c.get("user").id);
-      return c.json(await withMonth(await jev.view()), 200);
+      const [view, month] = await Promise.all([jev.view(), jevMonth(db)]);
+      return c.json({ ...view, month: { decisions: month.decisions, costUsd: nanoUsdToUsd(month.costNanoUsd) } }, 200);
     },
   );
 
@@ -235,7 +236,7 @@ export function jevRoutes(deps: AppDeps) {
     },
   );
 
-  const sealKey = () => Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "jev-trial"), "hex");
+  const trialSealKey = Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "jev-trial"), "hex");
   const secure = config.PUBLIC_URL.startsWith("https://");
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: TRIAL_COOKIE_PATH };
   const ownOrigin = new URL(config.PUBLIC_URL).origin;
@@ -262,7 +263,7 @@ export function jevRoutes(deps: AppDeps) {
         redirect: safeRedirect(c.req.valid("json").redirect) ?? "/",
         expiresAt: Date.now() + TRIAL_STATE_MS,
       };
-      setCookie(c, TRIAL_COOKIE, aesGcmEncrypt(sealKey(), Buffer.from(JSON.stringify(kept)), TRIAL_SEAL_AAD), {
+      setCookie(c, TRIAL_COOKIE, aesGcmEncrypt(trialSealKey, Buffer.from(JSON.stringify(kept)), TRIAL_SEAL_AAD), {
         ...cookie,
         maxAge: TRIAL_STATE_MS / 1000,
       });
@@ -283,7 +284,7 @@ export function jevRoutes(deps: AppDeps) {
     let kept: TrialState | null = null;
     try {
       kept = sealed
-        ? (JSON.parse(aesGcmDecrypt(sealKey(), sealed, TRIAL_SEAL_AAD).toString("utf8")) as TrialState)
+        ? (JSON.parse(aesGcmDecrypt(trialSealKey, sealed, TRIAL_SEAL_AAD).toString("utf8")) as TrialState)
         : null;
     } catch {
       kept = null;

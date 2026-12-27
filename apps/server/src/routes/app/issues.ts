@@ -11,6 +11,7 @@ import {
   deleteIssue,
   deleteIssueColumn,
   deleteIssueProject,
+  findVisible,
   getIssueDetail,
   type IssueDeps,
   issueFromMessage,
@@ -693,9 +694,13 @@ export function issueRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await getIssueDetail(db, person(userId), orgId, { id: issueId });
-      const seesCost = await canViewCost(db, userId, orgId);
-      const list = await consultationsForIssue(db, orgId, issueId, { canViewCost: seesCost });
+      const [visible, cost] = await Promise.allSettled([
+        findVisible(db, person(userId), orgId, { id: issueId }),
+        canViewCost(db, userId, orgId),
+      ]);
+      if (visible.status === "rejected") throw visible.reason;
+      if (cost.status === "rejected") throw cost.reason;
+      const list = await consultationsForIssue(db, orgId, issueId, { canViewCost: cost.value });
       return c.json({ consultations: list.map(serializeConsultation) }, 200);
     },
   );

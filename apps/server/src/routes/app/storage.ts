@@ -156,8 +156,10 @@ export function storageRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const view = await getStorage(db, c.get("user").id, orgId);
-      return c.json({ ...view, platform, usage: await usage(orgId), provided }, 200);
+      const [view, used] = await Promise.allSettled([getStorage(db, c.get("user").id, orgId), usage(orgId)]);
+      if (view.status === "rejected") throw view.reason;
+      if (used.status === "rejected") throw used.reason;
+      return c.json({ ...view.value, platform, usage: used.value, provided }, 200);
     },
   );
 

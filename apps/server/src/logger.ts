@@ -94,19 +94,64 @@ export type Logger = ReturnType<typeof createLogger>;
  * own (a widget's, a push token, a pairing code). A log line keeps none of them: whoever reads the logs could otherwise
  * act as that number, client or device. A new route of the kind joins this list.
  */
-const SECRET_PATHS: [RegExp, string][] = [
-  [/^\/api\/hooks\/[^/]+/, "/api/hooks/…"],
-  [/^\/api\/webhooks\/(whatsapp|whatsapp-meta)\/[^/]+/, "/api/webhooks/$1/…"],
-  [/^\/api\/webhooks\/(phone-call|phone-verify)\/([^/]+)\/[^/]+/, "/api/webhooks/$1/$2/…"],
-  [/^\/api\/wallet-relay\/v1\/(phone-hooks|phone-verify-hooks)\/([^/]+)\/[^/]+/, "/api/wallet-relay/v1/$1/$2/…"],
-  [/^\/api\/(connector-media|feedback-files)\/[^/]+/, "/api/$1/…"],
-  [/^\/api\/home-widgets\/v1\/[^/]+/, "/api/home-widgets/v1/…"],
-  [/^\/api\/app\/(invitations|push\/devices)\/[^/]+/, "/api/app/$1/…"],
-  [/^\/api\/machines\/connect-links\/[^/]+/, "/api/machines/connect-links/…"],
-  [/^\/(p|f)\/api\/[^/]+/, "/$1/api/…"],
-  [/^\/(p|f|i|invite)\/(?!api\/)[^/]+/, "/$1/…"],
-];
+const RE_HOOKS = /^\/api\/hooks\/[^/]+/;
+const RE_WHATSAPP = /^\/api\/webhooks\/(whatsapp|whatsapp-meta)\/[^/]+/;
+const RE_PHONE = /^\/api\/webhooks\/(phone-call|phone-verify)\/([^/]+)\/[^/]+/;
+const RE_WALLET_PHONE = /^\/api\/wallet-relay\/v1\/(phone-hooks|phone-verify-hooks)\/([^/]+)\/[^/]+/;
+const RE_MEDIA = /^\/api\/(connector-media|feedback-files)\/[^/]+/;
+const RE_HOME_WIDGETS = /^\/api\/home-widgets\/v1\/[^/]+/;
+const RE_APP_SECRET = /^\/api\/app\/(invitations|push\/devices)\/[^/]+/;
+const RE_MACHINE_LINK = /^\/api\/machines\/connect-links\/[^/]+/;
+const RE_PF_API = /^\/(p|f)\/api\/[^/]+/;
+const RE_PF_SHORT = /^\/(p|f|i|invite)\/(?!api\/)[^/]+/;
 
 /** A request's path as a log line keeps it, its credential left out. */
-export const loggedPath = (path: string) =>
-  SECRET_PATHS.reduce((out, [pattern, masked]) => out.replace(pattern, masked), path);
+export function loggedPath(path: string): string {
+  if (path.length < 3 || path.charCodeAt(0) !== 47 /* '/' */) return path;
+  const c1 = path.charCodeAt(1);
+  if (c1 === 97 /* 'a' */) {
+    if (!path.startsWith("/api/")) return path;
+    const c5 = path.charCodeAt(5);
+    if (c5 === 97 /* 'a' */) {
+      if (path.startsWith("/api/app/invitations/") || path.startsWith("/api/app/push/devices/")) {
+        return path.replace(RE_APP_SECRET, "/api/app/$1/…");
+      }
+      return path;
+    }
+    if (c5 === 104 /* 'h' */) {
+      if (path.startsWith("/api/hooks/")) return path.replace(RE_HOOKS, "/api/hooks/…");
+      if (path.startsWith("/api/home-widgets/v1/")) return path.replace(RE_HOME_WIDGETS, "/api/home-widgets/v1/…");
+      return path;
+    }
+    if (c5 === 119 /* 'w' */) {
+      if (path.startsWith("/api/webhooks/")) {
+        if (path.startsWith("/api/webhooks/whatsapp")) return path.replace(RE_WHATSAPP, "/api/webhooks/$1/…");
+        if (path.startsWith("/api/webhooks/phone-")) return path.replace(RE_PHONE, "/api/webhooks/$1/$2/…");
+        return path;
+      }
+      if (path.startsWith("/api/wallet-relay/v1/phone-")) {
+        return path.replace(RE_WALLET_PHONE, "/api/wallet-relay/v1/$1/$2/…");
+      }
+      return path;
+    }
+    if (c5 === 99 /* 'c' */ || c5 === 102 /* 'f' */) {
+      if (path.startsWith("/api/connector-media/") || path.startsWith("/api/feedback-files/")) {
+        return path.replace(RE_MEDIA, "/api/$1/…");
+      }
+      return path;
+    }
+    if (c5 === 109 /* 'm' */ && path.startsWith("/api/machines/connect-links/")) {
+      return path.replace(RE_MACHINE_LINK, "/api/machines/connect-links/…");
+    }
+    return path;
+  }
+  if (c1 === 112 /* 'p' */ || c1 === 102 /* 'f' */) {
+    if (path.charCodeAt(2) !== 47) return path;
+    if (path.startsWith("api/", 3)) return path.replace(RE_PF_API, "/$1/api/…");
+    return path.replace(RE_PF_SHORT, "/$1/…");
+  }
+  if (c1 === 105 /* 'i' */) {
+    if (path.charCodeAt(2) === 47 || path.startsWith("/invite/")) return path.replace(RE_PF_SHORT, "/$1/…");
+  }
+  return path;
+}

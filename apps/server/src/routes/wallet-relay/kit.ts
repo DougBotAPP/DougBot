@@ -120,29 +120,34 @@ export const requireOrg: MiddlewareHandler<WalletRelayEnv> = async (c, next) => 
   await next();
 };
 
+const SERVICE_PATH_RULES: readonly (readonly [string, string])[] = [
+  ["/jev/", "jev"],
+  ["/speech/gpt-live", "gpt_live"],
+  ["/speech/speak", "tts"],
+  ["/speech/", "speech"],
+  ["/web/search", "web_search"],
+  ["/web/", "web_scrape"],
+  ["/places/", "places"],
+  ["/ai/house/", "house_ai"],
+  ["/ai/navigator/", "navigator"],
+  ["/voice/gpt-live", "gpt_live"],
+  ["/voice/gemini", "gemini_live"],
+  ["/gifs", "gifs"],
+  ["/meetings", "meetings"],
+  ["/phone", "phone_call"],
+  ["/voice/", "house_voice"],
+];
+
 /**
  * The service a relay path serves, as its outage code says it (`<service>_unavailable`): a wallet whose balance can't
  * be read refuses as that service's outage (§5), the same answer the provider's own trouble gets.
  */
 export function serviceOfPath(path: string): string {
-  const rules: [RegExp, string][] = [
-    [/\/jev\//, "jev"],
-    [/\/speech\/gpt-live/, "gpt_live"],
-    [/\/speech\/speak/, "tts"],
-    [/\/speech\//, "speech"],
-    [/\/web\/search/, "web_search"],
-    [/\/web\//, "web_scrape"],
-    [/\/places\//, "places"],
-    [/\/ai\/house\//, "house_ai"],
-    [/\/ai\/navigator\//, "navigator"],
-    [/\/voice\/gpt-live/, "gpt_live"],
-    [/\/voice\/gemini/, "gemini_live"],
-    [/\/gifs/, "gifs"],
-    [/\/meetings/, "meetings"],
-    [/\/phone/, "phone_call"],
-    [/\/voice\//, "house_voice"],
-  ];
-  return rules.find(([at]) => at.test(path))?.[1] ?? "wallet";
+  for (let i = 0; i < SERVICE_PATH_RULES.length; i++) {
+    const rule = SERVICE_PATH_RULES[i];
+    if (rule && path.includes(rule[0])) return rule[1];
+  }
+  return "wallet";
 }
 
 /** A wallet whose balance can't be read now: an outage of the service asked for, never credit (§5). */
