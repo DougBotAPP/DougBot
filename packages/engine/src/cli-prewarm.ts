@@ -1,5 +1,6 @@
 import {
   BRAIN_PREWARM_PROTOCOL,
+  CODEX_PREWARM_PROTOCOL,
   FIRST_TURN_PREWARM_PROTOCOL,
   type FirstTurnPrewarm,
   supportsDeferredSystem,
@@ -30,7 +31,7 @@ import { isT3CoderAgent } from "./t3-code/eligible";
 import { asksOf, cliApprovalsLevel } from "./tools/run-policy";
 
 /**
- * A person typing in a conversation where an agent thinks as a Claude Code session: its computer starts that
+ * A person typing in a conversation where an agent thinks in a CLI session: its computer starts that
  * session's process now (`brain.prewarm`), so the turn their message starts finds it warm instead of waiting for the
  * CLI to start (a cold start took 0.44 s, p95 1.08 s, in half the interactive turns). Only a person's DM with one
  * agent or an explicit address to a member of the channel (docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md).
@@ -85,7 +86,7 @@ async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<
     .where(
       and(
         eq(agents.orgId, orgId),
-        eq(agents.brain, "claude_code"),
+        inArray(agents.brain, ["claude_code", "codex"]),
         eq(agents.cliSession, true),
         isNull(agents.operatorHoldAt),
         isNull(agents.archivedAt),
@@ -161,6 +162,10 @@ export function createCliPrewarm(deps: {
       const rows = await deps.db
         .select({
           agentId: s.agentId,
+          brain: s.brain,
+          ownerUserId: schema.agents.ownerUserId,
+          builtin: schema.agents.builtin,
+          contextTokens: schema.agents.contextTokens,
           handle: schema.agents.handle,
           sessionId: s.sessionId,
           machineId: s.machineId,
@@ -183,7 +188,13 @@ export function createCliPrewarm(deps: {
               : inArray(s.conversation, [...new Set([conversation, where.channelId])]),
             eq(schema.agents.orgId, where.orgId),
             isNull(schema.agents.operatorHoldAt),
-            eq(s.brain, "claude_code"),
+            sql`((${s.brain} = 'claude_code' and ${schema.agents.brain} <> 'codex') or (
+              ${s.brain} = 'codex' and ${schema.agents.brain} = 'codex'
+              and ${s.machineId} = ${schema.agents.machineId}
+              and ${s.accountId} is null and ${schema.agents.brainAccountId} is null
+              and not exists (select 1 from ${schema.conversationSessions} cs
+                where cs.org_id = ${where.orgId}::uuid and cs.channel_id = ${where.channelId}::uuid
+                  and cs.started_at > ${s.createdAt})))`,
             ne(s.state, "closed"),
             gt(s.lastTurnAt, new Date(at - PREWARM_RECENT_MS)),
             isNull(schema.agents.archivedAt),
@@ -192,6 +203,52 @@ export function createCliPrewarm(deps: {
         )
         .orderBy(desc(s.lastTurnAt))
         .limit(PREWARM_AGENTS * 2);
+      const warmCodex = async (agent: {
+        agentId: string;
+        handle: string;
+        machineId: string;
+        ownerUserId: string | null;
+        builtin: string | null;
+        contextTokens: number | null;
+        sessionId?: string;
+      }) => {
+        const { orgId, channelId } = where;
+        const { agentId, machineId } = agent;
+        if (!recipient || recipient.agentId !== agentId || !agent.ownerUserId || isRightHand(agent)) return 0;
+        if (agent.sessionId && !mention && !(await canWarmAgent(deps.db, where, recipient).catch(() => false)))
+          return 0;
+        const status = await deps.hub.status(machineId).catch(() => null);
+        if (
+          !status?.online ||
+          status.paused ||
+          status.standby ||
+          status.mode === "system" ||
+          status.orgId !== orgId ||
+          status.protocol < CODEX_PREWARM_PROTOCOL ||
+          !ownSignInServes({ pairedByUserId: status.pairedByUserId ?? null }, agent.ownerUserId) ||
+          !ownSignInProven(status.executors, "codex") ||
+          computerBrainUnavailable("codex", machineId, status, at) ||
+          !(await planThinksFor(deps.db, { orgId, ownerUserId: agent.ownerUserId }, machineId, undefined)) ||
+          (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "codex"))?.enabled
+        )
+          return 0;
+        const session =
+          agent.sessionId ??
+          reserveFirstTurn(
+            deps.db,
+            { orgId, channelId, conversation, agentId, userId: recipient.userId, machineId, brain: "codex" },
+            at + PREWARM_EVERY_MS,
+          );
+        void deps.hub
+          .call<"brain.prewarm">(machineId, {
+            op: "brain.prewarm",
+            agent: { id: agentId, handle: agent.handle },
+            session,
+            codex: contextFields(status.protocol, { contextTokens: agent.contextTokens ?? undefined }, "codex"),
+          })
+          .catch(() => undefined);
+        return 1;
+      };
       if (!rows.length && recipient) {
         if (!mention && !(await canWarmAgent(deps.db, where, recipient).catch(() => false))) return 0;
         const { orgId, channelId } = where;
@@ -223,7 +280,7 @@ export function createCliPrewarm(deps: {
             and(
               eq(a.orgId, orgId),
               eq(a.id, agentId),
-              eq(a.brain, "claude_code"),
+              inArray(a.brain, ["claude_code", "codex"]),
               eq(a.cliSession, true),
               isNull(a.operatorHoldAt),
               isNull(a.archivedAt),
@@ -235,6 +292,7 @@ export function createCliPrewarm(deps: {
           );
         if (!agent?.machineId || !agent.ownerUserId) return 0;
         const machineId = agent.machineId;
+        if (agent.brain === "codex") return warmCodex({ ...agent, agentId, machineId });
         const status = await deps.hub.status(machineId).catch(() => null);
         if (
           !status ||
@@ -298,6 +356,10 @@ export function createCliPrewarm(deps: {
         if (!picked.has(row.agentId) && picked.size < PREWARM_AGENTS) picked.set(row.agentId, row);
       let sent = 0;
       for (const row of picked.values()) {
+        if (row.brain === "codex") {
+          sent += await warmCodex(row);
+          continue;
+        }
         const status = await deps.hub.status(row.machineId).catch(() => null);
         if (!status?.online || status.paused || status.protocol < BRAIN_PREWARM_PROTOCOL) continue;
         sent += 1;
