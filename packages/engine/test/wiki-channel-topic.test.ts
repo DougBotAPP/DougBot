@@ -158,3 +158,20 @@ test("a routine keeps the wiki on demand even when its message and room topic na
   expect(prompt(request)).not.toContain("Acme's monthly allowance");
   expect(request.tools?.map((t) => t.name)).toContain("read_wiki_page");
 });
+
+test("a search hit shows a late passage while a curated page keeps its opening", async () => {
+  f = await setup();
+  const rule = "No reembolso anual, o prazo de estorno é de seis dias.";
+  const entry = await page(
+    "Reembolso anual e estorno",
+    `Leia o contrato primeiro.\n${"Documentação contratual. ".repeat(70)}${rule}`,
+  );
+  await drainOutbox(f.db, f.handlers);
+  const found = await ask("reembolso anual estorno");
+  expect(found.pageIds).toContain(entry.id);
+  expect(found.text).toContain(rule);
+  expect(found.text).toContain("read_wiki_page");
+  const named = await ask("reembolso anual estorno", "[[Reembolso anual e estorno]]");
+  expect(named.text).toContain("Leia o contrato primeiro.");
+  expect(named.text).not.toContain(rule);
+});

@@ -11,10 +11,10 @@ function recordingType(): { mime: string; ext: string } {
 }
 
 /** This browser can record the screen (a phone's can't). */
-export const canRecordScreen = () =>
-  typeof navigator !== "undefined" &&
-  typeof navigator.mediaDevices?.getDisplayMedia === "function" &&
-  typeof MediaRecorder !== "undefined";
+export const canShareScreen = () =>
+  typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+
+export const canRecordScreen = () => canShareScreen() && typeof MediaRecorder !== "undefined";
 
 /** Seconds as "1:05". */
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

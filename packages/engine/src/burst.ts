@@ -1,6 +1,7 @@
 import { type PubSub, typingTopic } from "@dougbot/adapters";
 import { and, type Database, eq, gte, isNull, schema, sql } from "@dougbot/db";
 import type { Message } from "./messages";
+import { suppliedTextTask } from "./tool-loading";
 
 const { messages } = schema;
 
@@ -18,6 +19,10 @@ export const TYPING_GRACE_MS = 500;
 // e.g. "qual o prazo para a entrega do" or "what do you think about".
 const questionStart =
   /^(?:qual|quais|quem|como|onde|quando|quant[oa]s?|por que|o que|what|which|who|why|when|where|how)\s/iu;
+// A punctuated imperative can be just three words ("Rode os testes.").
+// Leave prompts for a second message ("Confira o seguinte.") the whole window.
+const commandStart =
+  /^(?:rode|execute|teste|revise|compare|corrija|atualize|leia|resuma|traduza|verifique|confira|consulte|calcule|liste|run|test|review|fix|update|read|summarize|translate|check|calculate|list)\s/iu;
 const openEnding =
   /\s(?:[ao]s?|um|uma|[dn][ao]s?|para|pra|com|de|e|ou|mas|que|se|por|sobre|and|or|but|the|of|to|for|in|with|on|about|if|is|are)$/iu;
 
@@ -36,6 +41,9 @@ export function typingGraceMs({ body, meta }: Pick<Message, "body" | "meta">): n
   )
     return TYPING_GRACE_MS;
   const text = body.trim().replace(/^@\S+\s+/, "");
+  // A complete quoted or fenced passage closes a text request even when
+  // its last punctuation is inside the quote. waitQuiet still checks typing.
+  if (/["”»`]$/.test(text) && suppliedTextTask(body)) return 0;
   const question = text.search(/[?？](?:\s|$)/);
   if (text.endsWith("...")) return TYPING_GRACE_MS;
   if (question >= 0) {
@@ -46,6 +54,10 @@ export function typingGraceMs({ body, meta }: Pick<Message, "body" | "meta">): n
   }
   const words = text.split(/\s+/, 6).length;
   if (words >= 6 && /[.!]$/u.test(text)) return 0;
+  if (words >= 3 && commandStart.test(text) && /[\p{L}\p{N}][.!]$/u.test(text)) {
+    const command = text.slice(0, -1);
+    if (!openEnding.test(command) && !/\s(?:seguintes?|abaixo|following|below|this|these)$/iu.test(command)) return 0;
+  }
   return words >= 5 && questionStart.test(text) && /[\p{L}\p{N}]$/u.test(text) && !openEnding.test(text)
     ? 0
     : TYPING_GRACE_MS;

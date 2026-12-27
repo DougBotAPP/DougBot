@@ -6,10 +6,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActors } from "@/components/actors";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { FollowUpDialog } from "./FollowUpDialog";
 import { msStamp, TEMPLATE_IDS, templateName } from "./hub-format";
+import { useMeetingProgress } from "./MeetingProgress";
 
 /**
  * A meeting's structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2): the template, the overview, what the
@@ -23,6 +25,12 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
   const qc = useQueryClient();
   const toast = useToast();
   const summary = session.summaryJson ?? null;
+  const actors = useActors();
+  const progress = useMeetingProgress(
+    session.id,
+    false,
+    Boolean(summary?.actionItems.some((item) => item.issueNumber != null)),
+  );
   const [template, setTemplate] = useState<MeetingSummaryTemplateId>(
     summary?.templateId ?? session.templateId ?? "executive",
   );
@@ -45,6 +53,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
     onSuccess: (res) => {
       setError(null);
       keep(res.session);
+      void qc.invalidateQueries({ queryKey: ["meetings", org.id, "progress"] });
       if (res.created) toast.show(t("meetings.hub.taskCreated", { number: res.issueNumber }));
     },
     onError: (e) => setError(errorText(t, e)),
@@ -125,39 +134,53 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
               <p className="mh-muted">{t("meetings.hub.summary.noSteps")}</p>
             ) : (
               <ul className="mh-steps">
-                {summary.actionItems.map((a) => (
-                  <li key={a.id} className="mh-step">
-                    <div className="mh-step__main">
-                      <span className="mh-step__title">{a.title}</span>
-                      {(a.ownerHint || a.dueHint || a.quoteSeq != null) && (
-                        <span className="mh-meeting__meta">
-                          {a.ownerHint && <span>{a.ownerHint}</span>}
-                          {a.dueHint && <span>{t("meetings.hub.due", { when: a.dueHint })}</span>}
-                          {a.quoteSeq != null && <span>#{a.quoteSeq}</span>}
-                        </span>
+                {summary.actionItems.map((a) => {
+                  const task = progress.isError
+                    ? undefined
+                    : progress.data?.find((i) => i.issueNumber === a.issueNumber);
+                  return (
+                    <li key={a.id} className="mh-step">
+                      <div className="mh-step__main">
+                        <span className="mh-step__title">{a.title}</span>
+                        {(task || a.ownerHint || a.dueHint || a.quoteSeq != null) && (
+                          <span className="mh-meeting__meta">
+                            {task ? (
+                              <>
+                                <span>{t(`issues.status.${task.status}`)}</span>
+                                <span>{task.assignees.map(actors.name).join(", ") || t("issues.noAssignee")}</span>
+                              </>
+                            ) : (
+                              a.ownerHint && <span>{a.ownerHint}</span>
+                            )}
+                            {a.dueHint && <span>{t("meetings.hub.due", { when: a.dueHint })}</span>}
+                            {a.quoteSeq != null && <span>#{a.quoteSeq}</span>}
+                          </span>
+                        )}
+                      </div>
+                      {a.issueNumber != null ? (
+                        api.meetings?.progress && !task ? null : (
+                          <Link
+                            to="/org/$orgId/issues/$number"
+                            params={{ orgId: org.id, number: String(a.issueNumber) }}
+                            className="mh-step__task"
+                          >
+                            #{a.issueNumber}
+                          </Link>
+                        )
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={send.isPending && send.variables === a.id}
+                          disabled={send.isPending && send.variables !== a.id}
+                          onClick={() => send.mutate(a.id)}
+                        >
+                          {t("meetings.hub.toProjects")}
+                        </Button>
                       )}
-                    </div>
-                    {a.issueNumber != null ? (
-                      <Link
-                        to="/org/$orgId/issues/$number"
-                        params={{ orgId: org.id, number: String(a.issueNumber) }}
-                        className="mh-step__task"
-                      >
-                        #{a.issueNumber}
-                      </Link>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        loading={send.isPending && send.variables === a.id}
-                        disabled={send.isPending && send.variables !== a.id}
-                        onClick={() => send.mutate(a.id)}
-                      >
-                        {t("meetings.hub.toProjects")}
-                      </Button>
-                    )}
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

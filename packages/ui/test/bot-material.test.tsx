@@ -97,6 +97,29 @@ describe("a face at rest keeps its material (BotPortrait)", () => {
     expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
   });
 
+  test("small working faces and explicitly still portraits skip the WebGL probe", () => {
+    const proto = Object.getPrototypeOf(document.createElement("canvas"));
+    const original = proto.getContext;
+    let probes = 0;
+    proto.getContext = function (kind: string) {
+      if (kind === "webgl2") probes++;
+      return original.call(this, kind);
+    };
+    try {
+      const view = render(
+        <>
+          <Avatar kind="agent" name="Rosa" size="sm" estado="trabalhando" />
+          <Avatar kind="agent" name="Rosa" size="md" estado="pensando" />
+          <Avatar kind="agent" name="Rosa" size="xl" estado="trabalhando" parado />
+        </>,
+      );
+      expect(view.container.querySelectorAll(".ac-bot--retrato").length).toBe(3);
+      expect(probes).toBe(0);
+    } finally {
+      proto.getContext = original;
+    }
+  });
+
   test("a face takes the picture of its own size, never a larger one another face left ready", () => {
     const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
     const at = (px: number) =>

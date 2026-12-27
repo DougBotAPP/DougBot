@@ -1,3 +1,4 @@
+import { isMediaBrief } from "./media-direction";
 import type { DefaultKnowledge } from "./types";
 
 /**
@@ -5,12 +6,18 @@ import type { DefaultKnowledge } from "./types";
  * workspaces. Its trigger is a plain whole-word alternation so long messages match in linear time. "short" alone is an
  * everyday word in English ("a short answer"): only the plural names the format.
  */
-const TRIGGER =
-  /(?<![\p{L}\p{N}])(?:v[ií]deos?|reels?|shorts|edi[çc][ãa]o\s+de\s+v[ií]deo|montagem\s+de\s+v[ií]deo|decupagem|lettering|motion\s+blur|frame\s+a\s+frame|quadro\s+a\s+quadro|produtora\s+de\s+v[ií]deo|produtora\s+de\s+reels?|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review|@sony|editora?\s+de\s+v[ií]deo)(?![\p{L}\p{N}])/iu;
+const VIDEO = /(?<![\p{L}\p{N}])(?:v[ií]deos?|reels?|shorts|lettering|motion\s+blur|@sony)(?![\p{L}\p{N}])/iu;
+const CRAFT =
+  /(?<![\p{L}\p{N}])(?:decupagem|frame\s+a\s+frame|quadro\s+a\s+quadro|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review)(?![\p{L}\p{N}])/iu;
+const EDIT =
+  /\b(?:edit(?:ar?|e|ing|ora?)?|edi[çc][ãa]o|cort[ae]r?|trim|cut (?:this|the)|adicion[ae]r? legendas|add subtitles)\b/iu;
 
 /** Whether a conversation or standing studio/video description calls for frame-level craft. */
 export function matchesVideoFrameCraft(text: string): boolean {
-  return TRIGGER.test(text);
+  // Generating a new clip alone needs no footage to decode. A combined generation and edit still gets both guides.
+  return (
+    CRAFT.test(text) || text.split("\n").some((line) => VIDEO.test(line) && (EDIT.test(line) || !isMediaBrief(line)))
+  );
 }
 
 const BODY = `# Edição e replicação de referência frame a frame

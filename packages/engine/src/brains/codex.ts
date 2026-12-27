@@ -28,6 +28,7 @@ import type { CodeSetup } from "../git/machine";
 import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
 import { runnerUpdateWay } from "../runner-update";
+import { driveOutputOf } from "../tools/drive-request";
 import {
   accountFields,
   accountUnavailable,
@@ -477,7 +478,18 @@ export class CodexBrain implements Brain {
       checkouts && !chat ? (turn.code ?? this.deps.prepare?.(turn, io.signal))?.catch(() => null) : null,
     ]);
     // A kept-alive Codex lists our tools once, as its thread opens: the runner starts it again when a name is new.
-    const toolNames = turn.tools.map((t) => t.name).sort();
+    // Codex compares these keys only to refresh its MCP listing. A changed
+    // file form needs the same refresh as a new name, even on an older runner.
+    // Other executors use real names here, e.g. for their permissions.
+    const toolNames = turn.tools
+      .map((t) => {
+        if (this.kind !== "codex" || t.name !== "create_artifact") return t.name;
+        const properties = t.inputSchema.properties as { kind?: { enum?: unknown } } | undefined;
+        const allowed = properties?.kind?.enum;
+        const output = Array.isArray(allowed) && allowed.length === 1 ? driveOutputOf(allowed[0]) : undefined;
+        return output ? `${t.name}:${output}` : t.name;
+      })
+      .sort();
     const cliMcp =
       (this.kind === "codex" || this.kind === "opencode") &&
       (permissions?.mode ?? "work") === "work" &&

@@ -229,6 +229,31 @@ describe("a slow or failing embeddings server leaves search to its words", () =>
 describe("a query's vector is kept (caches.queryVectors)", () => {
   afterEach(() => enableCaches(false));
 
+  test("greetings skip speculative and regular search but keep standing memory, the next request embeds once", async () => {
+    const provider = createFakeEmbeddings();
+    f = await setup({
+      contextTools: true,
+      embeddings: { provider, kinds: ["context_item"] },
+      reply: () => ({ chunks: ["Olá!"] }),
+    });
+    const note = { orgId: f.org.id, scopeType: "org" as const, kind: "decision" as const };
+    await insertContextItem(f.db, { ...note, content: "Time dev entrega pedido NF-882." });
+    await insertContextItem(f.db, { ...note, pinned: true, content: "Envios somente após revisão." });
+    enableCaches(true);
+    const ask = async (body: string) => {
+      await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
+      await drainOutbox(f.db, f.handlers);
+      return JSON.stringify(f.provider.calls.at(-1)?.request);
+    };
+    const hello = await ask("@dev bom dia!");
+    expect(hello).toContain("Envios somente após revisão.");
+    expect(hello).not.toContain("NF-882");
+    expect(provider.calls.flat().some((t) => t.includes("bom dia"))).toBe(false);
+    const question = "Quem entrega NF-882?";
+    expect(await ask(`@dev ${question}`)).toContain("Time dev entrega pedido NF-882.");
+    expect(provider.calls.flat().filter((t) => t.includes(question))).toEqual([question]);
+  });
+
   test("the same words are embedded once per workspace, a failure never kept; documents are always embedded", async () => {
     const server = flaky();
     let asked = 0;

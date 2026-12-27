@@ -17,7 +17,7 @@ test("7f82e68f17: every API fallback preserves the strongest applicable effort p
           for (const slot of levels) {
             const got = apiFallbackEffort({ brain, brainEffort, model }, slot, automatic);
             let expected = brain === "model" ? (brainEffort ?? undefined) : undefined;
-            if (model === AUTO_MODEL && automatic) expected = automatic;
+            if (model === AUTO_MODEL && automatic) expected ??= automatic;
             if (slot) expected = slot;
             expect(got).toBe(expected);
           }

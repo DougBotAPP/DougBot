@@ -14,8 +14,18 @@ import { readableBody } from "./message-preview";
 import { noticeOn, readNoticePrefs } from "./notice-prefs";
 import { can, getMembership } from "./organizations";
 import { notArchivedSql } from "./portal-archive";
-import { type ChatLine, conversationProgress, type SourceRef, sourceStamp } from "./proactive-source";
+import {
+  type ChatLine,
+  conversationProgress,
+  conversationWords,
+  type SourceRef,
+  sourceStamp,
+  whatsAppCommitments,
+} from "./proactive-source";
 import { projectManagementOn } from "./project-management";
+import { rightHandId } from "./right-hand";
+import { connectorSignals } from "./ronda-connectors";
+import { commitmentNotice, conversationClosed, directedRequest, replyNotice, yesterday } from "./ronda-conversations";
 import { inboxTopic, rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
 import { readRefusal } from "./standing";
@@ -47,6 +57,8 @@ export interface RondaSources {
 
 export interface RondaSignal {
   key: string;
+  /** Generated copy suitable for a private notification. Never use raw source text as a fallback. */
+  notice?: { pt: string; en: string; rank: number };
   topic: ProactiveTopic;
   source: ProactiveSource;
   text: string;
@@ -70,7 +82,10 @@ function signal(
   identity: unknown[],
   text: string,
   details: Partial<
-    Pick<RondaSignal, "urgent" | "taskId" | "expiresAt" | "channelId" | "sourceRef" | "ownerAgentId" | "taskUpdatedAt">
+    Pick<
+      RondaSignal,
+      "urgent" | "taskId" | "expiresAt" | "channelId" | "sourceRef" | "notice" | "ownerAgentId" | "taskUpdatedAt"
+    >
   > = {},
 ): RondaSignal {
   const key = `${source}.${sha256(JSON.stringify(identity)).slice(0, 32)}`;
@@ -145,6 +160,8 @@ export async function rondaChanges(
      * cards, unanswered WhatsApp, calendar in 24h, portal adjustments, forgotten approvals) are never permanently lost.
      */
     lastCompletedAt?: Date | null;
+    localZone?: string;
+    mailSchedule?: import("./mail/follow-ups").MailSchedule;
     now?: Date;
     opening?: boolean;
     previousMeetings?: unknown;
@@ -204,6 +221,7 @@ export async function rondaChanges(
     routineTrouble,
     incidents,
     mail,
+    connectors,
     friction,
   ] = await Promise.all([
     watch("channels", "conversations", "chat") && (watchInbox || enabled("commitments") || enabled("next"))
@@ -215,6 +233,8 @@ export async function rondaChanges(
           since,
           now,
           channelIds: sources?.channels,
+          localZone: input.localZone,
+          criticalSince,
         })
       : Promise.resolve(nothing),
     watch("drive", "files") && enabled("next")
@@ -245,7 +265,7 @@ export async function rondaChanges(
           staleHours: input.kanbanStaleHours,
         })
       : Promise.resolve(nothing),
-    watch("whatsapp") && watchInbox
+    watch("whatsapp") && (watchInbox || enabled("commitments"))
       ? whatsappChanges(db, {
           enabled,
           orgId,
@@ -254,6 +274,7 @@ export async function rondaChanges(
           criticalSince,
           now,
           accountIds: sources?.whatsappAccounts,
+          localZone: input.localZone,
           unansweredMs: input.whatsappUnansweredMs,
         })
       : Promise.resolve(nothing),
@@ -292,7 +313,7 @@ export async function rondaChanges(
     watchRuns
       ? openTeamIncidents(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
       : Promise.resolve(nothing),
-    input.mail && watch("mail", "email", "inbox") && watchInbox
+    input.mail && watch("mail", "email", "inbox") && (watchInbox || watchWork || enabled("commitments"))
       ? rondaMail(
           { ...input.mail, db },
           {
@@ -302,10 +323,22 @@ export async function rondaChanges(
             since: criticalSince ?? since,
             now,
             mailAccountIds: sources?.mailAccounts,
+            schedule: input.mailSchedule,
             disabledTopics: input.disabledTopics,
           },
         )
       : Promise.resolve(nothing),
+    watch("connectors") && (watchInbox || enabled("next"))
+      ? connectorSignals(db, { orgId, agentId, personId, since, now, disabledTopics: input.disabledTopics }).then(
+          (signals) => ({
+            count: signals.length,
+            signals,
+            headline: `${signals.length} connected app updates`,
+            text: signals.map((s) => s.text).join("\n"),
+            urgent: signals.some((s) => s.urgent),
+          }),
+        )
+      : nothing,
     boardFriction || routineFriction
       ? frictionSignals(db, {
           orgId,
@@ -321,6 +354,7 @@ export async function rondaChanges(
   ]);
   const parts: Part[] = [
     mail,
+    connectors,
     conversations,
     files,
     tasks,
@@ -468,7 +502,7 @@ async function driveChanges(
   };
 }
 
-/** New messages from others in the channels the agent is in and the person reads, with the latest few of each. */
+/** Keep the previous local day's promises in reach even after an hourly pass has advanced the cursor. */
 async function conversationChanges(
   db: Database,
   q: {
@@ -477,20 +511,39 @@ async function conversationChanges(
     agentId: string;
     personId: string;
     since: Date;
+    criticalSince: Date | null;
+    localZone?: string;
     now: Date;
     channelIds?: readonly string[];
   },
 ): Promise<Part> {
+  const day = q.localZone && q.enabled("commitments") ? yesterday(q.now, q.localZone) : null;
+  const since = q.localZone ? (q.criticalSince ?? q.since) : q.since;
+  // Doug is never a channel member. For a local notice in the person's own DM (ADR 0137 §13),
+  // look only at their own words and explicit mentions in channels they actually joined.
+  const personal = !!q.localZone && (await rightHandId(db, q.orgId)) === q.agentId;
+  const recent = sql`m.created_at < ${q.now.toISOString()}::timestamptz and m.deleted_at is null
+    and (m.created_at >= ${since.toISOString()}::timestamptz
+      ${day ? sql`or (m.author_user_id = ${q.personId} and m.created_at >= ${day.from.toISOString()}::timestamptz)` : sql``})
+    and m.author_agent_id is distinct from ${q.agentId}::uuid
+    ${personal ? sql`and (m.author_user_id=${q.personId} or ${q.personId}=any(m.mentioned_user_ids))` : sql``}
+    and not exists(select 1 from threads t where t.org_id=m.org_id and t.channel_id=m.channel_id
+      and t.root_message_id=coalesce(m.thread_id,m.id) and t.state in ('closed','archived'))`;
   const watchedSet = q.channelIds && q.channelIds.length > 0 ? new Set(q.channelIds) : null;
   const rows = rowsOf<{ channel_id: string; name: string; dm_key: string | null; n: number | string }>(
     await db.execute(sql`select m.channel_id, c.name, c.dm_key, count(*) as n
       from messages m
       join channels c on c.id = m.channel_id
-      join channel_members cm on cm.channel_id = m.channel_id and cm.agent_id = ${q.agentId}::uuid
+      ${personal ? sql`` : sql`join channel_members cm on cm.org_id=m.org_id and cm.channel_id = m.channel_id and cm.agent_id = ${q.agentId}::uuid`}
       where m.org_id = ${q.orgId}::uuid and c.org_id = ${q.orgId}::uuid
-        and m.created_at >= ${q.since.toISOString()}::timestamptz and m.created_at < ${q.now.toISOString()}::timestamptz
-        and m.deleted_at is null and m.author_agent_id is distinct from ${q.agentId}::uuid
-        and c.kind = 'channel' and c.archived_at is null
+        and ${recent}
+        and c.kind = 'channel' and c.archived_at is null and c.deleted_at is null
+        ${
+          q.localZone
+            ? sql`and exists (select 1 from channel_members mine
+          where mine.org_id=m.org_id and mine.channel_id=m.channel_id and mine.user_id=${q.personId})`
+            : sql``
+        }
       group by m.channel_id, c.name, c.dm_key
       order by count(*) desc`),
   ).filter((r) => !isRoutineRoomKey(r.dm_key) && (!watchedSet || watchedSet.has(r.channel_id)));
@@ -508,16 +561,21 @@ async function conversationChanges(
   const latest = rowsOf<ChatLine>(
     await db.execute(sql`select l.* from (
         select m.id, m.channel_id, m.thread_id, m.author_user_id, m.created_at, m.body, m.meta,
+          ${q.personId} = any(m.mentioned_user_ids) as direct,
+          cardinality(m.mentioned_user_ids) + cardinality(m.mentioned_agent_ids) > 0 as addressed,
+          exists(select 1 from channel_reads cr where cr.org_id=m.org_id and cr.channel_id=m.channel_id
+            and cr.user_id=${q.personId} and cr.muted) as muted,
           coalesce('@' || a.handle, u.name) as who,
-          row_number() over (partition by m.channel_id order by m.created_at desc, m.id desc) as k
+          row_number() over (partition by m.channel_id order by m.created_at desc, m.id desc) as k,
+          row_number() over (partition by m.channel_id,m.author_user_id order by m.created_at desc, m.id desc) as own_k
         from messages m
         left join agents a on a.id = m.author_agent_id
         left join users u on u.id = m.author_user_id
         where m.org_id = ${q.orgId}::uuid
           and m.channel_id = any(${`{${listed.map((r) => r.channel_id).join(",")}}`}::uuid[])
-          and m.created_at >= ${q.since.toISOString()}::timestamptz and m.created_at < ${q.now.toISOString()}::timestamptz
-          and m.deleted_at is null and m.author_agent_id is distinct from ${q.agentId}::uuid
-      ) l where l.k <= ${LINES_PER_CHANNEL} or (l.k <= 32 and l.author_user_id = ${q.personId})
+          and ${recent}
+      ) l where l.k <= ${LINES_PER_CHANNEL} or (l.own_k <= 32 and l.author_user_id = ${q.personId})
+        or (l.k <= 32 and l.direct)
         order by l.k`),
   );
   let count = seen.reduce((n, r) => n + Number(r.n), 0);
@@ -535,7 +593,13 @@ async function conversationChanges(
       const { words, commitment, resolved } = progress(m, body);
       let topic: ProactiveTopic | undefined;
       if (commitment) topic = "commitments";
-      else if (!own && m.author_user_id && (words.includes("?") || inboxTopic(words) === "opportunities")) {
+      else if (
+        !own &&
+        m.author_user_id &&
+        (words.includes("?") ||
+          inboxTopic(words) === "opportunities" ||
+          (q.localZone && m.direct && directedRequest(words)))
+      ) {
         topic = inboxTopic(words);
       }
       if (!q.enabled(topic ?? "next")) {
@@ -543,14 +607,25 @@ async function conversationChanges(
         count--;
         continue;
       }
-      if (topic && !resolved) {
-        const who = own ? `Personal commitment on ${new Date(m.created_at).toISOString()}` : line(m.who ?? "someone");
+      const at = new Date(m.created_at);
+      const ready =
+        !q.localZone ||
+        (own
+          ? day && at >= day.from && at < day.to && !m.muted
+          : !conversationClosed(words) && (m.direct || (!m.addressed && !m.muted)));
+      if (topic && !resolved && ready) {
+        const who = own ? `Personal commitment on ${at.toISOString()}` : line(m.who ?? "someone");
+        const notice = own
+          ? commitmentNotice(words, at, q.localZone ?? "UTC", "channels")
+          : replyNotice(words, at, q.localZone ?? "UTC", { source: "channels", direct: m.direct });
         signals.push(
-          signal("channels", topic, [m.id, words], `#${line(r.name)} · ${who}: ${text}`, {
+          signal("channels", topic, [m.id, words], q.localZone ? notice.en : `#${line(r.name)} · ${who}: ${text}`, {
+            notice,
             channelId: r.channel_id,
             sourceRef: {
               kind: "message",
               id: m.id,
+              ...(personal ? { personal: true } : {}),
               stamp: sourceStamp(r.channel_id, m.thread_id, m.author_user_id, body),
             },
           }),
@@ -560,6 +635,8 @@ async function conversationChanges(
     }
     if (n) blocks.push([`- #${r.name}: ${n} new`, ...lines].join("\n"));
   }
+  if (q.localZone)
+    return { count: signals.length, signals, headline: `${signals.length} pending conversations`, text: "" };
   if (!count) return nothing;
   const more = seen.length > listed.length ? [`(${seen.length - listed.length} more conversations with news.)`] : [];
   return {
@@ -936,20 +1013,30 @@ async function whatsappChanges(
     criticalSince: Date | null;
     now: Date;
     accountIds?: readonly string[];
+    localZone?: string;
     unansweredMs?: number;
   },
 ): Promise<Part> {
   const accounts = await db
     .select({ id: whatsappAccounts.id, label: whatsappAccounts.label, people: whatsappAccounts.people })
     .from(whatsappAccounts)
-    .where(eq(whatsappAccounts.orgId, q.orgId));
+    .where(and(eq(whatsappAccounts.orgId, q.orgId), eq(whatsappAccounts.status, "connected")));
   const watchedSet = q.accountIds && q.accountIds.length > 0 ? new Set(q.accountIds) : null;
   const mine = accounts.filter((a) => a.people.includes(q.personId) && (!watchedSet || watchedSet.has(a.id)));
   if (mine.length === 0) return nothing;
 
   const labelById = new Map(mine.map((a) => [a.id, a.label]));
+  // WhatsApp notices off: only what was handed to a person, unless they chose which numbers this ronda watches.
+  const quiet = !watchedSet && !noticeOn(await readNoticePrefs(db, q.orgId, q.personId), "whatsapp_message", false);
+  const promises =
+    q.localZone && !quiet && q.enabled("commitments")
+      ? await whatsAppCommitments(db, q.orgId, q.personId, {
+          accounts: [...labelById.keys()],
+          ...yesterday(q.now, q.localZone),
+        })
+      : [];
   const unansweredMs = q.unansweredMs ?? RONDA_WHATSAPP_UNANSWERED_MS;
-  const chats = await db
+  const inbox = db
     .select({
       id: whatsappChats.id,
       accountId: whatsappChats.accountId,
@@ -960,6 +1047,11 @@ async function whatsappChanges(
       lastFromMe: whatsappChats.lastFromMe,
       needsPerson: whatsappChats.needsPerson,
       agentNote: whatsappChats.agentNote,
+      customer: sql<boolean>`${whatsappChats.portalClient} is not null and not ${whatsappChats.group}`,
+      priority: sql<boolean>`${whatsappChats.crmContactId} is not null or
+        coalesce(${whatsappChats.deal}->>'stage','') in ('proposal','negotiation') or
+        exists(select 1 from unnest(${whatsappChats.tags}) tag where lower(tag) in
+          ('vip','importante','priority','prioridade','cliente importante','cliente vip','key account'))`,
     })
     .from(whatsappChats)
     .where(
@@ -967,6 +1059,7 @@ async function whatsappChanges(
         eq(whatsappChats.orgId, q.orgId),
         activeWhatsAppChat,
         sql`${whatsappChats.lastKind} <> 'deleted'`,
+        q.localZone ? or(eq(whatsappChats.group, false), eq(whatsappChats.needsPerson, true)) : undefined,
         or(
           eq(whatsappChats.needsPerson, true),
           and(eq(whatsappChats.lastFromMe, false), lt(whatsappChats.lastAt, new Date(q.now.getTime() - unansweredMs))),
@@ -980,13 +1073,12 @@ async function whatsappChanges(
     )
     .orderBy(desc(whatsappChats.needsPerson), desc(whatsappChats.lastAt))
     .limit(200);
-  if (chats.length === 0) return nothing;
+  const chats = q.enabled("replies") || q.enabled("opportunities") ? await inbox : [];
+  if (!chats.length && !promises.length) return nothing;
 
   const inCritical = (t: number) => enteredInCriticalWindow(t, q.criticalSince, q.since, q.now);
 
   const topicOf = (c: (typeof chats)[number]) => (c.needsPerson ? "replies" : inboxTopic(c.lastText ?? ""));
-  // WhatsApp notices off: only what was handed to a person, unless they chose which numbers this ronda watches.
-  const quiet = !watchedSet && !noticeOn(await readNoticePrefs(db, q.orgId, q.personId), "whatsapp_message", false);
   const allowed = chats.filter((c) => q.enabled(topicOf(c)) && (c.needsPerson || !quiet));
   const needsPerson = allowed.filter((c) => {
     if (!c.needsPerson) return false;
@@ -995,11 +1087,16 @@ async function whatsappChanges(
   });
   const unanswered = allowed.filter((c) => {
     if (c.needsPerson || c.lastFromMe || !c.lastAt) return false;
+    if (q.localZone && conversationClosed(conversationWords(c.lastText))) return false;
     const dueAt = c.lastAt.getTime() + unansweredMs;
     return inCritical(dueAt);
   });
 
-  const count = needsPerson.length + unanswered.length;
+  const handovers = new Set(needsPerson.map((c) => c.id));
+  const pending = promises.filter((m) => !handovers.has(m.chatId));
+  const promiseChats = new Set(pending.map((m) => m.chatId));
+  const replies = unanswered.filter((c) => !promiseChats.has(c.id));
+  const count = needsPerson.length + replies.length + pending.length;
   if (count === 0) return nothing;
 
   const several = mine.length > 1;
@@ -1013,41 +1110,65 @@ async function whatsappChanges(
 
   const head = [
     needsPerson.length ? `${needsPerson.length} waiting for a person` : "",
-    unanswered.length ? `${unanswered.length} unanswered` : "",
+    replies.length ? `${replies.length} unanswered` : "",
+    pending.length ? `${pending.length} commitments` : "",
   ].filter(Boolean);
 
-  return {
-    count,
-    signals: [...needsPerson, ...unanswered].map((c) =>
+  const signals = pending.map((m) => {
+    const notice = commitmentNotice(m.words, m.at, q.localZone ?? "UTC", "whatsapp");
+    return signal("whatsapp", "commitments", [m.id, m.words], notice.en, {
+      notice,
+      sourceRef: { kind: "whatsapp_commitment", id: m.id, stamp: m.stamp, chosen: !!watchedSet },
+    });
+  });
+  for (const c of [...needsPerson, ...replies]) {
+    const notice = replyNotice(conversationWords(c.lastText), c.lastAt ?? q.since, q.localZone ?? "UTC", {
+      source: "whatsapp",
+      handover: c.needsPerson,
+      customer: c.customer,
+      priority: c.priority,
+    });
+    signals.push(
       signal(
         "whatsapp",
         topicOf(c),
         [c.id, c.lastAt, c.lastText, c.needsPerson],
-        `${c.needsPerson ? "Handed over" : "Unanswered"} on WhatsApp: ${chatLine(c)}`,
+        q.localZone ? notice.en : `${c.needsPerson ? "Handed over" : "Unanswered"} on WhatsApp: ${chatLine(c)}`,
         {
+          notice,
           urgent: c.needsPerson,
           sourceRef: {
             kind: "whatsapp",
             id: c.id,
+            chosen: !!watchedSet,
+            customer: c.customer,
             stamp: sourceStamp(c.accountId, c.lastAt, c.lastText, c.needsPerson, c.lastFromMe, c.agentNote),
           },
         },
       ),
-    ),
+    );
+  }
+  // Keep the high-priority chats inside the shared ranker's bounded sample.
+  if (q.localZone) signals.sort((a, b) => (b.notice?.rank ?? 0) - (a.notice?.rank ?? 0));
+  return {
+    count,
+    signals,
     urgent: needsPerson.length > 0,
     headline: `whatsapp: ${head.join(", ")}`,
-    text: [
-      section(
-        "WhatsApp conversations handed over to a person (needs_person):",
-        needsPerson.slice(0, TASKS_LISTED).map(chatLine),
-      ),
-      section(
-        `WhatsApp conversations unanswered for more than ${Math.round(unansweredMs / 60_000)} minutes:`,
-        unanswered.slice(0, TASKS_LISTED).map(chatLine),
-      ),
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
+    text: q.localZone
+      ? ""
+      : [
+          section(
+            "WhatsApp conversations handed over to a person (needs_person):",
+            needsPerson.slice(0, TASKS_LISTED).map(chatLine),
+          ),
+          section(
+            `WhatsApp conversations unanswered for more than ${Math.round(unansweredMs / 60_000)} minutes:`,
+            replies.slice(0, TASKS_LISTED).map(chatLine),
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
   };
 }
 

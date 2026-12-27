@@ -23,11 +23,11 @@ export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
     {
       name: SEND_MESSAGE,
       description:
-        "Send another agent a self-contained question (`expect_reply` defaults to true) or a job (false). They have their own tools and no chat history. Continue working. Results come back here automatically.",
+        "Send a self-contained question (expect_reply defaults true) or job (false). Agents have their own tools and no chat history. Continue working. Results return here.",
       inputSchema: {
         type: "object",
         properties: {
-          to: { type: "string", description: "The agent's handle, e.g. @infra." },
+          to: { type: "string", description: "Agent handle (@infra)." },
           text: { type: "string", minLength: 1, maxLength: 4000 },
           expect_reply: { type: "boolean" },
         },

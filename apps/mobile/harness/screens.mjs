@@ -97,6 +97,7 @@ export const SCREENS = [
   { name: "arquivos-pasta", path: "/drive?folder=00000000-0000-4000-8000-000000000952", like: "rev" },
   { name: "midia", path: "/media", like: "rev" },
   { name: "time", path: "/team", like: "lista" },
+  { name: "escritorio", path: "/office", like: "lista" },
   { name: "agentes", path: "/agents", like: "lista" },
   { name: "propostas", path: "/proposals", like: "dec" },
   { name: "quadros", path: "/kanban", like: "crono" },

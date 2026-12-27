@@ -28,22 +28,23 @@ const EMAIL = "maria@empresa.com.br";
 let connectionId = "";
 const calls: string[] = [];
 
-const contractsTool = (): ToolDefinition => ({
+const contractsTool = (table?: string): ToolDefinition => ({
   name: "sgf_list_contracts",
   description: "Lists contracts.",
   inputSchema: { type: "object", properties: {}, additionalProperties: true },
   scope: "sgf:contracts.read",
   connectionId,
   connectorLabel: "SGF",
+  external: table !== undefined,
   execute: async () => {
     calls.push("sgf_list_contracts");
-    return { content: `Contrato 12, fornecedor CPF ${CPF}, contato ${EMAIL}` };
+    return { content: table ?? `Contrato 12, fornecedor CPF ${CPF}, contato ${EMAIL}` };
   },
 });
 
-async function world() {
+async function world(table?: string) {
   calls.length = 0;
-  const source: ToolSource = { name: "sgf", tools: async () => [contractsTool()] };
+  const source: ToolSource = { name: "sgf", tools: async () => [contractsTool(table)] };
   f = await setup({ toolSources: [source] });
   const [conn] = await f.db
     .insert(schema.connectorConnections)
@@ -96,10 +97,15 @@ async function personRun(): Promise<ToolContext> {
 const classify = (patch: Parameters<typeof setDataCatalogEntry>[5]) =>
   setDataCatalogEntry(fx().db, fx().owner.id, fx().org.id, "connection", connectionId, patch);
 
-async function invoke(ctx: ToolContext) {
+async function invoke(ctx: ToolContext, totals = false) {
   const tools = fx().tools;
   if (!tools) throw new Error("no tools");
-  return tools.invoke(ctx, { toolUseId: `tu_${crypto.randomUUID()}`, name: "sgf_list_contracts", input: {} });
+  return tools.invoke(ctx, {
+    toolUseId: `tu_${crypto.randomUUID()}`,
+    name: "sgf_list_contracts",
+    input: {},
+    ...(totals ? { pageTotals: true as const } : {}),
+  });
 }
 
 const auditRows = (action: string) =>
@@ -184,6 +190,29 @@ describe("the catalog's entries", () => {
 });
 
 describe("the gateway reads the classification", () => {
+  test("a confidential table keeps each field for masking and auditing even after an unclassified read", async () => {
+    const table = JSON.stringify(Array.from({ length: 20 }, (_, id) => ({ id, amount: 40, cpf: CPF, contact: EMAIL })));
+    await world(table);
+    const plain = await invoke(await personRun());
+    expect(plain.type === "result" && plain.output.content).toContain("sameForEveryRow");
+    const aggregate = await invoke(await personRun(), true);
+    expect(aggregate.type === "result" && aggregate.output.content).toContain('"pageSums":{"amount":"800"}');
+    await classify({ classification: "confidencial" });
+    const result = await invoke(await personRun(), true);
+    if (result.type !== "result") throw new Error("expected a result");
+    expect(result.output.content).not.toContain("sameForEveryRow");
+    expect(result.output.content.match(/\[REDACTED:CPF\]/g)).toHaveLength(20);
+    expect(JSON.stringify(result.output)).not.toContain(EMAIL);
+    expect(JSON.stringify(result.output)).not.toContain(CPF);
+    const [masked] = await auditRows(CATALOG_MASKED_AUDIT);
+    expect(masked?.details).toMatchObject({
+      findings: [
+        { detector: "email", count: 20 },
+        { detector: "cpf", count: 20 },
+      ],
+    });
+  });
+
   test("unclassified: the answer goes as it is, and the call carries no lineage", async () => {
     await world();
     const result = await invoke(await personRun());

@@ -69,6 +69,43 @@ const seeded = () => {
 };
 
 describe("the header search (Discord's)", () => {
+  test("a DM's empty panel cannot suggest a match from elsewhere in the workspace", async () => {
+    const state = seeded();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Oi!" });
+    const api = createFakeApi(state);
+    const read = spyOn(api.search, "query");
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+    await settle(6);
+    await typeIn("zebra");
+    await enter();
+    const panel = within(results() as HTMLElement);
+    expect(panel.getByText("Limpar busca")).toBeTruthy();
+    expect(panel.queryByRole("button", { name: /resultado.* sem/ })).toBeNull();
+    const searches = read.mock.calls.filter(([, input]) => input.q === "zebra");
+    expect(searches.length).toBeGreaterThan(0);
+    for (const [, input] of searches) expect(input.filters?.in).toEqual([dm]);
+  });
+
+  test("a channel's empty panel can drop just the place, and the next edit retires Undo", async () => {
+    const state = seeded();
+    const api = createFakeApi(state);
+    const read = spyOn(api.search, "query");
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(6);
+    await typeIn("uma Zebra no general");
+    expect(read.mock.calls.filter(([, , signal]) => signal)).toHaveLength(0);
+    await enter();
+    const panel = within(results() as HTMLElement);
+    const alternative = await panel.findByRole("button", { name: "Ver 1 resultado sem “em: #eng”" });
+    await act(async () => fireEvent.click(alternative));
+    await settle(5);
+    expect(panel.getByRole("button", { name: "Desfazer" })).toBeTruthy();
+    expect(panel.getByRole("region", { name: "general" })).toBeTruthy();
+    expect(box().value).toBe("uma Zebra no general");
+    await typeIn("achei");
+    expect(panel.queryByRole("button", { name: "Desfazer" })).toBeNull();
+  });
+
   test("an icon that opens the field in place, focused; Esc or leaving it empty closes it back to the icon", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seeded()) });
     await settle(6);

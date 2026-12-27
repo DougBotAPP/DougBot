@@ -1,10 +1,10 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import {
-  type AgendaDay,
   agendaDay,
   agendaMove,
   agendaNow,
+  agendaRange,
   atMinutes,
   clashAt,
   dayEnd,
@@ -19,6 +19,7 @@ import {
 } from "../lib/agenda";
 import { type PhraseContext, type PhraseMark, phraseAt, phraseKey, readPhrase } from "../lib/agenda-phrase";
 import { whenWords } from "../lib/agenda-words";
+import { agendaAnchor, calendarConflict, slotClock } from "../lib/calendar-conflict";
 import { errorText } from "../lib/errors";
 import { formatTime, toYmd } from "../lib/format";
 import { browserTimezone } from "../lib/routines";
@@ -200,64 +201,106 @@ export function useAgendaDay({
           .filter(Boolean)
           .join(", ")
       : "",
-    /** The next free time today for so many minutes, or null. */
-    fits: (minutes: number) => firstFit(day.blocks, minutes, from, end),
+    write: { orgId, now, language: locale, t, read, today: day, from, end, onAdd: add },
     finish,
     place,
     give,
     later,
     fit,
-    add,
     setLength,
     stopRepeat,
     starts,
   };
 }
 
+export type AgendaWriter = ReturnType<typeof useAgendaDay>["write"];
+
+/** Today's first opening follows what is happening now. On another day look forward from the requested time. */
+function useWriteTime(
+  { orgId, now, language, t, read, today, from, end }: AgendaWriter,
+  day: string | null,
+  at: Date | null,
+  minutes: number,
+) {
+  const future = day && day > today.ymd && at ? day : null;
+  // The page already has the coming fortnight. Anchor a further read to the date, independent of edits to the hour.
+  const outside = future !== null && future > agendaRange(now).lastDay;
+  const extra = useAgenda(orgId, outside ? agendaAnchor(atMinutes(future, 0)) : now, outside);
+  if (day === today.ymd && read.data && !read.isPlaceholderData) {
+    const clash = at && clashAt(today.blocks, minutesOf(at), minutes);
+    const fit = !at || clash ? firstFit(today.blocks, minutes, from, end) : null;
+    return {
+      warning: clash ? t("agenda.write.clash", { title: clash.title }) : null,
+      offer: fit !== null ? atMinutes(day, fit) : null,
+    };
+  }
+  if (!future || !at) return {};
+  const query = outside ? extra : read;
+  const data = query.data;
+  if (query.isError) {
+    return { warning: t("calendar.form.checkFailed"), retry: () => void query.refetch() };
+  }
+  if (!data || query.isPlaceholderData || query.isFetching || data.calendar.syncing) {
+    return { checking: t("calendar.form.checking") };
+  }
+  const zone = browserTimezone() ?? "UTC";
+  const conflict = calendarConflict(data, { start: at, end: new Date(at.getTime() + minutes * 60_000) }, zone, null);
+  if (!conflict) return {};
+  const { until, next } = conflict;
+  return {
+    warning: t("calendar.form.busy", { time: slotClock(language, zone, until, future) }),
+    offer: next && next.end <= atMinutes(future, 24 * 60) ? next.start : null,
+  };
+}
+
 /** A line being written: what it says, read as it is typed, and the task it makes. */
 export function useAgendaWrite({
-  now,
-  today,
-  fits,
-  onAdd,
+  write,
   ...ctx
-}: Pick<PhraseContext, "language" | "projects" | "agents"> & {
-  now: Date;
-  /** Today, for what is already there at a time. */
-  today: AgendaDay;
-  fits: (minutes: number) => number | null;
-  onAdd: (input: AgendaTaskInput, agentId: string | null) => Promise<boolean>;
-}) {
+}: Pick<PhraseContext, "projects" | "agents"> & { write: AgendaWriter }) {
+  const { now, language, onAdd, t } = write;
   const [text, setText] = useState("");
   const [ignore, setIgnore] = useState<ReadonlySet<string>>(() => new Set());
   /** No day said: today, unless the person took that off too. */
   const [noDay, setNoDay] = useState(false);
   const [saving, setSaving] = useState(false);
+  // An offered time in a repeated hour can be its second occurrence.
+  const [picked, setPicked] = useState<Date | null>(null);
 
-  const phrase = readPhrase(text, { ...ctx, now, ignore });
-  const ymd = toYmd(now);
-  const day = phrase.day ?? (noDay ? null : ymd);
+  const phrase = readPhrase(text, { ...ctx, language, now, ignore });
+  const day = phrase.day ?? (noDay ? null : write.today.ymd);
   const minutes = phrase.minutes ?? TASK_MINUTES;
   const time = day ? phrase.time : null;
-  const isToday = day === ymd;
-  const past = isToday && time !== null && time < minutesOf(now);
-  const clash = isToday && time !== null && !past && !phrase.agentId ? clashAt(today.blocks, time, minutes) : null;
-  const offer = isToday && !phrase.agentId && (time === null || past || clash) ? fits(minutes) : null;
+  const at =
+    day && time !== null
+      ? picked && toYmd(picked) === day && minutesOf(picked) === time
+        ? picked
+        : atMinutes(day, time)
+      : null;
+  const gap = at !== null && (minutesOf(at) !== time || toYmd(at) !== day);
+  const past = day === write.today.ymd && time !== null && time < minutesOf(now);
+  const { warning, checking, offer, retry } = useWriteTime(
+    write,
+    phrase.agentId || gap ? null : day,
+    past ? null : at,
+    minutes,
+  );
 
   const change = (next: string) => {
     setText(next);
     if (next.trim()) return;
+    setPicked(null);
     setIgnore(new Set());
     setNoDay(false);
   };
   const submit = async () => {
-    if (!phrase.title || saving) return;
+    if (!phrase.title || gap || saving) return;
     setSaving(true);
     const ok = await onAdd(
       {
         title: phrase.title,
         day,
-        at: day && time !== null ? atMinutes(day, time).toISOString() : null,
+        at: at?.toISOString() ?? null,
         minutes: phrase.minutes,
         priority: phrase.priority ?? undefined,
         projectId: phrase.projectId,
@@ -277,11 +320,21 @@ export function useAgendaWrite({
     minutes,
     noDay,
     toggleDay: () => setNoDay((v) => !v),
-    past,
-    clash,
-    offer,
+    canAdd: Boolean(phrase.title) && !gap,
+    warning: gap ? t("calendar.form.timeGap") : past ? t("agenda.write.past") : warning,
+    checking,
+    retry,
+    offer: offer
+      ? t(time === null ? "agenda.write.fits" : "agenda.write.use", {
+          time: formatTime(language, offer.toISOString()),
+        })
+      : null,
     /** Writes the offered time into the line. */
-    takeOffer: () => offer !== null && setText(phraseAt(text, phrase, offer, ctx.language)),
+    takeOffer: () => {
+      if (!offer || saving) return;
+      setPicked(offer);
+      setText(phraseAt(text, phrase, minutesOf(offer), language));
+    },
     /** What was understood isn't that: its words go back into the title. */
     drop: (mark: PhraseMark) => setIgnore((was) => new Set([...was, phraseKey(mark)])),
     say: (words: string) => setText((was) => [was.trimEnd(), words.replace(/[.\s]+$/, "")].filter(Boolean).join(" ")),

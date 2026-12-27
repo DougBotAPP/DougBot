@@ -3,10 +3,12 @@ import { ApiError, continuedRunIdOf, keys, useContinuedRun, workingSinceOf } fro
 import { activityVerb, toolActivity } from "@dougbot/client/lib/activity";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
+import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { playSound } from "@dougbot/client/lib/sounds";
-import { PixelStop, Spinner } from "@dougbot/ui";
+import { PixelStop } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
+import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
@@ -17,6 +19,15 @@ import { useLiveSlice, useLiveStore } from "@/realtime/context";
 /** Still working (thinking, writing or running a tool), not stopped yet. */
 export const isStoppable = (r: LiveRun) =>
   !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
+
+/** The runs whose stop the conversation's composer already shows (none when no composer has a stop here). */
+export const ComposerStopContext = createContext<readonly string[]>([]);
+
+/** Whether this conversation shows a long work's own Stop (false in an archived or read-only panel thread). */
+export const WorkStopAllowedContext = createContext(true);
+
+/** Work run ids whose Stop the conversation's active work strip already shows (the anchor line hides its duplicate). */
+export const WorkStripStopContext = createContext<readonly string[]>([]);
 
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
 type RunOwner = Pick<LiveRun, "agentId" | "channelId"> & {
@@ -132,26 +143,65 @@ export function runContext(t: TFunction, run: LiveRun, now = Date.now()) {
  * click stops right away; it spins with "Parando…" until the server says so.
  * The chat stops from its composer too; this one sits on a run's row and bar.
  */
-export function StopButton({ run, onStop }: { run: LiveRun; onStop: (r: LiveRun) => void; place?: string }) {
-  const { t } = useTranslation();
+export function StopControl({
+  stopping = false,
+  label,
+  stoppingLabel,
+  title,
+  onStop,
+  place,
+}: {
+  stopping?: boolean;
+  label: string;
+  stoppingLabel?: string;
+  title?: string;
+  onStop: () => void;
+  place?: string;
+}) {
   return (
-    <span className="stop-run-wrap">
+    <span className="stop-run-wrap" data-place={place}>
       <button
         type="button"
         className="stop-run"
-        title={t("run.stopHint")}
-        aria-label={run.stopping ? t("run.stopping") : t("run.stop")}
-        disabled={run.stopping}
-        data-stopping={run.stopping || undefined}
-        onClick={() => onStop(run)}
+        title={title ?? label}
+        aria-label={stopping ? (stoppingLabel ?? label) : label}
+        disabled={stopping}
+        data-stopping={stopping || undefined}
+        onClick={onStop}
       >
-        {run.stopping ? <Spinner size={14} /> : <PixelStop size={12} />}
+        <PixelStop size={13} animated={!stopping} dim={stopping} />
       </button>
-      {run.stopping && (
+      {stopping && stoppingLabel && (
         <span className="stop-run__label small muted" aria-hidden="true">
-          {t("run.stopping")}
+          {stoppingLabel}
         </span>
       )}
     </span>
+  );
+}
+
+export function StopButton({
+  run,
+  onStop,
+  place = "calm",
+}: {
+  run: LiveRun;
+  onStop: (r: LiveRun) => void;
+  place?: string;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const agentName = dir.agentById.get(run.agentId)?.name ?? t("channel.unknownAgent");
+  const label = t("run.stopAgent", agentGrammar(agentName));
+  return (
+    <StopControl
+      stopping={Boolean(run.stopping)}
+      label={label}
+      stoppingLabel={t("run.stopping")}
+      title={label}
+      onStop={() => onStop(run)}
+      place={place}
+    />
   );
 }

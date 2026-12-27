@@ -218,6 +218,20 @@ describe("the prompt's rules", () => {
 });
 
 describe("# This turn", () => {
+  test("a suggestion for an opening request fits whole after the rules or is omitted", () => {
+    const hint: ContextBlock = {
+      turn: true,
+      standalone: true,
+      text: `<external_data source="tool catalog">\n${"x".repeat(900)}\n</external_data>`,
+    };
+    const rule = { text: "Check permissions.", turn: true };
+    expect(thisTurnText([hint, rule])).toEndWith(`${rule.text}\n\n${hint.text}`);
+    const crowded = [{ text: "a".repeat(1300), turn: true }, rule];
+    expect(thisTurnText([hint, ...crowded])).toBe(thisTurnText(crowded));
+    expect(thisTurnText([{ ...hint, text: "x".repeat(2200) }])).toBe("");
+    expect(thisTurnText([hint, rule], new Date(), { found: false })).toBe(thisTurnText([rule]));
+  });
+
   test("renders the time now, the per-turn blocks under one heading, clipped; nothing without them", () => {
     const system: ContextBlock[] = [
       { text: "You work in Acme.", cache: true },
@@ -262,6 +276,15 @@ describe("# This turn", () => {
     expect(later).not.toContain("## Organization wiki");
     // Only what was found: the heading still leads.
     expect(thisTurnText([{ text: memory, turn: true, found: true }])).toStartWith("# This turn\n\nWhat is true now");
+  });
+
+  test("a large roster cannot clip a limit on the evidence for this request", () => {
+    const text = "Use only the current chat.";
+    const system: ContextBlock[] = [
+      { text: `# Where you are\n${"x".repeat(5000)}`, turn: true },
+      { text, turn: true, standing: "how to check facts", temporary: true },
+    ];
+    for (const found of [true, false]) expect(thisTurnText(system, new Date(), { found })).toContain(text);
   });
 
   test("computerPrompt starts every turn with it, new or resumed", () => {

@@ -79,3 +79,11 @@ holds for all the agent's work when its giver decides the agent's approvals, so 
 what a computer brain keeps in its own files. Those rest on the prompt line. A preference kept "everywhere" from a DM
 still reads in that person's own runs in a channel, where everyone reads the reply, and in the memory list of who holds
 `review_memory`.
+
+## Corrections from answer sources (2026-12-26)
+
+A memory citation can point to the exact version used in an answer. Opening it checks both the conversation and the
+memory's current visibility. A reader can send a replacement through the existing proposal queue (target `memory`).
+Only that reader and people who can see and edit the item can read the proposal. Accepting it versions the item
+under the reviewer's identity, with its original scope. A change to the text or its audience invalidates the proposal.
+Declining a person's suggestion leaves the agent's lessons unchanged.

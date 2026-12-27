@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { drainOutbox, listMessages, postPersonMessage } from "../src";
+import { drainOutbox, insertContextItem, listMessages, memorySource, postPersonMessage } from "../src";
 import { matchOrigins, memoryEvidence, toolEvidence } from "../src/answer-origins";
 import { setup } from "./fixtures";
 
@@ -97,6 +97,86 @@ test("an executed search gives an ordinary agent answer a source even without a 
     expect(rows.at(-1)?.meta.origins).toEqual([
       { text: "R$ 23,50", origin: { kind: "web", url: "https://cafe.test/menu" } },
     ]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("same-day memories need distinct references, and a pasted id is never a retrieved item", () => {
+  const a = Bun.randomUUIDv7();
+  const b = Bun.randomUUIDv7();
+  const label = "[fact · 2026-02-01]";
+  const line = (id: string) => `- ${label} Prazo de 30 dias (id ${id})`;
+  const source = { retrieved: [a, b] };
+  expect(memoryEvidence(line(a), { retrieved: [b] })[0]?.origin).toEqual({ kind: "memory", date: "2026-02-01" });
+  expect(matchOrigins("Paga em 30 dias.", memoryEvidence([line(a), line(b)].join("\n"), source))).toEqual([]);
+  const origin = { kind: "memory", date: "2026-02-01", id: a } as const;
+  expect(matchOrigins("Paga em 30 dias.", memoryEvidence(line(a), source))).toEqual([{ text: "30 dias", origin }]);
+  for (const name of ["search_context", "expand"]) {
+    const content =
+      name === "search_context" ? `${label} id=${a} (2026-02-01) Prazo de 30 dias` : `${label} Prazo de 30 dias`;
+    const evidence = toolEvidence([
+      { kind: "tool_call", data: { name, toolUseId: name, input: { item_id: a }, builtIn: true } },
+      { kind: "tool_result", data: { name, toolUseId: name, content } },
+    ]);
+    expect(matchOrigins("Paga em 30 dias.", evidence)).toEqual([{ text: "30 dias", origin }]);
+  }
+});
+
+test("a real answer makes a retrieved memory readable from the chat without putting its contents in message metadata", async () => {
+  const f = await setup({ reply: () => ({ chunks: ["A Aurora paga em 30 dias."] }) });
+  try {
+    const item = await insertContextItem(f.db, {
+      orgId: f.org.id,
+      kind: "fact",
+      scopeType: "agent",
+      scopeId: f.agent.id,
+      agentId: f.agent.id,
+      pinned: true,
+      content: "Prazo da Aurora de 30 dias, a contar da emissão da nota.",
+      channelIds: [f.general.id],
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev qual o prazo da Aurora?",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const rows = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const reply = rows.at(-1);
+    expect(reply?.meta.origins).toMatchObject([{ text: "30 dias", origin: { kind: "memory", id: item.id } }]);
+    expect(JSON.stringify(reply?.meta)).not.toContain("emissão da nota");
+    expect(
+      await memorySource(f.db, f.owner.id, { messageId: reply?.id ?? "", orgId: f.org.id, memoryId: item.id }),
+    ).toMatchObject({ text: item.content, agent: f.agent.name });
+  } finally {
+    await f.close();
+  }
+});
+
+test("a passage deep in a long memory cites the original item and leaves its unrelated content out of chat", async () => {
+  const f = await setup({
+    reply: (request) => ({
+      chunks: [
+        JSON.stringify(request.system).includes("NF-701 tem prazo de 37 dias")
+          ? "Entrega em 37 dias."
+          : "Prazo desconhecido.",
+      ],
+    }),
+  });
+  try {
+    const item = await insertContextItem(f.db, {
+      orgId: f.org.id,
+      kind: "decision",
+      scopeType: "org",
+      content: `${"Registro de conferência. ".repeat(120)}NF-701 tem prazo de 37 dias, a contar da emissão da nota.`,
+    });
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: "@dev qual o prazo de entrega da NF-701?" });
+    await drainOutbox(f.db, f.handlers);
+    const reply = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1);
+    expect(reply?.meta.origins).toMatchObject([{ text: "37 dias", origin: { kind: "memory", id: item.id } }]);
+    expect(JSON.stringify(reply?.meta)).not.toContain("conferência");
+    expect(
+      await memorySource(f.db, f.owner.id, { messageId: reply?.id ?? "", orgId: f.org.id, memoryId: item.id }),
+    ).toMatchObject({ text: item.content });
   } finally {
     await f.close();
   }

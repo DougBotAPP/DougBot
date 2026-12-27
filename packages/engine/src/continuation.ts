@@ -428,6 +428,20 @@ export const verdictRecord = (v: ContinuationVerdict) =>
       : v;
 
 /**
+ * Whether a judge call failed because it ran out of time (a slow model or an aborted stream), not because the provider
+ * refused the question's wording. A timed out judge is not asked again: a retry would only wait out its deadline twice.
+ */
+const judgeTimedOut = (error: unknown) => {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === "TimeoutError" || name === "AbortError") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  if (/answer with JSON/i.test(message)) return false;
+  if (/\brequest aborted\b|\babort(?:ed)?\b|\btimed? ?out\b|\btimeout\b|didn't answer/i.test(message)) return true;
+  const status = Number((error as { status?: unknown } | null)?.status);
+  return status === 408 || status === 504 || status === 524;
+};
+
+/**
  * The longest a finished reply waits for the language model that reviews it (Jev answers in a fraction of a second),
  * counting a second try without the learning question. Of 251 such reviews in production, 240 came within 2.6 s, one
  * at 8.6 s, and the other 10 never did: people waited 12 s for a reply that was already written.
@@ -561,8 +575,9 @@ export async function continuationVerdict(
     answers = await ask(learned);
   } catch (error) {
     // Some providers' filters refuse a wording (a Claude subscription sign-in's misleading 400): the follow-through
-    // verdict must never fail because of the extra question, so it is asked again alone.
-    if (!learned || llmSignal.aborted) throw error;
+    // verdict must never fail because of the extra question, so it is asked again alone. A judge that ran out of time
+    // is not a refusal: asking it again would only wait out the deadline twice.
+    if (!learned || llmSignal.aborted || judgeTimedOut(error)) throw error;
     learned = false;
     input.onLearnFailed?.(error);
     answers = await ask(false);

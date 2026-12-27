@@ -227,6 +227,7 @@ export const proposalTargetEnum = pgEnum("proposal_target", [
   "agent_access",
   "skill",
   "agent_settings",
+  "memory",
 ]);
 export const proposalStatusEnum = pgEnum("proposal_status", ["pending", "accepted", "rejected", "stale"]);
 

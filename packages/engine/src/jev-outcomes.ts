@@ -115,6 +115,9 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
     get name() {
       return judge.name;
     },
+    get calibrated() {
+      return judge.calibrated;
+    },
     nameFor: (orgId) => judge.nameFor?.(orgId) ?? judge.name,
     async ask(request) {
       const started = performance.now();

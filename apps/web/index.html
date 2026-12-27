@@ -241,21 +241,16 @@
       /* Before the app's CSS: the theme's own colour, never white (packages/ui tokens.css --side). */
       html { background: #f6f9fd; }
       html[data-theme="dark"] { background: #0a0a0a; }
-      /* Only when the app takes long (first open, slow network): the app's own frame, empty, where it is about to be:
-         the sidebar, the conversation with its header, messages and composer, and the rail, in the shell's numbers
-         (lab.css), the Doug on the workspace's row. It shows after 150 ms, like every skeleton (packages/ui Skeleton),
-         and stays over the app until the app draws something of its own, then fades into it (src/lib/boot-cover.ts).
-         The name is in the app's Manrope by its self-hosted family ("Manrope Variable", @fontsource-variable). */
+      /* The empty workspace matches the shell in lab.css until its first real frame (src/lib/boot-cover.ts). */
       .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #070807;
         opacity: 1; }
       html[data-theme="light"] .boot { background: #eef0ec; }
       .boot__ghost { position: absolute; inset: 12px 2px 12px 12px; display: grid; grid-template-columns: 300px minmax(0, 1fr) 56px; gap: 13px; pointer-events: none; }
-      .boot__ghost i { display: block; flex: none; border-radius: 10px; background: rgba(255, 255, 255, 0.07);
-        animation: boot-breathe 1.4s ease-in-out 0.35s infinite alternate; }
+      .boot__ghost i { display: block; flex: none; border-radius: 10px; background: rgba(255, 255, 255, 0.07); }
       .boot__side, .boot__main, .boot__rail { position: relative; display: flex; flex-direction: column; min-height: 0;
         border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 22px; background: rgba(18, 18, 18, 0.78); }
       .boot__side { gap: 12px; padding: 16px 13px; }
-      html .boot__ghost i.boot__space { height: 30px; background: none; animation: none; }
+      html .boot__ghost i.boot__space { height: 30px; background: none; }
       .boot__find { display: flex; gap: 8px; }
       .boot__ghost .boot__field { flex: 1; height: 40px; border-radius: 20px; }
       .boot__ghost .boot__plus { width: 40px; height: 40px; border-radius: 50%; background: rgba(156, 250, 5, 0.22); }
@@ -298,15 +293,12 @@
       }
       .boot__logo rect[fill="#0A0A0A"] { transform-box: fill-box; transform-origin: center; animation: boot-blink 4.2s ease-in-out 1.6s infinite; }
       @keyframes boot-blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 0.12; } }
-      @keyframes boot-breathe { from { opacity: 1; } to { opacity: 0.55; } }
-      @keyframes boot-in { to { opacity: 1; } }
       /* The desktop app shows its own cover over the page while it loads (apps/desktop/src/cover): under it the frame
          stands still, without the Doug on the workspace's row (doug-0055 addendum). */
       html[data-desktop-boot] .boot { opacity: 1; animation: none; }
       html[data-desktop-boot] .boot__doug { display: none; }
       @media (prefers-reduced-motion: reduce) {
-        .boot { animation-duration: 0s; }
-        .boot__ghost i, .boot__logo rect[fill="#0A0A0A"] { animation: none; }
+        .boot__logo rect[fill="#0A0A0A"] { animation: none; }
       }
       /* A boot that failed (the script above): the theme's ink on its ground and the brand's type, as the opening it
          replaces; the button the theme's own primary (white on dark, the ink on light). */

@@ -486,13 +486,19 @@ describe("other conversations shown as a thread", () => {
     seedDm(state, { type: "agent", id: ADA_ID });
     const channelId = `dm-${ADA_ID}`;
     const rootId = `m-${channelId}`;
-    const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
+    const api = createFakeApi(state);
+    await state.openThread?.(ORG_ID, rootId, new Date().toISOString());
+    const r = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
     await settle(8);
     const socket = r.sockets.last();
     await act(async () => socket.open());
     await act(async () => socket.push({ type: "subscribed", channelId }));
     await settle(3);
-    const side = await openPanel(rootId);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Conversas paralelas" })));
+    await settle(3);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Oi.*mensagem/ })));
+    await settle(8);
+    const side = screen().getByRole("complementary", { name: "Thread" });
     const m = reply("r-1", "no dm", { channelId, threadId: rootId, author: { type: "agent", id: ADA_ID } });
     state.messages.push(m);
     await act(async () =>

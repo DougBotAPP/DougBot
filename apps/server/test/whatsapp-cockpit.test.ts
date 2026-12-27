@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
-import { createLocalKeyWrapper, sendWhatsAppVoiceText } from "@dougbot/engine";
+import { createLocalKeyWrapper, remindWhatsAppDeals, sendWhatsAppVoiceText } from "@dougbot/engine";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /** The WhatsApp tab over HTTP: Meta's numbers, replies by rule, what people keep and send beside a conversation. */
@@ -1101,4 +1101,182 @@ describe("suggest mode over HTTP (ADR doug-0141)", () => {
     expect((await f.read<{ accounts: Account[] }>("")).accounts[0]?.suggestionsCount).toBe(0);
     expect(n.sends()).toEqual(["Posso enviar o catálogo hoje!"]);
   }, 30_000);
+});
+
+describe("WhatsApp sales funnel", () => {
+  const draft = {
+    version: null,
+    stage: "proposal",
+    amountCents: 15990,
+    proposal: "Plano anual",
+    nextStep: "Ligar",
+    followUpAt: null,
+  };
+  test("one lead per incoming contact, first known ad and a human decision that subsequent messages cannot undo", async () => {
+    const f = await start();
+    const n = await number(f);
+    const page = (query = "") =>
+      f.read<{ matched: number; leads: { chatId: string; stage: string }[] }>(`${n.base}/funnel${query}`);
+    const ad = (sourceID: string) =>
+      n.hears("", PHONE, "Ana", {
+        extendedTextMessage: {
+          text: "mensagem privada",
+          contextInfo: {
+            externalAdReply: {
+              sourceID,
+              sourceType: "ad",
+              campaignId: "3456",
+              ctwaClid: "click",
+            },
+          },
+        },
+      });
+    await ad("1234");
+    await ad("4567");
+    await n.hears("oi", "123456789@g.us", "Equipe");
+    const result = await page();
+    expect(result).toMatchObject({
+      matched: 1,
+      leads: [
+        { name: "Ana", phone: PHONE, stage: "new", deal: null, adOrigin: { sourceId: "1234", campaignId: "3456" } },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("mensagem privada");
+    expect((await page("?stage=ads&q=3456")).matched).toBe(1);
+    expect((await page("?q=4567")).matched).toBe(0);
+    const id = result.leads[0]?.chatId ?? "";
+    const edit = (json: object) => f.api(`${n.base}/chats/${id}/deal`, { method: "PUT", json });
+    expect((await edit({ ...draft, amountCents: 0.1 })).status).toBe(400);
+    expect((await edit({ ...draft, stage: "won", amountCents: null })).status).toBe(400);
+    expect((await edit({ ...draft, adOrigin: {} })).status).toBe(400);
+    const proposal = (await (await edit(draft)).json()) as { version: string };
+    expect(proposal).toMatchObject({ stage: "proposal", amountCents: 15990 });
+    expect((await edit(draft)).status).toBe(409);
+    const negotiation = (await (await edit({ ...draft, stage: "negotiation", version: proposal.version })).json()) as {
+      version: string;
+    };
+    expect((await page("?stage=negotiation")).matched).toBe(1);
+    expect((await edit({ ...draft, stage: "won", version: negotiation.version })).status).toBe(200);
+    await n.hears("obrigada");
+    expect(await page("?stage=won")).toMatchObject({
+      leads: [{ stage: "won", deal: { nextStep: "", amountCents: 15990, closedAt: expect.any(String) } }],
+      totals: [{ stage: "won", count: 1, cents: 15990 }],
+    });
+    expect(n.sends()).toEqual([]);
+  }, 30000);
+
+  test("an actual reply moves a new lead, only this number's people see it, ignored and outbound-only chats stay out", async () => {
+    const f = await start();
+    const n = await number(f);
+    await n.hears("oi");
+    const id = (await n.chats())[0]?.id ?? "";
+    const url = `${n.base}/chats/${id}/deal`;
+    const funnel = () => f.read(`${n.base}/funnel`);
+    const member = await joinByInvitation(f.server, f.owner, f.orgId, "visitor@example.com");
+    const base = `/api/app/organizations/${f.orgId}/whatsapp`;
+    expect((await member(`${base}${n.base}/funnel`)).status).toBe(404);
+    expect((await member(base + url, { method: "PUT", json: draft })).status).toBe(404);
+    const other = (await (await f.api("/accounts", { json: { label: "Outra" } })).json()) as Account;
+    expect((await f.api(`/accounts/${other.id}/chats/${id}/deal`, { method: "PUT", json: draft })).status).toBe(404);
+    await n.post("Message", {
+      Info: {
+        Chat: "5521999988888@s.whatsapp.net",
+        Sender: "5511911112222@s.whatsapp.net",
+        IsFromMe: true,
+        ID: "OUT1",
+        Timestamp: new Date().toISOString(),
+      },
+      Message: { conversation: "Oi" },
+    });
+    await n.post("Message", {
+      Info: {
+        Chat: `${PHONE}@s.whatsapp.net`,
+        Sender: "5511911112222@s.whatsapp.net",
+        IsFromMe: true,
+        ID: "OUT2",
+        Timestamp: new Date().toISOString(),
+      },
+      Message: { conversation: "Olá" },
+    });
+    expect(await funnel()).toMatchObject({ matched: 1, leads: [{ chatId: id, stage: "contacted" }] });
+    await f.api(`${n.base}/chats/${id}/meta`, { method: "PATCH", json: { ignored: true } });
+    expect(await funnel()).toMatchObject({ matched: 0 });
+    expect((await f.api(url, { method: "PUT", json: draft })).status).toBe(404);
+  }, 30000);
+
+  test("pages past the first forty contacts, excludes team members and keeps totals independent of pagination", async () => {
+    const f = await start();
+    const n = await number(f);
+    const db = f.server.db;
+    const rows = Array.from({ length: 43 }, (_, i) => ({
+      orgId: f.orgId,
+      accountId: n.account.id,
+      name: `Contato ${i}`,
+      jid: `551199900${1000 + i}@s.whatsapp.net`,
+      memberUserId: i === 0 ? "team" : null,
+      lastAt: new Date(1700000000000 + i * 1000),
+    }));
+    const saved = await db.insert(schema.whatsappChats).values(rows).returning();
+    await db.insert(schema.whatsappMessages).values(
+      saved.map((chat) => ({
+        orgId: chat.orgId,
+        accountId: chat.accountId,
+        chatId: chat.id,
+        senderJid: chat.jid,
+        fromMe: false,
+        waId: chat.id,
+        status: "received" as const,
+        at: new Date(),
+      })),
+    );
+    const page = await f.read<{ leads: unknown[] }>(`${n.base}/funnel`);
+    expect(page).toMatchObject({ matched: 42, next: 40, totals: [{ count: 42, stage: "new", cents: 0 }] });
+    expect(page.leads).toHaveLength(40);
+    expect(await f.read(`${n.base}/funnel?offset=40`)).toMatchObject({
+      matched: 42,
+      next: null,
+      leads: [{ name: "Contato 2" }, { name: "Contato 1" }],
+    });
+    const first = saved[0]?.id;
+    expect((await f.api(`${n.base}/chats/${first}/deal`, { method: "PUT", json: draft })).status).toBe(404);
+  }, 30000);
+
+  test("a follow-up reaches the inbox once, can be rescheduled, and closes with the deal without a send", async () => {
+    const f = await start();
+    const n = await number(f);
+    await n.hears("oi");
+    const id = (await n.chats())[0]?.id ?? "";
+    const db = f.server.db;
+    const table = schema.notifications;
+    const notices = async () =>
+      (await db.select().from(table).where(eq(table.kind, "whatsapp_needs_person"))).filter((row) => !row.doneAt);
+    const edit = async (json: object) =>
+      (await (
+        await f.api(`${n.base}/chats/${id}/deal`, {
+          method: "PUT",
+          json: { ...draft, ...json },
+        })
+      ).json()) as { version: string; followUpAt: string | null };
+    const now = Date.now();
+    const due = new Date(now - 1000).toISOString();
+    const deal = await edit({ followUpAt: due });
+    expect(await f.read(`${n.base}/funnel?stage=due`)).toMatchObject({ matched: 1, due: 1 });
+    expect(await remindWhatsAppDeals({ db }, new Date(now - 2000))).toBe(0);
+    expect(await remindWhatsAppDeals({ db })).toBe(1);
+    expect(await remindWhatsAppDeals({ db })).toBe(0);
+    expect(await notices()).toMatchObject([
+      { source: { accountId: n.account.id, chatId: id }, latest: { reason: "follow_up" } },
+    ]);
+    expect(JSON.stringify(await notices())).not.toContain(draft.proposal);
+    const same = await edit({ version: deal.version, followUpAt: due, nextStep: "Revisar" });
+    expect(await remindWhatsAppDeals({ db })).toBe(0);
+    const later = await edit({ version: same.version, followUpAt: new Date(now + 60000).toISOString() });
+    expect(await notices()).toHaveLength(0);
+    expect(await remindWhatsAppDeals({ db })).toBe(0);
+    expect(await remindWhatsAppDeals({ db }, new Date(now + 61000))).toBe(1);
+    expect(await edit({ version: later.version, stage: "lost", followUpAt: due })).toMatchObject({ followUpAt: null });
+    expect(await notices()).toHaveLength(0);
+    expect(await remindWhatsAppDeals({ db })).toBe(0);
+    expect(n.sends()).toEqual([]);
+  }, 30000);
 });

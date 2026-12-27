@@ -4,7 +4,6 @@ import {
   formatSearch,
   parseSearch,
   rememberSearch,
-  type SearchChip,
   type SearchPlace,
   type SearchSort,
   searchChipKey,
@@ -12,6 +11,7 @@ import {
   searchWords,
   typingOperator,
 } from "@dougbot/client/lib/search-filters";
+import { useSearchChips } from "@dougbot/client/lib/search-recovery";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
@@ -39,7 +39,7 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
     [all, place],
   );
   const [q, setQ] = useState("");
-  const [chips, setChips] = useState<SearchChip[]>([{ op: "in", place }]);
+  const { chips, setChips, remove, undo } = useSearchChips(orgId, q, [{ op: "in", place }]);
   const [sort, setSort] = useState<SearchSort | null>(null);
   const field = useRef<TextInputInstance>(null);
   const [recent, saveRecent] = useRecentSearches(STORED.conversationSearchRecent, `${orgId}:${place.id}`);
@@ -95,7 +95,7 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
               setQ(rest);
             }}
           />
-        ) : idleIn(place, scope.searched, text) ? (
+        ) : !undo && idleIn(place, scope.searched, text) ? (
           <SearchOptions
             words={words}
             ops={scope.ops}
@@ -110,6 +110,8 @@ export function ConversationSearch({ place, onPick }: { place: SearchPlace; onPi
         ) : (
           <FilteredResults
             chips={scope.searched}
+            remove={remove}
+            undo={undo}
             text={text}
             directory={directory}
             sort={searchSortFor(sort, text)}

@@ -553,7 +553,7 @@ describe("Composio webhooks", () => {
         subject: "Proposta",
         message_text: `<div>${"Texto longo. ".repeat(40)}</div>`,
         message_timestamp: "2026-10-17T12:30:00Z",
-        label_ids: ["INBOX", "UNREAD"],
+        label_ids: ["INBOX", "UNREAD", "IMPORTANT"],
         attachment_list: [{ attachmentId: "att1", filename: "a.pdf", mimeType: "application/pdf" }],
       },
     });
@@ -574,6 +574,7 @@ describe("Composio webhooks", () => {
       date: "2026-10-17T12:30:00.000Z",
       unread: true,
       flagged: false,
+      important: true,
       hasAttachments: true,
     });
     expect(snippet.length).toBeLessThanOrEqual(200);
