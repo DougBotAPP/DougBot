@@ -16,6 +16,8 @@ import { type AppleLook, type AppleTeam, appleLook, appleLookOf, teamLabel } fro
  */
 export const TOOLCHAINS_TTL_MS = 6 * 3600_000;
 export const APPLE_LOOK_MS = 60_000;
+/** Adaptive Apple look cadence once Xcode, SDK and team are configured and unchanged (60 s → 5 min → 15 min). */
+export const APPLE_LOOK_BACKOFF_MS = [APPLE_LOOK_MS, 5 * 60_000, 15 * 60_000] as const;
 export const TOOLCHAINS_FILE = "toolchains.json";
 
 export interface ToolchainsProbe {
@@ -62,17 +64,31 @@ function finder(opts: ToolchainsProbe) {
   return { env, platform, home, dirs, find, say };
 }
 
+export interface XcodeBlockedHints {
+  /** Output of `xcode-select -p` if already captured (`""` when missing / non-zero). */
+  selected?: string;
+  /** Result of `xcodebuild -version` if already captured. */
+  xcodebuildResult?: { code: number | null; stdout: string | Buffer; stderr: string };
+}
+
 /** Xcode's part, on a Mac with the developer tools (`devTools`): its version, iPhone SDK and Apple team. */
-async function appleKeys(opts: ToolchainsProbe, devTools?: boolean): Promise<AppleKeys> {
+async function appleKeys(opts: ToolchainsProbe, devTools?: boolean | string): Promise<AppleKeys> {
   const { env, platform, find, say } = finder(opts);
   if (platform !== "darwin") return {};
   // macOS's /usr/bin xcodebuild and xcrun are stubs that open an install dialog when the tools aren't there.
-  if (!(devTools ?? (await say(find("xcode-select"), ["-p"])) !== "")) return {};
-  const [xcodeV, sdkV, found] = await Promise.all([
-    say(find("xcodebuild"), ["-version"]),
+  const selected =
+    typeof devTools === "string" ? devTools : devTools === false ? "" : await say(find("xcode-select"), ["-p"]);
+  if (!selected) return {};
+  const xcodebuildBin = find("xcodebuild");
+  const [xcodebuildResult, sdkV, found] = await Promise.all([
+    xcodebuildBin ? runTool(xcodebuildBin, ["-version"], { timeoutMs: 20_000, env }) : Promise.resolve(null),
     say(find("xcrun"), ["--sdk", "iphoneos", "--show-sdk-version"]),
     (opts.teams ?? (() => appleLook({ env })))(),
   ]);
+  const xcodeV =
+    xcodebuildResult && xcodebuildResult.code === 0
+      ? `${xcodebuildResult.stdout.toString("utf8")}\n${xcodebuildResult.stderr}`
+      : "";
   const look = Array.isArray(found) ? appleLookOf(found, 0) : found;
   const sdk = /^\s*(\d+(?:\.\d+)+)\s*$/.exec(sdkV)?.[1];
   const xcode = version(xcodeV, /Xcode/);
@@ -81,7 +97,12 @@ async function appleKeys(opts: ToolchainsProbe, devTools?: boolean): Promise<App
     xcodeSdk: sdk,
     appleTeam: look.teams[0] ? teamLabel(look.teams[0]) : undefined,
     appleAccount: look.account,
-    xcodeBlocked: xcode ? undefined : await xcodeBlocked(opts),
+    xcodeBlocked: xcode
+      ? undefined
+      : await xcodeBlocked(opts, {
+          selected,
+          ...(xcodebuildResult ? { xcodebuildResult } : {}),
+        }),
   };
 }
 
@@ -90,17 +111,24 @@ async function appleKeys(opts: ToolchainsProbe, devTools?: boolean): Promise<App
  * the developer folder still on the Command Line Tools (installed before Xcode, `xcode-select` never moved), or
  * Xcode's license not agreed to. Neither is "install Xcode", which the setup would otherwise say.
  */
-export async function xcodeBlocked(opts: ToolchainsProbe): Promise<RunnerToolchains["xcodeBlocked"]> {
+export async function xcodeBlocked(
+  opts: ToolchainsProbe,
+  hints?: XcodeBlockedHints,
+): Promise<RunnerToolchains["xcodeBlocked"]> {
   const { env, find, say } = finder(opts);
-  const selected = await say(find("xcode-select"), ["-p"]);
+  const selected = hints?.selected !== undefined ? hints.selected : await say(find("xcode-select"), ["-p"]);
   // No developer tools at all: macOS's /usr/bin/xcodebuild stub would open an install dialog.
   if (!selected) return undefined;
   if (/CommandLineTools/.test(selected) && findXcodeApp(opts.apps)) return "command_line_tools";
-  const xcodebuild = find("xcodebuild");
-  if (!xcodebuild) return undefined;
-  const r = await runTool(xcodebuild, ["-version"], { timeoutMs: 20_000, env });
+  let r = hints?.xcodebuildResult;
+  if (!r) {
+    const xcodebuild = find("xcodebuild");
+    if (!xcodebuild) return undefined;
+    r = await runTool(xcodebuild, ["-version"], { timeoutMs: 20_000, env });
+  }
   // "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' …", exit 69.
-  const said = `${r.stdout.toString("utf8")}\n${r.stderr}`;
+  const stdout = typeof r.stdout === "string" ? r.stdout : r.stdout.toString("utf8");
+  const said = `${stdout}\n${r.stderr}`;
   return r.code !== 0 && /xcodebuild -license|license agreement/i.test(said) ? "license" : undefined;
 }
 
@@ -110,7 +138,8 @@ const defined = <T extends object>(o: T) =>
 export async function probeToolchains(opts: ToolchainsProbe = {}): Promise<RunnerToolchains> {
   const { env, platform, home, dirs, find, say } = finder(opts);
   // macOS's /usr/bin git and java are stubs that open an install dialog when the tools aren't there.
-  const devTools = platform !== "darwin" || (await say(find("xcode-select"), ["-p"])) !== "";
+  const selected = platform === "darwin" ? await say(find("xcode-select"), ["-p"]) : "";
+  const devTools = platform !== "darwin" || selected !== "";
   const stub = (bin: string | null) => platform === "darwin" && bin?.startsWith("/usr/bin/");
   const git = find("git");
   const java = find("java");
@@ -123,7 +152,7 @@ export async function probeToolchains(opts: ToolchainsProbe = {}): Promise<Runne
     say(find("maestro"), ["--version"]),
     say(find("node"), ["--version"]),
     say(find("podman"), ["--version"]),
-    appleKeys(opts, devTools),
+    appleKeys(opts, selected),
   ]);
   const sdk = findSdk(env, platform, home);
   return defined<RunnerToolchains>({
@@ -147,7 +176,11 @@ export async function probeToolchains(opts: ToolchainsProbe = {}): Promise<Runne
 export function cachedToolchains(
   file: string,
   probe: () => Promise<RunnerToolchains> = () => probeToolchains(),
-  apple: { look?: () => Promise<AppleKeys>; onChange: (toolchains: RunnerToolchains) => unknown } | null = null,
+  apple: {
+    look?: () => Promise<AppleKeys>;
+    onChange: (toolchains: RunnerToolchains) => unknown;
+    backoffMs?: readonly number[];
+  } | null = null,
 ) {
   let current = readJson<RunnerToolchains>(file);
   const said = (t: RunnerToolchains | null) => JSON.stringify(t ?? {});
@@ -156,6 +189,7 @@ export function cachedToolchains(
   const tell = (t: RunnerToolchains) => {
     if (apple && said(t) !== told && apple.onChange(t) !== false) told = said(t);
   };
+  let stopped = false;
   let looking: Promise<void> | null = null;
   const look = () =>
     (looking ??= probe()
@@ -172,10 +206,28 @@ export function cachedToolchains(
   void look();
   const timer = setInterval(() => void look(), TOOLCHAINS_TTL_MS);
   timer.unref?.();
+  const appleConfigured = (t: RunnerToolchains | null) =>
+    Boolean(t?.xcode && t?.xcodeSdk && t?.appleTeam && !t?.xcodeBlocked);
+  const backoff = apple?.backoffMs?.length ? apple.backoffMs : APPLE_LOOK_BACKOFF_MS;
+  let appleBackoffIndex = 0;
+  let appleTimer: ReturnType<typeof setTimeout> | null = null;
   let appleLooking = false;
+  const scheduleApple = () => {
+    if (stopped || !apple?.look) return;
+    if (appleTimer) clearTimeout(appleTimer);
+    const delay = backoff[appleBackoffIndex] ?? backoff[backoff.length - 1] ?? APPLE_LOOK_MS;
+    appleTimer = setTimeout(() => {
+      appleTimer = null;
+      void lookApple();
+    }, delay);
+    appleTimer.unref?.();
+  };
   /** One look at Xcode's part; resolves once it is stored (and told, when it changed). */
   const lookApple = async () => {
-    if (!apple?.look || appleLooking || looking) return;
+    if (stopped || !apple?.look || appleLooking || looking) {
+      if (!stopped && apple?.look && !appleTimer) scheduleApple();
+      return;
+    }
     appleLooking = true;
     try {
       const keys = defined(await apple.look());
@@ -189,20 +241,27 @@ export function cachedToolchains(
         xcodeBlocked: undefined,
         ...keys,
       });
-      if (JSON.stringify(next) !== JSON.stringify(before)) {
+      const changed = JSON.stringify(next) !== JSON.stringify(before);
+      if (changed) {
         current = next;
         writeJson(file, next);
       }
       // Against what the server heard, not the last look: a hello sent before the start's full look finished.
       tell(next);
+      // Once Xcode, SDK and team are configured, unchanged, and reported, back off 60 s → 5 min → 15 min.
+      if (!changed && said(next) === told && appleConfigured(next)) {
+        appleBackoffIndex = Math.min(appleBackoffIndex + 1, backoff.length - 1);
+      } else {
+        appleBackoffIndex = 0;
+      }
     } catch {
-      // the next minute's look
+      appleBackoffIndex = 0;
     } finally {
       appleLooking = false;
+      scheduleApple();
     }
   };
-  const appleTimer = apple?.look ? setInterval(() => void lookApple(), APPLE_LOOK_MS) : null;
-  appleTimer?.unref?.();
+  scheduleApple();
   return {
     get: () => {
       told = said(current);
@@ -211,8 +270,10 @@ export function cachedToolchains(
     look,
     lookApple,
     stop: () => {
+      stopped = true;
       clearInterval(timer);
-      if (appleTimer) clearInterval(appleTimer);
+      if (appleTimer) clearTimeout(appleTimer);
+      appleTimer = null;
     },
   };
 }

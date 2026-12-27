@@ -18,12 +18,19 @@ import { execFile } from "./spawn";
 
 const MIB = 1024 * 1024;
 export const MEMORY_POLL_MS = 5_000;
+/** Adaptive idle polling cadence when `pollMs` is unset and headroom >= 2x lowFloor (5 s → 15 s → 30 s → 60 s). */
+export const MEMORY_POLL_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000] as const;
 export const MEMORY_COOLDOWN_MS = 5_000;
 export const MEMORY_LOW_MIN_BYTES = 768 * MIB;
 export const MEMORY_LOW_RATIO = 0.12;
 export const MEMORY_CRITICAL_MIN_BYTES = 384 * MIB;
 export const MEMORY_CRITICAL_RATIO = 0.06;
 const VM_STAT_TIMEOUT_MS = 2_000;
+
+const MAX_LITERAL = /^max$/i;
+const DIGITS_ONLY = /^\d+$/;
+const INACTIVE_FILE_RE = /^inactive_file\s+(\d+)\s*$/m;
+const ACTIVE_FILE_RE = /^active_file\s+(\d+)\s*$/m;
 
 export type MemoryPressureLevel = "ok" | "low" | "critical";
 
@@ -33,12 +40,21 @@ export interface MemorySample {
   level: MemoryPressureLevel;
 }
 
+export function memoryLowFloor(totalBytes: number): number {
+  return Math.max(MEMORY_LOW_MIN_BYTES, Math.round(totalBytes * MEMORY_LOW_RATIO));
+}
+
 export function memoryPressureLevel(availableBytes: number, totalBytes: number): MemoryPressureLevel {
   const criticalFloor = Math.max(MEMORY_CRITICAL_MIN_BYTES, Math.round(totalBytes * MEMORY_CRITICAL_RATIO));
-  const lowFloor = Math.max(MEMORY_LOW_MIN_BYTES, Math.round(totalBytes * MEMORY_LOW_RATIO));
+  const lowFloor = memoryLowFloor(totalBytes);
   if (availableBytes < criticalFloor) return "critical";
   if (availableBytes < lowFloor) return "low";
   return "ok";
+}
+
+function hasNumericCgroupMax(max: string | null | undefined): boolean {
+  const trimmed = max?.trim() ?? "";
+  return Boolean(trimmed && !MAX_LITERAL.test(trimmed) && DIGITS_ONLY.test(trimmed));
 }
 
 export function parseLinuxMemory(
@@ -51,15 +67,16 @@ export function parseLinuxMemory(
 
   const maxRaw = cgroup?.max?.trim() ?? "";
   const curRaw = cgroup?.current?.trim() ?? "";
-  if (maxRaw && !/^max$/i.test(maxRaw) && /^\d+$/.test(maxRaw) && curRaw && /^\d+$/.test(curRaw)) {
+  if (maxRaw && !MAX_LITERAL.test(maxRaw) && DIGITS_ONLY.test(maxRaw) && curRaw && DIGITS_ONLY.test(curRaw)) {
     const sliceMax = Number(maxRaw);
     const sliceCur = Number(curRaw);
     if (Number.isFinite(sliceMax) && sliceMax > 0 && Number.isFinite(sliceCur) && sliceCur >= 0) {
-      const statValue = (key: string) => {
-        const m = cgroup?.stat ? new RegExp(`^${key}\\s+(\\d+)\\s*$`, "m").exec(cgroup.stat) : null;
-        return m ? Number(m[1]) : 0;
-      };
-      const reclaimable = statValue("inactive_file") + Math.floor(statValue("active_file") / 2);
+      const stat = cgroup?.stat;
+      const inactiveMatch = stat ? INACTIVE_FILE_RE.exec(stat) : null;
+      const activeMatch = stat ? ACTIVE_FILE_RE.exec(stat) : null;
+      const inactiveFile = inactiveMatch ? Number(inactiveMatch[1]) : 0;
+      const activeFile = activeMatch ? Number(activeMatch[1]) : 0;
+      const reclaimable = inactiveFile + Math.floor(activeFile / 2);
       const used = Math.max(0, sliceCur - reclaimable);
       const sliceAvail = Math.max(0, sliceMax - used);
       return {
@@ -92,6 +109,8 @@ const readTextSync = (file: string): string | null => {
 export interface MemoryPressureOptions {
   platform?: NodeJS.Platform;
   pollMs?: number;
+  /** Adaptive backoff schedule when `pollMs` is unset (default `MEMORY_POLL_BACKOFF_MS`). */
+  backoffMs?: readonly number[];
   cooldownMs?: number;
   meminfoFile?: string;
   cgroupDir?: string;
@@ -106,12 +125,15 @@ export interface MemoryPressureOptions {
 export class MemoryPressureMonitor {
   private readonly platform: NodeJS.Platform;
   private readonly pollMs: number;
+  private readonly adaptivePoll: boolean;
+  private readonly backoffMs: readonly number[];
   private readonly cooldownMs: number;
   private readonly meminfoFile: string;
   private readonly cgroupDir: string;
   private readonly log: (line: string) => void;
   private current: MemorySample | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private backoffIndex = 0;
   private started = false;
   private stopped = false;
   private sampling = false;
@@ -120,7 +142,9 @@ export class MemoryPressureMonitor {
 
   constructor(private readonly opts: MemoryPressureOptions = {}) {
     this.platform = opts.platform ?? process.platform;
+    this.adaptivePoll = opts.pollMs === undefined;
     this.pollMs = opts.pollMs ?? MEMORY_POLL_MS;
+    this.backoffMs = opts.backoffMs?.length ? opts.backoffMs : MEMORY_POLL_BACKOFF_MS;
     this.cooldownMs = opts.cooldownMs ?? MEMORY_COOLDOWN_MS;
     this.meminfoFile = opts.meminfoFile ?? "/proc/meminfo";
     this.cgroupDir = opts.cgroupDir ?? AGENTS_CGROUP;
@@ -131,18 +155,32 @@ export class MemoryPressureMonitor {
     return (this.opts.now ?? Date.now)();
   }
 
+  /** Effective delay before the next scheduled sample (adapts 5 s → 15 s → 30 s → 60 s when idle and healthy). */
+  get pollIntervalMs(): number {
+    if (!this.adaptivePoll) return this.pollMs;
+    return this.backoffMs[this.backoffIndex] ?? this.backoffMs[this.backoffMs.length - 1] ?? this.pollMs;
+  }
+
+  private scheduleNext(): void {
+    if (this.stopped || !this.started) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.sampleNow().finally(() => this.scheduleNext());
+    }, this.pollIntervalMs);
+    this.timer.unref?.();
+  }
+
   start(): void {
     if (this.started || this.stopped) return;
     this.started = true;
     if (this.platform !== "linux" && this.platform !== "darwin") return;
-    void this.sampleNow();
-    this.timer = setInterval(() => void this.sampleNow(), this.pollMs);
-    this.timer.unref?.();
+    void this.sampleNow().finally(() => this.scheduleNext());
   }
 
   stop(): void {
     this.stopped = true;
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 
@@ -160,11 +198,15 @@ export class MemoryPressureMonitor {
     if (this.platform !== "linux") return null;
     const meminfo = readTextSync(this.meminfoFile);
     if (!meminfo) return null;
-    const parsed = parseLinuxMemory(meminfo, {
-      max: readTextSync(path.join(this.cgroupDir, "memory.max")),
-      current: readTextSync(path.join(this.cgroupDir, "memory.current")),
-      stat: readTextSync(path.join(this.cgroupDir, "memory.stat")),
-    });
+    const max = readTextSync(path.join(this.cgroupDir, "memory.max"));
+    const cgroup = hasNumericCgroupMax(max)
+      ? {
+          max,
+          current: readTextSync(path.join(this.cgroupDir, "memory.current")),
+          stat: readTextSync(path.join(this.cgroupDir, "memory.stat")),
+        }
+      : null;
+    const parsed = parseLinuxMemory(meminfo, cgroup);
     if (!parsed) return null;
     this.current = { ...parsed, level: memoryPressureLevel(parsed.availableBytes, parsed.totalBytes) };
     return parsed.availableBytes;
@@ -172,13 +214,17 @@ export class MemoryPressureMonitor {
 
   private async readRaw(): Promise<{ availableBytes: number; totalBytes: number } | null> {
     if (this.platform === "linux") {
-      const [meminfo, max, current, stat] = await Promise.all([
+      const [meminfo, max] = await Promise.all([
         readTextAsync(this.meminfoFile),
         readTextAsync(path.join(this.cgroupDir, "memory.max")),
+      ]);
+      if (!meminfo) return null;
+      if (!hasNumericCgroupMax(max)) return parseLinuxMemory(meminfo, null);
+      const [current, stat] = await Promise.all([
         readTextAsync(path.join(this.cgroupDir, "memory.current")),
         readTextAsync(path.join(this.cgroupDir, "memory.stat")),
       ]);
-      return meminfo ? parseLinuxMemory(meminfo, { max, current, stat }) : null;
+      return parseLinuxMemory(meminfo, { max, current, stat });
     }
     if (this.platform === "darwin") {
       const totalBytes = (this.opts.totalMem ?? os.totalmem)();
@@ -199,6 +245,13 @@ export class MemoryPressureMonitor {
       const level = memoryPressureLevel(raw.availableBytes, raw.totalBytes);
       const sample: MemorySample = { ...raw, level };
       this.current = sample;
+      if (this.adaptivePoll) {
+        const prevIndex = this.backoffIndex;
+        const plenty = level === "ok" && sample.availableBytes >= 2 * memoryLowFloor(sample.totalBytes);
+        this.backoffIndex = plenty ? Math.min(this.backoffIndex + 1, this.backoffMs.length - 1) : 0;
+        // Snap pending long timer immediately back to fast cadence if an out-of-band sample sees a dip.
+        if (this.backoffIndex === 0 && prevIndex > 0 && this.timer) this.scheduleNext();
+      }
       if (this.stopped) return sample;
 
       const now = this.now();

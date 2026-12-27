@@ -292,4 +292,39 @@ describe("the iPhone setup window", () => {
       await until(() => el.querySelector(".dk-fr"));
       expect(el.querySelector('[data-screen="iphone"]')).toBeNull();
     }));
+
+  test("pauses iphone.setup polling while document.hidden and resumes on visibilitychange", async () => {
+    writePref(IPHONE_SETUP_PREF, true);
+    let hidden = true;
+    const origDesc = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    try {
+      await mount("welcome", <WindowView name="welcome" />, async (el, host) => {
+        await until(() => el.querySelector('[data-screen="iphone"]'));
+        // While hidden, iphone.setup must not have resolved yet (setup stays null -> "Looking at this Mac…").
+        expect(el.textContent).toContain("Looking at this Mac");
+        let setupCalls = 0;
+        for (const runner of host.runners.values()) {
+          const orig = runner.handle.bind(runner);
+          runner.handle = (line: string) => {
+            if (line.includes('"iphone.setup"')) setupCalls++;
+            return orig(line);
+          };
+        }
+        await act(async () => new Promise((r) => setTimeout(r, 80)));
+        expect(setupCalls).toBe(0);
+
+        // Becoming visible triggers an immediate iphone.setup request.
+        hidden = false;
+        await act(async () => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await until(() => setupCalls > 0);
+        expect(setupCalls).toBeGreaterThanOrEqual(1);
+      });
+    } finally {
+      if (origDesc) Object.defineProperty(document, "hidden", origDesc);
+      else delete (document as unknown as Record<string, unknown>).hidden;
+    }
+  });
 });

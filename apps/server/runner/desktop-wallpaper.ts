@@ -1,10 +1,36 @@
 import { type AgentScope, DESKTOP_SIZE, type MachineAgent } from "@dougbot/adapters/machine-protocol";
-import { normalizeAppearance } from "@dougbot/tokens/look";
-import { kitFaceSpec, kitSvg } from "@dougbot/ui/brand/bot-kit";
-import { botDoAgente, corDoBot } from "@dougbot/ui/brand/dougbot-time";
-import WALLPAPER_BASE64 from "./assets/desktop-wallpaper.png.b64" with { type: "text" };
 import { pageLocale, WALLPAPER_WORDS } from "./page-words";
 import { xmlEscape } from "./xml";
+
+interface WallpaperDeps {
+  normalizeAppearance: typeof import("@dougbot/tokens/look").normalizeAppearance;
+  kitFaceSpec: typeof import("@dougbot/ui/brand/bot-kit").kitFaceSpec;
+  kitSvg: typeof import("@dougbot/ui/brand/bot-kit").kitSvg;
+  botDoAgente: typeof import("@dougbot/ui/brand/dougbot-time").botDoAgente;
+  corDoBot: typeof import("@dougbot/ui/brand/dougbot-time").corDoBot;
+  wallpaperBase64Clean: string;
+}
+
+let depsCache: WallpaperDeps | null = null;
+/** Loaded on first SVG wallpaper render so runners without desktops avoid loading the avatar kit at boot. */
+function wallpaperDeps(): WallpaperDeps {
+  if (!depsCache) {
+    const { normalizeAppearance } = require("@dougbot/tokens/look") as typeof import("@dougbot/tokens/look");
+    const { kitFaceSpec, kitSvg } = require("@dougbot/ui/brand/bot-kit") as typeof import("@dougbot/ui/brand/bot-kit");
+    const { botDoAgente, corDoBot } =
+      require("@dougbot/ui/brand/dougbot-time") as typeof import("@dougbot/ui/brand/dougbot-time");
+    const { WALLPAPER_BASE64_CLEAN } = require("./desktop-look-assets") as typeof import("./desktop-look-assets");
+    depsCache = {
+      normalizeAppearance,
+      kitFaceSpec,
+      kitSvg,
+      botDoAgente,
+      corDoBot,
+      wallpaperBase64Clean: WALLPAPER_BASE64_CLEAN,
+    };
+  }
+  return depsCache;
+}
 
 /**
  * The agent's own wallpaper (docs/adr/doug-0163-agent-wallpaper.md): its bot, as the apps draw it from its look (form,
@@ -78,6 +104,7 @@ const rgb = (hex: string) => {
  * drawing, the same as the apps'. Where its body ends comes from its own figure (`corpo.caixa` through `quadro`).
  */
 function botOn(agent: WallpaperAgent, cx: number, floor: number, size: number, id: string) {
+  const { normalizeAppearance, kitFaceSpec, kitSvg, botDoAgente, corDoBot } = wallpaperDeps();
   const bot = botDoAgente({
     name: agent.name ?? agent.handle,
     handle: agent.handle,
@@ -165,7 +192,7 @@ export function wallpaperSvg(agent: WallpaperAgent, name: string): string {
     `<g mask="url(#reflectFade)"><g transform="translate(0 ${2 * COUNTER}) scale(1 -1)">${mirror.svg}</g></g>`,
     `<ellipse cx="${cx}" cy="${COUNTER + 4}" rx="${BOT * 0.5}" ry="16" fill="${c(0.35)}" filter="url(#glow)"/>`,
     `<rect x="0" y="${COUNTER}" width="${W}" height="1" fill="url(#edge)"/>`,
-    `<image x="0" y="0" width="${W}" height="${H}" clip-path="url(#signature)" xlink:href="data:image/png;base64,${WALLPAPER_BASE64.replace(/\s/g, "")}"/>`,
+    `<image x="0" y="0" width="${W}" height="${H}" clip-path="url(#signature)" xlink:href="data:image/png;base64,${wallpaperDeps().wallpaperBase64Clean}"/>`,
     // Over the stage: whose computer this is, by a dot of its color; the name; its handle and role.
     `<circle cx="${n(cx - wordsW / 2 - 20)}" cy="${wordsY - 6}" r="9" fill="${c(0.5)}" filter="url(#glow)"/>`,
     `<circle cx="${n(cx - wordsW / 2 - 20)}" cy="${wordsY - 6}" r="4" fill="${bot.color}"/>`,

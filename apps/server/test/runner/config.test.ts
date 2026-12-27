@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactCommon } from "@dougbot/adapters/redact";
@@ -6,6 +7,8 @@ import { setTool } from "../../runner/access";
 import { ActivityLog } from "../../runner/activity";
 import {
   accessToStore,
+  CONFIG_POLL_MS,
+  CONFIG_WATCH_POLL_MS,
   configPath,
   defaultWorkBase,
   effectiveAccess,
@@ -196,6 +199,66 @@ test("the config is watched: a terminal command or an editor changes it, the run
   writeFileSync(`${configPath(h)}.x`, JSON.stringify({ ...base, name: "third" }));
   renameSync(`${configPath(h)}.x`, configPath(h));
   await waitFor(() => seen.some((t) => t?.includes('"third"')), 3000);
+});
+
+test("watchConfig uses 30 s fallback poll while fs.watch is active and drops back to 2 s on watcher failure or error", () => {
+  const h = home();
+  writeConfig(base, h);
+  const intervals: number[] = [];
+  const pollCallbacks: (() => void)[] = [];
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  const origSetTimeout = globalThis.setTimeout;
+  let timeoutCalls = 0;
+  const fakeTimer = { unref: () => {} } as unknown as ReturnType<typeof setInterval>;
+
+  try {
+    globalThis.setInterval = ((fn: () => void, ms?: number) => {
+      intervals.push(ms ?? 0);
+      pollCallbacks.push(fn);
+      return fakeTimer;
+    }) as typeof setInterval;
+    globalThis.clearInterval = (() => {}) as typeof clearInterval;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      timeoutCalls++;
+      return origSetTimeout(fn, ms);
+    }) as typeof setTimeout;
+
+    // Active watcher with no explicit pollMs -> 30 s fallback poll calling check() directly (no debounce setTimeout).
+    const emitter = new EventEmitter() as EventEmitter & { close: () => void };
+    let closed = 0;
+    emitter.close = () => {
+      closed++;
+    };
+    const seen: (string | null)[] = [];
+    const stop1 = watchConfig(h, (text) => seen.push(text), {
+      watch: (() => emitter) as unknown as typeof import("node:fs").watch,
+    });
+    expect(intervals).toEqual([CONFIG_WATCH_POLL_MS]);
+    // Polling invokes check() directly without scheduling an extra debounce timer.
+    pollCallbacks.at(-1)?.();
+    expect(timeoutCalls).toBe(0);
+
+    // Watcher error closes the watcher and drops back to the 2 s poll immediately.
+    emitter.emit("error", new Error("EIO"));
+    expect(closed).toBe(1);
+    expect(intervals).toEqual([CONFIG_WATCH_POLL_MS, CONFIG_POLL_MS]);
+    stop1();
+
+    // Watcher setup throwing -> starts directly on the 2 s poll.
+    intervals.length = 0;
+    const stop2 = watchConfig(h, () => {}, {
+      watch: (() => {
+        throw new Error("ENOSPC");
+      }) as unknown as typeof import("node:fs").watch,
+    });
+    expect(intervals).toEqual([CONFIG_POLL_MS]);
+    stop2();
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+    globalThis.setTimeout = origSetTimeout;
+  }
 });
 
 test("rotating files: 5 MB by default, three files at most, newest first", () => {

@@ -21,8 +21,10 @@ Uso:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import fcntl
+import functools
 import glob
 import hashlib
 import json
@@ -97,12 +99,35 @@ def sysctl(nome):
     return out.strip() if rc == 0 and out.strip() else None
 
 
-def sysctl_int(nome, padrao=None):
-    v = sysctl(nome)
+def _sysctl_lote(chaves):
+    """Lê várias chaves do sysctl em uma única chamada."""
+    _, out, _ = executar(["sysctl"] + list(chaves), timeout=10)
+    valores = {}
+    if not out:
+        return valores
+    desejadas = set(chaves)
+    for linha in out.splitlines():
+        for sep in (": ", " = "):
+            if sep in linha:
+                k, v = linha.split(sep, 1)
+                k = k.strip()
+                if k in desejadas:
+                    v = v.strip()
+                    if v:
+                        valores[k] = v
+                break
+    return valores
+
+
+def _int_ou(valor, padrao=None):
     try:
-        return int(v)
+        return int(valor)
     except (TypeError, ValueError):
         return padrao
+
+
+def sysctl_int(nome, padrao=None):
+    return _int_ou(sysctl(nome), padrao)
 
 
 def resumo(amostras, unidade, maior_melhor=True):
@@ -139,6 +164,7 @@ def caminho_curto(caminho):
 # ---------------------------------------------------------------------------
 # Compilação dos programas de medição
 # ---------------------------------------------------------------------------
+@functools.lru_cache(maxsize=1)
 def tem_ferramentas_dev():
     """True se as ferramentas de linha de comando da Apple estão instaladas.
     Sem esta checagem, chamar /usr/bin/clang abriria a janela de instalação."""
@@ -175,35 +201,60 @@ TELAS = {  # resolução nativa da tela interna -> polegadas
 }
 
 
+_CHAVES_SISTEMA = (
+    "hw.model",
+    "machdep.cpu.brand_string",
+    "hw.optional.arm64",
+    "hw.memsize",
+    "hw.physicalcpu",
+    "hw.logicalcpu",
+    "hw.nperflevels",
+    "hw.perflevel0.name",
+    "hw.perflevel0.physicalcpu",
+    "hw.perflevel1.name",
+    "hw.perflevel1.physicalcpu",
+    "hw.perflevel2.name",
+    "hw.perflevel2.physicalcpu",
+)
+
+
 def medir_sistema():
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut_sys = pool.submit(_sysctl_lote, _CHAVES_SISTEMA)
+        fut_build = pool.submit(executar, ["sw_vers", "-buildVersion"], 10)
+        fut_disp = pool.submit(executar, ["system_profiler", "SPDisplaysDataType", "-json"], 30)
+        sv = fut_sys.result()
+        rc_build, out_build, _ = fut_build.result()
+        rc_disp, out_disp, _ = fut_disp.result()
+
     s = {}
-    s["modelo"] = sysctl("hw.model")
-    s["chip"] = sysctl("machdep.cpu.brand_string")
+    s["modelo"] = sv.get("hw.model")
+    s["chip"] = sv.get("machdep.cpu.brand_string")
     s["arquitetura"] = platform.machine()
-    s["apple_silicon"] = (sysctl_int("hw.optional.arm64", 0) == 1)
+    s["apple_silicon"] = (_int_ou(sv.get("hw.optional.arm64"), 0) == 1)
     s["macos"] = platform.mac_ver()[0]
-    rc, out, _ = executar(["sw_vers", "-buildVersion"], timeout=10)
-    s["macos_build"] = out.strip() if rc == 0 else None
-    s["memoria_bytes"] = sysctl_int("hw.memsize", 0)
+    s["macos_build"] = out_build.strip() if rc_build == 0 else None
+    s["memoria_bytes"] = _int_ou(sv.get("hw.memsize"), 0)
     s["memoria_gib"] = round(s["memoria_bytes"] / GIB, 1)
 
-    cpu = {"nucleos": sysctl_int("hw.physicalcpu", os.cpu_count() or 1),
-           "logicos": sysctl_int("hw.logicalcpu", os.cpu_count() or 1), "niveis": []}
-    for i in range(sysctl_int("hw.nperflevels", 0) or 0):
-        cpu["niveis"].append({
-            "nome": sysctl("hw.perflevel%d.name" % i),
-            "nucleos": sysctl_int("hw.perflevel%d.physicalcpu" % i, 0),
-        })
+    cpu = {"nucleos": _int_ou(sv.get("hw.physicalcpu"), os.cpu_count() or 1),
+           "logicos": _int_ou(sv.get("hw.logicalcpu"), os.cpu_count() or 1), "niveis": []}
+    n_niveis = _int_ou(sv.get("hw.nperflevels"), 0) or 0
+    for i in range(n_niveis):
+        k_nome = "hw.perflevel%d.name" % i
+        k_nuc = "hw.perflevel%d.physicalcpu" % i
+        nome = sv.get(k_nome) if k_nome in sv or i < 3 else sysctl(k_nome)
+        nucleos = _int_ou(sv.get(k_nuc), 0) if k_nuc in sv or i < 3 else sysctl_int(k_nuc, 0)
+        cpu["niveis"].append({"nome": nome, "nucleos": nucleos})
     # O nível 0 é sempre o grupo de núcleos mais rápido.
     cpu["nucleos_rapidos"] = cpu["niveis"][0]["nucleos"] if cpu["niveis"] else cpu["nucleos"]
     s["cpu"] = cpu
 
     gpu = {"nome": None, "nucleos": None, "metal": None}
     tela = {"interna": False, "polegadas": None, "pixels": None}
-    rc, out, _ = executar(["system_profiler", "SPDisplaysDataType", "-json"], timeout=30)
-    if rc == 0:
+    if rc_disp == 0:
         try:
-            for placa in json.loads(out).get("SPDisplaysDataType", []):
+            for placa in json.loads(out_disp).get("SPDisplaysDataType", []):
                 gpu["nome"] = gpu["nome"] or placa.get("sppci_model") or placa.get("_name")
                 try:
                     gpu["nucleos"] = gpu["nucleos"] or int(placa.get("sppci_cores"))
@@ -247,30 +298,38 @@ def _modo_energia(bloco):
 
 def medir_energia():
     e = {"tem_bateria": False, "fonte": "tomada", "bateria_pct": None}
-    rc, out, _ = executar(["pmset", "-g", "batt"], timeout=10)
-    if rc == 0:
-        if "InternalBattery" in out:
+    cmds = (
+        ["pmset", "-g", "batt"],
+        ["pmset", "-g"],
+        ["pmset", "-g", "custom"],
+        ["pmset", "-g", "cap"],
+        ["pmset", "-g", "therm"],
+    )
+    with ThreadPoolExecutor(max_workers=len(cmds)) as pool:
+        futs = [pool.submit(executar, cmd, 10) for cmd in cmds]
+        (rc_batt, out_batt, _), (rc_now, out_now, _), (rc_cust, out_cust, _), (rc_cap, out_cap, _), (rc_therm, out_therm, _) = [
+            f.result() for f in futs
+        ]
+    if rc_batt == 0:
+        if "InternalBattery" in out_batt:
             e["tem_bateria"] = True
-        e["fonte"] = "bateria" if "Battery Power" in out.splitlines()[0] else "tomada"
-        m = re.search(r"(\d+)%", out)
+        primeira = (out_batt.splitlines() or [""])[0]
+        e["fonte"] = "bateria" if "Battery Power" in primeira else "tomada"
+        m = re.search(r"(\d+)%", out_batt)
         if m:
             e["bateria_pct"] = int(m.group(1))
-    rc, out, _ = executar(["pmset", "-g"], timeout=10)
-    e["modo_agora"] = _modo_energia(out) if rc == 0 else None
+    e["modo_agora"] = _modo_energia(out_now) if rc_now == 0 else None
     # Nome do ajuste neste macOS, para montar o comando que troca o modo.
-    e["chave_modo"] = ("powermode" if re.search(r"^\s*powermode\s", out, re.M) else
-                       "lowpowermode" if re.search(r"^\s*lowpowermode\s", out, re.M) else None)
-    rc, out, _ = executar(["pmset", "-g", "custom"], timeout=10)
-    if rc == 0:
-        partes = re.split(r"^(Battery Power|AC Power):\s*$", out, flags=re.M)
+    e["chave_modo"] = ("powermode" if re.search(r"^\s*powermode\s", out_now, re.M) else
+                       "lowpowermode" if re.search(r"^\s*lowpowermode\s", out_now, re.M) else None)
+    if rc_cust == 0:
+        partes = re.split(r"^(Battery Power|AC Power):\s*$", out_cust, flags=re.M)
         for i in range(1, len(partes) - 1, 2):
             chave = "modo_bateria" if partes[i].startswith("Battery") else "modo_tomada"
             e[chave] = _modo_energia(partes[i + 1])
-    rc, out, _ = executar(["pmset", "-g", "cap"], timeout=10)
-    e["alto_desempenho_disponivel"] = (rc == 0 and "highpowermode" in out)
-    e["pouca_energia_disponivel"] = (rc == 0 and "lowpowermode" in out)
-    rc, out, _ = executar(["pmset", "-g", "therm"], timeout=10)
-    m = re.search(r"CPU_Speed_Limit\s*=\s*(\d+)", out) if rc == 0 else None
+    e["alto_desempenho_disponivel"] = (rc_cap == 0 and "highpowermode" in out_cap)
+    e["pouca_energia_disponivel"] = (rc_cap == 0 and "lowpowermode" in out_cap)
+    m = re.search(r"CPU_Speed_Limit\s*=\s*(\d+)", out_therm) if rc_therm == 0 else None
     e["limite_velocidade_cpu_pct"] = int(m.group(1)) if m else None
     return e
 
@@ -331,9 +390,13 @@ def consumo_por_app(limite=8):
 
 def medir_memoria(total_bytes, com_apps=True):
     m = {"total_gib": round(total_bytes / GIB, 2)}
-    rc, out, _ = executar(["vm_stat"], timeout=10)
-    if rc != 0:
-        return m
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_vm = pool.submit(executar, ["vm_stat"], 10)
+        fut_sys = pool.submit(_sysctl_lote, ("vm.swapusage", "kern.memorystatus_vm_pressure_level"))
+        rc, out, _ = fut_vm.result()
+        if rc != 0:
+            return m
+        sv = fut_sys.result()
     pag = re.search(r"page size of (\d+) bytes", out)
     pag = int(pag.group(1)) if pag else 16384
 
@@ -359,11 +422,11 @@ def medir_memoria(total_bytes, com_apps=True):
         "cache_arquivos_gib": round(arquivos / GIB, 2),
         "disponivel_gib": round(max(total_bytes - usada, 0) / GIB, 2),
     })
-    troca = sysctl("vm.swapusage") or ""
+    troca = sv.get("vm.swapusage") or ""
     achado = re.search(r"used = ([\d.]+)([MG])", troca)
     if achado:
         m["swap_usado_gib"] = round(float(achado.group(1)) * (1 if achado.group(2) == "G" else 1 / 1024), 2)
-    nivel = sysctl_int("kern.memorystatus_vm_pressure_level")
+    nivel = _int_ou(sv.get("kern.memorystatus_vm_pressure_level"))
     m["pressao"] = {1: "normal", 2: "alerta", 4: "critica"}.get(nivel, "desconhecida")
     if com_apps:
         m["maiores_apps"], m["gib_por_agente_claude"] = consumo_por_app()
@@ -455,19 +518,27 @@ def concorrencia(inicio, fim, na_carga_longa=()):
 # CPU
 # ---------------------------------------------------------------------------
 def _texto_compressivel(tamanho):
-    """Texto falso com cerca de 3:1 de compressão, sem depender de arquivos."""
+    """Texto falso com cerca de 3:1 de compressão, sem depender de arquivos.
+    Gera um bloco determinístico de 64 KiB (acima da janela de 32 KiB do DEFLATE)
+    e o repete até o tamanho pedido para evitar milhões de iterações em Python."""
+    if tamanho <= 0:
+        return b""
+    bloco_tam = min(tamanho, 65536)
     semente, palavras = 0x9E3779B9, []
     for _ in range(4096):
         semente = (semente * 1103515245 + 12345) & 0x7FFFFFFF
         palavras.append(("%x" % semente)[: 2 + semente % 7])
-    partes, total, i = [], 0, 0
-    while total < tamanho:
+    partes, total = [], 0
+    while total < bloco_tam:
         semente = (semente * 1103515245 + 12345) & 0x7FFFFFFF
         p = palavras[(semente >> 8) % 4096]
         partes.append(p)
         total += len(p) + 1
-        i += 1
-    return " ".join(partes).encode("ascii")[:tamanho]
+    bloco = " ".join(partes).encode("ascii")[:bloco_tam]
+    if tamanho <= len(bloco):
+        return bloco[:tamanho]
+    reps = (tamanho + len(bloco) - 1) // len(bloco)
+    return (bloco * reps)[:tamanho]
 
 
 def medir_compactacao(nucleos, reps):
@@ -915,7 +986,7 @@ def medir(modo="padrao", rede=False, etapas=None, rotulo=None, progresso=True, i
 
     sistema = medir_sistema()
     resultado["sistema"] = sistema
-    memoria = medir_memoria(sistema["memoria_bytes"], com_apps=False)
+    memoria = None if "memoria" in etapas else medir_memoria(sistema["memoria_bytes"], com_apps=False)
 
     nucleo = gpu_bin = None
     if any(e in etapas for e in ("cpu", "banda", "gpu", "sustentado")):

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   accountOf,
+  IPHONE_CHECK_TTL_MS,
   IphoneSetup,
   parseDownloadLine,
   parseIosRuntime,
@@ -206,4 +207,37 @@ test("Xcode installed but the Command Line Tools still selected: the window says
   await waitFor(() => fixer.state()?.state === "failed");
   expect((await setup.check()).fix?.state).toBe("failed");
   fixer.stop();
+});
+
+test("blocked Xcode does not duplicate xcode-select or xcodebuild spawns, and check() caches within TTL until invalidated", async () => {
+  const apps = tempDir("apps-");
+  dirs.push(apps);
+  mkdirSync(path.join(apps, "Xcode.app"));
+  let clock = 10_000;
+  const { setup, setState, calls } = rig({ selected: "/Library/Developer/CommandLineTools" }, "darwin", {
+    apps,
+    now: () => clock,
+  });
+  const first = await setup.check();
+  expect(first.xcodeBlocked).toBe("command_line_tools");
+  const firstCalls = calls();
+  expect(firstCalls.filter(([t]) => t === "xcode-select")).toHaveLength(1);
+  expect(firstCalls.filter(([t]) => t === "xcodebuild")).toHaveLength(1);
+
+  // Within TTL: cached result is returned with zero new subprocess spawns.
+  clock += IPHONE_CHECK_TTL_MS - 1;
+  expect(await setup.check()).toEqual(first);
+  expect(calls()).toHaveLength(firstCalls.length);
+
+  // Past TTL: probes again and sees updated Xcode state.
+  setState({ xcode: "26.3", runtimes: [RUNTIME], teams: TEAMS });
+  clock += 1;
+  const ready = await setup.check();
+  expect(ready.xcode).toBe("26.3");
+  expect(ready.platform).toEqual({ state: "installed", version: "26.2" });
+  const afterReady = calls().length;
+
+  // fixXcode invalidates the TTL immediately even when clock has not advanced.
+  await setup.fixXcode("cancel", "select");
+  expect(calls().length).toBeGreaterThan(afterReady);
 });

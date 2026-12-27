@@ -39,8 +39,12 @@ import { Spinner } from "../ui/bits";
 import { hintFor } from "../ui/settings";
 import { useToast } from "../ui/Toast";
 
-/** How often the Mac is asked while the window is open: Xcode installed, the download's progress, a new account. */
+/** How often the Mac is asked while its steps are pending: Xcode installed, download progress, new account. */
 const ASK_MS = 2000;
+/** Relaxed poll once Xcode, iOS tools and Apple Account are all green (the rest comes from the phone push). */
+const ASK_MAC_DONE_MS = 6000;
+/** Further relaxed poll once every step (Mac and iPhone) is done. */
+const ASK_READY_MS = 15_000;
 
 /** Without the QR the steps take its column too, and the tip and the way out make one footer row under them. */
 const NO_QR = { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "1fr auto" };
@@ -56,14 +60,44 @@ export function IphoneSetup({ onClose }: { onClose: () => void }) {
   const homeId = home?.homeId;
   const [setup, setSetup] = useState<ControlIphoneSetup | null>(null);
   const asked = useRef(false);
+  const phone = iphoneHere(home?.status?.phones);
+  const reason = phone?.state === "ready" ? undefined : phone?.reason;
+  const restart = useIphoneRestart(phone ? { key: phone.serial, reason } : null);
+  const { states, current, done } = iphoneSteps(setup, phone, restart === "restarting");
+  const macReady =
+    setup !== null &&
+    states.xcode === "done" &&
+    states.tools === "done" &&
+    states.account === "done" &&
+    reason !== "xcode_too_old" &&
+    reason !== "device_support" &&
+    reason !== "apple_account_missing" &&
+    reason !== "apple_team_missing";
+  const pollMs = current === null && phone ? ASK_READY_MS : macReady ? ASK_MAC_DONE_MS : ASK_MS;
+  const pollMsRef = useRef(pollMs);
+  const prevPollMsRef = useRef(pollMs);
+  const triggerAskRef = useRef<(() => void) | null>(null);
+  pollMsRef.current = pollMs;
 
   useEffect(() => {
     if (!homeId) return;
     let live = true;
     // One ask at a time: a slow `simctl` would otherwise stack a new check every tick.
     let asking = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const hidden = () => typeof document !== "undefined" && document.hidden;
+    const schedule = () => {
+      clear();
+      if (!live || hidden()) return;
+      timer = setTimeout(ask, pollMsRef.current);
+    };
     const ask = () => {
-      if (asking) return;
+      clear();
+      if (!live || hidden() || asking) return;
       asking = true;
       void store
         .request(homeId, { type: "iphone.setup" })
@@ -71,15 +105,30 @@ export function IphoneSetup({ onClose }: { onClose: () => void }) {
         .catch(() => {})
         .finally(() => {
           asking = false;
+          schedule();
         });
     };
-    ask();
-    const timer = setInterval(ask, ASK_MS);
+    triggerAskRef.current = ask;
+    const onVisibility = () => {
+      if (hidden()) clear();
+      else ask();
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    if (!hidden()) ask();
     return () => {
       live = false;
-      clearInterval(timer);
+      triggerAskRef.current = null;
+      clear();
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [store, homeId]);
+
+  useEffect(() => {
+    const prev = prevPollMsRef.current;
+    prevPollMsRef.current = pollMs;
+    // When a Mac step needs attention again (e.g. xcode_too_old), ask immediately instead of waiting out the idle interval.
+    if (pollMs < prev) triggerAskRef.current?.();
+  }, [pollMs]);
 
   const download = () => {
     if (!homeId) return;
@@ -139,10 +188,6 @@ export function IphoneSetup({ onClose }: { onClose: () => void }) {
         .catch((err: unknown) => toast(errorText(t, err), "alert"));
   };
 
-  const phone = iphoneHere(home?.status?.phones);
-  const reason = phone?.state === "ready" ? undefined : phone?.reason;
-  const restart = useIphoneRestart(phone ? { key: phone.serial, reason } : null);
-  const { states, current, done } = iphoneSteps(setup, phone, restart === "restarting");
   const mac = home?.status?.machine;
   // The server here's home points at its loopback, which a phone can't open: its public address instead.
   const server = home ? deviceServer(home, local) : null;

@@ -25,6 +25,7 @@ Só biblioteca padrão; funciona a partir do Python 3.9.
 import argparse
 import datetime
 import glob
+import itertools
 import json
 import math
 import os
@@ -130,14 +131,22 @@ def plural(quantos, um, varios):
 # ---------------------------------------------------------------------------
 # Medições guardadas
 # ---------------------------------------------------------------------------
-def lista_medicoes(limite=60):
-    """[(caminho, medição)] da mais nova para a mais antiga."""
-    arquivos = sorted(glob.glob(os.path.join(PASTA_MEDICOES, "*.json")), key=os.path.getmtime, reverse=True)[:limite]
-    itens = []
+def iter_medicoes(limite=60):
+    """Gera (caminho, medição) da mais nova para a mais antiga, lendo sob demanda."""
+    arquivos = sorted(
+        glob.glob(os.path.join(PASTA_MEDICOES, "*.json")),
+        key=lambda p: (os.path.getmtime(p), os.path.basename(p)),
+        reverse=True,
+    )[:limite]
     for c in arquivos:
         m = ler_json(c)
         if isinstance(m, dict) and m.get("sistema"):
-            itens.append((c, m))
+            yield c, m
+
+
+def lista_medicoes(limite=60):
+    """[(caminho, medição)] da mais nova para a mais antiga."""
+    itens = list(iter_medicoes(limite))
     itens.sort(key=lambda x: x[1].get("quando") or "", reverse=True)
     return itens
 
@@ -159,17 +168,18 @@ def medicao_disputada(m):
 
 
 def ultima_medicao():
-    for c, m in lista_medicoes():
+    for c, m in iter_medicoes():
         if tem_medidas(m):
             return c, m
     return None, None
 
 
-def outra_medicao(medicao, proprio=None):
+def outra_medicao(medicao, proprio=None, medicoes=None):
     """A medição mais recente deste mesmo Mac no outro modo de energia (com ou sem
     Pouca Energia). Serve para mostrar o outro modo com números medidos aqui."""
     import recomendar as R
-    for c, m in lista_medicoes():
+    fonte = iter_medicoes() if medicoes is None else medicoes
+    for c, m in fonte:
         if (proprio and os.path.abspath(c) == os.path.abspath(proprio)) or not tem_medidas(m):
             continue
         idade = dias_desde(m.get("quando"))
@@ -197,7 +207,7 @@ def achar_medicao(referencia):
     if os.path.isfile(caminho):
         m = ler_json(caminho)
         return (caminho, m) if isinstance(m, dict) and m.get("sistema") else (None, None)
-    for c, m in lista_medicoes():
+    for c, m in iter_medicoes():
         if (m.get("rotulo") or "") == referencia and tem_medidas(m):
             return c, m
     return None, None
@@ -250,9 +260,14 @@ def paineis(rec, area=None, nivel=None, comparacao=None):
                       completo=curto(ARQ_PAINEL)), ARQ_PAINEL_EMBUTIDO)
 
 
-def montar_tudo(caminho_medicao, medicao, area=None, nivel=None, comparacao=None):
+def montar_tudo(caminho_medicao, medicao, area=None, nivel=None, comparacao=None, medicoes=None):
     import recomendar as R
-    rec = R.recomendar(medicao, area, estado=estado_externo(), outra_medicao=outra_medicao(medicao, caminho_medicao))
+    rec = R.recomendar(
+        medicao,
+        area,
+        estado=estado_externo(),
+        outra_medicao=outra_medicao(medicao, caminho_medicao, medicoes=medicoes),
+    )
     rec["medicao"]["arquivo"] = curto(caminho_medicao)
     gravar_json(ARQ_REC, rec)
     paineis(rec, area, nivel, comparacao)
@@ -526,20 +541,29 @@ def cmd_analisar(a):
 
 
 def cmd_recomendar(a):
+    medicoes_reuso = None
     if a.medicao:
         caminho, medicao = achar_medicao(a.medicao)
         if not medicao:
             return falha("Não encontrei a medição '%s'." % a.medicao)
     else:
-        caminho, medicao = ultima_medicao()
+        it = iter_medicoes()
+        vistas = []
+        caminho, medicao = None, None
+        for c, m in it:
+            vistas.append((c, m))
+            if tem_medidas(m):
+                caminho, medicao = c, m
+                break
         if not medicao:
             return falha("Ainda não há medição neste Mac. Rode primeiro: calibrar.py analisar")
+        medicoes_reuso = itertools.chain(vistas, it)
     anterior = ler_json(ARQ_REC) or {}
     perfil = ler_json(ARQ_PERFIL) or {}
     area = a.area or anterior.get("area") or perfil.get("area")
     atualizar_modos_configurados(medicao)
     try:
-        rec = montar_tudo(caminho, medicao, area, a.nivel)
+        rec = montar_tudo(caminho, medicao, area, a.nivel, medicoes=medicoes_reuso)
     except ValueError as e:
         return falha(str(e))
     print(texto_resumo(rec, area, a.nivel, titulo="recomendação"))
@@ -776,7 +800,12 @@ def cmd_comparar(a):
     elif a.antes or a.depois:
         return falha("Diga os dois lados (--antes e --depois) ou nenhum, para comparar as duas medições mais recentes.")
     else:
-        completas = [(c, m) for c, m in lista_medicoes() if tem_medidas(m)]
+        completas = []
+        for c, m in iter_medicoes():
+            if tem_medidas(m):
+                completas.append((c, m))
+                if len(completas) >= 2:
+                    break
         if len(completas) < 2:
             return falha("É preciso ter duas medições para comparar. Há %d." % len(completas))
         lados = [[completas[1]], [completas[0]]]
