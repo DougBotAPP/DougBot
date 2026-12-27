@@ -988,7 +988,7 @@ describe("outbox delivery", () => {
     const cases: unknown[] = [
       "alice@example.com",
       "alice.smith+tag_1@sub.domain.co.uk",
-      "o'connor-1@example-site.io",
+      "user'tag-1@example-site.io",
       "a@b.co",
       "a@b.c",
       "",
