@@ -17,6 +17,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "${configDir}/node_modules/.cache/tsc/tsconfig.tsbuildinfo",
     "paths": { "@/*": ["./src/*"], "tesseract-wasm": ["./node_modules/tesseract-wasm/dist/index.d.ts"] }
   },
   "include": ["src", "test"]

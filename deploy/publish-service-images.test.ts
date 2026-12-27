@@ -95,13 +95,9 @@ describe("deploy/publish-service-images.sh", () => {
     const m = machine();
     const { code, builds, out } = m.run("publish-service-images.sh");
     expect(code).toBe(0);
-    expect(builds.map((call) => call.split(" ").at(-1))).toEqual([
-      "deploy/backup",
-      "deploy/speech",
-      "deploy/meeting-egress",
-      "deploy/meeting-bot",
-      "deploy/whatsapp",
-    ]);
+    expect(builds.map((call) => call.split(" ").at(-1)).sort()).toEqual(
+      ["deploy/backup", "deploy/speech", "deploy/meeting-egress", "deploy/meeting-bot", "deploy/whatsapp"].sort(),
+    );
     for (const name of ["backup", "speech", "whatsapp"]) {
       const call = builds.find((b) => b.endsWith(`deploy/${name}`)) as string;
       expect(call).toContain("--platform linux/amd64,linux/arm64");
@@ -145,6 +141,9 @@ describe("deploy/publish-service-images.sh", () => {
   test("the meeting bot's older name publishes its two", () => {
     const { code, builds } = machine().run("publish-meeting-images.sh", ["--dry-run"]);
     expect(code).toBe(0);
-    expect(builds.map((call) => call.split(" ").at(-1))).toEqual(["deploy/meeting-egress", "deploy/meeting-bot"]);
+    expect(builds.map((call) => call.split(" ").at(-1)).sort()).toEqual([
+      "deploy/meeting-bot",
+      "deploy/meeting-egress",
+    ]);
   });
 });

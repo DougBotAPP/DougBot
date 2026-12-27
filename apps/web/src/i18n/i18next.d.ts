@@ -1,9 +1,9 @@
 import "i18next";
-import type { en } from "@dougbot/i18n";
 
-// Makes `t("shell.approvals")` type-checked against the English source.
+// Static translation keys are verified against `@dougbot/i18n` in `packages/i18n/test/web-keys.test.ts`
+// rather than expanding the full `typeof en` key union in TypeScript.
 declare module "i18next" {
   interface CustomTypeOptions {
-    resources: { translation: typeof en };
+    returnNull: false;
   }
 }

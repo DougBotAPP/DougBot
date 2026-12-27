@@ -79,7 +79,7 @@ backup() {
   fi
   mkdir -p "$DIR/backups"
   DUMP="$DIR/backups/dougbot-$(date -u +%Y%m%d-%H%M%S)-before-${TO:-new}.dump"
-  if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$DUMP.part" 2>>"$LOG" </dev/null) || [ ! -s "$DUMP.part" ]; then
+  if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --compress=zstd:3' >"$DUMP.part" 2>>"$LOG" </dev/null) || [ ! -s "$DUMP.part" ]; then
     rm -f "$DUMP.part"
     return 1
   fi

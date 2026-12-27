@@ -44,18 +44,23 @@ step "build web and server" "bun run build"
 step "migrations up to date with the schema" \
   "bun run db:generate ci-drift-check < /dev/null; s=\$(git status --porcelain -- packages/db/migrations); echo \"\$s\"; if [ -n \"\$s\" ]; then git checkout -- packages/db/migrations; git clean -fdq -- packages/db/migrations; exit 1; fi"
 step "migrations keep the running version working" "bun test scripts/check-migrations.test.ts && bun run check:migrations"
-step "deploy and backup scripts" "bun test ./deploy"
-step "test backend 1/3" "bun test packages/engine/test/[a-m]*.test.ts"
-step "test backend 2/3" "bun test packages/engine/test/[!a-m]*.test.ts packages/engine/test/autonomy packages/engine/test/conformance packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli"
-step "test backend 3/3" "bun test apps/server apps/extension"
+step "deploy and backup scripts" "bun test --parallel --no-isolate --timeout 30000 ./deploy"
+step "test backend 1/3" "bun test --parallel --no-isolate --timeout 30000 packages/engine/test/[a-m]*.test.ts"
+step "test backend 2/3" "bun test --parallel --no-isolate --timeout 30000 packages/engine/test/[!a-m]*.test.ts packages/engine/test/autonomy packages/engine/test/conformance packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli"
+step "test backend 3/3" "bun test --parallel --no-isolate --timeout 30000 apps/server apps/extension"
 geometry=$(mktemp -d "${TMPDIR:-/tmp}/agentes-geometry.XXXXXX")
-step "test web and design system" "GEOMETRY_OUT=$geometry bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui"
+step "test web and design system" "GEOMETRY_OUT=$geometry bun test --parallel --preload ./scripts/geometry/capture.ts apps/web packages/ui"
 step "geometry" "bun run check:geometry $geometry --text-size xs,xl"
 rm -rf "$geometry"
 step "test new event dialog alone" "RUN_NEW_EVENT=1 bun test --timeout 20000 apps/web/test/new-event.test.tsx"
-step "test phone and desktop apps" "bun test apps/mobile/test apps/desktop/test"
-# This branch's own history: other local branches' commits are theirs to scan.
-step "secret scan" "gitleaks git --config .gitleaks.toml --log-opts=HEAD --no-banner --redact --exit-code 1 ."
+step "test phone and desktop apps" "bun test --parallel apps/mobile/test apps/desktop/test"
+# On a branch, scan commits added since origin/main (already scanned on main); fall back to HEAD when on main or detached.
+branch=$(git symbolic-ref --short -q HEAD || true)
+gitleaks_range=HEAD
+if [ -n "$branch" ] && [ "$branch" != main ] && git rev-parse --verify --quiet origin/main > /dev/null; then
+  gitleaks_range="origin/main..HEAD"
+fi
+step "secret scan" "gitleaks git --config .gitleaks.toml --log-opts=\"$gitleaks_range\" --no-banner --redact --exit-code 1 ."
 step "boundaries" "bun run check:boundaries"
 
 printf '%s\n' "${results[@]}"

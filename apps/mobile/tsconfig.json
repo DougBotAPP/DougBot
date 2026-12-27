@@ -3,6 +3,8 @@
   "compilerOptions": {
     "strict": true,
     "noImplicitOverride": true,
+    "incremental": true,
+    "tsBuildInfoFile": "${configDir}/node_modules/.cache/tsc/tsconfig.tsbuildinfo",
     "types": ["node"],
     "paths": {
       "@/*": ["./src/*"]

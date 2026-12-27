@@ -38,14 +38,22 @@ commit=$(git rev-parse HEAD)
 if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
 fi
-failed=()
+pids=()
 for name in "${names[@]}"; do
-  # One that fails doesn't keep the others from going out; the run fails at the end and names it.
-  if timeout -k 30s "$BUILD_LIMIT" docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
-    --label "org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" \
-    --label "org.opencontainers.image.revision=$commit" \
-    -t "$PREFIX/$name:doug-$commit" -t "$PREFIX/$name:latest" \
-    --output "type=image,push=$push" "deploy/$name"; then
+  # Independent service builds run in parallel; one that fails doesn't keep the others from going out.
+  (
+    timeout -k 30s "$BUILD_LIMIT" docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+      --label "org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" \
+      --label "org.opencontainers.image.revision=$commit" \
+      -t "$PREFIX/$name:doug-$commit" -t "$PREFIX/$name:latest" \
+      --output "type=image,push=$push" "deploy/$name"
+  ) &
+  pids+=("$!")
+done
+failed=()
+for i in "${!names[@]}"; do
+  name=${names[$i]}
+  if wait "${pids[$i]}"; then
     if $push; then echo "published $PREFIX/$name:doug-$commit and :latest"; else echo "built $PREFIX/$name (not pushed)"; fi
   else
     failed+=("$name")

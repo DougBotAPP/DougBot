@@ -351,7 +351,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       expect(deste(a.chamadas(), c)).toContain(`compose kill -s SIGUSR2 ${service}`);
       expect(deste(a.chamadas(), c).some((l) => l.endsWith(`-T ${service} migrate`))).toBe(true);
       expect(readFileSync(join(a.state, `pg_dump-${c.codigo}-${c.slug}`), "utf8").trim()).toBe(
-        `-Fc -U ${service} -d ${service}`,
+        `-Fc --compress=zstd:3 -U ${service} -d ${service}`,
       );
     }
   });
@@ -366,7 +366,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
     const a = ambiente([c1]);
     expect(a.rodar([NEW], { DOUG_DB_USER: "dono", DOUG_DB_NAME: "arquivo" }).code).toBe(0);
     expect(readFileSync(join(a.state, `pg_dump-${c1.codigo}-${c1.slug}`), "utf8").trim()).toBe(
-      "-Fc -U dono -d arquivo",
+      "-Fc --compress=zstd:3 -U dono -d arquivo",
     );
   });
 

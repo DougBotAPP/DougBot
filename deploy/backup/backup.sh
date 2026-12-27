@@ -71,7 +71,7 @@ case "${1:-}" in
     stamp=$(date -u +%Y%m%d-%H%M%S)
     failed=0
     echo "backup: dumping the database to dougbot-${stamp}.dump"
-    (umask 077 && pg_dump --format=custom --file="$tmp/dougbot.dump" "$DATABASE_URL")
+    (umask 077 && pg_dump --format=custom --compress=zstd:3 --file="$tmp/dougbot.dump" "$DATABASE_URL")
     upload "$tmp/dougbot.dump" "dougbot-${stamp}.dump"
 
     # The WhatsApp gateway's databases (evogo_auth, evogo_users), which hold its numbers' sessions.
@@ -81,7 +81,7 @@ case "${1:-}" in
       others=
     fi
     for db in $others; do
-      if (umask 077 && pg_dump --format=custom --file="$tmp/dougbot.$db.dump" "$(db_url "$db")") &&
+      if (umask 077 && pg_dump --format=custom --compress=zstd:3 --file="$tmp/dougbot.$db.dump" "$(db_url "$db")") &&
         upload "$tmp/dougbot.$db.dump" "dougbot-${stamp}.$db.dump"; then :; else
         rm -f "$tmp/dougbot.$db.dump" "$tmp/dougbot.$db.dump.age"
         echo "backup: couldn't back up the database $db" >&2

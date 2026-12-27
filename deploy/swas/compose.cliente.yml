@@ -16,6 +16,20 @@ services:
   postgres:
     # pgvector: a primeira migração cria a extensão vector.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+    # O Docker dá 64 MB de /dev/shm, onde o Postgres guarda estatísticas e consultas em paralelo; acima disso falha.
+    shm_size: 1gb
+    command:
+      - postgres
+      - -c
+      - random_page_cost=${POSTGRES_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - effective_io_concurrency=${POSTGRES_IO_CONCURRENCY:-200}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - wal_compression=lz4
+      - -c
+      - checkpoint_completion_target=0.9
     environment:
       POSTGRES_USER: dougbot
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}"
@@ -27,9 +41,7 @@ services:
     restart: unless-stopped
     healthcheck:
       # Por TCP: no primeiro boot o servidor de inicialização escuta só no socket Unix.
-      test:
-        - CMD-SHELL
-        - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10
