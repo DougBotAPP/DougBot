@@ -3,6 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/approvals-digest.ts",
+    "./src/artifacts.ts",
+    "./src/doug-team/index.ts",
+    "./src/doug-team/protected.ts",
+    "./src/issues.ts",
+    "./src/right-hand-follow.ts",
+    "./src/right-hand-lanes.ts",
+    "./src/right-hand-welcome.ts",
+    "./src/search.ts",
+    "./src/team-actions.ts",
+    "./src/team-watch.ts",
+    "./src/wiki.ts"
+  ],
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
