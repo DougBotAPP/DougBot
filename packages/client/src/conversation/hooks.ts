@@ -79,6 +79,7 @@ export function useSessionMessages(orgId: string, channelId: string, sessionId: 
     queryKey: sessionKeys.messages(orgId, channelId, sessionId ?? ""),
     queryFn: async () => (await sessionsOf(api).messages(orgId, channelId, sessionId ?? "first")).messages,
     enabled: enabled && Boolean(orgId && channelId && sessionId !== undefined && api.sessions),
+    staleTime: 10 * 60_000,
   });
 }
 
@@ -290,7 +291,8 @@ export function usePhoneCall(orgId: string, callId: string | null) {
     queryKey: callKeys.one(orgId, callId ?? ""),
     queryFn: () => callsOf(api).get(orgId, callId ?? ""),
     enabled: Boolean(orgId && callId && api.phoneCalls),
-    refetchInterval: (q) => (!q.state.data || isPhoneCallActive(q.state.data.status) ? 4000 : false),
+    refetchInterval: (q) =>
+      q.state.status === "error" ? false : !q.state.data || isPhoneCallActive(q.state.data.status) ? 4000 : false,
   });
 }
 

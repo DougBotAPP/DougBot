@@ -14,8 +14,8 @@ import type {
   PhoneDevice,
   WifiPairing,
 } from "../api/types";
-import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "../desktop";
-import { type SocketBase, socketUrl } from "../realtime/connection";
+import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "../desktop/protocol";
+import { type SocketBase, socketUrl } from "../realtime/socket-url";
 import { clockAt, firstName } from "./format";
 import { computerKind } from "./machines";
 import { norm as fold } from "./tool-review";

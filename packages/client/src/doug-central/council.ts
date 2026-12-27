@@ -38,16 +38,18 @@ function useCouncilChange<T>(
     mutationFn: (input: T) => change(council(api), input),
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey });
-      client.setQueryData<CouncilBoard>(
-        queryKey,
-        (board) =>
-          board && {
-            ...board,
-            councils: [result, ...board.councils.filter((c) => c.id !== result.id)].slice(0, 10),
-          },
-      );
+      let updated = false;
+      client.setQueryData<CouncilBoard>(queryKey, (board) => {
+        if (!board) return board;
+        updated = true;
+        return {
+          ...board,
+          councils: [result, ...board.councils.filter((c) => c.id !== result.id)].slice(0, 10),
+        };
+      });
+      if (!updated) void client.invalidateQueries({ queryKey });
     },
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onError: () => client.invalidateQueries({ queryKey }),
   });
 }
 

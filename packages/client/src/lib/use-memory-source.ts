@@ -3,8 +3,7 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
-import { keys } from "../api/keys";
-import { refreshProposals } from "../api/queries";
+import { invalidate, keys } from "../api/keys";
 import type { MemorySource } from "../api/types";
 import { errorText } from "./errors";
 import { excerpt } from "./origins";
@@ -36,7 +35,8 @@ export function useMemorySource({ orgId, messageId, memoryId, word }: CitationPr
     onSuccess: (_, input) => {
       setDraft(null);
       qc.setQueryData<MemorySource>(key, (source) => source && { ...source, pending: input.text });
-      void refreshProposals(qc, orgId);
+      invalidate(qc, keys.overview(orgId));
+      void qc.invalidateQueries({ queryKey: keys.proposals(orgId) });
     },
     onError: (e) => {
       if (e instanceof ApiError && [403, 404, 409].includes(e.status)) void query.refetch();

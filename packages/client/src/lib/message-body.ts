@@ -65,6 +65,13 @@ const waitCauseOf = (code: unknown) =>
  * (`namesComputers`), else it reads in its code's `…NoComputer` words. `locale` formats a usage wait's reset time.
  */
 export function serverBody(t: TFunction, body: string, meta: Meta, locale?: string, namesComputer = false): string {
+  return serverBodyCore(t, body, meta, locale, namesComputer);
+}
+
+type LazyLocale = string | (() => string | undefined) | undefined;
+const resolveLocale = (locale: LazyLocale): string | undefined => (typeof locale === "function" ? locale() : locale);
+
+function serverBodyCore(t: TFunction, body: string, meta: Meta, locale: LazyLocale, namesComputer: boolean): string {
   const m = meta ?? {};
   const interrupted = m.interrupted as { text?: unknown } | undefined;
   if (interrupted && typeof interrupted === "object" && typeof interrupted.text === "string") {
@@ -76,7 +83,8 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   if (cut && typeof cut === "object" && typeof cut.text === "string") {
     const brain = brainName(typeof cut.brain === "string" ? cut.brain : null);
     const names = Array.isArray(cut.tools) ? cut.tools.filter((x): x is string => typeof x === "string") : [];
-    const done = names.map((tool) => lowerFirst(stepLabel(t, { ...toolActivity(tool), tool }, locale), locale));
+    const loc = names.length > 0 ? resolveLocale(locale) : undefined;
+    const done = names.map((tool) => lowerFirst(stepLabel(t, { ...toolActivity(tool), tool }, loc), loc));
     const tools = joinNames([...new Set(done)], t);
     const note = `_${t("chat.body.brain_interrupted", {
       brain,
@@ -156,7 +164,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
         : line;
     }
     const resetsAt = (m.usageWait as { resetsAt?: unknown } | undefined)?.resetsAt;
-    const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt) : "";
+    const when = typeof resetsAt === "string" ? usageWhen(t, resolveLocale(locale), resetsAt) : "";
     const window = typeof params.window === "string" ? { window: usageWindowText(t, params.window) } : {};
     const text = t(`chat.body.${code}`, { ...params, ...window, when, defaultValue: body });
     // Someone said not to run it, or its agent was archived: the promise above no longer holds.
@@ -170,7 +178,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // A model's daily quota (docs/adr/doug-0122): when it renews, in the reader's words and time.
   if (code === "provider_wait_daily_quota" || code === "provider_wait_daily_quota_key") {
-    const when = typeof params.until === "string" ? usageWhen(t, locale, params.until) : "";
+    const when = typeof params.until === "string" ? usageWhen(t, resolveLocale(locale), params.until) : "";
     return t(`chat.body.${code}`, { ...params, when, defaultValue: body });
   }
   // Long work paused near a limit (ADR 0118): its window in the reader's words.
@@ -180,16 +188,18 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // Lodi's weekly card (ADR 0137 §9): its week in the reader's words; without a locale it keeps the body, which the
   // server wrote in the person's language.
-  if (code === "team_week")
-    return locale && typeof params.from === "string" && typeof params.to === "string"
-      ? params.period === "day"
-        ? t("chat.body.team_day", { day: weekDay(locale, params.to), defaultValue: body })
-        : t("chat.body.team_week", {
-            from: weekDay(locale, params.from),
-            to: weekDay(locale, params.to),
-            defaultValue: body,
-          })
-      : body;
+  if (code === "team_week") {
+    if (typeof params.from !== "string" || typeof params.to !== "string") return body;
+    const loc = resolveLocale(locale);
+    if (!loc) return body;
+    return params.period === "day"
+      ? t("chat.body.team_day", { day: weekDay(loc, params.to), defaultValue: body })
+      : t("chat.body.team_week", {
+          from: weekDay(loc, params.from),
+          to: weekDay(loc, params.to),
+          defaultValue: body,
+        });
+  }
   // Long work's own update of a silent work (ADR 0121): what it does now, in the reader's words.
   // The right hand answered with another AI than its plan (`postStandInLine`): its line in the reader's words.
   if (code === "right_hand_stand_in" && typeof params.why === "string")
@@ -200,7 +210,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     });
   if (code === "work_auto_update") return autoUpdateText(t, params);
   // The autonomy brakes (ADR 0131): a working agent's status line, a proposal of costly work, the noise digest.
-  if (code === "talker_status") return talkerStatusText(t, params, locale);
+  if (code === "talker_status") return talkerStatusText(t, params, resolveLocale(locale));
   if (code === "autonomy_proposal")
     return t(
       `chat.body.autonomy_proposal.${params.cost === "install" || params.cost === "long" ? params.cost : "pr"}`,
@@ -290,7 +300,10 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
   if (meta?.bodyCode === "work_auto_moved") {
     return previewOf(t("chat.body.work_auto_movedOver", { defaultValue: text }));
   }
-  return previewOf(meta ? serverBody(t, text, meta, readerLocale(t)) : text);
+  if (!meta || (meta.bodyCode === undefined && meta.interrupted === undefined && meta.brainInterrupted === undefined)) {
+    return previewOf(text);
+  }
+  return previewOf(serverBodyCore(t, text, meta, () => readerLocale(t), false));
 }
 
 /**

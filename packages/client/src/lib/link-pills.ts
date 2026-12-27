@@ -31,7 +31,10 @@ type Said = Pick<LinkPill, "name" | "ref" | "word" | "kind">;
 type Rule = [path: RegExp, say: (groups: string[]) => Said];
 
 interface Service {
-  host: RegExp;
+  /** Exact normalized hostname(s) (without leading `www.`). */
+  hosts?: readonly string[];
+  /** Single-label subdomain suffix (e.g. `.atlassian.net`), matched with `SUBDOMAIN`. */
+  suffix?: string;
   service: string;
   /** `apps/web/public/connectors/{mark}.svg`. */
   mark: string;
@@ -78,7 +81,7 @@ const GITLAB_PROJECT = String.raw`\/(?:[^/]+\/)*([\w.-]+)`;
  */
 const SERVICES: readonly Service[] = [
   {
-    host: /^github\.com$/,
+    hosts: ["github.com"],
     service: "GitHub",
     mark: "github",
     color: null,
@@ -98,7 +101,7 @@ const SERVICES: readonly Service[] = [
     ],
   },
   {
-    host: /^gitlab\.com$/,
+    hosts: ["gitlab.com"],
     service: "GitLab",
     mark: "gitlab",
     color: "#FC6D26",
@@ -118,21 +121,21 @@ const SERVICES: readonly Service[] = [
     ],
   },
   {
-    host: /^linear\.app$/,
+    hosts: ["linear.app"],
     service: "Linear",
     mark: "linear",
     color: "#5E6AD2",
     rules: [[/^\/[\w-]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)(?:\/|$)/, ([id]) => ({ ref: (id ?? "").toUpperCase() })]],
   },
   {
-    host: /^[a-z0-9-]+\.atlassian\.net$/,
+    suffix: ".atlassian.net",
     service: "Jira",
     mark: "jira",
     color: "#0052CC",
     rules: [[/^\/browse\/([A-Z][A-Z0-9_]*-\d+)\/?$/, ([id]) => ({ ref: id as string })]],
   },
   {
-    host: /^figma\.com$/,
+    hosts: ["figma.com"],
     service: "Figma",
     mark: "figma",
     color: null,
@@ -142,35 +145,36 @@ const SERVICES: readonly Service[] = [
     ],
   },
   {
-    host: /^(?:notion\.so|[a-z0-9-]+\.notion\.site)$/,
+    hosts: ["notion.so"],
+    suffix: ".notion.site",
     service: "Notion",
     mark: "notion",
     color: null,
     rules: [[/^\/(?:[^/]+\/)?([^/]+)-[0-9a-f]{32}\/?$/, ([slug]) => ({ name: titleOf(slug ?? "") })]],
   },
   {
-    host: /^docs\.google\.com$/,
+    hosts: ["docs.google.com"],
     service: "Google Docs",
     mark: "googledocs",
     color: "#4285F4",
     rules: [[new RegExp(String.raw`^\/document\/${DOC_ID}`), () => ({ word: "document" })]],
   },
   {
-    host: /^docs\.google\.com$/,
+    hosts: ["docs.google.com"],
     service: "Google Sheets",
     mark: "googlesheets",
     color: "#34A853",
     rules: [[new RegExp(String.raw`^\/spreadsheets\/${DOC_ID}`), () => ({ word: "spreadsheet" })]],
   },
   {
-    host: /^docs\.google\.com$/,
+    hosts: ["docs.google.com"],
     service: "Google Slides",
     mark: "googleslides",
     color: "#FBBC04",
     rules: [[new RegExp(String.raw`^\/presentation\/${DOC_ID}`), () => ({ word: "presentation" })]],
   },
   {
-    host: /^drive\.google\.com$/,
+    hosts: ["drive.google.com"],
     service: "Google Drive",
     mark: "googledrive",
     color: "#4285F4",
@@ -180,7 +184,7 @@ const SERVICES: readonly Service[] = [
     ],
   },
   {
-    host: /^dashboard\.stripe\.com$/,
+    hosts: ["dashboard.stripe.com"],
     service: "Stripe",
     mark: "stripe",
     color: "#635BFF",
@@ -192,7 +196,7 @@ const SERVICES: readonly Service[] = [
     ],
   },
   {
-    host: /^vercel\.com$/,
+    hosts: ["vercel.com"],
     service: "Vercel",
     mark: "vercel",
     color: null,
@@ -200,6 +204,35 @@ const SERVICES: readonly Service[] = [
     rules: [[/^\/[\w-]+\/([\w.-]+)\/[A-Za-z0-9]{20,}\/?$/, ([project]) => ({ name: project as string })]],
   },
 ];
+
+const EXACT_SERVICES = new Map<string, Service[]>();
+const SUFFIX_SERVICES: { suffix: string; service: Service }[] = [];
+for (const s of SERVICES) {
+  if (s.hosts) {
+    for (const h of s.hosts) {
+      let bucket = EXACT_SERVICES.get(h);
+      if (!bucket) {
+        bucket = [];
+        EXACT_SERVICES.set(h, bucket);
+      }
+      bucket.push(s);
+    }
+  }
+  if (s.suffix) SUFFIX_SERVICES.push({ suffix: s.suffix, service: s });
+}
+
+const SUBDOMAIN = /^[a-z0-9-]+$/;
+
+function servicesForHost(host: string): readonly Service[] | null {
+  const exact = EXACT_SERVICES.get(host);
+  if (exact) return exact;
+  for (const entry of SUFFIX_SERVICES) {
+    if (host.endsWith(entry.suffix) && SUBDOMAIN.test(host.slice(0, -entry.suffix.length))) {
+      return [entry.service];
+    }
+  }
+  return null;
+}
 
 /** Parsed by hand, not with `URL`: this runs on the phone too, whose `URL` is partial. */
 const ADDRESS = /^https?:\/\/([^/?#]+)(\/[^?#]*)?/i;
@@ -215,8 +248,9 @@ export function linkPill(href: string): LinkPill | null {
   const [, authority, pathname = "/"] = href.match(ADDRESS) ?? [];
   if (!authority || REWRITTEN.test(pathname)) return null;
   const host = authority.toLowerCase().replace(/^www\./, "");
-  for (const s of SERVICES) {
-    if (!s.host.test(host)) continue;
+  const candidates = servicesForHost(host);
+  if (!candidates) return null;
+  for (const s of candidates) {
     for (const [path, say] of s.rules) {
       const found = pathname.match(path);
       if (!found) continue;

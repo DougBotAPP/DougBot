@@ -159,9 +159,13 @@ export const notificationTexts = (n: AppNotification, extra: readonly (string | 
 export function clientChangeRequests(entries: readonly PortalPipelineEntry[] | undefined): PortalPipelineEntry[] {
   return (entries ?? [])
     .filter((e) => e.stage === "adjusting" && Boolean(e.note?.trim()))
-    .sort(
-      (a, b) => (b.noteAt ?? "").localeCompare(a.noteAt ?? "") || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id),
-    );
+    .sort((a, b) => {
+      const an = a.noteAt ?? "";
+      const bn = b.noteAt ?? "";
+      if (an !== bn) return an > bn ? -1 : 1;
+      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
 }
 
 /** The message a change request is handed on with: what the client asked, quoted, on which piece of which client. */

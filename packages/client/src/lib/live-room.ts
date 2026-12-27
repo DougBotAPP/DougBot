@@ -72,7 +72,9 @@ interface Connection<Description> {
   close(): void;
 }
 
-export type RoomHost = Pick<LiveHost, "give" | "heard" | "answerArrived" | "deliverAnswers">;
+export type RoomHost = Pick<LiveHost, "give" | "heard" | "answerArrived" | "deliverAnswers"> & {
+  readonly hasPendingAnswers?: boolean;
+};
 
 /** Room membership, events and signaling (ADR doug-0006). The apps own their media and SDP negotiation. */
 export abstract class VoiceRoom<
@@ -107,6 +109,7 @@ export abstract class VoiceRoom<
   protected hosting = false;
   protected torn = false;
   protected timers: ReturnType<typeof setInterval>[] = [];
+  private answerTimer: ReturnType<typeof setInterval> | null = null;
   private off?: () => void;
   private offReconnect?: () => void;
   private listeners = new Set<() => void>();
@@ -158,11 +161,35 @@ export abstract class VoiceRoom<
       captions: room.lines.map((l) => ({ who: whoOf(l), text: l.text, at: Date.parse(l.at), n: ++this.said })),
     });
     this.timers.push(setInterval(() => void this.ping(), ROOM_PING_MS));
-    this.timers.push(setInterval(() => this.host?.deliverAnswers(), 700));
+    this.syncAnswerTimer();
+  }
+
+  private clearAnswerTimer() {
+    if (this.answerTimer !== null) {
+      clearInterval(this.answerTimer);
+      this.answerTimer = null;
+    }
+  }
+
+  private syncAnswerTimer() {
+    const needed = !this.torn && this.isHost && this.host?.hasPendingAnswers === true;
+    if (needed && this.answerTimer === null) {
+      this.answerTimer = setInterval(() => {
+        if (this.torn || !this.isHost || !this.host) {
+          this.clearAnswerTimer();
+          return;
+        }
+        this.host.deliverAnswers();
+        if (!this.host.hasPendingAnswers) this.clearAnswerTimer();
+      }, 700);
+    } else if (!needed && this.answerTimer !== null) {
+      this.clearAnswerTimer();
+    }
   }
 
   protected disconnect() {
     for (const t of this.timers) clearInterval(t);
+    this.clearAnswerTimer();
     this.off?.();
     this.offReconnect?.();
     void this.closeVoices();
@@ -267,7 +294,7 @@ export abstract class VoiceRoom<
     }
     if (e.roomId !== room.id) return;
     if (e.type === "live.signal") this.onSignal(String(e.from), e.data as RoomSignal<Description, Candidate>);
-    if (e.type === "live.lines") for (const line of e.lines as LiveRoomLine[]) this.heard(line);
+    if (e.type === "live.lines") this.heardMany(e.lines as LiveRoomLine[]);
     if (e.type === "live.working") this.set({ working: { ...this.state.working, [String(e.agentId)]: Boolean(e.on) } });
     if (e.type === "live.screen") {
       const agentId = String(e.agentId);
@@ -284,12 +311,14 @@ export abstract class VoiceRoom<
       const work = (e.work as LiveCallStageWork | null | undefined) ?? null;
       this.set({ room: { ...room, stageWork: work } });
     }
-    if (e.type === "live.answer" && this.isHost)
+    if (e.type === "live.answer" && this.isHost) {
       this.host?.answerArrived({
         agentId: String(e.agentId),
         delegationId: String(e.delegationId),
         text: typeof e.text === "string" ? e.text : null,
       });
+      this.syncAnswerTimer();
+    }
     if (e.type === "live.floor") {
       const holder = (e.holder as string | null) ?? null;
       if (this.isHost && e.by !== this.o.me) this.host?.give(holder);
@@ -319,8 +348,29 @@ export abstract class VoiceRoom<
       await this.syncVoices();
     } else if (!this.isHost && this.hosting) {
       this.hosting = false;
+      this.clearAnswerTimer();
       await this.closeVoices();
     }
+    this.syncAnswerTimer();
+  }
+
+  protected heardMany(lines: readonly LiveRoomLine[]) {
+    if (lines.length === 0) return;
+    if (lines.length === 1) {
+      this.heard(lines[0] as LiveRoomLine);
+      return;
+    }
+    const now = Date.now();
+    const clearLive = new Set<Who>();
+    const appended: Caption[] = [];
+    for (const line of lines) {
+      this.host?.heard(line);
+      const who = whoOf(line);
+      clearLive.add(who);
+      appended.push({ who, text: line.text, at: now, n: ++this.said });
+    }
+    const captions = this.state.captions.filter((c) => !(c.live && clearLive.has(c.who)));
+    this.set({ captions: [...captions, ...appended].slice(-this.maxCaptions) });
   }
 
   protected heard(line: LiveRoomLine) {

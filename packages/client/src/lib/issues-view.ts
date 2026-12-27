@@ -116,13 +116,31 @@ const NO_DUE = "9999-12-31";
  * A group's cards in the view's order: as they are (`manual`, the board's own order), most urgent first, soonest
  * due first, or last changed first. Ties keep the order they came in.
  */
+const DONE_RECENT_MS = DONE_RECENT_DAYS * 86_400_000;
+let cachedCutoffNow = Number.NaN;
+let cachedCutoffIso = "";
+
+function recentCutoffIso(now: number): string {
+  if (now !== cachedCutoffNow) {
+    cachedCutoffNow = now;
+    cachedCutoffIso = new Date(now - DONE_RECENT_MS).toISOString();
+  }
+  return cachedCutoffIso;
+}
+
 export function sortIssues<T extends { priority: IssuePriority; dueDate: string | null; updatedAt: string }>(
   list: T[],
   sort: IssuesView["sort"],
 ): T[] {
-  if (sort === "updated") return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (sort === "updated")
+    return [...list].sort((a, b) => (a.updatedAt > b.updatedAt ? -1 : a.updatedAt < b.updatedAt ? 1 : 0));
   if (sort === "priority") return [...list].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
-  if (sort === "due") return [...list].sort((a, b) => (a.dueDate ?? NO_DUE).localeCompare(b.dueDate ?? NO_DUE));
+  if (sort === "due")
+    return [...list].sort((a, b) => {
+      const ad = a.dueDate ?? NO_DUE;
+      const bd = b.dueDate ?? NO_DUE;
+      return ad < bd ? -1 : ad > bd ? 1 : 0;
+    });
   return list;
 }
 
@@ -148,5 +166,9 @@ export function issueInView(
   if (issue.status === "canceled") return view.showCanceled;
   if (issue.status !== "done" || view.done === "all") return true;
   if (view.done === "hidden") return false;
-  return now - Date.parse(issue.updatedAt) <= DONE_RECENT_DAYS * 86_400_000;
+  const ts = issue.updatedAt;
+  if (ts.length === 24 && ts.charCodeAt(23) === 90 && ts.charCodeAt(19) === 46) {
+    return ts >= recentCutoffIso(now);
+  }
+  return now - Date.parse(ts) <= DONE_RECENT_MS;
 }

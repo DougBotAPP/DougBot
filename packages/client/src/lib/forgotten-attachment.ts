@@ -31,10 +31,33 @@ const BELOW = new RegExp(
 const ALREADY_THERE =
   /\b(?:voce|vc|tu|ele|ela|you|usted|o doug|the agent)\b[^.?!\n]{0,24}\b(?:mandou|enviou|gerou|criou|fez|postou|sent|made|generated|created|shared|envio|genero|creo|hizo)\b/;
 
+const PHOTO_WORDS = new Set([
+  "foto",
+  "fotos",
+  "imagem",
+  "imagens",
+  "print",
+  "prints",
+  "captura",
+  "figura",
+  "selfie",
+  "photo",
+  "photos",
+  "picture",
+  "pic",
+  "image",
+  "screenshot",
+  "imagen",
+  "imagenes",
+]);
+const VIDEO_WORDS = new Set(["video", "videos", "clipe", "clip", "reel", "reels"]);
+const FILE_WORDS = new Set(["anexo", "attachment", "file", "files", "arquivo", "arquivos", "archivo"]);
+const HAS_URL = /https?:\/\/|www\./i;
+
 function kindOf(word: string): ForgottenKind {
-  if (new RegExp(`^(?:${PHOTO})$`).test(word)) return "photo";
-  if (new RegExp(`^(?:${VIDEO})$`).test(word)) return "video";
-  if (/^(?:anexo|attachment|file|files|arquivo|arquivos|archivo)$/.test(word)) return "file";
+  if (PHOTO_WORDS.has(word)) return "photo";
+  if (VIDEO_WORDS.has(word)) return "video";
+  if (FILE_WORDS.has(word)) return "file";
   return "document";
 }
 
@@ -52,8 +75,8 @@ export function forgottenAttachment(
 ): ForgottenKind | null {
   if (attached) return null;
   if (lastFileAgoMs != null && lastFileAgoMs >= 0 && lastFileAgoMs < FORGOTTEN_RECENT_FILE_MS) return null;
+  if (!text.trim() || HAS_URL.test(text)) return null;
   const words = plain(text);
-  if (!words.trim() || /https?:\/\/|www\./.test(words)) return null;
   if (ALREADY_THERE.test(words)) return null;
   const pointed = POINTED.exec(words) ?? BELOW.exec(words);
   if (pointed?.[1]) return kindOf(pointed[1]);

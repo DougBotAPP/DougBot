@@ -1,8 +1,6 @@
 import type { TFunction } from "i18next";
 import type { OrgSummary, ScreenKind, WorkView } from "../api/types";
-import { isScreenTool } from "../browser";
 import { isSilentAutoWork } from "./long-work";
-import { calmChat } from "./simple-mode";
 import {
   formatDuration,
   quietLine,
@@ -14,6 +12,9 @@ import {
   workMeta,
   workSteps,
 } from "./work";
+
+const isScreenTool = (tool: string | null | undefined, screen: ScreenKind) =>
+  Boolean(tool?.replace(/^mcp__agentes__/, "").startsWith(`${screen}_`));
 
 /**
  * How an agent's reply shows the work behind it (docs/adr/doug-0046-conversation-without-technique.md):
@@ -87,7 +88,7 @@ export interface ReplyLookInput extends ReplyWorkInput {
 
 export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefined, input: ReplyLookInput): ReplyLook {
   // Calm chat (addendum 2026-12-04): the reply speaks for itself. Only background work still at work keeps its line.
-  if (calmChat(org)) return input.longWork && !replyWorkOver(input.longWork) ? "card" : "none";
+  if (!showsActivity(org)) return input.longWork && !replyWorkOver(input.longWork) ? "card" : "none";
   if (input.longWork) return "card";
   // A picture or a video the reply shows is the delivery itself: no steps and no card under it (unless it stopped).
   if (input.showsFiles && !input.delivered && !input.stopped) return "none";
@@ -115,9 +116,9 @@ export function silentWorkAnchor(
   org: Pick<OrgSummary, "showActivity"> | null | undefined,
   m: { meta?: Record<string, unknown> | null; longWork?: Pick<WorkView, "status"> | null },
 ): boolean {
-  if (calmChat(org) && isSilentAutoWork(m.meta)) return true;
+  if (!showsActivity(org) && isSilentAutoWork(m.meta)) return true;
   if (!m.longWork || m.meta?.bodyCode !== "work_auto_moved") return false;
-  return calmChat(org) || replyLook(org, { longWork: m.longWork }) === "none";
+  return !showsActivity(org) || replyLook(org, { longWork: m.longWork }) === "none";
 }
 
 /** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */

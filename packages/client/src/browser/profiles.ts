@@ -68,7 +68,11 @@ export function useBrowserProfileMutations(orgId: string) {
     remove: useMutation({
       mutationFn: (profileId: string) => profiles().remove(orgId, profileId),
       meta: { silent: true },
-      onSuccess: refresh,
+      onSuccess: (_v, profileId) =>
+        qc.setQueryData<BrowserProfile[]>(keys.browserProfiles(orgId), (list) =>
+          list ? list.filter((x) => x.id !== profileId) : list,
+        ),
+      onError: refresh,
     }),
     takeover: useMutation({
       mutationFn: (profileId: string) => profiles().takeover(orgId, profileId),
@@ -89,7 +93,8 @@ export function useBrowserProfileMutations(orgId: string) {
       mutationFn: ({ agentId, profileId }: { agentId: string; profileId: string | null }) =>
         profiles().setDefault(orgId, agentId, profileId),
       meta: { silent: true },
-      onSuccess: (_v, { agentId }) => qc.invalidateQueries({ queryKey: keys.agentBrowser(orgId, agentId) }),
+      onSuccess: (_v, { agentId }) =>
+        qc.invalidateQueries({ queryKey: keys.agentBrowser(orgId, agentId), exact: true }),
     }),
     request: useMutation({
       mutationFn: (agentId: string) => profiles().request(orgId, agentId),

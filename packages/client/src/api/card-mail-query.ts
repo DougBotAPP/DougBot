@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { cardSendsMail } from "../lib/action-card-mail";
 import { cardMailRows } from "../lib/action-cards";
 import { sendsEmail } from "../lib/join-requests";
@@ -22,12 +23,17 @@ export function useCardMail(
     queryKey: keys.allInvitations(orgId),
     queryFn: () => api.orgs.allInvitations(orgId),
     enabled: on,
+    staleTime: 30_000,
   });
   const emails = sendsEmail(useAuthConfig().data);
+  const invitationsData = invitations.data;
+  const invitationsFetching = invitations.isFetching;
   // While it is read again, an invitation just made may be missing from it: the card's own record says meanwhile.
-  const live =
-    on && invitations.data && !invitations.isFetching
-      ? { invitations: invitations.data, emails, workspaceUrl: viewer.workspaceUrl }
-      : undefined;
-  return cardMailRows(card, live);
+  return useMemo(() => {
+    const live =
+      on && invitationsData && !invitationsFetching
+        ? { invitations: invitationsData, emails, workspaceUrl: viewer.workspaceUrl }
+        : undefined;
+    return cardMailRows(card, live);
+  }, [card, on, invitationsData, invitationsFetching, emails, viewer.workspaceUrl]);
 }

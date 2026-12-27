@@ -1,7 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/http";
 import type { Message } from "../api/types";
-import { errorCode } from "./errors";
 import { voiceOf } from "./voice";
 
 /** Retries on their way, by message: a second tap while one is asks nothing, and settles when that one does. */
@@ -26,7 +25,7 @@ export function retryAnswer(api: ApiClient, orgId: string, message: Message, res
       const { runs } = await api.chat.answerNow(orgId, message.id);
       if (runs.length === 0) again();
     } catch (error) {
-      if (errorCode(error) !== "run.not_restartable") throw error;
+      if (!(error instanceof ApiError && error.code === "run.not_restartable")) throw error;
       again();
     }
   })().finally(() => inFlight.delete(message.id));

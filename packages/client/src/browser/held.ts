@@ -32,7 +32,7 @@ export interface HeldPlace {
   threadId: string | null;
 }
 
-let places = new Map<string, HeldPlace>();
+const places = new Map<string, HeldPlace>();
 let snapshot: HeldPlace[] = [];
 const listeners = new Set<() => void>();
 
@@ -51,7 +51,7 @@ export function rememberHeldPlace(place: HeldPlace) {
     (old.threadId ?? null) === (place.threadId ?? null)
   )
     return;
-  places = new Map(places).set(place.runId, place);
+  places.set(place.runId, place);
   changed();
 }
 
@@ -63,7 +63,7 @@ export function noteHandoffPlace(h: BrowserHandoff, channelId: string, threadId:
 
 /** Tests: start empty. */
 export function resetHeldPlaces() {
-  places = new Map();
+  places.clear();
   changed();
 }
 
@@ -135,5 +135,6 @@ export function useAgentsBrowserHandoffs(orgId: string, agentIds: readonly strin
       retry: false,
       staleTime: HELD_STALE_MS,
     })),
-  }).map((q) => q.data ?? null);
+    combine: (results) => results.map((q) => q.data ?? null),
+  });
 }

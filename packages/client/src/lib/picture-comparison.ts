@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useArtifactVersions } from "../api/queries";
+import { useApiQuery } from "../api/api-hooks";
+import { keys } from "../api/keys";
 import type { ArtifactDetail, ArtifactVersion } from "../api/types";
 import { isPreviewImage } from "./files";
 
@@ -21,7 +22,12 @@ export function usePictureComparison(
   onVersion: (v: number | undefined) => void,
 ) {
   const enabled = a && a.version > 1 && a.versioned !== false && a.content.kind === "file" && isPreviewImage(a.content);
-  const history = useArtifactVersions(orgId, enabled ? a.id : null);
+  const artifactId = enabled ? a.id : null;
+  const history = useApiQuery(
+    keys.artifactVersions(orgId, artifactId ?? ""),
+    (api) => api.artifacts.versions(orgId, artifactId ?? ""),
+    { enabled: Boolean(artifactId) },
+  );
   const [choice, setChoice] = useState<{ id: string; shown: number; peer: number; compare: boolean } | null>(null);
   if (!enabled || !history.data) return null;
   const here = choice?.id === a.id && choice.shown === a.shownVersion ? choice : null;
