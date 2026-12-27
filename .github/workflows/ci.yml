@@ -452,7 +452,7 @@ jobs:
         packages/client packages/i18n packages/tokens packages/setup packages/live packages/cli apps/server apps/extension
       # FFmpeg/ffprobe/font-dependent suites run in `test-media` so the 20 backend shards skip apt-get install ffmpeg.
       IGNORE_MEDIA: >-
-        {*/server/test/wallet-relay-speech.test.ts,*/adapters/test/audio-length.test.ts,*/adapters/test/avatar-gif.test.ts,*/adapters/test/picture-cut.test.ts,*/adapters/test/video-analysis.test.ts,*/adapters/test/video-glance.test.ts,*/engine/test/meeting-assistant.test.ts,*/engine/test/sony-qa-eval.test.ts,*/engine/test/whatsapp-media.test.ts}
+        {*/server/test/meetings.test.ts,*/server/test/wallet-relay-speech.test.ts,*/adapters/test/audio-length.test.ts,*/adapters/test/avatar-gif.test.ts,*/adapters/test/ffmpeg.test.ts,*/adapters/test/picture-cut.test.ts,*/adapters/test/video-analysis.test.ts,*/adapters/test/video-glance.test.ts,*/engine/test/meeting-assistant.test.ts,*/engine/test/sony-qa-eval.test.ts,*/engine/test/video-check.test.ts,*/engine/test/whatsapp-media.test.ts}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
@@ -490,11 +490,12 @@ jobs:
     timeout-minutes: 20
     env:
       PATHS: >-
-        apps/server/test/wallet-relay-speech.test.ts packages/adapters/test/audio-length.test.ts
-        packages/adapters/test/avatar-gif.test.ts packages/adapters/test/picture-cut.test.ts
+        apps/server/test/meetings.test.ts apps/server/test/wallet-relay-speech.test.ts
+        packages/adapters/test/audio-length.test.ts packages/adapters/test/avatar-gif.test.ts
+        packages/adapters/test/ffmpeg.test.ts packages/adapters/test/picture-cut.test.ts
         packages/adapters/test/video-analysis.test.ts packages/adapters/test/video-glance.test.ts
         packages/engine/test/meeting-assistant.test.ts packages/engine/test/sony-qa-eval.test.ts
-        packages/engine/test/whatsapp-media.test.ts
+        packages/engine/test/video-check.test.ts packages/engine/test/whatsapp-media.test.ts
     steps:
       - *video-test-deps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
