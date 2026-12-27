@@ -16,6 +16,11 @@ export const COMPUTER_USE_STOP_PROTOCOL = 80;
 export const ASK_MS = 3000;
 /** The id a request from the main process carries, so its reply is taken here and never reaches the windows. */
 const ASK_PREFIX = "tray-";
+const ASK_ID_NEEDLE = `"${ASK_PREFIX}`;
+const ASK_REPLY_PREFIX = `{"type":"reply","id":"${ASK_PREFIX}`;
+const REPLY_ID_PREFIX = '{"type":"reply","id":"';
+const EVENT_PREFIX = '{"type":"event",';
+const HELLO_PREFIX = '{"type":"hello",';
 /** An agent's id as the menu carries it (a UUID, or another short id of letters, digits and dashes). */
 const AGENT_ID = /^[A-Za-z0-9-]{1,64}$/;
 
@@ -126,7 +131,12 @@ export class RunnerAsks {
 
   /** A line from the runner: true when it was the reply to one of these requests (the caller drops it then). */
   take(line: string): boolean {
-    if (!line.includes(`"${ASK_PREFIX}`) || !line.includes('"reply"')) return false;
+    if (line.startsWith(EVENT_PREFIX) || line.startsWith(HELLO_PREFIX)) return false;
+    if (line.startsWith(REPLY_ID_PREFIX)) {
+      if (!line.startsWith(ASK_REPLY_PREFIX)) return false;
+    } else if (!line.includes(ASK_ID_NEEDLE) || !line.includes('"reply"')) {
+      return false;
+    }
     let value: { type?: unknown; id?: unknown; ok?: unknown; data?: unknown };
     try {
       value = JSON.parse(line);

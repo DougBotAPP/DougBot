@@ -42,28 +42,61 @@ const GLYPHS: Record<string, readonly number[]> = {
 /** The words on the disc: one digit, or "9+", which is what fits. */
 export const discText = (text: string) => (text.length > 1 ? "9+" : text);
 
+const DISC_MIDDLE = (DISC_SIZE - 1) / 2;
+const DISC_RADIUS_SQ = (DISC_SIZE / 2) ** 2;
+
 /** The disc's pixels with its number, `rgba` or the `bgra` Electron's bitmaps are made from. */
 export function discPixels(text: string, order: "rgba" | "bgra" = "rgba"): Buffer {
   const pixels = Buffer.alloc(DISC_SIZE * DISC_SIZE * 4);
-  const put = (x: number, y: number, [r, g, b, a]: readonly [number, number, number, number]) =>
-    pixels.set(order === "rgba" ? [r, g, b, a] : [b, g, r, a], (y * DISC_SIZE + x) * 4);
-  const middle = (DISC_SIZE - 1) / 2;
-  for (let y = 0; y < DISC_SIZE; y += 1)
-    for (let x = 0; x < DISC_SIZE; x += 1)
-      if ((x - middle) ** 2 + (y - middle) ** 2 <= (DISC_SIZE / 2) ** 2) put(x, y, DISC_RGBA);
+  const isRgba = order === "rgba";
+  const d0 = isRgba ? DISC_RGBA[0] : DISC_RGBA[2];
+  const d1 = DISC_RGBA[1];
+  const d2 = isRgba ? DISC_RGBA[2] : DISC_RGBA[0];
+  const d3 = DISC_RGBA[3];
+  for (let y = 0; y < DISC_SIZE; y += 1) {
+    const dy2 = (y - DISC_MIDDLE) ** 2;
+    const rowOff = y * DISC_SIZE;
+    for (let x = 0; x < DISC_SIZE; x += 1) {
+      if ((x - DISC_MIDDLE) ** 2 + dy2 <= DISC_RADIUS_SQ) {
+        const o = (rowOff + x) * 4;
+        pixels[o] = d0;
+        pixels[o + 1] = d1;
+        pixels[o + 2] = d2;
+        pixels[o + 3] = d3;
+      }
+    }
+  }
   const chars = [...discText(text)];
   const unit = chars.length > 1 ? 3 : 4;
   const left = Math.floor((DISC_SIZE - (chars.length * 4 - 1) * unit) / 2);
   const top = Math.floor((DISC_SIZE - 5 * unit) / 2);
-  chars.forEach((char, i) => {
-    (GLYPHS[char] ?? []).forEach((row, gy) => {
+  const i0 = isRgba ? INK_RGBA[0] : INK_RGBA[2];
+  const i1 = INK_RGBA[1];
+  const i2 = isRgba ? INK_RGBA[2] : INK_RGBA[0];
+  const i3 = INK_RGBA[3];
+  for (let i = 0; i < chars.length; i += 1) {
+    const char = chars[i];
+    const glyph = char !== undefined ? GLYPHS[char] : undefined;
+    if (!glyph) continue;
+    for (let gy = 0; gy < glyph.length; gy += 1) {
+      const row = glyph[gy] ?? 0;
       for (let gx = 0; gx < 3; gx += 1) {
         if (!(row & (4 >> gx))) continue;
-        for (let y = 0; y < unit; y += 1)
-          for (let x = 0; x < unit; x += 1) put(left + (i * 4 + gx) * unit + x, top + gy * unit + y, INK_RGBA);
+        const bx = left + (i * 4 + gx) * unit;
+        const by = top + gy * unit;
+        for (let y = 0; y < unit; y += 1) {
+          const rowOff = (by + y) * DISC_SIZE + bx;
+          for (let x = 0; x < unit; x += 1) {
+            const o = (rowOff + x) * 4;
+            pixels[o] = i0;
+            pixels[o + 1] = i1;
+            pixels[o + 2] = i2;
+            pixels[o + 3] = i3;
+          }
+        }
       }
-    });
-  });
+    }
+  }
   return pixels;
 }
 

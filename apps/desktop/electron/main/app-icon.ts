@@ -28,6 +28,13 @@ export const AGENT_WINDOW = "app-icon-agent-window.png";
 export const MAX_PICTURE = 1 << 20;
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** Base64 of the first 60 bits of `PNG`; the 11th char carries the remaining 4 bits (`o`–`r`). */
+const PNG_B64_PREFIX = "iVBORw0KGg";
+const MAX_BASE64 = Math.floor((MAX_PICTURE * 4) / 3) + 4;
+const ID_RE = /^[A-Za-z0-9_-]+$/;
+const LOOK_RE = /^[A-Za-z0-9#_-]+$/;
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+const LOOK_KEYS = ["color", "eyes", "accessory"] as const;
 
 export const find = (id: unknown): AppIconId | null =>
   typeof id === "string" ? (APP_ICONS.find((icon) => icon === id) ?? null) : null;
@@ -44,7 +51,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const idOf = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 && value.length <= 64 && /^[A-Za-z0-9_-]+$/.test(value) ? value : null;
+  typeof value === "string" && value.length > 0 && value.length <= 64 && ID_RE.test(value) ? value : null;
+
+function exceedsChars(text: string, max: number): boolean {
+  if (text.length <= max) return false;
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      i += 1;
+    }
+    count += 1;
+    if (count > max) return true;
+  }
+  return false;
+}
 
 /**
  * An agent as the site describes it, checked and with nothing else: its workspace's id and its own (ids as the site
@@ -55,19 +76,22 @@ export function about(agent: unknown): AgentAbout | null {
   const orgId = idOf(agent.orgId);
   const id = idOf(agent.id);
   const name = typeof agent.name === "string" ? agent.name.trim() : "";
-  if (!orgId || !id || !name || Array.from(name).length > 80 || !isRecord(agent.look)) return null;
+  if (!orgId || !id || !name || exceedsChars(name, 80) || !isRecord(agent.look)) return null;
   const look: Record<string, string> = {};
-  for (const key of ["color", "eyes", "accessory"]) {
+  for (const key of LOOK_KEYS) {
     const part = agent.look[key];
-    if (typeof part === "string" && part.length <= 32 && /^[A-Za-z0-9#_-]+$/.test(part)) look[key] = part;
+    if (typeof part === "string" && part.length <= 32 && LOOK_RE.test(part)) look[key] = part;
   }
   return { orgId, id, name, look };
 }
 
 /** A picture the site drew, from its base64: a PNG, at most `MAX_PICTURE` bytes. */
 export function picture(base64: unknown): Buffer | null {
-  if (typeof base64 !== "string" || base64.length > Math.floor((MAX_PICTURE * 4) / 3) + 4) return null;
-  if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
+  if (typeof base64 !== "string" || base64.length < 12 || base64.length > MAX_BASE64) return null;
+  if (!base64.startsWith(PNG_B64_PREFIX)) return null;
+  const c10 = base64.charCodeAt(10);
+  if (c10 < 111 || c10 > 114) return null;
+  if (base64.length % 4 !== 0 || !BASE64_RE.test(base64)) return null;
   const bytes = Buffer.from(base64, "base64");
   return bytes.length <= MAX_PICTURE && bytes.subarray(0, PNG.length).equals(PNG) ? bytes : null;
 }

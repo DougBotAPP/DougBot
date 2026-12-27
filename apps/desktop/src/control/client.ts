@@ -70,11 +70,15 @@ const SLOW: Partial<Record<ControlRequest["type"], number>> = {
   "account.remove": 20_000,
 };
 
+const REPLY_START = '{"type":"reply",';
+const REPLY_ID_START = '{"type":"reply","id":"';
+
 export class ControlClient {
   private seq = 0;
   private readonly pending = new Map<string, Pending>();
   private readonly listeners = new Set<ControlListener>();
   private readonly prefix: string;
+  private readonly replyPrefix: string;
   private readonly timeoutMs: number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
@@ -84,6 +88,7 @@ export class ControlClient {
     options: ControlClientOptions = {},
   ) {
     this.prefix = (options.idPrefix ?? "app").slice(0, 40);
+    this.replyPrefix = `${REPLY_ID_START}${JSON.stringify(this.prefix).slice(1, -1)}-`;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
@@ -116,6 +121,10 @@ export class ControlClient {
   /** One stdout line from a runner. */
   receive(homeId: string, line: string): void {
     if (!line || line.length > CONTROL_MAX_LINE) return;
+    if (line.startsWith(REPLY_START)) {
+      if (this.pending.size === 0) return;
+      if (line.startsWith(REPLY_ID_START) && !line.startsWith(this.replyPrefix)) return;
+    }
     let msg: unknown;
     try {
       msg = JSON.parse(line);

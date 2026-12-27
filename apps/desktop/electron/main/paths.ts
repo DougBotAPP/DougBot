@@ -44,128 +44,244 @@ export interface PathSources {
   appRoot: string;
 }
 
+const DEFAULT_FROM = dirname(fileURLToPath(import.meta.url));
+const DEFAULT_HOME = homedir();
+const DEFAULT_PLATFORM = process.platform;
+const DEFAULT_PACKAGED = process.defaultApp !== true && typeof process.resourcesPath === "string";
+const DEFAULT_RESOURCES = DEFAULT_PACKAGED ? process.resourcesPath : null;
+
+const DEFAULT_OWN_SERVER_FOLDER = join(DEFAULT_HOME, SERVER_FOLDER);
+const DEFAULT_LEGACY_SERVER_FOLDER = join(DEFAULT_HOME, LEGACY_SERVER_FOLDER);
+const DEFAULT_RUNNER_ROOT = join(DEFAULT_HOME, RUNNER_FOLDER);
+const DEFAULT_ORGS_ROOT = join(DEFAULT_RUNNER_ROOT, "orgs");
+const DEFAULT_SHARED_ORGS_ROOT = join(DEFAULT_HOME, SHARED_RUNNER_FOLDER, "orgs");
+const DEFAULT_HOST_SHARED_ORGS = join(DEFAULT_HOME, SHARED_RUNNER_FOLDER, "host", "orgs");
+const DEFAULT_HOST_OWN_ORGS = join(DEFAULT_RUNNER_ROOT, "host", "orgs");
+const DEFAULT_CONFIG_FALLBACK =
+  DEFAULT_PLATFORM === "darwin"
+    ? join(DEFAULT_HOME, "Library", "Application Support")
+    : DEFAULT_PLATFORM === "win32"
+      ? join(DEFAULT_HOME, "AppData", "Roaming")
+      : join(DEFAULT_HOME, ".config");
+const DEFAULT_DATA_FALLBACK =
+  DEFAULT_PLATFORM === "darwin" || DEFAULT_PLATFORM === "win32"
+    ? DEFAULT_CONFIG_FALLBACK
+    : join(DEFAULT_HOME, ".local", "share");
+const DEFAULT_LOG_FALLBACK =
+  DEFAULT_PLATFORM === "darwin"
+    ? join(DEFAULT_HOME, "Library", "Logs", APP_ID)
+    : DEFAULT_PLATFORM === "win32"
+      ? join(DEFAULT_HOME, "AppData", "Local")
+      : "";
+
 let override: Partial<PathSources> | null = null;
-let cachedAppRoot: { from: string; dir: string } | null = null;
+let defaultAppRoot: string | null = null;
+let defaultResourcesDir: string | null = null;
+let defaultBinDir: string | null = null;
+let defaultNativeBundleDir: string | null = null;
+let cachedInspectorFile: boolean | null = null;
+
+let cachedCfgEnv: string | undefined;
+let cachedAppConfigDir: string | null = null;
+let cachedAgentesCfgEnv: string | undefined;
+let cachedAgentesConfigDir: string | null = null;
+let cachedDataEnv: string | undefined;
+let cachedAppDataDir: string | null = null;
+let cachedLogEnv: string | undefined;
+let cachedAppLogDir: string | null = null;
 
 /** The app's own folder: the one up from this file (`out/main/chunks`, `electron/main`) that holds the app's `package.json`. */
 function findAppRoot(from: string): string {
-  if (cachedAppRoot && cachedAppRoot.from === from) return cachedAppRoot.dir;
   for (let dir = from; ; dir = dirname(dir)) {
     try {
       const name = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: unknown }).name;
-      if (name === "@dougbot/desktop") {
-        cachedAppRoot = { from, dir };
-        return dir;
-      }
+      if (name === "@dougbot/desktop") return dir;
     } catch {
       // Not this folder.
     }
-    if (dirname(dir) === dir) {
-      cachedAppRoot = { from, dir: from };
-      return from;
-    }
+    if (dirname(dir) === dir) return from;
   }
 }
 
-/** The sources, from the running process unless a test set its own. */
-function current(): PathSources {
-  const packaged = process.defaultApp !== true && typeof process.resourcesPath === "string";
-  return {
-    home: homedir(),
-    platform: process.platform,
-    env: process.env,
-    resources: packaged ? process.resourcesPath : null,
-    appRoot: override?.appRoot ?? findAppRoot(dirname(fileURLToPath(import.meta.url))),
-    ...override,
-  };
+function getDefaultAppRoot(): string {
+  if (defaultAppRoot === null) defaultAppRoot = findAppRoot(DEFAULT_FROM);
+  return defaultAppRoot;
 }
+
+const getPlatform = (): NodeJS.Platform => override?.platform ?? DEFAULT_PLATFORM;
+const getHome = (): string => override?.home ?? DEFAULT_HOME;
+const getEnv = (): NodeJS.ProcessEnv => override?.env ?? process.env;
+const getResources = (): string | null =>
+  override !== null && "resources" in override ? (override.resources ?? null) : DEFAULT_RESOURCES;
+const getAppRoot = (): string => override?.appRoot ?? getDefaultAppRoot();
 
 /** Tests set where everything is read from; null puts the process's own back. */
 export function configurePaths(next: Partial<PathSources> | null): void {
   override = next;
+  cachedInspectorFile = null;
 }
 
-export const homeDir = (): string => current().home;
+export const homeDir = (): string => getHome();
 
 /** The app's own folder in the source tree (`out/main/..` when built). */
-export const appRoot = (): string => current().appRoot;
+export const appRoot = (): string => getAppRoot();
 
 /** The system's per-user config place: `~/Library/Application Support`, `%APPDATA%` or `$XDG_CONFIG_HOME`. */
-function configRoot(s: PathSources): string {
-  if (s.platform === "darwin") return join(s.home, "Library", "Application Support");
-  if (s.platform === "win32") return s.env.APPDATA || join(s.home, "AppData", "Roaming");
-  return s.env.XDG_CONFIG_HOME || join(s.home, ".config");
+function configRoot(platform: NodeJS.Platform, home: string, env: NodeJS.ProcessEnv): string {
+  if (platform === "darwin") return join(home, "Library", "Application Support");
+  if (platform === "win32") return env.APPDATA || join(home, "AppData", "Roaming");
+  return env.XDG_CONFIG_HOME || join(home, ".config");
 }
 
 /** The system's per-user data place (the same as the config one on a Mac and Windows). */
-function dataRoot(s: PathSources): string {
-  if (s.platform === "darwin" || s.platform === "win32") return configRoot(s);
-  return s.env.XDG_DATA_HOME || join(s.home, ".local", "share");
+function dataRoot(platform: NodeJS.Platform, home: string, env: NodeJS.ProcessEnv): string {
+  if (platform === "darwin" || platform === "win32") return configRoot(platform, home, env);
+  return env.XDG_DATA_HOME || join(home, ".local", "share");
 }
 
 /** Where the app's settings are: `servers.json`, `local-server.json`, `window.json`, `theme`, `compatibility-mode`. */
-export const appConfigDir = (): string => join(configRoot(current()), APP_ID);
+export function appConfigDir(): string {
+  if (override === null) {
+    if (DEFAULT_PLATFORM === "darwin") {
+      if (cachedAppConfigDir === null) cachedAppConfigDir = join(DEFAULT_CONFIG_FALLBACK, APP_ID);
+      return cachedAppConfigDir;
+    }
+    const envVal = DEFAULT_PLATFORM === "win32" ? process.env.APPDATA : process.env.XDG_CONFIG_HOME;
+    if (cachedAppConfigDir === null || envVal !== cachedCfgEnv) {
+      cachedCfgEnv = envVal;
+      cachedAppConfigDir = join(envVal || DEFAULT_CONFIG_FALLBACK, APP_ID);
+    }
+    return cachedAppConfigDir;
+  }
+  return join(configRoot(getPlatform(), getHome(), getEnv()), APP_ID);
+}
 
 /** Where the app's data is: `setup.json`, `background-service.json`. Electron's own `userData` is this folder too. */
-export const appDataDir = (): string => join(dataRoot(current()), APP_ID);
+export function appDataDir(): string {
+  if (override === null) {
+    if (DEFAULT_PLATFORM === "darwin") {
+      if (cachedAppDataDir === null) cachedAppDataDir = join(DEFAULT_DATA_FALLBACK, APP_ID);
+      return cachedAppDataDir;
+    }
+    const envVal = DEFAULT_PLATFORM === "win32" ? process.env.APPDATA : process.env.XDG_DATA_HOME;
+    if (cachedAppDataDir === null || envVal !== cachedDataEnv) {
+      cachedDataEnv = envVal;
+      cachedAppDataDir = join(envVal || DEFAULT_DATA_FALLBACK, APP_ID);
+    }
+    return cachedAppDataDir;
+  }
+  return join(dataRoot(getPlatform(), getHome(), getEnv()), APP_ID);
+}
 
 /** The app's log folder as Tauri named it (`window.log`): `~/Library/Logs/<id>`, `%LOCALAPPDATA%\<id>\logs` or `<data>/<id>/logs`. */
 export function appLogDir(): string {
-  const s = current();
-  if (s.platform === "darwin") return join(s.home, "Library", "Logs", APP_ID);
-  if (s.platform === "win32") return join(s.env.LOCALAPPDATA || join(s.home, "AppData", "Local"), APP_ID, "logs");
-  return join(dataRoot(s), APP_ID, "logs");
+  if (override === null) {
+    if (DEFAULT_PLATFORM === "darwin") return DEFAULT_LOG_FALLBACK;
+    if (DEFAULT_PLATFORM === "win32") {
+      const envVal = process.env.LOCALAPPDATA;
+      if (cachedAppLogDir === null || envVal !== cachedLogEnv) {
+        cachedLogEnv = envVal;
+        cachedAppLogDir = join(envVal || DEFAULT_LOG_FALLBACK, APP_ID, "logs");
+      }
+      return cachedAppLogDir;
+    }
+    const envVal = process.env.XDG_DATA_HOME;
+    if (cachedAppLogDir === null || envVal !== cachedLogEnv) {
+      cachedLogEnv = envVal;
+      cachedAppLogDir = join(envVal || DEFAULT_DATA_FALLBACK, APP_ID, "logs");
+    }
+    return cachedAppLogDir;
+  }
+  const platform = getPlatform();
+  const home = getHome();
+  const env = getEnv();
+  if (platform === "darwin") return join(home, "Library", "Logs", APP_ID);
+  if (platform === "win32") return join(env.LOCALAPPDATA || join(home, "AppData", "Local"), APP_ID, "logs");
+  return join(dataRoot(platform, home, env), APP_ID, "logs");
 }
 
 /** The agentes.chat app's config folder (its `servers.json`), where that app keeps it. */
-export const agentesAppConfigDir = (): string => join(configRoot(current()), AGENTES_APP_ID);
+export function agentesAppConfigDir(): string {
+  if (override === null) {
+    if (DEFAULT_PLATFORM === "darwin") {
+      if (cachedAgentesConfigDir === null) cachedAgentesConfigDir = join(DEFAULT_CONFIG_FALLBACK, AGENTES_APP_ID);
+      return cachedAgentesConfigDir;
+    }
+    const envVal = DEFAULT_PLATFORM === "win32" ? process.env.APPDATA : process.env.XDG_CONFIG_HOME;
+    if (cachedAgentesConfigDir === null || envVal !== cachedAgentesCfgEnv) {
+      cachedAgentesCfgEnv = envVal;
+      cachedAgentesConfigDir = join(envVal || DEFAULT_CONFIG_FALLBACK, AGENTES_APP_ID);
+    }
+    return cachedAgentesConfigDir;
+  }
+  return join(configRoot(getPlatform(), getHome(), getEnv()), AGENTES_APP_ID);
+}
 
 /** The server here or an identified legacy terminal installation. */
-export const ownServerFolder = () => join(current().home, SERVER_FOLDER);
-export const serverFolder = (home = current().home): string => nativeDataFolder(home);
+export const ownServerFolder = (): string =>
+  override === null ? DEFAULT_OWN_SERVER_FOLDER : join(getHome(), SERVER_FOLDER);
+export const serverFolder = (home = getHome()): string => nativeDataFolder(home);
 
 /** `~/.agentes`, the folder the server here shared with the agentes.chat app: read only to move DougBot's out. */
-export const legacyServerFolder = (): string => join(current().home, LEGACY_SERVER_FOLDER);
+export const legacyServerFolder = (): string =>
+  override === null ? DEFAULT_LEGACY_SERVER_FOLDER : join(getHome(), LEGACY_SERVER_FOLDER);
 
 /** `~/.dougbot-runner`, the runners' state. */
-export const runnerRoot = (): string => join(current().home, RUNNER_FOLDER);
+export const runnerRoot = (): string => (override === null ? DEFAULT_RUNNER_ROOT : join(getHome(), RUNNER_FOLDER));
 
 /** One home per organization the app's runners serve. */
-export const orgsRoot = (): string => join(runnerRoot(), "orgs");
+export const orgsRoot = (): string => (override === null ? DEFAULT_ORGS_ROOT : join(runnerRoot(), "orgs"));
 
 /** `~/.agentes-runner/orgs`, the homes the app shared with the agentes.chat app: read only to move DougBot's out. */
-export const sharedOrgsRoot = (): string => join(current().home, SHARED_RUNNER_FOLDER, "orgs");
+export const sharedOrgsRoot = (): string =>
+  override === null ? DEFAULT_SHARED_ORGS_ROOT : join(getHome(), SHARED_RUNNER_FOLDER, "orgs");
 
 /**
  * Where the homes a terminal install's host wrote may be (the app only reads them): on a Mac its runner keeps the
  * older name's folder, `~/.agentes-runner/host`, and one installed under DougBot's names `~/.dougbot-runner/host`.
  */
-export const hostOrgsRoots = (): string[] => [
-  join(current().home, SHARED_RUNNER_FOLDER, "host", "orgs"),
-  join(runnerRoot(), "host", "orgs"),
-];
+export const hostOrgsRoots = (): string[] =>
+  override === null
+    ? [DEFAULT_HOST_SHARED_ORGS, DEFAULT_HOST_OWN_ORGS]
+    : [join(getHome(), SHARED_RUNNER_FOLDER, "host", "orgs"), join(runnerRoot(), "host", "orgs")];
 
 /** The app's resources: the packaged app's `Resources` folder, or `resources/` of the source tree (what CI fills in). */
 export function resourcesDir(): string {
-  const s = current();
-  return s.resources ?? join(s.appRoot, "resources");
+  if (override === null) {
+    if (defaultResourcesDir === null) defaultResourcesDir = DEFAULT_RESOURCES ?? join(getDefaultAppRoot(), "resources");
+    return defaultResourcesDir;
+  }
+  return getResources() ?? join(getAppRoot(), "resources");
 }
 
 /** The programs the app ships (the runner, which also runs the server as a Bun, and `agent-browser`). */
 export function binDir(): string {
-  const s = current();
-  return s.resources ? join(s.resources, "bin") : join(s.appRoot, "resources", "binaries");
+  if (override === null) {
+    if (defaultBinDir === null) {
+      defaultBinDir = DEFAULT_RESOURCES
+        ? join(DEFAULT_RESOURCES, "bin")
+        : join(getDefaultAppRoot(), "resources", "binaries");
+    }
+    return defaultBinDir;
+  }
+  const resources = getResources();
+  return resources ? join(resources, "bin") : join(getAppRoot(), "resources", "binaries");
 }
 
 /** The server's files (`server/native.js`) and the web app (`web/`) as the app carries them. */
 export function nativeBundleDir(): string {
-  const s = current();
-  return s.resources ?? join(s.appRoot, "resources", "native");
+  if (override === null) {
+    if (defaultNativeBundleDir === null) {
+      defaultNativeBundleDir = DEFAULT_RESOURCES ?? join(getDefaultAppRoot(), "resources", "native");
+    }
+    return defaultNativeBundleDir;
+  }
+  return getResources() ?? join(getAppRoot(), "resources", "native");
 }
 
 /** `name` (with `.exe` on Windows) among the app's programs; null when this build doesn't carry it. */
 function shippedBinary(name: string): string | null {
-  const path = join(binDir(), `${name}${current().platform === "win32" ? ".exe" : ""}`);
+  const path = join(binDir(), `${name}${getPlatform() === "win32" ? ".exe" : ""}`);
   return existsSync(path) ? path : null;
 }
 
@@ -180,7 +296,7 @@ export const firecrawlLocalBinary = (): string | null => shippedBinary("firecraw
 
 /** The OS name as Rust named it, which the pages read (`app_info`). */
 export function osName(): "macos" | "windows" | "linux" {
-  const platform = current().platform;
+  const platform = getPlatform();
   return platform === "darwin" ? "macos" : platform === "win32" ? "windows" : "linux";
 }
 
@@ -191,14 +307,14 @@ export function archName(): string {
 
 /** The platform as the site names it (`window.__agentesDesktop.platform`). */
 export function sitePlatform(): "mac" | "windows" | "linux" {
-  const platform = current().platform;
+  const platform = getPlatform();
   return platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
 }
 
-export const isMac = (): boolean => current().platform === "darwin";
-export const isWindows = (): boolean => current().platform === "win32";
+export const isMac = (): boolean => getPlatform() === "darwin";
+export const isWindows = (): boolean => getPlatform() === "win32";
 export const isLinux = (): boolean => {
-  const p = current().platform;
+  const p = getPlatform();
   return p !== "darwin" && p !== "win32";
 };
 
@@ -207,6 +323,10 @@ export const isLinux = (): boolean => {
  * input puts an `inspector` file among the resources) or a run with `DOUGBOT_INSPECTOR=1`. Never a release's.
  */
 export function inspectorBuild(): boolean {
-  const s = current();
-  return s.env.DOUGBOT_INSPECTOR === "1" || existsSync(join(s.resources ?? join(s.appRoot, "resources"), "inspector"));
+  if (override !== null) {
+    return getEnv().DOUGBOT_INSPECTOR === "1" || existsSync(join(resourcesDir(), "inspector"));
+  }
+  if (process.env.DOUGBOT_INSPECTOR === "1") return true;
+  if (cachedInspectorFile === null) cachedInspectorFile = existsSync(join(resourcesDir(), "inspector"));
+  return cachedInspectorFile;
 }

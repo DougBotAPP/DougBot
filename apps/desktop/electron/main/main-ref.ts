@@ -42,6 +42,8 @@ export function addServerWindow<W extends ServerWindowLike>(
 ): ServerWindowEntry<W> {
   const now = stamp();
   const made: ServerWindowEntry<W> = { ...entry, focusedAt: now, madeAt: now };
+  // Delete before set so Map iteration order always stays strictly sorted by `madeAt`.
+  registry.delete(entry.webContentsId);
   registry.set(entry.webContentsId, made as unknown as ServerWindowEntry<ServerWindowLike>);
   return made;
 }
@@ -65,7 +67,11 @@ export function setServerOrigin(webContentsId: number, origin: string): void {
 
 /** Every open server window, in the order they were made. */
 export function allServerWindows(): ServerWindowEntry[] {
-  return [...registry.values()].filter(live).sort((a, b) => a.madeAt - b.madeAt) as unknown as ServerWindowEntry[];
+  const out: ServerWindowEntry[] = [];
+  for (const entry of registry.values()) {
+    if (!entry.window.isDestroyed()) out.push(entry as unknown as ServerWindowEntry);
+  }
+  return out;
 }
 
 /** The server window a page belongs to (its web contents), or null for any other page. */
@@ -75,23 +81,33 @@ export function serverWindowFor(contents: { readonly id: number } | null | undef
   return live(entry) ? (entry as unknown as ServerWindowEntry) : null;
 }
 
-/** The latest of `entries` to come forward. */
-const latest = (entries: ServerWindowEntry[]): ServerWindowEntry | null =>
-  entries.reduce<ServerWindowEntry | null>((a, b) => (!a || b.focusedAt > a.focusedAt ? b : a), null);
-
 /** The window open on `origin` (the latest to come forward, when there are several), or null. */
 export function serverWindowForOrigin(origin: string): ServerWindowEntry | null {
-  return latest(allServerWindows().filter((entry) => entry.serverOrigin === origin));
+  let best: ServerWindowEntry<ServerWindowLike> | null = null;
+  for (const entry of registry.values()) {
+    if (entry.window.isDestroyed() || entry.serverOrigin !== origin) continue;
+    if (!best || entry.focusedAt > best.focusedAt) best = entry;
+  }
+  return best as unknown as ServerWindowEntry | null;
 }
 
 /** The server window that has the system's focus now, or null when none has. */
 export function focusedServerWindow(): ServerWindowEntry | null {
-  return allServerWindows().find((entry) => entry.window.isFocused()) ?? null;
+  for (const entry of registry.values()) {
+    if (!entry.window.isDestroyed() && entry.window.isFocused()) return entry as unknown as ServerWindowEntry;
+  }
+  return null;
 }
 
 /** The server window the app speaks to when nothing names one: the focused one, else the last to come forward. */
 export function currentServerWindow(): ServerWindowEntry | null {
-  return focusedServerWindow() ?? latest(allServerWindows());
+  let best: ServerWindowEntry<ServerWindowLike> | null = null;
+  for (const entry of registry.values()) {
+    if (entry.window.isDestroyed()) continue;
+    if (entry.window.isFocused()) return entry as unknown as ServerWindowEntry;
+    if (!best || entry.focusedAt > best.focusedAt) best = entry;
+  }
+  return best as unknown as ServerWindowEntry | null;
 }
 
 /** The window of `currentServerWindow`, or null while none is open (not made yet, or every one closed). */
@@ -102,7 +118,11 @@ export const mainFocused = (): boolean => focusedServerWindow() !== null;
 
 /** The servers some window shows now. */
 export function openServerOrigins(): Set<string> {
-  return new Set(allServerWindows().map((entry) => entry.serverOrigin));
+  const out = new Set<string>();
+  for (const entry of registry.values()) {
+    if (!entry.window.isDestroyed()) out.add(entry.serverOrigin);
+  }
+  return out;
 }
 
 /** For tests: no window open. */

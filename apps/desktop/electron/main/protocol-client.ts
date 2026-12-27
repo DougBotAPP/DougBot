@@ -136,17 +136,19 @@ function announce(dataHome: string): void {
   run("xdg-mime", ["default", ENTRY_NAME, `x-scheme-handler/${SCHEME}`]);
 }
 
+const LEGACY_MIME_KEY = `x-scheme-handler/${LEGACY_SCHEME}`;
+
 /**
  * `mimeapps.list` without this app's launchers for `agenteschat://` (an earlier version made itself its default
  * there); null when nothing in it is ours. Every other entry, agentes.chat's own included, stays as it was.
  */
 export function withoutLegacyDefault(text: string, own: readonly string[] = OWN_ENTRIES): string | null {
-  const key = `x-scheme-handler/${LEGACY_SCHEME}`;
+  if (!text.includes(LEGACY_MIME_KEY)) return null;
   let changed = false;
   const lines: string[] = [];
   for (const line of text.split("\n")) {
     const eq = line.indexOf("=");
-    if (eq < 0 || line.slice(0, eq).trim() !== key) {
+    if (eq < 0 || line.slice(0, eq).trim() !== LEGACY_MIME_KEY) {
       lines.push(line);
       continue;
     }
@@ -161,7 +163,7 @@ export function withoutLegacyDefault(text: string, own: readonly string[] = OWN_
       continue;
     }
     changed = true;
-    if (kept.length > 0) lines.push(`${key}=${kept.join(";")};`);
+    if (kept.length > 0) lines.push(`${LEGACY_MIME_KEY}=${kept.join(";")};`);
   }
   return changed ? lines.join("\n") : null;
 }

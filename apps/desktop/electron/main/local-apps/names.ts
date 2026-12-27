@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { takeChars } from "../ids";
 
 /**
  * Safe OS launcher naming & bundle identifiers for installed Mini-Apps.
@@ -7,26 +8,36 @@ import { createHash } from "node:crypto";
  */
 
 const UNSAFE_FS_CHARS = /[<>:"/\\|?*]/g;
+const DOUBLE_DOTS = /\.\.+/g;
+const TRAILING_DOTS = /\.+$/;
+const MULTI_SPACE = /\s+/g;
 const WINDOWS_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
 
 export const LAUNCHER_NAME_MAX = 64;
 
 function stripControlChars(raw: string): string {
-  return Array.from(raw, (ch) => {
-    const code = ch.charCodeAt(0);
-    return code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? " " : ch;
-  }).join("");
+  let out = "";
+  let start = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      out += `${raw.slice(start, i)} `;
+      start = i + 1;
+    }
+  }
+  return start === 0 ? raw : out + raw.slice(start);
 }
 
 export function sanitizeLauncherName(raw: string): string {
   let clean = stripControlChars(raw)
     .replace(UNSAFE_FS_CHARS, " ")
-    .replace(/\.\.+/g, " ")
-    .replace(/\.+$/, "")
-    .replace(/\s+/g, " ")
+    .replace(DOUBLE_DOTS, " ")
+    .replace(TRAILING_DOTS, "")
+    .replace(MULTI_SPACE, " ")
     .trim();
   if (!clean || clean === "." || clean === "..") return "DougBot App";
-  clean = Array.from(clean).slice(0, LAUNCHER_NAME_MAX).join("").trim().replace(/\.+$/, "");
+  if (clean.length > LAUNCHER_NAME_MAX) clean = takeChars(clean, LAUNCHER_NAME_MAX).trim();
+  if (clean.endsWith(".")) clean = clean.replace(TRAILING_DOTS, "");
   if (!clean) return "DougBot App";
   if (WINDOWS_RESERVED.test(clean)) clean = `${clean} App`;
   return clean;
