@@ -97,12 +97,12 @@ parsed_zt="$(node -e '
     let r;
     try { r = JSON.parse(fs.readFileSync(file, "utf8")); } catch {
       console.error("Cloudflare did not answer in JSON");
-      console.error(`install.sh: Cloudflare refused ${label}`);
+      console.error("install.sh: Cloudflare refused " + label);
       process.exit(1);
     }
     if (!r.success) {
       console.error(JSON.stringify(r.errors ?? r));
-      console.error(`install.sh: Cloudflare refused ${label}`);
+      console.error("install.sh: Cloudflare refused " + label);
       process.exit(1);
     }
     return r.result ?? null;
@@ -110,26 +110,26 @@ parsed_zt="$(node -e '
   const zones = readCf(zonesFile, "GET /zones");
   const zoneId = zones?.[0]?.id ?? "";
   if (!zoneId) {
-    console.error(`install.sh: ${domain} isn'\''t a zone of this Cloudflare account. It has to be a whole domain, not a name under one: the certificate Cloudflare gives covers *.${domain} only then`);
+    console.error("install.sh: " + domain + " isn" + String.fromCharCode(39) + "t a zone of this Cloudflare account. It has to be a whole domain, not a name under one: the certificate Cloudflare gives covers *." + domain + " only then");
     process.exit(1);
   }
   const tunnels = readCf(tunnelsFile, "GET cfd_tunnel") ?? [];
   const found = tunnels.filter((t) => t.id === tunnel || t.name === tunnel);
   if (found.length === 0) {
-    console.error(`install.sh: no tunnel ${tunnel} in this account (cloudflared tunnel list)`);
+    console.error("install.sh: no tunnel " + tunnel + " in this account (cloudflared tunnel list)");
     process.exit(1);
   }
   if (found.length > 1) {
-    console.error(`install.sh: several tunnels are called ${tunnel}: give the id`);
+    console.error("install.sh: several tunnels are called " + tunnel + ": give the id");
     process.exit(1);
   }
   const t = found[0];
   const src = t.config_src ?? (t.remote_config ? "cloudflare" : "local");
   if (src === "local") {
-    console.error(`install.sh: this tunnel is set up by a config.yml on its machine, which this script can'\''t reach. There, over the last rule, add:\n  - hostname: "${wildcard}"\n    service: ${service}\nand then: cloudflared tunnel route dns ${t.id} "${wildcard}"`);
+    console.error("install.sh: this tunnel is set up by a config.yml on its machine, which this script can" + String.fromCharCode(39) + "t reach. There, over the last rule, add:\n  - hostname: \"" + wildcard + "\"\n    service: " + service + "\nand then: cloudflared tunnel route dns " + t.id + " \"" + wildcard + "\"");
     process.exit(1);
   }
-  process.stdout.write(`${zoneId}\t${t.id}\n`);
+  process.stdout.write(zoneId + "\t" + t.id + "\n");
 ' "$tmp_dir/zones.json" "$tmp_dir/tunnels.json" "$domain" "$tunnel" "$wildcard" "$service")" || exit 1
 IFS=$'\t' read -r zone_id tunnel_id <<<"$parsed_zt"
 
@@ -153,12 +153,12 @@ node -e '
     let r;
     try { r = JSON.parse(fs.readFileSync(file, "utf8")); } catch {
       console.error("Cloudflare did not answer in JSON");
-      console.error(`install.sh: Cloudflare refused ${label}`);
+      console.error("install.sh: Cloudflare refused " + label);
       process.exit(1);
     }
     if (!r.success) {
       console.error(JSON.stringify(r.errors ?? r));
-      console.error(`install.sh: Cloudflare refused ${label}`);
+      console.error("install.sh: Cloudflare refused " + label);
       process.exit(1);
     }
     return r.result ?? null;
@@ -178,7 +178,7 @@ node -e '
   const records = allRecs.filter((r) => ["A", "AAAA", "CNAME"].includes(r.type));
   const dns = records.map((r) => r.type + " " + r.content + (r.proxied ? "" : " (not proxied)")).join(", ");
   const recordId = records[0]?.id ?? "";
-  fs.writeFileSync(outFile, `${rule}\0${dns}\0${recordId}\0${records.length}\0`);
+  fs.writeFileSync(outFile, [rule, dns, recordId, records.length, ""].join("\0"));
 ' "$tmp_dir/config.json" "$tmp_dir/records.json" "$tmp_dir/next.json" "$tmp_dir/state.bin" "$wildcard" "$service" || exit 1
 
 {
