@@ -8,6 +8,7 @@ import {
   useIssueActivity,
   useIssueColumns,
   useIssueConsultations,
+  useTaskVideo,
 } from "@dougbot/client";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { relativeTime, whenAt } from "@dougbot/client/lib/format";
@@ -53,25 +54,21 @@ import {
 import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
-import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { IssueWorkBlock } from "@/components/BackgroundWork";
-import { CardSheet } from "@/components/blocks/CardSheet";
-import { ConsultExecutionTree } from "@/components/ConsultGroup";
 import { EditInPlace, useFocusAtEnd, useSavedFlash, useSent } from "@/components/EditInPlace";
 import { GitHubMark } from "@/components/GitHubMark";
-import { IssueFiles, useIssueFileEntries } from "@/components/IssueFiles";
+import { useIssueFileEntries } from "@/components/issue-file-entries";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
 import { TaskConversationButton, TaskConversationPanel, TaskConversationSummary } from "@/components/TaskConversation";
-import { TaskVideoDelivery } from "@/components/video-review/TaskVideoDelivery";
-import { IssueWhoSeesDialog, WhoSeesButton } from "@/components/WhoSees";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
+import { WhoSeesButton } from "@/components/who-sees-button";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import {
@@ -93,9 +90,37 @@ import { MeetingTaskContext } from "@/meetings/MeetingProgress";
 import { useIssueRealtime } from "@/realtime/context";
 import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
-import { NEW_PROJECT, ProjectDialog, useProjectOptions } from "./IssueProjects";
 import { PRIORITY_ICON } from "./IssuesToolbar";
+import { NEW_PROJECT, useProjectOptions } from "./issue-project-options";
 import "./issues.css";
+
+const LazyArtifactCard = lazy(() =>
+  import("@/components/artifacts/ArtifactCard").then((m) => ({ default: m.ArtifactCard })),
+);
+const LazyCardSheet = lazy(() => import("@/components/blocks/CardSheet").then((m) => ({ default: m.CardSheet })));
+const LazyConsultExecutionTree = lazy(() =>
+  import("@/components/ConsultGroup").then((m) => ({ default: m.ConsultExecutionTree })),
+);
+const LazyIssueFiles = lazy(() => import("@/components/IssueFiles").then((m) => ({ default: m.IssueFiles })));
+const LazyTaskVideoDelivery = lazy(() =>
+  import("@/components/video-review/TaskVideoDelivery").then((m) => ({ default: m.TaskVideoDelivery })),
+);
+const LazyIssueWhoSeesDialog = lazy(() =>
+  import("@/components/WhoSees").then((m) => ({ default: m.IssueWhoSeesDialog })),
+);
+const LazyProjectDialog = lazy(() => import("./IssueProjects").then((m) => ({ default: m.ProjectDialog })));
+
+function IssueVideoDelivery({ issue }: { issue: Issue }) {
+  const { org } = useOrg();
+  const task = useTaskVideo(org.id, issue.id);
+  const ids = task.data?.reviewIds ?? [];
+  if (task.isPending || (issue.source.type !== "portal" && ids.length === 0)) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyTaskVideoDelivery issue={issue} />
+    </Suspense>
+  );
+}
 
 /** One issue as a page (`/issues/131`); the board opens the same details in its panel. */
 export function IssuePage({ number }: { number: number }) {
@@ -360,7 +385,7 @@ export function IssueDetails({
       >
         <TabPanel value="details">
           {i.source.type === "meeting" && <MeetingTaskContext sessionId={i.source.sessionId} number={i.number} />}
-          <TaskVideoDelivery issue={i} />
+          <IssueVideoDelivery issue={i} />
           <WorkBox issue={i} />
           <IssueWorkBlock issue={i} />
           <DetailsSection title={t("issues.description")}>
@@ -372,11 +397,13 @@ export function IssueDetails({
               onDraft={setDescDraft}
             />
             {createdFiles.length > 0 && (
-              <div className="artifact-cards issue-description__files">
-                {createdFiles.map((f) => (
-                  <ArtifactCard key={f.id} artifact={{ id: f.id }} />
-                ))}
-              </div>
+              <Suspense fallback={null}>
+                <div className="artifact-cards issue-description__files">
+                  {createdFiles.map((f) => (
+                    <LazyArtifactCard key={f.id} artifact={{ id: f.id }} />
+                  ))}
+                </div>
+              </Suspense>
             )}
           </DetailsSection>
           <IssueCriteria issue={i} onSaved={flashSaved} />
@@ -386,7 +413,9 @@ export function IssueDetails({
           </DetailsSection>
         </TabPanel>
         <TabPanel value="files">
-          <IssueFiles issue={i} activity={list} />
+          <Suspense fallback={null}>
+            <LazyIssueFiles issue={i} activity={list} />
+          </Suspense>
         </TabPanel>
         <TabPanel value="history">
           <IssueHandoffs issueId={i.id} />
@@ -547,7 +576,9 @@ function IssueDescription({
       {description ? (
         <div className="issue-description">
           {sheet ? (
-            <CardSheet pieces={sheet} members={i.assignees.map((a) => a.id)} />
+            <Suspense fallback={null}>
+              <LazyCardSheet pieces={sheet} members={i.assignees.map((a) => a.id)} />
+            </Suspense>
           ) : (
             <Markdown source={description} variant="message" wikiLink={wikiLink} idRef={renderIdRef} />
           )}
@@ -870,7 +901,9 @@ function IssueHandoffs({ issueId }: { issueId: string }) {
   if (items.length === 0) return null;
   return (
     <div className="ctree-issue">
-      <ConsultExecutionTree items={items} title={t("chat.consultTree.taskTitle")} />
+      <Suspense fallback={null}>
+        <LazyConsultExecutionTree items={items} title={t("chat.consultTree.taskTitle")} />
+      </Suspense>
     </div>
   );
 }
@@ -1033,7 +1066,11 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           options={projectOptions}
         />,
       )}
-      {newProject && <ProjectDialog onClose={() => setNewProject(false)} onDone={(p) => setProject(p.id)} />}
+      {newProject && (
+        <Suspense fallback={null}>
+          <LazyProjectDialog onClose={() => setNewProject(false)} onDone={(p) => setProject(p.id)} />
+        </Suspense>
+      )}
       {prop(
         t("issues.column"),
         <Select
@@ -1082,7 +1119,11 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           t("whoSees.label"),
           <WhoSeesButton select value={i.audience ?? { mode: "everyone" }} onClick={() => setChoosing(true)} />,
         )}
-      {choosing && <IssueWhoSeesDialog issue={i} onClose={() => setChoosing(false)} />}
+      {choosing && (
+        <Suspense fallback={null}>
+          <LazyIssueWhoSeesDialog issue={i} onClose={() => setChoosing(false)} />
+        </Suspense>
+      )}
       {(i.pullRequests.length > 0 || i.labels.length > 0 || devModeOn(org) || Boolean(i.githubUrl)) && (
         <span className="ac-props__sep" aria-hidden="true" />
       )}

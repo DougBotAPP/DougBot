@@ -30,7 +30,9 @@ export function CanvasRich({
   const fragment = editing && !env.readOnly ? shapeTextFragment(env.room.doc, shape.id) : null;
   const id = shape.id;
   const done = useRef(env.doneEditing);
-  done.current = env.doneEditing;
+  useEffect(() => {
+    done.current = env.doneEditing;
+  }, [env.doneEditing]);
 
   // The box closing for any reason (Esc, a press elsewhere, the shape gone) says how tall its words came out.
   useEffect(() => {

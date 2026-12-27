@@ -6,6 +6,7 @@ import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { Button, Dialog, Icon, type IconName, useNow } from "@dougbot/ui";
 import { planSummaryWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
@@ -30,6 +31,21 @@ export function AccountSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** "Trocar": the workspace list (the top bar's switcher). */
+  onSwitch: () => void;
+}) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <AccountSheetOpen open={open} onOpenChange={onOpenChange} onSwitch={onSwitch} />;
+}
+
+function AccountSheetOpen({
+  open,
+  onOpenChange,
+  onSwitch,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSwitch: () => void;
 }) {
   const { t } = useTranslation();

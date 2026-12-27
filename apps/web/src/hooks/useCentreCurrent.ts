@@ -8,17 +8,18 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
  */
 export function useCentreCurrent(strip: RefObject<HTMLElement | null>, current: string) {
   const opened = useRef(false);
+  const lastWidth = useRef<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: placed again each time another item is current
   useLayoutEffect(() => {
     const el = strip.current;
     if (!el) return;
-    place(el, opened.current && !prefersReducedMotion() ? "smooth" : "instant");
+    place(el, opened.current && !prefersReducedMotion() ? "smooth" : "instant", lastWidth);
     opened.current = true;
     // A first visit can lay the strip out before the web font arrives, and the font changes every item's width.
     // `ready`, not `loadingdone`: WebKit fires no `loadingdone` for a font a stylesheet loads.
     if (document.fonts?.status !== "loading") return;
     let live = true;
-    void document.fonts.ready.then(() => live && place(el, "instant"));
+    void document.fonts.ready.then(() => live && place(el, "instant", lastWidth));
     return () => {
       live = false;
     };
@@ -27,22 +28,29 @@ export function useCentreCurrent(strip: RefObject<HTMLElement | null>, current: 
   useLayoutEffect(() => {
     const el = strip.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    let width = el.getBoundingClientRect().width;
-    const resized = new ResizeObserver(() => {
-      const now = el.getBoundingClientRect().width;
+    let width = lastWidth.current;
+    const resized = new ResizeObserver((entries) => {
+      const entryWidth = entries?.[0]?.contentRect?.width;
+      const now = entryWidth !== undefined ? entryWidth : el.getBoundingClientRect().width;
+      if (width === null) {
+        width = now;
+        return;
+      }
       if (now === width) return;
       width = now;
-      place(el, "instant");
+      place(el, "instant", lastWidth);
     });
     resized.observe(el);
     return () => resized.disconnect();
   }, [strip]);
 }
 
-function place(strip: HTMLElement, behavior: ScrollBehavior) {
+function place(strip: HTMLElement, behavior: ScrollBehavior, lastWidth: { current: number | null }) {
   const item = strip.querySelector("[aria-current]");
   if (!item) return;
+  if (strip.clientWidth > 0 && strip.scrollWidth <= strip.clientWidth) return;
   const box = strip.getBoundingClientRect();
+  lastWidth.current = box.width;
   const at = item.getBoundingClientRect();
   strip.scrollTo({ left: strip.scrollLeft + at.left + at.width / 2 - (box.left + box.width / 2), behavior });
 }

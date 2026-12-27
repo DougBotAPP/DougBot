@@ -58,15 +58,45 @@ export function NewCategoryDialog({
   initialName?: string;
   onCreated?: (category: ChannelCategory) => void;
 }) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return (
+    <NewCategoryDialogOpen
+      open={open}
+      onOpenChange={onOpenChange}
+      withChannel={withChannel}
+      nameOnly={nameOnly}
+      initialName={initialName}
+      onCreated={onCreated}
+    />
+  );
+}
+
+function NewCategoryDialogOpen({
+  open,
+  onOpenChange,
+  withChannel,
+  nameOnly,
+  initialName = "",
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  withChannel?: string;
+  nameOnly?: boolean;
+  initialName?: string;
+  onCreated?: (category: ChannelCategory) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const channels = useChannels(org.id);
   const categories = useChannelCategories(org.id);
   const create = useCreateChannelCategory(org.id);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(withChannel ? [withChannel] : []));
   const [touched, setTouched] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   // Only as it opens: what opened it can change while it saves, once the list holds the category being made (Mover's
@@ -213,12 +243,25 @@ export function RenameCategoryDialog({
   category: ChannelCategory | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [mounted, setMounted] = useState(category !== null);
+  if (category !== null && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <RenameCategoryDialogOpen category={category} onOpenChange={onOpenChange} />;
+}
+
+function RenameCategoryDialogOpen({
+  category,
+  onOpenChange,
+}: {
+  category: ChannelCategory | null;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const categories = useChannelCategories(org.id);
   const rename = useRenameChannelCategory(org.id);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(category?.name ?? "");
   useEffect(() => {
     if (category) setName(category.name);
   }, [category]);
@@ -352,6 +395,21 @@ export function MoveChannelDialog({
   onOpenChange: (open: boolean) => void;
   canCreate: boolean;
 }) {
+  const [mounted, setMounted] = useState(channel !== null);
+  if (channel !== null && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <MoveChannelDialogOpen channel={channel} onOpenChange={onOpenChange} canCreate={canCreate} />;
+}
+
+function MoveChannelDialogOpen({
+  channel,
+  onOpenChange,
+  canCreate,
+}: {
+  channel: Channel | null;
+  onOpenChange: (open: boolean) => void;
+  canCreate: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -359,7 +417,7 @@ export function MoveChannelDialog({
   const categories = useChannelCategories(org.id);
   const place = usePlaceChannel(org.id);
   const current = channel?.categoryId ?? NONE;
-  const [dest, setDest] = useState<string>(NONE);
+  const [dest, setDest] = useState<string>(current);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   useEffect(() => {
@@ -373,10 +431,20 @@ export function MoveChannelDialog({
   ];
   const needle = q.trim().toLowerCase();
   const shown = all.filter((c) => !needle || c.name.toLowerCase().includes(needle));
+  const channelsByCategory = new Map<string, string[]>();
+  for (const c of channels.data ?? []) {
+    if (!c.categoryId || c.id === channel?.id) continue;
+    let names = channelsByCategory.get(c.categoryId);
+    if (!names) {
+      names = [];
+      channelsByCategory.set(c.categoryId, names);
+    }
+    names.push(c.name);
+  }
   const lineOf = (id: string) => {
     if (id === NONE) return t("channelCategories.noCategoryDesc");
-    const names = (channels.data ?? []).filter((c) => c.categoryId === id && c.id !== channel?.id).map((c) => c.name);
-    return names.length ? names.join(", ") : t("channelCategories.moveEmptyCategory");
+    const names = channelsByCategory.get(id);
+    return names?.length ? names.join(", ") : t("channelCategories.moveEmptyCategory");
   };
   const destName = all.find((c) => c.id === dest)?.name ?? "";
   const same = dest === current;

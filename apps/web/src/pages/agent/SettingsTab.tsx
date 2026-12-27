@@ -7,11 +7,9 @@ import { formatMonth, formatPercent, formatTokensShort, formatUsd } from "@dougb
 import { addsAgentsTo } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card, CheckboxPill, Chip, Field, Icon, type IconName, Meter, Select, SettingNote } from "@dougbot/ui";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentComputerPanel, useAgentComputerChoices } from "@/components/AgentComputer";
-import { AgentEditorsDialog } from "@/components/AgentEditors";
 import {
   BudgetField,
   InPlaceText,
@@ -24,6 +22,7 @@ import {
 } from "@/components/AgentFields";
 import { AgentPhotoBlock } from "@/components/AgentPhoto";
 import { AgentSecretsList } from "@/components/AgentSecrets";
+import { useAgentComputerChoices } from "@/components/agent-computer-choices";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
@@ -37,15 +36,24 @@ import {
   ownsOrManages,
 } from "@/lib/agent-edit";
 import { cleanHandle } from "@/lib/new-agent";
-import { AgentVoiceField } from "@/live-voice/LiveVoiceSettings";
-import { BrakesCard } from "./BrakesCard";
 import { CardHead, useAgentEdit, WasLine } from "./context";
-import { FallbackCard } from "./FallbackCard";
-import { MarketplaceCard } from "./MarketplaceCard";
 import { MediaAllowanceCard } from "./MediaAllowanceCard";
 import { ReadOnlyNote, useVisibleChannels } from "./pieces";
-import { RondaCard } from "./RondaCard";
-import { TwinsCard } from "./TwinsCard";
+
+const LazyAgentComputerPanel = lazy(() =>
+  import("@/components/AgentComputer").then((m) => ({ default: m.AgentComputerPanel })),
+);
+const LazyAgentEditorsDialog = lazy(() =>
+  import("@/components/AgentEditors").then((m) => ({ default: m.AgentEditorsDialog })),
+);
+const LazyAgentVoiceField = lazy(() =>
+  import("@/live-voice/LiveVoiceSettings").then((m) => ({ default: m.AgentVoiceField })),
+);
+const LazyBrakesCard = lazy(() => import("./BrakesCard").then((m) => ({ default: m.BrakesCard })));
+const LazyFallbackCard = lazy(() => import("./FallbackCard").then((m) => ({ default: m.FallbackCard })));
+const LazyMarketplaceCard = lazy(() => import("./MarketplaceCard").then((m) => ({ default: m.MarketplaceCard })));
+const LazyRondaCard = lazy(() => import("./RondaCard").then((m) => ({ default: m.RondaCard })));
+const LazyTwinsCard = lazy(() => import("./TwinsCard").then((m) => ({ default: m.TwinsCard })));
 
 const SECTION_ICON: Record<(typeof AGENT_SECTIONS)[number], IconName> = {
   identity: "person",
@@ -317,7 +325,9 @@ export function SettingsTab({
                     personal workspace it is in Advanced, with its owner. */}
                   {part === "all" && <ReportsTo />}
                   {/* Its voice on calls and in Ouvir (ADR doug-0006): saved at once, like Responde a. */}
-                  <AgentVoiceField agent={agent} />
+                  <Suspense fallback={null}>
+                    <LazyAgentVoiceField agent={agent} />
+                  </Suspense>
                 </div>
               </div>
               {/* DougBot: the bot comes from the agent's trade (IDENTIDADE.md §6) until a person picks its form, color,
@@ -353,12 +363,15 @@ export function SettingsTab({
           )}
 
           {/* The same agent in the person's other workspaces, trained as one (ADR doug-0013). */}
-          {(!onlySection || onlySection === "twins") && <TwinsCard />}
-          {(!onlySection || onlySection === "marketplace") && <MarketplaceCard />}
-          {(!onlySection ? part !== "basic" : onlySection === "fallback") && !isRightHand(agent) && <FallbackCard />}
-          {(!onlySection ? part !== "basic" : onlySection === "ronda") && <RondaCard />}
-
-          {(!onlySection ? part !== "basic" : onlySection === "brakes") && <BrakesCard />}
+          <Suspense fallback={null}>
+            {(!onlySection || onlySection === "twins") && <LazyTwinsCard />}
+            {(!onlySection || onlySection === "marketplace") && <LazyMarketplaceCard />}
+            {(!onlySection ? part !== "basic" : onlySection === "fallback") && !isRightHand(agent) && (
+              <LazyFallbackCard />
+            )}
+            {(!onlySection ? part !== "basic" : onlySection === "ronda") && <LazyRondaCard />}
+            {(!onlySection ? part !== "basic" : onlySection === "brakes") && <LazyBrakesCard />}
+          </Suspense>
           {(!onlySection ? part !== "basic" : onlySection === "media") && <MediaAllowanceCard />}
 
           {has("channels") && (
@@ -386,21 +399,23 @@ export function SettingsTab({
                   {t("agentPage.computer.hidden", { owner: ownerFirst ?? t("roles.adminLower") })}
                 </p>
               ) : (
-                <AgentComputerPanel
-                  agent={agent}
-                  machineNote={
-                    can("machine") && computers.show ? (
-                      <Button
-                        size="sm"
-                        icon="computer"
-                        onClick={() => openWork("computer")}
-                        style={{ alignSelf: "flex-start" }}
-                      >
-                        {t("agentPage.work.open.computer", g)}
-                      </Button>
-                    ) : undefined
-                  }
-                />
+                <Suspense fallback={<LoadingLine width={240} />}>
+                  <LazyAgentComputerPanel
+                    agent={agent}
+                    machineNote={
+                      can("machine") && computers.show ? (
+                        <Button
+                          size="sm"
+                          icon="computer"
+                          onClick={() => openWork("computer")}
+                          style={{ alignSelf: "flex-start" }}
+                        >
+                          {t("agentPage.work.open.computer", g)}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </Suspense>
               )}
               <AgentSecretsList agent={agent} editable={admin} />
             </Section>
@@ -594,16 +609,18 @@ export function EditorsEditor() {
       <span className="small muted">{t("editors.note", g)}</span>
       {can("editors") && <WasLine changeKey="editors" />}
       {open && (
-        <AgentEditorsDialog
-          agentName={agent.name}
-          ownerUserId={ownerId}
-          value={editors}
-          onSave={(next) => {
-            set("editors", { mode: editorsMode(next), ...next });
-            setOpen(false);
-          }}
-          onClose={() => setOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyAgentEditorsDialog
+            agentName={agent.name}
+            ownerUserId={ownerId}
+            value={editors}
+            onSave={(next) => {
+              set("editors", { mode: editorsMode(next), ...next });
+              setOpen(false);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        </Suspense>
       )}
     </>
   );

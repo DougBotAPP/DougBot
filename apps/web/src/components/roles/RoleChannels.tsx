@@ -97,10 +97,15 @@ export function RoleChannels({ role, data, people }: { role: OrgRole; data: OrgR
   const general = (c: Channel) => c.name === "general";
   const q = fold(query.trim());
   const shown = channels.filter((c) => !q || fold(c.name).includes(q));
-  const known = new Set(categories.map((c) => c.id));
-  const loose = shown.filter((c) => !c.categoryId || !known.has(c.categoryId));
+  const byCategory = new Map<string, Channel[]>();
+  for (const c of categories) byCategory.set(c.id, []);
+  const loose: Channel[] = [];
+  for (const c of shown) {
+    if (c.categoryId && byCategory.has(c.categoryId)) byCategory.get(c.categoryId)?.push(c);
+    else loose.push(c);
+  }
   const order = (list: Channel[]) =>
-    [...list].sort(
+    list.sort(
       (a, b) =>
         Number(general(b)) - Number(general(a)) ||
         (a.position ?? 0) - (b.position ?? 0) ||
@@ -110,7 +115,7 @@ export function RoleChannels({ role, data, people }: { role: OrgRole; data: OrgR
     { id: "loose", name: t("shell.channels"), list: order(loose) },
     ...[...categories]
       .sort((a, b) => a.position - b.position)
-      .map((g) => ({ id: g.id, name: g.name, list: order(shown.filter((c) => c.categoryId === g.id)) })),
+      .map((g) => ({ id: g.id, name: g.name, list: order(byCategory.get(g.id) ?? []) })),
   ].filter((g) => g.list.length > 0);
   const membersOf = async (c: Channel) =>
     (await qc.fetchQuery(channelMembersQuery(api, org.id, c.id))).filter((m) => m.type === "person").map((m) => m.id);

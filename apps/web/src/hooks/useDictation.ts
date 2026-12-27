@@ -70,7 +70,9 @@ export function useDictation({
   const viaServer = server && canRecord() && typeof api.voice?.dictate === "function";
   const Browser = browserRecognition();
   const latest = useRef({ onText, onError });
-  latest.current = { onText, onError };
+  useEffect(() => {
+    latest.current = { onText, onError };
+  });
   /** Stops listening and drops what was heard (another conversation, the box gone). */
   const drop = useRef<(() => void) | null>(null);
   /** Stops listening and keeps what was heard: it goes into the box. */

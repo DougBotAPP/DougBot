@@ -1,23 +1,26 @@
 import { useGovernanceOverview } from "@dougbot/client";
 import { Card, TabPanel, Tabs } from "@dougbot/ui";
 import { useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AuditSection } from "@/components/Audit";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SETTING_PARAM } from "@/components/settings/setting-landing";
 import { useOpenParam } from "@/lib/open-param";
-import { AccessAndLimitsTab } from "./AccessAndLimitsTab";
-import { ApprovalsTab } from "./ApprovalsTab";
-import { AuditPackTab } from "./AuditPackTab";
-import { DataFoundationTab } from "./DataFoundationTab";
-import { IncidentsTab } from "./IncidentsTab";
-import { InventoryTab } from "./InventoryTab";
 import { OverviewTab, RecentEvents } from "./OverviewTab";
-import { PoliciesTab } from "./PoliciesTab";
-import { ReviewsTab } from "./ReviewsTab";
 import "./governance.css";
+
+const LazyAuditSection = lazy(() => import("@/components/Audit").then((m) => ({ default: m.AuditSection })));
+const LazyAccessAndLimitsTab = lazy(() =>
+  import("./AccessAndLimitsTab").then((m) => ({ default: m.AccessAndLimitsTab })),
+);
+const LazyApprovalsTab = lazy(() => import("./ApprovalsTab").then((m) => ({ default: m.ApprovalsTab })));
+const LazyAuditPackTab = lazy(() => import("./AuditPackTab").then((m) => ({ default: m.AuditPackTab })));
+const LazyDataFoundationTab = lazy(() => import("./DataFoundationTab").then((m) => ({ default: m.DataFoundationTab })));
+const LazyIncidentsTab = lazy(() => import("./IncidentsTab").then((m) => ({ default: m.IncidentsTab })));
+const LazyInventoryTab = lazy(() => import("./InventoryTab").then((m) => ({ default: m.InventoryTab })));
+const LazyPoliciesTab = lazy(() => import("./PoliciesTab").then((m) => ({ default: m.PoliciesTab })));
+const LazyReviewsTab = lazy(() => import("./ReviewsTab").then((m) => ({ default: m.ReviewsTab })));
 
 export const GOVERNANCE_TABS = [
   "overview",
@@ -78,21 +81,26 @@ export function GovernanceSection() {
         }))}
       >
         <TabPanel value={tab}>
-          {tab === "overview" && <OverviewTab overview={data} onTabChange={setTab} />}
-          {tab === "policies" && <PoliciesTab overview={data} />}
-          {tab === "approvals" && <ApprovalsTab overview={data} />}
-          {tab === "access" && <AccessAndLimitsTab overview={data} />}
-          {tab === "data" && <DataFoundationTab overview={data} />}
-          {tab === "inventory" && <InventoryTab />}
-          {tab === "reviews" && <ReviewsTab />}
-          {tab === "incidents" && <IncidentsTab />}
-          {tab === "activity" && (
-            <div className="gov__activity">
-              {/* The full history for who reads it; anyone else keeps the guardrail events the overview carries. */}
-              {data.canViewAudit ? <AuditSection /> : <RecentEvents events={data.recentEvents} />}
-            </div>
+          {tab === "overview" ? (
+            <OverviewTab overview={data} onTabChange={setTab} />
+          ) : (
+            <Suspense fallback={<LoadingList count={4} avatar={false} />}>
+              {tab === "policies" && <LazyPoliciesTab overview={data} />}
+              {tab === "approvals" && <LazyApprovalsTab overview={data} />}
+              {tab === "access" && <LazyAccessAndLimitsTab overview={data} />}
+              {tab === "data" && <LazyDataFoundationTab overview={data} />}
+              {tab === "inventory" && <LazyInventoryTab />}
+              {tab === "reviews" && <LazyReviewsTab />}
+              {tab === "incidents" && <LazyIncidentsTab />}
+              {tab === "activity" && (
+                <div className="gov__activity">
+                  {/* The full history for who reads it; anyone else keeps the guardrail events the overview carries. */}
+                  {data.canViewAudit ? <LazyAuditSection /> : <RecentEvents events={data.recentEvents} />}
+                </div>
+              )}
+              {tab === "evidence" && data.canViewAudit && <LazyAuditPackTab />}
+            </Suspense>
           )}
-          {tab === "evidence" && data.canViewAudit && <AuditPackTab />}
         </TabPanel>
       </Tabs>
     </div>

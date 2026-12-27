@@ -165,6 +165,7 @@ export function HandBackFoot({
   const { t } = useTranslation();
   // A note written before "Não consegui" opens again with it: nothing goes to the agent out of sight.
   const [writing, setWriting] = useState(noteFirst || Boolean(note?.trim()));
+  const [autoFocus, setAutoFocus] = useState(false);
   const keysWere = useRef<HTMLElement | null>(null);
   const noted = writing && note !== undefined;
   const limit = useTextLimit(MAX_MESSAGE_LENGTH);
@@ -187,7 +188,7 @@ export function HandBackFoot({
               rows={1}
               autoGrow
               className="brw-ac__note"
-              autoFocus={keysWere.current !== null}
+              autoFocus={autoFocus}
               value={note}
               onChange={(e) => onNote?.(e.target.value)}
               placeholder={t("browser.inCard.backPlaceholder", grammar)}
@@ -196,6 +197,7 @@ export function HandBackFoot({
               onKeyDown={(e) => {
                 if (e.key === "Escape" && !noteFirst && !note.trim()) {
                   setWriting(false);
+                  setAutoFocus(false);
                   keysWere.current?.focus({ preventScroll: true });
                 }
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || onScreenKeyboard()) return;
@@ -212,6 +214,7 @@ export function HandBackFoot({
                   className="ac-link ac-link--muted brw-ac__add"
                   onClick={() => {
                     keysWere.current = document.activeElement as HTMLElement | null;
+                    setAutoFocus(keysWere.current !== null);
                     setWriting(true);
                   }}
                 >

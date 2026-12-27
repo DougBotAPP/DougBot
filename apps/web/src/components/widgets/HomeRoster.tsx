@@ -35,9 +35,14 @@ const CLIENTS = 6;
  * wide window the sidebar holds them, so this shows nothing there.
  */
 export function HomeRoster() {
+  const drawer = useNavDrawer();
+  if (!drawer?.compact) return null;
+  return <CompactHomeRoster />;
+}
+
+function CompactHomeRoster() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const drawer = useNavDrawer();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id).data ?? [];
   const doug = dir.agents.find((a) => isRightHand(a));
@@ -46,23 +51,35 @@ export function HomeRoster() {
   // Clientes holds the clients' rooms (a group matched to one of this workspace's portal clients, `clientRoomOf`); the
   // other groups (#general, a team's HQs) are Grupos, as the sidebar's.
   const portalOn = usePortalOn();
-  const overview = usePortalOverview(org.id, portalOn && Boolean(drawer?.compact));
+  const overview = usePortalOverview(org.id, portalOn);
   const portalClients = overview.data?.clients;
   // The team, one row with its faces (the sidebar's Time on a phone): before the groups where there is no client yet (a
   // new workspace sees the team it just made on its first screen), after the clients' rooms otherwise.
   const teamFirst = useTeamFirst(org.id, false);
-  if (!drawer?.compact) return null;
   const team = dir.agents.filter((a) => !isRightHand(a));
   const talked = channels
     .filter((c) => c.isMember && c.lastMessage)
     .sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
   const recent = talked.length > 0 ? talked : channels.filter((c) => c.isMember);
-  const isClientRoom = (c: (typeof recent)[number]) => Boolean(portalClients && clientRoomOf(c, portalClients));
   // While the clients load, one list under a quiet bar (the sidebar's `pending`): the title never flips. A read that
   // failed is known too (no clients until a later read brings them): the bar never stays.
   const clientsKnown = !portalOn || portalClients !== undefined || overview.isError;
-  const clients = clientsKnown ? recent.filter(isClientRoom).slice(0, CLIENTS) : recent.slice(0, CLIENTS);
-  const groups = clientsKnown ? recent.filter((c) => !isClientRoom(c)).slice(0, CLIENTS) : [];
+  const clients: typeof recent = [];
+  const groups: typeof recent = [];
+  if (!clientsKnown) {
+    for (let i = 0; i < recent.length && clients.length < CLIENTS; i++) {
+      clients.push(recent[i] as (typeof recent)[number]);
+    }
+  } else {
+    for (const c of recent) {
+      if (portalClients && clientRoomOf(c, portalClients)) {
+        if (clients.length < CLIENTS) clients.push(c);
+      } else if (groups.length < CLIENTS) {
+        groups.push(c);
+      }
+      if (clients.length >= CLIENTS && groups.length >= CLIENTS) break;
+    }
+  }
   const time = (iso: string) => rowTime(i18n.language, iso);
   return (
     <div className="vd-roster">
@@ -165,7 +182,7 @@ function DirectRows() {
   const hidden = hiddenAgentIds(org, dir.agents);
   for (const id of view.hiddenAgents ?? []) hidden.add(id);
   const rows = recentDms(dms.map(frontRow), hidden).flatMap((d) => {
-    const agent = d.with.type === "agent" ? dir.agents.find((a) => a.id === d.with.id) : undefined;
+    const agent = d.with.type === "agent" ? dir.agentById.get(d.with.id) : undefined;
     const member = d.with.type === "person" ? dir.memberById.get(d.with.id) : undefined;
     if (agent ? isRightHand(agent) : !member || member.userId === me.user.id) return [];
     return [{ d, agent, member, name: agent ? shownName(agent.name) : (member?.name ?? d.with.name) }];

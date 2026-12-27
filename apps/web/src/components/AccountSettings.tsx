@@ -40,17 +40,14 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import type { AuthResult } from "@/auth/client";
 import { useAuth } from "@/auth/context";
-import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
-import { ChangeAvatarDialog } from "@/components/AvatarBuilder";
+import { AppIconPicture, useAppIcon, useAppIconName } from "@/components/app-icon-view";
 import { ChatLookSettings } from "@/components/ChatLookSettings";
-import { DeleteWorkspaceDialog, ResetWorkspaceDialog } from "@/components/DeleteWorkspace";
 import { PrefRow } from "@/components/NoticePrefs";
-import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
 import { StartChoice } from "@/components/settings/StartChoice";
@@ -68,6 +65,20 @@ import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { LanguageSelect } from "./LanguageSelect";
+
+const LazyAppIconDialog = lazy(() => import("@/components/AppIconPicker").then((m) => ({ default: m.AppIconDialog })));
+const LazyChangeAvatarDialog = lazy(() =>
+  import("@/components/AvatarBuilder").then((m) => ({ default: m.ChangeAvatarDialog })),
+);
+const LazyDeleteWorkspaceDialog = lazy(() =>
+  import("@/components/DeleteWorkspace").then((m) => ({ default: m.DeleteWorkspaceDialog })),
+);
+const LazyResetWorkspaceDialog = lazy(() =>
+  import("@/components/DeleteWorkspace").then((m) => ({ default: m.ResetWorkspaceDialog })),
+);
+const LazyOpenOnPhoneDialog = lazy(() =>
+  import("@/components/OpenOnPhone").then((m) => ({ default: m.OpenOnPhoneDialog })),
+);
 
 /** The sounds' styles, then none. */
 const SOUND_OPTIONS = [
@@ -312,7 +323,11 @@ export function AccountSection() {
             />
           )}
         </div>
-        <AppIconDialog open={iconPicker} onClose={() => setIconPicker(false)} />
+        {iconPicker && (
+          <Suspense fallback={null}>
+            <LazyAppIconDialog open onClose={() => setIconPicker(false)} />
+          </Suspense>
+        )}
       </Card>
       {org.chatPrefs !== undefined && !showsAdvanced(org) && <ChatLookSettings />}
       <BlockedPeopleCard />
@@ -345,21 +360,31 @@ export function AccountSection() {
             </div>
           )}
         </div>
-        {owner && <DeleteWorkspaceDialog org={org} open={deletingOrg !== null} onClose={() => setDeletingOrg(null)} />}
-        {owner && (
-          <ResetWorkspaceDialog
-            org={org}
-            open={resettingOrg}
-            onClose={() => setResettingOrg(false)}
-            onStarted={() => {
-              setResettingOrg(false);
-              setResetting(true);
-            }}
-          />
+        {owner && deletingOrg !== null && (
+          <Suspense fallback={null}>
+            <LazyDeleteWorkspaceDialog org={org} open onClose={() => setDeletingOrg(null)} />
+          </Suspense>
+        )}
+        {owner && resettingOrg && (
+          <Suspense fallback={null}>
+            <LazyResetWorkspaceDialog
+              org={org}
+              open
+              onClose={() => setResettingOrg(false)}
+              onStarted={() => {
+                setResettingOrg(false);
+                setResetting(true);
+              }}
+            />
+          </Suspense>
         )}
       </Card>
       <ProfileDialog focus={profile} onClose={() => setProfile(null)} />
-      <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />
+      {phone && (
+        <Suspense fallback={null}>
+          <LazyOpenOnPhoneDialog open onClose={() => setPhone(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -755,7 +780,11 @@ export function ProfileDialog({ focus, onClose }: { focus: "name" | "timezone" |
           </Button>
         </DialogFooter>
       </form>
-      <ChangeAvatarDialog open={ask} onClose={() => setAsk(false)} />
+      {ask && (
+        <Suspense fallback={null}>
+          <LazyChangeAvatarDialog open onClose={() => setAsk(false)} />
+        </Suspense>
+      )}
     </Dialog>
   );
 }

@@ -23,16 +23,20 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
+const enterSaying = () => {
+  saying += 1;
+  tell();
+};
+const leaveSaying = () => {
+  saying -= 1;
+  tell();
+};
 /** Counts this place while it says it (`on`); before the paint, so the notice on top never shows beside it. */
 function useSayingIt(on: boolean) {
   useLayoutEffect(() => {
     if (!on) return;
-    saying++;
-    tell();
-    return () => {
-      saying--;
-      tell();
-    };
+    enterSaying();
+    return leaveSaying;
   }, [on]);
 }
 const useSaidOnPage = () => useSyncExternalStore(subscribe, () => saying > 0);

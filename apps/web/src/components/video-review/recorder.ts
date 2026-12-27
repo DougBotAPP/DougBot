@@ -1,5 +1,5 @@
 import { useVoiceRecorder } from "@dougbot/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -15,7 +15,9 @@ export function useNoteRecorder(
   const { t } = useTranslation();
   const wave = useRef<HTMLCanvasElement | null>(null);
   const take = useRef(onTake);
-  take.current = onTake;
+  useEffect(() => {
+    take.current = onTake;
+  }, [onTake]);
   const rec = useVoiceRecorder(
     {
       onTake: (it) => take.current(it.blob, it.contentType.includes("mp4") ? "nota.m4a" : "nota.webm"),

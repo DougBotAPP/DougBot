@@ -161,7 +161,9 @@ export function MenuBarActions({ orgId }: { orgId: string }) {
   // A window narrow enough for the drawer: View → sidebar opens and closes it, as the title bar's button does.
   const navDrawer = useNavDrawer();
   const drawer = useRef(navDrawer);
-  drawer.current = navDrawer;
+  useEffect(() => {
+    drawer.current = navDrawer;
+  });
   useEffect(() => {
     const keyed = new Map<string, number>();
     const onKey = (e: KeyboardEvent) => {

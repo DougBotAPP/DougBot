@@ -1,12 +1,6 @@
 import type { IssueProject, IssueProjectRef, IssueProjects } from "@dougbot/client";
 import { useIssueProjectAction, useIssueProjects } from "@dougbot/client";
-import {
-  NO_PROJECT,
-  PROJECT_COLORS,
-  PROJECT_NAME_MAX,
-  pickableProjects,
-  projectFilterRows,
-} from "@dougbot/client/lib/issue-projects";
+import { NO_PROJECT, PROJECT_COLORS, PROJECT_NAME_MAX, projectFilterRows } from "@dougbot/client/lib/issue-projects";
 import {
   Button,
   ColorDot,
@@ -226,21 +220,4 @@ export function ProjectChip({
   );
 }
 
-/** In a task's project select: opens "Novo projeto" instead of choosing. */
-export const NEW_PROJECT = "new";
-
-/** What a task's "Projeto" select offers: the projects in use (and the task's own, even archived), none, a new one. */
-export function useProjectOptions(current: IssueProjectRef | null | undefined, mayCreate: boolean) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const projects = useIssueProjects(org.id).data?.projects ?? (current ? [{ ...current, open: 0 }] : []);
-  return [
-    ...pickableProjects(projects, current).map((p) => ({
-      value: p.id,
-      label: p.name,
-      leading: <ColorDot color={p.color} />,
-    })),
-    { value: NO_PROJECT, label: t("issues.projects.none"), leading: <ColorDot /> },
-    ...(mayCreate ? [{ value: NEW_PROJECT, label: t("issues.projects.new"), action: true }] : []),
-  ];
-}
+export { NEW_PROJECT, useProjectOptions } from "./issue-project-options";

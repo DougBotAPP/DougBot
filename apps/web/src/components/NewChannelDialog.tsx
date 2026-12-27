@@ -240,6 +240,23 @@ export function NewChannelDialog({
   /** Opened from a cargo's Canais: it starts limited to these cargos. */
   roleIds?: string[];
 }) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <NewChannelDialogOpen open={open} onOpenChange={onOpenChange} category={category} roleIds={roleIds} />;
+}
+
+function NewChannelDialogOpen({
+  open,
+  onOpenChange,
+  category = null,
+  roleIds,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  category?: string | null;
+  roleIds?: string[];
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -253,7 +270,7 @@ export function NewChannelDialog({
     roleIds?.length ? { mode: "roles", roleIds } : { mode: "public", roleIds: [] },
   );
   const [categoryId, setCategoryId] = useState<string | null>(category);
-  const [selected, setSelected] = useState<Set<PickKey>>(new Set());
+  const [selected, setSelected] = useState<Set<PickKey>>(() => new Set());
   const [touched, setTouched] = useState(false);
   const create = useMutation({
     mutationFn: async () => {

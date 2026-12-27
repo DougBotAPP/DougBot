@@ -48,7 +48,9 @@ export function Capture({
   // Once sent, the task itself takes its place.
   const draftKey = text.trim() && !saving ? JSON.stringify([phrase.title, day, time, minutes, phrase.agentId]) : "";
   const say = useRef(onDraft);
-  say.current = onDraft;
+  useEffect(() => {
+    say.current = onDraft;
+  }, [onDraft]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the draft is its key
   useEffect(() => {
     say.current(draftKey ? { title: phrase.title, ymd: day, time, minutes, agentId: phrase.agentId } : null);

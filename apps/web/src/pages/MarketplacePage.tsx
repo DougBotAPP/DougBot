@@ -10,19 +10,14 @@ import {
   Segmented,
   Toolbar,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { BotCard } from "@/components/marketplace/BotCard";
-import { BotDetailDialog } from "@/components/marketplace/BotDetailDialog";
 import { DougHighlight } from "@/components/marketplace/DougHighlight";
 import { useBotImported } from "@/components/marketplace/hooks";
 import { OperationCard } from "@/components/marketplace/OperationCard";
-import { OperationDialog } from "@/components/marketplace/OperationDialog";
-import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
-import { SendSkillDialog } from "@/components/marketplace/SendSkillDialog";
 import { SkillCard } from "@/components/marketplace/SkillCard";
-import { SkillDetailDialog } from "@/components/marketplace/SkillDetailDialog";
 import { searchItems } from "@/components/marketplace/search";
 import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
@@ -30,6 +25,22 @@ import { useToast } from "@/lib/toast";
 import "./marketplace.css";
 
 import { isMarketplaceTab, MARKETPLACE_TABS, type MarketplaceTab } from "./marketplace-tabs";
+
+const LazyBotDetailDialog = lazy(() =>
+  import("@/components/marketplace/BotDetailDialog").then((m) => ({ default: m.BotDetailDialog })),
+);
+const LazyOperationDialog = lazy(() =>
+  import("@/components/marketplace/OperationDialog").then((m) => ({ default: m.OperationDialog })),
+);
+const LazyPublishMarketplaceDialog = lazy(() =>
+  import("@/components/marketplace/PublishMarketplaceDialog").then((m) => ({ default: m.PublishMarketplaceDialog })),
+);
+const LazySendSkillDialog = lazy(() =>
+  import("@/components/marketplace/SendSkillDialog").then((m) => ({ default: m.SendSkillDialog })),
+);
+const LazySkillDetailDialog = lazy(() =>
+  import("@/components/marketplace/SkillDetailDialog").then((m) => ({ default: m.SkillDetailDialog })),
+);
 
 export { isMarketplaceTab, MARKETPLACE_TABS, type MarketplaceTab };
 
@@ -65,14 +76,25 @@ export function MarketplacePage({
   const [skill, setSkill] = useState<MarketplaceSkillView | null>(null);
   const [sending, setSending] = useState<MarketplaceSkillView | null>(null);
   const data = catalog.data;
-  const everything = [...(data?.bots ?? []), ...(data?.skills ?? [])];
+  const allBots = data?.bots ?? [];
+  const allSkills = data?.skills ?? [];
   const allOperations = data?.operations ?? [];
-  const updatesCount = everything.filter((item) => item.updateAvailable).length;
-  const anyPublished = everything.some((item) => item.source === "listing");
+  let updatesCount = 0;
+  let anyPublished = false;
+  const presentCategories = new Set<string>();
+  for (const item of allBots) {
+    if (item.updateAvailable) updatesCount++;
+    if (item.source === "listing") anyPublished = true;
+    presentCategories.add(item.category);
+  }
+  for (const item of allSkills) {
+    if (item.updateAvailable) updatesCount++;
+    if (item.source === "listing") anyPublished = true;
+    presentCategories.add(item.category);
+  }
+  for (const op of allOperations) presentCategories.add(op.category);
   // Only the categories that hold something, and the one in the address, so it can always be turned off.
-  const categories = (data?.categories ?? []).filter(
-    (c) => c === category || [...everything, ...allOperations].some((item) => item.category === c),
-  );
+  const categories = (data?.categories ?? []).filter((c) => c === category || presentCategories.has(c));
   // The filter goes with the last listing: its toggle would be gone, and nothing could turn it off.
   const onlyPublished = published && anyPublished;
   const narrowed = <T extends MarketplaceBotView | MarketplaceSkillView>(items: T[]) =>
@@ -240,50 +262,62 @@ export function MarketplacePage({
         </div>
       )}
       {data && operation && (
-        <OperationDialog
-          key={operation.id}
-          operation={operation}
-          canInstall={data.permissions.canImportBots}
-          onClose={() => setOperation(null)}
-        />
+        <Suspense fallback={null}>
+          <LazyOperationDialog
+            key={operation.id}
+            operation={operation}
+            canInstall={data.permissions.canImportBots}
+            onClose={() => setOperation(null)}
+          />
+        </Suspense>
       )}
       {data && bot && (
-        <BotDetailDialog
-          key={bot.id}
-          bot={bot}
-          canImport={data.permissions.canImportBots}
-          canSendToFeed={data.permissions.canSendToFeed ?? false}
-          onClose={() => setBot(null)}
-        />
+        <Suspense fallback={null}>
+          <LazyBotDetailDialog
+            key={bot.id}
+            bot={bot}
+            canImport={data.permissions.canImportBots}
+            canSendToFeed={data.permissions.canSendToFeed ?? false}
+            onClose={() => setBot(null)}
+          />
+        </Suspense>
       )}
       {skill && (
-        <SkillDetailDialog
-          key={skill.id}
-          skill={skill}
-          canSendToFeed={data?.permissions.canSendToFeed ?? false}
-          onClose={() => setSkill(null)}
-          onSend={() => {
-            setSkill(null);
-            setSending(skill);
-          }}
-          onBot={(id) => {
-            const found = data?.bots.find((b) => b.id === id);
-            if (!found) return;
-            setSkill(null);
-            setBot(found);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazySkillDetailDialog
+            key={skill.id}
+            skill={skill}
+            canSendToFeed={data?.permissions.canSendToFeed ?? false}
+            onClose={() => setSkill(null)}
+            onSend={() => {
+              setSkill(null);
+              setSending(skill);
+            }}
+            onBot={(id) => {
+              const found = data?.bots.find((b) => b.id === id);
+              if (!found) return;
+              setSkill(null);
+              setBot(found);
+            }}
+          />
+        </Suspense>
       )}
       {data && sending && (
-        <SendSkillDialog
-          key={sending.id}
-          skill={sending}
-          agents={data.editableAgents}
-          permissions={data.permissions}
-          onClose={() => setSending(null)}
-        />
+        <Suspense fallback={null}>
+          <LazySendSkillDialog
+            key={sending.id}
+            skill={sending}
+            agents={data.editableAgents}
+            permissions={data.permissions}
+            onClose={() => setSending(null)}
+          />
+        </Suspense>
       )}
-      {publishing && <PublishMarketplaceDialog onClose={() => setPublishing(false)} />}
+      {publishing && (
+        <Suspense fallback={null}>
+          <LazyPublishMarketplaceDialog onClose={() => setPublishing(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

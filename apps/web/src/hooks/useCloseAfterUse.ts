@@ -19,7 +19,9 @@ const elsewhere = (e: Event) => {
  */
 export function useCloseAfterUse(box: RefObject<HTMLElement | null>, close: () => void, on = true) {
   const latest = useRef(close);
-  latest.current = close;
+  useEffect(() => {
+    latest.current = close;
+  });
   useEffect(() => {
     const el = box.current;
     if (!on || !el) return;

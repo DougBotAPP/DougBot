@@ -61,13 +61,30 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
   const [added, setAdded] = useState<InviteStart>({ channelIds: start.channelIds, agentIds: start.agentIds });
   const [taken, setTaken] = useState<InviteStart | null>(exact ? null : NONE);
   // While the roles load, the cargos stay as given; then only ones still there count.
-  const picked = roles.length ? roleIds.filter((id) => roles.some((r) => r.id === id && !isEveryone(r))) : roleIds;
+  const validRoleIds = new Set<string>();
+  for (const r of roles) {
+    if (!isEveryone(r)) validRoleIds.add(r.id);
+  }
+  const picked = roles.length ? roleIds.filter((id) => validRoleIds.has(id)) : roleIds;
   const own = inviteStart(roles, picked, NONE, NONE);
   const first = inviteStart(roles, start.roleIds, NONE, NONE);
+  const startChannelSet = new Set(start.channelIds);
+  const startAgentSet = new Set(start.agentIds);
   const removed = taken ?? {
-    channelIds: first.channelIds.filter((id) => !start.channelIds.includes(id)),
-    agentIds: first.agentIds.filter((id) => !start.agentIds.includes(id)),
+    channelIds: first.channelIds.filter((id) => !startChannelSet.has(id)),
+    agentIds: first.agentIds.filter((id) => !startAgentSet.has(id)),
   };
+  const pickedSet = new Set(picked);
+  const sortedPickedRoles = sortRoles(roles.filter((r) => pickedSet.has(r.id)));
+  const roleByTarget = new Map<string, OrgRole>();
+  for (const r of sortedPickedRoles) {
+    for (const cid of r.channelIds ?? []) {
+      if (!roleByTarget.has(cid)) roleByTarget.set(cid, r);
+    }
+    for (const aid of r.agentIds ?? []) {
+      if (!roleByTarget.has(aid)) roleByTarget.set(aid, r);
+    }
+  }
   const set = (kind: keyof InviteStart, id: string, on: boolean) => {
     const without = (list: string[]) => list.filter((x) => x !== id);
     setAdded((a) => ({ ...a, [kind]: on ? [...without(a[kind]), id] : without(a[kind]) }));
@@ -84,10 +101,7 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
     /** The picked cargos' own channels and agents. */
     own,
     /** The first picked cargo that brings a channel or an agent, for its token's tip and its row. */
-    roleOf: (id: string) =>
-      sortRoles(
-        roles.filter((r) => picked.includes(r.id) && [...(r.channelIds ?? []), ...(r.agentIds ?? [])].includes(id)),
-      )[0],
+    roleOf: (id: string) => roleByTarget.get(id),
     set,
   };
 }
@@ -257,26 +271,43 @@ export function ChannelsField({
       ];
     }),
   ];
-  const known = new Set(categories.map((g) => g.id));
   const order = (list: Channel[]) =>
-    [...list].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name));
-  const cargoNames = sortRoles(choices.roles.filter((r) => choices.roleIds.includes(r.id))).map((r) => r.name);
+    list.sort((a, b) => {
+      const diff = (a.position ?? 0) - (b.position ?? 0);
+      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+    });
+  const pickedRoleIds = new Set(choices.roleIds);
+  const cargoNames = sortRoles(choices.roles.filter((r) => pickedRoleIds.has(r.id))).map((r) => r.name);
+  const roleChannels: Channel[] = [];
+  const looseChannels: Channel[] = [];
+  const byCategory = new Map<string, Channel[]>();
+  for (const g of categories) byCategory.set(g.id, []);
+  for (const c of offered) {
+    if (fromRole.has(c.id)) roleChannels.push(c);
+    else if (c.categoryId && byCategory.has(c.categoryId)) byCategory.get(c.categoryId)?.push(c);
+    else looseChannels.push(c);
+  }
   const groups = [
     {
       name: t("invites.groupRole", { count: cargoNames.length, roles: joinNames(cargoNames, t) }),
-      list: order(offered.filter((c) => fromRole.has(c.id))),
+      list: order(roleChannels),
     },
     {
       name: personal ? t("invites.channelsPersonal") : t("shell.channels"),
-      list: order(offered.filter((c) => !fromRole.has(c.id) && (!c.categoryId || !known.has(c.categoryId)))),
+      list: order(looseChannels),
     },
     ...[...categories]
       .sort((a, b) => a.position - b.position)
-      .map((g) => ({ name: g.name, list: order(offered.filter((c) => !fromRole.has(c.id) && c.categoryId === g.id)) })),
+      .map((g) => ({ name: g.name, list: order(byCategory.get(g.id) ?? []) })),
   ].filter((g) => g.list.length > 0);
+  const rosterById = new Map<string, (typeof rosters)[number]["data"]>();
+  for (let i = 0; i < offered.length; i++) {
+    const ch = offered[i];
+    if (ch) rosterById.set(ch.id, rosters[i]?.data);
+  }
   const said = (c: Channel) => {
     if (c.visibility === "private" && c.isMember) return t("members.dialog.where.private");
-    const roster = rosters[offered.indexOf(c)]?.data;
+    const roster = rosterById.get(c.id);
     if (!roster) return " ";
     const agents = roster.filter((m) => m.type === "agent").flatMap((m) => dir.agentById.get(m.id) ?? []);
     const people = roster.filter((m) => m.type === "person").length;
@@ -292,6 +323,7 @@ export function ChannelsField({
       .filter(Boolean)
       .join(" · ");
   };
+  const startChannelIds = new Set(choices.start.channelIds);
   const rows: ChipFieldOption[] = groups.flatMap((g) =>
     g.list.map((c) => ({
       value: c.id,
@@ -299,7 +331,7 @@ export function ChannelsField({
       leading: <Icon name={icon(c)} size={16} />,
       description: said(c),
       group: g.name,
-      picked: choices.start.channelIds.includes(c.id),
+      picked: startChannelIds.has(c.id),
     })),
   );
   const label = personal ? t("invites.channelsPersonal") : t("invites.channels");
@@ -385,6 +417,7 @@ export function AgentsField({
     }),
   ];
   const agentsGroup = t("invites.agents");
+  const startAgentIds = new Set(choices.start.agentIds);
   const rows: ChipFieldOption[] = [
     ...(right
       ? [
@@ -407,13 +440,14 @@ export function AgentsField({
         leading: <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />,
         description: a.role ?? "",
         group: agentsGroup,
-        picked: choices.start.agentIds.includes(a.id),
+        picked: startAgentIds.has(a.id),
       })),
   ];
   const label = t("invites.agents");
   const lineId = `${id}-line`;
+  const pickedRoleIds = new Set(choices.roleIds);
   const admin = sortRoles(
-    choices.roles.filter((r) => choices.roleIds.includes(r.id) && r.permissions.includes("administrator")),
+    choices.roles.filter((r) => pickedRoleIds.has(r.id) && r.permissions.includes("administrator")),
   )[0];
   return (
     <Field label={label} id={id} hint={{ name: t("common.about", { label }), text: t("invites.agentsHint") }}>
@@ -470,6 +504,7 @@ export function changedChoices(choices: InviteChoices, channels: readonly Channe
 
 /** A role's mark for a row or a link: the first cargo's, or Todos' for a member. */
 export function MarkOf({ roles, ids, size }: { roles: readonly OrgRole[]; ids: readonly string[]; size: number }) {
-  const first = sortRoles(roles.filter((r) => ids.includes(r.id)))[0] ?? everyoneOf(roles);
+  const idSet = new Set(ids);
+  const first = sortRoles(roles.filter((r) => idSet.has(r.id)))[0] ?? everyoneOf(roles);
   return first ? <RoleMark color={first.color} icon={first.icon} size={size} /> : null;
 }

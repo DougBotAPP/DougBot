@@ -4,7 +4,7 @@ import { formatTime, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { editDiff, executorName, type MdLine, mdLines, newLineIndexes } from "@dougbot/client/lib/missions";
 import { codeAndBold, DetailsDialog, Diff, Icon, Segmented, Skeleton } from "@dougbot/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -23,6 +23,7 @@ const FOLDER = ".dougbot/";
 
 /** What each file was the last time this page drew it (new lines fade in after). */
 const seen = new Map<string, string>();
+const EMPTY_FRESH: ReadonlySet<number> = new Set();
 
 export function MissionFilesPanel({
   missionId,
@@ -56,8 +57,10 @@ export function MissionFilesPanel({
   const key = `${missionId}:${tab}`;
   // The lines new since we last drew this file, and when they came.
   const fresh = useMemo(() => newLineIndexes(seen.get(key), content), [key, content]);
-  const freshAt = useRef<string | null>(null);
-  if (fresh.size > 0) freshAt.current = file?.updatedAt ?? new Date().toISOString();
+  const [freshAt, setFreshAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (fresh.size > 0) setFreshAt(file?.updatedAt ?? new Date().toISOString());
+  }, [fresh, file?.updatedAt]);
   useEffect(() => {
     if (file?.content != null) seen.set(key, file.content);
   }, [key, file?.content]);
@@ -139,7 +142,7 @@ export function MissionFilesPanel({
             <MissionMarkdown
               content={content}
               fresh={fresh}
-              freshLabel={freshAt.current ? formatTime(i18n.language, freshAt.current) : ""}
+              freshLabel={freshAt ? formatTime(i18n.language, freshAt) : ""}
             />
           ) : (
             <p className="mi-md mi-md__empty">{t("missions.files.empty")}</p>
@@ -152,11 +155,11 @@ export function MissionFilesPanel({
 /** The `.dougbot/` files' Markdown: headings, checklists, bullets, quotes, paragraphs. */
 export function MissionMarkdown({
   content,
-  fresh = new Set(),
+  fresh = EMPTY_FRESH,
   freshLabel = "",
 }: {
   content: string;
-  fresh?: Set<number>;
+  fresh?: ReadonlySet<number>;
   freshLabel?: string;
 }) {
   const lines = useMemo(() => mdLines(content), [content]);

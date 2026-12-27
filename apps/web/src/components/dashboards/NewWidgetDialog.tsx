@@ -203,7 +203,9 @@ function NewWidgetBody({
   const confirming = useRef(false);
   const alive = useRef(true);
   const drop = useRef(remove.mutate);
-  drop.current = remove.mutate;
+  useEffect(() => {
+    drop.current = remove.mutate;
+  }, [remove.mutate]);
   useEffect(() => {
     alive.current = true;
     return () => {

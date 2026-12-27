@@ -3,7 +3,7 @@ import { useCatalog } from "@dougbot/client";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { type AgentColor, Icon, PixelSky, ProviderLogo, playAgentReaction, prefersReducedMotion } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/connector-icon";
@@ -46,37 +46,50 @@ export function SetupBand({
   const { t } = useTranslation();
   const catalog = useCatalog();
   const mark = useAgentThinks(agent)?.mark ?? null;
-  const host = useRef<HTMLDivElement>(null);
-  const face = useRef<HTMLSpanElement>(null);
+  const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
+  const [faceEl, setFaceEl] = useState<HTMLSpanElement | null>(null);
   const path = useRef<HTMLSpanElement>(null);
   const color = (agent.appearance?.color ?? "sky") as AgentColor;
   // Night until it can think; a dawn when it starts to while the band is in sight (never one on first load).
-  const seen = useRef<boolean | null>(null);
-  const dawnAt = useRef<number | null>(null);
-  const lit = useRef<Set<string>>(new Set());
-  const fresh = useRef<Set<string>>(new Set());
-  if (ready && seen.current === null) {
-    seen.current = thinks;
-    lit.current = new Set(apps.filter((a) => a.granted).map((a) => a.id));
-  }
-  if (ready && seen.current === false && thinks && dawnAt.current === null) dawnAt.current = performance.now();
-  fresh.current = new Set(apps.filter((a) => a.granted && !lit.current.has(a.id)).map((a) => a.id));
-  const reactKey = `band:${agent.id}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once it starts to think (the dawn), its hop
+  const [seen, setSeen] = useState<boolean | null>(null);
+  const [dawnAt, setDawnAt] = useState<number | null>(null);
+  const [lit, setLit] = useState<ReadonlySet<string>>(() => new Set());
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  const grantedKey = apps
+    .filter((a) => a.granted)
+    .map((a) => a.id)
+    .join(",");
   useEffect(() => {
-    if (dawnAt.current !== null && !prefersReducedMotion()) {
+    if (!ready) return;
+    const granted = grantedKey ? grantedKey.split(",") : [];
+    if (seen === null) {
+      setSeen(thinks);
+      setLit(new Set(granted));
+      return;
+    }
+    if (seen === false && thinks) {
+      setDawnAt((prev) => prev ?? performance.now());
+    }
+    const newlyLit = granted.filter((id) => !lit.has(id));
+    if (newlyLit.length > 0) {
+      setFresh(new Set(newlyLit));
+      setLit((prev) => new Set([...prev, ...newlyLit]));
+    } else {
+      setFresh((prev) => (prev.size === 0 ? prev : new Set()));
+    }
+  }, [ready, thinks, seen, grantedKey, lit]);
+  const reactKey = `band:${agent.id}`;
+  useEffect(() => {
+    if (dawnAt !== null && !prefersReducedMotion()) {
       const timer = setTimeout(() => playAgentReaction(reactKey, "up"), DAWN_MS / 2);
       return () => clearTimeout(timer);
     }
-  }, [reactKey, thinks]);
-  useEffect(() => {
-    for (const id of fresh.current) lit.current.add(id);
-  });
+  }, [reactKey, dawnAt]);
   const night = () => {
-    if (thinks && dawnAt.current === null) return 0;
     if (!thinks) return 1;
+    if (dawnAt === null) return 0;
     if (prefersReducedMotion()) return 0;
-    return Math.max(0, 1 - (performance.now() - (dawnAt.current ?? 0)) / DAWN_MS);
+    return Math.max(0, 1 - (performance.now() - dawnAt) / DAWN_MS);
   };
   // On a phone too narrow for every slot, the path scrolls sideways and fades where more is past its edge.
   useScrollEdges(path, [apps.length, needsAi], "x");
@@ -101,7 +114,7 @@ export function SetupBand({
   return (
     <div
       className="nac-band"
-      ref={host}
+      ref={setHostEl}
       // Not `data-day`: that marks the conversation's day dividers, which its floating date reads as a date.
       data-lit={thinks || undefined}
       // The trails in the brand's lime, never the agent's own color (docs/adr/doug-0055-redesign-vidro.md).
@@ -114,8 +127,8 @@ export function SetupBand({
           night,
           // The top of the chat's setup card, whose face is the raised surface.
           surface: "--surface-raised",
-          clear: () => [face.current, ...Array.from(host.current?.querySelectorAll(".nac-band__slot") ?? [])],
-          pool: facePool(host, () => [face.current]),
+          clear: () => [faceEl, ...Array.from(hostEl?.querySelectorAll(".nac-band__slot") ?? [])],
+          pool: facePool({ current: hostEl }, () => [faceEl]),
         })}
       />
       <span className="nac-band__stars" aria-hidden="true">
@@ -126,7 +139,7 @@ export function SetupBand({
           />
         ))}
       </span>
-      <span className="nac-band__agent" ref={face}>
+      <span className="nac-band__agent" ref={setFaceEl}>
         <AgentAvatar
           agentId={agent.id}
           name={agent.name}
@@ -149,9 +162,7 @@ export function SetupBand({
             <span
               className="nac-band__trail"
               data-lit={s.done || undefined}
-              data-fresh={
-                (s.done && (s.key === "ai" ? dawnAt.current !== null : fresh.current.has(s.key))) || undefined
-              }
+              data-fresh={(s.done && (s.key === "ai" ? dawnAt !== null : fresh.has(s.key))) || undefined}
             >
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <i key={i} />

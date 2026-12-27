@@ -27,6 +27,23 @@ export function DrivePicker({
   onClose: () => void;
   onPick: (artifact: Artifact) => void;
 }) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <DrivePickerOpen orgId={orgId} open={open} onClose={onClose} onPick={onPick} />;
+}
+
+function DrivePickerOpen({
+  orgId,
+  open,
+  onClose,
+  onPick,
+}: {
+  orgId: string;
+  open: boolean;
+  onClose: () => void;
+  onPick: (artifact: Artifact) => void;
+}) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   const query = useDeferredValue(q.trim());

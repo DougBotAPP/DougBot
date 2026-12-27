@@ -29,7 +29,9 @@ export function DevTerminal({ mission: m, dir, shown }: { mission: Mission; dir:
   const [broke, setBroke] = useState<Error | null>(null);
   // Where it opens is settled as it opens: the folder read again mustn't start another one.
   const folder = useRef(dir);
-  folder.current = dir;
+  useEffect(() => {
+    folder.current = dir;
+  }, [dir]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` opens it again
   useEffect(() => {

@@ -8,6 +8,8 @@ import { useOrg } from "./org-context";
 
 export type PickKey = `person:${string}` | `agent:${string}`;
 
+const EMPTY_EXCLUDE: ReadonlySet<PickKey> = new Set();
+
 export interface PickRow {
   key: PickKey;
   kind: "person" | "agent";
@@ -24,7 +26,7 @@ export interface PickRow {
  */
 export function useMemberRows(
   query: string,
-  exclude: Set<PickKey> = new Set(),
+  exclude: ReadonlySet<PickKey> = EMPTY_EXCLUDE,
   keep?: Set<PickKey>,
   { me: withMe = false }: { me?: boolean } = {},
 ) {

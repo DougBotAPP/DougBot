@@ -2,7 +2,7 @@ import type { Dashboard, Widget } from "@dougbot/client";
 import { useRemoveWidget } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogFooter } from "@dougbot/ui";
-import { useRef } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { useWidgetAgent, widgetTitle } from "./parts";
@@ -33,9 +33,9 @@ export function RemoveWidgetDialog({
   const toast = useToast();
   const remove = useRemoveWidget(orgId);
   // The last widget asked about stays drawn while the dialog closes.
-  const last = useRef<Widget | null>(widget);
-  if (widget) last.current = widget;
-  const shown = last.current;
+  const [last, setLast] = useState<Widget | null>(widget);
+  if (widget && widget !== last) setLast(widget);
+  const shown = widget ?? last;
   const { name } = useWidgetAgent(shown?.agentId ?? "");
   const title = shown ? widgetTitle(t, shown) : "";
   const scheduled = shown !== null && shown.schedule !== "manual";

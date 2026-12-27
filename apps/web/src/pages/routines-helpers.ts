@@ -5,6 +5,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { toYmd } from "@dougbot/client/lib/format";
 import { type RoutineFix, routineChannelOf } from "@dougbot/client/lib/routine-view";
 import { browserTimezone, onceParts, timezoneName } from "@dougbot/client/lib/routines";
+import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
@@ -24,6 +25,38 @@ export const hasFired = (r: Routine) => r.trigger.type === "once" && !r.active;
 /** A one-off that fired and whose run ended: shown muted, under "Concluídos" (while its run works, it is live). */
 export const isDoneOnce = (r: Routine) => hasFired(r) && !isAtWork(r);
 
+function createWhenFormatter(
+  t: TFunction,
+  language: string,
+  myZone: string,
+  today: string,
+  mailboxes: ReturnType<typeof useMailAccounts>["data"],
+) {
+  const labels = new WeakMap<Routine["trigger"], string>();
+  const describe = (routine: Routine) => {
+    const { trigger } = routine;
+    if (trigger.type === "email") return emailWhen(t, routine, mailboxes);
+    if (trigger.type === "connector") return connectorWhen(t, routine);
+    if (trigger.type === "webhook") return t("routines.webhook.when");
+    if (trigger.type === "event") return t(`routines.event.${trigger.event}`);
+    const zone = trigger.timezone || "UTC";
+    const zoneNote = zone !== myZone ? ` (${timezoneName(zone, language)})` : "";
+    if (trigger.type === "once")
+      return t("routines.once", { ...onceParts(language, trigger.at, zone), zone: zoneNote });
+    const schedule = trigger.rule
+      ? ruleSentence(t, language, fromApiRule(trigger.rule, today), new Date(), false)
+      : cronSentence(t, trigger.cron);
+    return `${schedule}${zoneNote}`;
+  };
+  return (routine: Routine) => {
+    const label = labels.get(routine.trigger);
+    if (label !== undefined) return label;
+    const value = describe(routine);
+    labels.set(routine.trigger, value);
+    return value;
+  };
+}
+
 /** "Quando" in words, in the routine's zone (the zone shows only when it isn't mine). */
 export function useWhen(hasEmail = true) {
   const { t, i18n } = useTranslation();
@@ -33,31 +66,10 @@ export function useWhen(hasEmail = true) {
   const myZone = actors.dir.memberById.get(me.user.id)?.timezone || browserTimezone() || "UTC";
   const language = i18n.language;
   const today = toYmd(new Date());
-  return useMemo(() => {
-    const labels = new WeakMap<Routine["trigger"], string>();
-    const describe = (routine: Routine) => {
-      const { trigger } = routine;
-      if (trigger.type === "email") return emailWhen(t, routine, mailboxes);
-      if (trigger.type === "connector") return connectorWhen(t, routine);
-      if (trigger.type === "webhook") return t("routines.webhook.when");
-      if (trigger.type === "event") return t(`routines.event.${trigger.event}`);
-      const zone = trigger.timezone || "UTC";
-      const zoneNote = zone !== myZone ? ` (${timezoneName(zone, language)})` : "";
-      if (trigger.type === "once")
-        return t("routines.once", { ...onceParts(language, trigger.at, zone), zone: zoneNote });
-      const schedule = trigger.rule
-        ? ruleSentence(t, language, fromApiRule(trigger.rule, today), new Date(), false)
-        : cronSentence(t, trigger.cron);
-      return `${schedule}${zoneNote}`;
-    };
-    return (routine: Routine) => {
-      const label = labels.get(routine.trigger);
-      if (label !== undefined) return label;
-      const value = describe(routine);
-      labels.set(routine.trigger, value);
-      return value;
-    };
-  }, [language, mailboxes, myZone, t, today]);
+  return useMemo(
+    () => createWhenFormatter(t, language, myZone, today, mailboxes),
+    [language, mailboxes, myZone, t, today],
+  );
 }
 
 export function routineTitle(r: Pick<Routine, "name" | "prompt">) {

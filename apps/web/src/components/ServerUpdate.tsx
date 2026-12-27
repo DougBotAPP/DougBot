@@ -240,6 +240,25 @@ export function ServerUpdateDialog({
   notice?: ServerUpdateNotice | null;
   reload?: () => void;
 }) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  if (!mounted) return null;
+  return <ServerUpdateDialogOpen open={open} onClose={onClose} update={update} notice={notice} reload={reload} />;
+}
+
+function ServerUpdateDialogOpen({
+  open,
+  onClose,
+  update,
+  notice,
+  reload = defaultReload,
+}: {
+  open: boolean;
+  onClose: () => void;
+  update: ServerUpdate;
+  notice?: ServerUpdateNotice | null;
+  reload?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const flow = useServerUpdateFlow({ reload });
   const instance = useQuery(instanceQuery(useApi())).data;

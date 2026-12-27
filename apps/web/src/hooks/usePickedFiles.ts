@@ -27,7 +27,9 @@ export const dropPreviews = (files: readonly Picked[]) => {
 export function useDropAnywhere(onFiles: (files: File[]) => void, off: boolean) {
   const [over, setOver] = useState(false);
   const latest = useRef(onFiles);
-  latest.current = onFiles;
+  useEffect(() => {
+    latest.current = onFiles;
+  });
   useEffect(() => {
     if (off) return;
     const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");

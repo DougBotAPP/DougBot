@@ -14,6 +14,16 @@ export interface RailStep {
   note?: string;
 }
 
+function revealStep(ol: HTMLOListElement, index: number) {
+  const child = ol.children[index];
+  if (!child) return;
+  if (ol.clientWidth > 0 && ol.scrollWidth <= ol.clientWidth) return;
+  const step = child.getBoundingClientRect();
+  const box = ol.getBoundingClientRect();
+  if (step.right > box.right) ol.scrollLeft += step.right - box.right;
+  else if (step.left < box.left) ol.scrollLeft -= box.left - step.left;
+}
+
 /**
  * The numbered steps of a stepped flow on the rail (onboarding, "Criar
  * agente"): a line joins the markers and fills up to where you are, the
@@ -40,22 +50,31 @@ export function StepRail({
   // A step bar wider than its screen (a phone's) scrolls sideways to keep the current step in sight, as the step
   // changes and as the window narrows; the page itself never scrolls for it.
   const strip = useRef<HTMLOListElement>(null);
+  const currentRef = useRef(current);
+  useLayoutEffect(() => {
+    currentRef.current = current;
+    const ol = strip.current;
+    if (ol) revealStep(ol, current);
+  }, [current]);
   useLayoutEffect(() => {
     const ol = strip.current;
-    if (!ol) return;
-    const reveal = () => {
-      const step = ol.children[current]?.getBoundingClientRect();
-      const box = ol.getBoundingClientRect();
-      if (!step) return;
-      if (step.right > box.right) ol.scrollLeft += step.right - box.right;
-      else if (step.left < box.left) ol.scrollLeft -= box.left - step.left;
-    };
-    reveal();
-    if (typeof ResizeObserver === "undefined") return;
-    const resized = new ResizeObserver(reveal);
+    if (!ol || typeof ResizeObserver === "undefined") return;
+    let lastWidth: number | null = null;
+    const resized = new ResizeObserver((entries) => {
+      const entryWidth = entries?.[0]?.contentRect?.width;
+      if (entryWidth !== undefined) {
+        if (lastWidth === null) {
+          lastWidth = entryWidth;
+          return;
+        }
+        if (entryWidth === lastWidth) return;
+        lastWidth = entryWidth;
+      }
+      revealStep(ol, currentRef.current);
+    });
     resized.observe(ol);
     return () => resized.disconnect();
-  }, [current]);
+  }, []);
   return (
     <nav aria-label={label}>
       <ol className="onb__steps" ref={strip}>

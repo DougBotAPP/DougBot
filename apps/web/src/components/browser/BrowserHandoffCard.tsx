@@ -87,7 +87,9 @@ export function BrowserHandoffCard({ handoff }: { handoff: BrowserHandoff }) {
   // A notification asked for this request: take it (or show it, when it's already mine).
   const asked = useBrowserCardRequest({ handoffId: current.id });
   const latest = useRef({ take, waiting, show });
-  latest.current = { take, waiting, show };
+  useEffect(() => {
+    latest.current = { take, waiting, show };
+  });
   useEffect(() => {
     if (asked === null) return;
     if (latest.current.waiting) latest.current.take();

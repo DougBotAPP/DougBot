@@ -329,7 +329,9 @@ export function ReportTimeline({
   const pulls = pullRequestsIn(shown);
   const pullsKey = pulls.map((p) => p.n).join(",");
   const report = useRef(onPulls);
-  report.current = onPulls;
+  useEffect(() => {
+    report.current = onPulls;
+  }, [onPulls]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the pulls change only when their numbers do
   useEffect(() => report.current(pulls), [pullsKey]);
   const working = live ? runs : [];
