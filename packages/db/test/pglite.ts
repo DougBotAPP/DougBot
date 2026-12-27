@@ -548,9 +548,13 @@ class PooledPGlite extends StatementCachePGlite {
       // Clear any unclosed or aborted explicit transaction left by a test.
       await PGlite.prototype.exec.call(this, "ROLLBACK", { onNotice: () => {} });
       if (this.dirty.size > 0) {
-        const deletes = [...this.dirty].map((table) => `DELETE FROM "public"."${table.replaceAll('"', '""')}";`);
+        const quoted = [...this.dirty].map((table) => `"public"."${table.replaceAll('"', '""')}"`);
+        const deletes = quoted.map((table) => `DELETE FROM ${table};`);
         const batch = `SET session_replication_role = replica;\n${deletes.join("\n")}\nSET session_replication_role = origin;`;
         await PGlite.prototype.exec.call(this, batch, { onNotice: () => {} });
+        // Reclaim dead tuples and truncate empty heap pages back to 0 so subsequent tests observe fresh-table
+        // insertion-order `ctid` layout even on unordered `SELECT *` queries (and zero WASM heap bloat across shards).
+        await PGlite.prototype.exec.call(this, `VACUUM ${quoted.join(", ")};`, { onNotice: () => {} });
         this.dirty.clear();
       }
       return true;
