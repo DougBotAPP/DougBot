@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { XcodeBlocked, XcodeFix, XcodeFixKind } from "@dougbot/adapters/machine-protocol";
@@ -131,15 +132,19 @@ export class XcodeFixer {
     child.stderr?.on("data", (chunk: Buffer) => {
       said = `${said}${chunk.toString("utf8")}`.slice(-2000);
     });
-    const readStep = () => {
+    let readingStep = false;
+    const applyStep = (raw: string) => {
+      if (this.child !== child || !this.fix) return;
+      const step = Number.parseInt(raw, 10) || 0;
+      if (step > this.fix.step) this.fix = { ...this.fix, state: "running", step: Math.min(step, XCODE_FIX_STEPS) };
+    };
+    const readStepSync = () => {
       if (!stepFile || this.child !== child || !this.fix) return;
-      let step = 0;
       try {
-        step = Number.parseInt(readFileSync(stepFile, "utf8"), 10) || 0;
+        applyStep(readFileSync(stepFile, "utf8"));
       } catch {
         // not written yet: the password window is still open
       }
-      if (step > this.fix.step) this.fix = { ...this.fix, state: "running", step: Math.min(step, XCODE_FIX_STEPS) };
     };
     const stopWith = (state: XcodeFix["state"], message?: string) => {
       if (this.child !== child || !this.fix) return;
@@ -147,19 +152,34 @@ export class XcodeFixer {
       this.end();
       killTree(child, "SIGTERM");
     };
-    this.timers.push(
-      setInterval(readStep, POLL_MS),
-      setTimeout(() => {
-        readStep();
-        if (this.fix?.state === "asking") stopWith("no_answer");
-      }, this.opts.askMs ?? XCODE_FIX_ASK_MS),
-      setTimeout(() => stopWith("failed", "It took too long"), this.opts.runMs ?? XCODE_FIX_RUN_MS),
-    );
+    if (kind === "select" && stepFile) {
+      const targetStepFile = stepFile;
+      const readStepAsync = () => {
+        if (readingStep || this.child !== child || !this.fix) return;
+        readingStep = true;
+        void readFile(targetStepFile, "utf8")
+          .then(applyStep, () => undefined)
+          .finally(() => {
+            readingStep = false;
+          });
+      };
+      this.timers.push(
+        setInterval(readStepAsync, POLL_MS),
+        setTimeout(() => {
+          void readFile(targetStepFile, "utf8")
+            .then(applyStep, () => undefined)
+            .finally(() => {
+              if (this.child === child && this.fix?.state === "asking") stopWith("no_answer");
+            });
+        }, this.opts.askMs ?? XCODE_FIX_ASK_MS),
+      );
+    }
+    this.timers.push(setTimeout(() => stopWith("failed", "It took too long"), this.opts.runMs ?? XCODE_FIX_RUN_MS));
     for (const t of this.timers) t.unref?.();
     const events = child as unknown as EventEmitter;
     const finish = (code: number | null) => {
       if (this.child !== child || !this.fix) return;
-      readStep();
+      readStepSync();
       const fix = this.fix;
       // "execution error: User canceled. (-128)": Cancel in the password window.
       const last =

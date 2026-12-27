@@ -1,4 +1,5 @@
-import { chmodSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { chmod, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FetchFn } from "./pairing";
 
@@ -38,16 +39,21 @@ export function removeCachedLogo(home: string) {
   rmSync(orgLogoPath(home), { force: true });
 }
 
-function writeCachedLogo(home: string, logo: CachedLogo) {
+async function writeCachedLogo(home: string, logo: CachedLogo) {
   const file = orgLogoPath(home);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(logo), { mode: 0o600 });
   try {
-    chmodSync(tmp, 0o600);
-  } catch {
-    // Windows
+    await writeFile(tmp, JSON.stringify(logo), { mode: 0o600 });
+    try {
+      await chmod(tmp, 0o600);
+    } catch {
+      // Windows
+    }
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
   }
-  renameSync(tmp, file);
 }
 
 /** `data:image/png;base64,…` for the app; null for a type the app shouldn't draw. */
@@ -82,7 +88,10 @@ export async function syncOrgLogo(opts: {
   } catch {
     return cached;
   }
-  if (res.status === 304) return cached;
+  if (res.status === 304) {
+    await res.body?.cancel().catch(() => undefined);
+    return cached;
+  }
   const drop = () => {
     removeCachedLogo(home);
     return null;
@@ -111,7 +120,7 @@ export async function syncOrgLogo(opts: {
   const logo: CachedLogo = { etag, contentType, base64: Buffer.from(bytes).toString("base64") };
   if (cached && cached.etag === logo.etag && cached.base64 === logo.base64) return cached;
   try {
-    writeCachedLogo(home, logo);
+    await writeCachedLogo(home, logo);
   } catch {
     // kept in memory until the next connection
   }

@@ -125,8 +125,16 @@ const HOOKS = {
   [TOOL_BATCH_HOOK]: { event: "PostToolBatch", hint: unlistedToolHint },
 } as const;
 
+const HOOK_PREFIX = "dougbot_tool_";
+
 /** Whether a line may be one of our hooks' calls, before it is read as JSON. */
-export const mayBeOurHook = (line: string) => line.includes(TOOL_SEARCH_HOOK) || line.includes(TOOL_BATCH_HOOK);
+export function mayBeOurHook(line: string): boolean {
+  for (let i = line.indexOf(HOOK_PREFIX); i >= 0; i = line.indexOf(HOOK_PREFIX, i + HOOK_PREFIX.length)) {
+    const at = i + HOOK_PREFIX.length;
+    if (line.startsWith("search", at) || line.startsWith("batch", at)) return true;
+  }
+  return false;
+}
 
 /** The CLI's `hook_callback` for one of our hooks, answered; null for any other control request. */
 export function answerToolHook(ev: Record<string, unknown>, tools: readonly string[]): string | null {

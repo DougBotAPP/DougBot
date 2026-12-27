@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { access, chmod, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   type AgentScope,
   type BrainRouteRequest,
@@ -321,9 +322,9 @@ export class AccountBrains {
     try {
       const d = await this.delegated(account, agent, user, signal);
       const at = await d.where();
-      room = mkdtempSync(path.join(d.room, "route-"));
+      room = await mkdtemp(path.join(d.room, "route-"));
       // Read by the sign-in's user through the default ACL on its room, which this mode unmasks.
-      chmodSync(room, 0o750);
+      await chmod(room, 0o750);
       const reply = await routeWithPlan(
         { ...req, prompt: neutralizeCliInput(req.prompt) },
         { brains: this.brains, signal, shared: { home: d.configDir, dir: room, launch: () => d.launch(at.cwd) } },
@@ -331,7 +332,7 @@ export class AccountBrains {
       return redactDeep(reply, redactTokenShapes) as typeof reply;
     } finally {
       release();
-      if (room) rmSync(room, { recursive: true, force: true });
+      if (room) await rm(room, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 
@@ -375,8 +376,17 @@ export class AccountBrains {
     if (shared?.refresh !== "B" || !shared.refreshLock) return;
     const lock = path.join(configDir, shared.refreshLock);
     const until = Date.now() + REFRESH_WAIT_MS;
-    while (existsSync(lock) && Date.now() < until && !signal.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, REFRESH_POLL_MS));
+    while (!signal.aborted && Date.now() < until) {
+      try {
+        await access(lock);
+      } catch {
+        return;
+      }
+      try {
+        await sleep(Math.min(REFRESH_POLL_MS, Math.max(1, until - Date.now())), undefined, { signal });
+      } catch {
+        return;
+      }
     }
   }
 }

@@ -41,7 +41,10 @@ export function createGarageStorageHost(options: GarageStorageHostOptions): Stor
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: AbortSignal.timeout(20_000),
     });
-    if (res.status === 404) return null;
+    if (res.status === 404) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
     const text = await res.text();
     if (!res.ok) {
       let code = "";

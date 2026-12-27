@@ -50,8 +50,10 @@ export function isCompiled(p: ProcessShape, resolve: (p: string) => string = rea
 
 /** The argv that starts this runner: `[runtime, script]`, or `[binary]` when compiled. */
 export function selfCommand(p: ProcessShape, resolve: (p: string) => string = real): string[] {
-  if (isCompiled(p, resolve)) return [p.execPath];
-  return [p.execPath, resolve(p.argv1 as string)];
+  if (isBunfsPath(p.bunMain) || isBunfsPath(p.argv1) || !p.argv1) return [p.execPath];
+  const script = resolve(p.argv1);
+  if (script === resolve(p.execPath)) return [p.execPath];
+  return [p.execPath, script];
 }
 
 /** This process, as `isCompiled` and `selfCommand` see it. */
@@ -64,11 +66,27 @@ export function currentProcess(): ProcessShape {
   };
 }
 
+let cachedKey: string | undefined;
+let cachedCommand: readonly string[] = [];
+let cachedCompiled = false;
+
+function currentResolved() {
+  const p = currentProcess();
+  const key = `${p.execPath}\0${p.argv1 ?? ""}\0${p.bunMain ?? ""}`;
+  if (key !== cachedKey) {
+    const cmd = selfCommand(p);
+    cachedKey = key;
+    cachedCommand = cmd;
+    cachedCompiled = cmd.length === 1;
+  }
+  return { command: cachedCommand, compiled: cachedCompiled };
+}
+
 /** `selfCommand(currentProcess())`. */
-export const thisRunner = () => selfCommand(currentProcess());
+export const thisRunner = (): string[] => [...currentResolved().command];
 
 /** `isCompiled(currentProcess())`. */
-export const runningCompiled = () => isCompiled(currentProcess());
+export const runningCompiled = (): boolean => currentResolved().compiled;
 
 /** `Bun.Terminal` is there (Bun 1.3.5 and newer): the agents' desktops and terminals need it. */
 export const hasBunTerminal = () => typeof Bun !== "undefined" && "Terminal" in Bun;

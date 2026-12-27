@@ -30,7 +30,8 @@ import type { DataSocket } from "./streams";
  *   `terminalMaxMs` in any case. Nothing is kept: a new stream is a new shell.
  */
 
-const encode = (text: string) => new TextEncoder().encode(text);
+const ENCODER = new TextEncoder();
+const encode = (text: string) => ENCODER.encode(text);
 const SKIPPED = encode("\r\n[output skipped: too fast]\r\n");
 /** A shell told to hang up is killed this long after. */
 const KILL_GRACE_MS = 3000;
@@ -250,6 +251,7 @@ export class Terminals {
     };
     this.live.add(live);
     let pty: Pty | null = null;
+    let drain: ReturnType<typeof setInterval> | undefined;
     try {
       const user = await this.opts.user(agent);
       if (this.system.uid === 0 && user.prefix.length === 0) throw new RunnerError("terminal_unavailable", NOT_AS_ROOT);
@@ -258,7 +260,6 @@ export class Terminals {
       const early: Uint8Array[] = [];
       let earlyBytes = 0;
       let skipping = false;
-      let drain: ReturnType<typeof setInterval> | undefined;
       let last = Date.now();
       const drained = () => {
         if (!socket || socket.bufferedAmount > limits.bufferMax / 2) return;
@@ -274,6 +275,7 @@ export class Terminals {
         if ((socket ? socket.bufferedAmount : earlyBytes) > limits.bufferMax) {
           skipping = true;
           drain = setInterval(drained, DRAIN_POLL_MS);
+          drain.unref?.();
           return;
         }
         if (socket) socket.send(bytes);
@@ -352,6 +354,8 @@ export class Terminals {
         );
       });
     } catch (err) {
+      clearInterval(drain);
+      drain = undefined;
       this.live.delete(live);
       if (pty) {
         pty.hangup();

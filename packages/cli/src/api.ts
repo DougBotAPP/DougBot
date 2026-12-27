@@ -42,6 +42,7 @@ export async function discover(server: string, fetcher: Fetch): Promise<Endpoint
     throw new CliError("cli.unreachable", server);
   }
   const found = res.ok ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
+  if (!res.ok) await res.body?.cancel().catch(() => {});
   const at = (key: string) => (typeof found?.[key] === "string" ? (found[key] as string) : null);
   const issuer = at("issuer");
   const [authorize, token, register] = ["authorization_endpoint", "token_endpoint", "registration_endpoint"].map(at);
@@ -168,16 +169,19 @@ export function createClient({ store, signIn, kept, fetch: fetcher = fetch, wait
         continue;
       }
       if (res.status === 401) {
+        await res.body?.cancel().catch(() => {});
         if (renewed) throw signedOut();
         renewed = true;
         await renew();
         continue;
       }
       if (res.status === 429 && attempt < 4) {
+        await res.body?.cancel().catch(() => {});
         await wait(Math.min(Number(res.headers.get("retry-after")) || 5, 60) * 1_000);
         continue;
       }
       if (res.status >= 500) {
+        await res.body?.cancel().catch(() => {});
         if (!again) throw new CliError(options.read ? "cli.unreachable" : "cli.unanswered", now.server);
         await wait(1_000 * 2 ** attempt);
         continue;

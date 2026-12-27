@@ -284,8 +284,14 @@ export async function fetchPlanKeyUsage(
       redirect: "error",
       signal: AbortSignal.timeout(opts.timeoutMs ?? USAGE_PROBE_TIMEOUT_MS),
     });
-    if (res.status === 429) return "backoff";
-    if (!res.ok) return null;
+    if (res.status === 429) {
+      await res.body?.cancel().catch(() => {});
+      return "backoff";
+    }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
     return snapshot(windows(await res.json()), "probe", opts.now ?? Date.now());
   } catch {
     return null;
@@ -337,10 +343,12 @@ export function jsonLines<T>(
       return;
     }
     let done = false;
+    let lines: ReturnType<typeof createInterface> | undefined;
     const finish = (v: T | null) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      lines?.close();
       killTree(child, "SIGKILL");
       resolve(v);
     };
@@ -361,7 +369,7 @@ export function jsonLines<T>(
     }
     (child as unknown as EventEmitter).on("error", () => finish(null));
     if (!child.stdout) return finish(null);
-    const lines = createInterface({ input: child.stdout, crlfDelay: Number.POSITIVE_INFINITY });
+    lines = createInterface({ input: child.stdout, crlfDelay: Number.POSITIVE_INFINITY });
     const events = lines as unknown as EventEmitter;
     events.on("line", (line: string) => {
       let msg: unknown;
@@ -507,79 +515,89 @@ const AGY_UNTOUCHED_TOLERANCE_MS = 60_000;
  * `agy usage --json` output (Antigravity CLI 1.5.22+): `{ status: "SUCCESS", command: { name: "usage", data: { groups } } }`.
  * Rejects prompt responses (`num_turns > 0` / `conversation_id`) if `/usage` was run as a chat prompt instead of a command.
  */
-function antigravityUsageJson(text: string, source: PlanUsage["source"], now: number): PlanUsage | "prompt_ran" | null {
-  const candidates = [
-    text.trim(),
-    ...text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith("{")),
-  ].filter(Boolean);
-  for (const raw of candidates) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      continue;
-    }
-    if (!isObj(parsed)) continue;
-    if (
-      (typeof parsed.num_turns === "number" && parsed.num_turns > 0) ||
-      (typeof parsed.conversation_id === "string" && parsed.conversation_id.trim() !== "")
-    ) {
-      return "prompt_ran";
-    }
-    const cmd = isObj(parsed.command) ? parsed.command : null;
-    const data = cmd && cmd.name === "usage" && isObj(cmd.data) ? cmd.data : null;
-    if (parsed.status !== "SUCCESS" || !data || !Array.isArray(data.groups)) continue;
+function parseAntigravityUsageRaw(
+  raw: string,
+  source: PlanUsage["source"],
+  now: number,
+): PlanUsage | "prompt_ran" | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(parsed)) return null;
+  if (
+    (typeof parsed.num_turns === "number" && parsed.num_turns > 0) ||
+    (typeof parsed.conversation_id === "string" && parsed.conversation_id.trim() !== "")
+  ) {
+    return "prompt_ran";
+  }
+  const cmd = isObj(parsed.command) ? parsed.command : null;
+  const data = cmd && cmd.name === "usage" && isObj(cmd.data) ? cmd.data : null;
+  if (parsed.status !== "SUCCESS" || !data || !Array.isArray(data.groups)) return null;
 
-    const read: {
-      where: string;
-      isGeminiPlan: boolean;
-      which: "five_hour" | "seven_day";
-      used: number;
-      at: string | undefined;
-    }[] = [];
-    for (const g of data.groups) {
-      if (!isObj(g) || !Array.isArray(g.buckets)) continue;
-      const where = typeof g.name === "string" ? g.name.trim() : "";
-      for (const b of g.buckets) {
-        if (!isObj(b) || b.disabled === true) continue;
-        const remaining = finite(b.remaining_fraction);
-        if (remaining === undefined) continue;
-        const which =
-          b.window === "5h" ? ("five_hour" as const) : b.window === "weekly" ? ("seven_day" as const) : null;
-        if (!which) continue;
-        const id = typeof b.id === "string" ? b.id.trim() : "";
-        const isGeminiBucket =
-          id.startsWith("gemini-") && !id.startsWith("gemini-argon-") && !id.startsWith("gemini-carbon-");
-        let at = resetIso(b.reset_time);
-        if (at && remaining === 1 && b.description === undefined) {
-          const resetMs = Date.parse(at);
-          const winMs = which === "five_hour" ? AGY_FIVE_HOUR_MS : AGY_WEEKLY_MS;
-          if (Math.abs(resetMs - now - winMs) <= AGY_UNTOUCHED_TOLERANCE_MS) at = undefined;
-        }
-        read.push({
-          where: where || id,
-          isGeminiPlan: /^gemini models?$/i.test(where) || isGeminiBucket,
-          which,
-          used: (1 - remaining) * 100,
-          at,
-        });
+  const read: {
+    where: string;
+    isGeminiPlan: boolean;
+    which: "five_hour" | "seven_day";
+    used: number;
+    at: string | undefined;
+  }[] = [];
+  for (const g of data.groups) {
+    if (!isObj(g) || !Array.isArray(g.buckets)) continue;
+    const where = typeof g.name === "string" ? g.name.trim() : "";
+    for (const b of g.buckets) {
+      if (!isObj(b) || b.disabled === true) continue;
+      const remaining = finite(b.remaining_fraction);
+      if (remaining === undefined) continue;
+      const which = b.window === "5h" ? ("five_hour" as const) : b.window === "weekly" ? ("seven_day" as const) : null;
+      if (!which) continue;
+      const id = typeof b.id === "string" ? b.id.trim() : "";
+      const isGeminiBucket =
+        id.startsWith("gemini-") && !id.startsWith("gemini-argon-") && !id.startsWith("gemini-carbon-");
+      let at = resetIso(b.reset_time);
+      if (at && remaining === 1 && b.description === undefined) {
+        const resetMs = Date.parse(at);
+        const winMs = which === "five_hour" ? AGY_FIVE_HOUR_MS : AGY_WEEKLY_MS;
+        if (Math.abs(resetMs - now - winMs) <= AGY_UNTOUCHED_TOLERANCE_MS) at = undefined;
       }
+      read.push({
+        where: where || id,
+        isGeminiPlan: /^gemini models?$/i.test(where) || isGeminiBucket,
+        which,
+        used: (1 - remaining) * 100,
+        at,
+      });
     }
-    const planWhere =
-      read.find((r) => /^gemini models?$/i.test(r.where))?.where ?? read.find((r) => r.isGeminiPlan)?.where;
-    const windows = read.map(
-      ({ where, which, used, at }): PlanWindow => ({
-        ...(where !== planWhere && where
-          ? { kind: "other" as const, label: label(`${where} · ${which === "five_hour" ? "5h" : "7d"}`) }
-          : { kind: which }),
-        usedPercent: percent(used),
-        ...(at ? { resetsAt: at } : {}),
-      }),
-    );
-    return snapshot(windows, source, now);
+  }
+  const planWhere =
+    read.find((r) => /^gemini models?$/i.test(r.where))?.where ?? read.find((r) => r.isGeminiPlan)?.where;
+  const windows = read.map(
+    ({ where, which, used, at }): PlanWindow => ({
+      ...(where !== planWhere && where
+        ? { kind: "other" as const, label: label(`${where} · ${which === "five_hour" ? "5h" : "7d"}`) }
+        : { kind: which }),
+      usedPercent: percent(used),
+      ...(at ? { resetsAt: at } : {}),
+    }),
+  );
+  return snapshot(windows, source, now);
+}
+
+function antigravityUsageJson(text: string, source: PlanUsage["source"], now: number): PlanUsage | "prompt_ran" | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{")) {
+    const whole = parseAntigravityUsageRaw(trimmed, source, now);
+    if (whole !== null) return whole;
+  }
+  if (!trimmed.includes("\n") && !trimmed.includes("\r")) return null;
+  for (const line of text.split(/\r?\n/)) {
+    const candidate = line.trim();
+    if (!candidate.startsWith("{") || candidate === trimmed) continue;
+    const result = parseAntigravityUsageRaw(candidate, source, now);
+    if (result !== null) return result;
   }
   return null;
 }

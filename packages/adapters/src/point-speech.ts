@@ -16,14 +16,18 @@ const qualifiedReviewAt = 10;
 const qualifiedEnding = / (?:sem clicar|without clicking|\S+ button|\S+,? por favor)[.!]?$/iu;
 const silentTail = 8;
 const separateAt = 45; // Match the provider's 900 ms boundary before accepting a second command.
+const EMPTY_BUF = Buffer.alloc(0);
+const SILENCE_FRAME = Buffer.alloc(frameBytes);
+const SILENCE_TAIL = Buffer.alloc(10 * frameBytes);
 
 function level(frame: Buffer) {
   let sum = 0;
   let peak = 0;
   for (let i = 0; i < frameBytes; i += 2) {
     const sample = frame.readInt16LE(i);
-    sum += sample ** 2;
-    peak = Math.max(peak, Math.abs(sample));
+    sum += sample * sample;
+    const abs = sample < 0 ? -sample : sample;
+    if (abs > peak) peak = abs;
   }
   return { power: sum / (frameBytes / 2), peak };
 }
@@ -39,8 +43,10 @@ export function pointSpeech(
   submit: (words: string) => undefined | (() => void),
   canPrepareClick?: (words: string) => boolean,
 ) {
-  let frames: Buffer[] = [];
-  let tail = Buffer.alloc(0);
+  const frames = new Array<Buffer | undefined>(maxFrames);
+  let frameHead = 0;
+  let frameCount = 0;
+  let tail: Buffer = EMPTY_BUF;
   let voiced = 0;
   let quiet = 0;
   let guardQuiet = 0;
@@ -69,8 +75,12 @@ export function pointSpeech(
     hold = 0;
     ready = undefined;
     discard();
-    frames = [];
-    tail = Buffer.alloc(0);
+    for (let i = 0; i < frameCount; i++) {
+      frames[(frameHead + i) % maxFrames] = undefined;
+    }
+    frameHead = 0;
+    frameCount = 0;
+    tail = EMPTY_BUF;
     voiced = quiet = guardQuiet = silent = previousPower = attempts = 0;
     lastVoicedPower = falling = 0;
     active = primed = exhausted = continuous = false;
@@ -116,9 +126,13 @@ export function pointSpeech(
     if (!(fading && attempts === 0) && quiet < prepareAt && (quiet < earlyPrepareAt || !silent || attempts === 2))
       return;
     attempts++;
-    const input = frames.slice(0, frames.length - quiet);
+    const count = Math.max(0, frameCount - quiet);
+    const input = new Array<Buffer>(count + 1);
+    for (let i = 0; i < count; i++) {
+      input[i] = frames[(frameHead + i) % maxFrames] ?? SILENCE_FRAME;
+    }
     // Keep the acoustic tail constant even when recognition overlaps the last part of the pause.
-    input.push(Buffer.alloc(10 * frameBytes));
+    input[count] = SILENCE_TAIL;
     const job = { controller: new AbortController() };
     candidate = job;
     void recognize(orgId, Buffer.concat(input), job.controller.signal)
@@ -160,15 +174,20 @@ export function pointSpeech(
       }
       return;
     }
-    if (!voiced && !loud && frames.length >= 10) frames.shift();
-    if (frames.length >= maxFrames - 10) {
+    if (!voiced && !loud && frameCount >= 10) {
+      frames[frameHead] = undefined;
+      frameHead = (frameHead + 1) % maxFrames;
+      frameCount--;
+    }
+    if (frameCount >= maxFrames - 10) {
       const keepListening = continuous && !primed;
       reset();
       continuous = active = keepListening;
       exhausted = true;
       return;
     }
-    frames.push(data);
+    frames[(frameHead + frameCount) % maxFrames] = data;
+    frameCount++;
     if (loud) {
       discard();
       voiced++;
@@ -215,7 +234,11 @@ export function pointSpeech(
       continuous = active = fromSilence;
       // Match the rolling 200 ms of context that later commands have. Real
       // microphone frames replace these zeros without waiting for more audio.
-      if (fromSilence) frames = Array<Buffer>(10).fill(Buffer.alloc(frameBytes));
+      if (fromSilence) {
+        for (let i = 0; i < 10; i++) frames[i] = SILENCE_FRAME;
+        frameHead = 0;
+        frameCount = 10;
+      }
     },
     listen(requireGap = false) {
       reset();
@@ -234,10 +257,10 @@ export function pointSpeech(
       prepare();
     },
     push(pcm: Uint8Array) {
-      const buf = tail.length ? Buffer.concat([tail, pcm]) : Buffer.from(pcm);
+      const buf = tail.length ? Buffer.concat([tail, pcm]) : pcm.byteLength ? Buffer.from(pcm) : EMPTY_BUF;
       let offset = 0;
       for (; offset + frameBytes <= buf.length; offset += frameBytes) frame(buf.subarray(offset, offset + frameBytes));
-      tail = Buffer.from(buf.subarray(offset));
+      tail = offset < buf.length ? Buffer.from(buf.subarray(offset)) : EMPTY_BUF;
       // A packet may also contain the first sound of a correction after the pause.
       if (!hold && ready) {
         const send = ready;

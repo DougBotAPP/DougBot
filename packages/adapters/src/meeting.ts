@@ -388,6 +388,12 @@ function mapMediaHttpError(status: number, context: string): MeetingBridgeError 
  * HTTP client for the self-hosted `(meeting-egress, meeting-bot)` pair pool (ADR doug-0126).
  * `workerUrls` accepts one or more comma-separated base URLs (`http://meeting-egress:8090`).
  */
+const PROBE_CACHE_TTL_MS = 1_500;
+
+function drain(res: Response | null | undefined): void {
+  void res?.body?.cancel().catch(() => {});
+}
+
 export function createHttpMeetingBridge(options: {
   workerUrls: string[];
   apiKey: string;
@@ -395,24 +401,56 @@ export function createHttpMeetingBridge(options: {
 }): MeetingBridge {
   const http = options.fetch ?? fetch;
   const urls = options.workerUrls.map((u) => u.trim().replace(/\/+$/, "")).filter(Boolean);
-  const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
-    authorization: `Bearer ${options.apiKey}`,
-    ...extra,
-  });
-  const mediaHeaders = (auth: MeetingMediaAuthHeaders, extra: Record<string, string> = {}) =>
-    headers({
-      "x-meeting-boot-id": auth.bootId,
-      "x-meeting-epoch": auth.epoch,
-      ...extra,
-    });
+  const normalizedUrls = new Map<string, string>();
+  for (const u of urls) normalizedUrls.set(u, u);
+  const normalizeBase = (workerUrl: string): string => {
+    let base = normalizedUrls.get(workerUrl);
+    if (base === undefined) {
+      base = workerUrl.replace(/\/+$/, "");
+      if (normalizedUrls.size < 64) normalizedUrls.set(workerUrl, base);
+    }
+    return base;
+  };
+  const authorization = `Bearer ${options.apiKey}`;
+  const baseHeaders: Record<string, string> = { authorization };
+  const jsonHeaders: Record<string, string> = { authorization, "content-type": "application/json" };
+  const mediaHeaders = (auth: MeetingMediaAuthHeaders, contentType?: string): Record<string, string> =>
+    contentType
+      ? {
+          authorization,
+          "x-meeting-boot-id": auth.bootId,
+          "x-meeting-epoch": auth.epoch,
+          "content-type": contentType,
+        }
+      : {
+          authorization,
+          "x-meeting-boot-id": auth.bootId,
+          "x-meeting-epoch": auth.epoch,
+        };
+  const probeCache = new Map<string, { value: MeetingWorkerHealth; expiresAt: number }>();
+
+  const deleteTunnel = (base: string, sessionId: string) =>
+    http(`${base}/v1/tunnels/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      headers: baseHeaders,
+      signal: AbortSignal.timeout(5_000),
+    })
+      .then((res) => drain(res))
+      .catch(() => {});
 
   async function probeWorker(workerUrl: string): Promise<MeetingWorkerHealth | null> {
+    const cached = probeCache.get(workerUrl);
+    if (cached && Date.now() < cached.expiresAt) return cached.value;
     try {
       const res = await http(`${workerUrl}/health`, {
-        headers: headers(),
+        headers: baseHeaders,
         signal: AbortSignal.timeout(5_000),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        drain(res);
+        probeCache.delete(workerUrl);
+        return null;
+      }
       const body = (await res.json()) as {
         protocolVersion?: number;
         workerId?: string;
@@ -423,9 +461,12 @@ export function createHttpMeetingBridge(options: {
         account?: boolean;
         media?: unknown;
       };
-      if (typeof body.protocolVersion !== "number" || typeof body.bootId !== "string") return null;
+      if (typeof body.protocolVersion !== "number" || typeof body.bootId !== "string") {
+        probeCache.delete(workerUrl);
+        return null;
+      }
       const media = parseMediaCapabilities(body.media);
-      return {
+      const value: MeetingWorkerHealth = {
         workerId: body.workerId || workerUrl,
         workerUrl,
         protocolVersion: body.protocolVersion,
@@ -438,19 +479,22 @@ export function createHttpMeetingBridge(options: {
         account: body.account === true,
         ...(media ? { media } : {}),
       };
+      probeCache.set(workerUrl, { value, expiresAt: Date.now() + PROBE_CACHE_TTL_MS });
+      return value;
     } catch {
+      probeCache.delete(workerUrl);
       return null;
     }
   }
 
   const media: MeetingMediaBridge = {
     async startSpeech(workerUrl, sessionId, turnId, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}`,
         {
           method: "PUT",
-          headers: mediaHeaders(opts, { "content-type": "application/json" }),
+          headers: mediaHeaders(opts, "application/json"),
           body: JSON.stringify({
             sampleRate: opts.sampleRate ?? MEETING_MEDIA_DEFAULTS.sampleRate,
             channels: opts.channels ?? MEETING_MEDIA_DEFAULTS.channels,
@@ -459,28 +503,34 @@ export function createHttpMeetingBridge(options: {
           signal: AbortSignal.timeout(5_000),
         },
       );
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting startSpeech");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting startSpeech");
+      }
       return (await res.json()) as MeetingMediaReceipt;
     },
 
     async pushSpeechPcm(workerUrl, sessionId, turnId, seq, pcm, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const finalFlag = opts.final ? "1" : "0";
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}/pcm/${seq}?final=${finalFlag}`,
         {
           method: "PUT",
-          headers: mediaHeaders(opts, { "content-type": "application/octet-stream" }),
+          headers: mediaHeaders(opts, "application/octet-stream"),
           body: pcm as Uint8Array<ArrayBuffer>,
           signal: AbortSignal.timeout(3_000),
         },
       );
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushSpeechPcm");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting pushSpeechPcm");
+      }
       return (await res.json()) as MeetingMediaReceipt;
     },
 
     async stopSpeech(workerUrl, sessionId, turnId, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/speech/${encodeURIComponent(turnId)}`,
         {
@@ -489,18 +539,19 @@ export function createHttpMeetingBridge(options: {
           signal: AbortSignal.timeout(3_000),
         },
       );
+      drain(res);
       if (!res.ok && res.status !== 404 && res.status !== 409) {
         throw mapMediaHttpError(res.status, "Meeting stopSpeech");
       }
     },
 
     async startScreen(workerUrl, sessionId, shareId, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}`,
         {
           method: "PUT",
-          headers: mediaHeaders(opts, { "content-type": "application/json" }),
+          headers: mediaHeaders(opts, "application/json"),
           body: JSON.stringify({
             width: opts.width ?? MEETING_MEDIA_DEFAULTS.maxWidth,
             height: opts.height ?? MEETING_MEDIA_DEFAULTS.maxHeight,
@@ -512,44 +563,53 @@ export function createHttpMeetingBridge(options: {
           signal: AbortSignal.timeout(5_000),
         },
       );
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting startScreen");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting startScreen");
+      }
       return (await res.json()) as MeetingMediaReceipt;
     },
 
     async pushScreenFrame(workerUrl, sessionId, shareId, seq, jpeg, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const qs = opts.ptsMs !== undefined ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}/frame/${seq}${qs}`,
         {
           method: "PUT",
-          headers: mediaHeaders(opts, { "content-type": "image/jpeg" }),
+          headers: mediaHeaders(opts, "image/jpeg"),
           body: jpeg as Uint8Array<ArrayBuffer>,
           signal: AbortSignal.timeout(3_000),
         },
       );
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushScreenFrame");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting pushScreenFrame");
+      }
       return (await res.json()) as MeetingMediaReceipt;
     },
 
     async pushScreenPcm(workerUrl, sessionId, shareId, seq, pcm, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const qs = opts.ptsMs !== undefined ? `?ptsMs=${Math.max(0, Math.floor(opts.ptsMs))}` : "";
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}/pcm/${seq}${qs}`,
         {
           method: "PUT",
-          headers: mediaHeaders(opts, { "content-type": "application/octet-stream" }),
+          headers: mediaHeaders(opts, "application/octet-stream"),
           body: pcm as Uint8Array<ArrayBuffer>,
           signal: AbortSignal.timeout(3_000),
         },
       );
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting pushScreenPcm");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting pushScreenPcm");
+      }
       return (await res.json()) as MeetingMediaReceipt;
     },
 
     async stopScreen(workerUrl, sessionId, shareId, opts) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(
         `${base}/v2/sessions/${encodeURIComponent(sessionId)}/screen/${encodeURIComponent(shareId)}`,
         {
@@ -558,18 +618,22 @@ export function createHttpMeetingBridge(options: {
           signal: AbortSignal.timeout(3_000),
         },
       );
+      drain(res);
       if (!res.ok && res.status !== 404 && res.status !== 409) {
         throw mapMediaHttpError(res.status, "Meeting stopScreen");
       }
     },
 
     async mediaStatus(workerUrl, sessionId) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(`${base}/v2/sessions/${encodeURIComponent(sessionId)}/media`, {
-        headers: headers(),
+        headers: baseHeaders,
         signal: AbortSignal.timeout(3_000),
       });
-      if (!res.ok) throw mapMediaHttpError(res.status, "Meeting mediaStatus");
+      if (!res.ok) {
+        drain(res);
+        throw mapMediaHttpError(res.status, "Meeting mediaStatus");
+      }
       return (await res.json()) as MeetingMediaStatus;
     },
   };
@@ -625,11 +689,13 @@ export function createHttpMeetingBridge(options: {
         }
         const tunnelRes = await http(`${candidate.url}/v1/tunnels/${encodeURIComponent(tunnel.sessionId)}`, {
           method: "PUT",
-          headers: headers({ "content-type": "application/json" }),
+          headers: jsonHeaders,
           body: JSON.stringify(tunnel),
           signal: AbortSignal.timeout(10_000),
         }).catch(() => null);
+        drain(tunnelRes);
         if (!tunnelRes?.ok) {
+          probeCache.delete(candidate.url);
           if (tunnelRes?.status === 401 || tunnelRes?.status === 403) {
             throw new MeetingBridgeError("auth", "Meeting egress rejected MEETING_BRIDGE_KEY.");
           }
@@ -638,32 +704,29 @@ export function createHttpMeetingBridge(options: {
 
         const startRes = await http(`${candidate.url}/v1/sessions/${encodeURIComponent(session.sessionId)}`, {
           method: "PUT",
-          headers: headers({ "content-type": "application/json" }),
+          headers: jsonHeaders,
           body: JSON.stringify(session),
           signal: AbortSignal.timeout(15_000),
         }).catch(() => null);
 
         if (startRes?.status === 409) {
+          drain(startRes);
+          probeCache.delete(candidate.url);
           sawBusy = true;
-          await http(`${candidate.url}/v1/tunnels/${encodeURIComponent(tunnel.sessionId)}`, {
-            method: "DELETE",
-            headers: headers(),
-            signal: AbortSignal.timeout(5_000),
-          }).catch(() => {});
+          void deleteTunnel(candidate.url, tunnel.sessionId);
           continue;
         }
         if (!startRes?.ok) {
-          await http(`${candidate.url}/v1/tunnels/${encodeURIComponent(tunnel.sessionId)}`, {
-            method: "DELETE",
-            headers: headers(),
-            signal: AbortSignal.timeout(5_000),
-          }).catch(() => {});
+          drain(startRes);
+          probeCache.delete(candidate.url);
+          void deleteTunnel(candidate.url, tunnel.sessionId);
           if (startRes?.status === 401 || startRes?.status === 403) {
             throw new MeetingBridgeError("auth", "Meeting worker rejected MEETING_BRIDGE_KEY.");
           }
           continue;
         }
 
+        probeCache.delete(candidate.url);
         const body = (await startRes.json()) as {
           workerId?: string;
           bootId?: string;
@@ -701,71 +764,80 @@ export function createHttpMeetingBridge(options: {
     },
 
     async pullFeed(workerUrl, sessionId, afterSeq, waitSec = 20) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(
         `${base}/v1/sessions/${encodeURIComponent(sessionId)}/feed?after=${afterSeq}&wait=${waitSec}`,
         {
-          headers: headers(),
+          headers: baseHeaders,
           signal: AbortSignal.timeout((waitSec + 10) * 1000),
         },
       );
-      if (res.status === 404) throw new MeetingBridgeError("not_found", "Meeting session not found on worker.");
-      if (res.status === 401 || res.status === 403) throw new MeetingBridgeError("auth", "Meeting worker auth failed.");
-      if (!res.ok) throw new MeetingBridgeError("failed", `Meeting feed returned ${res.status}.`);
+      if (!res.ok) {
+        drain(res);
+        if (res.status === 404) throw new MeetingBridgeError("not_found", "Meeting session not found on worker.");
+        if (res.status === 401 || res.status === 403)
+          throw new MeetingBridgeError("auth", "Meeting worker auth failed.");
+        throw new MeetingBridgeError("failed", `Meeting feed returned ${res.status}.`);
+      }
       return (await res.json()) as MeetingFeedResponse;
     },
 
     async fetchAudio(workerUrl, sessionId, seq) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(`${base}/v1/sessions/${encodeURIComponent(sessionId)}/audio/${seq}`, {
-        headers: headers(),
+        headers: baseHeaders,
         signal: AbortSignal.timeout(30_000),
       });
-      if (res.status === 404) throw new MeetingBridgeError("not_found", `Audio chunk ${seq} not found.`);
-      if (!res.ok) throw new MeetingBridgeError("failed", `Audio chunk fetch returned ${res.status}.`);
+      if (!res.ok) {
+        drain(res);
+        if (res.status === 404) throw new MeetingBridgeError("not_found", `Audio chunk ${seq} not found.`);
+        throw new MeetingBridgeError("failed", `Audio chunk fetch returned ${res.status}.`);
+      }
       const bytes = new Uint8Array(await res.arrayBuffer());
       const contentType = res.headers.get("content-type") || "audio/webm";
       return { bytes, contentType };
     },
 
     async ack(workerUrl, sessionId, seq) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
       const res = await http(`${base}/v1/sessions/${encodeURIComponent(sessionId)}/ack`, {
         method: "POST",
-        headers: headers({ "content-type": "application/json" }),
+        headers: jsonHeaders,
         body: JSON.stringify({ seq }),
         signal: AbortSignal.timeout(10_000),
       });
+      drain(res);
       if (!res.ok && res.status !== 404) {
         throw new MeetingBridgeError("failed", `Meeting ack returned ${res.status}.`);
       }
     },
 
     async leave(workerUrl, sessionId) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
+      probeCache.delete(base);
       const res = await http(`${base}/v1/sessions/${encodeURIComponent(sessionId)}/leave`, {
         method: "POST",
-        headers: headers(),
+        headers: baseHeaders,
         signal: AbortSignal.timeout(10_000),
       });
+      drain(res);
       if (!res.ok && res.status !== 404) {
         throw new MeetingBridgeError("failed", `Meeting leave returned ${res.status}.`);
       }
     },
 
     async cleanup(workerUrl, sessionId) {
-      const base = workerUrl.replace(/\/+$/, "");
+      const base = normalizeBase(workerUrl);
+      probeCache.delete(base);
       await Promise.all([
         http(`${base}/v1/sessions/${encodeURIComponent(sessionId)}`, {
           method: "DELETE",
-          headers: headers(),
+          headers: baseHeaders,
           signal: AbortSignal.timeout(5_000),
-        }).catch(() => {}),
-        http(`${base}/v1/tunnels/${encodeURIComponent(sessionId)}`, {
-          method: "DELETE",
-          headers: headers(),
-          signal: AbortSignal.timeout(5_000),
-        }).catch(() => {}),
+        })
+          .then((res) => drain(res))
+          .catch(() => {}),
+        deleteTunnel(base, sessionId),
       ]);
     },
   };

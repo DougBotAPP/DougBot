@@ -1,4 +1,4 @@
-import { readFile, statfs } from "node:fs/promises";
+import { readdir, readFile, statfs } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type MachineDisk, parseMachineDisks } from "@dougbot/adapters/machine-protocol";
@@ -54,9 +54,36 @@ function windowsDrives(): Mount[] {
   return [..."CDEFGHIJKLMNOPQRSTUVWXYZ"].filter((l) => l !== system).map((l) => ({ path: `${l}:\\`, readOnly: false }));
 }
 
-async function mounts(platform: string): Promise<Mount[]> {
-  if (platform === "darwin")
-    return macMounts((await execFileAsync("/sbin/mount", { encoding: "utf8", timeout: 5000 })).stdout);
+const MAC_MOUNTS_MAX_AGE_MS = 5 * 60_000;
+let cachedMacKey: string | null = null;
+let cachedMacMounts: Mount[] | null = null;
+let cachedMacAt = Number.NEGATIVE_INFINITY;
+
+async function readMacMounts(now: number): Promise<Mount[]> {
+  let key: string | null = null;
+  try {
+    key = (await readdir("/Volumes")).sort().join("\0");
+    if (cachedMacMounts !== null && key === cachedMacKey && now - cachedMacAt < MAC_MOUNTS_MAX_AGE_MS) {
+      return cachedMacMounts;
+    }
+  } catch {
+    // Fall through to `/sbin/mount` when `/Volumes` can't be listed.
+  }
+  const parsed = macMounts((await execFileAsync("/sbin/mount", { encoding: "utf8", timeout: 5000 })).stdout);
+  if (key !== null) {
+    cachedMacKey = key;
+    cachedMacMounts = parsed;
+    cachedMacAt = now;
+  }
+  return parsed;
+}
+
+const WIN_ABSENT_BASE_MS = 60_000;
+const WIN_ABSENT_MAX_MS = 5 * 60_000;
+const winAbsent = new Map<string, { misses: number; nextAt: number }>();
+
+async function mounts(platform: string, now: number): Promise<Mount[]> {
+  if (platform === "darwin") return readMacMounts(now);
   if (platform === "linux") return linuxMounts(await readFile("/proc/self/mounts", "utf8"));
   return platform === "win32" ? windowsDrives() : [];
 }
@@ -65,6 +92,7 @@ async function sized(m: Mount): Promise<MachineDisk[]> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((r) => {
     timer = setTimeout(() => r(null), STAT_MS);
+    timer.unref?.();
   });
   const fs = await Promise.race([statfs(m.path).catch(() => null), late]).finally(() => clearTimeout(timer));
   if (!fs) return [];
@@ -81,9 +109,30 @@ async function sized(m: Mount): Promise<MachineDisk[]> {
 }
 
 /** The other disks mounted now; null when the system's list can't be read. */
-export async function otherDisks(platform: string = process.platform): Promise<MachineDisk[] | null> {
+export async function otherDisks(
+  platform: string = process.platform,
+  opts: { forceAll?: boolean; now?: number } = {},
+): Promise<MachineDisk[] | null> {
   try {
-    return parseMachineDisks((await Promise.all((await mounts(platform)).map(sized))).flat());
+    const now = opts.now ?? Date.now();
+    const all = await mounts(platform, now);
+    if (platform === "win32") {
+      const toProbe = opts.forceAll ? all : all.filter((m) => (winAbsent.get(m.path)?.nextAt ?? 0) <= now);
+      const probed = await Promise.all(
+        toProbe.map(async (m) => {
+          const found = await sized(m);
+          if (found.length > 0) winAbsent.delete(m.path);
+          else {
+            const misses = (winAbsent.get(m.path)?.misses ?? 0) + 1;
+            const backoff = Math.min(WIN_ABSENT_BASE_MS * 2 ** (misses - 1), WIN_ABSENT_MAX_MS);
+            winAbsent.set(m.path, { misses, nextAt: now + backoff });
+          }
+          return found;
+        }),
+      );
+      return parseMachineDisks(probed.flat());
+    }
+    return parseMachineDisks((await Promise.all(all.map(sized))).flat());
   } catch {
     return null;
   }
@@ -114,19 +163,23 @@ export class DiskWatch {
   private readAt = Number.NEGATIVE_INFINITY;
   private reading: Promise<void> | null = null;
 
+  private readonly readFn: (forceAll: boolean) => Promise<MachineDisk[] | null>;
+
   constructor(
-    private readonly read: () => Promise<MachineDisk[] | null> = otherDisks,
+    read?: () => Promise<MachineDisk[] | null>,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.readFn = read ? () => read() : (forceAll) => otherDisks(process.platform, { forceAll, now: this.now() });
+  }
 
   current(): MachineDisk[] | null {
-    if (this.now() - this.readAt >= READ_EVERY_MS) void this.refresh();
+    if (this.now() - this.readAt >= READ_EVERY_MS) void this.refresh(false);
     return this.list;
   }
 
   /** Read now (a request for a folder names a disk plugged in a moment ago). */
-  async refresh(): Promise<MachineDisk[] | null> {
-    this.reading ??= this.read()
+  async refresh(forceAll = true): Promise<MachineDisk[] | null> {
+    this.reading ??= this.readFn(forceAll)
       .then((next) => {
         if (next && !(this.list && same(this.list, next))) this.list = next;
       })

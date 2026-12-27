@@ -1,3 +1,4 @@
+import { rename, rm, writeFile } from "node:fs/promises";
 import {
   parseStreamControl,
   STREAM_CLOSE,
@@ -5,7 +6,6 @@ import {
   type StreamControl,
 } from "@dougbot/adapters/machine-protocol";
 import { RunnerError } from "./errors";
-import { writeJson } from "./json-file";
 
 /** System mode: what root relayed, in `<runner home>/relayed.json`, for an operator's network guard to read. */
 export const RELAYED_FILE = "relayed.json";
@@ -21,20 +21,64 @@ export class RelayCount {
   readonly desktop = { up: 0, down: 0 };
   readonly terminal = { up: 0, down: 0 };
   readonly browserView = { up: 0, down: 0 };
-  private saved = "";
+  private saved = false;
+  private lastDesktopUp = 0;
+  private lastDesktopDown = 0;
+  private lastTerminalUp = 0;
+  private lastTerminalDown = 0;
+  private lastBrowserUp = 0;
+  private lastBrowserDown = 0;
+  private inFlight: Promise<void> | null = null;
 
-  /** Written whole and renamed, only when it changed. */
-  save(file: string) {
-    const counts = {
+  /** Written whole and renamed asynchronously, only when any of the 6 counters changed. */
+  save(file: string, onError?: (err: unknown) => void): Promise<void> {
+    if (this.inFlight) return this.inFlight;
+    const du = this.desktop.up;
+    const dd = this.desktop.down;
+    const tu = this.terminal.up;
+    const td = this.terminal.down;
+    const bu = this.browserView.up;
+    const bd = this.browserView.down;
+    if (
+      this.saved &&
+      du === this.lastDesktopUp &&
+      dd === this.lastDesktopDown &&
+      tu === this.lastTerminalUp &&
+      td === this.lastTerminalDown &&
+      bu === this.lastBrowserUp &&
+      bd === this.lastBrowserDown
+    ) {
+      return Promise.resolve();
+    }
+    const text = JSON.stringify({
       startedAt: this.startedAt,
-      desktop: this.desktop,
-      terminal: this.terminal,
-      browserView: this.browserView,
-    };
-    const text = JSON.stringify(counts);
-    if (text === this.saved) return;
-    writeJson(file, counts);
-    this.saved = text;
+      desktop: { up: du, down: dd },
+      terminal: { up: tu, down: td },
+      browserView: { up: bu, down: bd },
+    });
+    const tmp = `${file}.${process.pid}.tmp`;
+    const work = writeFile(tmp, text, { mode: 0o600 })
+      .then(() => rename(tmp, file))
+      .then(
+        () => {
+          this.saved = true;
+          this.lastDesktopUp = du;
+          this.lastDesktopDown = dd;
+          this.lastTerminalUp = tu;
+          this.lastTerminalDown = td;
+          this.lastBrowserUp = bu;
+          this.lastBrowserDown = bd;
+        },
+        (err) => {
+          void rm(tmp, { force: true }).catch(() => {});
+          onError?.(err);
+        },
+      )
+      .finally(() => {
+        this.inFlight = null;
+      });
+    this.inFlight = work;
+    return work;
   }
 }
 

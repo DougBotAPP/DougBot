@@ -12,12 +12,18 @@ import { lstatSync, renameSync } from "node:fs";
 import path from "node:path";
 import { AGENT_STATE_DIR, LEGACY_STATE_DIR } from "@dougbot/adapters/command-policy";
 
-/** Folders already looked at by this process: one look each. */
+const MAX_LOOKED = 4_096;
+
+/** Folders already looked at by this process: one look each (bounded). */
 const looked = new Set<string>();
 
 /** `parent/.agentes` becomes `parent/.dougbot` when it is a real folder and `.dougbot` isn't there. Never throws. */
 export function adoptStateDir(parent: string): void {
   if (looked.has(parent)) return;
+  if (looked.size >= MAX_LOOKED) {
+    const oldest = looked.values().next().value;
+    if (oldest !== undefined) looked.delete(oldest);
+  }
   looked.add(parent);
   const from = path.join(parent, LEGACY_STATE_DIR);
   const to = path.join(parent, AGENT_STATE_DIR);
@@ -46,6 +52,7 @@ export function adoptStateDir(parent: string): void {
  * adopted first. Paths outside `root` are left alone.
  */
 export function adoptStateDirsOn(root: string, rel: string): void {
+  if (!rel.includes(AGENT_STATE_DIR)) return;
   const parts = rel.split(/[\\/]+/);
   for (let i = 0; i < parts.length; i += 1) {
     if (parts[i] !== AGENT_STATE_DIR) continue;

@@ -16,7 +16,8 @@
 # self-hosted server takes :latest within minutes and would lose the team. WITHOUT_TEAM=yes publishes all the same, and
 # the run says so at the start and at the end.
 #
-# IMAGE (ghcr.io/dougbotapp/dougbot) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
+# IMAGE (ghcr.io/dougbotapp/dougbot), PLATFORMS (linux/amd64,linux/arm64) and optional BUILDX_CACHE_REF change where,
+# what and whether buildx reuses a registry layer cache.
 set -euo pipefail
 
 IMAGE=${IMAGE:-ghcr.io/dougbotapp/dougbot}
@@ -36,15 +37,22 @@ built_at=$(git log -1 --format=%cI)
 # The Doug team's texts (docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03, and
 # docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). The Dockerfile decides what goes in; this asks the same
 # check first, so the run can say it where it is read.
+check_team_texts() {
+  if command -v bun >/dev/null 2>&1; then
+    bun packages/engine/scripts/doug-team-image.ts --check
+  else
+    docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
+      bun /engine/scripts/doug-team-image.ts --check
+  fi
+}
+
 no_team=""
 if [[ -s .doug-texts/texts.enc ]]; then
-  if ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
-    bun /engine/scripts/doug-team-image.ts --check <.doug-texts/texts.enc 2>&1); then
+  if ! verdict=$(check_team_texts <.doug-texts/texts.enc 2>&1); then
     no_team=".doug-texts/texts.enc was not accepted (${verdict##*$'\n'})"
   fi
 elif [[ -s .doug-texts/texts.json ]]; then
-  if ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
-    bun /engine/scripts/doug-team-image.ts --check <.doug-texts/texts.json 2>&1); then
+  if ! verdict=$(check_team_texts <.doug-texts/texts.json 2>&1); then
     no_team=".doug-texts/texts.json was not accepted (${verdict##*$'\n'})"
   fi
 else
@@ -86,7 +94,16 @@ else
   echo "Tracked files differ from $commit: this image carries no source archive." >&2
 fi
 
+cache_args=()
+if [[ -n ${BUILDX_CACHE_REF:-} ]]; then
+  cache_args+=(--cache-from "type=registry,ref=$BUILDX_CACHE_REF")
+  if [[ $push == true ]]; then
+    cache_args+=(--cache-to "type=registry,ref=$BUILDX_CACHE_REF,mode=max")
+  fi
+fi
+
 docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+  ${cache_args[@]+"${cache_args[@]}"} \
   --build-arg "DOUG_COMMIT=$commit" --build-arg "DOUG_BUILT_AT=$built_at" \
   --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
   --output "type=image,push=$push" .
