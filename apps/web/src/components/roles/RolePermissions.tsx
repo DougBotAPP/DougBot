@@ -100,21 +100,21 @@ export function RolePermissions({ role, data, people }: { role: OrgRole; data: O
     setPending((p) => new Map(p).set(row, level));
     queue.current = queue.current.then(async () => {
       const now = qc.getQueryData<OrgRoles>(keys.roles(org.id))?.roles.find((r) => r.id === role.id) ?? role;
+      const permissions = withRow(now.permissions, row, level);
       try {
-        await update.mutateAsync({ roleId: role.id, patch: { permissions: withRow(now.permissions, row, level) } });
+        await update.mutateAsync({ roleId: role.id, patch: { permissions } });
         setSaved(true);
       } catch (e) {
         if (errorCode(e) === "role.above_you") {
           toast.show(t("rolesPage.nowAbove"), "error");
           void qc.invalidateQueries({ queryKey: keys.roles(org.id) });
         } else toast.show(errorText(t, e), "error", { label: t("common.retry"), run: () => save(row, level) });
-      } finally {
-        setPending((p) => {
-          const n = new Map(p);
-          n.delete(row);
-          return n;
-        });
       }
+      setPending((p) => {
+        const n = new Map(p);
+        n.delete(row);
+        return n;
+      });
     });
   };
 

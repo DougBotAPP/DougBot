@@ -304,12 +304,24 @@ function AssessDialog({ system, onClose }: { system: AiSystemSummary; onClose: (
   );
 }
 
+/** Groups oversight rows by agent in a single O(R) pass so per-agent summaries stay O(A + R). */
+export function groupOversightRows<T extends { agentId: string }>(rows: readonly T[]): Map<string, T[]> {
+  const byAgent = new Map<string, T[]>();
+  for (const row of rows) {
+    const bucket = byAgent.get(row.agentId);
+    if (bucket) bucket.push(row);
+    else byAgent.set(row.agentId, [row]);
+  }
+  return byAgent;
+}
+
 /** How much of the sensitive work a person decided, by agent, over the last months; and who never asks. */
 function OversightCard() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const oversight = useAiOversight(org.id);
   const data = oversight.data;
+  const rowsByAgent = data ? groupOversightRows(data.rows) : null;
   return (
     <Card aria-labelledby="aigov-oversight">
       <CardHeader
@@ -331,9 +343,13 @@ function OversightCard() {
           ) : (
             <ul className="gov-list" aria-label={t("aiGov.oversight.title")}>
               {data.agents.map((a) => {
-                const rows = data.rows.filter((r) => r.agentId === a.agentId);
-                const sensitive = rows.reduce((n, r) => n + r.sensitive, 0);
-                const decided = rows.reduce((n, r) => n + r.decidedByPerson, 0);
+                const rows = rowsByAgent?.get(a.agentId) ?? [];
+                let sensitive = 0;
+                let decided = 0;
+                for (const r of rows) {
+                  sensitive += r.sensitive;
+                  decided += r.decidedByPerson;
+                }
                 const share = sharePercent(sensitive ? decided / sensitive : null);
                 return (
                   <li key={a.agentId} className="gov-list__row">

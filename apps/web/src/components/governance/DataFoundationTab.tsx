@@ -148,26 +148,21 @@ function CatalogCard({ sources, canEdit }: { sources: DataSource[]; canEdit: boo
           {sources.map((s) => {
             const key = `${s.kind}:${s.sourceId}`;
             const e = s.entry;
+            const metaParts = [
+              e?.domain,
+              e?.dictionary.length ? t("governance.data.catalog.termsCount", { count: e.dictionary.length }) : null,
+              e?.retentionDays ? t("governance.data.catalog.retentionShort", { days: e.retentionDays }) : null,
+            ].filter(Boolean);
+            const fallbackKind =
+              s.kind === "database"
+                ? t("governance.data.catalog.kindDatabase")
+                : t("governance.data.catalog.kindConnection");
+            const meta = metaParts.length > 0 ? metaParts.join(" · ") : fallbackKind;
             return (
               <li key={key} className="gov-list__row">
                 <div className="gov-list__text">
                   <span className="gov-list__name">{s.label}</span>
-                  <span className="gov-list__meta">
-                    {[
-                      e?.domain,
-                      e?.dictionary.length
-                        ? t("governance.data.catalog.termsCount", { count: e.dictionary.length })
-                        : null,
-                      e?.retentionDays ? t("governance.data.catalog.retentionShort", { days: e.retentionDays }) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") ||
-                      t(
-                        s.kind === "database"
-                          ? "governance.data.catalog.kindDatabase"
-                          : "governance.data.catalog.kindConnection",
-                      )}
-                  </span>
+                  <span className="gov-list__meta">{meta}</span>
                 </div>
                 <div className="gov-list__chips">
                   {e?.classification ? (

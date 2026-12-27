@@ -1,9 +1,9 @@
 import type { CommandApproval, Mission, MissionAi, ThreadMissionSummary } from "@dougbot/client";
 import { engineOfExecutor } from "@dougbot/client/lib/brain";
 import { executorOnText, type PlanCell, programmerMark, tickFor } from "@dougbot/client/lib/missions";
-import { Chip, type IconName, PlanStrip, ProviderLogo, Select } from "@dougbot/ui";
+import { Chip, type IconName, PlanStrip, ProviderLogo, Select, useNow as useVisibleNow } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { MachineIcon } from "@/components/machine-bits";
@@ -104,18 +104,10 @@ export function CommandApprovalSelect({
 
 export { useNow };
 
-/** A clock for "há 58 s": every second at first, coarser as the time grows (`tickFor`). */
+/** A clock for "há 58 s": every second at first, coarser as the time grows (`tickFor`), pausing when hidden/away (ADR 0228). */
 export function useElapsedNow(since: string | null | undefined, active: boolean) {
   const start = since ? Date.parse(since) : Number.NaN;
-  const [now, setNow] = useState(() => Date.now());
-  const ms = tickFor(Number.isFinite(start) ? (now - start) / 1000 : 0);
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [active, ms]);
-  return now;
+  return useVisibleNow((now) => (active ? tickFor(Number.isFinite(start) ? (now - start) / 1000 : 0) : false));
 }
 
 /** "4 de 12 itens" as pixels, in the mission agent's own tones; `titles` (the items') give each cell a tooltip. */

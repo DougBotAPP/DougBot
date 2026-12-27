@@ -49,11 +49,15 @@ export function RunPeek({
   // Asked only while the card is open. Who may not see a task gets none here: its step alone, with no stop.
   const view = useTaskManager(org.id, { since: todayStart(), enabled: open, pollMs: TASK_MANAGER_POLL_MS });
   const { stop, stopping } = useTaskStop();
+  const tasksByRunId = open ? new Map((view.data?.tasks ?? []).map((task) => [task.runId, task])) : null;
+  const label = open
+    ? t("taskManager.agentTasks", { name: [...new Set(runs.map((r) => nameOf(r.agentId)))].join(", ") })
+    : t("run.strip.see");
   return (
     <Popover
       open={open}
       onOpenChange={show}
-      label={t("taskManager.agentTasks", { name: [...new Set(runs.map((r) => nameOf(r.agentId)))].join(", ") })}
+      label={label}
       className="run-peek"
       alignOffset={offset}
       sideOffset={13}
@@ -63,22 +67,23 @@ export function RunPeek({
         </button>
       }
     >
-      {runs.map((run) => {
-        const task = view.data?.tasks.find((x) => x.runId === run.runId);
-        return (
-          <PeekTask
-            key={run.runId}
-            run={run}
-            task={task}
-            loading={view.isLoading}
-            name={nameOf(run.agentId)}
-            step={stepOf(run)}
-            now={now}
-            stopping={stopping.has(run.runId) || Boolean(run.stopping)}
-            onStop={() => stop([run.runId], undefined, Boolean(task?.helpers))}
-          />
-        );
-      })}
+      {open &&
+        runs.map((run) => {
+          const task = tasksByRunId?.get(run.runId);
+          return (
+            <PeekTask
+              key={run.runId}
+              run={run}
+              task={task}
+              loading={view.isLoading}
+              name={nameOf(run.agentId)}
+              step={stepOf(run)}
+              now={now}
+              stopping={stopping.has(run.runId) || Boolean(run.stopping)}
+              onStop={() => stop([run.runId], undefined, Boolean(task?.helpers))}
+            />
+          );
+        })}
     </Popover>
   );
 }

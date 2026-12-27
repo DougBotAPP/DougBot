@@ -504,17 +504,17 @@ function DiagnosticsTab({ orgId, app }: { orgId: string; app: LocalApp }) {
       return;
     }
     setSendingErrId(entry.id);
+    const body = {
+      body: prompt,
+      ...(app.threadId ? { threadId: app.threadId } : {}),
+    };
     try {
-      await api.chat.post(orgId, app.channelId, {
-        body: prompt,
-        ...(app.threadId ? { threadId: app.threadId } : {}),
-      });
+      await api.chat.post(orgId, app.channelId, body);
       toast.show(t("localApps.inspector.fixPromptSent"), "success");
     } catch (error) {
       toast.show(say(error), "error");
-    } finally {
-      setSendingErrId(null);
     }
+    setSendingErrId(null);
   };
 
   const handleToggleBinding = async (id: string, enabled: boolean) => {

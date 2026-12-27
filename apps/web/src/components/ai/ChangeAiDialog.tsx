@@ -255,25 +255,27 @@ function Choices({
     };
     const saving = modelPickerSave(view, chosen.tile, chosen.account, chosen.model.value);
     setBusy(true);
+    let ok = false;
     try {
       await apply(saving);
-      onClose();
-      const done = stuck
-        ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: target ?? chosen.label })
-        : t("brain.picker.saved", { agent: agent.name, model: chosen.label });
-      toast.show(done, "success", {
-        label: t("brain.picker.undo"),
-        run: () =>
-          void apply(modelPickerUndo(before, saving))
-            .catch(() => toast.show(t("agentPage.work.failed"), "error"))
-            .finally(refresh),
-      });
+      ok = true;
     } catch {
       toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setBusy(false);
-      refresh();
     }
+    setBusy(false);
+    refresh();
+    if (!ok) return;
+    onClose();
+    const done = stuck
+      ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: target ?? chosen.label })
+      : t("brain.picker.saved", { agent: agent.name, model: chosen.label });
+    toast.show(done, "success", {
+      label: t("brain.picker.undo"),
+      run: () =>
+        void apply(modelPickerUndo(before, saving))
+          .catch(() => toast.show(t("agentPage.work.failed"), "error"))
+          .finally(refresh),
+    });
   };
   const lineOf = (i: Intent, prices: boolean) =>
     i === "smart" ? t(prices ? "aiPanel.dialog.smartKey" : "aiPanel.dialog.smartPlan") : t(`aiPanel.dialog.${i}Line`);

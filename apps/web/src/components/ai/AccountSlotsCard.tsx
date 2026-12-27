@@ -183,9 +183,8 @@ export function AccountSlotsCard({
       await invalidateAll();
     } catch (err) {
       toast.show(errorText(t, err));
-    } finally {
-      setReordering(false);
     }
+    setReordering(false);
   };
 
   // An account of the viewer's read as at its limit: asked again without signing in again (`recheckAiAccount`).
@@ -197,9 +196,8 @@ export function AccountSlotsCard({
       toast.show(t("aiAccounts.page.rechecked", { label: slotAccountName(t, account) }));
     } catch (err) {
       toast.show(errorText(t, err));
-    } finally {
-      setReordering(false);
     }
+    setReordering(false);
   };
 
   const handleEffortChange = async (accountId: string, nextEffort: StandInEffort | null) => {
@@ -209,9 +207,8 @@ export function AccountSlotsCard({
       await invalidateAll();
     } catch (err) {
       toast.show(errorText(t, err));
-    } finally {
-      setReordering(false);
     }
+    setReordering(false);
   };
 
   const applyPolicy = async (accountId: string, input: AccountPolicyInput) => {

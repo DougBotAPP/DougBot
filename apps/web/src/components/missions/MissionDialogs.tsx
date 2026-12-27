@@ -435,18 +435,21 @@ export function ShareMissionDialog({
   const manage = mission.canManage;
   const run = async (work: () => Promise<unknown>, done?: string) => {
     setBusy(true);
+    let out: unknown;
+    let ok = false;
     try {
-      const out = await work();
-      if (out && typeof out === "object" && "owner" in out) {
-        qc.setQueryData(keys.missionPart(org.id, mission.id, "participants"), out);
-      }
-      refreshMission(qc, org.id, mission.id, ["participants"]);
-      if (done) toast.show(done);
+      out = await work();
+      ok = true;
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    if (!ok) return;
+    if (out && typeof out === "object" && "owner" in out) {
+      qc.setQueryData(keys.missionPart(org.id, mission.id, "participants"), out);
+    }
+    refreshMission(qc, org.id, mission.id, ["participants"]);
+    if (done) toast.show(done);
   };
   const roleOptions = [
     { value: "decide" as const, label: t("missions.share.decide") },
@@ -456,25 +459,27 @@ export function ShareMissionDialog({
     const target = handing;
     if (!target) return;
     setBusy(true);
+    const body = {
+      userId: target.userId,
+      ...(mission.machine ? { lendMachine: lend } : {}),
+    };
+    let out: Awaited<ReturnType<typeof api.missions.transfer>> | null = null;
     try {
-      const out = await api.missions.transfer(org.id, mission.id, {
-        userId: target.userId,
-        ...(mission.machine ? { lendMachine: lend } : {}),
-      });
-      cacheMission(qc, org.id, out);
-      refreshMission(qc, org.id, mission.id);
-      setHanding(null);
-      onOpenChange(false);
-      toast.show(
-        out.code === "mission.needs_computer"
-          ? t("missions.share.handedNeedsComputer", { name: target.name })
-          : t("missions.share.handed", { name: target.name }),
-      );
+      out = await api.missions.transfer(org.id, mission.id, body);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    if (!out) return;
+    cacheMission(qc, org.id, out);
+    refreshMission(qc, org.id, mission.id);
+    setHanding(null);
+    onOpenChange(false);
+    toast.show(
+      out.code === "mission.needs_computer"
+        ? t("missions.share.handedNeedsComputer", { name: target.name })
+        : t("missions.share.handed", { name: target.name }),
+    );
   };
   return (
     <>

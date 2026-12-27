@@ -1,9 +1,11 @@
 import {
+  onSight,
   Skeleton,
   SkeletonCard,
   SkeletonConversation,
   SkeletonGroup,
   SkeletonList,
+  sight,
   TopProgress,
   useDelayed,
 } from "@dougbot/ui/boot";
@@ -72,7 +74,7 @@ export const STEP_EVERY_MS = 2500;
 export const stepAt = (sinceMs: number, nowMs: number, steps: number, everyMs = STEP_EVERY_MS) =>
   Math.min(steps - 1, Math.max(0, Math.floor((nowMs - sinceMs) / everyMs)));
 
-/** The step text of a long action while `active` ("Baixando a skill" → "Lendo os arquivos"…). */
+/** The step text of a long action while `active` ("Baixando a skill" → "Lendo os arquivos"…), pausing when hidden/away (ADR 0228). */
 export function useStepText(active: boolean, steps: string[]) {
   const [since, setSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -84,8 +86,24 @@ export function useStepText(active: boolean, steps: string[]) {
     const start = Date.now();
     setSince(start);
     setNow(start);
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = (s = sight(), refresh = true) => {
+      if (s === "away" || s === "hidden") {
+        if (timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+        return;
+      }
+      if (refresh) setNow(Date.now());
+      if (timer === null) timer = setInterval(() => setNow(Date.now()), 500);
+    };
+    sync(sight(), false);
+    const off = onSight((s) => sync(s, true));
+    return () => {
+      off();
+      if (timer !== null) clearInterval(timer);
+    };
   }, [active]);
   if (!active || since === null || steps.length === 0) return undefined;
   return steps[stepAt(since, now, steps.length)];

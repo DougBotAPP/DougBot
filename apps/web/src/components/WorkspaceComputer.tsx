@@ -34,8 +34,10 @@ import {
   Icon,
   type IconName,
   InfoHint,
+  onSight,
   Spinner,
   Steps,
+  sight,
 } from "@dougbot/ui";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
@@ -128,8 +130,24 @@ function SetupSays({ view }: { view: SetupView }) {
   useEffect(() => {
     const keys = said.split(" ");
     if (still || keys.length < 2) return;
-    const timer = setInterval(() => setShown((key) => keys[(keys.indexOf(key ?? "") + 1) % keys.length]), LINE_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const advance = () => setShown((key) => keys[(keys.indexOf(key ?? "") + 1) % keys.length]);
+    const sync = (s = sight()) => {
+      if (s === "away" || s === "hidden") {
+        if (timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+        return;
+      }
+      if (timer === null) timer = setInterval(advance, LINE_MS);
+    };
+    sync();
+    const off = onSight(sync);
+    return () => {
+      off();
+      if (timer !== null) clearInterval(timer);
+    };
   }, [still, said]);
   if (!on) return null;
   return (

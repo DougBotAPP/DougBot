@@ -57,12 +57,31 @@ export function readMaximized(): boolean {
 function useMaximized(): boolean {
   const [maximized, setMaximized] = useState(readMaximized);
   useEffect(() => {
-    const sync = () => setMaximized(readMaximized());
+    let frame: number | null = null;
+    const sync = () => {
+      if (frame !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frame);
+        frame = null;
+      }
+      setMaximized(readMaximized());
+    };
+    const onResize = () => {
+      if (frame !== null) return;
+      if (typeof requestAnimationFrame !== "function") {
+        setMaximized(readMaximized());
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        setMaximized(readMaximized());
+      });
+    };
     const offMaximized = onDesktopEvent(window, "window-maximized", sync);
-    window.addEventListener("resize", sync);
+    window.addEventListener("resize", onResize);
     return () => {
       offMaximized();
-      window.removeEventListener("resize", sync);
+      window.removeEventListener("resize", onResize);
+      if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
     };
   }, []);
   return maximized;

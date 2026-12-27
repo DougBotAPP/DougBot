@@ -177,17 +177,18 @@ export function AppShareDialog({
 
   const handlePublish = async () => {
     if (!scanReport || !canPublishNow) return;
+    const payload = {
+      rev,
+      htmlSha256: scanReport.htmlSha256,
+      slug: normalizedSlug,
+      visibility,
+      authPolicy,
+      allowAnonInbox: visibility === "public" && authPolicy === "optional" && allowAnonInbox,
+      searchable: visibility === "public" && searchable,
+      acknowledgeWarnings: warnFindings.length > 0 ? ackWarnings : true,
+    };
     try {
-      await publish.mutateAsync({
-        rev,
-        htmlSha256: scanReport.htmlSha256,
-        slug: normalizedSlug,
-        visibility,
-        authPolicy,
-        allowAnonInbox: visibility === "public" && authPolicy === "optional" && allowAnonInbox,
-        searchable: visibility === "public" && searchable,
-        acknowledgeWarnings: warnFindings.length > 0 ? ackWarnings : true,
-      });
+      await publish.mutateAsync(payload);
       toast.show(t("localApps.share.publishedToast"), "success");
       onClose();
     } catch (error) {

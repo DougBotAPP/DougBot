@@ -61,6 +61,21 @@ export function StageLegend({ stages }: { stages: readonly PortalColumn[] }) {
  * colour and a way out, then a new one. A change applies at once, to every client's schedule.
  */
 export function LabelsDialog({ open, labels, onClose }: { open: boolean; labels: PortalLabel[]; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("portal.plan.manageLabels")}
+      closeLabel={t("common.close")}
+      width={520}
+    >
+      {open && <LabelsDialogBody labels={labels} />}
+    </Dialog>
+  );
+}
+
+function LabelsDialogBody({ labels }: { labels: PortalLabel[] }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -74,70 +89,61 @@ export function LabelsDialog({ open, labels, onClose }: { open: boolean; labels:
     leading: <span className="portal-swatch" data-color={value} aria-hidden="true" />,
   }));
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={t("portal.plan.manageLabels")}
-      closeLabel={t("common.close")}
-      width={520}
-    >
-      <DialogBody className="plan-labels">
-        {labels.length === 0 && <EmptyState size="inline">{t("portal.plan.noLabels")}</EmptyState>}
-        <ul className="plan-labels__list">
-          {labels.map((label) => (
-            <li key={label.id} className="plan-labels__row">
-              <span className="portal-swatch" data-color={label.color} aria-hidden="true" />
-              <Input
-                key={label.name}
-                aria-label={`${t("portal.labelsDialog.name")}: ${label.name}`}
-                defaultValue={label.name}
-                maxLength={40}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                onBlur={(e) => {
-                  const next = e.currentTarget.value.trim();
-                  if (next && next !== label.name)
-                    update.mutate({ labelId: label.id, name: next }, { onError: failed });
-                }}
-              />
-              <Select
-                aria-label={`${t("portal.labelsDialog.color")}: ${label.name}`}
-                value={label.color}
-                onValueChange={(next) => update.mutate({ labelId: label.id, color: next }, { onError: failed })}
-                options={colors}
-              />
-              <Button
-                variant="ghost"
-                iconOnly
-                icon="trash"
-                aria-label={t("portal.labelsDialog.delete", { name: label.name })}
-                onClick={() => remove.mutate(label.id, { onError: failed })}
-              />
-            </li>
-          ))}
-        </ul>
-        <form
-          className="plan-labels__row plan-labels__new"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            create.mutate({ name: name.trim(), color }, { onError: failed });
-            setName("");
-          }}
-        >
-          <span className="portal-swatch" data-color={color} aria-hidden="true" />
-          <Input
-            aria-label={t("portal.labelsDialog.name")}
-            placeholder={t("portal.labelsDialog.name")}
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Select aria-label={t("portal.labelsDialog.color")} value={color} onValueChange={setColor} options={colors} />
-          <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>
-            {t("portal.labelsDialog.add")}
-          </Button>
-        </form>
-      </DialogBody>
-    </Dialog>
+    <DialogBody className="plan-labels">
+      {labels.length === 0 && <EmptyState size="inline">{t("portal.plan.noLabels")}</EmptyState>}
+      <ul className="plan-labels__list">
+        {labels.map((label) => (
+          <li key={label.id} className="plan-labels__row">
+            <span className="portal-swatch" data-color={label.color} aria-hidden="true" />
+            <Input
+              key={label.name}
+              aria-label={`${t("portal.labelsDialog.name")}: ${label.name}`}
+              defaultValue={label.name}
+              maxLength={40}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onBlur={(e) => {
+                const next = e.currentTarget.value.trim();
+                if (next && next !== label.name) update.mutate({ labelId: label.id, name: next }, { onError: failed });
+              }}
+            />
+            <Select
+              aria-label={`${t("portal.labelsDialog.color")}: ${label.name}`}
+              value={label.color}
+              onValueChange={(next) => update.mutate({ labelId: label.id, color: next }, { onError: failed })}
+              options={colors}
+            />
+            <Button
+              variant="ghost"
+              iconOnly
+              icon="trash"
+              aria-label={t("portal.labelsDialog.delete", { name: label.name })}
+              onClick={() => remove.mutate(label.id, { onError: failed })}
+            />
+          </li>
+        ))}
+      </ul>
+      <form
+        className="plan-labels__row plan-labels__new"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          create.mutate({ name: name.trim(), color }, { onError: failed });
+          setName("");
+        }}
+      >
+        <span className="portal-swatch" data-color={color} aria-hidden="true" />
+        <Input
+          aria-label={t("portal.labelsDialog.name")}
+          placeholder={t("portal.labelsDialog.name")}
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Select aria-label={t("portal.labelsDialog.color")} value={color} onValueChange={setColor} options={colors} />
+        <Button type="submit" variant="primary" disabled={!name.trim()} loading={create.isPending}>
+          {t("portal.labelsDialog.add")}
+        </Button>
+      </form>
+    </DialogBody>
   );
 }

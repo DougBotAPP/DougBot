@@ -8,13 +8,16 @@ let leaving: (() => void) | null = null;
  * layout effect's cleanup, while the element is still in the page.
  */
 export function leaveAnimated(nodes: (Element | null | undefined)[]) {
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const live = nodes.filter((n): n is HTMLElement => n instanceof HTMLElement && n.isConnected);
   if (live.length === 0) return;
   const copies = live.map((node) => {
     const scrolled: [number, number][] = [];
-    node.querySelectorAll("*").forEach((el, i) => {
-      if (el.scrollTop > 0) scrolled.push([i, el.scrollTop]);
-    });
+    const descendants = node.querySelectorAll("*");
+    for (let i = 0; i < descendants.length; i++) {
+      const el = descendants[i];
+      if (el && el.scrollHeight > el.clientHeight && el.scrollTop > 0) scrolled.push([i, el.scrollTop]);
+    }
     const copy = node.cloneNode(true) as HTMLElement;
     copy.inert = true;
     copy.removeAttribute("id");
@@ -25,8 +28,10 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
       el.removeAttribute("data-dirty");
     }
     document.body.append(copy);
-    const inside = copy.querySelectorAll("*");
-    for (const [i, top] of scrolled) inside[i]?.scrollTo({ top });
+    if (scrolled.length > 0) {
+      const inside = copy.querySelectorAll("*");
+      for (const [i, top] of scrolled) inside[i]?.scrollTo({ top });
+    }
     return copy;
   });
   const moving = copies.filter((c) => {

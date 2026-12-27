@@ -600,10 +600,8 @@ function AdjustDialog({
  * right hand under it as the weekly reviewer. An agent with no channel has a column of its own, with no channel on top.
  */
 export function TeamMapDialog({ plan, open, onClose }: { plan: TeamPlan; open: boolean; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
-  const lodi = dir.agents.find(isRightHand);
+  const { t } = useTranslation();
+  const { org } = useOrg();
   return (
     <Dialog
       open={open}
@@ -612,64 +610,74 @@ export function TeamMapDialog({ plan, open, onClose }: { plan: TeamPlan; open: b
       closeLabel={t("common.close")}
       width={960}
     >
-      <DialogBody className="tp-map">
-        <section className="tp-map__people" aria-label={t("teamPlan.map.people")}>
-          {[me.user.name, ...plan.invite].map((p) => (
-            <span key={p} className="tp-pill">
-              <Icon name="person" size={14} />
-              <span>{p}</span>
-            </span>
-          ))}
-        </section>
-        <div className="tp-map__columns">
-          {teamColumns(plan).map((col) => (
-            <section
-              key={col.key}
-              className="tp-map__col"
-              aria-label={col.channel ? `#${col.channel}` : col.agents[0]?.name}
-            >
-              {col.channel && (
-                <h4 className="tp-pill">
-                  <Icon name="channel" size={14} />
-                  <span>{col.channel}</span>
-                  {col.fresh && <b className="tp-pill__new">{t("teamPlan.card.new")}</b>}
-                </h4>
-              )}
-              {col.agents.map((a) => (
-                <div key={a.handle} className="tp-map__agent">
-                  <span className="ac-iconline">
-                    <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />
-                    <span>
-                      <b>{a.name}</b> <span className="small muted">{a.role}</span>
-                    </span>
-                  </span>
-                  {a.routines.map((r) => (
-                    <span key={r.name} className="small muted ac-iconline">
-                      <Icon name="routines" size={14} />
-                      <span>{proposedRoutineWhen(t, i18n.language, r)}</span>
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </section>
-          ))}
-        </div>
-        {plan.weekly && lodi && (
-          <p className="tp-map__lodi ac-iconline">
-            <AgentAvatar agentId={lodi.id} name={lodi.name} size="sm" />
-            <span>{t("teamPlan.map.reviewer", { name: lodi.name })}</span>
-          </p>
-        )}
-        {plan.approvals && (
-          <p className="tp-note ac-iconline">
-            <Icon name="shield" size={16} />
-            <span>
-              <b>{t("teamPlan.map.waits")}</b> · {plan.approvals}
-            </span>
-          </p>
-        )}
-      </DialogBody>
+      {open && <TeamMapDialogBody plan={plan} />}
     </Dialog>
+  );
+}
+
+function TeamMapDialogBody({ plan }: { plan: TeamPlan }) {
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const dir = useDirectory(org.id);
+  const lodi = dir.agents.find(isRightHand);
+  return (
+    <DialogBody className="tp-map">
+      <section className="tp-map__people" aria-label={t("teamPlan.map.people")}>
+        {[me.user.name, ...plan.invite].map((p) => (
+          <span key={p} className="tp-pill">
+            <Icon name="person" size={14} />
+            <span>{p}</span>
+          </span>
+        ))}
+      </section>
+      <div className="tp-map__columns">
+        {teamColumns(plan).map((col) => (
+          <section
+            key={col.key}
+            className="tp-map__col"
+            aria-label={col.channel ? `#${col.channel}` : col.agents[0]?.name}
+          >
+            {col.channel && (
+              <h4 className="tp-pill">
+                <Icon name="channel" size={14} />
+                <span>{col.channel}</span>
+                {col.fresh && <b className="tp-pill__new">{t("teamPlan.card.new")}</b>}
+              </h4>
+            )}
+            {col.agents.map((a) => (
+              <div key={a.handle} className="tp-map__agent">
+                <span className="ac-iconline">
+                  <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />
+                  <span>
+                    <b>{a.name}</b> <span className="small muted">{a.role}</span>
+                  </span>
+                </span>
+                {a.routines.map((r) => (
+                  <span key={r.name} className="small muted ac-iconline">
+                    <Icon name="routines" size={14} />
+                    <span>{proposedRoutineWhen(t, i18n.language, r)}</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+      {plan.weekly && lodi && (
+        <p className="tp-map__lodi ac-iconline">
+          <AgentAvatar agentId={lodi.id} name={lodi.name} size="sm" />
+          <span>{t("teamPlan.map.reviewer", { name: lodi.name })}</span>
+        </p>
+      )}
+      {plan.approvals && (
+        <p className="tp-note ac-iconline">
+          <Icon name="shield" size={16} />
+          <span>
+            <b>{t("teamPlan.map.waits")}</b> · {plan.approvals}
+          </span>
+        </p>
+      )}
+    </DialogBody>
   );
 }
 
@@ -705,19 +713,55 @@ export function TeamTemplatesDialog({
    */
   over?: { leave: () => void } | undefined;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const held = usePlanHold() !== null;
+  const lodi = open ? dir.agents.find(isRightHand) : undefined;
+  const name = lodi?.name ?? "Lodi";
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t(modeKey(org, "teamPlan.templates.title"))}
+      description={
+        open
+          ? held
+            ? t(modeKey(org, "teamPlan.templates.heldLead"))
+            : t(modeKey(org, "teamPlan.templates.lead"), { name })
+          : undefined
+      }
+      closeLabel={t("common.close")}
+      width={1040}
+    >
+      {open && <TeamTemplatesDialogBody onClose={onClose} initial={initial} over={over} held={held} lodi={lodi} />}
+    </Dialog>
+  );
+}
+
+function TeamTemplatesDialogBody({
+  onClose,
+  initial,
+  over,
+  held,
+  lodi,
+}: {
+  onClose: () => void;
+  initial?: string | undefined;
+  over?: { leave: () => void } | undefined;
+  held: boolean;
+  lodi: ReturnType<typeof useDirectory>["agents"][number] | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const held = usePlanHold() !== null;
-  const lodi = dir.agents.find(isRightHand);
   const name = lodi?.name ?? "Lodi";
   const personal = isPersonal(org);
-  const list = useTeamTemplates(org.id, i18n.language, open);
+  const list = useTeamTemplates(org.id, i18n.language, true);
   // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
-  const doug = useDougTemplate(org.id, i18n.language, open && !personal);
-  const dougAway = useDougUnavailable(org.id, i18n.language, open && !personal);
+  const doug = useDougTemplate(org.id, i18n.language, !personal);
+  const dougAway = useDougUnavailable(org.id, i18n.language, !personal);
   const use = useApplyTeamTemplate(org.id);
   const newAgent = useNewAgent();
   const [picked, setPicked] = useState<string | null>(null);
@@ -749,16 +793,7 @@ export function TeamTemplatesDialog({
     );
   }
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={t(modeKey(org, "teamPlan.templates.title"))}
-      description={
-        held ? t(modeKey(org, "teamPlan.templates.heldLead")) : t(modeKey(org, "teamPlan.templates.lead"), { name })
-      }
-      closeLabel={t("common.close")}
-      width={1040}
-    >
+    <>
       <Locked when={use.isPending}>
         <DialogBody>
           <div className="tp-gallery">
@@ -887,6 +922,6 @@ export function TeamTemplatesDialog({
           {t(modeKey(org, "teamPlan.templates.create"))}
         </Button>
       </DialogFooter>
-    </Dialog>
+    </>
   );
 }
