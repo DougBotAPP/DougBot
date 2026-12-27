@@ -183,13 +183,30 @@ export async function probeMcpServer(
   const base = new URL(serverUrl);
   const path = base.pathname.replace(/\/$/, "");
   const root = `${base.origin}/.well-known/oauth-protected-resource`;
-  const candidates = [...new Set([...(fromHeader ? [fromHeader] : []), `${root}${path}`, root])];
+  const hasAuthServer = (meta: Record<string, unknown> | null) =>
+    Array.isArray(meta?.authorization_servers) && typeof meta.authorization_servers[0] === "string";
+  // When WWW-Authenticate explicitly names resource_metadata (RFC 9728), probe it first without speculative fetches.
+  if (fromHeader) {
+    const meta = await getJson(deps, fromHeader).catch(() => null);
+    if (meta && hasAuthServer(meta)) {
+      const issuer = (meta.authorization_servers as string[])[0];
+      if (issuer) {
+        let scopes = scopesOf(meta);
+        if (scopes.length === 0 && fromHeader !== root) {
+          const top = await getJson(deps, root).catch(() => null);
+          if (Array.isArray(top?.authorization_servers) && top.authorization_servers[0] === issuer) {
+            scopes = scopesOf(top);
+          }
+        }
+        const resource = typeof meta.resource === "string" ? meta.resource : canonicalResource(serverUrl);
+        return { kind: "oauth", resource, issuer, scopes };
+      }
+    }
+  }
+  const candidates = [...new Set([`${root}${path}`, root].filter((u) => u !== fromHeader))];
   const rootIndex = candidates.indexOf(root);
-  const hit = await probeCandidates(
-    deps,
-    candidates,
-    (meta) => Array.isArray(meta?.authorization_servers) && typeof meta.authorization_servers[0] === "string",
-    (i, meta) => (scopesOf(meta).length === 0 && i !== rootIndex ? rootIndex : null),
+  const hit = await probeCandidates(deps, candidates, hasAuthServer, (i, meta) =>
+    scopesOf(meta).length === 0 && i !== rootIndex ? rootIndex : null,
   );
   if (hit) {
     const servers = hit.meta.authorization_servers as string[];
