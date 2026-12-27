@@ -1,5 +1,4 @@
 import os from "node:os";
-import path from "node:path";
 
 /**
  * The runner's own git (`git.sync`, `mission.worktree`) runs without the
@@ -83,6 +82,8 @@ export function unsafeRepoConfig(listing: string): string | null {
 export const unsafeConfigMessage = (key: string) =>
   `This repository's git config has ${key}, which can run programs; the agent's computer won't run git with it. Remove it from .git/config to sync.`;
 
+const GIT_INTERNAL_PATH = /(?:^|[\\/])(?:\.git|git~1)[. ]*(?:[\\/]|$)/i;
+
 /**
  * A request path inside a `.git` folder, or a `.git` entry itself (a folder,
  * or the file that points a worktree at its git dir), in any spelling the
@@ -90,12 +91,9 @@ export const unsafeConfigMessage = (key: string) =>
  * short name `GIT~1`).
  */
 export function isGitInternalPath(p: string): boolean {
-  return p
-    .split(/[\\/]+/)
-    .map((part) => part.toLowerCase().replace(/[. ]+$/, ""))
-    .some((part) => part === ".git" || part === "git~1");
+  return GIT_INTERNAL_PATH.test(p);
 }
 
 /** `isGitInternalPath` for the request and the absolute path it resolved to (a link may lead into a `.git`). */
 export const touchesGitInternals = (requested: string, abs: string) =>
-  isGitInternalPath(requested) || isGitInternalPath(abs.split(path.sep).join("/"));
+  isGitInternalPath(requested) || isGitInternalPath(abs);

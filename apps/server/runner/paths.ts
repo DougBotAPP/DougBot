@@ -10,6 +10,32 @@ import { adoptStateDir } from "./state-dir";
 /** Agents see their computer's root as `/workspace`; on the machine it is the workspace folder. */
 const AGENT_ROOT = "/workspace";
 
+/** Zero-allocation check for paths already in clean relative form (`a/b/c` or `""`). */
+function isCleanRelativePath(s: string): boolean {
+  const len = s.length;
+  if (len === 0) return true;
+  const first = s.charCodeAt(0);
+  const last = s.charCodeAt(len - 1);
+  if (first <= 32 || first >= 127 || first === 47 || last <= 32 || last >= 127 || last === 47) return false;
+  if (len >= 2 && s.charCodeAt(1) === 58) return false;
+  let segStart = 0;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 0 || c === 92) return false;
+    if (c === 47) {
+      const segLen = i - segStart;
+      if (segLen === 0) return false;
+      if (segLen === 1 && s.charCodeAt(segStart) === 46) return false;
+      if (segLen === 2 && s.charCodeAt(segStart) === 46 && s.charCodeAt(segStart + 1) === 46) return false;
+      segStart = i + 1;
+    }
+  }
+  const tailLen = len - segStart;
+  if (tailLen === 1 && s.charCodeAt(segStart) === 46) return false;
+  if (tailLen === 2 && s.charCodeAt(segStart) === 46 && s.charCodeAt(segStart + 1) === 46) return false;
+  return true;
+}
+
 /**
  * Turns a request path into a clean relative one (`a/b/c`, `""` for the
  * workspace itself). Backslashes count as separators; `/workspace/…` is
@@ -17,6 +43,11 @@ const AGENT_ROOT = "/workspace";
  */
 export function normalizeRequestPath(input: string): string {
   if (typeof input !== "string") throw new RunnerError("bad_request", "The path must be a string");
+  if (isCleanRelativePath(input)) return input;
+  if (input.startsWith(`${AGENT_ROOT}/`)) {
+    const rest = input.slice(AGENT_ROOT.length + 1);
+    if (isCleanRelativePath(rest)) return rest;
+  }
   if (input.includes("\0")) throw new RunnerError("bad_request", "The path has a null byte");
   let p = input.replace(/\\/g, "/").trim();
   if (p === AGENT_ROOT || p === `${AGENT_ROOT}/`) p = "";
