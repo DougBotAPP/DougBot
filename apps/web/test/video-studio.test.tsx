@@ -322,6 +322,8 @@ test("failed AI edits offer a local cut using the original uploaded files", asyn
     }),
   );
   expect(main().getByText(/arquivos de origem/)).toBeTruthy();
+  expect(main().getByText("Vídeo de origem indisponível")).toBeTruthy();
+  expect(main().queryByRole("combobox", { name: "Vídeo de origem" })).toBeNull();
   await click(button("Montar sem IA"));
   expect(actions).toEqual([{ kind: "local" }]);
 });

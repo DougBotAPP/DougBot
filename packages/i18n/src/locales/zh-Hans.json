@@ -20155,6 +20155,18 @@
       "badWidth": "该图片尺寸无效。",
       "fileRemoved": "此版本的文件已被移除。",
       "badTimeline": "该剪辑时间线无效。",
+      "generationFailed": "生成失败。请检查此场景并重试。",
+      "generationMismatch": "此收据属于另一次生成。请先核对钱包记录再重试。",
+      "invalidOutput": "AI 生成的分镜脚本不完整，请重新生成。",
+      "invalidShot": "请检查场景描述和时长。",
+      "quoteChanged": "场景或价格已更改。请核对新报价后再确认。",
+      "unknownPrice": "暂时无法获取此场景的价格，请稍后重试。",
+      "approvedScene": "请先重新打开已批准的场景，再修改此片段。",
+      "badArea": "请在视频画面内选择区域。",
+      "badFilm": "请检查视频标题、分段编号和总段数。",
+      "badScenes": "请调整剪切点，确保各场景覆盖整个视频，没有空隙或重叠。",
+      "duplicatePart": "此部分已在审核中。请将新剪辑作为另一个版本发送。",
+      "staleScenes": "场景已更改。请刷新审核页面后继续。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "signature": {

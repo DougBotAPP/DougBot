@@ -200,16 +200,16 @@ const mouse = (clientX: number, clientY: number) => ({
 test("a reverse drag clips at the frame, survives the trailing click and moves an existing note without losing text", async () => {
   const { picture, m, api } = await squareFrame();
   await act(async () => fireEvent.click(picture, mouse(250, 100)));
-  expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("150px");
+  expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("37.5%");
   const field = m.getByRole("textbox", { name: "O que muda?" });
   fireEvent.change(field, { target: { value: "Mova este título" } });
   await act(async () => fireEvent.pointerDown(picture, mouse(350, 200)));
   await act(async () => fireEvent.pointerMove(picture, mouse(125, 100)));
   const area = picture.querySelector<HTMLElement>(".vr-area[data-draft]");
-  expect(area?.style.left).toBe("175px");
-  expect(area?.style.top).toBe("100px");
-  expect(area?.style.width).toBe("150px");
-  expect(area?.style.height).toBe("100px");
+  expect(area?.style.left).toBe("43.75%");
+  expect(area?.style.top).toBe("50%");
+  expect(area?.style.width).toBe("37.5%");
+  expect(area?.style.height).toBe("50%");
   await act(async () => fireEvent.pointerUp(picture, mouse(125, 100)));
   await act(async () => fireEvent.click(picture, mouse(125, 100)));
   expect(picture.querySelector(".vr-area")).toBe(area);
@@ -241,7 +241,7 @@ test("Escape, pointer cancellation and window blur restore the draft and consume
     await act(async () => cancel());
     fireEvent.pointerUp(picture, mouse(390, 240));
     fireEvent.click(picture, mouse(390, 240));
-    expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("150px");
+    expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("37.5%");
     expect(field.isConnected && field.value).toBe("Não perca esta nota");
   }
 });
@@ -259,7 +259,7 @@ test("touch scrolling never starts a selection, a tap pins and a small mouse mov
   fireEvent.pointerDown(picture, mouse(300, 150));
   fireEvent.pointerUp(picture, mouse(303, 154));
   fireEvent.click(picture, mouse(303, 154));
-  expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("203px");
+  expect(picture.querySelector<HTMLElement>(".vr-ring")?.style.left).toBe("50.75%");
   fireEvent.click(picture, mouse(120, 110));
   expect(picture.querySelector(".vr-ring")).toBeNull();
 });
@@ -270,7 +270,7 @@ test("keyboard users can move and size an area before opening the note", async (
   picture.focus();
   fireEvent.keyDown(picture, { key: "ArrowLeft" });
   fireEvent.keyDown(picture, { key: "ArrowRight", shiftKey: true });
-  expect(picture.querySelector<HTMLElement>(".vr-area")?.style.left).toBe("190px");
+  expect(picture.querySelector<HTMLElement>(".vr-area")?.style.left).toBe("47.5%");
   expect(picture.getAttribute("aria-label")).toContain(
     "Centro a 45% da esquerda e 50% do topo. Largura 15%, altura 10%",
   );
@@ -296,7 +296,7 @@ test("a saved rectangle reappears within its time range and a pin remains a pin"
   video.currentTime = 1.8;
   await act(async () => fireEvent.seeked(video));
   expect(picture.querySelector(".vr-ring")).toBeNull();
-  expect(picture.querySelector<HTMLElement>(".vr-area")?.style.width).toBe("200px");
+  expect(picture.querySelector<HTMLElement>(".vr-area")?.style.width).toBe("50%");
   video.currentTime = 2.1;
   await act(async () => fireEvent.seeked(video));
   expect(picture.querySelector(".vr-area")).toBeNull();
@@ -668,6 +668,7 @@ test("possible caption warnings point to an editable false-alarm note without su
   const { video, click, calls, m } = await openFilm({
     versions: [{ ...version(1), captionAlerts: [{ atMs: 8355, endMs: 9000, code: "low_caption_contrast" }] }],
   });
+  fireEvent.click(m.getByText(/Verificar possíveis legendas/, { selector: "summary" }));
   await click("Reportar falso alerta");
   expect(video.currentTime).toBe(8.355);
   expect((m.getByRole("textbox", { name: "O que muda?" }) as HTMLTextAreaElement).value).toContain("não há texto");

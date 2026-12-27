@@ -48691,6 +48691,42 @@
   "errors.review.badTimeline": {
     "value": "That edit timeline isn't valid."
   },
+  "errors.review.generationFailed": {
+    "value": "Generation failed. Check this scene and try again."
+  },
+  "errors.review.generationMismatch": {
+    "value": "The receipt is for a different generation. Check your wallet before trying again."
+  },
+  "errors.review.invalidOutput": {
+    "value": "The AI returned an incomplete storyboard. Generate it again."
+  },
+  "errors.review.invalidShot": {
+    "value": "Check the scene description and duration."
+  },
+  "errors.review.quoteChanged": {
+    "value": "The scene or price changed. Review the new estimate before confirming."
+  },
+  "errors.review.unknownPrice": {
+    "value": "The price for this scene is unavailable. Try again later."
+  },
+  "errors.review.approvedScene": {
+    "value": "Reopen the approved scene before changing this section."
+  },
+  "errors.review.badArea": {
+    "value": "Select an area inside the video frame."
+  },
+  "errors.review.badFilm": {
+    "value": "Check the video title, part number and total number of parts."
+  },
+  "errors.review.badScenes": {
+    "value": "Adjust the cuts to cover the entire video without gaps or overlaps."
+  },
+  "errors.review.duplicatePart": {
+    "value": "This part is already in review. Send the new cut as another version."
+  },
+  "errors.review.staleScenes": {
+    "value": "The scenes changed. Refresh the review before continuing."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
