@@ -371,7 +371,7 @@ function WaitingRequests({
       {requests.length > 0 && (
         <section aria-label={t("members.waitingTitle")} className="section section--tight">
           <GroupHeading title={t("members.waitingTitle")} count={requests.length} />
-          <List className="members-list">
+          <List data-members-list="">
             {shown.rows.map((r) => {
               const answering =
                 (approve.isPending && approve.variables?.id === r.id) ||
@@ -554,7 +554,7 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
   return (
     <section aria-label={t("invites.links")} className="section section--tight">
       <GroupHeading title={t("invites.links")} count={links.length} />
-      <List className="members-list">
+      <List data-members-list="">
         {shown.rows.map((l) => {
           const cargos = sortRoles(look.roles.filter((r) => (l.roleIds ?? []).includes(r.id))).map((r) => r.name);
           const title = cargos.length ? joinNames(cargos, t) : t("roles.member");
@@ -797,7 +797,7 @@ function EmailInvitations({
   return (
     <section aria-label={t("invites.emails")} className="section section--tight">
       <GroupHeading title={t("invites.emails")} count={rows.length || undefined} />
-      <List className="members-list">
+      <List data-members-list="">
         {shown.rows.map((inv) => {
           const left = timeLeft(t, inv.expiresAt);
           // Past its date it no longer opens, whatever the list said when it loaded.

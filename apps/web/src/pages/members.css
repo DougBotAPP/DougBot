@@ -3,7 +3,7 @@
  */
 
 /* A request, an invitation, a suggestion, a person or an agent: its list sizes rows by container width. */
-.ac-list.members-list {
+.ac-list[data-members-list] {
   container-type: inline-size;
 }
 /* A request, a link or an invitation keeps the app's row room, as the people under Membros do: 12 above its face and

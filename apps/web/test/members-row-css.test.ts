@@ -10,7 +10,7 @@ test("a join request, an invitation or a suggestion is a MediaRow: who it is on 
       .at(-1)?.[1];
 
   // The list holds the rows' width: under 480px of it the actions drop under the words (the kit's `__end--wrap`).
-  expect(last(shipped, ".ac-list.members-list", "container-type")).toBe("inline-size");
+  expect(last(shipped, ".ac-list[data-members-list]", "container-type")).toBe("inline-size");
   // An email wraps whole: an ellipsis would hide whom it invites.
   expect(last(shipped, ".members-row__name", "overflow-wrap")).toBe("anywhere");
   expect(last(shipped, ".members-row__name", "text-overflow")).toBeUndefined();
