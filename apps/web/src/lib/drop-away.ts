@@ -15,22 +15,37 @@ export const awayOf = (group: string) => (group.startsWith(AWAY_PREFIX) ? group.
 
 const boxOf = (mark: HTMLElement) => mark.closest<HTMLElement>("button, [role='tab'], [role='radio']") ?? mark;
 
-/** The place away from the board under a point, if any. */
-export function awayAt(x: number, y: number): { where: string; box: HTMLElement } | null {
+/** Snapshot all `[data-drop-away]` drop targets and their bounding rects once per layout/scroll change. */
+export function awayTargets(): { where: string; box: HTMLElement; rect: DOMRect }[] {
+  const out: { where: string; box: HTMLElement; rect: DOMRect }[] = [];
   for (const mark of document.querySelectorAll<HTMLElement>("[data-drop-away]")) {
     const where = mark.dataset.dropAway;
     if (!where) continue;
     const box = boxOf(mark);
-    const r = box.getBoundingClientRect();
-    if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { where, box };
+    const rect = box.getBoundingClientRect();
+    if (rect.width > 0) out.push({ where, box, rect });
+  }
+  return out;
+}
+
+/** The place away from the board under a point, if any. */
+export function awayAt(x: number, y: number): { where: string; box: HTMLElement } | null {
+  for (const t of awayTargets()) {
+    const r = t.rect;
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { where: t.where, box: t.box };
   }
   return null;
 }
 
+let litBox: HTMLElement | null = null;
+
 /** Lights the place a drop would go to (none with null). */
 export function lightAway(box: HTMLElement | null) {
-  for (const lit of document.querySelectorAll<HTMLElement>("[data-drop-over]")) {
-    if (lit !== box) delete lit.dataset.dropOver;
+  if (box === litBox && (!box || box.hasAttribute("data-drop-over"))) return;
+  if (litBox && litBox !== box) delete litBox.dataset.dropOver;
+  if (!litBox && !box) {
+    for (const lit of document.querySelectorAll<HTMLElement>("[data-drop-over]")) delete lit.dataset.dropOver;
   }
+  litBox = box;
   if (box) box.dataset.dropOver = "";
 }

@@ -10,7 +10,7 @@ export const HOSTING_CAST = [
   { name: "c", look: { color: "green", eyes: "round" } },
 ] as const;
 
-import { mix, parseColor, pixelOf, TEAM_NIGHT } from "./math";
+import { expNeg, mix, parseColor, pixelOf, TEAM_NIGHT } from "./math";
 
 /*
  * The team's sky (ADR 0160): night while they have no AI (or no server keeps them up), day once they think. Drawn by
@@ -105,7 +105,7 @@ export function teamSky(day: number, quiet = 0): SkyOptions {
     sprites: 0,
     palette: (surface) => teamTones(day, surface),
     base: (u, v) => {
-      const sun = day * 0.2 * Math.exp(-(((u - 0.5) * 1.5) ** 2 + ((v - 1.05) * 2.4) ** 2));
+      const sun = day * 0.2 * expNeg(((u - 0.5) * 1.5) ** 2 + ((v - 1.05) * 2.4) ** 2);
       return Math.min(1, Math.max(0, v ** 0.9 * 0.9 + 0.05 * Math.sin(u * 5.2 + v * 3) + sun));
     },
     after: (f) => paintOver(f, day, quiet),

@@ -30,7 +30,7 @@ describe("lab glassmorphic surface, clearance and motion", () => {
   test("received bubbles and the three action buttons share one width limit, including in simple mode", async () => {
     const css = await builtCss("src/styles.css");
     const body = 'html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body';
-    const withBar = `${body}:has(> .ac-msg__actions)`;
+    const withBar = `${body}[data-has-actions]`;
     const bar = `${body} > .ac-msg__actions`;
     expect(last(css, withBar, "--reply-width")).toBe(
       "min(var(--bubble-w), 100% - 3 * var(--reply-button) - var(--space-2))",

@@ -64,13 +64,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
+  memo,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useDeferredValue,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -525,67 +528,85 @@ function IssuesBody({
   const move = useMoveIssue(columns);
   const patch = usePatchIssue();
   const helpId = useId();
-  const stages = boardStages(columns, view.showCanceled);
-  const byColumn = groupByColumn(issues, columns);
-  // The board's own order, column by column: the order inside an assignee's or a priority's group.
-  const reading = new Map<string, number>();
-  for (const { columns: cols } of boardStages(columns, true))
-    for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
-  const byReading = (a: Issue, b: Issue) => (reading.get(a.id) ?? 0) - (reading.get(b.id) ?? 0);
-  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort);
+  const stages = useMemo(() => boardStages(columns, view.showCanceled), [columns, view.showCanceled]);
+  const byColumn = useMemo(() => groupByColumn(issues, columns), [issues, columns]);
+  // Memoize board groups & issue sorting so drag spot moves never re-sort the entire board.
+  const groups = useMemo(() => {
+    // The board's own order, column by column: the order inside an assignee's or a priority's group.
+    const reading = new Map<string, number>();
+    for (const { columns: cols } of boardStages(columns, true))
+      for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
+    const byReading = (a: Issue, b: Issue) => (reading.get(a.id) ?? 0) - (reading.get(b.id) ?? 0);
+    const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort);
 
-  const groups: IssueGroup[] = [];
-  if (view.group === "stage") {
-    for (const { stage, columns: cols } of stages) {
-      for (const c of cols) {
-        groups.push({
-          id: c.id,
-          name: title(c),
-          items: sortIssues(byColumn.get(c.id) ?? [], view.sort),
-          lead: <Icon name={STATUS_ICON[stage]} size={16} />,
-          dropText: t("issues.drop.stage", { name: title(c) }),
+    const out: IssueGroup[] = [];
+    if (view.group === "stage") {
+      for (const { stage, columns: cols } of stages) {
+        for (const c of cols) {
+          out.push({
+            id: c.id,
+            name: title(c),
+            items: sortIssues(byColumn.get(c.id) ?? [], view.sort),
+            lead: <Icon name={STATUS_ICON[stage]} size={16} />,
+            dropText: t("issues.drop.stage", { name: title(c) }),
+          });
+        }
+      }
+    } else if (view.group === "assignee") {
+      // Everyone with a task here (and anyone the filter names), by name; "Sem responsável" last.
+      const keys = new Set([
+        ...all.filter((i) => view.showCanceled || i.status !== "canceled").flatMap(issueAssigneeKeys),
+        ...view.assignees,
+      ]);
+      keys.delete(NO_ACTOR);
+      const people = [...keys]
+        .map((k) => actorFromKey(k))
+        .filter((a): a is Actor => a !== null)
+        .map((a) => ({ actor: a, name: actors.name(a) }))
+        .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+      for (const { actor, name } of people) {
+        out.push({
+          id: actorKey(actor),
+          name,
+          items: inOrder(issues.filter((i) => isAssignee(i, actor.type, actor.id))),
+          lead: <ActorAvatar actor={actor} name={name} size="xs" />,
+          dropText: t("issues.drop.assignee", { name }),
+        });
+      }
+      out.push({
+        id: NO_ACTOR,
+        name: t("issues.noAssignee"),
+        items: inOrder(issues.filter((i) => i.assignees.length === 0)),
+        lead: <Icon name="person" size={16} />,
+        dropText: t("issues.drop.unassign"),
+      });
+    } else {
+      for (const p of PRIORITY_ORDER) {
+        out.push({
+          id: p,
+          name: t(`issues.priority.${p}`),
+          items: inOrder(issues.filter((i) => i.priority === p)),
+          lead: <Icon name={PRIORITY_ICON[p]} size={16} />,
+          dropText: t("issues.drop.priority", { priority: t(`issues.priorityLower.${p}`) }),
         });
       }
     }
-  } else if (view.group === "assignee") {
-    // Everyone with a task here (and anyone the filter names), by name; "Sem responsável" last.
-    const keys = new Set([
-      ...all.filter((i) => view.showCanceled || i.status !== "canceled").flatMap(issueAssigneeKeys),
-      ...view.assignees,
-    ]);
-    keys.delete(NO_ACTOR);
-    const people = [...keys]
-      .map((k) => actorFromKey(k))
-      .filter((a): a is Actor => a !== null)
-      .map((a) => ({ actor: a, name: actors.name(a) }))
-      .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
-    for (const { actor, name } of people) {
-      groups.push({
-        id: actorKey(actor),
-        name,
-        items: inOrder(issues.filter((i) => isAssignee(i, actor.type, actor.id))),
-        lead: <ActorAvatar actor={actor} name={name} size="xs" />,
-        dropText: t("issues.drop.assignee", { name }),
-      });
-    }
-    groups.push({
-      id: NO_ACTOR,
-      name: t("issues.noAssignee"),
-      items: inOrder(issues.filter((i) => i.assignees.length === 0)),
-      lead: <Icon name="person" size={16} />,
-      dropText: t("issues.drop.unassign"),
-    });
-  } else {
-    for (const p of PRIORITY_ORDER) {
-      groups.push({
-        id: p,
-        name: t(`issues.priority.${p}`),
-        items: inOrder(issues.filter((i) => i.priority === p)),
-        lead: <Icon name={PRIORITY_ICON[p]} size={16} />,
-        dropText: t("issues.drop.priority", { priority: t(`issues.priorityLower.${p}`) }),
-      });
-    }
-  }
+    return out;
+  }, [
+    columns,
+    byColumn,
+    view.sort,
+    view.group,
+    view.showCanceled,
+    view.assignees,
+    stages,
+    all,
+    issues,
+    actors,
+    i18n.language,
+    t,
+    title,
+  ]);
 
   const undo = (run: () => void) => ({ label: t("issues.undo"), run });
   // An agent named in the toast shows its face before its name.
@@ -665,15 +686,20 @@ function IssuesBody({
   useEffect(() => () => onDragging?.(null), [onDragging]);
   const onFold = (group: string, folded: boolean) =>
     onChange({ collapsed: folded ? [...view.collapsed, group] : view.collapsed.filter((g) => g !== group) });
-  const renderCard = (i: Issue, group: string, state: CardState) => (
-    <IssueCard
-      issue={i}
-      selected={i.number === openNumber}
-      onOpen={() => onOpen(i.number)}
-      drag={{ ...dnd.card(i, group), help: helpId }}
-      picked={state === "picked"}
-      fields={view.fields}
-    />
+  const dndCard = dnd.card;
+  const renderCard = useCallback(
+    (i: Issue, group: string, state: CardState) => (
+      <IssueCard
+        issue={i}
+        selected={i.number === openNumber}
+        onOpen={onOpen}
+        drag={dndCard(i, group)}
+        helpId={helpId}
+        picked={state === "picked"}
+        fields={view.fields}
+      />
+    ),
+    [openNumber, onOpen, dndCard, helpId, view.fields],
   );
   return (
     <div ref={dnd.root} className="issues-body">
@@ -1441,11 +1467,12 @@ function useIssueMenu() {
 }
 
 /** What a card takes to move: the pointer and keyboard handlers, and the line that says how. */
-type CardDrag = ReturnType<IssueDrag<Issue>["card"]> & { help: string };
+type CardDragBase = ReturnType<IssueDrag<Issue>["card"]>;
+type CardDrag = CardDragBase & { help: string };
 
 /** A card's or a row's own keys first (the menu key), then Space picks it up. */
-function withMenuKeys(menu: ReturnType<ReturnType<typeof useIssueMenu>>, drag: CardDrag) {
-  return (e: Parameters<CardDrag["onKeyDown"]>[0]) => {
+function withMenuKeys(menu: ReturnType<ReturnType<typeof useIssueMenu>>, drag: CardDragBase) {
+  return (e: Parameters<CardDragBase["onKeyDown"]>[0]) => {
     menu.onKeyDown(e);
     drag.onKeyDown(e);
   };
@@ -1455,18 +1482,20 @@ function withMenuKeys(menu: ReturnType<ReturnType<typeof useIssueMenu>>, drag: C
  * A task on the board, in three parts on the card's left edge: the title, whole; one line of facts; who has it and
  * the one thing it needs or does now. An agent waiting on a person gives the card its sky; while it works, its sweep.
  */
-function IssueCard({
+const IssueCard = memo(function IssueCard({
   issue: i,
   selected,
   onOpen,
   drag,
+  helpId,
   picked,
   fields,
 }: {
   issue: Issue;
   selected: boolean;
-  onOpen: () => void;
-  drag: CardDrag;
+  onOpen: (n: number) => void;
+  drag: CardDragBase;
+  helpId: string;
   picked: boolean;
   fields: IssuesView["fields"];
 }) {
@@ -1474,7 +1503,8 @@ function IssueCard({
   const { org } = useOrg();
   const color = useAssigneeColor();
   const { state, label, who, describedBy } = useTaskCard(i);
-  const menu = useIssueMenu()(i, () => !selected && onOpen());
+  const openSelf = () => onOpen(i.number);
+  const menu = useIssueMenu()(i, () => !selected && openSelf());
   return (
     <Link
       to="/org/$orgId/issues/$number"
@@ -1483,11 +1513,11 @@ function IssueCard({
       aria-label={label}
       aria-current={selected || undefined}
       aria-roledescription={t("issues.drag.role")}
-      aria-describedby={describedBy(drag.help)}
+      aria-describedby={describedBy(helpId)}
       draggable={drag.draggable}
       onDragStart={drag.onDragStart}
       onPointerDown={drag.onPointerDown}
-      onClick={(e) => inPlaceClick(e, onOpen)}
+      onClick={(e) => inPlaceClick(e, openSelf)}
       onContextMenu={menu.onContextMenu}
       onKeyDown={withMenuKeys(menu, drag)}
       data-status={i.status}
@@ -1501,7 +1531,7 @@ function IssueCard({
       {who}
     </Link>
   );
-}
+});
 
 /**
  * The list, a table: one line of column names, then the groups as bands across it, every row's facts in the same

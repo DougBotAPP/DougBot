@@ -20,6 +20,7 @@ export function MessageFeedback({
   initial,
   quick,
   more,
+  moreOpen = false,
 }: {
   messageId: string;
   agentName: string;
@@ -31,12 +32,20 @@ export function MessageFeedback({
   quick?: ReactNode;
   /** The "…" menu (Ajudou, Não ajudou, Corrigir resposta, Salvar na wiki, Copiar link…). */
   more?: ReactNode;
+  /** Whether the "…" menu is currently open. */
+  moreOpen?: boolean;
 }) {
   const { t } = useTranslation();
   const reactions = useMessageReactions(messageId, initial, { feedback: true, load: active });
+  const [reactOpen, setReactOpen] = useState(false);
   return (
-    <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: agentName })}>
-      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
+    <div
+      className="ac-msg__actions"
+      role="toolbar"
+      aria-label={t("channel.actions", { name: agentName })}
+      data-open={reactOpen || moreOpen ? "true" : undefined}
+    >
+      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} onOpenChange={setReactOpen} />
       {quick}
       {more}
     </div>

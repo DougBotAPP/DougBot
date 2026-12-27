@@ -680,7 +680,7 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 /* With a mouse the bar stands left of my bubble, on its first line (components.css): under this line, as far down as
    the line, its 4px and the gap before the bubble. */
 @media not ((hover: none) or (pointer: coarse)) {
-  .ac-msg--own > .ac-msg__body:has(> .ac-msg__own-head) > .ac-msg__actions {
+  .ac-msg--own > .ac-msg__body[data-own-head] > .ac-msg__actions {
     top: calc(22px + 4px + var(--msg-part-gap) + 7px + var(--msg-line) / 2 - var(--cap-mid) - 14px);
   }
 }
@@ -3813,7 +3813,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 [data-theme]
   .channel__messages[data-dm-agent]
   .ac-msg--agent
-  :is(.ac-msg__head, .ac-msg__bubble-head):not(:has(.ac-msg__status, .ac-msg__note)) {
+  :is(.ac-msg__head, .ac-msg__bubble-head):not([data-head-meta]) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3833,7 +3833,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   white-space: nowrap;
 }
 /* The role and time wrap together under a long name, starting at its edge. */
-.ac-msg__bubble-head > .ac-msg__author:has(> .vd-who) {
+.ac-msg__bubble-head > .ac-msg__author[data-who] {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -3842,7 +3842,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 .ac-msg__bubble-head > .ac-msg__author > .vd-who {
   margin-left: 0;
 }
-[data-theme] .ac-msg--agent:has(.vd-who) :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
+[data-theme] .ac-msg--agent[data-who] :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
   display: none;
 }
 
@@ -4471,7 +4471,7 @@ html[data-theme="light"]
   }
   /* When the role wraps below the name, its ::after below gives the name its full target
      without negative margins pulling the lines over each other. */
-  [data-theme] .ac-msg__author:not(:has(> .vd-who)) > .profile-trigger--name {
+  [data-theme] .ac-msg__author:not([data-who]) > .profile-trigger--name {
     position: relative;
     z-index: 1;
     display: inline-flex;

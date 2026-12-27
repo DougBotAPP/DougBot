@@ -156,15 +156,33 @@ export function cloudOrigin(i: number, w: number, h: number, t: number, area: Sk
   return [x, y];
 }
 
+/** Cached per-frame cloud origins so scanning every cell in an area doesn't recompute 3 mod/floor origins per pixel. */
+let cachedOriginsW = -1;
+let cachedOriginsH = -1;
+let cachedOriginsT = Number.NaN;
+let cachedOriginsArea: SkyArea | null = null;
+const cachedOrigins: [number, number][] = [
+  [0, 0],
+  [0, 0],
+  [0, 0],
+];
+
 /** What the clouds put at cell (x, y) of a w×h sky at time t: 0 nothing, 1 a cloud's body, 2 its lit top. */
 export function cloudAt(x: number, y: number, w: number, h: number, t: number, area: SkyArea): 0 | 1 | 2 {
   // Only inside the area: never over the name, never at the sidebar's edge.
   if (x < w * area.x0 || x >= w * area.x1) return 0;
   // Near those edges, cell by cell in the sky's own dither, so a cloud comes and goes without a straight cut.
   if (area.fade && Math.min(x - w * area.x0, w * area.x1 - x) / (w * area.fade) <= bayerAt(x, y)) return 0;
+  if (w !== cachedOriginsW || h !== cachedOriginsH || t !== cachedOriginsT || area !== cachedOriginsArea) {
+    cachedOriginsW = w;
+    cachedOriginsH = h;
+    cachedOriginsT = t;
+    cachedOriginsArea = area;
+    for (let i = 0; i < CLOUDS.length; i++) cachedOrigins[i] = cloudOrigin(i, w, h, t, area);
+  }
   for (let i = 0; i < CLOUDS.length; i++) {
     const cloud = CLOUDS[i] as (typeof CLOUDS)[number];
-    const [cx, cy] = cloudOrigin(i, w, h, t, area);
+    const [cx, cy] = cachedOrigins[i] as [number, number];
     const row = cloud.rows[y - cy];
     if (!row) continue;
     const dx = x - cx;

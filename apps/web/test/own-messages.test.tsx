@@ -135,10 +135,9 @@ describe("my own messages sit on the right", () => {
       .replace(/\s+/g, " ")
       .replace(/\( /g, "(")
       .replace(/ \)/g, ")");
-    const hanging =
-      ".ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty))";
+    const hanging = ".ac-msg--own[data-hanging]";
     expect(css).toContain(
-      ".ac-msg--own > .ac-msg__body.ac-msg__body > .ac-msg__text:has(~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty)) { border-bottom-right-radius: var(--own-cut); }",
+      ".ac-msg--own[data-hanging] > .ac-msg__body.ac-msg__body > .ac-msg__text { border-bottom-right-radius: var(--own-cut); }",
     );
     expect(css).toContain(`${hanging} + .ac-msg--own .ac-msg__text { border-top-right-radius: 18px; }`);
   });

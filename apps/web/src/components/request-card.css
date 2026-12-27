@@ -120,7 +120,7 @@
   color: color-mix(in oklab, var(--msg-name-dark, var(--ink)) 85%, white);
 }
 /* A message that is only this request, decided with a time of its own: its name line's time leaves (one time). */
-.ac-msg:not([data-look="bubbles"]):has(.rq.rq--alone.rq--dated) .ac-msg__head .ac-msg__time {
+.ac-msg:not([data-look="bubbles"])[data-rq-dated] .ac-msg__head .ac-msg__time {
   display: none;
 }
 /* When it was asked, ending the top line: the message's time while it waits. */

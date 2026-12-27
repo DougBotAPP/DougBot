@@ -63,15 +63,15 @@
 /* With the receipt's mark too, from the first paint (a row of mine gets its slot once sent): the mark arriving later
    finds its room, the bubble keeps its width. */
 .ac-msg--own[data-look="bubbles"],
-.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside) {
+.ac-msg[data-look="bubbles"][data-stamp-aside] {
   --stamp-room: 38px;
 }
 /* With the mark of where it came in from before the time too (14px and the stamp's 4px gap). */
-.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__via) {
+.ac-msg[data-look="bubbles"][data-stamp-via] {
   --stamp-room: 38px;
 }
-.ac-msg--own[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__via),
-.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside):has(.ac-msg__stamp .ac-msg__via) {
+.ac-msg--own[data-look="bubbles"][data-stamp-via],
+.ac-msg[data-look="bubbles"][data-stamp-aside][data-stamp-via] {
   --stamp-room: 56px;
 }
 /* The bubble is the plate: the row never lights. A hover changes nothing on the message itself (its bar shows beside
@@ -114,7 +114,7 @@
   transition: filter 0.12s;
 }
 /* A table or code takes the whole bubble; a wider one scrolls inside it. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(.md__table, .code-card) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text[data-wide] {
   width: var(--bubble-w);
 }
 .ac-msg[data-look="bubbles"] .ac-msg__text .md > :first-child {
@@ -206,7 +206,7 @@
 }
 /* With the name left to screen readers, the head keeps no line of its own: a thread's bubble opened with an empty one
    (the DM's own column had hidden it). Only a note or a state keeps it. */
-.ac-msg[data-names="false"] .ac-msg__bubble-head:not(:has(.ac-msg__note, .ac-msg__status)) {
+.ac-msg[data-names="false"] .ac-msg__bubble-head:not([data-head-meta]) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -287,7 +287,7 @@
 }
 /* No time drawn in the bubble (it is over it, or another of the run carries it): no room kept for one, which wrapped
    onto a line of its own, 20 of nothing under the words. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming) .ac-msg__text:not(:has(> .ac-msg__stamp)) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--streaming) .ac-msg__text:not([data-has-stamp]) {
   --stamp-gone: none;
 }
 /*
@@ -295,18 +295,10 @@
  * doing, a stop button and all, or a send that takes long) is in the bubble's flow, at its right: the bubble is at
  * least as wide as it, so a stamp wider than the words never hangs past the bubble's left edge.
  */
-.ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child),
-.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md:not(:empty))):has(> .ac-msg__stamp),
-.ac-msg--streaming[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp),
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status:not(:empty)),
-.ac-msg--own[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status > :not(.ac-visually-hidden)) {
+.ac-msg[data-look="bubbles"] .ac-msg__text[data-stamp-block] {
   padding-bottom: 4px;
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child) > .ac-msg__stamp,
-.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md:not(:empty))) > .ac-msg__stamp,
-.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp,
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status:not(:empty)),
-.ac-msg--own[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status > :not(.ac-visually-hidden)) {
+.ac-msg[data-look="bubbles"] .ac-msg__text[data-stamp-block] > .ac-msg__stamp {
   position: static;
   display: flex;
   flex-wrap: wrap;
@@ -315,7 +307,7 @@
   white-space: normal;
   overflow-wrap: normal;
 }
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status:not(:empty)) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text[data-stamp-status] > .ac-msg__stamp {
   margin-top: 10px;
 }
 /* A status too long for the widest bubble wraps inside it, its mark on its first line. */
@@ -332,7 +324,7 @@
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) {
+.ac-msg--streaming[data-look="bubbles"] .ac-msg__text[data-has-stamp] > .md {
   --caret: "";
 }
 .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md > :last-child::after {
@@ -354,7 +346,7 @@
  * An event pill right under a bubble (stopped here, a request waiting or decided) is the bubble's tab: one piece with
  * it, in its color, no frame; the bubble's corner over it squares off. Its actions split by the bubble's own hairline.
  */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(+ .ac-eventpill) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text[data-before-pill] {
   border-bottom-left-radius: 4px;
 }
 /* The cards under someone else's words are bubbles of the same message: in over-pages.css, as the cards' own sheets
@@ -472,10 +464,10 @@
   width: 13px;
   bottom: -3px;
 }
-.ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__clock {
+.ac-msg[data-look="compact"][data-has-reply] > .ac-msg__clock {
   top: calc(var(--msg-line) / 2 + 15px);
 }
-.ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__avatar {
+.ac-msg[data-look="compact"][data-has-reply] > .ac-msg__avatar {
   top: calc(var(--msg-line) / 2 + 14px);
 }
 .ac-msg[data-look="compact"] .ac-msg__avatar {

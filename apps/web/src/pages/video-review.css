@@ -313,6 +313,7 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   height: 28px;
   cursor: pointer;
   touch-action: none;
+  contain: layout style;
 }
 html:not([data-pointer]) .vr-scrub:focus-visible {
   outline: none;
@@ -333,6 +334,9 @@ html:not([data-pointer]) .vr-scrub:focus-visible {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
+  width: 100%;
+  transform-origin: left center;
+  will-change: transform;
   background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .vr-scrub__tick {
@@ -364,6 +368,7 @@ html:not([data-pointer]) .vr-scrub:focus-visible {
   margin-inline-start: -1px;
   border-radius: var(--radius-full);
   background: var(--ink);
+  will-change: transform;
   pointer-events: none;
 }
 
@@ -383,6 +388,19 @@ html:not([data-pointer]) .vr-scrub:focus-visible {
   font-family: "JetBrains Mono", monospace;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vr-transport__clock > span:first-child {
+  display: inline-block;
+  width: 5ch;
+  height: 1.4em;
+  line-height: 1.4;
+  vertical-align: bottom;
+  text-align: end;
+  contain: layout size style;
+}
+.vr-transport__clock > span:first-child[data-frames] {
+  width: 8ch;
 }
 @media (max-width: 639px) {
   /* A phone has no keys: the hint is for a keyboard. */

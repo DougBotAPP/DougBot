@@ -7081,7 +7081,7 @@ html:not([data-pointer]) .tr-ok:focus-visible {
  * jump once the glide is over: the whole list moved up a few pixels after every send.
  */
 .channel__messages .ac-msg:is(:hover, :focus-within, .ac-msg--streaming),
-.channel__messages .ac-msg:has(.ac-msg__actions[data-open="true"], [aria-expanded="true"]),
+.channel__messages .ac-msg[data-has-open="true"],
 .channel__messages > .ac-msg:nth-last-of-type(-n + 3) {
   content-visibility: visible;
 }
@@ -8082,7 +8082,7 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   cursor: default;
 }
 /* A picker or menu open from the hover bar keeps the bar on screen. */
-.ac-msg__actions:has([aria-expanded="true"]) {
+.ac-msg__actions[data-open="true"] {
   opacity: 1;
   pointer-events: auto;
 }

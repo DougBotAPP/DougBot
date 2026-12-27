@@ -19,7 +19,7 @@ import {
   useDragScroll,
 } from "@dougbot/ui";
 import { type Query, useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import {
@@ -123,17 +123,20 @@ export type CardState = Extract<DragEntry<Issue>, { kind: "card" }>["state"];
  * The cards of one group as they show now: each card in its slot (hidden while it is under the pointer), the well
  * where a moving card would land, or what an empty group says (only while a card moves: what a drop there does).
  */
-function ColumnCards({
+const ColumnCards = memo(function ColumnCards({
   group: g,
-  dnd,
+  entries,
+  active,
+  slot,
   renderCard,
 }: {
   group: IssueGroup;
-  dnd: IssueDrag<Issue>;
+  entries: DragEntry<Issue>[];
+  active: boolean;
+  slot: IssueDrag<Issue>["slot"];
   renderCard: (issue: Issue, group: string, state: CardState) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const entries = dnd.entries(g.id);
   const shown = entries.some((e) => e.kind === "spot" || e.state !== "hidden");
   return (
     <div className="issues-col__cards" data-drop={g.id}>
@@ -144,7 +147,7 @@ function ColumnCards({
           <div
             key={e.item.id}
             className="issues-col__slot"
-            data-slot={dnd.slot(e.item, g.id)}
+            data-slot={slot(e.item, g.id)}
             hidden={e.state === "hidden" || undefined}
             data-landing={e.state === "landing" || undefined}
           >
@@ -152,15 +155,15 @@ function ColumnCards({
           </div>
         ),
       )}
-      {!shown && dnd.active && (
+      {!shown && active && (
         <p className="issues-col__drop" aria-hidden="true">
           {g.dropText}
         </p>
       )}
-      {!shown && !dnd.active && <p className="issues-col__empty">{t("issues.columnEmpty")}</p>}
+      {!shown && !active && <p className="issues-col__empty">{t("issues.columnEmpty")}</p>}
     </div>
   );
-}
+});
 
 /**
  * A folded group's cards: none, only where one would land. A card picked with the keyboard and moved here still shows,
@@ -263,7 +266,13 @@ export function Board({
         data-col
       >
         {head}
-        <ColumnCards group={g} dnd={dnd} renderCard={renderCard} />
+        <ColumnCards
+          group={g}
+          entries={dnd.entries(g.id)}
+          active={dnd.active}
+          slot={dnd.slot}
+          renderCard={renderCard}
+        />
       </section>
     );
   const foldButton = (g: IssueGroup) => (

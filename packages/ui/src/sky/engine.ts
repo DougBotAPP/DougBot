@@ -5,9 +5,9 @@
  * and the sprites pass behind). Faces and pills on a sky are clear zones: no
  * pixel agent is drawn near them. Any agent color can fade from any surface token.
  *
- * One animation loop runs for every sky on the page, about 30 frames a
+ * One animation loop runs for every sky on the page, about 15 frames a
  * second, and only while a sky moves: a sky off screen costs nothing, and the
- * browser holds the loop while the page is hidden. With reduced motion a sky
+ * browser holds the loop while the page is hidden or idle. With reduced motion a sky
  * is drawn once (and again on resize or a theme change), with no loop between,
  * and nothing in it moves between those frames, the pointer included.
  * Without a 2D context (tests, old browsers) nothing is drawn and the
@@ -16,11 +16,14 @@
 import { onScreenNow } from "../device";
 import { onSight, type Sight, sight } from "../sight";
 import {
-  blobsAt,
+  BAYER,
   type CalmZone,
   calmAt,
-  ditherIndex,
   drawSprite,
+  EXP_LUT,
+  EXP_LUT_LAST,
+  EXP_LUT_MAX,
+  EXP_LUT_SCALE,
   lightToward,
   pixelOf,
   placeSprite,
@@ -32,7 +35,7 @@ import {
   spriteTone,
 } from "./math";
 
-export { drawSprite, type SkyBlob, type SkyFrame, SPRITE } from "./math";
+export { drawSprite, expNeg, type SkyBlob, type SkyFrame, SPRITE } from "./math";
 
 /** What a sky draws, read again on every frame (so it can change live). */
 export interface SkyOptions {
@@ -79,6 +82,7 @@ export interface SkyOptions {
 }
 
 const WHITE = pixelOf("#ffffff");
+const BAYER_F64 = new Float64Array(BAYER);
 
 /** How far (CSS pixels) a pixel agent keeps from a face or a pill, and one standing still from another. */
 export const CLEAR_PX = 12;
@@ -120,23 +124,32 @@ const REDUCE = "(prefers-reduced-motion: reduce)";
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(REDUCE).matches;
 
-/** Every sky held still (`holdSkies`, or nobody looking via `sight`), and what each live sky does then. */
+/** Every sky held still (`holdSkies`, hidden tab, or nobody looking via `sight`), and what each live sky does then. */
 let held = false;
 let away = false;
+let tabHidden = typeof document !== "undefined" && document.hidden;
 const onHold = new Set<() => void>();
 
-const setHeld = (next: { held?: boolean; away?: boolean }) => {
-  const before = held || away;
+const setHeld = (next: { held?: boolean; away?: boolean; tabHidden?: boolean }) => {
+  const before = held || away || tabHidden;
   held = next.held ?? held;
   away = next.away ?? away;
-  if (before !== (held || away)) for (const changed of onHold) changed();
+  tabHidden = next.tabHidden ?? tabHidden;
+  if (before !== (held || away || tabHidden)) for (const changed of onHold) changed();
 };
 
 // Followed from the sight as it is when this module loads (the app may load it while the window is hidden), not only
-// from its next change.
+// from its next change. Also watch `visibilitychange` directly so hidden tabs always pause even without `watchSight`.
 const followSight = (now: Sight) => setHeld({ away: now !== "present" });
 onSight(followSight);
 followSight(sight());
+let visibilityWatched = false;
+function watchVisibility() {
+  if (visibilityWatched || typeof document === "undefined") return;
+  visibilityWatched = true;
+  tabHidden = document.hidden;
+  document.addEventListener("visibilitychange", () => setHeld({ tabHidden: document.hidden }));
+}
 
 /**
  * Holds every sky still, as with reduced motion: drawn once, and again on a resize or a theme change. For desktop
@@ -146,7 +159,7 @@ export function holdSkies(hold = true) {
   setHeld({ held: hold });
 }
 
-export const skiesHeld = () => held || away;
+export const skiesHeld = () => held || away || tabHidden;
 
 interface Sky {
   dirty: boolean;
@@ -160,7 +173,7 @@ let last = 0;
 const hasRaf = () => typeof requestAnimationFrame === "function";
 function tick(now: number) {
   if (now - last >= SKY_FRAME_MS) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     for (const s of live) s.step(dt);
   }
@@ -192,12 +205,15 @@ interface Sprite {
   ghost: boolean;
 }
 
+const EMPTY_ZONES: readonly CalmZone[] = [];
+
 /** Starts a sky on `canvas` (sized to its parent); `get` is read on every frame. Returns the cleanup. */
 export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () => void {
   const ctx = context2d(canvas);
   const parent = canvas.parentElement;
   if (!ctx || !parent) return () => {};
   const host: HTMLElement = parent;
+  watchVisibility();
   const motion = typeof window.matchMedia === "function" ? window.matchMedia(REDUCE) : null;
   let reduced = skiesHeld() || motion?.matches === true;
   let w = 0;
@@ -206,6 +222,12 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   let img: ImageData | null = null;
   let buf = new Uint32Array(0);
   let visible = true;
+  let hasSize = false;
+  let hostRect = { left: 0, top: 0, width: 0, height: 0 };
+  let rectDirty = true;
+  let boxesDirty = true;
+  let cachedZones: readonly CalmZone[] = EMPTY_ZONES;
+  let cachedClear: readonly CalmZone[] = EMPTY_ZONES;
   let t = Math.random() * 50;
   const flock: Sprite[] = [];
   // The first frame stands the agents about the sky; after it they rise from below (with reduced motion, all stand).
@@ -219,6 +241,14 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   let surface = "";
   let toneKey = "";
   let tones: number[] = [];
+  let toneU32 = new Uint32Array(0);
+  let uTable = new Float64Array(0);
+  let blobCap = 0;
+  let bx = new Float64Array(0);
+  let byArr = new Float64Array(0);
+  let bInv = new Float64Array(0);
+  let bStr = new Float64Array(0);
+  let bRowY2 = new Float64Array(0);
 
   /**
    * A new pixel agent. With `avoid`: standing where `placeSprite` finds room clear of those boxes, drawn exactly there
@@ -250,11 +280,15 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   };
   const resize = () => {
     const r = host.getBoundingClientRect();
+    hostRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    hasSize = r.width > 0 && r.height > 0;
+    rectDirty = false;
+    boxesDirty = true;
     const o = get();
     const P = o.pixel ?? 4;
     const nw = Math.max(4, Math.ceil(r.width / P));
     const nh = Math.max(4, Math.ceil(r.height / P));
-    if (!r.width || (nw === w && nh === h && P === px && img)) return;
+    if (!hasSize || (nw === w && nh === h && P === px && img)) return;
     w = nw;
     h = nh;
     px = P;
@@ -267,7 +301,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     sky.dirty = true;
   };
   /** The elements' boxes in sky pixels of `r` (the host's box). */
-  const boxesOf = (els: readonly (Element | null | undefined)[], r: DOMRect) => {
+  const boxesOf = (els: readonly (Element | null | undefined)[], r: { left: number; top: number }) => {
     const out: CalmZone[] = [];
     for (const el of els) {
       if (!el) continue;
@@ -298,111 +332,218 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     if (key !== toneKey) {
       toneKey = key;
       tones = list.map((tone, i) => (o.seeThrough && i === 0 ? 0 : pixelOf(tone)));
+      toneU32 = Uint32Array.from(tones);
     }
     const levels = tones.length - 1;
-    const r = host.getBoundingClientRect();
+    const lk = o.light ?? 0.22;
+    const want = wanted(o);
+    const needsRect = lk !== 0 || Boolean(o.calm) || Boolean(o.clear) || want > 0;
+    if (rectDirty && needsRect) {
+      const measured = host.getBoundingClientRect();
+      hostRect = { left: measured.left, top: measured.top, width: measured.width, height: measured.height };
+      hasSize = measured.width > 0 && measured.height > 0;
+      rectDirty = false;
+      boxesDirty = true;
+    }
+    const r = hostRect;
     const tx = (pointer.x - r.left) / (r.width || 1);
     const ty = (pointer.y - r.top) / (r.height || 1);
     // Paced by time: still with reduced motion, whose frames take no time.
-    light.x = lightToward(light.x, tx, dt);
-    light.y = lightToward(light.y, ty, dt);
+    if (lk) {
+      light.x = lightToward(light.x, tx, dt);
+      light.y = lightToward(light.y, ty, dt);
+    }
     const blobs = o.blobs ? o.blobs(t) : [];
     const nb = blobs.length;
-    const inv = 1 / h;
-    const lk = o.light ?? 0.22;
+    const invW = 1 / w;
+    const invH = 1 / h;
+    const invH2 = invH * invH;
     const lx = light.x * w;
     const ly = light.y * h;
     const lr = (o.lightR ?? 0.32) * h;
     const lr2 = 1 / (lr * lr);
-    const zones = boxesOf(o.calm?.() ?? [], r);
+    if (boxesDirty || sky.dirty) {
+      cachedZones = o.calm ? boxesOf(o.calm(), r) : EMPTY_ZONES;
+      cachedClear = o.clear
+        ? boxesOf(
+            o.clear().flatMap((el) => (el ? [el, ...el.querySelectorAll(".ac-avatar__canvas")] : [])),
+            r,
+          )
+        : EMPTY_ZONES;
+      boxesDirty = false;
+    }
+    const zones = cachedZones;
+    const hasZones = zones.length > 0;
     const PAD = o.calmPad ?? 22;
     const calmV = o.calmV ?? 6 / 7;
+    const baseFn = o.base;
+    if (nb > blobCap) {
+      blobCap = nb;
+      bx = new Float64Array(nb);
+      byArr = new Float64Array(nb);
+      bInv = new Float64Array(nb);
+      bStr = new Float64Array(nb);
+      bRowY2 = new Float64Array(nb);
+    }
+    for (let i = 0; i < nb; i++) {
+      const b = blobs[i] as SkyBlob;
+      bx[i] = b[0] * w;
+      byArr[i] = b[1] * h;
+      bInv[i] = invH2 / b[2];
+      bStr[i] = b[3];
+    }
+    if (uTable.length !== w) {
+      uTable = new Float64Array(w);
+      for (let x = 0; x < w; x++) uTable[x] = x * invW;
+    }
+    const lut = EXP_LUT;
+    const lutMax = EXP_LUT_MAX;
+    const lutScale = EXP_LUT_SCALE;
+    const lutLast = EXP_LUT_LAST;
     // Per pixel: the base field, the blobs, the pointer light, the calm zones; then the dither (./math).
     for (let y = 0; y < h; y++) {
-      const v = y * inv;
+      const v = y * invH;
       const row = y * w;
-      for (let x = 0; x < w; x++) {
-        let f = o.base(x / w, v, t);
-        if (nb) f = blobsAt(blobs, x, y, w, h, f);
-        if (lk) {
-          const ldx = x - lx;
-          const ldy = y - ly;
-          f += lk * Math.exp(-(ldx * ldx + ldy * ldy) * lr2);
+      const by = (y & 3) << 2;
+      const b0 = BAYER_F64[by] as number;
+      const b1 = BAYER_F64[by + 1] as number;
+      const b2 = BAYER_F64[by + 2] as number;
+      const b3 = BAYER_F64[by + 3] as number;
+      let rowHasLight = false;
+      let ldy2 = 0;
+      if (lk) {
+        const ldy = y - ly;
+        ldy2 = ldy * ldy * lr2;
+        rowHasLight = ldy2 < lutMax;
+      }
+      let rowHasBlobs = false;
+      for (let i = 0; i < nb; i++) {
+        const dy = y - (byArr[i] as number);
+        const dy2 = dy * dy * (bInv[i] as number);
+        bRowY2[i] = dy2;
+        if (dy2 < lutMax) rowHasBlobs = true;
+      }
+      let rowHasZones = false;
+      if (hasZones) {
+        for (let i = 0; i < zones.length; i++) {
+          const z = zones[i] as CalmZone;
+          if (y >= z[1] - PAD && y <= z[3] + PAD) {
+            rowHasZones = true;
+            break;
+          }
         }
-        if (zones.length) {
+      }
+      for (let x = 0; x < w; x++) {
+        let f = baseFn(uTable[x] as number, v, t);
+        if (rowHasBlobs) {
+          for (let i = 0; i < nb; i++) {
+            const dy2 = bRowY2[i] as number;
+            if (dy2 >= lutMax) continue;
+            const dx = x - (bx[i] as number);
+            const arg = dx * dx * (bInv[i] as number) + dy2;
+            if (arg < lutMax) {
+              const p = arg * lutScale;
+              const idxLut = p | 0;
+              if (idxLut < lutLast) {
+                const a = lut[idxLut] as number;
+                f += (bStr[i] as number) * (a + ((lut[idxLut + 1] as number) - a) * (p - idxLut));
+              }
+            }
+          }
+        }
+        if (rowHasLight) {
+          const ldx = x - lx;
+          const arg = ldx * ldx * lr2 + ldy2;
+          if (arg < lutMax) {
+            const p = arg * lutScale;
+            const idxLut = p | 0;
+            if (idxLut < lutLast) {
+              const a = lut[idxLut] as number;
+              f += lk * (a + ((lut[idxLut + 1] as number) - a) * (p - idxLut));
+            }
+          }
+        }
+        if (rowHasZones) {
           const k = calmAt(zones, PAD, x, y);
           if (k) f += (calmV - f) * k;
         }
-        buf[row + x] = tones[ditherIndex(f, levels, x, y)] as number;
+        const c = f < 0 ? 0 : f > 1 ? 1 : f;
+        const s = c * levels;
+        const lo = s | 0;
+        const xm = x & 3;
+        const thr = xm === 0 ? b0 : xm === 1 ? b1 : xm === 2 ? b2 : b3;
+        const idx = s - lo > thr ? lo + 1 : lo;
+        buf[row + x] = toneU32[idx > levels ? levels : idx] as number;
       }
     }
-    // Pixel agents drifting up, with a little parallax (none with reduced motion) and an occasional blink.
-    const mx = reduced ? 0 : Math.min(0.8, Math.max(-0.8, tx - 0.5));
-    const at = (p: Sprite): CalmZone => {
-      const x = Math.round(p.x + Math.sin(p.ph) * 2 * p.k - mx * 10 * p.k);
-      const y = Math.round(p.y);
-      return [x, y, x + 9 * p.k, y + 9 * p.k];
-    };
-    const pad = Math.ceil(CLEAR_PX / px);
-    const clear = boxesOf(
-      (o.clear?.() ?? []).flatMap((el) => (el ? [el, ...el.querySelectorAll(".ac-avatar__canvas")] : [])),
-      r,
-    );
-    const top = o.ceil ? h * o.ceil : 0;
-    if (refit) {
-      refit = false;
-      full = false;
-      // Those still wholly inside stay put; the rest give way to new ones, placed (or rising) as below.
-      const inside = flock.filter((p) => {
-        const [x0, y0, x1, y1] = at(p);
-        return x0 >= 0 && y0 >= top && x1 <= w && y1 <= h;
-      });
-      flock.splice(0, flock.length, ...inside);
-    }
-    const want = wanted(o);
-    if (flock.length > want) flock.length = want;
-    if (flock.length < want && !full) {
-      // Standing: off the faces, apart from each other, and out of the text's calm (where they'd show cut).
-      const fade = Math.ceil(PAD * 0.6);
-      const avoid =
-        first || reduced
-          ? [
-              ...clear,
-              ...zones.map((z): CalmZone => [z[0] - fade, z[1] - fade, z[2] + fade, z[3] + fade]),
-              ...flock.map(at),
-            ]
-          : null;
-      while (flock.length < want) {
-        const p = spawn(o, avoid, clear, pad, mx);
-        // Nothing rises with reduced motion: one with no room to stand is left out.
-        if (reduced && p.y > h) {
-          full = true;
-          break;
+    if (want > 0 || flock.length > 0) {
+      // Pixel agents drifting up, with a little parallax (none with reduced motion) and an occasional blink.
+      const mx = reduced ? 0 : Math.min(0.8, Math.max(-0.8, tx - 0.5));
+      const at = (p: Sprite): CalmZone => {
+        const x = Math.round(p.x + Math.sin(p.ph) * 2 * p.k - mx * 10 * p.k);
+        const y = Math.round(p.y);
+        return [x, y, x + 9 * p.k, y + 9 * p.k];
+      };
+      const pad = Math.ceil(CLEAR_PX / px);
+      const clear = cachedClear as CalmZone[];
+      const top = o.ceil ? h * o.ceil : 0;
+      if (refit) {
+        refit = false;
+        full = false;
+        // Those still wholly inside stay put; the rest give way to new ones, placed (or rising) as below.
+        const inside = flock.filter((p) => {
+          const [x0, y0, x1, y1] = at(p);
+          return x0 >= 0 && y0 >= top && x1 <= w && y1 <= h;
+        });
+        flock.splice(0, flock.length, ...inside);
+      }
+      if (flock.length > want) flock.length = want;
+      if (flock.length < want && !full) {
+        // Standing: off the faces, apart from each other, and out of the text's calm (where they'd show cut).
+        const fade = Math.ceil(PAD * 0.6);
+        const avoid =
+          first || reduced
+            ? [
+                ...clear,
+                ...zones.map((z): CalmZone => [z[0] - fade, z[1] - fade, z[2] + fade, z[3] + fade]),
+                ...flock.map(at),
+              ]
+            : null;
+        while (flock.length < want) {
+          const p = spawn(o, avoid, clear, pad, mx);
+          // Nothing rises with reduced motion: one with no room to stand is left out.
+          if (reduced && p.y > h) {
+            full = true;
+            break;
+          }
+          flock.push(p);
+          avoid?.push(at(p));
         }
-        flock.push(p);
-        avoid?.push(at(p));
       }
-    }
-    first = false;
-    const body = pixelOf(o.body ?? spriteTone("sky"));
-    // Far agents are faint light silhouettes; near ones are solid, both with white eyes.
-    const ghostBody = tones[Math.max(0, levels - 1)] as number;
-    const rise = (o.rise ?? 1) * (o.speed ?? 1);
-    const skip = zones.length ? (x: number, y: number) => calmAt(zones, PAD, x, y) > 0.35 : undefined;
-    for (let i = 0; i < flock.length; i++) {
-      const p = flock[i] as Sprite;
-      p.y -= p.vy * rise * dt;
-      p.ph += dt * 0.7;
-      p.blink -= dt;
-      if (p.blink < -0.16) p.blink = 3 + Math.random() * 6;
-      if (p.y < -12 * p.k || (top && p.y < top)) {
-        flock[i] = spawn(o, null, clear, pad, mx);
-        continue;
+      first = false;
+      const body = pixelOf(o.body ?? spriteTone("sky"));
+      // Far agents are faint light silhouettes; near ones are solid, both with white eyes.
+      const ghostBody = tones[Math.max(0, levels - 1)] as number;
+      const rise = (o.rise ?? 1) * (o.speed ?? 1);
+      const skip = zones.length ? (x: number, y: number) => calmAt(zones, PAD, x, y) > 0.35 : undefined;
+      for (let i = 0; i < flock.length; i++) {
+        const p = flock[i] as Sprite;
+        p.y -= p.vy * rise * dt;
+        p.ph += dt * 0.7;
+        p.blink -= dt;
+        if (p.blink < -0.16) p.blink = 3 + Math.random() * 6;
+        if (p.y < -12 * p.k || (top && p.y < top)) {
+          flock[i] = spawn(o, null, clear, pad, mx);
+          continue;
+        }
+        const [ox, oy] = at(p);
+        // Never on a face or a pill: one passing by shows again once it is clear.
+        if (spriteNear(clear, ox, oy, p.k, pad)) continue;
+        drawSprite({ buf, w, h }, ox, oy, p.k, p.ghost ? ghostBody : body, WHITE, p.blink < 0, skip);
       }
-      const [ox, oy] = at(p);
-      // Never on a face or a pill: one passing by shows again once it is clear.
-      if (spriteNear(clear, ox, oy, p.k, pad)) continue;
-      drawSprite({ buf, w, h }, ox, oy, p.k, p.ghost ? ghostBody : body, WHITE, p.blink < 0, skip);
+    } else {
+      first = false;
+      refit = false;
     }
     o.after?.({ buf, w, h, t, tones });
     ctx?.putImageData(img, 0, 0);
@@ -410,12 +551,13 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
 
   const sky: Sky = {
     dirty: true,
-    wanted: () => visible && (!reduced || sky.dirty),
+    wanted: () => visible && hasSize && (!reduced || sky.dirty),
     step(dt) {
-      if (!visible || !canvas.isConnected || canvas.offsetParent === null) return;
+      if (!visible || !canvas.isConnected) return;
       // Behind a full-screen menu (MenuOverlay) the app is blurred: hold still there.
       if (document.documentElement.dataset.menuOverlay !== undefined && !canvas.closest(".ac-mo")) return;
       if (!img) resize();
+      if (!hasSize) return;
       if (reduced && !sky.dirty) return;
       draw(reduced ? 0 : dt);
       sky.dirty = false;
@@ -424,6 +566,14 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
 
   const untrack = trackPointer();
   watchTheme();
+  const markRectDirty = () => {
+    rectDirty = true;
+    boxesDirty = true;
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("scroll", markRectDirty, { capture: true, passive: true });
+    window.addEventListener("resize", markRectDirty, { passive: true });
+  }
   // The setting can change while the page is open: a still sky starts moving, a moving one stops.
   const onMotion = () => {
     reduced = skiesHeld() || motion?.matches === true;
@@ -456,6 +606,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   return () => {
     live.delete(sky);
     untrack();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("scroll", markRectDirty, true);
+      window.removeEventListener("resize", markRectDirty);
+    }
     motion?.removeEventListener?.("change", onMotion);
     onHold.delete(onMotion);
     for (const o of observers) o.disconnect();
