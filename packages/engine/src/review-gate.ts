@@ -1,5 +1,5 @@
 import type { ApprovalPortal, PortalCard, PortalCardInput } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, or, schema, sql, unionAll } from "@dougbot/db";
 
 const { artifacts, artifactVersions, issues, videoReviews, videoReviewVersions } = schema;
 
@@ -44,42 +44,60 @@ export async function reviewGate(
   if (input.reviewId && (await approvedAsPageOnly(db, orgId, input.reviewId))) {
     return { unapproved: [], waiting: [] };
   }
-  const rows = await db
-    .select({
-      reviewId: videoReviews.id,
-      title: videoReviews.title,
-      status: videoReviews.status,
-      current: videoReviews.version,
-      post: videoReviews.post,
-      portalClient: videoReviews.portalClient,
-      portalCard: videoReviews.portalCard,
-      delivery: videoReviews.delivery,
-      version: videoReviewVersions.version,
-      artifactId: videoReviewVersions.artifactId,
-      pages: videoReviewVersions.pages,
-    })
-    .from(videoReviewVersions)
-    .innerJoin(videoReviews, eq(videoReviews.id, videoReviewVersions.reviewId))
-    .where(
-      and(
-        eq(videoReviewVersions.orgId, orgId),
-        eq(videoReviews.orgId, orgId),
-        or(
+  const fields = {
+    reviewId: videoReviews.id,
+    title: videoReviews.title,
+    status: videoReviews.status,
+    current: videoReviews.version,
+    post: videoReviews.post,
+    portalClient: videoReviews.portalClient,
+    portalCard: videoReviews.portalCard,
+    delivery: videoReviews.delivery,
+    version: videoReviewVersions.version,
+    artifactId: videoReviewVersions.artifactId,
+    pages: videoReviewVersions.pages,
+  };
+  const pageMatches = sql`(${sql.join(
+    ids.map((id) => sql`${videoReviewVersions.pages} @> ${JSON.stringify([{ artifactId: id }])}::jsonb`),
+    sql` or `,
+  )})`;
+  const coverIds = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  // 3 indexed branches replace the cross-table OR + jsonb_array_elements scan.
+  const rows = await unionAll(
+    db
+      .select(fields)
+      .from(videoReviewVersions)
+      .innerJoin(videoReviews, eq(videoReviews.id, videoReviewVersions.reviewId))
+      .where(
+        and(
+          eq(videoReviewVersions.orgId, orgId),
+          eq(videoReviews.orgId, orgId),
           inArray(videoReviewVersions.artifactId, ids),
-          sql`exists (select 1 from jsonb_array_elements(${videoReviewVersions.pages}) as p where p->>'artifactId' in (${sql.join(
-            ids.map((id) => sql`${id}`),
-            sql`, `,
-          )}))`,
-          and(
-            eq(videoReviewVersions.version, videoReviews.version),
-            sql`${videoReviews.post}->>'cover' in (${sql.join(
-              ids.map((id) => sql`${id}`),
-              sql`, `,
-            )})`,
-          ),
         ),
       ),
-    );
+    db
+      .select(fields)
+      .from(videoReviewVersions)
+      .innerJoin(videoReviews, eq(videoReviews.id, videoReviewVersions.reviewId))
+      .where(and(eq(videoReviewVersions.orgId, orgId), eq(videoReviews.orgId, orgId), pageMatches)),
+    db
+      .select(fields)
+      .from(videoReviews)
+      .innerJoin(
+        videoReviewVersions,
+        and(eq(videoReviewVersions.reviewId, videoReviews.id), eq(videoReviewVersions.version, videoReviews.version)),
+      )
+      .where(
+        and(
+          eq(videoReviews.orgId, orgId),
+          eq(videoReviewVersions.orgId, orgId),
+          sql`(${videoReviews.post}->>'cover') in (${coverIds})`,
+        ),
+      ),
+  );
   const approved = new Set<string>();
   const approvedReviews = new Map<
     string,

@@ -32,6 +32,7 @@ export async function onboardingReport(db: Executor, since?: Date) {
       join ${messages} m on m.org_id = o.id and m.author_agent_id = a.id
       join ${channels} c on c.org_id = o.id and c.id = m.channel_id and c.kind = 'dm'
       where m.meta->>'bodyCode' = ${FIRST_TASK_BODY} and m.deleted_at is null
+        ${since ? sql`and m.created_at >= ${since.toISOString()}::timestamptz` : sql``}
       order by m.org_id, m.created_at, m.id
     )
     select o.onboarding_step as step, count(*)::int as workspaces, count(p.id)::int as asked,
@@ -42,15 +43,15 @@ export async function onboardingReport(db: Executor, since?: Date) {
     left join prompts p on p.org_id = o.id
     left join lateral (
       select m.id, m.created_at, m.author_user_id from ${messages} m
-      where m.org_id = p.org_id and m.channel_id = p.channel_id and m.deleted_at is null
+      where p.id is not null and m.org_id = p.org_id and m.channel_id = p.channel_id and m.deleted_at is null
         and m.author_type = 'person' and p.dm_key = 'a:' || p.agent_id || '|u:' || m.author_user_id
-        and (m.created_at, m.id) > (p.created_at, p.id)
+        and m.created_at >= p.created_at and (m.created_at, m.id) > (p.created_at, p.id)
       order by m.created_at, m.id limit 1
     ) q on true
     left join lateral (
       select min(m.created_at) as at from ${agentRuns} r
       join ${messages} m on m.agent_run_id = r.id and m.org_id = r.org_id and m.channel_id = r.channel_id
-      where r.org_id = p.org_id and r.channel_id = p.channel_id and r.agent_id = p.agent_id
+      where q.id is not null and r.org_id = p.org_id and r.channel_id = p.channel_id and r.agent_id = p.agent_id
         and r.trigger_message_id = q.id and m.author_agent_id = p.agent_id
         and m.created_at >= q.created_at and m.deleted_at is null
         and not (m.meta ?| array['ack', 'talker', 'notice', 'sayNow', 'bodyCode', 'workUpdate', 'mediaAfter',
@@ -59,8 +60,9 @@ export async function onboardingReport(db: Executor, since?: Date) {
     ) reply on true
     left join lateral (
       select m.created_at as at from ${messages} m
-      where m.org_id = p.org_id and m.channel_id = p.channel_id and m.deleted_at is null
-        and m.author_user_id = q.author_user_id and (m.created_at, m.id) > (q.created_at, q.id)
+      where q.id is not null and m.org_id = p.org_id and m.channel_id = p.channel_id and m.deleted_at is null
+        and m.author_user_id = q.author_user_id and m.created_at >= q.created_at
+        and (m.created_at, m.id) > (q.created_at, q.id)
       order by m.created_at desc limit 1
     ) again on true
     group by rollup(o.onboarding_step)

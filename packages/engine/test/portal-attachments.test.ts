@@ -38,6 +38,7 @@ import {
   updateIssue,
   withoutFinance,
 } from "../src";
+import { isTeamWorkAttachment } from "../src/portal-attachments";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 import { everywhere } from "./portals";
@@ -756,5 +757,147 @@ describe("portal card and task attachments readable by every team agent", () => 
     expect(chessImp.isError).toBeFalsy();
     expect(chessImp.content).toContain("chess/tour.mp4");
     expect(runner.files.get("chess/tour.mp4")).toEqual(VIDEO_BYTES);
+  });
+
+  test("isTeamWorkAttachment matches all 9 attachment sources and task conversations while excluding private/finance work", async () => {
+    f = await setup();
+    const id = () => crypto.randomUUID();
+    const [
+      liveCardFile,
+      financeCardFile,
+      archivedCardFile,
+      archivedFinanceFile,
+      openIssueFile,
+      privateIssueFile,
+      syncedIssueFile,
+      reviewArtifact,
+      reviewSourceArtifact,
+      reviewPageArtifact,
+      reviewCoverArtifact,
+      reviewNoteArtifact,
+      unrelatedFile,
+    ] = Array.from({ length: 13 }, id) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+
+    const financeListId = id();
+    await f.db.insert(schema.portalLists).values({
+      id: financeListId,
+      orgId: f.org.id,
+      client: "acme",
+      name: "Finance",
+      kind: "finance",
+    });
+    await f.db.insert(schema.portalCards).values([
+      { id: id(), orgId: f.org.id, client: "acme", title: "Live", files: [{ id: liveCardFile, name: "a.png" }] },
+      {
+        id: id(),
+        orgId: f.org.id,
+        client: "acme",
+        title: "Fin",
+        list: financeListId,
+        files: [{ id: financeCardFile, name: "b.png" }],
+      },
+    ]);
+    await f.db.insert(schema.portalCardArchives).values([
+      {
+        id: id(),
+        orgId: f.org.id,
+        cardId: "c-arch",
+        client: "acme",
+        title: "Arch",
+        files: [{ id: archivedCardFile, name: "c.png" }],
+        snapshot: { finance: false },
+      },
+      {
+        id: id(),
+        orgId: f.org.id,
+        cardId: "c-arch-fin",
+        client: "acme",
+        title: "ArchFin",
+        files: [{ id: archivedFinanceFile, name: "d.png" }],
+        snapshot: { finance: true },
+      },
+    ]);
+    const taskConvId = id();
+    await f.db
+      .insert(schema.channels)
+      .values({ id: taskConvId, orgId: f.org.id, name: "task-conv", kind: "task", visibility: "private" });
+    await f.db.insert(schema.issues).values([
+      {
+        orgId: f.org.id,
+        number: 1,
+        title: "Open task",
+        artifactIds: [openIssueFile],
+        conversationChannelId: taskConvId,
+        source: { type: "portal", cardId: "p1", synced: { card: { files: [{ id: syncedIssueFile, name: "e.png" }] } } },
+        createdByType: "person",
+        createdById: f.owner.id,
+      },
+      {
+        orgId: f.org.id,
+        number: 2,
+        title: "Private task",
+        restricted: true,
+        artifactIds: [privateIssueFile],
+        createdByType: "person",
+        createdById: f.owner.id,
+      },
+    ]);
+    const reviewId = id();
+    await f.db.insert(schema.videoReviews).values({
+      id: reviewId,
+      orgId: f.org.id,
+      channelId: f.general.id,
+      title: "Rev",
+      post: { cover: reviewCoverArtifact, coverOk: true },
+    });
+    await f.db.insert(schema.videoReviewVersions).values({
+      id: id(),
+      orgId: f.org.id,
+      reviewId,
+      version: 1,
+      artifactId: reviewArtifact,
+      sourceArtifactId: reviewSourceArtifact,
+      pages: [{ artifactId: reviewPageArtifact }],
+    });
+    await f.db.insert(schema.videoReviewNotes).values({
+      id: id(),
+      orgId: f.org.id,
+      reviewId,
+      version: 1,
+      body: "note",
+      attachments: [{ type: "file", artifactId: reviewNoteArtifact, name: "ref.png", media: "image" }],
+    });
+
+    for (const allowed of [
+      liveCardFile,
+      archivedCardFile,
+      openIssueFile,
+      syncedIssueFile,
+      reviewArtifact,
+      reviewSourceArtifact,
+      reviewPageArtifact,
+      reviewCoverArtifact,
+      reviewNoteArtifact,
+    ]) {
+      expect(await isTeamWorkAttachment(f.db, f.org.id, allowed, null)).toBe(true);
+    }
+    expect(await isTeamWorkAttachment(f.db, f.org.id, unrelatedFile, taskConvId)).toBe(true);
+    for (const blocked of [financeCardFile, archivedFinanceFile, privateIssueFile, unrelatedFile]) {
+      expect(await isTeamWorkAttachment(f.db, f.org.id, blocked, null)).toBe(false);
+    }
   });
 });

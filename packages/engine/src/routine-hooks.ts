@@ -648,15 +648,31 @@ export function webhookEventText(event: Record<string, unknown>): string {
 export async function pruneRoutineHookCalls(db: Database, now = new Date()) {
   const before = new Date(now.getTime() - HOOK_IDEMPOTENCY_MS).toISOString();
   const rows = await db.execute(sql`
-    delete from ${routineHookCalls} where ${routineHookCalls.id} in (
-      select id from (
-        select ${routineHookCalls.id} as id, ${routineHookCalls.createdAt} as at, row_number() over (
-          partition by ${routineHookCalls.routineId} order by ${routineHookCalls.createdAt} desc, ${routineHookCalls.id} desc
-        ) as n
+    delete from ${routineHookCalls} target
+    using (
+      select stale.id
+      from (
+        select distinct ${routineHookCalls.routineId} as routine_id
         from ${routineHookCalls}
-      ) ranked
-      where n > ${HOOK_CALLS_SHOWN} and at < ${before}::timestamptz
-    )
+        where ${routineHookCalls.createdAt} < ${before}::timestamptz
+      ) r
+      cross join lateral (
+        select c.created_at, c.id
+        from ${routineHookCalls} c
+        where c.routine_id = r.routine_id
+        order by c.created_at desc, c.id desc
+        offset ${HOOK_CALLS_SHOWN - 1} limit 1
+      ) cutoff
+      cross join lateral (
+        select c.id
+        from ${routineHookCalls} c
+        where c.routine_id = r.routine_id
+          and c.created_at < ${before}::timestamptz
+          and c.created_at <= cutoff.created_at
+          and (c.created_at, c.id) < (cutoff.created_at, cutoff.id)
+      ) stale
+    ) doomed
+    where target.id = doomed.id
     returning 1 as gone`);
   return rowsOf(rows).length;
 }

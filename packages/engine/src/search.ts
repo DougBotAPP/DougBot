@@ -16,9 +16,12 @@ import {
   type Executor,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
+  lte,
   ne,
   or,
   rowsOf,
@@ -568,14 +571,23 @@ export async function searchForUser(
     visibleFileScopes,
   });
   // An archived thread is out of search (ADR 0029 §11): its replies go, its root stays with the channel's timeline.
-  const found = hits.filter((h) => h.kind === "message").map((h) => h.sourceId);
+  const msgHits = hits.filter((h) => h.kind === "message");
+  const found = msgHits.map((h) => h.sourceId);
   if (found.length > 0) {
     const { messages: m, threads: t } = schema;
+    const hitRange = createdAtWindow(msgHits);
     const archived = await deps.db
       .select({ id: m.id })
       .from(m)
       .innerJoin(t, and(eq(t.orgId, m.orgId), eq(t.rootMessageId, m.threadId)))
-      .where(and(eq(m.orgId, orgId), inArray(m.id, found), eq(t.state, "archived")));
+      .where(
+        and(
+          eq(m.orgId, orgId),
+          inArray(m.id, found),
+          eq(t.state, "archived"),
+          hitRange ? and(gte(m.createdAt, hitRange.min), lt(m.createdAt, hitRange.max)) : undefined,
+        ),
+      );
     const gone = new Set(archived.map((r) => r.id));
     hits = hits.filter((h) => h.kind !== "message" || !gone.has(h.sourceId));
   }
@@ -636,6 +648,29 @@ export async function searchForUser(
   return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
 }
 
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MIN_V7_MS = Date.UTC(2020, 0, 1);
+/** Clock-skew margin for UUIDv7 partition pruning; callers fall back unpruned if a backdated row misses this window. */
+const V7_PRUNE_SKEW_MS = 60_000;
+
+function uuidV7Ms(id: string): number | null {
+  if (!UUID_V7.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  return Number.isFinite(ms) && ms >= MIN_V7_MS ? ms : null;
+}
+
+function createdAtWindow(hits: readonly { createdAt: Date }[]): { min: Date; max: Date } | null {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const h of hits) {
+    const t = h.createdAt.getTime();
+    if (!Number.isFinite(t)) continue;
+    if (t < min) min = t;
+    if (t > max) max = t;
+  }
+  return min <= max ? { min: new Date(min), max: new Date(max + 1) } : null;
+}
+
 /** A search result's neighbours needn't match the query or have reached the index yet. */
 async function messagesAround(db: Database, orgId: string, channelId: string, id: string): Promise<SearchHit[]> {
   const scope = and(
@@ -651,28 +686,53 @@ async function messagesAround(db: Database, orgId: string, channelId: string, id
     snippet: sql<string>`left(${messages.body}, 300)`,
   };
   // Keep the database's full timestamp precision, with the same tie-breaker as the conversation.
-  const [hit] = await db
-    .select({ ...fields, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
-    .from(messages)
-    .where(and(scope, eq(messages.id, id)));
+  // Prune `messages` partitions from the UUIDv7 timestamp first; fall back unpruned for non-UUIDv7 or backdated rows.
+  const idMs = uuidV7Ms(id);
+  const findHit = (bounded: boolean) =>
+    db
+      .select({ ...fields, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
+      .from(messages)
+      .where(
+        and(
+          scope,
+          eq(messages.id, id),
+          bounded && idMs !== null
+            ? and(
+                gte(messages.createdAt, new Date(idMs - V7_PRUNE_SKEW_MS)),
+                lte(messages.createdAt, new Date(idMs + V7_PRUNE_SKEW_MS)),
+              )
+            : undefined,
+        ),
+      );
+  let [hit] = await findHit(idMs !== null);
+  if (!hit && idMs !== null) [hit] = await findHit(false);
   if (!hit) return [];
   // A reply belongs to a visible, unarchived thread. Its root stays on the channel timeline even when archived.
   const { threadId, at, ...center } = hit;
   const { threads } = schema;
-  const [root] = threadId
-    ? await db
-        .select(fields)
-        .from(messages)
-        .leftJoin(threads, and(eq(threads.orgId, orgId), eq(threads.rootMessageId, messages.id)))
-        .where(
-          and(
-            scope,
-            eq(messages.id, threadId),
-            isNull(messages.threadId),
-            or(isNull(threads.state), ne(threads.state, "archived")),
-          ),
-        )
-    : [];
+  const rootMs = threadId ? uuidV7Ms(threadId) : null;
+  const v7Aligned = idMs !== null && Math.abs(idMs - hit.createdAt.getTime()) <= V7_PRUNE_SKEW_MS;
+  const findRoot = (bounded: boolean) =>
+    db
+      .select(fields)
+      .from(messages)
+      .leftJoin(threads, and(eq(threads.orgId, orgId), eq(threads.rootMessageId, messages.id)))
+      .where(
+        and(
+          scope,
+          eq(messages.id, threadId as string),
+          isNull(messages.threadId),
+          or(isNull(threads.state), ne(threads.state, "archived")),
+          bounded && rootMs !== null
+            ? and(
+                gte(messages.createdAt, new Date(rootMs - V7_PRUNE_SKEW_MS)),
+                lte(messages.createdAt, new Date(rootMs + V7_PRUNE_SKEW_MS)),
+              )
+            : undefined,
+        ),
+      );
+  let [root] = threadId ? await findRoot(v7Aligned && rootMs !== null) : [];
+  if (threadId && !root && v7Aligned && rootMs !== null) [root] = await findRoot(false);
   if (threadId && !root) return [];
   const same = and(scope, threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId));
   const cursor = sql`(${at}::timestamptz, ${id}::uuid)`;
@@ -681,13 +741,13 @@ async function messagesAround(db: Database, orgId: string, channelId: string, id
     db
       .select(fields)
       .from(messages)
-      .where(and(same, sql`${position} < ${cursor}`))
+      .where(and(same, sql`${messages.createdAt} <= ${at}::timestamptz`, sql`${position} < ${cursor}`))
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(1),
     db
       .select(fields)
       .from(messages)
-      .where(and(same, sql`${position} > ${cursor}`))
+      .where(and(same, sql`${messages.createdAt} >= ${at}::timestamptz`, sql`${position} > ${cursor}`))
       .orderBy(asc(messages.createdAt), asc(messages.id))
       .limit(1),
   ]);
@@ -723,11 +783,14 @@ export async function describeHits<H extends SearchHit>(
   orgId: string,
   hits: H[],
 ): Promise<(H & HitSource)[]> {
-  const ids = hits.filter((h) => h.kind === "message").map((h) => h.sourceId);
+  const msgHits = hits.filter((h) => h.kind === "message");
+  const ids = msgHits.map((h) => h.sourceId);
+  const hitRange = createdAtWindow(msgHits);
   const rows = ids.length
     ? await db
         .select({
           id: messages.id,
+          createdAt: messages.createdAt,
           body: messages.body,
           meta: messages.meta,
           threadId: messages.threadId,
@@ -740,18 +803,50 @@ export async function describeHits<H extends SearchHit>(
         .from(messages)
         .leftJoin(schema.users, eq(schema.users.id, messages.authorUserId))
         .leftJoin(schema.agents, eq(schema.agents.id, messages.authorAgentId))
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)))
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            inArray(messages.id, ids),
+            hitRange ? and(gte(messages.createdAt, hitRange.min), lt(messages.createdAt, hitRange.max)) : undefined,
+          ),
+        )
     : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
   // Replies: their thread's title, else its root message's first line.
   const rootIds = [...new Set(rows.flatMap((r) => (r.threadId && r.threadId !== r.id ? [r.threadId] : [])))];
-  const roots = rootIds.length
-    ? await db
-        .select({ id: messages.id, body: messages.body, meta: messages.meta, title: schema.threads.title })
-        .from(messages)
-        .leftJoin(schema.threads, and(eq(schema.threads.orgId, orgId), eq(schema.threads.rootMessageId, messages.id)))
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, rootIds)))
-    : [];
+  const rootTimes = rootIds.map(uuidV7Ms);
+  const canPruneRoots =
+    rootIds.length > 0 &&
+    rootTimes.every((t): t is number => t !== null) &&
+    rows.every((r) => {
+      const t = uuidV7Ms(r.id);
+      return t !== null && Math.abs(t - r.createdAt.getTime()) <= V7_PRUNE_SKEW_MS;
+    });
+  const fetchRoots = (wanted: string[], bounded: boolean) => {
+    const times = bounded ? wanted.map(uuidV7Ms).filter((t): t is number => t !== null) : [];
+    return db
+      .select({ id: messages.id, body: messages.body, meta: messages.meta, title: schema.threads.title })
+      .from(messages)
+      .leftJoin(schema.threads, and(eq(schema.threads.orgId, orgId), eq(schema.threads.rootMessageId, messages.id)))
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          inArray(messages.id, wanted),
+          times.length === wanted.length && times.length > 0
+            ? and(
+                gte(messages.createdAt, new Date(Math.min(...times) - V7_PRUNE_SKEW_MS)),
+                lte(messages.createdAt, new Date(Math.max(...times) + V7_PRUNE_SKEW_MS)),
+              )
+            : undefined,
+        ),
+      );
+  };
+  let roots = rootIds.length ? await fetchRoots(rootIds, canPruneRoots) : [];
+  if (canPruneRoots && roots.length < rootIds.length) {
+    const got = new Set(roots.map((r) => r.id));
+    const missing = rootIds.filter((rootId) => !got.has(rootId));
+    if (missing.length) roots = [...roots, ...(await fetchRoots(missing, false))];
+  }
   const threadTitles = new Map(
     roots.map((r) => [r.id, r.title?.trim() || replyExcerpt(readableBody(r.body, r.meta), THREAD_TITLE_LENGTH)]),
   );

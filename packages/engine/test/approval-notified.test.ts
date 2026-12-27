@@ -7,6 +7,7 @@ import {
   notifiedIds,
   postPersonMessage,
   queueApprovalDigests,
+  resolveStaleApprovalNotifications,
   type ToolSource,
   updateAgent,
 } from "../src";
@@ -138,4 +139,78 @@ test("a personal point addresses only the active device owner, with no administr
     .set({ blockedAt: null, deletionDueAt: new Date(Date.now() + 60000) })
     .where(eq(schema.users.id, person.id));
   await check(person.id, []);
+});
+
+test("resolveStaleApprovalNotifications joins by UUID primary key and ignores malformed approvalId values", async () => {
+  f = await setup();
+  const [msg] = await f.db
+    .insert(schema.messages)
+    .values({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      authorType: "person",
+      authorUserId: f.owner.id,
+      body: "run deploy",
+    })
+    .returning();
+  if (!msg) throw new Error("missing message");
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadRootId: msg.id,
+      triggerMessageId: msg.id,
+      trigger: "mention",
+      hop: 1,
+    })
+    .returning();
+  if (!run) throw new Error("missing run");
+  const [expired] = await f.db
+    .insert(schema.approvals)
+    .values({
+      orgId: f.org.id,
+      runId: run.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadRootId: msg.id,
+      toolUseId: "tu_1",
+      tool: "deploy",
+      scope: "ops:deploy",
+      params: {},
+      actionHash: "h1",
+      title: "Deploy prod",
+      status: "expired",
+      expiresAt: new Date(Date.now() - 1000),
+    })
+    .returning();
+  if (!expired) throw new Error("missing approval");
+  await f.db.insert(schema.notifications).values([
+    {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      kind: "approval",
+      groupKey: `approval:${expired.id}`,
+      source: { approvalId: expired.id },
+      latest: {},
+      waiting: true,
+    },
+    {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      kind: "approval",
+      groupKey: "approval:malformed",
+      source: { approvalId: "not-a-valid-uuid" },
+      latest: {},
+      waiting: true,
+    },
+  ]);
+  expect(await resolveStaleApprovalNotifications({ db: f.db })).toBe(1);
+  const remaining = await f.db
+    .select({ groupKey: schema.notifications.groupKey, doneAt: schema.notifications.doneAt })
+    .from(schema.notifications)
+    .where(eq(schema.notifications.orgId, f.org.id));
+  expect(remaining.find((r) => r.groupKey === `approval:${expired.id}`)?.doneAt).not.toBeNull();
+  expect(remaining.find((r) => r.groupKey === "approval:malformed")?.doneAt).toBeNull();
 });

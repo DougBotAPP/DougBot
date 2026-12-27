@@ -497,4 +497,57 @@ describe("routine webhooks", () => {
       duplicate: true,
     });
   });
+
+  test("pruneRoutineHookCalls keeps exact 20 newest across timestamp ties and leaves routines with <= 20 old rows untouched", async () => {
+    f = await setup();
+    const rTies = await webhookRoutine();
+    const rSmall = await webhookRoutine();
+    const rFresh = await webhookRoutine();
+    const oldAt = new Date(Date.now() - 2 * 86_400_000);
+    // 25 old rows sharing the exact same created_at timestamp: must keep the 20 largest UUIDs.
+    const tieIds = Array.from({ length: 25 }, (_, i) => `01900000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`);
+    await f.db.insert(schema.routineHookCalls).values([
+      ...tieIds.map((id) => ({
+        id,
+        orgId: f.org.id,
+        routineId: rTies.id,
+        outcome: "accepted",
+        status: 202,
+        createdAt: oldAt,
+      })),
+      // Only 15 old rows: none deleted.
+      ...Array.from({ length: 15 }, (_, i) => ({
+        orgId: f.org.id,
+        routineId: rSmall.id,
+        outcome: "accepted",
+        status: 202,
+        createdAt: new Date(oldAt.getTime() + i * 1000),
+      })),
+      // 30 fresh rows (< 24h): none deleted.
+      ...Array.from({ length: 30 }, () => ({
+        orgId: f.org.id,
+        routineId: rFresh.id,
+        outcome: "accepted",
+        status: 202,
+      })),
+    ]);
+    expect(await pruneRoutineHookCalls(f.db)).toBe(5);
+    const leftTies = (
+      await f.db
+        .select({ id: schema.routineHookCalls.id })
+        .from(schema.routineHookCalls)
+        .where(eq(schema.routineHookCalls.routineId, rTies.id))
+    )
+      .map((r) => r.id)
+      .sort();
+    expect(leftTies).toEqual(tieIds.slice(5));
+    expect(
+      await f.db.select().from(schema.routineHookCalls).where(eq(schema.routineHookCalls.routineId, rSmall.id)),
+    ).toHaveLength(15);
+    expect(
+      await f.db.select().from(schema.routineHookCalls).where(eq(schema.routineHookCalls.routineId, rFresh.id)),
+    ).toHaveLength(30);
+    // Second pass is a no-op.
+    expect(await pruneRoutineHookCalls(f.db)).toBe(0);
+  });
 });

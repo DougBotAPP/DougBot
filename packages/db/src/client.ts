@@ -3,13 +3,16 @@ import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import type { PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle-orm/pg-core";
-import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
-import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger } from "./trace";
+
+/** Matches `packages/engine/src/search-normalization.ts` so `context_items_active_fts_idx` matches query predicates. */
+const CONTEXT_FTS_ACCENTED =
+  "áàâãäåéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ\u0300\u0301\u0302\u0303\u0308\u030a\u0327";
+const CONTEXT_FTS_PLAIN = "aaaaaaeeeeiiiiooooouuuucnaaaaaaeeeeiiiiooooouuuucn";
 
 /**
  * Driver-agnostic database handle. A Postgres server goes through postgres.js; native mode
@@ -3662,14 +3665,53 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // Planner-trap companion indexes (pure PostgreSQL built-ins: partial/expression B-tree + GIN jsonb_path_ops / FTS).
+  `CREATE INDEX IF NOT EXISTS "context_items_org_recent_updated_idx" ON "context_items" ("org_id", "updated_at" DESC) WHERE "status" = 'active' AND "superseded_by" IS NULL AND "disputed" = false AND "trust" = 'high' AND "kind" <> 'rule' AND "kind" <> 'thread_summary'`,
+  `CREATE INDEX IF NOT EXISTS "context_items_active_fts_idx" ON "context_items" USING gin (to_tsvector('simple', regexp_replace(translate(lower("title" || ' ' || "content"), '${CONTEXT_FTS_ACCENTED}', '${CONTEXT_FTS_PLAIN}'), '[^a-z0-9_]+', ' ', 'g'))) WITH (fastupdate = off) WHERE "status" = 'active' AND "superseded_by" IS NULL AND "disputed" = false AND "trust" = 'high' AND "kind" <> 'rule' AND "kind" <> 'thread_summary'`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_tool_input_fts_idx" ON "agent_run_steps" USING gin (to_tsvector('simple', regexp_replace(coalesce(("data" -> 'input')::text, ''), '[^a-zA-Z0-9]+', ' ', 'g'))) WITH (fastupdate = off) WHERE "kind" = 'tool_call' AND coalesce("data" ->> 'personal', '') <> 'true'`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_media_idx" ON "whatsapp_messages" ("chat_id", "kind", "at" DESC, "id" DESC) WHERE "kind" IN ('image', 'video', 'document')`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_links_idx" ON "whatsapp_messages" ("chat_id", "at" DESC, "id" DESC) WHERE "body" ~* 'https?://'`,
+  `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_name_idx" ON "artifacts" ("org_id", lower("title"), "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  `CREATE INDEX IF NOT EXISTS "portal_cards_files_gin_idx" ON "portal_cards" USING gin ("files" jsonb_path_ops) WITH (fastupdate = off)`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_archives_files_gin_idx" ON "portal_card_archives" USING gin ("files" jsonb_path_ops) WITH (fastupdate = off)`,
+  `CREATE INDEX IF NOT EXISTS "issues_artifact_ids_gin_idx" ON "issues" USING gin ("artifact_ids") WITH (fastupdate = off) WHERE cardinality("artifact_ids") > 0`,
+  `CREATE INDEX IF NOT EXISTS "issues_portal_synced_files_gin_idx" ON "issues" USING gin (("source" -> 'synced' -> 'card' -> 'files') jsonb_path_ops) WITH (fastupdate = off) WHERE ("source" ->> 'type') = 'portal'`,
+  `CREATE INDEX IF NOT EXISTS "issues_org_open_updated_idx" ON "issues" ("org_id", ("status" IN ('done', 'canceled')), "updated_at" DESC)`,
+  `CREATE INDEX IF NOT EXISTS "video_review_versions_org_artifact_idx" ON "video_review_versions" ("org_id", "artifact_id")`,
+  `CREATE INDEX IF NOT EXISTS "video_review_versions_org_source_artifact_idx" ON "video_review_versions" ("org_id", "source_artifact_id") WHERE "source_artifact_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "video_review_versions_org_pages_gin_idx" ON "video_review_versions" USING gin ("pages" jsonb_path_ops) WITH (fastupdate = off)`,
+  `CREATE INDEX IF NOT EXISTS "video_reviews_org_cover_idx" ON "video_reviews" ("org_id", ("post" ->> 'cover')) WHERE ("post" ->> 'cover') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "video_review_notes_attachments_gin_idx" ON "video_review_notes" USING gin ("attachments" jsonb_path_ops) WITH (fastupdate = off)`,
+  `CREATE INDEX IF NOT EXISTS "notifications_waiting_approval_idx" ON "notifications" ("org_id") WHERE "kind" = 'approval' AND "waiting" = true AND "done_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "routine_hook_calls_created_at_idx" ON "routine_hook_calls" ("created_at")`,
+  `CREATE INDEX IF NOT EXISTS "routine_hook_calls_routine_created_id_idx" ON "routine_hook_calls" ("routine_id", "created_at" DESC, "id" DESC)`,
+  `CREATE INDEX IF NOT EXISTS "agent_run_steps_mail_reply_key_idx" ON "agent_run_steps" ("org_id", ("data" ->> 'mailReplyKey')) WHERE "kind" = 'context' AND ("data" ->> 'mailReplyKey') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "proactive_digest_pending_idx" ON "proactive_initiatives" ("org_id", "user_id", "created_at" DESC) WHERE "status" = 'digest' AND "digest_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "proactive_sent_idx" ON "proactive_initiatives" ("org_id", "user_id", "sent_at" DESC) WHERE "sent_at" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "routines_review_id_idx" ON "routines" ("org_id", ("proactivity" ->> 'reviewId')) WHERE ("proactivity" ->> 'reviewId') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_user_commitments_idx" ON "whatsapp_messages" ("org_id", "sent_by_user_id", "account_id", "at" DESC) WHERE "from_me" = true AND "sent_by_user_id" IS NOT NULL AND "sent_by_agent_id" IS NULL AND "kind" = 'text'`,
+  `CREATE INDEX IF NOT EXISTS "outbox_connector_signal_person_idx" ON "outbox" ("org_id", ("payload" ->> 'person'), "created_at" DESC, "id" DESC) WHERE "kind" = 'connector.signal' AND "status" = 'done'`,
+  `CREATE INDEX IF NOT EXISTS "mail_follow_ups_lookup_idx" ON "mail_follow_ups" ("org_id", "user_id", "routine_id", "account_id", "sender_key", "starts_at")`,
+  `CREATE INDEX IF NOT EXISTS "mail_follow_ups_agent_id_idx" ON "mail_follow_ups" ("agent_id")`,
+  `CREATE INDEX IF NOT EXISTS "mail_follow_ups_account_id_idx" ON "mail_follow_ups" ("account_id")`,
+  `CREATE INDEX IF NOT EXISTS "mail_follow_ups_routine_id_idx" ON "mail_follow_ups" ("routine_id")`,
 ];
+
+/** Mirrors `pgliteFolder` in `./pglite` without loading the PGlite/WASM stack on Postgres servers. */
+const PGLITE_URL = /^pglite:\/\/(\/.*)$/;
+const WINDOWS_DRIVE = /^\/[A-Za-z]:[\\/]/;
+function parsePgliteFolder(url: string): string | null {
+  const path = PGLITE_URL.exec(url)?.[1];
+  if (!path) return null;
+  return WINDOWS_DRIVE.test(path) ? path.slice(1) : path;
+}
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
 export const MIGRATIONS_LOCK = 4_242_017;
 
 /** A Postgres server for a `postgres://` URL, the built-in database for `pglite:///folder` (`pglite.ts`). */
 export function createDatabase(options: DatabaseOptions): DatabaseHandle {
-  const folder = pgliteFolder(options.url);
+  const folder = parsePgliteFolder(options.url);
   if (folder) return createPgliteDatabase(folder);
   const client = postgres(options.url, {
     max: options.poolMax,
@@ -3729,6 +3771,9 @@ export function serializeDates(client: postgres.Sql) {
 }
 
 function createPgliteDatabase(folder: string): DatabaseHandle {
+  // Loaded only for `pglite://` URLs so Postgres server boots never parse PGlite/WASM/pg_dump modules.
+  const { drizzle: drizzlePglite } = require("drizzle-orm/pglite") as typeof import("drizzle-orm/pglite");
+  const { openPglite } = require("./pglite") as typeof import("./pglite");
   const { pg, ready } = openPglite(folder);
   const db = drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger });
   return {

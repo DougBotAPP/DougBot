@@ -63,6 +63,7 @@ import {
   searchForUser,
   searchVisible,
 } from "../search";
+import { normalSql, numberedNamePattern } from "../search-normalization";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
 import { incidentReader } from "../team-incident-reader";
@@ -114,9 +115,10 @@ import {
   matchingActions,
   memoryQueryOf,
   memoryReferences,
+  memoryTerms,
+  QUESTION_REFERENCE,
   recallRank,
   recallWarning,
-  referenceOrder,
 } from "./second-brain";
 import { createStrategyTools } from "./strategy-tools";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
@@ -2308,6 +2310,13 @@ export async function retrieveForRun(
     .where(and(base, accessSql()))
     .orderBy(desc(contextItems.updatedAt))
     .limit(ACCESS_IN_PROMPT);
+  const recentWhere = and(
+    eligible,
+    eq(contextItems.disputed, false),
+    eq(contextItems.trust, "high"),
+    sql`not ${accessSql()}`,
+  );
+  const recentRefs = hasQuery ? memoryTerms(query, QUESTION_REFERENCE).refs : [];
   const extraBucketQueries = [
     // How people told it to work, in their own words (ADR 0167): in every run, whatever it is about.
     db
@@ -2379,16 +2388,64 @@ export async function retrieveForRun(
         ]
       : []),
     // The local branch sees recent writes before search.index runs.
+    // Without reference tokens, fetch straight from `context_items_org_recent_updated_idx`.
+    // With reference tokens, narrow matches via `context_items_active_fts_idx` GIN, then top up to 96 from recency.
     ...(hasQuery
       ? [
-          db
-            .select(bucketSelect("recent"))
-            .from(contextItems)
-            .where(
-              and(eligible, eq(contextItems.disputed, false), eq(contextItems.trust, "high"), sql`not ${accessSql()}`),
-            )
-            .orderBy(...referenceOrder(query, { compare: true }), desc(contextItems.updatedAt))
-            .limit(96),
+          recentRefs.length === 0
+            ? db
+                .select(bucketSelect("recent"))
+                .from(contextItems)
+                .where(recentWhere)
+                .orderBy(desc(contextItems.updatedAt))
+                .limit(96)
+            : (() => {
+                const refSource = sql`${contextItems.title} || ' ' || ${contextItems.content}`;
+                const refExpr = sql`substring(${refSource} from ${numberedNamePattern(recentRefs)})`;
+                const ftsExpr = sql`to_tsvector('simple', regexp_replace(translate(lower(${refSource}), '${sql.raw(CONTEXT_FTS_ACCENTED)}', '${sql.raw(CONTEXT_FTS_PLAIN)}'), '[^a-z0-9_]+', ' ', 'g'))`;
+                const refTsQuery = recentRefs
+                  .map((r) => (r.includes("-") ? `(${r.split("-").join(" & ")})` : r))
+                  .join(" | ");
+                const matched = db.$with("matched").as(
+                  db
+                    .select(bucketSelect("recent"))
+                    .from(contextItems)
+                    .where(
+                      and(
+                        recentWhere,
+                        sql`${ftsExpr} @@ to_tsquery('simple', ${refTsQuery})`,
+                        sql`${refExpr} is not null`,
+                      ),
+                    )
+                    .orderBy(
+                      ...(recentRefs.length > 1
+                        ? [
+                            sql`row_number() over (partition by ${normalSql(refExpr)} order by ${contextItems.updatedAt} desc)`,
+                          ]
+                        : []),
+                      desc(contextItems.updatedAt),
+                    )
+                    .limit(96),
+                );
+                const fallback = db.$with("fallback").as(
+                  db
+                    .select(bucketSelect("recent"))
+                    .from(contextItems)
+                    .where(
+                      and(
+                        recentWhere,
+                        sql`(select count(*) from "matched") < 96`,
+                        sql`${contextItems.id} not in (select "id" from "matched")`,
+                      ),
+                    )
+                    .orderBy(desc(contextItems.updatedAt))
+                    .limit(96),
+                );
+                const combined = db
+                  .$with("combined")
+                  .as(unionAll(db.select().from(matched), db.select().from(fallback)).limit(96));
+                return db.with(matched, fallback, combined).select().from(combined);
+              })(),
         ]
       : []),
   ];
@@ -2752,6 +2809,11 @@ export function pickDistinct(candidates: ContextItem[], known: string, reference
   return out;
 }
 
+/** Matches `context_items_active_fts_idx` in `packages/db/src/client.ts` and `search-normalization.ts`. */
+const CONTEXT_FTS_ACCENTED =
+  "áàâãäåéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ\u0300\u0301\u0302\u0303\u0308\u030a\u0327";
+const CONTEXT_FTS_PLAIN = "aaaaaaeeeeiiiiooooouuuucnaaaaaaeeeeiiiiooooouuuucn";
+
 /** Tools whose calls say nothing about how a task was done. */
 const STEP_NOISE = [
   "search_context",
@@ -2791,6 +2853,19 @@ async function ownPastSteps(
     .filter((w) => w.length >= 3 && !STEP_STOP_WORDS.has(w))
     .slice(0, 8);
   if (words.length === 0 || channelIds.length === 0) return [];
+  const minMatches = Math.min(2, words.length);
+  const asciiWords = words.filter((w) => /^[a-z0-9]+$/.test(w));
+  const nonAsciiCount = words.length - asciiWords.length;
+  // Pre-filter via `agent_run_steps_tool_input_fts_idx` whenever at least one ASCII word must match,
+  // then recheck exact `ILIKE` score and resolve `failed` only for the final `LIMIT` rows.
+  let ftsFilter = sql``;
+  if (asciiWords.length > 0 && nonAsciiCount < minMatches) {
+    const tsQuery =
+      asciiWords.length === 2 && minMatches === 2 && nonAsciiCount === 0
+        ? `${asciiWords[0]}:* & ${asciiWords[1]}:*`
+        : asciiWords.map((w) => `${w}:*`).join(" | ");
+    ftsFilter = sql`and to_tsvector('simple', regexp_replace(coalesce((s.data -> 'input')::text, ''), '[^a-zA-Z0-9]+', ' ', 'g')) @@ to_tsquery('simple', ${tsQuery})`;
+  }
   const patterns = words.map((w) => sql`${`%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`);
   const input = sql`(s.data->'input')::text`;
   const score = sql`(${sql.join(
@@ -2804,28 +2879,35 @@ async function ownPastSteps(
     run_id: string;
     channel_id: string;
   }>(
-    await db.execute(sql`select s.data, s.created_at, s.run_id, r.channel_id, (select (x.data->>'isError')::boolean from agent_run_steps x
-          where x.run_id = s.run_id and x.kind = 'tool_result' and x.data->>'toolUseId' = s.data->>'toolUseId'
-          limit 1) as failed
-      from agent_run_steps s
-      join agent_runs r on r.id = s.run_id
-      where r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and r.id is distinct from ${runId || null}::uuid
-        and r.channel_id in (${sql.join(
-          channelIds.map((c) => sql`${c}::uuid`),
-          sql`, `,
-        )})
-        and r.created_at > now() - make_interval(days => ${STEP_DAYS})
-        and s.kind = 'tool_call'
-        -- A call in a person's own connection, input and all, is theirs alone: never another run's to read.
-        and coalesce(s.data->>'personal', '') <> 'true'
-        and coalesce(s.data->>'name', '') not in (${sql.join(
-          STEP_NOISE.map((n) => sql`${n}`),
-          sql`, `,
-        )})
-        and ${score} >= ${Math.min(2, words.length)}
-      -- More of the query's words first, then the newest.
-      order by ${score} desc, s.created_at desc
-      limit ${dm ? STEPS_SHOWN * 4 : STEPS_SHOWN}`),
+    await db.execute(sql`with picked as (
+        select s.data, s.created_at, s.run_id, r.channel_id
+        from agent_run_steps s
+        join agent_runs r on r.id = s.run_id
+        where r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and r.id is distinct from ${runId || null}::uuid
+          and r.channel_id in (${sql.join(
+            channelIds.map((c) => sql`${c}::uuid`),
+            sql`, `,
+          )})
+          and r.created_at > now() - make_interval(days => ${STEP_DAYS})
+          and s.kind = 'tool_call'
+          -- A call in a person's own connection, input and all, is theirs alone: never another run's to read.
+          and coalesce(s.data->>'personal', '') <> 'true'
+          and coalesce(s.data->>'name', '') not in (${sql.join(
+            STEP_NOISE.map((n) => sql`${n}`),
+            sql`, `,
+          )})
+          ${ftsFilter}
+          and ${score} >= ${minMatches}
+        -- More of the query's words first, then the newest.
+        order by ${score} desc, s.created_at desc
+        limit ${dm ? STEPS_SHOWN * 4 : STEPS_SHOWN}
+      )
+      select p.data, p.created_at, p.run_id, p.channel_id, (
+        select (x.data->>'isError')::boolean from agent_run_steps x
+        where x.run_id = p.run_id and x.kind = 'tool_result' and x.data->>'toolUseId' = p.data->>'toolUseId'
+        limit 1
+      ) as failed
+      from picked p`),
   );
   // In the agents' DM, only the steps of runs for the same person.
   const kept = dm ? await Promise.all(rows.map((r) => r.channel_id !== dm.channelId || dm.ofRun(r.run_id))) : null;

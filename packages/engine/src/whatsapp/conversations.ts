@@ -1822,8 +1822,6 @@ async function kanbanOf(
   };
 }
 
-const LINK = "https?://";
-
 /** A conversation's panel: what is kept about it, its client's work, its card and how many files and links it has. */
 export async function getWhatsAppChatDetails(
   deps: WhatsAppDeps,
@@ -1835,19 +1833,17 @@ export async function getWhatsAppChatDetails(
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const chat = await chatOf(deps, accountId, chatId);
   const messages = schema.whatsappMessages;
-  const [[counts], portalWork, kanban, statuses] = await Promise.all([
-    deps.db
-      .select({
-        media: sql<number>`(count(*) filter (where ${messages.kind} in ('image', 'video')))::int`,
-        docs: sql<number>`(count(*) filter (where ${messages.kind} = 'document'))::int`,
-        links: sql<number>`(count(*) filter (where ${messages.body} ~* ${LINK}))::int`,
-      })
-      .from(messages)
-      .where(eq(messages.chatId, chatId)),
+  // 3 scalar index-only probes in 1 round-trip matching `whatsapp_messages_chat_media_idx` and `whatsapp_messages_chat_links_idx`.
+  const [countsResult, portalWork, kanban, statuses] = await Promise.all([
+    deps.db.execute(sql`select
+      (select count(*)::int from ${messages} where ${messages.chatId} = ${chatId} and ${messages.kind} in ('image', 'video')) as media,
+      (select count(*)::int from ${messages} where ${messages.chatId} = ${chatId} and ${messages.kind} = 'document') as docs,
+      (select count(*)::int from ${messages} where ${messages.chatId} = ${chatId} and ${messages.body} ~* 'https?://') as links`),
     chat.portalClient ? portalWorkOf(deps, orgId, chat.portalClient) : [],
     kanbanOf(deps, account, chat),
     lastStatuses(deps, [chatId]),
   ]);
+  const counts = rowsOf<{ media: number; docs: number; links: number }>(countsResult)[0];
   return {
     chat: chatView(chat, account, new Date(), statuses.get(chatId) ?? null),
     portalWork,
@@ -1998,7 +1994,7 @@ export async function listWhatsAppChatMedia(
       ? inArray(messages.kind, ["image", "video"])
       : tab === "docs"
         ? eq(messages.kind, "document")
-        : sql`${messages.body} ~* ${LINK}`;
+        : sql`${messages.body} ~* 'https?://'`;
   const rows = await deps.db
     .select()
     .from(messages)
