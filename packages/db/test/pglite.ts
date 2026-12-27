@@ -548,13 +548,32 @@ class PooledPGlite extends StatementCachePGlite {
       // Clear any unclosed or aborted explicit transaction left by a test.
       await PGlite.prototype.exec.call(this, "ROLLBACK", { onNotice: () => {} });
       if (this.dirty.size > 0) {
-        const quoted = [...this.dirty].map((table) => `"public"."${table.replaceAll('"', '""')}"`);
+        const names = [...this.dirty];
+        const quoted = names.map((table) => `"public"."${table.replaceAll('"', '""')}"`);
+        const literals = names.map((table) => `'${table.replaceAll("'", "''")}'`).join(", ");
         const deletes = quoted.map((table) => `DELETE FROM ${table};`);
         const batch = `SET session_replication_role = replica;\n${deletes.join("\n")}\nSET session_replication_role = origin;`;
         await PGlite.prototype.exec.call(this, batch, { onNotice: () => {} });
         // Reclaim dead tuples and truncate empty heap pages back to 0 so subsequent tests observe fresh-table
         // insertion-order `ctid` layout even on unordered `SELECT *` queries (and zero WASM heap bloat across shards).
         await PGlite.prototype.exec.call(this, `VACUUM ${quoted.join(", ")};`, { onNotice: () => {} });
+        // Restore fresh-table planner stats (`reltuples = -1`, empty `pg_statistic`) on dirtied tables and any
+        // child partitions so Postgres plans queries identically to a freshly migrated database (preventing
+        // `reltuples = 0` Nested Loop re-evaluation of volatile subqueries such as `gen_random_uuid()`).
+        await PGlite.prototype.exec.call(
+          this,
+          `SELECT pg_clear_relation_stats('public', c.relname)
+           FROM pg_class c
+           JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+             AND (c.relname IN (${literals}) OR c.oid IN (
+               SELECT i.inhrelid FROM pg_inherits i
+               JOIN pg_class p ON p.oid = i.inhparent
+               JOIN pg_namespace pn ON pn.oid = p.relnamespace
+               WHERE pn.nspname = 'public' AND p.relname IN (${literals})
+             ));`,
+          { onNotice: () => {} },
+        );
         this.dirty.clear();
       }
       return true;
