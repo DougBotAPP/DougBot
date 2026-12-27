@@ -3,7 +3,6 @@
  * for every email (the same library and the same options as `createSmtpEmailSender` in packages/adapters). Nothing is
  * sent. A typo found only later shows as invitations that never arrive.
  */
-import nodemailer from "nodemailer";
 import { t } from "./lang";
 import type { Problem } from "./lib";
 
@@ -56,6 +55,7 @@ export function smtpProblem(url: string, failure: SmtpFailure, said: string): Pr
 
 /** Null when the server answers and takes the sign-in; else what's wrong. */
 export async function checkSmtp(url: string, timeoutMs = 15_000): Promise<Problem | null> {
+  const { default: nodemailer } = await import("nodemailer");
   const transport = nodemailer.createTransport({
     url,
     requireTLS: true,

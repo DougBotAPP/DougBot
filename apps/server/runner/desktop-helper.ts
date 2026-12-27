@@ -1,5 +1,3 @@
-import HELPER_SOURCE from "./desktop-helper.py" with { type: "text" };
-
 /**
  * The desktop helper (ADR 0062 §9): `desktop-helper.py`, one per agent
  * desktop, run as the agent's OS user. It reads the desktop's accessibility
@@ -17,9 +15,19 @@ import HELPER_SOURCE from "./desktop-helper.py" with { type: "text" };
  *   test checks both.
  */
 
+let helperSourcePromise: Promise<string> | null = null;
+
+/** Lazily loads `desktop-helper.py` on first desktop-use start so non-desktop runners pay zero boot/RAM overhead. */
+export function loadHelperSource(): Promise<string> {
+  if (helperSourcePromise === null) {
+    helperSourcePromise = import("./desktop-helper.py", { with: { type: "text" } }).then((m) => m.default);
+  }
+  return helperSourcePromise;
+}
+
 /** `python3 -I -c <source>`: the command that starts a helper (as the agent, after its launcher). */
-export function helperCommand(python = "python3"): string[] {
-  return [python, "-I", "-c", HELPER_SOURCE];
+export async function helperCommand(python = "python3"): Promise<string[]> {
+  return [python, "-I", "-c", await loadHelperSource()];
 }
 
 /**

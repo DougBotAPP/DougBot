@@ -202,6 +202,7 @@ export class Holds {
   private readonly system: HoldsSystem;
   private readonly file: string;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private watching = false;
 
   constructor(private readonly opts: HoldsOptions) {
     this.system = opts.system ?? defaultSystem();
@@ -217,13 +218,29 @@ export class Holds {
     this.sweep();
   }
 
-  /** Looks at the holds every few seconds, until `close`. */
+  /** Looks at active holds every few seconds, until `close`; disarms while idle. */
   watch() {
-    this.timer ??= setInterval(() => this.sweep(), SWEEP_MS);
-    this.timer.unref?.();
+    this.watching = true;
+    this.syncTimer();
   }
 
   close() {
+    this.watching = false;
+    this.disarm();
+  }
+
+  private syncTimer() {
+    if (this.watching && this.holds.size > 0) {
+      if (!this.timer) {
+        this.timer = setInterval(() => this.sweep(), SWEEP_MS);
+        this.timer.unref?.();
+      }
+    } else {
+      this.disarm();
+    }
+  }
+
+  private disarm() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
@@ -322,6 +339,7 @@ export class Holds {
       ...(bounds.until ? { until: bounds.until } : {}),
     };
     this.holds.set(hold.id, hold);
+    this.syncTimer();
     this.save();
     if (browser || before?.browser) this.opts.onBrowser?.(agent.id);
     return { held: true };
@@ -334,6 +352,7 @@ export class Holds {
     if (req.stop && hold.pid) await this.stopProgram(hold.pid);
     await this.release(hold);
     this.holds.delete(hold.id);
+    this.syncTimer();
     this.save();
     if (hold.browser) {
       this.opts.onBrowser?.(hold.agentId);
@@ -363,6 +382,7 @@ export class Holds {
       if (hold.browser) this.opts.onBrowser?.(hold.agentId);
     }
     if (this.holds.size !== count) this.save();
+    this.syncTimer();
   }
 
   /** The lock goes: its scope stops (systemd), or its process is told to. */

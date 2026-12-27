@@ -63,12 +63,25 @@ export function inspectElementExpression(x: number, y: number): string {
           const cid = (cur.getAttribute("id") || "").trim();
           if (cid) { parts.unshift("#" + esc(cid)); break; }
           let seg = tag;
-          const cls = Array.from(cur.classList).filter((c) => c && !c.startsWith("__") && c.length <= 40).slice(0, 2);
-          if (cls.length) seg += cls.map((c) => "." + esc(c)).join("");
+          let clsCount = 0;
+          const cl = cur.classList;
+          for (let i = 0; i < cl.length && clsCount < 2; i++) {
+            const c = cl[i];
+            if (c && !c.startsWith("__") && c.length <= 40) { seg += "." + esc(c); clsCount++; }
+          }
           const p = cur.parentElement;
           if (p) {
-            const same = Array.from(p.children).filter((ch) => ch.localName === tag);
-            if (same.length > 1) seg += ":nth-of-type(" + (same.indexOf(cur) + 1) + ")";
+            let nth = 1;
+            let hasOther = false;
+            for (let s = cur.previousElementSibling; s; s = s.previousElementSibling) {
+              if (s.localName === tag) { nth++; hasOther = true; }
+            }
+            if (!hasOther) {
+              for (let s = cur.nextElementSibling; s; s = s.nextElementSibling) {
+                if (s.localName === tag) { hasOther = true; break; }
+              }
+            }
+            if (hasOther) seg += ":nth-of-type(" + nth + ")";
           }
           parts.unshift(seg);
           const joined = parts.join(" > ");
@@ -76,6 +89,26 @@ export function inspectElementExpression(x: number, y: number): string {
           cur = p;
         }
         return parts.join(" > ").slice(0, 500) || node.localName;
+      };
+
+      const readBoundedText = (node, maxLen, skipHidden) => {
+        if (node.childElementCount === 0) {
+          return (node.textContent || "").replace(/\\s+/g, " ").trim().slice(0, maxLen);
+        }
+        const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        let out = "";
+        let tn;
+        while ((tn = tw.nextNode())) {
+          if (skipHidden) {
+            const tp = tn.parentElement;
+            if (tp && (tp.localName === "script" || tp.localName === "style" || tp.localName === "noscript" || tp.hidden)) continue;
+          }
+          const ch = (tn.nodeValue || "").replace(/\\s+/g, " ").trim();
+          if (!ch) continue;
+          out = out ? out + " " + ch : ch;
+          if (out.length >= maxLen) return out.slice(0, maxLen);
+        }
+        return out;
       };
 
       const ancestors = [];
@@ -126,7 +159,7 @@ export function inspectElementExpression(x: number, y: number): string {
             }
           }
           if (!isSensitive(el) && el.localName !== "input" && el.localName !== "textarea") {
-            const inner = (el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 180);
+            const inner = readBoundedText(el, 180, false);
             if (inner) clone.textContent = inner;
           }
           return clone.outerHTML.slice(0, 1200);
@@ -244,8 +277,8 @@ export function inspectElementExpression(x: number, y: number): string {
       const role = (el.getAttribute("role") || "").trim().slice(0, 64) || undefined;
       let text;
       if (!isSensitive(el) && tag !== "input" && tag !== "textarea") {
-        const raw = (el.innerText ?? el.textContent ?? "").replace(/\\s+/g, " ").trim();
-        if (raw) text = raw.slice(0, 500);
+        const raw = readBoundedText(el, 500, true);
+        if (raw) text = raw;
       }
 
       return {

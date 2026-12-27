@@ -169,42 +169,19 @@ async function peekT3Status(ctx: DevBridgeContext, accounts?: T3CodeAccountRef[]
   };
 }
 
-/** Passive T3 inspection for one mission folder: reads threads ONLY if `t3 serve` is already running. */
-async function inspectT3Folder(
+type MatchedT3Project = { id: string; name?: string; pinnedToWorktree: boolean };
+
+async function listT3Sessions(
   ctx: DevBridgeContext,
   worktree: string,
   repo: string,
+  matchedProject?: MatchedT3Project,
   accounts?: T3CodeAccountRef[],
-): Promise<{ status: DevBridgeToolStatus; project: DevBridgeT3Project; sessions: DevBridgeSession[] }> {
-  const status = await peekT3Status(ctx, accounts);
-  if (!ctx.t3Code || status.state !== "ready" || !status.running) {
-    return { status, project: { linked: false }, sessions: [] };
-  }
+): Promise<DevBridgeSession[]> {
+  if (!ctx.t3Code) return [];
   const t3Ctx = t3CtxOf(ctx);
   const candidates = worktree === repo ? [worktree] : [worktree, repo];
   const canonicalWorktree = normPath(worktree);
-
-  const projReply = await ctx.t3Code
-    .callIfRunning(t3Ctx, { tool: "t3_project_list", arguments: {}, accounts })
-    .catch(() => null);
-  let matchedProject: { id: string; name?: string; pinnedToWorktree: boolean } | undefined;
-  if (projReply?.ok) {
-    const projects = extractItems(projReply.data, ["projects", "items"]);
-    // Prefer exact worktree project, else repo project.
-    const exactWt = projects.find((p) => t3ProjectMatches(p, [worktree]));
-    const exactRepo = exactWt ?? projects.find((p) => t3ProjectMatches(p, candidates));
-    if (exactRepo) {
-      const id = asStr(exactRepo.id) ?? asStr(exactRepo.projectId);
-      if (id) {
-        matchedProject = {
-          id,
-          name: asStr(exactRepo.name) ?? path.basename(repo),
-          pinnedToWorktree: Boolean(exactWt),
-        };
-      }
-    }
-  }
-
   const threadArgs = matchedProject
     ? { projectId: matchedProject.id, limit: DEV_BRIDGE_LIMITS.sessions }
     : { limit: DEV_BRIDGE_LIMITS.sessions };
@@ -224,26 +201,90 @@ async function inspectT3Folder(
       if (sessions.length >= DEV_BRIDGE_LIMITS.sessions) break;
     }
   }
+  return sessions;
+}
+
+/** Passive T3 inspection for one mission folder: reads threads ONLY if `t3 serve` is already running. */
+async function inspectT3Folder(
+  ctx: DevBridgeContext,
+  worktree: string,
+  repo: string,
+  accounts?: T3CodeAccountRef[],
+): Promise<{
+  status: DevBridgeToolStatus;
+  project: DevBridgeT3Project;
+  matchedProject?: MatchedT3Project;
+  sessions: DevBridgeSession[];
+}> {
+  const status = await peekT3Status(ctx, accounts);
+  if (!ctx.t3Code || status.state !== "ready" || !status.running) {
+    return { status, project: { linked: false }, sessions: [] };
+  }
+  const t3Ctx = t3CtxOf(ctx);
+  const candidates = worktree === repo ? [worktree] : [worktree, repo];
+
+  const projReply = await ctx.t3Code
+    .callIfRunning(t3Ctx, { tool: "t3_project_list", arguments: {}, accounts })
+    .catch(() => null);
+  let matchedProject: MatchedT3Project | undefined;
+  if (projReply?.ok) {
+    const projects = extractItems(projReply.data, ["projects", "items"]);
+    // Prefer exact worktree project, else repo project.
+    const exactWt = projects.find((p) => t3ProjectMatches(p, [worktree]));
+    const exactRepo = exactWt ?? projects.find((p) => t3ProjectMatches(p, candidates));
+    if (exactRepo) {
+      const id = asStr(exactRepo.id) ?? asStr(exactRepo.projectId);
+      if (id) {
+        matchedProject = {
+          id,
+          name: asStr(exactRepo.name) ?? path.basename(repo),
+          pinnedToWorktree: Boolean(exactWt),
+        };
+      }
+    }
+  }
+
+  const sessions = await listT3Sessions(ctx, worktree, repo, matchedProject, accounts);
 
   return {
     status,
     project: matchedProject
       ? { linked: true, id: matchedProject.id, ...(matchedProject.name ? { name: matchedProject.name } : {}) }
       : { linked: false },
+    ...(matchedProject ? { matchedProject } : {}),
     sessions,
   };
 }
+
+const SKIPPED_ORCA = {
+  status: { state: "not_running" } as DevBridgeToolStatus,
+  worktree: { linked: false, canActivate: false } as DevBridgeInspectReply["worktree"],
+  sessions: [] as DevBridgeSession[],
+  agents: [] as NonNullable<DevBridgeInspectReply["orcaAgents"]>,
+};
+
+const SKIPPED_T3: {
+  status: DevBridgeToolStatus;
+  project: DevBridgeT3Project;
+  matchedProject?: MatchedT3Project;
+  sessions: DevBridgeSession[];
+} = {
+  status: { state: "not_running" },
+  project: { linked: false },
+  sessions: [],
+};
 
 async function doInspect(
   ctx: DevBridgeContext,
   worktree: string,
   repo: string,
   accounts?: T3CodeAccountRef[],
-): Promise<DevBridgeInspectReply> {
+  onlyTool?: "t3" | "orca",
+): Promise<DevBridgeInspectReply & { matchedT3Project?: MatchedT3Project }> {
   const orca = ctx.orca ?? new OrcaBridge();
   const [orcaRes, t3Res] = await Promise.all([
-    orca.inspect(worktree, ctx.signal),
-    inspectT3Folder(ctx, worktree, repo, accounts),
+    onlyTool === "t3" ? Promise.resolve(SKIPPED_ORCA) : orca.inspect(worktree, ctx.signal),
+    onlyTool === "orca" ? Promise.resolve(SKIPPED_T3) : inspectT3Folder(ctx, worktree, repo, accounts),
   ]);
   const sessions = [...t3Res.sessions, ...orcaRes.sessions].slice(0, DEV_BRIDGE_LIMITS.sessions);
   return {
@@ -253,7 +294,13 @@ async function doInspect(
     project: t3Res.project,
     sessions,
     ...(orcaRes.agents.length > 0 ? { orcaAgents: orcaRes.agents } : {}),
+    ...(t3Res.matchedProject ? { matchedT3Project: t3Res.matchedProject } : {}),
   };
+}
+
+function toInspectReply(raw: DevBridgeInspectReply & { matchedT3Project?: MatchedT3Project }): DevBridgeInspectReply {
+  const { matchedT3Project: _, ...reply } = raw;
+  return reply;
 }
 
 /** Ensures a T3 Code project exists for `repo` (reusing an existing canonical-path match; never creates directories). */
@@ -316,12 +363,12 @@ export async function handleDevBridge(
   const redactPaths = worktree === repo ? [worktree] : [worktree, repo];
 
   if (req.action === "inspect") {
-    return { inspect: await doInspect(ctx, worktree, repo, req.accounts) };
+    return { inspect: toInspectReply(await doInspect(ctx, worktree, repo, req.accounts)) };
   }
 
   if (req.action === "connect_orca") {
     const res = await orca.connectRepo(repo, ctx.signal);
-    const inspect = await doInspect(ctx, worktree, repo);
+    const inspect = toInspectReply(await doInspect(ctx, worktree, repo, undefined, "orca"));
     const action: DevBridgeActionReply = { ok: res.ok, inspect, ...(res.why ? { why: res.why } : {}) };
     return { action };
   }
@@ -381,7 +428,7 @@ export async function handleDevBridge(
     const launchedObj = asObj(launched.data);
     const threadObj = asObj(launchedObj?.thread) ?? launchedObj;
     const session = threadObj ? (parseT3Session(threadObj, redactPaths) ?? undefined) : undefined;
-    const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+    const inspect = toInspectReply(await doInspect(ctx, worktree, repo, req.accounts, "t3"));
     return { action: { ok: true, ...(session ? { session } : {}), inspect } };
   }
 
@@ -396,7 +443,7 @@ export async function handleDevBridge(
       { agent: req.orcaAgent, prompt, ...(req.model ? { model: req.model } : {}) },
       ctx.signal,
     );
-    const inspect = await doInspect(ctx, worktree, repo);
+    const inspect = toInspectReply(await doInspect(ctx, worktree, repo, undefined, "orca"));
     const session = res.id ? inspect.sessions.find((s) => s.tool === "orca" && s.id === res.id) : undefined;
     return {
       action: {
@@ -408,12 +455,17 @@ export async function handleDevBridge(
     };
   }
 
-  // `read`, `send`, `stop`: ALWAYS re-derive session membership from a fresh inspect on this canonical worktree!
-  const fresh = await doInspect(ctx, worktree, repo, req.accounts);
+  // `read`, `send`, `stop`: ALWAYS re-derive session membership from a fresh tool-scoped inspect on this canonical worktree!
+  const fresh = await doInspect(ctx, worktree, repo, req.accounts, req.tool);
   const target = fresh.sessions.find((s) => s.tool === req.tool && s.id === req.sessionId);
   if (!target) {
     throw new RunnerError("not_found", "Session was not found in this mission's folder");
   }
+
+  const refreshT3Inspect = async (): Promise<DevBridgeInspectReply> => {
+    const sessions = await listT3Sessions(ctx, worktree, repo, fresh.matchedT3Project, req.accounts);
+    return { ...toInspectReply(fresh), sessions };
+  };
 
   if (req.action === "read") {
     if (req.tool === "orca") {
@@ -445,7 +497,7 @@ export async function handleDevBridge(
         throw new RunnerError("bad_request", "This Orca session cannot receive messages through the bridge");
       }
       const res = await orca.sendToAgent(target.id, msg, ctx.signal);
-      const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+      const inspect = toInspectReply(await doInspect(ctx, worktree, repo, undefined, "orca"));
       return { action: { ok: res.ok, session: target, inspect, ...(res.why ? { why: res.why } : {}) } };
     }
     if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
@@ -459,7 +511,7 @@ export async function handleDevBridge(
       },
       accounts: req.accounts,
     });
-    const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+    const inspect = await refreshT3Inspect();
     return {
       action: {
         ok: sent.ok,
@@ -478,7 +530,7 @@ export async function handleDevBridge(
       throw new RunnerError("bad_request", "This Orca session does not support stopping through the bridge");
     }
     const res = await orca.stopWorker(target.id, ctx.signal);
-    const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+    const inspect = toInspectReply(await doInspect(ctx, worktree, repo, undefined, "orca"));
     return { action: { ok: res.ok, session: target, inspect, ...(res.why ? { why: res.why } : {}) } };
   }
   if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
@@ -487,7 +539,7 @@ export async function handleDevBridge(
     arguments: { threadId: target.id },
     accounts: req.accounts,
   });
-  const inspect = await doInspect(ctx, worktree, repo, req.accounts);
+  const inspect = await refreshT3Inspect();
   return {
     action: {
       ok: stopped.ok,

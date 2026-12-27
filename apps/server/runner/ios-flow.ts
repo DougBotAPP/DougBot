@@ -91,52 +91,92 @@ function substitute(value: unknown, env: Record<string, string>): unknown {
   return value;
 }
 
+type TextMatcher = (v: string | null | undefined) => boolean;
+type CompiledSelector = { text: TextMatcher | null; id: TextMatcher | null };
+
+const MATCHER_CACHE_LIMIT = 64;
+const matcherCache = new Map<string, TextMatcher>();
+const REGEX_META = /[\\^$.*+?()[\]{}|]/;
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
+
 /** A Maestro text or id: the whole value, as a regular expression in any case, or exactly as written. */
-function matcher(pattern: string) {
-  let re: RegExp | null = null;
-  try {
-    re = new RegExp(`^(?:${pattern})$`, "is");
-  } catch {
-    re = null;
-  }
+function matcher(pattern: string): TextMatcher {
+  const cached = matcherCache.get(pattern);
+  if (cached) return cached;
   const lower = pattern.toLowerCase();
-  return (v: string | null | undefined) =>
-    typeof v === "string" && v !== "" && (re?.test(v) || v.toLowerCase() === lower);
+  const lowerLen = lower.length;
+  let fn: TextMatcher;
+  if (!REGEX_META.test(pattern) && PRINTABLE_ASCII.test(pattern)) {
+    fn = (v) => typeof v === "string" && v.length === lowerLen && v.toLowerCase() === lower;
+  } else {
+    let re: RegExp | null = null;
+    try {
+      re = new RegExp(`^(?:${pattern})$`, "is");
+    } catch {
+      re = null;
+    }
+    fn = re
+      ? (v) => typeof v === "string" && v !== "" && (re.test(v) || (v.length === lowerLen && v.toLowerCase() === lower))
+      : (v) => typeof v === "string" && v !== "" && v.length === lowerLen && v.toLowerCase() === lower;
+  }
+  if (matcherCache.size >= MATCHER_CACHE_LIMIT) matcherCache.clear();
+  matcherCache.set(pattern, fn);
+  return fn;
+}
+
+function compileSelector(sel: Selector): CompiledSelector {
+  return {
+    text: sel.text !== undefined ? matcher(sel.text) : null,
+    id: sel.id !== undefined ? matcher(sel.id) : null,
+  };
 }
 
 const truthy = (v: unknown) => v === true || v === 1 || v === "1" || v === "true";
 
-/** The elements `sel` names that are on the screen, the innermost of nested matches, in screen order. */
-export function findOnScreen(root: WdaNode, sel: Selector, screen: { width: number; height: number }): WdaNode[] {
-  const text = sel.text !== undefined ? matcher(sel.text) : null;
-  const id = sel.id !== undefined ? matcher(sel.id) : null;
-  const hit = (n: WdaNode) =>
-    n.type !== "Application" &&
-    n.type !== "Window" &&
-    (!text ||
-      text(n.label) ||
-      text(n.value) ||
-      text(n.placeholderValue) ||
-      (n.name !== n.rawIdentifier && text(n.name))) &&
-    (!id || id(n.rawIdentifier) || id(n.name));
-  const shown = (n: WdaNode) => {
-    const r = n.rect;
-    if (!r || r.width <= 0 || r.height <= 0) return false;
-    if (n.isVisible !== undefined && !truthy(n.isVisible)) return false;
-    return r.x < screen.width && r.y < screen.height && r.x + r.width > 0 && r.y + r.height > 0;
-  };
+function findOnScreenCompiled(
+  root: WdaNode,
+  compiled: CompiledSelector,
+  screen: { width: number; height: number },
+): WdaNode[] {
+  const { text, id } = compiled;
+  const sw = screen.width;
+  const sh = screen.height;
   const out: WdaNode[] = [];
   const walk = (n: WdaNode): boolean => {
     let inner = false;
-    for (const c of n.children ?? []) inner = walk(c) || inner;
-    if (!inner && hit(n) && shown(n)) {
-      out.push(n);
-      return true;
+    const kids = n.children;
+    if (kids) {
+      for (let i = 0; i < kids.length; i++) {
+        if (walk(kids[i] as WdaNode)) inner = true;
+      }
     }
-    return inner;
+    if (inner) return true;
+    // Check cheap type/rect/visibility guards before running text/id regex matchers.
+    if (n.type === "Application" || n.type === "Window") return false;
+    const r = n.rect;
+    if (!r || r.width <= 0 || r.height <= 0) return false;
+    if (n.isVisible !== undefined && !truthy(n.isVisible)) return false;
+    if (r.x >= sw || r.y >= sh || r.x + r.width <= 0 || r.y + r.height <= 0) return false;
+    if (
+      text &&
+      !text(n.label) &&
+      !text(n.value) &&
+      !text(n.placeholderValue) &&
+      !(n.name !== n.rawIdentifier && text(n.name))
+    ) {
+      return false;
+    }
+    if (id && !id(n.rawIdentifier) && !id(n.name)) return false;
+    out.push(n);
+    return true;
   };
   walk(root);
   return out.sort((a, b) => (a.rect as Rect).y - (b.rect as Rect).y || (a.rect as Rect).x - (b.rect as Rect).x);
+}
+
+/** The elements `sel` names that are on the screen, the innermost of nested matches, in screen order. */
+export function findOnScreen(root: WdaNode, sel: Selector, screen: { width: number; height: number }): WdaNode[] {
+  return findOnScreenCompiled(root, compileSelector(sel), screen);
 }
 
 /** `"50%, 80%"` or `"120,300"` as points on a screen this size. */
@@ -217,10 +257,10 @@ export async function runIosFlow(text: string, screen: IosScreen, run: IosFlowRu
     if (!id) throw new FlowStep("no app: give appId in the flow's header or the command");
     return id;
   };
-  /** What `sel` names on the screen now. One slow look at a busy screen isn't the end: it's asked again until `until`. */
-  const look = async (sel: Selector, until: number) => {
+  /** What `compiled` names on the screen now. One slow look at a busy screen isn't the end: it's asked again until `until`. */
+  const look = async (compiled: CompiledSelector, until: number) => {
     try {
-      return findOnScreen(await screen.source(), sel, await window());
+      return findOnScreenCompiled(await screen.source(), compiled, await window());
     } catch (err) {
       if (!(err instanceof HelperSlow) || now() >= until || run.signal.aborted) throw err;
       return null;
@@ -228,9 +268,10 @@ export async function runIosFlow(text: string, screen: IosScreen, run: IosFlowRu
   };
   /** Polls the screen until `want` holds for `sel`'s elements, up to `ms`. */
   const lookup = async (sel: Selector, ms: number, want: (list: WdaNode[]) => boolean) => {
+    const compiled = compileSelector(sel);
     const until = Math.min(now() + ms, run.deadline);
     for (;;) {
-      const list = await look(sel, until);
+      const list = await look(compiled, until);
       if (list && want(list)) return list;
       if (now() >= until || run.signal.aborted) return null;
       await sleep(POLL_MS);
@@ -292,13 +333,14 @@ export async function runIosFlow(text: string, screen: IosScreen, run: IosFlowRu
     scrollUntilVisible: async (v) => {
       const o = (typeof v === "object" && v !== null ? v : { element: v }) as Record<string, unknown>;
       const sel = selectorOf(o.element ?? v);
+      const compiled = compileSelector(sel);
       const direction = typeof o.direction === "string" ? o.direction.toUpperCase() : "DOWN";
       const until = Math.min(now() + (typeof o.timeout === "number" ? o.timeout : 20_000), run.deadline);
       // Content moving DOWN means the finger moving up.
       const finger = { DOWN: "UP", UP: "DOWN", LEFT: "RIGHT", RIGHT: "LEFT" }[direction] ?? direction;
       for (;;) {
         const s = await window();
-        if (((await look(sel, until)) ?? []).length > 0) return;
+        if (((await look(compiled, until)) ?? []).length > 0) return;
         if (now() >= until || run.signal.aborted) throw new FlowStep(`${describe(sel)} didn't come into view`);
         const [x1, y1, x2, y2] = swipeLine(finger, s);
         await screen.swipe(x1, y1, x2, y2, 400);

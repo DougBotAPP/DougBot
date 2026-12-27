@@ -9,8 +9,7 @@
  */
 
 import { CLOUD_SERVER, isTailnet, serverHost } from "@dougbot/client/lib/server";
-import "@fontsource-variable/inter/index.css";
-import "@fontsource-variable/manrope/index.css";
+import "./cover-fonts.css";
 import "./cover.css";
 import { openingFrame, switchFrame, type WalkFrame, waitingFrame } from "@dougbot/ui/motion/doug-walk";
 import { mountDougStage } from "@dougbot/ui/stage/doug-stage";
@@ -89,6 +88,7 @@ let aside: { text: string; until: number } | null = null;
 function sayAside(text: string) {
   aside = { text, until: performance.now() + 2500 };
   tick();
+  syncTickTimer();
 }
 
 /**
@@ -146,19 +146,32 @@ function startOpening() {
 
 let checkTimer: ReturnType<typeof setInterval> | null = null;
 let tickTimer: ReturnType<typeof setInterval> | null = null;
-function startTimers() {
-  if (!checkTimer) checkTimer = setInterval(() => void check(), CHECK_MS);
-  if (!tickTimer) tickTimer = setInterval(tick, 1000);
-}
-function stopTimers() {
-  if (checkTimer) {
-    clearInterval(checkTimer);
-    checkTimer = null;
-  }
+let timersActive = false;
+function disarmTickTimer() {
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;
   }
+}
+function syncTickTimer() {
+  if (timersActive && (waitSince !== null || aside !== null)) {
+    if (!tickTimer) tickTimer = setInterval(tick, 1000);
+  } else {
+    disarmTickTimer();
+  }
+}
+function startTimers() {
+  timersActive = true;
+  if (!checkTimer) checkTimer = setInterval(() => void check(), CHECK_MS);
+  syncTickTimer();
+}
+function stopTimers() {
+  timersActive = false;
+  if (checkTimer) {
+    clearInterval(checkTimer);
+    checkTimer = null;
+  }
+  disarmTickTimer();
 }
 
 function say(text: string) {
@@ -190,9 +203,12 @@ function buttons(list: [string, () => void][]) {
  * with Copy details.
  */
 function tick() {
-  const word = aside && performance.now() < aside.until ? aside.text : null;
+  const now = performance.now();
+  if (aside && now >= aside.until) aside = null;
+  const word = aside ? aside.text : null;
   if (!waitSince) {
     if (time) time.textContent = word ?? "";
+    if (!aside) disarmTickTimer();
     return;
   }
   if (word) {
@@ -202,7 +218,7 @@ function tick() {
   const strings = stringsCache;
   if (!strings) return;
   const words = strings.cover;
-  const ms = performance.now() - waitSince.at;
+  const ms = now - waitSince.at;
   const clock = stepClock(ms, waitSince.state === "migrating" ? UPDATE_SLOW_MS : STEP_SLOW_MS);
   if (time)
     time.textContent = clock.slow ? `${strings.here.slow} · ${elapsedClock(ms)}` : clock.time ? elapsedClock(ms) : "";
@@ -347,10 +363,12 @@ function showHere(
     if (waitSince?.state !== state) waitSince = { state, at: performance.now() };
     say(fill(state === "starting" ? words.starting : words.migrating));
     tick();
+    syncTickTimer();
     return;
   }
   waitSince = null;
   tick();
+  syncTickTimer();
   if (state === "stopped") {
     // Stopped to stay stopped (Stop): until when, Start now, and another server of the list meanwhile.
     const until = status.held && status.heldUntil ? clockTime(status.heldUntil) : null;
@@ -412,8 +430,7 @@ function showHere(
 async function check() {
   if (document.visibilityState !== "visible" || root?.hasAttribute("data-fading")) return;
   const waited = performance.now() - shownAt;
-  const server = await currentServer();
-  const here = await localStatus();
+  const [server, here] = await Promise.all([currentServer(), localStatus()]);
   overHere = !!here && isHereServer(here, server);
   if (here && overHere) {
     const answered = here.phase === "running" && !!readyAddress(here) && (await reachable(server));

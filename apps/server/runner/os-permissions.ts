@@ -89,17 +89,22 @@ export async function accessibilityAllowed(platform: string = process.platform):
 export const SCREEN_REFUSAL =
   "screencapture: could not create image from display (Screen Recording is off for DougBot; the DougBot app is asking the person)";
 
+const screenShimDirs = new Map<string, string>();
+
 /**
  * A folder with a stand-in `screencapture`, first on a command's PATH while Screen Recording is off: the real one
  * would raise macOS's own prompt each time, before the app could say who asks and why. It refuses at once, and the
  * refusal opens the app's dialog, whose button asks macOS once.
  */
 export function screenShimDir(home: string): string {
+  const cached = screenShimDirs.get(home);
+  if (cached !== undefined) return cached;
   const dir = path.join(home, "permission-shims");
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "screencapture");
   writeFileSync(file, `#!/bin/sh\necho '${SCREEN_REFUSAL}' >&2\nexit 1\n`);
   chmodSync(file, 0o755);
+  screenShimDirs.set(home, dir);
   return dir;
 }
 

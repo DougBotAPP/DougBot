@@ -222,9 +222,9 @@ export function pairTools(snap: Snapshot, homeId?: string): PairTools {
 export async function firstTools(store: DesktopStore, homeId: string, chosen: Partial<PairTools> = {}) {
   await store.refresh(homeId);
   const tools = { ...pairTools(store.getSnapshot(), homeId), ...chosen };
-  for (const tool of PAIR_TOOLS) {
-    await store.request(homeId, { type: "tools.set", tool, on: tools[tool] }).catch(() => {});
-  }
+  await Promise.all(
+    PAIR_TOOLS.map((tool) => store.request(homeId, { type: "tools.set", tool, on: tools[tool] }).catch(() => {})),
+  );
 }
 
 /**

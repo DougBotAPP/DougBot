@@ -1144,14 +1144,14 @@ export class DesktopManager {
       XAUTHORITY: use.xauthority,
       ...HELPER_ENV,
     };
-    const helper = new Helper(
-      this.opts.command ?? [...(this.opts.launcher?.prefix ?? []), ...helperCommand(python ?? "python3")],
-      { cwd: use.home, env },
-      (h, why) => {
-        if (use.helper === h) use.helper = null;
-        if (why) this.opts.log(`the desktop helper of ${use.agent.handle} stopped: ${why}`);
-      },
-    );
+    const command = this.opts.command ?? [
+      ...(this.opts.launcher?.prefix ?? []),
+      ...(await helperCommand(python ?? "python3")),
+    ];
+    const helper = new Helper(command, { cwd: use.home, env }, (h, why) => {
+      if (use.helper === h) use.helper = null;
+      if (why) this.opts.log(`the desktop helper of ${use.agent.handle} stopped: ${why}`);
+    });
     use.helper = helper;
     use.failures = 0;
     this.arm();

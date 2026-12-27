@@ -468,14 +468,16 @@ export function DynamicIsland({
       return;
     }
 
-    const computed = getComputedStyle(container);
-    const animatedWidth = Number.parseFloat(computed.width);
-    const animatedHeight = Number.parseFloat(computed.height);
     const activeCount = resizeAnimationsRef.current.length;
-    const start =
-      activeCount > 0 && Number.isFinite(animatedWidth) && Number.isFinite(animatedHeight)
-        ? { width: animatedWidth, height: animatedHeight }
-        : previous;
+    let start = previous;
+    if (activeCount > 0) {
+      const computed = getComputedStyle(container);
+      const animatedWidth = Number.parseFloat(computed.width);
+      const animatedHeight = Number.parseFloat(computed.height);
+      if (Number.isFinite(animatedWidth) && Number.isFinite(animatedHeight)) {
+        start = { width: animatedWidth, height: animatedHeight };
+      }
+    }
     const startGeometry =
       activeCount > 0
         ? readCurrentSilhouette(silhouette.root, silhouette.body, previousGeometry ?? nextGeometry)
@@ -488,18 +490,22 @@ export function DynamicIsland({
       activeCount > 0
         ? readCurrentTransform(sharedTrailing, previousTrailingTransform ?? nextTrailingTransform)
         : (previousTrailingTransform ?? nextTrailingTransform);
+
+    const compactAnimating = compactContentAnimatingRef.current;
     const compactContentStarts = new Map(
       compactContent.map((element) => [
         element,
-        compactContentAnimatingRef.current
-          ? readElementSize(element)
-          : previousCompactContentSizesRef.current.get(element),
+        compactAnimating ? readElementSize(element) : previousCompactContentSizesRef.current.get(element),
       ]),
     );
+    // When compact content itself is not being animated, read target sizes in the same read phase before cancel().
+    let compactContentTargets = compactAnimating
+      ? null
+      : new Map(compactContent.map((element) => [element, readElementSize(element)]));
 
     for (const active of resizeAnimationsRef.current) active.cancel();
     compactContentAnimatingRef.current = false;
-    const compactContentTargets = new Map(compactContent.map((element) => [element, readElementSize(element)]));
+    compactContentTargets ??= new Map(compactContent.map((element) => [element, readElementSize(element)]));
     for (const [element, size] of compactContentTargets) previousCompactContentSizesRef.current.set(element, size);
     writeContainerSize(container, nextSize);
     writeSilhouetteGeometry(silhouette, nextGeometry);
@@ -670,19 +676,27 @@ export function DynamicIsland({
     if (!content) return;
 
     const isNewContent = knownContentRef.current !== content;
-    const style = getComputedStyle(content);
-    const startOpacity = isNewContent && entering ? 0 : Number.parseFloat(style.opacity);
-    const startScale = isNewContent && entering ? 0.965 : computedScale(style.transform);
+    const animate = typeof content.animate === "function" ? content.animate.bind(content) : undefined;
+    if (!animate) {
+      knownContentRef.current = content;
+      for (const active of contentAnimationsRef.current) active.cancel();
+      contentAnimationsRef.current = [];
+      return;
+    }
+
+    const reducedMotion = prefersReducedMotion();
+    const style = isNewContent && entering ? null : getComputedStyle(content);
+    const startOpacity = style ? Number.parseFloat(style.opacity) : 0;
+    const startScale = style ? computedScale(style.transform) : 0.965;
     const expandedTargets = islandMotionTargets(content);
     const compactTargets = islandMotionTargets(shellRef.current?.querySelector(".dynamic-island-toggle") ?? undefined);
-    const currentBlurs = captureIslandBlurs([...expandedTargets, ...compactTargets]);
+    const currentBlurs = reducedMotion
+      ? undefined
+      : captureIslandBlurs(entering ? compactTargets : [...expandedTargets, ...compactTargets]);
     knownContentRef.current = content;
     for (const active of contentAnimationsRef.current) active.cancel();
     contentAnimationsRef.current = [];
-    const animate = typeof content.animate === "function" ? content.animate.bind(content) : undefined;
-    if (!animate) return;
 
-    const reducedMotion = prefersReducedMotion();
     const current: Animation[] = [];
     if (reducedMotion) {
       for (const target of [...expandedTargets, ...compactTargets]) target.style.removeProperty("filter");
@@ -1217,14 +1231,19 @@ function islandMotionTargets(root: ParentNode | null | undefined): HTMLElement[]
 }
 
 function animateIslandBlur(targets: HTMLElement[], endBlur: number, options: IslandBlurAnimationOptions): Animation[] {
-  const animations: Animation[] = [];
   const smoothBlur = "ease-in-out";
+  // Read phase: resolve all starting blurs before creating any animations to avoid interleaved style recalcs.
+  const planned: { target: HTMLElement; startBlur: number }[] = [];
   for (const target of targets) {
     if (typeof target.animate !== "function") continue;
-    const resolvedStartBlur =
+    const startBlur =
       options.initialBlur ?? options.initialBlurs?.get(target) ?? computedBlur(getComputedStyle(target).filter);
+    planned.push({ target, startBlur });
+  }
+  const animations: Animation[] = [];
+  for (const { target, startBlur } of planned) {
     const keyframes: Keyframe[] = [
-      { filter: `blur(${resolvedStartBlur}px)`, offset: 0, easing: smoothBlur },
+      { filter: `blur(${startBlur}px)`, offset: 0, easing: smoothBlur },
       { filter: `blur(${endBlur}px)`, offset: 1 },
     ];
     animations.push(
