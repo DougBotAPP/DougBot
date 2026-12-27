@@ -31,6 +31,21 @@ function blackShare(pixels: Uint8ClampedArray) {
   return black / (pixels.length / 4);
 }
 
+let probeCanvas: HTMLCanvasElement | null = null;
+let probeCtx: CanvasRenderingContext2D | null = null;
+let probeInit = false;
+
+function getProbeContext(): CanvasRenderingContext2D | null {
+  if (!probeInit) {
+    probeInit = true;
+    probeCanvas = document.createElement("canvas");
+    probeCanvas.width = PROBE.width;
+    probeCanvas.height = PROBE.height;
+    probeCtx = probeCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  return probeCtx;
+}
+
 /**
  * Whether a canvas shows a picture yet: not one flat color, and not the black of a screen whose desktop hasn't
  * drawn with a few things on it already. Where the browser can't read a canvas back, it says yes: nothing waits on
@@ -38,11 +53,9 @@ function blackShare(pixels: Uint8ClampedArray) {
  */
 export function showsPicture(canvas: HTMLCanvasElement) {
   if (canvas.width === 0 || canvas.height === 0) return false;
-  const probe = document.createElement("canvas");
-  probe.width = PROBE.width;
-  probe.height = PROBE.height;
-  const ctx = probe.getContext("2d", { willReadFrequently: true });
+  const ctx = getProbeContext();
   if (!ctx) return true;
+  ctx.clearRect(0, 0, PROBE.width, PROBE.height);
   ctx.drawImage(canvas, 0, 0, PROBE.width, PROBE.height);
   const pixels = ctx.getImageData(0, 0, PROBE.width, PROBE.height).data;
   return !oneColor(pixels) && blackShare(pixels) <= BLACK_MAX;

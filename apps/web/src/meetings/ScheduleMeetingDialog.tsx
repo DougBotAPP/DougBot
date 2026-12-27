@@ -28,19 +28,19 @@ export function ScheduleMeetingDialog({
   const { org } = useOrg();
   const qc = useQueryClient();
   const googleReady = connections.some((c) => c.provider === "google_calendar" && c.canSchedule);
-  const start0 = editing ? new Date(editing.startAt) : nextSlot();
-  const minutes0 = editing
-    ? Math.round((new Date(editing.endAt).getTime() - new Date(editing.startAt).getTime()) / 60_000)
-    : 30;
-  const [title, setTitle] = useState(editing?.title ?? "");
-  const [when, setWhen] = useState(localInputValue(start0));
-  const [duration, setDuration] = useState(String(minutes0));
-  const [attendees, setAttendees] = useState(editing ? editing.attendees.map((a) => a.email).join(", ") : "");
-  const [calendar, setCalendar] = useState<"internal" | "google_calendar">(
+  const [title, setTitle] = useState(() => editing?.title ?? "");
+  const [when, setWhen] = useState(() => localInputValue(editing ? new Date(editing.startAt) : nextSlot()));
+  const [duration, setDuration] = useState(() =>
+    String(
+      editing ? Math.round((new Date(editing.endAt).getTime() - new Date(editing.startAt).getTime()) / 60_000) : 30,
+    ),
+  );
+  const [attendees, setAttendees] = useState(() => (editing ? editing.attendees.map((a) => a.email).join(", ") : ""));
+  const [calendar, setCalendar] = useState<"internal" | "google_calendar">(() =>
     googleReady ? "google_calendar" : "internal",
   );
   const [link, setLink] = useState("");
-  const [description, setDescription] = useState(editing?.description ?? "");
+  const [description, setDescription] = useState(() => editing?.description ?? "");
   const [error, setError] = useState<string | null>(null);
 
   const save = useMutation({

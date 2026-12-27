@@ -1,0 +1,13 @@
+/* Active browser meeting-capture bar styles (kept separate from pages/meetings.css so ShellDeferredBanners stays lean). */
+.mh-live__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.mh-capbar__time {
+  color: inherit;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}

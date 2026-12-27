@@ -10,9 +10,11 @@ import { useCallback, useMemo } from "react";
  * Numbers (an issue's) go as numbers, so the URL reads `?open=6`.
  * `aliases`: older names the route reads as this one; they go with it.
  */
+const NO_ALIASES: readonly string[] = [];
+
 export function useOpenParam(
   name = "open",
-  aliases: readonly string[] = [],
+  aliases: readonly string[] = NO_ALIASES,
 ): [string | null, (value: string | number | null) => void] {
   const value = useRouterState({
     select: (s) => {
@@ -87,16 +89,25 @@ export function threadSearch(search: Record<string, unknown>): { thread?: string
  * `enabled` false (a thread view, which holds no panel of its own but shares the URL with the conversation beside it):
  * always empty.
  */
+function parseThreadKey(threadKey: string): ThreadPanel | null {
+  if (!threadKey) return null;
+  const [id, reply, focus] = threadKey.split("\0") as [string, string, string];
+  return { id, reply: reply === "1", ...(focus ? { focus } : {}) };
+}
+
 export function useThreadPanel(
   enabled: boolean,
 ): [ThreadPanel | null, (next: ThreadPanel | null, how?: { replace?: boolean }) => void] {
-  const search = useRouterState({ select: (s) => s.location.search }) as Record<string, unknown>;
+  const threadKey = useRouterState({
+    select: (s) => {
+      if (!enabled) return "";
+      const { thread, reply, tm } = threadSearch(s.location.search as Record<string, unknown>);
+      return thread ? `${thread}\0${reply ? "1" : "0"}\0${tm ?? ""}` : "";
+    },
+  });
   const router = useRouter();
   const navigate = useNavigate();
-  const panel = useMemo<ThreadPanel | null>(() => {
-    const { thread, reply, tm } = threadSearch(search);
-    return enabled && thread ? { id: thread, reply: Boolean(reply), ...(tm ? { focus: tm } : {}) } : null;
-  }, [enabled, search]);
+  const panel = useMemo<ThreadPanel | null>(() => parseThreadKey(threadKey), [threadKey]);
   const set = useCallback(
     (next: ThreadPanel | null, how?: { replace?: boolean }) => {
       if (!enabled) return;
@@ -144,16 +155,27 @@ function withoutAgentPanel(search: Record<string, unknown>) {
  * `replace` is for a tab picked inside it. Opening it takes the thread out. `enabled` false (a conversation inside a
  * panel, sharing the URL with the one beside it): always empty.
  */
+function parseAgentKey(agentKey: string): AgentPanelPlace | null {
+  if (!agentKey) return null;
+  const sep = agentKey.indexOf("\0");
+  if (sep < 0) return { agentId: agentKey };
+  return { agentId: agentKey.slice(0, sep), tab: agentKey.slice(sep + 1) as AgentTab };
+}
+
 export function useAgentPanel(
   enabled: boolean,
 ): [AgentPanelPlace | null, (next: AgentPanelPlace | null, how?: { replace?: boolean }) => void] {
-  const search = useRouterState({ select: (s) => s.location.search }) as Record<string, unknown>;
+  const agentKey = useRouterState({
+    select: (s) => {
+      if (!enabled) return "";
+      const { agent, agentTab } = agentPanelSearch(s.location.search as Record<string, unknown>);
+      if (!agent) return "";
+      return agentTab ? `${agent}\0${agentTab}` : agent;
+    },
+  });
   const router = useRouter();
   const navigate = useNavigate();
-  const place = useMemo<AgentPanelPlace | null>(() => {
-    const { agent, agentTab } = agentPanelSearch(search);
-    return enabled && agent ? { agentId: agent, ...(agentTab ? { tab: agentTab } : {}) } : null;
-  }, [enabled, search]);
+  const place = useMemo<AgentPanelPlace | null>(() => parseAgentKey(agentKey), [agentKey]);
   const set = useCallback(
     (next: AgentPanelPlace | null, how?: { replace?: boolean }) => {
       if (!enabled) return;

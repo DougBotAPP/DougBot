@@ -61,6 +61,11 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
 
   if (!api.meetings?.summarize) return null;
   const stale = summary && summary.templateId !== template;
+  let progressByIssue: Map<number, NonNullable<typeof progress.data>[number]> | null = null;
+  if (!progress.isError && progress.data?.length) {
+    progressByIssue = new Map();
+    for (const item of progress.data) progressByIssue.set(item.issueNumber, item);
+  }
 
   return (
     <section className="mh-summary" aria-label={t("meetings.hub.summary.label")}>
@@ -135,9 +140,7 @@ export function SummaryPanel({ session }: { session: MeetingSessionItem }) {
             ) : (
               <ul className="mh-steps">
                 {summary.actionItems.map((a) => {
-                  const task = progress.isError
-                    ? undefined
-                    : progress.data?.find((i) => i.issueNumber === a.issueNumber);
+                  const task = a.issueNumber != null ? progressByIssue?.get(a.issueNumber) : undefined;
                   return (
                     <li key={a.id} className="mh-step">
                       <div className="mh-step__main">

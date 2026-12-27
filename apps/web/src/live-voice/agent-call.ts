@@ -49,7 +49,8 @@ export class AgentCall {
   private audio: HTMLAudioElement | null = null;
   private analyser: AnalyserNode | null = null;
   private level = 0;
-  private frame = 0;
+  private levelAt = -1;
+  private rmsBuf: Float32Array<ArrayBuffer> | null = null;
   private done = false;
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
   private captionSeq = 0;
@@ -80,20 +81,44 @@ export class AgentCall {
     };
   };
   getState = () => this.state;
-  loudness = () => this.level;
+  loudness = () => {
+    if (this.done || !this.analyser) {
+      this.level = 0;
+      return 0;
+    }
+    const now = performance.now();
+    if (this.levelAt >= 0 && now - this.levelAt < 8) return this.level;
+    if (!this.rmsBuf) this.rmsBuf = new Float32Array(512);
+    this.analyser.getFloatTimeDomainData(this.rmsBuf);
+    let sum = 0;
+    for (let i = 0; i < this.rmsBuf.length; i++) {
+      const v = this.rmsBuf[i]!;
+      sum += v * v;
+    }
+    const raw = Math.min(1, Math.sqrt(sum / this.rmsBuf.length) * 9);
+    const steps = this.levelAt >= 0 ? Math.max(1, (now - this.levelAt) / 16.67) : 1;
+    this.levelAt = now;
+    this.level = raw > this.level ? raw : this.level * 0.88 ** steps;
+    return this.level;
+  };
   private micAnalyser: AnalyserNode | null = null;
   private bins: Uint8Array<ArrayBuffer> | null = null;
   /** The call's two voices now, for the bar's wave (`VoiceWave`): the person's microphone in `me`, the agent in `them`. */
   spectrum = (me: Float32Array, them: Float32Array) => {
     if (!this.ctx || this.done) return;
-    for (const [analyser, out] of [
-      [this.state.micOn ? this.micAnalyser : null, me],
-      [this.analyser, them],
-    ] as const) {
-      if (!analyser) continue;
-      if (this.bins?.length !== analyser.frequencyBinCount) this.bins = new Uint8Array(analyser.frequencyBinCount);
-      analyser.getByteFrequencyData(this.bins);
-      foldBands(this.bins, this.ctx.sampleRate, out);
+    const sampleRate = this.ctx.sampleRate;
+    const micAnalyser = this.state.micOn ? this.micAnalyser : null;
+    if (micAnalyser) {
+      if (this.bins?.length !== micAnalyser.frequencyBinCount)
+        this.bins = new Uint8Array(micAnalyser.frequencyBinCount);
+      micAnalyser.getByteFrequencyData(this.bins);
+      foldBands(this.bins, sampleRate, me);
+    }
+    if (this.analyser) {
+      if (this.bins?.length !== this.analyser.frequencyBinCount)
+        this.bins = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.getByteFrequencyData(this.bins);
+      foldBands(this.bins, sampleRate, them);
     }
   };
   private set(patch: Partial<AgentCallState>) {
@@ -142,6 +167,11 @@ export class AgentCall {
             if (e.type === "session.input_transcript.delta" && e.delta) this.caption("me", e.delta);
           },
           voice: (stream) => {
+            if (this.done) return;
+            if (this.audio) {
+              this.audio.pause();
+              this.audio.srcObject = null;
+            }
             this.audio = new Audio();
             this.audio.autoplay = true;
             this.audio.srcObject = stream;
@@ -150,7 +180,6 @@ export class AgentCall {
             this.analyser = this.ctx.createAnalyser();
             this.analyser.fftSize = 1024;
             this.ctx.createMediaStreamSource(stream).connect(this.analyser);
-            this.loop();
           },
           closed: () => void this.stop(),
           // The server takes what it delegates, on its sideband (`agentCall`).
@@ -162,7 +191,7 @@ export class AgentCall {
       }
       if (this.done) void this.leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
     } catch (error) {
-      this.set({ phase: "failed", error });
+      if (!this.done) this.set({ phase: "failed", error });
       this.cleanup();
     }
   }
@@ -198,12 +227,18 @@ export class AgentCall {
     const mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    // Hung up while the browser asked: stop all tracks and abort before attaching.
+    if (this.done) {
+      for (const t of mic.getTracks()) t.stop();
+      throw new Error("call ended");
+    }
     const track = mic.getAudioTracks()[0];
-    // Hung up while the browser asked: the microphone goes off again.
-    if (this.done) for (const t of mic.getTracks()) t.stop();
-    if (!track) throw new Error("no microphone");
+    if (!track) {
+      for (const t of mic.getTracks()) t.stop();
+      throw new Error("no microphone");
+    }
     this.mic = mic;
-    if (this.ctx && !this.done) {
+    if (this.ctx) {
       this.micAnalyser = this.ctx.createAnalyser();
       this.micAnalyser.fftSize = 1024;
       this.ctx.createMediaStreamSource(mic).connect(this.micAnalyser);
@@ -240,20 +275,6 @@ export class AgentCall {
     this.set({ micOn: on });
   }
 
-  private loop() {
-    const buf = new Float32Array(512);
-    const tick = () => {
-      if (this.done || !this.analyser) return;
-      this.analyser.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for (const v of buf) sum += v * v;
-      const level = Math.min(1, Math.sqrt(sum / buf.length) * 9);
-      this.level = level > this.level ? level : this.level * 0.88;
-      this.frame = requestAnimationFrame(tick);
-    };
-    this.frame = requestAnimationFrame(tick);
-  }
-
   async stop() {
     if (this.done) return;
     const leg = this.leg;
@@ -266,10 +287,18 @@ export class AgentCall {
     this.done = true;
     this.offEvent?.();
     this.offEvent = null;
-    cancelAnimationFrame(this.frame);
     if (this.captionIdle) clearTimeout(this.captionIdle);
-    for (const t of this.mic?.getAudioTracks() ?? []) t.stop();
-    this.audio?.pause();
+    for (const t of this.mic?.getTracks() ?? []) t.stop();
+    this.mic = null;
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+      this.audio = null;
+    }
+    this.analyser = null;
+    this.micAnalyser = null;
+    this.level = 0;
+    this.levelAt = -1;
     void this.ctx?.close().catch(() => {});
   }
 }

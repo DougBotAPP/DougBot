@@ -18,6 +18,7 @@ export function FoldRow({
   defaultOpen = false,
   open: controlledOpen,
   onOpenChange,
+  lazy = false,
   rowRef,
   className,
 }: {
@@ -30,11 +31,16 @@ export function FoldRow({
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Defer mounting `children` until the row opens for the first time (latching open so collapse animation stays smooth). */
+  lazy?: boolean;
   rowRef?: Ref<HTMLDivElement>;
   className?: string;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
   const open = controlledOpen ?? uncontrolledOpen;
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  const shown = !lazy || opened;
   const toggle = () => {
     const next = !open;
     if (controlledOpen === undefined) setUncontrolledOpen(next);
@@ -67,7 +73,7 @@ export function FoldRow({
         <Icon name="chevronRight" size={16} className="ac-foldrow__chevron" />
       </button>
       <div id={id} className="ac-foldrow__fold" inert={!open} aria-hidden={!open}>
-        <div className="ac-foldrow__more">{children}</div>
+        <div className="ac-foldrow__more">{shown && children}</div>
       </div>
     </div>
   );

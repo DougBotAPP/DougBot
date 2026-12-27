@@ -38,16 +38,48 @@ export function mayReloadQuietly(state: QuietState): boolean {
 
 const captures = new Set<MediaStream>();
 const peers = new Set<RTCPeerConnection>();
-let watching = false;
+const watchedWindows = new WeakSet<object>();
+
+function trackCapture(stream: MediaStream) {
+  const tracks = stream.getTracks();
+  if (!tracks.some((track) => track.readyState === "live")) return;
+  captures.add(stream);
+  const prune = () => {
+    if (!stream.getTracks().some((track) => track.readyState === "live")) {
+      captures.delete(stream);
+      for (const track of tracks) track.removeEventListener?.("ended", prune);
+    }
+  };
+  for (const track of tracks) {
+    if (track.readyState !== "live") continue;
+    track.addEventListener?.("ended", prune, { once: true });
+    // Programmatic `track.stop()` sets readyState="ended" without firing the "ended" event.
+    const originalStop = track.stop;
+    if (typeof originalStop === "function") {
+      track.stop = function (this: MediaStreamTrack) {
+        try {
+          return originalStop.call(this);
+        } finally {
+          prune();
+        }
+      };
+    }
+  }
+}
+
+/** Active media-tracking Set sizes (for memory hygiene checks and tests). */
+export function trackedMediaCounts() {
+  return { captures: captures.size, peers: peers.size };
+}
 
 /**
  * Notes the page's microphone, camera and screen captures and its calls (`getUserMedia`, `getDisplayMedia`,
  * `RTCPeerConnection`), wherever they start: a call, a dictation, a voice message or a screen recording.
  */
 export function watchMediaInUse(win: Window & typeof globalThis = window) {
-  if (watching) return;
-  watching = true;
-  const devices = win.navigator.mediaDevices;
+  if (watchedWindows.has(win)) return;
+  watchedWindows.add(win);
+  const devices = win.navigator?.mediaDevices;
   for (const name of ["getUserMedia", "getDisplayMedia"] as const) {
     const original = devices?.[name]?.bind(devices) as
       | ((c?: MediaStreamConstraints) => Promise<MediaStream>)
@@ -55,16 +87,40 @@ export function watchMediaInUse(win: Window & typeof globalThis = window) {
     if (!original) continue;
     devices[name] = (async (constraints?: MediaStreamConstraints) => {
       const stream = await original(constraints);
-      captures.add(stream);
+      trackCapture(stream);
       return stream;
     }) as never;
   }
   const Peer = win.RTCPeerConnection;
   if (Peer) {
+    const protoClose = Peer.prototype?.close;
+    if (typeof protoClose === "function") {
+      Peer.prototype.close = function (this: RTCPeerConnection) {
+        try {
+          return protoClose.call(this);
+        } finally {
+          peers.delete(this);
+        }
+      };
+    }
     win.RTCPeerConnection = class extends Peer {
       constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
         super(...args);
         peers.add(this);
+        const onState = () => {
+          if (this.connectionState === "closed" || this.connectionState === "failed") {
+            peers.delete(this);
+            this.removeEventListener?.("connectionstatechange", onState);
+          }
+        };
+        this.addEventListener?.("connectionstatechange", onState);
+      }
+      override close() {
+        try {
+          super.close();
+        } finally {
+          peers.delete(this);
+        }
       }
     } as typeof RTCPeerConnection;
   }

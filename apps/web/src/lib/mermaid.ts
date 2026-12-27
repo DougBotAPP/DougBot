@@ -105,7 +105,7 @@ export function mermaidDrawable(source: string): boolean {
   for (const line of read) {
     if (line.length > MERMAID_MAX_LINE) return false;
     const styles = line.match(/style|classDef/g)?.length ?? 0;
-    styleWork += styles * line.split(":").length * line.split("#").length * line.length;
+    if (styles > 0) styleWork += styles * line.split(":").length * line.split("#").length * line.length;
     const group = /^\s*group\s+([-\w]+)\b.*\sin\s+([-\w]+)\s*$/.exec(line.replace(/%%.*/, ""));
     if (group?.[1] && group[2]) groupParent.set(group[1], group[2]);
   }

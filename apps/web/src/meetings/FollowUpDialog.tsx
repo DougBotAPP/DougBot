@@ -37,11 +37,11 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
   const copy = async () => {
     if (!draft) return;
     const text = draft.subject ? `${draft.subject}\n\n${draft.body}` : draft.body;
+    const copiedMsg =
+      channel === "email" ? t("meetings.hub.followUp.emailCopied") : t("meetings.hub.followUp.messageCopied");
     try {
       await navigator.clipboard.writeText(text);
-      toast.show(
-        channel === "email" ? t("meetings.hub.followUp.emailCopied") : t("meetings.hub.followUp.messageCopied"),
-      );
+      toast.show(copiedMsg);
     } catch {
       toast.show(t("meetings.hub.followUp.copyFailed"), "error");
     }

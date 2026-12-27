@@ -1,7 +1,7 @@
-import { useArchivedChannels, useChannelCard, useChannels, useJoinChannel } from "@dougbot/client";
+import { type Channel, useArchivedChannels, useChannelCard, useChannels, useJoinChannel } from "@dougbot/client";
 import { joinable } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
-import { channelCardFacts, resolveChannelRef } from "@dougbot/client/lib/channel-refs";
+import { channelCardFacts } from "@dougbot/client/lib/channel-refs";
 import { Button, Chip, Icon, movesByKeys, Popover, useHoverCard } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
@@ -10,6 +10,44 @@ import { useRestoreChannel } from "@/components/entity-menus";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhoto";
 import { HOVER_OPEN_MS } from "@/components/ProfileTrigger";
+
+const EMPTY_CHANNELS: readonly Channel[] = [];
+
+type ChannelLookupIndex = {
+  byId: Map<string, Channel>;
+  byName: Map<string, Channel>;
+};
+
+const channelIndexCache = new WeakMap<readonly Channel[], ChannelLookupIndex>();
+
+function getChannelIndex(channels: readonly Channel[]): ChannelLookupIndex {
+  let cached = channelIndexCache.get(channels);
+  if (!cached) {
+    const byId = new Map<string, Channel>();
+    const byName = new Map<string, Channel>();
+    for (const c of channels) {
+      byId.set(c.id, c);
+      const lower = c.name.toLowerCase();
+      if (!byName.has(lower)) byName.set(lower, c);
+    }
+    cached = { byId, byName };
+    channelIndexCache.set(channels, cached);
+  }
+  return cached;
+}
+
+function resolveChannelRefIndexed(
+  name: string,
+  refs: Record<string, string> | undefined,
+  channels: readonly Channel[],
+): { id: string; known: Channel | null } | null {
+  const key = name.toLowerCase();
+  const index = getChannelIndex(channels);
+  const id = refs?.[key];
+  if (id) return { id, known: index.byId.get(id) ?? null };
+  const known = index.byName.get(key);
+  return known ? { id: known.id, known } : null;
+}
 
 /**
  * `#name` in a message: a link to the channel it means (`resolveChannelRef`), with its card on hover or keyboard
@@ -20,8 +58,8 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
-  const channels = useChannels(org.id).data ?? [];
-  const ref = resolveChannelRef(name, refs, channels);
+  const channels = useChannels(org.id).data ?? EMPTY_CHANNELS;
+  const ref = resolveChannelRefIndexed(name, refs, channels);
   // A channel the list doesn't have (archived, or not mine): only the server knows if it may show.
   const lookup = useChannelCard(org.id, ref?.id ?? "", Boolean(ref && !ref.known));
   const card = useHoverCard(HOVER_OPEN_MS);
@@ -35,7 +73,7 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
     if (!intoCard || open !== "press") return;
     setIntoCard(false);
     (body.current?.querySelector<HTMLElement>("button") ?? body.current)?.focus();
-  });
+  }, [intoCard, open]);
   if (!ref || (!ref.known && !lookup.data)) return <>{text}</>;
   // The pill shows its display name (and photo) when it has one; `#name` in the text still is what mentions it.
   const target = ref.known ?? lookup.data;
