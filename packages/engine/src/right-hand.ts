@@ -8,7 +8,7 @@ import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fromOutside, personOfMessage, runAuthorityById } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { loadEndpointModels } from "./endpoints";
 import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -180,6 +180,9 @@ export async function ensureRightHand(db: Executor, orgId: string): Promise<stri
 
 /** The workspace's right hand, where it opens after its onboarding: null once archived or deleted. */
 export function rightHandId(db: Executor, orgId: string): Promise<string | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    return caches.agents.getOrLoad(`${orgId}:right-hand`, () => readRightHandId(db, orgId)) as Promise<string | null>;
+  }
   return onceInListing(`right-hand-id:${orgId}`, () => readRightHandId(db, orgId));
 }
 
@@ -389,12 +392,19 @@ export async function servingPlanFor(
 ) {
   if ((agent.brain ?? "model") === "model") {
     if (agent.credentialId) return null;
-    const [key] = await db
-      .select({ id: schema.providerCredentials.id })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
-      .limit(1);
-    if (key) return null;
+    const loadHasKey = async () => {
+      const [key] = await db
+        .select({ id: schema.providerCredentials.id })
+        .from(schema.providerCredentials)
+        .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
+        .limit(1);
+      return Boolean(key);
+    };
+    const hasKey =
+      cachesEnabled() && !("rollback" in db)
+        ? ((await caches.credentials.getOrLoad(`${agent.orgId}:default:@any`, loadHasKey)) as boolean)
+        : await loadHasKey();
+    if (hasKey) return null;
   } else if (agent.brainAccountId) {
     const [workspace] = await db
       .select({ serves: machineAccounts.serves, ownerId: machineAccounts.createdBy })

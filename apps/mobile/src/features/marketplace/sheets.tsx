@@ -34,6 +34,7 @@ export function InstallOperationSheet({ operation }: { operation: MarketplaceOpe
     <PromptForm
       title={w.operation.title(operation.name)}
       intro={operation.summary}
+      initial={operation.guide ? operation.name : ""}
       placeholder={`${w.operation.project}. ${w.operation.projectExample}`}
       submitLabel={w.operation.install}
       onSubmit={(project) =>
@@ -53,15 +54,33 @@ export function InstallOperationSheet({ operation }: { operation: MarketplaceOpe
           .catch((e: unknown) => toast({ title: say(e), icon: "x" }))
       }
     >
-      <GroupedList>
-        <GroupedRow
-          label={w.operation.startNow}
-          sub={w.operation.startLater}
-          subLines={0}
-          toggle={startNow}
-          onPress={() => setStartNow(!startNow)}
-        />
-      </GroupedList>
+      {operation.guide ? (
+        <>
+          <Text variant="small" tone="muted">
+            {w.operation.reviewFirst}
+          </Text>
+          {(["indicators", "examples", "checklist"] as const).map((part) => (
+            <View key={part}>
+              <Text variant="body">{w.operation[part]}</Text>
+              {operation.guide?.[part].map((line) => (
+                <Text key={line} variant="small" tone="muted">
+                  • {line}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </>
+      ) : (
+        <GroupedList>
+          <GroupedRow
+            label={w.operation.startNow}
+            sub={w.operation.startLater}
+            subLines={0}
+            toggle={startNow}
+            onPress={() => setStartNow(!startNow)}
+          />
+        </GroupedList>
+      )}
     </PromptForm>
   );
 }

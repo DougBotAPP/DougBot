@@ -35,6 +35,8 @@ export interface TunableKind {
 export const TUNABLE: Record<string, TunableKind> = {
   // A tool group is loaded at 0.3 or more (`TOOL_GROUP_THRESHOLD`): a load costs tokens on every call, a miss a search.
   tool_groups: { kind: "tool_groups", codeBar: 0.3, costFalseYes: 3, costFalseNo: 7 },
+  // A premature acknowledgment adds noise. A late one leaves a person waiting.
+  quick_ack: { kind: "quick_ack", codeBar: 0.6, costFalseYes: 3, costFalseNo: 2 },
   // A mention needs nothing at 0.4 or more (1 − `MENTION_WAKE_THRESHOLD`): the agent stays asleep.
   mention_needs_nothing: { kind: "mention_needs_nothing", codeBar: 0.4, costFalseYes: 2, costFalseNo: 3 },
 };
@@ -166,12 +168,33 @@ export async function labelJudgmentTruths(db: Executor, now = new Date()) {
     FROM labeled WHERE j."id" = labeled."id"
     RETURNING j."id"
   `);
-  return rowsOf(tools).length + rowsOf(mentions).length;
+  // A completed external lookup or action is work. Only a quick, tool-free reply
+  // is a negative. Leave long, ambiguous text-only turns out of calibration.
+  const acks = await db.execute(sql`
+    WITH due AS (
+      SELECT j.id, r.finished_at - r.created_at AS elapsed,
+        EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_result' AND s.data->>'isError' = 'false'
+          AND s.data->>'name' NOT IN ('say_now','pass','react','set_status','set_goal','find_tools')) AS worked,
+        EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id
+          AND s.kind = 'tool_call') AS called
+      FROM jev_judgments j JOIN agent_runs r ON r.org_id = j.org_id AND r.id = j.run_id
+      WHERE j.kind = 'quick_ack' AND j.truth IS NULL AND j.error IS NULL AND j.answers ? 'work'
+        AND r.status = 'done' AND j.created_at < ${windowEnd} AND j.created_at >= ${horizon}
+      LIMIT 2000
+    )
+    UPDATE jev_judgments j SET truth = CASE WHEN due.worked OR
+      (NOT due.called AND due.elapsed <= interval '5 seconds') THEN jsonb_build_object('work',due.worked)
+      ELSE '{}'::jsonb END, truth_at = ${now}
+    FROM due WHERE j.id = due.id RETURNING j.id
+  `);
+  return rowsOf(tools).length + rowsOf(mentions).length + rowsOf(acks).length;
 }
 
 // ── Tuning ────────────────────────────────────────────────────────────────────
 
 export interface LabeledPair {
+  judgment?: string;
   p: number;
   truth: boolean;
 }
@@ -230,15 +253,44 @@ export function nextBar(kind: TunableKind, current: number, suggested: number) {
 
 /** Every labeled yes/no answer of `kind` with its truth, from the last 30 days. */
 export async function labeledPairs(db: Executor, kind: string): Promise<LabeledPair[]> {
-  const rows = rowsOf<{ p: unknown; truth: boolean }>(
+  const rows = rowsOf<{ p: unknown; truth: boolean; judgment: string }>(
     await db.execute(sql`
-      SELECT (a.value->>'p')::float AS p, (j."truth"->>a.key)::boolean AS truth
+      SELECT j.id AS judgment, (a.value->>'p')::float AS p, (j."truth"->>a.key)::boolean AS truth
       FROM "jev_judgments" j, jsonb_each(j."answers") a
       WHERE j."kind" = ${kind} AND j."truth" IS NOT NULL AND j."truth" ? a.key
-        AND a.value->>'t' = 'noul' AND a.value ? 'p'
+        AND a.value->>'t' = 'noul' AND a.value ? 'p' AND j.created_at >= now() - interval '30 days'
+      ORDER BY j.created_at, j.id, a.key
     `),
   );
-  return rows.map((r) => ({ p: Number(r.p), truth: r.truth === true })).filter((r) => Number.isFinite(r.p));
+  return rows
+    .map((r) => ({ judgment: r.judgment, p: Number(r.p), truth: r.truth === true }))
+    .filter((r) => Number.isFinite(r.p));
+}
+
+/** Keep a judgment together. A move has to beat the incumbent on later, unseen decisions.
+ * When the incumbent has regressed, take a bounded step back to the original policy. */
+export function validatedBar(kind: TunableKind, current: number, pairs: LabeledPair[]) {
+  const count = new Set(pairs.map((p) => p.judgment)).size;
+  const hold = Math.ceil(count / 5);
+  let split = pairs.length;
+  for (let n = 0; n < hold && split; n++) {
+    const id = pairs[split - 1]?.judgment;
+    while (split && pairs[split - 1]?.judgment === id) split--;
+  }
+  const suggestion = suggestBar(kind, pairs.slice(0, split));
+  const recent = pairs.slice(split);
+  const cost = (bar: number) => {
+    const errors = errorsAt(recent, bar);
+    return errors.falseYes * kind.costFalseYes + errors.falseNo * kind.costFalseNo;
+  };
+  let to = current;
+  if (hold >= 10 && recent.some((p) => p.truth) && recent.some((p) => !p.truth)) {
+    const rollback = nextBar(kind, current, kind.codeBar);
+    const candidate = nextBar(kind, current, suggestion.bar ?? current);
+    if (cost(rollback) < cost(current) && cost(kind.codeBar) < cost(current)) to = rollback;
+    else if (cost(candidate) < cost(current) && cost(candidate) <= cost(kind.codeBar)) to = candidate;
+  }
+  return { suggestion, to };
 }
 
 export interface TuningResult {
@@ -260,8 +312,7 @@ export async function tuneThresholds(db: Executor, now = new Date()): Promise<Tu
     const row = byKind.get(kind.kind);
     if (row && row.codeBar === kind.codeBar && now.getTime() - row.tunedAt.getTime() < TUNE_EVERY_MS) continue;
     const current = row && row.codeBar === kind.codeBar ? row.bar : kind.codeBar;
-    const suggestion = suggestBar(kind, await labeledPairs(db, kind.kind));
-    const to = suggestion.bar === null ? current : nextBar(kind, current, suggestion.bar);
+    const { suggestion, to } = validatedBar(kind, current, await labeledPairs(db, kind.kind));
     await db
       .insert(jevThresholds)
       .values({
@@ -323,9 +374,9 @@ export async function tuningTable(db: Executor) {
   ];
   const pct = (n: number | null) => (n === null ? "-" : `${Math.round(n * 100)}%`);
   for (const kind of Object.values(TUNABLE)) {
-    const s = suggestBar(kind, await labeledPairs(db, kind.kind));
     const row = rows.get(kind.kind);
     const bar = row && row.codeBar === kind.codeBar ? row.bar : kind.codeBar;
+    const { suggestion: s } = validatedBar(kind, bar, await labeledPairs(db, kind.kind));
     lines.push(
       [
         kind.kind,

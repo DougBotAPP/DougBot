@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   addChannelMember,
   bridgeToolsFor,
   caches,
+  cachesEnabled,
   catalogList,
   createAgent,
   createChannel,
@@ -12,6 +14,7 @@ import {
   createOrganization,
   DIRECT_TOOLS,
   describeTools,
+  enableCaches,
   HISTORY_READ_TOOL,
   HISTORY_SEARCH_TOOL,
   type HistoryPageResult,
@@ -27,6 +30,7 @@ import {
   startSession,
   type ToolContext,
 } from "../src";
+import { loadCapturedWorkSteps, WORK_STEPS_PER_RUN_LIMIT } from "../src/history/work-steps";
 import { isCore, RARE_TOOLS } from "../src/tools/directory";
 import { toolKind, toolPolicy } from "../src/tools/run-policy";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
@@ -191,6 +195,52 @@ describe("history_search", () => {
     expect(f.provider.calls.length).toBe(callsBefore);
   });
 
+  test("finds the complete match past a distracting heading and keeps offsets in the original UTF-16 text", async () => {
+    f = await setup();
+    const channelId = f.general.id;
+    const answer = "NF-577 • saldo confirmado: R$ 55,00";
+    const m = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId,
+      author: { type: "person", userId: f.owner.id },
+      body: `NF-577 • histórico de pagamentos\n${"İ🚀".repeat(900)}\n${answer}\n${"outro ".repeat(120)}`,
+    });
+    const { ctx } = await makeRunContext({ channelId, triggerMessageId: m.id });
+    const search = await callHistoryTool("history_search", ctx, { query: '"saldo confirmado" nf-577' });
+    const [hit] = (JSON.parse(search.content) as HistoryPageResult).messages;
+    if (!hit) throw Error("missing match");
+    expect(hit.text).toContain(answer);
+    expect(hit.text.length).toBeLessThanOrEqual(400);
+    expect(hit.text).toBe(m.body.slice(hit.offset, hit.nextOffset ?? undefined));
+    const read = await callHistoryTool("history_read", ctx, { messageId: m.id, offset: hit.offset });
+    expect((JSON.parse(read.content) as HistoryPageResult).messages[0]?.text.startsWith(hit.text)).toBe(true);
+  });
+
+  test("a full page of misses advances the search cursor to the last examined message", async () => {
+    f = await setup();
+    const channelId = f.general.id;
+    const rows = Array.from({ length: 202 }, (_, i) => ({
+      orgId: f.org.id,
+      channelId,
+      authorType: "person" as const,
+      authorUserId: f.owner.id,
+      id: Bun.randomUUIDv7(),
+      createdAt: new Date(Date.now() - 500 + i),
+      body: i === 1 ? "pedido AB-103" : "assunto diferente",
+    }));
+    await f.db.insert(schema.messages).values(rows);
+    const { ctx } = await makeRunContext({ channelId, triggerMessageId: rows.at(-1)?.id ?? "" });
+    const query = "AB-103";
+    const first = JSON.parse((await callHistoryTool("history_search", ctx, { query })).content) as HistoryPageResult;
+    expect(first.messages).toEqual([]);
+    expect(first.more).toBe(true);
+    const second = JSON.parse(
+      (await callHistoryTool("history_search", ctx, { query, cursor: first.nextCursor })).content,
+    ) as HistoryPageResult;
+    expect(second.messages.map((m) => m.messageId)).toEqual([rows[1]?.id ?? ""]);
+    expect(second.nextCursor).toBeNull();
+  });
+
   test("enforces serialized output cap <= 8,000 chars even with dense escape-heavy text", async () => {
     f = await setup();
     let lastId = "";
@@ -315,6 +365,79 @@ describe("history_read", () => {
     expect(f.provider.calls.length).toBe(callsBefore);
   });
 
+  test("one scoped read loads only linked revisions and never borrows metadata or page text from another version", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const channelId = f.general.id;
+    const who = f.owner.id;
+    const file = Bun.randomUUIDv7();
+    const block = Bun.randomUUIDv7();
+    const base = {
+      orgId,
+      channelId,
+      createdByType: "person",
+      createdById: who,
+      updatedByType: "person",
+      updatedById: who,
+      currentVersion: 60,
+    };
+    await f.db.insert(schema.artifacts).values([
+      { ...base, id: file, kind: "file", title: "Planilha" },
+      { ...base, id: block, kind: "html", title: "Painel", excerpt: "Somente da versão atual" },
+    ]);
+    await f.db.insert(schema.artifactVersions).values(
+      Array.from({ length: 60 }, (_, i) => ({
+        orgId,
+        artifactId: file,
+        version: i + 1,
+        fileName: `planilha-${i + 1}.csv`,
+        contentType: "text/csv",
+        size: i + 1,
+        blobKey: `test-${i}`,
+        sha256: "test",
+        authorType: "person",
+        authorId: who,
+      })),
+    );
+    const write = (version?: number) =>
+      insertMessage(f.db, {
+        orgId,
+        channelId,
+        author: { type: "person", userId: who },
+        body: "conferir lançamentos",
+        meta: {
+          artifacts: [
+            { id: file, version },
+            { id: block, version },
+          ],
+        },
+      });
+    const old = await write(12);
+    const current = await write();
+    const missing = await write(999);
+    const { ctx } = await makeRunContext({ channelId, triggerMessageId: missing.id });
+    const list = await statementsDuring(async () => {
+      const result = await callHistoryTool("history_read", ctx, {});
+      const rows = (JSON.parse(result.content) as HistoryPageResult).messages;
+      const meta = (id: string) => rows.find((m) => m.messageId === id)?.attachments.find((a) => a.id === file);
+      expect(meta(old.id)).toMatchObject({ name: "planilha-12.csv", size: 12 });
+      expect(meta(current.id)).toMatchObject({ name: "planilha-60.csv", size: 60 });
+      expect(meta(missing.id)).toMatchObject({ name: "Planilha", size: 0 });
+      expect(rows.every((m) => m.page?.includes("Painel"))).toBe(true);
+    });
+    expect(list.filter((q) => q.includes('"artifacts"') || q.includes('"artifact_versions"'))).toHaveLength(1);
+    const search = await statementsDuring(async () => {
+      const result = await callHistoryTool("history_search", ctx, { query: "lançamentos" });
+      expect(result.content).toContain("Painel");
+      expect(result.content).not.toContain("planilha-");
+    });
+    expect(search.filter((q) => q.includes('"artifacts"'))).toHaveLength(1);
+    expect(search.some((q) => q.includes('"artifact_versions"'))).toBe(false);
+    expect((await callHistoryTool("history_read", ctx, { messageId: missing.id })).content).not.toContain(
+      "Somente da versão atual",
+    );
+  });
+
   test("extracts HTML block visualPageText on messageId read, shows title + page hint in list mode, and falls back to source when script-only", async () => {
     f = await setup();
     const msgWithHtml = await insertMessage(f.db, {
@@ -370,6 +493,39 @@ describe("history_read", () => {
       (await callHistoryTool("history_read", ctx, { messageId: msgScriptOnly.id })).content,
     ) as HistoryPageResult;
     expect(singleScript.messages[0]?.text).toContain("drawChart([10, 20, 30])");
+  });
+
+  test("a bounded history pairs late results, including private and external failures, without returning their bodies", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const channelId = f.general.id;
+    const trigger = await insertMessage(f.db, {
+      orgId,
+      channelId,
+      author: { type: "person", userId: f.owner.id },
+      body: "Confira os arquivos.",
+    });
+    const { runId } = await makeRunContext({ channelId, triggerMessageId: trigger.id });
+    const steps = [
+      { kind: "error", data: { personal: true, reason: "private details" } },
+      { kind: "tool_result", data: { name: "unpaired", content: "output".repeat(12_000) } },
+      ...Array.from({ length: WORK_STEPS_PER_RUN_LIMIT + 2 }, (_, n) => ({
+        kind: "tool_call" as const,
+        data: { toolUseId: String(n), name: `check_${n}` },
+      })),
+      { kind: "tool_result", data: { toolUseId: "0", content: "body".repeat(20_000), isError: false } },
+      { kind: "tool_result", data: { toolUseId: "1", personal: true, isError: true, content: "private result" } },
+      { kind: "tool_result", data: { toolUseId: "2", data: { outside: true }, isError: true, content: "untrusted" } },
+      { kind: "tool_result", data: { toolUseId: "3", isError: true, shownContent: "Try again", content: "raw" } },
+    ] as const;
+    await f.db.insert(schema.agentRunSteps).values(steps.map((step, seq) => ({ orgId, runId, seq, ...step })));
+    const saved = await loadCapturedWorkSteps(f.db, { orgId, channelId, runIds: [runId] });
+    const text = saved.get(runId) ?? "";
+    expect(text.match(/^tool /gm)).toHaveLength(WORK_STEPS_PER_RUN_LIMIT);
+    expect(text).toContain("tool unpaired (completed)\ntool check_0 (completed)");
+    expect(text).toContain("tool check_1 (failed)\ntool check_2 (failed)\ntool check_3 (failed)\nTry again");
+    expect(text).toContain("(later steps left out)");
+    expect(text).not.toMatch(/untrusted|output|body|private|raw/);
   });
 
   test("includeWorkSteps returns captured tool steps without raw reasoning or full tool results, redacts secrets, and paginates with workStepsOffset", async () => {
@@ -681,6 +837,29 @@ describe("ownership & leak prevention matrix", () => {
       (await callHistoryTool("history_search", ctxBia, { query: "segredo" })).content,
     ) as HistoryPageResult;
     expect(biaSearch.messages.map((m) => m.messageId)).toEqual([msgForBia.id]);
+
+    // Interleave both owners in one page, including a return to a different
+    // run than the sender's. Access follows the return address for that row.
+    await f.db.insert(schema.messages).values(
+      Array.from({ length: 120 }, (_, i) => ({
+        orgId: f.org.id,
+        channelId: agentsDm.id,
+        authorType: "agent" as const,
+        authorAgentId: f.agent.id,
+        agentRunId: i % 2 ? runBia : runOwner,
+        body: i === 1 ? "lote-retorno-privado" : i % 2 ? "lote-bia" : "lote-ana",
+        meta: i === 1 ? { machineTask: { runId: runOwner } } : {},
+      })),
+    );
+    const reads = await statementsDuring(async () => {
+      const result = await callHistoryTool("history_search", ctxBia, { query: "lote" });
+      const rows = (JSON.parse(result.content) as HistoryPageResult).messages;
+      expect(rows.map((m) => m.text)).toEqual(Array(5).fill("lote-bia"));
+      const hidden = await callHistoryTool("history_search", ctxBia, { query: "lote-retorno-privado" });
+      expect((JSON.parse(hidden.content) as HistoryPageResult).messages).toEqual([]);
+    });
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.length).toBeLessThan(32);
   });
 
   test("5. respects 'Nova sessão' (conversation_sessions) resets across history_search, history_read, and read_conversation, and restores spans on reopenSession", async () => {
@@ -731,11 +910,30 @@ describe("ownership & leak prevention matrix", () => {
       requesterUserId: f.owner.id,
     });
 
-    // history_search cannot see pre-reset messages
-    const postSearch = JSON.parse(
-      (await callHistoryTool("history_search", postCtx, { query: "998811" })).content,
-    ) as HistoryPageResult;
-    expect(postSearch.messages).toHaveLength(0);
+    // Simulate an invalidation missed by this process. Refresh both sides of
+    // the read locally without broadcasting a reset to all other workers.
+    const enabled = cachesEnabled();
+    const cache = caches.sessions;
+    const key = `${f.org.id}:${dm.id}`;
+    const notify = cache.onInvalidate;
+    const broadcasts: string[] = [];
+    try {
+      enableCaches();
+      cache.set(key, []);
+      cache.onInvalidate = (op, id) => {
+        if (id === key) broadcasts.push(op);
+        notify?.(op, id);
+      };
+      const postSearch = JSON.parse(
+        (await callHistoryTool("history_search", postCtx, { query: "998811" })).content,
+      ) as HistoryPageResult;
+      expect(postSearch.messages).toHaveLength(0);
+      expect(broadcasts).toEqual([]);
+      expect(cache.get(key)).toHaveLength(1);
+    } finally {
+      cache.onInvalidate = notify;
+      enableCaches(enabled);
+    }
 
     // history_read cannot see pre-reset messages, even by explicit messageId or pre-reset cursor
     const postRead = JSON.parse((await callHistoryTool("history_read", postCtx, {})).content) as HistoryPageResult;

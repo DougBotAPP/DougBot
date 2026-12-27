@@ -347,6 +347,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "doug_team" jsonb`,
   // A separate operation: its agents' copies elsewhere carry only their craft (docs/adr/doug-0035-separate-operation.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "separate_operation" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "return_rates" jsonb`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "kept_names" text[] NOT NULL DEFAULT '{}'::text[]`,
   // WhatsApp numbers and their conversations (`schema/whatsapp.ts`).
   `CREATE TABLE IF NOT EXISTS "whatsapp_accounts" (
@@ -469,12 +470,17 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "notes" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "checklist" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "dossier" jsonb`,
+  // The number's own sales funnel (docs/adr/doug-0246-whatsapp-funnel.md).
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal" jsonb`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "deal_due_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_deal_due" ON "whatsapp_chats" ("deal_due_at") WHERE "deal_due_at" IS NOT NULL`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "mentions" text[]`,
   // The ad a contact wrote from (docs/adr/doug-0236-whatsapp-ad-origin.md).
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "ad_origin" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_first_ad" ON "whatsapp_messages" ("chat_id", "at", "id") WHERE "ad_origin" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_messages_ad_origin" ON "whatsapp_messages" ("account_id", "at" DESC) WHERE "ad_origin" IS NOT NULL`,
   // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
@@ -952,6 +958,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_id_brain_session_id_index" ON "agent_runs" USING btree ("org_id","brain_session_id") WHERE "agent_runs"."brain_session_id" is not null`,
   `CREATE INDEX IF NOT EXISTS "agent_scopes_connection_id_index" ON "agent_scopes" USING btree ("connection_id") WHERE "agent_scopes"."connection_id" is not null`,
   // The approval portal kept in this server (docs/adr/doug-0031-embedded-approval-portal.md, `schema/portal.ts`).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "portal_brand" jsonb`,
   // The WhatsApp number its notices go out as, and how long two notices of the same client wait to become one.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "portal_notice_number" uuid`,
   // Who chose that number: a person's id, with no foreign key here as its number's own added column has none.
@@ -2013,6 +2020,23 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS proactive_recent ON proactive_initiatives (org_id, user_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS proactive_due ON proactive_initiatives (until_at) WHERE status = 'snoozed'`,
   `CREATE INDEX IF NOT EXISTS proactive_by_message ON proactive_initiatives (org_id, message_id)`,
+  // Future private notices. Store service codes, provider IDs and fingerprints, never message bodies.
+  `CREATE TABLE IF NOT EXISTS mail_follow_ups (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id uuid NOT NULL, user_id text NOT NULL,
+    FOREIGN KEY (org_id,user_id) REFERENCES organization_members(org_id,user_id) ON DELETE CASCADE,
+    agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    account_id uuid NOT NULL REFERENCES mail_accounts(id) ON DELETE CASCADE,
+    routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    event_key text NOT NULL, sender_key text NOT NULL, thread_key text, reference_key text,
+    message_key text NOT NULL, source_ref jsonb NOT NULL,
+    observed_at timestamptz NOT NULL,
+    facts jsonb NOT NULL, starts_at timestamptz NOT NULL, due_at timestamptz,
+    UNIQUE(org_id,user_id,routine_id,account_id,event_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS mail_follow_ups_due ON mail_follow_ups(due_at) WHERE due_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS mail_follow_ups_expiry ON mail_follow_ups(starts_at)`,
   // Flexible internal CRM & extended Boards (docs/adr/doug-0088-flexible-crm-boards.md): companies, contacts,
   // typed board fields, stage metadata, per-board audience, card links/values/archival, immutable card activity,
   // and WhatsApp chat contact link.
@@ -2518,6 +2542,10 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE "meeting_calendar_rules" ADD COLUMN IF NOT EXISTS "follow_up_days" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "action_check_at" timestamp with time zone`,
+  `ALTER TABLE "meeting_sessions" ADD COLUMN IF NOT EXISTS "action_tasks_created" boolean NOT NULL DEFAULT false`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_action_check_idx" ON "meeting_sessions" ("action_check_at") WHERE "action_check_at" IS NOT NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_calendar_rules_org_user_uidx" ON "meeting_calendar_rules" ("org_id", "user_id")`,
   `CREATE TABLE IF NOT EXISTS "meeting_scheduled_events" (
     "id" uuid PRIMARY KEY NOT NULL,

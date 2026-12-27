@@ -14,6 +14,7 @@ import { agentsByHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { BROWSER_SCOPE } from "./browser/types";
+import { markOrgResource } from "./cache";
 import { cancelRun } from "./cancel";
 import { deleteChannel } from "./channel-deletion";
 import { setChannelOverride } from "./channel-permissions";
@@ -2805,6 +2806,7 @@ export async function decideWorkspaceAction(
           createdAt: now,
           undoableUntil: new Date(now.getTime() + (record.final ? 0 : UNDO_WINDOW_MS)),
         });
+        markOrgResource(orgId, "agentActions");
       }
       card.params = { ...card.params, words: { ...card.params.words, ...done.words } };
       own = done.own ?? {};

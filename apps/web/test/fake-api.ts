@@ -3932,11 +3932,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           }
         );
       },
-      setRonda: async (orgId, agentId, schedule, timezone, model) => {
-        log("agents.setRonda", orgId, agentId, schedule, timezone, model);
+      setRonda: async (orgId, agentId, schedule, timezone, model, options) => {
+        log("agents.setRonda", orgId, agentId, schedule, timezone, model, options);
         const was = state.rondas?.[agentId];
         const next = {
           schedule,
+          scheduledAi: schedule !== "off" && (options?.scheduledAi ?? was?.scheduledAi ?? false),
           model: model === undefined ? (was?.model ?? null) : model,
           routineId: schedule === "off" ? (was?.routineId ?? null) : (was?.routineId ?? `ronda-${agentId}`),
           personId: "me",

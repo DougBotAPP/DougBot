@@ -302,6 +302,10 @@ export async function agentIdsSeen(db: Database, userId: string, orgId: string) 
   };
 }
 
+function talksToAgent(a: SQL, userId: SQL, talks: SQL) {
+  return sql`coalesce(${userId} is null or ${a}.owner_user_id = ${userId} or ${talks}, false)`;
+}
+
 /**
  * `canTalkTo` in SQL, for an `agents` row aliased `alias` and a person id expression. An agent with no owner compares
  * to null: `coalesce` makes that a no, so `not allowed` holds for it too (the blocked person's notice). In a channel
@@ -312,7 +316,22 @@ export function audienceSql(alias: string, userId: SQL, options: { channelId?: S
   const talks = options.channelId
     ? channelMaySql(sql`${a}.org_id`, options.channelId, userId, "talk_to_agents")
     : maySql(sql`${a}.org_id`, userId, "talk_to_agents");
-  return sql`coalesce(${userId} is null or ${a}.owner_user_id = ${userId} or ${talks}, false)`;
+  return talksToAgent(a, userId, talks);
+}
+
+/** One sender and one channel throughout a message insert. Share the channel lookup
+ * inside that statement only. Each agent still has its own organization and owner. */
+export function messageAudienceSql(orgId: string, channelId: string, userId: string | null) {
+  const org = sql`${orgId}::uuid`;
+  const user = sql`${userId}::text`;
+  const mayTalk = userId === null ? sql`true` : channelMaySql(org, sql`${channelId}::uuid`, user, "talk_to_agents");
+  return {
+    cte: sql`message_access as materialized (select ${mayTalk} as may_talk)`,
+    allows(alias: string) {
+      const a = sql.raw(alias);
+      return sql`(${a}.org_id = ${org} and ${talksToAgent(a, user, sql`(select may_talk from message_access)`)})`;
+    },
+  };
 }
 
 /** `keptFor` in SQL. */

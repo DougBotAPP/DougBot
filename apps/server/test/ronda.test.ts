@@ -24,7 +24,11 @@ test("the ronda: off by default, on in the person's time zone, listed in Rotinas
   const on = await owner(at, { method: "PUT", json: { schedule: "daily", timezone: "America/Sao_Paulo" } });
   expect(on.status).toBe(200);
   const ronda = (await on.json()) as Ronda;
-  expect(ronda).toMatchObject({ schedule: "daily", recent: [] });
+  expect(ronda).toMatchObject({ schedule: "daily", recent: [], scheduledAi: false });
+  const enable = await owner(at, { method: "PUT", json: { schedule: "daily", scheduledAi: true } });
+  expect(await enable.json()).toMatchObject({ scheduledAi: true });
+  const keep = await owner(at, { method: "PUT", json: { schedule: "daily", level: "active" } });
+  expect(await keep.json()).toMatchObject({ scheduledAi: true });
   expect(ronda.nextRunAt).not.toBeNull();
 
   const list = (await (await owner(`${org}/routines`)).json()) as { routines: { id: string; name: string }[] };
@@ -35,5 +39,5 @@ test("the ronda: off by default, on in the person's time zone, listed in Rotinas
   expect(((await (await bia(at)).json()) as Ronda).schedule).toBe("daily");
 
   const off = (await (await owner(at, { method: "PUT", json: { schedule: "off" } })).json()) as Ronda;
-  expect(off).toMatchObject({ schedule: "off", routineId: ronda.routineId, nextRunAt: null });
+  expect(off).toMatchObject({ schedule: "off", routineId: ronda.routineId, nextRunAt: null, scheduledAi: false });
 });

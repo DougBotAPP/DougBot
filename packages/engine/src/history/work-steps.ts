@@ -1,4 +1,4 @@
-import { and, asc, type Executor, eq, inArray, schema } from "@dougbot/db";
+import { and, asc, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import type { AgentsDmReads } from "../agents-dm-reads";
 import { UUID } from "../authority";
 import { promptPoll, redactCredentials, scrubSignIns, toolCommand, toolDetail } from "../tool-detail";
@@ -119,6 +119,9 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
   const formatted: string[] = [];
 
   for (const row of rows) {
+    // One extra entry establishes the omission marker. A retained call can still
+    // have its result anywhere in the run, so index all results first.
+    if (formatted.length > WORK_STEPS_PER_RUN_LIMIT) break;
     const data = row.data ?? {};
     if (row.kind === "tool_call") {
       const name = typeof data.name === "string" && data.name.trim() ? data.name.trim() : "step";
@@ -140,7 +143,7 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
         : `tool ${clip(safeClean(name), 80)}${detail ? ` ${clip(safeClean(detail), DETAIL_MAX)}` : ""} (${status})`;
 
       const errorLine =
-        failed && result && data.personal !== true && !isOutsideStep(result)
+        failed && result && data.personal !== true && result.personal !== true && !isOutsideStep(result)
           ? formatErrorLine(result.shownContent ?? result.content ?? result.error)
           : null;
       formatted.push(errorLine ? `${head}\n${errorLine}` : head);
@@ -164,7 +167,7 @@ export function formatRunWorkSteps(rows: readonly RawStepRow[], format: WorkStep
     }
 
     if (row.kind === "error") {
-      if (isOutsideStep(data)) continue;
+      if (data.personal === true || isOutsideStep(data)) continue;
       const reason =
         typeof data.reason === "string" && data.reason.trim()
           ? data.reason.trim()
@@ -207,12 +210,19 @@ export async function loadCapturedWorkSteps(
     if (allowedRunIds.length === 0) return new Map();
   }
 
+  // Only failures can contribute an error line. Leave successful result bodies
+  // (files, tables, logs) in Postgres. Keep JSON types for strict checks in the formatter.
+  const data = agentRunSteps.data;
   const rows = await db
     .select({
       runId: agentRunSteps.runId,
       seq: agentRunSteps.seq,
       kind: agentRunSteps.kind,
-      data: agentRunSteps.data,
+      data: sql`case
+        when ${agentRunSteps.kind} = 'tool_result' and (${data}->'isError') is distinct from 'true'::jsonb
+        then jsonb_build_object('toolUseId', ${data}->'toolUseId', 'name', ${data}->'name')
+        else ${data}
+      end`.mapWith(data),
     })
     .from(agentRunSteps)
     .innerJoin(

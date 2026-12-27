@@ -3068,13 +3068,16 @@ export function useSetRonda(orgId: string, agentId: string) {
       model,
       level,
       sources,
+      scheduledAi,
     }: {
       schedule: RondaSchedule;
+      scheduledAi?: boolean;
       model?: string | null;
       level?: ProactivityLevel;
       sources?: RondaSources;
     }) =>
       api.agents.setRonda(orgId, agentId, schedule, Intl.DateTimeFormat().resolvedOptions().timeZone, model, {
+        ...(scheduledAi !== undefined ? { scheduledAi } : {}),
         ...(level !== undefined ? { level } : {}),
         ...(sources !== undefined ? { sources } : {}),
       }),

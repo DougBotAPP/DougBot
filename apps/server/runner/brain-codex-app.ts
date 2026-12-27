@@ -12,7 +12,7 @@ import {
   brainIdleTierOf,
   isBrainEffort,
 } from "@dougbot/adapters/machine-protocol";
-import { accountEnv, withoutContainers, yieldRoute } from "./accounts";
+import { accountEnv, NETWORK_ENV, withoutContainers, yieldRoute } from "./accounts";
 import {
   CODEX_DIRECT_MCP_CONFIG,
   CODEX_NO_NETWORK,
@@ -26,9 +26,12 @@ import {
   codexContextOverride,
   codexEffort,
   codexFileChangeCall,
+  codexHomeOf,
   codexProblem,
+  codexRulesNear,
   codexSandbox,
   codexThreadKey,
+  codexVersion,
   shellScript,
 } from "./brain-codex";
 import { codexDisabledOverrides } from "./cli-mcp";
@@ -955,6 +958,22 @@ const COMPACT_DEFAULT_TIMEOUT_MS = 120_000;
 /** How long we wait for `turn/completed` after interrupting a timed-out compaction turn. */
 const COMPACT_INTERRUPT_GRACE_MS = 3_000;
 
+type AppLaunch = Pick<
+  CodexTurnInput,
+  | "agentId"
+  | "sessionId"
+  | "cwd"
+  | "folder"
+  | "writableRoots"
+  | "account"
+  | "ephemeral"
+  | "profile"
+  | "contextTokens"
+  | "mcpDisabled"
+  | "idleTier"
+> & { version: string };
+type LaunchOptions = Pick<CodexTurnOptions, "runnerHome" | "mcpCommand" | "socketPath" | "bin" | "platform" | "env">;
+
 export class CodexAppServers implements CodexAppRunner {
   private readonly live = new Map<string, AppLive>();
   private readonly chains = new Map<string, Promise<unknown>>();
@@ -1098,7 +1117,74 @@ export class CodexAppServers implements CodexAppRunner {
     if (!handled) await viaExec();
   }
 
-  private signatureParts(input: CodexTurnInput, opts: CodexTurnOptions): Record<string, unknown> {
+  /** One speculative handshake per manager. The ordinary turn checks the signature and opens the thread. */
+  async prewarm(
+    agentId: string,
+    sessionId: string,
+    cwd: string,
+    opts: Pick<CodexTurnOptions, "runnerHome" | "mcpCommand" | "socketPath" | "bin">,
+    contextTokens?: number,
+  ): Promise<"started" | "warm" | "busy" | "unknown"> {
+    if (
+      this.closed ||
+      process.platform === "win32" ||
+      process.env.OPENAI_API_KEY ||
+      process.env.CODEX_API_KEY ||
+      process.env.OPENAI_BASE_URL ||
+      !agentId ||
+      !/^[a-zA-Z0-9-]{8,64}$/.test(sessionId) ||
+      codexRulesNear(codexHomeOf(), cwd)
+    )
+      return "unknown";
+    const threadKey = codexThreadKey(sessionId);
+    const key = `${agentId}:${threadKey}`;
+    if (this.warm(key)) return "warm";
+    if (
+      this.chains.size ||
+      this.turns.size ||
+      this.alive(agentId) >= this.max ||
+      [...this.live.values()].some((l) => !l.threadId)
+    )
+      return "busy";
+    const run = (async () => {
+      const version = await codexVersion();
+      if (!version || !codexAtLeast(version) || this.closed || this.broken.has(`${opts.bin ?? "codex"}@${version}`))
+        return "unknown" as const;
+      const input: AppLaunch = {
+        agentId,
+        sessionId,
+        cwd,
+        version,
+        ...(contextTokens ? { contextTokens } : {}),
+        ...(envValue(process.env, "DOUGBOT_CODEX_EPHEMERAL") === "1" ? { ephemeral: true } : {}),
+      };
+      const parts = this.signatureParts(input, opts);
+      const live = await this.start(key, threadKey, JSON.stringify(parts), parts, input, opts, true);
+      if (!live) return "unknown" as const;
+      if (this.alive(agentId) > this.max) {
+        void this.drop(live);
+        return "busy" as const;
+      }
+      live.idleTimer = setTimeout(
+        () => {
+          if (!live.busy && !live.threadId) void this.drop(live);
+        },
+        Math.min(60_000, this.idleMsFor("default")),
+      );
+      live.idleTimer.unref?.();
+      return "started" as const;
+    })();
+    this.chains.set(key, run);
+    try {
+      return await run;
+    } catch {
+      return "unknown";
+    } finally {
+      if (this.chains.get(key) === run) this.chains.delete(key);
+    }
+  }
+
+  private signatureParts(input: AppLaunch, opts: LaunchOptions): Record<string, unknown> {
     return {
       cwd: input.cwd,
       roots: input.writableRoots ?? [],
@@ -1184,13 +1270,22 @@ export class CodexAppServers implements CodexAppRunner {
     threadKey: string,
     sig: string,
     sigParts: Record<string, unknown>,
-    input: CodexTurnInput & { version: string },
-    opts: CodexTurnOptions,
+    input: AppLaunch,
+    opts: LaunchOptions,
+    speculative = false,
   ): Promise<AppLive | null> {
     const id = randomUUID();
     const token = newMcpToken();
     const base: NodeJS.ProcessEnv = {
-      ...withoutContainers(process.env),
+      // Typing never forwards the runner's credentials or the agent's environment. Keep the computer's
+      // Codex home, executable search path and network route for the eventual own-sign-in turn.
+      ...(speculative
+        ? Object.fromEntries(
+            ["HOME", "CODEX_HOME", "PATH", "USER", "LANG", "TMPDIR", ...NETWORK_ENV]
+              .filter((name) => process.env[name] !== undefined)
+              .map((name) => [name, process.env[name]]),
+          )
+        : withoutContainers(process.env)),
       ...(opts.env ?? {}),
       [CODEX_MCP_ENV[0]]: token,
       ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
@@ -1214,7 +1309,7 @@ export class CodexAppServers implements CodexAppRunner {
       pathList: envValue(env, "PATH", platform) ?? "",
     });
     if ("error" in launch) {
-      this.log(`codex app-server didn't start: ${launch.error}`);
+      if (!speculative) this.log(`codex app-server didn't start: ${launch.error}`);
       return null;
     }
     let client: CodexAppClient;
@@ -1226,7 +1321,7 @@ export class CodexAppServers implements CodexAppRunner {
         ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (err) {
-      this.log(`codex app-server didn't start: ${err instanceof Error ? err.message : String(err)}`);
+      if (!speculative) this.log(`codex app-server didn't start: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
     try {
@@ -1252,6 +1347,10 @@ export class CodexAppServers implements CodexAppRunner {
       );
       client.notify("initialized");
     } catch (err) {
+      if (speculative) {
+        client.close(0);
+        return null;
+      }
       const tail = client.stderr.trim().split(/\r?\n/).slice(-2).join(" ");
       this.log(
         `codex app-server handshake failed (${err instanceof Error ? err.message : String(err)}${tail ? `: ${tail}` : ""}); using codex exec`,
@@ -1273,7 +1372,7 @@ export class CodexAppServers implements CodexAppRunner {
       cwd: input.cwd,
       folder: input.folder ?? input.cwd,
     };
-    this.opts.runs.set(id, bridge);
+    if (!speculative) this.opts.runs.set(id, bridge);
     const live: AppLive = {
       key,
       id,

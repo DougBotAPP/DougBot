@@ -5,6 +5,7 @@ import { ACCESS_COLUMNS, canTalkTo, managesRoutinesOf, speakerOf } from "./audie
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { exposedToolNames } from "./connectors/mcp";
 import { presetForServer } from "./connectors/presets";
+import { rondaMailReaders } from "./mail/ronda-access";
 import { can, getMembership } from "./organizations";
 import { proactiveSettings } from "./proactivity";
 import { resolveProactivity } from "./ronda";
@@ -67,7 +68,7 @@ export async function reviewCandidates(db: Executor, now: Date, limit: number, a
     join organization_members m on m.org_id=s."orgId" and m.user_id=s."userId"
     join users u on u.id=m.user_id and u.blocked_at is null and u.deletion_due_at is null
     join organizations o on o.id=m.org_id and o.deletion_due_at is null
-    where (s.created>=${new Date(+now - 86400000)} or m.last_seen_at>=${new Date(+now - 30 * 86400000)})
+    where s.kind in ('mail','whatsapp') and (s.created>=${new Date(+now - 86400000)} or m.last_seen_at>=${new Date(+now - 30 * 86400000)})
       ${after ? sql`and s.id>${after}::uuid` : sql``}
       and (s.kind in ('whatsapp','database') or s.created <= ${new Date(+now - 3 * 60_000)})
       and coalesce(m.team_week #>> '{proactivity,enabled}', 'true') <> 'false'
@@ -76,7 +77,10 @@ export async function reviewCandidates(db: Executor, now: Date, limit: number, a
       and not coalesce(m.team_week->'declinedReviews' ? s.id::text, false)
       and not exists (select 1 from routines r where r.org_id=s."orgId" and r.proactivity->>'reviewId'=s.id::text)
       and (s.kind='whatsapp' or exists (select 1 from agent_scopes g where g.org_id=s."orgId"
-          and g.connection_id=s.id and g.scope not like 'deny:%'))
+          and g.connection_id=s.id and g.scope not like 'deny:%')
+        or (s.kind='mail' and exists (select 1 from mail_accounts a
+          join agent_scopes g on g.org_id=a.org_id and g.connection_id=a.connector_connection_id
+          where a.id=s.id and a.org_id=s."orgId" and a.via='google' and g.scope='google-workspace:gmail.read')))
       and (s.service not like 'custom:%' or exists (select 1 from custom_tools c where c.connection_id=s.id
           and c.org_id=s."orgId" and c.removed_at is null and c.access='read' and not c.sensitive and not coalesce(c.destructive_hint,false)))
     order by s.id limit ${limit}`),
@@ -164,16 +168,19 @@ export async function reviewOwner(
   if (!topic) return null;
   const reads = await readsOf(db, s);
   if (s.kind === "connectors" && !reads.length) return null;
-  const grants = await db
-    .select({ agent: agentScopes.agentId, scope: agentScopes.scope })
-    .from(agentScopes)
-    .where(
-      and(
-        eq(agentScopes.orgId, orgId),
-        s.kind === "whatsapp" ? isNull(agentScopes.connectionId) : eq(agentScopes.connectionId, id),
-        agentId ? eq(agentScopes.agentId, agentId) : undefined,
-      ),
-    );
+  const mailReader = s.kind === "mail" ? await rondaMailReaders(db, orgId, userId, [id]) : null;
+  const grants = mailReader
+    ? []
+    : await db
+        .select({ agent: agentScopes.agentId, scope: agentScopes.scope })
+        .from(agentScopes)
+        .where(
+          and(
+            eq(agentScopes.orgId, orgId),
+            s.kind === "whatsapp" ? isNull(agentScopes.connectionId) : eq(agentScopes.connectionId, id),
+            agentId ? eq(agentScopes.agentId, agentId) : undefined,
+          ),
+        );
   const candidates = await db
     .select({
       ...ACCESS_COLUMNS,
@@ -220,7 +227,8 @@ export async function reviewOwner(
     const keys = new Set(
       grants.filter((g) => g.agent === a.id).map((g) => grantKey(s.kind === "whatsapp" ? null : id, g.scope)),
     );
-    if (s.kind === "database" || s.kind === "mail") return keys.has(grantKey(id, `${s.kind}:read`));
+    if (mailReader) return mailReader(id, a.id);
+    if (s.kind === "database") return keys.has(grantKey(id, "database:read"));
     if (s.kind === "whatsapp")
       return ["whatsapp_conversations", "whatsapp_read"].every((name) =>
         isAllowed(toolAccess(keys, { name, scope: "" })),

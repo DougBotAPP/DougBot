@@ -112,7 +112,9 @@ import {
   releaseJobs,
   releaseSecretWaits,
   remindInitiatives,
+  remindMailFollowUps,
   remindPlannedTasks,
+  remindWhatsAppDeals,
   renewGoogleMailWatches,
   resweepReclaimedCredits,
   revisitOpenWork,
@@ -705,7 +707,12 @@ export function startWorkers(deps: WorkerDeps) {
   every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
     await remindInitiatives({ db, pubsub: deps.pubsub });
     const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    await remindWhatsAppDeals({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("task reminders sent", { sent });
+    if (deps.mail) {
+      const notices = await remindMailFollowUps({ ...deps.mail.deps, pubsub: deps.pubsub });
+      if (notices.failed) log.warn("mail reminders waiting for retry", notices);
+    }
   });
 
   every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {
