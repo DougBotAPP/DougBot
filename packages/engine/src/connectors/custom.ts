@@ -1322,7 +1322,10 @@ const classifiedOf = <T extends Pick<ToolRow, "access" | "removedAt">>(rows: rea
   rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));
 
 /** The columns a run's listing uses. The description isn't one: it is most of a row, and the server's listing has it. */
-type ListedToolRow = Pick<ToolRow, "connectionId" | "name" | "label" | "access" | "sensitive" | "removedAt">;
+type ListedToolRow = Pick<
+  ToolRow,
+  "connectionId" | "name" | "label" | "access" | "sensitive" | "destructiveHint" | "removedAt"
+>;
 
 /**
  * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
@@ -1340,6 +1343,7 @@ export async function connectionToolRows(db: Database, connectionIds: string[]) 
             label: customTools.label,
             access: customTools.access,
             sensitive: customTools.sensitive,
+            destructiveHint: customTools.destructiveHint,
             removedAt: customTools.removedAt,
           })
           .from(customTools)

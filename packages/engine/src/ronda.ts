@@ -15,6 +15,7 @@ import { cutText } from "./format";
 import { judgmentErrorOf } from "./jev-outcomes";
 import { type Judge, judgeWasTried } from "./judge";
 import type { MailDeps } from "./mail/accounts";
+import { noticeOn, readNoticePrefs } from "./notice-prefs";
 import { requireActiveMembership } from "./organizations";
 import { agendaSignals, inMeeting } from "./proactive-agenda";
 import { inProactiveWindow, planInitiatives } from "./proactive-delivery";
@@ -154,7 +155,13 @@ export const RONDA_PROMPT = [
   "Never repeat what your last ronda already reported unless it changed. When nothing deserves anything, just finish: silence is a good ronda.",
 ].join("\n\n");
 
+export function localRondaEvent(event: Record<string, unknown>) {
+  const { type, since, until, opening, checkScope, meetings, mailChecked } = event;
+  return { type, since, until, opening, checkScope, meetings, mailChecked };
+}
+
 export interface RondaView {
+  scheduledAi: boolean;
   schedule: RondaSchedule;
   routineId: string | null;
   /** Who turned it on: it reports in their DM with the agent. */
@@ -171,6 +178,18 @@ export interface RondaView {
 }
 
 type RoutineRow = typeof routines.$inferSelect;
+
+/** No implicit consent from a model, a schedule or the agent's preferences, including on old rows. */
+export function localCheck(
+  routine: Pick<RoutineRow, "target"> & Partial<Pick<RoutineRow, "proactivity">>,
+  trigger: string,
+) {
+  return (
+    trigger !== "manual" &&
+    routine.proactivity?.scheduledAi !== true &&
+    (isRondaTarget(routine.target) || typeof routine.proactivity?.reviewId === "string")
+  );
+}
 
 /**
  * The agent's ronda routine (one at most, the newest when two raced), live or switched off. The right hand has one per
@@ -205,7 +224,7 @@ const scheduleOf = (row: RoutineRow | null): RondaSchedule => {
   return found ?? "daily";
 };
 
-function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: RondaSchedule): AgentProactivity {
+export function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: RondaSchedule): AgentProactivity {
   const fromAgent = parseProactivity(agentRaw, schedule === "off" ? "off" : "active");
   const fromRoutine =
     routineRaw && typeof routineRaw === "object" ? parseProactivity(routineRaw, fromAgent.level) : null;
@@ -255,6 +274,7 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
     routineId: row?.id ?? null,
     personId: row?.createdByUserId ?? null,
     nextRunAt: row?.active && row.nextRunAt ? row.nextRunAt.toISOString() : null,
+    scheduledAi: row?.proactivity?.scheduledAi === true,
     model: rondaModelOf(row?.target).model ?? null,
     level: proactivity.level,
     sources: row && row.createdByUserId !== actorId ? {} : proactivity.sources,
@@ -268,6 +288,7 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
 }
 
 export interface SetRondaOptions {
+  scheduledAi?: boolean;
   level?: ProactivityLevel;
   sources?: RondaSources;
 }
@@ -375,6 +396,10 @@ export async function setRonda(
     }
     return getRonda(db, actorId, orgId, agentId);
   }
+  // Only an explicit choice on this person's routine enables paid scheduled work. Neither a
+  // legacy model nor an agent-wide proactivity setting can opt another person in.
+  const scheduledAi =
+    options?.scheduledAi ?? (existing?.createdByUserId === actorId && existing.proactivity?.scheduledAi === true);
   const cron = RONDA_CRON[effectiveSchedule];
   const fields = {
     agentId,
@@ -382,7 +407,7 @@ export async function setRonda(
     // Instructions a person added in Rotinas stay ("look at the ads first"); the default otherwise.
     prompt: existing?.prompt.trim() ? existing.prompt : RONDA_PROMPT,
     target,
-    proactivity: proactivityData,
+    proactivity: { ...proactivityData, ...(scheduledAi ? { scheduledAi } : {}) },
     triggerType: "schedule",
     phrase: null,
     cron,
@@ -417,7 +442,7 @@ export async function setRonda(
     ...actingFor(actorId),
     action: existing ? "routine.updated" : "routine.created",
     target: { type: "routine", id: routineId },
-    details: { agentId, ronda: effectiveSchedule, level: nextLevel },
+    details: { agentId, ronda: effectiveSchedule, level: nextLevel, scheduledAi },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");
   await publishRoutineRuns(deps.pubsub, orgId, routineId).catch(() => {});
@@ -779,6 +804,7 @@ export async function rondaGate(
   input: {
     routine: Pick<RoutineRow, "id" | "orgId" | "target"> & Partial<Pick<RoutineRow, "timezone" | "proactivity">>;
     run: { id: string; trigger: string };
+    review?: { id: string; kind: "mail" | "whatsapp" };
     agent: {
       id: string;
       name: string;
@@ -807,7 +833,22 @@ export async function rondaGate(
   if (proactivity.level === "off" && input.run.trigger !== "manual") {
     return { skip: RONDA_NOTHING, since, disabled: true };
   }
+  const local = localCheck(input.routine, input.run.trigger);
   const settings = await proactiveSettings(deps.db, input.routine.orgId, input.personId);
+  if (input.review) {
+    const { id, kind } = input.review;
+    // A connection review never reads another account or the agent's other sectors.
+    if (
+      !settings.prefs.sources.includes(kind) ||
+      (kind === "whatsapp" &&
+        !noticeOn(await readNoticePrefs(deps.db, input.routine.orgId, input.personId), "whatsapp_message", false))
+    )
+      return { skip: RONDA_NOTHING, since, disabled: true };
+    proactivity.sources = {
+      sectors: [kind],
+      ...(kind === "mail" ? { mailAccounts: [id] } : { whatsappAccounts: [id] }),
+    };
+  }
   const { prefs, zone } = settings;
   const manual = input.run.trigger === "manual";
   const disabledTopics = PROACTIVE_TOPICS.filter((t) => prefs.topics[t] === "off");
@@ -818,6 +859,7 @@ export async function rondaGate(
   // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
   const inWindow = inProactiveWindow(prefs, zonedParts(now, zone).hour);
   let opening =
+    !input.review &&
     isRightHand(input.agent) &&
     (!settings.configured || inWindow) &&
     (!prefs.quietMeetings || !(await inMeeting(deps.db, input.routine.orgId, input.personId, now))) &&
@@ -867,6 +909,18 @@ export async function rondaGate(
       googleCalendar,
       previousMeetings: sameScope ? previous.event?.meetings : undefined,
       mail: deps.mail,
+      localZone: local ? zone : undefined,
+      mailSchedule: manual
+        ? undefined
+        : {
+            routineId: input.routine.id,
+            runId: input.run.id,
+            zone,
+            declined: settings.declined,
+            startHour: prefs.startHour,
+            endHour: prefs.endHour,
+            catchUp: !previous.event?.mailChecked,
+          },
       sources: proactivity.sources,
     }),
     personalAgenda
@@ -914,7 +968,7 @@ export async function rondaGate(
     scoped: Object.values(proactivity.sources).some((s) => s?.length),
     opening,
   });
-  const previousChecks = sameScope && prefs.topics.commitments !== "off" ? previous.event?.checks : [];
+  const previousChecks = !local && sameScope && prefs.topics.commitments !== "off" ? previous.event?.checks : [];
   const review = reviewChecks(
     previousChecks,
     now,
@@ -942,7 +996,7 @@ export async function rondaGate(
       (review.hits.length > 0 ||
         ((changes.urgent || changes.matchedWork) && (isRightHand(input.agent) || proactivity.level === "autonomous"))));
   const { text: commitments, matched } =
-    prefs.topics.commitments !== "off" && (scheduled || changes.count)
+    !local && prefs.topics.commitments !== "off" && (scheduled || changes.count)
       ? await openCommitments(
           deps.db,
           input.routine.orgId,
@@ -958,7 +1012,7 @@ export async function rondaGate(
       proactivity.level !== "conservative" &&
       (isRightHand(input.agent) || proactivity.level === "autonomous"));
   const worth =
-    forced || changes.count === 0
+    local || forced || changes.count === 0
       ? "worth"
       : deps.judge
         ? await worthARun(
@@ -989,6 +1043,9 @@ export async function rondaGate(
   // that failed: `judgeDown` keeps the window where it was).
   const event = {
     ...rondaEvent(changes, since, now),
+    ...(!manual && deps.mail && prefs.sources.includes("mail") && watches("mail", "email", "inbox")
+      ? { mailChecked: true }
+      : {}),
     ...(quiet === RONDA_JUDGE_DOWN ? { judgeDown: true } : {}),
     // Let through past the hold: part of the same outage, so it never restarts the day (`judgeDownSince`).
     ...(heldTooLong && !forced && changes.count > 0 ? { judgeDownHeld: true } : {}),
@@ -1005,14 +1062,20 @@ export async function rondaGate(
         }),
     level: proactivity.level,
     ...(Object.keys(proactivity.sources).length > 0 ? { sources: proactivity.sources } : {}),
-    ...(opening ? { opening: true } : {}),
+    ...(opening ? { opening: true, localHour: zonedParts(now, input.routine.timezone || zone).hour } : {}),
   };
-  await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
+  // The local path needs only its cursor and meeting state next time. Inbox and conversation
+  // snippets stay in memory, never in the ledger of an unattended pass.
+  const stored = local ? localRondaEvent(event) : event;
+  await deps.db.update(routineRuns).set({ event: stored }).where(eq(routineRuns.id, input.run.id));
   // An immediate report owns its subject. Do not send an additional push from a sector card.
   const cards = [
     ...(calendar && prefs.topics.next === "instant" ? ["calendar"] : []),
     ...(tasks && prefs.topics.deadlines === "instant" && prefs.topics.blocked === "instant" ? ["tasks"] : []),
-    ...(prefs.sources.includes("whatsapp") && watches("whatsapp") && prefs.topics.replies === "instant"
+    ...(prefs.sources.includes("whatsapp") &&
+    watches("whatsapp") &&
+    prefs.topics.replies === "instant" &&
+    !(local && signals.some((s) => s.source === "whatsapp") && !proactive.picks.some((p) => p.source === "whatsapp"))
       ? ["whatsapp"]
       : []),
     ...(prefs.sources.includes("approvals") && watches("approvals", "proposals") && prefs.topics.blocked === "instant"

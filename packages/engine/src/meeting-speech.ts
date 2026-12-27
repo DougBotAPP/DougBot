@@ -1398,75 +1398,71 @@ export async function speakInMeeting(
 ): Promise<SpeakResult> {
   const words = clipWhole(input.text.replace(/\s+/g, " ").trim(), VOICE_OUT_MAX_CHARS);
   if (!words) return { ok: false, reason: "failed" };
-  const lane = laneOf(asked.id);
-  // Read before anything is awaited: a silence asked meanwhile stops this line too.
-  const laneSignal = lane.stop.signal;
   const refusal = mediaRefusal(deps.bridge, asked, "microphone");
   if (refusal) return { ok: false, reason: refusal };
-  if (await checkGuardrailPause(deps.db, asked.orgId, { agentId: asked.agentId, personWaiting: false })) {
-    return { ok: false, reason: "paused" };
-  }
-  const voiced = await meetingVoiceAvailable(deps, asked.orgId, asked.speechMode);
-  const dlp = await checkGuardrailDlp(deps.db, asked.orgId, words, {
-    target: { type: "meeting_session", id: asked.id },
-    agentId: asked.agentId,
-    channelId: asked.channelId,
-  });
   const id = randomUUID();
-  const reason = !voiced ? "no_voice" : dlp.text === null ? "blocked" : null;
-  await deps.db.insert(meetingUtterances).values({
-    id,
-    orgId: asked.orgId,
-    sessionId: asked.id,
-    turnId: input.turnId ?? null,
-    kind: input.kind,
-    // What the workspace holds isn't kept a second time.
-    text: dlp.text ?? "",
-    status: reason ? (reason === "blocked" ? "blocked" : "failed") : "queued",
-    reason,
-    ...(reason ? { endedAt: new Date() } : {}),
-  });
-  if (reason) return { ok: false, reason };
-  const line = {
-    id,
-    text: dlp.text ?? "",
-    kind: input.kind,
-    turnId: input.turnId ?? null,
-    screenShareId: input.screenShareId ?? null,
-  };
-  const lineStop = new AbortController();
-  const signal = AbortSignal.any([laneSignal, lineStop.signal]);
-  lane.lines.set(id, { turnId: input.turnId ?? null, stop: lineStop });
-  // Buffer-based engines synthesize eagerly while waiting in queue; live streaming engines open only at their turn.
-  const eagerSound =
-    deps.synthesizeSpeech || (!deps.gptLiveVoice && !deps.gptLiveVoiceFor)
-      ? soundOf(deps, asked, line, signal).catch((error) => {
-          if (!signal.aborted) deps.log?.warn("meeting speech not made", { sessionId: asked.id, error: String(error) });
-          return null;
-        })
-      : null;
-  lane.open += 1;
-  const said = lane.tail
-    .then(() => {
-      const sound =
-        eagerSound ??
-        soundOf(deps, asked, line, signal).catch((error) => {
-          if (!signal.aborted) deps.log?.warn("meeting speech not made", { sessionId: asked.id, error: String(error) });
-          return null;
-        });
-      return sayLine(deps, asked, line, sound, signal);
-    })
-    .catch((error): SpeakResult => {
+  const lane = laneOf(asked.id);
+  // Reserve before any await. The checks and synthesis may finish out of order. Even a refused
+  // line leaves its successor behind all earlier lines, and silence applies during preparation.
+  const laneSignal = lane.stop.signal;
+  const previous = lane.tail;
+  const done = Promise.withResolvers<void>();
+  lane.tail = previous.then(() => done.promise);
+  lane.open++;
+  try {
+    if (await checkGuardrailPause(deps.db, asked.orgId, { agentId: asked.agentId, personWaiting: false })) {
+      return { ok: false, reason: "paused" };
+    }
+    const [voiced, dlp] = await Promise.all([
+      meetingVoiceAvailable(deps, asked.orgId, asked.speechMode),
+      checkGuardrailDlp(deps.db, asked.orgId, words, {
+        target: { type: "meeting_session", id: asked.id },
+        agentId: asked.agentId,
+        channelId: asked.channelId,
+      }),
+    ]);
+    const reason = !voiced ? "no_voice" : dlp.text === null ? "blocked" : null;
+    await deps.db.insert(meetingUtterances).values({
+      id,
+      orgId: asked.orgId,
+      sessionId: asked.id,
+      turnId: input.turnId ?? null,
+      kind: input.kind,
+      // What the workspace holds isn't kept a second time.
+      text: dlp.text ?? "",
+      status: reason ? (reason === "blocked" ? "blocked" : "failed") : "queued",
+      reason,
+      ...(reason ? { endedAt: new Date() } : {}),
+    });
+    if (reason) return { ok: false, reason };
+    const line = {
+      id,
+      text: dlp.text ?? "",
+      kind: input.kind,
+      turnId: input.turnId ?? null,
+      screenShareId: input.screenShareId ?? null,
+    };
+    const lineStop = new AbortController();
+    const signal = AbortSignal.any([laneSignal, lineStop.signal]);
+    lane.lines.set(id, { turnId: input.turnId ?? null, stop: lineStop });
+    // Buffer-based engines synthesize eagerly while waiting in queue; live streaming engines open only at their turn.
+    const makeSound = () =>
+      soundOf(deps, asked, line, signal).catch((error) => {
+        if (!signal.aborted) deps.log?.warn("meeting speech not made", { sessionId: asked.id, error: String(error) });
+        return null;
+      });
+    const eagerSound = deps.synthesizeSpeech || (!deps.gptLiveVoice && !deps.gptLiveVoiceFor) ? makeSound() : null;
+    await previous;
+    return await sayLine(deps, asked, line, eagerSound ?? makeSound(), signal).catch((error): SpeakResult => {
       deps.log?.warn("meeting speech failed", { sessionId: asked.id, error: String(error) });
       return { ok: false, reason: "failed" };
-    })
-    .finally(() => {
-      lane.lines.delete(id);
-      lane.open -= 1;
-      if (lane.open === 0 && lanes.get(asked.id) === lane) lanes.delete(asked.id);
     });
-  lane.tail = said;
-  return said;
+  } finally {
+    lane.lines.delete(id);
+    lane.open--;
+    if (lane.open === 0 && lanes.get(asked.id) === lane) lanes.delete(asked.id);
+    done.resolve();
+  }
 }
 
 /** Immediately aborts the in-process speech lane on worker barge-in so `pause()` wakes up at once. */

@@ -115,6 +115,8 @@ export interface McpTool {
 export interface McpCallResult {
   content: string;
   isError: boolean;
+  /** A text file can itself be a JSON array, but is not a table returned by the service. */
+  verbatim?: true;
   /** A Composio action's answer as Composio gave it (files and all), for `keepComposioFiles`. */
   data?: unknown;
   /** The answer's `structuredContent`, when it sent one. */
@@ -227,12 +229,16 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
       const views = (res.content ?? []).filter((c) => c.type === "resource" && isAppResource(c.resource));
       const app = views.map((c) => appResourceOf(c.resource)).find((found) => found !== null) ?? undefined;
       const files: NonNullable<McpCallResult["files"]> = [];
+      let verbatim = false;
       // GitHub's `get_file_contents` sends the file itself as an embedded resource next to a one-line text block.
       const parts = (res.content ?? [])
         .filter((c) => !views.includes(c))
         .flatMap((c) => {
           if (c.type === "text") return c.text ?? "";
-          if (c.type === "resource" && typeof c.resource?.text === "string") return c.resource.text;
+          if (c.type === "resource" && typeof c.resource?.text === "string") {
+            verbatim = true;
+            return c.resource.text;
+          }
           if (c.type === "resource_link" && c.uri) return c.name ? `${c.name}: ${c.uri}` : c.uri;
           const base64 = c.type === "resource" ? c.resource?.blob : c.data;
           if (typeof base64 !== "string" || !base64) return `[${c.type}]`;
@@ -248,6 +254,7 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
       return {
         content: parts.join("\n"),
         isError: res.isError === true,
+        ...(verbatim ? { verbatim: true } : {}),
         ...(res.structuredContent !== undefined ? { structured: res.structuredContent } : {}),
         ...(app ? { app } : {}),
         ...(files.length > 0 ? { files } : {}),
@@ -1266,6 +1273,7 @@ export function createConnectorToolSource(
         toolPrefix: prefix,
         // A sensitive tool never runs without approval, whatever is stored.
         sensitive: access === "approval" || row.sensitive || asks || COMPOSIO_ANY_ACTION.has(tool.name),
+        destructiveHint: tool.destructiveHint === true || row.destructiveHint === true,
         // Its exact call may be approved ahead, except a tool that runs whatever its input says.
         ahead: !COMPOSIO_ANY_ACTION.has(tool.name),
         external: true, // whatever the server returns is third-party text
@@ -1373,6 +1381,7 @@ export function createConnectorToolSource(
           return {
             content: view.content,
             isError: result.isError,
+            ...(result.verbatim ? { verbatim: true as const } : {}),
             data: {
               connector: "custom",
               serverId: connection.id,
@@ -1613,6 +1622,7 @@ export function createConnectorToolSource(
           return {
             content: view.content,
             isError: result.isError,
+            ...(result.verbatim ? { verbatim: true as const } : {}),
             data: { connector: def.id, tool: tool.name, isError: result.isError, ...view.data },
             ...(mapped.onSuccess && !result.isError
               ? {

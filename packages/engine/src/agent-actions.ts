@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { markOrgResource } from "./cache";
 import { publishChannelEvent } from "./events";
 import { personBehindCall } from "./requester";
 import type { ToolContext } from "./tools/types";
@@ -193,6 +194,7 @@ export async function recordAgentActions(
       }),
     )
     .returning({ id: agentActions.id });
+  if (rows.length > 0) markOrgResource(ctx.orgId, "agentActions");
   return rows.map((r) => r.id);
 }
 
@@ -228,6 +230,7 @@ export async function linkRunActions(db: Executor, orgId: string, runId: string,
     .set({ messageId })
     .where(and(eq(agentActions.orgId, orgId), eq(agentActions.runId, runId), isNull(agentActions.messageId)))
     .returning({ id: agentActions.id });
+  if (rows.length > 0) markOrgResource(orgId, "agentActions");
   return rows.length;
 }
 

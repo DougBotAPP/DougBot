@@ -1,10 +1,12 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { feedingBrief, messageRoot, type RunAuthority, runAuthorityById } from "./authority";
+import { batchById } from "./batch-by-id";
+import { getChannelCached } from "./channel-cache";
 import { isAgentOnlyDm } from "./dms";
 import { routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
 
-const { channels, messages } = schema;
+const { messages } = schema;
 
 /**
  * Whom a run in the agents' DM works for, as its reads there are keyed: the person behind it, else the creator of
@@ -33,6 +35,23 @@ export const readerOfRun = async (db: Executor, orgId: string, runId: string | n
 /** Summaries keep only their last 200 source ids (`summaries.ts`), so one this long may cover more than it names. */
 const SUMMARY_SOURCES_KEPT = 200;
 
+// Even a cached message root needs a fresh existence check. Share only the SQL for
+// simultaneous checks, never the caller's reader or a verdict about a set of sources.
+const existingMessages = batchById(async (db, orgId, _key, ids: string[]) => {
+  const rows = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+  const found = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const { id } of rows) {
+    if (found.has(id)) ambiguous.add(id);
+    found.add(id);
+  }
+  for (const id of ambiguous) found.delete(id);
+  return found;
+});
+
 /**
  * What a run in the agents' DM may read of that DM (ADR 0053 §9). Every person's consultations between two agents
  * land in the one DM, so explicit reads there (search hits, memories, summaries, past steps, files) keep only what
@@ -46,10 +65,7 @@ export async function agentsDmReads(
   channelId: string,
   readerOfCaller: () => Promise<string | null>,
 ) {
-  const [channel] = await db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId)));
+  const channel = await getChannelCached(db, orgId, channelId);
   if (!channel || !isAgentOnlyDm(channel) || isRoutineRoomKey(channel.dmKey)) return null;
   const reader = await readerOfCaller().catch(() => null);
   const people = new Map<string, Promise<string | null>>();
@@ -74,11 +90,8 @@ export async function agentsDmReads(
   const ofMessages = async (ids: string[]) => {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return false;
-    const found = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), inArray(messages.id, unique)));
-    if (found.length !== unique.length) return false;
+    const found = await existingMessages(db, orgId, "sources", ...unique);
+    if (!unique.every((id) => found.has(id.toLowerCase()))) return false;
     return (await Promise.all(unique.map(personOf))).every((p) => p === reader);
   };
   return {

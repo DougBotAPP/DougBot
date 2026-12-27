@@ -50,9 +50,10 @@ export interface AutoChoice {
   /**
    * "judge", or why it is medium/medium ("timeout", "error", "none": no judge, "kept": resumed without one), or
    * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`), or "answer": a short direct
-   * question answered from chat/memory without waiting on the auto-model judge.
+   * question answered from chat/memory without waiting on the auto-model judge. "burst" means the greeting
+   * is only the first part of a request and the judge cannot see the whole task yet.
    */
-  source: "desktop" | "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer" | "burst";
   /** The judge's probability for `tier` (0–1), when it gave one. */
   p?: number;
   /** The tier the run asked for, when the thread's tier was kept instead (`stickyChoice`). */
@@ -195,13 +196,17 @@ export function stickyChoice(
 ): AutoChoice {
   if (choice.source === "answer") return choice;
   if (!previous || !MODEL_TIERS.includes(previous.tier) || choice.tier === previous.tier) return choice;
+  if (choice.source === "burst" && previous.tier === "small") return choice;
   const since = (options.now ?? Date.now()) - previous.at;
   if (since < 0 || since >= cacheLifeMs(previous.apiModel, options.cacheTtl)) return choice;
   const asked = choice.source === "judge" || choice.source === "small_talk";
   const gap = MODEL_TIERS.indexOf(choice.tier) - MODEL_TIERS.indexOf(previous.tier);
   if (asked && Math.abs(gap) >= 2) return choice;
   if (asked && gap === 1 && (choice.p ?? 0) >= CLEAR_TIER_P) return choice;
-  const effort = asked ? choice.effort : (previous.effort ?? choice.effort);
+  const effort =
+    asked || (choice.source === "burst" && previous.effort === "low")
+      ? choice.effort
+      : (previous.effort ?? choice.effort);
   return {
     ...choice,
     tier: previous.tier,
@@ -219,6 +224,7 @@ export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "
     none: "No judge on this server",
     kept: "Resumed without a choice",
     desktop: "Direct voice control already selected the desktop tool",
+    burst: "A request followed the greeting in the same burst",
   };
   return { tier: "medium", effort: "medium", reason: `${why[source]}: medium tier, medium effort.`, source };
 }

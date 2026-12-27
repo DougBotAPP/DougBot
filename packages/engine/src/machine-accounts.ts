@@ -928,7 +928,8 @@ async function settleAccount(
 /** Whether `next` was read after `prev` (none kept, or one without a time, is older than any). */
 function readingNewer(prev: PlanUsage | null | undefined, next: PlanUsage): boolean {
   const before = Date.parse(prev?.at ?? "");
-  return !Number.isFinite(before) || !(Date.parse(next.at) <= before);
+  const after = Date.parse(next.at);
+  return Number.isFinite(after) && (!Number.isFinite(before) || after > before);
 }
 
 /**
@@ -1117,25 +1118,27 @@ export async function syncMachineAccounts(
 export async function storeOwnUsage(deps: MachineAccountDeps, orgId: string, machineId: string, own: OwnPlanUsage) {
   if (!ACCOUNT_KINDS.some((k) => own[k])) return;
   const where = and(eq(machines.orgId, orgId), eq(machines.id, machineId));
-  const [row] = await deps.db.select({ executors: machines.executors }).from(machines).where(where);
-  if (!row) return;
-  const prev = row.executors?.ownUsage ?? {};
-  // Only readings newer than the one kept (`readingNewer`): the same one said again changes nothing.
-  const fresh: OwnPlanUsage = {};
-  for (const k of ACCOUNT_KINDS) {
-    const u = own[k];
-    if (u && readingNewer(prev[k], u)) fresh[k] = u;
-  }
-  if (!ACCOUNT_KINDS.some((k) => fresh[k])) return;
-  const next = { ...prev, ...fresh };
-  // Only this key: what `hello` wrote meanwhile (the CLIs, the browser) stays.
-  await deps.db
-    .update(machines)
-    .set({ executors: sql`${machines.executors} || ${JSON.stringify({ ownUsage: next })}::jsonb` })
-    .where(where);
-  const moved = ACCOUNT_KINDS.filter((k) => usageMoved(prev[k], next[k]));
+  // Serialize the read/compare/write across providers and simultaneous runner connections.
+  const moved = await deps.db.transaction(async (tx) => {
+    const [row] = await tx.select({ executors: machines.executors }).from(machines).where(where).for("update");
+    if (!row) return [];
+    const prev = row.executors?.ownUsage ?? {};
+    const next = { ...prev };
+    const fresh = ACCOUNT_KINDS.filter((k) => {
+      const reading = own[k];
+      if (!reading || !readingNewer(prev[k], reading)) return false;
+      next[k] = reading;
+      return true;
+    });
+    if (!fresh.length) return [];
+    await tx
+      .update(machines)
+      .set({ executors: sql`${machines.executors} || ${JSON.stringify({ ownUsage: next })}::jsonb` })
+      .where(where);
+    return fresh.filter((k) => usageMoved(prev[k], next[k]));
+  });
   for (const k of moved) {
-    const usage = fresh[k];
+    const usage = own[k];
     if (usage) await wakeOnRoom(deps.db, orgId, machineId, k, undefined, usage).catch(() => []);
   }
   if (moved.length) await publishAccountsChanged(deps.pubsub, orgId, machineId);
@@ -1297,7 +1300,9 @@ export async function recheckStuckPlans(deps: Pick<MachineAccountHubDeps, "db" |
     const { state, used } = planState(usage, now);
     const key = usageWaitKey({ code: "plan_limit", machineId, kind, accountId });
     if (state !== "limited" && !(used >= PLAN_PAUSE && waiting.has(key)) && !resetSinceRead(usage, now)) return;
-    const last = Date.parse(planCheckedAt(usage) ?? "") || 0;
+    const failed =
+      "probeFailedAt" in usage && typeof usage.probeFailedAt === "string" ? Date.parse(usage.probeFailedAt) : 0;
+    const last = Math.max(Date.parse(planCheckedAt(usage) ?? "") || 0, failed || 0);
     if (now - last < (token ? TOKEN_RECHECK_MS : PLAN_RECHECK_MS)) return;
     const m = byMachine.get(machineId) ?? { fresh: [], tokens: [], own: [] };
     m.fresh.push(accountId ?? OWN_USAGE_ID[kind]);
@@ -1316,21 +1321,31 @@ export async function recheckStuckPlans(deps: Pick<MachineAccountHubDeps, "db" |
       const recheck = status.protocol >= PLAN_RECHECK_PROTOCOL ? tokens : [];
       const ids = fresh.filter((id) => !tokens.includes(id) || recheck.includes(id));
       if (ids.length === 0) return;
-      await hub
+      const reached = await hub
         .call(machineId, { op: "account", action: "list", fresh: ids, ...(recheck.length ? { recheck } : {}) })
-        .catch(() => undefined);
+        .then(
+          () => true,
+          () => false,
+        );
+      // A failed RPC isn't a fresh reading. Retry free probes after the normal cooldown.
+      // A setup token may already have spent its single check before the reply was lost.
+      const stamp = reached ? "checkedAt" : "probeFailedAt";
       const at = new Date(now).toISOString();
       const accountIds = ids.filter((id) => !own.some((k) => OWN_USAGE_ID[k] === id));
       if (accountIds.length > 0)
         await db
           .update(machineAccounts)
-          .set({ usage: sql`jsonb_set(${machineAccounts.usage}, '{checkedAt}', to_jsonb(${at}::text))` })
+          .set({
+            usage: sql`jsonb_set(${machineAccounts.usage},
+            array[case when ${machineAccounts.authMethod} = 'setup_token' then 'checkedAt' else ${stamp}::text end],
+            to_jsonb(${at}::text))`,
+          })
           .where(and(eq(machineAccounts.machineId, machineId), inArray(machineAccounts.id, accountIds)));
       for (const kind of own)
         await db
           .update(machines)
           .set({
-            executors: sql`jsonb_set(${machines.executors}, array['ownUsage', ${kind}::text, 'checkedAt'], to_jsonb(${at}::text))`,
+            executors: sql`jsonb_set(${machines.executors}, array['ownUsage', ${kind}::text, ${stamp}::text], to_jsonb(${at}::text))`,
           })
           .where(eq(machines.id, machineId));
       asked.push(...ids);

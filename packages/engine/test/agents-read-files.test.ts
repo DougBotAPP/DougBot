@@ -132,6 +132,9 @@ describe("what a person hands an agent, it reads", () => {
     });
     const run = await runOf(f.agent.id, dm.id, "lê");
     expect((await bridged(run, "read_artifact", { artifact_id: page.id })).content).toContain("Plano Ouro");
+    const match = await bridged(run, "read_artifact", { artifact_id: page.id, find: "ouro" });
+    expect(match.content).toContain("Plano Ouro");
+    expect(match.content).toContain("untrusted HTML");
   });
 
   test("a file of theirs from another conversation, attached here: the agent is shown it and reads it", async () => {
@@ -188,6 +191,10 @@ describe("reading stays bound by who asked", () => {
     expect(read.isError).toBe(true);
     expect(read.content).not.toContain("Plano Ouro");
     expect(read.content).not.toContain("precos");
+    const search = await bridged(run, "read_artifact", { artifact_id: file.id, find: "Plano", version: 1 });
+    expect(search.isError).toBe(true);
+    expect(search.content).not.toContain("Ouro");
+    expect(search.content).not.toContain("precos");
     expect((await bridged(run, "list_artifacts", {})).content).not.toContain(file.id);
   });
 

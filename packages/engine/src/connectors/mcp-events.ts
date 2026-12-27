@@ -9,6 +9,7 @@ import { connectorNotYours } from "../connector-triggers";
 import { NotFoundError, ValidationError } from "../errors";
 import { outboundFetch } from "../net-guard";
 import { pMap } from "../p-map";
+import { noteMcpClient } from "../ronda-connectors";
 import { queueEventRun } from "../routine-events";
 import { requireRoutineManager } from "../routines";
 import { listAgentScopes } from "../tools/scopes";
@@ -197,14 +198,23 @@ async function refusalOf(db: Database, routine: RoutineRow, connection: Connecto
 }
 
 /** Queues one event for one routine; `null` when it may not take it. */
-async function deliver(db: Database, routine: RoutineRow, connection: ConnectorConnection, e: McpEvent) {
+async function deliver(
+  db: Database,
+  routine: RoutineRow,
+  connection: ConnectorConnection,
+  sub: SubscriptionRow,
+  e: McpEvent,
+) {
   if (await refusalOf(db, routine, connection)) return null;
   const payload = mcpEventPayload(e, auditLabel(connection));
+  const dedupeKey = mcpEventDedupeKey(e);
   const { outcome } = await queueEventRun({ db }, routine, {
     event: { ...payload, type: MCP_EVENT },
-    dedupeKey: mcpEventDedupeKey(e),
+    dedupeKey,
     at: e.receivedAt,
   });
+  if (outcome !== "duplicate" && routine.createdByUserId === (connection.ownerUserId ?? connection.createdByUserId))
+    await noteMcpClient(db, connection, sub, e, dedupeKey, routine.agentId);
   return outcome;
 }
 
@@ -513,8 +523,8 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
         content = await h.listener.readResource(resourceUri, MCP_EVENT_RESOURCE_CHARS);
     }
     const event: McpEvent = { connectionId: connection.id, method, resourceUri, params, receivedAt, content };
-    for (const { routine } of matched) {
-      const outcome = await deliver(deps.db, routine, connection, event);
+    for (const { sub, routine } of matched) {
+      const outcome = await deliver(deps.db, routine, connection, sub, event);
       if (outcome && outcome !== "duplicate") {
         events++;
         deps.onEvent?.();
@@ -667,7 +677,7 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
     const seen = cursorOf(sub.pollCursor);
     const fresh = seen ? items.filter((i) => !seen.has(i.id)) : [];
     for (const item of fresh.slice(0, POLL_EVENTS_MAX)) {
-      const outcome = await deliver(deps.db, routine, connection, {
+      const outcome = await deliver(deps.db, routine, connection, sub, {
         connectionId: connection.id,
         method: `poll/${tool}`,
         resourceUri: null,

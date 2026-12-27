@@ -11,6 +11,7 @@ import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
 import { parseRepo } from "./git/repos";
 import { can, requirePermission } from "./organizations";
+import { noteGitHubPull } from "./ronda-connectors";
 import { fireRoutineEvent, type RoutineEvent } from "./routines";
 
 const { webhookEndpoints } = schema;
@@ -435,6 +436,8 @@ export async function handleWebhook(
     );
     return { fired, event: frame.event };
   }
+  if (provider === "github" && headers.get("x-github-event") === "pull_request")
+    await noteGitHubPull(deps.db, payload, endpoint);
   const what = webhookEvent(provider, headers, payload);
   if (!what) return { fired: 0, event: null };
   const fired = await fireRoutineEvent(

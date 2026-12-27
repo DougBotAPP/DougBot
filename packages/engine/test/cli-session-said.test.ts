@@ -45,7 +45,32 @@ test("a block the clip cut stays and isn't counted as said", () => {
   expect(unsaid(headOf("10:01", all), all, "", first.said).head).toContain(FACTS.text);
 });
 
-test("a memory line given once isn't given again unless it changed; the paragraph on reading it goes once", () => {
+test("a temporary source restriction always travels and restores the normal rule on the next task", () => {
+  const first = unsaid(headOf("10:00", all), all, "", undefined);
+  const restricted = { ...FACTS, text: "Use only this chat for this request.", temporary: true };
+  const one = [WHO, restricted];
+  const second = unsaid(headOf("10:01", one), one, "", first.said);
+  const third = unsaid(headOf("10:02", one), one, "", second.said);
+  for (const turn of [second, third]) {
+    expect(turn.head).toContain(restricted.text);
+    expect(turn.head).not.toContain(FACTS.name);
+  }
+  const work = unsaid(headOf("10:03", all), all, "", third.said);
+  expect(work.head).toContain(FACTS.text);
+  expect(unsaid(headOf("10:04", all), all, "", work.said).head).not.toContain(FACTS.text);
+});
+
+test("two separate hand-offs can deliver the same answer to a resumed session", () => {
+  const reply = { name: "completed hand-offs", text: "Delivery confirmed.", temporary: true };
+  const first = unsaid(headOf("10:00", []), [], "", undefined, new Set(), [reply]);
+  const second = unsaid(headOf("10:01", []), [], "", first.said, new Set(), [reply]);
+  for (const turn of [first, second]) {
+    expect(turn.recall).toBe(reply.text);
+    expect(turn.said.standing).not.toHaveProperty(reply.name);
+  }
+});
+
+test("a memory line given once isn't given again unless it changed; the paragraph on how to read it goes once", () => {
   const line = `- [Ana, Dec 1] Price is 10 (id ${A})`;
   const first = unsaid(headOf("10:00", []), [], memory(line), undefined);
   expect(first.recall).toBe(memory(line));
@@ -80,4 +105,22 @@ test("the session's placeholder is filled in both of the shell's ways, and no lo
   expect(withSession(`a ${SESSION_PLACEHOLDER} b "\${DOUGBOT_SESSION}" $DOUGBOT_SESSIONS`, id)).toBe(
     `a ${id} b "${id}" $DOUGBOT_SESSIONS`,
   );
+});
+
+test("wiki and rule blocks are repeated only when changed and never parsed as memory", () => {
+  const page = { name: "wiki pages", text: `## Organization wiki\n## [[Price]]\n- Price is 5 (id ${A})` };
+  const rule = { name: "rules people gave you", text: `## Rules people gave you\n- Use BRL (id ${B})` };
+  const head = headOf("10:00", []);
+  const first = unsaid(head, [], "", undefined, undefined, [rule, page]);
+  expect(first.recall).toBe(`${rule.text}\n\n${page.text}`);
+  expect(first.said.memory).toEqual({});
+  const same = unsaid(head, [], "", first.said, undefined, [page]);
+  expect(same.head).toContain("Unchanged: wiki pages.");
+  expect(same.head).not.toContain(rule.name);
+  expect(same.recall).toBe("");
+  const changed = { ...page, text: page.text.replace("5 (id", "7 (id") };
+  expect(unsaid(head, [], "", same.said, undefined, [changed]).recall).toBe(changed.text);
+  const absent = unsaid(head, [], "", same.said);
+  expect(absent.head).toBe(head);
+  expect(absent.recall).toBe("");
 });

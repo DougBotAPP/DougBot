@@ -96,7 +96,7 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
   const [column, setColumn] = useState(0);
   const [index, setIndex] = useState(0);
   const first = slides[0];
-  const ratio = aspectRatio(first?.facts?.aspect ?? aspect);
+  const ratio = aspectRatio(first?.facts?.aspect ?? aspect ?? (first?.kind === "video" ? "16:9" : null));
   const width = genCardWidth(column, ratio);
   const height = Math.round(width / ratio);
   if (!first) return null;
@@ -157,12 +157,9 @@ function Foot({ slides, current }: { slides: GenSlide[]; current: GenSlide }) {
   if (!facts) return null;
   const label = models?.find((m) => m.id === facts.model)?.label ?? "";
   const many = slides.length > 1;
-  const what =
-    current.state === "waiting"
-      ? t("mediaGen.making")
-      : many
-        ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
-        : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
+  const what = many
+    ? t(current.kind === "video" ? "mediaGen.nVideos" : "mediaGen.nImages", { count: slides.length })
+    : t(current.kind === "video" ? "mediaGen.video" : "mediaGen.image");
   // A phone's card is narrow: the quality stays in the picture's screen.
   const line = [
     what,
@@ -275,7 +272,7 @@ function SlideView({
       width={width}
       height={height}
       onPress={open}
-      arriving={arriving && slide.kind === "image"}
+      arriving={arriving}
       onArrived={() => setArriving(false)}
     />
   );
