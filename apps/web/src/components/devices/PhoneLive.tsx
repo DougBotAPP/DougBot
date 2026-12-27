@@ -13,7 +13,7 @@ import {
   screenGesture,
 } from "@dougbot/client/lib/devices";
 import { firstName } from "@dougbot/client/lib/format";
-import { Button, Card, CardHeader, PixelSpinner } from "@dougbot/ui";
+import { Button, Card, CardHeader, onSight, PixelSpinner, sight } from "@dougbot/ui";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -25,7 +25,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
-import { SocketFactoryContext } from "@/realtime/context";
+import { SocketFactoryContext } from "@/realtime/socket-factory";
 import { useOrg } from "../org-context";
 
 /** The keys a keyboard presses on the phone; any other printable key types itself. */
@@ -33,6 +33,8 @@ const KEYS: Record<string, "enter" | "delete" | "back"> = { Enter: "enter", Back
 
 /** A phone's screen before its first picture: a common phone's shape. */
 const PHONE_SHAPE = { width: 9, height: 19.5 };
+/** Pre-serialized frame acknowledgement sent back to the viewer pacer. */
+const ACK_MSG = '{"type":"ack"}';
 
 /**
  * A phone's screen live on its page (bring your own devices): watching for whoever may use it, and control for
@@ -72,33 +74,58 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
     if (!p.mayUse || away) return;
     let done = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let ctx: CanvasRenderingContext2D | null = null;
+    let live = false;
+    let pendingAck = false;
+    let paused = sight() === "away" || sight() === "hidden";
     // A new stream (control taken, given back) shows nothing of its own until its first picture: an iPhone's test
     // helper starts in several seconds, and input before then would go nowhere.
     setView("connecting");
     const socket = createSocket(phoneScreenUrl(window.location, { orgId: org.id, phoneId: p.id, mode }));
     (socket as unknown as WebSocket).binaryType = "arraybuffer";
     socketRef.current = socket;
+    const offSight = onSight((state) => {
+      const nextPaused = state === "away" || state === "hidden";
+      if (nextPaused === paused) return;
+      paused = nextPaused;
+      if (!paused && pendingAck && !done && socket.readyState === 1) {
+        pendingAck = false;
+        socket.send(ACK_MSG);
+      }
+    });
     socket.onmessage = (ev) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
+      if (paused) {
+        pendingAck = true;
+        return;
+      }
       void createImageBitmap(new Blob([ev.data]))
         .then((bitmap) => {
           const canvas = canvasRef.current;
-          if (!done && canvas) {
+          if (!done && !paused && canvas) {
             if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
               canvas.width = bitmap.width;
               canvas.height = bitmap.height;
+              ctx = canvas.getContext("2d");
               setShape({ width: bitmap.width, height: bitmap.height });
+            } else {
+              ctx ??= canvas.getContext("2d");
             }
-            canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+            ctx?.drawImage(bitmap, 0, 0);
             attempts.current = 0;
-            setShown(true);
-            setView("live");
+            if (!live) {
+              live = true;
+              setShown(true);
+              setView("live");
+            }
           }
           bitmap.close();
         })
         .catch(() => undefined)
         .finally(() => {
-          if (!done && socket.readyState === 1) socket.send(JSON.stringify({ type: "ack" }));
+          if (done || socket.readyState !== 1) return;
+          if (paused) pendingAck = true;
+          else socket.send(ACK_MSG);
         });
     };
     socket.onclose = (ev) => {
@@ -122,6 +149,7 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
     };
     return () => {
       done = true;
+      offSight();
       clearTimeout(retry);
       socket.onclose = null;
       socket.onmessage = null;

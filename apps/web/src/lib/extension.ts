@@ -1,27 +1,13 @@
 import type { SocketFactory, SocketLike } from "@dougbot/client";
-import {
-  cleanAnnotations,
-  cleanViewport,
-  type PageAnnotation,
-  type PageRef,
-  type PageViewport,
-  pageRefOf,
-  plainPage,
-  tabInfo,
-} from "@dougbot/client/lib/page-ref";
+import type { PageAnnotation, PageRef, PageViewport } from "@dougbot/client/lib/page-ref";
 import { useSyncExternalStore } from "react";
-import { setPendingAnnotatedPage } from "./annotations";
 import { extensionOrigin, inExtension } from "./extension-env";
 
 /**
  * The site inside the DougBot browser extension's side panel (docs/adr/doug-0078-browser-extension.md). The panel
  * loads the site with `?surface=extension` in a frame; the site remembers it for the frame's life and talks to the
- * panel with `postMessage`, only with its parent and only when that parent is an extension page. The site never reads
- * a tab itself: it asks, and the panel reads the tab in the person's browser and answers with the page.
- *
- * Site → panel: `ready`, `read-page` (the tab beside, to send with the next message), `open` (a link, opened in a
- * tab beside the panel). Panel → site: `tab` (the tab beside: title and address, or null), `page` (what it read),
- * `page-error` (it couldn't: no permission yet, which the panel asks for itself, or a page it may not read).
+ * panel with `postMessage`, only with its parent and only when that parent is an extension page. The heavy message and
+ * tab-link bridge lives in `./extension-bridge.ts` and only loads when running inside the extension frame.
  */
 
 const TAG = "doug-extension";
@@ -51,6 +37,13 @@ export interface ExtensionAnnotating {
   failed: boolean;
 }
 
+export interface TabLinkState {
+  linkId: string;
+  allowed: boolean;
+  /** "Aprovar envios" (`approve`, the default) or "Automático" (`auto`): chosen in the panel. */
+  mode: "approve" | "auto";
+}
+
 let state: ExtensionPage = { tab: null, status: "idle", page: null, failed: false };
 let annotateState: ExtensionAnnotating = { active: false, capturing: false, annotations: [], failed: false };
 const listeners = new Set<() => void>();
@@ -77,64 +70,16 @@ let started = false;
 export function startExtensionBridge() {
   if (started || !inExtension()) return;
   started = true;
-  const origin = extensionOrigin();
   document.documentElement.dataset.surface = "extension";
-  window.addEventListener("message", (event) => {
-    if (event.origin !== origin || event.source !== window.parent) return;
-    const data = event.data as Record<string, unknown> | null;
-    if (data?.[TAG] !== 1) return;
-    if (data.type === "tab") {
-      set({ tab: tabInfo(data.tab) });
-    } else if (data.type === "page") {
-      const page = plainPage(data.page);
-      set(page ? { status: "ready", page, failed: false } : { status: "idle", page: null, failed: true });
-    } else if (data.type === "page-error") {
-      set({ status: state.page ? "ready" : "idle", failed: true });
-    } else if (data.type === "tab-link") {
-      const linkId = typeof data.linkId === "string" && /^[\w-]{8,64}$/.test(data.linkId) ? data.linkId : null;
-      setTabLink(
-        linkId ? { linkId, allowed: data.allowed === true, mode: data.mode === "auto" ? "auto" : "approve" } : null,
-      );
-    } else if (data.type === "tab-reply" && typeof data.id === "string") {
-      void answerTabCall(data.id, data.reply);
-    } else if (data.type === "annotate-state") {
-      const active = data.active === true;
-      setAnnotate({
-        active,
-        capturing: false,
-        annotations: active ? (cleanAnnotations(data.annotations) ?? []) : [],
-        failed: !active && typeof data.reason === "string",
-      });
-    } else if (data.type === "annotate-update") {
-      setAnnotate({
-        active: true,
-        annotations: cleanAnnotations(data.annotations) ?? [],
-        viewport: cleanViewport(data.viewport) ?? annotateState.viewport,
-        failed: false,
-      });
-    } else if (data.type === "annotate-captured") {
-      const page = pageRefOf({ page: data.page });
-      setAnnotate({ active: false, capturing: false, annotations: [], viewport: undefined, failed: !page });
-      if (page) {
-        let screenshot: File | null = null;
-        const mimeType =
-          typeof data.mimeType === "string" && /^image\/(jpeg|png|webp)$/.test(data.mimeType)
-            ? data.mimeType
-            : "image/jpeg";
-        if (data.screenshot instanceof ArrayBuffer && data.screenshot.byteLength > 0) {
-          screenshot = new File([data.screenshot], "anotacao-pagina.jpg", { type: mimeType });
-        } else if (ArrayBuffer.isView(data.screenshot) && data.screenshot.byteLength > 0) {
-          const view = data.screenshot;
-          const bytes = new Uint8Array(view.byteLength);
-          bytes.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
-          screenshot = new File([bytes], "anotacao-pagina.jpg", { type: mimeType });
-        }
-        set({ status: "idle", page: null, failed: false });
-        setPendingAnnotatedPage(page, screenshot);
-      }
-    }
-  });
-  post({ type: "ready" });
+  void import("./extension-bridge").then((m) =>
+    m.mountExtensionBridge({
+      getState: () => state,
+      setState: set,
+      getAnnotate: () => annotateState,
+      setAnnotate,
+      post,
+    }),
+  );
 }
 
 /** Asks the panel for the tab beside it; the page comes back as `page` (or `failed`). */
@@ -272,41 +217,6 @@ export function ticketedSocket(open: SocketFactory): SocketFactory {
   };
 }
 
-// ── The person's own browser for agents (docs/adr/doug-0079-person-browser.md) ────────────────────────────────────
-
-/**
- * The panel's link: its id for this opening and whether the person lets agents act in this window now. The app beats
- * it to the server while it is open (`useTabLinkBridge`), takes agents' calls from the realtime socket (`tab.call`),
- * hands them to the panel and posts the panel's answers: it never acts in a tab itself.
- */
-export interface TabLinkState {
-  linkId: string;
-  allowed: boolean;
-  /** "Aprovar envios" (`approve`, the default) or "Automático" (`auto`): chosen in the panel. */
-  mode: "approve" | "auto";
-}
-
-let tabLink: TabLinkState | null = null;
-let tabOrg: string | null = null;
-const tabListeners = new Set<() => void>();
-
-function setTabLink(next: TabLinkState | null) {
-  tabLink = next;
-  for (const l of tabListeners) l();
-}
-
-async function answerTabCall(id: string, reply: unknown) {
-  if (!tabOrg || !/^[0-9a-f-]{36}$/i.test(id)) return;
-  await fetch(`/api/app/organizations/${tabOrg}/tab-calls/${id}`, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ reply }),
-  }).catch(() => undefined);
-}
-
-const TAB_BEAT_MS = 30_000;
-
 /**
  * In the side panel only: keeps the panel's link alive in this workspace and relays agents' calls to the panel.
  * `onUserEvent`: the realtime connection's user events.
@@ -316,51 +226,15 @@ export function startTabLinkBridge(
   onUserEvent: (listener: (event: { type: string }) => void) => () => void,
 ): () => void {
   if (!inExtension()) return () => undefined;
-  tabOrg = orgId;
-  const base = `/api/app/organizations/${orgId}/tab-link`;
-  const send = (method: "PUT" | "DELETE", payload: Record<string, unknown>) =>
-    fetch(base, {
-      method,
-      credentials: "same-origin",
-      keepalive: method === "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    }).catch(() => undefined);
-  let sent: string | null = null;
-  const beat = () => {
-    if (tabLink) void send("PUT", { ...tabLink });
-    else if (sent) void send("DELETE", { linkId: sent });
-    sent = tabLink?.linkId ?? null;
-  };
-  const onChange = () => beat();
-  tabListeners.add(onChange);
-  beat();
-  const timer = window.setInterval(() => tabLink && beat(), TAB_BEAT_MS);
-  const leave = () => {
-    if (tabLink) void send("DELETE", { linkId: tabLink.linkId });
-  };
-  window.addEventListener("pagehide", leave);
-  const off = onUserEvent((raw) => {
-    const event = raw as { type: string; id?: unknown; linkId?: unknown; call?: unknown };
-    if (event.type !== "tab.call" || typeof event.id !== "string" || !tabLink) return;
-    if (event.linkId !== tabLink.linkId) return;
-    const id = event.id;
-    const hand = (call: unknown) => post({ type: "tab-call", id, call });
-    if (event.call && typeof event.call === "object") hand(event.call);
-    else
-      void fetch(`/api/app/organizations/${orgId}/tab-calls/${id}`, { credentials: "same-origin" })
-        .then((r) => (r.ok ? (r.json() as Promise<{ call: unknown }>) : null))
-        .then((out) => out && hand(out.call))
-        .catch(() => undefined);
+  let disposed = false;
+  let cleanup: (() => void) | null = null;
+  void import("./extension-bridge").then((m) => {
+    if (disposed) return;
+    cleanup = m.mountTabLinkBridge({ post }, orgId, onUserEvent);
   });
-  // Asks the panel for its link now: it may have said it before this workspace was open.
-  post({ type: "tab-link?" });
   return () => {
-    off();
-    tabListeners.delete(onChange);
-    window.clearInterval(timer);
-    window.removeEventListener("pagehide", leave);
-    leave();
-    if (tabOrg === orgId) tabOrg = null;
+    disposed = true;
+    cleanup?.();
+    cleanup = null;
   };
 }

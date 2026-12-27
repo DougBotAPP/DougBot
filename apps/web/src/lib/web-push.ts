@@ -2,7 +2,7 @@ import type { ApiClient, NotificationCount, NotificationEvent, PushDeviceInput }
 import type { AuthClient } from "@/auth/client";
 import { inDesktopApp } from "./desktop-env";
 import { inExtension } from "./extension-env";
-import { type PushOpen, pushOpenFrom } from "./push-open-core";
+import type { PushOpen } from "./push-open-core";
 
 /**
  * Notifications in this browser (Web Push, ADR 0071): the service worker at `/sw.js` (public/sw.js) shows what
@@ -148,71 +148,18 @@ export function inAppPath(url: unknown, origin: string): string | null {
   }
 }
 
-// ── The browser ─────────────────────────────────────────────────────────────
+// ── The browser (runtime split out into ./web-push-runtime) ─────────────────
 
-const SW_URL = "/sw.js";
 /** How long signing out waits for the server to forget this browser: a server that doesn't answer must not hold it. */
 export const SIGN_OUT_WAIT_MS = 5000;
-
-const permissionNow = (): NotificationPermission =>
-  typeof Notification === "undefined" ? "default" : Notification.permission;
-
-async function currentSubscription(): Promise<PushSubscription | null> {
-  const registration = await navigator.serviceWorker.getRegistration("/");
-  return registration ? registration.pushManager.getSubscription() : null;
-}
 
 /** How notifications stand in this browser, given the server's key (`null`: Web Push off on the server). */
 export async function readWebPushState(
   publicKey: string | null,
   env: PushEnvironment = readPushEnvironment(),
 ): Promise<WebPushState> {
-  const offered = canOfferWebPush(env);
-  const permission = offered ? permissionNow() : "default";
-  const subscribed =
-    offered && publicKey !== null && permission === "granted" && Boolean(await currentSubscription().catch(() => null));
-  return deriveWebPushState({ offered, publicKey, permission, subscribed });
-}
-
-async function forgetSubscription(api: ApiClient, subscription: PushSubscription) {
-  const endpoint = subscription.endpoint;
-  await subscription.unsubscribe().catch(() => false);
-  await api.push.unregister(endpoint).catch(() => {});
-}
-
-/**
- * Subscribes with the server's key (anew when the key changed) and tells the server. `undo`: a registration the
- * server refused unsubscribes here too, for a click turning it on (the switch then says what is true). The quiet
- * refresh keeps the subscription instead, so a server restarting, a rate limit or a moment offline never turns
- * someone's notifications off; the next page load sends it again.
- */
-async function subscribeAndSend(
-  api: ApiClient,
-  registration: ServiceWorkerRegistration,
-  publicKey: string,
-  locale: string,
-  undo: boolean,
-): Promise<void> {
-  let subscription = await registration.pushManager.getSubscription();
-  if (subscription && !sameKey(subscription.options.applicationServerKey, publicKey)) {
-    await forgetSubscription(api, subscription);
-    subscription = null;
-  }
-  subscription ??= await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: base64UrlToBytes(publicKey),
-  });
-  const body = subscriptionBody(subscription.toJSON(), locale);
-  if (!body) {
-    await subscription.unsubscribe().catch(() => false);
-    throw new Error("The browser's subscription has no keys");
-  }
-  try {
-    await api.push.register(body);
-  } catch (error) {
-    if (undo) await subscription.unsubscribe().catch(() => false);
-    throw error;
-  }
+  const { readWebPushStateImpl } = await import("./web-push-runtime");
+  return readWebPushStateImpl(publicKey, env);
 }
 
 /**
@@ -224,17 +171,14 @@ export async function enableWebPush(api: ApiClient, publicKey: string, locale: s
   const permission = await Notification.requestPermission();
   if (permission === "denied") return "denied";
   if (permission !== "granted") return "default";
-  await navigator.serviceWorker.register(SW_URL, { scope: "/" });
-  const registration = await navigator.serviceWorker.ready;
-  await subscribeAndSend(api, registration, publicKey, locale, true);
-  return "subscribed";
+  const { finishEnableWebPush } = await import("./web-push-runtime");
+  return finishEnableWebPush(api, publicKey, locale);
 }
 
 /** Turns notifications off in this browser: unsubscribed here, forgotten by the server. Never throws. */
 export async function disableWebPush(api: ApiClient): Promise<WebPushState> {
-  const subscription = await currentSubscription().catch(() => null);
-  if (subscription) await forgetSubscription(api, subscription);
-  return "default";
+  const { disableWebPushImpl } = await import("./web-push-runtime");
+  return disableWebPushImpl(api);
 }
 
 /**
@@ -247,17 +191,8 @@ export async function refreshWebPush(
   locale: string,
   env: PushEnvironment = readPushEnvironment(),
 ): Promise<void> {
-  try {
-    if (!canOfferWebPush(env) || permissionNow() !== "granted") return;
-    const registration = await navigator.serviceWorker.getRegistration("/");
-    if (!registration || !(await registration.pushManager.getSubscription())) return;
-    const publicKey = await api.push.webKey();
-    // Off on the server for now: the subscription stays, for when it is on again.
-    if (!publicKey) return;
-    await subscribeAndSend(api, registration, publicKey, locale, false);
-  } catch {
-    // Quiet, and the subscription stays: the next opening tries again.
-  }
+  const { refreshWebPushImpl } = await import("./web-push-runtime");
+  return refreshWebPushImpl(api, locale, env);
 }
 
 /**
@@ -266,11 +201,8 @@ export async function refreshWebPush(
  * `SIGN_OUT_WAIT_MS`.
  */
 export async function forgetWebPush(api: ApiClient): Promise<void> {
-  if (!canOfferWebPush(readPushEnvironment())) return;
-  await Promise.race([
-    Promise.all([clearAllShownPushes(), disableWebPush(api)]).catch(() => {}),
-    new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
-  ]);
+  const { forgetWebPushImpl } = await import("./web-push-runtime");
+  return forgetWebPushImpl(api);
 }
 
 /** Every sign-out (the account menu, a suspended workspace, an invitation's page) forgets this browser first. */
@@ -282,8 +214,8 @@ export function withWebPushSignOut(auth: AuthClient, api: ApiClient): AuthClient
       // subscription: only this account's registration goes, and what is shown stays theirs to read.
       const staying = (await api.account.deviceAccounts().catch(() => [])).some((a) => !a.current);
       if (staying) {
-        const endpoint = (await currentSubscription().catch(() => null))?.endpoint;
-        if (endpoint) await api.push.unregister(endpoint).catch(() => {});
+        const { unregisterCurrentWebPush } = await import("./web-push-runtime");
+        await unregisterCurrentWebPush(api);
       } else await forgetWebPush(api);
       await auth.signOut();
     },
@@ -301,8 +233,10 @@ export function listenForPushOpens(open: (click: PushOpen) => void): () => void 
   const onMessage = (event: MessageEvent) => {
     const data = event.data as { type?: unknown; url?: unknown; data?: unknown } | null;
     if (!data || data.type !== PUSH_OPEN_MESSAGE) return;
-    const click = pushOpenFrom(data, (url) => inAppPath(url, window.location.origin));
-    if (click) open(click);
+    void import("./push-open-core").then(({ pushOpenFrom }) => {
+      const click = pushOpenFrom(data, (url) => inAppPath(url, window.location.origin));
+      if (click) open(click);
+    });
   };
   container.addEventListener("message", onMessage);
   container.startMessages?.();
@@ -310,13 +244,6 @@ export function listenForPushOpens(open: (click: PushOpen) => void): () => void 
 }
 
 // ── Clear on read ───────────────────────────────────────────────────────────
-
-/**
- * A notification read, finished or snoozed anywhere (this tab, another browser, the phone) also leaves the
- * browser's list (ADR 0071). The server never sends browsers a "clear" push (a push that shows nothing ends
- * Safari's subscription and makes Chrome show its own notice), so open pages do it: the service worker shows
- * each push with its notification's id as the tag, and a page asks it to close the stale ones (public/sw.js).
- */
 
 /** Page → service worker: close the notifications shown with these tags. */
 export const PUSH_CLEAR_MESSAGE = "push-clear";
@@ -370,46 +297,12 @@ export function shownTagsOf(data: unknown): string[] {
   return Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === "string" && tag.length > 0) : [];
 }
 
-/** Read once per page load: what the browser offers doesn't change while it is open. */
-let offeredHere: boolean | undefined;
-
-/** The worker showing this site's notifications, when they are on in this browser (never the desktop app). */
-async function pushWorker(): Promise<ServiceWorker | null> {
-  offeredHere ??= canOfferWebPush(readPushEnvironment());
-  if (!offeredHere || permissionNow() !== "granted") return null;
-  const registration = await navigator.serviceWorker.getRegistration("/");
-  return registration?.active ?? null;
-}
-
-function askShownTags(worker: ServiceWorker): Promise<string[]> {
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const done = (tags: string[]) => {
-      clearTimeout(timer);
-      channel.port1.onmessage = null;
-      channel.port1.close();
-      resolve(tags);
-    };
-    timer = setTimeout(() => done([]), SHOWN_WAIT_MS);
-    channel.port1.onmessage = (event) => done(shownTagsOf(event.data));
-    try {
-      worker.postMessage({ type: PUSH_SHOWN_MESSAGE }, [channel.port2]);
-    } catch {
-      done([]);
-    }
-  });
-}
-
 /** Closes the notifications shown for these ids in this browser. Never throws. */
 export async function clearShownPushes(ids: readonly string[]): Promise<void> {
   const tags = [...new Set(ids.filter(isNotificationTag))];
   if (tags.length === 0) return;
-  try {
-    (await pushWorker())?.postMessage({ type: PUSH_CLEAR_MESSAGE, tags });
-  } catch {
-    // Quiet: the next sweep tries again.
-  }
+  const { clearShownPushTags } = await import("./web-push-runtime");
+  await clearShownPushTags(tags);
 }
 
 /**
@@ -417,29 +310,8 @@ export async function clearShownPushes(ids: readonly string[]): Promise<void> {
  * opening the app, whenever the tab comes back into view, and after the badge drops. Never throws.
  */
 export async function sweepStalePushes(api: ApiClient): Promise<void> {
-  try {
-    const worker = await pushWorker();
-    if (!worker) return;
-    const batches = staleBatches(await askShownTags(worker));
-    const stale: string[] = [];
-    for (const batch of batches) stale.push(...(await api.push.stale(batch)));
-    const tags = [...new Set(stale.filter(isNotificationTag))];
-    if (tags.length > 0) worker.postMessage({ type: PUSH_CLEAR_MESSAGE, tags });
-  } catch {
-    // Quiet: the next sweep tries again.
-  }
-}
-
-/** Takes every notification this site shows off the screen (signing out: they were the account's). Never throws. */
-async function clearAllShownPushes(): Promise<void> {
-  try {
-    const worker = await pushWorker();
-    if (!worker) return;
-    const tags = await askShownTags(worker);
-    if (tags.length > 0) worker.postMessage({ type: PUSH_CLEAR_MESSAGE, tags });
-  } catch {
-    // Quiet: signing out goes on.
-  }
+  const { sweepStalePushesImpl } = await import("./web-push-runtime");
+  return sweepStalePushesImpl(api);
 }
 
 /** The sweep the open workspace set up (`useWebPushClear`, which has the API); realtime asks for it by name. */

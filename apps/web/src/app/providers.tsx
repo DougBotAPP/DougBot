@@ -7,7 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import type { AuthClient } from "@/auth/client";
 import { AuthProvider } from "@/auth/context";
-import { useAppUpdate } from "@/lib/app-update";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { useUpdateCard } from "@/lib/release-notes";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastProvider, type ToastStore } from "@/lib/toast";
@@ -25,15 +25,14 @@ function UpdateCardHost() {
   );
 }
 
-const LazyAppUpdateCard = lazy(() => import("@/components/AppUpdateCard").then((m) => ({ default: m.AppUpdateCard })));
+const LazyDesktopUpdateHost = lazy(() => import("./DesktopUpdateHost").then((m) => ({ default: m.DesktopUpdateHost })));
 
-/** The desktop app's own new version (`lib/app-update.ts`): nothing loads until the app says one is out. */
+/** The desktop app's own new version (`lib/app-update.ts`): nothing loads outside the desktop shell. */
 function AppUpdateCardHost() {
-  const update = useAppUpdate();
-  if (!update) return null;
+  if (!inDesktopApp()) return null;
   return (
     <Suspense fallback={null}>
-      <LazyAppUpdateCard />
+      <LazyDesktopUpdateHost />
     </Suspense>
   );
 }

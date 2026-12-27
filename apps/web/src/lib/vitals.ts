@@ -30,9 +30,15 @@ export function webVitalsHost(): VitalsHost {
   const presence = (): AppPresence =>
     document.visibilityState === "hidden" ? "away" : !desktop || document.hasFocus() ? "front" : "between";
   let timed = document.visibilityState !== "hidden";
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") timed = false;
-  });
+  if (timed) {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") {
+        timed = false;
+        document.removeEventListener("visibilitychange", onHidden);
+      }
+    };
+    document.addEventListener("visibilitychange", onHidden);
+  }
   return {
     platform: desktop ? DESKTOP_PLATFORMS[desktop] : "web",
     now: () => performance.now(),

@@ -1,12 +1,17 @@
 import { useRemoveAgentPhoto, useSetAgentPhoto } from "@dougbot/client";
 import { Button, type PhotoMood } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentPictureStudio } from "@/components/AgentPictureStudio";
 import { useOrg } from "@/components/org-context";
-import { ImageCropDialog } from "@/components/ProfilePhoto";
 import { useToast } from "@/lib/toast";
+
+const LazyAgentPictureStudio = lazy(() =>
+  import("@/components/AgentPictureStudio").then((m) => ({ default: m.AgentPictureStudio })),
+);
+const LazyImageCropDialog = lazy(() =>
+  import("@/components/ProfilePhoto").then((m) => ({ default: m.ImageCropDialog })),
+);
 
 /** The cropped square (base64) as the file the photo endpoint takes (multipart, its `file` field). */
 export function blobOf(image: CroppedPhoto): Blob {
@@ -72,20 +77,28 @@ export function AgentPhotoBlock({
           </Button>
         </div>
       )}
-      {canEdit && <AgentPictureStudio agent={agent} open={studio} onClose={() => setStudio(false)} />}
-      <ImageCropDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t("photo.agent.dialogTitle")}
-        help={t("photo.help")}
-        placeholder={<AgentAvatar agentId={agent.id} name={agent.name} size="lg" />}
-        hasImage={Boolean(agent.photo)}
-        removeLabel={t("photo.agent.useBot")}
-        save={(image) => send.mutateAsync(photoForm(image))}
-        remove={() => remove.mutateAsync()}
-        onSaved={() => toast.show(t("photo.agent.saved"))}
-        onRemoved={() => toast.show(t("photo.agent.removed"))}
-      />
+      {canEdit && studio && (
+        <Suspense fallback={null}>
+          <LazyAgentPictureStudio agent={agent} open onClose={() => setStudio(false)} />
+        </Suspense>
+      )}
+      {open && (
+        <Suspense fallback={null}>
+          <LazyImageCropDialog
+            open
+            onClose={() => setOpen(false)}
+            title={t("photo.agent.dialogTitle")}
+            help={t("photo.help")}
+            placeholder={<AgentAvatar agentId={agent.id} name={agent.name} size="lg" />}
+            hasImage={Boolean(agent.photo)}
+            removeLabel={t("photo.agent.useBot")}
+            save={(image) => send.mutateAsync(photoForm(image))}
+            remove={() => remove.mutateAsync()}
+            onSaved={() => toast.show(t("photo.agent.saved"))}
+            onRemoved={() => toast.show(t("photo.agent.removed"))}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
