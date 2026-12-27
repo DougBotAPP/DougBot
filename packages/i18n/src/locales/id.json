@@ -20162,6 +20162,18 @@
       "badWidth": "Ukuran gambar itu tidak valid.",
       "fileRemoved": "File untuk versi ini telah dihapus.",
       "badTimeline": "Linimasa editan itu tidak valid.",
+      "generationFailed": "Pembuatan gagal. Periksa adegan ini dan coba lagi.",
+      "generationMismatch": "Tanda terima ini untuk pembuatan lain. Periksa dompet Anda sebelum mencoba lagi.",
+      "invalidOutput": "Papan cerita dari AI belum lengkap. Buat ulang papan cerita.",
+      "invalidShot": "Periksa deskripsi dan durasi adegan.",
+      "quoteChanged": "Adegan atau harga telah berubah. Periksa perkiraan biaya terbaru sebelum mengonfirmasi.",
+      "unknownPrice": "Harga adegan ini belum tersedia. Coba lagi nanti.",
+      "approvedScene": "Buka kembali adegan yang disetujui sebelum mengubah bagian ini.",
+      "badArea": "Pilih area di dalam bingkai video.",
+      "badFilm": "Periksa judul video, nomor bagian, dan jumlah bagian.",
+      "badScenes": "Sesuaikan potongan agar seluruh video tercakup tanpa celah atau tumpang tindih.",
+      "duplicatePart": "Bagian ini sedang ditinjau. Kirim hasil suntingan baru sebagai versi lain.",
+      "staleScenes": "Adegan telah berubah. Muat ulang tinjauan sebelum melanjutkan.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "signature": {

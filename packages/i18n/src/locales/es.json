@@ -21285,6 +21285,18 @@
       "badWidth": "Ese tamaño de imagen no es válido.",
       "fileRemoved": "Se quitó el archivo de esta versión.",
       "badTimeline": "Esa línea de tiempo de la edición no es válida.",
+      "generationFailed": "No se pudo generar el vídeo. Revisa la escena y vuelve a intentarlo.",
+      "generationMismatch": "El recibo corresponde a otra generación. Revisa tu cartera antes de volver a intentarlo.",
+      "invalidOutput": "La IA devolvió un guion gráfico incompleto. Vuelve a generarlo.",
+      "invalidShot": "Revisa la descripción y la duración de la escena.",
+      "quoteChanged": "La escena o el precio ha cambiado. Revisa el nuevo presupuesto antes de confirmar.",
+      "unknownPrice": "El precio de esta escena no está disponible. Inténtalo más tarde.",
+      "approvedScene": "Vuelve a abrir la escena aprobada antes de cambiar este fragmento.",
+      "badArea": "Selecciona un área dentro del fotograma.",
+      "badFilm": "Revisa el título del vídeo, el número de la parte y el total de partes.",
+      "badScenes": "Ajusta los cortes para cubrir todo el vídeo sin huecos ni solapamientos.",
+      "duplicatePart": "Esta parte ya está en revisión. Envía el nuevo montaje como otra versión.",
+      "staleScenes": "Las escenas han cambiado. Actualiza la revisión antes de continuar.",
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "signature": {

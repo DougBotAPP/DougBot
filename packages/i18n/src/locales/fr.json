@@ -21338,6 +21338,18 @@
       "badWidth": "Cette taille d'image n'est pas valide.",
       "fileRemoved": "Le fichier de cette version a été retiré.",
       "badTimeline": "Cette timeline du montage n'est pas valide.",
+      "generationFailed": "La génération a échoué. Vérifiez la scène et réessayez.",
+      "generationMismatch": "Le reçu concerne une autre génération. Vérifiez votre portefeuille avant de réessayer.",
+      "invalidOutput": "Le storyboard généré par l’IA est incomplet. Relancez la génération.",
+      "invalidShot": "Vérifiez la description et la durée de la scène.",
+      "quoteChanged": "La scène ou le prix a changé. Vérifiez le nouveau devis avant de confirmer.",
+      "unknownPrice": "Le prix de cette scène est indisponible. Réessayez plus tard.",
+      "approvedScene": "Rouvrez la scène approuvée avant de modifier ce passage.",
+      "badArea": "Sélectionnez une zone dans le cadre de la vidéo.",
+      "badFilm": "Vérifiez le titre de la vidéo, le numéro de la partie et le nombre total de parties.",
+      "badScenes": "Ajustez les coupes pour couvrir toute la vidéo sans vide ni chevauchement.",
+      "duplicatePart": "Cette partie est déjà en cours de révision. Envoyez le nouveau montage comme autre version.",
+      "staleScenes": "Les scènes ont changé. Actualisez la révision avant de continuer.",
       "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
     "signature": {

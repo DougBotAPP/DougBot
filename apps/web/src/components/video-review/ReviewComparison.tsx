@@ -142,6 +142,8 @@ function Locator({ note, box }: { note: VideoReviewNote; box: RefObject<HTMLDivE
       if (!width || !height) return;
       const scale = Math.min(parent.clientWidth / width, parent.clientHeight / height);
       setFrame({
+        boxWidth: parent.clientWidth,
+        boxHeight: parent.clientHeight,
         left: (parent.clientWidth - width * scale) / 2,
         top: (parent.clientHeight - height * scale) / 2,
         width: width * scale,

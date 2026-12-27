@@ -4,18 +4,21 @@ import type { ReviewWords } from "./words";
 import "./frame-mark.css";
 
 export type FrameSpot = Pick<VideoReviewNote, "x" | "y" | "areaWidth" | "areaHeight">;
-export type FrameBox = Pick<DOMRect, "left" | "top" | "width" | "height">;
+export type FrameBox = Pick<DOMRect, "left" | "top" | "width" | "height"> & { boxWidth: number; boxHeight: number };
 type Point = { x: number; y: number };
 
 /** The visible frame in the player's coordinates, excluding the bars left by object-fit: contain. */
 export function frameBoxOf(video: HTMLVideoElement | null): FrameBox | null {
   const box = video?.parentElement?.getBoundingClientRect();
   const own = video?.getBoundingClientRect();
-  if (!video || !box || !own?.width || !own.height || !video.videoWidth || !video.videoHeight) return null;
+  if (!video || !box?.width || !box.height || !own?.width || !own.height || !video.videoWidth || !video.videoHeight)
+    return null;
   const scale = Math.min(own.width / video.videoWidth, own.height / video.videoHeight);
   const width = video.videoWidth * scale;
   const height = video.videoHeight * scale;
   return {
+    boxWidth: box.width,
+    boxHeight: box.height,
     left: own.left - box.left + (own.width - width) / 2,
     top: own.top - box.top + (own.height - height) / 2,
     width,
@@ -164,8 +167,12 @@ export function useFrameSelection(
 export function FrameMark({ frame, spot, draft }: { frame: FrameBox; spot: FrameSpot; draft?: boolean }) {
   const { x, y, areaWidth, areaHeight } = spot;
   if (x == null || y == null) return null;
-  const left = frame.left + x * frame.width;
-  const top = frame.top + y * frame.height;
+  // Keep the marker inside the picture between a layout change and the next ResizeObserver callback.
+  if (!frame.boxWidth || !frame.boxHeight) return null;
+  const horizontal = (px: number) => `${(100 * px) / frame.boxWidth}%`;
+  const vertical = (px: number) => `${(100 * px) / frame.boxHeight}%`;
+  const left = horizontal(frame.left + x * frame.width);
+  const top = vertical(frame.top + y * frame.height);
   if (!areaWidth || !areaHeight) {
     return <span className="vr-ring" data-draft={draft} aria-hidden="true" style={{ left, top }} />;
   }
@@ -174,7 +181,7 @@ export function FrameMark({ frame, spot, draft }: { frame: FrameBox; spot: Frame
       className="vr-area"
       data-draft={draft}
       aria-hidden="true"
-      style={{ left, top, width: areaWidth * frame.width, height: areaHeight * frame.height }}
+      style={{ left, top, width: horizontal(areaWidth * frame.width), height: vertical(areaHeight * frame.height) }}
     />
   );
 }
