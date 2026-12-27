@@ -1,6 +1,7 @@
 import { canTalk } from "@dougbot/client/lib/audience";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { useMemo } from "react";
 import { useOrg } from "@/providers/org";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { useConversations, useHiddenAgents } from "../shared/queries";
@@ -28,12 +29,14 @@ export function useLabSource(): ConversationRow[] {
   const list = useConversations();
   const { hidden } = useHiddenAgents();
   const hideGeneral = useHidesQuietGeneral();
-  const rightHand = rightHandOf(dir.agents);
-  const rows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
-  return [
-    ...withoutQuietGeneral(rows, hideGeneral).filter(
-      (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
-    ),
-    ...agentStarters(dir.agents, hidden),
-  ];
+  return useMemo(() => {
+    const rightHand = rightHandOf(dir.agents);
+    const rows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
+    return [
+      ...withoutQuietGeneral(rows, hideGeneral).filter(
+        (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
+      ),
+      ...agentStarters(dir.agents, hidden),
+    ];
+  }, [dir.agents, list.rows, hidden, hideGeneral]);
 }

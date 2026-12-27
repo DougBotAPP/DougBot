@@ -11,6 +11,7 @@ import {
 import { UUID } from "../../authority";
 import { NotFoundError } from "../../errors";
 import { connectorBudgetLeft } from "../../limits";
+import { pMap } from "../../p-map";
 import { fireRoutineEvent } from "../../routines";
 import { replyThreadOf } from "../../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolPreview, ToolSource } from "../../tools/types";
@@ -360,20 +361,24 @@ export async function pollTelegramBots(deps: ConnectorDeps): Promise<number> {
         eq(connectorConnections.status, "active"),
       ),
     );
-  let fired = 0;
-  for (const bot of bots) {
-    const secret = await openConnectionSecret(deps.keyWrappers, bot).catch(() => null);
-    if (!secret?.apiKey || secret.webhookSecret) continue;
-    try {
-      const heard = await pollTelegram(deps.db, bot, secret, deps.http ?? fetch);
-      fired += await fireTelegramRoutines(deps.db, bot, heard);
-    } catch (error) {
-      if (error instanceof NativeError && error.code === "connector.needs_reconnect") {
-        await markToReconnect(deps.db, bot, error.message);
+  const counts = await pMap(
+    bots,
+    async (bot) => {
+      const secret = await openConnectionSecret(deps.keyWrappers, bot).catch(() => null);
+      if (!secret?.apiKey || secret.webhookSecret) return 0;
+      try {
+        const heard = await pollTelegram(deps.db, bot, secret, deps.http ?? fetch);
+        return await fireTelegramRoutines(deps.db, bot, heard);
+      } catch (error) {
+        if (error instanceof NativeError && error.code === "connector.needs_reconnect") {
+          await markToReconnect(deps.db, bot, error.message);
+        }
+        return 0;
       }
-    }
-  }
-  return fired;
+    },
+    12,
+  );
+  return counts.reduce((sum, n) => sum + n, 0);
 }
 
 // ── Meta's callbacks (ADR 0170 §8) ──────────────────────────────────────────

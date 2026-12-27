@@ -6,7 +6,7 @@ import {
   type DesktopLookReply,
   type PubSub,
 } from "@dougbot/adapters";
-import { recordAudit } from "../audit";
+import { recordAuditBatch } from "../audit";
 import { UUID } from "../authority";
 import { handedBackSince, markPageRead, requirePageRead, waitIfPersonInControl } from "../browser/handoff";
 import { agentFolderPath, MAX_PAGE_TEXT, MAX_PLAN_STEPS } from "../browser/tools";
@@ -265,19 +265,21 @@ function trailOf(report: PlanReport) {
  * in the agent's folder, for whoever watches what agents run.
  */
 async function auditOpened(ctx: ToolContext, machineId: string, opened: DesktopAction[]) {
-  for (const a of opened) {
-    if (a.kind !== "launch" && a.kind !== "open_file") continue;
-    await recordAudit(ctx.db, {
-      orgId: ctx.orgId,
-      actor: { type: "agent", id: ctx.agentId },
+  const entries = opened
+    .filter(
+      (a): a is Extract<DesktopAction, { kind: "launch" | "open_file" }> =>
+        a.kind === "launch" || a.kind === "open_file",
+    )
+    .map((a) => ({
+      actor: { type: "agent" as const, id: ctx.agentId },
       action: a.kind === "launch" ? "desktop.app_opened" : "desktop.file_opened",
       target: { type: "machine", id: machineId },
       details: {
         ...(a.kind === "launch" ? { app: a.app } : { path: a.path }),
         ...(ctx.runId ? { runId: ctx.runId } : {}),
       },
-    }).catch(() => {});
-  }
+    }));
+  if (entries.length > 0) await recordAuditBatch(ctx.db, ctx.orgId, entries).catch(() => {});
 }
 
 /**

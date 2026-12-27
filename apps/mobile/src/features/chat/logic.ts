@@ -1128,16 +1128,36 @@ function atMentions(text: string, out: Inline[], kind: "text" | "bold" | "italic
 
 /** Only these open from a message; anything else stays plain text. */
 const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
+const TRAILING_URL_PUNCT = /[.,;:!?'"]/;
 /** A bare address ends before trailing punctuation, and before a ")" it did not open. */
 function trimUrl(url: string) {
   let end = url.length;
-  const count = (ch: string) => url.slice(0, end).split(ch).length - 1;
+  let open = -1;
+  let close = 0;
   while (end > 0) {
     const ch = url[end - 1] ?? "";
-    if (/[.,;:!?'"]/.test(ch) || (ch === ")" && count("(") < count(")"))) end--;
-    else break;
+    if (TRAILING_URL_PUNCT.test(ch)) {
+      end--;
+      continue;
+    }
+    if (ch === ")") {
+      if (open < 0) {
+        open = 0;
+        for (let i = 0; i < end; i++) {
+          const code = url.charCodeAt(i);
+          if (code === 40) open++;
+          else if (code === 41) close++;
+        }
+      }
+      if (open < close) {
+        end--;
+        close--;
+        continue;
+      }
+    }
+    break;
   }
-  return url.slice(0, end);
+  return end === url.length ? url : url.slice(0, end);
 }
 
 /** Words under a mark, with their bare addresses still links (`**https://…**`), as on the web. */

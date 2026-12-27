@@ -2,6 +2,7 @@ import {
   COMPOSIO_MAIL_TRIGGERS,
   type ComposioMailToolkit,
   type ComposioWebhookEvent,
+  type MailAccountRef,
   MailAuthError,
   type MailPoller,
   type MailSummary,
@@ -11,6 +12,7 @@ import { countComposio } from "../connector-usage";
 import { markComposioAccountBroken } from "../connectors/composio";
 import { NotFoundError } from "../errors";
 import { cutText } from "../format";
+import { pMap } from "../p-map";
 import { type EventMerge, holdForNextRun, queueEventRun, type RoutineEventPayload } from "../routine-events";
 import { hasScope } from "../tools/scopes";
 import { neutralizeUntrusted } from "../untrusted";
@@ -378,41 +380,52 @@ export async function pollGoogleMailboxByAddress(
         or(eq(mailWatches.status, "active"), eq(mailWatches.status, "error")),
       ),
     );
-  let checked = 0;
+  const refPromises = new Map<string, Promise<MailAccountRef>>();
+  const refFor = (account: typeof mailAccounts.$inferSelect) => {
+    let p = refPromises.get(account.id);
+    if (!p) {
+      p = accountRef(deps, account);
+      refPromises.set(account.id, p);
+    }
+    return p;
+  };
   let fired = 0;
   let failed = 0;
-  for (const { watch, account } of rows) {
-    checked++;
-    try {
-      const ref = await accountRef(deps, account);
-      const state = watch.cursor ? { lastUid: 0, uidValidity: 0, cursor: watch.cursor } : null;
-      const r = await poller.newMessages(ref, watch.folder, state, { limit: 50 });
-      // The cursor moves only once the mail is in: a failed ingest fetches the same messages again.
-      const ingested = r.messages.length > 0 ? await ingestMail(deps, watch.id, r.messages) : null;
-      await deps.db
-        .update(mailWatches)
-        .set({
-          cursor: r.state.cursor ?? watch.cursor,
-          lastCheckedAt: now,
-          status: "active",
-          lastError: null,
-          updatedAt: now,
-        })
-        .where(eq(mailWatches.id, watch.id));
-      if (ingested?.fired) fired++;
-    } catch (error) {
-      failed++;
-      if (error instanceof MailAuthError) {
-        await markNeedsReconnect(deps.db, account.id, error.message);
-      } else {
+  await pMap(
+    rows,
+    async ({ watch, account }) => {
+      try {
+        const ref = await refFor(account);
+        const state = watch.cursor ? { lastUid: 0, uidValidity: 0, cursor: watch.cursor } : null;
+        const r = await poller.newMessages(ref, watch.folder, state, { limit: 50 });
+        // The cursor moves only once the mail is in: a failed ingest fetches the same messages again.
+        const ingested = r.messages.length > 0 ? await ingestMail(deps, watch.id, r.messages) : null;
         await deps.db
           .update(mailWatches)
-          .set({ status: "error", lastError: String(error).slice(0, 300), updatedAt: now })
+          .set({
+            cursor: r.state.cursor ?? watch.cursor,
+            lastCheckedAt: now,
+            status: "active",
+            lastError: null,
+            updatedAt: now,
+          })
           .where(eq(mailWatches.id, watch.id));
+        if (ingested?.fired) fired++;
+      } catch (error) {
+        failed++;
+        if (error instanceof MailAuthError) {
+          await markNeedsReconnect(deps.db, account.id, error.message);
+        } else {
+          await deps.db
+            .update(mailWatches)
+            .set({ status: "error", lastError: String(error).slice(0, 300), updatedAt: now })
+            .where(eq(mailWatches.id, watch.id));
+        }
       }
-    }
-  }
-  return { checked, fired, failed };
+    },
+    12,
+  );
+  return { checked: rows.length, fired, failed };
 }
 
 /** Renews Gmail `users.watch` registrations that are unset or expire within 6 days (max Gmail watch lifetime: 7 days). */
@@ -452,29 +465,33 @@ export async function renewGoogleMailWatches(
   }
   let renewed = 0;
   let failed = 0;
-  for (const { account, watchIds, missingCursorIds } of byAccount.values()) {
-    try {
-      const ref = await accountRef(deps, account);
-      if (!ref.accessToken) throw new MailAuthError("Missing Google Workspace access token");
-      const res = await watchFn(ref.accessToken, topicName);
-      await deps.db
-        .update(mailWatches)
-        .set({ pushExpiresAt: res.expiration, updatedAt: now })
-        .where(inArray(mailWatches.id, watchIds));
-      if (res.historyId && missingCursorIds.length > 0) {
+  await pMap(
+    [...byAccount.values()],
+    async ({ account, watchIds, missingCursorIds }) => {
+      try {
+        const ref = await accountRef(deps, account);
+        if (!ref.accessToken) throw new MailAuthError("Missing Google Workspace access token");
+        const res = await watchFn(ref.accessToken, topicName);
         await deps.db
           .update(mailWatches)
-          .set({ cursor: res.historyId, updatedAt: now })
-          .where(and(inArray(mailWatches.id, missingCursorIds), isNull(mailWatches.cursor)));
+          .set({ pushExpiresAt: res.expiration, updatedAt: now })
+          .where(inArray(mailWatches.id, watchIds));
+        if (res.historyId && missingCursorIds.length > 0) {
+          await deps.db
+            .update(mailWatches)
+            .set({ cursor: res.historyId, updatedAt: now })
+            .where(and(inArray(mailWatches.id, missingCursorIds), isNull(mailWatches.cursor)));
+        }
+        renewed += watchIds.length;
+      } catch (error) {
+        failed++;
+        if (error instanceof MailAuthError) {
+          await markNeedsReconnect(deps.db, account.id, error.message);
+        }
       }
-      renewed += watchIds.length;
-    } catch (error) {
-      failed++;
-      if (error instanceof MailAuthError) {
-        await markNeedsReconnect(deps.db, account.id, error.message);
-      }
-    }
-  }
+    },
+    12,
+  );
   return { renewed, failed };
 }
 
@@ -498,20 +515,64 @@ export async function reconcileComposioAccounts(deps: MailDeps) {
     .from(mailAccounts)
     .where(and(eq(mailAccounts.via, "composio"), isNull(mailAccounts.revokedAt)))
     .limit(500);
-  let checked = 0;
+  const abandonedIds: string[] = [];
+  const toCheck: (typeof rows)[number][] = [];
   for (const row of rows) {
     if (row.status === "pending" && now.getTime() - row.createdAt.getTime() > PENDING_TTL_MS) {
-      await deps.db
-        .update(mailAccounts)
-        .set({ revokedAt: now, lastError: "abandoned", updatedAt: now })
-        .where(eq(mailAccounts.id, row.id));
+      abandonedIds.push(row.id);
       continue;
     }
     if (!row.externalAccountId) continue;
-    checked++;
-    await applyComposioStateFor(deps, row).catch((error: unknown) => {
-      failed.push({ orgId: row.orgId, accountId: row.id, error: String(error) });
-    });
+    toCheck.push(row);
   }
-  return { checked, failed };
+  if (abandonedIds.length > 0) {
+    await deps.db
+      .update(mailAccounts)
+      .set({ revokedAt: now, lastError: "abandoned", updatedAt: now })
+      .where(inArray(mailAccounts.id, abandonedIds));
+  }
+  const activeKnown: { index: number; row: (typeof rows)[number] }[] = [];
+  const activatingByOrg = new Map<string, { index: number; row: (typeof rows)[number] }[]>();
+  for (const [index, row] of toCheck.entries()) {
+    if (row.status === "active" && row.address !== "") {
+      activeKnown.push({ index, row });
+    } else {
+      const list = activatingByOrg.get(row.orgId);
+      if (list) list.push({ index, row });
+      else activatingByOrg.set(row.orgId, [{ index, row }]);
+    }
+  }
+  const failures = new Map<number, { orgId: string; accountId: string; error: string }>();
+  // Active accounts with a known address only check status and update their own row, so all run concurrently.
+  await pMap(
+    activeKnown,
+    async ({ index, row }) => {
+      try {
+        await applyComposioStateFor(deps, row);
+      } catch (error: unknown) {
+        failures.set(index, { orgId: row.orgId, accountId: row.id, error: String(error) });
+      }
+    },
+    12,
+  );
+  // Pending / reconnecting accounts may claim an email address unique per workspace (`assertAddressFree`), so
+  // rows within the same workspace run sequentially while distinct workspaces reconcile concurrently.
+  await pMap(
+    [...activatingByOrg.values()],
+    async (orgRows) => {
+      for (const { index, row } of orgRows) {
+        try {
+          await applyComposioStateFor(deps, row);
+        } catch (error: unknown) {
+          failures.set(index, { orgId: row.orgId, accountId: row.id, error: String(error) });
+        }
+      }
+    },
+    12,
+  );
+  for (let i = 0; i < toCheck.length; i++) {
+    const failure = failures.get(i);
+    if (failure) failed.push(failure);
+  }
+  return { checked: toCheck.length, failed };
 }

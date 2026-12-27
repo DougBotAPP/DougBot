@@ -1,5 +1,6 @@
 import { type ZimMedia, ZimMediaError } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { pMap } from "../p-map";
 import type { WalletServiceId } from "./services";
 
 const { walletCharges, walletRelayHolds } = schema;
@@ -349,57 +350,77 @@ export function createWalletCharges(deps: {
           .groupBy(walletCharges.batchId, walletCharges.wallet, walletCharges.service)
           .orderBy(sql`min(${walletCharges.createdAt})`)
           .limit(BATCHES_PER_TICK);
+        // Batches within each wallet stay strictly sequential so `sentHere` and `note` observe monotonic balances,
+        // while distinct wallets settle concurrently.
+        const byWallet = new Map<string, typeof batches>();
         for (const batch of batches) {
-          const batchId = batch.batchId as string;
-          try {
-            const asked = now();
-            const result = await media.chargeUsage(batch.wallet, {
-              idempotencyKey: batchId,
-              service: batch.service,
-              costNanoUsd: Number(batch.cost),
-              calls: Number(batch.calls),
-            });
-            await db
-              .update(walletCharges)
-              .set({ sentAt: new Date(now()), credits: result.credits })
-              .where(eq(walletCharges.batchId, batchId));
-            const held = [...(sentHere.get(batch.wallet) ?? []), batchId];
-            sentHere.set(batch.wallet, held);
-            note(batch.wallet, result.balance, asked, held);
-            sentBatches++;
-            charged += result.credits;
-          } catch (error) {
-            if (error instanceof ZimMediaError && error.status === 404) {
-              if (!saidNoMeter) {
-                saidNoMeter = true;
-                deps.log?.warn("Doug Wallet: the wallet service has no usage meter yet; charges wait for it", {
-                  batches: batches.length,
-                });
-              }
-              break;
-            }
-            if (refusedForGood(error)) {
-              // Sent again it would be refused again, every tick, ahead of the batches behind it: parked, out of
-              // the ticks and of what the wallet owes.
-              await db
-                .update(walletCharges)
-                .set({ failedAt: new Date(now()) })
-                .where(eq(walletCharges.batchId, batchId));
-              deps.log?.warn("Doug Wallet: the wallet service refused a batch of charges; it is parked", {
-                service: batch.service,
-                status: error.status,
-                error: error.message,
-              });
-              continue;
-            }
-            deps.log?.warn("Doug Wallet: a batch of charges wasn't taken; it goes again with the same key", {
-              service: batch.service,
-              error: error instanceof Error ? error.message : String(error),
-            });
-            // The wallet service is down: the rest wait for the next tick.
-            if (!(error instanceof ZimMediaError) || error.status >= 500) break;
-          }
+          const list = byWallet.get(batch.wallet);
+          if (list) list.push(batch);
+          else byWallet.set(batch.wallet, [batch]);
         }
+        let stopAll = false;
+        await pMap(
+          [...byWallet.values()],
+          async (walletBatches) => {
+            for (const batch of walletBatches) {
+              if (stopAll) break;
+              const batchId = batch.batchId as string;
+              try {
+                const asked = now();
+                const result = await media.chargeUsage(batch.wallet, {
+                  idempotencyKey: batchId,
+                  service: batch.service,
+                  costNanoUsd: Number(batch.cost),
+                  calls: Number(batch.calls),
+                });
+                await db
+                  .update(walletCharges)
+                  .set({ sentAt: new Date(now()), credits: result.credits })
+                  .where(eq(walletCharges.batchId, batchId));
+                const held = [...(sentHere.get(batch.wallet) ?? []), batchId];
+                sentHere.set(batch.wallet, held);
+                note(batch.wallet, result.balance, asked, held);
+                sentBatches++;
+                charged += result.credits;
+              } catch (error) {
+                if (error instanceof ZimMediaError && error.status === 404) {
+                  stopAll = true;
+                  if (!saidNoMeter) {
+                    saidNoMeter = true;
+                    deps.log?.warn("Doug Wallet: the wallet service has no usage meter yet; charges wait for it", {
+                      batches: batches.length,
+                    });
+                  }
+                  break;
+                }
+                if (refusedForGood(error)) {
+                  // Sent again it would be refused again, every tick, ahead of the batches behind it: parked, out of
+                  // the ticks and of what the wallet owes.
+                  await db
+                    .update(walletCharges)
+                    .set({ failedAt: new Date(now()) })
+                    .where(eq(walletCharges.batchId, batchId));
+                  deps.log?.warn("Doug Wallet: the wallet service refused a batch of charges; it is parked", {
+                    service: batch.service,
+                    status: error.status,
+                    error: error.message,
+                  });
+                  continue;
+                }
+                deps.log?.warn("Doug Wallet: a batch of charges wasn't taken; it goes again with the same key", {
+                  service: batch.service,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+                // The wallet service is down: the rest wait for the next tick.
+                if (!(error instanceof ZimMediaError) || error.status >= 500) {
+                  stopAll = true;
+                  break;
+                }
+              }
+            }
+          },
+          12,
+        );
       } catch (error) {
         deps.log?.warn("Doug Wallet: charging failed", {
           error: error instanceof Error ? error.message : String(error),

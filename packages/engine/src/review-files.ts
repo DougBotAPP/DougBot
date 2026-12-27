@@ -1,5 +1,5 @@
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
-import { type AuditEntry, recordAudit } from "./audit";
+import { type AuditEntry, recordAuditBatch } from "./audit";
 
 const { artifacts, artifactVersions, videoReviews, videoReviewVersions } = schema;
 
@@ -75,6 +75,7 @@ export async function archiveReviewsForRemovedArtifacts(
   );
   const now = new Date();
   let archived = 0;
+  const auditEntries: Omit<AuditEntry, "orgId">[] = [];
   for (const r of candidates) {
     const files = versionFileIds(r.medium, r);
     if (files.some((id) => live.has(id))) continue;
@@ -85,8 +86,7 @@ export async function archiveReviewsForRemovedArtifacts(
       .returning({ id: videoReviews.id });
     if (updated.length === 0) continue;
     archived++;
-    await recordAudit(tx, {
-      orgId,
+    auditEntries.push({
       actor,
       action: "video_review.archived",
       target: { type: "video_review", id: r.id },
@@ -94,6 +94,7 @@ export async function archiveReviewsForRemovedArtifacts(
       details: { title: r.title, reason: REVIEW_ARCHIVED_FILES_REMOVED, version: r.version },
     });
   }
+  await recordAuditBatch(tx, orgId, auditEntries);
   return archived;
 }
 
@@ -141,6 +142,7 @@ export async function reopenReviewsForRestoredArtifacts(
   );
   const now = new Date();
   let reopened = 0;
+  const auditEntries: Omit<AuditEntry, "orgId">[] = [];
   for (const r of candidates) {
     const files = versionFileIds(r.medium, r);
     if (!files.some((id) => live.has(id))) continue;
@@ -157,8 +159,7 @@ export async function reopenReviewsForRestoredArtifacts(
       .returning({ id: videoReviews.id });
     if (updated.length === 0) continue;
     reopened++;
-    await recordAudit(tx, {
-      orgId,
+    auditEntries.push({
       actor,
       action: "video_review.restored",
       target: { type: "video_review", id: r.id },
@@ -166,6 +167,7 @@ export async function reopenReviewsForRestoredArtifacts(
       details: { title: r.title, reason: "files_restored", version: r.version },
     });
   }
+  await recordAuditBatch(tx, orgId, auditEntries);
   return reopened;
 }
 
@@ -210,6 +212,7 @@ export async function archiveReviewsWithRemovedFiles(db: Database): Promise<numb
     const dead = list.filter((r) => !versionFileIds(r.medium, r).some((id) => live.has(id)));
     if (dead.length === 0) continue;
     await db.transaction(async (tx) => {
+      const auditEntries: Omit<AuditEntry, "orgId">[] = [];
       for (const r of dead) {
         const updated = await tx
           .update(videoReviews)
@@ -218,8 +221,7 @@ export async function archiveReviewsWithRemovedFiles(db: Database): Promise<numb
           .returning({ id: videoReviews.id });
         if (updated.length === 0) continue;
         archived++;
-        await recordAudit(tx, {
-          orgId,
+        auditEntries.push({
           actor: { type: "system", id: null },
           action: "video_review.archived",
           target: { type: "video_review", id: r.id },
@@ -227,6 +229,7 @@ export async function archiveReviewsWithRemovedFiles(db: Database): Promise<numb
           details: { title: r.title, reason: REVIEW_ARCHIVED_FILES_REMOVED, version: r.version },
         });
       }
+      await recordAuditBatch(tx, orgId, auditEntries);
     });
   }
   return archived;

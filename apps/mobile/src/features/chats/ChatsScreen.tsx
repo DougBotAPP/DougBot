@@ -216,6 +216,7 @@ const NO_LIMITS: readonly AiLimit[] = [];
 /** Android 12 (API 31) is where the system blurs a view behind another one (`BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
 const BLUR_TARGETS = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 const NO_GROUPS: AgentGroup[] = [];
+const NO_CATEGORIES: never[] = [];
 /** A closed part's faces of who works in it: at most this many. */
 const PART_FACES = 3;
 
@@ -259,16 +260,20 @@ function Home() {
   const categories = useChannelCategories(orgId);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
   const allChannels = useChannels(orgId).data;
-  const others = (allChannels ?? []).filter((c) => c.seenAsAdmin);
+  const others = useMemo(() => (allChannels ?? []).filter((c) => c.seenAsAdmin), [allChannels]);
   // "Clientes" or "Grupos": the web's rule (`groupsAreClients`), a group matched to one of the portal's clients.
   const portalOn = usePortalOn();
   const portal = usePortalOverview(orgId, !personal && portalOn);
-  const clientsHere = groupsAreClients(allChannels ?? [], {
-    team: !personal,
-    portalOn,
-    clients: portal.data?.clients,
-    failed: portal.isError,
-  });
+  const clientsHere = useMemo(
+    () =>
+      groupsAreClients(allChannels ?? [], {
+        team: !personal,
+        portalOn,
+        clients: portal.data?.clients,
+        failed: portal.isError,
+      }),
+    [allChannels, personal, portalOn, portal.data?.clients, portal.isError],
+  );
   const archived = useArchivedChannels(orgId).data?.length ?? 0;
   const mute = useMuteChannel(orgId);
   const toggleMute = useCallback((channelId: string, muted: boolean) => mute.mutate({ channelId, muted }), [mute]);
@@ -285,7 +290,7 @@ function Home() {
   const startDm = useCallback((agentId: string) => void openDm({ agentId }), [openDm]);
   // The right hand (ADR 0137) is one of Agentes' rows, by its latest message as every agent; before its first
   // conversation it waits at the list's end, to start one. Outside its audience, none.
-  const rightHand = rightHandOf(dir.agents);
+  const rightHand = useMemo(() => rightHandOf(dir.agents), [dir.agents]);
   // Doug is pinned above the tools (docs/adr/doug-0016-doug-pinned.md): its row leaves Agentes while it is there.
   const pinnedId = rightHand && canTalk(rightHand) ? rightHand.id : undefined;
   const foldMenu = useFoldMenu(pinnedId ? () => startDm(pinnedId) : undefined);
@@ -319,8 +324,11 @@ function Home() {
           ],
     [foldMenu.label, form, inColumn, t],
   );
-  const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
-  const rows = withoutPinnedAgent(allRows, pinnedId);
+  const allRows = useMemo(
+    () => withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined),
+    [list.rows, rightHand],
+  );
+  const rows = useMemo(() => withoutPinnedAgent(allRows, pinnedId), [allRows, pinnedId]);
   const starters = useMemo(
     () => withoutPinnedAgent(agentStarters(dir.agents, hidden), pinnedId),
     [dir.agents, hidden, pinnedId],
@@ -333,22 +341,26 @@ function Home() {
   const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId, toggleMute);
   const labSource = useLabSource();
-  const pinnedRow = pinnedId
-    ? (allRows.find(
-        (r): r is Extract<ConversationRow, { kind: "dm" }> =>
-          r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId,
-      ) ??
-      (lab
-        ? labSource.find(
+  const pinnedRow = useMemo(
+    () =>
+      pinnedId
+        ? (allRows.find(
             (r): r is Extract<ConversationRow, { kind: "dm" }> =>
               r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId,
-          )
-        : undefined))
-    : undefined;
+          ) ??
+          (lab
+            ? labSource.find(
+                (r): r is Extract<ConversationRow, { kind: "dm" }> =>
+                  r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId,
+              )
+            : undefined))
+        : undefined,
+    [pinnedId, allRows, lab, labSource],
+  );
   // The team's sectors (agent groups, ADR 0083; docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09): a chip each
   // after Não lidas and, on Todas, parts of the list that close. Only the ones with an agent the list shows.
   const groups = useAgentGroups(orgId).data ?? NO_GROUPS;
-  const sectors = lab ? sectorsShown(groups, labSource) : NO_GROUPS;
+  const sectors = useMemo(() => (lab ? sectorsShown(groups, labSource) : NO_GROUPS), [lab, groups, labSource]);
   // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, a sector, or one of the person's
   // categories; one that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
@@ -375,7 +387,11 @@ function Home() {
     // One pressed since is still on its way.
     if (pressed.get() === chosenTab) pressed.set(null);
   }, [picks, chosenTab, pressed]);
-  const unreadCount = allRows.filter((r) => r.unread > 0).length;
+  const unreadCount = useMemo(() => {
+    let n = 0;
+    for (const r of allRows) if (r.unread > 0) n++;
+    return n;
+  }, [allRows]);
   const showPinnedDoug = shouldShowPinnedDoug({
     hasPinnedRow: Boolean(pinnedRow),
     pinnedUnread: pinnedRow?.unread ?? 0,
@@ -384,49 +400,63 @@ function Home() {
     hasOpenFolder: Boolean(openFolder || openSector),
   });
   // A sector's chip: its agents alone, newest first, its pinned on top, never the Doug (the web's).
-  const everyLab = !lab
-    ? null
-    : openSector
-      ? withoutPinnedLab(
-          labHome(
-            labSource,
-            pins.pins,
-            sectorFolders([openSector]),
-            pinnedId,
-            labMenus.nameOf,
-            sectorTab(openSector.id),
-            pins.pinOrder,
-          ),
-          pinnedId,
-        )
-      : labHome(
-          labSource,
-          pins.pins,
-          labMenus.folders,
-          pinnedId,
-          labMenus.nameOf,
-          openFolder?.id ?? null,
-          pins.pinOrder,
-        );
-  const baseLab = everyLab && showPinnedDoug ? withoutPinnedLab(everyLab, pinnedId) : everyLab;
+  const everyLab = useMemo(
+    () =>
+      !lab
+        ? null
+        : openSector
+          ? withoutPinnedLab(
+              labHome(
+                labSource,
+                pins.pins,
+                sectorFolders([openSector]),
+                pinnedId,
+                labMenus.nameOf,
+                sectorTab(openSector.id),
+                pins.pinOrder,
+              ),
+              pinnedId,
+            )
+          : labHome(
+              labSource,
+              pins.pins,
+              labMenus.folders,
+              pinnedId,
+              labMenus.nameOf,
+              openFolder?.id ?? null,
+              pins.pinOrder,
+            ),
+    [lab, openSector, labSource, pins.pins, pinnedId, labMenus.nameOf, pins.pinOrder, labMenus.folders, openFolder?.id],
+  );
+  const baseLab = useMemo(
+    () => (everyLab && showPinnedDoug ? withoutPinnedLab(everyLab, pinnedId) : everyLab),
+    [everyLab, showPinnedDoug, pinnedId],
+  );
   const onTodas = !unreadOnly && !openFolder && !openSector;
   // The pinned rows Todas shows, for "Mover para cima" / "Mover para baixo" (only there, where all of them are).
   labMenus.shownPins.current =
     onTodas && baseLab ? baseLab.pinned.filter((r) => r.key !== `a:${pinnedId}`).map((r) => r.key) : [];
   // Não lidas: only what has something new in it, the pinned rows too, still newest first.
-  const labList =
-    baseLab && unreadOnly
-      ? { pinned: baseLab.pinned.filter((r) => r.row.unread > 0), rest: baseLab.rest.filter((r) => r.row.unread > 0) }
-      : baseLab;
+  const labList = useMemo(
+    () =>
+      baseLab && unreadOnly
+        ? { pinned: baseLab.pinned.filter((r) => r.row.unread > 0), rest: baseLab.rest.filter((r) => r.row.unread > 0) }
+        : baseLab,
+    [baseLab, unreadOnly],
+  );
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
-  const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
-    ...pins.pins,
-    agents: [],
-    people: [],
-  });
+  const laid = useMemo(
+    () =>
+      homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? NO_CATEGORIES, undefined, starters, {
+        ...pins.pins,
+        agents: [],
+        people: [],
+      }),
+    [rows, hideGeneral, categories.data, starters, pins.pins],
+  );
   // The redesign's order (rule 3's roster): Fixado (Doug), Clientes (channels and their categories), then Time.
-  const sections = teamLast(laid);
+  const sections = useMemo(() => teamLast(laid), [laid]);
   // A section's title: a fixed one by its key (a personal workspace's channels are its group conversations), a
   // category by its name.
   const sectionTitle = (b: HomeBlock) =>
@@ -546,20 +576,29 @@ function Home() {
       void writeValue(STORED.listGrouping, g);
     },
   };
-  const parts =
-    labList && onTodas
-      ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors, labMenus.partOrder)
-      : null;
+  const parts = useMemo(
+    () =>
+      labList && onTodas
+        ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors, labMenus.partOrder)
+        : null,
+    [labList, onTodas, grouping, labMenus.folders, sectors, labMenus.partOrder],
+  );
   labMenus.shownOrder.current = (parts ?? []).flatMap((p) =>
     p.kind === "folder" || p.kind === "sector" ? [p.id] : [],
   );
-  const unreadSplit = labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null;
+  const unreadSplit = useMemo(
+    () => (labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null),
+    [labList, onTodas, parts],
+  );
   const partState = useCollapsedSections<string>(STORED.sectorParts, null);
-  const agentsShown = new Set(labSource.flatMap((r) => (r.kind === "dm" && r.with.type === "agent" ? [r.with.id] : [])))
-    .size;
+  const agentsShown = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of labSource) if (r.kind === "dm" && r.with.type === "agent") ids.add(r.with.id);
+    return ids.size;
+  }, [labSource]);
   // A long team's sectors start closed, as the web's; "Outras conversas" starts open.
   const sectorsOpen = partsOpenByDefault(agentsShown);
-  const partIds = (parts ?? []).map((p) => p.id);
+  const partIds = useMemo(() => (parts ?? []).map((p) => p.id), [parts]);
   const setAllOpen = (open: boolean) => partState.change((list) => setAllParts(list, partIds, open));
   const atWork = useMemo(() => new Set(work.map((w) => w.agentId)), [work]);
   const isOpen = (part: TodasPart<AgentGroup>) =>
@@ -975,9 +1014,16 @@ function Home() {
     [scrollY, scrollCap, scrollFloor],
   );
   const searching = Boolean(query.trim());
-  const listParts =
-    parts?.map((part) => ({ id: part.id, pinned: part.kind === "pinned", open: isOpen(part), rows: part.rows })) ??
-    null;
+  const listParts = useMemo(
+    () =>
+      parts?.map((part) => ({
+        id: part.id,
+        pinned: part.kind === "pinned",
+        open: partOpen(partState.collapsed, part.id, part.kind === "sector" ? sectorsOpen : true),
+        rows: part.rows,
+      })) ?? null,
+    [parts, partState.collapsed, sectorsOpen],
+  );
   const virtualItems: ChatsVirtualItem[] = useMemo(
     () =>
       androidList && !searching

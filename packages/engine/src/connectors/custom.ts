@@ -803,16 +803,34 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
     writeTools,
     cached,
   });
+  const TOOL_BATCH = 500;
   await deps.db.transaction(async (tx) => {
     // Serialize concurrent syncs of one connection so two writers don't collide on (connection_id, name).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`custom-tools:${c.id}`}))`);
     const current = await tx.select().from(customTools).where(eq(customTools.connectionId, c.id));
     const byName = new Map(current.map((t) => [t.name, t]));
     const seen = new Set<string>();
+    const toInsert: (typeof customTools.$inferInsert)[] = [];
+    const toUpdate = new Map<
+      string,
+      {
+        id: string;
+        description: string;
+        read_only_hint: boolean | null;
+        destructive_hint: boolean | null;
+        suggested_access: ToolAccess;
+        suggestion_source: SuggestionSource;
+        suggestion_reason: ReasonCode;
+        sensitive: boolean;
+        access: string | null;
+      }
+    >();
     for (const tool of listed) {
       seen.add(tool.name);
       const old = byName.get(tool.name);
       const description = (tool.description ?? "").slice(0, 2000);
+      const readOnlyHint = tool.readOnlyHint ?? null;
+      const destructiveHint = tool.destructiveHint ?? null;
       const cls = classes.get(tool.name) ?? classifyByRules(tool, preset?.readTools, writeTools) ?? UNKNOWN_CLASS;
       const suggestion = {
         suggestedAccess: cls.level,
@@ -828,38 +846,88 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
         const stricter = free && old.confirmedAt === null && ACCESS.indexOf(cls.level) > ACCESS.indexOf(free);
         // A warning the server did not send when the level was chosen asks again, unlocked: the admin may set it back.
         const warnedNow = tool.destructiveHint === true && old.destructiveHint !== true;
-        await tx
-          .update(customTools)
-          .set({
-            description,
-            readOnlyHint: tool.readOnlyHint ?? null,
-            destructiveHint: tool.destructiveHint ?? null,
-            ...suggestion,
-            ...(free && (suggestion.sensitive || warnedNow)
-              ? { access: "approval" }
-              : stricter
-                ? { access: cls.level }
-                : {}),
-            removedAt: null,
-          })
-          .where(eq(customTools.id, old.id));
+        const nextAccess = free && (suggestion.sensitive || warnedNow) ? "approval" : stricter ? cls.level : old.access;
+        if (
+          old.description === description &&
+          old.readOnlyHint === readOnlyHint &&
+          old.destructiveHint === destructiveHint &&
+          old.suggestedAccess === suggestion.suggestedAccess &&
+          old.suggestionSource === suggestion.suggestionSource &&
+          old.suggestionReason === suggestion.suggestionReason &&
+          old.sensitive === suggestion.sensitive &&
+          old.access === nextAccess &&
+          old.removedAt === null
+        ) {
+          toUpdate.delete(old.id);
+          continue;
+        }
+        toUpdate.set(old.id, {
+          id: old.id,
+          description,
+          read_only_hint: readOnlyHint,
+          destructive_hint: destructiveHint,
+          suggested_access: suggestion.suggestedAccess,
+          suggestion_source: suggestion.suggestionSource,
+          suggestion_reason: suggestion.suggestionReason,
+          sensitive: suggestion.sensitive,
+          access: nextAccess,
+        });
       } else {
-        await tx.insert(customTools).values({
+        toInsert.push({
           orgId: c.orgId,
           connectionId: c.id,
           name: tool.name,
           description,
-          readOnlyHint: tool.readOnlyHint ?? null,
-          destructiveHint: tool.destructiveHint ?? null,
+          readOnlyHint,
+          destructiveHint,
           ...suggestion,
           access: null,
           label: humanize(tool.name).slice(0, 120),
         });
       }
     }
+    for (let i = 0; i < toInsert.length; i += TOOL_BATCH) {
+      await tx.insert(customTools).values(toInsert.slice(i, i + TOOL_BATCH));
+    }
+    if (toUpdate.size > 0) {
+      const updates = [...toUpdate.values()];
+      for (let i = 0; i < updates.length; i += TOOL_BATCH) {
+        const chunk = updates.slice(i, i + TOOL_BATCH);
+        await tx.execute(sql`
+          update custom_tools t set
+            description = v.description,
+            read_only_hint = v.read_only_hint,
+            destructive_hint = v.destructive_hint,
+            suggested_access = v.suggested_access,
+            suggestion_source = v.suggestion_source,
+            suggestion_reason = v.suggestion_reason,
+            sensitive = v.sensitive,
+            access = v.access,
+            removed_at = null
+          from jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) as v(
+            id uuid,
+            description text,
+            read_only_hint boolean,
+            destructive_hint boolean,
+            suggested_access text,
+            suggestion_source text,
+            suggestion_reason text,
+            sensitive boolean,
+            access text
+          )
+          where t.id = v.id
+        `);
+      }
+    }
     const gone = current.filter((t) => !seen.has(t.name) && !t.removedAt).map((t) => t.id);
     if (gone.length > 0) {
-      await tx.update(customTools).set({ removedAt: new Date() }).where(inArray(customTools.id, gone));
+      const removedAt = new Date();
+      for (let i = 0; i < gone.length; i += TOOL_BATCH) {
+        await tx
+          .update(customTools)
+          .set({ removedAt })
+          .where(inArray(customTools.id, gone.slice(i, i + TOOL_BATCH)));
+      }
     }
     await tx
       .update(connectorConnections)

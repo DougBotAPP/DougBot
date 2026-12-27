@@ -1,5 +1,5 @@
 import { useChannels } from "@dougbot/client";
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import type { IconName } from "@/ui";
@@ -36,6 +36,7 @@ export function useCategoryMenus(onToggleMute?: (channelId: string, muted: boole
   const meId = useMeId();
   const sheet = useSheet();
   const channels = useChannels(orgId).data ?? NO_CHANNELS;
+  const channelById = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const admin = arrangesCategories(org);
   const dir = useDirectory();
   const pins = usePins();
@@ -50,7 +51,7 @@ export function useCategoryMenus(onToggleMute?: (channelId: string, muted: boole
   // same list fills the app's sheet and iOS's own menu. An agent's or a person's DM has none: those lists go by the
   // latest message alone (docs/adr/doug-0014-latest-first.md).
   const rowActions = (r: ConversationRow): RowAction[] => {
-    const channel = r.kind === "channel" ? channels.find((c) => c.id === r.channelId) : undefined;
+    const channel = r.kind === "channel" ? channelById.get(r.channelId) : undefined;
     const pin = r.kind === "channel" ? { kind: "channels" as const, id: r.channelId } : null;
     if (r.kind !== "channel" || !pin || !channel) return [];
     const pinned = pins.isPinned(pin.kind, pin.id);
@@ -89,7 +90,7 @@ export function useCategoryMenus(onToggleMute?: (channelId: string, muted: boole
   const rowMenu = (r: ConversationRow) => {
     const actions = rowActions(r);
     if (actions.length === 0) return;
-    const channel = r.kind === "channel" ? channels.find((c) => c.id === r.channelId) : undefined;
+    const channel = r.kind === "channel" ? channelById.get(r.channelId) : undefined;
     sheet.open(
       <>
         <SheetTitle

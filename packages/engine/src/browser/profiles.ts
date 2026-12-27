@@ -1,7 +1,7 @@
 import { ACCESS_ALLOW_PROTOCOL, type AgentScope, BROWSER_PROFILE_PROTOCOL, type PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray, schema, sql } from "@dougbot/db";
 import { managesAgent, REACH_COLUMNS } from "../audience";
-import { recordAudit } from "../audit";
+import { recordAudit, recordAuditBatch } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches, cachesEnabled, hasOrgResource } from "../cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -349,20 +349,20 @@ export async function setBrowserProfileAgents(
         .values(added.map((agentId) => ({ orgId, profileId, agentId, grantedBy: actorId })));
     }
     await dropAgents(tx, orgId, profileId, removed);
-    for (const [action, list] of [
-      ["browser_profile.granted", added],
-      ["browser_profile.revoked", removed],
-    ] as const) {
-      for (const agentId of list) {
-        await recordAudit(tx, {
-          orgId,
-          ...actingFor(actorId),
-          action,
-          target: { type: "browser_profile", id: profileId },
-          details: { name: row.name, agentId },
-        });
-      }
-    }
+    await recordAuditBatch(tx, orgId, [
+      ...added.map((agentId) => ({
+        ...actingFor(actorId),
+        action: "browser_profile.granted",
+        target: { type: "browser_profile", id: profileId },
+        details: { name: row.name, agentId },
+      })),
+      ...removed.map((agentId) => ({
+        ...actingFor(actorId),
+        action: "browser_profile.revoked",
+        target: { type: "browser_profile", id: profileId },
+        details: { name: row.name, agentId },
+      })),
+    ]);
     return browserProfileView(tx, orgId, profileId);
   });
 }

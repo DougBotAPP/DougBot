@@ -1,5 +1,5 @@
 import { and, type Executor, eq, inArray, isNull, type SQL, schema } from "@dougbot/db";
-import { recordAudit } from "../audit";
+import { recordAuditMultiOrg } from "../audit";
 
 const { appGrants, appTokens } = schema;
 
@@ -21,8 +21,9 @@ export async function revokeAppGrants(tx: Executor, where: SQL | undefined, by: 
     tx,
     revoked.map((g) => g.id),
   );
-  for (const grant of revoked) {
-    await recordAudit(tx, {
+  await recordAuditMultiOrg(
+    tx,
+    revoked.map((grant) => ({
       orgId: grant.orgId,
       actor: by.type === "person" ? { type: "person", id: by.id } : { type: "system", id: null },
       action: grant.kind === "oauth" ? "apps.disconnected" : "apps.token_revoked",
@@ -32,8 +33,8 @@ export async function revokeAppGrants(tx: Executor, where: SQL | undefined, by: 
         ...(by.type === "system" ? { reason: by.reason } : {}),
         ...(by.type !== "person" || grant.userId !== by.id ? { personId: grant.userId } : {}),
       },
-    });
-  }
+    })),
+  );
   return revoked.length;
 }
 

@@ -1,6 +1,7 @@
 import { type Executor, schema } from "@dougbot/db";
 import {
   attributed,
+  auditChainHeads,
   auditRowHash,
   countInOperation,
   currentAuditOperation,
@@ -40,6 +41,8 @@ export interface AuditEntry {
 export function recordAudit(db: Executor, input: AuditEntry) {
   return recordAuditBatch(db, input.orgId, [input]);
 }
+
+const AUDIT_INSERT_BATCH = 500;
 
 /** A single multi-row insert keeps the workspace's audit entries consecutive and in input order. */
 export async function recordAuditBatch(db: Executor, orgId: string, entries: Omit<AuditEntry, "orgId">[]) {
@@ -87,7 +90,74 @@ export async function recordAuditBatch(db: Executor, orgId: string, entries: Omi
       prevHash = hash;
       return out;
     });
-    await tx.insert(schema.auditLog).values(values);
+    for (let i = 0; i < values.length; i += AUDIT_INSERT_BATCH) {
+      await tx.insert(schema.auditLog).values(values.slice(i, i + AUDIT_INSERT_BATCH));
+    }
+  };
+  if (isTransaction(db)) await write(db);
+  else await db.transaction(write);
+  if (operationId) for (let i = 0; i < prepared.length; i++) countInOperation();
+}
+
+/**
+ * Appends audit rows spanning one or more workspaces in a single lock acquisition (`lockAuditChains`), one head
+ * lookup (`auditChainHeads`), and one multi-row insert, keeping each workspace's hash chain exact and in input order.
+ */
+export async function recordAuditMultiOrg(db: Executor, entries: AuditEntry[]) {
+  if (entries.length === 0) return;
+  const prepared = entries.map((input) => {
+    const normalizedOrg = uuidCase(input.orgId);
+    const entry = attributed({
+      ...input,
+      orgId: normalizedOrg,
+      runId: input.runId ? uuidCase(input.runId) : input.runId,
+      channelId: input.channelId ? uuidCase(input.channelId) : input.channelId,
+    });
+    const details = JSON.parse(JSON.stringify(entry.details ?? {})) as Record<string, unknown>;
+    return { entry, details };
+  });
+  const orgIds = [...new Set(prepared.map((p) => p.entry.orgId))];
+  const operationId = currentAuditOperation();
+  const write = async (tx: Executor) => {
+    // Every workspace's lock, taken in a fixed order before the first row (doug-0152): never crosswise with another.
+    await lockAuditChains(tx, orgIds);
+    const heads = await auditChainHeads(tx, orgIds);
+    const state = new Map<string, { seq: number; prevHash: string }>();
+    const now = new Date();
+    const values = prepared.map(({ entry, details }) => {
+      let cur = state.get(entry.orgId);
+      if (!cur) {
+        const head = heads.get(entry.orgId);
+        cur = { seq: head?.seq ?? 0, prevHash: head?.hash ?? GENESIS_HASH };
+        state.set(entry.orgId, cur);
+      }
+      cur.seq++;
+      const row = {
+        id: Bun.randomUUIDv7(),
+        orgId: entry.orgId,
+        seq: cur.seq,
+        actorType: entry.actor.type,
+        actorId: entry.actor.id,
+        action: entry.action,
+        targetType: entry.target.type,
+        targetId: entry.target.id,
+        details,
+        runId: entry.runId || null,
+        channelId: entry.channelId || null,
+        onBehalfOfUserId: entry.onBehalfOfUserId ?? null,
+        outcome: entry.outcome ?? null,
+        operationId,
+        cause: entry.cause ?? null,
+        createdAt: now,
+      };
+      const hash = auditRowHash(row, cur.prevHash);
+      const out = { ...row, prevHash: cur.prevHash, hash };
+      cur.prevHash = hash;
+      return out;
+    });
+    for (let i = 0; i < values.length; i += AUDIT_INSERT_BATCH) {
+      await tx.insert(schema.auditLog).values(values.slice(i, i + AUDIT_INSERT_BATCH));
+    }
   };
   if (isTransaction(db)) await write(db);
   else await db.transaction(write);
@@ -106,12 +176,15 @@ export async function auditEveryOrg(
   details: Record<string, unknown>,
 ) {
   const orgs = await tx.select({ id: schema.organizations.id }).from(schema.organizations);
-  // Every workspace's lock, taken in a fixed order before the first row (doug-0152): never crosswise with another.
-  await lockAuditChains(
+  if (orgs.length === 0) return;
+  await recordAuditMultiOrg(
     tx,
-    orgs.map((o) => o.id),
+    orgs.map((org) => ({
+      orgId: org.id,
+      actor,
+      action,
+      target: { type: "instance_secret", id: secret },
+      details,
+    })),
   );
-  for (const org of orgs) {
-    await recordAudit(tx, { orgId: org.id, actor, action, target: { type: "instance_secret", id: secret }, details });
-  }
 }

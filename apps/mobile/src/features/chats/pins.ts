@@ -17,10 +17,13 @@ import {
   pinsOf,
   togglePin,
 } from "@dougbot/client/lib/sidebar-view";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+
+const NO_PIN_ORDER: readonly string[] = [];
 
 /**
  * "Fixar no topo", the web sidebar's pins on the phone: the same per-person pins (`…/me/sidebar/view`), on top of
@@ -52,25 +55,30 @@ export function usePins(): {
   const channels = useChannels(orgId).data;
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
-  const lastActive = new Map<string, string>();
-  for (const d of dms ?? [])
-    if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
-  const listed = dir.agents.filter((a) => listsAgent(org, a));
-  const dayOne = meId
-    ? dayOnePins(
-        listed.filter((a) => !isRightHand(a)),
-        meId,
-        lastActive,
-        groups,
-      )
-    : [];
-  // A pin of something no longer in these lists holds no place.
-  const known = {
-    agents: listed.map((a) => a.id),
-    channels: channels?.filter((c) => c.isMember).map((c) => c.id),
-    people: [...dir.memberById.keys()],
-  };
-  const pins = pinsOf(view, dayOne, known);
+  const { dayOne, known } = useMemo(() => {
+    const lastActive = new Map<string, string>();
+    for (const d of dms ?? [])
+      if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
+    const listed = dir.agents.filter((a) => listsAgent(org, a));
+    const dayOne = meId
+      ? dayOnePins(
+          listed.filter((a) => !isRightHand(a)),
+          meId,
+          lastActive,
+          groups,
+        )
+      : [];
+    // A pin of something no longer in these lists holds no place.
+    const known = {
+      agents: listed.map((a) => a.id),
+      channels: channels?.filter((c) => c.isMember).map((c) => c.id),
+      people: [...dir.memberById.keys()],
+    };
+    return { dayOne, known };
+  }, [dms, dir.agents, dir.memberById, org, meId, groups, channels]);
+  const pins = useMemo(() => pinsOf(view, dayOne, known), [view, dayOne, known]);
+  const pinOrder = view.pinOrder ?? NO_PIN_ORDER;
+  const order = useMemo(() => pinnedOrder(pins, view.pinOrder), [pins, view.pinOrder]);
   return {
     pins,
     chosen: view.pins != null,
@@ -87,8 +95,8 @@ export function usePins(): {
         return { ...now, pins: togglePin(from, kind, id) ?? from, pinOrder: now.pinOrder?.filter((k) => k !== key) };
       });
     },
-    pinOrder: view.pinOrder ?? [],
-    order: pinnedOrder(pins, view.pinOrder),
+    pinOrder,
+    order,
     move: (key, to) => {
       if (!movePin(pins, view.pinOrder ?? [], key, to)) return;
       setView((now) => {

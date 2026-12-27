@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { managesAgent } from "./audience";
-import { recordAudit } from "./audit";
+import { type AuditEntry, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -106,6 +106,7 @@ export async function setReportsTo(
   const previous = await deps.db.transaction(async (tx) => {
     const rows = await lineRows(tx, orgId);
     const before: ReportsToChange[] = [];
+    const auditEntries: Omit<AuditEntry, "orgId">[] = [];
     for (const c of changes) {
       const row = rows.get(c.agentId);
       if (!row) throw new NotFoundError("Agent not found");
@@ -125,14 +126,14 @@ export async function setReportsTo(
         .update(agents)
         .set({ reportsToAgentId: c.reportsToAgentId, updatedAt: new Date() })
         .where(and(eq(agents.orgId, orgId), eq(agents.id, c.agentId)));
-      await recordAudit(tx, {
-        orgId,
+      auditEntries.push({
         ...actingFor(actorId),
         action: "agent.reports_to_changed",
         target: { type: "agent", id: c.agentId },
         details: { from: row.reportsToAgentId, to: c.reportsToAgentId },
       });
     }
+    await recordAuditBatch(tx, orgId, auditEntries);
     return before;
   });
   if (previous.length > 0) {

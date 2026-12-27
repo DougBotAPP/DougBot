@@ -18,7 +18,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { getAgentCached } from "./agents";
-import { recordAudit } from "./audit";
+import { type AuditEntry, recordAudit, recordAuditMultiOrg } from "./audit";
 import { actingFor } from "./audit-chain";
 import { consultedFor } from "./consultations";
 import { publishDelivery } from "./delivery";
@@ -918,11 +918,12 @@ export async function expireSecretRequests(deps: { db: Database; pubsub?: PubSub
       .set({ status: "expired" })
       .where(and(eq(secretRequests.status, "pending"), lt(secretRequests.expiresAt, now)))
       .returning();
+    const auditEntries: AuditEntry[] = [];
     for (const row of rows) {
       await syncSecretMessage(tx, row);
       await enqueue(tx, resumeJob(row));
       await enqueueSecretDiscard(tx, row);
-      await recordAudit(tx, {
+      auditEntries.push({
         orgId: row.orgId,
         actor: { type: "system", id: null },
         action: "secret.expired",
@@ -931,6 +932,7 @@ export async function expireSecretRequests(deps: { db: Database; pubsub?: PubSub
       });
       told.push(await tellLate(tx, row));
     }
+    await recordAuditMultiOrg(tx, auditEntries);
     return rows;
   });
   for (const row of expired) await publishSecret(deps, row, "secret.updated");
