@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { memo, type ReactNode, useCallback, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -47,43 +47,96 @@ const actionsOf = (side: Side): readonly SwipeAction[] => (side ? ("label" in si
  * its own (it used to, past 46 points: a look at the pane pinned the row and closed it). `left` is revealed by swiping right, `right` by swiping left. The row's content must be opaque (it covers
  * the panes).
  */
-export function SwipeRow({ left, right, children }: { left?: Side; right?: Side; children: ReactNode }) {
+export const SwipeRow = memo(function SwipeRow({
+  left,
+  right,
+  children,
+}: {
+  left?: Side;
+  right?: Side;
+  children: ReactNode;
+}) {
+  const lefts = actionsOf(left);
+  const rights = actionsOf(right);
+  if (lefts.length === 0 && rights.length === 0) return <>{children}</>;
+  return (
+    <SwipeRowActive lefts={lefts} rights={rights}>
+      {children}
+    </SwipeRowActive>
+  );
+});
+
+function SwipeRowActive({
+  lefts,
+  rights,
+  children,
+}: {
+  lefts: readonly SwipeAction[];
+  rights: readonly SwipeAction[];
+  children: ReactNode;
+}) {
   const ref = useRef<SwipeableMethods>(null);
   // The farthest the row was pulled in this swipe, read when it settles open.
   const reach = useSharedValue(0);
-  const lefts = actionsOf(left);
-  const rights = actionsOf(right);
-  const run = (action: SwipeAction | undefined) => {
+  const leftsRef = useRef(lefts);
+  leftsRef.current = lefts;
+  const rightsRef = useRef(rights);
+  rightsRef.current = rights;
+  const run = useCallback((action: SwipeAction | undefined) => {
     ref.current?.close();
     if (!action) return;
     haptics.light();
     action.onAction();
-  };
-  const panes = (actions: readonly SwipeAction[]) => {
-    const [only, ...more] = actions;
-    if (!only) return undefined;
-    if (more.length === 0)
-      return (progress: SharedValue<number>, drag: SharedValue<number>) => (
+  }, []);
+  const renderPanes = useCallback(
+    (actions: readonly SwipeAction[], progress: SharedValue<number>, drag: SharedValue<number>) => {
+      const [only, ...more] = actions;
+      if (!only) return null;
+      if (more.length === 0)
+        return (
+          <Hidden progress={progress}>
+            <Reach drag={drag} reach={reach} />
+            <Pane action={only} progress={progress} onRun={run} />
+          </Hidden>
+        );
+      // Two: the outer action's color under the whole row, each pane on its own color, side by side.
+      const outer = actions[actions.length - 1] ?? only;
+      return (
         <Hidden progress={progress}>
-          <Reach drag={drag} reach={reach} />
-          <Pane action={only} progress={progress} onPress={() => run(only)} />
+          <Under color={outer.color} progress={progress} />
+          <View style={styles.panes}>
+            {actions.map((action) => (
+              <Pane key={action.label} action={action} progress={progress} fill={false} onRun={run} />
+            ))}
+          </View>
         </Hidden>
       );
-    // Two: the outer action's color under the whole row, each pane on its own color, side by side.
-    const outer = actions[actions.length - 1] ?? only;
-    return (progress: SharedValue<number>) => (
-      <Hidden progress={progress}>
-        <Under color={outer.color} progress={progress} />
-        <View style={styles.panes}>
-          {actions.map((action) => (
-            <Pane key={action.label} action={action} progress={progress} fill={false} onPress={() => run(action)} />
-          ))}
-        </View>
-      </Hidden>
-    );
-  };
-  const renderLeft = panes(lefts);
-  const renderRight = panes(rights);
+    },
+    [reach, run],
+  );
+  const hasLeft = lefts.length > 0;
+  const hasRight = rights.length > 0;
+  const renderLeft = useCallback(
+    (progress: SharedValue<number>, drag: SharedValue<number>) => renderPanes(leftsRef.current, progress, drag),
+    [renderPanes],
+  );
+  const renderRight = useCallback(
+    (progress: SharedValue<number>, drag: SharedValue<number>) => renderPanes(rightsRef.current, progress, drag),
+    [renderPanes],
+  );
+  const onSwipeableOpen = useCallback(
+    (direction: SwipeDirection) => {
+      const side = direction === SwipeDirection.RIGHT ? leftsRef.current : rightsRef.current;
+      const full = reach.value >= FULL;
+      reach.value = 0;
+      if (full && side.length === 1) run(side[0]);
+      else haptics.light();
+    },
+    [reach, run],
+  );
+  const onSwipeableClose = useCallback(() => {
+    reach.value = 0;
+  }, [reach]);
   return (
     <ReanimatedSwipeable
       ref={ref}
@@ -94,20 +147,12 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
       overshootFriction={2}
       leftThreshold={(PANE * Math.max(1, lefts.length)) / 2}
       rightThreshold={(PANE * Math.max(1, rights.length)) / 2}
-      {...(renderLeft ? { renderLeftActions: renderLeft } : {})}
-      {...(renderRight ? { renderRightActions: renderRight } : {})}
+      {...(hasLeft ? { renderLeftActions: renderLeft } : {})}
+      {...(hasRight ? { renderRightActions: renderRight } : {})}
       // Settled open: pulled all the way with one action, the swipe was it (the row moved right: the left pane's);
       // otherwise the row waits open and the tap marks the moment it caught.
-      onSwipeableOpen={(direction) => {
-        const side = direction === SwipeDirection.RIGHT ? lefts : rights;
-        const full = reach.value >= FULL;
-        reach.value = 0;
-        if (full && side.length === 1) run(side[0]);
-        else haptics.light();
-      }}
-      onSwipeableClose={() => {
-        reach.value = 0;
-      }}
+      onSwipeableOpen={onSwipeableOpen}
+      onSwipeableClose={onSwipeableClose}
     >
       {children}
     </ReanimatedSwipeable>
@@ -141,18 +186,19 @@ function Under({ color, progress }: { color: string; progress: SharedValue<numbe
 }
 
 /** One side's pane: the action's color under the whole row (only while its side shows) and its word at the edge. */
-function Pane({
+const Pane = memo(function Pane({
   action,
   progress,
   fill = true,
-  onPress,
+  onRun,
 }: {
   action: SwipeAction;
   progress: SharedValue<number>;
   /** Paint the action's color under the whole row (the outer pane); else only under its own width. */
   fill?: boolean;
-  onPress: () => void;
+  onRun: (action: SwipeAction) => void;
 }) {
+  const onPress = useCallback(() => onRun(action), [onRun, action]);
   // The icon and the word grow in as the pane opens.
   const grow = useAnimatedStyle(() => {
     const k = Math.min(1, progress.value);
@@ -183,7 +229,7 @@ function Pane({
       </Pressable>
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   panes: { flexDirection: "row" },

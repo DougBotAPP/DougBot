@@ -58,7 +58,33 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
  * Runs any chosen navigation/picker action after the modal dismisses + `GONE_MS` so native iOS pickers and sheets
  * never get dismissed alongside the popover.
  */
-export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, groups }: FloatingMenuProps) {
+export function FloatingMenu(props: FloatingMenuProps) {
+  const [active, setActive] = useState(props.open);
+  const startOpen = useRef(props.open);
+  if (props.open && !active) setActive(true);
+  if (!active) return null;
+  return (
+    <FloatingMenuModal
+      {...props}
+      startOpen={startOpen.current}
+      onInactive={() => {
+        startOpen.current = false;
+        setActive(false);
+      }}
+    />
+  );
+}
+
+function FloatingMenuModal({
+  open,
+  onClose,
+  anchor,
+  topOffset,
+  bottomOffset,
+  groups,
+  startOpen,
+  onInactive,
+}: FloatingMenuProps & { startOpen: boolean; onInactive: () => void }) {
   const { t } = useTranslation();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
@@ -71,9 +97,11 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
   const reduceMotion = glide ? ReduceMotion.Never : ReduceMotion.System;
   const ink = glassInk(scheme);
   const [mounted, setMounted] = useState(open);
-  const progress = useSharedValue(open ? 1 : 0);
+  const progress = useSharedValue(startOpen ? 1 : 0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const inactiveRef = useRef(onInactive);
+  inactiveRef.current = onInactive;
   const openRef = useRef(open);
   openRef.current = open;
   const wasMounted = useRef(mounted);
@@ -89,6 +117,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
         const fn = after.current;
         after.current = null;
         fn?.();
+        inactiveRef.current();
       }, GONE_MS);
     }
     wasMounted.current = mounted;

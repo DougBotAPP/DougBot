@@ -6,7 +6,7 @@ import { browserTimezone, zoneDisplayName } from "@dougbot/client/lib/routines";
 import { isEmail } from "@dougbot/client/lib/text";
 import { filterZones, type ZoneOption, zoneOptions } from "@dougbot/ui/timezones";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +15,7 @@ import { useOrg, useOrgMaybe } from "@/providers/org";
 import {
   Button,
   fieldText,
+  GROUPED_ROW,
   GroupedField,
   GroupedFooter,
   GroupedHeader,
@@ -23,6 +24,8 @@ import {
   PersonAvatar,
   SearchField,
   Text,
+  textLineOf,
+  useFontScale,
   useTheme,
   useToast,
 } from "@/ui";
@@ -523,11 +526,14 @@ export function ZoneList(props: ZoneListProps) {
   return org ? <WorkspaceZoneList {...props} orgId={org.orgId} /> : <ZonePicker {...props} orgZone={null} people="" />;
 }
 
+type ZoneListRow = ZoneOption | { header: string };
+const zoneKeyExtractor = (r: ZoneListRow) => ("header" in r ? `h:${r.header}` : r.zone);
+
 /** In a workspace: its own zone and its people's suggested first. */
 function WorkspaceZoneList({ orgId, ...props }: ZoneListProps & { orgId: string }) {
   const settings = useSettings(orgId);
   const dir = useDirectory();
-  const people = [...dir.memberById.values()].map((m) => m.timezone).join(",");
+  const people = useMemo(() => [...dir.memberById.values()].map((m) => m.timezone).join(","), [dir]);
   return <ZonePicker {...props} orgZone={settings.data?.timezone ?? null} people={people} />;
 }
 
@@ -547,6 +553,7 @@ function ZonePicker({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const fontScale = useFontScale();
   const [query, setQuery] = useState("");
   const options = useMemo(() => {
     const suggested = [value ?? "", browserTimezone() ?? "", orgZone ?? "", ...people.split(","), "UTC"].filter(
@@ -554,20 +561,59 @@ function ZonePicker({
     );
     return zoneOptions(suggested, (z) => zoneDisplayName(z, i18n.language));
   }, [value, orgZone, people, i18n.language]);
+  const allOptions = useMemo(() => [...options.suggested, ...options.rest], [options]);
   const q = query.trim();
-  const rows: (ZoneOption | { header: string })[] = q
-    ? filterZones([...options.suggested, ...options.rest], q)
-    : [
-        { header: t("mobile.me.zone.suggested") },
-        ...options.suggested,
-        { header: t("mobile.me.zone.all") },
-        ...options.rest,
-      ];
-  // A group starts after a header (or the top) and ends before the next one (or the end).
-  const edge = (i: number) => {
-    const row = rows[i];
-    return row === undefined || "header" in row;
-  };
+  const rows = useMemo<ZoneListRow[]>(
+    () =>
+      q
+        ? filterZones(allOptions, q)
+        : [
+            { header: t("mobile.me.zone.suggested") },
+            ...options.suggested,
+            { header: t("mobile.me.zone.all") },
+            ...options.rest,
+          ],
+    [q, allOptions, options, t],
+  );
+  const rowHeight = Math.max(
+    GROUPED_ROW.minHeight,
+    Math.round(textLineOf("body", fontScale).height + GROUPED_ROW.padY * 2),
+  );
+  const headerHeight = Math.round(textLineOf("eyebrow", fontScale).height + 26);
+  const zoneLayouts = useMemo(() => {
+    const layouts: { length: number; offset: number; index: number }[] = new Array(rows.length);
+    let offset = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const length = row && "header" in row ? headerHeight : rowHeight;
+      layouts[i] = { length, offset, index: i };
+      offset += length;
+    }
+    return layouts;
+  }, [rows, rowHeight, headerHeight]);
+  const getItemLayout = useCallback(
+    (_: ArrayLike<ZoneListRow> | null | undefined, index: number) =>
+      zoneLayouts[index] ?? { length: rowHeight, offset: rowHeight * index, index },
+    [zoneLayouts, rowHeight],
+  );
+  const renderItem = useCallback(
+    ({ item, index }: { item: ZoneListRow; index: number }) => {
+      if ("header" in item) return <GroupedHeader>{item.header}</GroupedHeader>;
+      // A group starts after a header (or the top) and ends before the next one (or the end).
+      const prev = rows[index - 1];
+      const next = rows[index + 1];
+      return (
+        <ZoneRow
+          option={item}
+          checked={item.zone === value}
+          first={prev === undefined || "header" in prev}
+          last={next === undefined || "header" in next}
+          onPick={onPick}
+        />
+      );
+    },
+    [rows, value, onPick],
+  );
 
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
@@ -580,7 +626,8 @@ function ZonePicker({
       )}
       <FlatList
         data={rows}
-        keyExtractor={(r) => ("header" in r ? `h:${r.header}` : r.zone)}
+        keyExtractor={zoneKeyExtractor}
+        getItemLayout={getItemLayout}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -604,19 +651,7 @@ function ZonePicker({
           </>
         }
         ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
-        renderItem={({ item, index }) =>
-          "header" in item ? (
-            <GroupedHeader>{item.header}</GroupedHeader>
-          ) : (
-            <ZoneRow
-              option={item}
-              checked={item.zone === value}
-              first={edge(index - 1)}
-              last={edge(index + 1)}
-              onPress={() => onPick(item.zone)}
-            />
-          )
-        }
+        renderItem={renderItem}
       />
     </View>
   );
@@ -626,20 +661,21 @@ function ZonePicker({
  * One zone, a row of a GroupedList drawn piece by piece so the long list stays virtualized: the group's corners on its
  * first and last row, the hairline from the text on, and the group's shadow kept to its sides where two rows meet.
  */
-function ZoneRow({
+const ZoneRow = memo(function ZoneRow({
   option,
   checked,
   first,
   last,
-  onPress,
+  onPick,
 }: {
   option: ZoneOption;
   checked: boolean;
   first: boolean;
   last: boolean;
-  onPress: () => void;
+  onPick: (zone: string | null) => void;
 }) {
   const { colors: c, shadows } = useTheme();
+  const onPress = useCallback(() => onPick(option.zone), [onPick, option.zone]);
   return (
     <View style={[styles.zoneClip, first && styles.zoneClipFirst, last && styles.zoneClipLast]}>
       <View
@@ -655,7 +691,7 @@ function ZoneRow({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // The sheet's own bar (the first run): on the 16 margin, clear of the grabber.

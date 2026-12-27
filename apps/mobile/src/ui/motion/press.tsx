@@ -15,8 +15,20 @@ export const PressDepth = createContext<SharedValue<number> | null>(null);
  */
 export function PressRim({ radius, scheme }: { radius: number; scheme: "light" | "dark" }) {
   const depth = useContext(PressDepth);
-  const style = useAnimatedStyle(() => ({ opacity: depth ? depth.value * PRESS_RIM : 0 }));
   if (!depth) return null;
+  return <PressRimInner depth={depth} radius={radius} scheme={scheme} />;
+}
+
+function PressRimInner({
+  depth,
+  radius,
+  scheme,
+}: {
+  depth: SharedValue<number>;
+  radius: number;
+  scheme: "light" | "dark";
+}) {
+  const style = useAnimatedStyle(() => ({ opacity: depth.value * PRESS_RIM }));
   return (
     <Animated.View
       pointerEvents="none"

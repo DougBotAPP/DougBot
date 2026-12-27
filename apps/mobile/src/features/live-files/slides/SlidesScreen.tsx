@@ -100,6 +100,7 @@ export function SlidesScreen({
 /** Space between two slides of the list, and their row's line (number, faces) over each. */
 const GAP = 24;
 const HEAD = 28;
+const slideKeyExtractor = (s: SlideData) => s.id;
 
 function SlideList({
   live,
@@ -264,6 +265,28 @@ function SlideList({
       ]
     : [];
   const shown = shownSlides(deck.slides);
+  const getSlideLayout = useCallback(
+    (_: ArrayLike<SlideData> | null | undefined, index: number) => ({
+      length: rowH,
+      offset: 16 + rowH * index,
+      index,
+    }),
+    [rowH],
+  );
+  const renderSlideItem = useCallback(
+    ({ item }: { item: SlideData }) => (
+      <SlideRow
+        slide={item}
+        theme={deck.theme}
+        width={width}
+        picture={picture}
+        here={bySlide.get(item.id)}
+        onOpen={open}
+        onHold={hold}
+      />
+    ),
+    [deck.theme, width, picture, bySlide, open, hold],
+  );
 
   return (
     <>
@@ -291,23 +314,13 @@ function SlideList({
           <FlatList
             ref={list}
             data={deck.slides}
-            keyExtractor={(s) => s.id}
+            keyExtractor={slideKeyExtractor}
             contentContainerStyle={styles.list}
             initialNumToRender={4}
             windowSize={7}
-            getItemLayout={(_, index) => ({ length: rowH, offset: 16 + rowH * index, index })}
+            getItemLayout={getSlideLayout}
             onScrollBeginDrag={stopFollowing}
-            renderItem={({ item }) => (
-              <SlideRow
-                slide={item}
-                theme={deck.theme}
-                width={width}
-                picture={picture}
-                here={bySlide.get(item.id)}
-                onOpen={open}
-                onHold={hold}
-              />
-            )}
+            renderItem={renderSlideItem}
           />
         )}
         {followed ? (

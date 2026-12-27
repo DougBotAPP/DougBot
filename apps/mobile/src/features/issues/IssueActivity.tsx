@@ -1,6 +1,7 @@
 import { type Issue, type IssueActivity, useIssueActivity, useIssueConsultations, useIssueLive } from "@dougbot/client";
 import { whenAt } from "@dougbot/client/lib/format";
 import { issueEventText } from "@dougbot/client/lib/issues";
+import type { TFunction } from "i18next";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -9,10 +10,12 @@ import { Chip, Icon, type IconName, SCREEN_X, SectionHeader, Text, useReducedMot
 import { MobileConsultTree } from "../chat/ConsultGroup";
 import { MessageText } from "../chat/MessageText";
 import { MessageFiles } from "../files/MessageFiles";
-import { Face } from "../shared/Face";
-import { useColors, useConnection, useDirectory, useOrgId } from "../shared/hooks";
+import { Face, FaceDirectoryProvider } from "../shared/Face";
+import { type Directory, useColors, useConnection, useDirectory, useOrgId } from "../shared/hooks";
 
 const eventIcon = (a: IssueActivity): IconName => (a.event === "agent_asked" ? "agent" : "clock");
+const ACTIVITY_FADE = { entering: FadeIn.duration(160), layout: LinearTransition.duration(220) };
+const NO_FADE = {};
 
 /** "Atividade": what happened to the task, in order, with the comments between the events. */
 export function IssueActivityFeed({ issue }: { issue: Issue }) {
@@ -26,10 +29,9 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
   useIssueLive(orgId, useConnection(), issue);
   const list = activity.data ?? [];
   const handoffList = handoffs.data ?? [];
-  const when = (iso: string) => whenAt(t, i18n.language, iso);
   // A comment or a change that arrives while the task is open fades in; what was there when it loaded doesn't.
   const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), layout: LinearTransition.duration(220) };
+  const fade = reduced ? NO_FADE : ACTIVITY_FADE;
   return (
     <>
       {handoffList.length > 0 ? (
@@ -46,42 +48,74 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
           {t("issues.noActivity")}
         </Text>
       ) : null}
-      <LayoutAnimationConfig skipEntering>
-        {list.map((a) =>
-          a.kind === "event" ? (
-            <Animated.View key={a.id} {...fade} style={styles.event}>
-              <Icon name={eventIcon(a)} size={15} color={c.faint} />
-              <Text variant="small" tone="muted" style={styles.grow}>
-                <Text variant="small" tone="ink2" style={styles.bold}>
-                  {dir.nameOf(a.author)}
-                </Text>
-                {` ${issueEventText(t, a, (who) => dir.nameOf(who))} · ${when(a.createdAt)}`}
-              </Text>
-              {a.auto ? <Chip label={t("issues.auto")} /> : null}
-            </Animated.View>
-          ) : (
-            <Animated.View key={a.id} {...fade} style={styles.comment}>
-              <Face who={a.author} size={34} live={false} />
-              <View style={styles.grow}>
-                <Text variant="callout" style={styles.bold}>
-                  {dir.nameOf(a.author)}{" "}
-                  <Text variant="footnote" tone="faint">
-                    {when(a.createdAt)}
-                  </Text>
-                </Text>
-                {a.text ? <MessageText body={a.text} /> : null}
-                {a.attachments?.length ? (
-                  // The chat's files: a print at its own shape (tap opens the viewer), other files as a card.
-                  <CommentFiles attachments={a.attachments} />
-                ) : null}
-              </View>
-            </Animated.View>
-          ),
-        )}
-      </LayoutAnimationConfig>
+      <FaceDirectoryProvider dir={dir}>
+        <LayoutAnimationConfig skipEntering>
+          {list.map((a) => (
+            <ActivityRow
+              key={a.id}
+              item={a}
+              dir={dir}
+              fade={fade}
+              faintColor={c.faint}
+              language={i18n.language}
+              t={t}
+            />
+          ))}
+        </LayoutAnimationConfig>
+      </FaceDirectoryProvider>
     </>
   );
 }
+
+const ActivityRow = memo(function ActivityRow({
+  item: a,
+  dir,
+  fade,
+  faintColor,
+  language,
+  t,
+}: {
+  item: IssueActivity;
+  dir: Directory;
+  fade: typeof ACTIVITY_FADE | typeof NO_FADE;
+  faintColor: string;
+  language: string;
+  t: TFunction;
+}) {
+  const when = whenAt(t, language, a.createdAt);
+  if (a.kind === "event") {
+    return (
+      <Animated.View {...fade} style={styles.event}>
+        <Icon name={eventIcon(a)} size={15} color={faintColor} />
+        <Text variant="small" tone="muted" style={styles.grow}>
+          <Text variant="small" tone="ink2" style={styles.bold}>
+            {dir.nameOf(a.author)}
+          </Text>
+          {` ${issueEventText(t, a, (who) => dir.nameOf(who))} · ${when}`}
+        </Text>
+        {a.auto ? <Chip label={t("issues.auto")} /> : null}
+      </Animated.View>
+    );
+  }
+  return (
+    <Animated.View {...fade} style={styles.comment}>
+      <Face who={a.author} size={34} live={false} />
+      <View style={styles.grow}>
+        <Text variant="callout" style={styles.bold}>
+          {dir.nameOf(a.author)}{" "}
+          <Text variant="footnote" tone="faint">
+            {when}
+          </Text>
+        </Text>
+        {a.text ? <MessageText body={a.text} /> : null}
+        {a.attachments?.length ? (
+          // The chat's files: a print at its own shape (tap opens the viewer), other files as a card.
+          <CommentFiles attachments={a.attachments} />
+        ) : null}
+      </View>
+    </Animated.View>
+  );
+});
 
 /**
  * A comment's files, drawn again only when they change: the task refetches every 10 s while an agent works, and a new

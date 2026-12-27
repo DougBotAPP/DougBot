@@ -202,14 +202,17 @@ export function SearchScreen() {
   }, [focused]);
 
   // Android's back clears the words first (like Cancelar), not the app.
+  const activeBack = (s.words || s.searching) && focused;
+  const cancelRef = useRef(s.cancel);
+  cancelRef.current = s.cancel;
   useEffect(() => {
-    if (!(s.words || s.searching) || !focused) return;
+    if (!activeBack) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      s.cancel();
+      cancelRef.current();
       return true;
     });
     return () => sub.remove();
-  });
+  }, [activeBack]);
 
   // The field and what follows slide up as the title folds away (and back down when it returns).
   const layout = useOpenMotion().slide;

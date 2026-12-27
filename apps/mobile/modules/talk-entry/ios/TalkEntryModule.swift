@@ -47,24 +47,34 @@ public class TalkEntryModule: Module {
     }
 
     Function("configure") { (config: [String: Any]?) in
-      let defaults = Self.defaults
-      if let config, let data = try? JSONSerialization.data(withJSONObject: config.filter { !($0.value is NSNull) }) {
-        _ = Self.key()
-        if defaults.data(forKey: "doug.talk.config") == data { return }
-        defaults.set(data, forKey: "doug.talk.config")
-      } else {
-        // Signed out: the buttons forget every name, and old links stop proving anything.
-        for name in ["doug.talk.config", "doug.talk.key"] { defaults.removeObject(forKey: name) }
+      // Sort dictionary keys deterministically so Swift's per-process random hash seed does not cause false cache
+      // misses on cold launch, and run App Group UserDefaults + cross-process XPC reloads off the JS thread.
+      let data: Data? = config.flatMap {
+        try? JSONSerialization.data(
+          withJSONObject: $0.filter { !($0.value is NSNull) },
+          options: [.sortedKeys]
+        )
       }
-      WidgetCenter.shared.reloadAllTimelines()
-      // The controls show the chosen agent's name too (docs/adr/doug-0155-iphone-action-button-dictation.md).
-      #if canImport(WidgetKit)
-        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
-      #endif
-      // The app's own target holds the shortcuts; a pod can't import it.
-      if let bridge = NSClassFromString("DougTalkBridge") as? NSObject.Type {
-        let refresh = NSSelectorFromString("refresh")
-        if bridge.responds(to: refresh) { bridge.perform(refresh) }
+      DispatchQueue.global(qos: .utility).async {
+        let defaults = Self.defaults
+        if let data {
+          _ = Self.key()
+          if defaults.data(forKey: "doug.talk.config") == data { return }
+          defaults.set(data, forKey: "doug.talk.config")
+        } else {
+          // Signed out: the buttons forget every name, and old links stop proving anything.
+          for name in ["doug.talk.config", "doug.talk.key"] { defaults.removeObject(forKey: name) }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        // The controls show the chosen agent's name too (docs/adr/doug-0155-iphone-action-button-dictation.md).
+        #if canImport(WidgetKit)
+          if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+        #endif
+        // The app's own target holds the shortcuts; a pod can't import it.
+        if let bridge = NSClassFromString("DougTalkBridge") as? NSObject.Type {
+          let refresh = NSSelectorFromString("refresh")
+          if bridge.responds(to: refresh) { bridge.perform(refresh) }
+        }
       }
     }
 

@@ -3,7 +3,7 @@ import { type BotKitState, resolveBotState } from "@dougbot/client/lib/bot-state
 import { isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import type { Expression } from "@dougbot/ui/agent/engine";
-import { Fragment, memo, type ReactNode } from "react";
+import { createContext, Fragment, memo, type ReactNode, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { type Gaze, wearsDougLogo } from "@/agent/AgentAvatar";
@@ -37,12 +37,36 @@ interface FaceProps {
 }
 
 /**
+ * Hoisted `Directory` for lists outside `ChatsScreen` (search results, issue activity) so every row's `<Face>` /
+ * `<AgentFace>` reads one shared lookup instead of mounting three TanStack Query observers per row.
+ */
+const FaceDirectoryContext = createContext<Directory | null>(null);
+
+export function FaceDirectoryProvider({ dir, children }: { dir: Directory; children: ReactNode }) {
+  return <FaceDirectoryContext.Provider value={dir}>{children}</FaceDirectoryContext.Provider>;
+}
+
+/** Provides a hoisted `Directory` if no ancestor already provides one (either `ChatsRowEnv` or `FaceDirectory`). */
+export function WithFaceDirectory({ children }: { children: ReactNode }) {
+  const rowEnv = useChatsRowEnv();
+  const existing = useContext(FaceDirectoryContext);
+  if (rowEnv || existing) return <>{children}</>;
+  return <OwnFaceDirectory>{children}</OwnFaceDirectory>;
+}
+
+function OwnFaceDirectory({ children }: { children: ReactNode }) {
+  const dir = useDirectory();
+  return <FaceDirectoryContext.Provider value={dir}>{children}</FaceDirectoryContext.Provider>;
+}
+
+/**
  * A person's or an agent's face. Agents are living bodies; long lists pass
  * `live={false}` (a still frame). `presence`: its badge on the corner (ADR 0084), ringed in `ring` (the surface
  * behind; default the page's color).
  */
 export const Face = memo(function Face(props: FaceProps) {
   const rowEnv = useChatsRowEnv();
+  const hoistedDir = useContext(FaceDirectoryContext);
   const { radius } = props;
   if (props.who?.type === "agent")
     return (
@@ -61,6 +85,7 @@ export const Face = memo(function Face(props: FaceProps) {
       />
     );
   if (rowEnv) return <FaceCore {...props} dir={rowEnv.dir} presenceOf={rowEnv.presenceOf} />;
+  if (hoistedDir) return <FaceCore {...props} dir={hoistedDir} />;
   return <FaceStandalone {...props} />;
 });
 
@@ -141,10 +166,14 @@ interface AgentFaceProps {
   radius?: number | undefined;
 }
 
+const EMPTY_MOMENT: PresentAgentFaceProps["moment"] = {};
+
 /** An agent by id (its look from the directory); reads live run state (`botStateIn`) and celebration (`terminou`). */
 export const AgentFace = memo(function AgentFace(props: AgentFaceProps) {
   const rowEnv = useChatsRowEnv();
+  const hoistedDir = useContext(FaceDirectoryContext);
   if (rowEnv) return <AgentFaceCore {...props} dir={rowEnv.dir} presenceOf={rowEnv.presenceOf} />;
+  if (hoistedDir) return <AgentFaceCore {...props} dir={hoistedDir} />;
   return <AgentFaceStandalone {...props} />;
 });
 
@@ -153,12 +182,26 @@ function AgentFaceStandalone(props: AgentFaceProps) {
   return <AgentFaceCore {...props} dir={dir} />;
 }
 
-function AgentFaceCore({
+function AgentFaceCore(props: AgentFaceProps & { dir: Directory; presenceOf?: PresenceOf }) {
+  // Explicit `estado` or `bodyless` overrides run/finish state in `resolveBotState`, so skip the live store listener.
+  const liveAgentId = props.bodyless || props.estado ? null : props.agentId;
+  if (liveAgentId) return <AgentFaceLive {...props} liveAgentId={liveAgentId} />;
+  return <AgentFaceView {...props} liveState={null} />;
+}
+
+function AgentFaceLive({
+  liveAgentId,
+  ...props
+}: AgentFaceProps & { dir: Directory; presenceOf?: PresenceOf; liveAgentId: string }) {
+  const liveState = useAgentLiveBotState(liveAgentId, props.channelId);
+  return <AgentFaceView {...props} liveState={liveState} />;
+}
+
+function AgentFaceView({
   agentId,
   size,
   mode = "idle",
   estado,
-  channelId,
   live = true,
   framed,
   presence = false,
@@ -170,13 +213,19 @@ function AgentFaceCore({
   radius,
   dir,
   presenceOf: givenPresence,
-}: AgentFaceProps & { dir: Directory; presenceOf?: PresenceOf }) {
+  liveState,
+}: AgentFaceProps & { dir: Directory; presenceOf?: PresenceOf; liveState: BotKitState | null }) {
   const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
-  const liveState = useAgentLiveBotState(agentId, channelId);
   const runState =
     liveState === "pensando" || liveState === "trabalhando" || liveState === "pedindo" ? liveState : null;
   const finished = liveState === "terminou";
-  const moment = { gaze, expression, bodyless, radius };
+  const moment = useMemo(
+    () =>
+      gaze === undefined && expression === undefined && bodyless === undefined && radius === undefined
+        ? EMPTY_MOMENT
+        : { gaze, expression, bodyless, radius },
+    [gaze, expression, bodyless, radius],
+  );
   if (presence && agentId)
     return givenPresence ? (
       <PresentAgentFaceCore
@@ -252,7 +301,7 @@ function PresentAgentFace(props: PresentAgentFaceProps) {
   return <PresentAgentFaceCore {...props} presenceOf={of} />;
 }
 
-function PresentAgentFaceCore({
+const PresentAgentFaceCore = memo(function PresentAgentFaceCore({
   agentId,
   look,
   size,
@@ -303,7 +352,7 @@ function PresentAgentFaceCore({
       />
     </WithPresence>
   );
-}
+});
 
 /**
  * Where an agent's badge sits in from its box's right and bottom edges: in a tile, at the tile's corner; standing on its own
