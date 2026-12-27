@@ -33,13 +33,6 @@ function createAnswerViews(orgId: string, runId: string, language: string, t: TF
   };
 }
 
-/** How this conversation draws a reply's cards (docs/adr/doug-0054-rich-answers.md): pictures and tiles from us. */
-export function useAnswerViews(runId: string): AnswerViews {
-  const { t, i18n } = useTranslation();
-  const orgId = useOrgIfAny()?.org.id ?? "";
-  return useMemo(() => createAnswerViews(orgId, runId, i18n.language, t), [orgId, runId, t, i18n.language]);
-}
-
 /** The renderer `Markdown` takes for a reply's card lines. */
 export function useAnswerRenderer(answers: ReplyAnswers | null | undefined) {
   const hasAnswers = Boolean(answers);
