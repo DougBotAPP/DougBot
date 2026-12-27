@@ -1,5 +1,3 @@
-import { BoundedMap } from "./bounded-map";
-
 /** The words used to name connector tools on every client and the server. Access decisions live in the engine. */
 export const READ_VERBS: ReadonlySet<string> = new Set([
   "get",
@@ -125,7 +123,8 @@ export const singular = (w: string) =>
         ? w.slice(0, -1)
         : w;
 
-const describedCache = new BoundedMap<string, ToolNameParts & { subject: string }>(512);
+const DESCRIBED_CACHE_MAX = 512;
+const describedCache = new Map<string, ToolNameParts & { subject: string }>();
 
 /** Readable parts and the subject (the resource the tool is about: `campaign`, `ticket`; `other` when none). */
 export function describeToolName(
@@ -144,6 +143,10 @@ export function describeToolName(
   const rest = v >= 0 ? words.filter((_, i) => i !== v) : words;
   const head = rest[0];
   const result = { verb, words: rest, subject: head ? singular(head) : "other" };
+  if (describedCache.size >= DESCRIBED_CACHE_MAX) {
+    const oldest = describedCache.keys().next().value;
+    if (oldest !== undefined) describedCache.delete(oldest);
+  }
   describedCache.set(key, result);
   return result;
 }
