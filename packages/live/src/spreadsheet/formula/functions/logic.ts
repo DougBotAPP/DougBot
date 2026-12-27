@@ -31,50 +31,156 @@ function arg(args: readonly Ast[], i: number, env: Env, fallback: Val): Val {
   return env.evaluate(a, env);
 }
 
-/** Item by item over several values and arrays, broadcasting single rows and columns. */
-function each(values: readonly (CellValue | ArrValue)[], env: Env, f: (items: CellValue[]) => CellValue): Val {
-  let rows = 1;
-  let cols = 1;
-  for (const v of values) {
-    if (isArr(v)) {
-      rows = Math.max(rows, v.rows);
-      cols = Math.max(cols, v.cols);
-    }
-  }
-  if (rows * cols > MAX_ARRAY) return ERR["#NUM!"];
-  spend(env, rows * cols);
-  const out = new Array<CellValue>(rows * cols);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      out[r * cols + c] = f(values.map((v) => (isArr(v) ? arrAt(v, r, c) : v)));
-    }
-  }
-  return makeArr(rows, cols, out);
-}
-
 function decide(cond: CellValue): boolean | CellError {
   if (isErr(cond)) return cond;
   return toBool(cond);
 }
 
-/** Booleans as AND, OR and XOR read them; `#VALUE!` when there is none. */
-function logicals(args: readonly (Val | undefined)[], env: Env): boolean[] | CellError {
-  const out: boolean[] = [];
-  for (const a of args) {
+/** Direct 2-arg array loop for IFERROR / IFNA without per-cell tuple allocation. */
+function eachCatch(v: ArrValue, alt: CellValue | ArrValue, only: "#N/A" | null, env: Env): Val {
+  const altArr = isArr(alt);
+  const rows = Math.max(1, v.rows, altArr ? alt.rows : 1);
+  const cols = Math.max(1, v.cols, altArr ? alt.cols : 1);
+  if (rows * cols > MAX_ARRAY) return ERR["#NUM!"];
+  spend(env, rows * cols);
+  const out = new Array<CellValue>(rows * cols);
+  if (!altArr && v.rows === rows && v.cols === cols) {
+    const src = v.v;
+    if (only === null) {
+      for (let i = 0; i < src.length; i++) {
+        const x = src[i] as CellValue;
+        out[i] = isErr(x) ? alt : x;
+      }
+    } else {
+      for (let i = 0; i < src.length; i++) {
+        const x = src[i] as CellValue;
+        out[i] = isErr(x) && x.error === only ? alt : x;
+      }
+    }
+    return makeArr(rows, cols, out);
+  }
+  if (altArr && v.rows === rows && v.cols === cols && alt.rows === rows && alt.cols === cols) {
+    const src = v.v;
+    const altV = alt.v;
+    if (only === null) {
+      for (let i = 0; i < src.length; i++) {
+        const x = src[i] as CellValue;
+        out[i] = isErr(x) ? (altV[i] as CellValue) : x;
+      }
+    } else {
+      for (let i = 0; i < src.length; i++) {
+        const x = src[i] as CellValue;
+        out[i] = isErr(x) && x.error === only ? (altV[i] as CellValue) : x;
+      }
+    }
+    return makeArr(rows, cols, out);
+  }
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = arrAt(v, r, c);
+      const hit = isErr(x) && (only === null || x.error === only);
+      out[idx++] = hit ? (altArr ? arrAt(alt, r, c) : alt) : x;
+    }
+  }
+  return makeArr(rows, cols, out);
+}
+
+/** Direct 3-arg array loop for IF without per-cell tuple allocation. */
+function eachIf(cond: ArrValue, yes: CellValue | ArrValue, no: CellValue | ArrValue, env: Env): Val {
+  const yArr = isArr(yes);
+  const nArr = isArr(no);
+  const rows = Math.max(1, cond.rows, yArr ? yes.rows : 1, nArr ? no.rows : 1);
+  const cols = Math.max(1, cond.cols, yArr ? yes.cols : 1, nArr ? no.cols : 1);
+  if (rows * cols > MAX_ARRAY) return ERR["#NUM!"];
+  spend(env, rows * cols);
+  const out = new Array<CellValue>(rows * cols);
+  if (!yArr && !nArr && cond.rows === rows && cond.cols === cols) {
+    const cv = cond.v;
+    for (let i = 0; i < cv.length; i++) {
+      const b = decide(cv[i] as CellValue);
+      out[i] = isErr(b) ? b : b ? yes : no;
+    }
+    return makeArr(rows, cols, out);
+  }
+  if (
+    yArr &&
+    nArr &&
+    cond.rows === rows &&
+    cond.cols === cols &&
+    yes.rows === rows &&
+    yes.cols === cols &&
+    no.rows === rows &&
+    no.cols === cols
+  ) {
+    const cv = cond.v;
+    const yv = yes.v;
+    const nv = no.v;
+    for (let i = 0; i < cv.length; i++) {
+      const b = decide(cv[i] as CellValue);
+      out[i] = isErr(b) ? b : b ? (yv[i] as CellValue) : (nv[i] as CellValue);
+    }
+    return makeArr(rows, cols, out);
+  }
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = decide(arrAt(cond, r, c));
+      out[idx++] = isErr(b) ? b : b ? (yArr ? arrAt(yes, r, c) : yes) : nArr ? arrAt(no, r, c) : no;
+    }
+  }
+  return makeArr(rows, cols, out);
+}
+
+/**
+ * Streaming fold for AND, OR and XOR with zero intermediate array allocation. Scans every argument without
+ * short-circuiting on booleans so errors anywhere in the inputs win, matching Excel.
+ */
+function reduceLogicals(args: readonly (Val | undefined)[], env: Env, mode: "and" | "or" | "xor"): boolean | CellError {
+  let seen = false;
+  let acc = mode === "and";
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
     if (a === undefined) continue;
     if (isRef(a) || isArr(a)) {
-      for (const v of valuesOf(a, env)) {
+      const vals = valuesOf(a, env);
+      for (let j = 0; j < vals.length; j++) {
+        const v = vals[j] as CellValue;
         if (isErr(v)) return v;
-        if (typeof v === "boolean") out.push(v);
-        else if (typeof v === "number") out.push(v !== 0);
+        if (typeof v === "boolean") {
+          seen = true;
+          if (mode === "and") {
+            if (!v) acc = false;
+          } else if (mode === "or") {
+            if (v) acc = true;
+          } else if (v) {
+            acc = !acc;
+          }
+        } else if (typeof v === "number") {
+          seen = true;
+          if (mode === "and") {
+            if (v === 0) acc = false;
+          } else if (mode === "or") {
+            if (v !== 0) acc = true;
+          } else if (v !== 0) {
+            acc = !acc;
+          }
+        }
       }
       continue;
     }
     const b = toBool(a as CellValue);
     if (isErr(b)) return b;
-    out.push(b);
+    seen = true;
+    if (mode === "and") {
+      if (!b) acc = false;
+    } else if (mode === "or") {
+      if (b) acc = true;
+    } else if (b) {
+      acc = !acc;
+    }
   }
-  return out.length === 0 ? ERR["#VALUE!"] : out;
+  return seen ? acc : ERR["#VALUE!"];
 }
 
 function catching(only: "#N/A" | null): FnSpec {
@@ -83,14 +189,22 @@ function catching(only: "#N/A" | null): FnSpec {
     max: 2,
     args: ["value", only ? "value_if_na" : "value_if_error"],
     lazy: (args, env) => {
-      const caught = (v: CellValue) => isErr(v) && (only === null || v.error === only);
       const v = deref(env.evaluate(args[0] as Ast, env), env);
       if (isArr(v)) {
-        if (!v.v.some((x) => caught(x as CellValue))) return v;
+        const src = v.v;
+        let anyCaught = false;
+        for (let i = 0; i < src.length; i++) {
+          const x = src[i] as CellValue;
+          if (isErr(x) && (only === null || x.error === only)) {
+            anyCaught = true;
+            break;
+          }
+        }
+        if (!anyCaught) return v;
         const alt = deref(arg(args, 1, env, 0), env);
-        return each([v, alt], env, ([x, y]) => (caught(x as CellValue) ? (y as CellValue) : (x as CellValue)));
+        return eachCatch(v, alt, only, env);
       }
-      return caught(v) ? arg(args, 1, env, 0) : v;
+      return isErr(v) && (only === null || v.error === only) ? arg(args, 1, env, 0) : v;
     },
   };
 }
@@ -105,10 +219,7 @@ export const LOGIC: Record<string, FnSpec> = {
       if (isArr(cond)) {
         const yes = deref(arg(args, 1, env, true), env);
         const no = deref(arg(args, 2, env, false), env);
-        return each([cond, yes, no], env, ([c, y, n]) => {
-          const b = decide(c as CellValue);
-          return isErr(b) ? b : b ? (y as CellValue) : (n as CellValue);
-        });
+        return eachIf(cond, yes, no, env);
       }
       const b = decide(cond);
       if (isErr(b)) return b;
@@ -137,30 +248,21 @@ export const LOGIC: Record<string, FnSpec> = {
     max: VARIADIC,
     args: ["logical1", "logical2"],
     repeat: 1,
-    fn: (args, env) => {
-      const bs = logicals(args, env);
-      return isErr(bs) ? bs : bs.every(Boolean);
-    },
+    fn: (args, env) => reduceLogicals(args, env, "and"),
   },
   OR: {
     min: 1,
     max: VARIADIC,
     args: ["logical1", "logical2"],
     repeat: 1,
-    fn: (args, env) => {
-      const bs = logicals(args, env);
-      return isErr(bs) ? bs : bs.some(Boolean);
-    },
+    fn: (args, env) => reduceLogicals(args, env, "or"),
   },
   XOR: {
     min: 1,
     max: VARIADIC,
     args: ["logical1", "logical2"],
     repeat: 1,
-    fn: (args, env) => {
-      const bs = logicals(args, env);
-      return isErr(bs) ? bs : bs.filter(Boolean).length % 2 === 1;
-    },
+    fn: (args, env) => reduceLogicals(args, env, "xor"),
   },
   NOT: {
     min: 1,

@@ -156,9 +156,59 @@ export function styleAfterInput(style: CellStyle | undefined, implied: string | 
 /** Formulas whose result is a date or a time get its format, as in Excel (`=TODAY()` shows a date, not 46343). */
 const DATE_FUNCTIONS = new Set(["TODAY", "DATE", "EDATE", "EOMONTH", "DATEVALUE", "WORKDAY", "WORKDAY.INTL"]);
 const TIME_FUNCTIONS = new Set(["TIME", "TIMEVALUE"]);
+const FORMAT_FUNCTIONS = new Set([...DATE_FUNCTIONS, "NOW", ...TIME_FUNCTIONS]);
+
+/**
+ * Cheap prefix gate before `parseStored`: a formula can only imply a date/time format if its outermost call starts
+ * (after optional spaces and `(`) with one of the 10 date/time functions followed by `(`. Non-ASCII or `_`-prefixed
+ * names (`_xlfn.WORKDAY.INTL`) defer to the full parser so edge cases stay exact.
+ */
+function mayImplyFormat(f: string): boolean {
+  const n = f.length;
+  let i = 0;
+  while (i < n) {
+    const c = f.charCodeAt(i);
+    if (c === 32 || c === 40 || c === 9 || c === 10 || c === 13 || c === 160) {
+      i++;
+      continue;
+    }
+    break;
+  }
+  if (i >= n) return false;
+  const first = f.charCodeAt(i);
+  if (first > 127 || first === 95) return true;
+  if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122))) return false;
+  const u0 = first & ~32;
+  // All 10 format-implying functions begin with D, E, N, T or W.
+  if (u0 !== 68 && u0 !== 69 && u0 !== 78 && u0 !== 84 && u0 !== 87) return false;
+  let j = i + 1;
+  while (j < n) {
+    const c = f.charCodeAt(j);
+    if (c > 127) return true;
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95 || c === 46) {
+      j++;
+      continue;
+    }
+    break;
+  }
+  const len = j - i;
+  if (len < 3 || len > 12) return false;
+  const raw = f.slice(i, j);
+  if (!FORMAT_FUNCTIONS.has(raw) && !FORMAT_FUNCTIONS.has(raw.toUpperCase())) return false;
+  while (j < n) {
+    const c = f.charCodeAt(j);
+    if (c === 32 || c === 9 || c === 10 || c === 13 || c === 160) {
+      j++;
+      continue;
+    }
+    return c === 40;
+  }
+  return false;
+}
 
 /** The number format a formula's result implies (`=TODAY()` → a date), if any. */
 export function formulaFormat(f: string, locale: SheetLocale): string | undefined {
+  if (!mayImplyFormat(f)) return undefined;
   let ast: Ast;
   try {
     ast = parseStored(f);
