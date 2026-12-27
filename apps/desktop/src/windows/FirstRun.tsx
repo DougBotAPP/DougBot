@@ -29,7 +29,17 @@ import {
   Switch,
   useNow,
 } from "@dougbot/ui";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import {
@@ -75,7 +85,8 @@ import { BrandFace, CommandCopy, PlaceArt, Spinner, SystemPortrait } from "../ui
 import { CopyDetails, ReachProblem, ReachProgress, ReachRow, ServerTile } from "../ui/here";
 import { hintFor, PrefRow } from "../ui/settings";
 import { elapsedClock, shortPath } from "../ui/time";
-import { PairLinkSheet } from "./Pair";
+
+const PairLinkSheet = lazy(() => import("./Pair").then((m) => ({ default: m.PairLinkSheet })));
 
 const PROBLEM_HOSTLESS: ReadonlySet<ConnectProblem> = new Set(["invalid"]);
 
@@ -350,19 +361,21 @@ export function FirstRun({ start, onNeedsShortcuts }: { start?: FirstScreen; onN
           />
         )}
         {screen === "pair" && pair && (
-          <PairLinkSheet
-            key={pair.seq}
-            server={pair.server}
-            code={pair.code}
-            onClose={() => {
-              setPair(null);
-              void host.servers().then(({ current }) => {
-                if (current) void host.hideWindow("welcome").catch(() => {});
-                else if (trail.length > 0) back();
-                else setScreen("choose");
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <PairLinkSheet
+              key={pair.seq}
+              server={pair.server}
+              code={pair.code}
+              onClose={() => {
+                setPair(null);
+                void host.servers().then(({ current }) => {
+                  if (current) void host.hideWindow("welcome").catch(() => {});
+                  else if (trail.length > 0) back();
+                  else setScreen("choose");
+                });
+              }}
+            />
+          </Suspense>
         )}
       </div>
     </div>

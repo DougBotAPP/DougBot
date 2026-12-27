@@ -35,6 +35,20 @@ interface Entry {
   handler: Handler;
   /** The windows this command answers, when it checks (the others answer any window its capability lists). */
   only: readonly PageLabel[] | null;
+  onlySet: ReadonlySet<PageLabel> | null;
+}
+
+const COVER_COMMAND_SET: ReadonlySet<string> = new Set(COVER_COMMANDS);
+const windowCommandSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+
+function commandSetOf(list: readonly string[] | undefined): ReadonlySet<string> | undefined {
+  if (!list) return undefined;
+  let set = windowCommandSets.get(list);
+  if (!set) {
+    set = new Set(list);
+    windowCommandSets.set(list, set);
+  }
+  return set;
 }
 
 const commands = new Map<string, Entry>();
@@ -43,7 +57,7 @@ export type Answer = { ok: true; value: unknown } | { ok: false; error: string }
 
 /** Registers `name`. `only`: the windows it answers beyond what the capability lists. */
 export function register(name: string, handler: Handler, only?: readonly PageLabel[]): void {
-  commands.set(name, { handler, only: only ?? null });
+  commands.set(name, { handler, only: only ?? null, onlySet: only ? new Set(only) : null });
 }
 
 /** The windows a command answers beyond its table, when it checks its caller. */
@@ -55,9 +69,9 @@ export const registeredCommands = (): string[] => [...commands.keys()];
 /** Whether `label`'s capability lists `name` (a server window has none: it speaks on channels of its own). */
 export function capabilityAllows(label: PageLabel, name: string): boolean {
   const kind = baseLabel(label);
-  if (kind === COVER_LABEL) return COVER_COMMANDS.includes(name);
+  if (kind === COVER_LABEL) return COVER_COMMAND_SET.has(name);
   if (kind === MAIN_LABEL) return false;
-  return (WINDOW_COMMANDS[kind as WindowLabel] ?? []).includes(name);
+  return commandSetOf(WINDOW_COMMANDS[kind as WindowLabel])?.has(name) ?? false;
 }
 
 /** What a thrown value says, as the plain string a page reads. */
@@ -73,7 +87,7 @@ export async function dispatch(name: string, args: unknown, label: PageLabel | n
   const entry = commands.get(name);
   if (!entry) throw `unknown command: ${name}`;
   if (!capabilityAllows(label, name)) throw `${name} not allowed for ${label}`;
-  if (entry.only && !entry.only.includes(label) && !entry.only.includes(baseLabel(label)))
+  if (entry.onlySet && !entry.onlySet.has(label) && !entry.onlySet.has(baseLabel(label)))
     throw "only the app's own windows ask this";
   const given = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
   return entry.handler(given, { label });

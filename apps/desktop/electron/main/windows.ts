@@ -13,19 +13,31 @@ export interface PageContents {
 }
 
 const pages = new Map<PageLabel, PageContents>();
+const idToLabel = new Map<number, PageLabel>();
 
 /** A window made its page: commands from it are answered as that window's. */
 export function registerPage(label: PageLabel, contents: PageContents): void {
+  const prev = pages.get(label);
+  if (prev && idToLabel.get(prev.id) === label) idToLabel.delete(prev.id);
   pages.set(label, contents);
+  idToLabel.set(contents.id, label);
 }
 
 /** The window went (closed, destroyed). */
 export function unregisterPage(label: PageLabel, contents?: PageContents): void {
-  if (!contents || pages.get(label) === contents) pages.delete(label);
+  const cur = pages.get(label);
+  if (!cur) return;
+  if (!contents || cur === contents) {
+    pages.delete(label);
+    if (idToLabel.get(cur.id) === label) idToLabel.delete(cur.id);
+  }
 }
 
 /** Tests: the registry outlives a test file; forget every page between cases. */
-export const resetPages = () => pages.clear();
+export const resetPages = () => {
+  pages.clear();
+  idToLabel.clear();
+};
 
 export function pageOf(label: PageLabel): PageContents | null {
   const contents = pages.get(label);
@@ -34,8 +46,10 @@ export function pageOf(label: PageLabel): PageContents | null {
 
 /** Which window a page belongs to; null for one the app doesn't know (a frame it never made). */
 export function labelOf(contents: { readonly id: number }): PageLabel | null {
-  for (const [label, page] of pages) if (page.id === contents.id && !page.isDestroyed()) return label;
-  return null;
+  const label = idToLabel.get(contents.id);
+  if (!label) return null;
+  const page = pages.get(label);
+  return page && page.id === contents.id && !page.isDestroyed() ? label : null;
 }
 
 /** Every app window hears `event` (the server windows' remote pages and their covers hear nothing). */

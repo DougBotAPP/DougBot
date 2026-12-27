@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BrowserWindow, Event as ElectronEvent, IpcMainInvokeEvent } from "electron";
 import { LOCAL_APP_CHANNELS } from "../../shared/local-apps";
-import { api } from "../api";
+import { api, inElectron } from "../api";
 import { hooks } from "../hooks";
 import { goodId } from "../ids";
 import { respond } from "../ipc";
@@ -107,32 +108,105 @@ export function routeLocalAppUrl(target: URL, site: URL, orgId: string, appId: s
   }
 }
 
+const BOUNDS_WRITE_COALESCE_MS = 120;
+
+let boundsCache: { file: string; data: Record<string, StoredWindowEntry> } | null = null;
+let pendingBounds: { file: string; data: Record<string, StoredWindowEntry> } | null = null;
+let boundsWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let boundsWriteGen = 0;
+let quitFlushRegistered = false;
+
+function ensureQuitFlush(): void {
+  if (quitFlushRegistered || !inElectron()) return;
+  quitFlushRegistered = true;
+  try {
+    api().app.on("will-quit", flushLocalAppBounds);
+  } catch {
+    quitFlushRegistered = false;
+  }
+}
+
 function boundsFile(): string {
   return join(appConfigDir(), "local-app-windows.json");
 }
 
 function loadAllBounds(): Record<string, StoredWindowEntry> {
   const file = boundsFile();
-  if (!existsSync(file)) return {};
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, StoredWindowEntry>)
-      : {};
-  } catch {
-    return {};
+  if (boundsCache && boundsCache.file === file) return boundsCache.data;
+  let data: Record<string, StoredWindowEntry> = {};
+  if (existsSync(file)) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+      data =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, StoredWindowEntry>)
+          : {};
+    } catch {
+      data = {};
+    }
   }
+  boundsCache = { file, data };
+  return data;
 }
 
 function saveBounds(key: string, entry: StoredWindowEntry): void {
+  const file = boundsFile();
   const all = loadAllBounds();
   all[key] = entry;
-  const entries = Object.entries(all)
-    .sort(([, a], [, b]) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    .slice(0, BOUNDS_LIMIT);
-  const file = boundsFile();
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(Object.fromEntries(entries), null, 2));
+  const keys = Object.keys(all);
+  let snapshot = all;
+  if (keys.length > BOUNDS_LIMIT) {
+    const trimmed = Object.fromEntries(
+      Object.entries(all)
+        .sort(([, a], [, b]) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+        .slice(0, BOUNDS_LIMIT),
+    );
+    boundsCache = { file, data: trimmed };
+    snapshot = trimmed;
+  }
+  ensureQuitFlush();
+  pendingBounds = { file, data: { ...snapshot } };
+  const gen = ++boundsWriteGen;
+  if (boundsWriteTimer) clearTimeout(boundsWriteTimer);
+  boundsWriteTimer = setTimeout(() => {
+    boundsWriteTimer = null;
+    if (boundsWriteGen !== gen || !pendingBounds) return;
+    const { file: target, data } = pendingBounds;
+    pendingBounds = null;
+    void mkdir(dirname(target), { recursive: true })
+      .then(() => writeFile(target, JSON.stringify(data, null, 2), "utf8"))
+      .catch(() => {});
+  }, BOUNDS_WRITE_COALESCE_MS);
+  boundsWriteTimer.unref?.();
+}
+
+/** Flushes any pending Mini-App window bounds synchronously to disk (called on quit). */
+export function flushLocalAppBounds(): void {
+  if (boundsWriteTimer) {
+    clearTimeout(boundsWriteTimer);
+    boundsWriteTimer = null;
+  }
+  if (!pendingBounds) return;
+  const { file, data } = pendingBounds;
+  pendingBounds = null;
+  boundsWriteGen += 1;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(data, null, 2), "utf8");
+  } catch {
+    // Config folder unavailable during shutdown.
+  }
+}
+
+/** Clears cached Mini-App window bounds (for tests). */
+export function resetLocalAppBoundsForTests(): void {
+  if (boundsWriteTimer) {
+    clearTimeout(boundsWriteTimer);
+    boundsWriteTimer = null;
+  }
+  boundsCache = null;
+  pendingBounds = null;
+  boundsWriteGen += 1;
 }
 
 function rememberBounds(key: string, win: BrowserWindow): void {
@@ -293,6 +367,7 @@ export function closeAllLocalAppWindows(): void {
   for (const win of [...openWindows.values()]) {
     if (!win.isDestroyed()) win.close();
   }
+  flushLocalAppBounds();
   openWindows.clear();
   windowMeta.clear();
 }

@@ -71,10 +71,18 @@ function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer 
   ]);
 }
 
+const iconPngCache = new Map<string, Buffer>();
+const MAX_ICON_CACHE = 64;
+
 /** Deterministic rounded squircle PNG icon for a Mini-App. */
 export function generateAppIconPng(appId: string, size = 128): Buffer {
   const digest = createHash("sha256").update(appId).digest();
-  const [r, g, b] = PALETTE[(digest[0] ?? 0) % PALETTE.length] ?? [37, 99, 235];
+  const colorIndex = (digest[0] ?? 0) % PALETTE.length;
+  const cacheKey = `${colorIndex}:${size}`;
+  const cached = iconPngCache.get(cacheKey);
+  if (cached) return cached;
+
+  const [r, g, b] = PALETTE[colorIndex] ?? [37, 99, 235];
   const rgba = new Uint8Array(size * size * 4);
   const radius = size * 0.22;
   const half = size / 2;
@@ -103,5 +111,8 @@ export function generateAppIconPng(appId: string, size = 128): Buffer {
       rgba[idx + 3] = alpha;
     }
   }
-  return encodeRgbaPng(size, size, rgba);
+  const png = encodeRgbaPng(size, size, rgba);
+  if (iconPngCache.size >= MAX_ICON_CACHE) iconPngCache.clear();
+  iconPngCache.set(cacheKey, png);
+  return png;
 }

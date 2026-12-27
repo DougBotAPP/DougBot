@@ -42,6 +42,7 @@ let serverFeedback = "";
 let serverFeedbackTone: "neutral" | "ok" | "warn" = "neutral";
 let closeTabsBtn: HTMLButtonElement | null = null;
 let copyDiagBtn: HTMLButtonElement | null = null;
+let lastRenderKey: string | null = null;
 
 const relay = createStatusRelay((snapshot) => render(snapshot));
 
@@ -391,7 +392,33 @@ function buildAdvancedSection(snapshot: WorkerSnapshot): HTMLElement {
   return el("div", { className: "card-section" }, details);
 }
 
+function snapshotFingerprint(snapshot: WorkerSnapshot): string {
+  const s = snapshot.settings;
+  const srcUrl = snapshot.server && source?.server === snapshot.server ? (source.url ?? "") : "";
+  return [
+    snapshot.server ?? "",
+    snapshot.connection,
+    snapshot.workingAgent ?? "",
+    snapshot.agentAllowed ? "1" : "0",
+    snapshot.version,
+    snapshot.agentTabCount,
+    snapshot.attachedTabCount,
+    snapshot.extensionId,
+    s.agentTabWindow,
+    s.agentGrouping,
+    s.agentGroupCollapse,
+    s.agentIdleCloseMinutes,
+    s.agentMuteTabs,
+    s.agentMode,
+    s.agentNotifyHandoff,
+    srcUrl,
+  ].join("\u0000");
+}
+
 function render(snapshot: WorkerSnapshot) {
+  const renderKey = snapshotFingerprint(snapshot);
+  if (renderKey === lastRenderKey) return;
+  lastRenderKey = renderKey;
   const putCaret = holdCaret(serverInput);
   const status = statusHeading(snapshot);
   const dot = el("span", { className: "status-dot" });

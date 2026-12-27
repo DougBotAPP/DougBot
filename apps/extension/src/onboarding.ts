@@ -24,6 +24,9 @@ let serverInput: HTMLInputElement | null = null;
 let serverNote = "";
 let serverNoteTone: "neutral" | "ok" | "warn" = "neutral";
 
+let lastRenderKey: string | null = null;
+let signedOutPoll: ReturnType<typeof setInterval> | undefined;
+
 const relay = createStatusRelay((snapshot) => render(snapshot));
 
 // Automatically refresh session state when returning from the sign-in tab.
@@ -31,11 +34,27 @@ window.addEventListener("focus", () => relay.send({ type: "refresh" }));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) relay.send({ type: "refresh" });
 });
-// A sign-in finished in another window, or with this tab left open beside it, never fires those: look again while
-// the person still shows as signed out.
-setInterval(() => {
-  if (!document.hidden && relay.snapshot()?.connection === "signed-out") relay.send({ type: "refresh" });
-}, 3000);
+
+// Poll only while signed out so a sign-in completed in another window is picked up without keeping a timer alive once connected.
+function syncSignedOutPoll(connection: WorkerSnapshot["connection"]) {
+  if (connection === "signed-out") {
+    if (signedOutPoll === undefined) {
+      signedOutPoll = setInterval(() => {
+        if (!document.hidden && relay.snapshot()?.connection === "signed-out") relay.send({ type: "refresh" });
+      }, 3000);
+    }
+  } else if (signedOutPoll !== undefined) {
+    clearInterval(signedOutPoll);
+    signedOutPoll = undefined;
+  }
+}
+
+window.addEventListener("pagehide", () => {
+  if (signedOutPoll !== undefined) {
+    clearInterval(signedOutPoll);
+    signedOutPoll = undefined;
+  }
+});
 
 function hostOf(url: string | null): string {
   if (!url) return "";
@@ -137,6 +156,10 @@ function renderServerForm(current: string | null): HTMLElement {
 }
 
 function render(snapshot: WorkerSnapshot) {
+  syncSignedOutPoll(snapshot.connection);
+  const renderKey = `${snapshot.server ?? ""}\u0000${snapshot.connection}\u0000${editingServer ? "1" : "0"}\u0000${openTabsServers.join(",")}`;
+  if (renderKey === lastRenderKey) return;
+  lastRenderKey = renderKey;
   const putCaret = holdCaret(serverInput);
   const step1Done =
     Boolean(snapshot.server) &&

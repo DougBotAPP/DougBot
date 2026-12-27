@@ -5,26 +5,84 @@
  */
 import type { RunnerPhone } from "@dougbot/adapters/machine-protocol";
 import type { ControlIphoneSetup } from "@dougbot/adapters/runner-control";
-import type { ComputerDevice, DevicesList } from "@dougbot/client";
-import { createHttpApi } from "@dougbot/client/api/http-client";
+import {
+  ApiError,
+  type ComputerDevice,
+  type ComputerDeviceInput,
+  type DevicesList,
+  type Machine,
+  type Member,
+  type OrgRoles,
+  type WifiIphone,
+} from "@dougbot/client";
 import type { Host } from "../host/types";
 import { homeServer } from "./server";
 import type { Home } from "./store";
 
-/** The app API on `server`, asked through Rust with the main window's session there (only the devices' paths). */
+const enc = encodeURIComponent;
+
+/**
+ * The app API on `server`, asked through the main window's session (`Host.siteFetch`) for the desktop's own device,
+ * pairing, member and role endpoints. Avoids bundling the full web HTTP client into the desktop renderer.
+ */
 export function siteApi(host: Host, server: string) {
-  return createHttpApi({
-    baseUrl: server,
-    fetch: async (input, init) => {
-      const body = typeof init.body === "string" ? init.body : undefined;
-      const answer = await host.siteFetch(server, init.method ?? "GET", new URL(input).pathname, body);
-      const empty = answer.status === 204 || !answer.body;
-      return new Response(empty ? null : answer.body, {
-        status: answer.status,
-        headers: { "content-type": "application/json" },
-      });
+  const req = async <T>(
+    method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+    path: string,
+    body?: unknown,
+  ): Promise<T> => {
+    const answer = await host.siteFetch(server, method, path, body !== undefined ? JSON.stringify(body) : undefined);
+    if (answer.status === 204) return undefined as T;
+    let data: unknown;
+    try {
+      data = answer.body ? JSON.parse(answer.body) : undefined;
+    } catch {
+      data = undefined;
+    }
+    if (answer.status >= 400) {
+      const raw = (
+        data as { error?: string | { code?: string; message?: string; params?: Record<string, unknown> } } | undefined
+      )?.error;
+      const error = typeof raw === "string" ? { code: raw, message: raw, params: undefined } : raw;
+      throw new ApiError(
+        answer.status,
+        error?.code ?? `http_${answer.status}`,
+        error?.message ?? `HTTP ${answer.status}`,
+        error?.params && typeof error.params === "object" ? error.params : undefined,
+      );
+    }
+    return data as T;
+  };
+  const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+  return {
+    devices: {
+      list: (orgId: string) => req<DevicesList>("GET", `${org(orgId)}/devices`),
+      updateComputer: (orgId: string, machineId: string, input: ComputerDeviceInput) =>
+        req<ComputerDevice>("PATCH", `${org(orgId)}/devices/computers/${enc(machineId)}`, input),
+      wifiIphones: (orgId: string, machineId: string) =>
+        req<{ available: WifiIphone[] }>("GET", `${org(orgId)}/devices/computers/${enc(machineId)}/wifi-iphones`),
+      pickIphoneOverWifi: (orgId: string, machineId: string, serial: string) =>
+        req<{ available: WifiIphone[] }>(
+          "PUT",
+          `${org(orgId)}/devices/computers/${enc(machineId)}/wifi-iphones/${enc(serial)}`,
+          {},
+        ),
+      forgetPhone: (orgId: string, phoneId: string) =>
+        req<void>("DELETE", `${org(orgId)}/devices/phones/${enc(phoneId)}`),
+      stopPhone: (orgId: string, phoneId: string) =>
+        req<void>("POST", `${org(orgId)}/devices/phones/${enc(phoneId)}/stop`, {}),
     },
-  });
+    machines: {
+      confirmDevice: (orgId: string, userCode: string, input: { name?: string }) =>
+        req<Machine>("POST", `${org(orgId)}/machines/device/${enc(userCode)}/confirm`, input),
+    },
+    orgs: {
+      members: async (orgId: string) => (await req<{ members: Member[] }>("GET", `${org(orgId)}/members`)).members,
+    },
+    roles: {
+      list: (orgId: string) => req<OrgRoles>("GET", `${org(orgId)}/roles`),
+    },
+  };
 }
 
 /** Rust's answer when the main window has no session on that server (never opened there, or signed out). */

@@ -1,6 +1,6 @@
 import type { ActivityEntry } from "@dougbot/adapters/runner-control";
 import { Avatar, Button, Icon, Segmented } from "@dougbot/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot, useStore } from "../../app";
 import {
@@ -110,7 +110,7 @@ export function Activity() {
       mark: <OrgTile logo={h.logo} size="sm" />,
     })),
   ];
-  const groups = groupByDay(entries);
+  const groups = useMemo(() => groupByDay(entries), [entries]);
 
   return (
     <>
@@ -172,7 +172,7 @@ export function Activity() {
   );
 }
 
-function EntryRow({ entry, showOrg }: { entry: HomeEntry; showOrg: boolean }) {
+const EntryRow = memo(function EntryRow({ entry, showOrg }: { entry: HomeEntry; showOrg: boolean }) {
   const { t, i18n } = useTranslation();
   const store = useStore();
   const home = store.home(entry.homeId);
@@ -200,7 +200,7 @@ function EntryRow({ entry, showOrg }: { entry: HomeEntry; showOrg: boolean }) {
       </span>
     </div>
   );
-}
+});
 
 function ResultMark({ result }: { result: ActivityEntry["result"] }) {
   const { t } = useTranslation();

@@ -91,15 +91,26 @@ export function Targeting({
   });
   const [drag, setDrag] = useState<ScreenHitRect | null>(null);
   const locate = useRef<(point: Point) => void>(() => {});
+  const viewport = useRef({ width: window.innerWidth, height: window.innerHeight });
+
+  useEffect(() => {
+    const sync = () => {
+      viewport.current = { width: window.innerWidth, height: window.innerHeight };
+    };
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
 
   const position = useCallback((point: Point) => {
     cursor.current = point;
     const label = head.current;
     if (!label) return;
+    const { width, height } = viewport.current;
     label.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
-    label.classList.toggle("pt-cursor--left", point.x > window.innerWidth - 180);
-    label.classList.toggle("pt-cursor--above", point.y > window.innerHeight - 64);
-    hint.current?.classList.toggle("pt-hint--top", point.y > window.innerHeight - 100);
+    label.classList.toggle("pt-cursor--left", point.x > width - 180);
+    label.classList.toggle("pt-cursor--above", point.y > height - 64);
+    hint.current?.classList.toggle("pt-hint--top", point.y > height - 100);
   }, []);
 
   useLayoutEffect(() => position(initial), [initial, position]);
@@ -133,7 +144,7 @@ export function Targeting({
       const foreground =
         hit &&
         contains(hit.rect, cursor.current) &&
-        hit.rect.width * hit.rect.height <= window.innerWidth * window.innerHeight * 0.7;
+        hit.rect.width * hit.rect.height <= viewport.current.width * viewport.current.height * 0.7;
       if (click || foreground) {
         clearTimeout(settle);
         settle = undefined;

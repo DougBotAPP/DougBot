@@ -57,6 +57,7 @@ export const NO_WINDOW = -1;
 const zoomByWindow = new Map<number, number>();
 const orgsByWindow = new Map<number, Array<[string, string]>>();
 let labelsNow: Record<string, string> = {};
+let labelsVersion = 0;
 
 /** The window the menus speak to now: the one in front, else the last to come forward. */
 const windowNow = (): number => currentServerWindow()?.webContentsId ?? NO_WINDOW;
@@ -133,6 +134,19 @@ export function siteCall(fn: string, args: readonly string[]): string {
 
 // ───────────────────────────── the popover's labels ─────────────────────────────
 
+const codePointsWithin = (text: string, max: number): boolean => text.length <= max || Array.from(text).length <= max;
+
+const sameOrgs = (
+  a: ReadonlyArray<readonly [string, string]>,
+  b: ReadonlyArray<readonly [string, string]>,
+): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]?.[0] !== b[i]?.[0] || a[i]?.[1] !== b[i]?.[1]) return false;
+  }
+  return true;
+};
+
 /** The popover's labels for the menu bar (it knows the app's language); only the popover sets them. */
 export function setLabels(next: unknown): void {
   if (typeof next !== "object" || next === null || Array.isArray(next)) throw "bad labels";
@@ -140,12 +154,13 @@ export function setLabels(next: unknown): void {
   if (
     entries.length > MAX_LABELS ||
     entries.some(
-      ([key, value]) => key.length > MAX_LABEL_KEY || typeof value !== "string" || Array.from(value).length > MAX_LABEL,
+      ([key, value]) => key.length > MAX_LABEL_KEY || typeof value !== "string" || !codePointsWithin(value, MAX_LABEL),
     )
   ) {
     throw "bad labels";
   }
   labelsNow = Object.fromEntries(entries as Array<[string, string]>);
+  labelsVersion += 1;
   onChanged();
   for (const listener of labelListeners) listener(labels());
   rebuild();
@@ -154,7 +169,7 @@ export function setLabels(next: unknown): void {
 /** One window's site's organizations (`this_mac` `orgs`, already checked), for the Go menu; whether they changed. */
 export function setOrgs(orgs: ReadonlyArray<{ id: string; name: string }>, window: number = windowNow()): boolean {
   const next = orgs.map((o): [string, string] => [o.id, o.name]);
-  if (JSON.stringify(next) === JSON.stringify(orgsByWindow.get(window) ?? [])) return false;
+  if (sameOrgs(next, orgsByWindow.get(window) ?? [])) return false;
   orgsByWindow.set(window, next);
   rebuild();
   return true;
@@ -364,10 +379,15 @@ export function appMenuTemplate(
 /** The menu bar again, with the labels, servers and organizations it has now. The Mac's only. */
 let lastMenuSignature: string | null = null;
 
+const hereKey = (): string => {
+  const h = hereState(phase());
+  return `${h.state}:${h.up ? "1" : "0"}`;
+};
+
 export function rebuild(): void {
   // Windows and Linux would show it inside every window, the popover too: the menu bar is the Mac's.
   if (!isMac()) return;
-  if (Object.keys(labelsNow).length === 0) return; // the popover hasn't sent them yet
+  if (labelsVersion === 0) return; // the popover hasn't sent them yet
   const { Menu, app } = api();
   const orgs = orgsOf();
   const agentsWork = runners.anyPaired();
@@ -377,17 +397,7 @@ export function rebuild(): void {
   const open = [...openServerOrigins()].sort().join(",");
   const srvSig = file.servers.map((s) => `${s}:${isHere(s) ? "1" : "0"}`).join(",");
   const orgSig = orgs.map(([id, name]) => `${id}:${name}`).join("\u0001");
-  const signature = [
-    appName,
-    appVer,
-    file.current ?? "",
-    srvSig,
-    open,
-    orgSig,
-    agentsWork ? "1" : "0",
-    JSON.stringify(hereState(phase())),
-    JSON.stringify(labelsNow),
-  ].join("\u0002");
+  const signature = `${appName}\u0002${appVer}\u0002${file.current ?? ""}\u0002${srvSig}\u0002${open}\u0002${orgSig}\u0002${agentsWork ? "1" : "0"}\u0002${hereKey()}\u0002${labelsVersion}`;
   if (lastMenuSignature === signature) return;
   lastMenuSignature = signature;
 
@@ -404,7 +414,7 @@ export function rebuild(): void {
 /** The server here changed phase: the Mac's menu bar says so (rebuilt only when what it shows changed). */
 let shown: string | null = null;
 export function hereChanged(): void {
-  const now = JSON.stringify(hereState(phase()));
+  const now = hereKey();
   if (shown === now) return;
   shown = now;
   rebuild();
@@ -429,7 +439,7 @@ export const validId = (id: unknown): id is string =>
   typeof id === "string" && id.length > 0 && id.length <= 64 && /^[A-Za-z0-9._-]+$/.test(id);
 
 const labelOk = (label: unknown, empty: boolean): label is string =>
-  typeof label === "string" && (empty || label.length > 0) && Array.from(label).length <= MAX_LABEL;
+  typeof label === "string" && (empty || label.length > 0) && codePointsWithin(label, MAX_LABEL);
 
 /** The menu checked: few items, short labels, plain ids, one level of submenus. Throws the word. */
 export function check(items: unknown, depth = 0, count: { n: number } = { n: 0 }): ContextItem[] {
@@ -488,6 +498,7 @@ export function resetMenus(): void {
   zoomByWindow.clear();
   orgsByWindow.clear();
   labelsNow = {};
+  labelsVersion = 0;
   shown = null;
   lastMenuSignature = null;
   choose = () => {};
