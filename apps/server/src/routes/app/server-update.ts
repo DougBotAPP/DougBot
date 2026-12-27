@@ -45,13 +45,13 @@ export function serverUpdateRoutes(deps: AppDeps, options: { fetch?: typeof fetc
   const app = createAppRouter(deps);
   app.use("/server-update", requireSession(deps.auth));
 
-  const offered = () =>
+  const isOffered =
     config.UPDATES === "on" &&
     Boolean(config.FILES_DIR) &&
     installMode(config) === "docker" &&
     !isAgentesCloud(config.PUBLIC_URL);
   const requireOwner = async (userId: string) => {
-    if (!offered() || (await pinnedOwner(db)) !== userId) throw new NotFoundError("Not found");
+    if (!isOffered || (await pinnedOwner(db)) !== userId) throw new NotFoundError("Not found");
   };
   const updateDeps = (): ServerUpdateDeps => ({
     filesDir: config.FILES_DIR,

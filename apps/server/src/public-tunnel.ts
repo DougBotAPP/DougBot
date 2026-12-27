@@ -17,6 +17,7 @@ const address = z.object({
 });
 const failure = z.object({ error: z.object({ code: z.enum(["capacity", "suspended"]) }) });
 const singleton = eq(instanceTunnel.id, 1);
+const PROBE_PATH_PREFIX = "/.well-known/dougbot-tunnel/";
 
 interface TunnelOptions {
   config: Config;
@@ -193,7 +194,8 @@ export async function preparePublicTunnel(options: TunnelOptions): Promise<Prepa
   const originHost = new URL(config.PUBLIC_URL).host;
   const domain = originHost.slice(originHost.indexOf(".") + 1);
   let alias = grant?.alias ?? null;
-  const path = `/.well-known/dougbot-tunnel/${randomToken()}`;
+  let aliasHost = alias ? `${alias}.${domain}` : null;
+  const path = `${PROBE_PATH_PREFIX}${randomToken()}`;
   const proof = randomToken();
   let child: Awaited<ReturnType<typeof startCloudflared>> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -224,6 +226,7 @@ export async function preparePublicTunnel(options: TunnelOptions): Promise<Prepa
         const renewed = await provision(options, label);
         if (renewed?.url !== grant.url || renewed.alias !== label) return "unavailable";
         alias = label;
+        aliasHost = `${label}.${domain}`;
         return "ready";
       } catch (error) {
         return error instanceof NameUnavailable ? "taken" : "unavailable";
@@ -232,7 +235,7 @@ export async function preparePublicTunnel(options: TunnelOptions): Promise<Prepa
     guard(request) {
       const host = request.headers.get("host") ?? "";
       if (localHosts.has(host)) return null;
-      if (grant && alias && host === `${alias}.${domain}`) {
+      if (grant && aliasHost && host === aliasHost) {
         if (state !== "ready") return new Response(null, { status: 503 });
         if (request.headers.get("x-forwarded-proto") !== "https") return new Response(null, { status: 403 });
         if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
@@ -243,7 +246,11 @@ export async function preparePublicTunnel(options: TunnelOptions): Promise<Prepa
       }
       if (!grant || host !== originHost) return new Response("Unknown server address", { status: 421 });
       if (request.headers.get("x-forwarded-proto") !== "https") return new Response("HTTPS required", { status: 403 });
-      if (request.method === "GET" && new URL(request.url).pathname === path) {
+      if (
+        request.method === "GET" &&
+        request.url.includes(PROBE_PATH_PREFIX) &&
+        new URL(request.url).pathname === path
+      ) {
         return new Response(null, { status: 204, headers: { "x-dougbot-proof": proof, "cache-control": "no-store" } });
       }
       return state === "ready"

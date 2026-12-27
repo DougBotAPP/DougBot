@@ -90,10 +90,44 @@ export type ClientVitalsReport = z.infer<typeof ClientVitalsReport>;
 /** Values kept per measure and platform until the next minute's summary: enough for a percentile, bounded. */
 const KEPT = 2000;
 
+/** In-place Hoare Quickselect: partitions `values[left..right]` so `values[k]` holds the `k`th smallest element. */
+function quickselect(values: number[], k: number, left = 0, right = values.length - 1): number {
+  while (left < right) {
+    const pivot = values[(left + right) >>> 1] as number;
+    let i = left;
+    let j = right;
+    while (i <= j) {
+      while ((values[i] as number) < pivot) i++;
+      while ((values[j] as number) > pivot) j--;
+      if (i <= j) {
+        const tmp = values[i] as number;
+        values[i] = values[j] as number;
+        values[j] = tmp;
+        i++;
+        j--;
+      }
+    }
+    if (k <= j) right = j;
+    else if (k >= i) left = i;
+    else break;
+  }
+  return values[k] as number;
+}
+
+/** Computes percentiles and max in-place on owned bucket arrays that are discarded right after summarizing. */
 const stat = (values: number[]): ClientVitalStat => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] as number;
-  return { n: sorted.length, p50: at(0.5), p95: at(0.95), max: sorted[sorted.length - 1] as number };
+  const n = values.length;
+  const p95Idx = Math.min(n - 1, Math.floor(0.95 * n));
+  const p50Idx = Math.min(n - 1, Math.floor(0.5 * n));
+  const p95 = quickselect(values, p95Idx, 0, n - 1);
+  // After partitioning at `p95Idx`, every element >= `p95` is in `[p95Idx..n-1]` and <= `p95` is in `[0..p95Idx]`.
+  let max = p95;
+  for (let i = p95Idx + 1; i < n; i++) {
+    const v = values[i] as number;
+    if (v > max) max = v;
+  }
+  const p50 = p50Idx === p95Idx ? p95 : quickselect(values, p50Idx, 0, p95Idx);
+  return { n, p50, p95, max };
 };
 
 const STARTUP_MEASURES = [

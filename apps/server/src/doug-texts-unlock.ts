@@ -175,6 +175,9 @@ export function unlockDougTextsThroughRelay(o: {
   let nextTryAt: Date | null = null;
   /** The team is open with the key kept from before, and the relay is yet to confirm it. */
   let onKept = false;
+  /** The key (and, for `fromRelay`, the sealed bundle bytes) that `openWithKept()` already loaded. */
+  let keptKey: string | null = null;
+  let keptBytes: Uint8Array | null = null;
   /** The key the relay handed in the try under way. */
   let handed: string | null = null;
   const stop = () => {
@@ -236,10 +239,7 @@ export function unlockDougTextsThroughRelay(o: {
   const bundleOnHand = async (): Promise<Uint8Array | null> => {
     if (fetched) return fetched;
     if (!keptFile) return null;
-    const bytes = await readFile(keptFile).then(
-      (b) => new Uint8Array(b),
-      () => null,
-    );
+    const bytes = await readFile(keptFile).catch(() => null);
     return bytes && isSealedBundle(bytes) ? bytes : null;
   };
   /** Opens the texts with `key` or the relay's unlock: from this server's source, or the relay's bundle. */
@@ -292,18 +292,22 @@ export function unlockDougTextsThroughRelay(o: {
   /** Opens the texts with the key kept from before, if there is one and it opens this image's. */
   const openWithKept = async () => {
     try {
-      const key = await o.kept?.get();
+      const key = (await o.kept?.get())?.trim();
       if (!key) return;
       let texts: DougTeamTexts;
+      let openedBytes: Uint8Array | null = null;
       if (typeof o.source === "string") texts = await loadDougTeamTexts(o.source, { token: o.token, key });
       else {
         // Never waits on the relay: only a bundle already here, fetched now or kept from an earlier boot.
         const bytes = await bundleOnHand();
         if (!bytes) return;
+        openedBytes = bytes;
         texts = await dougTeamTextsOfBytes(bytes, { key });
       }
       if (over) return;
       onKept = true;
+      keptKey = key;
+      keptBytes = openedBytes;
       await opened(texts, "Doug team texts opened with the key kept from before: the wallet relay is asked again");
     } catch (error) {
       o.log.warn("the Doug team's kept key didn't open its texts", { error: String(error) });
@@ -318,6 +322,8 @@ export function unlockDougTextsThroughRelay(o: {
     }
     if (onKept) setDougTeamTexts(null);
     onKept = false;
+    keptKey = null;
+    keptBytes = null;
   };
   /** `scheduled`: this try was the timer's (or the boot's), and counts towards waiting longer. */
   const once = async (scheduled: boolean) => {
@@ -327,10 +333,50 @@ export function unlockDougTextsThroughRelay(o: {
     if (!onKept) await openWithKept();
     if (over) return;
     try {
-      const texts = await load({ relayUnlock });
+      let texts: DougTeamTexts;
+      if (onKept && keptKey !== null) {
+        if (typeof o.source === "string") {
+          const key = await relayUnlock();
+          if (over) return;
+          if (key === keptKey) {
+            stop();
+            onKept = false;
+            keptKey = null;
+            keptBytes = null;
+            setDougTeamTrouble(null);
+            o.log.info("Doug team texts confirmed through the wallet relay");
+            return;
+          }
+          texts = await load({ key });
+        } else {
+          const bytes = await fetchBundle();
+          if (over) return;
+          const key = await relayUnlock();
+          if (over) return;
+          if (
+            key === keptKey &&
+            keptBytes !== null &&
+            bytes.byteLength === keptBytes.byteLength &&
+            Buffer.compare(bytes, keptBytes) === 0
+          ) {
+            stop();
+            onKept = false;
+            keptKey = null;
+            keptBytes = null;
+            setDougTeamTrouble(null);
+            o.log.info("Doug team texts confirmed through the wallet relay");
+            return;
+          }
+          texts = await dougTeamTextsOfBytes(bytes, { key });
+        }
+      } else {
+        texts = await load({ relayUnlock });
+      }
       if (over) return;
       stop();
       onKept = false;
+      keptKey = null;
+      keptBytes = null;
       await opened(texts, "Doug team texts unlocked through the wallet relay");
       try {
         if (handed) await o.kept?.save(handed);

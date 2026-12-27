@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   askHomeWidgetForToken,
   type HomeWidgetDeps,
@@ -14,15 +13,37 @@ import { requestLimitIp } from "../http/client-ip";
 import { apiError, domainErrorResponse } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
-const hashId = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
-const normEtag = (value: string) => value.trim().replace(/^W\//i, "");
+const HASH_ID_CACHE_MAX = 2048;
+const hashIdCache = new Map<string, string>();
+function hashId(value: string): string {
+  const cached = hashIdCache.get(value);
+  if (cached !== undefined) return cached;
+  const hashed = new Bun.CryptoHasher("sha256").update(value).digest("hex").slice(0, 16);
+  if (value.length <= 256) {
+    if (hashIdCache.size >= HASH_ID_CACHE_MAX) hashIdCache.clear();
+    hashIdCache.set(value, hashed);
+  }
+  return hashed;
+}
+const stripWeak = (value: string) =>
+  value.length >= 2 && (value.charCodeAt(0) === 87 || value.charCodeAt(0) === 119) && value.charCodeAt(1) === 47
+    ? value.slice(2)
+    : value;
+const normEtag = (value: string) => stripWeak(value.trim());
 function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
   if (!header) return false;
+  if (header === etag) return true;
   const target = normEtag(etag);
-  return header.split(",").some((part) => {
+  if (header === target) return true;
+  if (!header.includes(",")) {
+    const candidate = header.trim();
+    return candidate === "*" || stripWeak(candidate) === target;
+  }
+  for (const part of header.split(",")) {
     const candidate = part.trim();
-    return candidate === "*" || normEtag(candidate) === target;
-  });
+    if (candidate === "*" || stripWeak(candidate) === target) return true;
+  }
+  return false;
 }
 const keyOfToken = (token: string) => hashId(token);
 
@@ -32,7 +53,7 @@ function requestIdOf(c: Context): string {
 
 async function readJson(c: Context, maxBytes: number): Promise<Record<string, unknown>> {
   const raw = await c.req.text();
-  if (new TextEncoder().encode(raw).length > maxBytes) {
+  if (Buffer.byteLength(raw, "utf8") > maxBytes) {
     throw new ValidationError("Request body is too large", "home_widget.too_large", { field: "body", maxBytes });
   }
   try {

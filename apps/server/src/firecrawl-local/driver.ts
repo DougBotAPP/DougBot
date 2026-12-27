@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +17,7 @@ import { findChromeExecutable } from "../chrome-path";
 export const firecrawlHome = (tmp: string = os.tmpdir()) => path.join(tmp, "dougbot-firecrawl-local");
 /** How long it may take to answer `/health` after it starts, and how often it is asked. */
 const START_MS = 10_000;
+const HEALTH_FIRST_MS = 15;
 const HEALTH_EVERY_MS = 100;
 const HEALTH_CALL_MS = 2000;
 /** The wait before a crashed one starts again: doubled each time, back to the first once it stayed up a while. */
@@ -82,9 +84,6 @@ export function findFirecrawlChrome(override?: string): string | null {
   return findChromeExecutable({ override, preferFirecrawlWrapper: true });
 }
 
-/** Windows' own variables a program needs to start at all: none of them holds anything of this server's. */
-const WINDOWS_SYSTEM_ENV = ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"] as const;
-
 /** All its processes get: nothing of this server's environment. */
 export function firecrawlLocalEnv(
   options: Pick<FirecrawlLocalOptions, "chrome" | "cloud">,
@@ -105,11 +104,26 @@ export function firecrawlLocalEnv(
   if (platform !== "win32") return env;
   Object.assign(env, { USERPROFILE: home, LOCALAPPDATA: p.join(home, "AppData", "Local"), TEMP: tmp, TMP: tmp });
   // Windows' environment is case-blind: `SystemRoot` and `SYSTEMROOT` are one variable.
-  const upper = new Map(Object.entries(source).map(([k, v]) => [k.toUpperCase(), v]));
-  for (const key of WINDOWS_SYSTEM_ENV) {
-    const value = upper.get(key);
-    if (value) env[key] = value;
+  let systemRoot: string | undefined;
+  let winDir: string | undefined;
+  let comSpec: string | undefined;
+  let pathExt: string | undefined;
+  for (const key in source) {
+    const len = key.length;
+    if (len === 6) {
+      if (key.toUpperCase() === "WINDIR") winDir = source[key];
+    } else if (len === 7) {
+      const upper = key.toUpperCase();
+      if (upper === "COMSPEC") comSpec = source[key];
+      else if (upper === "PATHEXT") pathExt = source[key];
+    } else if (len === 10) {
+      if (key.toUpperCase() === "SYSTEMROOT") systemRoot = source[key];
+    }
   }
+  if (systemRoot) env.SYSTEMROOT = systemRoot;
+  if (winDir) env.WINDIR = winDir;
+  if (comSpec) env.COMSPEC = comSpec;
+  if (pathExt) env.PATHEXT = pathExt;
   return env;
 }
 
@@ -155,7 +169,7 @@ export async function createFirecrawlLocal(options: FirecrawlLocalOptions): Prom
   const { log } = options;
   const env = firecrawlLocalEnv(options);
   const home = env.HOME as string;
-  mkdirSync(home, { recursive: true, mode: 0o700 });
+  await mkdir(home, { recursive: true, mode: 0o700 });
   const windows = process.platform === "win32";
   let url = "";
   let child: Bun.Subprocess | null = null;
@@ -214,9 +228,14 @@ export async function createFirecrawlLocal(options: FirecrawlLocalOptions): Prom
       log.warn("firecrawl local stopped: starting it again", { code, inMs: wait });
       later();
     });
+    let pollMs = HEALTH_FIRST_MS;
     while (!ended && !closed && Date.now() - at < START_MS) {
       if (await answers()) return !ended;
-      await Bun.sleep(HEALTH_EVERY_MS);
+      if (ended || closed) break;
+      const remaining = START_MS - (Date.now() - at);
+      if (remaining <= 0) break;
+      await Promise.race([started.exited, Bun.sleep(Math.min(pollMs, remaining))]);
+      pollMs = Math.min(pollMs * 2, HEALTH_EVERY_MS);
     }
     return false;
   }

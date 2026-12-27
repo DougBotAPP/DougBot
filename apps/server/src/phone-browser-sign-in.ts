@@ -56,9 +56,14 @@ function parseRecord(value: string | undefined): Record<string, unknown> | null 
 
 type TrustsOrigins = { isTrustedOrigin(url: string): boolean };
 
+const HTTP_SCHEME_RE = /^https?:/i;
+
 /** A link into the app (`dougbot://…`, or `agenteschat://…` from its older builds), never a web address. */
 export function isAppLink(context: TrustsOrigins, link: unknown): link is string {
-  if (typeof link !== "string") return false;
+  if (typeof link !== "string" || link.length === 0) return false;
+  const first = link.charCodeAt(0);
+  if (first === 47) return false;
+  if ((first === 104 || first === 72) && HTTP_SCHEME_RE.test(link)) return false;
   try {
     const { protocol } = new URL(link);
     return protocol !== "http:" && protocol !== "https:" && context.isTrustedOrigin(link);

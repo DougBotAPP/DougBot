@@ -12,6 +12,7 @@ import {
 } from "@dougbot/engine";
 import { nanoUsdToUsd, usdToNanoUsd } from "@dougbot/providers";
 import { z } from "@hono/zod-openapi";
+import { csvResponse } from "../../http/csv-response";
 import {
   type AppDeps,
   body,
@@ -206,10 +207,7 @@ export function personUsageRoutes(deps: AppDeps) {
         periodOf(c.req.valid("query")),
       );
       const day = new Date().toISOString().slice(0, 10);
-      return c.body(csv, 200, {
-        "content-type": "text/csv; charset=utf-8",
-        "content-disposition": attachmentDisposition(`usage-per-person-${day}.csv`),
-      });
+      return csvResponse(c, csv, attachmentDisposition(`usage-per-person-${day}.csv`));
     },
   );
 

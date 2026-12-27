@@ -37,6 +37,10 @@ const KEY = /^[A-Za-z0-9_-]{43}$/;
 export const managedOrigin = (config: Config) =>
   config.PUBLIC_TUNNEL === "on" && config.PUBLIC_URL.startsWith("https://");
 
+let lastRelayUrl: string | undefined;
+let lastPublicUrl: string | undefined;
+let lastRelayOrigin: string | null = null;
+
 /**
  * The relay's origin when this server signs in with Google through it: no Google client of its own, the relay not
  * turned off, and an https `PUBLIC_URL` the relay can send the person back to. Null otherwise.
@@ -45,8 +49,13 @@ export function googleRelayOrigin(config: Config): string | null {
   if (config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET) return null;
   if (config.GOOGLE_RELAY_URL === "off") return null;
   if (!config.PUBLIC_URL.startsWith("https://")) return null;
+  if (config.GOOGLE_RELAY_URL === lastRelayUrl && config.PUBLIC_URL === lastPublicUrl) return lastRelayOrigin;
   const relay = new URL(config.GOOGLE_RELAY_URL).origin;
-  return relay === new URL(config.PUBLIC_URL).origin ? null : relay;
+  const result = relay === new URL(config.PUBLIC_URL).origin ? null : relay;
+  lastRelayUrl = config.GOOGLE_RELAY_URL;
+  lastPublicUrl = config.PUBLIC_URL;
+  lastRelayOrigin = result;
+  return result;
 }
 
 interface RelayState {
@@ -64,18 +73,14 @@ interface RelayState {
   challenge?: string | null;
 }
 
-const sealKey = (config: Config) => Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "google-relay"), "hex");
-const stateContext = (config: Config, relay: string) =>
-  `google-relay-state:${new URL(config.PUBLIC_URL).origin}:${relay}`;
-
-function seal(config: Config, relay: string, value: RelayState) {
-  return aesGcmEncrypt(sealKey(config), Buffer.from(JSON.stringify(value)), stateContext(config, relay));
+function seal(key: Buffer, context: string, value: RelayState) {
+  return aesGcmEncrypt(key, Buffer.from(JSON.stringify(value)), context);
 }
 
-function unseal(config: Config, relay: string, sealed: string | null | undefined): RelayState | null {
+function unseal(key: Buffer, context: string, sealed: string | null | undefined): RelayState | null {
   if (!sealed) return null;
   try {
-    const plaintext = aesGcmDecrypt(sealKey(config), sealed, stateContext(config, relay));
+    const plaintext = aesGcmDecrypt(key, sealed, context);
     const value = JSON.parse(plaintext.toString("utf8")) as RelayState;
     return typeof value.state === "string" && typeof value.verifier === "string" ? value : null;
   } catch {
@@ -109,6 +114,9 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
   const cookieName = managed ? `__Host-${RELAY_COOKIE}` : RELAY_COOKIE;
   const cookie = { httpOnly: true, secure, sameSite: "lax" as const, path: managed ? "/" : RELAY_COOKIE_PATH };
   const { origin: ownOrigin, host: ownHost } = new URL(config.PUBLIC_URL);
+  const relay = googleRelayOrigin(config);
+  const sealKey = relay ? Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "google-relay"), "hex") : null;
+  const stateContext = relay ? `google-relay-state:${ownOrigin}:${relay}` : null;
   const aliases = new Set(config.EXTRA_TRUSTED_ORIGINS?.map((origin) => new URL(origin).host));
   const onAlias = (ctx: GenericEndpointContext) => {
     const host = ctx.headers?.get("host");
@@ -136,12 +144,14 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
 
   function start(
     ctx: GenericEndpointContext,
-    relay: string,
+    activeRelay: string,
+    key: Buffer,
+    context: string,
     flow: Omit<RelayState, "state" | "verifier" | "expiresAt">,
   ) {
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
-    const sealed = seal(config, relay, { ...flow, state, verifier, expiresAt: Date.now() + RELAY_STATE_MS });
+    const sealed = seal(key, context, { ...flow, state, verifier, expiresAt: Date.now() + RELAY_STATE_MS });
     ctx.setCookie(cookieName, sealed, { ...cookie, maxAge: RELAY_STATE_MS / 1000 });
     const params = new URLSearchParams({
       return: `${ownOrigin}${RELAY_CALLBACK_PATH}`,
@@ -149,7 +159,7 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
     });
-    return `${relay}/api/google-relay/start?${params}`;
+    return `${activeRelay}/api/google-relay/start?${params}`;
   }
 
   return {
@@ -163,14 +173,13 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           use: [formCsrfMiddleware],
         },
         async (ctx) => {
-          const relay = googleRelayOrigin(config);
-          if (!managed || !relay) throw new APIError("NOT_FOUND");
+          if (!managed || !relay || !sealKey || !stateContext) throw new APIError("NOT_FOUND");
           if (ctx.headers?.get("origin") !== ownOrigin || ctx.headers.has("expo-origin") || onAlias(ctx)) {
             throw new APIError("FORBIDDEN");
           }
           const ownerProof = ownerClaimProof(config, ctx.body.token);
           await requireEmptyServer(deps.db);
-          const url = start(ctx, relay, { ownerProof, redirect: "/onboarding", access: null });
+          const url = start(ctx, relay, sealKey, stateContext, { ownerProof, redirect: "/onboarding", access: null });
           ctx.setHeader("cache-control", "no-store");
           return ctx.json({ url, redirect: true });
         },
@@ -186,8 +195,8 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           }),
         },
         async (ctx) => {
-          const relay = googleRelayOrigin(config);
-          if (!relay) throw new APIError("NOT_FOUND", { message: "Google sign-in through the relay is off here" });
+          if (!relay || !sealKey || !stateContext)
+            throw new APIError("NOT_FOUND", { message: "Google sign-in through the relay is off here" });
           if (onAlias(ctx)) {
             const canonical = new URL("/api/auth/google-relay/start", ownOrigin);
             for (const [name, value] of Object.entries(ctx.query)) if (value) canonical.searchParams.set(name, value);
@@ -197,7 +206,7 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           // The phone app's: its challenge and a link back into it, both or neither.
           const challenge = ctx.query.challenge && KEY.test(ctx.query.challenge) ? ctx.query.challenge : null;
           const toApp = challenge !== null && isAppLink(ctx.context, ctx.query.redirect);
-          const url = start(ctx, relay, {
+          const url = start(ctx, relay, sealKey, stateContext, {
             redirect: toApp ? (ctx.query.redirect as string) : (safeRedirect(ctx.query.redirect) ?? "/"),
             access,
             challenge: toApp ? challenge : null,
@@ -219,9 +228,9 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           const refuse = (code: string): never => {
             throw ctx.redirect(deps.errorPage(code));
           };
-          const relay = googleRelayOrigin(config);
-          if (!relay) throw new APIError("NOT_FOUND", { message: "Google sign-in through the relay is off here" });
-          const kept = onAlias(ctx) ? null : unseal(config, relay, ctx.getCookie(cookieName));
+          if (!relay || !sealKey || !stateContext)
+            throw new APIError("NOT_FOUND", { message: "Google sign-in through the relay is off here" });
+          const kept = onAlias(ctx) ? null : unseal(sealKey, stateContext, ctx.getCookie(cookieName));
           if (!kept || kept.expiresAt <= Date.now() || !ctx.query.state || ctx.query.state !== kept.state) {
             return refuse("state_mismatch");
           }

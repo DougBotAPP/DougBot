@@ -30,6 +30,7 @@ import {
   ValidationError,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { csvResponse } from "../../http/csv-response";
 import {
   type AppDeps,
   body,
@@ -495,9 +496,7 @@ export function kanbanRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       const { filename, csv } = await exportBoardCsv(db, me(c.get("user").id), orgId, boardId, c.req.valid("query"));
-      c.header("Content-Type", "text/csv; charset=utf-8");
-      c.header("Content-Disposition", `attachment; filename="${filename}"`);
-      return c.body(csv, 200);
+      return csvResponse(c, csv, `attachment; filename="${filename}"`);
     },
   );
 

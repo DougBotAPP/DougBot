@@ -29,13 +29,16 @@ export const OVERDUE_REPORT_MS = 10 * 60_000;
 export const RETRY_MS = [5 * 60_000, 30 * 60_000, 2 * 3600_000];
 const SEND_TIMEOUT_MS = 10_000;
 
+let cachedContainer: boolean | undefined;
+const processInContainer = () => (cachedContainer ??= inContainer());
+
 /** How this server was installed: `INSTALL_MODE`, else `docker` inside a container, else `native`. */
-export const installMode = (config: Pick<Config, "INSTALL_MODE">, container = inContainer()) =>
-  config.INSTALL_MODE ?? (container ? "docker" : "native");
+export const installMode = (config: Pick<Config, "INSTALL_MODE">, container?: boolean) =>
+  config.INSTALL_MODE ?? ((container ?? processInContainer()) ? "docker" : "native");
 
 /** What this process knows about itself and its host. */
 export function telemetryFacts(config: Config): TelemetryFacts {
-  const container = inContainer();
+  const container = processInContainer();
   return {
     version,
     ...(config.TELEMETRY_INVITE ? { invite: config.TELEMETRY_INVITE } : {}),
