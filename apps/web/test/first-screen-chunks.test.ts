@@ -64,6 +64,33 @@ test("what a visitor's page or another page than a conversation imports, and wha
     expect(fileOf(id)).toBeNull();
 });
 
+test("only small shared helpers with no page dependencies are packed together", () => {
+  const cases: Record<string, string[]> = {
+    "public.ts": [],
+    "auth.ts": [],
+    "compact.tsx": ["/node_modules/react/jsx-runtime.js"],
+    "large.ts": [],
+    "page.ts": ["chat-part"],
+  };
+  const shared = Object.keys(cases);
+  const grouping = firstScreenChunks(SRC);
+  const sources = {
+    getModuleInfo(id: string) {
+      if (id === at("pages/ChannelPage.tsx") || id === at("pages/LabHome.tsx")) return { importedIds: shared };
+      if (id === split("login")) return { importedIds: ["auth.ts"] };
+      if (id === split("download")) return { importedIds: ["public.ts"] };
+      const deps = cases[id];
+      if (!deps) return graph.getModuleInfo(id);
+      return { importedIds: deps, code: id === "large.ts" ? "x".repeat(8192) : "export const active = true" };
+    },
+  };
+  expect(grouping.name("auth.ts", sources)).toBeNull();
+  expect(grouping.name("public.ts", sources)).toBe("app-helpers");
+  expect(grouping.name("compact.tsx", sources)).toBe("chat-helpers");
+  expect(grouping.name("large.ts", sources)).toBeNull();
+  expect(grouping.name("page.ts", sources)).toBeNull();
+});
+
 test("no file imports one that comes after it: two that import each other stop the page", () => {
   const order = ["shell", "sidebar", "chat"];
   const place = (id: string) => order.indexOf(fileOf(id) ?? "");

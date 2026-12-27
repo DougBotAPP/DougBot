@@ -74,16 +74,48 @@ export function searchTerms(query: string): string[] {
   });
 }
 
-export function searchMatch(text: string, terms: readonly string[]): number {
-  if (terms.length === 0) return -1;
+// A heading may contain one word hundreds of lines before the matching entry.
+// Advance past occurrences too far from the last term until one excerpt covers
+// them all. If none can, keep the original first-hit behavior.
+function matchWindow(text: string, terms: readonly string[]) {
+  if (terms.length === 0) return null;
   const lower = text.toLowerCase();
-  let first = lower.length;
+  const hits = [];
+  let end = 0;
+  let start = lower.length;
   for (const term of terms) {
     const index = lower.indexOf(term);
-    if (index < 0) return -1;
-    first = Math.min(first, index);
+    if (index < 0) return null;
+    hits.push({ term, index });
+    start = Math.min(start, index);
+    end = Math.max(end, index + term.length);
   }
-  return first;
+  // U+0130 expands to two UTF-16 units in default lower case. Keep offsets in
+  // the source, including for a match after many such characters.
+  const sourceOffset = (index: number) => {
+    if (lower.length === text.length) return index;
+    let offset = index;
+    for (let i = text.indexOf("İ"); i >= 0 && i < offset; i = text.indexOf("İ", i + 1)) offset--;
+    return offset;
+  };
+  const first = start;
+  while (end - start > HISTORY_SEARCH_EXCERPT_CHARS) {
+    const floor = end - HISTORY_SEARCH_EXCERPT_CHARS;
+    start = lower.length;
+    for (const hit of hits) {
+      if (hit.index < floor) {
+        hit.index = lower.indexOf(hit.term, floor);
+        if (hit.index < 0) return { start: sourceOffset(first), end: sourceOffset(first) };
+        end = Math.max(end, hit.index + hit.term.length);
+      }
+      start = Math.min(start, hit.index);
+    }
+  }
+  return { start: sourceOffset(start), end: sourceOffset(end) };
+}
+
+export function searchMatch(text: string, terms: readonly string[]): number {
+  return matchWindow(text, terms)?.start ?? -1;
 }
 
 function isHighSurrogate(code: number): boolean {
@@ -306,6 +338,7 @@ async function runHistorySearch(
   try {
     page = await readConversationHistory(ctx.db, scope, {
       limit: SEARCH_SCAN_ROWS + 1,
+      search: { after },
       ...(cursor ? { before: cursor.anchorMessageId } : {}),
     });
   } catch {
@@ -320,11 +353,15 @@ async function runHistorySearch(
     messages: [],
     nextCursor: null,
     order: "newest-first",
+    // Budget the continuation hint before accepting another excerpt at the cap.
+    more: true,
+    next: "Send nextCursor as cursor with the same query for older matches, or call history_read with a messageId.",
   };
 
   const scanned = page.messages.slice(0, SEARCH_SCAN_ROWS);
   const includedRows: HistoryMessageRow[] = [];
   let more = page.messages.length > SEARCH_SCAN_ROWS;
+  let lastScanned: string | undefined;
 
   for (const row of scanned) {
     if (result.messages.length === limit) {
@@ -338,13 +375,11 @@ async function runHistorySearch(
     }
     const untrusted = row.meta?.readOutside === true;
     const text = cleanText(row.body, untrusted);
-    const match = searchMatch(text, terms);
-    if (match < 0) {
-      result.nextCursor = encodeCursor(scope, row.id, input.query);
-      continue;
-    }
+    const match = matchWindow(text, terms);
+    lastScanned = row.id;
+    if (!match) continue;
 
-    const rawStart = Math.max(0, match - 100);
+    const rawStart = Math.max(0, match.start - 100, match.end - HISTORY_SEARCH_EXCERPT_CHARS);
     const { offset, slice: excerpt } = safeSlice(text, rawStart, rawStart + HISTORY_SEARCH_EXCERPT_CHARS);
     const blockPage = await loadBlockTextForMessage(ctx.db, scope.orgId, row, {
       includeText: false,
@@ -363,7 +398,11 @@ async function runHistorySearch(
       nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
       totalCharacters: text.length,
       attachments: [],
-      ...(blockPage ? { page: `${blockPage.title}: history_read with this messageId gives the page text.` } : {}),
+      ...(blockPage
+        ? {
+            page: `${cleanText(blockPage.title, row.meta?.readOutside === true)}: history_read with this messageId gives the page text.`,
+          }
+        : {}),
     };
 
     result.messages.push(entry);
@@ -374,8 +413,7 @@ async function runHistorySearch(
       if (result.messages.length > 1) {
         result.messages.pop();
         includedRows.pop();
-        const lastId = result.messages.at(-1)?.messageId ?? row.id;
-        result.nextCursor = encodeCursor(scope, lastId, input.query);
+        lastScanned = result.messages.at(-1)?.messageId;
         more = true;
         break;
       }
@@ -383,15 +421,12 @@ async function runHistorySearch(
     }
   }
 
-  if (!more) {
-    result.nextCursor = null;
-  }
+  result.nextCursor = more && lastScanned ? encodeCursor(scope, lastScanned, input.query) : null;
   result.more = more;
   if (result.messages.length === 0 && !more) {
     result.next = NO_MATCH_HINT;
-  } else if (result.nextCursor) {
-    result.next =
-      "Send nextCursor as cursor with the same query for older matches, or call history_read with a messageId.";
+  } else if (!result.nextCursor) {
+    delete result.next;
   }
 
   try {
@@ -548,7 +583,7 @@ async function runHistoryRead(
       })),
       ...(blockPage && !input.messageId
         ? {
-            page: `${blockPage.title}: history_read with this messageId gives the page text.`,
+            page: `${cleanText(blockPage.title, row.meta?.readOutside === true)}: history_read with this messageId gives the page text.`,
           }
         : {}),
     };

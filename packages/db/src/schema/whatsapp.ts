@@ -173,6 +173,17 @@ export const whatsappAccounts = pgTable(
   (t) => [uniqueIndex("whatsapp_accounts_hook").on(t.hookHash), index("whatsapp_accounts_org").on(t.orgId)],
 );
 
+/** The current negotiation belongs to the number, even when a workspace contact is linked. */
+export interface WhatsAppDeal {
+  version: string;
+  stage: "new" | "contacted" | "proposal" | "negotiation" | "won" | "lost";
+  amountCents: number | null;
+  proposal: string;
+  nextStep: string;
+  followUpAt: string | null;
+  closedAt: string | null;
+}
+
 /** One conversation of a number: a person or a group. */
 export const whatsappChats = pgTable(
   "whatsapp_chats",
@@ -237,6 +248,9 @@ export const whatsappChats = pgTable(
     notes: text().notNull().default(""),
     checklist: jsonb().$type<WhatsAppChatChecklistItem[]>().notNull().default([]),
     dossier: jsonb().$type<WhatsAppChatDossier | null>(),
+    deal: jsonb().$type<WhatsAppDeal>(),
+    /** Due until the inbox reminder is delivered. The deal keeps its date until a person clears it. */
+    dealDueAt: timestamp({ withTimezone: true }),
     /** Its card on the number's board (`kanban_cards`); no foreign key, so a card may go before it. */
     kanbanCardId: uuid(),
     /** Nothing answers on its own here until then. Null: not paused. */
@@ -248,6 +262,7 @@ export const whatsappChats = pgTable(
   (t) => [
     uniqueIndex("whatsapp_chats_jid").on(t.accountId, t.jid),
     index("whatsapp_chats_lid").on(t.accountId, t.lid).where(sql`${t.lid} is not null`),
+    index("whatsapp_chats_deal_due").on(t.dealDueAt).where(sql`${t.dealDueAt} is not null`),
     index("whatsapp_chats_recent").on(t.accountId, t.lastAt),
     index("whatsapp_chats_crm_contact").on(t.orgId, t.crmContactId),
   ],
@@ -317,6 +332,7 @@ export const whatsappMessages = pgTable(
     uniqueIndex("whatsapp_messages_wa").on(t.accountId, t.waId),
     index("whatsapp_messages_chat").on(t.chatId, t.at),
     index("whatsapp_messages_chat_order").on(t.chatId, t.at.desc(), t.id.desc()),
+    index("whatsapp_messages_first_ad").on(t.chatId, t.at, t.id).where(sql`${t.adOrigin} is not null`),
     index("whatsapp_messages_ad_origin").on(t.accountId, t.at.desc()).where(sql`${t.adOrigin} is not null`),
     index("whatsapp_messages_sender_name").on(t.accountId, t.senderJid, t.at.desc()).where(sql`${t.senderName} <> ''`),
   ],

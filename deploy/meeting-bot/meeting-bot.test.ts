@@ -2,11 +2,19 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHttpMeetingBridge } from "../../packages/adapters/src/meeting";
 import { startMeetingEgress } from "../meeting-egress/proxy";
-import { ensurePulseNullSink, PULSE_ENV, PULSE_SOCKET } from "./audio";
-import { ensureDougBotLogoY4m, findDougBotLogoPng, logoCompositeArgs, renderDougBotCameraPpm } from "./avatar";
-import { SessionBuffer } from "./buffer";
+import { type AudioChunkReady, ensurePulseNullSink, PULSE_ENV, PULSE_SOCKET, SpeakerAudioCapturer } from "./audio";
 import {
+  ensureDougBotLogoY4m,
+  ensureSilentWav,
+  findDougBotLogoPng,
+  logoCompositeArgs,
+  renderDougBotCameraPpm,
+} from "./avatar";
+import { BufferBudget, SessionBuffer } from "./buffer";
+import {
+  type BrowserHandle,
   buildMeetingChromeFlags,
   CdpClient,
   FORBIDDEN_CHROME_FLAGS,
@@ -16,8 +24,12 @@ import {
   launchMeetingBrowser,
   safeHostOf,
 } from "./chrome";
+import { createGoogleMeetDriver } from "./drivers/google-meet";
 import { teamsPreJoinClicks, teamsPreJoinTogglesScript } from "./drivers/microsoft-teams";
+import { meetPage } from "./fixtures/meet-page";
+import { connectPeers, renderFrame } from "./fixtures/rtc";
 import { isStopCommand, nextLateJoinRepostAt, ParticipantTracker } from "./gate";
+import { startMeetingBotServer } from "./server";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -98,10 +110,13 @@ describe("meeting-bot invariants (doug-0126)", () => {
     expect(safeHostOf("chrome-error://chromewebdata/")).toBe("chrome-error");
   });
 
-  test("notes stop matches exact line ignoring case/spaces/@ and ignores bot own notice", () => {
+  test("notes stop matches exact line (bare or with session code) ignoring case/spaces/@ and ignores bot own notice", () => {
     const code = "a1b2c3";
     expect(isStopCommand("notes stop", code)).toBe(true);
     expect(isStopCommand("  @Notes   STOP  ", code)).toBe(true);
+    expect(isStopCommand(`notes stop [${code}]`, code)).toBe(true);
+    expect(isStopCommand(`NOTES STOP ${code}`, code)).toBe(true);
+    expect(isStopCommand("notes stop [other9]", code)).toBe(false);
     expect(isStopCommand("please notes stop now", code)).toBe(false);
     expect(isStopCommand(`DougBot Notes: envie notes stop [${code}]`, code)).toBe(false);
   });
@@ -326,4 +341,383 @@ describe("meeting-bot invariants (doug-0126)", () => {
     expect(rtcRes.height).toBe(360);
     expect(rtcRes.audioPkts).toBeGreaterThan(20);
   }, 45_000);
+});
+
+test("silent native fallback is exactly one second of 48 kHz mono PCM16LE", () => {
+  const dir = mkdtempSync(join(tmpdir(), "doug-wav-"));
+  cleanups.push(async () => rmSync(dir, { recursive: true, force: true }));
+  const path = ensureSilentWav(join(dir, "silence.wav"));
+  const wav = readFileSync(path);
+  expect(wav.length).toBe(96044);
+  expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(wav.readUInt16LE(22)).toBe(1);
+  expect(wav.readUInt32LE(24)).toBe(48000);
+  expect(wav.readUInt16LE(34)).toBe(16);
+  expect(wav.subarray(44).every((b) => b === 0)).toBe(true);
+  expect(
+    buildMeetingChromeFlags({
+      userDataDir: dir,
+      debugPort: 1,
+      proxyUrl: "http://localhost",
+      interactive: true,
+      silenceWavPath: path,
+    }),
+  ).toContain(`--use-file-for-fake-audio-capture=${path}`);
+});
+
+test("global buffer budget includes event bytes, evicts whole entries and releases once", () => {
+  const budget = new BufferBudget(250);
+  const a = new SessionBuffer(100, budget),
+    b = new SessionBuffer(100, budget);
+  const chunk = { bytes: new Uint8Array(100), contentType: "audio/webm" };
+  const old = a.push({ kind: "audio_ready" }, chunk);
+  b.push({ kind: "audio_ready" }, chunk);
+  expect(a.getAudio(old)).toBeNull();
+  expect(a.eventsAfter(0)).toHaveLength(0);
+  expect(budget.bytes).toBeGreaterThan(100);
+  b.push({ kind: "audio_ready" }, { ...chunk, bytes: new Uint8Array(101) });
+  expect(b.audioBytesBuffered).toBe(100);
+  b.clear();
+  a.ack(old);
+  expect(budget.bytes).toBe(0);
+});
+
+function pcmFixture(size: number) {
+  const pcm = Buffer.alloc(size);
+  for (let i = 0; i < size; i += 2) pcm.writeInt16LE((i % 96 < 48 ? 1 : -1) * 10000, i);
+  return pcm;
+}
+
+test("short speech flushes on sustained silence across arbitrary reads, encodes drain in order", async () => {
+  const chunks: AudioChunkReady[] = [];
+  const capture = new SpeakerAudioCapturer(
+    "fixture",
+    {
+      onChunk: (c) => chunks.push(c),
+      onDriftGap: () => {
+        throw Error("unexpected gap");
+      },
+    },
+    { interactive: true },
+  );
+  const quiet = (ms: number) => Buffer.alloc(ms * 32);
+  capture.acceptPcm(quiet(1000));
+  const short = pcmFixture(200 * 32);
+  capture.acceptPcm(short.subarray(0, 77));
+  capture.acceptPcm(short.subarray(77));
+  capture.acceptPcm(quiet(740));
+  await Bun.sleep(100);
+  expect(chunks.length).toBe(0);
+  capture.acceptPcm(quiet(20));
+  await until(() => Promise.resolve(chunks.length === 1));
+  expect(chunks[0]).toMatchObject({ startMs: 750, durationMs: 1210, endMs: 1960 });
+  capture.acceptPcm(pcmFixture(10000 * 32));
+  capture.acceptPcm(quiet(9000));
+  capture.acceptPcm(pcmFixture(1000 * 32));
+  await capture.stop();
+  expect(chunks.map((c) => c.endMs)).toEqual([1960, 11960, 21960]);
+  expect(chunks.every((c) => c.bytes.length > 0)).toBe(true);
+});
+
+test("V1 silence following a voiced overlap never emits a second chunk", async () => {
+  const chunks: AudioChunkReady[] = [];
+  const capture = new SpeakerAudioCapturer("fixture", { onChunk: (c) => chunks.push(c), onDriftGap: () => {} });
+  capture.acceptPcm(pcmFixture(20000 * 32));
+  capture.acceptPcm(Buffer.alloc(9000 * 32));
+  await capture.stop();
+  expect(chunks.map((c) => c.durationMs)).toEqual([20000]);
+});
+
+async function until(check: () => Promise<boolean>, timeout = 5000) {
+  const deadline = performance.now() + timeout;
+  do {
+    if (await check()) return;
+    await Bun.sleep(50);
+  } while (performance.now() < deadline);
+  throw Error(`Condition not reached in ${timeout} ms: ${check.toString()}`);
+}
+
+test.skipIf(!Bun.which("google-chrome") || !Bun.which("Xvfb"))(
+  "HTTP bridge → egress → worker → WebRTC: isolated audio, decoded 720p presentations, stop gate",
+  async () => {
+    let browser: BrowserHandle;
+    const driver = createGoogleMeetDriver({
+      settleMs: 60,
+      pollMs: 25,
+      chatMs: 1500,
+      confirmMs: 1500,
+      sendErrorMs: 100,
+      leaveMs: 1000,
+    });
+    const worker = startMeetingBotServer(0, {
+      driver,
+      async launch(opts) {
+        browser = await launchMeetingBrowser({
+          ...opts,
+          accountFile: undefined,
+          pulseSink: undefined,
+          proxyUrl: "http://127.0.0.1:1",
+          allowLocalUdpForTest: true,
+          fixturePages: () => meetPage({ presentation: "menu" }),
+        });
+        return browser;
+      },
+    });
+    cleanups.push(async () => worker.stop(true));
+    const key = "integrated-v2-fixture";
+    const proxy = await startMeetingEgress({
+      bridgeKey: key,
+      meetingBotUrl: `http://127.0.0.1:${worker.port}`,
+      controlHost: "127.0.0.1",
+      proxyHost: "127.0.0.1",
+    });
+    cleanups.push(proxy.close);
+    const url = `http://127.0.0.1:${proxy.controlPort}`;
+    const bridge = createHttpMeetingBridge({ workerUrls: [url], apiKey: key });
+    const v2 = bridge.media!;
+    const sessionId = "rtc-test";
+    const ids = [url, sessionId] as const;
+    const creds = { sessionId, proxyUser: "u", proxyPass: "p" };
+    expect((await bridge.health())[0]).toMatchObject({ protocolVersion: 1, media: { version: 2, screenAudio: true } });
+    const run = await bridge.startSession(
+      { ...creds, mode: "direct", ttlSec: 300 },
+      {
+        ...creds,
+        platform: "google_meet",
+        meetingUrl: "https://meet.google.com/abc-defg-hij",
+        displayName: "DougBot",
+        sessionCode: "notice",
+        transparencyNotice: "DougBot transcribes and presents. Send notes stop [notice]",
+        lobbyTimeoutSec: 5,
+        maxDurationSec: 90,
+        emptyRoomTimeoutSec: 60,
+        useLogoCamera: false,
+        interactive: { version: 2, microphone: true, screen: true, screenAudio: true },
+      },
+    );
+    cleanups.push(async () => {
+      await bridge.leave(...ids);
+      await until(async () => !(await bridge.health())[0]?.busy, 8000);
+      await bridge.cleanup(...ids);
+    });
+    expect(run.epoch).toBeTruthy();
+    const auth = { bootId: run.bootId, epoch: run.epoch! };
+    const status = () => v2.mediaStatus(...ids);
+    const feed = () => bridge.pullFeed(...ids, 0, 0);
+    await expect(v2.startSpeech(...ids, "early", auth)).rejects.toMatchObject({ code: "stale" });
+    await until(async () => (await feed()).state === "live", 10000);
+    const page = browser!;
+    await expect(v2.startSpeech(...ids, "format", { ...auth, sampleRate: 16000 })).rejects.toMatchObject({
+      code: "unsupported",
+    });
+    await expect(v2.pushSpeechPcm(...ids, "format", 0, new Uint8Array(16385), auth)).rejects.toMatchObject({
+      code: "oversized",
+    });
+    expect(await page.eval("navigator.mediaDevices.getDisplayMedia().catch(e=>e.name)")).toBe("NotAllowedError");
+    for (const stale of [
+      { ...auth, epoch: "old" },
+      { ...auth, bootId: "old" },
+    ]) {
+      await expect(v2.startSpeech(...ids, "s", stale)).rejects.toMatchObject({ code: "stale" });
+    }
+    expect(
+      (
+        await fetch(`${url}/v2/sessions/rtc-test/speech/s`, {
+          method: "PUT",
+          body: "{}",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "x-meeting-epoch": auth.epoch,
+            "x-meeting-boot-id": auth.bootId,
+            "content-type": "text/plain",
+          },
+        })
+      ).status,
+    ).toBe(415);
+    expect(await v2.startScreen(...ids, "deck", { ...auth, audio: true })).toMatchObject({ ok: true, id: "deck" });
+    expect(await page.eval("navigator.mediaDevices.getDisplayMedia().catch(e=>e.name)")).toBe("NotAllowedError");
+    expect(await page.callOnPage(connectPeers.toString(), [])).toEqual({ hint: "detail", mic: "live" });
+    const energy = () => page.eval<[number, number]>("rtcEnergy()");
+    await until(async () => {
+      const values = await energy();
+      return values.length === 2 && values.every((n) => n >= 0);
+    });
+    const pcm = pcmFixture(9600);
+    await v2.startSpeech(...ids, "s", { ...auth, text: "Testing" });
+    for (let i = 0; i < 10; i++)
+      expect(await v2.pushSpeechPcm(...ids, "s", i, pcm, auth)).toMatchObject({ acceptedSeq: i });
+    await expect(v2.pushSpeechPcm(...ids, "s", 10, pcmFixture(16384), auth)).rejects.toMatchObject({
+      code: "backpressure",
+    });
+    await until(async () => (await energy())[0] > 0.005);
+    expect((await energy())[1]).toBeLessThan(0.00001);
+    expect((await status()).speechQueuedMs).toBeGreaterThan(0);
+    await v2.stopSpeech(...ids, "s", auth);
+    expect(await status()).toMatchObject({ micEnabled: false, activeSpeechId: null, speechQueuedMs: 0 });
+    await expect(v2.pushSpeechPcm(...ids, "s", 10, pcm, auth)).rejects.toMatchObject({ code: "stale" });
+    await expect(v2.startSpeech(...ids, "s", auth)).rejects.toMatchObject({ code: "stale" });
+    // WebRTC jitter buffering and Opus decay outlast the immediate gain cut at the source.
+    await Bun.sleep(950);
+    const afterStop = await energy();
+    for (let i = 0; i < 4; i++) await v2.pushScreenPcm(...ids, "deck", i, pcm, { ...auth, ptsMs: i * 200 });
+    await until(async () => (await energy())[1] > 0.005);
+    await Bun.sleep(200);
+    expect((await energy())[0] - afterStop[0]).toBeLessThan(0.00001);
+
+    const scenes = [
+      ["Dashboard", "#ff0000", "#0000ff"],
+      ["Rosa", "#ff00ff", "#00ffff"],
+      ["Sony", "#00ff00", "#ff0000"],
+      ["Sony", "#0000ff", "#00ff00"],
+      ["Sony", "#ffff00", "#ff00ff"],
+      ["VM", "#0000ff", "#ffff00"],
+      ["VM", "#00ffff", "#ff0000"],
+    ] as const;
+    for (const [seq, [source, ...colors]] of scenes.entries()) {
+      const jpeg = Buffer.from(await page.callOnPage<string>(renderFrame.toString(), [source, colors, seq]), "base64");
+      expect(await v2.pushScreenFrame(...ids, "deck", seq, jpeg, { ...auth, ptsMs: seq * 200 })).toMatchObject({
+        acceptedSeq: seq,
+      });
+      await until(async () => {
+        const frame = await page.eval<{ width: number; height: number; pixels: number[][] } | null>("decoded()");
+        if (frame?.width !== 1280 || frame.height !== 720) return false;
+        return frame.pixels.every((rgb, i) =>
+          rgb.every((v, k) => Math.abs(v - parseInt(colors[i]!.slice(1 + 2 * k, 3 + 2 * k), 16)) < 35),
+        );
+      });
+    }
+    expect((await status()).screenFramesReceived).toBe(scenes.length);
+    // Hot-swap blanks the previous frame immediately and rejects stale writes for the old shareId (M9).
+    await v2.startScreen(...ids, "deck-2", { ...auth, replace: true });
+    await until(async () => {
+      const frame = await page.eval<{ width: number; height: number; pixels: number[][] } | null>("decoded()");
+      return Boolean(frame && frame.pixels.every((rgb) => rgb.every((v) => v < 40)));
+    });
+    const staleJpeg = Buffer.from(
+      await page.callOnPage<string>(renderFrame.toString(), ["Old", ["#ffffff", "#ffffff"], 99]),
+      "base64",
+    );
+    await expect(v2.pushScreenFrame(...ids, "deck", 99, staleJpeg, { ...auth, ptsMs: 9900 })).rejects.toMatchObject({
+      code: "stale",
+    });
+    await page.eval("closePeers()");
+    await v2.stopScreen(...ids, "deck-2", auth);
+    expect(await page.eval("tracks()")).toEqual(["ended", "ended"]);
+    await v2.startSpeech(...ids, "final", auth);
+    await v2.pushSpeechPcm(...ids, "final", 0, pcm, { ...auth, final: true });
+    await until(async () => !(await status()).activeSpeechId);
+    expect((await status()).lastSpeech).toEqual({ id: "final", state: "ended" });
+    await v2.startSpeech(...ids, "organizer", auth);
+    await v2.startScreen(...ids, "takeover", auth);
+    await page.eval("meet.organizerMute();meet.takeover()");
+    await until(async () => {
+      const { activeScreenId, activeSpeechId } = await status();
+      return !activeScreenId && !activeSpeechId;
+    });
+    expect((await status()).lastSpeech).toEqual({ id: "organizer", state: "failed", reason: "device_lost" });
+    expect((await feed()).events).toContainEqual(
+      expect.objectContaining({ kind: "media_state", id: "takeover", state: "failed", reason: "taken_over" }),
+    );
+    expect((await feed()).events).toContainEqual(
+      expect.objectContaining({ kind: "media_state", id: "organizer", state: "failed", reason: "device_lost" }),
+    );
+    await v2.startScreen(...ids, "starved", auth);
+    const started = performance.now();
+    await until(async () => !(await status()).activeScreenId, 12000);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(9900);
+    expect((await feed()).events).toContainEqual(
+      expect.objectContaining({ kind: "media_state", id: "starved", state: "failed", reason: "timeout" }),
+    );
+    await v2.startScreen(...ids, "pause", auth);
+    await v2.startSpeech(...ids, "pause", auth);
+    await page.eval("document.querySelector('aside textarea').disabled=true");
+    await until(async () => (await feed()).state === "paused");
+    expect(await status()).toMatchObject({ micEnabled: false, activeSpeechId: null, activeScreenId: null });
+    const oldAuth = { ...auth };
+    auth.epoch = (await status()).epoch;
+    expect(auth.epoch).not.toBe(oldAuth.epoch);
+    await page.eval("document.querySelector('aside textarea').disabled=false");
+    await until(async () => (await feed()).state === "live");
+    await expect(v2.startSpeech(...ids, "last", oldAuth)).rejects.toMatchObject({ code: "stale" });
+    await v2.startSpeech(...ids, "last", auth);
+    for (let i = 0; i < 6; i++) await v2.pushSpeechPcm(...ids, "last", i, pcm, auth);
+    await v2.startScreen(...ids, "last", auth);
+    await page.eval('meet.message("notes stop")');
+    await until(async () => (await feed()).events.some((e) => e.kind === "stop_requested"), 1500);
+    await expect(v2.pushSpeechPcm(...ids, "last", 6, pcm, auth)).rejects.toMatchObject({ code: "stale" });
+    const events = (await feed()).events;
+    expect(events).toContainEqual(expect.objectContaining({ kind: "media_state", id: "final", state: "ended" }));
+    for (const channel of ["speech", "screen"])
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          kind: "media_state",
+          channel,
+          id: "last",
+          state: "cancelled",
+          reason: "gate_closed",
+          epoch: auth.epoch,
+        }),
+      );
+  },
+  45000,
+);
+
+test("the first pending request reserves the worker before reading its body", async () => {
+  const worker = startMeetingBotServer(0);
+  cleanups.push(async () => worker.stop(true));
+  const root = `http://127.0.0.1:${worker.port}`;
+  const client = await Bun.connect({ hostname: "127.0.0.1", port: worker.port!, socket: { data() {} } });
+  try {
+    client.write(
+      "PUT /v1/sessions/first HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{",
+    );
+    const health = async () => (await (await fetch(`${root}/health`)).json()) as { activeSessionId: string | null };
+    await until(async () => (await health()).activeSessionId === "first", 2000);
+    expect((await fetch(`${root}/v1/sessions/second`, { method: "PUT", body: "{}" })).status).toBe(409);
+    client.write("}");
+    await until(async () => (await health()).activeSessionId === null, 2000);
+  } finally {
+    client.end();
+  }
+});
+
+test("interactive audio capturer tracks participant speech activity and triggers barge-in only on sustained voice", () => {
+  const speechEvents: boolean[] = [];
+  const bargeIns: string[] = [];
+  const cap = new SpeakerAudioCapturer(
+    "fixture",
+    {
+      onChunk() {},
+      onDriftGap() {},
+      onParticipantSpeech: (speaking) => speechEvents.push(speaking),
+      onBargeIn: (speaker) => bargeIns.push(speaker),
+    },
+    { interactive: true },
+  );
+  const frameBytes = 20 * 32; // 20 ms @ 16 kHz mono s16le
+  const loud = (frames: number) => {
+    const buf = Buffer.alloc(frames * frameBytes);
+    for (let i = 0; i < buf.length; i += 2) buf.writeInt16LE(Math.round(3500 * Math.sin(i / 4)), i);
+    return buf;
+  };
+  const quiet = (frames: number) => Buffer.alloc(frames * frameBytes);
+
+  cap.observeSpeaker("Lucas");
+  cap.setAssistantSpeaking(true);
+  // Brief 80 ms click/cough (4 frames) must NOT trigger barge-in
+  cap.acceptPcm(loud(4));
+  cap.acceptPcm(quiet(18));
+  expect(bargeIns).toEqual([]);
+  expect(speechEvents).toContain(true);
+  expect(speechEvents.at(-1)).toBe(false);
+
+  // Sustained 300 ms participant speech (15 frames >= 260 ms) DOES trigger barge-in once!
+  cap.acceptPcm(loud(15));
+  expect(bargeIns).toEqual(["Lucas"]);
+  expect(cap.getSpeechActivity().speaking).toBe(true);
+  expect(cap.getSpeechActivity().silenceMs).toBe(0);
+  // Continuing to talk does not fire duplicate barge-ins for the same utterance
+  cap.acceptPcm(loud(10));
+  expect(bargeIns).toEqual(["Lucas"]);
+  cap.setAssistantSpeaking(false);
 });

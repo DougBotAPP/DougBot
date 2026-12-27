@@ -24,9 +24,11 @@ import {
   startOAuth,
   ValidationError,
 } from "../src";
+import { reviewCandidates, reviewOwner } from "../src/connection-review";
 import { grantedBundlesOf } from "../src/connectors/connections";
 import { gmailTools } from "../src/connectors/native/google/gmail";
 import { type NativeCall, NativeError } from "../src/connectors/native/types";
+import { rondaMailReaders } from "../src/mail/ronda-access";
 import { type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
@@ -357,6 +359,14 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
     expect(offeredBefore).toContain("google_calendar_list_events");
     expect(offeredBefore).toContain("google_drive_search");
     expect(offeredBefore.some((n) => n.startsWith("google_gmail_"))).toBe(false);
+    const [account] = await f.db
+      .select()
+      .from(schema.mailAccounts)
+      .where(eq(schema.mailAccounts.connectorConnectionId, conn.id));
+    if (!account) throw Error("missing unified Gmail account");
+    const readable = async () =>
+      (await rondaMailReaders(f.db, f.org.id, f.owner.id, [account.id]))(account.id, f.agent.id);
+    expect(await readable()).toBe(false);
 
     // Explicit Gmail read grant exposes read tools, still hides gmail write tools.
     await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, {
@@ -369,6 +379,13 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
     expect(offeredAfterRead).toContain("google_gmail_search");
     expect(offeredAfterRead).toContain("google_gmail_read");
     expect(offeredAfterRead).not.toContain("google_gmail_send");
+    expect(await readable()).toBe(true);
+    const candidates = await reviewCandidates(f.db, new Date(Date.now() + 300000), 10);
+    expect(candidates.some((c) => c.id === account.id)).toBe(true);
+    expect((await reviewOwner(f.db, f.org.id, f.owner.id, account.id))?.agentId).toBe(f.agent.id);
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: conn.id, scope: "deny:google_gmail_read" }]);
+    expect(await readable()).toBe(false);
+    expect(await reviewOwner(f.db, f.org.id, f.owner.id, account.id)).toBeNull();
   });
 
   test("a sign-in that consented to part of it: the access tree, the tools offered and the bundles agree", async () => {

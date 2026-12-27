@@ -228,6 +228,16 @@ function fakeGifs(count: number) {
 }
 
 describe("after a light reply", () => {
+  test("a translation is the deliverable, not an invitation to add a reaction", async () => {
+    f = await setup({ reply: lightReply, judge: jev({ fits: 1, mood: "celebrate" }) });
+    const request = await ask("@dev Traduza para português: “Done, the new version is live! 🚀”");
+    const { reply } = await answerTo(request.id);
+    expect(reply.body).toBe(LIGHT);
+    expect(await judgeReply(reply.id)).toEqual({ skipped: "work" });
+    expect(mediaJudgments()).toEqual([]);
+    expect(await mediaMessages()).toEqual([]);
+  });
+
   test("the agent's sticker follows it: an empty message of the reply's run, published, starting and notifying nobody", async () => {
     f = await setup({ reply: lightReply, judge: jev({ fits: 0.92, mood: "celebrate" }) });
     const events = f.listen(f.general.id);

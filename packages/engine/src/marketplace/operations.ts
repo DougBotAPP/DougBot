@@ -1,11 +1,9 @@
-import type { PubSub } from "@dougbot/adapters";
-import { and, eq, inArray, schema } from "@dougbot/db";
-import { archiveAgent } from "../agents";
+import { holdEvents, type PubSub } from "@dougbot/adapters";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
-import { caches } from "../cache";
+import { invalidateOrg } from "../cache";
 import { insertContextItem } from "../context/items";
 import { NotFoundError, ValidationError } from "../errors";
-import { publishAgentsChanged } from "../events";
 import { requirePermission } from "../organizations";
 import { personLocale } from "../requester";
 import { createRoutine } from "../routines";
@@ -23,8 +21,8 @@ import { importMarketplaceBot, type MarketplaceDeps } from "./service";
 
 export const OPERATION_PROJECT_MAX = 40;
 /**
- * The project's part of a handle: what leaves room for `-<key>` under the 32 of a handle. The longest key today is 10
- * letters, so 19 leaves room for a `-2` too when the handle is taken (`freeHandle` cuts the project part then).
+ * The project's part of a handle: what leaves room for `-<key>` under the 32 of a handle. The longest key is 12
+ * letters. If the handle is taken, `freeHandle` shortens the base for its numeric suffix.
  */
 export const PROJECT_SLUG_MAX = 19;
 
@@ -68,7 +66,7 @@ export function operationPlaybook(
   members: { handle: string; title: string; role: string; lead: boolean }[],
 ) {
   const roster = members.map((m) => `- @${m.handle} · ${m.title}: ${m.role}`).join("\n");
-  return op.playbook.replaceAll("{project}", project).replaceAll("{roster}", roster);
+  return op.playbook.replaceAll("{roster}", () => roster).replaceAll("{project}", () => project);
 }
 
 export async function installMarketplaceOperation(
@@ -86,32 +84,100 @@ export async function installMarketplaceOperation(
   if (!op) throw new NotFoundError("Marketplace operation not found");
   const project = input.project.trim().replace(/\s+/g, " ").slice(0, OPERATION_PROJECT_MAX);
   if (!project) throw new ValidationError("Name the project", "marketplace.project_required");
+  const events = holdEvents(deps.pubsub);
+  const result = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Database;
+    // Serialize the shared handle and skill namespaces and the installer's sidebar update (doug-0245).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`marketplace-operation:${orgId}`}))`);
+    if (op.guide) {
+      const { agents } = schema;
+      const [lead] = await tx
+        .select({ stamp: agents.marketplaceSource })
+        .from(agents)
+        .where(
+          and(
+            eq(agents.orgId, orgId),
+            isNull(agents.deletedAt),
+            isNull(agents.archivedAt),
+            sql`${agents.marketplaceSource}->>'installedByUserId' = ${actorId}`,
+            sql`${agents.marketplaceSource}->'operation'->>'itemId' = ${itemId}`,
+            sql`${agents.marketplaceSource}->'operation'->>'project' = ${project}`,
+          ),
+        )
+        .limit(1);
+      const receipt = lead?.stamp?.operation;
+      if (receipt)
+        return {
+          project,
+          agents: receipt.agents,
+          routineIds: receipt.routineIds,
+          folderId: receipt.folderId,
+          pausedRoutines: 0,
+          connectors: op.connectors,
+        };
+    }
+    const installed = await installTeam(
+      { ...deps, db: tx, pubsub: events.pubsub },
+      actorId,
+      orgId,
+      op,
+      project,
+      catalog.locale,
+      !op.guide && input.startNow === true,
+    );
+    if (op.guide) {
+      const lead = installed.agents.find((a) => a.lead);
+      if (!lead) throw new Error("Missing operation lead");
+      const receipt = {
+        itemId,
+        project,
+        agents: installed.agents,
+        routineIds: installed.routineIds,
+        folderId: installed.folderId,
+      };
+      await tx
+        .update(schema.agents)
+        .set({
+          marketplaceSource: sql`jsonb_set(${schema.agents.marketplaceSource}, '{operation}', ${JSON.stringify(receipt)}::jsonb)`,
+        })
+        .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, lead.id)));
+    }
+    return installed;
+  });
+  invalidateOrg(orgId);
+  await events.flush();
+  return result;
+}
+
+async function installTeam(
+  deps: MarketplaceDeps & { pubsub: PubSub },
+  actorId: string,
+  orgId: string,
+  op: BuiltinOperationEntry,
+  project: string,
+  locale: string,
+  startNow: boolean,
+): Promise<InstallOperationResult> {
+  const { db } = deps;
   const slug = projectSlug(project);
 
   const made: InstallOperationResult["agents"] = [];
   const roles = new Map<string, string>();
-  try {
-    for (const member of op.members) {
-      const res = await importMarketplaceBot(deps, actorId, orgId, member.botId, {
-        name: `${project} ${member.title}`,
-        handle: `${slug}-${member.key}`,
-        locale: catalog.locale,
-      });
-      made.push({
-        id: res.agent.id,
-        name: res.agent.name,
-        handle: res.agent.handle,
-        key: member.key,
-        lead: member.lead,
-      });
-      roles.set(res.agent.id, res.agent.role);
-    }
-  } catch (e) {
-    // Half a team is worse than none: what was made goes, the person tries again.
-    for (const a of made) await archiveAgent(db, actorId, orgId, a.id, deps.pubsub, true).catch(() => undefined);
-    throw e;
+  for (const member of op.members) {
+    const res = await importMarketplaceBot(deps, actorId, orgId, member.botId, {
+      name: `${project} ${member.title}`,
+      handle: `${slug}-${member.key}`,
+      locale,
+    });
+    made.push({
+      id: res.agent.id,
+      name: res.agent.name,
+      handle: res.agent.handle,
+      key: member.key,
+      lead: member.lead,
+    });
+    roles.set(res.agent.id, res.agent.role);
   }
-
   const lead = made.find((a) => a.lead) ?? made[0];
   const others = made.filter((a) => a.id !== lead?.id).map((a) => a.id);
   if (lead && others.length > 0)
@@ -159,14 +225,17 @@ export async function installMarketplaceOperation(
       const routine = {
         name: r.name,
         agentId: a.id,
-        prompt: r.prompt.replaceAll("{project}", project),
+        prompt: r.prompt.replaceAll("{project}", () => project),
         target: { type: "dm" as const },
         trigger: { type: "schedule" as const, phrase: r.cron },
       };
       let row: { id: string } | null = null;
-      if (input.startNow) {
+      if (startNow) {
         // The routine cap is the workspace's: past it, this one waits paused like the default.
-        row = await createRoutine(deps, actorId, orgId, { ...routine, paused: false }).catch(() => null);
+        row = await createRoutine(deps, actorId, orgId, { ...routine, paused: false }).catch((error) => {
+          if (error instanceof ValidationError && error.code === "routine.too_many") return null;
+          throw error;
+        });
         if (!row) pausedRoutines += 1;
       }
       row ??= await createRoutine(deps, actorId, orgId, { ...routine, paused: true });
@@ -184,16 +253,13 @@ export async function installMarketplaceOperation(
     });
   }
 
-  for (const a of made) caches.agents.delete(`${orgId}:${a.id}`);
-  caches.agents.delete(`${orgId}:team`);
   await recordAudit(db, {
     orgId,
     actor: { type: "person", id: actorId },
     action: "marketplace.operation_installed",
     target: { type: "agent", id: lead?.id ?? "" },
-    details: { itemId: op.id, agents: made.length, routines: routineIds.length, startNow: input.startNow === true },
+    details: { itemId: op.id, agents: made.length, routines: routineIds.length, startNow },
   });
-  await publishAgentsChanged(deps.pubsub, orgId);
 
   return { project, agents: made, routineIds, pausedRoutines, folderId, connectors: op.connectors };
 }

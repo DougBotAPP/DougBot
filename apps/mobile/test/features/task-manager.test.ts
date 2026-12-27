@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { EndedTask, ManagedTask } from "@dougbot/client";
+import type { EndedTask, ManagedTask, TeamAgent } from "@dougbot/client";
 import {
   causeWords,
   computerRoomText,
@@ -14,6 +14,7 @@ import {
   taskWaitGroups,
   taskWaitGroupText,
 } from "@dougbot/client/lib/task-manager";
+import { deskTitle, estimateText, officeDesks, officeList } from "@dougbot/client/lib/team-office";
 import {
   agentTasksHref,
   agentTasksOf,
@@ -305,6 +306,16 @@ describe("an agent's tasks, from its DM's header", () => {
 
   test("its request opens where it was asked; work another agent handed it, where that was handed off", () => {
     expect(taskHref(task({ runId: "r1", channelId: "c1", threadId: "t1" }))).toBe("/chat/c1?thread=t1");
+    expect(
+      taskHref(
+        task({
+          runId: "approval",
+          channelId: "c1",
+          threadId: "t1",
+          work: { state: "you", card: "m1", since: "2026-11-02T14:00:00Z" },
+        }),
+      ),
+    ).toBe("/chat/c1?thread=t1&m=m1");
     // Its own conversation is two agents' DM, which nobody opens; a routine's room neither.
     expect(taskHref(task({ runId: "r2", channelId: "dm-ag", betweenAgents: true }))).toBeNull();
     expect(taskHref(task({ runId: "r3", background: true }))).toBeNull();
@@ -504,5 +515,58 @@ describe("returns agents set (Retornos, ADR 0037 addendum)", () => {
     expect(sheet).toContain("trailing: <ActivityIndicator");
     expect(sheet).toContain("disabled: going");
     expect(sheet).toContain("onSuccess: () => sheet.close()");
+  });
+});
+
+describe("Escritório on the phone", () => {
+  test("uses the supplied estimate only while running, including expired and missing estimates", async () => {
+    const t = await translator("pt-BR");
+    const now = Date.parse("2026-03-03T10:00:00Z");
+    const run = task({ runId: "office", estimateAt: "2026-03-03T10:05:00Z" });
+    expect(estimateText(t, run, now)).toBe("Restam ≈ 5 min");
+    expect(estimateText(t, run, now + 270000)).toBe("Menos de 1 min restante");
+    expect(estimateText(t, run, now + 310000)).toBe("Passou da previsão");
+    expect(estimateText(t, { ...run, estimateAt: "invalid" }, now)).toBe("Sem previsão");
+    expect(estimateText(t, { ...run, status: "waiting_approval" }, now)).toBeNull();
+  });
+  test("keeps a second request for review and counts people once across tasks", async () => {
+    const t = await translator("pt-BR");
+    const agents: TeamAgent[] = ["dev", "ops", "sales"].map((id) => ({
+      id,
+      name: id,
+      handle: id,
+      role: "",
+      appearance: null,
+      ownerUserId: null,
+      capabilities: [],
+      busy: false,
+      canTalk: true,
+      channelIds: [],
+    }));
+    const review = task({
+      runId: "approve",
+      status: "waiting_approval",
+      label: "Publicar vídeo",
+      work: { state: "you", card: "m2", since: "2026-03-03T10:05:00Z" },
+    });
+    const desks = officeDesks(
+      agents,
+      {
+        tasks: [task({ runId: "run" }), review],
+        activity: {},
+        ended: [],
+        hidden: { total: 1, working: 1, byAgent: { ops: 1 } },
+      },
+      [],
+      undefined,
+    );
+    const found = officeList(t, desks, "video", "running");
+    expect(found.shown).toHaveLength(1);
+    expect(found.shown[0]?.review).toBe(review);
+    expect(found.options.find((o) => o.key === "all")?.count).toBe(1);
+    const [hidden] = officeList(t, desks, "", "other").shown;
+    expect(hidden?.state).toBe("private");
+    if (hidden) expect(deskTitle(t, hidden)).toBe(t("taskManager.hiddenTasks", { count: 1 }));
+    expect(officeList(t, desks, "", "free").shown.map((d) => d.agent.id)).toEqual(["sales"]);
   });
 });

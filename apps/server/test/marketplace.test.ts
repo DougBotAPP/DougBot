@@ -14,6 +14,29 @@ async function createOrg(b: ReturnType<typeof browser>, name: string) {
 }
 
 describe("marketplace routes", () => {
+  test("a sector is visible in the catalog and its install can be safely retried over HTTP", async () => {
+    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const owner = browser(t);
+    await signUp(owner, "clinic@example.com");
+    const orgId = await createOrg(owner, "Clinic");
+    const base = `/api/app/organizations/${orgId}/marketplace`;
+    const item = "builtin-operation-clinica";
+    const install = () =>
+      owner(`${base}/operations/${item}/install`, { json: { project: "Clínica", locale: "pt-BR", startNow: true } });
+    const response = await install();
+    expect(response.status).toBe(201);
+    const first = (await response.json()) as { agents: { id: string; lead: boolean }[]; routineIds: string[] };
+    expect(first.agents).toHaveLength(3);
+    expect(first.routineIds).toHaveLength(3);
+    expect(await (await install()).json()).toEqual(first);
+    const view = (await (await owner(`${base}?locale=pt-BR`)).json()) as {
+      operations: { id: string; installedLeadId?: string; guide?: { indicators: string[] } }[];
+    };
+    const clinic = view.operations.find((o) => o.id === item);
+    expect(clinic?.guide?.indicators).toHaveLength(3);
+    expect(clinic?.installedLeadId).toBe(first.agents.find((a) => a.lead)?.id);
+  });
+
   test("lists catalog, imports bots and skills to target agents, publishes, deletes, and enforces auth", async () => {
     t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
     const owner = browser(t);

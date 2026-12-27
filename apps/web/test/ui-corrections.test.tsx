@@ -4,13 +4,13 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { join } from "node:path";
-import type { Message } from "@dougbot/client";
+import type { LiveRun, Message } from "@dougbot/client";
 import { markedPieces, markFaced, markInk } from "@dougbot/client/lib/activity";
 import { mentionsHandle } from "@dougbot/client/lib/markdown";
 import { apiProviderOf } from "@dougbot/client/lib/providers";
 import { splitAtNames, wordIndex } from "@dougbot/client/lib/text";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { ActorWho, AgentAvatar, withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
 import { SidebarHorizon } from "@/components/Sky";
 import { boldNames, CalmTyping } from "@/components/WorkingLine";
@@ -403,6 +403,96 @@ describe("agent faces in a line of text", () => {
     const line = document.querySelector("p") as HTMLElement;
     expect(line.firstChild?.textContent).toBe("Maximizando a janela · ");
     expect(line.querySelector(".ac-who b")?.textContent).toBe("Max");
+  });
+});
+
+describe("live reasoning disclosure (doug-0226)", () => {
+  const baseRun = (extra: Partial<LiveRun> = {}): LiveRun => ({
+    runId: "r-live",
+    agentId: ADA_ID,
+    channelId: ENG_ID,
+    status: "running",
+    startedAt: Date.now() - 12_000,
+    threadId: "t-live",
+    ...extra,
+  });
+
+  test("with reasoning: toggles aria-expanded, updates live as text, keeps markup as text, clears with the run", async () => {
+    let setRun: (run: LiveRun | undefined) => void = () => {};
+    function Probe() {
+      const [run, set] = useState<LiveRun | undefined>(baseRun({ reasoning: "Primeira linha\n" }));
+      setRun = set;
+      return <CalmTyping agentId={ADA_ID} label="Ada está trabalhando" liveRun={run} now={Date.now()} />;
+    }
+    await renderPage(<Probe />, { api: createFakeApi(seedState()), org: true });
+    await settle(2);
+    const toggle = () => document.querySelector(".calm-typing__toggle") as HTMLButtonElement;
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".calm-reasoning")).toBeNull();
+    await act(async () => fireEvent.click(toggle()));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    const panel = () => document.querySelector(".calm-reasoning") as HTMLElement;
+    expect(panel().textContent).toContain("Trabalhando há");
+    expect(panel().textContent).toContain("Primeira linha");
+    // Live update; HTML-looking text is never parsed as markup.
+    await act(async () => setRun(baseRun({ reasoning: "<script>alert(1)</script>\nÚltimo passo" })));
+    expect(panel().textContent).toContain("<script>alert(1)</script>");
+    expect(panel().querySelector("script")).toBeNull();
+    expect(document.querySelector(".calm-typing__phrase")?.textContent).toBe("Último passo");
+    // The run ends: the live block disappears (nothing pending, no ghost reasoning).
+    await act(async () => setRun(undefined));
+    expect(document.querySelector(".calm-reasoning")).toBeNull();
+    expect(document.querySelector(".calm-typing__phrase")?.textContent ?? "").not.toContain("Último passo");
+  });
+
+  test("without reasoning (opaque): the panel still opens, shows elapsed time and a clear notice", async () => {
+    await renderPage(
+      <CalmTyping
+        agentId={ADA_ID}
+        label="Ada está trabalhando"
+        liveRun={baseRun({ status: "thinking", step: { tool: "read_file" } })}
+        now={Date.now()}
+      />,
+      { api: createFakeApi(seedState()), org: true },
+    );
+    await settle(2);
+    const toggle = document.querySelector(".calm-typing__toggle") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.querySelector(".calm-reasoning") as HTMLElement;
+    expect(panel.textContent).toContain("Trabalhando há");
+    expect(panel.textContent).toContain("Este modelo não mostra o passo a passo. Ainda está trabalhando.");
+  });
+
+  test("on a 390px phone the calm panel subtracts its line's indent, while desktop keeps 560px", async () => {
+    const css = await sheet("apps/web/src/components/reply-card.css");
+    const calm = ".calm-typing-wrap > .calm-reasoning";
+    const activity = ".vd-inl-wrap > .calm-reasoning";
+    const calmWidth = "min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px))";
+    expect(value(css, calm, "width")).toBe(calmWidth);
+    expect(value(css, calm, "max-width")).toBe(calmWidth);
+    expect(value(css, activity, "width")).toBe("min(560px, calc(100vw - 48px))");
+    expect(value(css, activity, "max-width")).toBe("min(560px, calc(100vw - 48px))");
+    // Shared paint and flow: the panel stays opaque, takes its own room above the line (order -1) and never overlays
+    // the messages or the composer.
+    expect(value(css, ".calm-reasoning", "background")).toBe(
+      "var(--db-palco-3, var(--vd-base, var(--raised, var(--surface))))",
+    );
+    expect(value(css, ".calm-reasoning", "color")).toBe("var(--muted, var(--db-texto-2))");
+    expect(value(css, calm, "position")).toBe("static");
+    expect(value(css, calm, "order")).toBe("-1");
+    expect(value(css, calm, "bottom")).toBeUndefined();
+    // Geometry of the formula: at 390px, the line starts at 1 + 12 + (32 + 8) = 53; the panel is 390 - 48 - 40 = 302,
+    // so its right edge is 355 (inside 390) and still wider than the line. At 1280px min() picks 560.
+    const panelWidth = (viewport: number, face = 32) => Math.min(560, viewport - 48 - face - 8);
+    const left = 1 + 12 + (32 + 8);
+    expect(left + panelWidth(390)).toBeLessThanOrEqual(390);
+    expect(panelWidth(390)).toBeGreaterThanOrEqual(280);
+    expect(panelWidth(1280)).toBe(560);
+    // In a DM `--name-face` shrinks and the formula follows it: 390 - 48 - 32 = 310 from x=45, right=355.
+    expect(13 + (24 + 8) + panelWidth(390, 24)).toBeLessThanOrEqual(390);
   });
 });
 

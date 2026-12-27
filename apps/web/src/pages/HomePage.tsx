@@ -13,6 +13,7 @@ import {
 } from "@dougbot/client";
 import { canTalk, listsAgent } from "@dougbot/client/lib/audience";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
+import { isConversationOnlyQuestion } from "@dougbot/client/lib/decisions";
 import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { firstName, relativeTime, upcomingAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -33,7 +34,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { dayPart } from "@dougbot/client/lib/welcome";
 import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@dougbot/client/lib/working";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Button, EmptyState, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader } from "@dougbot/ui";
+import { Button, EmptyState, FoldRow, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -115,7 +116,7 @@ export function HomePage() {
   const portalOn = usePortalOn();
   const toSchedule = usePortalToSchedule(org.id, portalOn && can(org, "assign_work")).data?.items ?? [];
   const [scheduling, setScheduling] = useState<PortalItem | null>(null);
-  const waitingCount = toSchedule.length + waiting.length + failures.length + missions.length + mentions.length;
+  const waitingCount = toSchedule.length + waiting.length + failures.length + missions.length;
 
   // Who I may ask, the one I talked to last first.
   const lastTalk = new Map((dms.data ?? []).map((d) => [d.with.id, frontRow(d).lastMessage?.createdAt ?? ""]));
@@ -134,7 +135,8 @@ export function HomePage() {
   );
   const allHidden = loaded && offered.every((s) => hidden.has(s));
   const hasNonInboxWaiting = toSchedule.length > 0 || missions.length > 0;
-  const calm = loaded && !showSteps && waitingCount === 0 && working.length === 0 && done.length === 0;
+  const calm =
+    loaded && !showSteps && waitingCount === 0 && !mentions.length && working.length === 0 && done.length === 0;
 
   const summary =
     waitingCount === 0 && working.length === 0
@@ -255,43 +257,46 @@ export function HomePage() {
                           </Link>
                         )
                       ) : null,
-                    body:
-                      waitingCount > 0 ? (
-                        <ul className="home-list">
-                          {[
-                            ...toSchedule.map((item) => (
-                              <ScheduleRow
-                                key={`${item.client}/${item.id}`}
-                                item={item}
-                                now={now}
-                                onSchedule={() => setScheduling(item)}
-                              />
-                            )),
-                            ...waiting.map((n) =>
-                              widgetNoticeOf(n) ? (
-                                <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
-                              ) : (
-                                <InboxRow key={n.id} n={n} dir={dir} now={now} waits />
+                    body: (
+                      <>
+                        {waitingCount > 0 ? (
+                          <ul className="home-list">
+                            {[
+                              ...toSchedule.map((item) => (
+                                <ScheduleRow
+                                  key={`${item.client}/${item.id}`}
+                                  item={item}
+                                  now={now}
+                                  onSchedule={() => setScheduling(item)}
+                                />
+                              )),
+                              ...waiting.map((n) =>
+                                widgetNoticeOf(n) ? (
+                                  <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
+                                ) : (
+                                  <InboxRow key={n.id} n={n} dir={dir} now={now} waits />
+                                ),
                               ),
-                            ),
-                            ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
-                            ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
-                            ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} waits />),
-                          ].slice(0, waitingExpanded ? undefined : HOME_ROWS)}
-                        </ul>
-                      ) : calm ? (
-                        <EmptyState
-                          size="panel"
-                          agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
-                          who={askable[0] ?? dir.agents[0]}
-                          mood="deal"
-                          title={t("home.calm.title")}
-                        >
-                          {t("home.calm.text")}
-                        </EmptyState>
-                      ) : (
-                        <p className="wg__empty">{t("home.summary.calm")}</p>
-                      ),
+                              ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
+                              ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
+                            ].slice(0, waitingExpanded ? undefined : HOME_ROWS)}
+                          </ul>
+                        ) : mentions.length ? null : calm ? (
+                          <EmptyState
+                            size="panel"
+                            agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
+                            who={askable[0] ?? dir.agents[0]}
+                            mood="deal"
+                            title={t("home.calm.title")}
+                          >
+                            {t("home.calm.text")}
+                          </EmptyState>
+                        ) : (
+                          <p className="wg__empty">{t("home.summary.calm")}</p>
+                        )}
+                        {mentions.length > 0 && <UnreadMentions mentions={mentions} dir={dir} now={now} />}
+                      </>
+                    ),
                     horizon: !(waitingCount === 0 && calm),
                   }}
                   working={{
@@ -537,6 +542,27 @@ function ScheduleRow({ item, now, onSchedule }: { item: PortalItem; now: number;
   );
 }
 
+function UnreadMentions({ mentions, dir, now }: { mentions: AppNotification[]; dir: Dir; now: number }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <FoldRow
+      face={<Icon name="message" size={16} />}
+      title={<b>{t("shell.unreadMentions", { count: mentions.length })}</b>}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {open && (
+        <ul className="home-list">
+          {mentions.map((n) => (
+            <InboxRow key={n.id} n={n} dir={dir} now={now} waits />
+          ))}
+        </ul>
+      )}
+    </FoldRow>
+  );
+}
+
 function InboxRow({ n, dir, now, waits = false }: { n: AppNotification; dir: Dir; now: number; waits?: boolean }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -569,7 +595,11 @@ function InboxRow({ n, dir, now, waits = false }: { n: AppNotification; dir: Dir
           title={<Headline n={n} dir={dir} channelName={channelName} />}
           sub={sub}
           meta={meta}
-          action={card ? t(`home.action.${card.action}`) : t("home.action.open")}
+          action={
+            card && isConversationOnlyQuestion(n)
+              ? t("decisionsPage.act.sign")
+              : t(`home.action.${card?.action ?? "open"}`)
+          }
         />
       </button>
     </li>

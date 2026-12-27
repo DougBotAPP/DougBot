@@ -196,7 +196,7 @@ describe("typing bar above the composer", () => {
     expect(lines()).toEqual(["Atlas · Escrevendo"]);
     expect(document.querySelector(".vd-inl-list")?.textContent).not.toMatch(/\d+ s/);
     expect(
-      within(document.querySelector(".vd-inl-list") as HTMLElement).queryByRole("button", { name: "Parar" }),
+      within(document.querySelector(".vd-inl-list") as HTMLElement).queryByRole("button", { name: /Parar/ }),
     ).toBeNull();
     await push(socket, { type: "agent.idle", ...run });
     await settle();
@@ -307,7 +307,7 @@ describe("typing bar above the composer", () => {
     // Both agents named in one line, what they do (different steps: "Trabalhando"), and who types beside them.
     expect(lines()).toEqual(["Ada e Atlas · Trabalhando · João está digitando…"]);
     expect(typingBar().querySelector(".ac-typing__elapsed")).toBeNull();
-    expect(within(typingBar()).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(typingBar()).queryByRole("button", { name: /Parar/ })).toBeNull();
     // Each name opens its own pane.
     expect(document.querySelectorAll(".vd-inl__name")).toHaveLength(2);
     // One leaves: the other stays on the line with its own step, never with a clock.
@@ -1581,4 +1581,63 @@ test("tapping an agent's bold price opens its original chat excerpt, not a secon
   expect(article.querySelector(".fact-detail")?.textContent).not.toContain(body);
   await act(async () => fireEvent.click(within(article).getByRole("button", { name: "Fechar" })));
   expect(article.querySelector(".fact-detail")).toBeNull();
+});
+
+test("a cited memory opens inline and requests a review without rewriting it, even after reopening", async () => {
+  const state = seedState();
+  const messageId = Bun.randomUUIDv7();
+  const id = Bun.randomUUIDv7();
+  const before = "A Aurora tem 30 dias para pagar.";
+  const text = "A Aurora tem 15 dias para pagar.";
+  const [memory] = state.memories;
+  if (!memory) throw new Error("Missing test memory");
+  state.memories = [{ ...memory, id, text: before, agentId: "" }];
+  state.messages = [
+    {
+      channelId: ENG_ID,
+      threadId: null,
+      mentionedAgentIds: [],
+      createdAt: new Date().toISOString(),
+      id: messageId,
+      author: { type: "agent", id: ADA_ID },
+      body: "A Aurora paga em 30 dias. Frete de 5%.",
+      agentRunId: "run",
+      meta: {
+        origins: [
+          { text: "30 dias", origin: { kind: "memory", id, date: "2026-11-02" } },
+          { text: "5%", origin: { kind: "memory", date: "2026-11-02" } },
+        ],
+      },
+    },
+  ];
+  await open(state);
+  const article = rowsWith("A Aurora paga")[0];
+  if (!article) throw Error("missing answer");
+  const row = within(article);
+  const click = async (name: string) => {
+    await act(async () => fireEvent.click(row.getByRole("button", { name })));
+    await settle(2);
+  };
+  expect(state.calls.some((c) => c.method === "memory.source")).toBe(false);
+  await click("30 dias");
+  expect(row.getByText(before)).toBeTruthy();
+  expect(row.getByText("Memória do time")).toBeTruthy();
+  await click("Sugerir correção");
+  expect(row.getByRole("button", { name: "Pedir revisão" }).hasAttribute("disabled")).toBe(true);
+  await act(async () => fireEvent.change(row.getByLabelText("Texto sugerido"), { target: { value: text } }));
+  await click("Pedir revisão");
+  expect(state.calls.find((c) => c.method === "memory.suggest")?.args).toEqual([
+    ORG_ID,
+    messageId,
+    id,
+    { base: id, text },
+  ]);
+  expect(row.getByText("Correção em revisão")).toBeTruthy();
+  expect(row.getByText(text)).toBeTruthy();
+  expect(row.getByText(before)).toBeTruthy();
+  await click("5%");
+  expect(row.queryByText(before)).toBeNull();
+  expect(row.queryByText("Sugerir correção")).toBeNull();
+  await click("30 dias");
+  expect(row.getByText("Correção em revisão")).toBeTruthy();
 });

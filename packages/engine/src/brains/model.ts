@@ -1,5 +1,5 @@
 import type { BrainEffort } from "@dougbot/adapters";
-import { type ModelMessage, modelProvider, type SystemBlock, type ToolSpec } from "@dougbot/providers";
+import { type ModelMessage, modelInfo, modelProvider, type SystemBlock, type ToolSpec } from "@dougbot/providers";
 import type { Agent } from "../agents";
 import { turnNotes } from "../context";
 import { cutOldToolSteps } from "../context-budget";
@@ -75,6 +75,7 @@ export class ModelBrain implements Brain {
     const { system, notesAt } = conversation;
     const messages = cutOldToolSteps(conversation.messages, turn.tools);
     const laid = turnNotes(system, notesAt, messages);
+    const effort = turn.effort ?? defaultModelEffort(agent.model);
     const specs: ToolSpec[] = turn.tools.map((t) => ({
       name: t.name,
       description: t.description,
@@ -92,8 +93,10 @@ export class ModelBrain implements Brain {
       messages: laid.messages ?? messages,
       ...(laid.notes ? { notes: laid.notes } : {}),
       tools: specs.length > 0 ? specs : undefined,
-      // The agent's effort, or "Automático"'s; the API takes low, medium and high.
-      ...(turn.effort ? { effort: apiEffort(turn.effort) } : {}),
+      // The agent's effort, or "Automático"'s; the API takes low, medium and high. A fixed economic-tier model with
+      // no effort set thinks low by default (doug-0226: output tokens are the expensive side; low still answers
+      // simple tasks and leaves medium/high to an explicit choice or "Automático").
+      ...(effort ? { effort: apiEffort(effort) } : {}),
       // An hour in a conversation, so a message after a pause reads it (`promptCacheTtl`).
       ...(this.options.cacheTtl ? { cacheTtl: this.options.cacheTtl } : {}),
       ...(this.options.session ? { session: this.options.session } : {}),
@@ -156,6 +159,16 @@ export class ModelBrain implements Brain {
 /** A brain effort as the providers take it (`ModelRequest.effort`): `xhigh` and `max` are `high`. */
 export const apiEffort = (effort: BrainEffort): "low" | "medium" | "high" =>
   effort === "low" || effort === "medium" ? effort : "high";
+
+/**
+ * The default effort of a fixed API model when the agent chose none: `low` for the economic tier (the catalog's
+ * small or cheap models), so the provider doesn't think high by default; undefined for larger models, whose provider
+ * default stands (doug-0226).
+ */
+export const defaultModelEffort = (model: string): BrainEffort | undefined => {
+  const info = modelInfo(model);
+  return info?.tier === "small" || info?.cheap ? "low" : undefined;
+};
 
 /**
  * Callback → async iterator bridge: pushed items are yielded in order; after

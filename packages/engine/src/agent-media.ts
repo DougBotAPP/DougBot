@@ -41,6 +41,7 @@ import { enqueue } from "./outbox";
 import { routineBriefOf } from "./routine-brief";
 import { inChannelRun, mainTimelineSql } from "./run-scope";
 import { standingRefusal } from "./standing";
+import { suppliedTextTask } from "./tool-loading";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 /**
@@ -469,7 +470,8 @@ async function runSkip(db: Executor, reply: Message): Promise<AgentMediaSkip | n
   if (trigger?.authorType !== "person" || !trigger.authorUserId) return "not_person";
   if (routineBriefOf(trigger.meta) || trigger.meta.background === true || trigger.meta.routine != null)
     return "not_person";
-  if (trigger.meta.issueId != null) return "work";
+  // The text itself is the requested deliverable, even when it reads like a celebration.
+  if (trigger.meta.issueId != null || suppliedTextTask(trigger.body)) return "work";
   // A mission's thread is its work, moved by its own turns.
   if (reply.threadId && (await missionOfThread(db, reply.orgId, reply.threadId))) return "work";
   // It already sent one with its own tools (asked for it, or the moment invited it): that was its touch.

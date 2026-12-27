@@ -45,6 +45,7 @@ export function invalidateWhatsAppChat(
     void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
     return;
   }
+  void qc.invalidateQueries({ queryKey: keys.whatsappFunnel(orgId, accountId) });
   void qc.invalidateQueries({ queryKey: keys.whatsappOverview(orgId), exact: true });
   void qc.invalidateQueries({
     predicate: (query) => isWhatsAppChatsListKey(query.queryKey, orgId, accountId),

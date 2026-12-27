@@ -53,6 +53,9 @@ test("factual reminders depend on recent evidence and never copy user text into 
   expect(note("The group is still undecided.")).toContain("undecided");
   expect(cliAnswerFormat("Qual opção serve? Só o nome.")).toContain("only the requested value");
   expect(cliAnswerFormat("Tell me the total. Return only the number.")).toContain("only the requested value");
+  expect(cliAnswerFormat("What's the total? Give just the value.")).toContain("only the requested value");
+  expect(cliAnswerFormat("Which bus? Answer with only the number.")).toContain("only the requested value");
+  expect(cliAnswerFormat("Which account? Give just the name and open its settings.")).toBe("");
   expect(cliAnswerFormat("Com base apenas no texto, explique o resultado.")).toBe("");
   expect(cliAnswerFormat("Só o João foi?")).toBe("");
   expect(cliAnswerFormat("Só o nome foi informado?")).toBe("");
@@ -473,6 +476,47 @@ test("B12: an agent that needs a cut tool result calls expand and reads it whole
   );
 });
 
+test("the model sees a duplicate once and can reopen the second call with its own arguments", async () => {
+  const text = "Serviço disponível.\n".repeat(150);
+  const executed: unknown[] = [];
+  f = await setup({
+    contextTools: true,
+    toolSources: [
+      {
+        name: "checks",
+        tools: async () => [
+          {
+            name: "read_log",
+            description: "Read a service log.",
+            inputSchema: { type: "object", properties: { page: { type: "number" } } },
+            scope: "context:read",
+            execute: async ({ page }) => {
+              executed.push(page);
+              return { content: text };
+            },
+          },
+        ],
+      },
+    ],
+    reply: (_r, n) => {
+      if (n <= 2) return { chunks: [], toolUses: [{ id: `check_${n}`, name: "read_log", input: { page: n } }] };
+      if (n === 3) return { chunks: [], toolUses: [{ id: "again", name: "expand", input: { item_id: "check_2" } }] };
+      return { chunks: ["Ambos disponíveis."] };
+    },
+  });
+  await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: "@dev confira os dois logs do serviço" });
+  await drainOutbox(f.db, f.handlers);
+  expect(executed).toEqual([1, 2]);
+  const last = agentCalls(f).at(-1) as ModelRequest;
+  const seen = last.messages.flatMap((m) =>
+    typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_result" ? [b.content] : [])),
+  );
+  expect(seen[0]).toBe(text);
+  expect(seen[1]).toContain("Same text as result check_1");
+  expect(seen[1]).toContain("expand check_2");
+  expect(seen[2]).toBe(`Tool call read_log {"page":2}\n\nResult:\n${text}`);
+});
+
 test("B12: expand reopens a cut call from an earlier run of the same computer session, never another session's", async () => {
   f = await setup({ contextTools: true });
   const runOf = async (session: string, messages: ModelMessage[]): Promise<ToolContext> => {
@@ -577,16 +621,30 @@ test("a complete question has no fixed wait, fragments and attachments keep the 
     "Where is it?",
     "How much？",
     "Give me the revised date please!",
+    "@dev Rode os testes.",
+    "Revise a proposta!",
+    "Consulte meu saldo atual.",
+    "Check the latest release.",
+    "Run the tests!",
     "Qual é o prazo do piloto",
     "@dev como ficaram os valores depois da revisão",
     "Which plan covers eight people",
     "quanto falta para atingir 100",
+    '@dev Correct the grammar: "He speak French"',
+    "Traduza para inglês: “Já está pronto?”",
+    "Resuma o texto abaixo:\n```\nUm trecho.\nOutro.\n```",
   ])
     expect(grace(body)).toBe(0);
   for (const body of [
     "@dev oi",
     "e aí?",
     "@dev dá pra ver?",
+    "Rode os testes",
+    "Resuma o seguinte.",
+    "Revise o contrato de.",
+    "Check the following.",
+    "Run the tests for...",
+    "Compare os planos e!",
     "Quando?",
     "Quem ficou com?",
     "Quem ficou responsável? Digo...",
@@ -601,10 +659,14 @@ test("a complete question has no fixed wait, fragments and attachments keep the 
     "Para a próxima etapa eu preciso de…",
     "Eu queria que você comparasse os seguintes planos:",
     "Compare os dois planos e",
+    'Please translate to English: "Hello" and',
+    "Resuma a mensagem: “Faltam",
+    "O texto é “bom dia”",
   ])
     expect(grace(body)).toBe(TYPING_GRACE_MS);
   for (const key of ["voice", "artifacts", "media", "via", "page", "screen", "liveRef"])
-    for (const body of [question, request]) expect(grace(body, { [key]: true })).toBe(TYPING_GRACE_MS);
+    for (const body of [question, request, "@dev Rode os testes.", "Resuma: “Certo”"])
+      expect(grace(body, { [key]: true })).toBe(TYPING_GRACE_MS);
 });
 
 test("an isolated question doesn't pay for a cache write racing the first model call", async () => {

@@ -1,20 +1,30 @@
 import { and, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { messageFileOf } from "@dougbot/ui/message-file";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { decidableBySql } from "./approvals";
 import { UUID } from "./authority";
 import { readsOrMayJoin } from "./channels";
+import { reviewOwner } from "./connection-review";
 import { sha256 } from "./crypto";
 import { visibleBoardIdsFor } from "./kanban-access";
-import { levelOf, mailGrants } from "./mail/accounts";
 import { DEFAULT_MAIL_POLICY, type MailPolicy } from "./mail/policies";
+import { rondaMailReaders } from "./mail/ronda-access";
 import { readableBody } from "./message-preview";
+import { noticeOn, readNoticePrefs } from "./notice-prefs";
 import { can, getMembership } from "./organizations";
 import { notArchivedSql } from "./portal-archive";
+import { rightHandId } from "./right-hand";
+import { connectorSignalValid } from "./ronda-connectors";
 import { readRefusal } from "./standing";
 import { activeWhatsAppChat } from "./whatsapp/auto-reply";
 
 // Keep IDs and fingerprints in the event, never another copy of a message or its sender.
 export type SourceRef =
-  | { kind: "drive" | "whatsapp" | "card" | "portal" | "message"; id: string; stamp: string }
+  | { kind: "drive" | "card" | "portal"; id: string; stamp: string }
+  | { kind: "message"; id: string; stamp: string; personal?: boolean }
+  | { kind: "whatsapp" | "whatsapp_commitment"; id: string; stamp: string; chosen?: boolean; customer?: boolean }
+  | { kind: "connector"; id: string; stamp: string }
+  | { kind: "review"; id: string }
   | { kind: "approval"; id: string }
   | { kind: "bottleneck"; id: string; hours: number; count: number; at: number }
   | { kind: "mail"; id: string; stamp: string; date: string; replyKey: string };
@@ -28,9 +38,17 @@ export const mailReadStamp = (policy: Pick<MailPolicy, "folders" | "senders">) =
 // negations, and questions ("vou enviar?" / "will I send?") aren't promises.
 const promise =
   /(?:^|[,.!;]\s+)(?:(?:eu )?vou (?:te |lhe )?|(?:yo )?(?:te )?voy a )(?:enviar|mandar|entregar|revisar|preparar|fazer|hacer|confirmar|resolver|pagar|ligar|llamar|responder|finalizar|concluir|agendar|compartilhar|compartir)\b|(?:^|[,.!;]\s+)(?:i(?: will|['’]ll| am going to|'m going to) (?:send|deliver|review|prepare|make|confirm|resolve|pay|call|reply|finish|schedule|share|follow up|get back)\b|(?:te )?(?:enviare|mandare|entregare|revisare|preparare|hare|confirmare|llamare|respondere)\b)/;
+const sendPromise =
+  /^(?:(?:eu (?:te |lhe )?|te |lhe )(?:envio|mando)|(?:eu )?(?:te |lhe )?(?:enviarei|mandarei)|(?:eu )?(?:prometo|me comprometo a) (?:te |lhe )?(?:enviar|mandar|entregar))\b/;
 const completion =
-  /^(?:(?:eu |yo |i |ja |ya |already |have |lo |te )*)(?:enviei|mandei|entreguei|revisei|fiz|conclui|resolvi|paguei|liguei|respondi|feito|resolvido|enviado|sent|delivered|reviewed|finished|done|resolved|paid|called|replied|envie|mande|entregue|hice|hecho|resuelto|listo|pague|llame)\b/;
+  /^(?:(?:eu |yo |i |ja |ya |already |have |lo |te |lhe |i['’]ve )*)(?:enviei|mandei|entreguei|revisei|fiz|conclui|resolvi|paguei|liguei|respondi|feito|resolvido|enviad[oa]|segue(?= (?:[ao]|em anexo) )|sent|delivered|reviewed|finished|done|resolved|paid|called|replied|envie|mande|entregue|hice|hecho|resuelto|listo|pague|llame)\b/;
 const normalized = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+export const conversationWords = (s: string) => normalized(withoutQuotes(s.slice(0, 500))).replace(/\s+/g, " ");
+function personalPromise(words: string) {
+  const clause = words.replace(/^(?:amanha|hoje|today|tomorrow|manana|hoy),? /, "");
+  return !words.includes("?") && (promise.test(clause) || sendPromise.test(clause));
+}
 
 export interface ChatLine {
   id: string;
@@ -41,45 +59,122 @@ export interface ChatLine {
   body: string;
   meta: Record<string, unknown> | null;
   who?: string | null;
+  direct?: boolean;
+  addressed?: boolean;
+  muted?: boolean;
 }
 
 // A bare "done" closes at most the nearest promise in this conversation. A named
 // delivery needs a shared object ("proposal"), never merely the same action.
-function resolves(done: string, commitment: string) {
+function resolves(done: string, commitment: string, requireObject = false) {
   const words = (done.replace(completion, "").match(/[a-z0-9]{3,}/g) ?? []).filter(
     (word) => !/^(?:the|for|para|uma|una|los|las|you|hoje|today|hoy)$/.test(word),
   );
   const terms = new Set(commitment.split(/\W+/));
-  return !words.length || words.some((word) => terms.has(word));
+  return (!requireObject && !words.length) || words.some((word) => terms.has(word));
 }
 
 // Both the initial scan and later checks walk a channel newest first.
 export function conversationProgress(userId: string) {
-  const completed: { message: ChatLine; text: string }[] = [];
+  const completed: { message: ChatLine; text: string; quote: unknown }[] = [];
   const answered = new Set<string>();
   return (m: ChatLine, body: string) => {
     const own = m.author_user_id === userId;
-    const words = normalized(body.slice(0, 500)).replace(/\s+/g, " ");
+    const words = m.body.trim() ? conversationWords(body) : "";
     let commitment = false;
     let resolved = false;
     if (own) {
       if (m.thread_id) answered.add(m.thread_id);
-      if (!words.includes("?") && promise.test(words)) {
+      const quote = (m.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
+      if (typeof quote === "string") answered.add(quote);
+      if (personalPromise(words)) {
         commitment = true;
         const match = completed.findIndex(
-          ({ message, text }) =>
-            (message.thread_id === m.thread_id || message.thread_id === m.id) && resolves(text, words),
+          ({ message, text, quote }) =>
+            (quote ? quote === m.id : message.thread_id === m.thread_id || message.thread_id === m.id) &&
+            resolves(text, words),
         );
         if (match >= 0) {
           completed.splice(match, 1);
           resolved = true;
         }
       } else if (completion.test(words) && !words.includes("?")) {
-        completed.push({ message: m, text: words });
+        completed.push({ message: m, text: words, quote });
+      } else {
+        const file = messageFileOf(m.meta);
+        if (file) completed.push({ message: m, text: conversationWords(file.name), quote });
       }
-    } else resolved = answered.has(m.thread_id ?? m.id);
+    } else {
+      resolved =
+        answered.has(m.id) ||
+        (!!m.thread_id && answered.has(m.thread_id)) ||
+        (!m.thread_id &&
+          completed.some(({ message, text, quote }) => !message.thread_id && !quote && resolves(text, words, true)));
+    }
     return { words, commitment, resolved };
   };
+}
+
+// A shared number or a message sent directly from a phone doesn't identify its author.
+// Only an attributed send can be a personal promise. A later successful send, including
+// a file from a teammate, makes an automatic "no delivery seen" reminder unsafe.
+export async function whatsAppCommitments(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  scope: { accounts: string[]; from: Date; to: Date } | { messages: string[] },
+) {
+  const { whatsappMessages: m, whatsappChats: c, whatsappAccounts: a } = schema;
+  const rows = await db
+    .select({
+      id: m.id,
+      accountId: m.accountId,
+      chatId: m.chatId,
+      at: m.at,
+      body: m.body,
+      lastText: c.lastText,
+      lastFromMe: c.lastFromMe,
+    })
+    .from(m)
+    .innerJoin(c, and(eq(c.id, m.chatId), eq(c.accountId, m.accountId), eq(c.orgId, m.orgId)))
+    .innerJoin(a, and(eq(a.id, c.accountId), eq(a.orgId, c.orgId)))
+    .where(
+      and(
+        eq(m.orgId, orgId),
+        eq(a.status, "connected"),
+        sql`${userId}=any(${a.people})`,
+        activeWhatsAppChat,
+        eq(c.group, false),
+        sql`${c.lastKind}<>'deleted'`,
+        sql`(${c.restoredAt} is null or ${m.at}>${c.restoredAt})`,
+        eq(m.sentByUserId, userId),
+        isNull(m.sentByAgentId),
+        eq(m.fromMe, true),
+        eq(m.kind, "text"),
+        inArray(m.status, ["sent", "delivered", "read"]),
+        "messages" in scope
+          ? inArray(m.id, scope.messages)
+          : and(
+              inArray(m.accountId, scope.accounts),
+              sql`${c.lastAt}>=${scope.from} and ${m.at}>=${scope.from} and ${m.at}<${scope.to}`,
+            ),
+        sql`not exists (select 1 from whatsapp_messages later where later.org_id=${m.orgId}
+        and later.chat_id=${m.chatId} and later.account_id=${m.accountId} and later.from_me
+        and (later.at,later.id)>(${m.at},${m.id}) and later.status<>'failed' and later.kind<>'deleted')`,
+      ),
+    )
+    .orderBy(sql`${m.at} desc`)
+    .limit(200);
+  return rows.flatMap((m) => {
+    const words = conversationWords(m.body);
+    if (!personalPromise(words)) return [];
+    if (
+      !m.lastFromMe &&
+      /^(?:ja recebi|recebi|got it|received|nao precisa mais|no longer needed)\b/.test(conversationWords(m.lastText))
+    )
+      return [];
+    return [{ id: m.id, chatId: m.chatId, at: m.at, words, stamp: sourceStamp(m.accountId, m.chatId, m.at, m.body) }];
+  });
 }
 
 type Item = { id: string; agentId: string; sourceRef?: SourceRef | null };
@@ -95,6 +190,15 @@ export async function currentSources(db: Executor, orgId: string, userId: string
   const ofKind = <K extends SourceRef["kind"]>(kind: K) =>
     items.filter((x): x is WithRef<K> => x.sourceRef?.kind === kind && UUID.test(x.sourceRef.id));
   const { artifacts: a, whatsappChats: w, whatsappAccounts: wa, portalPosts: p, approvals } = schema;
+  for (const item of ofKind("connector")) {
+    if (await connectorSignalValid(db, orgId, userId, item.agentId, item.sourceRef)) valid.add(item.id);
+  }
+  const reviews = new Map<string, boolean>();
+  for (const item of ofKind("review")) {
+    const key = `${item.agentId}:${item.sourceRef.id}`;
+    if (!reviews.has(key)) reviews.set(key, !!(await reviewOwner(db, orgId, userId, item.sourceRef.id, item.agentId)));
+    if (reviews.get(key)) valid.add(item.id);
+  }
   const drive = ofKind("drive");
   if (drive.length) {
     const files = await db
@@ -114,7 +218,17 @@ export async function currentSources(db: Executor, orgId: string, userId: string
     for (const { id, sourceRef: r } of drive) if (r.stamp && stamps.get(r.id) === r.stamp) valid.add(id);
   }
 
+  const promises = ofKind("whatsapp_commitment");
   const whatsapp = ofKind("whatsapp");
+  const muted =
+    (whatsapp.length || promises.length) &&
+    !noticeOn(await readNoticePrefs(db, orgId, userId), "whatsapp_message", false);
+  if (promises.length) {
+    const rows = await whatsAppCommitments(db, orgId, userId, { messages: idsOf(promises) });
+    const stamps = new Map(rows.map((m) => [m.id, m.stamp]));
+    for (const { id, sourceRef: r } of promises)
+      if ((!muted || r.chosen) && r.stamp && stamps.get(r.id) === r.stamp) valid.add(id);
+  }
   if (whatsapp.length) {
     const chats = await db
       .select({
@@ -125,12 +239,14 @@ export async function currentSources(db: Executor, orgId: string, userId: string
         needsPerson: w.needsPerson,
         lastFromMe: w.lastFromMe,
         agentNote: w.agentNote,
+        customer: sql<boolean>`${w.portalClient} is not null and not ${w.group}`,
       })
       .from(w)
       .innerJoin(wa, and(eq(wa.id, w.accountId), eq(wa.orgId, w.orgId)))
       .where(
         and(
           eq(w.orgId, orgId),
+          eq(wa.status, "connected"),
           inArray(w.id, idsOf(whatsapp)),
           activeWhatsAppChat,
           sql`${w.lastKind} <> 'deleted'`,
@@ -141,10 +257,18 @@ export async function currentSources(db: Executor, orgId: string, userId: string
     const stamps = new Map(
       chats.map((c) => [
         c.id,
-        sourceStamp(c.accountId, c.lastAt, c.lastText, c.needsPerson, c.lastFromMe, c.agentNote),
+        {
+          stamp: sourceStamp(c.accountId, c.lastAt, c.lastText, c.needsPerson, c.lastFromMe, c.agentNote),
+          customer: c.customer,
+          handover: c.needsPerson,
+        },
       ]),
     );
-    for (const { id, sourceRef: r } of whatsapp) if (r.stamp && stamps.get(r.id) === r.stamp) valid.add(id);
+    for (const { id, sourceRef: r } of whatsapp) {
+      const state = stamps.get(r.id);
+      if (state && (!muted || r.chosen || state.handover) && (!r.customer || state.customer) && state.stamp === r.stamp)
+        valid.add(id);
+    }
   }
 
   const portal = ofKind("portal");
@@ -272,11 +396,15 @@ async function currentMessages(
     with originals as (
       select m.channel_id,min(m.created_at) as since from messages m
       join channels c on c.id=m.channel_id and c.org_id=m.org_id
+      join channel_members mine on mine.channel_id=m.channel_id and mine.org_id=m.org_id and mine.user_id=${userId}
       where m.org_id=${orgId} and m.id in (${wanted}) and m.deleted_at is null
         and c.kind='channel' and c.archived_at is null and c.deleted_at is null
       group by m.channel_id
     )
-    select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta
+    select m.id,m.channel_id,m.author_user_id,m.thread_id,m.created_at,m.body,m.meta,
+      ${userId}=any(m.mentioned_user_ids) as direct,
+      not (${userId}=any(m.mentioned_user_ids)) and exists(select 1 from channel_reads cr
+        where cr.org_id=m.org_id and cr.channel_id=m.channel_id and cr.user_id=${userId} and cr.muted) as muted
     from originals o join messages m on m.channel_id=o.channel_id and m.created_at>=o.since
     where m.org_id=${orgId} and m.deleted_at is null and (m.author_user_id=${userId} or m.id in (${wanted}))
       and not exists(select 1 from threads t where t.org_id=m.org_id and t.root_message_id=coalesce(m.thread_id,m.id)
@@ -286,6 +414,7 @@ async function currentMessages(
   if (!rows.length) return;
   const channels = [...new Set(rows.map((m) => m.channel_id))];
   const visible = await readsOrMayJoin(db, orgId, userId, channels);
+  const doug = items.some((item) => item.sourceRef.personal) ? await rightHandId(db, orgId) : null;
   const cm = schema.channelMembers;
   const agents = await db
     .select({ channel: cm.channelId, agent: cm.agentId })
@@ -301,7 +430,7 @@ async function currentMessages(
       ),
     );
   const tracking = new Map<string, ReturnType<typeof conversationProgress>>();
-  const open = new Map<string, { channel: string; stamp: string }>();
+  const open = new Map<string, { channel: string; stamp: string; personal: boolean }>();
   for (const m of rows) {
     if (!visible.has(m.channel_id)) continue;
     const body = readableBody(m.body, m.meta);
@@ -309,12 +438,21 @@ async function currentMessages(
     const progress = tracking.get(m.channel_id) ?? conversationProgress(userId);
     tracking.set(m.channel_id, progress);
     const { resolved } = progress(m, body);
-    if (!resolved && ids.has(m.id))
-      open.set(m.id, { channel: m.channel_id, stamp: sourceStamp(m.channel_id, m.thread_id, m.author_user_id, body) });
+    if (!resolved && !m.muted && ids.has(m.id))
+      open.set(m.id, {
+        channel: m.channel_id,
+        stamp: sourceStamp(m.channel_id, m.thread_id, m.author_user_id, body),
+        personal: m.author_user_id === userId || !!m.direct,
+      });
   }
   for (const { id, agentId, sourceRef: r } of items) {
     const source = open.get(r.id);
-    if (source && source.stamp === r.stamp && agents.some((a) => a.channel === source.channel && a.agent === agentId))
+    if (!source || source.stamp !== r.stamp) continue;
+    if (
+      r.personal
+        ? source.personal && agentId === doug
+        : agents.some((a) => a.channel === source.channel && a.agent === agentId)
+    )
       valid.add(id);
   }
 }
@@ -329,13 +467,14 @@ async function currentMail(db: Executor, orgId: string, userId: string, items: W
         eq(a.orgId, orgId),
         eq(a.status, "active"),
         isNull(a.revokedAt),
+        sql`not ('search'=any(${a.offActions})) and not ('search'=any(${a.askActions}))`,
         inArray(a.id, idsOf(items)),
         sql`(${a.createdByUserId} is null or ${a.createdByUserId}=${userId})`,
       ),
     );
   const ids = accounts.map((a) => a.id);
   if (!ids.length) return;
-  const grants = await mailGrants(db, orgId, ids);
+  const mayRead = await rondaMailReaders(db, orgId, userId, ids);
   const policy = schema.mailAgentPolicies;
   const rows = await db
     .select({
@@ -373,8 +512,7 @@ async function currentMail(db: Executor, orgId: string, userId: string, items: W
   const closed = new Set(replied.map((x) => x.key));
   for (const { id, agentId, sourceRef: r } of items) {
     if (closed.has(r.replyKey)) continue;
-    const scopes = grants.get(r.id)?.get(agentId);
-    if (!scopes || levelOf(scopes).level === "none") continue;
+    if (!mayRead(r.id, agentId)) continue;
     const policy = policies.get(`${agentId}:${r.id}`) ?? DEFAULT_MAIL_POLICY;
     if (mailReadStamp(policy) !== r.stamp) continue;
     if (policy.windowDays !== null && Date.parse(r.date) < Date.now() - policy.windowDays * 86400000) continue;

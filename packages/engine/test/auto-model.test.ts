@@ -858,7 +858,7 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
 
     expect(seen).toEqual([
       { model: "opus", effort: "low", readAnswer: true },
-      { model: "opus", effort: "medium", readAnswer: undefined },
+      { model: "opus", effort: "high", readAnswer: undefined },
     ]);
   });
 });

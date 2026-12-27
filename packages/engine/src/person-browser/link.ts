@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type PubSub, userTopic } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, like, lt, or, schema } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource, markOrgResource } from "../cache";
 import type { ScreenAction } from "../screen";
 
 /**
@@ -172,6 +173,7 @@ export async function setTabLink(
       expiresAt: new Date(now + TAB_LINK_MS),
     });
   });
+  markOrgResource(input.orgId, "tabLinks");
 }
 
 /** The panel closed: its link goes (the person's other panels keep theirs). */
@@ -256,6 +258,22 @@ export async function tabLinkOf(
   now = Date.now(),
   linkId?: string,
 ): Promise<TabLink | null> {
+  if (cachesEnabled()) {
+    const any = await hasOrgResource(orgId, "tabLinks", async () => {
+      const [row] = await db
+        .select({ identifier: schema.verifications.identifier })
+        .from(schema.verifications)
+        .where(
+          and(
+            like(schema.verifications.identifier, `${LINK}${orgId}:%`),
+            gt(schema.verifications.expiresAt, new Date(now)),
+          ),
+        )
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return null;
+  }
   const prefix = linksPrefix(orgId, userId);
   const rows = await db
     .select({ identifier: schema.verifications.identifier, value: schema.verifications.value })

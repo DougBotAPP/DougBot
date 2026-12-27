@@ -40,6 +40,7 @@ import {
   requireActiveMembership,
   requirePermission,
   retryWhatsAppMessage,
+  saveWhatsAppDeal,
   sendWhatsAppDriveFile,
   sendWhatsAppFile,
   sendWhatsAppMessageFile,
@@ -66,6 +67,7 @@ import {
   WHATSAPP_AGENT_STYLE_BOUNDS,
   WHATSAPP_BRAIN_KINDS,
   WHATSAPP_CHAT_FILTERS,
+  WHATSAPP_DEAL_STAGES,
   WHATSAPP_DIRECTION_AUDIO_MAX_BYTES,
   WHATSAPP_DIRECTION_MAX,
   WHATSAPP_FORWARD_MAX,
@@ -85,6 +87,7 @@ import {
   type WhatsAppMessagesTimings,
   type WhatsAppSendTimings,
   type WhatsAppTypingTimings,
+  whatsAppFunnel,
   whatsappChatPhoto,
   whatsappGroupInfo,
   whatsappMessageFileOnDisk,
@@ -157,6 +160,41 @@ const AccountParams = OrgParams.extend({
 });
 const ChatParams = AccountParams.extend({
   chatId: z.uuid().openapi({ param: { name: "chatId", in: "path" } }),
+});
+const DealEdit = z
+  .object({
+    version: z.uuid().nullable(),
+    stage: z.enum(WHATSAPP_DEAL_STAGES),
+    amountCents: z.number().int().positive().max(99999999999).nullable(),
+    proposal: z.string().trim().max(2000),
+    nextStep: z.string().trim().max(500),
+    followUpAt: z.iso.datetime().nullable(),
+  })
+  .strict();
+const Deal = DealEdit.extend({ version: z.uuid(), closedAt: z.string().nullable() });
+const Funnel = z.object({
+  leads: z.array(
+    z.object({
+      chatId: z.uuid(),
+      name: z.string(),
+      phone: z.string().nullable(),
+      firstAt: z.string(),
+      stage: z.enum(WHATSAPP_DEAL_STAGES),
+      deal: Deal.nullable(),
+      adOrigin: z
+        .object({
+          sourceType: z.string().nullable(),
+          sourceId: z.string().nullable(),
+          campaignId: z.string().nullable(),
+          ctwaClid: z.string().nullable(),
+        })
+        .nullable(),
+    }),
+  ),
+  totals: z.array(z.object({ stage: z.enum(WHATSAPP_DEAL_STAGES), count: z.number(), cents: z.number() })),
+  due: z.number(),
+  matched: z.number(),
+  next: z.number().nullable(),
 });
 const MessageParams = AccountParams.extend({
   messageId: z.uuid().openapi({ param: { name: "messageId", in: "path" } }),
@@ -627,6 +665,40 @@ export function whatsappRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       return c.json(await removeWhatsAppAccount(wa, c.get("user").id, orgId, accountId), 200);
+    },
+  );
+
+  endpoints.get(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/funnel",
+    {
+      summary: "A number's inbound contacts, first known ads, deals and outstanding follow-ups",
+      request: {
+        params: AccountParams,
+        query: z.object({
+          chatId: z.uuid().optional(),
+          stage: z.enum([...WHATSAPP_DEAL_STAGES, "due", "ads"]).optional(),
+          q: z.string().max(200).optional(),
+          offset: z.coerce.number().int().min(0).max(2147483647).optional(),
+        }),
+      },
+      responses: { 200: json(Funnel), ...errors },
+    },
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      return c.json(await whatsAppFunnel(wa.db, c.get("user").id, orgId, accountId, c.req.valid("query")), 200);
+    },
+  );
+
+  endpoints.put(
+    "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/deal",
+    {
+      summary: "Save this number's negotiation and inbox reminder without contacting the lead",
+      request: { params: ChatParams, body: body(DealEdit) },
+      responses: { 200: json(Deal), ...errors },
+    },
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      return c.json(await saveWhatsAppDeal(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("json")), 200);
     },
   );
 

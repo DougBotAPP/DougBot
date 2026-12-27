@@ -65,9 +65,10 @@ export interface WalletRelayServices {
   /**
    * What the relay serves free beside the wallet's services (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
    * `gifs`, GIF search for installations without a GIPHY key of their own; `meetings`, DougBot's bot for a Google Meet
-   * call (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15).
+   * call (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15); `meetingsInteractive`, V2 live voice & screen sharing
+   * on DougBot's signed-in meeting bots (docs/adr/doug-0238-meeting-live-assistant.md).
    */
-  capabilities?: { gifs?: boolean; meetings?: boolean };
+  capabilities?: { gifs?: boolean; meetings?: boolean; meetingsInteractive?: boolean };
   /**
    * An older installation at this one's address was used at the relay: the workspaces' earlier credits are under that
    * identity (docs/adr/doug-0135-doug-wallet.md §5). Said in the log at every boot while it is so.
@@ -133,6 +134,8 @@ export interface WalletRelayRequest {
   body?: Uint8Array | string;
   contentType?: string;
   timeoutMs?: number;
+  /** Optional caller abort signal (combined with timeoutMs; caller aborts never mark the relay away). */
+  signal?: AbortSignal;
   /**
    * Dials even while the relay is remembered as away, for a caller that paces its own tries (the house craft's
    * unlock). A wait the relay itself asked for (`retry-after`) still holds.
@@ -354,7 +357,10 @@ export function createWalletRelayClient(o: {
   });
 
   async function request(path: string, init: WalletRelayRequest = {}): Promise<Response> {
+    if (init.signal?.aborted) throw init.signal.reason ?? new DOMException("Aborted", "AbortError");
     const who = await current(init.evenIfAway);
+    const timeoutSignal = AbortSignal.timeout(init.timeoutMs ?? 60_000);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
     let res: Response;
     try {
       res = await http(`${base}/${path.replace(/^\/+/, "")}`, {
@@ -366,9 +372,10 @@ export function createWalletRelayClient(o: {
           ...init.headers,
         },
         ...(init.body !== undefined ? { body: init.body } : {}),
-        signal: AbortSignal.timeout(init.timeoutMs ?? 60_000),
+        signal,
       });
     } catch (error) {
+      if (init.signal?.aborted) throw error;
       throw away(String(error));
     }
     saw(res);
@@ -396,7 +403,13 @@ export function createWalletRelayClient(o: {
         services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
         ...(body.known === true ? { known: true } : {}),
         ...(body.capabilities && typeof body.capabilities === "object"
-          ? { capabilities: { gifs: body.capabilities.gifs === true, meetings: body.capabilities.meetings === true } }
+          ? {
+              capabilities: {
+                gifs: body.capabilities.gifs === true,
+                meetings: body.capabilities.meetings === true,
+                meetingsInteractive: body.capabilities.meetingsInteractive === true,
+              },
+            }
           : {}),
       };
       if (value.known) sayKnown();

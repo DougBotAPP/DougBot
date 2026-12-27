@@ -59,10 +59,13 @@ html:not([data-pointer]) .gen-card__open:focus-visible {
   object-fit: contain;
 }
 /* A video is its file's player, filling the slide. */
-.gen-card__slide > .artifact-tile {
+.gen-card__video,
+.gen-card__video > .artifact-tile,
+.gen-card__video .artifact-tile__tip,
+.gen-card__video .ac-video--tile,
+.gen-card__video .ac-video__media {
   width: 100%;
   height: 100%;
-  background: transparent;
   border-radius: 0;
   box-shadow: none;
 }
@@ -245,6 +248,7 @@ html:not([data-pointer]) .gen-card__dots button:focus-visible {
   line-height: 1.25;
 }
 .gen-card__model {
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
   font-weight: 600;
 }
@@ -290,6 +294,7 @@ html:not([data-pointer]) .gen-card__dots button:focus-visible {
 }
 @container (max-width: 279px) {
   .gen-card__foot {
+    padding-inline: var(--space-2);
     gap: var(--space-2);
   }
 }

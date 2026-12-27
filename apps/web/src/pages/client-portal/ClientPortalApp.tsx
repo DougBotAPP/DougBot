@@ -25,6 +25,7 @@ import {
 } from "react";
 import { IG, IgActions, IgAvatar, IgCaption, IgGlyph, IgHead } from "@/components/instagram/InstagramPost";
 import { PortalRequestError } from "./api";
+import { portalColors } from "./brand";
 import type {
   ClientPortalData,
   ClientPost,
@@ -57,8 +58,10 @@ import "./client-portal.css";
  * and the notices. The link's page draws it from `/p/api/<token>`; the development gallery from a sample.
  */
 
+type PortalTab = "approve" | "calendar" | "posted" | "report";
+
 export type ClientView =
-  | { tab: "approve" | "calendar" | "posted" }
+  | { tab: PortalTab }
   | { post: string; version?: number; marking?: boolean; compose?: boolean; general?: boolean };
 
 const WAITING: PostStatus[] = ["sent", "seen", "adjusted"];
@@ -131,7 +134,7 @@ export function ClientPortalApp({
   const compact = useCompact();
   const [view, setView] = useState<ClientView>(start);
   const [bell, setBell] = useState(bellAtStart);
-  const [lastTab, setLastTab] = useState<"approve" | "calendar" | "posted">("approve");
+  const [lastTab, setLastTab] = useState<PortalTab>("tab" in start ? start.tab : "approve");
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -145,7 +148,7 @@ export function ClientPortalApp({
     setView({ post });
     window.scrollTo(0, 0);
   };
-  const go = (tab: "approve" | "calendar" | "posted") => {
+  const go = (tab: PortalTab) => {
     setLastTab(tab);
     setView({ tab });
     window.scrollTo(0, 0);
@@ -162,10 +165,13 @@ export function ClientPortalApp({
     },
     { id: "calendar" as const, label: w.tabs.calendar, long: w.tabs.calendar, icon: "calendar" as const, badge: 0 },
     { id: "posted" as const, label: w.tabs.posted, long: w.tabs.posted, icon: "check" as const, badge: 0 },
+    ...(data.report
+      ? [{ id: "report" as const, label: w.tabs.report, long: w.report.title, icon: "chart" as const, badge: 0 }]
+      : []),
   ];
 
   return (
-    <div className="cp" data-compact={compact || undefined}>
+    <div className="cp" style={portalColors(data.team)} data-compact={compact || undefined}>
       {!compact && (
         <aside className="cp-side">
           <Brand ctx={ctx} />
@@ -223,6 +229,7 @@ export function ClientPortalApp({
             {tab === "approve" && <ApproveScreen ctx={ctx} onOpen={open} />}
             {tab === "calendar" && <CalendarScreen ctx={ctx} onOpen={open} />}
             {tab === "posted" && <PostedScreen ctx={ctx} onOpen={open} />}
+            {tab === "report" && <ResultsScreen ctx={ctx} onOpen={open} />}
             {compact && <SourceLink href={data.source} w={w} />}
           </>
         )}
@@ -277,7 +284,7 @@ function Mark({ ctx, size = 36 }: { ctx: Ctx; size?: number }) {
 function TeamMark({ ctx }: { ctx: Ctx }) {
   return (
     <span className="cp-mark cp-mark--team" aria-hidden>
-      {ctx.data.team.name.slice(0, 1)}
+      {ctx.data.team.logo ? <img src={ctx.data.team.logo} alt="" /> : ctx.data.team.name.slice(0, 1)}
     </span>
   );
 }
@@ -285,7 +292,7 @@ function TeamMark({ ctx }: { ctx: Ctx }) {
 function Brand({ ctx }: { ctx: Ctx }) {
   return (
     <div className="cp-brand">
-      <Mark ctx={ctx} />
+      {ctx.data.team.logo ? <TeamMark ctx={ctx} /> : <Mark ctx={ctx} />}
       <div className="cp-brand__words">
         <strong>{ctx.data.client.name}</strong>
         <span>
@@ -1705,6 +1712,48 @@ function CalendarScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => voi
 }
 
 /* ── Postados ────────────────────────────────────────────────────────────── */
+
+function ResultsScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => void }) {
+  const { data, w, locale } = ctx;
+  const report = data.report;
+  if (!report) return null;
+  const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+  const from = Date.parse(report.from);
+  const to = Date.parse(report.to);
+  const posts = data.posts
+    .filter((post) => {
+      const at = Date.parse(post.publishedAt ?? "");
+      return post.status === "published" && at > from && at <= to;
+    })
+    .sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
+  return (
+    <div className="cp-page">
+      <header className="cp-head">
+        <div>
+          <h1 className="cp-title">{w.report.title}</h1>
+          <p className="cp-sub">
+            {w.report.period} · {date.formatRange(from, to)}
+          </p>
+        </div>
+      </header>
+      <dl className="cp-results">
+        {(["sent", "changes", "approved", "published"] as const).map((metric) => (
+          <div key={metric}>
+            <dt>{w.report[metric]}</dt>
+            <dd>{report.current[metric]}</dd>
+            <dd>
+              {w.report.previous} · {report.previous[metric]}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <section className="cp-group">
+        <GroupHeading title={w.report.publications} count={posts.length} />
+        {posts.length ? <Rows ctx={ctx} posts={posts} onOpen={onOpen} /> : <p className="cp-sub">{w.report.empty}</p>}
+      </section>
+    </div>
+  );
+}
 
 function PostedScreen({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => void }) {
   const { w, data, locale, compact, files } = ctx;

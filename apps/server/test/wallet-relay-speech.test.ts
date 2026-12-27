@@ -8,6 +8,8 @@ import {
   createMemoryPubSub,
   DEFAULT_VOICE_OUT,
   DEFAULT_VOICE_OUT_FEMALE,
+  GPT_LIVE_SAMPLE_RATE,
+  type GptLiveVoice,
   PREMADE_VOICE_OUT,
   RECOMMENDED_VOICES,
   type SpeechEngine,
@@ -23,6 +25,7 @@ import {
   createBlobStoreResolver,
   createDougWallet,
   createLocalKeyWrapper,
+  createMeetingGptLiveResolver,
   createOrganization,
   createSpeechSettings,
   createWalletSpeechEngine,
@@ -89,6 +92,7 @@ async function relayPair(
     slot?: boolean;
     /** ffmpeg's own decoding, in place of the fake's fixed length. */
     ffmpeg?: boolean;
+    gptLiveVoice?: GptLiveVoice | null;
     prepare?: WalletRelaySpeechDeps["prepare"];
     decodes?: WalletRelaySpeechDeps["decodes"];
   } = {},
@@ -97,6 +101,7 @@ async function relayPair(
   const speech: WalletRelaySpeechDeps = {
     engines: () => o.engines ?? [relayEngine("olá")],
     voiceOut: o.voice === false ? null : voiceOut,
+    ...(o.gptLiveVoice !== undefined ? { gptLiveVoice: o.gptLiveVoice } : {}),
     ...(o.decodes ? { decodes: o.decodes } : {}),
     ...(o.ffmpeg
       ? {}
@@ -112,7 +117,11 @@ async function relayPair(
           }),
   };
   pair = await createWalletRelayPair({
-    served: { speech: () => (o.engines ?? [1]).length > 0, tts: () => o.voice !== false },
+    served: {
+      speech: () => (o.engines ?? [1]).length > 0,
+      tts: () => o.voice !== false,
+      "gpt-live": () => Boolean(o.gptLiveVoice),
+    },
     ...(o.slot === false ? {} : { services: { speech } }),
   });
   // Register, then give the workspace's relayed wallet its credits.
@@ -860,5 +869,156 @@ describe("decoding is never free (R4, addendum 2026-12-05)", () => {
     expect((await first).status).toBe(200);
     expect((await second).status).toBe(200);
     expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+});
+
+describe("meeting GPT-Live 1.2 speech through Doug Wallet relay (doug-0238)", () => {
+  const fakeGptLive = (mode: "ok" | "fail_early" = "ok"): GptLiveVoice & { calls: number } => {
+    const adapter = {
+      id: "gpt-live" as const,
+      model: "gpt-live-1.2",
+      calls: 0,
+      async *speakStream() {
+        adapter.calls++;
+        if (mode === "fail_early") throw new Error("upstream ws error");
+        // 2 seconds of 24 kHz mono PCM16LE streamed in two 1 s chunks
+        yield new Uint8Array(GPT_LIVE_SAMPLE_RATE * 2).fill(7);
+        yield new Uint8Array(GPT_LIVE_SAMPLE_RATE * 2).fill(9);
+      },
+      async speakPcm() {
+        return {
+          pcm: new Uint8Array(GPT_LIVE_SAMPLE_RATE * 2),
+          model: "gpt-live-1.2",
+          voice: "tempo",
+          durationMs: 1000,
+        };
+      },
+      closeSession() {},
+      closeAll() {},
+    };
+    return adapter;
+  };
+
+  test("funded Self-Host workspace without an OpenAI key streams GPT-Live PCM through relay and pays via Doug Wallet", async () => {
+    const gpt = fakeGptLive("ok");
+    const { wallet, pair: p } = await relayPair({ credits: 500, gptLiveVoice: gpt });
+    const keyWrapper = createLocalKeyWrapper("meeting-relay-gpt-".padEnd(48, "x"));
+    const resolver = createMeetingGptLiveResolver({
+      db: p.installation.db,
+      keyWrappers: [keyWrapper],
+      relay: {
+        ready: (orgId) => wallet.ready(orgId, "gpt-live"),
+        forget: (orgId) => wallet.forget(orgId),
+        client: p.installation.client,
+      },
+    });
+    expect(await resolver.paidByFor(ORG)).toBe("wallet");
+    const access = await resolver.forOrg(ORG);
+    expect(access?.paidBy).toBe("wallet");
+
+    const chunks: Uint8Array[] = [];
+    for await (const c of access!.voice.speakStream({
+      sessionKey: "sess-1",
+      voice: "tempo",
+      text: "Oi pessoal, já vou buscar os números.",
+      language: "pt",
+    })) {
+      chunks.push(c);
+    }
+    const totalBytes = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+    expect(totalBytes).toBe(GPT_LIVE_SAMPLE_RATE * 2 * 2);
+    expect(gpt.calls).toBe(1);
+    const rows = await charges(p);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.service).toBe("gpt-live");
+    expect(rows[0]?.costNanoUsd).toBeGreaterThan(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("empty Doug Wallet returns 402 no_credit without calling OpenAI; pre-audio upstream failure returns 503 with zero charge", async () => {
+    const gpt = fakeGptLive("ok");
+    const { pair: p } = await relayPair({ credits: 0, gptLiveVoice: gpt });
+    const refused = await p.installation.client.request("speech/gpt-live", {
+      method: "POST",
+      org: ORG,
+      body: JSON.stringify({ text: "Oi pessoal", voice: "tempo", language: "pt" }),
+    });
+    expect(refused.status).toBe(402);
+    expect((await WalletRelayError.from(refused)).code).toBe("no_credit");
+    expect(gpt.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+
+    await p.close();
+    const broken = fakeGptLive("fail_early");
+    const { pair: p2 } = await relayPair({ credits: 500, gptLiveVoice: broken });
+    const down = await p2.installation.client.request("speech/gpt-live", {
+      method: "POST",
+      org: ORG,
+      body: JSON.stringify({ text: "Oi pessoal", voice: "tempo", language: "pt" }),
+    });
+    expect(down.status).toBe(503);
+    expect((await WalletRelayError.from(down)).code).toBe("gpt_live_unavailable");
+    expect(await charges(p2)).toHaveLength(0);
+    expect(await p2.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("demand-driven pull cancels upstream stream on early client abort and settles held credits cleanly (Astra H3/H5)", async () => {
+    let returned = false;
+    let yielded = 0;
+    const streamingGpt: GptLiveVoice = {
+      id: "gpt-live",
+      model: "gpt-live-1.2",
+      speakStream() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              async next() {
+                yielded++;
+                if (yielded > 20) return { done: true, value: undefined };
+                return { done: false, value: new Uint8Array(GPT_LIVE_SAMPLE_RATE * 2) };
+              },
+              async return() {
+                returned = true;
+                return { done: true, value: undefined };
+              },
+            };
+          },
+        };
+      },
+      async speakPcm() {
+        return { pcm: new Uint8Array(0), model: "gpt-live-1.2", voice: "tempo", durationMs: 0 };
+      },
+      closeSession() {},
+      closeAll() {},
+    };
+
+    const { wallet, pair: p } = await relayPair({ credits: 500, gptLiveVoice: streamingGpt });
+    const keyWrapper = createLocalKeyWrapper("meeting-relay-pull-".padEnd(48, "x"));
+    const resolver = createMeetingGptLiveResolver({
+      db: p.installation.db,
+      keyWrappers: [keyWrapper],
+      relay: {
+        ready: (orgId) => wallet.ready(orgId, "gpt-live"),
+        forget: (orgId) => wallet.forget(orgId),
+        client: p.installation.client,
+      },
+    });
+    const access = await resolver.forOrg(ORG);
+    const iter = access!.voice
+      .speakStream({ sessionKey: "sess-cancel", voice: "tempo", text: "Texto longo cancelado cedo.", language: "pt" })
+      [Symbol.asyncIterator]();
+    const first = await iter.next();
+    expect(first.done).toBe(false);
+    expect(first.value.byteLength).toBe(GPT_LIVE_SAMPLE_RATE * 2);
+    // Cancel after first chunk: reader.cancel() propagates and closes upstream iterator + releases wallet hold!
+    await iter.return?.();
+    await Bun.sleep(40);
+    expect(returned).toBe(true);
+    expect(yielded).toBeLessThan(10);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+    const billed = await charges(p);
+    expect(billed).toHaveLength(1);
+    expect(billed[0]?.service).toBe("gpt-live");
+    await p.close();
   });
 });

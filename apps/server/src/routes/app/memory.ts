@@ -22,9 +22,11 @@ import {
   makeTeamMemory,
   mayEditItem,
   memoryScorecard,
+  memorySource,
   NotFoundError,
   ownerDecides,
   type Proposal as ProposalRow,
+  proposeMemoryCorrection,
   requirePermission,
   resolveNotifications,
   revertMemoryChange,
@@ -163,6 +165,7 @@ const Proposal = z
       description: "The agent that proposed it; older proposals and memory promotions: the agent it changes.",
     }),
     target: z.union([
+      z.object({ type: z.literal("memory"), agentId: z.string() }),
       z.object({ type: z.literal("agent_instructions"), agentId: z.string() }),
       z.object({ type: z.literal("org_context") }),
       z.object({ type: z.literal("agent_role"), agentId: z.string() }),
@@ -261,6 +264,7 @@ const Proposal = z
 
 /** The reason a proposal gives people: never a template or a line written for the agent. */
 function proposalWhy(r: ProposalRow, items: ContextItem[]) {
+  if (r.target === "memory") return { why: "", whyCode: null };
   const words = items.map(itemWords);
   if (words.length > 0)
     return { why: words.map((w) => w.text).join(" "), whyCode: words.find((w) => w.how)?.how ?? null };
@@ -422,6 +426,7 @@ async function viewerSources(db: Database, orgId: string, viewerId: string, item
 
 /** Lines kept or removed in the diff = the text before. */
 const TITLE: Record<ProposalRow["target"], (name: string) => string> = {
+  memory: () => "Correct a memory",
   agent_instructions: (name) => `Update ${name}'s instructions`,
   agent_role: (name) => `Change ${name}'s role`,
   agent_access: (name) => `Change ${name}'s access`,
@@ -492,18 +497,20 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
     return {
       id: r.id,
       agentId: r.agentId ?? "",
-      proposedByAgentId: r.proposedByAgentId ?? r.agentId ?? "",
+      proposedByAgentId: r.target === "memory" ? "" : (r.proposedByAgentId ?? r.agentId ?? ""),
       target:
-        r.target === "skill" && r.agentId
-          ? {
-              type: "skill" as const,
-              agentId: r.agentId,
-              skillId: r.access?.[0]?.id ?? "",
-              name: r.access?.[0]?.label ?? "",
-            }
-          : r.target !== "org_context" && r.target !== "skill" && r.agentId
-            ? { type: r.target, agentId: r.agentId }
-            : { type: "org_context" as const },
+        r.target === "memory"
+          ? { type: r.target, agentId: r.agentId ?? "" }
+          : r.target === "skill" && r.agentId
+            ? {
+                type: "skill" as const,
+                agentId: r.agentId,
+                skillId: r.access?.[0]?.id ?? "",
+                name: r.access?.[0]?.label ?? "",
+              }
+            : r.target !== "org_context" && r.target !== "skill" && r.agentId
+              ? { type: r.target, agentId: r.agentId }
+              : { type: "org_context" as const },
       access: r.target === "agent_access" ? (r.access ?? []) : null,
       settings: r.target === "agent_settings" ? (r.settings ?? []) : null,
       requestedBy: r.requestedByUserId
@@ -514,14 +521,17 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
       undoActionId: receiptOf.get(r.id) ?? null,
       title: TITLE[r.target](r.target === "skill" ? (r.access?.[0]?.label ?? "") : name),
       ...proposalWhy(r, sourceItems),
-      evidence: sourceItems.flatMap((i) =>
-        i.evidence.map((e) => ({
-          where: evidenceLabel[e.type],
-          what: itemWords(i).text,
-          channelId: i.channelIds[0] ?? null,
-          type: e.type,
-        })),
-      ),
+      evidence:
+        r.target === "memory"
+          ? []
+          : sourceItems.flatMap((i) =>
+              i.evidence.map((e) => ({
+                where: evidenceLabel[e.type],
+                what: itemWords(i).text,
+                channelId: i.channelIds[0] ?? null,
+                type: e.type,
+              })),
+            ),
       before: beforeOf(r.diff),
       after: r.proposedText,
       status:
@@ -553,6 +563,56 @@ export function memoryRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+
+  const citationPath = "/organizations/{orgId}/messages/{messageId}/memories/{memoryId}";
+  const citationParams = OrgParams.extend({ messageId: z.uuid(), memoryId: z.uuid() });
+  endpoints.get(
+    citationPath,
+    {
+      summary: "Read a cited version under the viewer's current conversation and memory permissions",
+      request: { params: citationParams },
+      responses: {
+        200: json(
+          z.object({
+            text: z.string(),
+            agent: z.string().nullable(),
+            personal: z.boolean(),
+            restricted: z.boolean(),
+            copies: z.boolean(),
+            current: z.boolean(),
+            base: z.string().nullable(),
+            pending: z.string().nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    },
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      return c.json(await memorySource(db, c.get("user").id, c.req.valid("param")), 200);
+    },
+  );
+
+  endpoints.post(
+    citationPath,
+    {
+      summary: "Ask a reviewer to correct the cited memory, keeping its current wording until acceptance",
+      request: {
+        params: citationParams,
+        body: body(z.object({ text: z.string().trim().min(1).max(8000), base: z.string().length(64) })),
+      },
+      responses: { 200: json(z.object({ proposalId: z.uuid() })), ...errors },
+    },
+    async (c) => {
+      const proposalId = await proposeMemoryCorrection(
+        { db, pubsub: deps.adapters.pubsub, judge: deps.extras?.context?.judge },
+        c.get("user").id,
+        c.req.valid("param"),
+        c.req.valid("json"),
+      );
+      return c.json({ proposalId }, 200);
+    },
+  );
 
   endpoints.get(
     "/organizations/{orgId}/memories",

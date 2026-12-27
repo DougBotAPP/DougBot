@@ -32,7 +32,9 @@ const deps = () => ({ db: f.db, pubsub: f.pubsub });
 const actor = () => ({ type: "person" as const, userId: f.owner.id });
 const prefs = () => getProactivity(f.db, f.owner.id, f.org.id);
 const on = async (agentId = f.agent.id) => {
-  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, agentId, "hourly", "UTC");
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, agentId, "hourly", "UTC", undefined, {
+    scheduledAi: true,
+  });
   if (!routineId) throw Error("Missing ronda");
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId });
   return {

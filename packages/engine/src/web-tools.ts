@@ -298,8 +298,7 @@ type Paid = { model: string; costNanoUsd: number };
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const readPages = deps.readPages ?? new ReadPages();
-  // Parallel first requests for different parts can share the download, never a cancellation
-  // across callers. Whole-page refreshes still reach the source independently.
+  // Same run and cancellation domain only. A later refresh always reaches the source.
   const opening = new Map<string, Map<AbortSignal | undefined, Promise<ToolOutput>>>();
   // Only an intact direct GET can be validated. Truncation creates a different object, and eviction frees both.
   const validations = new WeakMap<KeptPage, { page: FetchedPage; type: string; digest: string; tag?: string }>();
@@ -435,7 +434,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Search the public web: titles, links and snippets. Read a result with web_fetch (or your browser). When it finds nothing useful, change the words (shorter, other terms, another language) or the source before concluding.",
+      "Search the public web for titles, links and snippets. Open results with web_fetch or browser. Retry misses with other terms, languages or sources.",
     inputSchema: {
       type: "object",
       properties: {
@@ -508,7 +507,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       ? "Read a public web page or file by its address (GET only) as clean Markdown, with the native Firecrawl Local built into this server (0 credits): JavaScript pages and PDFs too. When it can't be read, try another source, a search, or your browser."
       : scrapes
         ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
-        : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.";
+        : "GET text from a public URL. For blocks or captchas try search, another source or your browser.";
 
   const fetchTool: ToolDefinition = {
     name: WEB_FETCH_TOOL,
@@ -543,12 +542,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           data: { url: kept.url, status: kept.status, kept: true, ...(kept.via ? { via: kept.via } : {}) },
         };
       }
-      const key = part ? JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, asked]) : "";
-      const batch = key ? (opening.get(key) ?? new Map<AbortSignal | undefined, Promise<ToolOutput>>()) : null;
+      const key = JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, asked]);
+      const batch = opening.get(key) ?? new Map<AbortSignal | undefined, Promise<ToolOutput>>();
       const { signal } = ctx;
-      const pending = batch?.get(signal);
+      const pending = batch.get(signal);
       const download = pending ?? openPage(asked, ctx);
-      if (batch && !pending) opening.set(key, batch.set(signal, download));
+      if (!pending) opening.set(key, batch.set(signal, download));
       try {
         const answer = await download;
         const read = answer.data?.read as KeptPage | undefined;
@@ -560,7 +559,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         } else readPages.set(ctx.orgId, [asked, read.url], read);
         return { ...answer, content: answer.content + pageAnswer(read, pick), data };
       } finally {
-        if (batch && !pending) {
+        if (!pending) {
           batch.delete(signal);
           if (!batch.size) opening.delete(key);
         }
@@ -606,7 +605,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   async function readPage(asked: string, ctx: ToolContext): Promise<ToolOutput> {
     if (deps.firecrawlLocal) return fetchLocalFirst(asked, ctx);
     const page = await getPage(asked, ctx);
-    await record(ctx, "fetch");
+    if (!page.ok || !page.shared) await record(ctx, "fetch");
     // Never for an address the guard refused: Firecrawl would open it from its own network.
     const cloud =
       !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
@@ -632,21 +631,70 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     if (!page.ok) return failedRead(asked, page);
     return {
       content: "",
-      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
+      data: {
+        url: page.url,
+        status: page.status,
+        ...(page.shared ? { kept: true } : {}),
+        ...hiddenData([page.hidden]),
+        read: page,
+      },
     };
+  }
+
+  // Only share a direct public GET explicitly marked public by the origin. No redirects,
+  // query strings, borrowed networks, credentials, private responses or paid scrapes.
+  const shareable = new WeakSet<FetchedPage>();
+  const inflight = new Map<string, Promise<PageRead>>();
+  async function getPage(raw: string, ctx: Pick<ToolContext, "signal" | "orgId">): Promise<PageRead> {
+    const direct = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
+    const open = await lentFirst(ctx.orgId, direct);
+    const download = () => downloadPage(raw, ctx, open, open === direct);
+    if (open !== direct || raw.includes("?") || ctx.signal?.aborted || !URL.canParse(raw)) return download();
+    const url = new URL(raw);
+    if (url.username || url.password) return download();
+    const key = JSON.stringify([ctx.orgId, raw]);
+    const prior = inflight.get(key);
+    if (prior) {
+      // Do not queue another agent behind a slow source or hold a canceled run.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let stop: (() => void) | undefined;
+      const wait = new Promise<null>((resolve) => {
+        stop = () => resolve(null);
+        timer = setTimeout(stop, 350);
+        ctx.signal?.addEventListener("abort", stop, { once: true });
+      });
+      const result = await Promise.race([prior.catch(() => null), wait]).finally(() => {
+        clearTimeout(timer);
+        if (stop) ctx.signal?.removeEventListener("abort", stop);
+      });
+      ctx.signal?.throwIfAborted();
+      if (result?.ok && shareable.has(result)) return { ...result, shared: true };
+      return download();
+    }
+    const current = download();
+    inflight.set(key, current);
+    try {
+      return await current;
+    } finally {
+      inflight.delete(key);
+    }
   }
 
   /**
    * One GET through the public-URL guard on every hop, at most `MAX_BYTES`, as text. A redirect's target needs no
    * outbound check: the site chose it, and its `Page:` line makes it seen for the rest of the run.
    */
-  async function getPage(raw: string, ctx: Pick<ToolContext, "signal" | "orgId">): Promise<PageRead> {
+  async function downloadPage(
+    raw: string,
+    ctx: Pick<ToolContext, "signal" | "orgId">,
+    openPage: Fetch,
+    direct: boolean,
+  ): Promise<PageRead> {
     let next = raw;
     const wait = timeout(ctx.signal);
     // Not `http`: that one also reaches the search service the operator set, which may be on this server's network.
     // A lent connection needs no pin here: the lending computer resolves the name and reaches public addresses only.
-    const direct = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
-    const openPage = await lentFirst(ctx.orgId, direct);
+
     let retry: "unconditional" | "plain" | undefined;
     for (let hop = 0; ; ) {
       let at: URL;
@@ -659,13 +707,13 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           text: `Can't open ${next}: ${errorText(error)}.`,
         };
       }
-      const eligible = openPage === direct && !privateServerAllowed(at);
+      const eligible = direct && !privateServerAllowed(at);
       const kept = eligible ? readPages.get(ctx.orgId, at.href) : null;
       // The starting address can also point to a page kept under its redirect destination.
       const prior = kept?.url === at.href ? validations.get(kept) : undefined;
       const tag = retry ? undefined : prior?.tag;
       // The pinned HTTPS client returns raw bytes. Native fetch and lent routes handle their own encoding.
-      const rawBytes = eligible && direct !== fetch;
+      const rawBytes = eligible && openPage !== fetch;
       let res: Response;
       try {
         res = await openPage(at.toString(), {
@@ -746,7 +794,17 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         media: mediaBlock,
         hidden: screened.report,
       };
-      if (digest) validations.set(page, { page, type, digest, tag: confirmed });
+      if (digest) {
+        validations.set(page, { page, type, digest, tag: confirmed });
+        if (
+          hop === 0 &&
+          !res.headers.has("set-cookie") &&
+          !/\b(?:no-cache|(?:s-)?max-age\s*=\s*0\b)/i.test(res.headers.get("cache-control") ?? "") &&
+          (!res.headers.has("vary") || res.headers.get("vary")?.toLowerCase() === "accept-encoding") &&
+          /(?:^|,)\s*public\s*(?:,|$)/i.test(res.headers.get("cache-control") ?? "")
+        )
+          shareable.add(page);
+      }
       return page;
     }
   }
@@ -762,12 +820,18 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       page.ok
         ? {
             content: "",
-            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
+            data: {
+              url: page.url,
+              status: page.status,
+              ...(page.shared ? { kept: true } : {}),
+              ...hiddenData([page.hidden]),
+              read: page,
+            },
           }
         : failedRead(asked, page, why);
     const read = async () => {
       const page = await getPage(asked, ctx);
-      await record(ctx, "fetch");
+      if (!page.ok || !page.shared) await record(ctx, "fetch");
       return page;
     };
     let url: URL;
@@ -1228,7 +1292,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     scope: "",
     external: true,
     description:
-      "Find web pictures (photos, illustrations, logos): url, size, page, credit (`add_image` uses `url` + `credit`). Search in English; `look: true` shows thumbnails. Brand/editorial refs are fine for internal moodboards (cite source); prefer reusable licenses when publishing externally.",
+      "Search the web in English for photos, illustrations and logos. Set look for thumbnails. Results include size, page, url and credit for add_image. Cite internal references. Prefer reusable licenses for publication.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1319,7 +1383,7 @@ function publicTag(headers: Headers): string | undefined {
   if (!vary || vary.toLowerCase() === "accept-encoding") return tag;
 }
 
-type FetchedPage = KeptPage & { ok: true; hidden: HiddenInstructions };
+type FetchedPage = KeptPage & { ok: true; shared?: true; hidden: HiddenInstructions };
 /** `missing`: the site answered that it has no page there. */
 type PageRead = FetchedPage | { ok: false; text: string; guarded?: true; missing?: true };
 
