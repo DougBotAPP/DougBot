@@ -17,11 +17,18 @@ export interface OutboxStorage {
 }
 
 let waiting: readonly Waiting[] = [];
+const waitingIds = new Set<string>();
 let storage: OutboxStorage | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: readonly Waiting[]) {
+  if (next.length === 0 && waiting.length === 0) return;
   waiting = next;
+  waitingIds.clear();
+  for (let i = 0; i < next.length; i++) {
+    const id = next[i]?.message.clientId;
+    if (id) waitingIds.add(id);
+  }
   storage?.write(JSON.stringify(next));
   for (const l of listeners) l();
 }
@@ -34,14 +41,13 @@ function set(next: readonly Waiting[]) {
 export const outbox = {
   /** My message (its local copy) waits, in `orgId`. */
   add(orgId: string, message: Message) {
-    if (!message.clientId || outbox.has(message.clientId)) return;
+    if (!message.clientId || waitingIds.has(message.clientId)) return;
     set([...waiting, { orgId, message: { ...message, local: "failed" } }]);
   },
   remove(clientId: string) {
-    if (outbox.has(clientId)) set(waiting.filter((w) => w.message.clientId !== clientId));
+    if (waitingIds.has(clientId)) set(waiting.filter((w) => w.message.clientId !== clientId));
   },
-  has: (clientId: string | null | undefined) =>
-    Boolean(clientId) && waiting.some((w) => w.message.clientId === clientId),
+  has: (clientId: string | null | undefined) => Boolean(clientId) && waitingIds.has(clientId as string),
   /** What waits in an organization, in the order it was sent. */
   of: (orgId: string) => waiting.flatMap((w) => (w.orgId === orgId ? [w.message] : [])),
   get size() {
@@ -66,19 +72,25 @@ export const outbox = {
     }
     // Only what `flushOutbox` can send: one it can't read would stop every message behind it, and a file saved by
     // another version of the app may hold anything.
-    const kept = (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).filter(
-      (w): w is Waiting =>
-        typeof w?.orgId === "string" &&
-        typeof w.message?.clientId === "string" &&
-        typeof w.message.channelId === "string" &&
-        typeof w.message.body === "string" &&
-        typeof w.message.author?.id === "string" &&
-        !outbox.has(w.message.clientId),
-    );
+    const seen = new Set<string>(waitingIds);
+    const kept = (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).filter((w): w is Waiting => {
+      if (
+        typeof w?.orgId !== "string" ||
+        typeof w.message?.clientId !== "string" ||
+        typeof w.message.channelId !== "string" ||
+        typeof w.message.body !== "string" ||
+        typeof w.message.author?.id !== "string" ||
+        seen.has(w.message.clientId)
+      ) {
+        return false;
+      }
+      seen.add(w.message.clientId);
+      return true;
+    });
     storage = store;
-    set([...waiting, ...kept]);
+    if (kept.length > 0 || waiting.length > 0) set([...waiting, ...kept]);
     const off = qc.getQueryCache().subscribe((event) => {
-      if (event.type === "removed" && event.query.queryHash === ME_HASH) set([]);
+      if (event.type === "removed" && event.query.queryHash === ME_HASH && waiting.length > 0) set([]);
     });
     return () => {
       off();

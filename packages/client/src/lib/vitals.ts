@@ -56,9 +56,11 @@ export interface VitalsHost {
 }
 
 /** 95th percentile and max of sampled event-loop lag values, rounded. */
-export function lagStats(values: readonly number[]): Pick<ClientVitalsReport, "jsLagP95Ms" | "jsLagMaxMs"> {
+export function lagStats(
+  values: readonly number[] | Float64Array,
+): Pick<ClientVitalsReport, "jsLagP95Ms" | "jsLagMaxMs"> {
   if (values.length === 0) return {};
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values instanceof Float64Array ? values.slice().sort() : [...values].sort((a, b) => a - b);
   const p95 = sorted[Math.min(sorted.length - 1, Math.floor(0.95 * sorted.length))] as number;
   return { jsLagP95Ms: Math.round(p95), jsLagMaxMs: Math.round(sorted[sorted.length - 1] as number) };
 }
@@ -71,7 +73,9 @@ export function createVitals(host: VitalsHost) {
     firstRows: null,
     reported: false,
   };
-  let lags: number[] = [];
+  const lagRing = new Float64Array(LAGS_KEPT);
+  let lagHead = 0;
+  let lagCount = 0;
   let reads = 0;
   let reconnects = 0;
 
@@ -82,8 +86,13 @@ export function createVitals(host: VitalsHost) {
 
   const shared = (): Omit<VitalsReport, "platform"> => {
     const heap = host.heapBytes();
-    const out = { ...lagStats(lags), ...(typeof heap === "number" && heap > 0 ? { heapBytes: Math.round(heap) } : {}) };
-    lags = [];
+    const sample = lagCount === LAGS_KEPT ? lagRing : lagRing.subarray(0, lagCount);
+    const out = {
+      ...lagStats(sample),
+      ...(typeof heap === "number" && heap > 0 ? { heapBytes: Math.round(heap) } : {}),
+    };
+    lagHead = 0;
+    lagCount = 0;
     const counted = reconnects;
     reconnects = 0;
     return counted > 0 ? { ...out, reconnects: counted } : out;
@@ -124,8 +133,9 @@ export function createVitals(host: VitalsHost) {
       probe = setInterval(() => {
         const now = host.now();
         if (now - due <= SUSPENDED_MS) {
-          lags.push(Math.max(0, now - due));
-          if (lags.length > LAGS_KEPT) lags.shift();
+          lagRing[lagHead] = Math.max(0, now - due);
+          lagHead = (lagHead + 1) % LAGS_KEPT;
+          if (lagCount < LAGS_KEPT) lagCount++;
         }
         due = now + LAG_PROBE_MS;
       }, LAG_PROBE_MS);

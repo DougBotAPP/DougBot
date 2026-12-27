@@ -1,4 +1,5 @@
 import type { AppLibrary } from "../local-apps/types";
+import { withoutTrailingSlashes } from "./server";
 
 /**
  * The libraries an app may name in its manifest (docs/adr/doug-0191-published-apps.md), served by this server at
@@ -22,7 +23,7 @@ export const APP_LIBRARY_FILES = {
 } as const;
 
 /** Where the shelf is, from an address that may end in a slash. */
-export const appLibraryBase = (url: string) => url.replace(/\/+$/, "");
+export const appLibraryBase = (url: string) => withoutTrailingSlashes(url);
 
 /** The tags that put the manifest's libraries in a page: the globals `THREE` and `Chart`, and names for `import`. */
 export function appLibraryTags(libs: readonly AppLibrary[], baseUrl: string): string {

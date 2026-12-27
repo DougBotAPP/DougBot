@@ -22,12 +22,14 @@ export const EVERYONE_WORD: Record<AppLocale, string> = {
   ru: "все",
 };
 
-export const EVERYONE_WORDS: readonly string[] = [...new Set(Object.values(EVERYONE_WORD))];
+const EVERYONE_WORD_SET: ReadonlySet<string> = new Set(Object.values(EVERYONE_WORD));
+
+export const EVERYONE_WORDS: readonly string[] = [...EVERYONE_WORD_SET];
 
 /** The word a reader of `locale` types and sees (English for a language without one). */
 export const everyoneWord = (locale: string): string => EVERYONE_WORD[locale as AppLocale] ?? EVERYONE_WORD.en;
 
-export const isEveryoneWord = (word: string): boolean => EVERYONE_WORDS.includes(word.toLowerCase());
+export const isEveryoneWord = (word: string): boolean => EVERYONE_WORD_SET.has(word.toLowerCase());
 
 /**
  * `@todos`, `@everyone`, `@全員`… as a mention: the handles' bounds (not inside a word or an email, nothing of a word
@@ -36,4 +38,4 @@ export const isEveryoneWord = (word: string): boolean => EVERYONE_WORDS.includes
 const EVERYONE_MENTION = new RegExp(`(^|[^\\p{L}\\p{N}_@.])@(${EVERYONE_WORDS.join("|")})(?![\\p{L}\\p{N}_@-])`, "iu");
 
 /** Whether a text mentions everyone in some language. */
-export const mentionsEveryone = (text: string): boolean => EVERYONE_MENTION.test(text);
+export const mentionsEveryone = (text: string): boolean => text.includes("@") && EVERYONE_MENTION.test(text);

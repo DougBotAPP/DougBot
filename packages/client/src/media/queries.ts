@@ -33,27 +33,38 @@ const mediaOf = (api: ApiClient) => {
 export const useMediaOverview = (orgId: string, enabled = true) =>
   useApiQuery(mediaKeys.overview(orgId), (api) => mediaOf(api).overview(orgId), { enabled, retry: false });
 
+export async function fetchMediaGenerations(
+  api: ApiClient,
+  qc: QueryClient,
+  orgId: string,
+  mine: boolean,
+): Promise<MediaGenerationView[]> {
+  const list = await mediaOf(api).generations(orgId, mine);
+  const running = list.filter((g) => g.status === "running").slice(0, 6);
+  if (!running.length) return list;
+  const fresh = await Promise.all(
+    running.map((g) =>
+      mediaOf(api)
+        .generation(orgId, g.id)
+        .then((next) => {
+          qc.setQueryData(mediaKeys.generation(orgId, next.id), next);
+          return next;
+        })
+        .catch(() => g),
+    ),
+  );
+  const byId = new Map(fresh.map((g) => [g.id, g]));
+  if (fresh.some((g) => g.status !== "running")) void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
+  return list.map((g) => byId.get(g.id) ?? g);
+}
+
 /** The latest generations, asked again while any is running; each running one is checked so its file lands. */
 export const useMediaGenerations = (orgId: string, mine: boolean) => {
   const api = useApi();
   const qc = useQueryClient();
   return useQuery({
     queryKey: mediaKeys.generations(orgId, mine),
-    queryFn: async () => {
-      const list = await mediaOf(api).generations(orgId, mine);
-      const running = list.filter((g) => g.status === "running").slice(0, 6);
-      if (!running.length) return list;
-      const fresh = await Promise.all(
-        running.map((g) =>
-          mediaOf(api)
-            .generation(orgId, g.id)
-            .catch(() => g),
-        ),
-      );
-      const byId = new Map(fresh.map((g) => [g.id, g]));
-      if (fresh.some((g) => g.status !== "running")) void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
-      return list.map((g) => byId.get(g.id) ?? g);
-    },
+    queryFn: () => fetchMediaGenerations(api, qc, orgId, mine),
     refetchInterval: (q) =>
       q.state.data?.some((g: MediaGenerationView) => g.status === "running" && g.kind === "image")
         ? MEDIA_IMAGE_POLL_MS
@@ -135,15 +146,20 @@ export const useMediaQuote = (orgId: string, input: MediaQuoteInput, enabled: bo
     meta: { quiet: true },
   });
 
+/** Refreshes media overview, generation lists, and wallet after a generation, sparing completed generation cards. */
+export function invalidateMediaGenerated(qc: QueryClient, orgId: string) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) }),
+    qc.invalidateQueries({ queryKey: ["org", orgId, "media", "generations"] }),
+    qc.invalidateQueries({ queryKey: walletKeys.all(orgId) }),
+  ]);
+}
+
 export const useGenerateMedia = (orgId: string) =>
   useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: MediaGenerateInput) => mediaOf(api).generate(orgId, input),
     // A generation spends the wallet's credits: Doug Wallet's balance (the rail's too) follows.
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
-        qc.invalidateQueries({ queryKey: walletKeys.all(orgId) }),
-      ]),
+    onSettled: () => invalidateMediaGenerated(qc, orgId),
   }));
 
 /** A top-up: the pack, or the pack and the page of this workspace the checkout comes back to (Doug Wallet's). */

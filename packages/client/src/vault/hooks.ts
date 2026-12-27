@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
@@ -25,10 +25,15 @@ function vaultOf(api: ApiClient): NonNullable<ApiClient["vault"]> {
   return api.vault;
 }
 
-/** After a change: everything of the Vault this person may see refetches (the overview and the open item). */
+/** After a change: the overview refetches, and only the changed item when one was updated or moved. */
+export function refreshVaultCache(qc: QueryClient, orgId: string, itemId?: string) {
+  void qc.invalidateQueries({ queryKey: keys.vaultOverview(orgId) });
+  if (itemId) void qc.invalidateQueries({ queryKey: keys.vaultItem(orgId, itemId) });
+}
+
 function useVaultRefresh(orgId: string) {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.vault(orgId) });
+  return (itemId?: string) => refreshVaultCache(qc, orgId, itemId);
 }
 
 /** The Vault as this person sees it: their personal items, the team ones shared with them, the connections. */
@@ -58,7 +63,7 @@ export function useCreateVaultItem(orgId: string) {
     mutationFn: (input: VaultItemInput) => vaultOf(api).create(orgId, input),
     meta: { silent: true },
     gcTime: 0,
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -74,7 +79,7 @@ export function useUpdateVaultItem(orgId: string) {
     onSuccess: (item) => {
       // The open item shows the change at once; its uses come with the refetch.
       qc.setQueryData<VaultItemDetail>(keys.vaultItem(orgId, item.id), (open) => (open ? { ...open, ...item } : open));
-      void refresh();
+      refresh(item.id);
     },
   });
 }
@@ -89,7 +94,7 @@ export function useDeleteVaultItem(orgId: string) {
     onSuccess: (_done, itemId) => {
       // Gone: never asked again (it would answer 404).
       qc.removeQueries({ queryKey: keys.vaultItem(orgId, itemId) });
-      void refresh();
+      refresh();
     },
   });
 }
@@ -103,7 +108,7 @@ export function useImportVault(orgId: string) {
     meta: { silent: true },
     gcTime: 0,
     onSuccess: (_result, { dryRun }) => {
-      if (!dryRun) void refresh();
+      if (!dryRun) refresh();
     },
   });
 }
@@ -116,7 +121,7 @@ export function useImportVaultKeys(orgId: string) {
     mutationFn: (input: VaultKeysImportInput) => vaultOf(api).importKeys(orgId, input),
     meta: { silent: true },
     gcTime: 0,
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -129,7 +134,7 @@ export function useMoveVaultItem(orgId: string) {
     meta: { silent: true },
     onSuccess: (item) => {
       qc.setQueryData<VaultItemDetail>(keys.vaultItem(orgId, item.id), (open) => (open ? { ...open, ...item } : open));
-      void refresh();
+      refresh(item.id);
     },
   });
 }
@@ -141,7 +146,7 @@ export function useConnectVault(orgId: string) {
     mutationFn: (input: VaultConnectInput) => vaultOf(api).connect(orgId, input),
     meta: { silent: true },
     gcTime: 0,
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -154,7 +159,7 @@ export function useUpdateVaultConnection(orgId: string) {
       vaultOf(api).updateConnection(orgId, connectionId, patch),
     meta: { silent: true },
     gcTime: 0,
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -165,7 +170,7 @@ export function useSyncVaultConnection(orgId: string) {
   return useMutation({
     mutationFn: (connectionId: string) => vaultOf(api).syncConnection(orgId, connectionId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -175,7 +180,7 @@ export function useDeleteVaultConnection(orgId: string) {
   return useMutation({
     mutationFn: (connectionId: string) => vaultOf(api).removeConnection(orgId, connectionId),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }
 
@@ -190,6 +195,6 @@ export function useSaveSecretToVault(orgId: string) {
     },
     meta: { silent: true },
     gcTime: 0,
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(),
   });
 }

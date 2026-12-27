@@ -40,10 +40,11 @@ export function cacheDashboard(qc: QueryClient, orgId: string, board: Dashboard)
 export function cacheWidget(qc: QueryClient, orgId: string, widget: Widget) {
   const put = (board: Dashboard | undefined) => {
     if (!board) return board;
-    const others = board.widgets.filter((w) => w.id !== widget.id);
     // Moved to another board: it leaves this one.
     if (board.id !== widget.dashboardId) {
-      return others.length === board.widgets.length ? board : { ...board, widgets: others, widgetCount: others.length };
+      if (!board.widgets.some((w) => w.id === widget.id)) return board;
+      const others = board.widgets.filter((w) => w.id !== widget.id);
+      return { ...board, widgets: others, widgetCount: others.length };
     }
     const widgets = board.widgets.some((w) => w.id === widget.id)
       ? board.widgets.map((w) => (w.id === widget.id ? widget : w))
@@ -51,10 +52,16 @@ export function cacheWidget(qc: QueryClient, orgId: string, widget: Widget) {
     return { ...board, widgets, widgetCount: widgets.length };
   };
   for (const [key, board] of qc.getQueriesData<Dashboard>({ queryKey: [...keys.dashboards(orgId), "one"] })) {
-    qc.setQueryData(key, put(board));
+    const next = put(board);
+    if (next !== board) qc.setQueryData(key, next);
   }
-  qc.setQueryData<Dashboard>(keys.dashboardHome(orgId), (board) => put(board));
-  qc.setQueryData<WidgetDetail>(keys.widget(orgId, widget.id), (old) => (old ? { ...old, ...widget } : old));
+  const homeKey = keys.dashboardHome(orgId);
+  const home = qc.getQueryData<Dashboard>(homeKey);
+  const nextHome = put(home);
+  if (nextHome !== home) qc.setQueryData(homeKey, nextHome);
+  const widgetKey = keys.widget(orgId, widget.id);
+  const oldWidget = qc.getQueryData<WidgetDetail>(widgetKey);
+  if (oldWidget) qc.setQueryData<WidgetDetail>(widgetKey, { ...oldWidget, ...widget });
   void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
 }
 
@@ -66,9 +73,13 @@ export function dropWidget(qc: QueryClient, orgId: string, widgetId: string) {
     return { ...board, widgets, widgetCount: widgets.length };
   };
   for (const [key, board] of qc.getQueriesData<Dashboard>({ queryKey: [...keys.dashboards(orgId), "one"] })) {
-    qc.setQueryData(key, drop(board));
+    const next = drop(board);
+    if (next !== board) qc.setQueryData(key, next);
   }
-  qc.setQueryData<Dashboard>(keys.dashboardHome(orgId), (board) => drop(board));
+  const homeKey = keys.dashboardHome(orgId);
+  const home = qc.getQueryData<Dashboard>(homeKey);
+  const nextHome = drop(home);
+  if (nextHome !== home) qc.setQueryData(homeKey, nextHome);
   qc.removeQueries({ queryKey: keys.widget(orgId, widgetId) });
   void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
 }
@@ -141,14 +152,16 @@ export function usePinnableBlocks(orgId: string, enabled = true) {
  * "Use on Home" / "Stop using on Home" (ADR 0135 §18): Início shows the board (null: my own home again). The list
  * holds the choice, so it changes there at once.
  */
+/** Updates the cached dashboard list with the server's chosen home board without a redundant list refetch. */
+export function cacheHomeDashboardChoice(qc: QueryClient, orgId: string, homeDashboardId: string | null) {
+  qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) => (list ? { ...list, homeDashboardId } : list));
+}
+
 export function useSetHomeDashboard(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (dashboardId: string | null) => api.dashboards.setHome(orgId, dashboardId),
-    onSuccess: ({ homeDashboardId }) => {
-      qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) => (list ? { ...list, homeDashboardId } : list));
-      void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
-    },
+    onSuccess: ({ homeDashboardId }) => cacheHomeDashboardChoice(qc, orgId, homeDashboardId),
   }));
 }
 

@@ -40,9 +40,12 @@ export const localAppKeys = {
   bindings: (orgId: string, appId: string) => ["org", orgId, "local-apps", "bindings", appId] as const,
 };
 
-export function applyLocalAppsEvent(qc: QueryClient, orgId: string, event: { type: string }) {
+export function applyLocalAppsEvent(qc: QueryClient, orgId: string, event: { type: string; appId?: string }) {
   if (event.type !== "local_apps.changed") return false;
-  void qc.invalidateQueries({ queryKey: localAppKeys.all(orgId) });
+  void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId), exact: true });
+  void qc.invalidateQueries({
+    queryKey: event.appId ? localAppKeys.one(orgId, event.appId) : (["org", orgId, "local-apps", "one"] as const),
+  });
   return true;
 }
 
@@ -153,46 +156,48 @@ export function useLocalAppBindings(orgId: string, appId: string | null | undefi
   );
 }
 
+export function cacheSavedLocalApp(qc: QueryClient, orgId: string, app: LocalApp) {
+  qc.setQueryData(localAppKeys.one(orgId, app.id), app);
+  qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) => {
+    if (!old) return old;
+    const filtered = old.filter((item) => item.id !== app.id);
+    return [app, ...filtered];
+  });
+}
+
 export function useSaveLocalApp(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: SaveLocalAppInput) => api.localApps.save(orgId, input),
-    onSuccess: ({ app }) => {
-      qc.setQueryData(localAppKeys.one(orgId, app.id), app);
-      qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) => {
-        if (!old) return [app];
-        const filtered = old.filter((item) => item.id !== app.id);
-        return [app, ...filtered];
-      });
-      void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
-    },
+    onSuccess: ({ app }) => cacheSavedLocalApp(qc, orgId, app),
   }));
+}
+
+export function cacheUpdatedLocalApp(qc: QueryClient, orgId: string, app: LocalApp) {
+  qc.setQueryData(localAppKeys.one(orgId, app.id), app);
+  qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) =>
+    old ? old.map((item) => (item.id === app.id ? app : item)) : old,
+  );
+  void qc.invalidateQueries({ queryKey: localAppKeys.doc(orgId, app.id), exact: true });
 }
 
 export function useUpdateLocalApp(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ appId, input }: { appId: string; input: UpdateLocalAppInput }) =>
       api.localApps.update(orgId, appId, input),
-    onSuccess: ({ app }) => {
-      qc.setQueryData(localAppKeys.one(orgId, app.id), app);
-      qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) =>
-        old ? old.map((item) => (item.id === app.id ? app : item)) : old,
-      );
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "local-apps", "doc", app.id] });
-    },
+    onSuccess: ({ app }) => cacheUpdatedLocalApp(qc, orgId, app),
   }));
+}
+
+export function cacheRemovedLocalApp(qc: QueryClient, orgId: string, appId: string) {
+  qc.removeQueries({ queryKey: localAppKeys.one(orgId, appId) });
+  qc.removeQueries({ queryKey: ["org", orgId, "local-apps", "doc", appId] });
+  qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) => (old ? old.filter((item) => item.id !== appId) : old));
 }
 
 export function useRemoveLocalApp(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (appId: string) => api.localApps.remove(orgId, appId),
-    onSuccess: (_res, appId) => {
-      qc.removeQueries({ queryKey: localAppKeys.one(orgId, appId) });
-      qc.removeQueries({ queryKey: ["org", orgId, "local-apps", "doc", appId] });
-      qc.setQueryData<LocalApp[]>(localAppKeys.list(orgId), (old) =>
-        old ? old.filter((item) => item.id !== appId) : old,
-      );
-      void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
-    },
+    onSuccess: (_res, appId) => cacheRemovedLocalApp(qc, orgId, appId),
   }));
 }
 
@@ -270,16 +275,24 @@ export function usePauseLocalApp(orgId: string, appId: string) {
   }));
 }
 
+export function invalidateLocalAppPreviewDb(
+  qc: QueryClient,
+  orgId: string,
+  appId: string,
+  env: AppEnvironment,
+  collection: string,
+) {
+  void qc.invalidateQueries({ queryKey: localAppKeys.records(orgId, appId, env, collection) });
+  void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId, env) });
+}
+
 export function useLocalAppPreviewDb(orgId: string, appId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ op, input }: { op: AppPreviewDbOp; input: AppPreviewDbRequest }) =>
       api.localApps.previewDb(orgId, appId, op, input),
     onSuccess: (_res, vars) => {
       if (vars.op === "create" || vars.op === "update" || vars.op === "delete") {
-        void qc.invalidateQueries({
-          queryKey: localAppKeys.records(orgId, appId, vars.input.env ?? "draft", vars.input.collection),
-        });
-        void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId) });
+        invalidateLocalAppPreviewDb(qc, orgId, appId, vars.input.env ?? "draft", vars.input.collection);
       }
     },
   }));

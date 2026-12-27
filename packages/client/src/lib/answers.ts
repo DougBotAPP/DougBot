@@ -1,4 +1,5 @@
 import type { AnswerCard, AnswerSource } from "@dougbot/ui/answer/cards";
+import { withoutTrailingSlashes } from "./server";
 
 /**
  * Rich answers in the apps (docs/adr/doug-0054-rich-answers.md): a reply's cards and sources from its message
@@ -27,12 +28,12 @@ export function answerSourcesOf(meta: Record<string, unknown> | null | undefined
 /** A card's picture, through the server. */
 export function answerPictureUrl(orgId: string, runId: string, cardId: string, base = "") {
   const path = `/api/app/organizations/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}/cards/${encodeURIComponent(cardId)}/picture`;
-  return `${base.replace(/\/+$/, "")}${path}`;
+  return `${withoutTrailingSlashes(base)}${path}`;
 }
 
 /** A map tile, through the server. */
 export function mapTileUrl(orgId: string, z: number, x: number, y: number, base = "") {
-  return `${base.replace(/\/+$/, "")}/api/app/organizations/${encodeURIComponent(orgId)}/map-tiles/${z}/${x}/${y}.png`;
+  return `${withoutTrailingSlashes(base)}/api/app/organizations/${encodeURIComponent(orgId)}/map-tiles/${z}/${x}/${y}.png`;
 }
 
 /** Whether a card may have a picture to ask for: its own, or its page's. */

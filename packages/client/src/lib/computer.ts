@@ -466,27 +466,108 @@ export function computerBatches(
   rows: readonly { agent: Pick<Agent, "id" | "name">; pick: AgentComputerPick }[],
   machineId?: string,
 ) {
+  let lastChoices: readonly Machine[] | undefined;
+  let lastMap: Map<string, Machine> | null = null;
+  let lastSeenTwice = false;
+
+  const mapFor = (choices: readonly Machine[]) => {
+    if (choices === lastChoices) {
+      if (lastMap) return lastMap;
+      if (lastSeenTwice) {
+        const map = new Map<string, Machine>();
+        for (let i = 0; i < choices.length; i++) {
+          const m = choices[i] as Machine;
+          if (!map.has(m.id)) map.set(m.id, m);
+        }
+        lastMap = map;
+        return map;
+      }
+      lastSeenTwice = true;
+      return null;
+    }
+    lastChoices = choices;
+    lastMap = null;
+    lastSeenTwice = true;
+    return null;
+  };
+
+  if (machineId) {
+    let batch: ComputerBatch | null = null;
+    for (let i = 0; i < rows.length; i++) {
+      const { agent, pick } = rows[i] as { agent: Pick<Agent, "id" | "name">; pick: AgentComputerPick };
+      if (!pick.canPick) continue;
+      const choices = pick.choices;
+      const map = mapFor(choices);
+      let machine: Machine | undefined;
+      let from: Machine | undefined;
+      if (map) {
+        machine = map.get(machineId);
+        if (!machine) continue;
+        from = pick.value === machineId ? machine : map.get(pick.value);
+      } else {
+        const same = pick.value === machineId;
+        for (let j = 0; j < choices.length; j++) {
+          const m = choices[j] as Machine;
+          if (!machine && m.id === machineId) {
+            machine = m;
+            if (same) {
+              from = m;
+              break;
+            }
+          } else if (!from && m.id === pick.value) {
+            from = m;
+          }
+          if (machine && from) break;
+        }
+        if (!machine) continue;
+      }
+      if (!batch) batch = { machine, agents: [], eligible: 0 };
+      batch.eligible++;
+      if (machine.id !== pick.value) batch.agents.push({ id: agent.id, name: agent.name, from });
+    }
+    return batch && batch.eligible > 1 && batch.agents.length > 0 ? [batch] : [];
+  }
+
   const targets = new Map<string, ComputerBatch>();
-  for (const { agent, pick } of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const { agent, pick } = rows[i] as { agent: Pick<Agent, "id" | "name">; pick: AgentComputerPick };
     if (!pick.canPick) continue;
-    const from = pick.choices.find((machine) => machine.id === pick.value);
-    for (const machine of pick.choices) {
-      if (machineId && machine.id !== machineId) continue;
-      const batch: ComputerBatch = targets.get(machine.id) ?? { machine, agents: [], eligible: 0 };
-      targets.set(machine.id, batch);
+    const choices = pick.choices;
+    const map = mapFor(choices);
+    let from: Machine | undefined;
+    if (map) {
+      from = map.get(pick.value);
+    } else {
+      for (let j = 0; j < choices.length; j++) {
+        const m = choices[j] as Machine;
+        if (m.id === pick.value) {
+          from = m;
+          break;
+        }
+      }
+    }
+    for (let j = 0; j < choices.length; j++) {
+      const machine = choices[j] as Machine;
+      let batch = targets.get(machine.id);
+      if (!batch) {
+        batch = { machine, agents: [], eligible: 0 };
+        targets.set(machine.id, batch);
+      }
       batch.eligible++;
       if (machine.id === pick.value) continue;
       batch.agents.push({ id: agent.id, name: agent.name, from });
     }
   }
   const rank = { online: 0, paused: 1, offline: 2 };
-  return [...targets.values()]
-    .filter((batch) => batch.eligible > 1 && batch.agents.length > 0)
-    .sort(
-      (left, right) =>
-        rank[computerState(left.machine)] - rank[computerState(right.machine)] ||
-        left.agents.length - right.agents.length,
-    );
+  const out: ComputerBatch[] = [];
+  for (const batch of targets.values()) {
+    if (batch.eligible > 1 && batch.agents.length > 0) out.push(batch);
+  }
+  return out.sort(
+    (left, right) =>
+      rank[computerState(left.machine)] - rank[computerState(right.machine)] ||
+      left.agents.length - right.agents.length,
+  );
 }
 
 export function batchStillValid(batch: ComputerBatch, current: ComputerBatch | undefined) {

@@ -59,12 +59,28 @@ export function applyTypingEvent(state: TypingState, event: ChannelEvent, now: n
 
 /** Without the typing that ran out by `now` (the same state when none did): a store can drop it on time. */
 export function expireTyping(state: TypingState, now: number): TypingState {
-  let next = state;
-  for (const [channelId, users] of Object.entries(state)) {
-    const live = Object.entries(users).filter(([, at]) => at.until > now);
-    if (live.length < Object.keys(users).length) next = { ...next, [channelId]: Object.fromEntries(live) };
+  let next: TypingState | null = null;
+  for (const channelId in state) {
+    const users = state[channelId];
+    if (!users) continue;
+    let expired = false;
+    for (const userId in users) {
+      const at = users[userId];
+      if (at && !(at.until > now)) {
+        expired = true;
+        break;
+      }
+    }
+    if (!expired) continue;
+    const live: TypingState[string] = {};
+    for (const userId in users) {
+      const at = users[userId];
+      if (at && at.until > now) live[userId] = at;
+    }
+    next ??= { ...state };
+    next[channelId] = live;
   }
-  return next;
+  return next ?? state;
 }
 
 /** One person at it, and what they do. */

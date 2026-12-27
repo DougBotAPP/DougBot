@@ -1,3 +1,5 @@
+import { withoutTrailingSlashes } from "./server";
+
 /**
  * What an agent writes runs apart from the app (ADR 0019): a frame sandboxed with no `allow-same-origin`, so an
  * opaque origin with none of our cookies, storage or DOM, and a page policy that cuts it off from the network. An
@@ -29,7 +31,7 @@ export const PAGE_CSP = [
  * reaches nothing: `default-src 'none'` covers every connection. `libBase` is the server's, never the app's.
  */
 export function appPageCsp(libBase: string): string {
-  const at = new URL(`${libBase.replace(/\/+$/, "")}/`);
+  const at = new URL(`${withoutTrailingSlashes(libBase)}/`);
   if (!/^https?:$/.test(at.protocol) || /[\s;,'"]/.test(at.href)) throw new Error("Not an address for a page's policy");
   return PAGE_CSP.replace(
     "script-src 'unsafe-inline'",
