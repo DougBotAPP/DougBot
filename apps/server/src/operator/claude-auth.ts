@@ -7,6 +7,7 @@ import {
   setClaudeAuthPolicy,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
 import { body, iso, json, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
@@ -89,6 +90,8 @@ const policyJson = (p: ClaudeAuthPolicy) => ({
  * people have now sign in. A change reaches only sign-ins started after it; every connection keeps its method.
  */
 export function registerOperatorClaudeAuth(api: OpenAPIHono, { db }: OperatorDeps) {
+  api.use("/claude-auth", compressJson);
+  api.use("/orgs/:orgId/claude-auth", compressJson);
   const answer = async () => {
     const { connections, ...policy } = await operatorClaudeAuth(db);
     return { ...policyJson(policy), connections };

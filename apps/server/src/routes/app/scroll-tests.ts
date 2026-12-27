@@ -6,6 +6,7 @@ import {
   scrollTestResults,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, type RouteCacheInvalidator } from "../../http/w20-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Artifacts"];
@@ -47,6 +48,18 @@ const ScrollTestAnswer = z
   })
   .openapi("ScrollTestAnswer");
 
+const FileParams = OrgParams.extend({ artifactId: z.uuid() });
+const TestParams = OrgParams.extend({ testId: z.uuid() });
+
+const onArtifactEvent = (_topic: string, event: Record<string, unknown>, target: RouteCacheInvalidator) => {
+  if (typeof event.type !== "string" || !event.type.startsWith("artifact.")) return;
+  const artifact = event.artifact as { orgId?: unknown } | undefined;
+  const orgId =
+    typeof event.orgId === "string" ? event.orgId : typeof artifact?.orgId === "string" ? artifact.orgId : null;
+  if (orgId) target.invalidateOrg(orgId);
+  else target.clear();
+};
+
 /**
  * Scroll tests (docs/adr/doug-0191-scroll-test.md): the maker's own links for a picture or video, made only by their
  * press, shared by their own hand, and revoked by them. Nobody else lists, reads or revokes them.
@@ -55,18 +68,45 @@ export function scrollTestRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  let cachedMakerDeps: {
+    db: AppDeps["db"];
+    blobs: NonNullable<NonNullable<AppDeps["extras"]>["artifacts"]>["blobs"];
+    secret: string;
+    publicUrl: string;
+  } | null = deps.extras?.artifacts
+    ? {
+        db: deps.db,
+        blobs: deps.extras.artifacts.blobs,
+        secret: deps.config.DOUGBOT_SECRET,
+        publicUrl: deps.config.PUBLIC_URL,
+      }
+    : null;
   const makerDeps = () => {
+    if (cachedMakerDeps) return cachedMakerDeps;
     const artifacts = deps.extras?.artifacts;
     if (!artifacts) throw new Error("artifacts are not configured on this server");
-    return {
+    cachedMakerDeps = {
       db: deps.db,
       blobs: artifacts.blobs,
       secret: deps.config.DOUGBOT_SECRET,
       publicUrl: deps.config.PUBLIC_URL,
     };
+    return cachedMakerDeps;
   };
-  const FileParams = OrgParams.extend({ artifactId: z.uuid() });
-  const TestParams = OrgParams.extend({ testId: z.uuid() });
+  const listCache = createRouteCache<{ tests: Awaited<ReturnType<typeof listScrollTests>> }>({
+    prefix: "stl",
+    ttlMs: 10_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    onPublish: onArtifactEvent,
+  });
+  const resultsCache = createRouteCache<Awaited<ReturnType<typeof scrollTestResults>>>({
+    prefix: "str",
+    ttlMs: 10_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    onPublish: onArtifactEvent,
+  });
 
   endpoints.get(
     "/organizations/{orgId}/artifacts/{artifactId}/scroll-tests",
@@ -77,8 +117,10 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
-      const tests = await listScrollTests(makerDeps(), c.get("user").id, orgId, artifactId);
-      return c.json({ tests }, 200);
+      const userId = c.get("user").id;
+      return listCache.respond(c, `${orgId}:${userId}:file:${artifactId}`, async () => ({
+        tests: await listScrollTests(makerDeps(), userId, orgId, artifactId),
+      }));
     },
   );
 
@@ -107,9 +149,14 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
+      const userId = c.get("user").id;
       const input = c.req.valid("json");
-      const test = await createScrollTest(makerDeps(), c.get("user").id, orgId, artifactId, input);
-      return c.json({ test }, 200);
+      try {
+        const test = await createScrollTest(makerDeps(), userId, orgId, artifactId, input);
+        return c.json({ test }, 200);
+      } finally {
+        listCache.invalidate(`${orgId}:${userId}:file:${artifactId}`);
+      }
     },
   );
 
@@ -125,8 +172,10 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, testId } = c.req.valid("param");
-      const result = await scrollTestResults(makerDeps(), c.get("user").id, orgId, testId);
-      return c.json(result, 200);
+      const userId = c.get("user").id;
+      return resultsCache.respond(c, `${orgId}:${userId}:test:${testId}`, () =>
+        scrollTestResults(makerDeps(), userId, orgId, testId),
+      );
     },
   );
 
@@ -140,8 +189,14 @@ export function scrollTestRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, testId } = c.req.valid("param");
-      const test = await revokeScrollTest(makerDeps(), c.get("user").id, orgId, testId);
-      return c.json({ test }, 200);
+      const userId = c.get("user").id;
+      try {
+        const test = await revokeScrollTest(makerDeps(), userId, orgId, testId);
+        return c.json({ test }, 200);
+      } finally {
+        resultsCache.invalidate(`${orgId}:${userId}:test:${testId}`);
+        listCache.invalidatePrefix(`${orgId}:${userId}:`);
+      }
     },
   );
 

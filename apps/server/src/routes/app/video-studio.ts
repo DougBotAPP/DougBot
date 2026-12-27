@@ -11,6 +11,7 @@ import {
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
+import { createRouteCache, weakEtagFrom } from "../../http/w20-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const summary = z.object({
@@ -67,6 +68,24 @@ export function videoStudioRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const api = sessionRoutes(app, ["Video studio"]);
   app.use("/organizations/*", requireSession(deps.auth));
+  const listCache = createRouteCache<Awaited<ReturnType<typeof listStudio>>>({
+    prefix: "vsl",
+    ttlMs: 2_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    etag: (items) =>
+      items.length === 0
+        ? 'W/"vsl-0"'
+        : weakEtagFrom("vsl", items.map((d) => `${d.id}:${d.revision}:${d.updatedAt}:${d.stage}`).join("|")),
+  });
+  const detailCache = createRouteCache<Awaited<ReturnType<typeof getStudio>>>({
+    prefix: "vs",
+    ttlMs: 2_000,
+    max: 512,
+    pubsub: deps.adapters.pubsub,
+    etag: (d) =>
+      `W/"vs-${d.id}-${d.revision}-${d.updatedAt}-${d.stage}-${d.outputs.length}-${d.review?.status ?? ""}-${d.review?.scenes.length ?? 0}-${d.review?.notes.length ?? 0}"`,
+  });
   const limit = async (userId: string) => {
     if (!(await deps.adapters.rateLimiter.consume(`video-studio:${userId}`, { windowMs: 60000, limit: 30 })).allowed)
       throw new TooManyError("Try again shortly.");
@@ -78,7 +97,11 @@ export function videoStudioRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(z.array(summary)), ...errors },
     },
-    async (c) => c.json(await listStudio(deps.db, c.req.valid("param").orgId, c.get("user").id), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return listCache.respond(c, `${orgId}:${userId}:list`, () => listStudio(deps.db, orgId, userId));
+    },
   );
   api.post(
     path,
@@ -88,9 +111,14 @@ export function videoStudioRoutes(deps: AppDeps) {
       responses,
     },
     async (c) => {
+      const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
       await limit(userId);
-      return c.json(await startStudio(deps.db, c.req.valid("param").orgId, userId, c.req.valid("json")), 200);
+      try {
+        return c.json(await startStudio(deps.db, orgId, userId, c.req.valid("json")), 200);
+      } finally {
+        listCache.invalidate(`${orgId}:${userId}:list`);
+      }
     },
   );
   api.get(
@@ -98,7 +126,8 @@ export function videoStudioRoutes(deps: AppDeps) {
     { summary: "The working storyboard and its rendered versions", request: { params }, responses },
     async (c) => {
       const { orgId, id } = c.req.valid("param");
-      return c.json(await getStudio(deps.db, orgId, c.get("user").id, id), 200);
+      const userId = c.get("user").id;
+      return detailCache.respond(c, `${orgId}:${userId}:${id}`, () => getStudio(deps.db, orgId, userId, id));
     },
   );
   api.post(
@@ -112,7 +141,12 @@ export function videoStudioRoutes(deps: AppDeps) {
       const { orgId, id } = c.req.valid("param");
       const userId = c.get("user").id;
       if (c.req.valid("json").action.kind !== "stop") await limit(userId);
-      return c.json(await actStudio(deps.db, orgId, userId, id, c.req.valid("json")), 200);
+      try {
+        return c.json(await actStudio(deps.db, orgId, userId, id, c.req.valid("json")), 200);
+      } finally {
+        detailCache.invalidate(`${orgId}:${userId}:${id}`);
+        listCache.invalidate(`${orgId}:${userId}:list`);
+      }
     },
   );
   return app;

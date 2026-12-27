@@ -13,6 +13,7 @@ import {
   setProvisioning,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { compressJson } from "../http/compress";
 import { apiError, errorResponse } from "../http/errors";
 import { body, iso, json, noContent, OrgParams } from "../routes/app/context";
 import type { OperatorDeps } from "./app";
@@ -185,6 +186,9 @@ const machineJson = (m: NonNullable<Awaited<ReturnType<typeof operatorMachine>>>
 const MachineParams = OrgParams.extend({ machineId: z.uuid().openapi({ param: { name: "machineId", in: "path" } }) });
 
 export function registerOperatorMachines(api: OpenAPIHono, { db, config, pubsub, emails }: OperatorDeps) {
+  api.use("/machine-requests", compressJson);
+  api.use("/orgs/:orgId/machines", compressJson);
+  api.use("/machines/:machineId", compressJson);
   api.openapi(
     createRoute({
       method: "get",

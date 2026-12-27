@@ -7,6 +7,7 @@ import {
   setLodiPrefs,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import {
   type AppDeps,
   body,
@@ -90,6 +91,15 @@ export function teamWeekRoutes(deps: AppDeps) {
     hooks: hookConfig(deps.config),
     connectors: routineConnectorDeps(deps),
   };
+  const cache = createRouteCache<
+    Awaited<ReturnType<typeof getLodiPrefs>> & { switches: ReturnType<typeof liveLodiSwitches> }
+  >({
+    prefix: "tw",
+    ttlMs: 30_000,
+    max: 1024,
+    pubsub: adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "orgSettings", "zones"],
+  });
 
   endpoints.get(
     "/organizations/{orgId}/team-week",
@@ -98,11 +108,14 @@ export function teamWeekRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(TeamWeekPrefs), ...errors },
     },
-    async (c) =>
-      c.json(
-        { ...(await getLodiPrefs(db, c.req.valid("param").orgId, c.get("user").id)), switches: liveLodiSwitches() },
-        200,
-      ),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}`, async () => ({
+        ...(await getLodiPrefs(db, orgId, userId)),
+        switches: liveLodiSwitches(),
+      }));
+    },
   );
 
   endpoints.put(
@@ -112,14 +125,21 @@ export function teamWeekRoutes(deps: AppDeps) {
       request: { params: OrgParams, body: body(TeamWeekSaved.partial()) },
       responses: { 200: json(TeamWeekPrefs), ...errors },
     },
-    async (c) =>
-      c.json(
-        {
-          ...(await setLodiPrefs(db, c.req.valid("param").orgId, c.get("user").id, c.req.valid("json"))),
-          switches: liveLodiSwitches(),
-        },
-        200,
-      ),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      try {
+        return c.json(
+          {
+            ...(await setLodiPrefs(db, orgId, userId, c.req.valid("json"))),
+            switches: liveLodiSwitches(),
+          },
+          200,
+        );
+      } finally {
+        cache.invalidate(`${orgId}:${userId}`);
+      }
+    },
   );
 
   endpoints.post(
@@ -131,7 +151,12 @@ export function teamWeekRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
-      await actOnTeamWeek(routines, c.get("user").id, orgId, messageId, c.req.valid("json"));
+      const userId = c.get("user").id;
+      try {
+        await actOnTeamWeek(routines, userId, orgId, messageId, c.req.valid("json"));
+      } finally {
+        cache.invalidate(`${orgId}:${userId}`);
+      }
       return c.body(null, 204);
     },
   );

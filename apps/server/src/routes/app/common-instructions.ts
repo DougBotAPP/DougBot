@@ -1,5 +1,6 @@
 import { COMMON_INSTRUCTIONS_MAX, getCommonInstructions, setCommonInstructions } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache } from "../../http/w20-route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
@@ -23,6 +24,13 @@ export function commonInstructionsRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const cache = createRouteCache<Awaited<ReturnType<typeof getCommonInstructions>>>({
+    prefix: "ci",
+    ttlMs: 30_000,
+    max: 1024,
+    pubsub: deps.adapters.pubsub,
+    cacheTopics: ["membership", "orgs", "orgSettings"],
+  });
 
   endpoints.get(
     "/organizations/{orgId}/common-instructions",
@@ -31,7 +39,11 @@ export function commonInstructionsRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
     },
-    async (c) => c.json(await getCommonInstructions(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      return cache.respond(c, `${orgId}:${userId}`, () => getCommonInstructions(deps.db, userId, orgId));
+    },
   );
 
   endpoints.put(
@@ -49,7 +61,11 @@ export function commonInstructionsRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { instructions } = c.req.valid("json");
-      return c.json(await setCommonInstructions(deps.db, c.get("user").id, orgId, instructions), 200);
+      try {
+        return c.json(await setCommonInstructions(deps.db, c.get("user").id, orgId, instructions), 200);
+      } finally {
+        cache.invalidateOrg(orgId);
+      }
     },
   );
 

@@ -61,9 +61,10 @@ export function jevRelayAppRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/jev-relay/*", requireSession(deps.auth));
 
-  const serving = async () => {
+  const jevKey = () => {
     const jev = deps.extras?.jevKey;
-    if (config.JEV_RELAY_SERVE !== "on" || !jev || !(await jev.view()).source) throw new NotFoundError();
+    if (config.JEV_RELAY_SERVE !== "on" || !jev) throw new NotFoundError();
+    return jev;
   };
 
   app.openapi(
@@ -77,9 +78,11 @@ export function jevRelayAppRoutes(deps: AppDeps) {
       responses: { 200: json(TrialOfMe), 401: errors[401], 404: errors[404] },
     }),
     async (c) => {
-      await serving();
+      const jev = jevKey();
       const user = c.get("user");
-      return c.json({ trial: await jevTrialOf(db, { userId: user.id, email: user.email }), days: JEV_TRIAL_DAYS }, 200);
+      const [view, trial] = await Promise.all([jev.view(), jevTrialOf(db, { userId: user.id, email: user.email })]);
+      if (!view.source) throw new NotFoundError();
+      return c.json({ trial, days: JEV_TRIAL_DAYS }, 200);
     },
   );
 
@@ -101,13 +104,14 @@ export function jevRelayAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      await serving();
+      const jev = jevKey();
       const user = c.get("user");
       const input = c.req.valid("json");
-      const [row] = await db
-        .select({ emailVerified: schema.users.emailVerified })
-        .from(schema.users)
-        .where(eq(schema.users.id, user.id));
+      const [view, [row]] = await Promise.all([
+        jev.view(),
+        db.select({ emailVerified: schema.users.emailVerified }).from(schema.users).where(eq(schema.users.id, user.id)),
+      ]);
+      if (!view.source) throw new NotFoundError();
       try {
         const granted = await grantJevTrial(db, {
           userId: user.id,

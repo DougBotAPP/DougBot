@@ -20,7 +20,7 @@ import type { Hook } from "@hono/zod-openapi";
 import { z } from "@hono/zod-openapi";
 import type { Context, Env } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { matchedRoutes, routePath } from "hono/route";
+import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 /** Every API error has this shape. `code` is stable and machine-readable. */
@@ -152,7 +152,28 @@ export function domainErrorResponse(error: unknown, c: Context) {
 }
 
 /** A refusal the engine expects (what `domainErrorResponse` answers): logged quietly, never reported (ADR 0104). */
-export const isExpectedError = (error: unknown) => domainError(error) !== null;
+export function isExpectedError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error instanceof UnauthorizedError ||
+    error instanceof ForbiddenError ||
+    error instanceof NotFoundError ||
+    error instanceof ConflictError ||
+    error instanceof ValidationError ||
+    error instanceof TooManyError ||
+    error instanceof BudgetExceededError ||
+    error instanceof PersonLimitError ||
+    error instanceof UsageCapExceededError ||
+    error instanceof ProviderError ||
+    error instanceof ComposioRelayUnreachableError ||
+    error instanceof AgentMailRelayUnreachableError ||
+    error instanceof MissingCredentialError ||
+    error instanceof MachineOfflineError ||
+    error instanceof MachinePausedError ||
+    error instanceof MachineRequestError ||
+    (error instanceof HTTPException && error.status < 500)
+  );
+}
 
 /**
  * The route a request matched as registered (`/api/app/organizations/:orgId/channels`), so its ids stay out of
@@ -164,5 +185,5 @@ export function routeOf(c: Context): string {
     const route = routes[i];
     if (route && route.method !== "ALL" && !route.path.endsWith("*")) return route.path;
   }
-  return routePath(c);
+  return routes.at(c.req.routeIndex)?.path ?? "";
 }

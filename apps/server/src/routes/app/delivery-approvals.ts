@@ -1,5 +1,6 @@
 import { approveDelivery, approvedDeliveries, deliveryApprovals, unapproveDelivery } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, type RouteCacheInvalidator } from "../../http/w20-route-cache";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Artifacts"];
@@ -36,6 +37,15 @@ const ApprovedDelivery = z
 
 const VersionParams = OrgParams.extend({ artifactId: z.uuid(), version: z.coerce.number().int().positive() });
 
+const onArtifactEvent = (_topic: string, event: Record<string, unknown>, target: RouteCacheInvalidator) => {
+  if (typeof event.type !== "string" || !event.type.startsWith("artifact.")) return;
+  const artifact = event.artifact as { orgId?: unknown } | undefined;
+  const orgId =
+    typeof event.orgId === "string" ? event.orgId : typeof artifact?.orgId === "string" ? artifact.orgId : null;
+  if (orgId) target.invalidateOrg(orgId);
+  else target.clear();
+};
+
 /**
  * Approved versions of deliveries (docs/adr/doug-0195-delivery-kit.md): a file's approvals, approving or taking one
  * back, and a conversation's approved versions for "Baixar aprovados".
@@ -44,6 +54,20 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const approvalsCache = createRouteCache<{ approvals: Awaited<ReturnType<typeof deliveryApprovals>> }>({
+    prefix: "dapp",
+    ttlMs: 15_000,
+    max: 1024,
+    pubsub: deps.adapters.pubsub,
+    onPublish: onArtifactEvent,
+  });
+  const deliveriesCache = createRouteCache<Awaited<ReturnType<typeof approvedDeliveries>>>({
+    prefix: "ddel",
+    ttlMs: 15_000,
+    max: 1024,
+    pubsub: deps.adapters.pubsub,
+    onPublish: onArtifactEvent,
+  });
 
   endpoints.get(
     "/organizations/{orgId}/artifacts/{artifactId}/approvals",
@@ -54,7 +78,10 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
-      return c.json({ approvals: await deliveryApprovals(deps.db, c.get("user").id, orgId, artifactId) }, 200);
+      const userId = c.get("user").id;
+      return approvalsCache.respond(c, `${orgId}:${userId}:art:${artifactId}`, async () => ({
+        approvals: await deliveryApprovals(deps.db, userId, orgId, artifactId),
+      }));
     },
   );
 
@@ -68,7 +95,12 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, artifactId, version } = c.req.valid("param");
-      return c.json({ approvals: await approveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
+      try {
+        return c.json({ approvals: await approveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
+      } finally {
+        approvalsCache.invalidateOrg(orgId);
+        deliveriesCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -81,7 +113,15 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, artifactId, version } = c.req.valid("param");
-      return c.json({ approvals: await unapproveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) }, 200);
+      try {
+        return c.json(
+          { approvals: await unapproveDelivery(deps.db, c.get("user").id, orgId, artifactId, version) },
+          200,
+        );
+      } finally {
+        approvalsCache.invalidateOrg(orgId);
+        deliveriesCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -99,7 +139,10 @@ export function deliveryApprovalRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      return c.json(await approvedDeliveries(deps.db, c.get("user").id, orgId, channelId), 200);
+      const userId = c.get("user").id;
+      return deliveriesCache.respond(c, `${orgId}:${userId}:ch:${channelId}`, () =>
+        approvedDeliveries(deps.db, userId, orgId, channelId),
+      );
     },
   );
 
