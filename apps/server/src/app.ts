@@ -5,7 +5,6 @@ import { MisconfiguredError, sharedMarketplaceItem, shareUrl } from "@dougbot/en
 import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { Scalar } from "@scalar/hono-api-reference";
 import { requestId } from "hono/request-id";
 import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
@@ -642,7 +641,14 @@ export function createApp(options: AppOptions) {
   // The interactive explorer loads its bundle from a CDN; keep it off the production origin, where a
   // compromised CDN would run on the session's origin. The OpenAPI document itself stays available everywhere.
   if (options.services?.config.NODE_ENV !== "production") {
-    api.get("/reference", Scalar({ url: "/api/openapi.json", pageTitle: "DougBot API" }));
+    let referenceHandler: ReturnType<typeof import("@scalar/hono-api-reference")["Scalar"]> | null = null;
+    api.get("/reference", async (c, next) => {
+      if (!referenceHandler) {
+        const { Scalar } = await import("@scalar/hono-api-reference");
+        referenceHandler = Scalar({ url: "/api/openapi.json", pageTitle: "DougBot API" });
+      }
+      return referenceHandler(c, next);
+    });
   }
 
   const app = new OpenAPIHono();

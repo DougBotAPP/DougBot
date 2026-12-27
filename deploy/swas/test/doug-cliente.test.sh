@@ -50,6 +50,11 @@ printf '%s\n' "$*" >>"$FAKE_LOG"
 projeto=$(sed -nE 's/.*-p (doug-[0-9]+) .*/\1/p' <<<"$*")
 case "$*" in
   "compose version"*) echo "Docker Compose version v2.30.0" ;;
+  "network ls --format"*)
+    for f in "$FAKE_REDES"/*; do
+      [[ -f $f ]] && printf '%s\n' "${f##*/}"
+    done
+    ;;
   "network ls"*) printf '%s\n' "${FAKE_NET_LS:-}" ;;
   "network inspect"*IPAM*) printf '%s\n' "${FAKE_NET_SUBNETS:-}" ;;
   "network inspect"*)
@@ -72,9 +77,24 @@ case "$*" in
     grep -vx "$4" "$FAKE_REDES/$3" >"$FAKE_REDES/$3.t" || true
     mv "$FAKE_REDES/$3.t" "$FAKE_REDES/$3"
     ;;
+  "ps --filter status=running --format"*)
+    if [[ -s ${DOUG_CLIENTES_DIR:-}/clientes.tsv ]]; then
+      while IFS=$'\t' read -r c _ || [[ -n ${c:-} ]]; do
+        [[ -z ${c:-} || $c == \#* ]] && continue
+        for ((i = 0; i < ${FAKE_RUNNING:-2}; i++)); do echo "doug-$c"; done
+      done <"$DOUG_CLIENTES_DIR/clientes.tsv"
+    fi
+    ;;
   "ps -aq --filter label=com.docker.compose.project="*) echo "${FAKE_PROJECT:-}" ;;
   "images "*) echo "${FAKE_IMAGE:-dougbot:doug-abc1234}" ;;
   "image inspect "*) [[ -z ${FAKE_NO_IMAGE:-} ]] || exit 1 ;;
+  "inspect -f {{range"*)
+    cont=${*: -1}
+    for f in "$FAKE_REDES"/*; do
+      [[ -f $f ]] && grep -qx "$cont" "$f" && printf '%s ' "${f##*/}"
+    done
+    echo
+    ;;
   "inspect "*) if [[ -n ${FAKE_PROXY_PARADO:-} ]]; then echo false; else echo true; fi ;;
   *" up -d"*)
     [[ -z ${FAKE_UP_FALHA:-} ]] || exit 1

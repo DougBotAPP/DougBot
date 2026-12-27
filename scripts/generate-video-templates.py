@@ -17,7 +17,9 @@ Needs Pillow, numpy and ffmpeg (with libwebp), plus opencv-python-headless and o
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -230,7 +232,27 @@ def motion_blur(img: Image.Image, dx: float, dy: float, steps: int = 6) -> Image
     """Smears an RGBA layer along (dx, dy) in frame units: the shutter left open while it moved."""
     if abs(dx) < 0.3 and abs(dy) < 0.3:
         return img
-    src = np.asarray(img).astype(np.float32)
+    if img.mode == "RGBA":
+        bbox = img.getbbox()
+        if bbox is None:
+            return img
+        w, h = img.size
+        max_ox = max(abs(round(dx * (i / (steps - 1) - 0.5) * SS)) for i in range(steps))
+        max_oy = max(abs(round(dy * (i / (steps - 1) - 0.5) * SS)) for i in range(steps))
+        x0, y0, x1, y1 = bbox
+        # Only crop when the shifted ROI stays strictly inside bounds so np.roll wrap matches the full image.
+        if x0 - max_ox >= 0 and y0 - max_oy >= 0 and x1 + max_ox <= w and y1 + max_oy <= h:
+            rx0, ry0, rx1, ry1 = x0 - max_ox, y0 - max_oy, x1 + max_ox, y1 + max_oy
+            sub = np.asarray(img.crop((rx0, ry0, rx1, ry1)), dtype=np.float32)
+            acc = np.zeros_like(sub)
+            for i in range(steps):
+                k = i / (steps - 1) - 0.5
+                ox, oy = round(dx * k * SS), round(dy * k * SS)
+                acc += np.roll(np.roll(sub, oy, axis=0), ox, axis=1)
+            out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            out.paste(Image.fromarray((acc / steps).astype(np.uint8), "RGBA"), (rx0, ry0))
+            return out
+    src = np.asarray(img, dtype=np.float32)
     acc = np.zeros_like(src)
     for i in range(steps):
         k = i / (steps - 1) - 0.5
@@ -307,17 +329,117 @@ WHITE = (250, 250, 247)
 INK = (14, 14, 16)
 
 
+_bg_cache: dict[str, object] = {}
+
+
+def _edit_falando_base() -> Image.Image:
+    key = "edit_falando_base"
+    if key not in _bg_cache:
+        size = VERTICAL
+        scene = Frame.new(size)
+        scene.img = vgradient(size, (44, 36, 32), (14, 12, 14))
+        comp(scene.img, radial(size, (200, 120), 170, (255, 170, 90), 0.22))
+        comp(scene.img, radial(size, (60, 300), 120, (90, 110, 160), 0.14))
+        # a soft window light behind
+        rrect(scene, (170, 60, 250, 210), 6, fill=(255, 220, 170, 26))
+        speaker(scene, 135, 470, 1.55, body=(30, 31, 38), rim=GOLD, rim_side=1)
+        _bg_cache[key] = scene.img
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _corte_live_base() -> Image.Image:
+    key = "corte_live_base"
+    if key not in _bg_cache:
+        size = VERTICAL
+        scene = Frame.new(size)
+        scene.img = vgradient(size, (22, 20, 34), (10, 10, 16))
+        comp(scene.img, radial(size, (60, 150), 150, (120, 60, 220), 0.45))
+        comp(scene.img, radial(size, (230, 210), 150, (240, 60, 120), 0.35))
+        # neon sign and shelves
+        rrect(scene, (28, 52, 112, 80), 14, outline=(255, 90, 170, 200), width=2.2)
+        text(scene, (70, 66), "ON AIR", "sans", 12, (255, 140, 200, 230), anchor="mm")
+        for k in range(4):
+            rrect(scene, (168 + k * 20, 100 - (k % 2) * 8, 182 + k * 20, 128), 2, fill=(60 + k * 30, 50, 90, 200))
+        rrect(scene, (150, 128, 262, 132), 1, fill=(80, 70, 110, 220))
+        speaker(scene, 135, 470, 1.45, body=(34, 30, 48), rim=(255, 110, 190), rim_side=-1)
+        # the microphone on its arm
+        line(scene, [(40, 300), (82, 336), (104, 356)], (40, 40, 46, 255), 5)
+        rrect(scene, (92, 338, 122, 392), 14, fill=(26, 26, 30, 255), outline=(90, 90, 100, 255), width=1.4)
+        _bg_cache[key] = scene.img
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _tela_dividida_bases() -> tuple[Image.Image, Image.Image]:
+    key = "tela_dividida_bases"
+    if key not in _bg_cache:
+        seam = 220
+        top_bg = vgradient((270, seam), (246, 244, 236), (232, 228, 216))
+        bottom = Frame(270, 480, vgradient((270, 480), (40, 44, 52), (16, 18, 22)))
+        comp(bottom.img, radial((270, 480), (200, 300), 150, (255, 180, 110), 0.3))
+        lower = bottom.img.crop((0, seam * SS, 270 * SS, 480 * SS))
+        _bg_cache[key] = (top_bg, lower)
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _kinetic_dark_base() -> Image.Image:
+    key = "kinetic_dark_base"
+    if key not in _bg_cache:
+        f = Frame.new(WIDE, (12, 12, 14))
+        comp(f.img, radial(WIDE, (220, 110), 200, (196, 240, 90), 0.18))
+        _bg_cache[key] = f.img
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _editorial_photo_base() -> Image.Image:
+    key = "editorial_photo_base"
+    if key not in _bg_cache:
+        ph = Frame(140, 170, Image.new("RGBA", (140 * SS, 170 * SS), (0, 0, 0, 0)))
+        rrect(ph, (0, 0, 140, 170), 2, fill=(252, 250, 244, 255))
+        inner = Frame(124, 128, vgradient((124, 128), (150, 175, 190), (90, 100, 110)))
+        speaker(inner, 62, 140, 0.72, body=(40, 36, 34), rim=(255, 230, 190), rim_side=1)
+        comp(ph.img, inner.img, (S(8), S(8)))
+        text(ph, (70, 154), "ARQUIVO 1998", "mono", 7, (60, 60, 60, 255), anchor="mm")
+        _bg_cache[key] = ph.img
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _promo_base() -> Image.Image:
+    key = "promo_base"
+    if key not in _bg_cache:
+        f = Frame.new(WIDE, (6, 6, 8))
+        comp(f.img, radial(WIDE, (220, 110), 220, (80, 90, 160), 0.2))
+        _bg_cache[key] = f.img
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
+def _depoimento_bases(cam_b: bool) -> tuple[Image.Image, Image.Image]:
+    key = f"depoimento_{cam_b}"
+    if key not in _bg_cache:
+        size = WIDE
+        f = Frame.new(size)
+        f.img = vgradient(size, (120, 104, 90), (60, 50, 44))
+        comp(f.img, radial(size, (340, 60), 200, (255, 220, 170), 0.5))
+        # a bookshelf and a plant in the room
+        for k in range(6):
+            rrect(f, (300 + k * 18, 70 - (k % 3) * 6, 312 + k * 18, 120), 2, fill=(*mix((90, 60, 40), (40, 70, 90), k / 5), 255))
+        rrect(f, (290, 120, 420, 126), 1, fill=(70, 50, 36, 255))
+        ellipse(f, (40, 60, 100, 130), fill=(60, 90, 60, 220))
+        rrect(f, (58, 120, 82, 170), 4, fill=(110, 80, 60, 255))
+        if cam_b:
+            speaker(f, 180, 262, 1.25, body=(52, 64, 80), rim=(255, 220, 170), rim_side=1)
+            img = zoom(f.img, 1.35, 190, 150)
+        else:
+            speaker(f, 215, 262, 0.95, body=(52, 64, 80), rim=(255, 220, 170), rim_side=-1)
+            img = f.img
+        _bg_cache[key] = (grade(img, True), grade(img, False))
+    return _bg_cache[key]  # type: ignore[return-value]
+
+
 def edit_falando_premium(i: int) -> Image.Image:
     """Speaker with an Easy Ease punch-in, rising lettering with directional blur, a waveform with green cut marks."""
     t = i / FPS
     size = VERTICAL
-    scene = Frame.new(size)
-    scene.img = vgradient(size, (44, 36, 32), (14, 12, 14))
-    comp(scene.img, radial(size, (200, 120), 170, (255, 170, 90), 0.22))
-    comp(scene.img, radial(size, (60, 300), 120, (90, 110, 160), 0.14))
-    # a soft window light behind
-    rrect(scene, (170, 60, 250, 210), 6, fill=(255, 220, 170, 26))
-    speaker(scene, 135, 470, 1.55, body=(30, 31, 38), rim=GOLD, rim_side=1)
+    scene = Frame(size[0], size[1], _edit_falando_base())
 
     # the virtual camera: Easy Ease 1.0 -> 1.18, then a dry cut to a new framing that eases again
     if t < 2.6:
@@ -384,20 +506,7 @@ def corte_live_viral(i: int) -> Image.Image:
     """A podcast set cut on the beat: wide and 1.40x close-ups, word by word captions, a running timecode."""
     t = i / FPS
     size = VERTICAL
-    scene = Frame.new(size)
-    scene.img = vgradient(size, (22, 20, 34), (10, 10, 16))
-    comp(scene.img, radial(size, (60, 150), 150, (120, 60, 220), 0.45))
-    comp(scene.img, radial(size, (230, 210), 150, (240, 60, 120), 0.35))
-    # neon sign and shelves
-    rrect(scene, (28, 52, 112, 80), 14, outline=(255, 90, 170, 200), width=2.2)
-    text(scene, (70, 66), "ON AIR", "sans", 12, (255, 140, 200, 230), anchor="mm")
-    for k in range(4):
-        rrect(scene, (168 + k * 20, 100 - (k % 2) * 8, 182 + k * 20, 128), 2, fill=(60 + k * 30, 50, 90, 200))
-    rrect(scene, (150, 128, 262, 132), 1, fill=(80, 70, 110, 220))
-    speaker(scene, 135, 470, 1.45, body=(34, 30, 48), rim=(255, 110, 190), rim_side=-1)
-    # the microphone on its arm
-    line(scene, [(40, 300), (82, 336), (104, 356)], (40, 40, 46, 255), 5)
-    rrect(scene, (92, 338, 122, 392), 14, fill=(26, 26, 30, 255), outline=(90, 90, 100, 255), width=1.4)
+    scene = Frame(size[0], size[1], _corte_live_base())
 
     cuts = [0.0, 1.25, 2.5, 3.75]
     shot = max(k for k, c in enumerate(cuts) if t >= c)
@@ -549,7 +658,8 @@ def tela_dividida_motion(i: int) -> Image.Image:
     f = Frame.new(size)
     seam = 220
     # top half: a chart building itself
-    top = Frame(270, seam, vgradient((270, seam), (246, 244, 236), (232, 228, 216)))
+    top_bg, lower = _tela_dividida_bases()
+    top = Frame(270, seam, top_bg.copy())
     text(top, (16, 22), "CRESCIMENTO", "mono", 8, (80, 80, 80, 255), anchor="lm")
     val = int(248 * ease_out(span(t, 0.2, 2.4)))
     text(top, (16, 50), f"+{val}%", "sans", 30, (20, 20, 20, 255), anchor="lm")
@@ -578,12 +688,9 @@ def tela_dividida_motion(i: int) -> Image.Image:
     comp(f.img, top.img, (0, 0))
 
     # bottom half: the speaker, whose head comes up over the seam (a cut-out on top of the graphic)
-    bottom = Frame(270, 480, vgradient((270, 480), (40, 44, 52), (16, 18, 22)))
-    comp(bottom.img, radial((270, 480), (200, 300), 150, (255, 180, 110), 0.3))
     sway = math.sin(t * 2.4) * 2
     body = Frame(270, 480, Image.new("RGBA", (270 * SS, 480 * SS), (0, 0, 0, 0)))
     speaker(body, 135 + sway, 486, 1.75, body=(34, 36, 44), rim=(255, 200, 140), rim_side=1)
-    lower = bottom.img.crop((0, seam * SS, 270 * SS, 480 * SS))
     f.img.paste(lower, (0, seam * SS))
     # the person: the whole figure, so the head is drawn above the seam over the chart
     comp(f.img, body.img)
@@ -617,9 +724,7 @@ def motion_kinetic_type(i: int) -> Image.Image:
     dark = stage % 2 == 0
     bg = (12, 12, 14) if dark else (244, 242, 236)
     fg = WHITE if dark else INK
-    f = Frame.new(size, bg)
-    if dark:
-        comp(f.img, radial(size, (220, 110), 200, (196, 240, 90), 0.18))
+    f = Frame(size[0], size[1], _kinetic_dark_base().copy()) if dark else Frame.new(size, bg)
     phrases = ["menos é", "mais rápido", "e marcante"]
     big = ["MAIS", "RITMO", "AGORA"]
     start = [0.0, 1.7, 3.4][stage]
@@ -722,12 +827,7 @@ def editorial_papel(i: int) -> Image.Image:
         line(scrap, [(160 - drift * 6, 262 + k * 14), (252 - drift * 6, 250 + k * 14)], (120, 110, 90, 120), 1)
     f.paste(scrap)
     # the photo: a cut-out with a white border and a shadow, rotated, moving faster than the paper
-    ph = Frame(140, 170, Image.new("RGBA", (140 * SS, 170 * SS), (0, 0, 0, 0)))
-    rrect(ph, (0, 0, 140, 170), 2, fill=(252, 250, 244, 255))
-    inner = Frame(124, 128, vgradient((124, 128), (150, 175, 190), (90, 100, 110)))
-    speaker(inner, 62, 140, 0.72, body=(40, 36, 34), rim=(255, 230, 190), rim_side=1)
-    comp(ph.img, inner.img, (S(8), S(8)))
-    text(ph, (70, 154), "ARQUIVO 1998", "mono", 7, (60, 60, 60, 255), anchor="mm")
+    ph = Frame(140, 170, _editorial_photo_base())
     angle = -6 + drift * 4
     rot = ph.img.rotate(angle, resample=Image.BICUBIC, expand=True)
     shadow = Image.new("RGBA", rot.size, (0, 0, 0, 0))
@@ -821,8 +921,7 @@ def promo_lancamento(i: int) -> Image.Image:
     """16:9: the product's screen in perspective pushed in, a light sweep with motion blur, a speed-ramp timeline."""
     t = i / FPS
     size = WIDE
-    f = Frame.new(size, (6, 6, 8))
-    comp(f.img, radial(size, (220, 110), 220, (80, 90, 160), 0.2))
+    f = Frame(size[0], size[1], _promo_base().copy())
     # speed ramp on the push: slow, fast through the middle, slow again, landing before the end card
     u = t / SECONDS
     m = span(t, 0.0, 3.9)
@@ -912,24 +1011,9 @@ def depoimento_historia(i: int) -> Image.Image:
     cut = 2.5
     cam_b = t >= cut
     f = Frame.new(size)
-    f.img = vgradient(size, (120, 104, 90), (60, 50, 44))
-    comp(f.img, radial(size, (340, 60), 200, (255, 220, 170), 0.5))
-    # a bookshelf and a plant in the room
-    for k in range(6):
-        rrect(f, (300 + k * 18, 70 - (k % 3) * 6, 312 + k * 18, 120), 2, fill=(*mix((90, 60, 40), (40, 70, 90), k / 5), 255))
-    rrect(f, (290, 120, 420, 126), 1, fill=(70, 50, 36, 255))
-    ellipse(f, (40, 60, 100, 130), fill=(60, 90, 60, 220))
-    rrect(f, (58, 120, 82, 170), 4, fill=(110, 80, 60, 255))
-    if cam_b:
-        speaker(f, 180, 262, 1.25, body=(52, 64, 80), rim=(255, 220, 170), rim_side=1)
-        img = zoom(f.img, 1.35, 190, 150)
-    else:
-        speaker(f, 215, 262, 0.95, body=(52, 64, 80), rim=(255, 220, 170), rim_side=-1)
-        img = f.img
     # the wipe: graded on the left of the line, flat log on the right
     wipe = 440 * ease_in_out(span(t, 0.3, 4.4))
-    warm = grade(img, True)
-    flat = grade(img, False)
+    warm, flat = _depoimento_bases(cam_b)
     out = flat.copy()
     out.paste(warm.crop((0, 0, S(wipe), S(248))), (0, 0))
     f.img = out
@@ -1001,6 +1085,55 @@ COLORS = {
 }
 
 
+def encode_webp_raw(
+    raw_bytes: bytes,
+    out: Path,
+    is_wide: bool,
+    in_fps: int = FPS,
+    src_size: tuple[int, int] | None = None,
+) -> None:
+    """Encodes raw RGB24 frames via stdin pipe into an adaptive animated WebP strictly below 550 KB."""
+    target_w, target_h = WIDE if is_wide else VERTICAL
+    sw, sh = src_size or (target_w, target_h)
+    vf = ["-vf", f"scale={target_w}:{target_h}:flags=lanczos"] if (sw, sh) != (target_w, target_h) else []
+    for quality in (72, 64, 56, 48, 40):
+        subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-y",
+                "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", f"{sw}x{sh}", "-r", str(in_fps),
+                "-i", "pipe:0",
+                *vf,
+                "-c:v", "libwebp", "-lossless", "0", "-quality", str(quality),
+                "-compression_level", "6", "-loop", "0", "-preset", "picture",
+                str(out),
+            ],
+            input=raw_bytes,
+            check=True,
+        )
+        if out.stat().st_size <= 550_000:
+            break
+
+
+def _render_scene_template(args: tuple[str, bool]) -> tuple[str, int]:
+    tid, keep_frames = args
+    scene = SCENES[tid]
+    is_wide = tid in ("motion-kinetic-type", "promo-lancamento", "depoimento-historia")
+    keep = OUT / f".frames-{tid}"
+    if keep_frames:
+        shutil.rmtree(keep, ignore_errors=True)
+        keep.mkdir(parents=True, exist_ok=True)
+    chunks: list[bytes] = []
+    for i in range(FRAMES):
+        im = scene(i)
+        if keep_frames:
+            im.save(keep / f"f{i:03d}.png", optimize=False, compress_level=1)
+        chunks.append(im.tobytes())
+    out = OUT / f"{tid}.webp"
+    encode_webp_raw(b"".join(chunks), out, is_wide=is_wide)
+    return tid, out.stat().st_size
+
+
 def encode_webp(frames_dir: Path, out: Path, is_wide: bool, in_fps: int = FPS) -> None:
     """Encodes a frame directory into an adaptive animated WebP strictly below 550 KB."""
     target_w, target_h = WIDE if is_wide else VERTICAL
@@ -1062,13 +1195,22 @@ def _render_from_source(
     import cv2  # type: ignore
 
     font_paths = _resolve_custom_fonts(fonts_dirs)
+    custom_fonts: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 
     def load_font(role: str, px: int) -> ImageFont.FreeTypeFont:
+        size_px = max(8, round(px))
+        key = (role, size_px)
+        cached = custom_fonts.get(key)
+        if cached is not None:
+            return cached
         path = font_paths.get(role)
         if path and path.exists():
-            return ImageFont.truetype(str(path), max(8, round(px)))
-        fallback = "mono" if role == "mono" else "serif-italic" if "italic" in role else "serif" if "serif" in role else "sans"
-        return font(fallback, px / SS)
+            loaded = ImageFont.truetype(str(path), size_px)
+        else:
+            fallback = "mono" if role == "mono" else "serif-italic" if "italic" in role else "serif" if "serif" in role else "sans"
+            loaded = font(fallback, px / SS)
+        custom_fonts[key] = loaded
+        return loaded
 
     def tracked_text(
         canvas: Image.Image,
@@ -1127,56 +1269,74 @@ def _render_from_source(
     vw, vh = 540, 960
     ww, wh = 880, 496
 
+    wide_ids = {"motion-kinetic-type", "promo-lancamento", "depoimento-historia"}
+    need_vertical = any(tid not in wide_ids for tid in ids)
+    need_wide_footage = any(tid in ("promo-lancamento", "depoimento-historia") for tid in ids)
+    need_cam_b = "depoimento-historia" in ids
+
     with tempfile.TemporaryDirectory(prefix="vt-src-") as tmp_root:
         tmp_dir = Path(tmp_root)
         src16_dir = tmp_dir / "src16"
         src16_b_dir = tmp_dir / "src16_b"
-        src16_dir.mkdir()
-        src16_b_dir.mkdir()
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-ss", "0.25", "-t", "5.0", "-i", str(source_mp4),
-             "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", str(n_frames),
-             str(src16_dir / "f%03d.png")],
-            check=True,
-        )
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-ss", "5.5", "-t", "2.6", "-i", str(source_mp4),
-             "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", "30",
-             str(src16_b_dir / "f%03d.png")],
-            check=True,
-        )
+        if need_vertical or need_wide_footage:
+            src16_dir.mkdir()
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-ss", "0.25", "-t", "5.0", "-i", str(source_mp4),
+                 "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", str(n_frames),
+                 str(src16_dir / "f%03d.png")],
+                check=True,
+            )
+        if need_cam_b:
+            src16_b_dir.mkdir()
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-ss", "5.5", "-t", "2.6", "-i", str(source_mp4),
+                 "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", "30",
+                 str(src16_b_dir / "f%03d.png")],
+                check=True,
+            )
 
         # Auto-center 9:16 crop on speaker face
-        clf = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        centers = []
-        for idx in (1, 20, 40):
-            bgr = cv2.imread(str(src16_dir / f"f{idx:03d}.png"))
-            faces = clf.detectMultiScale(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), 1.1, 4, minSize=(80, 80))
-            if len(faces) > 0:
-                fx, _, fw, _ = max(faces, key=lambda r: r[2] * r[3])
-                centers.append(fx + fw * 0.5)
-        cx = float(np.median(centers)) if centers else 960.0
-        x0 = round(max(0, min(1920 - 608, cx - 304)))
+        x0 = round(max(0, min(1920 - 608, 960.0 - 304)))
+        if need_vertical:
+            clf = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+            centers = []
+            for idx in (1, 20, 40):
+                bgr = cv2.imread(str(src16_dir / f"f{idx:03d}.png"))
+                faces = clf.detectMultiScale(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), 1.1, 4, minSize=(80, 80))
+                if len(faces) > 0:
+                    fx, _, fw, _ = max(faces, key=lambda r: r[2] * r[3])
+                    centers.append(fx + fw * 0.5)
+            cx = float(np.median(centers)) if centers else 960.0
+            x0 = round(max(0, min(1920 - 608, cx - 304)))
 
-        frames_9 = [
-            np.asarray(
-                Image.open(src16_dir / f"f{i + 1:03d}.png").convert("RGB").crop((x0, 0, x0 + 608, 1080)).resize((vw, vh), Image.Resampling.LANCZOS),
-                dtype=np.float32,
-            )
-            for i in range(n_frames)
-        ]
-        frames_16 = [
-            np.asarray(Image.open(src16_dir / f"f{i + 1:03d}.png").convert("RGB").resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
-            for i in range(n_frames)
-        ]
-        frames_16_b = [
-            np.asarray(Image.open(src16_b_dir / f"f{min(30, i + 1):03d}.png").convert("RGB").resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
-            for i in range(30)
-        ]
+        # Decode each source frame once and share across vertical/wide styles.
+        frames_9: list[np.ndarray] = []
+        frames_16: list[np.ndarray] = []
+        if need_vertical or need_wide_footage:
+            for i in range(n_frames):
+                with Image.open(src16_dir / f"f{i + 1:03d}.png") as raw_im:
+                    src_im = raw_im.convert("RGB")
+                if need_vertical:
+                    frames_9.append(
+                        np.asarray(src_im.crop((x0, 0, x0 + 608, 1080)).resize((vw, vh), Image.Resampling.LANCZOS), dtype=np.float32)
+                    )
+                if need_wide_footage:
+                    frames_16.append(np.asarray(src_im.resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32))
+        frames_16_b = (
+            [
+                np.asarray(Image.open(src16_b_dir / f"f{min(30, i + 1):03d}.png").convert("RGB").resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
+                for i in range(30)
+            ]
+            if need_cam_b
+            else []
+        )
+
+        graded_9 = [cinema_grade(f) for f in frames_9] if need_vertical else []
+        graded_16 = [cinema_grade(f) for f in frames_16] if need_wide_footage else []
 
         # Extract optional ONNX foreground mattes
         mattes = []
-        if matte_model and matte_model.exists():
+        if need_vertical and matte_model and matte_model.exists():
             import onnxruntime as ort  # type: ignore
             sess = ort.InferenceSession(str(matte_model), providers=["CPUExecutionProvider"])
             in_name = sess.get_inputs()[0].name
@@ -1188,7 +1348,7 @@ def _render_from_source(
                 out = sess.run(None, {in_name: ((x - mean) / std).astype(np.float32)})[0][0, 0]
                 prob = (1.0 / (1.0 + np.exp(-np.clip(out, -30, 30)))) if is_birefnet else ((out - out.min()) / max(1e-6, out.max() - out.min()))
                 mattes.append(cv2.resize(prob.astype(np.float32), (vw, vh), interpolation=cv2.INTER_CUBIC)[..., None])
-        else:
+        elif need_vertical:
             yy, xx = np.mgrid[0:vh, 0:vw].astype(np.float32)
             soft = np.clip(1.0 - np.sqrt(((xx - vw * 0.5) / 185.0) ** 2 + ((yy - vh * 0.45) / 360.0) ** 2), 0.0, 1.0)[..., None]
             mattes = [soft] * n_frames
@@ -1206,14 +1366,18 @@ def _render_from_source(
             out = cv2.warpAffine(arr, mat, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
             return out[..., None] if arr.ndim == 3 and out.ndim == 2 else out
 
+        split_top_bg = np.array((244, 239, 230), dtype=np.float32)
         for tid in ids:
-            is_wide = tid in ("motion-kinetic-type", "promo-lancamento", "depoimento-historia")
-            fdir = tmp_dir / f"out-{tid}"
-            fdir.mkdir()
+            is_wide = tid in wide_ids
+            keep = OUT / f".frames-{tid}"
+            if keep_frames:
+                shutil.rmtree(keep, ignore_errors=True)
+                keep.mkdir(parents=True, exist_ok=True)
+            chunks: list[bytes] = []
             for i in range(n_frames):
                 t = i / work_fps
                 if not is_wide:
-                    rgb = cinema_grade(frames_9[i])
+                    rgb = graded_9[i]
                     alpha = mattes[i]
                     if tid == "edit-falando-premium":
                         s = 1.0 + 0.065 * ease_in_out(span(t, 0.0, 4.9))
@@ -1244,8 +1408,8 @@ def _render_from_source(
                     elif tid == "tela-dividida-motion":
                         sp = zoom_arr(rgb, 1.04, dy=285.0)
                         sa = zoom_arr(alpha, 1.04, dy=285.0)
-                        sp[: vh // 2] = np.full((vh // 2, vw, 3), (244, 239, 230), dtype=np.float32)
-                        sp[: vh // 2] = sp[: vh // 2] * (1.0 - sa[: vh // 2]) + zoom_arr(rgb, 1.04, dy=285.0)[: vh // 2] * sa[: vh // 2]
+                        top_sa = sa[: vh // 2]
+                        sp[: vh // 2] = split_top_bg * (1.0 - top_sa) + sp[: vh // 2] * top_sa
                         im = Image.fromarray(np.clip(sp, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
                         val = round(312 * ease_out(span(t, 0.1, 2.2)))
                         tracked_text(im, (56, 168), f"+{val}%", "satoshi_black", 66, (22, 24, 30, 255), anchor="lm")
@@ -1269,22 +1433,21 @@ def _render_from_source(
                         if 1.76 <= t < 3.72 and ui_arr is not None:
                             im = Image.fromarray(np.clip(ui_arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
                         else:
-                            arr = cinema_grade(frames_16[i])
+                            arr = graded_16[i]
                             im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
                         tracked_text(im, (ww * 0.5, wh * 0.8), "CORTA NO RITMO", "satoshi_black", 42, (239, 232, 210, 250), shadow_alpha=200)
                     else:  # depoimento-historia
-                        arr = cinema_grade(frames_16[i] if t < 2.45 else zoom_arr(frames_16_b[min(29, int((t - 2.45) * work_fps))], 1.34))
+                        arr = graded_16[i] if t < 2.45 else cinema_grade(zoom_arr(frames_16_b[min(29, int((t - 2.45) * work_fps))], 1.34))
                         im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
                         tracked_text(im, (60, wh - 92), "Lucas Mendes", "dm_serif_italic", 30, (244, 238, 224, 250), anchor="lm", shadow_alpha=150)
 
-                im.convert("RGB").save(fdir / f"f{i:03d}.png", compress_level=1)
+                rgb_im = im.convert("RGB")
+                if keep_frames:
+                    rgb_im.save(keep / f"f{i:03d}.png", compress_level=1)
+                chunks.append(rgb_im.tobytes())
 
             out = OUT / f"{tid}.webp"
-            encode_webp(fdir, out, is_wide=is_wide, in_fps=work_fps)
-            if keep_frames:
-                keep = OUT / f".frames-{tid}"
-                shutil.rmtree(keep, ignore_errors=True)
-                shutil.copytree(fdir, keep)
+            encode_webp_raw(b"".join(chunks), out, is_wide=is_wide, in_fps=work_fps, src_size=(ww, wh) if is_wide else (vw, vh))
             print(f"{out.relative_to(ROOT)}  {out.stat().st_size / 1024:.0f} KB")
     return 0
 
@@ -1314,20 +1477,14 @@ def main() -> int:
             args.fonts_dir,
             args.keep_frames,
         )
-    for tid in ids:
-        scene = SCENES[tid]
-        is_wide = tid in ("motion-kinetic-type", "promo-lancamento", "depoimento-historia")
-        with tempfile.TemporaryDirectory(prefix=f"vt-{tid}-") as tmp:
-            frames = Path(tmp)
-            for i in range(FRAMES):
-                scene(i).save(frames / f"f{i:03d}.png", optimize=False, compress_level=1)
-            out = OUT / f"{tid}.webp"
-            encode_webp(frames, out, is_wide=is_wide)
-            if args.keep_frames:
-                keep = OUT / f".frames-{tid}"
-                shutil.rmtree(keep, ignore_errors=True)
-                shutil.copytree(frames, keep)
-        print(f"{out.relative_to(ROOT)}  {out.stat().st_size / 1024:.0f} KB")
+    if len(ids) == 1:
+        tid, size = _render_scene_template((ids[0], args.keep_frames))
+        print(f"{(OUT / f'{tid}.webp').relative_to(ROOT)}  {size / 1024:.0f} KB")
+    else:
+        workers = min(len(ids), os.cpu_count() or 4)
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
+            for tid, size in ex.map(_render_scene_template, [(tid, args.keep_frames) for tid in ids]):
+                print(f"{(OUT / f'{tid}.webp').relative_to(ROOT)}  {size / 1024:.0f} KB")
     return 0
 
 

@@ -79,15 +79,24 @@ export {
   type LiveJobDeps,
   liveJobHandlers,
 } from "./jobs";
-export {
-  exportLive,
-  type LiveExportFormat,
-  type OfficePreview,
-  officeLiveExporter,
-  officePreview,
-  openAsLive,
-  writeLiveExport,
-} from "./office";
+
+import type * as LiveOffice from "./office";
+
+export type { LiveExportFormat, OfficePreview } from "./office";
+
+let liveOfficePromise: Promise<typeof LiveOffice> | null = null;
+const loadLiveOffice = () => (liveOfficePromise ??= import("./office"));
+
+export const officePreview: typeof LiveOffice.officePreview = (...args) =>
+  loadLiveOffice().then((m) => m.officePreview(...args));
+export const openAsLive: typeof LiveOffice.openAsLive = (...args) =>
+  loadLiveOffice().then((m) => m.openAsLive(...args));
+export const writeLiveExport: typeof LiveOffice.writeLiveExport = (...args) =>
+  loadLiveOffice().then((m) => m.writeLiveExport(...args));
+export const exportLive: typeof LiveOffice.exportLive = (...args) =>
+  loadLiveOffice().then((m) => m.exportLive(...args));
+export const officeLiveExporter: typeof LiveOffice.officeLiveExporter = (input) =>
+  loadLiveOffice().then((m) => m.officeLiveExporter(input));
 export {
   bringMadePicture,
   type MadePicture,
@@ -119,7 +128,7 @@ export {
   sanitizeSvg,
   setSvgRasterizer,
 } from "./svg";
-export { enableSvgRasterizer } from "./svg-raster";
+export const enableSvgRasterizer = (): Promise<boolean> => import("./svg-raster").then((m) => m.enableSvgRasterizer());
 export {
   carriesLiveFile,
   createLiveFileToolSource,

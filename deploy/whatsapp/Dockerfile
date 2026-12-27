@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # The `whatsapp` service of docker-compose.yml: Evolution Go (Apache-2.0), the gateway that keeps each number's
 # WhatsApp Web session (docs/adr/doug-0001-whatsapp-numbers.md). Built from the fork the app's adapter was written
 # against, at a fixed commit, with whatsmeow (MPL-2.0, go.mau.fi/whatsmeow) taken from its own repository at a fixed
@@ -22,15 +23,19 @@ RUN apk add --no-cache git clang lld
 WORKDIR /build
 RUN git init -q . && git remote add origin "$EVOLUTION_GO_REPO" \
   && git fetch -q --depth 1 origin "$EVOLUTION_GO_COMMIT" && git checkout -q FETCH_HEAD
-COPY whatsmeow-api.patch voice-waveform.patch quoted-message.patch /tmp/
 # The fork's go.mod points whatsmeow at its submodule; the module's own release replaces it, checked against
-# sum.golang.org like every other module.
-RUN git apply /tmp/whatsmeow-api.patch /tmp/voice-waveform.patch /tmp/quoted-message.patch \
-  && go mod edit -dropreplace go.mau.fi/whatsmeow -droprequire go.mau.fi/whatsmeow \
-  && go get "go.mau.fi/whatsmeow@$WHATSMEOW_VERSION" && go mod tidy && go mod download
+# sum.golang.org like every other module. Download modules before applying local patches so patch edits hit cache.
+RUN --mount=type=cache,target=/go/pkg/mod \
+  go mod edit -dropreplace go.mau.fi/whatsmeow -droprequire go.mau.fi/whatsmeow \
+  && go get "go.mau.fi/whatsmeow@$WHATSMEOW_VERSION" && go mod download
+COPY whatsmeow-api.patch voice-waveform.patch quoted-message.patch /tmp/
+RUN --mount=type=cache,target=/go/pkg/mod \
+  git apply /tmp/whatsmeow-api.patch /tmp/voice-waveform.patch /tmp/quoted-message.patch \
+  && go mod tidy
 ARG TARGETPLATFORM
 RUN xx-apk add --no-cache gcc musl-dev libjpeg-turbo-dev libwebp-dev
-RUN CGO_ENABLED=1 xx-go build -buildvcs=false -ldflags "-X main.version=$(cat VERSION)-dougbot" -o server ./cmd/evolution-go \
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+  CGO_ENABLED=1 xx-go build -buildvcs=false -ldflags "-s -w -X main.version=$(cat VERSION)-dougbot" -o server ./cmd/evolution-go \
   && xx-verify server
 
 FROM alpine:3.19

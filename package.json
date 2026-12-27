@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "bun run --filter '@dougbot/server' --filter '@dougbot/web' dev",
     "start": "bun run --filter '@dougbot/server' start",
-    "build": "bun run --filter '@dougbot/web' build && bun run --filter '@dougbot/server' build",
+    "build": "bun run --filter '@dougbot/web' --filter '@dougbot/server' build",
     "test": "bun test",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",

@@ -25,12 +25,6 @@ import {
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import {
-  expiredLinkScript,
-  expiredLinkScriptPowerShell,
-  installScript,
-  installScriptPowerShell,
-} from "../../runner/install-script";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError, errorResponse } from "../http/errors";
 import {
@@ -763,12 +757,16 @@ export function registerConnectScripts(app: OpenAPIHono, deps: AppDeps) {
     }
     const link = await openConnectLink(db, c.req.param("code") ?? "");
     const headers = ps ? PS : SH;
-    if (!link) return c.body(ps ? expiredLinkScriptPowerShell() : expiredLinkScript(), 200, headers);
+    const installer = await import("../../runner/install-script");
+    if (!link)
+      return c.body(ps ? installer.expiredLinkScriptPowerShell() : installer.expiredLinkScript(), 200, headers);
     // Only the code's own letters reach the script, whatever the address said.
     const code = normalizeUserCode(c.req.param("code") ?? "");
     const options = { link: `${code.slice(0, 4)}-${code.slice(4)}` };
     return c.body(
-      ps ? installScriptPowerShell(config.PUBLIC_URL, options) : installScript(config.PUBLIC_URL, options),
+      ps
+        ? installer.installScriptPowerShell(config.PUBLIC_URL, options)
+        : installer.installScript(config.PUBLIC_URL, options),
       200,
       headers,
     );

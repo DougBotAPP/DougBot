@@ -20,6 +20,7 @@ MAX_TICKET_BYTES = 1_200_000
 MAX_AHEAD_SECONDS = 900
 MAX_TIMEOUT = 3600
 KEEP_USED_SECONDS = 86400
+PRUNE_EVERY_SECONDS = 600
 
 
 def fail(message, code=126):
@@ -80,18 +81,32 @@ def spend(nonce):
     os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
     used = os.path.join(STATE_DIR, "used")
     os.makedirs(used, mode=0o700, exist_ok=True)
-    now = time.time()
-    for name in os.listdir(used):
-        p = os.path.join(used, name)
-        try:
-            if now - os.stat(p).st_mtime > KEEP_USED_SECONDS:
-                os.unlink(p)
-        except OSError:
-            pass
     try:
         os.close(os.open(os.path.join(used, nonce), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     except FileExistsError:
         fail("this approval was already used")
+    now = time.time()
+    marker = os.path.join(STATE_DIR, ".last_prune")
+    try:
+        if now - os.stat(marker).st_mtime < PRUNE_EVERY_SECONDS:
+            return
+    except OSError:
+        pass
+    try:
+        with os.scandir(used) as it:
+            for entry in it:
+                try:
+                    if now - entry.stat(follow_symlinks=False).st_mtime > KEEP_USED_SECONDS:
+                        os.unlink(entry.path)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    try:
+        os.close(os.open(marker, os.O_CREAT | os.O_WRONLY, 0o600))
+        os.utime(marker, None)
+    except OSError:
+        pass
 
 
 def run(t):

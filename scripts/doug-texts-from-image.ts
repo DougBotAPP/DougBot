@@ -9,8 +9,7 @@
  * layers are read from the last one back, the large ones skipped. Only a sealed bundle is written; the image's plain
  * `.json`, when an image has one, is left where it is. Exits 1 with the reason when the image carries no sealed texts.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isSealedBundle } from "../packages/engine/src/doug-team/sealed-bundle";
@@ -77,6 +76,112 @@ async function registry(ref: ImageRef, token: string, path: string, accept?: str
   return res;
 }
 
+const TAR_TEXT = new TextDecoder();
+
+function readTarString(buf: Uint8Array, start: number, maxLen: number): string {
+  let end = start;
+  const limit = start + maxLen;
+  while (end < limit && buf[end] !== 0) end++;
+  return TAR_TEXT.decode(buf.subarray(start, end));
+}
+
+function parseTarSize(buf: Uint8Array, off: number): number {
+  const first = buf[off + 124] ?? 0;
+  // GNU base-256 binary size encoding
+  if ((first & 0x80) !== 0) {
+    let size = first & 0x7f;
+    for (let i = 1; i < 12; i++) size = size * 256 + (buf[off + 124 + i] ?? 0);
+    return size;
+  }
+  const raw = readTarString(buf, off + 124, 12).trim();
+  return raw ? Number.parseInt(raw, 8) : 0;
+}
+
+function parsePaxHeader(data: Uint8Array): { path?: string; size?: number } {
+  const out: { path?: string; size?: number } = {};
+  let pos = 0;
+  while (pos < data.length) {
+    let space = pos;
+    while (space < data.length && data[space] !== 0x20) space++;
+    if (space >= data.length) break;
+    const len = Number.parseInt(TAR_TEXT.decode(data.subarray(pos, space)), 10);
+    if (!Number.isFinite(len) || len <= 0 || pos + len > data.length) break;
+    const rec = TAR_TEXT.decode(data.subarray(space + 1, pos + len - 1));
+    const eq = rec.indexOf("=");
+    if (eq > 0) {
+      const k = rec.slice(0, eq);
+      const v = rec.slice(eq + 1);
+      if (k === "path") out.path = v;
+      else if (k === "size") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) out.size = n;
+      }
+    }
+    pos += len;
+  }
+  return out;
+}
+
+/** Extracts `target` directly from a gzipped (or plain) POSIX/GNU/PAX tar layer in memory, or null if absent. */
+export function extractFromTarGz(blob: Uint8Array, target = IN_LAYER): Uint8Array | null {
+  let tar: Uint8Array;
+  if (blob.length >= 2 && blob[0] === 0x1f && blob[1] === 0x8b) {
+    try {
+      tar = Bun.gunzipSync(blob);
+    } catch {
+      return null;
+    }
+  } else if (blob.length >= 512 && readTarString(blob, 257, 5) === "ustar") {
+    tar = blob;
+  } else {
+    return null;
+  }
+  let off = 0;
+  let longName: string | null = null;
+  let paxPath: string | null = null;
+  let paxSize: number | null = null;
+  while (off + 512 <= tar.length) {
+    let zero = true;
+    for (let i = 0; i < 512; i++) {
+      if (tar[off + i] !== 0) {
+        zero = false;
+        break;
+      }
+    }
+    if (zero) break;
+    const nameRaw = readTarString(tar, off, 100);
+    const prefix = readTarString(tar, off + 345, 155);
+    const typeFlag = tar[off + 156];
+    const size = paxSize ?? parseTarSize(tar, off);
+    const dataStart = off + 512;
+    const nextOff = dataStart + Math.ceil(size / 512) * 512;
+    if (dataStart + size > tar.length) break;
+    if (typeFlag === 76 /* 'L' GNU LongLink */) {
+      longName = readTarString(tar, dataStart, size);
+      off = nextOff;
+      continue;
+    }
+    if (typeFlag === 120 /* 'x' PAX next-file header */) {
+      const pax = parsePaxHeader(tar.subarray(dataStart, dataStart + size));
+      if (pax.path !== undefined) paxPath = pax.path;
+      if (pax.size !== undefined) paxSize = pax.size;
+      off = nextOff;
+      continue;
+    }
+    if (typeFlag === 103 /* 'g' PAX global header */) {
+      off = nextOff;
+      continue;
+    }
+    const full = (paxPath ?? longName ?? (prefix ? `${prefix}/${nameRaw}` : nameRaw)).replace(/^\.?\//, "");
+    longName = null;
+    paxPath = null;
+    paxSize = null;
+    if (full === target) return tar.slice(dataStart, dataStart + size);
+    off = nextOff;
+  }
+  return null;
+}
+
 /** The sealed texts the image carries, or null when none of its layers has them. */
 export async function sealedTextsOf(image: string): Promise<Uint8Array | null> {
   const ref = parseImage(image);
@@ -87,23 +192,12 @@ export async function sealedTextsOf(image: string): Promise<Uint8Array | null> {
   };
   const linux = linuxManifest(manifest);
   if (linux) manifest = (await (await registry(ref, token, `manifests/${linux}`, ACCEPT)).json()) as typeof manifest;
-  const work = mkdtempSync(join(tmpdir(), "doug-texts-"));
-  try {
-    for (const layer of layersToSearch(manifest)) {
-      const blob = join(work, "layer.tar.gz");
-      writeFileSync(blob, new Uint8Array(await (await registry(ref, token, `blobs/${layer.digest}`)).arrayBuffer()));
-      const listed = Bun.spawnSync(["tar", "-tzf", blob], { stdout: "pipe", stderr: "ignore" });
-      if (!listed.success || !listed.stdout.toString().split("\n").includes(IN_LAYER)) continue;
-      const out = join(work, "out");
-      mkdirSync(out);
-      const taken = Bun.spawnSync(["tar", "-xzf", blob, "-C", out, IN_LAYER], { stderr: "inherit" });
-      if (!taken.success) throw new Error(`couldn't take ${IN_LAYER} out of ${layer.digest}`);
-      return new Uint8Array(readFileSync(join(out, IN_LAYER)));
-    }
-    return null;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+  for (const layer of layersToSearch(manifest)) {
+    const blob = new Uint8Array(await (await registry(ref, token, `blobs/${layer.digest}`)).arrayBuffer());
+    const found = extractFromTarGz(blob, IN_LAYER);
+    if (found) return found;
   }
+  return null;
 }
 
 if (import.meta.main) {

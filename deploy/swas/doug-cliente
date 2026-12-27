@@ -247,7 +247,7 @@ rede_do_cliente() { printf '10.64.%s' "$((10#$1))"; }
 # contra o DOUG_UID dos outros clientes. Escreve o uid; o que o impede sai com a causa.
 # <pasta a ignorar> é a do próprio cliente, que já pode ter o uid no .env.
 confere_uid() { # <codigo> [<pasta a ignorar>]
-  local uid arq dono env
+  local uid arq dono env linha
   uid=$((UID_BASE + 10#$1))
   arq=$ETC_DIR/passwd
   if [[ -r $arq ]]; then
@@ -267,7 +267,12 @@ confere_uid() { # <codigo> [<pasta a ignorar>]
   for env in "$RAIZ"/*/.env; do
     [[ -f $env ]] || continue
     [[ -n ${2:-} && $env == "$2/.env" ]] && continue
-    [[ $(env_valor "$env" DOUG_UID) != "$uid" ]] || erro "o uid $uid já é o DOUG_UID do cliente de ${env%/.env} (DOUG_UID_BASE mudou desde então?)"
+    while IFS= read -r linha || [[ -n $linha ]]; do
+      if [[ $linha == DOUG_UID=* ]]; then
+        [[ ${linha#DOUG_UID=} != "$uid" ]] || erro "o uid $uid já é o DOUG_UID do cliente de ${env%/.env} (DOUG_UID_BASE mudou desde então?)"
+        break
+      fi
+    done <"$env"
   done
   printf '%s' "$uid"
 }
@@ -638,15 +643,23 @@ caddy_tira() { # <slug>
 # As portas que já têm dono: as do registro e as de todo .env de pasta de cliente, mesmo o do
 # cliente que foi começado e ainda não foi registrado (caiu antes do fim).
 portas_tomadas() { # [<pasta a ignorar>]
-  local env p out=" "
+  local env c linha p out=" "
   if [[ -f $REGISTRO ]]; then
-    out+=$(awk -F'\t' '{ printf "%s ", $4 }' "$REGISTRO")
+    while IFS=$'\t' read -r c _ _ p _ || [[ -n ${c:-} ]]; do
+      [[ -z ${c:-} || $c == \#* || -z ${p:-} ]] && continue
+      out+="$p "
+    done <"$REGISTRO"
   fi
   for env in "$RAIZ"/*/.env; do
     [[ -f $env ]] || continue
     [[ -n ${1:-} && $env == "$1/.env" ]] && continue
-    p=$(env_valor "$env" DOUG_HOST_PORT)
-    [[ -z $p ]] || out+="$p "
+    while IFS= read -r linha || [[ -n $linha ]]; do
+      if [[ $linha == DOUG_HOST_PORT=* ]]; then
+        p=${linha#DOUG_HOST_PORT=}
+        [[ -z $p ]] || out+="$p "
+        break
+      fi
+    done <"$env"
   done
   printf '%s' "$out"
 }
@@ -739,12 +752,23 @@ pastas_de_clientes() { # [<pasta a ignorar>]
 # ficar presa nisso; depois da trava só se mede o que apareceu nesse meio-tempo.
 declare -A USADO_KB=()
 mede_clientes() { # [<pasta a ignorar>]
-  local d kb
+  local d du_out val path
+  local -a dirs=()
   while IFS= read -r d; do
     [[ -n $d ]] || continue
-    kb=$(usado_kb "$d") || erro "não consegui medir $d/dados (rode como root)"
-    USADO_KB[$d]=$kb
+    if [[ -d $d/dados ]]; then
+      dirs+=("$d/dados")
+    else
+      USADO_KB[$d]=0
+    fi
   done < <(pastas_de_clientes "${1:-}")
+  if ((${#dirs[@]} > 0)); then
+    du_out=$(du -sk -- "${dirs[@]}" 2>/dev/null) || erro "não consegui medir os dados dos clientes (rode como root)"
+    while IFS=$'\t' read -r val path; do
+      [[ $val =~ ^[0-9]+$ ]] || erro "não consegui medir $path (rode como root)"
+      USADO_KB[${path%/dados}]=$val
+    done <<<"$du_out"
+  fi
 }
 
 # Cabe a cota deste cliente, além do que os clientes de hoje ainda podem usar da cota deles? O
@@ -1140,36 +1164,42 @@ cmd_compose() {
 
 # ─── lista ───────────────────────────────────────────────────────────────────
 
-estado_de() { # <codigo> <pasta>
-  local n
-  [[ -f $2/compose.yml ]] || {
-    printf 'sem pasta'
-    return
-  }
-  tem_docker || {
-    printf '?'
-    return
-  }
-  n=$(compose "$1" "$2" ps --status running -q 2>/dev/null | wc -l | tr -d ' ') || n="?"
-  case $n in
-    0) printf 'parado' ;;
-    '?') printf '?' ;;
-    1) printf 'parcial' ;;
-    *) printf 'no ar' ;;
-  esac
-}
-
 cmd_lista() {
   ((${#POSICIONAIS[@]} == 0)) || erro "uso: doug-cliente lista"
   if [[ ! -s $REGISTRO ]]; then
     diz "Nenhum cliente em $REGISTRO."
     return 0
   fi
+  declare -A rodando=()
+  local tem_dk=0 ps_ok=0 proj ps_out
+  if tem_docker; then
+    tem_dk=1
+    if ps_out=$(dk ps --filter status=running --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null); then
+      ps_ok=1
+      while IFS= read -r proj; do
+        [[ -n $proj ]] || continue
+        rodando[$proj]=$((${rodando[$proj]:-0} + 1))
+      done <<<"$ps_out"
+    fi
+  fi
   printf '%-6s %-24s %-30s %-6s %-9s %s\n' CÓDIGO SLUG NOME PORTA ESTADO IMAGEM
-  local codigo slug nome porta imagem
+  local codigo slug nome porta imagem pasta n est
   while IFS=$'\t' read -r codigo slug nome porta imagem _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
-    printf '%-6s %-24s %-30s %-6s %-9s %s\n' "$codigo" "$slug" "${nome:0:30}" "$porta" "$(estado_de "$codigo" "$RAIZ/$codigo-$slug")" "$imagem"
+    pasta=$RAIZ/$codigo-$slug
+    if [[ ! -f $pasta/compose.yml ]]; then
+      est='sem pasta'
+    elif ((!tem_dk || !ps_ok)); then
+      est='?'
+    else
+      n=${rodando["doug-$codigo"]:-0}
+      case $n in
+        0) est='parado' ;;
+        1) est='parcial' ;;
+        *) est='no ar' ;;
+      esac
+    fi
+    printf '%-6s %-24s %-30s %-6s %-9s %s\n' "$codigo" "$slug" "${nome:0:30}" "$porta" "$est" "$imagem"
   done <"$REGISTRO"
 }
 
@@ -1468,18 +1498,34 @@ cmd_religar_proxy() {
   fi
   trava
   proxy_rodando || erro "o contêiner do proxy $PROXY_CONTAINER não está rodando (ou não existe): inicie-o (docker start $PROXY_CONTAINER) e rode de novo; não liguei nem recarreguei nada"
+  declare -A redes_exist=() proxy_redes=()
+  local rn redes_out proxy_redes_out
+  if redes_out=$(dk network ls --format '{{.Name}}' 2>/dev/null); then
+    while IFS= read -r rn; do
+      [[ -n $rn ]] && redes_exist[$rn]=1
+    done <<<"$redes_out"
+  fi
+  if proxy_redes_out=$(dk inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$PROXY_CONTAINER" 2>/dev/null); then
+    for rn in $proxy_redes_out; do
+      proxy_redes[$rn]=1
+    done
+  fi
   local codigo slug ligados=0 falhas=() recarregou=1
   while IFS=$'\t' read -r codigo slug _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
     valida_codigo "$codigo"
-    if ! rede_existe "$codigo"; then
+    if [[ -z ${redes_exist["doug-$codigo"]:-} ]]; then
       aviso "a rede doug-$codigo de $slug não existe (cliente parado e derrubado, ou que nunca subiu): pulei (doug-cliente iniciar $codigo)"
       falhas+=("$codigo-$slug (sem rede)")
       continue
     fi
-    if liga_proxy_rede "$codigo"; then
+    if [[ -n ${proxy_redes["doug-$codigo"]:-} ]]; then
+      ligados=$((ligados + 1))
+    elif dk network connect --ip "$(rede_do_cliente "$codigo").2" "doug-$codigo" "$PROXY_CONTAINER"; then
+      proxy_redes["doug-$codigo"]=1
       ligados=$((ligados + 1))
     else
+      printf 'doug-cliente: não consegui ligar o contêiner %s à rede doug-%s (confira o nome em DOUG_PROXY_CONTAINER: docker ps)\n' "$PROXY_CONTAINER" "$codigo" >&2
       falhas+=("$codigo-$slug (não liga)")
     fi
   done <"$REGISTRO"
@@ -1601,19 +1647,47 @@ cmd_cota() {
     diz "Nenhum cliente em $REGISTRO."
     return 0
   fi
-  local acima=0 achou=0 codigo slug kb situacao
-  printf '%-6s %-24s %10s %10s %6s  %s\n' CÓDIGO SLUG USADO COTA '%' SITUAÇÃO
+  local acima=0 achou=0 codigo slug kb d du_out val path
+  local -a cods=() slugs=() dirs=()
+  declare -A kbs=()
   while IFS=$'\t' read -r codigo slug _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
     [[ -z $so || $codigo == "$so" ]] || continue
     achou=1
-    kb=$(usado_kb "$RAIZ/$codigo-$slug") || erro "não consegui medir $RAIZ/$codigo-$slug/dados (rode como root: o Postgres do cliente só o root lê)"
-    situacao=$(awk -v kb="$kb" -v cota="$COTA_GB" 'BEGIN { p = kb / (cota * 1048576) * 100; print (p > 100 ? "ACIMA DA COTA" : (p >= 80 ? "perto do limite" : "ok")) }')
-    [[ $situacao == "ACIMA DA COTA" ]] && acima=1
-    awk -v c="$codigo" -v s="$slug" -v kb="$kb" -v cota="$COTA_GB" -v sit="$situacao" \
-      'BEGIN { printf "%-6s %-24s %7.2f GB %7.2f GB %5.0f%%  %s\n", c, s, kb / 1048576, cota, kb / (cota * 1048576) * 100, sit }'
+    cods+=("$codigo")
+    slugs+=("$slug")
+    d=$RAIZ/$codigo-$slug/dados
+    if [[ -d $d ]]; then
+      dirs+=("$d")
+    else
+      kbs[$d]=0
+    fi
   done <"$REGISTRO"
   [[ -z $so || $achou == 1 ]] || erro "o cliente $so não está em $REGISTRO"
+  if ((${#dirs[@]} > 0)); then
+    du_out=$(du -sk -- "${dirs[@]}" 2>/dev/null) || erro "não consegui medir os dados dos clientes (rode como root: o Postgres do cliente só o root lê)"
+    while IFS=$'\t' read -r val path; do
+      [[ $val =~ ^[0-9]+$ ]] || erro "não consegui medir $path (rode como root: o Postgres do cliente só o root lê)"
+      kbs[$path]=$val
+    done <<<"$du_out"
+  fi
+  printf '%-6s %-24s %10s %10s %6s  %s\n' CÓDIGO SLUG USADO COTA '%' SITUAÇÃO
+  local i linhas=""
+  for ((i = 0; i < ${#cods[@]}; i++)); do
+    d=$RAIZ/${cods[i]}-${slugs[i]}/dados
+    kb=${kbs[$d]:-0}
+    linhas+="${cods[i]}"$'\t'"${slugs[i]}"$'\t'"$kb"$'\n'
+  done
+  if [[ -n $linhas ]]; then
+    local rc=0
+    awk -F'\t' -v cota="$COTA_GB" '{
+      p = $3 / (cota * 1048576) * 100
+      sit = (p > 100 ? "ACIMA DA COTA" : (p >= 80 ? "perto do limite" : "ok"))
+      if (sit == "ACIMA DA COTA") acima = 1
+      printf "%-6s %-24s %7.2f GB %7.2f GB %5.0f%%  %s\n", $1, $2, $3 / 1048576, cota, p, sit
+    } END { exit (acima ? 3 : 0) }' <<<"${linhas%$'\n'}" || rc=$?
+    ((rc == 3)) && acima=1
+  fi
   # 3: algum cliente passou da cota (para um alerta ler o código de saída).
   ((acima == 0)) || return 3
 }

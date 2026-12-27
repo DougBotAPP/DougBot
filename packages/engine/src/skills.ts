@@ -12,7 +12,6 @@ import { mapInBatches } from "./batches";
 import { cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
-import { SKILL_FILES } from "./doug-team/files.gen";
 import { dougSkillHere } from "./doug-team/texts";
 import {
   ConflictError,
@@ -2313,8 +2312,14 @@ export async function listSkillRevisions(db: Database, orgId: string, skillId: s
  * out, docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03) and the workspace added nothing to is
  * neither listed to the agent nor loaded; its row stays, and it is back when the text is.
  */
+let houseSkillFiles: Readonly<Record<string, string>> | null = null;
+const isKnownHouseSkill = (slug: string): boolean => {
+  houseSkillFiles ??= (require("./doug-team/files.gen") as typeof import("./doug-team/files.gen")).SKILL_FILES;
+  return Object.hasOwn(houseSkillFiles, slug);
+};
+
 const hasText = (skill: { houseSkill: string | null }, own: boolean) =>
-  own || skill.houseSkill === null || !Object.hasOwn(SKILL_FILES, skill.houseSkill) || dougSkillHere(skill.houseSkill);
+  own || skill.houseSkill === null || !isKnownHouseSkill(skill.houseSkill) || dougSkillHere(skill.houseSkill);
 
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
