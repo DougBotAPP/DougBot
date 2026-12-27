@@ -1,4 +1,4 @@
-import { type HomeWidgetSpec, validateHomeWidgetSpec } from "./spec";
+import type { HomeWidgetSpec } from "./spec";
 
 export interface HomeWidgetTemplate {
   id: string;
@@ -37,7 +37,8 @@ const CONNECTOR_PEDIDOS = {
   bgWarn: "Permita só se confiar neste widget. Ele pode rodar mesmo com o DougBot fechado.",
 };
 
-const rawTemplates: HomeWidgetTemplate[] = [
+/** Templates shown in the gallery and served by GET /home-widgets/templates. */
+export const HOME_WIDGET_TEMPLATES: readonly HomeWidgetTemplate[] = [
   {
     id: "placar",
     name: "Placar do jogo",
@@ -55,11 +56,10 @@ const rawTemplates: HomeWidgetTemplate[] = [
       template: "placar",
       skin: "ink",
       example: true,
-      connector: null,
       stateSchema: {
-        wins: { type: "counter", initial: 4, min: 0, max: 99, label: "Nosso time" },
-        losses: { type: "counter", initial: 2, min: 0, max: 99, label: "Outro time" },
-        p_hist: { type: "list", initial: ["W", "W", "L", "W", "L", "W"], maxItems: 20, maxLength: 8 },
+        wins: { type: "counter", label: "Nosso time", min: 0, max: 99, initial: 4 },
+        losses: { type: "counter", label: "Outro time", min: 0, max: 99, initial: 2 },
+        p_hist: { type: "list", maxItems: 20, initial: ["W", "W", "L", "W", "L", "W"] },
       },
       actions: {
         win: { kind: "state", label: "Nosso time +1", ops: [{ op: "inc", path: "wins", by: 1 }] },
@@ -72,6 +72,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "p3", type: "counter", label: "Outro time", key: "losses" },
         { id: "p4", type: "button", label: "Zerar placar", action: "reset", actionKey: "reset" },
       ],
+      manifest: { uses: [], ai: false, actions: [] },
     },
   },
   {
@@ -119,6 +120,11 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "r4", type: "button", label: "Entrar na chamada", action: "open_url", actionKey: "join" },
         { id: "r5", type: "button", label: "Perguntar à IA", action: "ask", actionKey: "ask" },
       ],
+      manifest: {
+        uses: [{ connectorId: "agenda", scope: "read" }, { host: "agenda.exemplo.com" }, { host: "api.exemplo.com" }],
+        ai: true,
+        actions: [],
+      },
     },
   },
   {
@@ -138,19 +144,17 @@ const rawTemplates: HomeWidgetTemplate[] = [
       template: "agua",
       skin: "paper",
       example: true,
-      connector: null,
       stateSchema: {
-        agua: { type: "counter", initial: 3, min: 0, max: 20, label: "Copos hoje" },
-        goal: { type: "counter", initial: 8, min: 1, max: 16, label: "Meta" },
+        agua: { type: "counter", label: "Copos hoje", min: 0, max: 20, initial: 3 },
+        goal: { type: "counter", label: "Meta", min: 1, max: 16, initial: 8 },
         habits: {
           type: "list",
+          maxItems: 12,
           initial: [
             { t: "Alongar 5 min", done: true },
             { t: "Caminhar 20 min", done: false },
             { t: "Dormir 8 h", done: false },
           ],
-          maxItems: 12,
-          maxLength: 120,
         },
       },
       actions: {
@@ -163,6 +167,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "a2", type: "number", label: "Copos hoje", bind: "agua" },
         { id: "a3", type: "progress", label: "Meta de hoje", key: "agua", max: 8 },
       ],
+      manifest: { uses: [], ai: false, actions: [] },
     },
   },
   {
@@ -251,6 +256,11 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "d3", type: "button", label: "Perguntar aos pedidos", action: "ask", actionKey: "ask" },
         { id: "d4", type: "button", label: "Marcar #1043 como enviado", action: "write", actionKey: "mark_sent" },
       ],
+      manifest: {
+        uses: [{ connectorId: "pedidos", scope: "read_write" }, { host: "planilha.exemplo.com" }],
+        ai: true,
+        actions: ["d4", "mark_sent"],
+      },
     },
   },
   {
@@ -270,10 +280,10 @@ const rawTemplates: HomeWidgetTemplate[] = [
       template: "mercado",
       skin: "ok",
       example: true,
-      connector: null,
       stateSchema: {
         items: {
           type: "list",
+          maxItems: 50,
           initial: [
             { id: "m1", t: "Bananas", aisle: "Feira", done: false },
             { id: "m2", t: "Maçãs", aisle: "Feira", done: true },
@@ -283,10 +293,8 @@ const rawTemplates: HomeWidgetTemplate[] = [
             { id: "m6", t: "Arroz", aisle: "Mercearia", done: false },
             { id: "m7", t: "Café", aisle: "Mercearia", done: false },
           ],
-          maxItems: 50,
-          maxLength: 120,
         },
-        pao: { type: "bool", initial: false, label: "Pão" },
+        pao: { type: "bool", label: "Pão", initial: false },
       },
       actions: {
         add_item: { kind: "state", label: "Adicionar item", ops: [] },
@@ -297,6 +305,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "g3", type: "check", label: "Pão", key: "pao" },
         { id: "g4", type: "button", label: "Adicionar item", action: "state", actionKey: "add_item" },
       ],
+      manifest: { uses: [], ai: false, actions: [] },
     },
   },
   {
@@ -316,18 +325,16 @@ const rawTemplates: HomeWidgetTemplate[] = [
       template: "contagem",
       skin: "ink",
       example: true,
-      connector: null,
       dataSchema: { targetDate: "datetime" },
       stateSchema: {
         marcos: {
           type: "list",
+          maxItems: 20,
           initial: [
             { t: "Reservar hospedagem", done: true },
             { t: "Comprar passagem", done: false },
             { t: "Fazer as malas", done: false },
           ],
-          maxItems: 20,
-          maxLength: 120,
         },
       },
       actions: {},
@@ -336,6 +343,7 @@ const rawTemplates: HomeWidgetTemplate[] = [
         { id: "c2", type: "number", label: "Faltam (dias)", compute: "countdown" },
         { id: "c3", type: "text", style: "meta", text: "15 de janeiro de 2027 · exemplo" },
       ],
+      manifest: { uses: [], ai: false, actions: [] },
     },
   },
   {
@@ -355,18 +363,16 @@ const rawTemplates: HomeWidgetTemplate[] = [
       template: "habitos",
       skin: "paper",
       example: true,
-      connector: null,
       stateSchema: {
         habits: {
           type: "list",
+          maxItems: 12,
           initial: [
             { t: "Beber 8 copos de água", done: false },
             { t: "Alongar 5 min", done: false },
             { t: "Caminhar 20 min", done: false },
             { t: "Dormir 8 h", done: false },
           ],
-          maxItems: 12,
-          maxLength: 120,
         },
       },
       actions: {
@@ -387,22 +393,10 @@ const rawTemplates: HomeWidgetTemplate[] = [
         },
         { id: "h3", type: "button", label: "Limpar checks de hoje", action: "reset", actionKey: "reset" },
       ],
+      manifest: { uses: [], ai: false, actions: [] },
     },
   },
 ];
-
-function validated(template: HomeWidgetTemplate): HomeWidgetTemplate {
-  const checked = validateHomeWidgetSpec(template.spec);
-  if (!checked.ok) {
-    throw new Error(
-      `Invalid built-in home widget template ${template.id}: ${checked.errors.map((e) => `${e.path} ${e.message}`).join("; ")}`,
-    );
-  }
-  return { ...template, spec: checked.value };
-}
-
-/** Templates shown in the gallery and served by GET /home-widgets/templates. */
-export const HOME_WIDGET_TEMPLATES: readonly HomeWidgetTemplate[] = rawTemplates.map(validated);
 
 /** Kept for compatibility: the extra fixture now lives in the gallery too. */
 export const HOME_WIDGET_EXTRA_TEMPLATES: readonly HomeWidgetTemplate[] = [];
@@ -417,31 +411,27 @@ export function homeWidgetTemplate(id: string): HomeWidgetTemplate | null {
 }
 
 /** A blank local widget for the visual editor (one title block). */
-export const BLANK_HOME_WIDGET_SPEC: HomeWidgetSpec = (() => {
-  const checked = validateHomeWidgetSpec({
-    version: 1,
-    title: "Novo widget",
-    icon: "widgets",
-    accent: "lime",
-    platforms: ["ios", "android", "web", "desktop"],
-    kind: "local",
-    template: "custom",
-    skin: "paper",
-    connector: null,
-    stateSchema: {
-      contador: { type: "counter", initial: 0, min: 0, max: 999, label: "Contador" },
-      check: { type: "bool", initial: false, label: "Check" },
-    },
-    actions: {
-      incrementar: { kind: "state", label: "Somar 1", ops: [{ op: "inc", path: "contador", by: 1 }] },
-    },
-    blocks: [
-      { id: "b1", type: "text", style: "title", text: "Novo widget" },
-      { id: "b2", type: "counter", label: "Contador", key: "contador" },
-      { id: "b3", type: "check", label: "Check", key: "check" },
-      { id: "b4", type: "button", label: "Somar 1", action: "state", actionKey: "incrementar" },
-    ],
-  });
-  if (!checked.ok) throw new Error("Blank home widget spec is invalid");
-  return checked.value;
-})();
+export const BLANK_HOME_WIDGET_SPEC: HomeWidgetSpec = {
+  version: 1,
+  title: "Novo widget",
+  accent: "lime",
+  platforms: ["ios", "android", "web", "desktop"],
+  stateSchema: {
+    contador: { type: "counter", label: "Contador", min: 0, max: 999, initial: 0 },
+    check: { type: "bool", label: "Check", initial: false },
+  },
+  actions: {
+    incrementar: { kind: "state", label: "Somar 1", ops: [{ op: "inc", path: "contador", by: 1 }] },
+  },
+  icon: "widgets",
+  kind: "local",
+  template: "custom",
+  skin: "paper",
+  blocks: [
+    { id: "b1", type: "text", style: "title", text: "Novo widget" },
+    { id: "b2", type: "counter", label: "Contador", key: "contador" },
+    { id: "b3", type: "check", label: "Check", key: "check" },
+    { id: "b4", type: "button", label: "Somar 1", action: "state", actionKey: "incrementar" },
+  ],
+  manifest: { uses: [], ai: false, actions: [] },
+};

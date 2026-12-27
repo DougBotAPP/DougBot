@@ -48,13 +48,38 @@ export function avatarSky(color: string | undefined, px: number, dark: boolean):
       c.width = c.height = px;
       const g = c.getContext("2d");
       if (g) {
+        g.fillStyle = top;
+        g.fillRect(0, 0, px, px);
         const n = avatarSkyCells(px);
         const cell = px / n;
-        for (let y = 0; y < n; y++)
-          for (let x = 0; x < n; x++) {
-            g.fillStyle = avatarSkyCell(x, y, n) ? bottom : top;
-            g.fillRect(Math.floor(x * cell), Math.floor(y * cell), Math.ceil(cell), Math.ceil(cell));
+        const invNm1 = 1 / (n - 1);
+        g.fillStyle = bottom;
+        g.beginPath();
+        for (let y = 0; y < n; y++) {
+          const t = y * invNm1 * 1.15 - 0.1;
+          if (t <= 0) continue;
+          const ry = Math.floor(y * cell);
+          const ryEnd = y + 1 < n ? Math.floor((y + 1) * cell) : px;
+          const rh = ryEnd - ry;
+          if (t >= 1) {
+            g.rect(0, ry, px, rh);
+            continue;
           }
+          let x = 0;
+          while (x < n) {
+            if (t <= bayerAt(x, y)) {
+              x++;
+              continue;
+            }
+            const x0 = x;
+            x++;
+            while (x < n && t > bayerAt(x, y)) x++;
+            const rx = Math.floor(x0 * cell);
+            const rxEnd = x < n ? Math.floor(x * cell) : px;
+            g.rect(rx, ry, rxEnd - rx, rh);
+          }
+        }
+        g.fill();
         canvas = c;
       }
     }

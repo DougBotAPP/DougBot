@@ -8,6 +8,7 @@
  */
 import type { CSSProperties } from "react";
 import { type AgentColorName, gradientOf, isHexColor } from "../agent/engine.js";
+import { BoundedMap } from "../bounded-map";
 import { PIXEL_ART } from "../brand/doug";
 import { chartAreaTones, chartInk } from "../sky/chart";
 import { bayerAt, mix } from "../sky/math";
@@ -15,15 +16,26 @@ import { bayerAt, mix } from "../sky/math";
 /** Points per dither cell, as the chat's charts draw them. */
 export const WIDGET_CELL = 2;
 
+const toneCache = new BoundedMap<string, { stroke: string; fill: string }>(128);
+const sliceCache = new BoundedMap<string, string[]>(128);
+const tileVarCache = new BoundedMap<string, CSSProperties>(128);
+
 /** The stroke and the fill of an agent color (the color as `AgentAvatar` takes it: a name or a hex). */
 export function widgetTones(color: string, dark: boolean): { stroke: string; fill: string } {
+  const key = `${color}|${dark ? 1 : 0}`;
+  const hit = toneCache.get(key);
+  if (hit) return hit;
   const c = color as AgentColorName;
+  let result: { stroke: string; fill: string };
   if (!PIXEL_ART) {
     // The bot's color itself; on a light page its lines go darker, to read on white.
     const cor = isHexColor(color) ? color : gradientOf(c)[0];
-    return { stroke: dark ? cor : mix(cor, "#000000", 0.55), fill: cor };
+    result = { stroke: dark ? cor : mix(cor, "#000000", 0.55), fill: cor };
+  } else {
+    result = { stroke: chartInk(c, dark), fill: chartAreaTones(c, dark)[0] };
   }
-  return { stroke: chartInk(c, dark), fill: chartAreaTones(c, dark)[0] };
+  toneCache.set(key, result);
+  return result;
 }
 
 /**
@@ -31,10 +43,13 @@ export function widgetTones(color: string, dark: boolean): { stroke: string; fil
  * tones of it, never another hue (IDENTIDADE.md §4, a bot's color shows where it is).
  */
 export function glassSlices(color: string, dark: boolean): string[] {
+  const key = `${color}|${dark ? 1 : 0}`;
+  const hit = sliceCache.get(key);
+  if (hit) return hit;
   const cor = isHexColor(color) ? color : gradientOf(color as AgentColorName)[0];
   const base = dark ? cor : mix(cor, "#000000", 0.2);
   // Deeper and lighter in turn, so slices side by side (and a chart's second line, the third) stand apart.
-  return [
+  const result = [
     base,
     mix(base, "#000000", 0.4),
     mix(base, "#ffffff", 0.45),
@@ -42,9 +57,11 @@ export function glassSlices(color: string, dark: boolean): string[] {
     mix(base, "#ffffff", 0.7),
     mix(base, dark ? "#ffffff" : "#000000", 0.82),
   ];
+  sliceCache.set(key, result);
+  return result;
 }
 
-const tiles = new Map<string, string>();
+const tiles = new BoundedMap<string, string>(128);
 
 /**
  * A 4×4 Bayer tile of `color` at `density` (0..1, the share of cells lit), as a CSS `url()` of an 8×8 SVG: each
@@ -76,11 +93,16 @@ export function glassTile(color: string): string {
  * the fill, `--wg-tile` the dither tile (`background: var(--wg-tile) 0 0 / 8px 8px`), a wash of glass in DougBot.
  */
 export function widgetTileVars(color: string, dark: boolean): CSSProperties {
+  const key = `${color}|${dark ? 1 : 0}`;
+  const hit = tileVarCache.get(key);
+  if (hit) return hit;
   const { stroke, fill } = widgetTones(color, dark);
-  return {
+  const vars = {
     "--wg-s": stroke,
     "--wg-c": stroke,
     "--wg-f": fill,
     "--wg-tile": PIXEL_ART ? ditherTile(fill) : glassTile(fill),
   } as CSSProperties;
+  tileVarCache.set(key, vars);
+  return vars;
 }

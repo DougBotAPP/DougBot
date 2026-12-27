@@ -61,35 +61,48 @@ export const LOOK_Y = 3;
 const PILL_W = 11;
 const PILL_HALF = (20.8 - PILL_W) / 2;
 const LEAN = (-5 * Math.PI) / 180;
+const LEAN_HX = -PILL_HALF * Math.sin(LEAN);
+const LEAN_HY = PILL_HALF * Math.cos(LEAN);
+
+function buildEyeShapes(i: 0 | 1): Record<DougFaceName, EyeShape> {
+  const x = EYE_X[i];
+  const y = EYE_Y;
+  // The resting pill, leaning as the drawer's (rotate(-5) about its middle).
+  const idle: EyeShape = { x, y, hx: LEAN_HX, hy: LEAN_HY, bx: 0, by: 0, width: PILL_W };
+  // The drawer's `sorri`: from (x − 7.4, y + 4.4) through a control 15.2 above to (x + 7.4, y + 4.4), 5.8 wide.
+  const smile: EyeShape = { x, y: y + 4.4, hx: 7.4, hy: 0, bx: 0, by: -15.2, width: 5.8 };
+  return {
+    idle,
+    happy: smile,
+    wink: i === 1 ? smile : idle,
+    // Closed: the drawer's 18 × 6.8 flat pill, a little low.
+    sleeping: { x, y: y + 1.3, hx: (18 - 6.8) / 2, hy: 0, bx: 0, by: 0, width: 6.8 },
+    // Round and bigger (the drawer's 8.4 × 10.6 ellipse, as a pill that wide).
+    surprised: { x, y: y - 1, hx: 0, hy: (21.2 - 16.8) / 2, bx: 0, by: 0, width: 16.8 },
+    // Aside and a little squeezed, looking at the work (the drawer's `de-lado`), up toward the thought.
+    thinking: { x: x + LOOK_X, y: y - 1.2, hx: 0, hy: (14.6 - PILL_W) / 2, bx: 0, by: 0, width: PILL_W },
+    lookLeft: { x: x - LOOK_X, y: y + 1.2, hx: 0, hy: (14.6 - PILL_W) / 2, bx: 0, by: 0, width: PILL_W },
+    lookRight: { x: x + LOOK_X, y: y + 1.2, hx: 0, hy: (14.6 - PILL_W) / 2, bx: 0, by: 0, width: PILL_W },
+  };
+}
+
+const EYE_SHAPES: readonly [Record<DougFaceName, EyeShape>, Record<DougFaceName, EyeShape>] = [
+  buildEyeShapes(0),
+  buildEyeShapes(1),
+];
 
 /** An eye's shape for a face, `i` 0 for the left eye, 1 for the right. */
 export function eyeShape(face: DougFaceName, i: number): EyeShape {
   "worklet";
-  const x = i === 0 ? EYE_X[0] : EYE_X[1];
-  const y = EYE_Y;
-  // The resting pill, leaning as the drawer's (rotate(-5) about its middle).
-  const pill = (cx: number, cy: number, w: number, half: number, lean: number): EyeShape => ({
-    x: cx,
-    y: cy,
-    hx: -half * Math.sin(lean),
-    hy: half * Math.cos(lean),
-    bx: 0,
-    by: 0,
-    width: w,
-  });
-  // The drawer's `sorri`: from (x − 7.4, y + 4.4) through a control 15.2 above to (x + 7.4, y + 4.4), 5.8 wide.
-  const smile: EyeShape = { x, y: y + 4.4, hx: 7.4, hy: 0, bx: 0, by: -15.2, width: 5.8 };
-  if (face === "happy") return smile;
-  if (face === "wink") return i === 1 ? smile : pill(x, y, PILL_W, PILL_HALF, LEAN);
-  // Closed: the drawer's 18 × 6.8 flat pill, a little low.
-  if (face === "sleeping") return { x, y: y + 1.3, hx: (18 - 6.8) / 2, hy: 0, bx: 0, by: 0, width: 6.8 };
-  // Round and bigger (the drawer's 8.4 × 10.6 ellipse, as a pill that wide).
-  if (face === "surprised") return pill(x, y - 1, 16.8, (21.2 - 16.8) / 2, 0);
-  // Aside and a little squeezed, looking at the work (the drawer's `de-lado`), up toward the thought.
-  if (face === "thinking") return pill(x + LOOK_X, y - 1.2, PILL_W, (14.6 - PILL_W) / 2, 0);
-  if (face === "lookLeft") return pill(x - LOOK_X, y + 1.2, PILL_W, (14.6 - PILL_W) / 2, 0);
-  if (face === "lookRight") return pill(x + LOOK_X, y + 1.2, PILL_W, (14.6 - PILL_W) / 2, 0);
-  return pill(x, y, PILL_W, PILL_HALF, LEAN);
+  const side = i === 0 ? EYE_SHAPES[0] : EYE_SHAPES[1];
+  if (face === "happy") return side.happy;
+  if (face === "wink") return side.wink;
+  if (face === "sleeping") return side.sleeping;
+  if (face === "surprised") return side.surprised;
+  if (face === "thinking") return side.thinking;
+  if (face === "lookLeft") return side.lookLeft;
+  if (face === "lookRight") return side.lookRight;
+  return side.idle;
 }
 
 /** What moves the eyes on top of the face: the look (−1…1 each way), how wide open (1 at rest), the blink (0…1). */

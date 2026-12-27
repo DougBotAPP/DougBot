@@ -35,6 +35,10 @@ export const DOUG_GROUND_URI = uri(DOUG_FACE_ART.logoGround);
 export const DOUG_NIGHT_URI = uri(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024"><stop offset="0" stop-color="#2A2D31"/><stop offset=".45" stop-color="#16171A"/><stop offset="1" stop-color="#08080A"/></linearGradient><radialGradient id="gl" gradientUnits="userSpaceOnUse" cx="655" cy="740" r="560"><stop offset="0" stop-color="#9CFA05" stop-opacity=".2"/><stop offset=".5" stop-color="#9CFA05" stop-opacity=".07"/><stop offset="1" stop-color="#9CFA05" stop-opacity="0"/></radialGradient></defs><rect width="1024" height="1024" fill="url(#g)"/><rect width="1024" height="1024" fill="url(#gl)"/></svg>',
 );
+const DOUG_HEAD_DARK_URI = uri(DOUG_FACE_ART.headDark);
+const DOUG_HEAD_LIGHT_URI = uri(DOUG_FACE_ART.headLight);
+const HIDDEN_POSE: DougPose = { x: 0, y: 0, size: 1, turn: 0, squashX: 1, squashY: 1 };
+const HIDDEN_EYES: DougEyes = { face: "idle", lookX: 0, lookY: 0, blink: 0 };
 
 /** An SVG element with its attributes, appended to `parent` when given. */
 export function el<K extends keyof SVGElementTagNameMap>(
@@ -76,22 +80,32 @@ export interface DougHeadHandle {
  */
 export function createDougHead(parent: Element, material: "black" | "green"): DougHeadHandle {
   const g = el("g", {}, parent);
-  el(
-    "image",
-    { href: uri(material === "green" ? DOUG_FACE_ART.headDark : DOUG_FACE_ART.headLight), width: 120, height: 120 },
-    g,
-  );
+  el("image", { href: material === "green" ? DOUG_HEAD_DARK_URI : DOUG_HEAD_LIGHT_URI, width: 120, height: 120 }, g);
   const eyes = el("g", { transform: `translate(${SOLTA.tx} ${SOLTA.ty}) scale(${SOLTA.scale})` }, g);
   const ink = material === "green" ? "#0A0A0A" : "#FFFFFF";
   const paths = [0, 1].map(() => el("path", { stroke: ink, "stroke-linecap": "round", fill: "none" }, eyes));
   let last = "";
+  let lastShown: boolean | null = null;
+  let lastTransform = "";
+  let lastOpacity = -1;
   return {
     g,
     draw(pose, e, opacity = 1) {
-      g.setAttribute("display", opacity > 0 ? "inline" : "none");
-      if (opacity <= 0) return;
-      g.setAttribute("transform", poseTransform(pose));
-      g.setAttribute("opacity", String(opacity));
+      const shown = opacity > 0;
+      if (shown !== lastShown) {
+        lastShown = shown;
+        g.setAttribute("display", shown ? "inline" : "none");
+      }
+      if (!shown) return;
+      const tr = poseTransform(pose);
+      if (tr !== lastTransform) {
+        lastTransform = tr;
+        g.setAttribute("transform", tr);
+      }
+      if (opacity !== lastOpacity) {
+        lastOpacity = opacity;
+        g.setAttribute("opacity", String(opacity));
+      }
       const key = `${e.face} ${e.lookX.toFixed(3)} ${e.lookY.toFixed(3)} ${e.blink.toFixed(3)}`;
       if (key === last) return;
       last = key;
@@ -123,8 +137,16 @@ export function mountDougStage(svg: SVGSVGElement): DougStageHandle {
   el("feGaussianBlur", { stdDeviation: 0.045 }, floorBlur);
 
   const all = el("g", {}, svg);
-  const floor = el("ellipse", { class: "db-stage__floor", cy: 1.02, rx: 0.27, ry: 0.045, filter: `url(#${id}f)` }, all);
-  const glow = el("rect", { class: "db-stage__glow", width: 1, height: 1, rx: CORNER, filter: `url(#${id}g)` }, all);
+  const floor = el(
+    "ellipse",
+    { class: "db-stage__floor", cy: 1.02, rx: 0.27, ry: 0.045, filter: `url(#${id}f)`, display: "none" },
+    all,
+  );
+  const glow = el(
+    "rect",
+    { class: "db-stage__glow", width: 1, height: 1, rx: CORNER, filter: `url(#${id}g)`, display: "none" },
+    all,
+  );
   const tile = el("g", {}, all);
   el(
     "image",
@@ -142,25 +164,80 @@ export function mountDougStage(svg: SVGSVGElement): DougStageHandle {
   const blackClip = el("g", { "clip-path": `url(#${id}t)` }, all);
   const black = createDougHead(blackClip, "black");
 
+  let lastMiddle = "";
+  let lastTileT = "";
+  let lastTileOp = -1;
+  let lastGlowOp = -1;
+  let lastGlowShown = false;
+  let lastFloorOp = -1;
+  let lastFloorShown = false;
+  let lastFloorCx = Number.NaN;
+  let lastFloorRx = Number.NaN;
+
   return {
     draw(f) {
-      const middle = `translate(${f.landX} ${f.landY}) translate(0.5 0.5) scale(${f.shrink}) translate(0 ${f.lift}) translate(-0.5 -0.5)`;
-      all.setAttribute("transform", middle);
-      const tileT = `translate(0.5 0.5) scale(${f.tile * f.tileTurn} ${f.tile}) translate(-0.5 -0.5)`;
-      tile.setAttribute("transform", tileT);
-      tile.setAttribute("opacity", String(f.tileOpacity));
-      clipRect.setAttribute("transform", tileT);
-      glow.setAttribute("opacity", String(f.glow));
+      const middle =
+        f.landX === 0 && f.landY === 0 && f.shrink === 1 && f.lift === 0
+          ? ""
+          : `translate(${f.landX} ${f.landY}) translate(0.5 0.5) scale(${f.shrink}) translate(0 ${f.lift}) translate(-0.5 -0.5)`;
+      if (middle !== lastMiddle) {
+        lastMiddle = middle;
+        if (middle) all.setAttribute("transform", middle);
+        else all.removeAttribute("transform");
+      }
+      const tileT =
+        f.tile === 1 && f.tileTurn === 1
+          ? ""
+          : `translate(0.5 0.5) scale(${f.tile * f.tileTurn} ${f.tile}) translate(-0.5 -0.5)`;
+      if (tileT !== lastTileT) {
+        lastTileT = tileT;
+        if (tileT) {
+          tile.setAttribute("transform", tileT);
+          clipRect.setAttribute("transform", tileT);
+        } else {
+          tile.removeAttribute("transform");
+          clipRect.removeAttribute("transform");
+        }
+      }
+      if (f.tileOpacity !== lastTileOp) {
+        lastTileOp = f.tileOpacity;
+        tile.setAttribute("opacity", String(f.tileOpacity));
+      }
+      const glowShown = f.glow > 0;
+      if (glowShown !== lastGlowShown) {
+        lastGlowShown = glowShown;
+        glow.setAttribute("display", glowShown ? "inline" : "none");
+      }
+      if (glowShown && f.glow !== lastGlowOp) {
+        lastGlowOp = f.glow;
+        glow.setAttribute("opacity", String(f.glow));
+      }
       const d = f.doug;
       const shown = d !== null && f.dougOpacity > 0;
-      floor.setAttribute("opacity", String(shown ? 0.45 * f.floor * f.outside * f.dougOpacity : 0));
-      if (d) {
-        floor.setAttribute("cx", String(d.x));
-        floor.setAttribute("rx", String(0.27 * Math.max(0.3, f.floor)));
+      const floorOp = shown ? 0.45 * f.floor * f.outside * f.dougOpacity : 0;
+      const floorShown = floorOp > 0;
+      if (floorShown !== lastFloorShown) {
+        lastFloorShown = floorShown;
+        floor.setAttribute("display", floorShown ? "inline" : "none");
+      }
+      if (floorShown && d) {
+        if (floorOp !== lastFloorOp) {
+          lastFloorOp = floorOp;
+          floor.setAttribute("opacity", String(floorOp));
+        }
+        if (d.x !== lastFloorCx) {
+          lastFloorCx = d.x;
+          floor.setAttribute("cx", String(d.x));
+        }
+        const rx = 0.27 * Math.max(0.3, f.floor);
+        if (rx !== lastFloorRx) {
+          lastFloorRx = rx;
+          floor.setAttribute("rx", String(rx));
+        }
       }
       if (!d || !shown) {
-        green.g.setAttribute("display", "none");
-        black.g.setAttribute("display", "none");
+        green.draw(HIDDEN_POSE, HIDDEN_EYES, 0);
+        black.draw(HIDDEN_POSE, HIDDEN_EYES, 0);
         return;
       }
       const eyes = { face: f.face, lookX: f.lookX, lookY: f.lookY, blink: f.blink };

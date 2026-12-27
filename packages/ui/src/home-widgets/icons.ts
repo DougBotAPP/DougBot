@@ -1,8 +1,9 @@
-import { extraIcons } from "../icons/extra";
+import { bootExtraIcons } from "../icons/boot-icons";
 import { sourceIcons } from "../icons/source";
 import type { IconShape } from "../icons/types";
+import { widgetExtraIcons } from "../icons/widget-icons";
 
-const kit = { ...sourceIcons, ...extraIcons };
+const kit = { ...sourceIcons, ...bootExtraIcons, ...widgetExtraIcons };
 /** Widget specs have stable names. Resolve them to the same glyph on both surfaces. */
 export const widgetIcons: Record<string, IconShape[]> = {
   widgets: kit.grid,

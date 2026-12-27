@@ -1,3 +1,5 @@
+import { BoundedMap } from "./bounded-map";
+
 /** The words used to name connector tools on every client and the server. Access decisions live in the engine. */
 export const READ_VERBS: ReadonlySet<string> = new Set([
   "get",
@@ -123,12 +125,17 @@ export const singular = (w: string) =>
         ? w.slice(0, -1)
         : w;
 
+const describedCache = new BoundedMap<string, ToolNameParts & { subject: string }>(512);
+
 /** Readable parts and the subject (the resource the tool is about: `campaign`, `ticket`; `other` when none). */
 export function describeToolName(
   name: string,
   prefix: string | null = null,
   verbFirst = false,
 ): ToolNameParts & { subject: string } {
+  const key = `${name}\0${prefix ?? ""}\0${verbFirst ? 1 : 0}`;
+  const hit = describedCache.get(key);
+  if (hit) return hit;
   let words = nameWords(name);
   if (prefix && words[0] === prefix && words.length > 1) words = words.slice(1);
   // Catalog slugs can explicitly prefer the leading verb ("publish_post").
@@ -136,5 +143,7 @@ export function describeToolName(
   const verb = v >= 0 ? (words[v] ?? null) : null;
   const rest = v >= 0 ? words.filter((_, i) => i !== v) : words;
   const head = rest[0];
-  return { verb, words: rest, subject: head ? singular(head) : "other" };
+  const result = { verb, words: rest, subject: head ? singular(head) : "other" };
+  describedCache.set(key, result);
+  return result;
 }
