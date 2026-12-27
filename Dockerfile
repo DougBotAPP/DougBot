@@ -26,11 +26,29 @@ RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
 # carries none and the build goes on, saying why (also in doug-team-texts.status).
 RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
-# The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
-# would run this machine's binaries against the other platform's, and nothing the server runs needs one.
+# Assemble a server-only runtime tree (/runtime) with only the production workspace graph and built web assets,
+# omitting mobile, desktop, extension, web source/dev tooling, and workspace devDependencies.
+# Re-lock locally from the committed bun.lock so versions stay pinned, then install production deps for the
+# platform the image runs on (amd64 → x64, arm64 → arm64) with no install scripts, and swap /runtime into /app.
 ARG TARGETARCH
-RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
- && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")"
+RUN mkdir -p /runtime/apps/web /runtime/packages /runtime/deploy/update /runtime/scripts \
+ && cp -a apps/server /runtime/apps/server \
+ && cp -a apps/web/dist /runtime/apps/web/dist \
+ && cp -a clients /runtime/clients \
+ && for pkg in adapters client config db engine i18n live modules providers setup tokens ui; do \
+      cp -a "packages/$pkg" "/runtime/packages/$pkg"; \
+    done \
+ && cp -a bun.lock bunfig.toml tsconfig.base.json install.sh docker-compose.yml LICENSE NOTICE /runtime/ \
+ && cp -a deploy/update/doug-update.sh /runtime/deploy/update/doug-update.sh \
+ && cp -a scripts/native-package-data.ts /runtime/scripts/native-package-data.ts \
+ && find /runtime -name node_modules -type d -prune -exec rm -rf {} + \
+ && bun -e 'const fs=require("fs"),p=require("path");const r=JSON.parse(fs.readFileSync("/app/package.json","utf8"));r.workspaces=["apps/server","clients","packages/*"];delete r.devDependencies;delete r.patchedDependencies;fs.writeFileSync("/runtime/package.json",JSON.stringify(r,null,2)+"\n");for(const d of ["apps/server","clients",...["adapters","client","config","db","engine","i18n","live","modules","providers","setup","tokens","ui"].map(x=>"packages/"+x)]){const f=p.join("/runtime",d,"package.json"),j=JSON.parse(fs.readFileSync(f,"utf8"));delete j.devDependencies;fs.writeFileSync(f,JSON.stringify(j,null,2)+"\n");}' \
+ && cd /runtime \
+ && bun install --lockfile-only --ignore-scripts \
+ && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "${TARGETARCH:-x64}")" --production \
+ && cd / \
+ && rm -rf /app \
+ && mv /runtime /app
 
 # Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): the pinned release, compiled from its source. Like Bun above,
 # the compiler runs on the machine that builds: for the other platform it cross-compiles, so an amd64 server doesn't
