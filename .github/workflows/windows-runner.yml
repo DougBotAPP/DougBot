@@ -28,6 +28,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         shell: bash
       - name: Runner tests, one file at a time
@@ -37,16 +43,43 @@ jobs:
           set +e +o pipefail
           mkdir -p ../../qa-out/tests
           : > ../../qa-out/summary.tsv
-          bad=0
-          for f in test/runner/*.test.ts; do
+          max_jobs=4
+          files=(test/runner/*.test.ts)
+          run_one() {
+            local f="$1" n start code pass fail line
             n=$(basename "$f")
             start=$(date +%s)
             timeout 420 bun test "$f" > "../../qa-out/tests/$n.log" 2>&1
             code=$?
             pass=$(grep -oE '^ *[0-9]+ pass' "../../qa-out/tests/$n.log" | tail -1 | tr -dc 0-9)
             fail=$(grep -oE '^ *[0-9]+ fail' "../../qa-out/tests/$n.log" | tail -1 | tr -dc 0-9)
-            [ "$code" -ne 0 ] && bad=$((bad + 1))
-            printf '%s\t%s\t%s\t%s\t%ss\n' "$n" "$code" "${pass:-0}" "${fail:-0}" "$(( $(date +%s) - start ))" | tee -a ../../qa-out/summary.tsv
+            line=$(printf '%s\t%s\t%s\t%s\t%ss\n' "$n" "$code" "${pass:-0}" "${fail:-0}" "$(( $(date +%s) - start ))")
+            printf '%s\n' "$line" > "../../qa-out/tests/$n.tsv"
+            printf '%s\n' "$line"
+          }
+          running=0
+          for f in "${files[@]}"; do
+            run_one "$f" &
+            running=$((running + 1))
+            if [ "$running" -ge "$max_jobs" ]; then
+              wait -n
+              running=$((running - 1))
+            fi
+          done
+          wait
+          bad=0
+          for f in "${files[@]}"; do
+            n=$(basename "$f")
+            tsv="../../qa-out/tests/$n.tsv"
+            if [ -f "$tsv" ]; then
+              cat "$tsv" >> ../../qa-out/summary.tsv
+              IFS=$'\t' read -r _ code _ _ _ < "$tsv"
+              rm -f "$tsv"
+            else
+              code=1
+              printf '%s\t1\t0\t0\t0s\n' "$n" >> ../../qa-out/summary.tsv
+            fi
+            [ "${code:-1}" -ne 0 ] && bad=$((bad + 1))
           done
           { echo '| file | exit | pass | fail | time |'; echo '|---|---|---|---|---|'; sed 's/\t/ | /g; s/^/| /; s/$/ |/' ../../qa-out/summary.tsv; } >> "$GITHUB_STEP_SUMMARY"
           echo "failed files: $bad"
@@ -81,6 +114,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      - name: Cache Bun downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         shell: bash
       - name: Install into C:\Users\Public\José Müller

@@ -5,8 +5,9 @@
  * against genuine encoded media streams rather than mocked metadata.
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { SonyQaMediaProbeDraft, SonyQaTimelineDraft } from "./sony-qa-cases";
 
 export type SonyQaFixtureId =
@@ -169,14 +170,27 @@ function runFfmpeg(args: string[], label: string): void {
   }
 }
 
-function renderConcatFixture(opts: {
+async function runFfmpegAsync(args: string[], label: string): Promise<void> {
+  const proc = Bun.spawn(["ffmpeg", "-y", "-v", "error", ...args], {
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+  if (exitCode !== 0) {
+    throw new Error(`ffmpeg failed (${label}): ${stderr}`);
+  }
+}
+
+interface ConcatFixtureOpts {
   outPath: string;
   segments: string[];
   captionMode: "scrim" | "low_contrast" | "none";
   audioMode: "clean" | "noisy";
   totalDuration: number;
   fontFile: string | null;
-}): void {
+}
+
+function buildConcatArgs(opts: ConcatFixtureOpts, threadArgs: readonly string[] = []): string[] {
   const n = opts.segments.length;
   const concatInputs = Array.from({ length: n }, (_, i) => `[v${i}]`).join("");
   const segFilters = opts.segments.map((s, i) => `${s}[v${i}]`).join(";");
@@ -197,36 +211,34 @@ function renderConcatFixture(opts: {
 
   const filterComplex = `${segFilters};${concatInputs}concat=n=${n}:v=1:a=0,${postCaption},format=yuv420p[vout];${audioGraph}[aout]`;
 
-  runFfmpeg(
-    [
-      "-filter_complex",
-      filterComplex,
-      "-map",
-      "[vout]",
-      "-map",
-      "[aout]",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      "-crf",
-      "24",
-      "-r",
-      String(FPS),
-      "-c:a",
-      "aac",
-      "-b:a",
-      "128k",
-      "-ar",
-      "48000",
-      "-ac",
-      "2",
-      "-t",
-      String(opts.totalDuration),
-      opts.outPath,
-    ],
+  return [
+    ...threadArgs,
+    "-filter_complex",
+    filterComplex,
+    "-map",
+    "[vout]",
+    "-map",
+    "[aout]",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-crf",
+    "24",
+    "-r",
+    String(FPS),
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-ar",
+    "48000",
+    "-ac",
+    "2",
+    "-t",
+    String(opts.totalDuration),
     opts.outPath,
-  );
+  ];
 }
 
 function brollVariantForAsset(assetId: string): 1 | 2 | 3 | 4 {
@@ -518,21 +530,15 @@ export function renderPlanToMp4(
   }
 }
 
-/**
- * Generates 10 real H.264/AAC vertical test fixtures inside `dir` (overwriting cleanly).
- */
-export function generateSonyQaMediaFixtures(dir: string): SonyQaFixtureSpec[] {
-  mkdirSync(dir, { recursive: true });
-  const fontFile = findFontFile();
+type FullFixtureSpec = SonyQaFixtureSpec & {
+  segments: string[];
+  captionMode: "scrim" | "low_contrast" | "none";
+  audioMode: "clean" | "noisy";
+  totalDuration: number;
+};
 
-  const specs: Array<
-    SonyQaFixtureSpec & {
-      segments: string[];
-      captionMode: "scrim" | "low_contrast" | "none";
-      audioMode: "clean" | "noisy";
-      totalDuration: number;
-    }
-  > = [
+function buildFixtureSpecs(dir: string): FullFixtureSpec[] {
+  return [
     {
       id: "clean_reference",
       path: join(dir, "clean_reference.mp4"),
@@ -686,17 +692,41 @@ export function generateSonyQaMediaFixtures(dir: string): SonyQaFixtureSpec[] {
       ],
     },
   ];
+}
 
-  for (const s of specs) {
-    renderConcatFixture({
-      outPath: s.path,
-      segments: s.segments,
-      captionMode: s.captionMode,
-      audioMode: s.audioMode,
-      totalDuration: s.totalDuration,
-      fontFile,
-    });
-  }
+/**
+ * Generates all 10 real H.264/AAC vertical test fixtures inside `dir` using a bounded parallel `Bun.spawn` pool
+ * (`-threads 2` per ffmpeg process so multi-core CPU saturation stays smooth without oversubscription).
+ */
+export async function generateSonyQaMediaFixturesAsync(
+  dir: string,
+  opts: { concurrency?: number } = {},
+): Promise<SonyQaFixtureSpec[]> {
+  mkdirSync(dir, { recursive: true });
+  const fontFile = findFontFile();
+  const specs = buildFixtureSpecs(dir);
+  const conc = Math.min(specs.length, Math.max(1, opts.concurrency ?? Math.max(2, cpus().length)));
+  const threadArgs = conc > 1 ? ["-threads", "2"] : [];
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: conc }, async () => {
+      while (cursor < specs.length) {
+        const s = specs[cursor++] as FullFixtureSpec;
+        const args = buildConcatArgs(
+          {
+            outPath: s.path,
+            segments: s.segments,
+            captionMode: s.captionMode,
+            audioMode: s.audioMode,
+            totalDuration: s.totalDuration,
+            fontFile,
+          },
+          threadArgs,
+        );
+        await runFfmpegAsync(args, s.path);
+      }
+    }),
+  );
 
   return specs.map(({ id, path, expectedPass, defectCategory }) => ({
     id,
@@ -704,4 +734,31 @@ export function generateSonyQaMediaFixtures(dir: string): SonyQaFixtureSpec[] {
     expectedPass,
     defectCategory,
   }));
+}
+
+/**
+ * Generates 10 real H.264/AAC vertical test fixtures inside `dir` (overwriting cleanly).
+ * Runs all 10 encodes in parallel via a single worker subprocess to preserve the synchronous return type.
+ */
+export function generateSonyQaMediaFixtures(dir: string): SonyQaFixtureSpec[] {
+  mkdirSync(dir, { recursive: true });
+  const specs = buildFixtureSpecs(dir);
+  const selfPath = fileURLToPath(import.meta.url);
+  const res = Bun.spawnSync([process.execPath, selfPath, "--generate", dir], {
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  if (res.exitCode !== 0) {
+    throw new Error(`parallel fixture generation failed: ${new TextDecoder().decode(res.stderr)}`);
+  }
+  return specs.map(({ id, path, expectedPass, defectCategory }) => ({
+    id,
+    path,
+    expectedPass,
+    defectCategory,
+  }));
+}
+
+if (import.meta.main && process.argv[2] === "--generate" && process.argv[3]) {
+  await generateSonyQaMediaFixturesAsync(process.argv[3]);
 }

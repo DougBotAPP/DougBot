@@ -13,7 +13,7 @@ function chunk(type: string, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + body.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, body.length);
-  out.set(enc.encode(type), 4);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   out.set(body, 8);
   view.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)));
   return out;
@@ -32,51 +32,119 @@ export function png(
   const type = options.type ?? 6;
   const depth = options.depth ?? 8;
   const channels = type === 0 || type === 3 ? 1 : type === 2 ? 3 : 4;
-  const bytesPer = (channels * depth) / 8;
+  const bytesPer = (channels * depth) >> 3;
   const rowBytes = width * bytesPer;
-  const raw = new Uint8Array(height * (rowBytes + 1));
-  const rows: Uint8Array[] = [];
-  for (let y = 0; y < height; y++) {
-    const row = new Uint8Array(rowBytes);
-    for (let x = 0; x < width; x++) {
-      const [r, g, b, a] = pixel(x, y);
-      const values =
-        type === 3
-          ? [options.palette?.findIndex((p) => p[0] === r && p[1] === g && p[2] === b && p[3] === a) ?? 0]
-          : type === 0
-            ? [r]
-            : type === 2
-              ? [r, g, b]
-              : [r, g, b, a];
-      values.forEach((v, k) => {
-        if (depth === 16) {
-          row[(x * channels + k) * 2] = v;
-          row[(x * channels + k) * 2 + 1] = v;
-        } else row[x * channels + k] = v;
-      });
+  const stride = rowBytes + 1;
+  const raw = new Uint8Array(height * stride);
+  const bpp = bytesPer > 1 ? bytesPer : 1;
+
+  let palMap: Map<number, number> | null = null;
+  if (type === 3 && options.palette) {
+    palMap = new Map();
+    for (let i = 0; i < options.palette.length; i++) {
+      const p = options.palette[i] as [number, number, number, number];
+      const k = ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+      if (!palMap.has(k)) palMap.set(k, i);
     }
-    rows.push(row);
   }
-  const bpp = Math.max(1, bytesPer);
-  rows.forEach((row, y) => {
-    const filter = y % 5;
-    const prev = rows[y - 1];
-    raw[y * (rowBytes + 1)] = filter;
-    for (let x = 0; x < rowBytes; x++) {
-      const a = x >= bpp ? (row[x - bpp] as number) : 0;
-      const b = prev ? (prev[x] as number) : 0;
-      const c = x >= bpp && prev ? (prev[x - bpp] as number) : 0;
-      const p = a + b - c;
-      const paeth =
-        Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c)
-          ? a
-          : Math.abs(p - b) <= Math.abs(p - c)
-            ? b
-            : c;
-      const predicted = [0, a, b, (a + b) >> 1, paeth][filter] as number;
-      raw[y * (rowBytes + 1) + 1 + x] = ((row[x] as number) - predicted) & 0xff;
+
+  let prevRow: Uint8Array | null = null;
+  let currRow: Uint8Array = new Uint8Array(rowBytes);
+  const nextRow: Uint8Array = new Uint8Array(rowBytes);
+
+  for (let y = 0; y < height; y++) {
+    if (depth === 8) {
+      if (type === 6) {
+        for (let x = 0, o = 0; x < width; x++, o += 4) {
+          const px = pixel(x, y);
+          currRow[o] = px[0];
+          currRow[o + 1] = px[1];
+          currRow[o + 2] = px[2];
+          currRow[o + 3] = px[3];
+        }
+      } else if (type === 2) {
+        for (let x = 0, o = 0; x < width; x++, o += 3) {
+          const px = pixel(x, y);
+          currRow[o] = px[0];
+          currRow[o + 1] = px[1];
+          currRow[o + 2] = px[2];
+        }
+      } else if (type === 0) {
+        for (let x = 0; x < width; x++) currRow[x] = pixel(x, y)[0];
+      } else {
+        for (let x = 0; x < width; x++) {
+          const px = pixel(x, y);
+          const k = ((px[0] << 24) | (px[1] << 16) | (px[2] << 8) | px[3]) >>> 0;
+          currRow[x] = palMap ? (palMap.get(k) ?? -1) : 0;
+        }
+      }
+    } else {
+      for (let x = 0; x < width; x++) {
+        const px = pixel(x, y);
+        const base = x * channels * 2;
+        if (type === 3) {
+          const k = ((px[0] << 24) | (px[1] << 16) | (px[2] << 8) | px[3]) >>> 0;
+          const v = palMap ? (palMap.get(k) ?? -1) : 0;
+          currRow[base] = v;
+          currRow[base + 1] = v;
+        } else {
+          for (let c = 0; c < channels; c++) {
+            const v = px[c] as number;
+            currRow[base + c * 2] = v;
+            currRow[base + c * 2 + 1] = v;
+          }
+        }
+      }
     }
-  });
+
+    const filter = y % 5;
+    const rowOff = y * stride;
+    raw[rowOff] = filter;
+    const dst = rowOff + 1;
+    if (filter === 0) {
+      raw.set(currRow, dst);
+    } else if (filter === 1) {
+      const head = bpp < rowBytes ? bpp : rowBytes;
+      for (let x = 0; x < head; x++) raw[dst + x] = currRow[x] as number;
+      for (let x = bpp; x < rowBytes; x++)
+        raw[dst + x] = ((currRow[x] as number) - (currRow[x - bpp] as number)) & 0xff;
+    } else if (filter === 2) {
+      if (prevRow) {
+        for (let x = 0; x < rowBytes; x++) raw[dst + x] = ((currRow[x] as number) - (prevRow[x] as number)) & 0xff;
+      } else {
+        raw.set(currRow, dst);
+      }
+    } else if (filter === 3) {
+      if (prevRow) {
+        for (let x = 0; x < rowBytes; x++) {
+          const a = x >= bpp ? (currRow[x - bpp] as number) : 0;
+          raw[dst + x] = ((currRow[x] as number) - ((a + (prevRow[x] as number)) >> 1)) & 0xff;
+        }
+      } else {
+        for (let x = 0; x < rowBytes; x++) {
+          const a = x >= bpp ? (currRow[x - bpp] as number) : 0;
+          raw[dst + x] = ((currRow[x] as number) - (a >> 1)) & 0xff;
+        }
+      }
+    } else {
+      for (let x = 0; x < rowBytes; x++) {
+        const a = x >= bpp ? (currRow[x - bpp] as number) : 0;
+        const b = prevRow ? (prevRow[x] as number) : 0;
+        const c = x >= bpp && prevRow ? (prevRow[x - bpp] as number) : 0;
+        const p = a + b - c;
+        const da = p >= a ? p - a : a - p;
+        const db = p >= b ? p - b : b - p;
+        const dc = p >= c ? p - c : c - p;
+        const paeth = da <= db && da <= dc ? a : db <= dc ? b : c;
+        raw[dst + x] = ((currRow[x] as number) - paeth) & 0xff;
+      }
+    }
+
+    const tmp = prevRow ?? nextRow;
+    prevRow = currRow;
+    currRow = tmp;
+  }
+
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, width);
@@ -86,8 +154,16 @@ export function png(
   const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr)];
   if (type === 3) {
     const palette = options.palette ?? [];
-    parts.push(chunk("PLTE", new Uint8Array(palette.flatMap((p) => [p[0], p[1], p[2]]))));
-    parts.push(chunk("tRNS", new Uint8Array(palette.map((p) => p[3]))));
+    const plte = new Uint8Array(palette.length * 3);
+    const trns = new Uint8Array(palette.length);
+    for (let i = 0; i < palette.length; i++) {
+      const p = palette[i] as [number, number, number, number];
+      plte[i * 3] = p[0];
+      plte[i * 3 + 1] = p[1];
+      plte[i * 3 + 2] = p[2];
+      trns[i] = p[3];
+    }
+    parts.push(chunk("PLTE", plte), chunk("tRNS", trns));
   }
   const data = new Uint8Array(deflateSync(raw));
   // The image data split in two chunks, as encoders do for large pictures.
@@ -97,7 +173,9 @@ export function png(
     chunk("IDAT", data.subarray(half)),
     chunk("IEND", new Uint8Array()),
   );
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
   let at = 0;
   for (const p of parts) {
     out.set(p, at);
@@ -161,36 +239,21 @@ export function gif(
       for (let y = start; y < height; y += step) rows.push(y);
     }
   } else for (let y = 0; y < height; y++) rows.push(y);
-  const indices = rows.flatMap((y) => Array.from({ length: width }, (_, x) => index(x, y)));
+  const totalPx = width * height;
+  const indices = new Uint8Array(totalPx);
+  let idxAt = 0;
+  for (let ry = 0; ry < rows.length; ry++) {
+    const y = rows[ry] as number;
+    for (let x = 0; x < width; x++) indices[idxAt++] = index(x, y);
+  }
   const clear = 1 << minSize;
   let size = minSize + 1;
   let next = clear + 2;
-  const table = new Map<string, number>();
-  const codes: [number, number][] = [[clear, size]];
-  let current = indices[0] as number;
-  for (const k of indices.slice(1)) {
-    const known = table.get(`${current},${k}`);
-    if (known !== undefined) {
-      current = known;
-      continue;
-    }
-    codes.push([current, size]);
-    if (next === 4096) {
-      codes.push([clear, size]);
-      table.clear();
-      size = minSize + 1;
-      next = clear + 2;
-    } else {
-      if (next >= 1 << size) size++;
-      table.set(`${current},${k}`, next++);
-    }
-    current = k;
-  }
-  codes.push([current, size], [clear + 1, size]);
+  const table = new Map<number, number>();
   const data: number[] = [];
   let acc = 0;
   let held = 0;
-  for (const [code, n] of codes) {
+  const emit = (code: number, n: number) => {
     acc |= code << held;
     held += n;
     while (held >= 8) {
@@ -198,7 +261,33 @@ export function gif(
       acc >>>= 8;
       held -= 8;
     }
+  };
+  emit(clear, size);
+  if (totalPx > 0) {
+    let current = indices[0] as number;
+    for (let i = 1; i < totalPx; i++) {
+      const k = indices[i] as number;
+      const key = (current << 8) | k;
+      const known = table.get(key);
+      if (known !== undefined) {
+        current = known;
+        continue;
+      }
+      emit(current, size);
+      if (next === 4096) {
+        emit(clear, size);
+        table.clear();
+        size = minSize + 1;
+        next = clear + 2;
+      } else {
+        if (next >= 1 << size) size++;
+        table.set(key, next++);
+      }
+      current = k;
+    }
+    emit(current, size);
   }
+  emit(clear + 1, size);
   if (held > 0) data.push(acc & 0xff);
   const u16 = (n: number) => [n & 0xff, n >> 8];
   const screen = options.screen ?? { width, height, left: 0, top: 0 };
@@ -209,8 +298,9 @@ export function gif(
   out.push(0x2c, ...u16(screen.left), ...u16(screen.top), ...u16(width), ...u16(height), options.interlace ? 0x40 : 0);
   out.push(minSize);
   for (let i = 0; i < data.length; i += 255) {
-    const part = data.slice(i, i + 255);
-    out.push(part.length, ...part);
+    const end = Math.min(i + 255, data.length);
+    out.push(end - i);
+    for (let j = i; j < end; j++) out.push(data[j] as number);
   }
   out.push(0, 0x3b);
   return new Uint8Array(out);

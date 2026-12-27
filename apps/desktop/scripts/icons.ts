@@ -17,6 +17,7 @@
  * Dependencies: a tiny PNG encoder over node:zlib for the tray; resvg for the app icon.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -29,29 +30,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /* ---------- PNG ---------- */
 
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);
   for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  view.setUint32(8 + data.length, Bun.hash.crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
 
@@ -217,11 +202,6 @@ function trayPng(state: TrayState): Uint8Array {
   return encodePng(TRAY_PX, TRAY_PX, rgba);
 }
 
-/** Windows' and Linux's tray: the peek icon itself, in color, on its rounded tile (they show icons as drawn). */
-function trayColorPng(): Uint8Array {
-  return png(rounded(iconSvg({ ...SHIPPED_ICON, pose: "peek" })), 64);
-}
-
 /** The official logo: the shipped icon, which peeks. */
 const OFFICIAL_ICON = SHIPPED_ICON;
 
@@ -238,52 +218,145 @@ function macSvg(icon: (typeof READY_ICONS)[keyof typeof READY_ICONS]["light"]): 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><filter id="mcs" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter><clipPath id="mcc"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath></defs><rect x="100" y="112" width="824" height="824" rx="185" fill="#000" opacity=".3" filter="url(#mcs)"/><g clip-path="url(#mcc)"><g transform="translate(100 100) scale(${824 / 1024})">${inner}</g></g></svg>`;
 }
 
+interface RenderJob {
+  key: string;
+  svg: string;
+  size: number;
+}
+
+interface RenderResult {
+  key: string;
+  bytes: Uint8Array;
+}
+
+/** Runs Resvg render jobs across an LPT-balanced worker pool for maximum multi-core throughput. */
+async function renderInPool(jobs: RenderJob[], maxWorkers: number): Promise<Map<string, Uint8Array>> {
+  const out = new Map<string, Uint8Array>();
+  if (jobs.length === 0) return out;
+  const wCount = Math.min(maxWorkers, jobs.length);
+  if (wCount <= 1) {
+    for (const j of jobs) out.set(j.key, new Uint8Array(png(j.svg, j.size)));
+    return out;
+  }
+  const costOf = (j: RenderJob) => j.size * j.size * (j.svg.includes("feGaussianBlur") ? 5 : 1);
+  const sorted = [...jobs].sort((a, b) => costOf(b) - costOf(a));
+  const buckets: RenderJob[][] = Array.from({ length: wCount }, () => []);
+  const load = new Array<number>(wCount).fill(0);
+  for (const j of sorted) {
+    let best = 0;
+    for (let i = 1; i < wCount; i++) if ((load[i] as number) < (load[best] as number)) best = i;
+    (buckets[best] as RenderJob[]).push(j);
+    load[best] = (load[best] as number) + costOf(j);
+  }
+  const nonEmpty = buckets.filter((b) => b.length > 0);
+  const workers: Worker[] = [];
+  try {
+    const parts = await Promise.all(
+      nonEmpty.map(
+        (chunk) =>
+          new Promise<RenderResult[]>((resolve, reject) => {
+            const w = new Worker(import.meta.url);
+            workers.push(w);
+            w.onmessage = (e: MessageEvent<{ results?: RenderResult[]; error?: string }>) => {
+              if (e.data.error) reject(new Error(e.data.error));
+              else resolve(e.data.results ?? []);
+            };
+            w.onerror = (err) => reject(err);
+            w.postMessage({ jobs: chunk });
+          }),
+      ),
+    );
+    for (const list of parts) for (const r of list) out.set(r.key, r.bytes);
+    return out;
+  } finally {
+    for (const w of workers) w.terminate();
+  }
+}
+
 /**
  * The bundle's masters (1024; electron-builder makes the .icns, .ico and PNGs from one) are the Doug's own drawing, on
  * every system. Every icon's Dock picture (512, macOS's shape) and window picture (256, the rounded square) are what
  * the person may pick while the app runs (electron/main/app-icon.ts shows them from the app's resources): the shipped one is the Doug's drawing too, the
  * others the Doug's app icons, the same as the phone's and the web's.
  */
-function appIcons(): {
+async function renderDesktopIcons(): Promise<{
+  trayColor: Uint8Array;
   master: Uint8Array;
   tile: Uint8Array;
   dock: Map<string, Uint8Array>;
   window: Map<string, Uint8Array>;
-} {
-  const dock = new Map<string, Uint8Array>();
-  const window = new Map<string, Uint8Array>();
+}> {
   const ids = Object.keys(READY_ICONS) as (keyof typeof READY_ICONS)[];
-  for (const id of ids) {
-    const { light } = READY_ICONS[id];
-    dock.set(id, png(macSvg(light), 512));
-    window.set(id, png(rounded(iconSvg(light)), 256));
-  }
   const [shipped] = ids;
   if (!shipped) throw new Error("icons: no app icons");
   // DougBot: the shipped icon, on every system, is the official logo, the peek icon (the Doug's head leaning in from
-  // the tile's bottom right corner), never the centered front head.
-  dock.set(shipped, png(macSvg(OFFICIAL_ICON), 512));
-  window.set(shipped, png(rounded(iconSvg(OFFICIAL_ICON)), 256));
-  return { master: png(macSvg(OFFICIAL_ICON), 1024), tile: png(rounded(iconSvg(OFFICIAL_ICON)), 1024), dock, window };
+  // the tile's bottom right corner), never the centered front head. Render it once (never overwrite a wasted draft).
+  const jobs: RenderJob[] = [
+    { key: "master", svg: macSvg(OFFICIAL_ICON), size: 1024 },
+    { key: "tile", svg: rounded(iconSvg(OFFICIAL_ICON)), size: 1024 },
+    { key: `dock:${shipped}`, svg: macSvg(OFFICIAL_ICON), size: 512 },
+    { key: `win:${shipped}`, svg: rounded(iconSvg(OFFICIAL_ICON)), size: 256 },
+    { key: "tray-color", svg: rounded(iconSvg({ ...SHIPPED_ICON, pose: "peek" })), size: 64 },
+  ];
+  for (let i = 1; i < ids.length; i++) {
+    const id = ids[i] as keyof typeof READY_ICONS;
+    const { light } = READY_ICONS[id];
+    jobs.push({ key: `dock:${id}`, svg: macSvg(light), size: 512 });
+    jobs.push({ key: `win:${id}`, svg: rounded(iconSvg(light)), size: 256 });
+  }
+  const rendered = await renderInPool(jobs, Math.min(8, Math.max(2, cpus().length)));
+  const dock = new Map<string, Uint8Array>();
+  const window = new Map<string, Uint8Array>();
+  for (const id of ids) {
+    dock.set(id, rendered.get(`dock:${id}`) as Uint8Array);
+    window.set(id, rendered.get(`win:${id}`) as Uint8Array);
+  }
+  return {
+    trayColor: rendered.get("tray-color") as Uint8Array,
+    master: rendered.get("master") as Uint8Array,
+    tile: rendered.get("tile") as Uint8Array,
+    dock,
+    window,
+  };
 }
+
+declare const self: Worker;
 
 /* ---------- Write ---------- */
 
-const trayDir = join(root, "resources", "icons", "tray");
-mkdirSync(trayDir, { recursive: true });
-for (const state of ["idle", "working", "paused", "offline", "update", "browsing", "needs"] as const) {
-  writeFileSync(join(trayDir, `${state}.png`), trayPng(state));
+if (!Bun.isMainThread) {
+  self.onmessage = (e: MessageEvent<{ jobs: RenderJob[] }>) => {
+    try {
+      const results: RenderResult[] = e.data.jobs.map((j) => ({
+        key: j.key,
+        bytes: new Uint8Array(png(j.svg, j.size)),
+      }));
+      postMessage(
+        { results },
+        results.map((r) => r.bytes.buffer),
+      );
+    } catch (error) {
+      postMessage({ error: error instanceof Error ? error.message : String(error) });
+    }
+  };
+} else if (import.meta.main) {
+  const iconsPromise = renderDesktopIcons();
+  const trayDir = join(root, "resources", "icons", "tray");
+  mkdirSync(trayDir, { recursive: true });
+  for (const state of ["idle", "working", "paused", "offline", "update", "browsing", "needs"] as const) {
+    writeFileSync(join(trayDir, `${state}.png`), trayPng(state));
+  }
+  const icons = await iconsPromise;
+  writeFileSync(join(trayDir, "color.png"), icons.trayColor);
+  const buildDir = join(root, "build", "icons");
+  mkdirSync(buildDir, { recursive: true });
+  writeFileSync(join(buildDir, "app-icon.png"), icons.master);
+  writeFileSync(join(buildDir, "app-icon-tile.png"), icons.tile);
+  const appDir = join(root, "resources", "icons", "app");
+  mkdirSync(appDir, { recursive: true });
+  for (const [id, bytes] of icons.dock) writeFileSync(join(appDir, `${id}.png`), bytes);
+  for (const [id, bytes] of icons.window) writeFileSync(join(appDir, `${id}-tile.png`), bytes);
+  console.log(
+    `icons: tray (7 states and the color one), app-icon.png, app-icon-tile.png and ${icons.dock.size} app icons written`,
+  );
 }
-writeFileSync(join(trayDir, "color.png"), trayColorPng());
-const icons = appIcons();
-const buildDir = join(root, "build", "icons");
-mkdirSync(buildDir, { recursive: true });
-writeFileSync(join(buildDir, "app-icon.png"), icons.master);
-writeFileSync(join(buildDir, "app-icon-tile.png"), icons.tile);
-const appDir = join(root, "resources", "icons", "app");
-mkdirSync(appDir, { recursive: true });
-for (const [id, bytes] of icons.dock) writeFileSync(join(appDir, `${id}.png`), bytes);
-for (const [id, bytes] of icons.window) writeFileSync(join(appDir, `${id}-tile.png`), bytes);
-console.log(
-  `icons: tray (7 states and the color one), app-icon.png, app-icon-tile.png and ${icons.dock.size} app icons written`,
-);
