@@ -27,14 +27,13 @@ import {
   teamWeekDoneText,
   teamWeekRowMessage,
   teamWeekRowPlace,
-  teamWeekRowState,
   teamWeekRowText,
   teamWeekTitleKey,
   waitingNowOf,
   withWaitingNow,
 } from "@dougbot/client/lib/team-week";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
@@ -50,8 +49,10 @@ import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
 import { openRightHandSettings } from "./SettingsScreen";
+import { buildTeamWeekIndex, teamWeekRowStateIndexed } from "./team-week-index";
 
 const NANO = 1_000_000_000;
+const EMPTY_CHANNELS: readonly { id: string; name: string }[] = [];
 
 /**
  * Lodi's weekly card (ADR 0137 §9), as on the web: the four numbers two by two, what worked, then each fix stacked
@@ -75,7 +76,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
   const c = useColors();
   const cardTop = useCardTop();
   const dir = useDirectory();
-  const channels = useChannels(orgId).data ?? [];
+  const channels = useChannels(orgId).data ?? EMPTY_CHANNELS;
   const proposals = useCardProposals(orgId, card.proposalIds);
   const approvals = useApprovals(orgId);
   const decide = useDecideProposal(orgId);
@@ -89,15 +90,28 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
   const modelLabel = useModelLabel();
   const [applying, setApplying] = useState(false);
   const locale = i18n.language;
-  const names: TeamWeekNames = {
-    agent: (id) => (id ? dir.anyAgent(id)?.name : undefined) ?? t("channel.unknownAgent"),
-    handle: (id) => (id ? (dir.anyAgent(id)?.handle ?? null) : null),
-    channel: (id) => channels.find((ch) => ch.id === id)?.name ?? "…",
-    usd: (n) => formatUsd(locale, Math.round(n / NANO)),
-    join: (list) => joinNames(list, t),
-    since: (iso) => clockAt(locale, iso),
-    model: (id) => modelLabel(id) ?? id,
-  };
+  const liveIndex = useMemo(
+    () =>
+      buildTeamWeekIndex({
+        channels,
+        proposals,
+        approvals: approvals.data,
+        waiting: waiting.data?.items.map((i) => i.id),
+      }),
+    [channels, proposals, approvals.data, waiting.data?.items],
+  );
+  const names = useMemo<TeamWeekNames>(
+    () => ({
+      agent: (id) => (id ? dir.anyAgent(id)?.name : undefined) ?? t("channel.unknownAgent"),
+      handle: (id) => (id ? (dir.anyAgent(id)?.handle ?? null) : null),
+      channel: (id) => liveIndex.channelById.get(id)?.name ?? "…",
+      usd: (n) => formatUsd(locale, Math.round(n / NANO)),
+      join: (list) => joinNames(list, t),
+      since: (iso) => clockAt(locale, iso),
+      model: (id) => modelLabel(id) ?? id,
+    }),
+    [dir, liveIndex.channelById, locale, modelLabel, t],
+  );
   // Today's day card says what waits on the person now, the Decisões tab's own count, on its tile and its row alike.
   // Until the tab's count arrives, the count the card went out with: never a 0 it doesn't know.
   const waitingLive = useWaitingCountOrNull();
@@ -107,21 +121,28 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     message.createdAt,
     waitingLive === null || !toSchedule.known ? null : pendingBadge(waitingLive, toSchedule.items.length),
   );
-  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
-    row,
-    state: teamWeekRowState(card, row, {
-      proposals,
-      approvals: approvals.data,
-      waiting: waiting.data?.items.map((i) => i.id),
-    }),
-    text: teamWeekRowText(t, locale, row, names),
-  }));
-  const open = rows.filter((r) => r.state === "open");
-  const bulk = open.filter((r) => appliesInBulk(r.row));
-  // What waits or is stuck is opened, not applied: the head counts only what the card suggests.
-  const suggested = open.filter((r) => !teamWeekRowPlace(r.row));
+  const lodiName = useMemo(() => dir.agents.find(isRightHand)?.name ?? "Lodi", [dir.agents]);
+  const rows = useMemo(
+    () =>
+      withWaitingNow(card.rows, waitingNow).map((row) => ({
+        row,
+        state: teamWeekRowStateIndexed(card, row, liveIndex),
+        text: teamWeekRowText(t, locale, row, names),
+        proposal: "proposalId" in row ? liveIndex.proposalById.get(row.proposalId) : undefined,
+        doneText: teamWeekDoneText(t, row, lodiName),
+      })),
+    [card, liveIndex, locale, lodiName, names, t, waitingNow],
+  );
+  const { open, bulk, suggested } = useMemo(() => {
+    const openRows = rows.filter((r) => r.state === "open");
+    return {
+      open: openRows,
+      bulk: openRows.filter((r) => appliesInBulk(r.row)),
+      // What waits or is stuck is opened, not applied: the head counts only what the card suggests.
+      suggested: openRows.filter((r) => !teamWeekRowPlace(r.row)),
+    };
+  }, [rows]);
   const dismissed = !!card.dismissedAt;
-  const lodi = dir.agents.find(isRightHand);
   const apply = async (row: TeamWeekRow) => {
     const place = teamWeekRowPlace(row);
     if (place)
@@ -134,11 +155,22 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
       );
     else if ("proposalId" in row) await decide.mutateAsync({ id: row.proposalId, decision: "accept" });
     else if (row.kind === "approvals") {
-      const next = row.approvalIds.find((id) => approvals.data?.find((a) => a.id === id)?.status === "pending");
+      const next = row.approvalIds.find((id) => liveIndex.pendingApprovalIds?.has(id));
       router.push(`/approval/${next ?? row.approvalIds[0]}` as never);
     } else
       await act.mutateAsync({ messageId: message.id, act: { rowId: row.id, text: teamWeekRowMessage(t, row, names) } });
   };
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  const skipRef = useRef((row: TeamWeekRow) =>
+    act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed),
+  );
+  skipRef.current = (row: TeamWeekRow) =>
+    act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed);
+  const handleApplyRow = useCallback((row: TeamWeekRow) => applyRef.current(row).catch(failedRef.current), []);
+  const handleSkipRow = useCallback((row: TeamWeekRow) => skipRef.current(row), []);
   const applyAll = async () => {
     setApplying(true);
     try {
@@ -215,7 +247,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
             <Text variant="caption" tone="muted" style={styles.semibold}>
               {t(card.period === "day" ? "teamWeek.needsYou" : "teamWeek.improve")}
             </Text>
-            {rows.map(({ row, state, text }, i) => (
+            {rows.map(({ row, state, text, proposal, doneText }, i) => (
               <Fix
                 key={row.id}
                 divider={i > 0}
@@ -225,15 +257,12 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
                 title={text.title}
                 line={text.line}
                 action={text.action}
-                proposal={proposals.find((p) => "proposalId" in row && p.id === row.proposalId)}
-                doneText={teamWeekDoneText(t, row, lodi?.name ?? "Lodi")}
+                proposal={proposal}
+                doneText={doneText}
                 busy={applying || act.isPending}
-                onApply={() => apply(row).catch(failed)}
-                onSkip={
-                  skipsAlone(row)
-                    ? () => act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed)
-                    : undefined
-                }
+                canSkip={skipsAlone(row)}
+                onApply={handleApplyRow}
+                onSkip={handleSkipRow}
               />
             ))}
           </View>
@@ -280,7 +309,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
   );
 }
 
-function Fix({
+const Fix = memo(function Fix({
   divider,
   message,
   row,
@@ -291,6 +320,7 @@ function Fix({
   proposal,
   doneText,
   busy,
+  canSkip,
   onApply,
   onSkip,
 }: {
@@ -305,9 +335,10 @@ function Fix({
   proposal: Proposal | undefined;
   doneText: string;
   busy: boolean;
-  onApply: () => Promise<void>;
-  /** "Dispensar": puts this one suggestion away for good. Absent on a row that has none. */
-  onSkip?: () => Promise<unknown>;
+  canSkip: boolean;
+  onApply: (row: TeamWeekRow) => Promise<void>;
+  /** "Dispensar": puts this one suggestion away for good. */
+  onSkip: (row: TeamWeekRow) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
@@ -394,10 +425,10 @@ function Fix({
             disabled={busy || skipping}
             onPress={() => {
               setPending(true);
-              void onApply().finally(() => setPending(false));
+              void onApply(row).finally(() => setPending(false));
             }}
           />
-          {onSkip ? (
+          {canSkip ? (
             <Button
               variant="ghost"
               size="sm"
@@ -407,7 +438,7 @@ function Fix({
               disabled={busy || pending}
               onPress={() => {
                 setSkipping(true);
-                void onSkip().finally(() => setSkipping(false));
+                void onSkip(row).finally(() => setSkipping(false));
               }}
             />
           ) : null}
@@ -415,7 +446,7 @@ function Fix({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

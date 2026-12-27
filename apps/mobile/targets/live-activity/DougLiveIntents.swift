@@ -39,11 +39,11 @@ enum DougLivePress {
   /// How long a press waits for the app to send it: what iOS gives an intent, with room to spare.
   static let wait: TimeInterval = 25
 
-  static var defaults: UserDefaults {
+  static let defaults: UserDefaults = {
     guard let id = Bundle.main.bundleIdentifier else { return .standard }
     let app = id.hasSuffix(".live") ? String(id.dropLast(".live".count)) : id
     return UserDefaults(suiteName: "group.\(app)") ?? .standard
-  }
+  }()
 
   /// Queues the press, tells the app, and waits until the app says it was sent (true) or failed (false), or time runs
   /// out (nil: it stays queued for the app's next launch).

@@ -1,4 +1,11 @@
-import type { KanbanAuthor, KanbanBoard, KanbanCard, KanbanCardPatch, KanbanFieldDef } from "@dougbot/client";
+import type {
+  KanbanAuthor,
+  KanbanBoard,
+  KanbanCard,
+  KanbanCardPatch,
+  KanbanComment,
+  KanbanFieldDef,
+} from "@dougbot/client";
 import {
   cardOf,
   checklistCount,
@@ -15,7 +22,7 @@ import {
 } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
-import { useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -664,25 +671,27 @@ function Checklist({ boardId, card }: { boardId: string; card: KanbanCard }) {
   );
 }
 
-/** What was said about the card, newest first, under a field to say more; one's own deleted with its ×. */
-function Comments({ boardId, card }: { boardId: string; card: KanbanCard }) {
+/** Owns draft text so typing never re-sorts or re-renders the comment list below. */
+const CommentComposer = memo(function CommentComposer({
+  orgId,
+  boardId,
+  cardId,
+}: {
+  orgId: string;
+  boardId: string;
+  cardId: string;
+}) {
   const { t } = useTranslation();
   const c = useColors();
-  const orgId = useOrgId();
-  const when = useWhen();
-  const dir = useDirectory();
   const failed = useFailed();
   const field = useFieldText("body");
-  const meId = useMeId();
-  const may = useMayChange();
   const add = useKanbanComment(orgId, boardId);
-  const remove = useRemoveKanbanComment(orgId, boardId);
   const [text, setText] = useState("");
   const say = () => {
     const words = text.trim();
     if (!words) return;
     add.mutate(
-      { cardId: card.id, text: words },
+      { cardId, text: words },
       {
         onSuccess: () => {
           successHaptic();
@@ -692,62 +701,106 @@ function Comments({ boardId, card }: { boardId: string; card: KanbanCard }) {
       },
     );
   };
-  const list = newestFirst(card.comments);
+  return (
+    <>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder={t("mobile.kanban.card.writeComment")}
+        placeholderTextColor={c.faint}
+        accessibilityLabel={t("mobile.kanban.card.writeComment")}
+        multiline
+        maxLength={5000}
+        style={[styles.field, field, { color: c.ink, backgroundColor: c.raised }]}
+      />
+      <Button
+        variant="secondary"
+        wide
+        label={t("mobile.kanban.card.comment")}
+        onPress={say}
+        disabled={!text.trim()}
+        loading={add.isPending}
+      />
+    </>
+  );
+});
+
+const CommentRow = memo(function CommentRow({
+  comment,
+  authorName,
+  whenLabel,
+  mine,
+  deleteLabel,
+  onRemove,
+}: {
+  comment: KanbanComment;
+  authorName: string;
+  whenLabel: string;
+  mine: boolean;
+  deleteLabel: string;
+  onRemove: (commentId: string) => void;
+}) {
+  const who = useMemo(() => faceOf(comment.by), [comment.by]);
+  return (
+    <GroupedRow
+      label={authorName}
+      value={whenLabel}
+      below={
+        <Text variant="subhead" tone="ink2" style={styles.commentText}>
+          {comment.text}
+        </Text>
+      }
+      leading={<Face who={who} size={32} live={false} />}
+      {...(mine
+        ? {
+            remove: {
+              label: deleteLabel,
+              onPress: () => onRemove(comment.id),
+            },
+          }
+        : {})}
+    />
+  );
+});
+
+/** What was said about the card, newest first, under a field to say more; one's own deleted with its ×. */
+function Comments({ boardId, card }: { boardId: string; card: KanbanCard }) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const when = useWhen();
+  const dir = useDirectory();
+  const failed = useFailed();
+  const meId = useMeId();
+  const may = useMayChange();
+  const { mutate: removeCommentMutate } = useRemoveKanbanComment(orgId, boardId);
+  const removeComment = useCallback(
+    (commentId: string) => removeCommentMutate({ cardId: card.id, commentId }, { onError: failed }),
+    [card.id, failed, removeCommentMutate],
+  );
+  const list = useMemo(() => newestFirst(card.comments), [card.comments]);
+  const someoneLabel = t("mobile.kanban.card.someone");
+  const deleteLabel = t("mobile.kanban.card.deleteComment");
   return (
     <View style={styles.say}>
       <GroupedHeader>{t("mobile.kanban.card.comments")}</GroupedHeader>
-      {may ? (
-        <>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder={t("mobile.kanban.card.writeComment")}
-            placeholderTextColor={c.faint}
-            accessibilityLabel={t("mobile.kanban.card.writeComment")}
-            multiline
-            maxLength={5000}
-            style={[styles.field, field, { color: c.ink, backgroundColor: c.raised }]}
-          />
-          <Button
-            variant="secondary"
-            wide
-            label={t("mobile.kanban.card.comment")}
-            onPress={say}
-            disabled={!text.trim()}
-            loading={add.isPending}
-          />
-        </>
-      ) : null}
+      {may ? <CommentComposer orgId={orgId} boardId={boardId} cardId={card.id} /> : null}
       {list.length === 0 ? (
         <Text variant="footnote" tone="muted" style={styles.pad}>
           {t("mobile.kanban.card.noComments")}
         </Text>
       ) : (
         <GroupedList>
-          {list.map((x) => {
-            const mine = x.by.type === "person" && x.by.id === meId;
-            return (
-              <GroupedRow
-                key={x.id}
-                label={dir.nameOf(faceOf(x.by)) || t("mobile.kanban.card.someone")}
-                value={when.short(new Date(x.at).toISOString())}
-                below={
-                  <Text variant="subhead" tone="ink2" style={styles.commentText}>
-                    {x.text}
-                  </Text>
-                }
-                leading={<Face who={faceOf(x.by)} size={32} live={false} />}
-                {...(mine
-                  ? {
-                      remove: {
-                        label: t("mobile.kanban.card.deleteComment"),
-                        onPress: () => remove.mutate({ cardId: card.id, commentId: x.id }, { onError: failed }),
-                      },
-                    }
-                  : {})}
-              />
-            );
-          })}
+          {list.map((x) => (
+            <CommentRow
+              key={x.id}
+              comment={x}
+              authorName={dir.nameOf(faceOf(x.by)) || someoneLabel}
+              whenLabel={when.short(new Date(x.at).toISOString())}
+              mine={x.by.type === "person" && x.by.id === meId}
+              deleteLabel={deleteLabel}
+              onRemove={removeComment}
+            />
+          ))}
         </GroupedList>
       )}
     </View>

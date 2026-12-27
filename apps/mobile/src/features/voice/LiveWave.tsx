@@ -16,10 +16,13 @@ import { BAR_FLOOR, BAR_GAP, BAR_W, LIVE_BARS } from "./player-rules";
 /** The lime that is ours: the brand's in dark, its deep green in light (4.5:1 on the ice). */
 export const playedLime = (scheme: "dark" | "light") => (scheme === "dark" ? "#9CFA05" : "#3E6B00");
 
+/** Static bar slots from oldest (left) to newest (right), allocated once at module load. */
+const BAR_SLOTS = Array.from({ length: LIVE_BARS }, (_, i) => LIVE_BARS - 1 - i);
+
 /**
  * The microphone's level as it records (docs/adr/doug-0057-redesign-vidro-celular.md, the recording strip): rounded
  * lime bars, the newest at the right, older ones moving left. The recorder writes each reading into `levels` (about 25
- * a second, `METER_MS`); every bar reads its own slot on the UI thread, so the wave moves without a render.
+ * a second, `METER_MS`); every bar reads its own slot on the UI thread, scaling via GPU `scaleY` with zero layout work.
  */
 export const LiveWave = memo(function LiveWave({
   levels,
@@ -32,16 +35,15 @@ export const LiveWave = memo(function LiveWave({
   const color = playedLime(scheme);
   return (
     <View style={[styles.wave, { height }]} accessibilityElementsHidden importantForAccessibility="no">
-      {Array.from({ length: LIVE_BARS }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars, by place
-        <LiveBar key={i} slot={LIVE_BARS - 1 - i} levels={levels} height={height} color={color} />
+      {BAR_SLOTS.map((slot) => (
+        <LiveBar key={slot} slot={slot} levels={levels} height={height} color={color} />
       ))}
     </View>
   );
 });
 
 /** One bar: the reading `slot` places before the newest (0 is the newest). */
-function LiveBar({
+const LiveBar = memo(function LiveBar({
   slot,
   levels,
   height,
@@ -52,17 +54,19 @@ function LiveBar({
   height: number;
   color: string;
 }) {
+  const minScale = height > 0 ? Math.min(1, BAR_W / height) : 1;
   const style = useAnimatedStyle(() => {
     const all = levels.value;
     const level = all[all.length - 1 - slot];
     const shown = level === undefined ? BAR_FLOOR * 0.6 : level;
+    const scaleY = Math.max(minScale, Math.min(1, shown));
     return {
-      height: Math.max(BAR_W, shown * height),
       opacity: level === undefined ? 0.35 : 0.72 + 0.28 * Math.min(1, shown * 1.15),
+      transform: [{ scaleY }],
     };
   });
-  return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
-}
+  return <Animated.View style={[styles.bar, { height, backgroundColor: color }, style]} />;
+});
 
 /** The small red dot of a recording with a subtle outer breathing halo (still with reduced motion and off screen). */
 export function RecordingDot() {

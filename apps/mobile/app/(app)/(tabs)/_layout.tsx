@@ -24,7 +24,18 @@ import type { SFSymbolName } from "@/ui/headerActions";
 import { useForm } from "@/ui/pane";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
-import { tabGlyphFamily } from "@/ui/tabIcons";
+
+type TabGlyphFamily = typeof import("@/ui/tabIcons").tabGlyphFamily;
+
+let cachedTabGlyphFamily: TabGlyphFamily | null = null;
+
+/** Loads the Skia-backed tab glyph rasterizer lazily so iOS (which uses SF Symbols) avoids eager Skia boot imports. */
+function getTabGlyphFamily(): TabGlyphFamily {
+  if (!cachedTabGlyphFamily) {
+    cachedTabGlyphFamily = (require("@/ui/tabIcons") as typeof import("@/ui/tabIcons")).tabGlyphFamily;
+  }
+  return cachedTabGlyphFamily;
+}
 
 /**
  * The places of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 3): Conversas, Gestão, Revisão and
@@ -73,6 +84,7 @@ export default function TabsLayout() {
     stage,
     colors.accent ? colors.chosen : TAB_INDICATOR[scheme],
   );
+  const vectorFamily = Platform.OS === "ios" ? null : getTabGlyphFamily();
   return (
     <NativeTabs
       // A big screen has the places in its rail, or at the foot of its left page (features/wide).
@@ -113,10 +125,18 @@ export default function TabsLayout() {
           >
             <NativeTabs.Trigger.Icon
               sf={{ default: tab.sf, selected: `${tab.sf}.fill` as SFSymbolName }}
-              src={{
-                default: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, false)} />,
-                selected: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, true)} />,
-              }}
+              {...(vectorFamily
+                ? {
+                    src: {
+                      default: (
+                        <NativeTabs.Trigger.VectorIcon family={vectorFamily} name={tabGlyphKey(tab.glyph, false)} />
+                      ),
+                      selected: (
+                        <NativeTabs.Trigger.VectorIcon family={vectorFamily} name={tabGlyphKey(tab.glyph, true)} />
+                      ),
+                    },
+                  }
+                : {})}
               renderingMode="template"
             />
             <NativeTabs.Trigger.Label>{barLabel}</NativeTabs.Trigger.Label>

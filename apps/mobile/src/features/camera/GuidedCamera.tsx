@@ -27,25 +27,27 @@ const ON_DARK_MUTED = "rgba(255, 255, 255, 0.72)";
 const PLATE = "rgba(0, 0, 0, 0.42)";
 const RECORDING = "#FF453A";
 
+interface GuidedCameraProps {
+  open: boolean;
+  reference: CaptureReference | null;
+  mode: CaptureMode;
+  onClose: () => void;
+  onCaptured: (file: { uri: string; name: string; type: string }) => void;
+}
+
 /**
  * The conversation's camera with a guide (ADR 0100's addendum of 2026-12-15): to take a photo or a video again with
  * the same framing, the earlier one shows faded over the camera's picture (three steps of fade, hidden with a tap),
  * and the library gives another. The guide is a view laid over the preview: what is taken is only what the camera
  * sees. What it takes goes to the field as a picked file does, through the same path (the screenshot check included).
  */
-export function GuidedCamera({
-  open,
-  reference: initial,
-  mode: initialMode,
-  onClose,
-  onCaptured,
-}: {
-  open: boolean;
-  reference: CaptureReference | null;
-  mode: CaptureMode;
-  onClose: () => void;
-  onCaptured: (file: { uri: string; name: string; type: string }) => void;
-}) {
+export function GuidedCamera(props: GuidedCameraProps) {
+  // Unmount the modal and hardware camera session immediately when closed so the sensor is not held idle.
+  if (!props.open) return null;
+  return <GuidedCameraModal {...props} />;
+}
+
+function GuidedCameraModal({ reference: initial, mode: initialMode, onClose, onCaptured }: GuidedCameraProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const insets = useSafeAreaInsets();
@@ -65,7 +67,6 @@ export function GuidedCamera({
 
   // Each opening starts from what it was handed.
   useEffect(() => {
-    if (!open) return;
     setReference(initial);
     setShown(true);
     setFade(GUIDE_START);
@@ -73,7 +74,7 @@ export function GuidedCamera({
     setReady(false);
     setRecording(false);
     setSeconds(0);
-  }, [open, initial, initialMode]);
+  }, [initial, initialMode]);
   useEffect(
     () => () => {
       if (timer.current) clearInterval(timer.current);
@@ -159,7 +160,7 @@ export function GuidedCamera({
 
   return (
     <Modal
-      visible={open}
+      visible
       animationType={reduced ? "fade" : "slide"}
       presentationStyle="fullScreen"
       supportedOrientations={["portrait", "landscape"]}

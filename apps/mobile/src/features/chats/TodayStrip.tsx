@@ -1,5 +1,5 @@
 import { usePortalOverview } from "@dougbot/client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -31,6 +31,7 @@ import { todaySummary } from "./today";
 const LINE_H = 44;
 /** The round "+" at the row's end. */
 const ADD = 40;
+const EMPTY_CLIENTS: readonly never[] = [];
 
 /**
  * "Hoje" over Conversas' title (the owner, 4 December 2026): a small card that starts closed, one line of the kit's
@@ -55,7 +56,10 @@ export function TodayStrip() {
   const shown = useMemo(() => widgetsShown(widgets, available, defaults), [widgets, available, defaults]);
   // What a choice starts from: the row as it shows while the person never chose, else their own list.
   const base = defaults ? shown : widgets;
-  const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? [];
+  const orgId = useOrgId();
+  const portalOn = usePortalOn();
+  // Only subscribe to the portal overview when the strip is expanded and widgets can be tapped.
+  const portalClients = usePortalOverview(orgId, portalOn && open).data?.clients ?? EMPTY_CLIENTS;
   const stopped = useStoppedParts();
   const decisions = useDecisions();
   const changes = useClientChanges();
@@ -90,7 +94,12 @@ export function TodayStrip() {
   };
   // The chevron turns as the card opens (UI thread) on the card's own spring, at once with the system's Reduce Motion.
   const turn = useSharedValue(open ? 180 : 0);
+  const turnMounted = useRef(false);
   useEffect(() => {
+    if (!turnMounted.current) {
+      turnMounted.current = true;
+      return;
+    }
     turn.value = light ? withSpring(open ? 180 : 0, OPEN_SPRING) : open ? 180 : 0;
   }, [open, light, turn]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
@@ -184,13 +193,15 @@ export function TodayStrip() {
         </GlassCard>
       </Animated.View>
       {shown.includes("decisions") ? <QuickDecisions compact meetingOnly={!open} /> : null}
-      <AddWidgetSheet
-        open={choosing}
-        onClose={() => setChoosing(false)}
-        chosen={base}
-        available={available}
-        onChange={setWidgets}
-      />
+      {choosing ? (
+        <AddWidgetSheet
+          open
+          onClose={() => setChoosing(false)}
+          chosen={base}
+          available={available}
+          onChange={setWidgets}
+        />
+      ) : null}
     </View>
   );
 }
