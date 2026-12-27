@@ -5,6 +5,10 @@
 @property (nonatomic, weak) UIView *view;
 @property (nonatomic, strong, nullable) id<UIInteraction> interaction;
 @property (nonatomic) BOOL half;
+@property (nonatomic, copy, nullable) NSString *lastAxis;
+@property (nonatomic) CGFloat lastStart;
+@property (nonatomic) CGFloat lastEnd;
+@property (nonatomic) BOOL hasEmitted;
 @end
 
 @implementation DougFoldHinge
@@ -14,6 +18,21 @@
     _change = [change copy];
   }
   return self;
+}
+
+- (BOOL)active {
+  return self.interaction != nil;
+}
+
+- (void)emitAxis:(NSString *)axis start:(CGFloat)start end:(CGFloat)end {
+  if (self.hasEmitted && [self.lastAxis isEqualToString:axis] && self.lastStart == start && self.lastEnd == end) {
+    return;
+  }
+  self.hasEmitted = YES;
+  self.lastAxis = axis;
+  self.lastStart = start;
+  self.lastEnd = end;
+  self.change(axis, start, end);
 }
 
 - (void)followView:(UIView *)view {
@@ -36,7 +55,7 @@
 - (void)measure {
   UIView *view = self.view;
   if (!self.half || view == nil) {
-    self.change(@"flat", 0, 0);
+    [self emitAxis:@"flat" start:0 end:0];
     return;
   }
 #if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
@@ -46,15 +65,15 @@
       CGRect frame = region.frame;
       // The fold runs along its region's longer side.
       if (frame.size.height > frame.size.width) {
-        self.change(@"book", CGRectGetMinX(frame), CGRectGetMaxX(frame));
+        [self emitAxis:@"book" start:CGRectGetMinX(frame) end:CGRectGetMaxX(frame)];
       } else {
-        self.change(@"table", CGRectGetMinY(frame), CGRectGetMaxY(frame));
+        [self emitAxis:@"table" start:CGRectGetMinY(frame) end:CGRectGetMaxY(frame)];
       }
       return;
     }
   }
 #endif
-  self.change(@"flat", 0, 0);
+  [self emitAxis:@"flat" start:0 end:0];
 }
 
 - (void)stop {
@@ -63,6 +82,10 @@
   }
   self.interaction = nil;
   self.half = NO;
+  self.hasEmitted = NO;
+  self.lastAxis = nil;
+  self.lastStart = 0;
+  self.lastEnd = 0;
 }
 
 @end

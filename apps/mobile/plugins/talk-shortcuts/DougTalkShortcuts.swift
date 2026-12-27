@@ -31,7 +31,23 @@ struct DougTalkShortcuts: AppShortcutsProvider {
 /// knows by name changed.
 @objc(DougTalkBridge)
 final class DougTalkBridge: NSObject {
+  private static let queue = DispatchQueue(label: "app.dougbot.talk-shortcuts.refresh", qos: .utility)
+  private static var pending: DispatchWorkItem?
+  private static var generation: UInt64 = 0
+  private static let coalesceDelay: TimeInterval = 0.15
+
   @objc static func refresh() {
-    DougTalkShortcuts.updateAppShortcutParameters()
+    Self.queue.async {
+      Self.pending?.cancel()
+      Self.generation &+= 1
+      let expected = Self.generation
+      let work = DispatchWorkItem {
+        guard expected == Self.generation else { return }
+        Self.pending = nil
+        DougTalkShortcuts.updateAppShortcutParameters()
+      }
+      Self.pending = work
+      Self.queue.asyncAfter(deadline: .now() + Self.coalesceDelay, execute: work)
+    }
   }
 }

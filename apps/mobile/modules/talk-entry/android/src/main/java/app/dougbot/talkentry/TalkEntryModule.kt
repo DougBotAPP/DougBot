@@ -13,23 +13,61 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.ConcurrentHashMap
 
 /** The app's side of the phone's talk buttons: the proof of a press, and turning each one on. */
 class TalkEntryModule : Module() {
+  private val components = ConcurrentHashMap<String, ComponentName>()
+  @Volatile private var cachedCanAddWidget: Boolean? = null
+  @Volatile private var cachedIcon: Boolean? = null
+  @Volatile private var cachedAssistant: Boolean? = null
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
-  private fun component(name: String) = ComponentName(context.packageName, "app.dougbot.talkentry.$name")
+  private fun component(name: String): ComponentName {
+    val pkg = context.packageName
+    return components.getOrPut(name) { ComponentName(pkg, "app.dougbot.talkentry.$name") }
+  }
 
   private fun isOn(name: String) =
     context.packageManager.getComponentEnabledSetting(component(name)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-  private fun turn(name: String, on: Boolean) =
+  private fun isOnCached(name: String): Boolean {
+    val cached = when (name) {
+      "TalkIcon" -> cachedIcon
+      "TalkAssistant" -> cachedAssistant
+      else -> null
+    }
+    if (cached != null) return cached
+    val enabled = isOn(name)
+    when (name) {
+      "TalkIcon" -> cachedIcon = enabled
+      "TalkAssistant" -> cachedAssistant = enabled
+    }
+    return enabled
+  }
+
+  private fun canAddWidget(): Boolean {
+    cachedCanAddWidget?.let { return it }
+    val supported =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+    cachedCanAddWidget = supported
+    return supported
+  }
+
+  private fun turn(name: String, on: Boolean) {
     context.packageManager.setComponentEnabledSetting(
       component(name),
       if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
       PackageManager.DONT_KILL_APP,
     )
+    when (name) {
+      "TalkIcon" -> cachedIcon = on
+      "TalkAssistant" -> cachedAssistant = on
+    }
+  }
 
   private fun start(intent: Intent): Boolean =
     try {
@@ -42,6 +80,12 @@ class TalkEntryModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TalkEntry")
 
+    OnActivityEntersForeground {
+      cachedCanAddWidget = null
+      cachedIcon = null
+      cachedAssistant = null
+    }
+
     // Whether this link's code came from a button of ours, once.
     Function("consume") { code: String -> TalkTickets.consume(code) }
 
@@ -52,11 +96,9 @@ class TalkEntryModule : Module() {
       mapOf(
         "samsung" to Build.MANUFACTURER.equals("samsung", ignoreCase = true),
         "canAddTile" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU),
-        "canAddWidget" to
-          (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported),
-        "icon" to isOn("TalkIcon"),
-        "assistant" to isOn("TalkAssistant"),
+        "canAddWidget" to canAddWidget(),
+        "icon" to isOnCached("TalkIcon"),
+        "assistant" to isOnCached("TalkAssistant"),
       )
     }
 

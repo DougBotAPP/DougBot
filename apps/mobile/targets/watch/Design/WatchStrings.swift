@@ -6,7 +6,13 @@ struct WatchStrings: Sendable {
   let pt: Bool
 
   init(locale: String) {
-    pt = locale.lowercased().hasPrefix("pt")
+    var it = locale.utf8.makeIterator()
+    if let a = it.next(), let b = it.next() {
+      pt = (a == UInt8(ascii: "p") || a == UInt8(ascii: "P"))
+        && (b == UInt8(ascii: "t") || b == UInt8(ascii: "T"))
+    } else {
+      pt = false
+    }
   }
 
   /// The watch's own language, for what runs before the phone said anything.

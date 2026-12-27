@@ -19,9 +19,15 @@ import android.view.WindowManager
  */
 abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
   private val handler = Handler(Looper.getMainLooper())
+  private val keyguard: KeyguardManager by lazy(LazyThreadSafetyMode.NONE) {
+    getSystemService(KeyguardManager::class.java)
+  }
+  private val closeRunnable = Runnable { close() }
+  private val askUnlockRunnable = Runnable { askUnlock() }
   private var openedAt = 0L
   private var asking = false
   private var done = false
+  private var overLockShown = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -40,8 +46,9 @@ abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
   // Left waiting on a locked phone: a later unlock is for something else, so it doesn't start the microphone.
   private fun startWait() {
     openedAt = SystemClock.elapsedRealtime()
-    handler.removeCallbacksAndMessages(null)
-    handler.postDelayed({ close() }, WAIT_MS)
+    handler.removeCallbacks(closeRunnable)
+    handler.removeCallbacks(askUnlockRunnable)
+    handler.postDelayed(closeRunnable, WAIT_MS)
   }
 
   override fun onResume() {
@@ -51,11 +58,13 @@ abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
     if (stale()) return close()
     overLock()
     // Asked before it is drawn over the lock screen, the system cancels the unlock by itself.
-    handler.postDelayed({ askUnlock() }, SETTLE_MS)
+    handler.removeCallbacks(askUnlockRunnable)
+    handler.postDelayed(askUnlockRunnable, SETTLE_MS)
   }
 
   override fun onPause() {
     asking = false
+    handler.removeCallbacks(askUnlockRunnable)
     super.onPause()
   }
 
@@ -74,7 +83,7 @@ abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
     if (done || asking || isFinishing || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     if (!locked()) return go()
     asking = true
-    getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
+    keyguard.requestDismissKeyguard(
       this,
       object : KeyguardManager.KeyguardDismissCallback() {
         override fun onDismissSucceeded() = go()
@@ -91,11 +100,11 @@ abstract class TalkDoorActivity(private val trusted: Boolean) : Activity() {
   }
 
   // Before Android 8 no app can ask for the unlock: the app opens behind the lock screen, as any does.
-  private fun locked() =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-      getSystemService(KeyguardManager::class.java).isKeyguardLocked
+  private fun locked() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard.isKeyguardLocked
 
   private fun overLock() {
+    if (overLockShown) return
+    overLockShown = true
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(true)
     else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
     setContentView(R.layout.doug_talk_unlock)
