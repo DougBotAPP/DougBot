@@ -1,5 +1,6 @@
 import { type LinkPill, linkPillLabel, linkPillText } from "@dougbot/client/lib/link-pills";
 import { Image } from "expo-image";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -18,25 +19,22 @@ const KIND_ICON: Record<NonNullable<LinkPill["kind"]>, IconName> = {
  * A bare address of a known service (the web's `LinkPill`): the service's logo and a few words on a #channel's plate;
  * a tap opens the page, as any link. The message sheet's "Copiar texto" copies the message as written, address and all.
  */
-export function LinkPillText({ href, pill }: { href: string; pill: LinkPill }) {
+export const LinkPillText = memo(function LinkPillText({ href, pill }: { href: string; pill: LinkPill }) {
   const { t } = useTranslation();
   const c = useColors();
   const uri = iconUri(serverUrl(), pill.iconUrl);
+  const source = useMemo(() => (uri ? { uri } : null), [uri]);
+  const onPress = useCallback(() => openLink(href), [href]);
   return (
     <RNText
       accessibilityRole="link"
       accessibilityLabel={linkPillLabel(t, pill)}
       accessibilityHint={href}
-      onPress={() => openLink(href)}
+      onPress={onPress}
       style={[styles.pill, { backgroundColor: c.sunken, color: c.ink }]}
     >
-      {uri ? (
-        <Image
-          source={{ uri }}
-          tintColor={brandOf(pill.brandColor) ?? c.ink}
-          contentFit="contain"
-          style={styles.mark}
-        />
+      {source ? (
+        <Image source={source} tintColor={brandOf(pill.brandColor) ?? c.ink} contentFit="contain" style={styles.mark} />
       ) : null}{" "}
       {pill.kind ? (
         <>
@@ -48,7 +46,7 @@ export function LinkPillText({ href, pill }: { href: string; pill: LinkPill }) {
       )}
     </RNText>
   );
-}
+});
 
 const styles = StyleSheet.create({
   pill: { fontWeight: "600", borderRadius: 4 },

@@ -29,7 +29,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { sentToText } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { holdersOf } from "@dougbot/client/lib/roles";
-import type { ReactNode } from "react";
+import { memo, type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -62,13 +62,39 @@ export const openProposalEdit = (messageId: string) =>
  * puts it away; and a person who can't create agents sends it to whoever may (Pedir a um admin), then reads whom it
  * went to. In their inbox it is the same card.
  */
-export function ProposalCard({ message: m }: { message: Message }) {
+export const ProposalCard = memo(function ProposalCard({ message: m }: { message: Message }) {
   const card = agentProposalOf(m.meta);
   if (!card || m.author.type !== "agent") return null;
   return <AgentProposalView messageId={m.id} proposerId={m.author.id} card={card} />;
-}
+});
 
-export function AgentProposalView({
+/** Subscribes to members + roles only when an open proposal was actually sent to admins. */
+const SentToAdminsLine = memo(function SentToAdminsLine({ orgId, askedAt }: { orgId: string; askedAt: string }) {
+  const { t, i18n } = useTranslation();
+  const { colors } = useTheme();
+  const members = useMembers(orgId).data;
+  const roles = useRoles(orgId).data?.roles;
+  const sent = useMemo(
+    () =>
+      sentToText(
+        t,
+        i18n.language,
+        holdersOf(members ?? [], roles ?? [], "create_agents").map((p) => p.name),
+        askedAt,
+      ),
+    [t, i18n.language, members, roles, askedAt],
+  );
+  return (
+    <View style={styles.sent}>
+      <LineIcon variant="small" name="send" size={15} color={colors.muted} />
+      <Text variant="small" tone="muted" style={styles.fill}>
+        {sent}
+      </Text>
+    </View>
+  );
+});
+
+export const AgentProposalView = memo(function AgentProposalView({
   messageId,
   proposerId,
   card,
@@ -82,13 +108,10 @@ export function AgentProposalView({
   const meId = useMeId();
   const dir = useDirectory();
   const when = useWhen();
-  const { colors } = useTheme();
   const create = useCreateProposedAgent(orgId);
   const makeRoutine = useCreateProposedRoutine(orgId);
   const deny = useDenyAgentProposal(orgId);
   const ask = useAskAgentProposal(orgId);
-  const members = useMembers(orgId).data ?? [];
-  const roles = useRoles(orgId).data?.roles ?? [];
   const failed = useFailed();
   const asks = useAskStore();
   const { draft, why } = card.params;
@@ -102,16 +125,10 @@ export function AgentProposalView({
   // Only for the person it was written for: anyone else (an admin from the inbox) gets the plain Criar.
   const firstTask = rightHand && card.forUserId === meId ? card.params.firstTask : undefined;
   const test = Boolean(firstTask);
-  const sent =
-    sends && card.askedAt
-      ? sentToText(
-          t,
-          i18n.language,
-          holdersOf(members, roles, "create_agents").map((p) => p.name),
-          card.askedAt,
-        )
-      : null;
-  const lines = proposalLines(card, { userId: meId ?? "", admin: can(org, "manage_agents") });
+  const lines = useMemo(
+    () => proposalLines(card, { userId: meId ?? "", admin: can(org, "manage_agents") }),
+    [card, meId, org],
+  );
   // The right hand looked at it for the person it is for (ADR 0139): its line, Desfazer and "Por quê?".
   const delegate = card.delegate;
   const delegateUndo = useDelegateUndoAction(delegate, card.agentId);
@@ -289,13 +306,8 @@ export function AgentProposalView({
               />
               <Button variant="ghost" size="card" wide label={t("approval.refuse")} disabled={busy} onPress={dismiss} />
             </>
-          ) : sent ? (
-            <View style={styles.sent}>
-              <LineIcon variant="small" name="send" size={15} color={colors.muted} />
-              <Text variant="small" tone="muted" style={styles.fill}>
-                {sent}
-              </Text>
-            </View>
+          ) : sends && card.askedAt ? (
+            <SentToAdminsLine orgId={orgId} askedAt={card.askedAt} />
           ) : sends ? (
             <Button
               variant="primary"
@@ -315,7 +327,7 @@ export function AgentProposalView({
       }
     />
   );
-}
+});
 
 /**
  * How each line of a proposal reads (its icon and words, who gives it when the viewer can't), for its card and for
@@ -330,54 +342,65 @@ export function useProposalLineWords(draft: AgentDraft) {
   const connections = useConnections(orgId);
   const servers = useCustomServers(orgId);
   const catalog = useCatalog();
-  const apps = connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []);
-  const says = (level: "read" | "write" | undefined, name: string) =>
-    t(level === "write" ? "newAgent.preview.readsWrites" : "newAgent.preview.reads", { name });
-  const shown = (l: ProposalLine): { icon: ReactNode; text: string } => {
-    if (l.kind === "channel") {
-      const name = channels.data?.find((c) => c.id === l.id)?.name;
+  const channelNameById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c.name])), [channels.data]);
+  const appById = useMemo(() => {
+    const items = connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []);
+    return new Map(items.map((a) => [a.id, a]));
+  }, [connections.data, servers.data, catalog.data?.connectors]);
+  const mailById = useMemo(() => new Map((draft.mail ?? []).map((b) => [b.accountId, b])), [draft.mail]);
+  const shown = useCallback(
+    (l: ProposalLine): { icon: ReactNode; text: string } => {
+      const says = (level: "read" | "write" | undefined, name: string) =>
+        t(level === "write" ? "newAgent.preview.readsWrites" : "newAgent.preview.reads", { name });
+      if (l.kind === "channel") {
+        const name = channelNameById.get(l.id);
+        return {
+          icon: <Icon name="hash" size={13} color={colors.muted} />,
+          text: name ?? t("actionCard.agentProposal.aChannel"),
+        };
+      }
+      if (l.kind === "app") {
+        const item = appById.get(l.id);
+        const name = item ? itemName(t, item) : t("actionCard.agentProposal.anApp");
+        return {
+          icon: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size={16} />,
+          text: says(l.level, name),
+        };
+      }
+      if (l.kind === "mail") {
+        const box = mailById.get(l.id);
+        return { icon: <Icon name="mail" size={13} color={colors.muted} />, text: says(l.level, box?.address ?? "") };
+      }
+      if (l.kind === "computer") {
+        return {
+          icon: <Icon name="laptop" size={13} color={colors.muted} />,
+          text: t("actionCard.agentProposal.worksOn", { name: draft.computer?.name ?? "" }),
+        };
+      }
+      const routine = draft.routine;
       return {
-        icon: <Icon name="hash" size={13} color={colors.muted} />,
-        text: name ?? t("actionCard.agentProposal.aChannel"),
+        icon: <Icon name="clock" size={13} color={colors.muted} />,
+        text: routine ? [routine.name, proposedRoutineWhen(t, i18n.language, routine)].join(" · ") : l.id,
       };
-    }
-    if (l.kind === "app") {
-      const item = apps.find((a) => a.id === l.id);
-      const name = item ? itemName(t, item) : t("actionCard.agentProposal.anApp");
-      return {
-        icon: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} size={16} />,
-        text: says(l.level, name),
-      };
-    }
-    if (l.kind === "mail") {
-      const box = draft.mail?.find((b) => b.accountId === l.id);
-      return { icon: <Icon name="mail" size={13} color={colors.muted} />, text: says(l.level, box?.address ?? "") };
-    }
-    if (l.kind === "computer") {
-      return {
-        icon: <Icon name="laptop" size={13} color={colors.muted} />,
-        text: t("actionCard.agentProposal.worksOn", { name: draft.computer?.name ?? "" }),
-      };
-    }
-    const routine = draft.routine;
-    return {
-      icon: <Icon name="clock" size={13} color={colors.muted} />,
-      text: routine ? [routine.name, proposedRoutineWhen(t, i18n.language, routine)].join(" · ") : l.id,
-    };
-  };
-  const needs = (l: ProposalLine) =>
-    !l.needs
-      ? null
-      : l.needs.who === "admin"
-        ? t("actionCard.agentProposal.needsAdmin")
-        : t("actionCard.agentProposal.needsPerson", {
-            name: dir.memberById.get(l.needs.userId)?.name ?? t("actionCard.agentProposal.itsOwner"),
-          });
+    },
+    [t, i18n.language, colors.muted, channelNameById, appById, mailById, draft.computer?.name, draft.routine],
+  );
+  const needs = useCallback(
+    (l: ProposalLine) =>
+      !l.needs
+        ? null
+        : l.needs.who === "admin"
+          ? t("actionCard.agentProposal.needsAdmin")
+          : t("actionCard.agentProposal.needsPerson", {
+              name: dir.memberById.get(l.needs.userId)?.name ?? t("actionCard.agentProposal.itsOwner"),
+            }),
+    [t, dir.memberById],
+  );
   return { shown, needs };
 }
 
 /** What the proposed agent gets, a line each; a line the viewer can't give says who does, one it got takes a check. */
-function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
+const Lines = memo(function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { shown, needs } = useProposalLineWords(draft);
@@ -411,7 +434,7 @@ function Lines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDraft }) {
       })}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },

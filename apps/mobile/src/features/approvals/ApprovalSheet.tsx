@@ -6,9 +6,9 @@ import { aheadEndLine, approvalWaitsFor } from "@dougbot/client/lib/approval-wor
 import { formatChangeRequestReason } from "@dougbot/client/lib/decisions";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import {
   Button,
   GroupedHeader,
@@ -28,7 +28,7 @@ import { MessageText } from "../chat/MessageText";
 import { withOpacity } from "../chat/turn";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
@@ -55,6 +55,43 @@ import {
 } from "./parts";
 import { useWhenAsks } from "./when-asks";
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** Single-shot expiry check: zero periodic timers for decided requests and at most one timeout for pending ones. */
+function useExpired(expiresAt: string | null): boolean {
+  const deadline = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+  const [expired, setExpired] = useState(() => Number.isFinite(deadline) && deadline <= Date.now());
+
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) {
+      setExpired(false);
+      return;
+    }
+    const check = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        setExpired(true);
+        return null;
+      }
+      setExpired(false);
+      return setTimeout(check, Math.min(remaining, MAX_TIMEOUT_MS));
+    };
+    let timer = check();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        if (timer) clearTimeout(timer);
+        timer = check();
+      }
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      sub.remove();
+    };
+  }, [deadline]);
+
+  return expired;
+}
+
 /**
  * A request, from anywhere (deep link `approval/<id>`), as the system's sheets read (ADR 0273): its title ("Pedido")
  * and ×; then who asks (the agent's face, its name, the channel), the action as the heading, the service's mark and
@@ -76,7 +113,6 @@ export function ApprovalSheet({
   const orgId = useOrgId();
   const dir = useDirectory();
   const c = useColors();
-  const now = useNow();
   const toast = useToast();
   const approval = useApproval(orgId, id);
   const channels = useChannels(orgId);
@@ -88,6 +124,7 @@ export function ApprovalSheet({
   const [reason, setReason] = useState("");
   const [always, setAlways] = useState(false);
   const a = approval.data;
+  const expired = useExpired(a?.status === "pending" ? a.expiresAt : null);
   const draft = useMobileDraftButton(a ?? { id, tool: "", email: null });
   const when = useWhenAsks(a);
   const agent = a ? dir.agentById.get(a.agentId) : undefined;
@@ -165,7 +202,7 @@ export function ApprovalSheet({
       <ActivityIndicator color={c.muted} />
     );
   } else {
-    const pending = a.status === "pending" && new Date(a.expiresAt).getTime() > now;
+    const pending = a.status === "pending" && !expired;
     const high = approvalRisk(a) === "high";
     const ownerId = a.ownerUserId ?? agent?.ownerUserId ?? null;
     const owner = approvalWaitsFor(a, ownerId ? dir.memberById.get(ownerId)?.name : undefined);
@@ -418,7 +455,7 @@ export function ApprovalSheet({
  * the action as the heading, the service's mark with where it acts, its one warning, then the agent's why,
  * whole, in the body's size. `brief`: over the refusal's field, the why left out.
  */
-function RequestTop({
+const RequestTop = memo(function RequestTop({
   approval: a,
   name,
   channel,
@@ -468,7 +505,7 @@ function RequestTop({
       {brief ? null : <ApprovalAheadLine approval={a} />}
     </View>
   );
-}
+});
 
 /** About twelve lines of the page's text (24 points each): past it, the text is cut and opens whole on its screen. */
 const TEXT_CAP = 12 * 24;
@@ -477,7 +514,7 @@ const TEXT_CAP = 12 * 24;
  * What a request will write, in a group under its label ("New description"): the text as the app draws messages, at
  * the page's size; a long one cut at `TEXT_CAP` with a fade, and "See the whole text ›" pushing it whole.
  */
-function RequestText({ approval: a }: { approval: Approval }) {
+const RequestText = memo(function RequestText({ approval: a }: { approval: Approval }) {
   const { t } = useTranslation();
   const c = useColors();
   const [long, setLong] = useState(false);
@@ -513,7 +550,7 @@ function RequestText({ approval: a }: { approval: Approval }) {
       </GroupedList>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // The sheet's own bar: its title centered on the grabber's line, × at the end.

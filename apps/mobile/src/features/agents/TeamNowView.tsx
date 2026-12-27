@@ -1,5 +1,5 @@
 import type { BotKitState } from "@dougbot/client/lib/bot-state";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AgentLookInput } from "@/agent/looks";
@@ -42,7 +42,44 @@ export interface TeamNowViewProps {
   header?: ReactNode;
 }
 
-export function TeamNowView({ lead, rows, empty, top = 0, header }: TeamNowViewProps) {
+const TeamNowRowItem = memo(function TeamNowRowItem({ row: r, divided }: { row: TeamNowRow; divided: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={r.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[r.name, r.trade, r.line, r.sub].filter(Boolean).join(", ")}
+      style={({ pressed }) => [
+        styles.row,
+        divided ? { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: c.line } : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <AgentAvatar agent={r.look} size={38} mode={r.mode} estado={r.estado} name={r.name} live={false} />
+      <View style={styles.grow}>
+        <RNText numberOfLines={1} style={[styles.name, { color: c.ink }]}>
+          {r.name}
+          {r.trade ? <RNText style={[styles.trade, { color: c.muted }]}>{` · ${r.trade}`}</RNText> : null}
+        </RNText>
+        <RNText numberOfLines={2} style={[styles.line, { color: c.ink }]}>
+          {r.line}
+        </RNText>
+        {r.sub ? (
+          <RNText numberOfLines={1} style={[styles.sub, { color: r.waiting ? c.amberInk : c.muted }]}>
+            {r.sub}
+          </RNText>
+        ) : null}
+        {r.progress !== null ? (
+          <View style={[styles.bar, { backgroundColor: c.plate }]}>
+            <View style={[styles.done, { width: `${Math.round(r.progress * 100)}%`, backgroundColor: c.ink }]} />
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
+
+export const TeamNowView = memo(function TeamNowView({ lead, rows, empty, top = 0, header }: TeamNowViewProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
@@ -58,7 +95,7 @@ export function TeamNowView({ lead, rows, empty, top = 0, header }: TeamNowViewP
             accessibilityRole={lead.onPress ? "button" : undefined}
             style={({ pressed }) => [styles.lead, pressed ? styles.pressed : null]}
           >
-            <AgentAvatar agent={lead.look} size={46} name={lead.look.name} />
+            <AgentAvatar agent={lead.look} size={46} name={lead.look.name} live={false} />
             <View style={styles.grow}>
               <RNText style={[styles.leadTitle, { color: c.ink }]}>{lead.title}</RNText>
               {lead.sub ? <RNText style={[styles.leadSub, { color: c.muted }]}>{lead.sub}</RNText> : null}
@@ -71,49 +108,14 @@ export function TeamNowView({ lead, rows, empty, top = 0, header }: TeamNowViewP
               <RNText style={[styles.sub, { color: c.muted }]}>{empty}</RNText>
             </View>
           ) : (
-            rows.map((r, i) => (
-              <Pressable
-                key={r.key}
-                onPress={r.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={[r.name, r.trade, r.line, r.sub].filter(Boolean).join(", ")}
-                style={({ pressed }) => [
-                  styles.row,
-                  i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: c.line } : null,
-                  pressed ? styles.pressed : null,
-                ]}
-              >
-                <AgentAvatar agent={r.look} size={38} mode={r.mode} estado={r.estado} name={r.name} />
-                <View style={styles.grow}>
-                  <RNText numberOfLines={1} style={[styles.name, { color: c.ink }]}>
-                    {r.name}
-                    {r.trade ? <RNText style={[styles.trade, { color: c.muted }]}>{` · ${r.trade}`}</RNText> : null}
-                  </RNText>
-                  <RNText numberOfLines={2} style={[styles.line, { color: c.ink }]}>
-                    {r.line}
-                  </RNText>
-                  {r.sub ? (
-                    <RNText numberOfLines={1} style={[styles.sub, { color: r.waiting ? c.amberInk : c.muted }]}>
-                      {r.sub}
-                    </RNText>
-                  ) : null}
-                  {r.progress !== null ? (
-                    <View style={[styles.bar, { backgroundColor: c.plate }]}>
-                      <View
-                        style={[styles.done, { width: `${Math.round(r.progress * 100)}%`, backgroundColor: c.ink }]}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              </Pressable>
-            ))
+            rows.map((r, i) => <TeamNowRowItem key={r.key} row={r} divided={i > 0} />)
           )}
         </View>
       </ScrollView>
       {header}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

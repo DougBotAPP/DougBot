@@ -1,9 +1,9 @@
-import { type ReactNode, useId } from "react";
+import { memo, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, Mask, Pattern, RadialGradient, Rect, Stop, SvgXml } from "react-native-svg";
 import { iconSvg } from "@/brand/doug-icons.js";
-import { Button, IconButton, Text, useTheme } from "@/ui";
+import { Button, IconButton, Text, useFontScale, useTheme } from "@/ui";
 
 /** This fork's own words, in Portuguese and English (any other language reads English). */
 const WORDS = {
@@ -45,7 +45,7 @@ export const DOUG_FACE = 48;
  * it: his app icon, his name with what he is doing and the line of what waits on you (the greeting before it while
  * both fit), Ligar as a phone at the row's end, and under it Conversar (the green one, wide) and Ver as decisões.
  */
-export function DougPinnedCard({
+export const DougPinnedCard = memo(function DougPinnedCard({
   face,
   name,
   status,
@@ -75,7 +75,7 @@ export function DougPinnedCard({
 }) {
   const { scheme } = useTheme();
   // Two buttons fit on every iPhone; only with the largest text "Ver as decisões" says "Decisões".
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   const short = fontScale > 1.3;
   const doing = working > 0 ? words.coordinating(working) : words.ready;
   return (
@@ -130,24 +130,28 @@ export function DougPinnedCard({
       </View>
     </View>
   );
+});
+
+/** Doug's own app icon (the lime ground, him peeking from the corner), generated lazily on first use. */
+let dougIconXml: string | null = null;
+function getDougIconXml(): string {
+  dougIconXml ??= iconSvg({ ground: "day", color: "green", face: "normal", pose: "peek" });
+  return dougIconXml;
 }
 
-/** Doug's own app icon (the lime ground, him peeking from the corner), drawn once: no animation, nothing per frame. */
-const DOUG_ICON_XML = iconSvg({ ground: "day", color: "green", face: "normal", pose: "peek" });
-
-export function DougIcon({ size = DOUG_FACE }: { size?: number }) {
+export const DougIcon = memo(function DougIcon({ size = DOUG_FACE }: { size?: number }) {
   return (
     <View style={[styles.icon, { width: size, height: size, borderRadius: Math.round(size * 0.24) }]}>
-      <SvgXml xml={DOUG_ICON_XML} width={size} height={size} />
+      <SvgXml xml={getDougIconXml()} width={size} height={size} />
     </View>
   );
-}
+});
 
 /**
  * The section's backdrop: a soft lime glow behind Doug and the site's dot grid, both fading to nothing before the
  * edges (both ellipses reach zero exactly at the section's sides), so there is no box. One static drawing the size of the section (which never changes while it shows).
  */
-function DougTexture({ dark }: { dark: boolean }) {
+const DougTexture = memo(function DougTexture({ dark }: { dark: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const lime = dark ? "#9CFA05" : "#5A9A00";
   return (
@@ -179,7 +183,7 @@ function DougTexture({ dark }: { dark: boolean }) {
       </Svg>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // No card: the section sits on the screen, its texture behind it.

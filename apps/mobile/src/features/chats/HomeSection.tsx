@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  LayoutAnimationConfig,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { Count, Icon, IconButton, LIST_INSET, SCREEN_X, Text, useReducedMotion, useTheme, weights } from "@/ui";
@@ -53,11 +58,35 @@ export function useHomeCollapsed() {
   return { collapsed, toggle };
 }
 
+const SectionChevron = memo(function SectionChevron({
+  collapsed,
+  reduced,
+  color,
+}: {
+  collapsed: boolean;
+  reduced: boolean;
+  color: string;
+}) {
+  const angle = useSharedValue(collapsed ? -90 : 0);
+  useEffect(() => {
+    const next = collapsed ? -90 : 0;
+    angle.value = reduced ? next : withTiming(next, { duration: 200 });
+  }, [collapsed, reduced, angle]);
+  const chevron = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${angle.value}deg` }],
+  }));
+  return (
+    <Animated.View style={chevron}>
+      <Icon name="chev" size={15} color={color} />
+    </Animated.View>
+  );
+});
+
 /**
  * A section of Conversas: the title, its count (medium, faint) and a chevron that
  * turns when collapsed; tapping the header collapses or opens it.
  */
-export function CollapsibleSection({
+export const CollapsibleSection = memo(function CollapsibleSection({
   title,
   count,
   collapsed,
@@ -96,9 +125,6 @@ export function CollapsibleSection({
   const reduced = useReducedMotion();
   // The redesign (rule 12's lists): Início's rows sit on the stage, no card around them.
   const box = (node: ReactNode) => (panel ? <View style={styles.panel}>{node}</View> : node);
-  const chevron = useAnimatedStyle(() => ({
-    transform: [{ rotate: withTiming(collapsed ? "-90deg" : "0deg", { duration: reduced ? 0 : 200 }) }],
-  }));
   const heading = (
     <Text
       variant={mark ? "label" : "small"}
@@ -158,11 +184,7 @@ export function CollapsibleSection({
             <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
           </View>
         ) : null}
-        {panel ? null : (
-          <Animated.View style={chevron}>
-            <Icon name="chev" size={15} color={c.faint} />
-          </Animated.View>
-        )}
+        {panel ? null : <SectionChevron collapsed={collapsed} reduced={reduced} color={c.faint} />}
       </Pressable>
       {collapsed && kept ? box(kept) : null}
       {/* Opened while the list shows, its rows fade in; open when the list mounts, they just show. */}
@@ -173,7 +195,7 @@ export function CollapsibleSection({
       </LayoutAnimationConfig>
     </View>
   );
-}
+});
 
 /**
  * The hairline where one half of a list ends (the pinned, the groups, the agents and people), 8 above and 8 below:

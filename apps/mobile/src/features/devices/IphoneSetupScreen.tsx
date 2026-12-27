@@ -4,7 +4,7 @@ import { iosMajor, iphoneOverWifi, tooOldVersion, useIphoneRestart, useStalled }
 import { errorText } from "@dougbot/client/lib/errors";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import * as Device from "expo-device";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -47,7 +47,8 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const meId = useMeId();
-  const list = useDevices(4000);
+  const [settled, setSettled] = useState(false);
+  const list = useDevices(settled ? false : 4000);
   const [picked, setPicked] = useState<string | null>(machineId ?? null);
   const devices = list.data?.devices ?? [];
   const macs = phoneHosts(devices, meId, "ios");
@@ -60,13 +61,16 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
   const reason = phone && phone.status.kind !== "offline" && "reason" in phone.status ? phone.status.reason : null;
   const restart = useIphoneRestart(phone && phone.status.kind !== "offline" ? { key: phone.id, reason } : null);
   const step = restart === "restarting" ? IPHONE_STEPS.indexOf("devmode") : iphoneStep(phone);
+  const isDone = Boolean(host && phone && step === IPHONE_STEPS.length);
+  useEffect(() => {
+    setSettled(isDone);
+  }, [isDone]);
   const tooOld = phone?.status.kind === "unsupported";
   // A step that sits unchanged gets what most likely holds it, except over Wi-Fi: those lines are about the cable.
   const overWifi = phone ? iphoneOverWifi(phone) : false;
   const stalled = useStalled(host && !tooOld && !overWifi ? [host.id, step, phone?.id, reason].join(":") : null);
   const [plugged, setPlugged] = useState(false);
-  if (host && phone && step === IPHONE_STEPS.length)
-    return <IphoneDone phone={phone} host={host} hostName={hostName} />;
+  if (isDone && host && phone) return <IphoneDone phone={phone} host={host} hostName={hostName} />;
   /** The reason's own words where a step's text doesn't say it, with its way out. */
   const note = (r: string) =>
     r === "apple_team_missing"

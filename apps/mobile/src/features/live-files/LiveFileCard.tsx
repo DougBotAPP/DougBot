@@ -1,7 +1,9 @@
 import { type ArtifactDetail, useLivePresence } from "@dougbot/client";
-import { memo } from "react";
+import { useIsFocused } from "expo-router";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useAppActive } from "@/lib/useAppActive";
 import { Icon, PressScale, Sky, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -14,6 +16,20 @@ import { SheetList } from "./shared/SheetList";
 /** The cover's height on a message, and on a message holding nothing else. */
 const COVER = 132;
 
+/** Mounted only while this screen is focused and the app is in front so 15 s presence polling pauses off screen. */
+const LiveFilePresence = memo(function LiveFilePresence({
+  orgId,
+  detail,
+  ring,
+}: {
+  orgId: string;
+  detail: ArtifactDetail;
+  ring: string;
+}) {
+  const presence = useLivePresence(orgId, [detail.id]);
+  return <PresentFaces present={presence.data?.[detail.id]} ring={ring} />;
+});
+
 /**
  * A live file on its message (ADR 0196 §9), as a block's card is (a hairline, the bottom-left corner cut, the agent's
  * sky along its top when an agent made it): what it holds drawn small from its preview (never the document itself, so
@@ -25,8 +41,12 @@ export const LiveFileCard = memo(function LiveFileCard({ detail, width }: { deta
   const { colors: c } = useTheme();
   const orgId = useOrgId();
   const dir = useDirectory();
-  const presence = useLivePresence(orgId, [detail.id]);
-  const content = liveCoverContent(detail.content);
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  const content = useMemo(() => liveCoverContent(detail.content), [detail.content]);
+  const open = useCallback(() => {
+    if (content) router.push(liveRoute(content.kind, detail.id));
+  }, [content, detail.id]);
   if (!content) return null;
   const kind = content.kind;
   // A document (ADR 0200) says only what it is; the others how big they are.
@@ -43,7 +63,7 @@ export const LiveFileCard = memo(function LiveFileCard({ detail, width }: { deta
   return (
     <PressScale
       haptic={false}
-      onPress={() => router.push(liveRoute(kind, detail.id))}
+      onPress={open}
       accessibilityRole="button"
       accessibilityLabel={`${detail.title}, ${label}`}
       style={[styles.card, { width, backgroundColor: c.raised, borderColor: c.line2 }]}
@@ -79,7 +99,7 @@ export const LiveFileCard = memo(function LiveFileCard({ detail, width }: { deta
             {label}
           </Text>
         </View>
-        <PresentFaces present={presence.data?.[detail.id]} ring={c.raised} />
+        {focused && appActive ? <LiveFilePresence orgId={orgId} detail={detail} ring={c.raised} /> : null}
       </View>
     </PressScale>
   );

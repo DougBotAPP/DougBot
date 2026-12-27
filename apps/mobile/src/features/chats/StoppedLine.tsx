@@ -2,7 +2,7 @@ import { useAiLimits } from "@dougbot/client";
 import { shownAiLimits } from "@dougbot/client/lib/ai-limits";
 import { namesText } from "@dougbot/client/lib/format";
 import { outageKey } from "@dougbot/client/lib/outages";
-import { useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_DARK, DB_FONTES } from "@/brand/tokens";
@@ -35,23 +35,26 @@ export function useStoppedParts() {
   const ai = useAiLimits(orgId).data?.alerts;
   const { outages } = useMachineOutages();
   const house = useHouseNotice();
-  useNoticeClosings();
-  const closedAi = closedNotices(STORED.aiLimitsDismissed);
-  const closedOutages = closedNotices(STORED.outagesDismissed);
-  const parts = [
-    ...shownAiLimits(ai, closedAi).map((a) =>
-      t("aiLimit.stopped", {
-        count: a.agents.length,
-        names: namesText(
-          t,
-          a.agents.map((x) => x.name),
-          2,
-        ),
-      }),
-    ),
-    ...outages.filter((o) => !closedOutages.includes(outageKey(o))).map((o) => noticeText(t, o).title),
-    ...(house ? [t("dougTeam.away.title")] : []),
-  ].map((p) => p.replace(END, ""));
+  const closings = useNoticeClosings();
+  const parts = useMemo(() => {
+    void closings;
+    const closedAi = closedNotices(STORED.aiLimitsDismissed);
+    const closedOutages = closedNotices(STORED.outagesDismissed);
+    return [
+      ...shownAiLimits(ai, closedAi).map((a) =>
+        t("aiLimit.stopped", {
+          count: a.agents.length,
+          names: namesText(
+            t,
+            a.agents.map((x) => x.name),
+            2,
+          ),
+        }),
+      ),
+      ...outages.filter((o) => !closedOutages.includes(outageKey(o))).map((o) => noticeText(t, o).title),
+      ...(house ? [t("dougTeam.away.title")] : []),
+    ].map((p) => p.replace(END, ""));
+  }, [closings, ai, outages, house, t]);
   return { parts };
 }
 
@@ -60,7 +63,7 @@ export function useStoppedParts() {
  * its words, a chevron. A tap opens the notices whole in a sheet, with their ways out (a backup account, another AI,
  * another computer) and their ×.
  */
-export function StoppedRow({ parts }: { parts: readonly string[] }) {
+export const StoppedRow = memo(function StoppedRow({ parts }: { parts: readonly string[] }) {
   const sheet = useSheet();
   const simple = useSimpleMode();
   const { scheme } = useTheme();
@@ -86,7 +89,7 @@ export function StoppedRow({ parts }: { parts: readonly string[] }) {
       </View>
     </PressScale>
   );
-}
+});
 
 /** The notices whole, in the sheet the row opens. With its last notice closed or over, it closes: never empty. */
 function StoppedSheet() {

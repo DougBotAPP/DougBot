@@ -16,7 +16,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { computerKind } from "@dougbot/client/lib/machines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import * as Device from "expo-device";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -39,7 +39,7 @@ import {
 import { router } from "@/ui/navigation";
 import { Note, OpenPage, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, SettingsPage } from "../settings/parts";
-import { useMeId, useNow } from "../shared/hooks";
+import { useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
 import { androidStage, phoneFacts, phoneHosts, reasonText, thisPhoneOn } from "./logic";
@@ -54,8 +54,8 @@ const SCREENS = {
 } as const;
 
 /** The computer a phone plugs into: the one named, one already seeing this phone, or the person's only one. */
-function useHost(machineId: string | undefined) {
-  const list = useDevices(4000);
+function useHost(machineId: string | undefined, poll: number | false) {
+  const list = useDevices(poll);
   const meId = useMeId();
   const [picked, setPicked] = useState<string | null>(machineId ?? null);
   const devices = list.data?.devices ?? [];
@@ -86,7 +86,8 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { org } = useOrg();
-  const { list, hosts, host, setPicked } = useHost(machineId);
+  const [settled, setSettled] = useState(false);
+  const { list, hosts, host, setPicked } = useHost(machineId, settled ? false : 4000);
   const [openedWifi, setOpenedWifi] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<AndroidStep>>(() => new Set());
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
@@ -111,13 +112,22 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
         ? { kind: "driver", phone }
         : { kind: "allow", phone };
   const steps = androidSteps(cable, ticked, asked?.at === cable.kind ? asked.step : null);
-  const waiting = Boolean(host) && !wifi && !hostDown && cable.kind === "looking" && steps.now === "plug";
-  const [since, setSince] = useState<number | null>(null);
-  if (waiting !== (since !== null)) setSince(waiting ? Date.now() : null);
-  const now = useNow(waiting ? 1000 : 60_000);
-  const slow = since !== null && Math.max(now, Date.now()) - since >= ANDROID_SLOW_MS;
+  const isDone = Boolean(host && phone && stage === "done");
+  useEffect(() => {
+    setSettled(isDone);
+  }, [isDone]);
+  const waiting = Boolean(host) && !wifi && !hostDown && !isDone && cable.kind === "looking" && steps.now === "plug";
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), ANDROID_SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
   useLookForPhones(org?.id ?? "", host?.id ?? null, Boolean(org) && !wifi && !hostDown && stage !== "done");
-  if (host && phone && stage === "done") return <AndroidDone phone={phone} hostName={hostName} />;
+  if (isDone && host && phone) return <AndroidDone phone={phone} hostName={hostName} />;
 
   const open = (screen: keyof typeof SCREENS) => {
     const s = SCREENS[screen];

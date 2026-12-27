@@ -1,6 +1,6 @@
 import type { WorkView } from "@dougbot/client";
 import type { WorkTone } from "@dougbot/client/lib/long-work";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Icon, type IconName, LineIcon, PixelOrbit, Text, useReducedMotion } from "@/ui";
@@ -14,7 +14,7 @@ import { useCardTop } from "./look";
  * stands and the time on the right, a thin bar, the step it is on, what it delivered, then "Passos" opening the steps
  * in the card and the actions, Parar always in sight while it works. `replyLook` decides when a reply gets it.
  */
-export function ReplyCard({
+export const ReplyCard = memo(function ReplyCard({
   tone,
   title,
   side,
@@ -200,7 +200,7 @@ export function ReplyCard({
       ) : null}
     </View>
   );
-}
+});
 
 const MARKS: Record<WorkTone, IconName | null> = {
   working: null,
@@ -212,7 +212,7 @@ const MARKS: Record<WorkTone, IconName | null> = {
 };
 
 /** One of the card's actions: its words, Parar in red, Ver resultado as the card's one plated button. */
-export function ReplyCardAction({
+export const ReplyCardAction = memo(function ReplyCardAction({
   label,
   onPress,
   danger,
@@ -242,10 +242,10 @@ export function ReplyCardAction({
       </Text>
     </Pressable>
   );
-}
+});
 
 /** The agent's plan in the card: ✓ done, the ring on the step it is on, an empty circle for what's next. */
-export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
+export const PlanSteps = memo(function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
   const c = useColors();
   return (
     <View style={styles.plan}>
@@ -276,13 +276,13 @@ export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
       ))}
     </View>
   );
-}
+});
 
 /**
  * A quick reply's work (option C): one quiet line under its words, "✓ Feito · 2 passos ›", opening its steps right
  * under it, kept open or closed by `keep`. In place of "Ver detalhes" (ADR doug-0046).
  */
-export function ReplyLine({
+export const ReplyLine = memo(function ReplyLine({
   label,
   done = true,
   keep,
@@ -326,13 +326,13 @@ export function ReplyLine({
       ) : null}
     </View>
   );
-}
+});
 
 /**
  * A saved reply's own steps folded (`workFolded`): in the done card for long work ("Pronto em 7 min", what it delivered,
  * "Passos · N"), else in the quick reply's line. The steps are written once, as its children.
  */
-export function WorkFold({
+export const WorkFold = memo(function WorkFold({
   card,
   line,
   done = true,
@@ -351,7 +351,7 @@ export function WorkFold({
       {children}
     </ReplyLine>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // The conversation's card family (ToolCalls, Receipts, TeamChecks, the work's line): hairline, 14, the cut corner.

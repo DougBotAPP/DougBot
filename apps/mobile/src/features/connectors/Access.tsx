@@ -11,7 +11,7 @@ import { managesAgent, setsEditors } from "@dougbot/client/lib/audience";
 import type { ConnectedItem } from "@dougbot/client/lib/connected";
 import { githubDisconnectNote } from "@dougbot/client/lib/github-app";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, useToast } from "@/ui";
@@ -32,35 +32,32 @@ export function AgentLevelList({
   connectionId,
   title,
   personal = false,
+  refreshOnMount = false,
 }: {
   connectionId: string;
   title?: string;
   /** The viewer's own connection: it goes on the agents they may change, the rest read only. */
   personal?: boolean;
+  /** True only after creating a new connection so existing connection visits reuse cached agent access queries. */
+  refreshOnMount?: boolean;
 }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const qc = useQueryClient();
   const orgId = useOrgId();
   const google = useConnectedById().get(connectionId)?.def?.id === "google-workspace";
-  // A new connection: every agent's tree must be read again to show it.
+  // A newly created connection: every agent's tree must be read again to show it.
   useEffect(() => {
+    if (!refreshOnMount) return;
     void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "access" });
-  }, [qc]);
+  }, [qc, refreshOnMount]);
   // One block: a sheet's gap goes around it, never between the header and its rows.
   return (
     <View>
       <GroupedHeader>{title ?? t("mobile.connectors.whoTitle")}</GroupedHeader>
       <GroupedList>
         {dir.agents.map((a) => (
-          <AgentLevelRow
-            key={a.id}
-            orgId={orgId}
-            agentId={a.id}
-            connectionId={connectionId}
-            personal={personal}
-            leading={<AgentFace agentId={a.id} size={36} live={false} />}
-          />
+          <AgentLevelRow key={a.id} orgId={orgId} agentId={a.id} connectionId={connectionId} personal={personal} />
         ))}
       </GroupedList>
       <GroupedFooter>{t("mobile.connectors.safe")}</GroupedFooter>
@@ -75,18 +72,16 @@ const useLevelWord = () => {
   return (level: LevelState) => t(`access.level.${level}`);
 };
 
-function AgentLevelRow({
+const AgentLevelRow = memo(function AgentLevelRow({
   orgId,
   agentId,
   connectionId,
   personal,
-  leading,
 }: {
   orgId: string;
   agentId: string;
   connectionId: string;
   personal: boolean;
-  leading: ReactNode;
 }) {
   const { t } = useTranslation();
   const api = useApi();
@@ -98,7 +93,10 @@ function AgentLevelRow({
   const me = useMeId();
   const access = useAgentAccess(orgId, agentId);
   const [saving, setSaving] = useState<Level | null>(null);
-  const resource = access.data ? resourcesOf(access.data).find((r) => r.id === `connector:${connectionId}`) : undefined;
+  const resource = useMemo(
+    () => (access.data ? resourcesOf(access.data).find((r) => r.id === `connector:${connectionId}`) : undefined),
+    [access.data, connectionId],
+  );
   const current: LevelState = saving ?? (resource ? levelOf(resource) : "none");
   // Giving an agent a connector is an admin's call, like its scopes; one's own personal connection goes on the agents
   // its person may change (the server checks both again).
@@ -124,7 +122,7 @@ function AgentLevelRow({
     });
   return (
     <GroupedRow
-      leading={leading}
+      leading={<AgentFace agentId={agentId} size={36} live={false} />}
       label={agent?.name ?? ""}
       {...(agent?.role ? { sub: agent.role } : {})}
       value={word(current)}
@@ -134,7 +132,7 @@ function AgentLevelRow({
       {...(mayChange ? { onPress: open } : {})}
     />
   );
-}
+});
 
 /**
  * Disconnecting, alone in its group at the page's end in red, after the system's confirmation saying how many agents

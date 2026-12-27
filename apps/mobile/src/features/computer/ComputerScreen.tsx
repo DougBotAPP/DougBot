@@ -15,12 +15,13 @@ import { computerKind, isPaused } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { useNavigation } from "expo-router";
+import { useIsFocused, useNavigation } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { IconButton, type IconName, LineIcon, Text, ToastHost, useToast } from "@/ui";
 import { BrowserCard } from "../browser/BrowserCard";
@@ -28,7 +29,7 @@ import { ChatTitle } from "../chat/ChatTitle";
 import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
+import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { goBack } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -100,6 +101,18 @@ function useReadyFlash(stage: PhoneStage | null) {
   return flashing;
 }
 
+/** Ticks every `ms` only while `active` is true, avoiding periodic re-renders on stages that never read the clock. */
+function useStageClock(active: boolean, ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [active, ms]);
+  return now;
+}
+
 function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: BrowserHandoff | null) => void }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
@@ -108,23 +121,31 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
   const { org } = useOrg();
   const dir = useDirectory();
   const navigation = useNavigation();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
   // Whether the agent's browser is closed, as the page says (its sub-line is "Ao vivo" alone then).
   const [pageClosed, setPageClosed] = useState(false);
   const [poll, setPoll] = useState<number | false>(POLL_MS);
-  const view = useAgentComputer(agentId, poll);
+  const view = useAgentComputer(agentId, focused && appActive ? poll : false);
   const run = useAgentRun(agentId);
   const f = view.facts;
   const stage = f ? phoneStage(f) : null;
   useEffect(() => setPoll(stage === "page" ? PAGE_POLL_MS : POLL_MS), [stage]);
   const flashing = useReadyFlash(stage);
   const outages = useMachineOutages();
-  const now = useNow(15_000);
+  const machine = view.machine;
+  const needsClock =
+    focused &&
+    appActive &&
+    (stage === "page" ||
+      (stage === "offline" && f?.edition !== "cloud" && screenSteps(run?.work).length > 0) ||
+      Boolean(f?.edition === "selfhost" && machine?.paused));
+  const now = useStageClock(needsClock, 15_000);
   const agent = dir.agentById.get(agentId);
   // Its shared place says so wherever the screen names whose computer it is.
   const seat = useSeat(agentId);
   const name = seat && agent ? t("rightHand.sharedName", { name: agent.name }) : (agent?.name ?? "");
   const g = agentGrammar(agent?.name ?? "", name);
-  const machine = view.machine;
   const computer = computerName(t, org?.name ?? "", machine, isPersonal(org));
   // Who manages it (the server's `canManage`) or owns it moves it to another computer.
   const manages = managesAgent(agent) || (Boolean(meId) && agent?.ownerUserId === meId);

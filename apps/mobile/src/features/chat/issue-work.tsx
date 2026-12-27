@@ -1,5 +1,6 @@
 import { type Message, useIssue } from "@dougbot/client";
 import { type HandedTask, handedTasksOf, type IssueWorkRef, issueTakenOf } from "@dougbot/client/lib/issues";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { EventPill, Icon, Text } from "@/ui";
@@ -16,7 +17,13 @@ import { useCardTop, useQuietInset } from "./look";
  * DM is this card ("Você pediu a issue #24", the title, its live state, "Ver
  * issue"); the agent's instructions never show in the chat.
  */
-export function IssueWorkCard({ work, authorId }: { work: IssueWorkRef; authorId: string | null }) {
+export const IssueWorkCard = memo(function IssueWorkCard({
+  work,
+  authorId,
+}: {
+  work: IssueWorkRef;
+  authorId: string | null;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const cardTop = useCardTop();
@@ -54,10 +61,10 @@ export function IssueWorkCard({ work, authorId }: { work: IssueWorkRef; authorId
       </View>
     </Pressable>
   );
-}
+});
 
 /** Where the issue came from: one event pill, "Ada took task #24 · its title", the issue a tap on it away. */
-export function IssueTakenLine({ message, gap }: { message: Message; gap: number }) {
+export const IssueTakenLine = memo(function IssueTakenLine({ message, gap }: { message: Message; gap: number }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const when = useWhen();
@@ -82,14 +89,14 @@ export function IssueTakenLine({ message, gap }: { message: Message; gap: number
       </EventPill>
     </View>
   );
-}
+});
 
 /**
  * The tasks the right hand handed on in this reply (ADR 0137 §13), as on the web: one row each, "#42 Campanha de
  * Natal", its agent and its live state. A tap opens the task's conversation, where the work happens.
  */
-export function HandedTaskChips({ message }: { message: Message }) {
-  const tasks = handedTasksOf(message.meta);
+export const HandedTaskChips = memo(function HandedTaskChips({ message }: { message: Message }) {
+  const tasks = useMemo(() => handedTasksOf(message.meta), [message.meta]);
   if (tasks.length === 0) return null;
   return (
     <View style={styles.chips}>
@@ -98,9 +105,9 @@ export function HandedTaskChips({ message }: { message: Message }) {
       ))}
     </View>
   );
-}
+});
 
-function HandedTaskChip({ task }: { task: HandedTask }) {
+const HandedTaskChip = memo(function HandedTaskChip({ task }: { task: HandedTask }) {
   const { t } = useTranslation();
   const c = useColors();
   const surface = useSurface();
@@ -121,11 +128,11 @@ function HandedTaskChip({ task }: { task: HandedTask }) {
       <Text variant="small" tone="ink" style={[styles.grow, styles.bold]} numberOfLines={1}>
         #{task.number} {title}
       </Text>
-      {agent ? <AgentFace agentId={agent.id} size={18} /> : null}
+      {agent ? <AgentFace agentId={agent.id} size={18} live={false} /> : null}
       {current ? <StateChip issue={current} /> : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   chips: { gap: 6, marginTop: 6, alignItems: "flex-start" },

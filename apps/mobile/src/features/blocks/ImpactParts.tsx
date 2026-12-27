@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client/lib/impact-review";
 import { type FactStatus, type ImpactStatus, togglePick } from "@dougbot/ui/blocks/spec";
 import { Image } from "expo-image";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, type IconName, Text } from "@/ui";
@@ -47,38 +47,50 @@ function useStatusInk() {
           : c.muted;
 }
 
-function Card({ children }: { children: ReactNode }) {
+const Card = memo(function Card({ children }: { children: ReactNode }) {
   const c = useColors();
   return <View style={[styles.card, { backgroundColor: c.sunken, borderColor: c.line2 }]}>{children}</View>;
-}
+});
 
-function Eye({ text }: { text: string }) {
+const Eye = memo(function Eye({ text }: { text: string }) {
   return (
     <Text variant="caption" tone="muted" style={styles.eyebrow}>
       {text.toUpperCase()}
     </Text>
   );
-}
+});
 
-function Art({ artifactId, version, height }: { artifactId: string; version?: number | null; height: number }) {
+const Art = memo(function Art({
+  artifactId,
+  version,
+  height,
+}: {
+  artifactId: string;
+  version?: number | null;
+  height: number;
+}) {
   const api = useApi();
   const orgId = useOrgId();
   const c = useColors();
   const [gone, setGone] = useState(false);
+  const source = useMemo(
+    () => ownSource(api.artifacts.pictureUrl(orgId, artifactId, { version: version ?? undefined, size: "tile" })),
+    [api, orgId, artifactId, version],
+  );
   if (gone) return null;
   return (
     <Image
-      source={ownSource(api.artifacts.pictureUrl(orgId, artifactId, { version: version ?? undefined, size: "tile" }))}
+      source={source}
       style={[styles.art, { height, backgroundColor: c.raised }]}
       contentFit="contain"
       accessibilityIgnoresInvertColors
       onError={() => setGone(true)}
     />
   );
-}
+});
 
 /** A row with its box: tapping anywhere on it picks or leaves it. */
-function PickRow({
+const PickRow = memo(function PickRow({
   on,
   disabled,
   onPress,
@@ -118,7 +130,7 @@ function PickRow({
       {end}
     </Pressable>
   );
-}
+});
 
 /** The foot: what it will do, then Confirm or Back, before anything is said. */
 function Foot({

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, GroupedHeader, GroupedList, Sheet, Text, useFieldText } from "@/ui";
@@ -27,20 +27,19 @@ export function askNeverAskReason(): Promise<string | null> {
   });
 }
 
-/** The host of `askNeverAskReason`, mounted once at the app's root beside the picker's. */
+/** The host of `askNeverAskReason`, mounted once at the app's root beside the picker's. Mounts Sheet only when opened. */
 export function NeverAskReasonHost() {
-  const { t } = useTranslation();
-  const c = useColors();
-  const words = useFieldText("body");
   const [open, setOpen] = useState(false);
-  const [why, setWhy] = useState("");
+  const [shown, setShown] = useState(false);
+  const [session, setSession] = useState(0);
   const current = useRef<Pending | null>(null);
 
   useEffect(() => {
     present = (next) => {
       current.current?.done(null);
       current.current = next;
-      setWhy("");
+      setSession((n) => n + 1);
+      setShown(true);
       setOpen(true);
     };
     return () => {
@@ -48,12 +47,34 @@ export function NeverAskReasonHost() {
     };
   }, []);
 
-  const finish = (reason: string | null) => {
+  const finish = useCallback((reason: string | null) => {
     const pending = current.current;
     current.current = null;
     pending?.done(reason);
     setOpen(false);
-  };
+  }, []);
+
+  const hide = useCallback(() => {
+    if (!current.current) setShown(false);
+  }, []);
+
+  if (!shown) return null;
+  return <NeverAskReasonSheet key={session} open={open} onFinish={finish} onGone={hide} />;
+}
+
+const NeverAskReasonSheet = memo(function NeverAskReasonSheet({
+  open,
+  onFinish,
+  onGone,
+}: {
+  open: boolean;
+  onFinish: (reason: string | null) => void;
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const words = useFieldText("body");
+  const [why, setWhy] = useState("");
   const reason = why.trim();
   const title = t("approvalsLevel.never.title");
   const label = t("aiGov.neverAsk.reason");
@@ -61,7 +82,7 @@ export function NeverAskReasonHost() {
   const bar = (
     <View style={styles.bar}>
       <Pressable
-        onPress={() => finish(null)}
+        onPress={() => onFinish(null)}
         accessibilityRole="button"
         hitSlop={10}
         style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
@@ -78,7 +99,7 @@ export function NeverAskReasonHost() {
   );
 
   return (
-    <Sheet open={open} onClose={() => finish(null)} header={bar} solid>
+    <Sheet open={open} onClose={() => onFinish(null)} onGone={onGone} header={bar} solid>
       <View style={styles.body}>
         <View>
           <GroupedHeader hint={{ name: t("common.about", { label }), text: t("aiGov.neverAsk.reasonHint") }}>
@@ -104,13 +125,13 @@ export function NeverAskReasonHost() {
           label={t("aiGov.neverAsk.save")}
           disabled={!reason}
           onPress={() => {
-            if (reason) finish(reason);
+            if (reason) onFinish(reason);
           }}
         />
       </View>
     </Sheet>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // The sheet's bar, as the picker's: Cancelar at the left, the title centered, 44 tall under the grabber.

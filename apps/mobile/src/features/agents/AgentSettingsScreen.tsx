@@ -21,7 +21,7 @@ import { agentVoiceOf, VOICE_FIELD, voiceLabelOf } from "@dougbot/client/lib/liv
 import { can } from "@dougbot/client/lib/permissions";
 import { memoryLine } from "@dougbot/client/lib/proposals";
 import { isRightHand, rightHandOf } from "@dougbot/client/lib/right-hand";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -433,8 +433,65 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
   );
 }
 
+/** Inline preview cap before expanding the rest of a long memory or rule list (bounds simultaneous SwipeRow gestures). */
+const PREVIEW_ROWS = 12;
+
+const MemoryRowItem = memo(function MemoryRowItem({
+  memory: m,
+  editable,
+  sub,
+  forgetLabel,
+  dangerColor,
+  bgColor,
+  raisedColor,
+  onForget,
+}: {
+  memory: Memory;
+  editable: boolean;
+  sub: string;
+  forgetLabel: string;
+  dangerColor: string;
+  bgColor: string;
+  raisedColor: string;
+  onForget: (m: Memory) => void;
+}) {
+  const { t } = useTranslation();
+  const onOpen = useCallback(() => router.push(`/memory/${m.id}`), [m.id]);
+  const rightAction = useMemo(
+    () =>
+      editable
+        ? {
+            label: forgetLabel,
+            icon: "trash" as const,
+            color: dangerColor,
+            ink: bgColor,
+            onAction: () => onForget(m),
+          }
+        : undefined,
+    [editable, forgetLabel, dangerColor, bgColor, onForget, m],
+  );
+  const row = (
+    <GroupedRow
+      icon="brain"
+      label={m.summary ?? memoryLine(t, m)}
+      labelLines={2}
+      sub={sub}
+      // The same screen Memória opens for it (one place to read, fix or forget a memory).
+      chevron
+      onPress={onOpen}
+    />
+  );
+  if (!rightAction) return row;
+  return (
+    <SwipeRow right={rightAction}>
+      {/* The swipe's pane shows under the row, so the row is opaque, in the list's own white. */}
+      <View style={{ backgroundColor: raisedColor }}>{row}</View>
+    </SwipeRow>
+  );
+});
+
 /** What it knows about the viewer and how it works: a tap corrects, a swipe forgets (for its owner and admins). */
-function Memories({ agentId, name }: { agentId: string; name: string }) {
+const Memories = memo(function Memories({ agentId, name }: { agentId: string; name: string }) {
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -450,57 +507,36 @@ function Memories({ agentId, name }: { agentId: string; name: string }) {
   const g = genderOf(name);
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name : undefined;
   const editable = canEditMemories(agent, { id: meId, org });
-  if (!knows.data) return null;
-  const learned = byPlaybook(knownAboutMe(knows.data));
-  const forgetAsk = (m: Memory) =>
-    Alert.alert(
-      t("mobile.intentAgents.knows.forgetTitle"),
-      t("mobile.intentAgents.knows.forgetBody", agentGrammar(name)),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("mobile.intentAgents.knows.forget"),
-          style: "destructive",
-          onPress: () =>
-            memoryAct.mutate(
-              { type: "archive", id: m.id, archived: true },
-              {
-                onSuccess: () => toast({ title: t("mobile.intentAgents.fix.forgotten"), agentId }),
-                onError: failed,
-              },
-            ),
-        },
-      ],
-    );
-  const memoryRow = (m: Memory) => {
-    const row = (
-      <GroupedRow
-        icon="brain"
-        label={m.summary ?? memoryLine(t, m)}
-        labelLines={2}
-        sub={originText(m)}
-        // The same screen Memória opens for it (one place to read, fix or forget a memory).
-        chevron
-        onPress={() => router.push(`/memory/${m.id}`)}
-      />
-    );
-    if (!editable) return <Fragment key={m.id}>{row}</Fragment>;
-    return (
-      <SwipeRow
-        key={m.id}
-        right={{
-          label: t("mobile.intentAgents.knows.forget"),
-          icon: "trash",
-          color: c.danger,
-          ink: c.bg,
-          onAction: () => forgetAsk(m),
-        }}
-      >
-        {/* The swipe's pane shows under the row, so the row is opaque, in the list's own white. */}
-        <View style={{ backgroundColor: c.raised }}>{row}</View>
-      </SwipeRow>
-    );
-  };
+  const [showAllPeople, setShowAllPeople] = useState(false);
+  const [showAllPlaybook, setShowAllPlaybook] = useState(false);
+  const learned = useMemo(() => (knows.data ? byPlaybook(knownAboutMe(knows.data)) : null), [knows.data]);
+  const forgetAsk = useCallback(
+    (m: Memory) =>
+      Alert.alert(
+        t("mobile.intentAgents.knows.forgetTitle"),
+        t("mobile.intentAgents.knows.forgetBody", agentGrammar(name)),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("mobile.intentAgents.knows.forget"),
+            style: "destructive",
+            onPress: () =>
+              memoryAct.mutate(
+                { type: "archive", id: m.id, archived: true },
+                {
+                  onSuccess: () => toast({ title: t("mobile.intentAgents.fix.forgotten"), agentId }),
+                  onError: failed,
+                },
+              ),
+          },
+        ],
+      ),
+    [t, name, memoryAct, toast, agentId, failed],
+  );
+  if (!learned) return null;
+  const forgetLabel = t("mobile.intentAgents.knows.forget");
+  const visiblePeople = showAllPeople ? learned.people : learned.people.slice(0, PREVIEW_ROWS);
+  const visiblePlaybook = showAllPlaybook ? learned.playbook : learned.playbook.slice(0, PREVIEW_ROWS);
   // Who may correct what it knows, said once under the memories (a tap corrects, a swipe forgets).
   const editFoot = editable
     ? t("mobile.intentAgents.knows.footSwipe")
@@ -510,7 +546,29 @@ function Memories({ agentId, name }: { agentId: string; name: string }) {
   return (
     <>
       <GroupedHeader>{t("mobile.intentAgents.knows.title", agentGrammar(name))}</GroupedHeader>
-      <GroupedList>{learned.people.map(memoryRow)}</GroupedList>
+      <GroupedList>
+        {visiblePeople.map((m) => (
+          <MemoryRowItem
+            key={m.id}
+            memory={m}
+            editable={editable}
+            sub={originText(m)}
+            forgetLabel={forgetLabel}
+            dangerColor={c.danger}
+            bgColor={c.bg}
+            raisedColor={c.raised}
+            onForget={forgetAsk}
+          />
+        ))}
+        {!showAllPeople && learned.people.length > PREVIEW_ROWS ? (
+          <GroupedRow
+            key="__more_people"
+            label={`${t("mobile.vidro.places.seeAll")} (${learned.people.length})`}
+            chevron
+            onPress={() => setShowAllPeople(true)}
+          />
+        ) : null}
+      </GroupedList>
       <GroupedFooter>
         {learned.people.length > 0 ? editFoot : t(`mobile.intentAgents.knows.empty${g}`, { name })}
       </GroupedFooter>
@@ -524,20 +582,50 @@ function Memories({ agentId, name }: { agentId: string; name: string }) {
           >
             {t("agentPage.memory.playbook", agentGrammar(name))}
           </GroupedHeader>
-          <GroupedList>{learned.playbook.map(memoryRow)}</GroupedList>
+          <GroupedList>
+            {visiblePlaybook.map((m) => (
+              <MemoryRowItem
+                key={m.id}
+                memory={m}
+                editable={editable}
+                sub={originText(m)}
+                forgetLabel={forgetLabel}
+                dangerColor={c.danger}
+                bgColor={c.bg}
+                raisedColor={c.raised}
+                onForget={forgetAsk}
+              />
+            ))}
+            {!showAllPlaybook && learned.playbook.length > PREVIEW_ROWS ? (
+              <GroupedRow
+                key="__more_playbook"
+                label={`${t("mobile.vidro.places.seeAll")} (${learned.playbook.length})`}
+                chevron
+                onPress={() => setShowAllPlaybook(true)}
+              />
+            ) : null}
+          </GroupedList>
           {learned.people.length === 0 ? <GroupedFooter>{editFoot}</GroupedFooter> : null}
         </>
       ) : null}
     </>
   );
-}
+});
 
 /**
  * "Aprovado sempre", as on the web's Ferramentas e acesso: what the agent runs without asking, approved for good
  * from a request, by whom and when. Its owner and whoever decides approvals take one back with its ×, at once.
  * Shown only when there is something.
  */
-export function AlwaysApproved({ agentId, name, mayRemove }: { agentId: string; name: string; mayRemove: boolean }) {
+export const AlwaysApproved = memo(function AlwaysApproved({
+  agentId,
+  name,
+  mayRemove,
+}: {
+  agentId: string;
+  name: string;
+  mayRemove: boolean;
+}) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
@@ -597,7 +685,7 @@ export function AlwaysApproved({ agentId, name, mayRemove }: { agentId: string; 
       <GroupedFooter>{t("agentPage.access.always.help")}</GroupedFooter>
     </>
   );
-}
+});
 
 /**
  * A row of a grouped list that holds its own button (a rule's ×, a mailbox's Remove access), drawn as `GroupedRow`
@@ -657,12 +745,59 @@ function ButtonRow({
   );
 }
 
+const RuleRowItem = memo(function RuleRowItem({
+  rule: m,
+  sub,
+  removeLabel,
+  dangerColor,
+  bgColor,
+  raisedColor,
+  onAsk,
+}: {
+  rule: Memory;
+  sub: string;
+  removeLabel: string;
+  dangerColor: string;
+  bgColor: string;
+  raisedColor: string;
+  onAsk: (m: Memory) => void;
+}) {
+  const rightAction = useMemo(
+    () =>
+      m.removable
+        ? {
+            label: removeLabel,
+            icon: "trash" as const,
+            color: dangerColor,
+            ink: bgColor,
+            onAction: () => onAsk(m),
+          }
+        : undefined,
+    [m, removeLabel, dangerColor, bgColor, onAsk],
+  );
+  const row = <GroupedRow icon="flag" label={m.text} labelLines={3} sub={sub} />;
+  if (!rightAction) return row;
+  return (
+    <SwipeRow right={rightAction}>
+      <View style={{ backgroundColor: raisedColor }}>{row}</View>
+    </SwipeRow>
+  );
+});
+
 /**
  * "Regras que as pessoas deram", as on the web's Memória: what people told it to always do, by whom and when. Its
  * giver, the agent's owner and admins take one back with a swipe, confirmed by a system alert (never a bare × that
  * deletes on the tap). Shown only when there is something.
  */
-function GivenRules({ agentId, name, rightHand }: { agentId: string; name: string; rightHand: boolean }) {
+const GivenRules = memo(function GivenRules({
+  agentId,
+  name,
+  rightHand,
+}: {
+  agentId: string;
+  name: string;
+  rightHand: boolean;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -671,24 +806,34 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
   const when = useWhen();
   const memory = useMemory(orgId, agentId);
   const remove = useMemoryAction(orgId, agentId);
-  const list = (memory.data ?? []).filter((m) => m.kind === "rule" && !m.archived);
+  const [showAll, setShowAll] = useState(false);
+  const list = useMemo(() => (memory.data ?? []).filter((m) => m.kind === "rule" && !m.archived), [memory.data]);
+  const ask = useCallback(
+    (m: Memory) =>
+      Alert.alert(
+        t("mobile.intentAgents.knows.ruleTitle"),
+        t("mobile.intentAgents.knows.ruleBody", agentGrammar(name)),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("mobile.intentAgents.knows.ruleRemove"),
+            style: "destructive",
+            onPress: () =>
+              remove.mutate(
+                { type: "archive", id: m.id, archived: true },
+                {
+                  onSuccess: () => toast({ title: t("agentPage.memory.ruleRemoved"), agentId }),
+                  onError: failed,
+                },
+              ),
+          },
+        ],
+      ),
+    [t, name, remove, toast, agentId, failed],
+  );
   if (list.length === 0) return null;
-  const ask = (m: Memory) =>
-    Alert.alert(t("mobile.intentAgents.knows.ruleTitle"), t("mobile.intentAgents.knows.ruleBody", agentGrammar(name)), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("mobile.intentAgents.knows.ruleRemove"),
-        style: "destructive",
-        onPress: () =>
-          remove.mutate(
-            { type: "archive", id: m.id, archived: true },
-            {
-              onSuccess: () => toast({ title: t("agentPage.memory.ruleRemoved"), agentId }),
-              onError: failed,
-            },
-          ),
-      },
-    ]);
+  const removeLabel = t("mobile.intentAgents.knows.ruleRemove");
+  const visible = showAll ? list : list.slice(0, PREVIEW_ROWS);
   return (
     <>
       <GroupedHeader
@@ -700,38 +845,33 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
         {t("agentPage.memory.rules")}
       </GroupedHeader>
       <GroupedList>
-        {list.map((m) => {
-          const row = (
-            <GroupedRow
-              icon="flag"
-              label={m.text}
-              labelLines={3}
-              sub={t("agentPage.memory.ruleBy", {
-                name: m.origin?.name ?? t("memory.origin.someone"),
-                date: when.short(m.origin?.at ?? m.updatedAt),
-              })}
-            />
-          );
-          if (!m.removable) return <Fragment key={m.id}>{row}</Fragment>;
-          return (
-            <SwipeRow
-              key={m.id}
-              right={{
-                label: t("mobile.intentAgents.knows.ruleRemove"),
-                icon: "trash",
-                color: c.danger,
-                ink: c.bg,
-                onAction: () => ask(m),
-              }}
-            >
-              <View style={{ backgroundColor: c.raised }}>{row}</View>
-            </SwipeRow>
-          );
-        })}
+        {visible.map((m) => (
+          <RuleRowItem
+            key={m.id}
+            rule={m}
+            sub={t("agentPage.memory.ruleBy", {
+              name: m.origin?.name ?? t("memory.origin.someone"),
+              date: when.short(m.origin?.at ?? m.updatedAt),
+            })}
+            removeLabel={removeLabel}
+            dangerColor={c.danger}
+            bgColor={c.bg}
+            raisedColor={c.raised}
+            onAsk={ask}
+          />
+        ))}
+        {!showAll && list.length > PREVIEW_ROWS ? (
+          <GroupedRow
+            key="__more_rules"
+            label={`${t("mobile.vidro.places.seeAll")} (${list.length})`}
+            chevron
+            onPress={() => setShowAll(true)}
+          />
+        ) : null}
       </GroupedList>
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

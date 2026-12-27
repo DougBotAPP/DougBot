@@ -4,6 +4,7 @@ import { APPROVALS_LEVELS, approvalsLevelOf } from "@dougbot/client/lib/approval
 import { managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -45,6 +46,21 @@ export function AgentPermissionsScreen({ agentId }: { agentId: string }) {
   const levels = useSetLevels();
   const update = useUpdateAgent(orgId, agentId);
 
+  const catalogById = useMemo(
+    () => new Map((catalog.data?.connectors ?? []).map((d) => [d.id, d])),
+    [catalog.data?.connectors],
+  );
+  const { connectors, builtins } = useMemo(() => {
+    const resources = access.data ? resourcesOf(access.data) : [];
+    const cList: typeof resources = [];
+    const bList: typeof resources = [];
+    for (const r of resources) {
+      if (r.kind === "connector") cList.push(r);
+      else if (r.kind === "builtin") bList.push(r);
+    }
+    return { connectors: cList, builtins: bList };
+  }, [access.data]);
+
   if (!agent || !details) {
     return (
       <SettingsPage title={t("mobile.vidro.places.permissions")}>
@@ -57,9 +73,6 @@ export function AgentPermissionsScreen({ agentId }: { agentId: string }) {
   const rightHand = isRightHand(agent);
   const mine = Boolean(meId && agent.ownerUserId === meId);
   const pending = levels.isPending ? levels.variables : undefined;
-  const resources = access.data ? resourcesOf(access.data) : [];
-  const connectors = resources.filter((r) => r.kind === "connector");
-  const builtins = resources.filter((r) => r.kind === "builtin");
   const unavailable = access.isError && (access.error as { status?: number } | null)?.status === 404;
 
   const approvalsLevel = (update.isPending ? update.variables?.approvalsLevel : undefined) ?? approvalsLevelOf(agent);
@@ -99,7 +112,7 @@ export function AgentPermissionsScreen({ agentId }: { agentId: string }) {
           connectors.map((r) => {
             const asked = pending?.agentId === agentId ? pending.changes[r.id] : undefined;
             const level = asked ?? levelOf(r);
-            const def = catalog.data?.connectors.find((d) => d.id === r.connector) ?? null;
+            const def = (r.connector ? catalogById.get(r.connector) : undefined) ?? null;
             const image = r.connectionId ? connected.get(r.connectionId)?.image : null;
             const on = level !== "none";
             const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;

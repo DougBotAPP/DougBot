@@ -1,6 +1,6 @@
 import { type Message, sendHelpers, usePostMessage } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { AskDone, AskWaiting } from "../chat/asks";
@@ -16,12 +16,26 @@ type WaitMessage = Pick<Message, "meta" | "agentRunId" | "channelId" | "threadId
  * it) with Try now, Use another device (a device the viewer may use, sent as "Use <name> instead" in the thread, which
  * the waiting run reads) and Stop waiting; once the device is back, a decided pill. Not a device wait: `fallback`.
  */
-export function DeviceWait({ message, fallback }: { message: WaitMessage; fallback: ReactNode }) {
+export const DeviceWait = memo(function DeviceWait({
+  message,
+  fallback,
+}: {
+  message: WaitMessage;
+  fallback: ReactNode;
+}) {
   const info = deviceWaitOf(message.meta);
-  return info ? <DeviceWaitPill message={message} info={info} /> : fallback;
-}
+  if (!info) return fallback;
+  if (info.over) return <DeviceWaitDone device={info.device} />;
+  return <DeviceWaitPill message={message} info={info} />;
+});
 
-function DeviceWaitPill({
+/** Settled device waits render the done pill directly without subscribing to devices or post/mutation hooks. */
+const DeviceWaitDone = memo(function DeviceWaitDone({ device }: { device: string }) {
+  const { t } = useTranslation();
+  return <AskDone done words={t("mobile.devices.wait.back", { device })} />;
+});
+
+const DeviceWaitPill = memo(function DeviceWaitPill({
   message: m,
   info,
 }: {
@@ -39,7 +53,6 @@ function DeviceWaitPill({
   const act = useDeviceMutation((api, org, action: "retry" | "stop") =>
     api.devices.deviceWait(org, runId ?? "", action),
   );
-  if (info.over) return <AskDone done words={t("mobile.devices.wait.back", { device: info.device })} />;
   const run = (action: "retry" | "stop") =>
     act.mutate(action, { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) });
   const other = async () => {
@@ -104,4 +117,4 @@ function DeviceWaitPill({
       }
     />
   );
-}
+});

@@ -2,6 +2,7 @@ import { needsHttps, parseConnectLink, serverHost } from "@dougbot/client/lib/se
 import { skyHourOf, workspaceInk } from "@dougbot/ui/sky/workspace";
 import { fetch as expoFetch } from "expo/fetch";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Linking, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
@@ -16,6 +17,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkMobileServer } from "@/lib/mobile-server";
 import { ALLOW_HTTP } from "@/lib/server";
+import { useAppActive } from "@/lib/useAppActive";
 import { AuthScaffold } from "@/ui/auth/AuthScaffold";
 import { Button } from "@/ui/Button";
 import { Glass } from "@/ui/Glass";
@@ -56,6 +58,8 @@ export default function Scan() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { colors } = useTheme();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
   const [permission, requestPermission, readPermission] = useCameraPermissions();
   // Why the last code read can't be used, in the person's words; null before any.
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -140,6 +144,7 @@ export default function Scan() {
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"
+        active={focused && appActive && !read}
         barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
         onBarcodeScanned={({ data }) => {
           if (done.current) return;

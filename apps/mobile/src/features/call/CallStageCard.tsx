@@ -5,9 +5,11 @@ import {
   useArtifact,
   useLivePresence,
 } from "@dougbot/client";
-import { useEffect, useRef, useState } from "react";
+import { useIsFocused } from "expo-router";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
+import { useAppActive } from "@/lib/useAppActive";
 import { Icon, IconButton, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
@@ -28,7 +30,9 @@ const COVER_HEIGHT = 156;
  * (read-only preview via `SheetList` / `LiveCover`, tap to open full live editor). When both are active, provides a
  * one-tap switcher between File and Screen. Private files (403/404) stay hidden silently.
  */
-export function CallStageCard({
+const EMPTY_IDS: readonly string[] = [];
+
+export const CallStageCard = memo(function CallStageCard({
   screenAgentIds,
   stageWork,
   onHideScreen,
@@ -44,6 +48,8 @@ export function CallStageCard({
   const orgId = useOrgId();
   const dir = useDirectory();
   const { width } = usePane();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
   const [prefer, setPrefer] = useState<"file" | "screen">("file");
   const [screenState, setScreenState] = useState<DesktopViewState>("connecting");
   const lastFileId = useRef<string | null>(null);
@@ -51,7 +57,12 @@ export function CallStageCard({
   const artifactQ = useArtifact(orgId, stageWork?.fileId ?? null);
   const artifact = !artifactQ.isError && artifactQ.data && isLiveFileKind(artifactQ.data.kind) ? artifactQ.data : null;
   const hasFile = Boolean(stageWork && artifact);
-  const presence = useLivePresence(orgId, hasFile && artifact ? [artifact.id] : []);
+  const presenceIds = useMemo(() => (hasFile && artifact ? [artifact.id] : EMPTY_IDS), [hasFile, artifact]);
+  const presence = useLivePresence(orgId, presenceIds, { enabled: focused && appActive });
+  const fileContent = useMemo(
+    () => (artifact && isLiveFileKind(artifact.kind) ? liveCoverContent(artifact.content) : null),
+    [artifact],
+  );
 
   const fileId = hasFile && stageWork ? stageWork.fileId : null;
   useEffect(() => {
@@ -66,7 +77,7 @@ export function CallStageCard({
 
   if (stage.mode === "file" && stageWork && artifact && isLiveFileKind(artifact.kind)) {
     const kind = artifact.kind;
-    const content = liveCoverContent(artifact.content);
+    const content = fileContent;
     const agentName = dir.nameOf({ type: "agent", id: stageWork.agentId });
     const openFile = () => router.push(liveRoute(kind, artifact.id));
     return (
@@ -169,9 +180,15 @@ export function CallStageCard({
   }
 
   return null;
-}
+});
 
-function ModeSwitcher({ mode, onSelect }: { mode: "file" | "screen"; onSelect: (m: "file" | "screen") => void }) {
+const ModeSwitcher = memo(function ModeSwitcher({
+  mode,
+  onSelect,
+}: {
+  mode: "file" | "screen";
+  onSelect: (m: "file" | "screen") => void;
+}) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   return (
@@ -198,7 +215,7 @@ function ModeSwitcher({ mode, onSelect }: { mode: "file" | "screen"; onSelect: (
       </Pressable>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

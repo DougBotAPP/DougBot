@@ -31,7 +31,7 @@ import {
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
@@ -78,7 +78,7 @@ export const openConnectAi = (
  * The right hand answered with another AI than its plan (ADR 0137 §7, amended 2026-11-15), as the web's: a quiet pill
  * saying with what and why, and "Change", which opens its settings (each person's own AI, and the workspace's).
  */
-function StandInLine({ standIn }: { standIn: StandIn }) {
+const StandInLine = memo(function StandInLine({ standIn }: { standIn: StandIn }) {
   const { t } = useTranslation();
   return (
     <EventPill
@@ -93,14 +93,14 @@ function StandInLine({ standIn }: { standIn: StandIn }) {
       {t(standInKey(standIn.why), { via: standInVia(t, standIn), plan: standIn.plan })}
     </EventPill>
   );
-}
+});
 
 /**
  * The web's no-AI request under an agent's "I have no AI" reply (`meta.noAi`), as a waiting pill: Connect (tinted, for
  * who may connect) opens the key sheet; anyone else reads who can. Once the agent has an AI, a decided request's pill
  * with "Answer now" has it answer what it couldn't (who asked, its owner or an admin).
  */
-export function NoAiCard({ message: m }: { message: Message }) {
+export const NoAiCard = memo(function NoAiCard({ message: m }: { message: Message }) {
   const { t } = useTranslation();
   const api = useApi();
   const { orgId, org } = useOrg();
@@ -113,7 +113,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   if (!card || m.author.type !== "agent") return null;
   if (card.standIn) return <StandInLine standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
-  if (card.held || hold) return <KeptCard message={m} card={card} hold={hold} />;
+  if (card.held || hold) return <MemoKeptCard message={m} card={card} hold={hold} />;
   const agent = dir.agentById.get(card.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const again = signInAgainPlan(card, agent);
@@ -244,14 +244,14 @@ export function NoAiCard({ message: m }: { message: Message }) {
       }}
     </HouseWay>
   );
-}
+});
 
 /**
  * The house AI on the Doug's card (docs/adr/doug-0047-house-ai.md, `houseWayOut`), as the web's: "Turn on the reserve
  * AI" beside the other ways out, or where it is on and can't answer, why, with the way to credits. Its pill and line
  * are null where it doesn't apply; a component of its own so its queries run under the card's early returns.
  */
-function HouseWay({
+const HouseWay = memo(function HouseWay({
   agent,
   line,
   children,
@@ -296,7 +296,7 @@ function HouseWay({
       </EventPillText>
     ),
   });
-}
+});
 
 /**
  * The web's wall (ADR 0079 §6): the agent kept the message for after the plan, as a note in words only, since paying
@@ -316,13 +316,15 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
   const started = useRef(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [templates, setTemplates] = useState(false);
+  const closeTemplates = useCallback(() => setTemplates(false), []);
   const agent = dir.agentById.get(card.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const ai = aiStateOf(status.data, card.agentId);
   const state = keptCardState({ hold, paid: false, ready: ai !== undefined && ai !== "no_ai" });
   const mayAnswer = card.forUserId === meId || (meId !== null && agent?.ownerUserId === meId) || managesAgent(agent);
-  const replied = messages?.some(
-    (x) => x.author.id === card.agentId && x.createdAt > m.createdAt && !noAiCardOf(x.meta),
+  const replied = useMemo(
+    () => messages?.some((x) => x.author.id === card.agentId && x.createdAt > m.createdAt && !noAiCardOf(x.meta)),
+    [messages, card.agentId, m.createdAt],
   );
   const start = () => {
     setAnswer("pending");
@@ -415,9 +417,11 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
           ) : null
         }
       />
-      {state === "held" && noTeam ? (
-        <TeamTemplatesSheet open={templates} onClose={() => setTemplates(false)} onNone={() => setTemplates(false)} />
+      {state === "held" && noTeam && templates ? (
+        <TeamTemplatesSheet open onClose={closeTemplates} onNone={closeTemplates} />
       ) : null}
     </>
   );
 }
+
+const MemoKeptCard = memo(KeptCard);

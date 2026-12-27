@@ -463,7 +463,7 @@ function ConnectedSteps({
   const waiting = live && (admin || live.ownerUserId) ? live.pending : 0;
   return (
     <>
-      <AgentLevelList connectionId={connectionId} personal={Boolean(live?.ownerUserId)} />
+      <AgentLevelList connectionId={connectionId} personal={Boolean(live?.ownerUserId)} refreshOnMount />
       {waiting > 0 ? (
         // What the server's tools need from the person, one tap away, never in the way of finishing.
         <GroupedList>

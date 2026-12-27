@@ -1,19 +1,24 @@
 import { type ApiClient, keys, useApi, useWifiPairState } from "@dougbot/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
+import { useAppActive } from "@/lib/useAppActive";
 import { useOrgId } from "../shared/hooks";
 
 /**
  * The devices list (`GET …/devices`) and its changes. `devices.changed` refetches `machines`, which holds this key,
- * so the list stays live; `pollMs` adds a refetch while a screen waits on a computer (a phone being plugged in).
+ * so the list stays live; `pollMs` adds a refetch while a screen waits on a computer (a phone being plugged in),
+ * paused whenever the screen is unfocused or the app is backgrounded.
  */
 export function useDevices(pollMs: number | false = false) {
   const api = useApi();
   const orgId = useOrgId();
+  const focused = useIsFocused();
+  const active = useAppActive();
   return useQuery({
     queryKey: keys.devices(orgId),
     queryFn: () => api.devices.list(orgId),
     retry: false,
-    refetchInterval: pollMs,
+    refetchInterval: focused && active ? pollMs : false,
     meta: { quiet: true },
   });
 }
@@ -30,16 +35,19 @@ export function useDeviceMutation<V, R = unknown>(run: (api: ApiClient, orgId: s
   });
 }
 
-/** A connect link's state, asked every 2 s while the computer hasn't joined, been denied or run out of time. */
+/** A connect link's state, asked every 2 s while focused and active until the computer joins, is denied, or expires. */
 export function useConnectLink(linkId: string | null) {
   const api = useApi();
   const orgId = useOrgId();
+  const focused = useIsFocused();
+  const active = useAppActive();
   return useQuery({
     queryKey: keys.connectLink(orgId, linkId ?? ""),
     queryFn: () => api.devices.link(orgId, linkId ?? ""),
     enabled: Boolean(linkId),
     retry: false,
     refetchInterval: (q) => {
+      if (!focused || !active) return false;
       const s = q.state.data?.status;
       return s === undefined || s === "waiting" || s === "asking" ? 2000 : false;
     },

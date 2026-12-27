@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { GestureStateManager, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -117,30 +117,32 @@ export function useChatEndPull({
     } else if (progress.value > 0) progress.value = withTiming(0, RESET);
   }, [armed, on, open, progress, endOffset]);
 
-  // iOS: only while the finger is on the list; null otherwise, so the scroll alone costs nothing here.
+  // iOS: only while the finger is dragging at the list's end; returns a primitive offset (zero per-frame object
+  // allocations and zero reaction callbacks while scrolling away from the end).
   useAnimatedReaction(
-    () => (isIOS && dragging.value ? { offset: scrollOffset.value, end: atEnd.value } : null),
+    () => (isIOS && dragging.value && atEnd.value ? scrollOffset.value : null),
     (current, previous) => {
       if (current === null) {
-        if (previous) release();
+        if (previous === null) return;
+        if (dragging.value) {
+          endOffset.value = null;
+          if (progress.value > 0) update(0);
+        } else {
+          release();
+        }
         return;
       }
-      if (!previous) {
+      if (previous === null) {
         armed.value = false;
         endOffset.value = null;
       }
       if (!on.value) return;
-      if (!current.end) {
-        endOffset.value = null;
-        if (progress.value > 0) update(0);
-        return;
-      }
       const start = endOffset.value;
       if (start === null) {
-        endOffset.value = current.offset;
+        endOffset.value = current;
         return;
       }
-      update(current.offset - start);
+      update(current - start);
     },
   );
 
@@ -206,9 +208,33 @@ export function useChatEndPull({
 
 /**
  * The ring above the composer: the face (`face`), its ring in `color` filling with the pull, and what letting go
- * opens under it. Hidden from VoiceOver: the same thing opens from the header.
+ * opens under it. Hidden from VoiceOver: the same thing opens from the header. Nothing mounts until a pull starts.
  */
-export function ChatEndPullRing({
+export const ChatEndPullRing = memo(function ChatEndPullRing({
+  pull,
+  face,
+  color,
+  label,
+}: {
+  pull: Pick<ReturnType<typeof useChatEndPull>, "progress" | "armed">;
+  face: ReactNode;
+  color: string;
+  label: string;
+}) {
+  const { progress } = pull;
+  // The ring and face mount only while a pull shows them: the conversation never pays for SVG or animated hooks otherwise.
+  const [shown, setShown] = useState(false);
+  useAnimatedReaction(
+    () => progress.value > 0,
+    (now, previous) => {
+      if (now !== previous) scheduleOnRN(setShown, now);
+    },
+  );
+  if (!shown) return null;
+  return <ChatEndPullRingVisible pull={pull} face={face} color={color} label={label} />;
+});
+
+const ChatEndPullRingVisible = memo(function ChatEndPullRingVisible({
   pull: { progress, armed },
   face,
   color,
@@ -221,14 +247,6 @@ export function ChatEndPullRing({
 }) {
   const { reducedMotion } = useTheme();
   const pop = useSharedValue(1);
-  // The face is drawn only while a pull shows it: the conversation never pays for it otherwise.
-  const [shown, setShown] = useState(false);
-  useAnimatedReaction(
-    () => progress.value > 0,
-    (now, previous) => {
-      if (now !== previous) scheduleOnRN(setShown, now);
-    },
-  );
   useAnimatedReaction(
     () => armed.value,
     (now, previous) => {
@@ -266,18 +284,17 @@ export function ChatEndPullRing({
             animatedProps={ringProps}
           />
         </Svg>
-        <Animated.View style={faceStyle}>{shown ? face : <View style={styles.face} />}</Animated.View>
+        <Animated.View style={faceStyle}>{face}</Animated.View>
       </View>
       <Text variant="footnote" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
         {label}
       </Text>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   ring: { position: "absolute", bottom: "100%", marginBottom: 10, alignSelf: "center", alignItems: "center", gap: 4 },
   circle: { width: RING_SIZE, height: RING_SIZE, alignItems: "center", justifyContent: "center" },
   svg: { position: "absolute", transform: [{ rotate: "-90deg" }] },
-  face: { width: PULL_FACE, height: PULL_FACE },
 });
