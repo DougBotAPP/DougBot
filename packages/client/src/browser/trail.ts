@@ -87,7 +87,17 @@ export function browserTrailPages(steps: BrowserTrailStep[]): BrowserTrailPage[]
 /** The sites (or apps) it visited, in order of first visit ("airbnb.com.br", "google.com"). */
 export function browserTrailHosts(steps: BrowserTrailStep[]): string[] {
   const hosts: string[] = [];
-  for (const p of browserTrailPages(steps)) if (p.host && !hosts.includes(p.host)) hosts.push(p.host);
+  const seen = new Set<string>();
+  for (const s of steps) {
+    if (!s.detail || !Object.hasOwn(OPENS, s.tool)) continue;
+    const open = OPENS[s.tool];
+    if (!open) continue;
+    const host = open.link ? splitSite(s.detail)[0] : s.detail;
+    if (host && !seen.has(host)) {
+      seen.add(host);
+      hosts.push(host);
+    }
+  }
   return hosts;
 }
 
@@ -130,7 +140,14 @@ const sameStep = (a: BrowserTrailStep | undefined, b: BrowserTrailStep | undefin
 /** How many times `steps[i, i + n)` repeats from `i` on. */
 function repeats(steps: BrowserTrailStep[], i: number, n: number) {
   let k = 1;
-  while (steps.slice(i, i + n).every((s, j) => sameStep(s, steps[i + k * n + j]))) k++;
+  const len = steps.length;
+  outer: while (i + (k + 1) * n <= len) {
+    const base = i + k * n;
+    for (let j = 0; j < n; j++) {
+      if (!sameStep(steps[i + j], steps[base + j])) break outer;
+    }
+    k++;
+  }
   return k;
 }
 

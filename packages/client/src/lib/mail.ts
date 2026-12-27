@@ -196,7 +196,11 @@ export type MailAction = (typeof MAIL_ACTIONS)[keyof typeof MAIL_ACTIONS][number
 
 /** The newest mailbox (back from Gmail/Outlook: the one that just came in). */
 export function newestAccount(accounts: MailAccount[]): MailAccount | null {
-  return [...accounts].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+  let best: MailAccount | null = null;
+  for (const account of accounts) {
+    if (!best || account.createdAt > best.createdAt) best = account;
+  }
+  return best;
 }
 
 /** Each action's usual level and the levels it can take in "O que faz" (the standard tool review). */

@@ -62,28 +62,36 @@ export function workingNow(runs: WorkingRun[] | undefined, missions: Mission[] |
     });
     seen.add(spot(m.agentId, m.channelId, m.threadId));
   }
-  const newest = (r: WorkingRun) => r.startedAt ?? r.createdAt;
-  for (const r of [...(runs ?? [])].sort((a, b) => newest(b).localeCompare(newest(a)))) {
-    const at = spot(r.agentId, r.channelId, r.threadId);
-    // A routine's background run holds no conversation: never "trabalhando" (its report comes as a notice).
-    if (r.background || !ACTIVE.has(r.status) || seen.has(at)) continue;
-    seen.add(at);
-    out.push({
-      key: `r:${r.runId}`,
-      agentId: r.agentId,
-      // Long work (ADR 0121): its title and plan, since it started.
-      kind: r.work ? "work" : "run",
-      what: r.work?.title || r.label?.trim() || null,
-      channelId: r.channelId,
-      threadId: r.threadId,
-      where: { kind: r.channelKind, name: r.channelName },
-      missionId: null,
-      plan: r.work?.plan ?? null,
-      since: r.work?.since ?? newest(r),
-      waiting: r.status === "waiting_approval" || r.status === "waiting_input",
-      forAgentId: r.forAgentId ?? null,
-      messageId: r.anchorMessageId ?? null,
-    });
+  if (runs && runs.length > 0) {
+    const active: { r: WorkingRun; newest: string; at: string }[] = [];
+    for (const r of runs) {
+      // A routine's background run holds no conversation: never "trabalhando" (its report comes as a notice).
+      if (r.background || !ACTIVE.has(r.status)) continue;
+      const at = spot(r.agentId, r.channelId, r.threadId);
+      if (seen.has(at)) continue;
+      active.push({ r, newest: r.startedAt ?? r.createdAt, at });
+    }
+    if (active.length > 1) active.sort((a, b) => (b.newest < a.newest ? -1 : b.newest > a.newest ? 1 : 0));
+    for (const { r, newest, at } of active) {
+      if (seen.has(at)) continue;
+      seen.add(at);
+      out.push({
+        key: `r:${r.runId}`,
+        agentId: r.agentId,
+        // Long work (ADR 0121): its title and plan, since it started.
+        kind: r.work ? "work" : "run",
+        what: r.work?.title || r.label?.trim() || null,
+        channelId: r.channelId,
+        threadId: r.threadId,
+        where: { kind: r.channelKind, name: r.channelName },
+        missionId: null,
+        plan: r.work?.plan ?? null,
+        since: r.work?.since ?? newest,
+        waiting: r.status === "waiting_approval" || r.status === "waiting_input",
+        forAgentId: r.forAgentId ?? null,
+        messageId: r.anchorMessageId ?? null,
+      });
+    }
   }
   return out;
 }

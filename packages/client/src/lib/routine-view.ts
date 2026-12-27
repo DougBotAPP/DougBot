@@ -45,20 +45,29 @@ export const routineNeedsAttention = (routine: Routine) =>
 export function futureRunsByRoutine(slots: readonly { routineId: string; at: string }[], now: Date, to: Date) {
   const start = now.getTime();
   const end = to.getTime();
-  const upcoming = (iso: string) => {
-    const time = Date.parse(iso);
-    return time > start && time <= end;
-  };
-  const byId = new Map<string, string[]>();
+  const byId = new Map<string, { at: string; ms: number }[]>();
   for (const slot of slots) {
-    if (!upcoming(slot.at)) continue;
-    const times = byId.get(slot.routineId);
-    if (times) times.push(slot.at);
-    else byId.set(slot.routineId, [slot.at]);
+    const ms = Date.parse(slot.at);
+    if (!(ms > start && ms <= end)) continue;
+    const list = byId.get(slot.routineId);
+    if (list) list.push({ at: slot.at, ms });
+    else byId.set(slot.routineId, [{ at: slot.at, ms }]);
   }
-  for (const times of byId.values()) times.sort((left, right) => Date.parse(left) - Date.parse(right));
-  return ({ id, nextRunAt }: Pick<Routine, "id" | "nextRunAt">) =>
-    byId.get(id) ?? (nextRunAt && upcoming(nextRunAt) ? [nextRunAt] : []);
+  const sorted = new Map<string, string[]>();
+  for (const [id, list] of byId) {
+    if (list.length > 1) list.sort((left, right) => left.ms - right.ms);
+    sorted.set(
+      id,
+      list.map((item) => item.at),
+    );
+  }
+  return ({ id, nextRunAt }: Pick<Routine, "id" | "nextRunAt">) => {
+    const found = sorted.get(id);
+    if (found) return found;
+    if (!nextRunAt) return [];
+    const ms = Date.parse(nextRunAt);
+    return ms > start && ms <= end ? [nextRunAt] : [];
+  };
 }
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */

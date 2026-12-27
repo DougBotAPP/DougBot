@@ -36,20 +36,37 @@ const SEEDED_SOULS = new Set([
 ]);
 
 const at = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
-const isProfile = (files: ImportFile[], dir: string) => {
-  const names = new Set(files.map((f) => f.name));
-  return (
-    names.has(at(dir, "distribution.yaml")) || (names.has(at(dir, "SOUL.md")) && names.has(at(dir, "config.yaml")))
-  );
+const hasProfile = (names: ReadonlySet<string>, dir: string) =>
+  names.has(at(dir, "distribution.yaml")) || (names.has(at(dir, "SOUL.md")) && names.has(at(dir, "config.yaml")));
+
+export const detect = (files: ImportFile[]) => {
+  let hasSoul = false;
+  let hasConfig = false;
+  for (const f of files) {
+    if (f.name === "distribution.yaml") return true;
+    if (f.name === "SOUL.md") hasSoul = true;
+    else if (f.name === "config.yaml") hasConfig = true;
+    if (hasSoul && hasConfig) return true;
+  }
+  return false;
 };
 
-export const detect = (files: ImportFile[]) => isProfile(files, "");
-
 export function parse(files: ImportFile[], d: Draft) {
-  const named = [
-    ...new Set(files.map((f) => /^profiles\/([^/]+)\//.exec(f.name)?.[1]).filter((n): n is string => !!n)),
-  ].filter((n) => isProfile(files, `profiles/${n}`));
-  for (const dir of ["", ...named.map((n) => `profiles/${n}`)]) profile(dir, d);
+  const fileNames = new Set<string>();
+  for (const f of files) fileNames.add(f.name);
+  const seen = new Set<string>();
+  const named: string[] = [];
+  for (const f of files) {
+    if (!f.name.startsWith("profiles/")) continue;
+    const slash = f.name.indexOf("/", 9);
+    if (slash === -1) continue;
+    const name = f.name.slice(9, slash);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    if (hasProfile(fileNames, `profiles/${name}`)) named.push(name);
+  }
+  profile("", d);
+  for (const name of named) profile(`profiles/${name}`, d);
   const [only] = d.agents;
   d.name = d.agents.length === 1 && only ? only.name : d.options.root || "Hermes";
   d.ref = slug(d.options.root ?? "") || (only ? only.key : "hermes");
@@ -107,12 +124,19 @@ function profile(dir: string, d: Draft) {
   const cron = read("cron/jobs.json");
   const jobs = cron ? list(obj(jsonOf(cron)).jobs).map(obj) : [];
   const agent = d.agents.find((a) => a.key === key);
+  const knownSkills = jobs.length > 0 && agent ? new Set(d.skills.map((k) => k.key)) : null;
+  const agentSkillSet = jobs.length > 0 && agent ? new Set(agent.skills) : null;
   for (const job of jobs) {
     const title = str(job.name) || str(job.id);
-    const skills = list(job.skills)
-      .map(str)
-      .filter((s) => d.skills.some((k) => k.key === s));
-    if (agent) agent.skills = [...new Set([...agent.skills, ...skills])];
+    if (agent && knownSkills && agentSkillSet) {
+      for (const raw of list(job.skills)) {
+        const s = str(raw);
+        if (knownSkills.has(s) && !agentSkillSet.has(s)) {
+          agentSkillSet.add(s);
+          agent.skills.push(s);
+        }
+      }
+    }
     d.routine({
       key: `${key}/${str(job.id) || slug(title)}`,
       name: title,

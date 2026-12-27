@@ -91,35 +91,65 @@ export function quickDecisions(
   return [...result.values()];
 }
 
+const compareIso = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 export function planRound(items: readonly QuickDecision[], budget: RoundTime) {
   const remaining = [...items].sort(
     (first, second) =>
       first.seconds - second.seconds ||
-      first.notice.createdAt.localeCompare(second.notice.createdAt) ||
+      compareIso(first.notice.createdAt, second.notice.createdAt) ||
       first.key.localeCompare(second.key),
   );
+  const n = remaining.length;
+  const used = new Uint8Array(n);
   const agents = new Set<string>();
   const keys: string[] = [];
   let seconds = 0;
-  while (remaining.length) {
+  let limit = n;
+  let firstUnused = 0;
+  let hasForAgent = 0;
+  for (let i = 0; i < n; i++) {
+    if (remaining[i]?.forAgentId) hasForAgent++;
+  }
+  let coveredAll = false;
+
+  while (firstUnused < limit) {
+    while (limit > firstUnused) {
+      const tail = remaining[limit - 1];
+      if (!tail || seconds + tail.seconds <= budget) break;
+      limit--;
+    }
+    if (firstUnused >= limit) break;
+
     let best = -1;
-    let reach = -1;
-    for (const [index, item] of remaining.entries()) {
-      if (seconds + item.seconds > budget) continue;
-      const extra =
-        Number(!agents.has(item.agentId)) + Number(Boolean(item.forAgentId && !agents.has(item.forAgentId)));
-      if (extra > reach) {
-        best = index;
-        reach = extra;
+    if (coveredAll) {
+      best = firstUnused;
+    } else {
+      const maxPossible = hasForAgent > 0 ? 2 : 1;
+      let reach = -1;
+      for (let i = firstUnused; i < limit; i++) {
+        if (used[i]) continue;
+        const item = remaining[i];
+        if (!item) continue;
+        const extra = (agents.has(item.agentId) ? 0 : 1) + (item.forAgentId && !agents.has(item.forAgentId) ? 1 : 0);
+        if (extra > reach) {
+          best = i;
+          reach = extra;
+          if (reach === maxPossible) break;
+        }
       }
+      if (reach === 0) coveredAll = true;
     }
     if (best < 0) break;
-    const [next] = remaining.splice(best, 1);
+    const next = remaining[best];
     if (!next) break;
+    used[best] = 1;
+    if (next.forAgentId) hasForAgent--;
     seconds += next.seconds;
     keys.push(next.key);
     agents.add(next.agentId);
     if (next.forAgentId) agents.add(next.forAgentId);
+    while (firstUnused < limit && used[firstUnused]) firstUnused++;
   }
   return { budget, keys, agents: agents.size, seconds };
 }

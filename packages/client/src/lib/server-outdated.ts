@@ -12,13 +12,25 @@ export function versionLabel(v: { version: string | null; commit: string | null 
   return v.version ?? (v.commit ? v.commit.slice(0, 7) : null);
 }
 
+const LATEST_DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function latestDateFormatter(locale: string): Intl.DateTimeFormat {
+  let formatter = LATEST_DATE_FORMATTERS.get(locale);
+  if (!formatter) {
+    if (LATEST_DATE_FORMATTERS.size >= 16) LATEST_DATE_FORMATTERS.clear();
+    formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+    LATEST_DATE_FORMATTERS.set(locale, formatter);
+  }
+  return formatter;
+}
+
 /** The newest server's label, with its date when it says one (`2026.11.27.1`, `a1b2c3d · 27 Nov 2026`). */
 export function latestLabel(notice: ServerUpdateNotice, locale: string): string {
   const name = versionLabel(notice.latest) ?? notice.latest.commit.slice(0, 7);
   if (notice.latest.version || !notice.latest.date) return name;
   const date = new Date(notice.latest.date);
   if (Number.isNaN(date.getTime())) return name;
-  return `${name} · ${date.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}`;
+  return `${name} · ${latestDateFormatter(locale).format(date)}`;
 }
 
 /** What hides the notice of one newer version until the app loads again. */

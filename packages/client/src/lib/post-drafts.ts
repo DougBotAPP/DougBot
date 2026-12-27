@@ -43,9 +43,22 @@ export function postDraftState(a: Pick<Approval, "status" | "executedAt" | "resu
 /** Its button's word: a post is posted, a message sent. */
 export const postDraftVerb = (post: Pick<PostDraft, "kind">) => (post.kind === "post" ? "post" : "send");
 
+const DRAFT_LINK = /https:\/\/[^\s"'<>)\]]+/;
+
+// . , ; : ! ?
+function trimTrailingPunct(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const c = value.charCodeAt(end - 1);
+    if (c !== 46 && c !== 44 && c !== 59 && c !== 58 && c !== 33 && c !== 63) break;
+    end--;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** The address the network gave the sent post or message, read from what the tool answered; null when it gave none. */
 export function postDraftLink(a: Pick<Approval, "result">): string | null {
   const text = a.result?.ok ? a.result.text : "";
-  const found = /https:\/\/[^\s"'<>)\]]+/.exec(text ?? "");
-  return found ? found[0].replace(/[.,;:!?]+$/, "") : null;
+  const found = DRAFT_LINK.exec(text ?? "");
+  return found ? trimTrailingPunct(found[0]) : null;
 }

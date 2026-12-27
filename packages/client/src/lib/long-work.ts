@@ -184,6 +184,55 @@ export function isSilentAutoWork(meta: Record<string, unknown> | null | undefine
   return (meta?.longWork as { silent?: unknown } | undefined)?.silent === true;
 }
 
+const MIN_ESTIMATE = /~\s?\d+\s?min/i;
+
+function isWhitespaceAt(text: string, index: number): boolean {
+  const code = text.charCodeAt(index);
+  if (code <= 32) return code === 32 || (code >= 9 && code <= 13);
+  return code >= 160 && /\s/.test(text.charAt(index));
+}
+
+function isSentencePunct(code: number): boolean {
+  return code === 46 || code === 33 || code === 63 || code === 8230;
+}
+
+/** Strips a trailing sentence carrying an inline `~N min` time promise in linear time. */
+function stripTrailingEstimate(body: string): string {
+  if (!body.includes("~")) return body.trim();
+  let end = body.length;
+  while (end > 0 && isWhitespaceAt(body, end - 1)) end--;
+  let clauseEnd = end;
+  if (clauseEnd > 0 && isSentencePunct(body.charCodeAt(clauseEnd - 1))) clauseEnd--;
+  let start = clauseEnd;
+  while (start > 0) {
+    const code = body.charCodeAt(start - 1);
+    if (code === 10 || isSentencePunct(code)) break;
+    start--;
+  }
+  let keepUntil = -1;
+  let contentStart = start;
+  if (start === 0) {
+    keepUntil = 0;
+  } else if (isSentencePunct(body.charCodeAt(start - 1))) {
+    let ws = start;
+    while (ws < clauseEnd && isWhitespaceAt(body, ws)) ws++;
+    if (ws > start) {
+      keepUntil = ws;
+      contentStart = ws;
+    }
+  } else if (body.charCodeAt(start - 1) === 10) {
+    let prev = start - 1;
+    while (prev > 0 && isWhitespaceAt(body, prev - 1)) prev--;
+    if (prev > 0 && isSentencePunct(body.charCodeAt(prev - 1))) {
+      keepUntil = start;
+      contentStart = start;
+    }
+  }
+  if (keepUntil === -1) return body.trim();
+  if (!MIN_ESTIMATE.test(body.slice(contentStart, clauseEnd))) return body.trim();
+  return body.slice(0, keepUntil).trim();
+}
+
 /**
  * The anchor's words. In technical mode (or once the work ends), `work_auto_moved` shows nothing: the status line
  * speaks while it runs, and calm chat hides it once finished. In calm chat, a non-silent auto-move whose run stayed mute
@@ -203,7 +252,7 @@ export function workAnchorBody(
     return "";
   }
   if (!w || !workIsOver(w)) return body;
-  const kept = body.replace(/(^|[.!?…]\s+)[^.!?…\n]*~\s?\d+\s?min[^.!?…\n]*[.!?…]?\s*$/i, "$1").trim();
+  const kept = stripTrailingEstimate(body);
   return kept || body;
 }
 

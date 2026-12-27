@@ -47,8 +47,9 @@ export function agoraSections(
     const since = task.work?.since ?? task.wait?.since ?? new Date(taskSince(task)).toISOString();
     return { kind: "task", key: task.runId, agentId: task.agentId, state: taskWorkState(task), since, task };
   });
-  for (const item of tasks.sort((a, b) => a.since.localeCompare(b.since))) out[agoraSection(item.state)].push(item);
-  const returns = [...(view?.followUps ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+  for (const item of tasks.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0)))
+    out[agoraSection(item.state)].push(item);
+  const returns = [...(view?.followUps ?? [])].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   for (const ret of returns)
     out.waiting.push({ kind: "return", key: ret.messageId, agentId: ret.agentId, state: "later", since: ret.at, ret });
   return out;
@@ -133,15 +134,36 @@ export function agoraGlyph(
   waitingOnYou: number,
   live: ReadonlySet<string> = new Set(),
 ): AgoraGlyph {
-  const atWork = (statuses ?? [])
-    .filter((s) => s.work?.state === "working")
-    .sort((a, b) => (a.work?.since ?? "").localeCompare(b.work?.since ?? ""));
-  const working = new Set([...atWork.map((s) => s.agentId), ...live]);
-  const yours = (statuses ?? []).filter((s) => s.work?.state === "you").length;
+  const working = new Set<string>(live);
+  let earliestSince = "";
+  let earliestAgent: string | null = null;
+  let yours = 0;
+  if (statuses) {
+    for (const s of statuses) {
+      const state = s.work?.state;
+      if (state === "working") {
+        working.add(s.agentId);
+        const since = s.work?.since ?? "";
+        if (earliestAgent === null || since < earliestSince) {
+          earliestSince = since;
+          earliestAgent = s.agentId;
+        }
+      } else if (state === "you") {
+        yours++;
+      }
+    }
+  }
   const waiting = Math.max(waitingOnYou, yours);
+  let fallback: string | null = null;
+  if (earliestAgent === null) {
+    for (const id of live) {
+      fallback = id;
+      break;
+    }
+  }
   return {
     mark: waiting > 0 ? "you" : working.size > 0 ? "working" : "idle",
-    agentId: atWork[0]?.agentId ?? [...live][0] ?? null,
+    agentId: earliestAgent ?? fallback,
     working: working.size,
     waiting,
   };

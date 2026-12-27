@@ -3,9 +3,10 @@
  * reais on screen ("200" or "200,50"), in cents on the server. Empty is no limit: every purchase asks.
  */
 
+const REAIS_FORMATTER = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+
 /** The limit as the field shows it; "" for none. */
-export const reaisOf = (cents: number | null): string =>
-  cents === null ? "" : (cents / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+export const reaisOf = (cents: number | null): string => (cents === null ? "" : REAIS_FORMATTER.format(cents / 100));
 
 /** What was typed, in cents; null for empty (no limit), undefined when it can't be read or is past R$ 100.000. */
 export function centsOf(text: string): number | null | undefined {
