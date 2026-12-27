@@ -37,10 +37,29 @@ const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" 
 const words = (value: unknown, fallback: string) =>
   typeof value === "string" ? value.trim().slice(0, TEXT_MAX) : fallback;
 
+const TIME_RE = /^(\d{1,2}):(\d{2})$/;
+const ZONE_FMT_MAX = 128;
+const ZONE_FMT_CACHE = new Map<string, Intl.DateTimeFormat | null>();
+const WEEKDAY_IDX: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const COMBINING = /\p{M}/gu;
+const NON_WORD = /[^\p{L}\p{N}]+/gu;
+const ASCII_NON_WORD = /[^a-z0-9]+/g;
+const SPLIT_KW_RE = /[,;\n]/;
+const KW_CACHE_MAX = 2048;
+const KW_CACHE = new Map<string, string[]>();
+
+function hasNonAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 127) return true;
+  }
+  return false;
+}
+
 function minutesOf(time: unknown): number | null {
-  const match = typeof time === "string" ? /^(\d{1,2}):(\d{2})$/.exec(time.trim()) : null;
-  const hours = Number(match?.[1] ?? Number.NaN);
-  const minutes = Number(match?.[2] ?? Number.NaN);
+  const match = typeof time === "string" ? TIME_RE.exec(time.trim()) : null;
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
   return hours <= 23 && minutes <= 59 ? hours * 60 + minutes : null;
 }
 
@@ -50,14 +69,32 @@ function clock(time: unknown, fallback: string): string {
   return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
 }
 
-function validZone(zone: unknown): zone is string {
-  if (typeof zone !== "string" || !zone) return false;
+function formatterForZone(zone: string): Intl.DateTimeFormat | null {
+  if (zone.length === 0 || zone.length > 100) return null;
+  const hit = ZONE_FMT_CACHE.get(zone);
+  if (hit !== undefined) return hit;
+  let fmt: Intl.DateTimeFormat | null = null;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return true;
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
   } catch {
-    return false;
+    fmt = null;
   }
+  if (ZONE_FMT_CACHE.size >= ZONE_FMT_MAX) {
+    const oldest = ZONE_FMT_CACHE.keys().next().value;
+    if (oldest !== undefined) ZONE_FMT_CACHE.delete(oldest);
+  }
+  ZONE_FMT_CACHE.set(zone, fmt);
+  return fmt;
+}
+
+function validZone(zone: unknown): zone is string {
+  return typeof zone === "string" && formatterForZone(zone) !== null;
 }
 
 /** A stored or sent configuration made whole: what is missing or makes no sense is the default's. */
@@ -98,18 +135,19 @@ export function normalizeAutoReplyConfig(input?: Partial<WhatsAppAutoReplyConfig
   };
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
 function localNow(now: Date, zone: string): { day: number; minute: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return { day: WEEKDAYS.indexOf(part("weekday")), minute: Number(part("hour")) * 60 + Number(part("minute")) };
+  const fmt = formatterForZone(zone) ?? formatterForZone(AUTO_REPLY_DEFAULTS.timezone);
+  if (!fmt) return { day: -1, minute: 0 };
+  const parts = fmt.formatToParts(now);
+  let day = -1;
+  let hour = 0;
+  let minute = 0;
+  for (const p of parts) {
+    if (p.type === "weekday") day = WEEKDAY_IDX[p.value] ?? -1;
+    else if (p.type === "hour") hour = Number(p.value);
+    else if (p.type === "minute") minute = Number(p.value);
+  }
+  return { day, minute: hour * 60 + minute };
 }
 
 /**
@@ -124,22 +162,38 @@ export function isOutsideBusinessHours(
   const { day, minute } = localNow(now, validZone(timezone) ? timezone : AUTO_REPLY_DEFAULTS.timezone);
   const start = minutesOf(away.start) ?? 9 * 60;
   const end = minutesOf(away.end) ?? 18 * 60;
-  const today = away.days.includes(day);
+  const today = day >= 0 && away.days.includes(day);
   if (start === end) return !today;
   if (start < end) return !(today && minute >= start && minute < end);
-  const yesterday = away.days.includes((day + 6) % 7);
+  const yesterday = day >= 0 && away.days.includes((day + 6) % 7);
   return !((today && minute >= start) || (yesterday && minute < end));
 }
 
 /** Words to compare: no case, no accents, one space between them and around. */
 function spoken(text: string): string {
-  const bare = text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  if (!hasNonAscii(text)) {
+    const bare = text.toLowerCase().replace(ASCII_NON_WORD, " ").trim();
+    return ` ${bare} `;
+  }
+  const bare = text.normalize("NFD").replace(COMBINING, "").toLowerCase().replace(NON_WORD, " ").trim();
   return ` ${bare} `;
+}
+
+function compiledWords(raw: string): string[] {
+  const trimmed = raw.trim().slice(0, TEXT_MAX);
+  const hit = KW_CACHE.get(trimmed);
+  if (hit) return hit;
+  const out: string[] = [];
+  for (const part of trimmed.split(SPLIT_KW_RE)) {
+    const s = spoken(part);
+    if (s.length > 2) out.push(s);
+  }
+  if (KW_CACHE.size >= KW_CACHE_MAX) {
+    const oldest = KW_CACHE.keys().next().value;
+    if (oldest !== undefined) KW_CACHE.delete(oldest);
+  }
+  KW_CACHE.set(trimmed, out);
+  return out;
 }
 
 /** `{nome}` and `{cliente}` filled in, each standing in for the other; with neither, they leave no gap behind. */
@@ -165,8 +219,9 @@ export function pickAutoReplyRule(input: {
   lastAwayAt?: number | null;
   now?: Date;
 }): { kind: "keyword" | "away" | "welcome"; text: string } | null {
-  if (!input.config?.enabled) return null;
-  const config = normalizeAutoReplyConfig(input.config);
+  const given = input.config;
+  if (!given?.enabled) return null;
+  const d = AUTO_REPLY_DEFAULTS;
   const now = input.now ?? new Date();
   const answer = (kind: "keyword" | "away" | "welcome", text: string) => ({
     kind,
@@ -174,22 +229,41 @@ export function pickAutoReplyRule(input: {
   });
 
   const said = spoken(input.text);
-  const rule = config.keywords.find(
-    (k) =>
-      k.enabled &&
-      k.reply &&
-      k.words.split(/[,;\n]/).some((word) => {
-        const wanted = spoken(word);
-        return wanted.trim() !== "" && said.includes(wanted);
-      }),
-  );
-  if (rule) return answer("keyword", rule.reply);
-
-  const rested = input.lastAwayAt == null || now.getTime() - input.lastAwayAt >= config.cooldownMin * 60_000;
-  const { away, welcome } = config;
-  if (away.enabled && away.text && rested && isOutsideBusinessHours(away, config.timezone, now)) {
-    return answer("away", away.text);
+  const rawKeywords = Array.isArray(given.keywords) ? given.keywords : [];
+  const maxKw = Math.min(rawKeywords.length, KEYWORDS_MAX);
+  for (let i = 0; i < maxKw; i++) {
+    const rule = rawKeywords[i];
+    if (!rule || rule.enabled === false) continue;
+    const reply = words(rule.reply, "");
+    if (!reply) continue;
+    const needles = compiledWords(typeof rule.words === "string" ? rule.words : "");
+    for (const needle of needles) {
+      if (said.includes(needle)) return answer("keyword", reply);
+    }
   }
-  if (welcome.enabled && welcome.text && input.isNew) return answer("welcome", welcome.text);
+
+  const cooldown = given.cooldownMin;
+  const cooldownMin =
+    typeof cooldown === "number" && Number.isFinite(cooldown)
+      ? Math.min(COOLDOWN_MAX_MIN, Math.max(0, Math.round(cooldown)))
+      : d.cooldownMin;
+  const rested = input.lastAwayAt == null || now.getTime() - input.lastAwayAt >= cooldownMin * 60_000;
+  const awayEnabled = flag(given.away?.enabled, d.away.enabled);
+  const awayText = words(given.away?.text, d.away.text);
+  if (awayEnabled && awayText && rested) {
+    const away = {
+      enabled: awayEnabled,
+      start: typeof given.away?.start === "string" ? given.away.start : d.away.start,
+      end: typeof given.away?.end === "string" ? given.away.end : d.away.end,
+      days: Array.isArray(given.away?.days) ? given.away.days : d.away.days,
+      text: awayText,
+    };
+    if (isOutsideBusinessHours(away, validZone(given.timezone) ? given.timezone : d.timezone, now)) {
+      return answer("away", awayText);
+    }
+  }
+  const welcomeEnabled = flag(given.welcome?.enabled, d.welcome.enabled);
+  const welcomeText = words(given.welcome?.text, d.welcome.text);
+  if (welcomeEnabled && welcomeText && input.isNew) return answer("welcome", welcomeText);
   return null;
 }

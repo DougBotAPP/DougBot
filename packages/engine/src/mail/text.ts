@@ -53,10 +53,15 @@ export function mailboxOf(address: string) {
     : `${local}@${domain}`;
 }
 
-const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
+const EMAIL_CHARS = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+$/;
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
-export const isEmailAddress = (s: string) => EMAIL.test(s);
+export function isEmailAddress(s: string): boolean {
+  if (!EMAIL_CHARS.test(s)) return false;
+  const at = s.indexOf("@");
+  const dot = s.indexOf(".", at + 2);
+  return dot !== -1 && dot < s.length - 1;
+}
 
 /**
  * An address or `@domain` entry of a policy list, lowercased; a bare domain

@@ -25,11 +25,15 @@ export async function ownsServerVoices(deps: Pick<WhatsAppDeps, "db">, orgId: st
   return owned !== undefined;
 }
 
+async function filterVoices(deps: VoiceDeps, orgId: string, owns?: boolean): Promise<VoiceOutOption[]> {
+  const all = (await deps.voiceOut?.voices()) ?? [];
+  if (!all.some((v) => v.group === "own") || (owns ?? (await ownsServerVoices(deps, orgId)))) return all;
+  return all.filter((v) => v.group !== "own");
+}
+
 /** The voices this workspace may pick from. Throws when the provider doesn't answer. */
 export async function voicesFor(deps: VoiceDeps, orgId: string): Promise<VoiceOutOption[]> {
-  const all = (await deps.voiceOut?.voices()) ?? [];
-  if (!all.some((v) => v.group === "own") || (await ownsServerVoices(deps, orgId))) return all;
-  return all.filter((v) => v.group !== "own");
+  return filterVoices(deps, orgId);
 }
 
 /**
@@ -38,6 +42,6 @@ export async function voicesFor(deps: VoiceDeps, orgId: string): Promise<VoiceOu
  */
 export async function mayUseVoice(deps: VoiceDeps, orgId: string, voice: string): Promise<boolean> {
   if (isRecommendedVoice(voice) || (await ownsServerVoices(deps, orgId))) return true;
-  const voices = await voicesFor(deps, orgId).catch(() => []);
+  const voices = await filterVoices(deps, orgId, false).catch(() => []);
   return voices.some((v) => v.id === voice);
 }

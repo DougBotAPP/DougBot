@@ -74,14 +74,20 @@ export { describeToolName, nameWords, type ToolNameParts, verbIndex } from "@dou
 
 const ruleVerb = (w: string) => READ_VERBS.has(w) || WRITE_VERBS.has(w) || SENSITIVE_VERBS.has(w);
 
+const JUDGE_REASON_SET: ReadonlySet<string> = new Set(JUDGE_REASONS);
+const JUDGE_CONCURRENCY = 6;
+
+const hasListedTool = (list: readonly string[] | ReadonlySet<string>, name: string) =>
+  list instanceof Set ? list.has(name) : (list as readonly string[]).includes(name);
+
 /**
  * Annotations, a preset's read-only list, its posts (`writeTools`, writes whatever their name), then the verb. Null =
  * ambiguous (the judge decides).
  */
 export function classifyByRules(
   tool: ToolToClassify,
-  readTools: readonly string[] = [],
-  writeTools: readonly string[] = [],
+  readTools: readonly string[] | ReadonlySet<string> = [],
+  writeTools: readonly string[] | ReadonlySet<string> = [],
 ): ToolClass | null {
   if (tool.readOnlyHint === true)
     return { level: "read", source: "annotation", reason: "read_only_hint", sensitive: false };
@@ -95,9 +101,9 @@ export function classifyByRules(
     return words.some((w) => SENSITIVE_VERBS.has(w))
       ? locked
       : { level: "approval", source: "annotation", reason: "destructive_hint", sensitive: false };
-  if (readTools.includes(tool.name))
+  if (hasListedTool(readTools, tool.name))
     return { level: "read", source: "preset", reason: "preset_read", sensitive: false };
-  if (writeTools.includes(tool.name))
+  if (hasListedTool(writeTools, tool.name))
     return { level: "write", source: "preset", reason: "verb_write", sensitive: false };
   if (!verb) return null;
   if (byVerb) return byVerb;
@@ -254,10 +260,22 @@ export async function judgeTools(
   input: { orgId: string; server: string; tools: ToolToClassify[] },
 ): Promise<Map<string, ToolClass>> {
   const out = new Map<string, ToolClass>();
+  if (input.tools.length === 0) return out;
+  if (!judge) {
+    for (const t of input.tools) out.set(t.name, UNKNOWN_CLASS);
+    return out;
+  }
+  const batches: ToolToClassify[][] = [];
   for (let start = 0; start < input.tools.length; start += BATCH) {
-    const batch = input.tools.slice(start, start + BATCH);
-    let answers: Awaited<ReturnType<Judge["ask"]>> = {};
-    if (judge) {
+    batches.push(input.tools.slice(start, start + BATCH));
+  }
+  const results = new Array<[string, ToolClass][]>(batches.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const idx = next++;
+      const batch = batches[idx];
+      if (!batch) continue;
       const questions: Record<string, JudgeQuestion> = {};
       batch.forEach((t, i) => {
         const about = { tool: `t${i}`, name: t.name };
@@ -276,6 +294,7 @@ export async function judgeTools(
           criteria: REASON_CRITERIA,
         };
       });
+      let answers: Awaited<ReturnType<Judge["ask"]>> = {};
       try {
         answers = await judge.ask({
           orgId: input.orgId,
@@ -293,19 +312,27 @@ export async function judgeTools(
       } catch {
         answers = {};
       }
+      results[idx] = batch.map((t, i): [string, ToolClass] => {
+        const level = answers[`level_${i}`]?.choice;
+        const reason = answers[`reason_${i}`]?.choice;
+        if (level === "read" || level === "write" || level === "approval") {
+          return [
+            t.name,
+            {
+              level,
+              source: "judge",
+              reason: JUDGE_REASON_SET.has(reason ?? "") ? (reason as JudgeReason) : "unknown",
+              sensitive: false,
+            },
+          ];
+        }
+        return [t.name, UNKNOWN_CLASS];
+      });
     }
-    batch.forEach((t, i) => {
-      const level = answers[`level_${i}`]?.choice;
-      const reason = answers[`reason_${i}`]?.choice;
-      if (level === "read" || level === "write" || level === "approval") {
-        out.set(t.name, {
-          level,
-          source: "judge",
-          reason: JUDGE_REASONS.includes(reason as JudgeReason) ? (reason as JudgeReason) : "unknown",
-          sensitive: false,
-        });
-      } else out.set(t.name, UNKNOWN_CLASS);
-    });
+  };
+  await Promise.all(Array.from({ length: Math.min(JUDGE_CONCURRENCY, batches.length) }, worker));
+  for (const entries of results) {
+    for (const [name, cls] of entries) out.set(name, cls);
   }
   return out;
 }
@@ -328,8 +355,10 @@ export async function classifyTools(
 ): Promise<Map<string, ToolClass>> {
   const out = new Map<string, ToolClass>();
   const ask: ToolToClassify[] = [];
+  const readSet = options.readTools?.length ? new Set(options.readTools) : undefined;
+  const writeSet = options.writeTools?.length ? new Set(options.writeTools) : undefined;
   for (const tool of tools) {
-    const byRules = classifyByRules(tool, options.readTools, options.writeTools);
+    const byRules = classifyByRules(tool, readSet, writeSet);
     const hit = options.cached?.get(tool.name);
     if (byRules) out.set(tool.name, byRules);
     else if (hit && hit.source === "judge") out.set(tool.name, hit);

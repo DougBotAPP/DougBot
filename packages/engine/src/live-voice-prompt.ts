@@ -151,9 +151,30 @@ export const ANSWER_YOURSELF = [
   'Start with the answer itself, no filler before it ("quanto é dois mais dois?": "Quatro."). Your standing instructions about checking files, tasks or systems first are about the team\'s work: they don\'t apply to these.',
 ].join("\n");
 
+const CLOCK_FMT_MAX = 128;
+const CLOCK_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
 /** The moment, as the person's clock says it: the voice has no clock of its own. */
-export const clockText = (at: Date, zone: string) =>
-  `${at.toLocaleString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })} (${zone})`;
+export function clockText(at: Date, zone: string): string {
+  let fmt = CLOCK_FMT_CACHE.get(zone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    if (CLOCK_FMT_CACHE.size >= CLOCK_FMT_MAX) {
+      const oldest = CLOCK_FMT_CACHE.keys().next().value;
+      if (oldest !== undefined) CLOCK_FMT_CACHE.delete(oldest);
+    }
+    CLOCK_FMT_CACHE.set(zone, fmt);
+  }
+  return `${fmt.format(at)} (${zone})`;
+}
 
 /**
  * How a line sounds on a call (docs/adr/doug-0006-live-voice.md): short, spoken, honest about what it knows.

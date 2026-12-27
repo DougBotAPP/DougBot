@@ -24,13 +24,50 @@ export function isWhatsAppWeb(raw: string): boolean {
   return WEB_HOSTS.has(host) || (host === "whatsapp.com" && url.pathname.startsWith("/send"));
 }
 
+const HAS_WHATS = /whats\s*app|\bzap\b/;
+const STATIC_WEB = /whats\s*app\s*web|\bqr\b|escane|\bscan|(?:aparelhos|dispositivos) conectados|linked devices/;
+const PT_CONNECT_ARTICLES = ["o ", "meu ", "seu ", "nosso "] as const;
+const EN_CONNECT_ARTICLES = ["the ", "my ", "your "] as const;
+
+const isWordChar = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+const isSpaceAt = (s: string, i: number) => {
+  const c = s.charCodeAt(i);
+  return c === 32 || (c >= 9 && c <= 13) || (c >= 160 && /\s/.test(s[i] ?? ""));
+};
+
+function wordBeforeSpaceContains(words: string, pos: number, stem: string): boolean {
+  let end = pos;
+  if (end <= 0 || !isSpaceAt(words, end - 1)) return false;
+  while (end > 0 && isSpaceAt(words, end - 1)) end--;
+  let start = end;
+  while (start > 0 && isWordChar(words.charCodeAt(start - 1))) start--;
+  return end - start >= stem.length && words.slice(start, end).includes(stem);
+}
+
+/** Linear-time match for `(re)?<stem>\w*\s+(<articles>)?whats` without regex backtracking. */
+function hasConnectBeforeWhats(words: string, stem: string, articles: readonly string[]): boolean {
+  if (!words.includes(stem)) return false;
+  for (let w = words.indexOf("whats"); w !== -1; w = words.indexOf("whats", w + 5)) {
+    if (wordBeforeSpaceContains(words, w, stem)) return true;
+    for (const art of articles) {
+      if (w >= art.length && words.startsWith(art, w - art.length)) {
+        if (wordBeforeSpaceContains(words, w - art.length, stem)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Whether a request for a person's help is WhatsApp Web's sign-in: its QR code, or WhatsApp Web by name. */
 export function asksForWhatsAppWeb(instructions: string): boolean {
   const words = instructions.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  if (!/whats\s*app|\bzap\b/.test(words)) return false;
+  if (!HAS_WHATS.test(words)) return false;
   // A code a site sends over WhatsApp is no sign-in of WhatsApp: only its QR code and its linked devices are.
-  return /whats\s*app\s*web|\bqr\b|escane|\bscan|(aparelhos|dispositivos) conectados|linked devices|(re)?conect\w*\s+(o |meu |seu |nosso )?whats|(re)?connect\w*\s+(the |my |your )?whats/.test(
-    words,
+  if (STATIC_WEB.test(words)) return true;
+  return (
+    hasConnectBeforeWhats(words, "conect", PT_CONNECT_ARTICLES) ||
+    hasConnectBeforeWhats(words, "connect", EN_CONNECT_ARTICLES)
   );
 }
 

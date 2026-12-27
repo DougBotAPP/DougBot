@@ -1,6 +1,9 @@
+import { readCapped } from "@dougbot/adapters";
 import { mailboxOf } from "../../../mail/text";
 import type { ConnectionSecret } from "../../connections";
 import { type NativeCall, NativeError } from "../types";
+
+const UTF8_DECODER = new TextDecoder();
 
 export const GOOGLE_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar";
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
@@ -160,21 +163,24 @@ export async function googleCall<T = unknown>(
   if (!res.ok) throw await toGoogleNativeError(res, options.writes === true);
   if (res.status === 204) return {} as T;
   if (options.responseType === "bytes") {
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (options.maxBytes !== undefined && buf.byteLength > options.maxBytes) {
-      throw new NativeError(
-        "connector.refused",
-        `Google returned ${buf.byteLength} bytes, above the ${options.maxBytes}-byte limit.`,
-      );
+    if (options.maxBytes !== undefined) {
+      const buf = await readCapped(res, options.maxBytes);
+      if (!buf) {
+        throw new NativeError("connector.refused", `Google returned a file above the ${options.maxBytes}-byte limit.`);
+      }
+      return buf as T;
     }
-    return buf as T;
+    return new Uint8Array(await res.arrayBuffer()) as T;
   }
   if (options.responseType === "text") {
-    const text = await res.text();
-    if (options.maxBytes !== undefined && Buffer.byteLength(text) > options.maxBytes) {
-      throw new NativeError("connector.refused", `File is larger than the ${options.maxBytes}-byte limit.`);
+    if (options.maxBytes !== undefined) {
+      const buf = await readCapped(res, options.maxBytes);
+      if (!buf) {
+        throw new NativeError("connector.refused", `File is larger than the ${options.maxBytes}-byte limit.`);
+      }
+      return UTF8_DECODER.decode(buf) as T;
     }
-    return text as T;
+    return (await res.text()) as T;
   }
   return (await res.json().catch(() => ({}))) as T;
 }
@@ -241,8 +247,16 @@ export function extractAttendeeEmails(raw: unknown): string[] {
         : item && typeof item === "object" && typeof (item as { email?: unknown }).email === "string"
           ? (item as { email: string }).email
           : "";
-    const match = rawEmail.trim().match(/<([^>]+)>$/);
-    const email = (match?.[1] ?? rawEmail).trim().toLowerCase();
+    const trimmed = rawEmail.trim();
+    let extracted = rawEmail;
+    if (trimmed.length >= 3 && trimmed.endsWith(">")) {
+      const prevGt = trimmed.lastIndexOf(">", trimmed.length - 2);
+      const lt = trimmed.indexOf("<", prevGt + 1);
+      if (lt >= 0 && lt < trimmed.length - 2) {
+        extracted = trimmed.slice(lt + 1, -1);
+      }
+    }
+    const email = extracted.trim().toLowerCase();
     if (email?.includes("@")) out.push(email);
   }
   return out;

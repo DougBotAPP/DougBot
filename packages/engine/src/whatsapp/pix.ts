@@ -46,12 +46,21 @@ export function normalizePixKey(raw: string): string {
   return digits;
 }
 
+const PIX_ENCODER = new TextEncoder();
+const BRL_FORMATTER = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const CRC16_TABLE = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i << 8;
+  for (let bit = 0; bit < 8; bit++) c = (c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1) & 0xffff;
+  CRC16_TABLE[i] = c;
+}
+
 /** CRC-16/CCITT-FALSE (0x1021 from 0xFFFF), four upper case hex digits. */
 export function crc16ccitt(payload: string): string {
   let crc = 0xffff;
-  for (const byte of new TextEncoder().encode(payload)) {
-    crc ^= byte << 8;
-    for (let bit = 0; bit < 8; bit++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff;
+  const bytes = PIX_ENCODER.encode(payload);
+  for (let i = 0; i < bytes.length; i++) {
+    crc = ((crc << 8) ^ (CRC16_TABLE[((crc >> 8) ^ (bytes[i] ?? 0)) & 0xff] ?? 0)) & 0xffff;
   }
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
@@ -123,9 +132,7 @@ export function formatPixWhatsAppMessage(pix: {
   description: string;
   merchantName: string;
 }): string {
-  const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
-    .format(pix.amount)
-    .replace(/ /g, " ");
+  const money = BRL_FORMATTER.format(pix.amount).replace(/\u00a0/g, " ");
   return [
     "*Pagamento via Pix*",
     ...(pix.description ? [pix.description] : []),

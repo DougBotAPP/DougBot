@@ -1,5 +1,5 @@
 import type { KeyWrapper } from "@dougbot/adapters";
-import { and, type Database, eq, isNotNull, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNotNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { caches } from "../cache";
 import { openSecret } from "../crypto";
@@ -9,6 +9,8 @@ const { mailAccounts, mailWatches, agentScopes } = schema;
 
 /** Where MillionSend inboxes lived (the setting that could point elsewhere is gone with them). */
 const MILLIONSEND_INBOXES_API = "https://api.millionsend.com";
+
+const RETIRE_CONCURRENCY = 6;
 
 /**
  * One-time cleanup at boot for MillionSend inboxes connected as mailboxes, a path withdrawn (ADR 0102): each one's
@@ -36,26 +38,74 @@ export async function retireMillionSendMailboxes(deps: {
         deps.orgId ? eq(mailAccounts.orgId, deps.orgId) : undefined,
       ),
     );
+  if (rows.length === 0) return { checked: 0, webhooksLeft: [] };
+  const goneByIndex = new Array<boolean>(rows.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < rows.length) {
+      const i = next++;
+      const row = rows[i];
+      if (!row) continue;
+      goneByIndex[i] = await deleteWebhook(http, deps.keyWrappers, row).catch(() => false);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RETIRE_CONCURRENCY, rows.length) }, worker));
+
   const webhooksLeft: string[] = [];
-  for (const row of rows) {
-    const gone = await deleteWebhook(http, deps.keyWrappers, row).catch(() => false);
-    if (!gone) webhooksLeft.push(row.id);
-    const now = deps.now?.() ?? new Date();
-    await deps.db.transaction(async (tx) => {
+  const goneIds: string[] = [];
+  const keptIds: string[] = [];
+  const newlyRevoked: (typeof mailAccounts.$inferSelect)[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    if (goneByIndex[i]) goneIds.push(row.id);
+    else {
+      webhooksLeft.push(row.id);
+      keptIds.push(row.id);
+    }
+    if (!row.revokedAt) newlyRevoked.push(row);
+  }
+  const now = deps.now?.() ?? new Date();
+  const revokedAtExpr = sql`coalesce(${mailAccounts.revokedAt}, ${now.toISOString()}::timestamptz)`;
+  await deps.db.transaction(async (tx) => {
+    if (goneIds.length > 0) {
       await tx
         .update(mailAccounts)
         .set({
-          revokedAt: row.revokedAt ?? now,
-          ...(gone ? { secretCiphertext: null, wrappedDataKey: null, kekId: null } : {}),
+          revokedAt: revokedAtExpr,
+          secretCiphertext: null,
+          wrappedDataKey: null,
+          kekId: null,
           updatedAt: now,
         })
-        .where(eq(mailAccounts.id, row.id));
-      if (row.revokedAt) return;
-      await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, row.orgId), eq(agentScopes.connectionId, row.id)));
+        .where(inArray(mailAccounts.id, goneIds));
+    }
+    if (keptIds.length > 0) {
       await tx
-        .update(mailWatches)
-        .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
-        .where(eq(mailWatches.accountId, row.id));
+        .update(mailAccounts)
+        .set({
+          revokedAt: revokedAtExpr,
+          updatedAt: now,
+        })
+        .where(inArray(mailAccounts.id, keptIds));
+    }
+    if (newlyRevoked.length === 0) return;
+    const revokedByOrg = new Map<string, string[]>();
+    const newlyRevokedIds: string[] = [];
+    for (const row of newlyRevoked) {
+      newlyRevokedIds.push(row.id);
+      const list = revokedByOrg.get(row.orgId);
+      if (list) list.push(row.id);
+      else revokedByOrg.set(row.orgId, [row.id]);
+    }
+    for (const [orgId, ids] of revokedByOrg) {
+      await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, orgId), inArray(agentScopes.connectionId, ids)));
+    }
+    await tx
+      .update(mailWatches)
+      .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
+      .where(inArray(mailWatches.accountId, newlyRevokedIds));
+    for (const row of newlyRevoked) {
       await recordAudit(tx, {
         orgId: row.orgId,
         actor: { type: "system", id: null },
@@ -63,9 +113,9 @@ export async function retireMillionSendMailboxes(deps: {
         target: { type: "mail_account", id: row.id },
         details: { via: row.via, address: row.address, reason: "millionsend_mailboxes_withdrawn" },
       });
-    });
-  }
-  if (rows.length > 0) caches.scopes.clear();
+    }
+  });
+  caches.scopes.clear();
   return { checked: rows.length, webhooksLeft };
 }
 

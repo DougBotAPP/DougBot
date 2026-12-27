@@ -1,12 +1,12 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, desc, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, schema, sql } from "@dougbot/db";
 import { approvalsSeen } from "../approvals";
 import { canTalkTo, speakerOf } from "../audience";
 import { requireChannelAccess } from "../channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { postPersonMessage } from "../messages";
-import { can, requirePermission } from "../organizations";
-import type { GoogleDocRef } from "./google-doc-ref";
+import { can } from "../organizations";
+import { type GoogleDocRef, messageTimeWindow } from "./google-doc-ref";
 import { asApi, EDIT_ID, reachFor, type ViewDeps, verbOf } from "./google-doc-shared";
 import { openShared } from "./native/google/doc-readings";
 import { actionPlaces, docsOps } from "./native/google/docs";
@@ -91,18 +91,18 @@ const ASKED_CHARS = 280;
 /** An approved edit with no answer yet is being written; after this long, it never was. */
 const WRITING_MS = 10 * 60_000;
 
-/** The edits and approvals of a document in one conversation, as far as this person sees them. */
-async function keptIn(deps: ViewDeps, who: Who, { documentId, channelId }: Place) {
+type EditRef = Pick<Edit, "id" | "agentId" | "runId">;
+
+/** Filters candidate edits and approvals of a document to those visible to `who` in `channelId`. */
+async function keptVisible<T extends EditRef>(
+  deps: ViewDeps,
+  who: Who,
+  { documentId, channelId }: Place,
+  edits: T[],
+  approveActions: boolean,
+) {
   const { db } = deps;
-  const { approvals, googleDocEdits, agentRuns } = schema;
-  await requireChannelAccess(db, who.actorId, who.orgId, channelId);
-  const membership = await requirePermission(db, who.actorId, who.orgId, "read");
-  const edits = await db
-    .select()
-    .from(googleDocEdits)
-    .where(and(eq(googleDocEdits.orgId, who.orgId), eq(googleDocEdits.documentId, documentId)))
-    .orderBy(desc(googleDocEdits.createdAt))
-    .limit(MAX_KEPT);
+  const { approvals, agentRuns } = schema;
   const ids = edits.map((e) => e.id);
   const naming = and(
     eq(approvals.orgId, who.orgId),
@@ -140,14 +140,16 @@ async function keptIn(deps: ViewDeps, who: Who, { documentId, channelId }: Place
   const runIds = [...new Set(loose.map((e) => e.runId as string))];
   const here = new Set<string>();
   if (runIds.length > 0) {
-    const runs = await db
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(and(eq(agentRuns.orgId, who.orgId), inArray(agentRuns.id, runIds), eq(agentRuns.channelId, channelId)));
-    const cards = await db
-      .select({ runId: approvals.runId })
-      .from(approvals)
-      .where(and(naming, inArray(approvals.runId, runIds), ne(approvals.status, "pending")));
+    const [runs, cards] = await Promise.all([
+      db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(and(eq(agentRuns.orgId, who.orgId), inArray(agentRuns.id, runIds), eq(agentRuns.channelId, channelId))),
+      db
+        .select({ runId: approvals.runId })
+        .from(approvals)
+        .where(and(naming, inArray(approvals.runId, runIds), ne(approvals.status, "pending"))),
+    ]);
     const carded = new Set(cards.map((c) => c.runId));
     for (const r of runs) if (!carded.has(r.id)) here.add(r.id);
   }
@@ -156,8 +158,23 @@ async function keptIn(deps: ViewDeps, who: Who, { documentId, channelId }: Place
     seen,
     byEdit,
     /** Who could approve the edit may put it back; with no card, who approves the workspace's actions. */
-    mayUndo: (e: Edit) => byEdit.get(e.id)?.couldDecide ?? can(membership, "approve_actions"),
+    mayUndo: (e: EditRef) => byEdit.get(e.id)?.couldDecide ?? approveActions,
   };
+}
+
+/** The edits and approvals of a document in one conversation, as far as this person sees them. */
+async function keptIn(deps: ViewDeps, who: Who, place: Place) {
+  const { db } = deps;
+  const { googleDocEdits } = schema;
+  const { workspace } = await requireChannelAccess(db, who.actorId, who.orgId, place.channelId);
+  if (!can(workspace, "read")) throw new ForbiddenError();
+  const edits = await db
+    .select()
+    .from(googleDocEdits)
+    .where(and(eq(googleDocEdits.orgId, who.orgId), eq(googleDocEdits.documentId, place.documentId)))
+    .orderBy(desc(googleDocEdits.createdAt))
+    .limit(MAX_KEPT);
+  return keptVisible(deps, who, place, edits, can(workspace, "approve_actions"));
 }
 
 /** The documents the edits stand in as read now, by connection and tab; one that can't be read is left out. */
@@ -193,8 +210,15 @@ async function readingsOf(deps: ViewDeps, orgId: string, documentId: string, edi
 
 function actionsMade(e: Edit, approvalId: string | null, model: DocModel | null, mayUndo: boolean): GoogleDocAction[] {
   const places = model ? actionPlaces(model, e) : null;
+  let settledByIndex: Map<number, schema.GoogleDocSettled> | null = null;
+  if (e.settled.length > 0) {
+    settledByIndex = new Map();
+    for (const s of e.settled) {
+      if (!settledByIndex.has(s.index)) settledByIndex.set(s.index, s);
+    }
+  }
   return actionsOf(e.changes, e.inverse).map((change, index) => {
-    const gone = e.settled.find((s) => s.index === index);
+    const gone = settledByIndex?.get(index);
     const withdrawn = Boolean(gone) || e.undoneAt !== null;
     const stands = places?.[index] != null;
     const state =
@@ -238,19 +262,32 @@ export async function askedBy(deps: ViewDeps, orgId: string, channelId: string, 
   const found = new Map<string, NonNullable<GoogleDocRequest["asked"]>>();
   if (runIds.length === 0) return found;
   const { agentRuns, messages, users } = schema;
-  const rows = await deps.db
-    .select({ runId: agentRuns.id, messageId: messages.id, body: messages.body, by: users.name })
+  const runs = await deps.db
+    .select({ id: agentRuns.id, triggerMessageId: agentRuns.triggerMessageId })
     .from(agentRuns)
-    .innerJoin(messages, eq(messages.id, agentRuns.triggerMessageId))
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, runIds), isNotNull(agentRuns.triggerMessageId)));
+  if (runs.length === 0) return found;
+  const runsByMessage = new Map<string, string[]>();
+  for (const r of runs) {
+    const list = runsByMessage.get(r.triggerMessageId);
+    if (list) list.push(r.id);
+    else runsByMessage.set(r.triggerMessageId, [r.id]);
+  }
+  const messageIds = [...runsByMessage.keys()];
+  const bounds = messageTimeWindow(messageIds);
+  const rows = await deps.db
+    .select({ messageId: messages.id, body: messages.body, by: users.name })
+    .from(messages)
     .leftJoin(users, eq(users.id, messages.authorUserId))
     .where(
       and(
-        eq(agentRuns.orgId, orgId),
-        inArray(agentRuns.id, runIds),
         eq(messages.orgId, orgId),
         eq(messages.channelId, channelId),
+        inArray(messages.id, messageIds),
+        bounds ? gte(messages.createdAt, bounds.lo) : undefined,
+        bounds ? lte(messages.createdAt, bounds.hi) : undefined,
         eq(messages.authorType, "person"),
-        sql`${messages.deletedAt} is null`,
+        isNull(messages.deletedAt),
       ),
     );
   for (const r of rows) {
@@ -260,7 +297,8 @@ export async function askedBy(deps: ViewDeps, orgId: string, channelId: string, 
       .trim();
     if (!text) continue;
     const said = text.length > ASKED_CHARS ? `${text.slice(0, ASKED_CHARS).replace(/\s\S*$/, "")}…` : text;
-    found.set(r.runId, { messageId: r.messageId, text: full ? r.body : said, by: r.by });
+    const entry = { messageId: r.messageId, text: full ? r.body : said, by: r.by };
+    for (const runId of runsByMessage.get(r.messageId) ?? []) found.set(runId, entry);
   }
   return found;
 }
@@ -318,13 +356,14 @@ export async function requestsFrom(
           .where(and(eq(agents.orgId, orgId), inArray(agents.id, agentIds)))
       : [],
   ]);
+  const agentById = new Map(named.map((a) => [a.id, a]));
   return listed
     .map(
       ([id, g]): GoogleDocRequest => ({
         id,
         asked: (g.runId && asked.get(g.runId)) || null,
         why: g.why,
-        agent: named.find((a) => a.id === g.agentId) ?? null,
+        agent: g.agentId ? (agentById.get(g.agentId) ?? null) : null,
         at: g.at.toISOString(),
         actions: g.actions,
       }),
@@ -400,8 +439,19 @@ export function withdrawGoogleDocActions(
 
 /** Prefer the last visible editor in this conversation, never one remembered from another room. */
 export async function lastDocEditor(deps: ViewDeps, who: Who, place: Place) {
-  const { edits } = await keptIn(deps, who, place);
-  return edits[0]?.agentId;
+  const { db } = deps;
+  const { googleDocEdits } = schema;
+  const { workspace } = await requireChannelAccess(db, who.actorId, who.orgId, place.channelId);
+  if (!can(workspace, "read")) throw new ForbiddenError();
+  const edits = await db
+    .select({ id: googleDocEdits.id, agentId: googleDocEdits.agentId, runId: googleDocEdits.runId })
+    .from(googleDocEdits)
+    .where(and(eq(googleDocEdits.orgId, who.orgId), eq(googleDocEdits.documentId, place.documentId)))
+    .orderBy(desc(googleDocEdits.createdAt))
+    .limit(MAX_KEPT);
+  if (edits.length === 0) return undefined;
+  const visible = await keptVisible(deps, who, place, edits, can(workspace, "approve_actions"));
+  return visible.edits[0]?.agentId;
 }
 
 export type DocAskDeps = ViewDeps & { pubsub: PubSub; wakeWorkers?: () => void };

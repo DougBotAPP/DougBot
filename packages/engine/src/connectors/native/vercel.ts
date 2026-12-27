@@ -161,13 +161,17 @@ const deploymentInput = { type: "string" as const, minLength: 1, description: "I
 const projectInput = { type: "string" as const, minLength: 1, description: "The project's id or name." };
 
 /** A deployment's address or id as Vercel's path takes it. */
-const deploymentRef = (v: unknown) =>
-  encodeURIComponent(
-    str(v)
-      .trim()
-      .replace(/^https?:\/\//, "")
-      .replace(/\/.*$/, ""),
-  );
+function deploymentRef(v: unknown): string {
+  let s = str(v).trim();
+  if (s.startsWith("https://")) s = s.slice(8);
+  else if (s.startsWith("http://")) s = s.slice(7);
+  // Strip from the first `/` on the final line, avoiding quadratic backtracking on `/\/.*$/`.
+  const lineStart =
+    Math.max(s.lastIndexOf("\n"), s.lastIndexOf("\r"), s.lastIndexOf("\u2028"), s.lastIndexOf("\u2029")) + 1;
+  const slash = s.indexOf("/", lineStart);
+  if (slash >= 0) s = s.slice(0, slash);
+  return encodeURIComponent(s);
+}
 
 const tools: Record<string, NativeTool> = {
   list_projects: {
