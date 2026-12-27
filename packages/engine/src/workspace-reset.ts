@@ -160,6 +160,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slu
  */
 export const RESET_ERASES = [
   "proactive_initiatives",
+  "mail_follow_ups",
   "doug_councils",
   // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
   "account_machine_links",

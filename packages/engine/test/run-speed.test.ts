@@ -425,7 +425,8 @@ for (const kind of BRAIN_KINDS) {
     expect(first.names).not.toContain("create_skill");
     expect(first.size).toBeLessThan(next.size * 0.6);
     // Include the complete MCP listing, not only the names in the system prompt.
-    expect(next.size).toBeLessThanOrEqual(machineId ? 25_000 : 22_300);
+    // The two structured delegation schemas and their condensed guidance add 370 characters.
+    expect(next.size).toBeLessThanOrEqual(machineId ? 25_370 : 22_670);
     expect(next.prompt).toContain(reply);
     expect(next.prompt.split(work)).toHaveLength(2);
     expect(next.names).toContain("create_skill");

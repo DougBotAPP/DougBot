@@ -111,7 +111,7 @@ export async function activeInitiatives(
       createdAt: Date | string;
       until: Date | string | null;
       source: ProactiveSource | null;
-      sourceRef: SourceRef | null;
+      sourceRef: (SourceRef & { localNotice?: boolean }) | null;
     }
   >(
     await db.execute(sql`select p.id,p.agent_id as "agentId",a.name as "agentName",p.topic,p.source,p.source_ref as "sourceRef",p.body as text,
@@ -142,8 +142,9 @@ export async function activeInitiatives(
     : current;
   return rows
     .filter((x) => current.has(x.id) && shareable.has(x.id))
-    .map(({ createdAt, until, sourceRef: _, ...item }) => ({
+    .map(({ createdAt, until, sourceRef, ...item }) => ({
       ...item,
+      ...(readerAgentId && sourceRef?.localNotice ? { localNotice: true } : {}),
       createdAt: new Date(createdAt).toISOString(),
       until: until ? new Date(until).toISOString() : null,
     }));

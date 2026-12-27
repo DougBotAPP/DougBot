@@ -21,6 +21,8 @@ export interface PreviousThreadRun {
   model: string | null;
   /** Tool calls on that run alone. The caller still intersects these with the current grants. */
   tools: string[];
+  /** Successful calls in completed turns, newest first. Empty turns count against recurrence. */
+  successes?: string[][];
   /**
    * The latest pick that was the thread's own, with when that run last worked: a quick answer or a greeting in between
    * thought with another model and left that cache as it was (`threadAutoPick`). Null: none among the last runs.
@@ -43,13 +45,13 @@ export async function previousThreadRun(
     replyInThread: boolean;
     createdAt: Date;
   },
-  { tools = true, model = true } = {},
+  { tools = true, model = true, history = false } = {},
 ): Promise<PreviousThreadRun | null> {
   const r = schema.agentRuns;
   const at = runInstant(run.createdAt, run.id, run.orgId, run.channelId);
   const order = [desc(r.createdAt), desc(r.id)];
-  // Only the model pick may come from an older run. Read steps once, in the same snapshot as the prefix.
-  const first = model ? sql`row_number() over (order by ${sql.join(order, sql`, `)}) = 1` : sql`true`;
+  // Older calls inform prediction only when requested. Read steps once, in the same snapshot as the prefix.
+  const first = model || history ? sql`row_number() over (order by ${sql.join(order, sql`, `)}) = 1` : sql`true`;
   const rows = await db
     .select({
       id: r.id,
@@ -59,6 +61,13 @@ export async function previousThreadRun(
       compact: sql<boolean>`case when ${first} then (${r.transcript}->'answerCompact') is not null end`,
       latestModel: sql<string | null>`case when ${first} then ${r.transcript}->'autoModel'->>'apiModel' end`,
       autoModel: model ? sql<unknown>`${r.transcript}->'autoModel'` : sql`null`,
+      successes: history
+        ? sql<string[] | null>`case when ${r.status} = 'done' then (
+          select json_agg(distinct s.data->>'name') from agent_run_steps s
+          where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_result'
+            and s.data->>'name' is not null and s.data->>'isError' = 'false'
+        ) end`
+        : sql<null>`null`,
       tools: tools
         ? sql<string[] | null>`case when ${first} then (
         select json_agg(distinct s.data->>'name') from agent_run_steps s
@@ -80,7 +89,7 @@ export async function previousThreadRun(
       ),
     )
     .orderBy(...order)
-    .limit(model ? RUNS_READ : 1)
+    .limit(model || history ? RUNS_READ : 1)
     // The driver keys prepared statements by SQL and parameter types. Each shape gets its own plan.
     .prepare("previous_thread_run")
     .execute();
@@ -98,6 +107,7 @@ export async function previousThreadRun(
     compact: Boolean(latest.compact),
     model: typeof latest.latestModel === "string" ? latest.latestModel : null,
     tools: latest.tools ?? [],
+    ...(history ? { successes: rows.map((row) => row.successes ?? []) } : {}),
     pick,
   };
 }

@@ -8,6 +8,7 @@ import {
   browserSetupOf,
   type EgressUpstream,
   type FileEntry,
+  isContextTokens,
   isStreamId,
   isT3CodeToolName,
   isTerminalSize,
@@ -870,6 +871,24 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "brain.prewarm") {
     if (!req.agent) throw new RunnerError("bad_request", "A process belongs to an agent");
     const session = requireString(req.session, "session");
+    if (req.codex) {
+      requireTool(ctx, "codex");
+      const codex = ctx.codex;
+      if (!codex?.app || req.first || ctx.grant || ctx.grants?.length || ctx.ownHome || ctx.systemMode?.())
+        return { status: "unknown" } as const;
+      const status = await codex.app.prewarm(
+        req.agent.id,
+        session,
+        ctx.workspaceReal,
+        {
+          runnerHome: codex.runnerHome,
+          ...(codex.mcp ? { mcpCommand: codex.mcp.command, socketPath: codex.mcp.socketPath } : {}),
+          ...(codex.bin ? { bin: codex.bin } : {}),
+        },
+        isContextTokens(req.codex.contextTokens) ? req.codex.contextTokens : undefined,
+      );
+      return { status };
+    }
     if (!ctx.brains) return { status: "unknown" } as const;
     requireTool(ctx, "claude");
     if (req.first) {
@@ -2279,7 +2298,11 @@ export class RequestRunner {
     const locked = req.op === "brain.turn" && req.permissions?.mode === "chat";
     const person = req.op === "brain.turn" && req.personWaiting === true;
     // Typing can start one empty CLI. Never reclaim, reserve a person's slot or charge an unsent turn.
-    if (req.op === "brain.prewarm" && req.first && !this.admit(req.first.mode === "chat", false, true)) {
+    if (
+      req.op === "brain.prewarm" &&
+      (req.first || req.codex) &&
+      !this.admit(req.first?.mode === "chat", false, true)
+    ) {
       this.reply(id, { ok: true, data: { status: "busy" } });
       return Promise.resolve();
     }

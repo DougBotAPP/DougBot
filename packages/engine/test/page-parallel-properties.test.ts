@@ -57,7 +57,7 @@ test("7e77fd842e 2b6736d6e3: parallel first parts use one fetch but retain each 
   }
 });
 
-test("5d50feae4a 7e77fd842e: concurrent full refreshes, distinct runs, signals and addresses are independent", async () => {
+test("5d50feae4a 7e77fd842e: distinct runs, signals and addresses stay independent and simultaneous refreshes share one download", async () => {
   for (const { address = url, ...change } of [
     { orgId: "other" },
     { agentId: "other" },
@@ -70,8 +70,14 @@ test("5d50feae4a 7e77fd842e: concurrent full refreshes, distinct runs, signals a
     expect(a.isError || b.isError).toBeFalsy();
     expect(calls).toHaveLength(2);
     expect(charged).toHaveLength(2);
-    await Promise.all([read({}), read({})]);
+    const refreshed = await Promise.all([read({}), read({})]);
+    expect(calls).toHaveLength(3);
+    expect(charged).toHaveLength(3);
+    expect(refreshed.filter((r) => r.data?.kept)).toHaveLength(1);
+    expect(refreshed[0]?.content).toBe(refreshed[1]?.content);
+    await read({});
     expect(calls).toHaveLength(4);
+    expect(charged).toHaveLength(4);
   }
 });
 

@@ -121,13 +121,14 @@ describe("typing", () => {
     expect(Object.keys(expireTyping(swept, 8000).c1 ?? {})).toEqual([]);
   });
 
-  test("only a complete leading address can supply a Claude session id hint", () => {
+  test("only a complete leading address can supply a supported CLI hint", () => {
     const agents = [
       { id: "agent-a", handle: "dev", brain: { kind: "claude_code" as const, model: "sonnet" } },
       { id: "agent-b", handle: "other", brain: { kind: "codex" as const, model: null } },
     ];
     expect(typingAgent("@DEV pode conferir?", agents)).toBe("agent-a");
-    for (const draft of ["@dev", "@developer ", "falei com @dev ontem", "@other teste", "@unknown ", "dev "])
+    expect(typingAgent("@other teste", agents)).toBe("agent-b");
+    for (const draft of ["@dev", "@developer ", "falei com @dev ontem", "@unknown ", "dev "])
       expect(typingAgent(draft, agents)).toBeUndefined();
   });
 

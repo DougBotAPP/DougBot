@@ -83,6 +83,8 @@ export function createFakeMailConnector(
       snippet: m.snippet ?? (m.text ?? "").slice(0, 200),
       unread: m.unread ?? true,
       flagged: m.flagged ?? false,
+      ...(m.important ? { important: true } : {}),
+      ...(m.promotional ? { promotional: true } : {}),
       hasAttachments: (m.attachments?.length ?? 0) > 0,
       text: m.text ?? "",
       replyTo: m.replyTo ?? [],

@@ -11,6 +11,7 @@ import {
 import type { Agent } from "./agents";
 import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
+import { type PlanTask, taskEffort } from "./brains/task-effort";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
 import { defaultCredentials, usableCredentialRow } from "./credentials";
@@ -114,27 +115,11 @@ export function pinnedPlanModel(kind: BrainKind): string | undefined {
   return undefined;
 }
 
-/**
- * The effort of a computer brain on "Automático" (doug-0093, addendum of 2026-12-22): Claude Code's own default, the
- * level measured to answer as well as `high` in a fifth less time. The other brains keep `high` until they are measured.
- */
-const pinnedPlanEffort = (kind: BrainKind): AutoEffort => (kind === "claude_code" ? "medium" : "high");
-
-/**
- * What a computer brain on "Automático" thinks with, the same on every turn and with no judge asked (doug-0093, and
- * docs/adr/doug-0068-agent-as-cli-session.md §12 for a CLI session). Stand-ins still take over for a limit or a
- * provider's error.
- */
-export function pinnedPlanChoice(kind: BrainKind, smallPlan = false): AutoChoice {
-  const effort = pinnedPlanEffort(kind);
-  if (smallPlan)
-    return {
-      tier: "medium",
-      effort,
-      reason: `The right hand on a small plan keeps the medium tier and ${effort} effort.`,
-      source: "kept",
-    };
-  return { tier: "large", effort, reason: `A computer brain keeps one model and ${effort} effort.`, source: "kept" };
+/** Decide effort once per run, keeping the model and its warm session (doug-0093). */
+export function pinnedPlanChoice(kind: BrainKind, smallPlan = false, task?: PlanTask): AutoChoice {
+  const { effort, reason } = taskEffort(kind, smallPlan, task);
+  const tier = smallPlan ? "medium" : "large";
+  return { tier, effort, reason: `Kept the ${tier} tier with ${effort} effort (${reason}).`, source: "kept" };
 }
 
 /**
@@ -470,7 +455,7 @@ export function autoModelFor(
  */
 export function autoApplied(
   agent: AutoAgent,
-  plan: Pick<BrainPlan, "kind" | "model">,
+  plan: Pick<BrainPlan, "kind" | "model" | "effort" | "account">,
   choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel"> & Partial<Pick<AutoChoice, "source">>,
   provider: string,
   tiers?: Partial<Record<ModelTier, string>>,
@@ -482,6 +467,7 @@ export function autoApplied(
     if (model) out.apiModel = model;
   }
   if (plan.kind === "model") {
+    // An automatic API model may still have the prior fixed model’s effort stored.
     if (isAutoModel(agent.model)) out.effort = choice.effort;
     return out;
   }
@@ -490,7 +476,7 @@ export function autoApplied(
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }
-  if (autoEffortFor(agent, plan.kind)) out.effort = choice.effort;
+  if (!plan.effort && !plan.account?.standInEffort && autoEffortFor(agent, plan.kind)) out.effort = choice.effort;
   return out;
 }
 

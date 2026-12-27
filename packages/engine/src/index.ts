@@ -470,6 +470,7 @@ export * from "./mail/accounts";
 export * from "./mail/agent-mail-relay";
 export * from "./mail/agent-mail-relay-client";
 export * from "./mail/agent-mailbox";
+export { remindMailFollowUps } from "./mail/due";
 export * from "./mail/inbound";
 export * from "./mail/policies";
 export * from "./mail/preview";
