@@ -17,7 +17,7 @@ function getSharedResizeObserver(): ResizeObserver | null {
   sharedRo?.disconnect();
   sharedRoCtor = ResizeObserver;
   sharedRo = new ResizeObserver((entries) => {
-    if (entries.length === 0) {
+    if (!entries || entries.length === 0) {
       for (const cb of allCallbacks) cb();
       return;
     }
@@ -63,33 +63,6 @@ function unobserveTarget(ro: ResizeObserver, target: Element, cb: MeasureFn) {
   }
 }
 
-const pendingScroll = new Set<MeasureFn>();
-let scrollRaf: number | null = null;
-
-function flushScroll() {
-  scrollRaf = null;
-  const batch = [...pendingScroll];
-  pendingScroll.clear();
-  for (const fn of batch) fn();
-}
-
-function scheduleScrollMeasure(fn: MeasureFn) {
-  if (typeof requestAnimationFrame === "undefined") {
-    fn();
-    return;
-  }
-  pendingScroll.add(fn);
-  if (scrollRaf === null) scrollRaf = requestAnimationFrame(flushScroll);
-}
-
-function cancelScrollMeasure(fn: MeasureFn) {
-  pendingScroll.delete(fn);
-  if (pendingScroll.size === 0 && scrollRaf !== null && typeof cancelAnimationFrame !== "undefined") {
-    cancelAnimationFrame(scrollRaf);
-    scrollRaf = null;
-  }
-}
-
 /**
  * Which ends of a sideways scroller have more past them, kept as it scrolls or resizes (and as its content does):
  * what fades at its edges and which arrows it offers (a carousel, the task board, a table in a message).
@@ -111,7 +84,6 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
         setSides(next);
       }
     };
-    const onScroll = () => scheduleScrollMeasure(measure);
     const ro = getSharedResizeObserver();
     const child = el.firstElementChild;
     if (ro) {
@@ -121,15 +93,14 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
     } else {
       measure();
     }
-    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scroll", measure, { passive: true });
     return () => {
-      cancelScrollMeasure(measure);
       if (ro) {
         allCallbacks.delete(measure);
         unobserveTarget(ro, el, measure);
         if (child) unobserveTarget(ro, child, measure);
       }
-      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scroll", measure);
     };
   }, [ref]);
   return sides;

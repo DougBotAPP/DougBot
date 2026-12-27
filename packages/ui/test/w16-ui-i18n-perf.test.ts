@@ -51,18 +51,16 @@ describe("withoutRelayLine linear scanner", () => {
   });
 });
 
-describe("useScrollSides shared ResizeObserver and rAF scroll coalescing", () => {
-  test("shares one ResizeObserver across multiple scrollers and coalesces scroll events per frame", () => {
+describe("useScrollSides shared ResizeObserver and unchanged-state bailout", () => {
+  test("shares one ResizeObserver across multiple scrollers, tolerates empty RO calls, and skips duplicate updates", () => {
     const origRo = globalThis.ResizeObserver;
-    const origRaf = globalThis.requestAnimationFrame;
-    const origCancelRaf = globalThis.cancelAnimationFrame;
     let roCreated = 0;
     let disconnected = 0;
-    let rafCalls = 0;
-    let rafQueue: FrameRequestCallback[] = [];
+    let roCb: ((entries?: ResizeObserverEntry[]) => void) | null = null;
     globalThis.ResizeObserver = class {
-      constructor(_cb: ResizeObserverCallback) {
+      constructor(cb: ResizeObserverCallback) {
         roCreated++;
+        roCb = (entries) => cb(entries as ResizeObserverEntry[], this as unknown as ResizeObserver);
       }
       observe() {}
       unobserve() {}
@@ -70,17 +68,12 @@ describe("useScrollSides shared ResizeObserver and rAF scroll coalescing", () =>
         disconnected++;
       }
     };
-    globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
-      rafCalls++;
-      rafQueue.push(cb);
-      return rafCalls;
-    };
-    globalThis.cancelAnimationFrame = () => {};
 
-    let scrollReads = 0;
+    let renders = 0;
     function Scroller({ id }: { id: string }) {
       const ref = useRef<HTMLDivElement>(null);
       const sides = useScrollSides(ref);
+      if (id === "s-0") renders++;
       return createElement(
         "div",
         { ref, "data-testid": id, "data-sides": sides ?? "none" },
@@ -100,37 +93,25 @@ describe("useScrollSides shared ResizeObserver and rAF scroll coalescing", () =>
       const el = view.getByTestId("s-0");
       Object.defineProperty(el, "clientWidth", { value: 100, configurable: true });
       Object.defineProperty(el, "scrollWidth", { value: 400, configurable: true });
-      let left = 50;
-      Object.defineProperty(el, "scrollLeft", {
-        get() {
-          scrollReads++;
-          return left;
-        },
-        set(v: number) {
-          left = v;
-        },
-        configurable: true,
-      });
-      // Burst of 20 scroll events in the same frame schedules only 1 rAF and defers reads until flush.
-      for (let i = 0; i < 20; i++) {
-        el.dispatchEvent(new Event("scroll"));
-      }
-      expect(rafCalls).toBe(1);
-      expect(scrollReads).toBe(0);
+      Object.defineProperty(el, "scrollLeft", { value: 50, configurable: true });
+
+      // Synchronous scroll updates sides immediately and skips duplicate state updates on repeated events.
+      const before = renders;
       act(() => {
-        const batch = rafQueue;
-        rafQueue = [];
-        for (const fn of batch) fn(16);
+        for (let i = 0; i < 20; i++) el.dispatchEvent(new Event("scroll"));
       });
-      expect(scrollReads).toBeLessThanOrEqual(2);
       expect(el.getAttribute("data-sides")).toBe("both");
+      expect(renders).toBe(before + 1);
+
+      // Test-double ResizeObserver invoking callback without entries argument must not throw.
+      act(() => {
+        roCb?.(undefined);
+      });
 
       view.unmount();
       expect(disconnected).toBe(1);
     } finally {
       globalThis.ResizeObserver = origRo;
-      globalThis.requestAnimationFrame = origRaf;
-      globalThis.cancelAnimationFrame = origCancelRaf;
     }
   });
 });
