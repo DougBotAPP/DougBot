@@ -27,7 +27,6 @@ import { slotText } from "@dougbot/client/lib/calendar";
 import { connectedItems } from "@dougbot/client/lib/connected";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames } from "@dougbot/client/lib/format";
-import { hostOf } from "@dougbot/client/lib/import/shared";
 import { can } from "@dougbot/client/lib/permissions";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
@@ -82,6 +81,15 @@ export function OfferCard({ message: m }: { message: Message }) {
 }
 
 type Card = NonNullable<ReturnType<typeof actionCardOf>>;
+
+/** Hostname of an MCP URL, kept local so chat cards stay free of the import parser's YAML dependency. */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
 
 /**
  * "Conectar uma IA para …" (ADR 0061): opens the app's own Connect screens at the card's step, for the agents it names.

@@ -3,13 +3,14 @@ import * as SecureStore from "expo-secure-store";
 import { STORAGE_PREFIX } from "@/config";
 
 /**
- * Small values the app remembers (theme, current organization, push token, collapsed sections), in SecureStore.
+ * Small values the app remembers (theme, current organization, push token, collapsed sections).
  * Reads never throw: a missing or unreadable value is `null`.
  *
  * Every SecureStore call is a trip to the system's keystore (on Android a Binder call, the keystore's crypto and a
- * disk commit), and the synchronous ones hold the JS thread for all of it. So each value is read from the store once
- * and kept in memory, every write lands in memory at once (a `readValueSync` in the same render sees it) and reaches
- * the store later, off the hot path, one write after another per key so a later write never lands before an earlier.
+ * disk commit; on iOS a Keychain IPC), and the synchronous ones hold the JS thread for all of it. Sensitive keys
+ * (`SECRET_PREFS` and Better Auth's `cachedSecureStore`) stay in hardware SecureStore behind an in-memory cache;
+ * non-secret UI preferences live in a single `dougbot-prefs.json` file read once synchronously on cold start and
+ * persisted off the hot path via coalesced, serialized async writes, with one-time lazy migration from SecureStore.
  */
 const key = (name: string) => `${STORAGE_PREFIX}.${name}`;
 
@@ -101,8 +102,194 @@ export function createCachedStorage(backend: StorageBackend): CachedStorage {
   };
 }
 
+/** Minimal file backend for the single JSON preferences file (`expo-file-system` on native). */
+export interface PrefsFileBackend {
+  readTextSync: () => string | null;
+  writeTextAsync: (content: string) => Promise<void>;
+}
+
+const PREFS_FILE_NAME = "dougbot-prefs.json";
+const PREFS_TMP_NAME = "dougbot-prefs.json.tmp";
+
+/** Resolves the native `expo-file-system` backend lazily, returning `null` in web/test runtimes without it. */
+function defaultPrefsFileBackend(): PrefsFileBackend | null {
+  try {
+    const fs = require("expo-file-system") as typeof import("expo-file-system");
+    const doc = fs.Paths?.document;
+    if (!doc || typeof fs.File !== "function") return null;
+    const probe = new fs.File(doc, PREFS_FILE_NAME);
+    if (typeof probe.textSync !== "function" || typeof probe.write !== "function") return null;
+    return {
+      readTextSync: () => {
+        const f = new fs.File(doc, PREFS_FILE_NAME);
+        return f.exists ? f.textSync() : null;
+      },
+      writeTextAsync: async (content) => {
+        const target = new fs.File(doc, PREFS_FILE_NAME);
+        try {
+          // Atomic-safe replace: write temp file then move over target so a mid-write crash cannot leave torn JSON.
+          const tmp = new fs.File(doc, PREFS_TMP_NAME);
+          await tmp.write(content);
+          await tmp.move(target, { overwrite: true });
+        } catch {
+          await target.write(content);
+        }
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Single-file JSON store for non-secret preferences with one-time lazy migration from `legacy` (`SecureStore`).
+ *
+ * - Reads `prefs.json` at most once synchronously on first access; missing/unavailable FS falls back cleanly to `legacy`.
+ * - Missing keys are migrated once from `legacy` and cached with explicit `null` sentinels so subsequent launches make
+ *   zero `SecureStore` IPCs for non-secret keys.
+ * - Writes coalesce within a microtask and serialize onto a single queue; migrated non-null keys are deleted from
+ *   `legacy` only after `prefs.json` write succeeds so sign-out never leaves stale values behind.
+ */
+export function createPrefsStorage(
+  resolveBackend: () => PrefsFileBackend | null,
+  legacy: CachedStorage,
+): CachedStorage {
+  let loaded = false;
+  let available = false;
+  let backend: PrefsFileBackend | null = null;
+  const data: Record<string, string | null> = Object.create(null);
+  const pendingMigrateDeletes = new Set<string>();
+  const inFlight = new Map<string, Promise<string | null>>();
+  let dirty = false;
+  let scheduled: Promise<void> | null = null;
+  let writeChain: Promise<void> = Promise.resolve();
+
+  const ensureLoaded = (): boolean => {
+    if (loaded) return available;
+    loaded = true;
+    backend = resolveBackend();
+    if (!backend) {
+      available = false;
+      return false;
+    }
+    try {
+      const raw = backend.readTextSync();
+      available = true;
+      if (raw !== null && raw.length > 0) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+              if (typeof v === "string" || v === null) data[k] = v;
+            }
+          }
+        } catch {
+          // Corrupt JSON recovers cleanly with an empty map.
+        }
+      }
+      return true;
+    } catch {
+      backend = null;
+      available = false;
+      return false;
+    }
+  };
+
+  const persistBatch = async (): Promise<void> => {
+    if (!dirty || !backend) return;
+    dirty = false;
+    const snapshot = JSON.stringify(data);
+    const toDelete = [...pendingMigrateDeletes];
+    for (const dk of toDelete) pendingMigrateDeletes.delete(dk);
+    try {
+      await backend.writeTextAsync(snapshot);
+    } catch {
+      // Never delete migrated keys from SecureStore unless prefs.json landed safely on disk.
+      for (const dk of toDelete) pendingMigrateDeletes.add(dk);
+      return;
+    }
+    if (toDelete.length > 0) {
+      await Promise.all(toDelete.map((dk) => legacy.write(dk, null)));
+    }
+  };
+
+  const schedulePersist = (): Promise<void> => {
+    dirty = true;
+    if (scheduled) return scheduled;
+    scheduled = new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        scheduled = null;
+        writeChain = writeChain.then(persistBatch, persistBatch);
+        void writeChain.then(resolve, resolve);
+      });
+    });
+    return scheduled;
+  };
+
+  return {
+    readSync(k) {
+      if (!ensureLoaded()) return legacy.readSync(k);
+      if (Object.hasOwn(data, k)) return data[k] ?? null;
+      const migrated = legacy.readSync(k);
+      data[k] = migrated;
+      if (migrated !== null) pendingMigrateDeletes.add(k);
+      void schedulePersist();
+      return migrated;
+    },
+    read(k) {
+      if (!ensureLoaded()) return legacy.read(k);
+      if (Object.hasOwn(data, k)) return Promise.resolve(data[k] ?? null);
+      const running = inFlight.get(k);
+      if (running) return running;
+      let promise: Promise<string | null> | undefined;
+      promise = (async () => {
+        try {
+          const migrated = await legacy.read(k);
+          // A write made while the legacy store answered wins over what it read.
+          if (!Object.hasOwn(data, k)) {
+            data[k] = migrated;
+            if (migrated !== null) pendingMigrateDeletes.add(k);
+            void schedulePersist();
+          }
+          return data[k] ?? null;
+        } catch {
+          return null;
+        } finally {
+          if (inFlight.get(k) === promise) inFlight.delete(k);
+        }
+      })();
+      inFlight.set(k, promise);
+      return promise;
+    },
+    writeSync(k, value) {
+      if (!ensureLoaded()) {
+        legacy.writeSync(k, value);
+        return;
+      }
+      if (Object.hasOwn(data, k) && data[k] === value) return;
+      data[k] = value;
+      void schedulePersist();
+    },
+    write(k, value) {
+      if (!ensureLoaded()) return legacy.write(k, value);
+      if (Object.hasOwn(data, k) && data[k] === value) return Promise.resolve();
+      data[k] = value;
+      return schedulePersist();
+    },
+    async flush() {
+      while (scheduled || dirty) {
+        if (scheduled) await scheduled;
+        else await writeChain;
+      }
+      await writeChain;
+      await legacy.flush();
+    },
+  };
+}
+
 const stored = createCachedStorage(SecureStore);
 const authStored = createCachedStorage(SecureStore);
+const prefs = createPrefsStorage(defaultPrefsFileBackend, stored);
 
 /**
  * In-memory cached SecureStore adapter for Better Auth (`authClient`): reads hit memory after the first access and
@@ -118,20 +305,20 @@ export const cachedSecureStore = {
 };
 
 export function readValue(name: string): Promise<string | null> {
-  return stored.read(key(name));
+  return (SECRET_PREFS.has(name) ? stored : prefs).read(key(name));
 }
 
 export function readValueSync(name: string): string | null {
-  return stored.readSync(key(name));
+  return (SECRET_PREFS.has(name) ? stored : prefs).readSync(key(name));
 }
 
 /** `writeValue` at once, for a value read back in the same render (`readValueSync`). */
 export function writeValueSync(name: string, value: string): void {
-  stored.writeSync(key(name), value);
+  (SECRET_PREFS.has(name) ? stored : prefs).writeSync(key(name), value);
 }
 
 export function writeValue(name: string, value: string | null): Promise<void> {
-  return stored.write(key(name), value);
+  return (SECRET_PREFS.has(name) ? stored : prefs).write(key(name), value);
 }
 
 /** Names of the remembered values (one place, so sign-out can clear them all). */
@@ -221,6 +408,9 @@ export const STORED = {
   /** Salted PBKDF2 hash and lockout state for the optional in-app PIN (JSON; features/app-lock). */
   appLockPin: "app-lock-pin",
 } as const;
+
+/** Sensitive values that stay in hardware SecureStore (auth claims, PIN hash, invite token, push token). */
+export const SECRET_PREFS = new Set<string>([STORED.joinAsked, STORED.appLockPin, STORED.invite, STORED.pushToken]);
 
 /** Per-device preferences kept even after signing out of an account. */
 const DEVICE_PREFS = new Set<string>([STORED.theme]);

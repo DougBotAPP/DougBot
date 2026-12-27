@@ -42,6 +42,7 @@ import { questionOf } from "./logic";
 import { RowLookContext, useConversationLook } from "./look";
 import { MessageRow } from "./MessageRow";
 import { MessageText } from "./MessageText";
+import { MessageRowEnvProvider } from "./message-row-env";
 import { WaitMark } from "./WaitMark";
 
 /**
@@ -256,16 +257,26 @@ function Consultation({
           </View>
         ) : null}
         <RowLookContext.Provider value={look}>
-          {list.map((m, i) => (
-            <MessageRow
-              key={m.id}
-              message={m}
-              grouped={groupsWith(list[i - 1], m.author, m.createdAt)}
-              meId={meId}
-              readOnly
-              runOpen={runOpen && m.agentRunId === q?.consultedRunId}
-            />
-          ))}
+          <MessageRowEnvProvider
+            orgId={orgId}
+            org={org ?? null}
+            dir={dir}
+            channelId={channelId}
+            consultations={listed.data}
+            when={when}
+            meId={meId}
+          >
+            {list.map((m, i) => (
+              <MessageRow
+                key={m.id}
+                message={m}
+                grouped={groupsWith(list[i - 1], m.author, m.createdAt)}
+                meId={meId}
+                readOnly
+                runOpen={runOpen && m.agentRunId === q?.consultedRunId}
+              />
+            ))}
+          </MessageRowEnvProvider>
         </RowLookContext.Provider>
         {q?.status === "answered" && q.answer && !said ? (
           <View style={[styles.answer, styles.pad]}>
