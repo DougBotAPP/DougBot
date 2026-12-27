@@ -34,12 +34,12 @@ export function askPark(home: string): ParkAsk {
 }
 
 /** The ask waiting, taken: written in this boot, so a runner started later never parks for an old one. */
-export function takePark(home: string, boot = bootId()): ParkAsk | null {
+export function takePark(home: string, boot?: string): ParkAsk | null {
   const file = path.join(home, PARK_FILE);
   const ask = readJson<ParkAsk>(file);
   if (!ask) return null;
   rmSync(file, { force: true });
-  return typeof ask.id === "string" && ask.boot === boot ? ask : null;
+  return typeof ask.id === "string" && ask.boot === (boot ?? bootId()) ? ask : null;
 }
 
 export function ackPark(home: string, done: ParkDone) {

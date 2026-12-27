@@ -1,5 +1,7 @@
+import type { EventEmitter } from "node:events";
 import { type lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import {
   ACCOUNT_STORES,
   type AccountUsers,
@@ -12,10 +14,11 @@ import {
   underMaskedRoot,
 } from "./agent-users";
 import type { StoredConfig } from "./config";
-import { resolveCommand } from "./executors";
-import { CLAUDE_PROBE_ARGS, jsonLines } from "./plan-usage";
-import { type RunCommand, runSync, systemdBooted } from "./service";
-import { execFile } from "./spawn";
+import { killTree } from "./exec";
+import { cliSpawn, resolveCommand } from "./executors";
+import { CLAUDE_PROBE_ARGS } from "./plan-usage";
+import { type RunCommand, systemdBooted } from "./service";
+import { type ChildProcess, execFile, spawn } from "./spawn";
 
 /**
  * Whether this computer may offer Claude's own login for all agents, asked at the runner's start and every
@@ -43,11 +46,93 @@ export const REFUSED = [
 ].join("\n");
 
 type Exec = (argv: string[], env: NodeJS.ProcessEnv) => Promise<boolean>;
+type AsyncRun = (file: string, args: string[]) => Promise<{ code: number; output: string }>;
 
 const execOk: Exec = ([file, ...args], env) =>
   new Promise((resolve) => {
     execFile(file as string, args, { env, timeout: PROBE_TIMEOUT_MS }, (error) => resolve(!error));
   });
+
+const runAsync: AsyncRun = (file, args) =>
+  new Promise((resolve) => {
+    execFile(file, args, { encoding: "utf8", timeout: PROBE_TIMEOUT_MS }, (error, stdout, stderr) => {
+      if (error && typeof error.code === "string") {
+        resolve({ code: 127, output: error.message });
+        return;
+      }
+      const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
+      resolve({ code, output: `${stdout ?? ""}${stderr ?? ""}`.trim() });
+    });
+  });
+
+/** Starts the probe CLI, awaits `onInit` while the CLI stays alive, then terminates its process group. */
+function probeCli(
+  command: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  onInit: (msg: Record<string, unknown>) => Promise<string>,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const cmd = cliSpawn(command, [...CLAUDE_PROBE_ARGS, "--tools", "ToolSearch"], env.PATH);
+    let child: ChildProcess;
+    try {
+      child = spawn(cmd.file, cmd.args, {
+        cwd,
+        env: cmd.env ? { ...env, ...cmd.env } : env,
+        stdio: ["pipe", "pipe", "ignore"],
+        windowsHide: true,
+        detached: process.platform !== "win32",
+        windowsVerbatimArguments: cmd.windowsVerbatimArguments,
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let done = false;
+    let handling = false;
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      killTree(child, "SIGKILL");
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish(null), PROBE_TIMEOUT_MS);
+    timer.unref?.();
+    child.stdin?.on("error", () => {});
+    (child as unknown as EventEmitter).on("error", () => {
+      if (!handling) finish(null);
+    });
+    if (!child.stdout) return finish(null);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Number.POSITIVE_INFINITY });
+    const events = lines as unknown as EventEmitter;
+    events.on("line", (line: string) => {
+      if (done || handling) return;
+      let msg: unknown;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
+      const obj = msg as Record<string, unknown>;
+      if (obj.type !== "system" || obj.subtype !== "init") return;
+      handling = true;
+      void onInit(obj).then(
+        (res) => finish(res),
+        () => finish(null),
+      );
+    });
+    events.on("close", () => {
+      if (!handling) finish(null);
+    });
+    try {
+      child.stdin?.write(`${JSON.stringify({ type: "user", message: { role: "user", content: "." } })}\n`);
+    } catch {
+      // gone: its end settles
+    }
+  });
+}
 
 export interface SelfCheck {
   config: StoredConfig;
@@ -65,10 +150,14 @@ export interface SelfCheck {
 }
 
 /** Bytes that left a route uncounted by the relay, on the computer and in the agent's namespace. */
-function directBytes(uid: number, run: RunCommand): number {
+async function directBytes(uid: number, run: AsyncRun): Promise<number> {
   const list = ["-j", "list", "counter", "inet", "agentes_egress", "legacy_direct"];
+  const results = await Promise.all([
+    run("nft", list),
+    run("nsenter", [`--net=/run/netns/agentes-${uid}`, "nft", ...list]),
+  ]);
   let bytes = 0;
-  for (const r of [run("nft", list), run("nsenter", [`--net=/run/netns/agentes-${uid}`, "nft", ...list])]) {
+  for (const r of results) {
     try {
       const rows = (JSON.parse(r.output) as { nftables: { counter?: { bytes?: number } }[] }).nftables;
       bytes += rows.reduce((sum, row) => sum + (row.counter?.bytes ?? 0), 0);
@@ -84,7 +173,8 @@ export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
   const spec = c.config.claudeSharedLogin;
   if (!spec) return "The feature is off";
   if (spec.refresh === "B" && !spec.refreshLock) return "Refresh mode B needs the name of the CLI's lock (refreshLock)";
-  const run = c.run ?? runSync;
+  const syncRun = c.run;
+  const run: AsyncRun = syncRun ? (file, args) => Promise.resolve(syncRun(file, args)) : runAsync;
   const launcher = c.launcher ?? accountLauncher;
   if (!(c.systemd ?? systemdBooted())) return "It needs systemd";
 
@@ -98,10 +188,11 @@ export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
     return err instanceof Error ? err.message : String(err);
   }
   if (underMaskedRoot(cli)) return `The Claude CLI is inside a folder its own view hides (${cli})`;
-  // Any version runs: the one installed only goes with a failure, so a report shows which CLI changed what.
-  const version = /\d+\.\d+\.\d+/.exec(run(cli, [...pre, "--version"]).output)?.[0];
   const why = await probe(c, cli, pre, run, launcher);
-  return why && version ? `${why} (Claude CLI ${version})` : why;
+  if (!why) return null;
+  // Any version runs: the one installed only goes with a failure, so a report shows which CLI changed what.
+  const version = /\d+\.\d+\.\d+/.exec((await run(cli, [...pre, "--version"])).output)?.[0];
+  return version ? `${why} (Claude CLI ${version})` : why;
 }
 
 /** The stand-in agent against the sign-in's user, then the network route. */
@@ -109,29 +200,23 @@ async function probe(
   c: SelfCheck,
   cli: string,
   pre: string[],
-  run: RunCommand,
+  run: AsyncRun,
   launcher: typeof accountLauncher,
 ): Promise<string | null> {
   const account = c.users.ensure(PROBE_ACCOUNT);
   c.users.room(account, PROBE_AGENT.uid);
   const view = launcher(account, PROBE_AGENT, path.join(agentHome(PROBE_AGENT.user), "probe"));
-  const said = await jsonLines<string>(
-    { command: [...view.prefix, cli, ...pre], cwd: view.home, env: view.env, timeoutMs: PROBE_TIMEOUT_MS },
-    [...CLAUDE_PROBE_ARGS, "--tools", "ToolSearch"],
-    (send) => send({ type: "user", message: { role: "user", content: "." } }),
-    (msg) => {
-      if (msg.type !== "system" || msg.subtype !== "init") return undefined;
-      const tools = Array.isArray(msg.tools) ? msg.tools : null;
-      const extra = tools?.find((t) => t !== "ToolSearch" && !String(t).startsWith("mcp__agentes__"));
-      if (!tools || extra !== undefined) return `The Claude CLI kept a tool of its own (${String(extra)})`;
-      const pid = /^\d+$/m.exec(run("pgrep", ["-o", "-U", String(account.uid)]).output)?.[0];
-      if (!pid) return "The Claude CLI's process wasn't found";
-      const probe = [`--reuid=${PROBE_AGENT.uid}`, `--regid=${PROBE_AGENT.uid}`, "--clear-groups", "--"];
-      const store = path.join(ACCOUNT_STORES, account.id);
-      const refused = run("/usr/bin/setpriv", [...probe, "/bin/sh", "-c", REFUSED, "sh", store, pid]);
-      return refused.code === 0 ? "" : "An agent's user reached the sign-in's folders or process";
-    },
-  );
+  const said = await probeCli([...view.prefix, cli, ...pre], view.home, view.env, async (msg) => {
+    const tools = Array.isArray(msg.tools) ? msg.tools : null;
+    const extra = tools?.find((t) => t !== "ToolSearch" && !String(t).startsWith("mcp__agentes__"));
+    if (!tools || extra !== undefined) return `The Claude CLI kept a tool of its own (${String(extra)})`;
+    const pid = /^\d+$/m.exec((await run("pgrep", ["-o", "-U", String(account.uid)])).output)?.[0];
+    if (!pid) return "The Claude CLI's process wasn't found";
+    const probeArgs = [`--reuid=${PROBE_AGENT.uid}`, `--regid=${PROBE_AGENT.uid}`, "--clear-groups", "--"];
+    const store = path.join(ACCOUNT_STORES, account.id);
+    const refused = await run("/usr/bin/setpriv", [...probeArgs, "/bin/sh", "-c", REFUSED, "sh", store, pid]);
+    return refused.code === 0 ? "" : "An agent's user reached the sign-in's folders or process";
+  });
   if (said === null) return "The Claude CLI didn't start as the sign-in's user";
   if (said) return said;
 
@@ -144,7 +229,7 @@ async function probe(
   c.users.room(account, agent.uid);
   const routed: AgentUser = { ...agent, networkLauncher, networkMark, networkRevision };
   const egress = launcher(account, routed, path.join(agentHome(agent.user), "probe"));
-  const before = directBytes(agent.uid, run);
+  const before = await directBytes(agent.uid, run);
   const left = await (c.exec ?? execOk)(
     [
       ...egress.prefix,
@@ -163,5 +248,5 @@ async function probe(
     egress.env,
   );
   if (!left) return "The sign-in's user has no way out of the agent's network";
-  return directBytes(agent.uid, run) === before ? null : "The sign-in's user left outside the relay";
+  return (await directBytes(agent.uid, run)) === before ? null : "The sign-in's user left outside the relay";
 }

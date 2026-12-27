@@ -129,46 +129,79 @@ export interface NativeProbe {
   controls: Map<string, NativeIdentity>;
 }
 
+const MAX_DIGEST_CACHE = 512;
+const digestCache = new Map<string, string>();
+function nameDigest(name: string): string {
+  const cached = digestCache.get(name);
+  if (cached !== undefined) return cached;
+  const digest = createHash("sha256").update(name).digest("hex");
+  if (digestCache.size >= MAX_DIGEST_CACHE) {
+    const oldest = digestCache.keys().next().value;
+    if (oldest !== undefined) digestCache.delete(oldest);
+  }
+  digestCache.set(name, digest);
+  return digest;
+}
+
 export function nativeControls(tree: unknown, refPaths?: ReadonlyMap<string, readonly number[]>, buttonLookup = false) {
   const buttons: Control[] = [];
-  const fields: Control[] = [];
+  const pendingFields: { path: number[]; name: string; ref: string }[] = [];
+  const currentPath: number[] = [];
   let remaining = 128;
-  function walk(value: unknown, path: number[]) {
-    if (!value || typeof value !== "object" || path.length > 10 || --remaining < 0 || buttons.length >= 24) return;
+  function walk(value: unknown) {
+    if (!value || typeof value !== "object" || currentPath.length > 10 || --remaining < 0 || buttons.length >= 24)
+      return;
     const node = value as Record<string, unknown>;
+    const isButton = node.role === "button";
+    const isField = !isButton && node.role === "textfield" && pendingFields.length < 24 - buttons.length;
     if (
-      (node.role === "button" || (node.role === "textfield" && fields.length < 24)) &&
+      (isButton || isField) &&
       typeof node.name === "string" &&
       node.name.length <= 120 &&
       typeof node.ref_id === "string"
     ) {
       const exact = refPaths?.get(node.ref_id);
-      const controlPath = exact && exact.length <= 10 ? [...exact] : path;
-      const list = node.role === "button" ? buttons : fields;
-      list.push({
-        ...(buttonLookup &&
-        exact &&
-        exact.length > 0 &&
-        exact.length <= 10 &&
-        node.role === "button" &&
-        navigationButton(node.name) &&
-        Array.isArray(node.available_actions) &&
-        node.available_actions.includes("Click")
-          ? { navigation: true as const }
-          : {}),
-        path: controlPath,
-        role: node.role,
-        digest: createHash("sha256").update(node.name).digest("hex"),
-        ref: node.ref_id,
-      });
+      const controlPath = exact && exact.length <= 10 ? [...exact] : currentPath.slice();
+      if (isButton) {
+        buttons.push({
+          ...(buttonLookup &&
+          exact &&
+          exact.length > 0 &&
+          exact.length <= 10 &&
+          navigationButton(node.name) &&
+          Array.isArray(node.available_actions) &&
+          node.available_actions.includes("Click")
+            ? { navigation: true as const }
+            : {}),
+          path: controlPath,
+          role: "button",
+          digest: nameDigest(node.name),
+          ref: node.ref_id,
+        });
+      } else {
+        pendingFields.push({ path: controlPath, name: node.name, ref: node.ref_id });
+      }
     }
     if (Array.isArray(node.children)) {
-      for (let index = 0; index < node.children.length && remaining > 0 && buttons.length < 24; index++)
-        walk(node.children[index], [...path, index]);
+      for (let index = 0; index < node.children.length && remaining > 0 && buttons.length < 24; index++) {
+        currentPath.push(index);
+        walk(node.children[index]);
+        currentPath.pop();
+      }
     }
   }
-  walk(tree, []);
-  return buttons.concat(fields).slice(0, 24);
+  walk(tree);
+  const fieldCount = Math.min(pendingFields.length, 24 - buttons.length);
+  for (let i = 0; i < fieldCount; i++) {
+    const field = pendingFields[i] as { path: number[]; name: string; ref: string };
+    buttons.push({
+      path: field.path,
+      role: "textfield",
+      digest: nameDigest(field.name),
+      ref: field.ref,
+    });
+  }
+  return buttons;
 }
 
 export class LinuxAppIdentity {

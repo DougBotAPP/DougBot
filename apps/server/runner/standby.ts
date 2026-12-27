@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { watch } from "node:fs";
+import { statSync, watch } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readJson, writeJson } from "./json-file";
 import { bootId } from "./lock";
+import { PARK_FILE } from "./park";
 
 /**
  * An operator's standby (ADR 0176): `agentes-runner standby` asks the running runner to drop its link to the server
@@ -32,21 +33,55 @@ export interface StandbyAsk {
 
 const file = (home: string, name: string) => path.join(home, name);
 
+interface StandbyCacheEntry {
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  parsed: StandbyAsk | null;
+}
+const MAX_STANDBY_CACHE = 64;
+const standbyCache = new Map<string, StandbyCacheEntry>();
+
 /** Writes the ask (`minutes` 0: resume) and returns it. */
 export function askStandby(home: string, minutes: number, uptime = os.uptime()): StandbyAsk {
   const ask: StandbyAsk = { id: randomUUID(), boot: bootId(), until: minutes > 0 ? uptime + minutes * 60 : 0 };
-  writeJson(file(home, STANDBY_FILE), ask);
+  const target = file(home, STANDBY_FILE);
+  writeJson(target, ask);
+  standbyCache.delete(target);
   return ask;
 }
 
 export function readStandby(home: string): StandbyAsk | null {
-  const ask = readJson<StandbyAsk>(file(home, STANDBY_FILE));
-  return ask && typeof ask.id === "string" && typeof ask.until === "number" ? ask : null;
+  const target = file(home, STANDBY_FILE);
+  let st: ReturnType<typeof statSync> | undefined;
+  try {
+    st = statSync(target, { throwIfNoEntry: false });
+  } catch {
+    standbyCache.delete(target);
+    return null;
+  }
+  if (!st) {
+    standbyCache.delete(target);
+    return null;
+  }
+  const cached = standbyCache.get(target);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size && cached.ino === st.ino) {
+    return cached.parsed;
+  }
+  const ask = readJson<StandbyAsk>(target);
+  const parsed = ask && typeof ask.id === "string" && typeof ask.until === "number" ? ask : null;
+  if (!standbyCache.has(target) && standbyCache.size >= MAX_STANDBY_CACHE) {
+    const oldest = standbyCache.keys().next().value;
+    if (oldest !== undefined) standbyCache.delete(oldest);
+  }
+  standbyCache.set(target, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, parsed });
+  return parsed;
 }
 
 /** In force now: asked in this boot, and not lapsed. */
-export function standbyOn(ask: StandbyAsk | null, uptime = os.uptime(), boot = bootId()): boolean {
-  return ask !== null && ask.boot === boot && ask.until > uptime;
+export function standbyOn(ask: StandbyAsk | null, uptime?: number, boot?: string): boolean {
+  if (ask === null) return false;
+  return ask.boot === (boot ?? bootId()) && ask.until > (uptime ?? os.uptime());
 }
 
 /** The runner applied the ask `id`. */
@@ -66,7 +101,8 @@ export function standbyAcked(home: string, id: string): boolean {
 export function watchStandby(home: string, onAsk: () => void): () => void {
   try {
     const watcher = watch(home, { persistent: false }, (_event, name) => {
-      if (!name || String(name) === STANDBY_FILE) onAsk();
+      const fileName = name ? String(name) : "";
+      if (!fileName || fileName === STANDBY_FILE || fileName === PARK_FILE) onAsk();
     });
     // Same typing gap as `watchConfig`: an unhandled "error" (the folder removed) would end the runner.
     (watcher as unknown as { on?: (event: "error", fn: () => void) => void }).on?.("error", () => watcher.close());

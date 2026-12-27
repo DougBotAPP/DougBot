@@ -60,9 +60,14 @@ export function localButton(text: string) {
   return { label, action: /^c/i.test(m[1]) ? ("click" as const) : ("hover" as const) };
 }
 
+const DISABLED_STATES = new Set(["disabled", "invisible", "hidden", "insensitive", "unavailable"]);
+const WATCHDOG_MS = 350;
+const ASCII_SIMPLE = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/;
+
 export function uniqueButton(data: unknown, name: string) {
   const d = data as { complete?: boolean; tree?: unknown };
   if (d?.complete !== true || !d.tree) return;
+  const target = name.toLowerCase();
   const todo = [{ node: d.tree, disabled: false }];
   let found: string | undefined;
   while (todo.length) {
@@ -75,22 +80,23 @@ export function uniqueButton(data: unknown, name: string) {
       n.enabled === false ||
       n.hidden === true ||
       n.visible === false ||
-      (Array.isArray(n.states) &&
-        n.states.some((s) => /^(disabled|invisible|hidden|insensitive|unavailable)$/i.test(String(s))));
-    if (
-      n.role === "button" &&
-      typeof n.name === "string" &&
-      n.name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase() === name.toLowerCase()
-    ) {
-      if (
-        disabled ||
-        found ||
-        typeof n.ref_id !== "string" ||
-        !n.ref_id ||
-        n.name.normalize("NFC").toLowerCase() !== name.toLowerCase()
-      )
-        return;
-      found = n.ref_id;
+      (Array.isArray(n.states) && n.states.some((s) => DISABLED_STATES.has(String(s).toLowerCase())));
+    if (n.role === "button" && typeof n.name === "string") {
+      const simple = ASCII_SIMPLE.test(n.name);
+      const normalized = simple
+        ? n.name.toLowerCase()
+        : n.name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+      if (normalized === target) {
+        if (
+          disabled ||
+          found ||
+          typeof n.ref_id !== "string" ||
+          !n.ref_id ||
+          (simple ? normalized : n.name.normalize("NFC").toLowerCase()) !== target
+        )
+          return;
+        found = n.ref_id;
+      }
     }
     if (Array.isArray(n.children)) for (const node of n.children) todo.push({ node, disabled });
   }
@@ -113,7 +119,7 @@ export function localVoice(opts: {
   let current: AbortController | undefined;
   let last: number | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
-  const valid = () => !closed && (last === undefined || performance.now() - last < 350) && opts.allowed();
+  const valid = () => !closed && (last === undefined || performance.now() - last < WATCHDOG_MS) && opts.allowed();
   // Read only the pinned app locally while recognition runs. Until a complete command
   // is accepted there is no label, no cursor preview and no actionable reference.
   function prepare() {
@@ -198,24 +204,34 @@ export function localVoice(opts: {
   );
   if (valid()) opts.apps.warmNavigation();
   detector.listen(true);
-  return {
+  const armWatchdog = (delay: number) => {
+    timeout = setTimeout(() => {
+      timeout = undefined;
+      if (closed || last === undefined) return;
+      const remaining = WATCHDOG_MS - (performance.now() - last);
+      if (remaining > 0) armWatchdog(Math.ceil(remaining));
+      else voice.stop();
+    }, delay);
+    timeout.unref();
+  };
+  const voice = {
     push(pcm: Uint8Array) {
       if (!valid() || pcm.byteLength !== 960) {
         this.stop();
         return false;
       }
       last = performance.now();
-      clearTimeout(timeout);
-      timeout = setTimeout(() => this.stop(), 350);
-      timeout.unref();
+      if (timeout === undefined) armWatchdog(WATCHDOG_MS);
       detector.push(pcm);
       return true;
     },
     stop() {
       clearTimeout(timeout);
+      timeout = undefined;
       closed = true;
       current?.abort();
       detector.reset();
     },
   };
+  return voice;
 }

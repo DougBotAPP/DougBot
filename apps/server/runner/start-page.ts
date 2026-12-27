@@ -28,14 +28,32 @@ export interface StartPageData {
   egress?: MachineEgress | null;
 }
 
-/**
- * The agent's start page as one file: Chrome opens `file://` pages, where it loads nothing beside them reliably, so
- * its style, script, font, picture and the agent's details are all inside. The details are JSON with `<` escaped, so
- * no name closes the script they sit in. Its language is in the markup, not only set by its script: Chrome judges
- * the page's language from what it loaded, and an `en` page in Portuguese gets the Translate bubble. `notranslate`
- * keeps that bubble off this page alone; real sites still get it.
- */
-export function startPageHtml(agent: Pick<AgentScope, "name" | "handle">, data: StartPageData = {}): string {
+const CSS_RESOLVED = CSS.replace("{{CLOCK}}", () => `data:font/woff2;base64,${CLOCK.trim()}`);
+const MARK_DATA_URL = `data:image/svg+xml;base64,${Buffer.from(DOUG.trim()).toString("base64")}`;
+const STATIC_HTML_PARTS: Record<string, string> = {
+  CSS: CSS_RESOLVED,
+  JS,
+  MARK: MARK_DATA_URL,
+};
+const HTML_TOKENS = HTML.replace(/\{\{(CSS|JS|MARK)\}\}/g, (_, key: string) => STATIC_HTML_PARTS[key] ?? "").split(
+  /(\{\{(?:LANG|DATA)\}\})/,
+);
+const HTML_FAST_SEGMENTS =
+  HTML_TOKENS.length === 5 && HTML_TOKENS[1] === "{{LANG}}" && HTML_TOKENS[3] === "{{DATA}}"
+    ? ([HTML_TOKENS[0] ?? "", HTML_TOKENS[2] ?? "", HTML_TOKENS[4] ?? ""] as const)
+    : null;
+
+interface PreparedStartPage {
+  locale: string;
+  json: string;
+  mtimeMs: number;
+  size: number;
+  gid: number | undefined;
+}
+const MAX_PREPARED_CACHE = 256;
+const preparedPages = new Map<string, PreparedStartPage>();
+
+function startPagePayload(agent: Pick<AgentScope, "name" | "handle">, data: StartPageData = {}) {
   const locale = pageLocale(data.locale);
   const json = JSON.stringify({
     name: desktopName(agent),
@@ -44,14 +62,25 @@ export function startPageHtml(agent: Pick<AgentScope, "name" | "handle">, data: 
     egress: data.egress ?? null,
     flag: countryFlagUrl(data.egress?.country),
   }).replace(/</g, "\\u003c");
-  const parts: Record<string, string> = {
-    CSS: CSS.replace("{{CLOCK}}", () => `data:font/woff2;base64,${CLOCK.trim()}`),
-    JS,
-    DATA: json,
-    MARK: `data:image/svg+xml;base64,${Buffer.from(DOUG.trim()).toString("base64")}`,
-    LANG: locale,
-  };
-  return HTML.replace(/\{\{(CSS|JS|DATA|MARK|LANG)\}\}/g, (_, key: string) => parts[key] ?? "");
+  return { locale, json };
+}
+
+function renderStartPage(locale: string, json: string): string {
+  if (HTML_FAST_SEGMENTS)
+    return `${HTML_FAST_SEGMENTS[0]}${locale}${HTML_FAST_SEGMENTS[1]}${json}${HTML_FAST_SEGMENTS[2]}`;
+  return HTML_TOKENS.map((token) => (token === "{{LANG}}" ? locale : token === "{{DATA}}" ? json : token)).join("");
+}
+
+/**
+ * The agent's start page as one file: Chrome opens `file://` pages, where it loads nothing beside them reliably, so
+ * its style, script, font, picture and the agent's details are all inside. The details are JSON with `<` escaped, so
+ * no name closes the script they sit in. Its language is in the markup, not only set by its script: Chrome judges
+ * the page's language from what it loaded, and an `en` page in Portuguese gets the Translate bubble. `notranslate`
+ * keeps that bubble off this page alone; real sites still get it.
+ */
+export function startPageHtml(agent: Pick<AgentScope, "name" | "handle">, data: StartPageData = {}): string {
+  const { locale, json } = startPagePayload(agent, data);
+  return renderStartPage(locale, json);
 }
 
 /**
@@ -79,6 +108,19 @@ export function prepareStartPage(
   data: StartPageData = {},
   gid?: number,
 ) {
+  const { locale, json } = startPagePayload(agent, data);
+  const dest = path.join(directory, START_FILE);
+  const cached = preparedPages.get(directory);
+  if (cached && cached.locale === locale && cached.json === json && cached.gid === gid) {
+    const dirSt = lstatSync(directory, { throwIfNoEntry: false });
+    if (dirSt) {
+      if (unsafeStartFolder(dirSt)) throw new Error("Unsafe start page folder");
+      if (gid === undefined || (dirSt.gid === gid && (dirSt.mode & 0o777) === 0o750)) {
+        const destSt = lstatSync(dest, { throwIfNoEntry: false });
+        if (destSt?.isFile() && destSt.mtimeMs === cached.mtimeMs && destSt.size === cached.size) return dest;
+      }
+    }
+  }
   mkdirSync(path.dirname(directory), { recursive: true, mode: 0o755 });
   mkdirSync(directory, { recursive: true, mode: gid === undefined ? 0o755 : 0o750 });
   const st = lstatSync(directory);
@@ -87,12 +129,17 @@ export function prepareStartPage(
     if (st.gid !== gid) chownSync(directory, 0, gid);
     if ((st.mode & 0o777) !== 0o750) chmodSync(directory, 0o750);
   }
-  const html = startPageHtml(agent, data);
-  const dest = path.join(directory, START_FILE);
+  const html = renderStartPage(locale, json);
   if (!existsSync(dest) || readFileSync(dest, "utf8") !== html) {
     writeFileSync(`${dest}.tmp`, html, { mode: 0o644 });
     renameSync(`${dest}.tmp`, dest);
   }
+  const destSt = lstatSync(dest);
+  if (!preparedPages.has(directory) && preparedPages.size >= MAX_PREPARED_CACHE) {
+    const oldest = preparedPages.keys().next().value;
+    if (oldest !== undefined) preparedPages.delete(oldest);
+  }
+  preparedPages.set(directory, { locale, json, mtimeMs: destSt.mtimeMs, size: destSt.size, gid });
   return dest;
 }
 
