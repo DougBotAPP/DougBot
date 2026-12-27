@@ -2,37 +2,65 @@ import { brandTree } from "@dougbot/i18n/brand";
 import { type AppLocale, appLocale, DEFAULT_LOCALE, isAppLocale } from "@dougbot/i18n/locale";
 import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import { deepMerge } from "@dougbot/i18n/tree";
+import { type LocaleAssetModule, readLocaleAsset, readLocaleAssetSync } from "./locale-asset";
 
 export type { AppLocale };
 export { DEFAULT_LOCALE, deepMerge };
 
-const LOADERS: Record<AppLocale, () => LocaleStrings> = {
+const LOADERS: Record<AppLocale, () => LocaleAssetModule> = {
   en: () => (require("./keys.en") as { mobileEn: LocaleStrings }).mobileEn,
   "pt-BR": () => (require("./keys.pt-BR") as { mobilePtBR: LocaleStrings }).mobilePtBR,
-  es: () => require("./locales/es.json") as LocaleStrings,
-  fr: () => require("./locales/fr.json") as LocaleStrings,
-  de: () => require("./locales/de.json") as LocaleStrings,
-  it: () => require("./locales/it.json") as LocaleStrings,
-  nl: () => require("./locales/nl.json") as LocaleStrings,
-  ja: () => require("./locales/ja.json") as LocaleStrings,
-  ko: () => require("./locales/ko.json") as LocaleStrings,
-  "zh-Hans": () => require("./locales/zh-Hans.json") as LocaleStrings,
-  id: () => require("./locales/id.json") as LocaleStrings,
-  tr: () => require("./locales/tr.json") as LocaleStrings,
-  pl: () => require("./locales/pl.json") as LocaleStrings,
-  ru: () => require("./locales/ru.json") as LocaleStrings,
+  es: () => require("./locales/es.json") as LocaleAssetModule,
+  fr: () => require("./locales/fr.json") as LocaleAssetModule,
+  de: () => require("./locales/de.json") as LocaleAssetModule,
+  it: () => require("./locales/it.json") as LocaleAssetModule,
+  nl: () => require("./locales/nl.json") as LocaleAssetModule,
+  ja: () => require("./locales/ja.json") as LocaleAssetModule,
+  ko: () => require("./locales/ko.json") as LocaleAssetModule,
+  "zh-Hans": () => require("./locales/zh-Hans.json") as LocaleAssetModule,
+  id: () => require("./locales/id.json") as LocaleAssetModule,
+  tr: () => require("./locales/tr.json") as LocaleAssetModule,
+  pl: () => require("./locales/pl.json") as LocaleAssetModule,
+  ru: () => require("./locales/ru.json") as LocaleAssetModule,
 };
 
 const loaded: Partial<Record<AppLocale, LocaleStrings>> = {};
+const inflight: Partial<Record<AppLocale, Promise<LocaleStrings>>> = {};
+
+/** Synchronously loads and caches a mobile base locale if inline or already on disk; returns `null` if async. */
+export function tryLoadMobileLocaleSync(code: AppLocale): LocaleStrings | null {
+  const cached = loaded[code];
+  if (cached) return cached;
+  const parsed = readLocaleAssetSync(LOADERS[code]());
+  if (parsed) loaded[code] = parsed;
+  return parsed;
+}
 
 /** Parses and caches a single mobile base locale on demand without loading the other 13 languages. */
 export function loadMobileLocale(code: AppLocale): LocaleStrings {
-  let entry = loaded[code];
-  if (!entry) {
-    entry = LOADERS[code]();
-    loaded[code] = entry;
+  return tryLoadMobileLocaleSync(code) ?? {};
+}
+
+/** Loads and caches a single mobile base locale asynchronously from its raw UTF-8 asset when not inline. */
+export function loadMobileLocaleAsync(code: AppLocale): Promise<LocaleStrings> {
+  const sync = tryLoadMobileLocaleSync(code);
+  if (sync) return Promise.resolve(sync);
+  let pending = inflight[code];
+  if (!pending) {
+    pending = readLocaleAsset(LOADERS[code]()).then(
+      (parsed) => {
+        loaded[code] = parsed;
+        delete inflight[code];
+        return parsed;
+      },
+      (error) => {
+        delete inflight[code];
+        throw error;
+      },
+    );
+    inflight[code] = pending;
   }
-  return entry;
+  return pending;
 }
 
 /** The app's own strings per language (English is the source; a missing key falls back to it), loaded lazily. */
