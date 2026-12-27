@@ -1,0 +1,40 @@
+.vr-area {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 2px solid currentColor;
+  border-radius: var(--space-1);
+  color: var(--agent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.6),
+    inset 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+.vr-area[data-draft] {
+  color: var(--warn);
+}
+.vr-picture:focus-visible {
+  outline: 2px solid var(--agent);
+  outline-offset: 2px;
+}
+.vr-area-hint,
+.vr-area-hint > :last-child,
+.vr-picture:focus-visible .vr-area-hint > :first-child,
+.vr-picture:focus-visible .vr-area-hint + .vr-tap-hint,
+.vr-picture:has([data-draft]) .vr-tap-hint {
+  display: none;
+}
+.vr-picture:focus-visible .vr-area-hint,
+.vr-picture:focus-visible .vr-area-hint > :last-child {
+  display: block;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vr-area-hint:has(+ .vr-tap-hint) {
+    display: block;
+  }
+  .vr-area-hint + .vr-tap-hint {
+    display: none;
+  }
+}

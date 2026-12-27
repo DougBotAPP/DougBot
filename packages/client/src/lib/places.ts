@@ -37,6 +37,7 @@ const HELD: Readonly<Record<string, Place>> = {
   whatsapp: "tools",
   dashboards: "tools",
   media: "tools",
+  "video-studio": "tools",
   team: "tools",
   "task-manager": "tools",
   wiki: "tools",

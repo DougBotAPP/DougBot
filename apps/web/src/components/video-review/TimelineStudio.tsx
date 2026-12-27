@@ -15,6 +15,7 @@ import {
   type VideoTimelineTrack,
   type VideoTimelineTrackKind,
 } from "@dougbot/client";
+import { timedScenes } from "@dougbot/client/lib/film-review";
 import { useCommentSteps } from "@dougbot/client/lib/review-comments";
 import { Button, Chip, Icon, Segmented, Textarea } from "@dougbot/ui";
 import { memo, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +24,7 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { CommentSteps } from "./CommentSteps";
 import { CurvePreview } from "./CurvePreview";
+import { usePlaybackPosition, watchedAt } from "./playback";
 import { WaveformCanvas } from "./WaveformCanvas";
 import "./timeline-studio.css";
 
@@ -688,7 +690,7 @@ const flip = (set: ReadonlySet<string>, id: string) => {
   return next;
 };
 
-export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWords }) {
+export function TimelineStudio({ review, w, studio }: { review: VideoReview; w: ReviewWords; studio?: boolean }) {
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -728,6 +730,23 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
   const lastMark = useMemo(() => notes.reduce((end, n) => Math.max(end, n.endMs ?? n.atMs ?? 0), 0), [notes]);
   const fallback = useMemo(() => fallbackProject(videoMs || Math.max(DEFAULT_MS, lastMark), w), [videoMs, lastMark, w]);
   const project = kept ?? fallback;
+  usePlaybackPosition(review.id, studio ? videoEl : null);
+  const reviewMarks = useMemo(() => {
+    const markers = project.markers ?? [];
+    if (!studio) return markers;
+    const scenes = shown?.scenes?.length ? shown.scenes : timedScenes(videoMs);
+    if (!shown?.scenes?.length && (scenes.length < 2 || markers.some((m) => m.kind === "chapter"))) return markers;
+    // Manual review chapters replace just this ruler's chapter marks. Leave source clips and other flags untouched.
+    return [
+      ...markers.filter((m) => m.kind !== "chapter"),
+      ...scenes.map((scene, i) => ({
+        id: `review-chapter-${i}`,
+        kind: "chapter" as const,
+        atMs: scene.startMs,
+        label: scene.label || `${w.studio.scene} ${i + 1}`,
+      })),
+    ];
+  }, [project.markers, shown?.scenes, videoMs, w.studio, studio]);
   const fps = Math.min(120, Math.max(12, project.fps || DEFAULT_FPS));
   const totalMs = Math.max(1000, project.durationMs, videoMs || lastMark);
   const open = version === review.version && review.status === "in_review";
@@ -1028,7 +1047,8 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
             {shown && (
               // biome-ignore lint/a11y/useMediaCaption: an edit in review has no captions yet; the notes say what is in it.
               <video
-                key={`${shown.artifactId}:${original ? "original" : "light"}`}
+                key={`${shown.version}:${shown.artifactId}:${original ? "original" : "light"}`}
+                data-version={shown.version}
                 ref={bindVideo}
                 className="vr-tl-video"
                 src={videoSrc || undefined}
@@ -1043,6 +1063,9 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
                   if (resumeAt.current !== null) {
                     v.currentTime = resumeAt.current;
                     resumeAt.current = null;
+                  } else if (studio) {
+                    const back = watchedAt(review.id, version);
+                    if (back > 0 && back < v.duration * 1000 - 1000) v.currentTime = back / 1000;
                   }
                 }}
                 onPlay={() => setPlaying(true)}
@@ -1166,7 +1189,7 @@ export function TimelineStudio({ review, w }: { review: VideoReview; w: ReviewWo
               totalMs={totalMs}
               pps={pps}
               fps={fps}
-              markers={project.markers ?? []}
+              markers={reviewMarks}
               notes={notes}
               activeNote={activeNote ?? comments.current?.id ?? null}
               nowMs={nowMs}

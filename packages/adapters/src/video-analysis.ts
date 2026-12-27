@@ -14,7 +14,7 @@ import { findFfmpeg, findFfprobe } from "./ffmpeg";
  */
 
 /** Bumped whenever a measurement changes, so a stored measure (a reference's) is made again. */
-export const VIDEO_ANALYZER_VERSION = "video-analysis/5";
+export const VIDEO_ANALYZER_VERSION = "video-analysis/6";
 
 /** The long side of the grid every frame is measured on. */
 export const VIDEO_GRID_LONG_SIDE = 192;
@@ -219,17 +219,26 @@ export interface VideoBandStats {
   textFrac: number;
 }
 
+interface CaptionSignal {
+  startMs: number;
+  endMs: number;
+  /** A localized line of varying letter-like strokes persisted across color samples in this interval. */
+  glyphs?: boolean;
+}
+
 export interface VideoCaptionBand {
+  /** Shapes consistent with letters in the middle band, including readable text. This is not OCR. */
+  hasGlyphs?: boolean;
   /** Where captions usually sit: 60–80% of the height. */
   band: VideoBandStats;
   /** The top 14%, under an app's header. */
   top: VideoBandStats;
   /** The bottom 22%, under an app's caption and buttons. */
   bottom: VideoBandStats;
-  /** Words on a light background that barely stand above it (no scrim, outline or shadow darkens it): hard to read. */
-  lowContrast: Array<{ startMs: number; endMs: number; backgroundLuma: number; contrastRatio: number }>;
-  /** Words that stand out inside an unsafe band. */
-  unsafeText: Array<{ startMs: number; endMs: number; band: "top" | "bottom" }>;
+  /** Possible low-contrast text. Strokes alone can also come from the scene. */
+  lowContrast: Array<CaptionSignal & { backgroundLuma: number; contrastRatio: number }>;
+  /** Possible text inside an unsafe band. */
+  unsafeText: Array<CaptionSignal & { band: "top" | "bottom" }>;
 }
 
 export interface VideoAudioMeasure {
@@ -2863,8 +2872,10 @@ const COLOR_BAND_WIDTH = 360;
 const COLOR_STEP_MS = 1000 / COLOR_BAND_FPS;
 
 interface ColorBandPassResult {
+  hasGlyphs: boolean;
   lowContrast: VideoCaptionBand["lowContrast"];
   unsafeText: VideoCaptionBand["unsafeText"];
+  faintWhite: CaptionSignal[];
 }
 
 interface ColorCluster {
@@ -2954,6 +2965,8 @@ function stableClusters(
       let sr = 0;
       let stemRows3 = 0;
       let totalRuns = 0;
+      let prevRuns = 0;
+      let runChanges = 0;
       const pts: number[] = [];
       let stable = 0;
       for (let ry = rowStart; ry <= r1; ry++) {
@@ -2989,6 +3002,8 @@ function stableClusters(
         if (rowHas) {
           sr++;
           totalRuns += runs;
+          if (prevRuns && runs !== prevRuns) runChanges++;
+          prevRuns = runs;
           if (runs >= STEM_RUNS_PER_ROW) stemRows3++;
         }
       }
@@ -2997,6 +3012,12 @@ function stableClusters(
       const yh = r1 - rowStart + 1;
       const fill = px / Math.max(1, xw * yh);
       if (
+        // A word has a horizontal extent, some variation between rows, and room on both sides to
+        // distinguish it from a cropped detail at the frame edge. Parallel bars alone also have stems.
+        xw >= 1.8 * yh &&
+        runChanges >= 2 &&
+        c0 >= 4 &&
+        c1 < w - 4 &&
         sr >= opts.minSr &&
         px >= minPx &&
         px / xw >= opts.minDensity &&
@@ -3192,7 +3213,7 @@ function detectChromaInSlice(
   return { hasCluster, lowContrast: worst };
 }
 
-function detectWhiteUnsafeInSlice(
+function detectWhiteInSlice(
   rgb: Uint8Array,
   luma: Uint8Array,
   yOffset: number,
@@ -3200,6 +3221,7 @@ function detectWhiteUnsafeInSlice(
   h: number,
   prevMask: Uint8Array | null,
   mask: Uint8Array,
+  faint: boolean,
 ): boolean {
   const n = w * h;
   const subLuma = luma.subarray(yOffset * w, (yOffset + h) * w);
@@ -3213,7 +3235,10 @@ function detectWhiteUnsafeInSlice(
       const v = subLuma[i] as number;
       if (v < CAPTION_WHITE) continue;
       const across = v - Math.max(subLuma[i - 2] as number, subLuma[i + 2] as number);
-      if (across < 15 || v - (bg[i] as number) < READS_ABOVE) continue;
+      const under = bg[i] as number;
+      if (faint) {
+        if (across < 3 || under < LIGHT_BACKGROUND || v - under >= READS_ABOVE) continue;
+      } else if (across < 15 || v - under < READS_ABOVE) continue;
       const p = baseByte + i * 3;
       const r = rgb[p] as number;
       const g = rgb[p + 1] as number;
@@ -3274,13 +3299,17 @@ async function colorBandPass(
     stamp: new Uint32Array(w * maxSlice),
     stampId: 0,
   };
-  const whiteMask = new Uint8Array(w * Math.max(topH, botH));
+  const whiteMask = new Uint8Array(w * maxSlice);
   let prevTopWhite: Uint8Array | null = null;
+  let prevBright: Uint8Array | null = null;
+  let prevBandWhite: Uint8Array | null = null;
   let prevBotWhite: Uint8Array | null = null;
   let prevTopChroma: Uint8Array | null = null;
   let prevBandChroma: Uint8Array | null = null;
   let prevBotChroma: Uint8Array | null = null;
   const topWhiteBuf = new Uint8Array(w * topH);
+  const brightBuf = new Uint8Array(w * bandH);
+  const bandWhiteBuf = new Uint8Array(w * bandH);
   const botWhiteBuf = new Uint8Array(w * botH);
   const topChromaBuf = new Uint8Array(w * topH);
   const bandChromaBuf = new Uint8Array(w * bandH);
@@ -3288,6 +3317,8 @@ async function colorBandPass(
 
   const topHits: number[] = [];
   const botHits: number[] = [];
+  const middleHits: number[] = [];
+  const faintWhiteHits: number[] = [];
   const bandLowHits: Array<{ frame: number; backgroundLuma: number; contrastRatio: number }> = [];
 
   let filled = 0;
@@ -3299,7 +3330,7 @@ async function colorBandPass(
         0.299 * (frame[p] as number) + 0.587 * (frame[p + 1] as number) + 0.114 * (frame[p + 2] as number),
       );
     }
-    const topW = detectWhiteUnsafeInSlice(frame, luma, 0, w, topH, prevTopWhite, whiteMask);
+    const topW = detectWhiteInSlice(frame, luma, 0, w, topH, prevTopWhite, whiteMask, false);
     topWhiteBuf.set(whiteMask.subarray(0, w * topH));
     prevTopWhite = topWhiteBuf;
 
@@ -3308,7 +3339,7 @@ async function colorBandPass(
     prevTopChroma = topChromaBuf;
     if (topW || topC.hasCluster) topHits.push(k);
 
-    const botW = detectWhiteUnsafeInSlice(frame, luma, botY0, w, botH, prevBotWhite, whiteMask);
+    const botW = detectWhiteInSlice(frame, luma, botY0, w, botH, prevBotWhite, whiteMask, false);
     botWhiteBuf.set(whiteMask.subarray(0, w * botH));
     prevBotWhite = botWhiteBuf;
 
@@ -3317,9 +3348,18 @@ async function colorBandPass(
     prevBotChroma = botChromaBuf;
     if (botW || botC.hasCluster) botHits.push(k);
 
+    const bright = detectWhiteInSlice(frame, luma, bandY0, w, bandH, prevBright, whiteMask, false);
+    brightBuf.set(whiteMask.subarray(0, w * bandH));
+    prevBright = brightBuf;
+    const bandW = detectWhiteInSlice(frame, luma, bandY0, w, bandH, prevBandWhite, whiteMask, true);
+    bandWhiteBuf.set(whiteMask.subarray(0, w * bandH));
+    prevBandWhite = bandWhiteBuf;
+    if (bandW) faintWhiteHits.push(k);
+
     const bandC = detectChromaInSlice(frame, bandY0, w, bandH, true, prevBandChroma, scratchChroma);
     bandChromaBuf.set(scratchChroma.mask.subarray(0, w * bandH));
     prevBandChroma = bandChromaBuf;
+    if (bright || bandW || bandC.hasCluster) middleHits.push(k);
     if (bandC.lowContrast) bandLowHits.push({ frame: k, ...bandC.lowContrast });
   };
 
@@ -3360,24 +3400,24 @@ async function colorBandPass(
     return s.length ? (s[s.length >> 1] as number) : 0;
   };
 
+  const spans = (hits: number[]) =>
+    toSpans(hits.map((frame) => ({ frame }))).map((s) => ({
+      startMs: round(Math.max(0, s.first - 1) * COLOR_STEP_MS),
+      endMs: round((s.last + 1) * COLOR_STEP_MS),
+    }));
   return {
+    hasGlyphs: spans(middleHits).length > 0,
+    faintWhite: spans(faintWhiteHits),
     lowContrast: toSpans(bandLowHits).map((s) => ({
       startMs: round(Math.max(0, s.first - 1) * COLOR_STEP_MS),
       endMs: round((s.last + 1) * COLOR_STEP_MS),
+      glyphs: true,
       backgroundLuma: median(s.picked.map((p) => p.backgroundLuma)),
       contrastRatio: round(median(s.picked.map((p) => p.contrastRatio)), 2),
     })),
     unsafeText: [
-      ...toSpans(topHits.map((f) => ({ frame: f }))).map((s) => ({
-        startMs: round(Math.max(0, s.first - 1) * COLOR_STEP_MS),
-        endMs: round((s.last + 1) * COLOR_STEP_MS),
-        band: "top" as const,
-      })),
-      ...toSpans(botHits.map((f) => ({ frame: f }))).map((s) => ({
-        startMs: round(Math.max(0, s.first - 1) * COLOR_STEP_MS),
-        endMs: round((s.last + 1) * COLOR_STEP_MS),
-        band: "bottom" as const,
-      })),
+      ...spans(topHits).map((s) => ({ ...s, band: "top" as const, glyphs: true })),
+      ...spans(botHits).map((s) => ({ ...s, band: "bottom" as const, glyphs: true })),
     ].sort((a, b) => a.startMs - b.startMs),
   };
 }
@@ -3387,11 +3427,16 @@ function mergeColorCaptionBand(
   color: ColorBandPassResult | null,
 ): VideoCaptionBand | null {
   if (!base) return null;
-  if (!color || (color.lowContrast.length === 0 && color.unsafeText.length === 0)) return base;
-  const lowContrast = [...base.lowContrast];
+  if (!color) return base;
+  const lowContrast = base.lowContrast.map((span) =>
+    color.faintWhite.some((s) => Math.min(s.endMs, span.endMs) - Math.max(s.startMs, span.startMs) >= COLOR_STEP_MS)
+      ? { ...span, glyphs: true }
+      : span,
+  );
   for (const c of color.lowContrast) {
     const overlap = lowContrast.find((b) => b.startMs < c.endMs && b.endMs > c.startMs);
     if (overlap) {
+      overlap.glyphs = true;
       overlap.startMs = Math.min(overlap.startMs, c.startMs);
       overlap.endMs = Math.max(overlap.endMs, c.endMs);
       if (c.contrastRatio < overlap.contrastRatio) {
@@ -3406,6 +3451,7 @@ function mergeColorCaptionBand(
   for (const u of color.unsafeText) {
     const overlap = unsafeText.find((b) => b.band === u.band && b.startMs < u.endMs && b.endMs > u.startMs);
     if (overlap) {
+      overlap.glyphs = true;
       overlap.startMs = Math.min(overlap.startMs, u.startMs);
       overlap.endMs = Math.max(overlap.endMs, u.endMs);
     } else {
@@ -3414,6 +3460,7 @@ function mergeColorCaptionBand(
   }
   return {
     ...base,
+    hasGlyphs: color.hasGlyphs,
     lowContrast: lowContrast.sort((a, b) => a.startMs - b.startMs),
     unsafeText: unsafeText.sort((a, b) => a.startMs - b.startMs),
   };

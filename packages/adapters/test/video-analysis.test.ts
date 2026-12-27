@@ -806,16 +806,28 @@ describe.skipIf(!testFfmpeg || !testFfprobe)("measured with this machine's ffmpe
         `drawbox=x=10:y=624:w=220:h=160:color=0x101216@1.0:t=fill,drawbox=x=300:y=624:w=230:h=160:color=0xd8dce2@1.0:t=fill,drawtext=fontfile='${font}':text='Legenda boa':fontsize=36:fontcolor=white:x=22:y=690,drawbox=x=341:y=705:w=194:h=3:color=white@1.0:t=fill`,
       );
 
-      expect((await measure(simD2, { evidence: false })).captionBand?.lowContrast.length).toBeGreaterThan(0);
-      expect((await measure(minhaF5, { evidence: false })).captionBand?.lowContrast.length).toBeGreaterThan(0);
-      expect((await measure(simTop, { evidence: false })).captionBand?.unsafeText.some((u) => u.band === "top")).toBe(
-        true,
+      const stripes = mk(
+        "moving-stripes.mp4",
+        [
+          "drawbox=x=60:y=624:w=420:h=160:color=0xd2d2d2:t=fill",
+          ...Array.from({ length: 12 }, (_, i) => `drawbox=x=${110 + 10 * i}:y=670:w=3:h=35:color=white:t=fill`),
+          "crop=480:960:36*t:0",
+        ].join(","),
       );
-      expect(
-        (await measure(simBot, { evidence: false })).captionBand?.unsafeText.some((u) => u.band === "bottom"),
-      ).toBe(true);
-      expect((await measure(coral8e, { evidence: false })).captionBand?.lowContrast.length).toBeGreaterThan(0);
+      // The moving stripes light up even the line detector. No words were drawn.
+      const animated = await measure(stripes, { deep: true });
+      expect(animated.captionBand?.hasGlyphs).toBe(false);
+      expect(animated.captionBand?.band.textFrac).toBeGreaterThan(0.5);
+      expect(animated.letteringEvents?.length).toBeGreaterThan(0);
+      expect(animated.captionBand?.lowContrast.length).toBeGreaterThan(0);
+      expect(animated.captionBand?.lowContrast.some((s) => s.glyphs)).toBe(false);
+      for (const file of [simD2, minhaF5, coral8e]) {
+        expect((await measure(file)).captionBand?.lowContrast.some((s) => s.glyphs)).toBe(true);
+      }
+      expect((await measure(simTop)).captionBand?.unsafeText.some((u) => u.band === "top" && u.glyphs)).toBe(true);
+      expect((await measure(simBot)).captionBand?.unsafeText.some((u) => u.band === "bottom" && u.glyphs)).toBe(true);
       const clean = await measure(hDecoupled, { evidence: false });
+      expect(clean.captionBand?.hasGlyphs).toBe(true);
       expect(clean.captionBand?.lowContrast).toEqual([]);
       expect(clean.captionBand?.unsafeText).toEqual([]);
     } finally {

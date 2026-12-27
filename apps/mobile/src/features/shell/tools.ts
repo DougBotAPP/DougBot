@@ -6,7 +6,16 @@ import type { ToolDef, ToolKey } from "../chats/all-tools";
  * then every other tool the person has here in the sheet's order. Revisão and Portal are places of the bar and Buscar
  * is the field beside each title, so they aren't tiles. Pure, so it is unit-tested.
  */
-export const TOOLS_FIRST: readonly ToolKey[] = ["issues", "routines", "drive", "calendar", "whatsapp", "media", "team"];
+export const TOOLS_FIRST: readonly ToolKey[] = [
+  "issues",
+  "routines",
+  "drive",
+  "calendar",
+  "whatsapp",
+  "media",
+  "studio",
+  "team",
+];
 
 const NOT_TILES: ReadonlySet<ToolKey> = new Set(["review", "portal", "search"]);
 
@@ -47,6 +56,8 @@ export interface ToolFacts {
  */
 export function toolLiveLine(t: TFunction, tool: Pick<ToolDef, "key"> & { count?: number }, f: ToolFacts) {
   switch (tool.key) {
+    case "studio":
+      return "Sonetol Plus";
     case "issues":
       return f.doing ? t("mobile.vidro.toolLive.issues", { count: f.doing }) : null;
     case "routines":

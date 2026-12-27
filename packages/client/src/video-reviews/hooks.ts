@@ -6,6 +6,7 @@ import type {
   DesignEditInput,
   PersonWorkInput,
   ReviewPostPatch,
+  ReviewScenesInput,
   VideoReviewDecision,
   VideoReviewNoteInput,
   VideoReviewVoiceInput,
@@ -93,6 +94,13 @@ export const useDismissReview = (orgId: string, reviewId: string) =>
     const dismiss = reviewsOf(api).dismiss;
     if (!dismiss) throw new Error("Personal review history unavailable");
     return dismiss(orgId, reviewId, input);
+  });
+
+export const useReviewScenes = (orgId: string, reviewId: string) =>
+  useReviewChange(orgId, reviewId, (api, input: ReviewScenesInput) => {
+    const save = reviewsOf(api).updateScenes;
+    if (!save) throw new Error("This server has no scene review");
+    return save(orgId, reviewId, input);
   });
 
 export const useDecideVideoReview = (orgId: string, reviewId: string) =>
