@@ -1198,7 +1198,6 @@
     },
     "composer": {
       "agent": "{{name}} ile konuşun",
-      "agent_female": "{{name}} ile konuşun",
       "person": "{{name}} ile konuşun",
       "channel": "{{name}} ile konuşun",
       "group": "Grupla konuşun"
@@ -2768,8 +2767,7 @@
       "codex": "Codex",
       "codexText": "Codex bilgisayarda kod yazar.",
       "agent": "{{name}} (ajanın kendisi)",
-      "agentText": "{{name}} kendi araçlarıyla doğrudan bilgisayarda kod yazar.",
-      "agentText_female": "{{name}} kendi araçlarıyla doğrudan bilgisayarda kod yazar."
+      "agentText": "{{name}} kendi araçlarıyla doğrudan bilgisayarda kod yazar."
     },
     "readOnlyNote": "Takip edebilirsiniz. Bir şey istemek için katılmak isteyin.",
     "items_one": "{{done}}/{{count}} öğe",
@@ -3228,7 +3226,6 @@
       "pickChannel": "Bir kanal seçin",
       "dmWith": "{{name}} ile DM",
       "homeHint": "Misyonun bir ileti dizisi olur: {{name}} orada konuşur, karar ister ve çalışmasını gösterir.",
-      "homeHint_female": "Misyonun bir ileti dizisi olur: {{name}} orada konuşur, karar ister ve çalışmasını gösterir.",
       "offline": "{{name}} çevrimdışı. Geri gelince plan başlar.",
       "commandHint": "Herhangi bir sohbetin mesaj kutusuna yazarak da başlatabilirsiniz:",
       "approvals": "Varsayılan olarak birleştirme, dağıtım ve geri alma onay ister",
@@ -3308,7 +3305,6 @@
         "codex": "Codex",
         "codexText": "Bilgisayarda yapar.",
         "agentText": "{{name}} kendi araçlarıyla yapar.",
-        "agentText_female": "{{name}} kendi araçlarıyla yapar.",
         "locked": "Misyon başladıktan sonra değiştirilemez.",
         "open": "Misyon başlayana kadar değiştirilebilir.",
         "saved": "İşi yapan: {{name}}",
@@ -3892,11 +3888,9 @@
     "action": "Bağla",
     "receipt": "Kimse yanıt vermeyecek: bağlı yapay zeka yok",
     "agent": "{{name}} yanıt vermeyecek çünkü bağlı bir yapay zekası yok.",
-    "agent_female": "{{name}} yanıt vermeyecek çünkü bağlı bir yapay zekası yok.",
     "cliMissing": "{{name}} yanıt vermeyecek: yapay zekânın programı bilgisayarda kurulu değil.",
     "noComputer": "{{name}} yanıt vermeyecek: yapay zekânın bir bilgisayara ihtiyacı var ama hiç yok.",
     "signedOut": "{{name}} yanıt vermeyecek çünkü yapay zekasının oturumu kapandı.",
-    "signedOut_female": "{{name}} yanıt vermeyecek çünkü yapay zekasının oturumu kapandı.",
     "notSignedIn": {
       "claude_code": "Claude Code bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Claude hesabı bağlayın.",
       "codex": "Codex bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir ChatGPT hesabı bağlayın.",
@@ -5444,8 +5438,7 @@
       "offHelp": "Bu bilgisayarda ekranları ve komutları açın:",
       "offOne": "Bu bilgisayarda ekran ve komutların ikisi de açık olmalı.",
       "linuxOnly": "Ajanlar kendi ekranlarında uygulamaları yalnızca Linux bilgisayarlarda kullanır.",
-      "agent": "{{name}}, {{computer}} üzerinde kendi ekranındaki uygulamaları henüz kullanamıyor.",
-      "agent_female": "{{name}}, {{computer}} üzerinde kendi ekranındaki uygulamaları henüz kullanamıyor."
+      "agent": "{{name}}, {{computer}} üzerinde kendi ekranındaki uygulamaları henüz kullanamıyor."
     },
     "browserOnly": {
       "title": "Tüm bilgisayarda değil, tarayıcıdasınız",
@@ -6204,20 +6197,15 @@
     "removeTitle": "{{name}}, #{{channel}} kanalından çıkarılsın mı?",
     "removePersonBody": "Kanalı görmeyi ve mesajlarını almayı bırakır. Daha sonra yeniden ekleyebilirsiniz.",
     "removeAgentBody": "Bu kanalda okumayı ve yanıt vermeyi bırakır. Daha sonra yeniden ekleyebilirsiniz.",
-    "removeAgentBody_female": "Bu kanalda okumayı ve yanıt vermeyi bırakır. Daha sonra yeniden ekleyebilirsiniz.",
     "removeConfirm": "Kanaldan çıkar",
     "replyHeading": "Ne zaman yanıt verir",
-    "replyHeading_female": "Ne zaman yanıt verir",
     "replyAlone": "Kendiliğinden",
-    "replyAlone_female": "Kendiliğinden",
     "replyAloneHelp": "Konu gerektirdiğinde yanıt verir, @ gerekmez",
     "replyAloneRules": "Yanıtlara ve devam mesajlarına da yanıt verir",
     "replyAloneOff": "Şimdilik yalnızca bahsedildiğinde yanıt veriyor",
-    "replyAloneOff_female": "Şimdilik yalnızca bahsedildiğinde yanıt veriyor",
     "replyMention": "Bahsedildiğinde",
     "replyMentionHelp": "Yalnızca biri @{{handle}} yazdığında yanıt verir",
     "aloneLine": "Sohbete kendiliğinden katılır",
-    "aloneLine_female": "Sohbete kendiliğinden katılır",
     "mentionLine": "Birinin @{{handle}} yazmasını bekler",
     "readOnly": "Üyeleri yalnızca kanalı oluşturan kişi ve yöneticiler değiştirebilir.",
     "people": "Kişiler",
@@ -7643,7 +7631,6 @@
       "opening": "DougBot açılıyor…",
       "changeBusiness": "Değiştirmek için dokun",
       "hello": "Merhaba, ben {{name}}.",
-      "hello_female": "Merhaba, ben {{name}}.",
       "solo": "Yalnızca Doug ile başla",
       "chooseTeam": "Ekibimi seç",
       "week": "Haftamı planla",
@@ -9715,17 +9702,12 @@
   "reach": {
     "group": "Mesajın doğrudan çağırmadıkları",
     "handed": "<b>{{name}}</b> ajanına doğrudan mesajla iletildi, {{place}} değil",
-    "handed_female": "<b>{{name}}</b> ajanına doğrudan mesajla iletildi, {{place}} değil",
     "consulted": "<b>{{name}}</b> ajanına özelden soruldu: bana yanıt verir, doğrudan buraya değil",
-    "consulted_female": "<b>{{name}}</b> ajanına özelden soruldu: bana yanıt verir, doğrudan buraya değil",
     "private": "<b>{{name}}</b> ajanına iletilmedi: {{place}} değil ve burada söylenen burada kalır",
-    "private_female": "<b>{{name}}</b> ajanına iletilmedi: {{place}} değil ve burada söylenen burada kalır",
     "noAi": "<b>{{name}}</b> ajanına iletilemedi: {{place}} değil ve henüz bağlı yapay zekası yok",
-    "noAi_female": "<b>{{name}}</b> ajanına iletilemedi: {{place}} değil ve henüz bağlı yapay zekası yok",
     "inChannel": "#{{name}} kanalında",
     "inHere": "bu konuşmada",
     "blocked": "<b>{{name}}</b> çağrılamadı",
-    "blocked_female": "<b>{{name}}</b> çağrılamadı",
     "routineRead": "<b>{{name}}</b> çağrılamadı: bu rutin yalnızca bakar ve haber verir",
     "routinePost": "<b>{{name}}</b> çağrılmadı: yalnızca bakıp haber veren bir rutin kimseyi uyandırmaz",
     "outside": "{{place}} değil",
@@ -11961,7 +11943,6 @@
       "sentenceMachine": "<brain/> ile düşünür, <computer/> üzerinde çalışır ve <browser/><end>.</end>",
       "cell": {
         "label": "Nasıl çalışır",
-        "label_female": "Nasıl çalışır",
         "computer": "Çalıştığı yer",
         "brain": "Düşündüğü yapay zeka",
         "brainWith": "{{plan}} ile düşünür",
@@ -11978,7 +11959,6 @@
       "open": {
         "brain": "Düşünen yapay zekayı değiştir",
         "computer": "Çalıştığı yeri değiştir",
-        "computer_female": "Çalıştığı yeri değiştir",
         "browser": "Tarayıcıyı değiştir"
       },
       "saved": {
@@ -12246,7 +12226,6 @@
       "computer": {
         "title": "{{name}} nerede çalışsın?",
         "sub": "Programları çalıştırdığı ve dosyalarını tuttuğu yer.",
-        "sub_female": "Programları çalıştırdığı ve dosyalarını tuttuğu yer.",
         "online": "Açık",
         "paused": "Şu anda duraklatıldı",
         "offline": "Şu anda çevrimdışı",
@@ -12416,7 +12395,6 @@
       "approvalsWait": "Sahibi veya bir yöneticiyi bekliyor",
       "seeApprovals": "İstekleri gör",
       "proposes": "{{name}}, talimatlarını değiştirmeyi öneriyor",
-      "proposes_female": "{{name}}, talimatlarını değiştirmeyi öneriyor",
       "review": "İncele",
       "does": "{{name}} ne yapar",
       "readAll": "Tümünü oku",
@@ -12431,10 +12409,8 @@
       "noConnectors": "İzin verilen bağlayıcı yok.",
       "andMore": "ve {{count}} tane daha",
       "who": "Sorumlusu",
-      "who_female": "Sorumlusu",
       "ownerRole": "Sahip · onayları ve bütçe uyarılarını alır",
       "where": "Nerede çalışır",
-      "where_female": "Nerede çalışır",
       "noChannels": "Kanal yok: @{{handle}} diye seslenin veya doğrudan mesaj gönderin.",
       "routines": "Tekrarlanan görevler",
       "nextRun": "sonraki: {{when}}",
@@ -12626,9 +12602,7 @@
       "unavailable": "Bu sunucuda henüz ajanlar için bilgisayar yok.",
       "folders": "Bilgisayardaki klasörler",
       "foldersOwn": "Yalnızca kendi klasörünü kullanır.",
-      "foldersOwn_female": "Yalnızca kendi klasörünü kullanır.",
       "foldersMore": "Kendi klasörünün yanı sıra şunları da kullanır:",
-      "foldersMore_female": "Kendi klasörünün yanı sıra şunları da kullanır:",
       "foldersUnknown": "{{machine}} izin verilen klasörlerini henüz bildirmedi.",
       "foldersHidden": "İzin verilen klasörleri yalnızca yöneticiler ve {{machine}} bilgisayarını bağlayan kişi görür.",
       "foldersHint": "Başka bir klasöre izin vermek, bilgisayarın kendisinde, onu bağlayan kişi tarafından yapılır."
@@ -12889,16 +12863,12 @@
   },
   "agentSetup": {
     "greeting": "Merhaba {{person}}. Ben {{name}}.",
-    "greeting_female": "Merhaba {{person}}. Ben {{name}}.",
     "greetingRole": "Merhaba {{person}}. Ben {{name}}, yeni ajanınız ({{role}}).",
-    "greetingRole_female": "Merhaba {{person}}. Ben {{name}}, yeni ajanınız ({{role}}).",
     "asked": "Benden şunu istediniz: “{{what}}”.",
     "lead": "Başlamak için birkaç hızlı konuda bana yardım edin:",
     "title": "Başlamak için",
     "ready": "Hazırım.",
-    "ready_female": "Hazırım.",
     "titleProfile": "{{name}} ajanının başlaması için",
-    "titleProfile_female": "{{name}} ajanının başlaması için",
     "count": "{{done}}/{{total}}",
     "change": "Değiştir",
     "switch": "Başkasına geç",
@@ -12921,7 +12891,6 @@
       "done": "{{apps}} kullanıyorum",
       "doneNone": "Şimdilik uygulama yok",
       "title": "{{name}} neleri kullanabilir",
-      "title_female": "{{name}} neleri kullanabilir",
       "desc": "Okumak hiçbir şeyi değiştirmez. Göndermek, silmek ve ödeme yapmak onayınızı ister.",
       "ok_one": "{{count}} uygulamaya izin verin",
       "ok_other": "{{count}} uygulamaya izin verin",
@@ -12938,7 +12907,6 @@
       "done": "{{channels}} içindeyim",
       "doneNone": "Doğrudan sohbetimizde kalırım",
       "title": "{{name}} nerede çalışır",
-      "title_female": "{{name}} nerede çalışır",
       "desc": "Orada biri ona seslendiğinde yanıt verir. Doğrudan sohbet her zaman geçerlidir.",
       "okNone": "Yalnızca doğrudan sohbet",
       "okOne": "{{channel}} kanalına katılın",
@@ -12951,13 +12919,11 @@
       "todoDescBlank": "Yazdıklarınızla başlarım.",
       "done": "Sizin istediğiniz gibi çalışırım",
       "title": "{{name}} nasıl çalışır",
-      "title_female": "{{name}} nasıl çalışır",
       "desc": "Ekibe yeni katılan birine yazar gibi yazın.",
       "descPersonal": "Size ilk kez yardım edecek birine yazar gibi yazın.",
       "instructions": "Çalışma şekli",
       "budget": "Aylık limit",
       "budgetHelp": "%80'e gelince haber veririz. Limite ulaşınca duraklar ve size bildirir.",
-      "budgetHelp_female": "%80'e gelince haber veririz. Limite ulaşınca duraklar ve size bildirir.",
       "more": "Daha fazla seçenek",
       "model": "Model"
     },
@@ -14494,7 +14460,6 @@
       "stop": "Durdur",
       "continue": "Devam etmesini iste",
       "resumed": "İstendi. {{name}} kaldığı yerden devam ediyor.",
-      "resumed_female": "İstendi. {{name}} kaldığı yerden devam ediyor.",
       "reason": {
         "failed": "Son çalıştırma başarısız oldu.",
         "canceled": "Biri çalıştırmayı durdurdu.",
@@ -14595,7 +14560,6 @@
     },
     "askTitle": "Bu görevi {{name}} ajanından isteyin",
     "askText": "{{name}} ihtiyaç duyduğu şeyleri okur, planı buraya yorum olarak yazar ve uygular. Yayınlamak gibi hassas her şey onayınızı ister.",
-    "askText_female": "{{name}} ihtiyaç duyduğu şeyleri okur, planı buraya yorum olarak yazar ve uygular. Yayınlamak gibi hassas her şey onayınızı ister.",
     "askFirst": "Ekibin ilk görevlerini oluşturmama yardım edin.",
     "askButton": "{{name}} ajanına sor",
     "askSection": "Bir ajana sorun",
@@ -17338,8 +17302,7 @@
     "areaText": {
       "context": {
         "read": "Kanallardaki mesajlarda, özetlerde ve bilgilerde arama yapar.",
-        "write": "Bağlamda arama yapar ve kendi notlarını tutar.",
-        "write_female": "Bağlamda arama yapar ve kendi notlarını tutar."
+        "write": "Bağlamda arama yapar ve kendi notlarını tutar."
       },
       "drive": {
         "read": "Drive dosyalarını okur.",
@@ -17367,15 +17330,13 @@
         "write": "Ajanın bilgisayarında kod çalıştırır."
       },
       "browser": {
-        "write": "Kendi bilgisayarında, kendi tarayıcısıyla web sitelerinde gezinir. Oturumlar her ajan için ayrı saklanır.",
-        "write_female": "Kendi bilgisayarında, kendi tarayıcısıyla web sitelerinde gezinir. Oturumlar her ajan için ayrı saklanır."
+        "write": "Kendi bilgisayarında, kendi tarayıcısıyla web sitelerinde gezinir. Oturumlar her ajan için ayrı saklanır."
       },
       "setup": {
         "write": "İsteyen kişi için bir yapay zeka bağlamayı önerir ve kanallar oluşturur."
       },
       "desktop": {
-        "write": "Kişiler izlerken ya da kontrolü alırken, kendi bilgisayarındaki masaüstünde herhangi bir uygulamayı kullanır. Kod çalıştırma da gerekir.",
-        "write_female": "Kişiler izlerken ya da kontrolü alırken, kendi bilgisayarındaki masaüstünde herhangi bir uygulamayı kullanır. Kod çalıştırma da gerekir."
+        "write": "Kişiler izlerken ya da kontrolü alırken, kendi bilgisayarındaki masaüstünde herhangi bir uygulamayı kullanır. Kod çalıştırma da gerekir."
       },
       "vault": {
         "read": "Vault'un onunla paylaştıklarını görür ve kullanır, şifreleri ve anahtarları görmeden.",
@@ -17963,7 +17924,6 @@
     "truncated": "Bazı hesaplarda burada listelenemeyecek kadar çok depo var: adıyla arayın.",
     "realTitle": "Depo sınırları gerçekten uygulanır.",
     "realText": "{{name}} listenin dışında kod indirmez, göndermez ve PR açmaz. Bunu sohbette söyler ve kimin izin verebileceğini gösterir.",
-    "realText_female": "{{name}} listenin dışında kod indirmez, göndermez ve PR açmaz. Bunu sohbette söyler ve kimin izin verebileceğini gösterir.",
     "allow": "{{repo}} için izin ver",
     "deniedRun": "{{repo}}, {{name}} ajanının depolarından biri değil.",
     "added": "{{repo}} kaydettiğinizde listeye eklenir."
@@ -21234,9 +21194,7 @@
       "readOnlyNobody": "Bu bilgisayarın izinlerini yalnızca yöneticiler değiştirebilir.",
       "agents": "Bu bilgisayarı kullanan ajanlar",
       "agentFolders": "{{folders}} ve kendi klasörünü kullanır",
-      "agentFolders_female": "{{folders}} ve kendi klasörünü kullanır",
-      "agentOwnFolder": "Yalnızca kendi klasörü",
-      "agentOwnFolder_female": "Yalnızca kendi klasörü"
+      "agentOwnFolder": "Yalnızca kendi klasörü"
     },
     "shared": {
       "title": "Paylaşılan klasör",
@@ -23495,8 +23453,7 @@
       "removeSite": "{{site}} kaldır",
       "badSite": "Bu bir site gibi görünmüyor. ornek.com veya *.ornek.com kullanın.",
       "saveFailed": "Kaydedilemedi. Tekrar deneyin.",
-      "signedIn": "{{name}}, bu bilgisayarda girdiği sitelerde oturumu açık kalır.",
-      "signedIn_female": "{{name}}, bu bilgisayarda girdiği sitelerde oturumu açık kalır."
+      "signedIn": "{{name}}, bu bilgisayarda girdiği sitelerde oturumu açık kalır."
     },
     "profiles": {
       "title": "Tarayıcı profilleri",
@@ -23538,7 +23495,6 @@
       "agentChoice": "{{name}} hangi tarayıcı profilini kullansın?",
       "own": "{{name}} profili",
       "ownText": "Yalnızca onun, kendi yaptığı girişlerle",
-      "ownText_female": "Yalnızca onun, kendi yaptığı girişlerle",
       "default": "Varsayılan",
       "askMore": "Başka bir profil iste",
       "askHelp": "{{name}} ajanının hangi profilleri kullanabileceğine bir yönetici karar verir.",
@@ -23546,7 +23502,6 @@
       "waiting": "<who/>, {{profile}} profilini kullanıyor",
       "waitingPerson": "{{person}}, {{profile}} profilini kullanıyor",
       "waitingNext": "{{holder}} işini bitirince <who/> kendiliğinden devam eder",
-      "waitingNext_female": "{{holder}} işini bitirince <who/> kendiliğinden devam eder",
       "controlSub": "Tarayıcı profili · kontrol sizde · ajanlar bekliyor",
       "controlSubOn": "{{machine}} üzerinde · kontrol sizde · ajanlar bekliyor",
       "loginTitle": "{{name}} profiline giriş yap",
@@ -23581,7 +23536,6 @@
       "see": "Gör",
       "stop": "Durdur",
       "stopConfirm": "{{name}} ajanının tarayıcısı şimdi kapatılsın mı? Yaptığı iş burada durur.",
-      "stopConfirm_female": "{{name}} ajanının tarayıcısı şimdi kapatılsın mı? Yaptığı iş burada durur.",
       "stopped": "{{name}} ajanının tarayıcısı kapatıldı.",
       "who": "Kimler kullanabilir",
       "whoHelp": "Her ajanın kendi sayfasından, ajan bazında açın.",
@@ -26475,9 +26429,7 @@
     "noCommentsClosed": "Bu sürümde yorum yok.",
     "you": "Siz",
     "resolvedBy": "çözen: {{name}} ✓",
-    "resolvedBy_female": "çözen: {{name}} ✓",
     "sentTo": "gönderildi: {{name}}",
-    "sentTo_female": "gönderildi: {{name}}",
     "slide": "Slayt {{n}}",
     "comment": "Videoya yorum yap",
     "commentAt": "{{time}} anında yorum",
@@ -28470,15 +28422,13 @@
     },
     "joined": {
       "label": "katıldı",
-      "tip": "Kimse {{name}} ajanına seslenmedi. Yardım etmek için katıldı.",
-      "tip_female": "Kimse {{name}} ajanına seslenmedi. Yardım etmek için katıldı."
+      "tip": "Kimse {{name}} ajanına seslenmedi. Yardım etmek için katıldı."
     },
     "work": {
       "steps_one": "{{count}} adım",
       "steps_other": "{{count}} adım",
       "failed": "Adımlar yüklenemedi.",
       "block": "Yaptıkları",
-      "block_female": "Yaptıkları",
       "details": "Ayrıntıları gör",
       "hideDetails": "Ayrıntıları gizle",
       "line": {
@@ -29538,7 +29488,6 @@
     "subtitle": "{{role}} · sahibi: {{owner}}",
     "subtitleNoOwner": "{{role}} · sahibi yok",
     "emptyAgent": "Bir şeyi hatırlamasını, unutmasını ya da farklı çalışmasını isteyin.",
-    "emptyAgent_female": "Bir şeyi hatırlamasını, unutmasını ya da farklı çalışmasını isteyin.",
     "opening": "Konuşma açılıyor…",
     "title": "{{name}} ile doğrudan mesaj"
   },
@@ -29621,7 +29570,6 @@
     "noOwnerLine": "Sahibi yok",
     "ownKey": "kendi anahtarı",
     "noInstructions": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
-    "noInstructions_female": "{{name}} için henüz talimat yok. Nasıl çalışması gerektiğini yazın.",
     "houseInstructions": "Doug ekibinin korunan talimatlarıyla çalışır. Buraya yazdıkların onlara eklenir.",
     "savedToast": "{{name}} için yapılan değişiklikler kaydedildi.",
     "builtinName": "DougBot",

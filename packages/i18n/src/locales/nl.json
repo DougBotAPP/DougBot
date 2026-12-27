@@ -801,14 +801,11 @@
     "notHelpful": "Niet nuttig",
     "correct": "Antwoord corrigeren",
     "correctTitle": "Antwoord van {{name}} corrigeren",
-    "correctTitle_female": "Antwoord van {{name}} corrigeren",
     "correctLabel": "Wat het moet zijn",
     "correctHelp": "Dit wordt een les voor {{name}}. Wees specifiek: wat was er fout en wat moet er gebeuren.",
-    "correctHelp_female": "Dit wordt een les voor {{name}}. Wees specifiek: wat was er fout en wat moet er gebeuren.",
     "correctPlaceholder": "Bijv. Het token verloopt na 15 minuten, niet na 1 uur.",
     "sendCorrection": "Correctie versturen",
     "correctionSent": "Correctie verstuurd. {{name}} leert ervan.",
-    "correctionSent_female": "Correctie verstuurd. {{name}} leert ervan.",
     "sending": "versturen…",
     "notSentWhy": "Niet verzonden. {{why}}",
     "notSentUnknown": "Er ging iets mis.",
@@ -880,9 +877,7 @@
     "ask": {
       "title": "Vraag het een agent",
       "placeholder": "Vraag {{name}} iets",
-      "placeholder_female": "Vraag {{name}} iets",
       "label": "Bericht aan {{name}}",
-      "label_female": "Bericht aan {{name}}",
       "agent": "Agent",
       "send": "Versturen"
     },
@@ -1203,7 +1198,6 @@
     },
     "composer": {
       "agent": "Praat met {{name}}",
-      "agent_female": "Praat met {{name}}",
       "person": "Praat met {{name}}",
       "channel": "Praat met {{name}}",
       "group": "Praat met de groep"
@@ -1687,7 +1681,6 @@
       "disconnectNone": "{{computer}} logt uit en wist wat hij ervan bewaarde.",
       "disconnected": "{{label}} ontkoppeld.",
       "useFor": "Ook gebruiken voor {{name}}",
-      "useFor_female": "Ook gebruiken voor {{name}}",
       "useForMenu": "Gebruiken voor…",
       "useAll": "Voor alle agents gebruiken",
       "useAllTitle": "{{plan}} voor alle agents gebruiken",
@@ -2858,16 +2851,12 @@
     },
     "plan": {
       "cap": "Plan van {{executor}}",
-      "cap_female": "Plan van {{executor}}",
       "label": "Plan",
       "drafting": "{{executor}} leest de map op {{computer}} en stelt het plan op",
-      "drafting_female": "{{executor}} leest de map op {{computer}} en stelt het plan op",
       "draftingNoComputer": "{{executor}} leest de map en stelt het plan op",
-      "draftingNoComputer_female": "{{executor}} leest de map en stelt het plan op",
       "empty": "Nog geen items. Je kunt toch starten of om een plan vragen met „Iets wijzigen”.",
       "waitPlan": "Opent zodra het plan er is",
       "adjusts": "{{executor}} past de lijst onderweg steeds aan",
-      "adjusts_female": "{{executor}} past de lijst onderweg steeds aan",
       "switched": "{{executor}} programmeert nu. Het plan begint opnieuw.",
       "more_one": "+{{count}} item",
       "more_other": "+{{count}} items",
@@ -3156,7 +3145,6 @@
       "missionSub": "Plan en regels · bijgewerkt door DougBot",
       "decisionsSub": "Goedgekeurde besluiten",
       "notesSub": "Notities van {{executor}}",
-      "notesSub_female": "Notities van {{executor}}",
       "synced": "gesynchroniseerd {{when}}",
       "editedKept": "Bewerkt op de computer. We hebben de goedgekeurde versie gehouden.",
       "showDiff": "Het verschil bekijken",
@@ -3168,7 +3156,6 @@
       "empty": "Nog leeg.",
       "foot": "Wat in de chat is goedgekeurd, geldt. Vraag het in de thread om het te wijzigen.",
       "notesFoot": "{{executor}} houdt hier notities bij: wat er is geleerd en de volgende stappen.",
-      "notesFoot_female": "{{executor}} houdt hier notities bij: wat er is geleerd en de volgende stappen.",
       "open": "Het bestand openen",
       "check": {
         "doing": "bezig",
@@ -3217,7 +3204,6 @@
       "noEligibleTitle": "Nog geen agent kan een missie voor je uitvoeren",
       "noEligibleText": "Koppel een computer aan een agent om missies te maken. Het werk draait daar, met Claude Code.",
       "connectComputer": "Een computer koppelen aan {{name}}",
-      "connectComputer_female": "Een computer koppelen aan {{name}}",
       "connect": "Een computer koppelen",
       "blockedLabel": "Agents die nog geen missie kunnen uitvoeren",
       "reason": {
@@ -3301,18 +3287,14 @@
       },
       "defaults": {
         "title": "Volgende missies van {{name}}",
-        "title_female": "Volgende missies van {{name}}",
         "startWith": "Start met „{{value}}”",
         "isDefault": "Dit is al de standaard van {{name}}.",
-        "isDefault_female": "Dit is al de standaard van {{name}}.",
         "today": "Nu starten ze met „{{value}}”. Lopende missies veranderen niet.",
         "use": "Als standaard gebruiken",
         "chip": "Standaard",
         "updated": "Standaard van {{name}} bijgewerkt",
-        "updated_female": "Standaard van {{name}} bijgewerkt",
         "updatedDetail": "Volgende missies: {{value}}",
-        "cannot": "Alleen wie voor {{name}} zorgt of een beheerder wijzigt de standaard.",
-        "cannot_female": "Alleen wie voor {{name}} zorgt of een beheerder wijzigt de standaard."
+        "cannot": "Alleen wie voor {{name}} zorgt of een beheerder wijzigt de standaard."
       },
       "more": {
         "title": "Meer opties",
@@ -3406,7 +3388,6 @@
       "done": "Klaar",
       "handTitle": "De missie overdragen aan {{name}}?",
       "handText": "De computer wisselt niet van eigenaar. Leen je de jouwe uit, dan blijft {{executor}} erop werken. Zo niet, dan kiest {{name}} een eigen computer.",
-      "handText_female": "De computer wisselt niet van eigenaar. Leen je de jouwe uit, dan blijft {{executor}} erop werken. Zo niet, dan kiest {{name}} een eigen computer.",
       "lend": "{{computer}} blijven gebruiken",
       "lendText": "{{name}} beslist voortaan alles. Het werk gaat verder op de computer van de agent.",
       "handNote": "Je blijft in de missie en kunt nog steeds beslissen.",
@@ -3917,18 +3898,12 @@
     "signedOut_female": "{{name}} antwoordt niet omdat haar AI is uitgelogd.",
     "notSignedIn": {
       "claude_code": "Claude Code is niet ingelogd op deze computer. Koppel een Claude-account op de pagina van {{name}}.",
-      "claude_code_female": "Claude Code is niet ingelogd op deze computer. Koppel een Claude-account op de pagina van {{name}}.",
       "codex": "Codex is niet ingelogd op deze computer. Koppel een ChatGPT-account op de pagina van {{name}}.",
-      "codex_female": "Codex is niet ingelogd op deze computer. Koppel een ChatGPT-account op de pagina van {{name}}.",
       "cursor": "Cursor is niet ingelogd op deze computer. Koppel een Cursor-account op de pagina van {{name}}.",
-      "cursor_female": "Cursor is niet ingelogd op deze computer. Koppel een Cursor-account op de pagina van {{name}}.",
       "grok": "Grok is niet ingelogd op deze computer. Koppel een Grok-account op de pagina van {{name}}.",
-      "grok_female": "Grok is niet ingelogd op deze computer. Koppel een Grok-account op de pagina van {{name}}.",
       "antigravity": "Gemini is niet ingelogd op deze computer. Koppel een Gemini-account op de pagina van {{name}}.",
-      "antigravity_female": "Gemini is niet ingelogd op deze computer. Koppel een Gemini-account op de pagina van {{name}}.",
       "devin": "Devin is niet ingelogd op deze computer. Koppel een Devin-account op de pagina van {{name}}.",
-      "opencode": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}.",
-      "opencode_female": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}."
+      "opencode": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}."
     },
     "card": {
       "connected": "Klaar: {{name}} heeft nu een AI.",
@@ -4166,7 +4141,6 @@
     "giphy": "GIPHY",
     "gifTitled": "GIF: {{title}}",
     "stickerOf": "Sticker van {{name}}: {{mood}}",
-    "stickerOf_female": "Sticker van {{name}}: {{mood}}",
     "moods": {
       "celebrate": "feest",
       "love": "geweldig",
@@ -4365,8 +4339,7 @@
         "send": "een bericht naar buiten sturen",
         "draft": "een concept opslaan"
       },
-      "resolved": "{{name}} heeft je antwoord gekregen en is weer aan het werk",
-      "resolved_female": "{{name}} heeft je antwoord gekregen en is weer aan het werk"
+      "resolved": "{{name}} heeft je antwoord gekregen en is weer aan het werk"
     },
     "what": {
       "mention": "<b>{{name}}</b> heeft je vermeld",
@@ -4520,7 +4493,6 @@
     "openTip": "Openen · ↵",
     "composer": {
       "replyTo": "Antwoorden aan {{name}}",
-      "replyTo_female": "Antwoorden aan {{name}}",
       "thread": "Antwoorden in de thread",
       "channel": "Antwoorden in #{{channel}}",
       "issue": "Reageren op #{{number}}",
@@ -5300,91 +5272,58 @@
     "lines": {
       "reserving": {
         "atlas": "{{name}} legt er een voor ons apart",
-        "atlas_female": "{{name}} legt er een voor ons apart",
         "theo": "{{name}} heeft onze naam erop gezet",
-        "theo_female": "{{name}} heeft onze naam erop gezet",
-        "lia": "{{name}} checkt of hij helemaal van ons is",
-        "lia_female": "{{name}} checkt of hij helemaal van ons is"
+        "lia": "{{name}} checkt of hij helemaal van ons is"
       },
       "ordering": {
         "ada": "{{name}} heeft om {{gb}} GB geheugen gevraagd",
-        "ada_female": "{{name}} heeft om {{gb}} GB geheugen gevraagd",
         "atlas": "{{name}} heeft een gloednieuwe besteld",
-        "atlas_female": "{{name}} heeft een gloednieuwe besteld",
-        "theo": "{{name}} houdt de bestelling in de gaten",
-        "theo_female": "{{name}} houdt de bestelling in de gaten"
+        "theo": "{{name}} houdt de bestelling in de gaten"
       },
       "wiping": {
         "ada": "{{name}} geeft hem een flinke poetsbeurt",
-        "ada_female": "{{name}} geeft hem een flinke poetsbeurt",
         "atlas": "{{name}} brengt het afval buiten",
-        "atlas_female": "{{name}} brengt het afval buiten",
-        "lia": "{{name}} checkt of er niets ouds is achtergebleven",
-        "lia_female": "{{name}} checkt of er niets ouds is achtergebleven"
+        "lia": "{{name}} checkt of er niets ouds is achtergebleven"
       },
       "starting": {
         "atlas": "{{name}} helpt hem op de been",
-        "atlas_female": "{{name}} helpt hem op de been",
         "ada": "{{name}} laat de motoren warmdraaien",
-        "ada_female": "{{name}} laat de motoren warmdraaien",
-        "theo": "{{name}} heeft de startvlag gezwaaid",
-        "theo_female": "{{name}} heeft de startvlag gezwaaid"
+        "theo": "{{name}} heeft de startvlag gezwaaid"
       },
       "booting": {
         "ada": "{{name}} telt alle {{gb}} GB geheugen",
-        "ada_female": "{{name}} telt alle {{gb}} GB geheugen",
         "atlas": "{{name}} checkt of elk onderdeel er is",
-        "atlas_female": "{{name}} checkt of elk onderdeel er is",
-        "theo": "{{name}} laat hem rustig laden",
-        "theo_female": "{{name}} laat hem rustig laden"
+        "theo": "{{name}} laat hem rustig laden"
       },
       "updating": {
         "lia": "{{name}} haalt de nieuwste updates op",
-        "lia_female": "{{name}} haalt de nieuwste updates op",
         "ada": "{{name}} draait elke schroef aan",
-        "ada_female": "{{name}} draait elke schroef aan",
-        "theo": "{{name}} vinkt elke update af",
-        "theo_female": "{{name}} vinkt elke update af"
+        "theo": "{{name}} vinkt elke update af"
       },
       "restarting": {
         "ada": "{{name}} zegt dat deze herstart normaal is",
-        "ada_female": "{{name}} zegt dat deze herstart normaal is",
         "atlas": "{{name}} zorgt dat de update blijft hangen",
-        "atlas_female": "{{name}} zorgt dat de update blijft hangen",
-        "theo": "{{name}} telt tot tien",
-        "theo_female": "{{name}} telt tot tien"
+        "theo": "{{name}} telt tot tien"
       },
       "network": {
         "lia": "{{name}} legt de kabels",
-        "lia_female": "{{name}} legt de kabels",
         "atlas": "{{name}} zorgt dat hij ons kan vinden",
-        "atlas_female": "{{name}} zorgt dat hij ons kan vinden",
-        "theo": "{{name}} tekent een kaartje voor hem",
-        "theo_female": "{{name}} tekent een kaartje voor hem"
+        "theo": "{{name}} tekent een kaartje voor hem"
       },
       "firewall": {
         "atlas": "{{name}} doet elke deur op slot",
-        "atlas_female": "{{name}} doet elke deur op slot",
         "lia": "{{name}} heeft een uitsmijter bij de deur gezet",
-        "lia_female": "{{name}} heeft een uitsmijter bij de deur gezet",
-        "theo": "{{name}} schrijft de gastenlijst",
-        "theo_female": "{{name}} schrijft de gastenlijst"
+        "theo": "{{name}} schrijft de gastenlijst"
       },
       "installing": {
         "theo": "{{name}} zoekt de apps op",
-        "theo_female": "{{name}} zoekt de apps op",
         "lia": "{{name}} pakt de apps uit",
-        "lia_female": "{{name}} pakt de apps uit",
-        "ada": "{{name}} legt het gereedschap klaar",
-        "ada_female": "{{name}} legt het gereedschap klaar"
+        "ada": "{{name}} legt het gereedschap klaar"
       },
       "connecting": {
         "ada": "{{name}} wacht op zijn eerste hallo",
-        "ada_female": "{{name}} wacht op zijn eerste hallo",
         "atlas": "{{name}} geeft de sleutels af",
-        "atlas_female": "{{name}} geeft de sleutels af",
-        "lia": "{{name}} stelt hem voor aan het team",
-        "lia_female": "{{name}} stelt hem voor aan het team"
+        "lia": "{{name}} stelt hem voor aan het team"
       }
     },
     "status": {
@@ -5402,7 +5341,6 @@
       "hide": "Verbergen"
     },
     "agentWaiting": "{{name}} gaat hem gebruiken zodra hij klaar is.",
-    "agentWaiting_female": "{{name}} gaat hem gebruiken zodra hij klaar is.",
     "managedHint": "De eigen computer van de werkruimte: altijd aan, met een eigen gebruiker voor elke agent.",
     "continue": "Je kunt intussen verder.",
     "eta": {
@@ -5427,9 +5365,7 @@
     },
     "sub": {
       "control": "Jij hebt de controle · {{name}} wacht",
-      "control_female": "Jij hebt de controle · {{name}} wacht",
       "controlAsked": "Jij hebt de controle · {{name}} vroeg erom",
-      "controlAsked_female": "Jij hebt de controle · {{name}} vroeg erom",
       "hidden": "{{person}} heeft de controle"
     },
     "state": {
@@ -5444,34 +5380,24 @@
     "returning": "Teruggeven aan {{name}}…",
     "clipboard": {
       "got": "Gekopieerd op de computer van {{name}}:",
-      "got_female": "Gekopieerd op de computer van {{name}}:",
       "copy": "Kopiëren",
       "copied": "Gekopieerd van de computer van {{name}}.",
-      "copied_female": "Gekopieerd van de computer van {{name}}.",
       "tooLong": "Dat is te lang om op de computer van {{name}} te plakken. Maximaal 256 KB.",
-      "tooLong_female": "Dat is te lang om op de computer van {{name}} te plakken. Maximaal 256 KB.",
-      "textOnly": "Op de computer van {{name}} kan alleen tekst geplakt worden.",
-      "textOnly_female": "Op de computer van {{name}} kan alleen tekst geplakt worden."
+      "textOnly": "Op de computer van {{name}} kan alleen tekst geplakt worden."
     },
     "keyboard": {
       "label": "Toetsenbord",
-      "field": "Typ op de computer van {{name}}",
-      "field_female": "Typ op de computer van {{name}}"
+      "field": "Typ op de computer van {{name}}"
     },
     "seeWhole": "Het hele scherm bekijken",
     "card": {
       "group": "Hulpvraag van {{name}} op de computer",
-      "group_female": "Hulpvraag van {{name}} op de computer",
       "where": "Op het scherm van {{name}}",
-      "where_female": "Op het scherm van {{name}}",
       "doneBy": "Gedaan door {{name}} om {{time}}. {{agent}} keek opnieuw naar het scherm en ging verder.",
-      "doneBy_female": "Gedaan door {{name}} om {{time}}. {{agent}} keek opnieuw naar het scherm en ging verder.",
-      "doneByYou": "Gedaan door jou om {{time}}. {{agent}} keek opnieuw naar het scherm en ging verder.",
-      "doneByYou_female": "Gedaan door jou om {{time}}. {{agent}} keek opnieuw naar het scherm en ging verder."
+      "doneByYou": "Gedaan door jou om {{time}}. {{agent}} keek opnieuw naar het scherm en ging verder."
     },
     "control": {
-      "notice": "Programma's op de computer van {{name}} kunnen het scherm zien en wat je typt of plakt.",
-      "notice_female": "Programma's op de computer van {{name}} kunnen het scherm zien en wat je typt of plakt."
+      "notice": "Programma's op de computer van {{name}} kunnen het scherm zien en wat je typt of plakt."
     },
     "session": {
       "check": "Veiligheidscontroles",
@@ -5482,12 +5408,10 @@
       "noSite": "Voordat er een app geopend werd"
     },
     "inCard": {
-      "group": "Scherm van {{name}}",
-      "group_female": "Scherm van {{name}}"
+      "group": "Scherm van {{name}}"
     },
     "watch": {
       "notice": "Programma's op de computer van {{name}} kunnen het scherm zien en alles wat daar getypt of geplakt wordt.",
-      "notice_female": "Programma's op de computer van {{name}} kunnen het scherm zien en alles wat daar getypt of geplakt wordt.",
       "step": {
         "desktop_open": "{{detail}} geopend",
         "desktop_open_plain": "Een app geopend",
@@ -6284,7 +6208,6 @@
     "replyHeading": "Wanneer hij antwoordt",
     "replyHeading_female": "Wanneer zij antwoordt",
     "replyAlone": "Uit zichzelf",
-    "replyAlone_female": "Uit zichzelf",
     "replyAloneHelp": "Antwoordt als het onderwerp erom vraagt, zonder @",
     "replyAloneRules": "Antwoordt ook op reacties en vervolgvragen",
     "replyAloneOff": "Voorlopig antwoordt hij alleen als hij vermeld wordt",
@@ -6292,7 +6215,6 @@
     "replyMention": "Bij vermelding",
     "replyMentionHelp": "Antwoordt alleen als iemand @{{handle}} schrijft",
     "aloneLine": "Doet uit zichzelf mee aan het gesprek",
-    "aloneLine_female": "Doet uit zichzelf mee aan het gesprek",
     "mentionLine": "Wacht tot iemand @{{handle}} schrijft",
     "readOnly": "Alleen de maker van het kanaal en beheerders wijzigen de leden.",
     "people": "Mensen",
@@ -7718,7 +7640,6 @@
       "opening": "DougBot wordt geopend…",
       "changeBusiness": "Tik om te wijzigen",
       "hello": "Hallo, ik ben {{name}}.",
-      "hello_female": "Hallo, ik ben {{name}}.",
       "solo": "Alleen met Doug starten",
       "chooseTeam": "Mijn team kiezen",
       "week": "Mijn week plannen",
@@ -9156,11 +9077,9 @@
       "asked": "Verzoek verstuurd. {{name}} krijgt een knop om het te installeren."
     },
     "titleFor": "Een AI koppelen voor {{name}}",
-    "titleFor_female": "Een AI koppelen voor {{name}}",
     "have": {
       "title": "Al gekoppeld",
       "titleFor": "Al gekoppeld, voor {{name}}",
-      "titleFor_female": "Al gekoppeld, voor {{name}}",
       "other": "Of koppel een ander",
       "manageKeys": "Sleutels beheren of verwijderen"
     },
@@ -9312,7 +9231,6 @@
       "free": "Gratis modellen van OpenCode",
       "freeLower": "de gratis modellen van OpenCode",
       "one": "Een account alleen voor {{name}}",
-      "one_female": "Een account alleen voor {{name}}",
       "each": "Een account alleen voor hen"
     },
     "popup": {
@@ -9350,7 +9268,6 @@
       "signedOut": "{{label}} is hier uitgelogd. Log opnieuw in en de agents ervan houden het."
     },
     "signInFor": "Inloggen voor {{name}}",
-    "signInFor_female": "Inloggen voor {{name}}",
     "doneAll": "{{names}} denken nu met {{label}}.",
     "otherAccount": {
       "claude_code": "Claude is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Claude en probeer het opnieuw.",
@@ -9789,7 +9706,6 @@
     "chip": "Geheugen bijgewerkt",
     "was": "Eerst: {{text}}",
     "open": "Wat {{name}} weet",
-    "open_female": "Wat {{name}} weet",
     "group": "Geheugen bijgewerkt door {{name}}"
   },
   "reach": {
@@ -9805,7 +9721,6 @@
     "inChannel": "in #{{name}}",
     "inHere": "in dit gesprek",
     "blocked": "Kon <b>{{name}}</b> niet roepen",
-    "blocked_female": "Kon <b>{{name}}</b> niet roepen",
     "routineRead": "Kon <b>{{name}}</b> niet roepen: deze routine kijkt en meldt alleen",
     "routinePost": "<b>{{name}}</b> niet geroepen: een routine die alleen kijkt en meldt, wekt niemand",
     "outside": "Niet {{place}}",
@@ -11602,11 +11517,9 @@
     "clickNoteAhead": "Nu goedkeuren geldt voor {{when}}.",
     "details": "Details",
     "running": "Goedgekeurd. {{name}} voert het uit",
-    "running_female": "Goedgekeurd. {{name}} voert het uit",
     "refuseLabel": "Waarom niet?",
     "refusePlaceholder": "Optioneel",
     "refuseLearn": "Wordt een les in het geheugen van {{name}}",
-    "refuseLearn_female": "Wordt een les in het geheugen van {{name}}",
     "back": "Terug",
     "refuseConfirm": "Weigeren en uitleggen",
     "refused": "Geweigerd. {{name}} weet waarom.",
@@ -11670,7 +11583,6 @@
       "trail": "Hoe het zover kwam",
       "asked": "Om goedkeuring gevraagd",
       "history": "Geschiedenis van {{name}} met dit soort actie",
-      "history_female": "Geschiedenis van {{name}} met dit soort actie",
       "historyCount": "{{ok}} van {{count}} goedgekeurd",
       "noHistory": "Eerste verzoek van dit soort.",
       "deciders": "Wie kan beslissen",
@@ -11682,7 +11594,6 @@
       "viewChannel": "Bekijk het gesprek in #{{channel}}",
       "openPr": "PR openen op GitHub",
       "runningLine": "{{name}} voert precies de actie hieronder uit.",
-      "runningLine_female": "{{name}} voert precies de actie hieronder uit.",
       "done": "Klaar",
       "failed": "De actie is mislukt",
       "failedLine": "Ze is niet afgerond. Vraag {{name}} te kijken wat er gebeurde en het opnieuw te proberen.",
@@ -12059,7 +11970,6 @@
         "only": "surft op sommige websites"
       },
       "offline": "{{computer}} is offline. {{name}} antwoordt weer zodra hij terug is.",
-      "offline_female": "{{computer}} is offline. {{name}} antwoordt weer zodra hij terug is.",
       "open": {
         "brain": "Wijzigen wie denkt",
         "computer": "Wijzigen waar hij werkt",
@@ -12068,20 +11978,13 @@
       },
       "saved": {
         "brain": "{{name}} denkt nu met {{brain}}.",
-        "brain_female": "{{name}} denkt nu met {{brain}}.",
         "brainMoved": "{{name}} werkt nu op {{computer}} en denkt met {{brain}}.",
-        "brainMoved_female": "{{name}} werkt nu op {{computer}} en denkt met {{brain}}.",
         "account": "{{name}} gebruikt nu het account {{account}}.",
-        "account_female": "{{name}} gebruikt nu het account {{account}}.",
         "computer": "{{name}} werkt nu op {{computer}}.",
-        "computer_female": "{{name}} werkt nu op {{computer}}.",
         "none": "{{name}} heeft nu geen computer.",
-        "none_female": "{{name}} heeft nu geen computer.",
         "browserOn": "{{name}} kan nu op websites surfen.",
-        "browserOn_female": "{{name}} kan nu op websites surfen.",
         "browserWaiting": "Nog één stap op {{computer}}. Die staat direct onder de zin.",
         "browserOff": "{{name}} surft niet meer op websites.",
-        "browserOff_female": "{{name}} surft niet meer op websites.",
         "sites": "Websites bijgewerkt."
       },
       "failed": "Opslaan lukte niet. Probeer het opnieuw.",
@@ -12089,7 +11992,6 @@
       "brain": {
         "model": "API-sleutel",
         "modelText": "Betalen per gebruik. Telt mee voor het budget van {{name}}.",
-        "modelText_female": "Betalen per gebruik. Telt mee voor het budget van {{name}}.",
         "planText": "Gebruikt je {{plan}}-abonnement",
         "planTextOf": "Gebruikt het {{plan}}-abonnement van {{owner}}",
         "moves": "Gaat naar {{computer}}",
@@ -12338,7 +12240,6 @@
       },
       "computer": {
         "title": "Waar werkt {{name}}?",
-        "title_female": "Waar werkt {{name}}?",
         "sub": "Waar hij programma's draait en zijn bestanden bewaart.",
         "sub_female": "Waar zij programma's draait en haar bestanden bewaart.",
         "online": "Aan",
@@ -12349,13 +12250,11 @@
         "onlyModel": "Alleen via de API",
         "alsoBrain": "Denkt weer via de API ({{brain}} is daar niet)",
         "alsoOffline": "Hij is offline: tot hij terug is, wacht {{name}}",
-        "alsoOffline_female": "Hij is offline: tot hij terug is, wacht {{name}}",
         "connect": "Andere computer koppelen",
         "useMachine": "{{computer}} gebruiken"
       },
       "browserDialog": {
         "title": "Mag {{name}} op websites surfen?",
-        "title_female": "Mag {{name}} op websites surfen?",
         "sub": "Om te zoeken, pagina's te openen en formulieren in te vullen.",
         "any": "Elke website",
         "anyText": "Goed voor onderzoek",
@@ -12364,7 +12263,6 @@
         "off": "Niet surfen",
         "offText": "Werkt zonder websites te openen",
         "moves": "{{name}} gaat naar {{computer}}, die een browser heeft.",
-        "moves_female": "{{name}} gaat naar {{computer}}, die een browser heeft.",
         "noComputer": "De browser draait op een gekoppelde computer. Koppel er een om hem te gebruiken.",
         "admins": "Alleen beheerders zetten dit aan of uit. Jij wijzigt de websites.",
         "noComputerCloud": "De browser staat op {{computer}}, klaar zodra die klaar is."
@@ -12383,11 +12281,9 @@
         "tools": "Tools",
         "commands": "Opdrachten"
       },
-      "offlineCloud": "{{computer}} reageert niet. We zijn ermee bezig. {{name}} antwoordt weer zodra hij terug is.",
-      "offlineCloud_female": "{{computer}} reageert niet. We zijn ermee bezig. {{name}} antwoordt weer zodra hij terug is."
+      "offlineCloud": "{{computer}} reageert niet. We zijn ermee bezig. {{name}} antwoordt weer zodra hij terug is."
     },
     "tabsLabel": "Onderdelen van {{name}}",
-    "tabsLabel_female": "Onderdelen van {{name}}",
     "tabs": {
       "overview": "Overzicht",
       "instructions": "Werkwijze",
@@ -12466,14 +12362,11 @@
     },
     "readOnly": {
       "member": "Je ziet hoe {{name}} werkt. Alleen beheerders bewerken.",
-      "member_female": "Je ziet hoe {{name}} werkt. Alleen beheerders bewerken.",
       "memberKeeper": "Je ziet hoe {{name}} werkt. Alleen {{keeper}} bewerkt.",
       "memberPersonal": "Je ziet hoe {{name}} werkt. Alleen de mensen die deze ruimte beheren, bewerken.",
       "memberOwner": "Je ziet hoe {{name}} werkt. Wie bewerkt: beheerders en {{owner}} (eigenaar).",
-      "memberOwner_female": "Je ziet hoe {{name}} werkt. Wie bewerkt: beheerders en {{owner}} (eigenaar).",
       "memberOwnerPersonal": "Je ziet hoe {{name}} werkt. Wie bewerkt: {{owner}} (eigenaar) en de mensen die deze ruimte beheren.",
       "owner": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de kanalen en de computer. De rest alleen beheerders.",
-      "owner_female": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de kanalen en de computer. De rest alleen beheerders.",
       "ownerKeeper": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de groepsgesprekken en de computer. De rest alleen {{keeper}}.",
       "ownerPersonal": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de groepsgesprekken en de computer. De rest alleen de mensen die deze ruimte beheren.",
       "ownerAccess": "Alleen beheerders geven of ontnemen toegang en repository's.",
@@ -12521,7 +12414,6 @@
       "proposes_female": "{{name}} stelt voor haar instructies te wijzigen",
       "review": "Bekijken",
       "does": "Wat {{name}} doet",
-      "does_female": "Wat {{name}} doet",
       "readAll": "Alles lezen",
       "recent": "Recent werk",
       "seeAll": "Alles bekijken",
@@ -12596,7 +12488,6 @@
       "full": "Volledig geheugen openen",
       "accepted": "Wijziging geaccepteerd. De instructies zijn bijgewerkt.",
       "refused": "Voorstel geweigerd. {{name}} heeft de reden onthouden.",
-      "refused_female": "Voorstel geweigerd. {{name}} heeft de reden onthouden.",
       "decides": "{{who}} beslist.",
       "adminDecides": "Een beheerder beslist.",
       "learned": "Wat hij leerde",
@@ -12623,7 +12514,6 @@
       "removeRule": "Verwijderen",
       "ruleRemoved": "Regel verwijderd. Hij staat in Gearchiveerd als je hem terug wilt.",
       "playbook": "Hoe {{name}} werkt",
-      "playbook_female": "Hoe {{name}} werkt",
       "playbookNote": "Werkwijzen die het voor zichzelf bewaart. Ze verschijnen niet in de chat. Wat het van buitenaf oppikte en nooit opnieuw gebruikte, verdwijnt vanzelf en blijft in Gearchiveerd.",
       "details": "Technische details",
       "skills": "Skills die hij maakte",
@@ -12763,28 +12653,21 @@
     },
     "archive": {
       "action": "{{name}} archiveren",
-      "action_female": "{{name}} archiveren",
       "button": "Archiveren",
       "help": "Verdwijnt uit de lijst met agents en uit de kanalen, en routines stoppen. Gesprekken, geheugen en geschiedenis blijven bewaard.",
       "title": "{{name}} archiveren?",
-      "title_female": "{{name}} archiveren?",
       "text": "{{name}} verdwijnt uit de lijst met agents en uit de kanalen, en routines stoppen. Gesprekken, geheugen en geschiedenis blijven bewaard.",
-      "text_female": "{{name}} verdwijnt uit de lijst met agents en uit de kanalen, en routines stoppen. Gesprekken, geheugen en geschiedenis blijven bewaard.",
-      "done": "{{name}} is gearchiveerd.",
-      "done_female": "{{name}} is gearchiveerd."
+      "done": "{{name}} is gearchiveerd."
     },
     "delete": {
       "action": "{{name}} verwijderen",
-      "action_female": "{{name}} verwijderen",
       "button": "Verwijderen",
       "help": "Definitief. De berichten blijven, met naam en gezicht.",
       "title": "{{name}} definitief verwijderen?",
-      "title_female": "{{name}} definitief verwijderen?",
       "goes": "Verdwijnt nu: instructies, geheugen, routines, toegang, budget, kanalen en de login op de computer.",
       "stays": "Blijft: de berichten en threads, met naam en gezicht, en het gebruik in de rapporten.",
       "typeName": "Typ {{name}} om te bevestigen",
-      "done": "{{name}} is verwijderd.",
-      "done_female": "{{name}} is verwijderd."
+      "done": "{{name}} is verwijderd."
     },
     "leave": {
       "title": "Weggaan zonder op te slaan?",
@@ -12796,14 +12679,11 @@
     },
     "files": {
       "title": "Bestanden van {{name}}",
-      "title_female": "Bestanden van {{name}}",
       "subtitle": "De bestanden in Drive die {{name}} maakte of wijzigde, nieuwste eerst.",
-      "subtitle_female": "De bestanden in Drive die {{name}} maakte of wijzigde, nieuwste eerst.",
       "drive": "Drive openen",
       "search": "Zoek een bestand of kanaal",
       "all": "Alle",
       "changedOther": "Bestand van {{owner}}, gewijzigd door {{name}}",
-      "changedOther_female": "Bestand van {{owner}}, gewijzigd door {{name}}",
       "empty": "Vraag om een rapport, een tabel of een document",
       "emptyText": "Alles wat {{name}} in een gesprek oplevert, wordt hier bewaard.",
       "ask": "Om een bestand vragen",
@@ -12812,7 +12692,6 @@
     },
     "panel": {
       "label": "Profiel van {{name}}",
-      "label_female": "Profiel van {{name}}",
       "expand": "Volledige pagina openen"
     },
     "saveBar": {
@@ -12841,9 +12720,7 @@
     "fromCorrection": "Iemand heeft gecorrigeerd: {{text}}",
     "back": "{{name}}",
     "title": "Wat {{name}} weet",
-    "title_female": "Wat {{name}} weet",
     "subtitle": "Wat {{name}} heeft geleerd van gesprekken en de correcties van het team.",
-    "subtitle_female": "Wat {{name}} heeft geleerd van gesprekken en de correcties van het team.",
     "subtitlePersonal": "Wat {{name}} heeft geleerd van je gesprekken en correcties.",
     "proposals_one": "{{count}} verbeteringsvoorstel",
     "proposals_other": "{{count}} verbeteringsvoorstellen",
@@ -12855,7 +12732,6 @@
     },
     "search": "Zoeken",
     "searchPlaceholder": "Zoeken in wat {{name}} weet",
-    "searchPlaceholder_female": "Zoeken in wat {{name}} weet",
     "kinds": {
       "decision": "Besluit",
       "fact": "Feit",
@@ -13011,16 +12887,12 @@
   },
   "agentSetup": {
     "greeting": "Hoi {{person}}. Ik ben {{name}}.",
-    "greeting_female": "Hoi {{person}}. Ik ben {{name}}.",
     "greetingRole": "Hoi {{person}}. Ik ben {{name}}, de nieuwe {{role}}-agent.",
-    "greetingRole_female": "Hoi {{person}}. Ik ben {{name}}, de nieuwe {{role}}-agent.",
     "asked": "Je vroeg me: “{{what}}”.",
     "lead": "Help me om te beginnen met een paar snelle dingen:",
     "title": "Om te beginnen",
     "ready": "Ik ben klaar.",
-    "ready_female": "Ik ben klaar.",
     "titleProfile": "Om {{name}} op weg te helpen",
-    "titleProfile_female": "Om {{name}} op weg te helpen",
     "count": "{{done}} van {{total}}",
     "change": "Wijzigen",
     "switch": "Overstappen",
@@ -13043,7 +12915,6 @@
       "done": "Ik gebruik {{apps}}",
       "doneNone": "Voorlopig geen apps",
       "title": "Wat {{name}} kan gebruiken",
-      "title_female": "Wat {{name}} kan gebruiken",
       "desc": "Lezen verandert nooit iets. Versturen, verwijderen en betalen vragen om jouw goedkeuring.",
       "ok_one": "{{count}} app toestaan",
       "ok_other": "{{count}} apps toestaan",
@@ -13060,7 +12931,6 @@
       "done": "Ik zit in {{channels}}",
       "doneNone": "Ik blijf in onze directe chat",
       "title": "Waar {{name}} werkt",
-      "title_female": "Waar {{name}} werkt",
       "desc": "Antwoordt als iemand het daar aanroept. De directe chat telt altijd mee.",
       "okNone": "Alleen directe chat",
       "okOne": "Lid worden van {{channel}}",
@@ -13073,13 +12943,11 @@
       "todoDescBlank": "Ik begin met wat je hebt geschreven.",
       "done": "Ik werk op jouw manier",
       "title": "Hoe {{name}} werkt",
-      "title_female": "Hoe {{name}} werkt",
       "desc": "Schrijf zoals je dat voor iemand nieuw in het team zou doen.",
       "descPersonal": "Schrijf zoals je zou schrijven aan iemand die je voor het eerst helpt.",
       "instructions": "Werkwijze",
       "budget": "Maandlimiet",
       "budgetHelp": "We laten het je weten bij 80%. Bij de limiet pauzeert de agent en laat het je weten.",
-      "budgetHelp_female": "We laten het je weten bij 80%. Bij de limiet pauzeert de agent en laat het je weten.",
       "more": "Meer opties",
       "model": "Model"
     },
@@ -13207,22 +13075,18 @@
       "instructions": {
         "name": "Werkwijze",
         "title": "Wat {{name}} doet",
-        "title_female": "Wat {{name}} doet",
         "lead": "Schrijf zoals je het voor een nieuwe collega zou doen: wat te doen, wat te vermijden, wie om hulp te vragen."
       },
       "tools": {
         "name": "Tools en toegang",
         "title": "Tools en toegang",
         "lead": "Kies hoe ver {{name}} mag gaan in elke app.",
-        "lead_female": "Kies hoe ver {{name}} mag gaan in elke app.",
-        "leadNoAccess": "{{name}} begint zonder toegang tot de apps van de werkruimte.",
-        "leadNoAccess_female": "{{name}} begint zonder toegang tot de apps van de werkruimte."
+        "leadNoAccess": "{{name}} begint zonder toegang tot de apps van de werkruimte."
       },
       "where": {
         "name": "Waar en met wie",
         "title": "Waar hij werkt en met wie",
         "lead": "{{name}} komt in de kanalen die je aanvinkt en heeft een eigenaar in het team.",
-        "lead_female": "{{name}} komt in de kanalen die je aanvinkt en heeft een eigenaar in het team.",
         "leadPersonal": "{{name}} praat met je in een eigen chat en doet mee in de groepsgesprekken die je aanvinkt."
       },
       "model": {
@@ -13232,8 +13096,7 @@
       },
       "review": {
         "name": "Controleren en maken",
-        "title": "Alles goed met {{name}}?",
-        "title_female": "Alles goed met {{name}}?"
+        "title": "Alles goed met {{name}}?"
       }
     },
     "roles": {
@@ -13435,7 +13298,6 @@
       }
     },
     "noInstructions": "Zonder instructies volgt {{name}} alleen de context van de werkruimte.",
-    "noInstructions_female": "Zonder instructies volgt {{name}} alleen de context van de werkruimte.",
     "connectedCount_one": "{{count}} gekoppeld door de werkruimte",
     "connectedCount_other": "{{count}} gekoppeld door de werkruimte",
     "all": "Alle:",
@@ -13446,7 +13308,6 @@
     "approverAdmins": "Een beheerder keurt goed.",
     "skillsTitle": "Skills van de werkruimte",
     "skillsHelp": "Handleidingen die {{name}} opent als het nodig is.",
-    "skillsHelp_female": "Handleidingen die {{name}} opent als het nodig is.",
     "importCard": "Uit een andere app",
     "importCardLine": "Haal de agents op die je al in een andere app hebt.",
     "channels": "Kanalen",
@@ -13478,9 +13339,7 @@
     "plans": "Met een abonnement, op een computer",
     "plansHelp": "Claude Code of Codex met het abonnement van degene die de computer heeft gekoppeld. Geen sleutel nodig.",
     "partly": "{{name}} is klaar, maar een deel van wat je koos is niet opgeslagen. {{reason}}",
-    "partly_female": "{{name}} is klaar, maar een deel van wat je koos is niet opgeslagen. {{reason}}",
     "planNotSaved": "{{name}} is klaar, maar {{brain}} kon nu niet worden ingesteld. Kies het opnieuw bij Wie denkt, op de pagina van {{name}}.",
-    "planNotSaved_female": "{{name}} is klaar, maar {{brain}} kon nu niet worden ingesteld. Kies het opnieuw bij Wie denkt, op de pagina van {{name}}.",
     "lastSetup": "Start met de laatste keuze: {{setup}}.",
     "lastAutonomy": "{{value}}, zoals bij de laatste keuze. Uit: hij start met {{fallback}}.",
     "autoCost": "De kosten volgen elke taak",
@@ -13501,7 +13360,6 @@
     "budgetTitle": "Maandbudget",
     "budget": "Maandbudget (US$)",
     "budgetHelp": "Bij de limiet stopt {{name}} en meldt dat.",
-    "budgetHelp_female": "Bij de limiet stopt {{name}} en meldt dat.",
     "budgetInvalid": "Gebruik een waarde groter dan nul.",
     "budgetCapped": "Gebruikt de standaard van de werkruimte. Alleen een beheerder kan die verhogen.",
     "budgetCappedAmount": "Gebruikt de standaard van de werkruimte ({{amount}}). Alleen een beheerder kan die verhogen.",
@@ -14614,15 +14472,10 @@
     },
     "work": {
       "label": "Werk van {{name}}",
-      "label_female": "Werk van {{name}}",
       "runningTitle": "{{name}} werkt eraan",
-      "runningTitle_female": "{{name}} werkt eraan",
       "waitingTitle": "{{name}} wacht op jou",
-      "waitingTitle_female": "{{name}} wacht op jou",
       "stalledTitle": "{{name}} is gestopt {{when}}",
-      "stalledTitle_female": "{{name}} is gestopt {{when}}",
       "stalledText": "De taak ligt nog bij {{name}}, maar er loopt geen run.",
-      "stalledText_female": "De taak ligt nog bij {{name}}, maar er loopt geen run.",
       "started": "begonnen {{when}}",
       "starting": "Beginnen…",
       "stalled": "Vastgelopen {{when}}",
@@ -14696,7 +14549,6 @@
       "criteriaFound_one": "{{count}} acceptatiecriterium",
       "criteriaFound_other": "{{count}} acceptatiecriteria",
       "agentStarts": "{{name}} begint zodra de taak is gemaakt. Alles wat gevoelig is, vraagt om jouw goedkeuring.",
-      "agentStarts_female": "{{name}} begint zodra de taak is gemaakt. Alles wat gevoelig is, vraagt om jouw goedkeuring.",
       "agentStartsAll": "{{name}} begint zodra de taak is gemaakt, met de beschrijving, de criteria en de bijlagen. Alles wat gevoelig is, vraagt om jouw goedkeuring.",
       "titleShort": "Titel van de taak",
       "quickPlaceholder": "Beschrijf wat er nodig is. Plak screenshots, sleep bestanden. Regels die met “-” beginnen, worden acceptatiecriteria.",
@@ -14733,15 +14585,12 @@
       "hint": "Wordt opgeslagen als je het veld verlaat of op Esc drukt."
     },
     "askTitle": "Vraag {{name}} om deze taak te doen",
-    "askTitle_female": "Vraag {{name}} om deze taak te doen",
     "askText": "{{name}} leest wat hij nodig heeft, zet het plan hier in een reactie en voert het uit. Alles wat gevoelig is, zoals publiceren, vraagt om jouw goedkeuring.",
     "askText_female": "{{name}} leest wat zij nodig heeft, zet het plan hier in een reactie en voert het uit. Alles wat gevoelig is, zoals publiceren, vraagt om jouw goedkeuring.",
     "askFirst": "Help me de eerste taken van het team te maken.",
     "askButton": "Vraag {{name}}",
-    "askButton_female": "Vraag {{name}}",
     "askSection": "Vraag het een agent",
     "asked": "Verzoek verstuurd. {{name}} werkt in het gesprek over de taak, dat iedereen die de taak ziet kan volgen.",
-    "asked_female": "Verzoek verstuurd. {{name}} werkt in het gesprek over de taak, dat iedereen die de taak ziet kan volgen.",
     "notStarted": "{{name}} is niet begonnen.",
     "activity": "Activiteit",
     "noActivity": "Nog niets.",
@@ -16893,23 +16742,17 @@
   "editors": {
     "section": "Wie mag bewerken",
     "title": "Wie {{name}} mag bewerken",
-    "title_female": "Wie {{name}} mag bewerken",
     "mode": {
       "owner": "Alleen wie voor {{name}} zorgt",
-      "owner_female": "Alleen wie voor {{name}} zorgt",
       "people": "Ook bepaalde mensen of rollen"
     },
     "modeText": {
       "owner": "{{owner}} (eigenaar), beheerders en wie agents bewerkt en met {{name}} mag praten.",
-      "owner_female": "{{owner}} (eigenaar), beheerders en wie agents bewerkt en met {{name}} mag praten.",
       "noOwner": "Beheerders en wie agents bewerkt en met {{name}} mag praten.",
-      "noOwner_female": "Beheerders en wie agents bewerkt en met {{name}} mag praten.",
-      "people": "Kies wie er nog meer mag wijzigen hoe {{name}} werkt.",
-      "people_female": "Kies wie er nog meer mag wijzigen hoe {{name}} werkt."
+      "people": "Kies wie er nog meer mag wijzigen hoe {{name}} werkt."
     },
     "rolesHint": "Iedereen met de rol mag bewerken, ook wie hem later krijgt.",
     "note": "Bewerken betekent de instructies, rol, skills en routines van {{name}} wijzigen. Apps, budget en eigenaar blijven bij wie agents bewerkt.",
-    "note_female": "Bewerken betekent de instructies, rol, skills en routines van {{name}} wijzigen. Apps, budget en eigenaar blijven bij wie agents bewerkt.",
     "summary": {
       "owner": "Alleen wie voor hem zorgt",
       "owner_female": "Alleen wie voor haar zorgt"
@@ -16976,7 +16819,6 @@
     "ranSummary_one": "{{count}} regel {{language}} uitgevoerd · uitvoer {{size}}",
     "ranSummary_other": "{{count}} regels {{language}} uitgevoerd · uitvoer {{size}}",
     "show": "Bekijk de code van {{name}}",
-    "show_female": "Bekijk de code van {{name}}",
     "hide": "Code verbergen",
     "running": "{{name}} is bezig",
     "source": "Code ({{language}})",
@@ -17209,7 +17051,6 @@
       "hint": "Kiest per taak het model en de inspanning"
     },
     "sub": "Wie de antwoorden van {{name}} schrijft. Geldt voor elk gesprek.",
-    "sub_female": "Wie de antwoorden van {{name}} schrijft. Geldt voor elk gesprek.",
     "line": {
       "claude": "{{model}} op het Claude-abonnement",
       "chatgpt": "{{model}} op het ChatGPT-abonnement",
@@ -17248,7 +17089,6 @@
     "model": "Model (API)",
     "modelText": "Een AI-model via de API, met een sleutel van de werkruimte.",
     "countsBudget": "Telt mee voor het budget van {{name}}.",
-    "countsBudget_female": "Telt mee voor het budget van {{name}}.",
     "card": {
       "claude_code": "Claude Code",
       "codex": "Codex",
@@ -17336,7 +17176,6 @@
   },
   "computer": {
     "title": "Pc van {{name}}",
-    "title_female": "Pc van {{name}}",
     "machineHint": "Wie deze computer heeft gekoppeld, zet hem aan, uit of op pauze op de computer zelf.",
     "machineOffline": "Nu offline. Vraag degene die hem heeft gekoppeld om te controleren of hij aan staat en verbonden is.",
     "target": {
@@ -17491,8 +17330,7 @@
     "areaText": {
       "context": {
         "read": "Doorzoekt berichten, samenvattingen en feiten in de kanalen.",
-        "write": "Doorzoekt de context en houdt eigen notities bij.",
-        "write_female": "Doorzoekt de context en houdt eigen notities bij."
+        "write": "Doorzoekt de context en houdt eigen notities bij."
       },
       "drive": {
         "read": "Leest bestanden in Drive.",
@@ -23633,15 +23471,12 @@
     "title": "Browser",
     "agent": {
       "description": "Een browser alleen voor {{name}}, op deze computer. Opent sites, leest pagina's en vult formulieren in.",
-      "description_female": "Een browser alleen voor {{name}}, op deze computer. Opent sites, leest pagina's en vult formulieren in.",
       "use": "Mag de browser gebruiken",
       "useHelp": "Als {{name}} hulp nodig heeft om op een site in te loggen, vraagt de agent het je in de chat.",
-      "useHelp_female": "Als {{name}} hulp nodig heeft om op een site in te loggen, vraagt de agent het je in de chat.",
       "useUnavailable": "Nu niet beschikbaar op deze computer.",
       "useAdmins": "Alleen beheerders zetten dit aan of uit.",
       "sites": "Sites",
       "sitesHelp": "Waar {{name}} mag surfen.",
-      "sitesHelp_female": "Waar {{name}} mag surfen.",
       "any": "Elke site",
       "anyHelp": "Goed voor onderzoek en testen.",
       "only": "Alleen deze sites",
@@ -23692,20 +23527,16 @@
       "busy": "Iemand anders gebruikt dit profiel nu.",
       "failed": "Dat lukte niet. Probeer het opnieuw.",
       "agentChoice": "Welk browserprofiel gebruikt {{name}}?",
-      "agentChoice_female": "Welk browserprofiel gebruikt {{name}}?",
       "own": "Profiel van {{name}}",
-      "own_female": "Profiel van {{name}}",
       "ownText": "Alleen van hem, met de logins die hij doet",
       "ownText_female": "Alleen van haar, met de logins die zij doet",
       "default": "Standaard",
       "askMore": "Om een ander profiel vragen",
       "askHelp": "Een beheerder beslist welke profielen {{name}} mag gebruiken.",
-      "askHelp_female": "Een beheerder beslist welke profielen {{name}} mag gebruiken.",
       "asked": "Verzoek naar de beheerders gestuurd.",
       "waiting": "<who/> gebruikt {{profile}}",
       "waitingPerson": "{{person}} gebruikt {{profile}}",
       "waitingNext": "<who/> gaat vanzelf verder als {{holder}} klaar is",
-      "waitingNext_female": "<who/> gaat vanzelf verder als {{holder}} klaar is",
       "controlSub": "Browserprofiel · jij hebt de controle · de agents wachten",
       "controlSubOn": "Op {{machine}} · jij hebt de controle · de agents wachten",
       "loginTitle": "Inloggen in het profiel {{name}}",
@@ -23742,7 +23573,6 @@
       "stopConfirm": "De browser van {{name}} nu sluiten? Waar hij mee bezig was, stopt hier.",
       "stopConfirm_female": "De browser van {{name}} nu sluiten? Waar zij mee bezig was, stopt hier.",
       "stopped": "Browser van {{name}} gesloten.",
-      "stopped_female": "Browser van {{name}} gesloten.",
       "who": "Wie het mag gebruiken",
       "whoHelp": "Zet het per agent aan, op de pagina van elke agent.",
       "whoAny": "Mag de browser gebruiken · elke site",
@@ -23753,60 +23583,45 @@
     },
     "card": {
       "group": "Hulpvraag van {{name}} in de browser",
-      "group_female": "Hulpvraag van {{name}} in de browser",
       "where": "In de browser van {{name}}",
-      "where_female": "In de browser van {{name}}",
       "open": "Openen",
       "openHint": "Opent de pagina van {{name}} live. Wie hem als eerste opent, doet wat gevraagd is en drukt op Klaar.",
-      "openHint_female": "Opent de pagina van {{name}} live. Wie hem als eerste opent, doet wat gevraagd is en drukt op Klaar.",
       "helping": "{{name}} helpt",
       "helpingYou": "Jij helpt",
       "watch": "Meekijken",
       "continue": "Doorgaan",
       "doneBy": "Gedaan door {{name}} om {{time}}. {{agent}} las de pagina opnieuw en ging verder.",
-      "doneBy_female": "Gedaan door {{name}} om {{time}}. {{agent}} las de pagina opnieuw en ging verder.",
       "doneByYou": "Gedaan door jou om {{time}}. {{agent}} las de pagina opnieuw en ging verder.",
-      "doneByYou_female": "Gedaan door jou om {{time}}. {{agent}} las de pagina opnieuw en ging verder.",
       "failed": "Lukte niet.",
       "expired": "Niemand opende het op tijd. {{name}} stopte en liet het weten.",
-      "expired_female": "Niemand opende het op tijd. {{name}} stopte en liet het weten.",
       "cancelled": "Verzoek geannuleerd.",
       "withdrawn": "{{name}} heeft dit niet meer nodig.",
-      "withdrawn_female": "{{name}} heeft dit niet meer nodig.",
       "busy": "Iemand anders helpt al.",
       "openFailed": "Kon het nu niet openen. Probeer het opnieuw."
     },
     "live": {
       "docTitle": "{{name}} helpen",
-      "docTitle_female": "{{name}} helpen",
       "asked": "{{name}} vroeg",
       "askedIn": "{{name}} vroeg · {{where}}",
       "watching": "Je kijkt mee met {{name}}",
-      "watching_female": "Je kijkt mee met {{name}}",
       "inControl": "Jij hebt de controle",
       "otherInControlHelp": "Alleen meekijken. {{name}} doet wat gevraagd is.",
       "watchOnly": "Live",
       "takeover": "Overnemen",
       "takeoverHelp": "{{name}} wacht terwijl jij hem gebruikt.",
-      "takeoverHelp_female": "{{name}} wacht terwijl jij hem gebruikt.",
       "done": "Klaar",
       "handBack": "Teruggeven",
       "couldnt": "Het lukte niet",
       "close": "Sluiten",
       "reconnecting": "Opnieuw verbinden…",
       "graceHint": "Als je weggaat, wacht {{name}} 2 min",
-      "graceHint_female": "Als je weggaat, wacht {{name}} 2 min",
       "offline": "De computer van {{name}} staat uit of is offline.",
-      "offline_female": "De computer van {{name}} staat uit of is offline.",
       "noComputer": "{{name}} heeft geen gekoppelde computer.",
-      "noComputer_female": "{{name}} heeft geen gekoppelde computer.",
       "unavailable": "De browser kan nu niet getoond worden.",
       "forbidden": "Je kunt deze browser niet zien.",
       "ended": "Browser van {{name}} gesloten.",
-      "ended_female": "Browser van {{name}} gesloten.",
       "starting": "Pagina openen…",
       "page": "Pagina van {{name}}, live",
-      "page_female": "Pagina van {{name}}, live",
       "emulated": {
         "phone": "Telefoon · {{size}}",
         "tablet": "Tablet · {{size}}",
@@ -23831,11 +23646,9 @@
       },
       "doneTitle": "Klaar.",
       "doneText": "{{name}} controleert of het gelukt is en gaat verder. Je kunt dit scherm sluiten.",
-      "doneText_female": "{{name}} controleert of het gelukt is en gaat verder. Je kunt dit scherm sluiten.",
       "backToChat": "Terug naar de chat",
       "failTitle": "Wat is er gebeurd?",
       "failHelp": "Optioneel. {{name}} leest dit om te bepalen wat te doen.",
-      "failHelp_female": "Optioneel. {{name}} leest dit om te bepalen wat te doen.",
       "failPlaceholder": "Vertel het in je eigen woorden",
       "failReasons": {
         "code": "Er werd een code gevraagd op de telefoon van iemand anders",
@@ -23843,7 +23656,6 @@
         "blocked": "De site blokkeerde de toegang"
       },
       "failSend": "Naar {{name}} sturen",
-      "failSend_female": "Naar {{name}} sturen",
       "back": "Terug",
       "actionFailed": "Dat lukte niet. Probeer het opnieuw.",
       "notInControl": "Iemand anders heeft nu de controle.",
@@ -23885,29 +23697,20 @@
       "secureOn": "Tekst tonen",
       "secureOff": "Tekst verbergen (wachtwoord)",
       "group": "Browser van {{name}}",
-      "group_female": "Browser van {{name}}",
       "opening": "Browser openen…",
       "openingLong": "Browser van {{name}} openen…",
-      "openingLong_female": "Browser van {{name}} openen…",
       "openingHelp": "De eerste keer op deze computer kan het een minuut duren.",
       "stuck": "Kon de browser van {{name}} niet openen.",
-      "stuck_female": "Kon de browser van {{name}} niet openen.",
       "noAnswer": "De browser van {{name}} reageerde niet.",
-      "noAnswer_female": "De browser van {{name}} reageerde niet.",
       "stuckHelp": "Opnieuw proberen herstart de browser. Logins blijven bewaard.",
       "subWorking": "{{name}} · {{now}}",
       "subStarting": "{{name}} opent de browser",
       "subControl": "Jij hebt de controle · {{site}} · {{name}} vroeg",
-      "subControl_female": "Jij hebt de controle · {{site}} · {{name}} vroeg",
       "subControlAsked": "Jij hebt de controle · {{name}} vroeg",
-      "subControlAsked_female": "Jij hebt de controle · {{name}} vroeg",
       "subTakeover": "Jij hebt de controle · {{name}} wacht",
-      "subTakeover_female": "Jij hebt de controle · {{name}} wacht",
       "subOther": "{{person}} heeft de controle · jij kijkt mee",
       "subReconnect": "Opnieuw verbinden… {{name}} wacht 2 min",
-      "subReconnect_female": "Opnieuw verbinden… {{name}} wacht 2 min",
       "reconnectHelp": "Als je weggaat, wacht {{name}} 2 min.",
-      "reconnectHelp_female": "Als je weggaat, wacht {{name}} 2 min.",
       "collapse": "Inklappen",
       "takeover": "Overnemen",
       "stop": "Stoppen",
@@ -23917,30 +23720,23 @@
       "giveUp": "Opgeven",
       "otherHelp": "{{person}} heeft de controle. Jij kijkt mee.",
       "doneLine": "Klaar. {{name}} leest de pagina opnieuw en gaat verder.",
-      "doneLine_female": "Klaar. {{name}} leest de pagina opnieuw en gaat verder.",
       "openHere": "Hier openen",
       "openHereHint": "Opent in deze kaart, zonder de chat te verlaten.",
       "offline": "De computer van {{name}} staat uit of is offline.",
-      "offline_female": "De computer van {{name}} staat uit of is offline.",
       "offlineCloud": "De computer van {{name}} reageert nu niet.",
-      "offlineCloud_female": "De computer van {{name}} reageert nu niet.",
       "noComputer": "{{name}} heeft geen gekoppelde computer.",
-      "noComputer_female": "{{name}} heeft geen gekoppelde computer.",
       "noComputerCloud": "De computer van {{name}} wordt klaargezet.",
-      "noComputerCloud_female": "De computer van {{name}} wordt klaargezet.",
       "forbidden": "Je kunt deze browser niet zien.",
       "noRole": "Je rol geeft je geen toegang tot de browsers van agents.",
       "tooMany": "Te veel browsers tegelijk open. Deze verschijnt als er een andere sluit.",
       "unavailable": "De browser kan nu niet getoond worden. Opnieuw proberen…",
       "closed": "De browser van {{name}} is gesloten.",
-      "closed_female": "De browser van {{name}} is gesloten.",
       "closedHelp": "Logins blijven bewaard voor de volgende keer.",
       "closedControl": "Typ hierboven een adres om een site te openen.",
       "subClosed": "Gesloten",
       "subStuck": "Niet geopend · probeer opnieuw",
       "openBrowser": "Browser openen",
       "hiddenHelp": "Voor de privacy blijft het scherm verborgen tot het weer bij {{name}} is.",
-      "hiddenHelp_female": "Voor de privacy blijft het scherm verborgen tot het weer bij {{name}} is.",
       "subHidden": "{{person}} heeft de controle · scherm verborgen",
       "full": "Volledig scherm",
       "fullExit": "Volledig scherm sluiten",
@@ -23957,21 +23753,16 @@
       "go": "Openen",
       "goOpening": "{{site}} openen…",
       "goNotAllowed": "Dat valt buiten de sites die {{name}} mag openen.",
-      "goNotAllowed_female": "Dat valt buiten de sites die {{name}} mag openen.",
       "goBadAddress": "Dat lijkt geen adres. Probeer example.com.",
       "goFailed": "De site ging niet open. Controleer het adres.",
       "backTitle": "Teruggeven aan {{name}}",
-      "backTitle_female": "Teruggeven aan {{name}}",
       "backLabel": "Notitie voor {{name}}",
-      "backLabel_female": "Notitie voor {{name}}",
       "backPlaceholder": "Optioneel: iets wat {{name}} moet weten?",
-      "backPlaceholder_female": "Optioneel: iets wat {{name}} moet weten?",
       "addNote": "Notitie achterlaten"
     },
     "now": {
       "ready": "Klaar op {{computer}}",
-      "handedBack": "Teruggegeven aan {{name}}.",
-      "handedBack_female": "Teruggegeven aan {{name}}."
+      "handedBack": "Teruggegeven aan {{name}}."
     },
     "watch": {
       "title": "In de browser",
@@ -23979,7 +23770,6 @@
       "takeover": "Overnemen",
       "stop": "Stoppen",
       "stopAsk": "{{name}} stoppen?",
-      "stopAsk_female": "{{name}} stoppen?",
       "no": "Nee",
       "stopped": "Browser gestopt",
       "stoppedBy": "door jou · {{time}}",
@@ -24168,7 +23958,6 @@
   },
   "agentComputer": {
     "title": "Computer van {{name}}",
-    "title_female": "Computer van {{name}}",
     "open": "Openen",
     "openOf": "Computer van {{name}} openen",
     "help": "Hulp",
@@ -24201,54 +23990,41 @@
       "browserOff": "De browser staat uit op {{computer}}"
     },
     "screen": "Scherm van {{name}}, live",
-    "screen_female": "Scherm van {{name}}, live",
     "sub": {
       "watching": "Live · je kijkt mee",
       "working": "Live · {{name}} is aan het werk",
-      "working_female": "Live · {{name}} is aan het werk",
       "notAnswering": "Reageert niet",
       "offline": "Offline sinds {{time}}"
     },
     "ask": {
       "banner": "{{name}} heeft je nodig: “{{ask}}”",
-      "banner_female": "{{name}} heeft je nodig: “{{ask}}”",
-      "bannerOther": "{{name}} vroeg {{person}}: “{{ask}}”",
-      "bannerOther_female": "{{name}} vroeg {{person}}: “{{ask}}”"
+      "bannerOther": "{{name}} vroeg {{person}}: “{{ask}}”"
     },
     "state": {
       "opening": "Computer van {{name}} openen…",
-      "opening_female": "Computer van {{name}} openen…",
       "ready": "Klaar",
       "held": "{{name}} is even gepauzeerd",
-      "held_female": "{{name}} is even gepauzeerd",
       "heldHelp": "Niemand neemt het over tot de pauze voorbij is.",
       "paused": "{{computer}} is gepauzeerd tot {{time}}",
       "pausedPlain": "{{computer}} is gepauzeerd",
       "notAnsweringHelp": "Meestal is hij binnen een paar minuten terug. We zijn ermee bezig.",
       "offline": "{{computer}} is offline",
       "offlineHelpPlain": "{{name}} wacht tot de computer terug is.",
-      "offlineHelpPlain_female": "{{name}} wacht tot de computer terug is.",
       "noRoom": "{{computer}} toont al zoveel schermen als hij kan. Probeer het zo opnieuw.",
       "unavailable": "Het scherm van {{name}} kan nu niet getoond worden",
-      "unavailable_female": "Het scherm van {{name}} kan nu niet getoond worden",
       "unavailableHelp": "Probeer het zo opnieuw.",
       "screensOff": "Schermen staan uit op {{computer}}. Zet ze daar aan:",
       "screensOffOne": "De schermen staan uit op {{computer}}.",
       "screensMissing": "{{computer}} kan nog geen schermen tonen. Doe daar dit:",
       "outdated": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
-      "outdated_female": "Werk DougBot bij op {{computer}} om het scherm van {{name}} te zien.",
       "noScreen": "{{name}} heeft hier geen scherm om te tonen",
-      "noScreen_female": "{{name}} heeft hier geen scherm om te tonen",
       "noScreenHelp": "Sta het scherm of de browser toe bij Tools en toegang.",
       "noComputer": "Kies een computer voor {{name}}.",
-      "noComputer_female": "Kies een computer voor {{name}}.",
       "browserOff": "De browser van {{name}} staat uit op {{computer}}",
-      "browserOff_female": "De browser van {{name}} staat uit op {{computer}}",
       "forbidden": "Je kunt deze computer niet zien.",
       "noRole": "Je rol geeft je geen toegang tot de computers van agents."
     },
     "closeAsk": "{{name}} wacht 2 min tot je terug bent.",
-    "closeAsk_female": "{{name}} wacht 2 min tot je terug bent.",
     "openAccess": "Tools en toegang openen",
     "kept": {
       "title": "Blijft draaien",
@@ -25772,7 +25548,6 @@
       "aboutLine": "{{what}} ({{where}}) in het bestand tonen",
       "untitled": "Naamloos bestand",
       "ask": "Vraag het {{name}}",
-      "ask_female": "Vraag het {{name}}",
       "comment": {
         "button": "Reageren",
         "placeholder": "Vraag hier om een wijziging",
@@ -26690,9 +26465,7 @@
     "noCommentsClosed": "Geen opmerkingen bij deze versie.",
     "you": "Jij",
     "resolvedBy": "opgelost door {{name}} ✓",
-    "resolvedBy_female": "opgelost door {{name}} ✓",
     "sentTo": "naar {{name}} gestuurd",
-    "sentTo_female": "naar {{name}} gestuurd",
     "slide": "Dia {{n}}",
     "comment": "Opmerking in de video",
     "commentAt": "Opmerking op {{time}}",
@@ -28566,29 +28339,21 @@
     "consultation": {
       "answered": "{{name}} heeft geantwoord",
       "expired": "{{name}} antwoordde niet op tijd",
-      "expired_female": "{{name}} antwoordde niet op tijd",
       "failed": "{{name}} kon niet antwoorden",
-      "failed_female": "{{name}} kon niet antwoorden",
       "failedNote": "{{name}} kon het niet afmaken",
-      "failedNote_female": "{{name}} kon het niet afmaken",
       "asked": "{{name}} vroeg",
       "wrote": "{{name}} schreef",
       "answerOf": "Antwoord van {{name}}",
-      "answerOf_female": "Antwoord van {{name}}",
       "private": "Een gesprek alleen tussen {{from}} en {{to}}"
     },
     "consultGroup": {
       "progress": "{{done}} van {{total}}",
       "working": "{{name}} is aan het werk",
       "waitingApproval": "{{name}} wacht op een goedkeuring",
-      "waitingApproval_female": "{{name}} wacht op een goedkeuring",
       "waitingInput": "{{name}} wacht op een antwoord",
-      "waitingInput_female": "{{name}} wacht op een antwoord",
       "waitingComputer": "{{name}} wacht op de computer",
-      "waitingComputer_female": "{{name}} wacht op de computer",
       "waitingProvider": "{{name}}: de AI-aanbieder ligt eruit · probeert het vanzelf opnieuw",
       "waitingAgents": "{{name}} heeft een deel doorgegeven en wacht op antwoord",
-      "waitingAgents_female": "{{name}} heeft een deel doorgegeven en wacht op antwoord",
       "queued": "{{name}} staat in de rij"
     },
     "consultPair": {
@@ -28622,12 +28387,9 @@
       "originNoteDm": "{{from}} gaf {{to}} werk · {{time}}",
       "readOnly": "Alleen lezen.",
       "steer": "Wil je bijsturen? Praat dan met {{name}}.",
-      "steer_female": "Wil je bijsturen? Praat dan met {{name}}.",
       "talk": "Praat met {{name}}",
-      "talk_female": "Praat met {{name}}",
       "missing": "Dit gesprek is er niet meer.",
       "helping": "helpt {{name}}",
-      "helping_female": "helpt {{name}}",
       "see": "Gesprek bekijken",
       "relay": "Antwoord van {{name}}: {{excerpt}}. Gesprek bekijken"
     },
@@ -29068,7 +28830,6 @@
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Zeg hoi tegen {{name}}",
-    "sayHiAgent_female": "Zeg hoi tegen {{name}}",
     "sayHiPerson": "Zeg hoi tegen {{name}}",
     "sayHiChannel": "Zeg hoi in #{{channel}}",
     "sayHiText": "Vermeld een agent met @ en hij doet mee.",
@@ -29851,7 +29612,6 @@
     "noInstructions_female": "{{name}} heeft nog geen instructies. Vertel hoe zij moet werken.",
     "houseInstructions": "Werkt met de instructies van het Doug-team, die beschermd blijven. Wat je hier schrijft, komt erbij.",
     "savedToast": "Wijzigingen van {{name}} opgeslagen.",
-    "savedToast_female": "Wijzigingen van {{name}} opgeslagen.",
     "builtinName": "DougBot",
     "builtinNote": "ingebouwde rechten",
     "connectHint": "Diensten koppelen",
@@ -29863,9 +29623,7 @@
     "saved": "Opgeslagen",
     "instructions": "Werkwijze",
     "howWorks": "Hoe {{name}} werkt",
-    "howWorks_female": "Hoe {{name}} werkt",
     "instructionsHelp": "De context van {{org}} (wat het bedrijf doet, huisregels) staat in elk gesprek vóór deze instructies. Schrijf hier alleen wat specifiek voor {{name}} is.",
-    "instructionsHelp_female": "De context van {{org}} (wat het bedrijf doet, huisregels) staat in elk gesprek vóór deze instructies. Schrijf hier alleen wat specifiek voor {{name}} is.",
     "instructionsHelpPersonal": "Wat je over jezelf hebt verteld, staat in elk gesprek vóór deze instructies. Schrijf hier alleen wat specifiek voor {{name}} is.",
     "budgetUsed": "Budget gebruikt",
     "runsCount_one": "{{count}} run",
@@ -29887,7 +29645,6 @@
     "runTokens": "{{input}} in · {{cached}} uit cache · {{output}} uit",
     "runTokensTip": "{{input}} nieuwe invoertokens, {{cached}} uit de cache gelezen (goedkoper), {{output}} uitvoer",
     "budgetHelp": "Bij de limiet stopt {{name}} en meldt dat in het kanaal. {{ownerNote}}",
-    "budgetHelp_female": "Bij de limiet stopt {{name}} en meldt dat in het kanaal. {{ownerNote}}",
     "budgetDefaultChoice": "Standaard van de werkruimte ({{amount}})",
     "budgetOther": "Ander bedrag",
     "budgetDefaultHelp": "Leeg: de standaard van de werkruimte.",
@@ -29953,13 +29710,11 @@
     "commands": "Opdrachten",
     "report": "/rapport",
     "reportText": "{{name}} maakt een document",
-    "reportText_female": "{{name}} maakt een document",
     "reportInsert": "schrijf een rapport over",
     "routine": "/routine",
     "routineText": "elke week herhalen",
     "pc": "/pc",
     "pcText": "uitvoeren op de pc van {{name}}",
-    "pcText_female": "uitvoeren op de pc van {{name}}",
     "pcInsert": "voer dit uit op je pc:",
     "format": {
       "toolbar": "Opmaak",

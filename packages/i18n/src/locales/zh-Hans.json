@@ -779,14 +779,11 @@
     "notHelpful": "没帮助",
     "correct": "纠正回复",
     "correctTitle": "纠正 {{name}} 的回复",
-    "correctTitle_female": "纠正 {{name}} 的回复",
     "correctLabel": "应该是什么",
     "correctHelp": "这会成为 {{name}} 的一条经验。请具体说明：哪里错了，应该怎么做。",
-    "correctHelp_female": "这会成为 {{name}} 的一条经验。请具体说明：哪里错了，应该怎么做。",
     "correctPlaceholder": "例如：令牌在 15 分钟后过期，而不是 1 小时。",
     "sendCorrection": "发送纠正",
     "correctionSent": "纠正已发送。{{name}} 会从中学习。",
-    "correctionSent_female": "纠正已发送。{{name}} 会从中学习。",
     "sending": "发送中…",
     "notSentWhy": "未发送。{{why}}",
     "notSentUnknown": "出了点问题。",
@@ -855,9 +852,7 @@
     "ask": {
       "title": "询问智能体",
       "placeholder": "问 {{name}} 点什么",
-      "placeholder_female": "问 {{name}} 点什么",
       "label": "发给 {{name}} 的消息",
-      "label_female": "发给 {{name}} 的消息",
       "agent": "智能体",
       "send": "发送"
     },
@@ -1171,7 +1166,6 @@
     },
     "composer": {
       "agent": "和 {{name}} 聊聊",
-      "agent_female": "和 {{name}} 聊聊",
       "person": "和 {{name}} 聊聊",
       "channel": "和 {{name}} 聊聊",
       "group": "和群组聊聊"
@@ -1626,7 +1620,6 @@
       "disconnectNone": "{{computer}} 会退出登录并删除保存的相关内容。",
       "disconnected": "{{label}} 已断开。",
       "useFor": "也用于 {{name}}",
-      "useFor_female": "也用于 {{name}}",
       "useForMenu": "用于…",
       "useAll": "用于所有智能体",
       "useAllTitle": "将 {{plan}} 用于所有智能体",
@@ -2687,8 +2680,7 @@
       "codex": "Codex",
       "codexText": "Codex 在电脑上编写代码。",
       "agent": "{{name}}（智能体本身）",
-      "agentText": "{{name}} 直接在电脑上用自己的工具编写代码。",
-      "agentText_female": "{{name}} 直接在电脑上用自己的工具编写代码。"
+      "agentText": "{{name}} 直接在电脑上用自己的工具编写代码。"
     },
     "readOnlyNote": "你可以旁观。如需提出要求，请申请参与。",
     "items_other": "{{done}}/{{count}} 项",
@@ -3183,7 +3175,6 @@
         "codex": "Codex",
         "codexText": "在电脑上执行。",
         "agentText": "{{name}} 用自己的工具来做。",
-        "agentText_female": "{{name}} 用自己的工具来做。",
         "locked": "专项任务开始后无法更改。",
         "open": "专项任务开始前可以更改。",
         "saved": "由谁来做：{{name}}",
@@ -5061,91 +5052,58 @@
     "lines": {
       "reserving": {
         "atlas": "{{name}} 正在帮我们留一台",
-        "atlas_female": "{{name}} 正在帮我们留一台",
         "theo": "{{name}} 已经写上了我们的名字",
-        "theo_female": "{{name}} 已经写上了我们的名字",
-        "lia": "{{name}} 正在确认它完全归我们所有",
-        "lia_female": "{{name}} 正在确认它完全归我们所有"
+        "lia": "{{name}} 正在确认它完全归我们所有"
       },
       "ordering": {
         "ada": "{{name}} 申请了 {{gb}} GB 内存",
-        "ada_female": "{{name}} 申请了 {{gb}} GB 内存",
         "atlas": "{{name}} 订了一台全新的",
-        "atlas_female": "{{name}} 订了一台全新的",
-        "theo": "{{name}} 正在盯着订单",
-        "theo_female": "{{name}} 正在盯着订单"
+        "theo": "{{name}} 正在盯着订单"
       },
       "wiping": {
         "ada": "{{name}} 正在把它彻底擦干净",
-        "ada_female": "{{name}} 正在把它彻底擦干净",
         "atlas": "{{name}} 正在倒垃圾",
-        "atlas_female": "{{name}} 正在倒垃圾",
-        "lia": "{{name}} 正在检查没有留下旧东西",
-        "lia_female": "{{name}} 正在检查没有留下旧东西"
+        "lia": "{{name}} 正在检查没有留下旧东西"
       },
       "starting": {
         "atlas": "{{name}} 正在让它站起来",
-        "atlas_female": "{{name}} 正在让它站起来",
         "ada": "{{name}} 正在给引擎预热",
-        "ada_female": "{{name}} 正在给引擎预热",
-        "theo": "{{name}} 挥动了发车旗",
-        "theo_female": "{{name}} 挥动了发车旗"
+        "theo": "{{name}} 挥动了发车旗"
       },
       "booting": {
         "ada": "{{name}} 正在清点全部 {{gb}} GB 内存",
-        "ada_female": "{{name}} 正在清点全部 {{gb}} GB 内存",
         "atlas": "{{name}} 正在检查每个零件都在",
-        "atlas_female": "{{name}} 正在检查每个零件都在",
-        "theo": "{{name}} 正在让它安心加载",
-        "theo_female": "{{name}} 正在让它安心加载"
+        "theo": "{{name}} 正在让它安心加载"
       },
       "updating": {
         "lia": "{{name}} 正在获取最新更新",
-        "lia_female": "{{name}} 正在获取最新更新",
         "ada": "{{name}} 正在拧紧每一颗螺丝",
-        "ada_female": "{{name}} 正在拧紧每一颗螺丝",
-        "theo": "{{name}} 正在逐项核对更新",
-        "theo_female": "{{name}} 正在逐项核对更新"
+        "theo": "{{name}} 正在逐项核对更新"
       },
       "restarting": {
         "ada": "{{name}} 说这次重启很正常",
-        "ada_female": "{{name}} 说这次重启很正常",
         "atlas": "{{name}} 正在让更新生效",
-        "atlas_female": "{{name}} 正在让更新生效",
-        "theo": "{{name}} 正在数到十",
-        "theo_female": "{{name}} 正在数到十"
+        "theo": "{{name}} 正在数到十"
       },
       "network": {
         "lia": "{{name}} 正在布线",
-        "lia_female": "{{name}} 正在布线",
         "atlas": "{{name}} 正在确保它能找到我们",
-        "atlas_female": "{{name}} 正在确保它能找到我们",
-        "theo": "{{name}} 正在给它画一张地图",
-        "theo_female": "{{name}} 正在给它画一张地图"
+        "theo": "{{name}} 正在给它画一张地图"
       },
       "firewall": {
         "atlas": "{{name}} 正在锁好每一扇门",
-        "atlas_female": "{{name}} 正在锁好每一扇门",
         "lia": "{{name}} 在门口安排了保安",
-        "lia_female": "{{name}} 在门口安排了保安",
-        "theo": "{{name}} 正在拟定访客名单",
-        "theo_female": "{{name}} 正在拟定访客名单"
+        "theo": "{{name}} 正在拟定访客名单"
       },
       "installing": {
         "theo": "{{name}} 正在寻找应用",
-        "theo_female": "{{name}} 正在寻找应用",
         "lia": "{{name}} 正在拆开应用包",
-        "lia_female": "{{name}} 正在拆开应用包",
-        "ada": "{{name}} 正在摆好工具",
-        "ada_female": "{{name}} 正在摆好工具"
+        "ada": "{{name}} 正在摆好工具"
       },
       "connecting": {
         "ada": "{{name}} 正在等它第一声问候",
-        "ada_female": "{{name}} 正在等它第一声问候",
         "atlas": "{{name}} 正在交出钥匙",
-        "atlas_female": "{{name}} 正在交出钥匙",
-        "lia": "{{name}} 正在把它介绍给团队",
-        "lia_female": "{{name}} 正在把它介绍给团队"
+        "lia": "{{name}} 正在把它介绍给团队"
       }
     },
     "status": {
@@ -5163,7 +5121,6 @@
       "hide": "隐藏"
     },
     "agentWaiting": "电脑一就绪，{{name}} 就会开始使用。",
-    "agentWaiting_female": "电脑一就绪，{{name}} 就会开始使用。",
     "managedHint": "工作区自己的电脑：始终开机，每个智能体都有自己的用户。",
     "continue": "在此期间你可以继续操作。",
     "eta": {
@@ -5187,9 +5144,7 @@
     },
     "sub": {
       "control": "由你控制 · {{name}} 等待中",
-      "control_female": "由你控制 · {{name}} 等待中",
       "controlAsked": "由你控制 · {{name}} 请求了协助",
-      "controlAsked_female": "由你控制 · {{name}} 请求了协助",
       "hidden": "{{person}} 正在控制"
     },
     "state": {
@@ -5204,34 +5159,24 @@
     "returning": "正在交还给 {{name}}…",
     "clipboard": {
       "got": "在 {{name}} 的电脑上复制了：",
-      "got_female": "在 {{name}} 的电脑上复制了：",
       "copy": "复制",
       "copied": "已从 {{name}} 的电脑复制。",
-      "copied_female": "已从 {{name}} 的电脑复制。",
       "tooLong": "内容太长，无法粘贴到 {{name}} 的电脑上。最多 256 KB。",
-      "tooLong_female": "内容太长，无法粘贴到 {{name}} 的电脑上。最多 256 KB。",
-      "textOnly": "只能把文本粘贴到 {{name}} 的电脑上。",
-      "textOnly_female": "只能把文本粘贴到 {{name}} 的电脑上。"
+      "textOnly": "只能把文本粘贴到 {{name}} 的电脑上。"
     },
     "keyboard": {
       "label": "键盘",
-      "field": "在 {{name}} 的电脑上输入",
-      "field_female": "在 {{name}} 的电脑上输入"
+      "field": "在 {{name}} 的电脑上输入"
     },
     "seeWhole": "查看整个屏幕",
     "card": {
       "group": "{{name}} 在电脑上请求协助",
-      "group_female": "{{name}} 在电脑上请求协助",
       "where": "在 {{name}} 的屏幕上",
-      "where_female": "在 {{name}} 的屏幕上",
       "doneBy": "{{name}} 于 {{time}} 完成。{{agent}} 重新查看了屏幕并继续工作。",
-      "doneBy_female": "{{name}} 于 {{time}} 完成。{{agent}} 重新查看了屏幕并继续工作。",
-      "doneByYou": "你于 {{time}} 完成。{{agent}} 重新查看了屏幕并继续工作。",
-      "doneByYou_female": "你于 {{time}} 完成。{{agent}} 重新查看了屏幕并继续工作。"
+      "doneByYou": "你于 {{time}} 完成。{{agent}} 重新查看了屏幕并继续工作。"
     },
     "control": {
-      "notice": "{{name}} 电脑上的程序可以看到屏幕，以及你输入或粘贴的内容。",
-      "notice_female": "{{name}} 电脑上的程序可以看到屏幕，以及你输入或粘贴的内容。"
+      "notice": "{{name}} 电脑上的程序可以看到屏幕，以及你输入或粘贴的内容。"
     },
     "session": {
       "check": "安全检查",
@@ -5242,12 +5187,10 @@
       "noSite": "打开应用之前"
     },
     "inCard": {
-      "group": "{{name}} 的屏幕",
-      "group_female": "{{name}} 的屏幕"
+      "group": "{{name}} 的屏幕"
     },
     "watch": {
       "notice": "{{name}} 电脑上的程序可以看到屏幕，以及在那里输入或粘贴的任何内容。",
-      "notice_female": "{{name}} 电脑上的程序可以看到屏幕，以及在那里输入或粘贴的任何内容。",
       "step": {
         "desktop_open": "打开了 {{detail}}",
         "desktop_open_plain": "打开了一个应用",
@@ -5993,7 +5936,6 @@
     "replyHeading": "他何时回复",
     "replyHeading_female": "她何时回复",
     "replyAlone": "自主回复",
-    "replyAlone_female": "自主回复",
     "replyAloneHelp": "话题需要时就回复，无需 @",
     "replyAloneRules": "也会回复后续回复和追问",
     "replyAloneOff": "目前他只在被提及时回复",
@@ -6001,7 +5943,6 @@
     "replyMention": "被提及时",
     "replyMentionHelp": "只有有人输入 @{{handle}} 时才回复",
     "aloneLine": "会主动加入对话",
-    "aloneLine_female": "会主动加入对话",
     "mentionLine": "等待有人输入 @{{handle}}",
     "readOnly": "只有频道创建者和管理员可以更改成员。",
     "people": "成员",
@@ -7398,7 +7339,6 @@
       "opening": "正在打开 DougBot…",
       "changeBusiness": "点按更改",
       "hello": "你好，我是 {{name}}。",
-      "hello_female": "你好，我是 {{name}}。",
       "solo": "先只使用 Doug",
       "chooseTeam": "选择我的团队",
       "week": "规划本周日程",
@@ -8778,11 +8718,9 @@
       "asked": "请求已发送。{{name}} 会收到一个安装按钮。"
     },
     "titleFor": "为 {{name}} 连接 AI",
-    "titleFor_female": "为 {{name}} 连接 AI",
     "have": {
       "title": "已连接",
       "titleFor": "已为 {{name}} 连接",
-      "titleFor_female": "已为 {{name}} 连接",
       "other": "或连接其他",
       "manageKeys": "管理或删除密钥"
     },
@@ -8931,7 +8869,6 @@
       "free": "OpenCode 的免费模型",
       "freeLower": "OpenCode 的免费模型",
       "one": "{{name}} 专用的账号",
-      "one_female": "{{name}} 专用的账号",
       "each": "每个智能体专用的账号"
     },
     "popup": {
@@ -8969,7 +8906,6 @@
       "signedOut": "{{label}} 在这里已退出登录。重新登录后，它的智能体会继续使用它。"
     },
     "signInFor": "为 {{name}} 登录",
-    "signInFor_female": "为 {{name}} 登录",
     "doneAll": "{{names}} 现在用 {{label}} 思考。",
     "otherAccount": {
       "claude_code": "Claude 登录的是 {{email}}，而不是 {{account}}。请在 Claude 页面退出登录后重试。",
@@ -9414,7 +9350,6 @@
     "inChannel": "#{{name}} 中",
     "inHere": "这个对话中",
     "blocked": "无法呼叫 <b>{{name}}</b>",
-    "blocked_female": "无法呼叫 <b>{{name}}</b>",
     "routineRead": "无法呼叫 <b>{{name}}</b>：这个例行工作只查看和告知",
     "routinePost": "没有呼叫 <b>{{name}}</b>：只查看和告知的例行工作不会唤醒任何人",
     "outside": "不在{{place}}",
@@ -11174,11 +11109,9 @@
     "clickNoteAhead": "现在批准即涵盖{{when}}。",
     "details": "详情",
     "running": "已批准。{{name}} 正在执行",
-    "running_female": "已批准。{{name}} 正在执行",
     "refuseLabel": "为什么不行？",
     "refusePlaceholder": "可选",
     "refuseLearn": "会成为 {{name}} 记忆中的一条经验",
-    "refuseLearn_female": "会成为 {{name}} 记忆中的一条经验",
     "back": "返回",
     "refuseConfirm": "拒绝并说明",
     "refused": "已拒绝。{{name}} 知道原因了。",
@@ -11242,7 +11175,6 @@
       "trail": "来龙去脉",
       "asked": "请求审批",
       "history": "{{name}} 在这类操作上的历史",
-      "history_female": "{{name}} 在这类操作上的历史",
       "historyCount": "{{count}} 次中批准了 {{ok}} 次",
       "noHistory": "第一次这类请求。",
       "deciders": "谁可以决定",
@@ -11254,7 +11186,6 @@
       "viewChannel": "在 #{{channel}} 中查看对话",
       "openPr": "在 GitHub 上打开 PR",
       "runningLine": "{{name}} 正在执行下面这项操作。",
-      "runningLine_female": "{{name}} 正在执行下面这项操作。",
       "done": "完成",
       "failed": "操作失败",
       "failedLine": "操作没有完成。请让 {{name}} 看看发生了什么并再试一次。",
@@ -11621,7 +11552,6 @@
         "only": "浏览部分网站"
       },
       "offline": "{{computer}} 已离线。恢复后 {{name}} 会再次回复。",
-      "offline_female": "{{computer}} 已离线。恢复后 {{name}} 会再次回复。",
       "open": {
         "brain": "更换思考方式",
         "computer": "更换他的工作位置",
@@ -11630,20 +11560,13 @@
       },
       "saved": {
         "brain": "{{name}} 现在使用 {{brain}} 思考。",
-        "brain_female": "{{name}} 现在使用 {{brain}} 思考。",
         "brainMoved": "{{name}} 现在在 {{computer}} 上工作，并使用 {{brain}} 思考。",
-        "brainMoved_female": "{{name}} 现在在 {{computer}} 上工作，并使用 {{brain}} 思考。",
         "account": "{{name}} 现在使用 {{account}} 账号。",
-        "account_female": "{{name}} 现在使用 {{account}} 账号。",
         "computer": "{{name}} 现在在 {{computer}} 上工作。",
-        "computer_female": "{{name}} 现在在 {{computer}} 上工作。",
         "none": "{{name}} 现在没有电脑。",
-        "none_female": "{{name}} 现在没有电脑。",
         "browserOn": "{{name}} 现在可以浏览网站了。",
-        "browserOn_female": "{{name}} 现在可以浏览网站了。",
         "browserWaiting": "在 {{computer}} 上还差一步，就在这句话下方。",
         "browserOff": "{{name}} 不再浏览网站。",
-        "browserOff_female": "{{name}} 不再浏览网站。",
         "sites": "网站已更新。"
       },
       "failed": "无法保存，请重试。",
@@ -11651,7 +11574,6 @@
       "brain": {
         "model": "API 密钥",
         "modelText": "按用量付费，计入 {{name}} 的预算。",
-        "modelText_female": "按用量付费，计入 {{name}} 的预算。",
         "planText": "使用你的 {{plan}} 套餐",
         "planTextOf": "使用 {{owner}} 的 {{plan}} 套餐",
         "moves": "将转到 {{computer}}",
@@ -11893,7 +11815,6 @@
       },
       "computer": {
         "title": "{{name}} 在哪里工作？",
-        "title_female": "{{name}} 在哪里工作？",
         "sub": "他运行程序和存放文件的地方。",
         "sub_female": "她运行程序和存放文件的地方。",
         "online": "在线",
@@ -11904,13 +11825,11 @@
         "onlyModel": "仅通过 API",
         "alsoBrain": "改回通过 API 思考（那里没有 {{brain}}）",
         "alsoOffline": "它已离线：恢复前，{{name}} 会等待",
-        "alsoOffline_female": "它已离线：恢复前，{{name}} 会等待",
         "connect": "连接其他电脑",
         "useMachine": "使用 {{computer}}"
       },
       "browserDialog": {
         "title": "{{name}} 可以浏览网站吗？",
-        "title_female": "{{name}} 可以浏览网站吗？",
         "sub": "用于搜索、打开网页和填写表单。",
         "any": "任何网站",
         "anyText": "适合做调研",
@@ -11919,7 +11838,6 @@
         "off": "不浏览",
         "offText": "工作时不打开网站",
         "moves": "{{name}} 将转到有浏览器的 {{computer}}。",
-        "moves_female": "{{name}} 将转到有浏览器的 {{computer}}。",
         "noComputer": "浏览器在已连接的电脑上运行。连接一台电脑即可使用。",
         "admins": "只有管理员可以开启或关闭。你可以更改网站。",
         "noComputerCloud": "浏览器在 {{computer}} 上，电脑一就绪即可使用。"
@@ -11938,11 +11856,9 @@
         "tools": "工具",
         "commands": "命令"
       },
-      "offlineCloud": "{{computer}} 无响应，我们正在处理。恢复后 {{name}} 会再次回复。",
-      "offlineCloud_female": "{{computer}} 无响应，我们正在处理。恢复后 {{name}} 会再次回复。"
+      "offlineCloud": "{{computer}} 无响应，我们正在处理。恢复后 {{name}} 会再次回复。"
     },
     "tabsLabel": "{{name}} 的分区",
-    "tabsLabel_female": "{{name}} 的分区",
     "tabs": {
       "overview": "概览",
       "instructions": "工作方式",
@@ -12017,14 +11933,11 @@
     },
     "readOnly": {
       "member": "你可以查看 {{name}} 的工作方式。只有管理员可以编辑。",
-      "member_female": "你可以查看 {{name}} 的工作方式。只有管理员可以编辑。",
       "memberKeeper": "你可以查看 {{name}} 的工作方式。只有 {{keeper}} 可以编辑。",
       "memberPersonal": "你可以查看 {{name}} 的工作方式。只有管理这里的人可以编辑。",
       "memberOwner": "你可以查看 {{name}} 的工作方式。可编辑的人：管理员和 {{owner}}（所有者）。",
-      "memberOwner_female": "你可以查看 {{name}} 的工作方式。可编辑的人：管理员和 {{owner}}（所有者）。",
       "memberOwnerPersonal": "你可以查看 {{name}} 的工作方式。可编辑的人：{{owner}}（所有者）和管理这里的人。",
       "owner": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、频道和电脑。其余的只有管理员可以更改。",
-      "owner_female": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、频道和电脑。其余的只有管理员可以更改。",
       "ownerKeeper": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、群组对话和电脑。其余的只有 {{keeper}} 可以更改。",
       "ownerPersonal": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、群组对话和电脑。其余的只有管理这里的人可以更改。",
       "ownerAccess": "只有管理员可以授予或收回权限和仓库。",
@@ -12066,7 +11979,6 @@
       "proposes_female": "{{name}} 提议修改她的指令",
       "review": "查看",
       "does": "{{name}} 做什么",
-      "does_female": "{{name}} 做什么",
       "readAll": "阅读全部",
       "recent": "近期工作",
       "seeAll": "查看全部",
@@ -12138,7 +12050,6 @@
       "full": "打开完整记忆",
       "accepted": "已接受更改，指令已更新。",
       "refused": "已拒绝提议。{{name}} 记下了原因。",
-      "refused_female": "已拒绝提议。{{name}} 记下了原因。",
       "decides": "由 {{who}} 决定。",
       "adminDecides": "由管理员决定。",
       "learned": "它学到的内容",
@@ -12165,7 +12076,6 @@
       "removeRule": "移除",
       "ruleRemoved": "规则已移除。如需恢复，可在“已归档”中找到。",
       "playbook": "{{name}} 的工作方式",
-      "playbook_female": "{{name}} 的工作方式",
       "playbookNote": "它为自己保留的工作方法。不会出现在聊天中。从外部获得且再也没用过的会自动移走，保留在“已归档”中。",
       "details": "技术细节",
       "skills": "它创建的技能",
@@ -12269,7 +12179,6 @@
       "unavailable": "此服务器暂不支持智能体电脑。",
       "folders": "电脑上的文件夹",
       "foldersOwn": "只使用自己的文件夹。",
-      "foldersOwn_female": "只使用自己的文件夹。",
       "foldersMore": "除了自己的文件夹，他还使用这些：",
       "foldersMore_female": "除了自己的文件夹，她还使用这些：",
       "foldersUnknown": "{{machine}} 还没有报告允许的文件夹。",
@@ -12301,28 +12210,21 @@
     },
     "archive": {
       "action": "归档 {{name}}",
-      "action_female": "归档 {{name}}",
       "button": "归档",
       "help": "从智能体列表和频道中移除，例行工作会停止。对话、记忆和历史记录都会保留。",
       "title": "归档 {{name}}？",
-      "title_female": "归档 {{name}}？",
       "text": "{{name}} 会从智能体列表和频道中移除，例行工作会停止。对话、记忆和历史记录都会保留。",
-      "text_female": "{{name}} 会从智能体列表和频道中移除，例行工作会停止。对话、记忆和历史记录都会保留。",
-      "done": "{{name}} 已归档。",
-      "done_female": "{{name}} 已归档。"
+      "done": "{{name}} 已归档。"
     },
     "delete": {
       "action": "删除 {{name}}",
-      "action_female": "删除 {{name}}",
       "button": "删除",
       "help": "永久删除。它的消息会保留，并显示它的名称和头像。",
       "title": "永久删除 {{name}}？",
-      "title_female": "永久删除 {{name}}？",
       "goes": "立即删除：指令、记忆、例行工作、权限、预算、频道，以及它在电脑上的登录。",
       "stays": "保留：它的消息和话题（显示它的名称和头像），以及报表中的用量。",
       "typeName": "输入 {{name}} 以确认",
-      "done": "{{name}} 已删除。",
-      "done_female": "{{name}} 已删除。"
+      "done": "{{name}} 已删除。"
     },
     "leave": {
       "title": "不保存就离开？",
@@ -12332,14 +12234,11 @@
     },
     "files": {
       "title": "{{name}} 的文件",
-      "title_female": "{{name}} 的文件",
       "subtitle": "{{name}} 创建或修改的 Drive 文件，最新的在前。",
-      "subtitle_female": "{{name}} 创建或修改的 Drive 文件，最新的在前。",
       "drive": "打开 Drive",
       "search": "搜索文件或频道",
       "all": "全部",
       "changedOther": "{{owner}} 的文件，由 {{name}} 修改",
-      "changedOther_female": "{{owner}} 的文件，由 {{name}} 修改",
       "empty": "可以让它做报告、表格或文档",
       "emptyText": "{{name}} 在对话中交付的内容都保存在这里。",
       "ask": "请它做文件",
@@ -12348,7 +12247,6 @@
     },
     "panel": {
       "label": "{{name}} 的资料",
-      "label_female": "{{name}} 的资料",
       "expand": "打开完整页面"
     },
     "saveBar": {
@@ -12534,16 +12432,12 @@
   },
   "agentSetup": {
     "greeting": "你好，{{person}}。我是{{name}}。",
-    "greeting_female": "你好，{{person}}。我是{{name}}。",
     "greetingRole": "你好，{{person}}。我是新来的{{role}}智能体{{name}}。",
-    "greetingRole_female": "你好，{{person}}。我是新来的{{role}}智能体{{name}}。",
     "asked": "你让我：“{{what}}”。",
     "lead": "开始之前，请帮我做几件小事：",
     "title": "开始之前",
     "ready": "我准备好了。",
-    "ready_female": "我准备好了。",
     "titleProfile": "让{{name}}开始之前",
-    "titleProfile_female": "让{{name}}开始之前",
     "count": "{{done}}/{{total}}",
     "change": "更改",
     "switch": "切换",
@@ -12566,7 +12460,6 @@
       "done": "我使用{{apps}}",
       "doneNone": "暂时不用应用",
       "title": "{{name}}可以使用的应用",
-      "title_female": "{{name}}可以使用的应用",
       "desc": "读取不会改动任何内容。发送、删除和付款需要你的批准。",
       "ok_other": "允许 {{count}} 个应用",
       "okNone": "不用应用，继续",
@@ -12582,7 +12475,6 @@
       "done": "我在{{channels}}",
       "doneNone": "我只留在我们的私聊里",
       "title": "{{name}}在哪里工作",
-      "title_female": "{{name}}在哪里工作",
       "desc": "有人在那里叫它时，它会回答。私聊始终有效。",
       "okNone": "仅限私聊",
       "okOne": "加入{{channel}}",
@@ -12594,13 +12486,11 @@
       "todoDescBlank": "我从你写的内容开始。",
       "done": "我按你的方式工作",
       "title": "{{name}}怎么工作",
-      "title_female": "{{name}}怎么工作",
       "desc": "就像写给团队新人那样写。",
       "descPersonal": "就像写给第一次帮你的人那样写。",
       "instructions": "工作方式",
       "budget": "每月上限",
       "budgetHelp": "达到 80% 时我们会通知你。达到上限后，它会暂停并告诉你。",
-      "budgetHelp_female": "达到 80% 时我们会通知你。达到上限后，它会暂停并告诉你。",
       "more": "更多选项",
       "model": "模型"
     },
@@ -14079,15 +13969,10 @@
     },
     "work": {
       "label": "{{name}} 的工作",
-      "label_female": "{{name}} 的工作",
       "runningTitle": "{{name}} 正在处理",
-      "runningTitle_female": "{{name}} 正在处理",
       "waitingTitle": "{{name}} 在等你",
-      "waitingTitle_female": "{{name}} 在等你",
       "stalledTitle": "{{name}} 于 {{when}} 停止",
-      "stalledTitle_female": "{{name}} 于 {{when}} 停止",
       "stalledText": "任务仍由 {{name}} 负责，但目前没有运行。",
-      "stalledText_female": "任务仍由 {{name}} 负责，但目前没有运行。",
       "started": "开始于 {{when}}",
       "starting": "正在开始…",
       "stalled": "{{when}} 停滞",
@@ -14160,7 +14045,6 @@
       "intro": "接手的人，无论是成员还是智能体，都会和进度一起显示在看板上。",
       "criteriaFound_other": "{{count}} 条验收标准",
       "agentStarts": "任务一创建，{{name}} 就会开始。任何敏感操作都会先请你审批。",
-      "agentStarts_female": "任务一创建，{{name}} 就会开始。任何敏感操作都会先请你审批。",
       "agentStartsAll": "任务一创建，{{name}} 就会带着描述、验收标准和附件开始。任何敏感操作都会先请你审批。",
       "titleShort": "任务标题",
       "quickPlaceholder": "写下需要做什么。可以粘贴截图、拖入文件。以“-”开头的行会成为验收标准。",
@@ -14196,15 +14080,11 @@
       "hint": "离开输入框或按 Esc 时保存。"
     },
     "askTitle": "请 {{name}} 完成这个任务",
-    "askTitle_female": "请 {{name}} 完成这个任务",
     "askText": "{{name}} 会阅读所需内容，在这里评论计划并完成它。任何敏感操作（比如发布）都会先请你审批。",
-    "askText_female": "{{name}} 会阅读所需内容，在这里评论计划并完成它。任何敏感操作（比如发布）都会先请你审批。",
     "askFirst": "帮我创建团队的第一批任务。",
     "askButton": "请 {{name}} 处理",
-    "askButton_female": "请 {{name}} 处理",
     "askSection": "询问智能体",
     "asked": "请求已发送。{{name}} 在任务的对话里工作，能看到这个任务的人都能跟进。",
-    "asked_female": "请求已发送。{{name}} 在任务的对话里工作，能看到这个任务的人都能跟进。",
     "notStarted": "{{name}} 没有开始。",
     "activity": "动态",
     "noActivity": "还没有内容。",
@@ -16312,26 +16192,19 @@
   "editors": {
     "section": "谁可以编辑",
     "title": "谁可以编辑 {{name}}",
-    "title_female": "谁可以编辑 {{name}}",
     "mode": {
       "owner": "仅 {{name}} 的负责人",
-      "owner_female": "仅 {{name}} 的负责人",
       "people": "也包括部分成员或角色"
     },
     "modeText": {
       "owner": "{{owner}}（所有者）、管理员，以及能编辑智能体且能和 {{name}} 对话的人可以编辑。",
-      "owner_female": "{{owner}}（所有者）、管理员，以及能编辑智能体且能和 {{name}} 对话的人可以编辑。",
       "noOwner": "管理员，以及能编辑智能体且能和 {{name}} 对话的人可以编辑。",
-      "noOwner_female": "管理员，以及能编辑智能体且能和 {{name}} 对话的人可以编辑。",
-      "people": "选择还有谁可以更改 {{name}} 的工作方式。",
-      "people_female": "选择还有谁可以更改 {{name}} 的工作方式。"
+      "people": "选择还有谁可以更改 {{name}} 的工作方式。"
     },
     "rolesHint": "拥有该角色的人都可以编辑，包括之后获得该角色的人。",
     "note": "编辑指的是更改 {{name}} 的指令、角色、技能和例行工作。应用、预算和所有者仍由能编辑智能体的人管理。",
-    "note_female": "编辑指的是更改 {{name}} 的指令、角色、技能和例行工作。应用、预算和所有者仍由能编辑智能体的人管理。",
     "summary": {
-      "owner": "仅负责人",
-      "owner_female": "仅负责人"
+      "owner": "仅负责人"
     },
     "change": "更改",
     "saved": "已保存可以编辑 {{name}} 的人",
@@ -16394,7 +16267,6 @@
   "code": {
     "ranSummary_other": "运行了 {{count}} 行 {{language}} 代码 · 输出 {{size}}",
     "show": "查看 {{name}} 的代码",
-    "show_female": "查看 {{name}} 的代码",
     "hide": "隐藏代码",
     "running": "{{name}} 正在运行",
     "source": "代码（{{language}}）",
@@ -16627,7 +16499,6 @@
       "hint": "为每项任务选择模型和投入程度"
     },
     "sub": "谁来撰写 {{name}} 的回答。适用于所有对话。",
-    "sub_female": "谁来撰写 {{name}} 的回答。适用于所有对话。",
     "line": {
       "claude": "Claude 套餐上的 {{model}}",
       "chatgpt": "ChatGPT 套餐上的 {{model}}",
@@ -16666,7 +16537,6 @@
     "model": "模型（API）",
     "modelText": "通过 API 使用的 AI 模型，使用工作区密钥。",
     "countsBudget": "计入 {{name}} 的预算。",
-    "countsBudget_female": "计入 {{name}} 的预算。",
     "card": {
       "claude_code": "Claude Code",
       "codex": "Codex",
@@ -16754,7 +16624,6 @@
   },
   "computer": {
     "title": "{{name}} 的电脑",
-    "title_female": "{{name}} 的电脑",
     "machineHint": "这台电脑由连接它的人在电脑本机上开机、关机和暂停。",
     "machineOffline": "目前离线。请让连接它的人检查它是否已开机并联网。",
     "target": {
@@ -16896,8 +16765,7 @@
     "areaText": {
       "context": {
         "read": "搜索频道中的消息、摘要和事实。",
-        "write": "搜索上下文，并记录自己的笔记。",
-        "write_female": "搜索上下文，并记录自己的笔记。"
+        "write": "搜索上下文，并记录自己的笔记。"
       },
       "drive": {
         "read": "读取 Drive 文件。",
@@ -20736,9 +20604,7 @@
       "readOnlyNobody": "只有管理员可以更改这台电脑允许的内容。",
       "agents": "使用这台电脑的智能体",
       "agentFolders": "使用 {{folders}} 和自己的文件夹",
-      "agentFolders_female": "使用 {{folders}} 和自己的文件夹",
-      "agentOwnFolder": "只使用自己的文件夹",
-      "agentOwnFolder_female": "只使用自己的文件夹"
+      "agentOwnFolder": "只使用自己的文件夹"
     },
     "shared": {
       "title": "共享文件夹",
@@ -22964,15 +22830,12 @@
     "title": "浏览器",
     "agent": {
       "description": "这台电脑上专供 {{name}} 使用的浏览器。它可以打开网站、阅读网页和填写表单。",
-      "description_female": "这台电脑上专供 {{name}} 使用的浏览器。它可以打开网站、阅读网页和填写表单。",
       "use": "可以使用浏览器",
       "useHelp": "需要帮忙登录某个网站时，{{name}} 会在聊天中问你。",
-      "useHelp_female": "需要帮忙登录某个网站时，{{name}} 会在聊天中问你。",
       "useUnavailable": "这台电脑目前不可用。",
       "useAdmins": "只有管理员可以开启或关闭。",
       "sites": "网站",
       "sitesHelp": "{{name}} 可以浏览的网站。",
-      "sitesHelp_female": "{{name}} 可以浏览的网站。",
       "any": "任何网站",
       "anyHelp": "适合调研和测试。",
       "only": "仅限这些网站",
@@ -23021,20 +22884,16 @@
       "busy": "其他人正在使用这个配置文件。",
       "failed": "没有成功，请重试。",
       "agentChoice": "{{name}} 使用哪个浏览器配置文件？",
-      "agentChoice_female": "{{name}} 使用哪个浏览器配置文件？",
       "own": "{{name}} 的配置文件",
-      "own_female": "{{name}} 的配置文件",
       "ownText": "仅限他自己，使用他自己的登录",
       "ownText_female": "仅限她自己，使用她自己的登录",
       "default": "默认",
       "askMore": "申请其他配置文件",
       "askHelp": "由管理员决定 {{name}} 可以使用哪些配置文件。",
-      "askHelp_female": "由管理员决定 {{name}} 可以使用哪些配置文件。",
       "asked": "已向管理员发送请求。",
       "waiting": "<who/> 正在使用 {{profile}}",
       "waitingPerson": "{{person}} 正在使用 {{profile}}",
       "waitingNext": "{{holder}} 用完后，<who/> 会自动继续",
-      "waitingNext_female": "{{holder}} 用完后，<who/> 会自动继续",
       "controlSub": "浏览器配置文件 · 由你控制 · 智能体在等待",
       "controlSubOn": "在 {{machine}} 上 · 你在操作 · 智能体在等待",
       "loginTitle": "登录配置文件 {{name}}",
@@ -23070,7 +22929,6 @@
       "stopConfirm": "现在关闭 {{name}} 的浏览器？他正在做的事会就此停止。",
       "stopConfirm_female": "现在关闭 {{name}} 的浏览器？她正在做的事会就此停止。",
       "stopped": "{{name}} 的浏览器已关闭。",
-      "stopped_female": "{{name}} 的浏览器已关闭。",
       "who": "谁可以使用",
       "whoHelp": "在每个智能体的页面上分别开启。",
       "whoAny": "可以使用浏览器 · 任何网站",
@@ -23081,60 +22939,45 @@
     },
     "card": {
       "group": "{{name}} 在浏览器中的求助",
-      "group_female": "{{name}} 在浏览器中的求助",
       "where": "在 {{name}} 的浏览器中",
-      "where_female": "在 {{name}} 的浏览器中",
       "open": "打开",
       "openHint": "实时打开 {{name}} 的页面。最先打开的人完成请求的事，然后点击“完成”。",
-      "openHint_female": "实时打开 {{name}} 的页面。最先打开的人完成请求的事，然后点击“完成”。",
       "helping": "{{name}} 正在帮忙",
       "helpingYou": "你正在帮忙",
       "watch": "观看",
       "continue": "继续",
       "doneBy": "{{name}} 于 {{time}} 完成。{{agent}} 重新读取了页面并继续工作。",
-      "doneBy_female": "{{name}} 于 {{time}} 完成。{{agent}} 重新读取了页面并继续工作。",
       "doneByYou": "你于 {{time}} 完成。{{agent}} 重新读取了页面并继续工作。",
-      "doneByYou_female": "你于 {{time}} 完成。{{agent}} 重新读取了页面并继续工作。",
       "failed": "没有成功。",
       "expired": "没有人及时打开。{{name}} 已停止并告知。",
-      "expired_female": "没有人及时打开。{{name}} 已停止并告知。",
       "cancelled": "请求已取消。",
       "withdrawn": "{{name}} 不再需要这个了。",
-      "withdrawn_female": "{{name}} 不再需要这个了。",
       "busy": "已有其他人在帮忙。",
       "openFailed": "暂时无法打开，请重试。"
     },
     "live": {
       "docTitle": "帮助 {{name}}",
-      "docTitle_female": "帮助 {{name}}",
       "asked": "{{name}} 请求",
       "askedIn": "{{name}} 请求 · {{where}}",
       "watching": "正在观看 {{name}}",
-      "watching_female": "正在观看 {{name}}",
       "inControl": "由你控制",
       "otherInControlHelp": "仅观看。{{name}} 正在完成请求的事。",
       "watchOnly": "实时",
       "takeover": "接管",
       "takeoverHelp": "你使用时 {{name}} 会等待。",
-      "takeoverHelp_female": "你使用时 {{name}} 会等待。",
       "done": "完成",
       "handBack": "交还",
       "couldnt": "我没能完成",
       "close": "关闭",
       "reconnecting": "正在重新连接…",
       "graceHint": "如果你离开，{{name}} 会等 2 分钟",
-      "graceHint_female": "如果你离开，{{name}} 会等 2 分钟",
       "offline": "{{name}} 的电脑已关机或离线。",
-      "offline_female": "{{name}} 的电脑已关机或离线。",
       "noComputer": "{{name}} 没有已连接的电脑。",
-      "noComputer_female": "{{name}} 没有已连接的电脑。",
       "unavailable": "暂时无法显示浏览器。",
       "forbidden": "你无法查看这个浏览器。",
       "ended": "{{name}} 的浏览器已关闭。",
-      "ended_female": "{{name}} 的浏览器已关闭。",
       "starting": "正在打开页面…",
       "page": "{{name}} 的页面，实时",
-      "page_female": "{{name}} 的页面，实时",
       "emulated": {
         "phone": "手机 · {{size}}",
         "tablet": "平板 · {{size}}",
@@ -23158,11 +23001,9 @@
       },
       "doneTitle": "完成。",
       "doneText": "{{name}} 会确认是否成功，然后继续。你可以关闭这个界面了。",
-      "doneText_female": "{{name}} 会确认是否成功，然后继续。你可以关闭这个界面了。",
       "backToChat": "返回聊天",
       "failTitle": "发生了什么？",
       "failHelp": "可选。{{name}} 会根据这段内容决定下一步。",
-      "failHelp_female": "可选。{{name}} 会根据这段内容决定下一步。",
       "failPlaceholder": "用你自己的话说说",
       "failReasons": {
         "code": "需要别人手机上的验证码",
@@ -23170,7 +23011,6 @@
         "blocked": "网站拒绝了访问"
       },
       "failSend": "发送给 {{name}}",
-      "failSend_female": "发送给 {{name}}",
       "back": "返回",
       "actionFailed": "没有成功，请重试。",
       "notInControl": "现在由其他人控制。",
@@ -23212,29 +23052,20 @@
       "secureOn": "显示文本",
       "secureOff": "隐藏文本（密码）",
       "group": "{{name}} 的浏览器",
-      "group_female": "{{name}} 的浏览器",
       "opening": "正在打开浏览器…",
       "openingLong": "正在打开 {{name}} 的浏览器…",
-      "openingLong_female": "正在打开 {{name}} 的浏览器…",
       "openingHelp": "在这台电脑上第一次打开可能需要一分钟。",
       "stuck": "无法打开 {{name}} 的浏览器。",
-      "stuck_female": "无法打开 {{name}} 的浏览器。",
       "noAnswer": "{{name}} 的浏览器没有响应。",
-      "noAnswer_female": "{{name}} 的浏览器没有响应。",
       "stuckHelp": "“重试”会重启浏览器，登录状态会保留。",
       "subWorking": "{{name}} · {{now}}",
       "subStarting": "{{name}} 正在打开浏览器",
       "subControl": "由你控制 · {{site}} · {{name}} 的请求",
-      "subControl_female": "由你控制 · {{site}} · {{name}} 的请求",
       "subControlAsked": "由你控制 · {{name}} 的请求",
-      "subControlAsked_female": "由你控制 · {{name}} 的请求",
       "subTakeover": "由你控制 · {{name}} 在等待",
-      "subTakeover_female": "由你控制 · {{name}} 在等待",
       "subOther": "{{person}} 正在控制 · 你在观看",
       "subReconnect": "正在重新连接… {{name}} 会等 2 分钟",
-      "subReconnect_female": "正在重新连接… {{name}} 会等 2 分钟",
       "reconnectHelp": "如果你离开，{{name}} 会等 2 分钟。",
-      "reconnectHelp_female": "如果你离开，{{name}} 会等 2 分钟。",
       "collapse": "收起",
       "takeover": "接管",
       "stop": "停止",
@@ -23244,30 +23075,23 @@
       "giveUp": "放弃",
       "otherHelp": "{{person}} 正在控制，你在观看。",
       "doneLine": "完成。{{name}} 会重新读取页面并继续。",
-      "doneLine_female": "完成。{{name}} 会重新读取页面并继续。",
       "openHere": "在这里打开",
       "openHereHint": "在这张卡片中打开，无需离开聊天。",
       "offline": "{{name}} 的电脑已关机或离线。",
-      "offline_female": "{{name}} 的电脑已关机或离线。",
       "offlineCloud": "{{name}} 的电脑目前无响应。",
-      "offlineCloud_female": "{{name}} 的电脑目前无响应。",
       "noComputer": "{{name}} 没有已连接的电脑。",
-      "noComputer_female": "{{name}} 没有已连接的电脑。",
       "noComputerCloud": "{{name}} 的电脑正在准备中。",
-      "noComputerCloud_female": "{{name}} 的电脑正在准备中。",
       "forbidden": "你无法查看这个浏览器。",
       "noRole": "你的角色无权访问智能体的浏览器。",
       "tooMany": "同时打开的浏览器太多。其他浏览器关闭后，这个就会显示。",
       "unavailable": "暂时无法显示浏览器，正在重试…",
       "closed": "{{name}} 的浏览器已关闭。",
-      "closed_female": "{{name}} 的浏览器已关闭。",
       "closedHelp": "登录状态会保留到下次。",
       "closedControl": "在上方输入地址即可打开网站。",
       "subClosed": "已关闭",
       "subStuck": "未能打开 · 请重试",
       "openBrowser": "打开浏览器",
       "hiddenHelp": "为保护隐私，在交还给 {{name}} 之前屏幕会保持隐藏。",
-      "hiddenHelp_female": "为保护隐私，在交还给 {{name}} 之前屏幕会保持隐藏。",
       "subHidden": "{{person}} 正在控制 · 屏幕已隐藏",
       "full": "全屏",
       "fullExit": "退出全屏",
@@ -23284,21 +23108,16 @@
       "go": "打开",
       "goOpening": "正在打开 {{site}}…",
       "goNotAllowed": "这不在 {{name}} 可以打开的网站范围内。",
-      "goNotAllowed_female": "这不在 {{name}} 可以打开的网站范围内。",
       "goBadAddress": "这看起来不像地址。试试 example.com。",
       "goFailed": "网站没有打开。请检查地址。",
       "backTitle": "交还给 {{name}}",
-      "backTitle_female": "交还给 {{name}}",
       "backLabel": "给 {{name}} 的备注",
-      "backLabel_female": "给 {{name}} 的备注",
       "backPlaceholder": "可选：有什么需要 {{name}} 知道的吗？",
-      "backPlaceholder_female": "可选：有什么需要 {{name}} 知道的吗？",
       "addNote": "留个言"
     },
     "now": {
       "ready": "已在 {{computer}} 上就绪",
-      "handedBack": "已交还给 {{name}}。",
-      "handedBack_female": "已交还给 {{name}}。"
+      "handedBack": "已交还给 {{name}}。"
     },
     "watch": {
       "title": "在浏览器中",
@@ -23306,7 +23125,6 @@
       "takeover": "接管",
       "stop": "停止",
       "stopAsk": "停止 {{name}}？",
-      "stopAsk_female": "停止 {{name}}？",
       "no": "否",
       "stopped": "浏览器已停止",
       "stoppedBy": "由你停止 · {{time}}",
@@ -23491,7 +23309,6 @@
   },
   "agentComputer": {
     "title": "{{name}} 的电脑",
-    "title_female": "{{name}} 的电脑",
     "open": "打开",
     "openOf": "打开 {{name}} 的电脑",
     "help": "帮助",
@@ -23524,54 +23341,41 @@
       "browserOff": "{{computer}} 上的浏览器已关闭"
     },
     "screen": "{{name}} 的屏幕，实时",
-    "screen_female": "{{name}} 的屏幕，实时",
     "sub": {
       "watching": "实时 · 你正在观看",
       "working": "实时 · {{name}} 正在工作",
-      "working_female": "实时 · {{name}} 正在工作",
       "notAnswering": "无响应",
       "offline": "自 {{time}} 起离线"
     },
     "ask": {
       "banner": "{{name}} 需要你：“{{ask}}”",
-      "banner_female": "{{name}} 需要你：“{{ask}}”",
-      "bannerOther": "{{name}} 询问了 {{person}}：“{{ask}}”",
-      "bannerOther_female": "{{name}} 询问了 {{person}}：“{{ask}}”"
+      "bannerOther": "{{name}} 询问了 {{person}}：“{{ask}}”"
     },
     "state": {
       "opening": "正在打开 {{name}} 的电脑…",
-      "opening_female": "正在打开 {{name}} 的电脑…",
       "ready": "就绪",
       "held": "{{name}} 暂时暂停",
-      "held_female": "{{name}} 暂时暂停",
       "heldHelp": "暂停结束前，任何人都无法接管。",
       "paused": "{{computer}} 暂停至 {{time}}",
       "pausedPlain": "{{computer}} 已暂停",
       "notAnsweringHelp": "通常几分钟内就会恢复。我们正在处理。",
       "offline": "{{computer}} 已离线",
       "offlineHelpPlain": "{{name}} 正在等待电脑恢复。",
-      "offlineHelpPlain_female": "{{name}} 正在等待电脑恢复。",
       "noRoom": "{{computer}} 显示的屏幕已达上限。请稍后再试。",
       "unavailable": "暂时无法显示 {{name}} 的屏幕",
-      "unavailable_female": "暂时无法显示 {{name}} 的屏幕",
       "unavailableHelp": "请稍后再试。",
       "screensOff": "{{computer}} 上的屏幕已关闭。请在那台电脑上开启：",
       "screensOffOne": "{{computer}} 上的屏幕已关闭。",
       "screensMissing": "{{computer}} 暂时还不能显示屏幕。请在那台电脑上：",
       "outdated": "在 {{computer}} 上更新 DougBot，即可看到 {{name}} 的屏幕。",
-      "outdated_female": "在 {{computer}} 上更新 DougBot，即可看到 {{name}} 的屏幕。",
       "noScreen": "{{name}} 在这里没有可显示的屏幕",
-      "noScreen_female": "{{name}} 在这里没有可显示的屏幕",
       "noScreenHelp": "在“工具和权限”中允许屏幕或浏览器。",
       "noComputer": "为 {{name}} 选择一台电脑。",
-      "noComputer_female": "为 {{name}} 选择一台电脑。",
       "browserOff": "{{name}} 的浏览器在 {{computer}} 上已关闭",
-      "browserOff_female": "{{name}} 的浏览器在 {{computer}} 上已关闭",
       "forbidden": "你无法查看这台电脑。",
       "noRole": "你的角色无权访问智能体的电脑。"
     },
     "closeAsk": "{{name}} 会等你 2 分钟。",
-    "closeAsk_female": "{{name}} 会等你 2 分钟。",
     "openAccess": "打开“工具和权限”",
     "kept": {
       "title": "保持运行",
@@ -25065,7 +24869,6 @@
       "aboutLine": "在文件中显示{{what}}（{{where}}）",
       "untitled": "未命名文件",
       "ask": "询问 {{name}}",
-      "ask_female": "询问 {{name}}",
       "comment": {
         "button": "评论",
         "placeholder": "在这里提出修改",
@@ -25964,9 +25767,7 @@
     "noCommentsClosed": "此版本没有评论。",
     "you": "你",
     "resolvedBy": "{{name}} 已解决 ✓",
-    "resolvedBy_female": "{{name}} 已解决 ✓",
     "sentTo": "已发给 {{name}}",
-    "sentTo_female": "已发给 {{name}}",
     "slide": "第 {{n}} 张",
     "comment": "在视频上评论",
     "commentAt": "{{time}} 处的评论",
@@ -27802,29 +27603,21 @@
     "consultation": {
       "answered": "{{name}} 已回答",
       "expired": "{{name}} 没有及时回答",
-      "expired_female": "{{name}} 没有及时回答",
       "failed": "{{name}} 无法回答",
-      "failed_female": "{{name}} 无法回答",
       "failedNote": "{{name}} 未能完成",
-      "failedNote_female": "{{name}} 未能完成",
       "asked": "{{name}} 询问",
       "wrote": "{{name}} 写道",
       "answerOf": "{{name}} 的回答",
-      "answerOf_female": "{{name}} 的回答",
       "private": "仅限 {{from}} 和 {{to}} 之间的对话"
     },
     "consultGroup": {
       "progress": "{{done}} / {{total}}",
       "working": "{{name}} 正在工作",
       "waitingApproval": "{{name}} 正在等待审批",
-      "waitingApproval_female": "{{name}} 正在等待审批",
       "waitingInput": "{{name}} 正在等待回答",
-      "waitingInput_female": "{{name}} 正在等待回答",
       "waitingComputer": "{{name}} 正在等待电脑",
-      "waitingComputer_female": "{{name}} 正在等待电脑",
       "waitingProvider": "{{name}}：AI 服务商暂时不可用 · 会自动重试",
       "waitingAgents": "{{name}} 把部分工作交了出去，正在等待回复",
-      "waitingAgents_female": "{{name}} 把部分工作交了出去，正在等待回复",
       "queued": "{{name}} 正在排队"
     },
     "consultPair": {
@@ -27857,12 +27650,9 @@
       "originNoteDm": "{{from}} 把工作交给了 {{to}} · {{time}}",
       "readOnly": "只读。",
       "steer": "要调整方向，请和 {{name}} 对话。",
-      "steer_female": "要调整方向，请和 {{name}} 对话。",
       "talk": "和 {{name}} 对话",
-      "talk_female": "和 {{name}} 对话",
       "missing": "这段对话已不在这里。",
       "helping": "正在协助 {{name}}",
-      "helping_female": "正在协助 {{name}}",
       "see": "查看对话",
       "relay": "{{name}} 的回答：{{excerpt}}。查看对话"
     },
@@ -28298,7 +28088,6 @@
     },
     "tokens": "{{value}} 个 token",
     "sayHiAgent": "跟 {{name}} 打个招呼",
-    "sayHiAgent_female": "跟 {{name}} 打个招呼",
     "sayHiPerson": "跟 {{name}} 打个招呼",
     "sayHiChannel": "在 #{{channel}} 打个招呼",
     "sayHiText": "用 @ 提及智能体，它就会加入对话。",
@@ -29073,7 +28862,6 @@
     "noInstructions_female": "{{name}} 还没有指令。说说她应该怎么工作。",
     "houseInstructions": "使用 Doug 团队的指令运行，这些指令受到保护。你在这里写的内容会添加到其中。",
     "savedToast": "已保存 {{name}} 的更改。",
-    "savedToast_female": "已保存 {{name}} 的更改。",
     "builtinName": "DougBot",
     "builtinNote": "内置权限",
     "connectHint": "连接服务",
@@ -29085,9 +28873,7 @@
     "saved": "已保存",
     "instructions": "工作方式",
     "howWorks": "{{name}} 的工作方式",
-    "howWorks_female": "{{name}} 的工作方式",
     "instructionsHelp": "每次对话中，{{org}} 的上下文（公司做什么、内部规则）都会放在这些指令之前。这里只写 {{name}} 专属的内容。",
-    "instructionsHelp_female": "每次对话中，{{org}} 的上下文（公司做什么、内部规则）都会放在这些指令之前。这里只写 {{name}} 专属的内容。",
     "instructionsHelpPersonal": "每次对话中，你介绍自己的内容都会放在这些指令之前。这里只写 {{name}} 专属的内容。",
     "budgetUsed": "已用预算",
     "runsCount_other": "{{count}} 次运行",
@@ -29108,7 +28894,6 @@
     "runTokens": "输入 {{input}} · 缓存 {{cached}} · 输出 {{output}}",
     "runTokensTip": "{{input}} 个新输入 token，{{cached}} 个从缓存读取（更便宜），{{output}} 个输出",
     "budgetHelp": "达到上限时，{{name}} 会停止并在频道中说明。{{ownerNote}}",
-    "budgetHelp_female": "达到上限时，{{name}} 会停止并在频道中说明。{{ownerNote}}",
     "budgetDefaultChoice": "工作区默认值（{{amount}}）",
     "budgetOther": "其他金额",
     "budgetDefaultHelp": "留空：使用工作区默认值。",
@@ -29174,13 +28959,11 @@
     "commands": "命令",
     "report": "/报告",
     "reportText": "{{name}} 生成一份文档",
-    "reportText_female": "{{name}} 生成一份文档",
     "reportInsert": "写一份关于以下内容的报告：",
     "routine": "/例行工作",
     "routineText": "每周重复",
     "pc": "/pc",
     "pcText": "在 {{name}} 的电脑上运行",
-    "pcText_female": "在 {{name}} 的电脑上运行",
     "pcInsert": "在你的电脑上运行：",
     "format": {
       "toolbar": "格式",
