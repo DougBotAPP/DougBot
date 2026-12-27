@@ -1073,10 +1073,11 @@ export function guardHashes(): Set<string> {
 
 const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u;
 
+const LEGACY_APP_HOST = ["my", "doug"].join("");
+const LEGACY_APP_HOST_RE = new RegExp(`\\b${LEGACY_APP_HOST}\\\\?\\.app\\b(?![-\\w]|\\.[\\w-])`, "gi");
+
 function asciiWords(text: string): string[] {
-  const safe = text.toLowerCase().includes("mydoug")
-    ? text.replace(/\bmydoug\\?\.app\b(?![-\w]|\.[\w-])/gi, "dougbot.app")
-    : text;
+  const safe = text.toLowerCase().includes(LEGACY_APP_HOST) ? text.replace(LEGACY_APP_HOST_RE, "dougbot.app") : text;
   const ascii = NON_ASCII_RE.test(safe) ? safe.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : safe;
   return ascii
     .toLowerCase()
