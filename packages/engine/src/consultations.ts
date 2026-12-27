@@ -22,12 +22,14 @@ import type * as AppApi from "@dougbot/ui/app-api";
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
+import { canReadArtifact } from "./artifacts";
 import { canTalkTo, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
 import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
+import { briefFields, consultationBrief, detailHint, handoffPage } from "./consultation-brief";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm, openNoteDm } from "./dms";
@@ -95,20 +97,32 @@ const {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Appends verified Drive file metadata lines for any valid `artifact_ids` owned by `orgId`. */
-async function appendArtifacts(db: Executor, orgId: string, text: string, rawIds: unknown): Promise<string> {
+/** Appends verified Drive file metadata lines for any valid `artifact_ids` readable by the sender. */
+async function appendArtifacts(ctx: ToolContext, text: string, rawIds: unknown): Promise<string> {
+  const { db, orgId } = ctx;
   if (!Array.isArray(rawIds) || rawIds.length === 0) return text;
   const ids = [...new Set(rawIds.filter((v): v is string => typeof v === "string").map((s) => s.trim()))]
     .filter((id) => UUID_RE.test(id))
     .slice(0, 10);
   if (ids.length === 0) return text;
   const rows = await db
-    .select({ id: artifacts.id, title: artifacts.title, kind: artifacts.kind })
+    .select()
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, ids), isNull(artifacts.deletedAt)));
-  if (rows.length === 0) return text;
-  const refs = rows.map((r) => `"${r.title}" (${r.kind}, artifact ${r.id})`).join("; ");
-  return `${text}\n\n[Attached Drive files: ${refs}]`;
+  const actor = {
+    type: "agent" as const,
+    agentId: ctx.agentId,
+    channelId: ctx.channelId,
+    threadId: replyThreadOf(ctx),
+    runId: ctx.runId,
+  };
+  const refs = [];
+  for (const row of rows.sort((a, b) => a.id.localeCompare(b.id))) {
+    if (await canReadArtifact(db, actor, orgId, row))
+      refs.push(`${JSON.stringify(row.title)} (${row.kind}, artifact ${row.id})`);
+  }
+  if (!refs.length) return text;
+  return `${text}\n\n[Attached Drive files: ${refs.join("; ")}]`;
 }
 
 export const ASK_AGENT_TOOL = "ask_agent";
@@ -286,7 +300,7 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_INTRO} Give full context. They cannot see this chat. Never repeat a request they received. Continue working. Their reply wakes you. Use ask_user for people and tell_agent for jobs.`,
+    description: `${ASK_TEAM_INTRO} Give context without secrets. They cannot see this chat. Ask once and continue until the reply wakes you. People: ask_user. Jobs: tell_agent.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -299,6 +313,7 @@ export function createAskAgentToolSource(
           maxLength: 320,
           description: "Optional advice only, once per run. State the extra evidence or check.",
         },
+        ...briefFields,
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
       },
       required: ["agent", "question"],
@@ -314,9 +329,8 @@ export function createAskAgentToolSource(
       if (optional && (!gain || gain === rawQuestion))
         return refuse("Name a distinct contribution or proceed without the optional consultation.");
       const question = await appendArtifacts(
-        db,
-        ctx.orgId,
-        optional ? rawQuestion + "\nRequested contribution: " + gain : rawQuestion,
+        ctx,
+        consultationBrief(optional ? `${rawQuestion}\nRequested contribution: ${gain}` : rawQuestion, input),
         input.artifact_ids,
       );
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
@@ -573,13 +587,14 @@ async function chainOf(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">) 
 function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judge | null }): ToolDefinition {
   return {
     name: TELL_AGENT_TOOL,
-    description: `${TELL_TEAM_INTRO} Give full context. They cannot see this chat. People here see the handoff. The owner works privately for the requester with their own permissions and involves others as needed. Continue working. Results return automatically even after your turn. Never poll, resend, schedule a follow_up or notify idle agents. Use ask_agent for questions.`,
+    description: `${TELL_TEAM_INTRO} Give context without secrets. They cannot see this chat. People see the handoff. The owner uses their permissions privately for the requester. Continue working. Results return automatically. Never poll, resend, schedule a follow_up or notify idle agents. Questions: ask_agent.`,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         agent: { type: "string", minLength: 2, maxLength: 33, description: "Agent handle (@infra)." },
         message: { type: "string", minLength: 1, maxLength: 16000 },
+        ...briefFields,
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         // What it means is told only where it counts: the agents' DM's "Where you are" (`buildRunContext`).
         heads_up: { type: "boolean" },
@@ -592,7 +607,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       const rawBody = String(input.message).trim();
       if (!rawBody) return refuse("Write the note.");
       const { db } = ctx;
-      const body = await appendArtifacts(db, ctx.orgId, rawBody, input.artifact_ids);
+      const body = await appendArtifacts(ctx, consultationBrief(rawBody, input), input.artifact_ids);
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;
@@ -1145,7 +1160,7 @@ export function consultationNotice(
   const isSynthetic = options.syntheticFailure === true || c.syntheticFailure === true || isFailure;
   return {
     kind: "consult_reply",
-    text,
+    text: options.hidden || isFailure ? text : detailHint(c.id, c.question, c.answer, 300) + text,
     from: `@${handle}`,
     refs: {
       consultationId: c.id,
@@ -1349,6 +1364,50 @@ function handOffScope(run: HandOffReader) {
   return sql`r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
       and ${thread ? sql`r.thread_root_id = ${thread}::uuid` : inChannelRun(sql`r`)}
       and ${inSessionOf(sql`r`, run.createdAt, run.id)}`;
+}
+
+/** Only a reported answer in the original conversation, under the same person.
+ * An unattended run can restore only its own handoffs. Never open the agents' DM. */
+export async function expandHandOff(ctx: ToolContext, key: string): Promise<ToolOutput> {
+  const missing = { content: "Not found.", isError: true };
+  const [, id, offset] = /^handoff:([0-9a-f-]{36}):(\d{1,6})$/i.exec(key) ?? [];
+  if (!id || !UUID_RE.test(id) || !ctx.runId) return missing;
+  const { db, orgId, agentId, runId } = ctx;
+  const [run] = await db
+    .select({
+      id: agentRuns.id,
+      agentId: agentRuns.agentId,
+      orgId: agentRuns.orgId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      createdAt: agentRuns.createdAt,
+    })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.id, runId),
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.agentId, agentId),
+        eq(agentRuns.channelId, ctx.channelId),
+      ),
+    );
+  if (!run) return missing;
+  const [row] = rowsOf<{ asker_run_id: string; target_run_id: string | null; question: string; answer: string }>(
+    await db.execute(sql`
+    select c.asker_run_id,c.target_run_id,c.question,c.answer from agent_consultations c
+    join agent_runs r on r.id = c.asker_run_id
+    where c.org_id = ${orgId}::uuid and c.id = ${id}::uuid and c.asker_agent_id = ${agentId}::uuid
+      and c.status = 'answered' and c.reported_at is not null and c.answer is not null
+      and not c.synthetic_failure and c.expects_reply and ${handOffScope(run)}`),
+  );
+  if (!row || (row.target_run_id && (await answersAgentsOnly(db, orgId, row.target_run_id)))) return missing;
+  if (row.asker_run_id !== runId) {
+    const person = (await runAuthorityById(db, orgId, runId)).personId;
+    if (!person || person !== (await runAuthorityById(db, orgId, row.asker_run_id)).personId) return missing;
+  }
+  return handoffPage(id, row.question, row.answer, Number(offset));
 }
 
 /**
@@ -1945,7 +2004,7 @@ export async function flushReadyHandOffsForPersonTurn(
       if (row.status === "answered" && row.answer) {
         const readOutside = outside(row);
         lines.push(
-          `- @${handle} (${row.kind === "note" ? "handed" : "asked"} ${quoted}):\n${answerText(row.answer, handle, readOutside)}`,
+          `- @${handle} (${row.kind === "note" ? "handed" : "asked"} ${quoted}):\n${detailHint(row.id, row.question, row.answer, 200)}${answerText(row.answer, handle, readOutside)}`,
         );
       } else {
         unansweredHandles.push(`@${handle}`);

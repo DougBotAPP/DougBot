@@ -1128,6 +1128,8 @@ async function runReachesShared(db: Database, channelId: string, person: string 
  * no person sees: an id reaches it in ways `listArtifacts` doesn't list (attached from another conversation, passed
  * on by the agent asking it, named in a consulted agent's answer).
  */
+export { canRead as canReadArtifact };
+
 async function canRead(db: Database, actor: ArtifactActor, orgId: string, a: Pick<ArtifactRow, "id"> & Readable) {
   if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a);
   if (await agentReaches(db, actor, orgId, a)) return true;

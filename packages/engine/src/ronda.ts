@@ -156,8 +156,8 @@ export const RONDA_PROMPT = [
 ].join("\n\n");
 
 export function localRondaEvent(event: Record<string, unknown>) {
-  const { type, since, until, opening, checkScope, meetings } = event;
-  return { type, since, until, opening, checkScope, meetings };
+  const { type, since, until, opening, checkScope, meetings, mailChecked } = event;
+  return { type, since, until, opening, checkScope, meetings, mailChecked };
 }
 
 export interface RondaView {
@@ -909,6 +909,18 @@ export async function rondaGate(
       googleCalendar,
       previousMeetings: sameScope ? previous.event?.meetings : undefined,
       mail: deps.mail,
+      localZone: local ? zone : undefined,
+      mailSchedule: manual
+        ? undefined
+        : {
+            routineId: input.routine.id,
+            runId: input.run.id,
+            zone,
+            declined: settings.declined,
+            startHour: prefs.startHour,
+            endHour: prefs.endHour,
+            catchUp: !previous.event?.mailChecked,
+          },
       sources: proactivity.sources,
     }),
     personalAgenda
@@ -1031,6 +1043,9 @@ export async function rondaGate(
   // that failed: `judgeDown` keeps the window where it was).
   const event = {
     ...rondaEvent(changes, since, now),
+    ...(!manual && deps.mail && prefs.sources.includes("mail") && watches("mail", "email", "inbox")
+      ? { mailChecked: true }
+      : {}),
     ...(quiet === RONDA_JUDGE_DOWN ? { judgeDown: true } : {}),
     // Let through past the hold: part of the same outage, so it never restarts the day (`judgeDownSince`).
     ...(heldTooLong && !forced && changes.count > 0 ? { judgeDownHeld: true } : {}),

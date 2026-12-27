@@ -52,7 +52,7 @@ export const DEFAULT_PROACTIVITY: ProactivityPrefs = {
   sources: [...PROACTIVE_SOURCES],
   startHour: 8,
   endHour: 19,
-  dailyLimit: 3,
+  dailyLimit: 8,
   allowUrgent: false,
   quietMeetings: true,
   learning: true,

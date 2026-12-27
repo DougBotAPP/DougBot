@@ -1,4 +1,5 @@
 import { cutText } from "./format";
+import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
 
 /**
@@ -609,7 +610,7 @@ export async function asksForWork(
       late,
     ]);
     if (answers === "late") return false;
-    return (answers.work?.noul ?? 0) >= QUICK_ACK_THRESHOLD;
+    return (answers.work?.noul ?? 0) >= tunedBar("quick_ack", QUICK_ACK_THRESHOLD);
   } catch {
     return false;
   } finally {

@@ -474,10 +474,13 @@ export async function handleGitHubAppWebhook(
     return said;
   }
   if (event === "installation_repositories" || (event === "installation" && action === "new_permissions_accepted")) {
-    const selection = installation?.repository_selection;
-    if (typeof selection === "string") {
-      await db.update(githubAppInstallations).set({ repositorySelection: selection, updatedAt: now }).where(where);
-    }
+    // Even when the selection still says "selected", a repository may have left
+    // the installation. Retire pending notices from the previous grant.
+    const selection = installation?.repository_selection ?? payload.repository_selection;
+    await db
+      .update(githubAppInstallations)
+      .set({ ...(typeof selection === "string" ? { repositorySelection: selection } : {}), updatedAt: now })
+      .where(where);
     forgetInstallationTokens(id);
     forgetOrgRepositories(bound.orgId);
     return "updated";
