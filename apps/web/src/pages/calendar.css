@@ -871,8 +871,6 @@ html:not([data-pointer]) .cal-band:focus-visible {
   border-radius: var(--radius-lg);
   background: var(--raised);
   box-shadow: var(--e1);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
 }
 .cal-agenda__date {
   display: flex;
