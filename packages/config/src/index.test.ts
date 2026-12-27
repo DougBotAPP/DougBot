@@ -615,3 +615,16 @@ describe("published apps' domain (doug-0191)", () => {
     }
   });
 });
+
+describe("AGENT_MAX_TOOL_TURNS", () => {
+  test("defaults to 200 and allows raising up to 2000", () => {
+    expect(loadConfig(valid).AGENT_MAX_TOOL_TURNS).toBe(200);
+    expect(loadConfig({ ...valid, AGENT_MAX_TOOL_TURNS: "500" }).AGENT_MAX_TOOL_TURNS).toBe(500);
+    expect(loadConfig({ ...valid, AGENT_MAX_TOOL_TURNS: "2000" }).AGENT_MAX_TOOL_TURNS).toBe(2000);
+  });
+
+  test("rejects values outside 1..2000", () => {
+    expect(() => loadConfig({ ...valid, AGENT_MAX_TOOL_TURNS: "0" })).toThrow("AGENT_MAX_TOOL_TURNS");
+    expect(() => loadConfig({ ...valid, AGENT_MAX_TOOL_TURNS: "2001" })).toThrow("AGENT_MAX_TOOL_TURNS");
+  });
+});

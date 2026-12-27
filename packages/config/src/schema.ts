@@ -724,9 +724,9 @@ export const envVars = {
     section: "Agents",
   },
   AGENT_MAX_TOOL_TURNS: {
-    schema: z.coerce.number().int().min(1).max(200).default(200),
+    schema: z.coerce.number().int().min(1).max(2000).default(200),
     description:
-      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it the agent wraps up, and a conversation run ends with Continuar.",
+      "Maximum model calls in one agent run (1 to 2000, default 200; each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it the agent wraps up, and a conversation run ends with Continuar.",
     section: "Agents",
   },
   AGENT_WORK_MAX_PER_ORG: {
