@@ -7,6 +7,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Image } from "expo-image";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -139,6 +140,22 @@ function NoteRow({
   );
 }
 
+function NoteThumb({ thumbUrl, fullUrl }: { thumbUrl: string; fullUrl: string }) {
+  const [failedUrl, setFailedUrl] = useState("");
+  const useFull = failedUrl === thumbUrl;
+  const uri = useFull ? fullUrl : thumbUrl;
+  return (
+    <Image
+      source={ownSource(uri, uri)}
+      cachePolicy="memory-disk"
+      recyclingKey={uri}
+      style={styles.thumb}
+      contentFit="cover"
+      onError={useFull ? undefined : () => setFailedUrl(thumbUrl)}
+    />
+  );
+}
+
 /** What a note hands the editor: photos as thumbnails, the rest as chips; a tap opens the file's screen, or the link. */
 export function NoteAttachments({ items }: { items: VideoReviewAttachment[] }) {
   const api = useApi();
@@ -148,7 +165,6 @@ export function NoteAttachments({ items }: { items: VideoReviewAttachment[] }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.attach}>
       {items.map((a) => {
-        const url = a.type === "file" ? api.artifacts.fileUrl(orgId, a.artifactId) : a.url;
         const label = a.type === "file" ? a.name : a.label && a.label !== a.url ? a.label : a.url;
         return (
           <Pressable
@@ -159,7 +175,10 @@ export function NoteAttachments({ items }: { items: VideoReviewAttachment[] }) {
             style={({ pressed }) => [styles.chip, { backgroundColor: c.sunken }, pressed && styles.pressed]}
           >
             {a.type === "file" && a.media === "image" ? (
-              <Image source={ownSource(url)} style={styles.thumb} contentFit="cover" />
+              <NoteThumb
+                thumbUrl={api.artifacts.pictureUrl(orgId, a.artifactId, { size: "thumb" })}
+                fullUrl={api.artifacts.fileUrl(orgId, a.artifactId)}
+              />
             ) : (
               <View style={[styles.thumb, styles.icon, { backgroundColor: c.plate }]}>
                 <Icon

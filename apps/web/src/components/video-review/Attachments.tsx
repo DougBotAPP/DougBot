@@ -60,10 +60,11 @@ export function useAttachments(review: Pick<VideoReview, "id" | "channelId" | "t
   const { org } = useOrg();
   const uploadFailed = useUploadFailed();
   const [items, setItems] = useState<Item[]>([]);
-  const previews = useRef<string[]>([]);
+  const previews = useRef(new Map<string, string>());
   useEffect(
     () => () => {
-      for (const url of previews.current) URL.revokeObjectURL(url);
+      for (const url of previews.current.values()) URL.revokeObjectURL(url);
+      previews.current.clear();
     },
     [],
   );
@@ -74,7 +75,7 @@ export function useAttachments(review: Pick<VideoReview, "id" | "channelId" | "t
         const key = `f${++next}`;
         const media = mediaOf(file.name, file.type);
         const preview = media === "image" || media === "video" ? URL.createObjectURL(file) : null;
-        if (preview) previews.current.push(preview);
+        if (preview) previews.current.set(key, preview);
         setItems((all) => [
           ...all,
           { key, type: "file", name: file.name, media, preview, artifactId: null, state: "up" },
@@ -105,8 +106,19 @@ export function useAttachments(review: Pick<VideoReview, "id" | "channelId" | "t
     ]);
   }, []);
 
-  const remove = (key: string) => setItems((all) => all.filter((i) => i.key !== key));
-  const clear = useCallback(() => setItems([]), []);
+  const remove = useCallback((key: string) => {
+    const url = previews.current.get(key);
+    if (url) {
+      URL.revokeObjectURL(url);
+      previews.current.delete(key);
+    }
+    setItems((all) => all.filter((i) => i.key !== key));
+  }, []);
+  const clear = useCallback(() => {
+    for (const url of previews.current.values()) URL.revokeObjectURL(url);
+    previews.current.clear();
+    setItems([]);
+  }, []);
   const busy = items.some((i) => i.type === "file" && i.state === "up");
   const inputs: VideoReviewAttachmentInput[] = items.flatMap((i): VideoReviewAttachmentInput[] => {
     if (i.type === "link") return [{ url: i.url }];
@@ -198,6 +210,20 @@ export function AttachEditor({ at, w }: { at: Attachments; w: ReviewWords }) {
   );
 }
 
+function NoteThumb({ thumbUrl, fullUrl }: { thumbUrl: string; fullUrl: string }) {
+  const [failedUrl, setFailedUrl] = useState("");
+  const useFull = failedUrl === thumbUrl;
+  return (
+    <img
+      className="vr-attach__thumb"
+      src={useFull ? fullUrl : thumbUrl}
+      alt=""
+      loading="lazy"
+      onError={useFull ? undefined : () => setFailedUrl(thumbUrl)}
+    />
+  );
+}
+
 /** A sent or saved note's attachments: photos as thumbnails, the rest as chips that open them. */
 export function NoteAttachments({ items, w }: { items: VideoReviewAttachment[]; w: ReviewWords }) {
   const api = useApi();
@@ -216,11 +242,12 @@ export function NoteAttachments({ items, w }: { items: VideoReviewAttachment[]; 
               title={a.name}
             >
               {a.media === "image" ? (
-                <img
-                  className="vr-attach__thumb"
-                  src={api.artifacts.fileUrl(org.id, a.artifactId)}
-                  alt=""
-                  loading="lazy"
+                <NoteThumb
+                  thumbUrl={
+                    api.artifacts.pictureUrl?.(org.id, a.artifactId, { size: "thumb" }) ??
+                    api.artifacts.fileUrl(org.id, a.artifactId)
+                  }
+                  fullUrl={api.artifacts.fileUrl(org.id, a.artifactId)}
                 />
               ) : (
                 <span className="vr-attach__icon">

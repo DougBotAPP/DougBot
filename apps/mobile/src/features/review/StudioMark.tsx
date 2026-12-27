@@ -1,3 +1,4 @@
+import { memo, useCallback, useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -8,7 +9,15 @@ import { type FramePoint, frameSelection } from "./scene-logic";
 
 type Box = { width: number; height: number };
 
-export function StudioArea({ point, box, color }: { point: FramePoint; box: Box; color: string }) {
+export const StudioArea = memo(function StudioArea({
+  point,
+  box,
+  color,
+}: {
+  point: FramePoint;
+  box: Box;
+  color: string;
+}) {
   const { areaWidth = 0, areaHeight = 0 } = point;
   return (
     <View
@@ -25,10 +34,18 @@ export function StudioArea({ point, box, color }: { point: FramePoint; box: Box;
       ]}
     />
   );
-}
+});
 
 /** A quick scroll stays with the page. A held drag marks the frame, entirely on the UI thread until release. */
-export function StudioMark({ box, mark, pause }: { box: Box; mark: (point: FramePoint) => void; pause: () => void }) {
+export const StudioMark = memo(function StudioMark({
+  box,
+  mark,
+  pause,
+}: {
+  box: Box;
+  mark: (point: FramePoint) => void;
+  pause: () => void;
+}) {
   const { colors: c } = useTheme();
   const w = useReviewWords();
   const { width, height } = box;
@@ -37,41 +54,54 @@ export function StudioMark({ box, mark, pause }: { box: Box; mark: (point: Frame
     endX = useSharedValue(0),
     endY = useSharedValue(0),
     active = useSharedValue(false);
-  const start = () => {
-    pause();
+  // Read latest callbacks through a ref so native RNGH gestures stay stable across playback and state updates.
+  const callbacks = useRef({ mark, pause });
+  callbacks.current = { mark, pause };
+  const start = useCallback(() => {
+    callbacks.current.pause();
     haptics.light();
-  };
-  const finish = (a: number, b: number, x1: number, y1: number) => mark(frameSelection(width, height, a, b, x1, y1));
-  const single = (a: number, b: number) => {
-    start();
-    mark(frameSelection(width, height, a, b));
-  };
-  const drag = Gesture.Pan()
-    .maxPointers(1)
-    .activateAfterLongPress(300)
-    .onStart((e) => {
-      x.value = e.x;
-      y.value = e.y;
-      endX.value = e.x;
-      endY.value = e.y;
-      active.value = true;
-      scheduleOnRN(start);
-    })
-    .onUpdate((e) => {
-      endX.value = Math.min(width, Math.max(0, e.x));
-      endY.value = Math.min(height, Math.max(0, e.y));
-    })
-    .onEnd((e) => {
-      scheduleOnRN(finish, x.value, y.value, e.x, e.y);
-    })
-    .onFinalize(() => {
-      active.value = false;
-    });
-  const tap = Gesture.Tap()
-    .maxDistance(10)
-    .onEnd((e) => {
-      scheduleOnRN(single, e.x, e.y);
-    });
+  }, []);
+  const finish = useCallback(
+    (a: number, b: number, x1: number, y1: number) =>
+      callbacks.current.mark(frameSelection(width, height, a, b, x1, y1)),
+    [width, height],
+  );
+  const single = useCallback(
+    (a: number, b: number) => {
+      start();
+      callbacks.current.mark(frameSelection(width, height, a, b));
+    },
+    [start, width, height],
+  );
+  const gesture = useMemo(() => {
+    const drag = Gesture.Pan()
+      .maxPointers(1)
+      .activateAfterLongPress(300)
+      .onStart((e) => {
+        x.value = e.x;
+        y.value = e.y;
+        endX.value = e.x;
+        endY.value = e.y;
+        active.value = true;
+        scheduleOnRN(start);
+      })
+      .onUpdate((e) => {
+        endX.value = Math.min(width, Math.max(0, e.x));
+        endY.value = Math.min(height, Math.max(0, e.y));
+      })
+      .onEnd((e) => {
+        scheduleOnRN(finish, x.value, y.value, e.x, e.y);
+      })
+      .onFinalize(() => {
+        active.value = false;
+      });
+    const tap = Gesture.Tap()
+      .maxDistance(10)
+      .onEnd((e) => {
+        scheduleOnRN(single, e.x, e.y);
+      });
+    return Gesture.Race(drag, tap);
+  }, [active, endX, endY, finish, height, single, start, width, x, y]);
   const rect = useAnimatedStyle(() => ({
     opacity: active.value ? 1 : 0,
     left: Math.min(x.value, endX.value),
@@ -80,7 +110,7 @@ export function StudioMark({ box, mark, pause }: { box: Box; mark: (point: Frame
     height: Math.max(4, Math.abs(endY.value - y.value)),
   }));
   return (
-    <GestureDetector gesture={Gesture.Race(drag, tap)}>
+    <GestureDetector gesture={gesture}>
       <Animated.View
         style={StyleSheet.absoluteFill}
         accessible
@@ -92,7 +122,7 @@ export function StudioMark({ box, mark, pause }: { box: Box; mark: (point: Frame
       </Animated.View>
     </GestureDetector>
   );
-}
+});
 const styles = StyleSheet.create({
   area: { position: "absolute", borderRadius: 5, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.12)" },
 });

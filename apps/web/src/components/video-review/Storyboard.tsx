@@ -1,7 +1,7 @@
 import type { ReviewScene, VideoReview, VideoReviewNote } from "@dougbot/client";
 import { type FilmSlot, inScene, joinScene, splitScene } from "@dougbot/client/lib/film-review";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Input, Segmented, Select } from "@dougbot/ui";
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useStoryFrames } from "./StoryFrames";
@@ -13,6 +13,92 @@ const clock = (ms: number) => timecode(ms).split(".")[0];
 type Words = ReviewWords["studio"];
 export function sceneName(scene: ReviewScene, index: number, w: Words) {
   return scene.label || `${w.scene} ${two(index + 1)}`;
+}
+
+/** Count notes overlapping each scene in O(S + N) for ordered scenes, preserving exact `inScene` boundary semantics. */
+export function countNotesByScene(scenes: readonly ReviewScene[], notes: readonly VideoReviewNote[]): number[] {
+  const n = scenes.length;
+  const counts = new Array<number>(n).fill(0);
+  if (n === 0 || notes.length === 0) return counts;
+  let ordered = true;
+  for (let i = 0; i < n; i++) {
+    const s = scenes[i];
+    if (!s || s.endMs < s.startMs || (i > 0 && s.startMs < (scenes[i - 1]?.endMs ?? 0))) {
+      ordered = false;
+      break;
+    }
+  }
+  if (!ordered) {
+    for (let i = 0; i < n; i++) {
+      const scene = scenes[i];
+      if (!scene) continue;
+      const last = i === n - 1;
+      let c = 0;
+      for (const note of notes) if (inScene(note, scene, last)) c++;
+      counts[i] = c;
+    }
+    return counts;
+  }
+  const diff = new Int32Array(n + 1);
+  let hasRange = false;
+  const lastEnd = scenes[n - 1]?.endMs ?? 0;
+  let prevAt = Number.NEGATIVE_INFINITY;
+  let cursor = 0;
+  const findFirst = (atMs: number) => {
+    if (atMs >= prevAt) {
+      while (cursor < n && (scenes[cursor]?.endMs ?? 0) <= atMs) cursor++;
+      prevAt = atMs;
+      return cursor;
+    }
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((scenes[mid]?.endMs ?? 0) <= atMs) lo = mid + 1;
+      else hi = mid;
+    }
+    prevAt = atMs;
+    cursor = lo;
+    return lo;
+  };
+  const findUpperStart = (endMs: number) => {
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((scenes[mid]?.startMs ?? 0) < endMs) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  for (const note of notes) {
+    const atMs = note.atMs;
+    if (atMs === null || Number.isNaN(atMs)) continue;
+    let first = findFirst(atMs);
+    if (first === n) {
+      if (atMs === lastEnd) first = n - 1;
+      else continue;
+    }
+    if (note.endMs === null) {
+      const scene = scenes[first];
+      if (scene && atMs >= scene.startMs) counts[first] = (counts[first] ?? 0) + 1;
+    } else {
+      const lastIdx = findUpperStart(note.endMs) - 1;
+      if (first <= lastIdx) {
+        diff[first] = (diff[first] ?? 0) + 1;
+        diff[lastIdx + 1] = (diff[lastIdx + 1] ?? 0) - 1;
+        hasRange = true;
+      }
+    }
+  }
+  if (hasRange) {
+    let running = 0;
+    for (let i = 0; i < n; i++) {
+      running += diff[i] ?? 0;
+      counts[i] = (counts[i] ?? 0) + running;
+    }
+  }
+  return counts;
 }
 
 type Status = "approved" | "in_review" | "changes" | "noted" | "missing";
@@ -50,7 +136,7 @@ const Rail = memo(function Rail({
   disabled: boolean;
 }) {
   const rail = useRef<HTMLDivElement>(null);
-  const sources = items.map((i) => i.key).join("|");
+  const sources = useMemo(() => items.map((i) => i.key).join("|"), [items]);
   useStoryFrames(rail, sources);
   useEffect(() => {
     const row = rail.current;
@@ -148,8 +234,9 @@ export const Storyboard = memo(function Storyboard({
   const { org } = useOrg();
   const s = w.studio;
   const at = parts ? slots.findIndex((slot) => slot.review?.id === review.id) : index;
-  const items: Tile[] = parts
-    ? slots.map(({ part, review: r }, i) => {
+  const items: Tile[] = useMemo(() => {
+    if (parts) {
+      return slots.map(({ part, review: r }, i) => {
         const source = r?.artifactId
           ? (api.videoReviews?.videoUrl(org.id, r.id, r.version, { original: false }) ??
             api.artifacts.fileUrl(org.id, r.artifactId))
@@ -169,42 +256,46 @@ export const Storyboard = memo(function Storyboard({
                 ? "noted"
                 : r.status,
         };
-      })
-    : scenes.map((scene, i) => {
-        const subset = notes.filter((n) => inScene(n, scene, i === scenes.length - 1));
-        const atMs = scene.startMs + Math.min(800, Math.floor((scene.endMs - scene.startMs) / 3));
-        return {
-          key: `${src}#${atMs}`,
-          index: i,
-          src,
-          atMs,
-          title: scene.label ? `${two(i + 1)}  ${scene.label}` : sceneName(scene, i, s),
-          count: subset.length,
-          time: clock(scene.startMs) ?? "",
-          status: scene.approved
-            ? "approved"
-            : subset.length
-              ? review.status === "changes"
-                ? "changes"
-                : "noted"
-              : "in_review",
-        };
       });
-  const go = (i: number) => {
-    if (parts) {
-      const id = slots[i]?.review?.id;
-      if (id === review.id) jump(0);
-      else if (id) visit(id);
-    } else {
-      const scene = scenes[i];
-      if (scene) jump(scene.startMs);
     }
-  };
-  const progress = items.filter((i) => i.status === "approved").length;
-  const pending = items
-    .slice(at + 1)
-    .concat(items.slice(0, at))
-    .find((i) => i.status !== "approved" && i.status !== "missing");
+    const counts = countNotesByScene(scenes, notes);
+    return scenes.map((scene, i) => {
+      const count = counts[i] ?? 0;
+      const atMs = scene.startMs + Math.min(800, Math.floor((scene.endMs - scene.startMs) / 3));
+      return {
+        key: `${src}#${atMs}`,
+        index: i,
+        src,
+        atMs,
+        title: scene.label ? `${two(i + 1)}  ${scene.label}` : sceneName(scene, i, s),
+        count,
+        time: clock(scene.startMs) ?? "",
+        status: scene.approved ? "approved" : count ? (review.status === "changes" ? "changes" : "noted") : "in_review",
+      };
+    });
+  }, [api, notes, org.id, parts, review.status, s, scenes, slots, src, w]);
+  const go = useCallback(
+    (i: number) => {
+      if (parts) {
+        const id = slots[i]?.review?.id;
+        if (id === review.id) jump(0);
+        else if (id) visit(id);
+      } else {
+        const scene = scenes[i];
+        if (scene) jump(scene.startMs);
+      }
+    },
+    [jump, parts, review.id, scenes, slots, visit],
+  );
+  const progress = useMemo(() => items.filter((i) => i.status === "approved").length, [items]);
+  const pending = useMemo(
+    () =>
+      items
+        .slice(at + 1)
+        .concat(items.slice(0, at))
+        .find((i) => i.status !== "approved" && i.status !== "missing"),
+    [at, items],
+  );
   const prev = parts ? s.prevPart : s.prevScene;
   const next = parts ? s.nextPart : s.nextScene;
   return (

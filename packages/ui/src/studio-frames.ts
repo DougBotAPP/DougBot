@@ -8,16 +8,55 @@ export function storyboardFrames(
   const { frames, board } = project;
   if (!frames || !board) return;
   if (next === board) return frames;
-  const used = new Set<number>();
-  return next.scenes.map((s) => {
-    if (board.bible !== next.bible) return null;
-    const i = board.scenes.findIndex(
-      (shot, index) => !used.has(index) && shot.prompt === s.prompt && shot.camera === s.camera,
-    );
-    if (i === -1) return null;
-    used.add(i);
-    return frames[i] ?? null;
-  });
+  if (board.bible !== next.bible) return next.scenes.map(() => null);
+  const src = board.scenes;
+  // Key directly by prompt (zero string concat); upgrade to a per-camera FIFO stack only on prompt collisions.
+  const byPrompt = new Map<string, number | Map<string, number[]>>();
+  for (let i = src.length - 1; i >= 0; i--) {
+    const shot = src[i];
+    if (!shot) continue;
+    const prev = byPrompt.get(shot.prompt);
+    if (prev === undefined) {
+      byPrompt.set(shot.prompt, i);
+    } else if (typeof prev === "number") {
+      const prevCam = src[prev]?.camera ?? "";
+      const byCam = new Map<string, number[]>();
+      if (prevCam === shot.camera) {
+        byCam.set(prevCam, [prev, i]);
+      } else {
+        byCam.set(prevCam, [prev]);
+        byCam.set(shot.camera, [i]);
+      }
+      byPrompt.set(shot.prompt, byCam);
+    } else {
+      const bucket = prev.get(shot.camera);
+      if (bucket) bucket.push(i);
+      else prev.set(shot.camera, [i]);
+    }
+  }
+  const out = new Array<string | null>(next.scenes.length);
+  for (let k = 0; k < next.scenes.length; k++) {
+    const s = next.scenes[k];
+    if (!s) {
+      out[k] = null;
+      continue;
+    }
+    const entry = byPrompt.get(s.prompt);
+    if (entry === undefined) {
+      out[k] = null;
+    } else if (typeof entry === "number") {
+      if (src[entry]?.camera === s.camera) {
+        byPrompt.delete(s.prompt);
+        out[k] = frames[entry] ?? null;
+      } else {
+        out[k] = null;
+      }
+    } else {
+      const i = entry.get(s.camera)?.pop();
+      out[k] = i === undefined ? null : (frames[i] ?? null);
+    }
+  }
+  return out;
 }
 
 /** A duration-only fallback for older uploads. Keep the last frame and avoid a tiny last chapter. */
