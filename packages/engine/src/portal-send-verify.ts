@@ -90,10 +90,9 @@ export async function verifyDonePortalJob(portal: ApprovalPortal, job: PortalJob
   if (post && post.files >= 1) return job;
   if (typeof portal.cards === "function" && typeof portal.updateCard === "function") {
     const cards = await portal.cards(job.client).catch(() => []);
-    for (const card of cards) {
-      if (card.item === job.item) {
-        await portal.updateCard(card.id, { item: null }, by).catch(() => undefined);
-      }
+    const linked = cards.filter((card) => card.item === job.item);
+    if (linked.length > 0) {
+      await Promise.all(linked.map((card) => portal.updateCard(card.id, { item: null }, by).catch(() => undefined)));
     }
   }
   return {

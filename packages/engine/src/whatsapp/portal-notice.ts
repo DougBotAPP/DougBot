@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, schema, sql } from "@dougbot/db";
+import { cachesEnabled } from "../cache";
 import { ConflictError, TooManyError, ValidationError } from "../errors";
 import {
   gatewayForAccount,
@@ -54,35 +55,105 @@ export interface PortalNoticeInput {
 
 /** Notices being sent now, by number and key: a second call with the same key waits for the first one's answer. */
 const sending = new Map<string, Promise<{ messageId: string }>>();
+const PORTAL_NOTICE_CACHE_MAX = 4000;
+const recentNotices = new Map<string, { messageId: string; at: number }>();
 
 const keyHash = (key: string) => createHash("sha256").update(key).digest("hex");
 
+function cachedNotice(slot: string, nowMs: number): string | null {
+  const hit = recentNotices.get(slot);
+  if (!hit) return null;
+  if (nowMs < hit.at || nowMs - hit.at >= PORTAL_NOTICE_KEY_MS) {
+    recentNotices.delete(slot);
+    return null;
+  }
+  return hit.messageId;
+}
+
+function rememberNotice(slot: string, messageId: string, at: number) {
+  recentNotices.delete(slot);
+  recentNotices.set(slot, { messageId, at });
+  while (recentNotices.size > PORTAL_NOTICE_CACHE_MAX) {
+    const oldest = recentNotices.keys().next().value;
+    if (oldest === undefined) break;
+    recentNotices.delete(oldest);
+  }
+}
+
 /** The connected number with these digits, in whichever workspace connected it; the newest when there are two. */
-async function connectedNumber(deps: Pick<WhatsAppDeps, "db">, phone: string) {
+async function connectedNumber(deps: Pick<WhatsAppDeps, "db">, phone: string): Promise<WhatsAppAccountRow | null> {
   const accounts = schema.whatsappAccounts;
+  // Omit base64 `qrImage`, large `instructions`, and TOAST JSONB columns (`brain`, `autoReply`, `pixConfig`).
   const [row] = await deps.db
-    .select()
+    .select({
+      id: accounts.id,
+      orgId: accounts.orgId,
+      label: accounts.label,
+      status: accounts.status,
+      jid: accounts.jid,
+      phone: accounts.phone,
+      lid: accounts.lid,
+      pushName: accounts.pushName,
+      instanceId: accounts.instanceId,
+      tokenCiphertext: accounts.tokenCiphertext,
+      wrappedDataKey: accounts.wrappedDataKey,
+      kekId: accounts.kekId,
+      hookHash: accounts.hookHash,
+      people: accounts.people,
+      agentId: accounts.agentId,
+      agentOn: accounts.agentOn,
+      agentMode: accounts.agentMode,
+      agentWaitSeconds: accounts.agentWaitSeconds,
+      agentPace: accounts.agentPace,
+      agentMessages: accounts.agentMessages,
+      agentQuietMinutes: accounts.agentQuietMinutes,
+      agentVoiceNotes: accounts.agentVoiceNotes,
+      agentVoice: accounts.agentVoice,
+      teamDoug: accounts.teamDoug,
+      agentsStartChats: accounts.agentsStartChats,
+      provider: accounts.provider,
+      kanbanBoardId: accounts.kanbanBoardId,
+      createdBy: accounts.createdBy,
+      createdAt: accounts.createdAt,
+    })
     .from(accounts)
     .where(and(eq(accounts.phone, phone), eq(accounts.status, "connected")))
     .orderBy(desc(accounts.createdAt))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return {
+    ...row,
+    qrImage: null,
+    qrAt: null,
+    instructions: "",
+    brain: null,
+    autoReply: null,
+    pixConfig: null,
+    lastError: null,
+  };
 }
 
-async function sentWithKey(deps: Pick<WhatsAppDeps, "db">, accountId: string, hash: string, since: Date) {
+async function sentWithKey(
+  deps: Pick<WhatsAppDeps, "db">,
+  accountId: string,
+  hash: string,
+  since: Date,
+  chatId?: string,
+) {
   const messages = schema.whatsappMessages;
   const [row] = await deps.db
     .select({ id: messages.id })
     .from(messages)
     .where(
       and(
+        ...(chatId ? [eq(messages.chatId, chatId)] : []),
         eq(messages.accountId, accountId),
         eq(messages.fromMe, true),
         sql`${messages.raw}->>'portalKey' = ${hash}`,
         gt(messages.createdAt, since),
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(...(chatId ? [desc(messages.at), desc(messages.id)] : [desc(messages.createdAt)]))
     .limit(1);
   return row?.id ?? null;
 }
@@ -113,13 +184,16 @@ export async function sendPortalWhatsApp(deps: WhatsAppDeps, input: PortalNotice
   // Without what carries it, the refusal comes before anything is counted or written.
   gatewayForAccount(deps, account);
 
+  const hash = key ? keyHash(key) : null;
+  const slot = hash ? `${account.id}:${hash}` : null;
+  const useCache = cachesEnabled() && !("rollback" in deps.db);
+  const nowMs = (input.now ?? new Date()).getTime();
+  if (slot && useCache) {
+    const hit = cachedNotice(slot, nowMs);
+    if (hit) return { messageId: hit };
+  }
+
   const send = async () => {
-    const hash = key ? keyHash(key) : null;
-    if (hash) {
-      const since = new Date((input.now ?? new Date()).getTime() - PORTAL_NOTICE_KEY_MS);
-      const before = await sentWithKey(deps, account.id, hash, since);
-      if (before) return { messageId: before };
-    }
     const to = whatsappJidOf(input.to);
     const chats = schema.whatsappChats;
     const [known] = await deps.db
@@ -127,10 +201,22 @@ export async function sendPortalWhatsApp(deps: WhatsAppDeps, input: PortalNotice
       .from(chats)
       .where(and(eq(chats.accountId, account.id), eq(chats.jid, to)))
       .limit(1);
+    if (hash) {
+      const since = new Date(nowMs - PORTAL_NOTICE_KEY_MS);
+      const before = await sentWithKey(deps, account.id, hash, since, known?.id);
+      if (before) {
+        if (slot && useCache) rememberNotice(slot, before, nowMs);
+        return { messageId: before };
+      }
+    }
     if (!known && !(await input.mayStartChat(account))) {
       throw new TooManyError("This number started too many conversations today", "whatsapp.new_chats_limit");
     }
-    const { sent, stored } = await deliverWhatsAppText(deps, account, { to, text });
+    const { sent, stored } = await deliverWhatsAppText(deps, account, {
+      to,
+      ...(known ? { chatId: known.id } : {}),
+      text,
+    });
     const messages = schema.whatsappMessages;
     const mine = and(eq(messages.accountId, account.id), eq(messages.waId, sent.id));
     // The key rides on the message itself (a text has nothing else there), so a repeat finds what was sent.
@@ -143,12 +229,12 @@ export async function sendPortalWhatsApp(deps: WhatsAppDeps, input: PortalNotice
     const [row] = stored.messageId ? [] : await deps.db.select({ id: messages.id }).from(messages).where(mine);
     const messageId = stored.messageId ?? row?.id;
     if (!messageId) throw new Error("portal notice not stored");
+    if (slot && useCache) rememberNotice(slot, messageId, nowMs);
     await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
     return { messageId };
   };
 
-  if (!key) return send();
-  const slot = `${account.id}:${keyHash(key)}`;
+  if (!slot) return send();
   const running = sending.get(slot);
   if (running) return running;
   const mine = send().finally(() => sending.delete(slot));

@@ -69,7 +69,13 @@ export function createDougWallet(deps: {
   const charges = deps.mode === "direct" ? (deps.charges ?? null) : null;
   const switches = new Map<string, { off: Set<string>; at: number }>();
   const balances = new Map<string, { balance: number; at: number }>();
+  const offInFlight = new Map<string, Promise<Set<string>>>();
+  const balanceInFlight = new Map<string, Promise<number | null>>();
+  const orgVersion = new Map<string, number>();
   let pricing: { value: WalletPricing; at: number } | null = null;
+  let pricingInFlight: Promise<WalletPricing> | null = null;
+  type RelayServices = Awaited<ReturnType<WalletRelayClient["services"]>>;
+  let relayServicesInFlight: Promise<RelayServices> | null = null;
 
   function observe(orgId: string, spendable: number) {
     try {
@@ -79,42 +85,85 @@ export function createDougWallet(deps: {
     }
   }
 
+  function cleanupVersion(orgId: string) {
+    if (!offInFlight.has(orgId) && !balanceInFlight.has(orgId)) orgVersion.delete(orgId);
+  }
+
+  function relayServices(): Promise<RelayServices> {
+    if (!relay) return Promise.resolve(null);
+    if (relayServicesInFlight) return relayServicesInFlight;
+    const promise = relay.services().finally(() => {
+      if (relayServicesInFlight === promise) relayServicesInFlight = null;
+    });
+    relayServicesInFlight = promise;
+    return promise;
+  }
+
   async function offOf(orgId: string): Promise<Set<string>> {
     const seen = switches.get(orgId);
     if (seen && now() - seen.at < SWITCH_TTL_MS) return seen.off;
-    const [row] = await deps.db
-      .select({ off: schema.organizationSettings.walletOff })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId));
-    const off = new Set(row?.off ?? []);
-    switches.set(orgId, { off, at: now() });
-    return off;
+    const running = offInFlight.get(orgId);
+    if (running) return running;
+    const gen = orgVersion.get(orgId) ?? 0;
+    const promise = (async () => {
+      const [row] = await deps.db
+        .select({ off: schema.organizationSettings.walletOff })
+        .from(schema.organizationSettings)
+        .where(eq(schema.organizationSettings.orgId, orgId));
+      const off = new Set(row?.off ?? []);
+      if ((orgVersion.get(orgId) ?? 0) === gen) switches.set(orgId, { off, at: now() });
+      return off;
+    })().finally(() => {
+      if (offInFlight.get(orgId) === promise) offInFlight.delete(orgId);
+      cleanupVersion(orgId);
+    });
+    offInFlight.set(orgId, promise);
+    return promise;
   }
 
   async function balance(orgId: string): Promise<number | null> {
     const seen = balances.get(orgId);
     if (seen && now() - seen.at < BALANCE_TTL_MS) return seen.balance;
-    const asked = now();
-    const read = await deps.media.balance(orgId).catch(() => null);
-    if (!read) return null;
-    balances.set(orgId, { balance: read.balance, at: now() });
-    charges?.noteBalance(orgId, read.balance, { asked });
-    return read.balance;
+    const running = balanceInFlight.get(orgId);
+    if (running) return running;
+    const gen = orgVersion.get(orgId) ?? 0;
+    const promise = (async () => {
+      const asked = now();
+      const read = await deps.media.balance(orgId).catch(() => null);
+      if (!read) return null;
+      if ((orgVersion.get(orgId) ?? 0) === gen) {
+        balances.set(orgId, { balance: read.balance, at: now() });
+        charges?.noteBalance(orgId, read.balance, { asked });
+      }
+      return read.balance;
+    })().finally(() => {
+      if (balanceInFlight.get(orgId) === promise) balanceInFlight.delete(orgId);
+      cleanupVersion(orgId);
+    });
+    balanceInFlight.set(orgId, promise);
+    return promise;
   }
 
   async function currentPricing(): Promise<WalletPricing> {
     if (pricing && now() - pricing.at < PRICING_TTL_MS) return pricing.value;
-    const fromRelay = relay ? ((await relay.services())?.pricing ?? null) : null;
-    const value =
-      fromRelay ??
-      (await deps.media
-        .catalog()
-        .then((c) => c.usage ?? null)
-        .catch(() => null)) ??
-      pricing?.value ??
-      WALLET_DEFAULT_PRICING;
-    pricing = { value, at: now() };
-    return value;
+    if (pricingInFlight) return pricingInFlight;
+    const promise = (async () => {
+      const fromRelay = relay ? ((await relayServices())?.pricing ?? null) : null;
+      const value =
+        fromRelay ??
+        (await deps.media
+          .catalog()
+          .then((c) => c.usage ?? null)
+          .catch(() => null)) ??
+        pricing?.value ??
+        WALLET_DEFAULT_PRICING;
+      pricing = { value, at: now() };
+      return value;
+    })().finally(() => {
+      if (pricingInFlight === promise) pricingInFlight = null;
+    });
+    pricingInFlight = promise;
+    return promise;
   }
 
   const wallet: DougWallet = {
@@ -126,7 +175,7 @@ export function createDougWallet(deps: {
       if (deps.mode === "direct") return deps.served[service]?.() ?? false;
       // A relay that isn't there (or never answered) serves nothing, without waiting on it (§7).
       if (!relay?.available()) return false;
-      const listed = await relay.services();
+      const listed = await relayServices();
       return Boolean(listed?.services.some((s) => s.id === service));
     },
     async on(orgId, service) {
@@ -153,6 +202,11 @@ export function createDougWallet(deps: {
     forget(orgId) {
       switches.delete(orgId);
       balances.delete(orgId);
+      if (offInFlight.has(orgId) || balanceInFlight.has(orgId)) {
+        orgVersion.set(orgId, (orgVersion.get(orgId) ?? 0) + 1);
+        offInFlight.delete(orgId);
+        balanceInFlight.delete(orgId);
+      }
     },
     observe,
   };

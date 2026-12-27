@@ -168,9 +168,11 @@ const plainLink = ({ url, title }: Page): SiteLink => ({ url, title });
 /** The site's own pages among `links`, one for each: another language's copy is the same page. */
 function distinct(asked: URL, links: readonly SiteLink[]): Page[] {
   const out = new Map<string, Page>();
+  const askedHost = bareHost(asked);
+  const askedHref = asked.href;
   for (const link of links) {
     const url = new URL(link.url);
-    if (!sameSite(asked, url) || url.href === asked.href || NOT_A_PAGE.test(url.pathname)) continue;
+    if (!sameSiteHost(askedHost, bareHost(url)) || url.href === askedHref || NOT_A_PAGE.test(url.pathname)) continue;
     const parts = partsOf(url);
     const key = `${keyOf(parts)}${url.search}`;
     const seen = out.get(key);
@@ -187,8 +189,7 @@ const NOT_A_PAGE =
 const bareHost = (url: URL) => url.hostname.toLowerCase().replace(/^www\./, "");
 
 /** The same site: one host, with or without `www.`, or one under the other (`docs.acme.com` and `acme.com`). */
-function sameSite(a: URL, b: URL): boolean {
-  const [x, y] = [bareHost(a), bareHost(b)];
+function sameSiteHost(x: string, y: string): boolean {
   return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`);
 }
 
@@ -240,24 +241,40 @@ function wordsOf(text: string): string[] {
  * bar apart); the same long name in another folder, on one page alone; or its name a letter off in the same folder.
  * Anything less is only named, for the agent to choose.
  */
+const splitPlainKey = (key: string): [folder: string, name: string] => {
+  const slash = key.lastIndexOf("/");
+  return slash < 0 ? ["", key] : [key.slice(0, slash), key.slice(slash + 1)];
+};
+
 function samePage(asked: URL, wanted: string[][], pages: readonly Page[]): Page | null {
   if (wanted.length === 0 || asked.search) return null;
   const key = keyOf(wanted);
   const exact = pages.find((p) => p.key === key);
   if (exact) return exact;
-  const name = nameOf(wanted);
-  const plain = pages.filter((p) => !p.key.includes("?") && p.parts.length > 0);
-  if (isDistinctive(name)) {
-    const moved = plain.filter((p) => nameOf(p.parts) === name);
-    if (moved.length === 1) return moved[0] as Page;
-    if (moved.length > 1) return null;
+  const [folder, name] = splitPlainKey(key);
+  const distinctive = isDistinctive(name);
+  let movedHit: Page | null = null;
+  let movedCount = 0;
+  let misspelledHit: Page | null = null;
+  let misspelledCount = 0;
+  for (const p of pages) {
+    if (p.parts.length === 0 || p.key.includes("?")) continue;
+    const [pFolder, pName] = splitPlainKey(p.key);
+    if (distinctive && pName === name) {
+      movedCount += 1;
+      movedHit = p;
+    }
+    if (pFolder === folder && isMisspelled(name, pName)) {
+      misspelledCount += 1;
+      misspelledHit = p;
+    }
   }
-  const folder = keyOf(wanted.slice(0, -1));
-  const misspelled = plain.filter((p) => keyOf(p.parts.slice(0, -1)) === folder && isMisspelled(name, nameOf(p.parts)));
-  return misspelled.length === 1 ? (misspelled[0] as Page) : null;
+  if (distinctive) {
+    if (movedCount === 1) return movedHit;
+    if (movedCount > 1) return null;
+  }
+  return misspelledCount === 1 ? misspelledHit : null;
 }
-
-const nameOf = (parts: string[][]) => (parts.at(-1) ?? []).join("-");
 
 /** A name two pages of a site wouldn't share by chance: two words of some length, or one long one. */
 const isDistinctive = (name: string) => (name.includes("-") ? name.length >= 9 : name.length >= 12);
@@ -278,7 +295,18 @@ function closenessTo(wanted: string[][]): (page: Page) => number {
   const name = tellingWords(wanted.at(-1) ?? []);
   const folders = tellingWords(wanted.slice(0, -1).flat());
   const total = name.length * NAME_WEIGHT + folders.length;
-  const known = new Map<string, Map<string, number>>([...name, ...folders].map((word) => [word, new Map()]));
+  if (total === 0) return () => 0;
+  const allWanted = [...name, ...folders];
+  const known = new Map<string, Map<string, number>>(allWanted.map((word) => [word, new Map()]));
+  const likeCached = (word: string, other: string) => {
+    const seen = known.get(word) as Map<string, number>;
+    let like = seen.get(other);
+    if (like === undefined) {
+      like = likeness(word, other);
+      seen.set(other, like);
+    }
+    return like;
+  };
   const best = (word: string, among: readonly string[]) => {
     const seen = known.get(word) as Map<string, number>;
     let top = 0;
@@ -293,7 +321,6 @@ function closenessTo(wanted: string[][]): (page: Page) => number {
     return top;
   };
   return (page) => {
-    if (total === 0) return 0;
     const own = page.parts.at(-1) ?? [];
     const label = page.title ? wordsOf(page.title) : [];
     const anywhere = (word: string) => {
@@ -307,7 +334,17 @@ function closenessTo(wanted: string[][]): (page: Page) => number {
     }
     for (const word of folders) got += Math.max(anywhere(word), 0.5 * best(word, label));
     if (got / total < NEAR_BAR) return 0;
-    const beside = tellingWords(own).filter((w) => ![...name, ...folders].some((word) => best(word, [w]) > 0)).length;
+    let beside = 0;
+    for (const w of tellingWords(own)) {
+      let matched = false;
+      for (const word of allWanted) {
+        if (likeCached(word, w) > 0) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) beside += 1;
+    }
     return (got / total) * (1 - Math.min(0.25, 0.05 * beside));
   };
 }
@@ -340,6 +377,16 @@ const SAME_THING: readonly ReadonlySet<string>[] = [
   "terms termos terminos",
 ].map((line) => new Set(line.split(" ")));
 
+/** Bitmask per word across `SAME_THING` groups for O(1) synonym checks. */
+const SAME_GROUP: ReadonlyMap<string, number> = (() => {
+  const map = new Map<string, number>();
+  SAME_THING.forEach((group, i) => {
+    const bit = 1 << i;
+    for (const word of group) map.set(word, (map.get(word) ?? 0) | bit);
+  });
+  return map;
+})();
+
 /** 1 the same word, 0.8 another form or name of it, 0 another word. */
 function likeness(a: string, b: string): number {
   if (a === b) return 1;
@@ -348,7 +395,8 @@ function likeness(a: string, b: string): number {
   if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return 0.8;
   if (short.length >= 6 && commonStart(a, b) >= Math.max(5, long.length * 0.65)) return 0.8;
   if (short.length >= 6 && long.length - short.length <= 1 && editDistance(a, b) === 1) return 0.8;
-  return SAME_THING.some((group) => group.has(a) && group.has(b)) ? 0.8 : 0;
+  const ga = SAME_GROUP.get(a);
+  return ga !== undefined && (ga & (SAME_GROUP.get(b) ?? 0)) !== 0 ? 0.8 : 0;
 }
 
 function commonStart(a: string, b: string): number {

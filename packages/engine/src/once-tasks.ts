@@ -63,7 +63,13 @@ export function onceRecipientOf(row: Pick<RoutineRow, "triggerType" | "target">)
  */
 export async function oneOffTaskOf(db: Executor, orgId: string, routineId: string) {
   const [row] = await db
-    .select()
+    .select({
+      id: routines.id,
+      orgId: routines.orgId,
+      triggerType: routines.triggerType,
+      target: routines.target,
+      createdByUserId: routines.createdByUserId,
+    })
     .from(routines)
     .where(and(eq(routines.id, routineId), eq(routines.orgId, orgId), isNull(routines.deletedAt)));
   if (row?.triggerType !== "once" || !row.createdByUserId) return null;
@@ -112,8 +118,12 @@ async function deliveryOf(
   const recipient = target.recipient;
   if (!recipient || recipient.kind === "channel") {
     const channelId = recipient?.kind === "channel" ? recipient.channelId : target.channelId;
-    if (!(await personCanPost(db, orgId, creator, channelId))) return { pause: "creator_no_access" };
-    if (!(await agentIn(db, channelId, agentId))) return { pause: "agent_not_in_channel" };
+    const [canPost, inChannel] = await Promise.all([
+      personCanPost(db, orgId, creator, channelId),
+      agentIn(db, channelId, agentId),
+    ]);
+    if (!canPost) return { pause: "creator_no_access" };
+    if (!inChannel) return { pause: "agent_not_in_channel" };
     return { channelId, threadId: recipient ? null : target.threadId, dmWith: null };
   }
   if (recipient.kind === "dm") {
@@ -237,7 +247,19 @@ export async function onceConditionMet(
   },
 ): Promise<boolean> {
   const { cancelIf } = input;
-  const places = [input.channelId, ...(input.recipient?.kind === "channel" ? [input.recipient.channelId] : [])];
+  const dmRows = await db.execute<{ id: string }>(sql`
+    select ch.id from channels ch
+    join channel_members a on a.channel_id = ch.id and a.agent_id = ${input.agentId}::uuid
+    join channel_members p on p.channel_id = ch.id and p.user_id = ${cancelIf.userId}
+    where ch.org_id = ${input.orgId}::uuid and ch.kind = 'dm'
+  `);
+  const places = [
+    ...new Set([
+      input.channelId,
+      ...(input.recipient?.kind === "channel" ? [input.recipient.channelId] : []),
+      ...rowsOf<{ id: string }>(dmRows).map((r) => r.id),
+    ]),
+  ];
   const inPlaces = sql.join(
     places.map((id) => sql`${id}::uuid`),
     sql`, `,
@@ -247,20 +269,12 @@ export async function onceConditionMet(
   const rows = await db.execute<{ found: boolean }>(sql`select exists (
       select 1 from messages m
       where m.org_id = ${input.orgId}::uuid
+        and m.channel_id = any(array[${inPlaces}]::uuid[])
         and m.author_type = 'person'
         and m.author_user_id = ${cancelIf.userId}
         and m.created_at > ${cancelIf.since}::timestamptz
         and m.deleted_at is null
         ${withFile}
-        and (
-          m.channel_id in (${inPlaces})
-          or m.channel_id in (
-            select ch.id from channels ch
-            join channel_members a on a.channel_id = ch.id and a.agent_id = ${input.agentId}::uuid
-            join channel_members p on p.channel_id = ch.id and p.user_id = ${cancelIf.userId}
-            where ch.org_id = ${input.orgId}::uuid and ch.kind = 'dm'
-          )
-        )
     ) as found`);
   return Boolean(rowsOf<{ found: boolean }>(rows)[0]?.found);
 }

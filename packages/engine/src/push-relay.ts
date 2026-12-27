@@ -1,5 +1,6 @@
 import type { PushMessage, PushResult, PushSender, RateLimiter } from "@dougbot/adapters";
 import { type Database, eq, schema, sql } from "@dougbot/db";
+import { cachesEnabled } from "./cache";
 import { randomToken, safeEqual, sha256 } from "./crypto";
 import { ValidationError } from "./errors";
 import { APNS_CATEGORY, APNS_PUSH_TOKEN, apnsAppIdValid, FCM_PUSH_TOKEN } from "./push";
@@ -31,10 +32,63 @@ export const PUSH_RELAY_LIMITS = {
 
 /** `lastSeenAt` moves at most this often (one write a minute, not one per request). */
 const SEEN_EVERY_MS = 60_000;
+const INSTANCE_CACHE_TTL_MS = 30_000;
+const INSTANCE_CACHE_MAX = 5000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RelayInstance = typeof pushRelayInstances.$inferSelect;
+
+type InstanceCacheState = {
+  rows: Map<string, { row: RelayInstance; at: number }>;
+  inFlight: Map<string, Promise<RelayInstance | null>>;
+};
+
+const instanceCaches = new WeakMap<Database, InstanceCacheState>();
+
+function instanceCacheFor(db: Database): InstanceCacheState {
+  let state = instanceCaches.get(db);
+  if (!state) {
+    state = { rows: new Map(), inFlight: new Map() };
+    instanceCaches.set(db, state);
+  }
+  return state;
+}
+
+async function fetchRelayInstance(db: Database, id: string): Promise<RelayInstance | null> {
+  const [row] = await db.select().from(pushRelayInstances).where(eq(pushRelayInstances.id, id)).limit(1);
+  return row ?? null;
+}
+
+async function loadRelayInstance(db: Database, id: string): Promise<RelayInstance | null> {
+  if (!cachesEnabled() || "rollback" in db) return fetchRelayInstance(db, id);
+  const state = instanceCacheFor(db);
+  const hit = state.rows.get(id);
+  if (hit) {
+    if (Date.now() - hit.at < INSTANCE_CACHE_TTL_MS) return hit.row;
+    state.rows.delete(id);
+  }
+  const running = state.inFlight.get(id);
+  if (running) return running;
+  const promise = fetchRelayInstance(db, id)
+    .then((row) => {
+      if (row && cachesEnabled()) {
+        state.rows.delete(id);
+        state.rows.set(id, { row, at: Date.now() });
+        while (state.rows.size > INSTANCE_CACHE_MAX) {
+          const oldest = state.rows.keys().next().value;
+          if (oldest === undefined) break;
+          state.rows.delete(oldest);
+        }
+      }
+      return row;
+    })
+    .finally(() => {
+      if (state.inFlight.get(id) === promise) state.inFlight.delete(id);
+    });
+  state.inFlight.set(id, promise);
+  return promise;
+}
 
 export interface RelayDeps {
   db: Database;
@@ -78,7 +132,7 @@ export async function authenticateRelayInstance(
   const id = token.slice(0, dot);
   const secret = token.slice(dot + 1);
   if (!UUID.test(id) || !secret || secret.length > 200) return "unauthorized";
-  const [row] = await db.select().from(pushRelayInstances).where(eq(pushRelayInstances.id, id)).limit(1);
+  const row = await loadRelayInstance(db, id);
   // Hash either way, so a wrong id and a wrong secret take the same work.
   const hash = sha256(secret);
   if (!row || !safeEqual(hash, row.secretHash)) return "unauthorized";
@@ -87,7 +141,7 @@ export async function authenticateRelayInstance(
     await db.update(pushRelayInstances).set({ lastSeenAt: now }).where(eq(pushRelayInstances.id, row.id));
     row.lastSeenAt = now;
   }
-  return row;
+  return { ...row };
 }
 
 /**
@@ -167,19 +221,52 @@ export async function relaySend(deps: RelayDeps, instance: RelayInstance, input:
   const messages = input.map((m, i) => relayMessage(m, i));
 
   // The installation's share counts every message it asks for (the limiter counts one per call).
-  const shares = await Promise.all(
-    messages.map(() => deps.rateLimiter.consume(`push-relay:i:${instance.id}`, PUSH_RELAY_LIMITS.perInstance)),
-  );
-  const over = shares.find((r) => !r.allowed);
-  if (over) throw new RelayRateLimitError(over.resetAt);
+  // Probe one slot first so over-limit batches fail fast instead of burning 100 redundant limiter calls.
+  const instanceKey = `push-relay:i:${instance.id}`;
+  const firstShare = await deps.rateLimiter.consume(instanceKey, PUSH_RELAY_LIMITS.perInstance);
+  if (!firstShare.allowed || firstShare.remaining < messages.length - 1) {
+    throw new RelayRateLimitError(firstShare.resetAt);
+  }
+  if (messages.length > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: messages.length - 1 }, () =>
+        deps.rateLimiter.consume(instanceKey, PUSH_RELAY_LIMITS.perInstance),
+      ),
+    );
+    const over = rest.find((r) => !r.allowed);
+    if (over) throw new RelayRateLimitError(over.resetAt);
+  }
 
-  const perPhone = await Promise.all(
-    messages.map((m) => deps.rateLimiter.consume(`push-relay:t:${m.to}`, PUSH_RELAY_LIMITS.perToken)),
+  // Group duplicate tokens in the batch so each over-limit or near-limit token stops consuming once exhausted.
+  const byToken = new Map<string, number[]>();
+  for (let i = 0; i < messages.length; i++) {
+    const token = (messages[i] as PushMessage).to;
+    const list = byToken.get(token);
+    if (list) list.push(i);
+    else byToken.set(token, [i]);
+  }
+  const allowedByIndex = new Array<boolean>(messages.length).fill(false);
+  await Promise.all(
+    [...byToken.entries()].map(async ([token, indices]) => {
+      const key = `push-relay:t:${token}`;
+      const first = await deps.rateLimiter.consume(key, PUSH_RELAY_LIMITS.perToken);
+      if (!first.allowed) return;
+      allowedByIndex[indices[0] as number] = true;
+      const extraCount = Math.min(indices.length - 1, first.remaining);
+      if (extraCount <= 0) return;
+      const more = await Promise.all(
+        Array.from({ length: extraCount }, () => deps.rateLimiter.consume(key, PUSH_RELAY_LIMITS.perToken)),
+      );
+      for (let k = 0; k < extraCount; k++) {
+        if (more[k]?.allowed) allowedByIndex[indices[k + 1] as number] = true;
+      }
+    }),
   );
+
   const results: (PushResult | null)[] = [];
   const forward: PushMessage[] = [];
   messages.forEach((m, i) => {
-    if (perPhone[i]?.allowed) {
+    if (allowedByIndex[i]) {
       results.push(null);
       forward.push(m);
     } else results.push({ token: m.to, ok: false, unregistered: false, retryable: false, error: "rate_limited" });
@@ -191,6 +278,8 @@ export async function relaySend(deps: RelayDeps, instance: RelayInstance, input:
     .update(pushRelayInstances)
     .set({ sent: sql`${pushRelayInstances.sent} + ${forward.length}` })
     .where(eq(pushRelayInstances.id, instance.id));
+  const cached = instanceCaches.get(deps.db)?.rows.get(instance.id);
+  if (cached) cached.row.sent += forward.length;
   let next = 0;
   return results.map((r, i) => {
     if (r) return r;

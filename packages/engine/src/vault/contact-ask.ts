@@ -74,29 +74,31 @@ export async function holdForVaultContact(
 ): Promise<string | null> {
   if (!vault || !ctx.runId || !asksForContactDetails(text)) return null;
   try {
-    const [looked] = await ctx.db
-      .select({ id: agentRunSteps.id })
-      .from(agentRunSteps)
-      .where(
-        and(
-          eq(agentRunSteps.orgId, ctx.orgId),
-          eq(agentRunSteps.runId, ctx.runId),
-          or(
-            and(eq(agentRunSteps.kind, "tool_call"), sql`${agentRunSteps.data}->>'name' = ${VAULT_LIST_TOOL}`),
-            and(eq(agentRunSteps.kind, "context"), sql`${agentRunSteps.data}->>'vaultContactHint' is not null`),
-          ),
-        ),
-      )
-      .limit(1);
-    if (looked) return null;
-    const [used] = await ctx.db
-      .select({ id: vaultUses.id })
-      .from(vaultUses)
-      .innerJoin(vaultItems, eq(vaultItems.id, vaultUses.itemId))
-      .where(and(eq(vaultUses.orgId, ctx.orgId), eq(vaultUses.runId, ctx.runId), eq(vaultItems.kind, "contact")))
-      .limit(1);
-    if (used) return null;
+    // Check cached agent scope first so non-vault agents return immediately with 0 DB queries.
     if (!(await maySeeVault(ctx))) return null;
+    const [[looked], [used]] = await Promise.all([
+      ctx.db
+        .select({ id: agentRunSteps.id })
+        .from(agentRunSteps)
+        .where(
+          and(
+            eq(agentRunSteps.orgId, ctx.orgId),
+            eq(agentRunSteps.runId, ctx.runId),
+            or(
+              and(eq(agentRunSteps.kind, "tool_call"), sql`${agentRunSteps.data}->>'name' = ${VAULT_LIST_TOOL}`),
+              and(eq(agentRunSteps.kind, "context"), sql`${agentRunSteps.data}->>'vaultContactHint' is not null`),
+            ),
+          ),
+        )
+        .limit(1),
+      ctx.db
+        .select({ id: vaultUses.id })
+        .from(vaultUses)
+        .innerJoin(vaultItems, eq(vaultItems.id, vaultUses.itemId))
+        .where(and(eq(vaultUses.orgId, ctx.orgId), eq(vaultUses.runId, ctx.runId), eq(vaultItems.kind, "contact")))
+        .limit(1),
+    ]);
+    if (looked || used) return null;
     if (!(await runHasVaultContact(vault, { orgId: ctx.orgId, agentId: ctx.agentId, runId: ctx.runId }))) return null;
     await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "context", { vaultContactHint: tool });
     return VAULT_CONTACT_HINT;
