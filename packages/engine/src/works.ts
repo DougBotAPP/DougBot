@@ -1,5 +1,19 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { runAuthority } from "./authority";
@@ -1528,26 +1542,39 @@ export const takeLocalMove = (runId: string) => localMoves.delete(runId);
  * queued works that fit are released. Returns how many it closed.
  */
 export async function reconcileWorks(deps: { db: Database; pubsub?: PubSub }): Promise<number> {
-  const open = await deps.db
-    .select({ id: agentWorks.id, orgId: agentWorks.orgId })
-    .from(agentWorks)
-    .where(inArray(agentWorks.status, ["live", "queued"]))
-    .orderBy(asc(agentWorks.createdAt))
-    .limit(500);
+  const open = rowsOf<{
+    id: string;
+    org_id: string;
+    work_status: string;
+    run_id: string | null;
+    run_status: AgentRun["status"] | null;
+  }>(
+    await deps.db.execute(sql`select w.id, w.org_id, w.status as work_status, r.id as run_id, r.status as run_status
+      from (
+        select id, org_id, status, created_at
+        from ${agentWorks}
+        where status in ('live', 'queued')
+        order by created_at asc
+        limit 500
+      ) w
+      left join lateral (
+        select ar.id, ar.status
+        from ${agentRuns} ar
+        where ar.work_id = w.id
+        order by ar.created_at desc, ar.id desc
+        limit 1
+      ) r on true
+      order by w.created_at asc`),
+  );
   let closed = 0;
-  const orgs = new Set<string>();
+  const fullPage = open.length === 500;
+  const queuedOrgs = new Set<string>();
   for (const w of open) {
-    orgs.add(w.orgId);
+    if (w.work_status === "queued" || fullPage) queuedOrgs.add(w.org_id);
+    if (w.run_id && w.run_status && !isTerminal(w.run_status)) continue;
     // One bad row never stops the sweep: the next tick tries it again.
     try {
-      const [run] = await deps.db
-        .select()
-        .from(agentRuns)
-        .where(eq(agentRuns.workId, w.id))
-        .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
-        .limit(1);
-      if (run && !isTerminal(run.status)) continue;
-      if (!run) {
+      if (!w.run_id) {
         // Its run is gone: closed without a message (nothing to post it as).
         const [gone] = await deps.db
           .update(agentWorks)
@@ -1556,16 +1583,30 @@ export async function reconcileWorks(deps: { db: Database; pubsub?: PubSub }): P
           .returning({ id: agentWorks.id, channelId: agentWorks.channelId });
         if (gone) {
           closed++;
-          invalidateChannelLatest(w.orgId, gone.channelId);
-          await announceWork(deps.pubsub, deps.db, w.orgId, w.id);
+          invalidateChannelLatest(w.org_id, gone.channelId);
+          await announceWork(deps.pubsub, deps.db, w.org_id, w.id);
         }
         continue;
       }
+      const [run] = await deps.db
+        .select({
+          id: agentRuns.id,
+          orgId: agentRuns.orgId,
+          workId: agentRuns.workId,
+          status: agentRuns.status,
+          error: agentRuns.error,
+          replyMessageId: agentRuns.replyMessageId,
+          hop: agentRuns.hop,
+          transcript: agentRuns.transcript,
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, w.run_id));
+      if (!run || !isTerminal(run.status)) continue;
       const status = run.status === "done" ? "done" : run.status === "canceled" ? "canceled" : "failed";
       if (await endWork(deps, run, status)) closed++;
     } catch {}
   }
-  for (const orgId of orgs) {
+  for (const orgId of queuedOrgs) {
     try {
       const released = await deps.db.transaction((tx) => releaseQueuedWorks(tx, orgId));
       for (const id of released) await announceWork(deps.pubsub, deps.db, orgId, id);
