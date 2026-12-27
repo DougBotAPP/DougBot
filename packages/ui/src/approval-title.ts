@@ -5,13 +5,35 @@ export const CODE_APPROVAL_TOOLS = new Set(["run_code", "run_skill_script", "run
 
 export type HeldCommandKind = "merge" | "deploy" | "rollback" | "delete" | "publish" | "push" | "github";
 
-export const normalizeSpace = (text: string) => pgSafeText(text).replace(/\s+/g, " ").trim();
+const WS_RE = /\s+/g;
+const BOLD_RE = /\*\*([^*\n]+)\*\*/g;
+const UNDER_RE = /__([^_\n]+)__/g;
+const CODE_RE = /`([^`\n]+)`/g;
+const CLIP_TRAIL_RE = /[,:;.\-–—]+$/;
+const TRAILING_PUNCT_RE = /[.!?]+$/;
+const HELD_MERGE_RE = /^This is a merge\b/i;
+const HELD_DEPLOY_RE = /^This is a deploy\b/i;
+const HELD_ROLLBACK_RE = /^This is a rollout or a rollback\b/i;
+const HELD_DELETE_RE = /^(?:This removes infrastructure|This deletes the remote branch|This push deletes )/i;
+const HELD_PUBLISH_RE = /^This publishes a package, an image or a release\b/i;
+const HELD_GITHUB_RE = /^This calls the GitHub API directly\b/i;
+const HELD_PUSH_RE =
+  /^(?:This is a mirror push|This push updates|This push goes to|This is a force push|This runs git push|git can't tell which branch|git can't tell this repository's default branch)\b/i;
+const SERVER_DLP_RE = /^The workspace(?:'s DLP policy)? (?:requires|asks) a person\b/i;
+const SAVED_KEY_RE = /^(?:Use saved key|Usar a chave) .+$/;
+const USE_SKILL_RE = /^(?:Use the .+ skill|Usar a habilidade .+)$/;
+const FIRST_SENTENCE_RE = /^(.+?[.!?])(?:\s+|$)/;
+const URL_RE = /\s*https?:\/\/\S+/g;
 
-export const stripEmphasis = (text: string) =>
-  text
-    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-    .replace(/__([^_\n]+)__/g, "$1")
-    .replace(/`([^`\n]+)`/g, "$1");
+export const normalizeSpace = (text: string) => pgSafeText(text).replace(WS_RE, " ").trim();
+
+export function stripEmphasis(text: string): string {
+  let out = text;
+  if (out.includes("**")) out = out.replace(BOLD_RE, "$1");
+  if (out.includes("__")) out = out.replace(UNDER_RE, "$1");
+  if (out.includes("`")) out = out.replace(CODE_RE, "$1");
+  return out;
+}
 
 const clipWords = (text: string, max: number) => {
   if (!(max >= 1)) return null;
@@ -19,7 +41,7 @@ const clipWords = (text: string, max: number) => {
   const cut = cutText(text, max - 1);
   const space = cut.lastIndexOf(" ");
   const base = (space > Math.floor(max / 2) ? cut.slice(0, space) : cut).trimEnd();
-  return `${base.replace(/[,:;.\-–—]+$/, "").trimEnd()}…`;
+  return `${base.replace(CLIP_TRAIL_RE, "").trimEnd()}…`;
 };
 
 /** An agent's own title, never a translated line: those change case by language (`capitalize`, client/lib/format). */
@@ -38,13 +60,19 @@ const BARE_CODE_TITLES: readonly RegExp[] = [
   /^ejecutar\s+(?:c[oó]digo|el\s+script)(?:\s+(?:de\s+)?(?:bash|python|node(?:\.js)?|shell)|\s+.+\s+de\s+la\s+habilidad\s+.+)?\s*$/i,
 ];
 
+function matchesBareCodeTitle(clean: string): boolean {
+  for (let i = 0; i < BARE_CODE_TITLES.length; i++) {
+    if (BARE_CODE_TITLES[i]?.test(clean)) return true;
+  }
+  return false;
+}
+
 /** Whether `title` is empty or a bare technical "Run bash code" / "Rodar código python" runner phrase. */
 export function isCodeApprovalTitle(title: string | null | undefined): boolean {
-  const clean = normalizeSpace(stripEmphasis(title ?? ""))
-    .replace(/[.!?]+$/, "")
-    .trim();
+  if (!title) return true;
+  const clean = normalizeSpace(stripEmphasis(title)).replace(TRAILING_PUNCT_RE, "").trim();
   if (!clean) return true;
-  return BARE_CODE_TITLES.some((re) => re.test(clean));
+  return matchesBareCodeTitle(clean);
 }
 
 const RUNNER_PREFIXES: readonly RegExp[] = [
@@ -62,14 +90,15 @@ const RUNNER_PREFIXES: readonly RegExp[] = [
  */
 export function stripCodeRunnerPrefix(text: string): string {
   let clean = normalizeSpace(stripEmphasis(text));
-  for (const re of RUNNER_PREFIXES) {
-    if (re.test(clean)) {
-      clean = clean.replace(re, "").trim();
+  for (let i = 0; i < RUNNER_PREFIXES.length; i++) {
+    const m = RUNNER_PREFIXES[i]?.exec(clean);
+    if (m) {
+      clean = clean.slice(m[0].length).trim();
       break;
     }
   }
-  clean = clean.replace(/[.!?]+$/, "").trim();
-  if (!clean || isCodeApprovalTitle(clean)) return "";
+  clean = clean.replace(TRAILING_PUNCT_RE, "").trim();
+  if (!clean || matchesBareCodeTitle(clean)) return "";
   return upperFirst(clean);
 }
 
@@ -78,32 +107,26 @@ export function stripCodeRunnerPrefix(text: string): string {
  * `command-policy.ts`) into semantic action kinds.
  */
 export function heldCommandKind(why: string | null | undefined): HeldCommandKind | null {
-  const clean = normalizeSpace(why ?? "");
+  if (!why) return null;
+  const clean = normalizeSpace(why);
   if (!clean) return null;
-  if (/^This is a merge\b/i.test(clean)) return "merge";
-  if (/^This is a deploy\b/i.test(clean)) return "deploy";
-  if (/^This is a rollout or a rollback\b/i.test(clean)) return "rollback";
-  if (/^(?:This removes infrastructure|This deletes the remote branch|This push deletes )/i.test(clean))
-    return "delete";
-  if (/^This publishes a package, an image or a release\b/i.test(clean)) return "publish";
-  if (/^This calls the GitHub API directly\b/i.test(clean)) return "github";
-  if (
-    /^(?:This is a mirror push|This push updates|This push goes to|This is a force push|This runs git push|git can't tell which branch|git can't tell this repository's default branch)\b/i.test(
-      clean,
-    )
-  ) {
-    return "push";
-  }
+  if (HELD_MERGE_RE.test(clean)) return "merge";
+  if (HELD_DEPLOY_RE.test(clean)) return "deploy";
+  if (HELD_ROLLBACK_RE.test(clean)) return "rollback";
+  if (HELD_DELETE_RE.test(clean)) return "delete";
+  if (HELD_PUBLISH_RE.test(clean)) return "publish";
+  if (HELD_GITHUB_RE.test(clean)) return "github";
+  if (HELD_PUSH_RE.test(clean)) return "push";
   return null;
 }
 
 /** Whether `why` is server-generated policy/hold boilerplate rather than an agent's explanation. */
 export function isServerApprovalBoilerplate(why: string | null | undefined): boolean {
-  const clean = normalizeSpace(why ?? "");
+  if (!why) return true;
+  const clean = normalizeSpace(why);
   if (!clean) return true;
-  if (/^The workspace(?:'s DLP policy)? (?:requires|asks) a person\b/i.test(clean)) return true;
-  if (heldCommandKind(clean) !== null) return true;
-  return false;
+  if (SERVER_DLP_RE.test(clean)) return true;
+  return heldCommandKind(clean) !== null;
 }
 
 export const HELD_TITLES: Record<"en" | "pt", Record<HeldCommandKind, string>> = {
@@ -127,25 +150,27 @@ export const HELD_TITLES: Record<"en" | "pt", Record<HeldCommandKind, string>> =
   },
 };
 
-const KNOWN_FALLBACK_TITLES = [
+const KNOWN_FALLBACK_TITLES: ReadonlySet<string> = new Set([
   ...Object.values(HELD_TITLES.en),
   ...Object.values(HELD_TITLES.pt),
   "Perform an action on the computer",
   "Executar uma ação no computador",
   "Perform an administrator action on the computer",
   "Executar uma ação de administrador no computador",
-];
+]);
 
 export const isDefaultFallbackTitle = (title: string | null | undefined): boolean => {
-  if (isCodeApprovalTitle(title)) return true;
-  const clean = normalizeSpace(title ?? "");
-  if (KNOWN_FALLBACK_TITLES.includes(clean)) return true;
-  if (/^(?:Use saved key|Usar a chave) .+$/.test(clean)) return true;
-  if (/^(?:Use the .+ skill|Usar a habilidade .+)$/.test(clean)) return true;
-  return false;
+  if (!title) return true;
+  const clean = normalizeSpace(title);
+  if (!clean) return true;
+  if (KNOWN_FALLBACK_TITLES.has(clean)) return true;
+  if (SAVED_KEY_RE.test(clean)) return true;
+  if (USE_SKILL_RE.test(clean)) return true;
+  const stripped = normalizeSpace(stripEmphasis(clean)).replace(TRAILING_PUNCT_RE, "").trim();
+  return !stripped || matchesBareCodeTitle(stripped);
 };
 
-export const firstSentence = (words: string) => /^(.+?[.!?])(?:\s+|$)/.exec(words)?.[1] ?? words;
+export const firstSentence = (words: string) => FIRST_SENTENCE_RE.exec(words)?.[1] ?? words;
 
 const concreteTitle = (text: string, max: number) =>
   text.length >= 4 && !isCodeApprovalTitle(text) ? clipWords(text, max) : null;
@@ -156,9 +181,6 @@ export function actionFromTitle(value: unknown, max: number) {
 }
 
 export function actionFromSentence(first: string, max: number) {
-  const clean = stripCodeRunnerPrefix(first)
-    .replace(/\s*https?:\/\/\S+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const clean = stripCodeRunnerPrefix(first).replace(URL_RE, "").replace(WS_RE, " ").trim();
   return concreteTitle(clean, max);
 }

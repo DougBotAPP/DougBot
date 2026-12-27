@@ -103,6 +103,15 @@ const clampInt = (raw: string, min: number, max: number) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 };
 
+const ALL_MODES: readonly RecurrenceMode[] = ["once", "daily", "weekly", "monthly", "yearly", "custom"];
+const REPEAT_MODES: readonly RecurrenceMode[] = ["daily", "weekly", "monthly", "yearly", "custom"];
+const UNITS: readonly Unit[] = ["hourly", "daily", "weekly", "monthly", "yearly"];
+const NTH_VALUES = [1, 2, 3, 4, -1] as const;
+const DAY_OPTIONS: SelectOption[] = Array.from({ length: 31 }, (_, i) => {
+  const s = String(i + 1);
+  return { value: s, label: s };
+});
+
 /**
  * Our recurrence picker (v2): Uma vez / Diária / Semanal / Mensal / Anual /
  * Personalizada, the days, the times, the period and the zone, with the live
@@ -140,10 +149,12 @@ export function RecurrencePicker({
     }
     if (m !== rule.freq) onChange(ruleFor(m, rule));
   };
-  const modes = (["once", "daily", "weekly", "monthly", "yearly", "custom"] as const).filter(
-    (m) => !(hideOnce && m === "once"),
-  );
-  const intervalField = (unit: Unit) => (
+  const modes = hideOnce ? REPEAT_MODES : ALL_MODES;
+  const ends = rule.count ? "after" : rule.until ? "on" : "never";
+  const unit: Unit = rule.freq === "once" ? "daily" : rule.freq;
+  const showWeekly = mode === "weekly" || (mode === "custom" && unit === "weekly");
+  const showMonthly = mode === "monthly" || (mode === "custom" && unit === "monthly");
+  const intervalField = (u: Unit) => (
     <span className="ac-recur__every">
       <span>{labels.every}</span>
       <Input
@@ -153,45 +164,15 @@ export function RecurrencePicker({
         value={String(rule.interval)}
         onChange={(e) => set({ interval: clampInt(e.target.value, 1, 99) })}
       />
-      <span>{labels.units[unit]}</span>
+      <span>{labels.units[u]}</span>
     </span>
   );
-  const weekdayChips = (
-    <fieldset className="ac-recur__days">
-      <legend className="ac-visually-hidden">{labels.weekdaysLabel}</legend>
-      {WEEKDAYS.map((wd) => {
-        const on = (rule.byWeekday ?? []).includes(wd);
-        return (
-          <button
-            key={wd}
-            type="button"
-            className="ac-recur__day"
-            aria-pressed={on}
-            aria-label={labels.weekdays[wd].long}
-            title={labels.weekdays[wd].long}
-            onClick={() => {
-              const list = on ? (rule.byWeekday ?? []).filter((x) => x !== wd) : [...(rule.byWeekday ?? []), wd];
-              // Never empty: the last day stays.
-              if (list.length === 0) return;
-              set({ byWeekday: WEEKDAYS.filter((x) => list.includes(x)) });
-            }}
-          >
-            {labels.weekdays[wd].short}
-          </button>
-        );
-      })}
-    </fieldset>
-  );
-  const monthly = monthlyKindOf(rule);
-  const pos = weekdayPosition(rule.start);
-  const nthOptions: SelectOption[] = [1, 2, 3, 4, -1].map((n) => ({ value: String(n), label: labels.nth(n) }));
-  const weekdayOptions: SelectOption[] = WEEKDAYS.map((wd) => ({ value: wd, label: labels.weekdays[wd].long }));
-  const dayOptions: SelectOption[] = Array.from({ length: 31 }, (_, i) => ({
-    value: String(i + 1),
-    label: String(i + 1),
-  }));
-  const ends = rule.count ? "after" : rule.until ? "on" : "never";
-  const unit: Unit = rule.freq === "once" ? "daily" : rule.freq;
+  const monthly = showMonthly ? monthlyKindOf(rule) : "day";
+  const pos = showMonthly ? weekdayPosition(rule.start) : null;
+  const nthOptions: SelectOption[] | null =
+    showMonthly && monthly === "nth" ? NTH_VALUES.map((n) => ({ value: String(n), label: labels.nth(n) })) : null;
+  const weekdayOptions: SelectOption[] | null =
+    showMonthly && monthly === "nth" ? WEEKDAYS.map((wd) => ({ value: wd, label: labels.weekdays[wd].long })) : null;
   return (
     <div className={cx("ac-recur", className)}>
       {summary && (
@@ -214,7 +195,7 @@ export function RecurrencePicker({
             aria-label={labels.unit}
             value={unit}
             onValueChange={(u) => onChange({ ...ruleFor(u as Unit, rule), interval: rule.interval })}
-            options={(["hourly", "daily", "weekly", "monthly", "yearly"] as const).map((u) => ({
+            options={UNITS.map((u) => ({
               value: u,
               label: labels.units[u],
             }))}
@@ -238,13 +219,36 @@ export function RecurrencePicker({
           {!rule.byWeekday?.length && intervalField("daily")}
         </div>
       )}
-      {(mode === "weekly" || (mode === "custom" && unit === "weekly")) && (
+      {showWeekly && (
         <div className="ac-recur__row">
-          {weekdayChips}
+          <fieldset className="ac-recur__days">
+            <legend className="ac-visually-hidden">{labels.weekdaysLabel}</legend>
+            {WEEKDAYS.map((wd) => {
+              const on = (rule.byWeekday ?? []).includes(wd);
+              return (
+                <button
+                  key={wd}
+                  type="button"
+                  className="ac-recur__day"
+                  aria-pressed={on}
+                  aria-label={labels.weekdays[wd].long}
+                  title={labels.weekdays[wd].long}
+                  onClick={() => {
+                    const list = on ? (rule.byWeekday ?? []).filter((x) => x !== wd) : [...(rule.byWeekday ?? []), wd];
+                    // Never empty: the last day stays.
+                    if (list.length === 0) return;
+                    set({ byWeekday: WEEKDAYS.filter((x) => list.includes(x)) });
+                  }}
+                >
+                  {labels.weekdays[wd].short}
+                </button>
+              );
+            })}
+          </fieldset>
           {mode === "weekly" && intervalField("weekly")}
         </div>
       )}
-      {(mode === "monthly" || (mode === "custom" && unit === "monthly")) && (
+      {showMonthly && (
         <div className="ac-recur__stack">
           <Segmented
             label={labels.modes.monthly}
@@ -254,7 +258,7 @@ export function RecurrencePicker({
               set(
                 k === "day"
                   ? { byMonthDay: [Number(rule.start.slice(8, 10)) || 1], byWeekday: undefined, bySetPos: undefined }
-                  : k === "nth"
+                  : k === "nth" && pos
                     ? {
                         byMonthDay: undefined,
                         byWeekday: [pos.weekday],
@@ -275,10 +279,10 @@ export function RecurrencePicker({
                 aria-label={labels.onDay}
                 value={String(rule.byMonthDay?.[0] ?? 1)}
                 onValueChange={(v) => set({ byMonthDay: [Number(v)] })}
-                options={dayOptions}
+                options={DAY_OPTIONS}
               />
             )}
-            {monthly === "nth" && (
+            {monthly === "nth" && nthOptions && weekdayOptions && (
               <>
                 <Select
                   aria-label={labels.onThe}
@@ -306,8 +310,8 @@ export function RecurrencePicker({
           </span>
           <div className="ac-recur__times">
             {rule.times.map((hm, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: two times may be equal while editing
-              <span key={`${i}-${hm}`} className="ac-recur__time">
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional slot key keeps TimeSelect mounted while editing
+              <span key={i} className="ac-recur__time">
                 <TimeSelect
                   value={hm}
                   aria-label={`${labels.times} ${i + 1}`}

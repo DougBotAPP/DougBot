@@ -1,5 +1,15 @@
-import { gradientOf, mixHex } from "../agent/engine.js";
+import { gradientOf } from "../agent/gradients";
 import type { AgentColor } from "../components/AgentLook";
+
+function mixHex(a: string, b: string, k: number): string {
+  const pa = Number.parseInt(a.slice(1, 7), 16);
+  const pb = Number.parseInt(b.slice(1, 7), 16);
+  const ch = (shift: number) =>
+    Math.round(((pa >> shift) & 255) + (((pb >> shift) & 255) - ((pa >> shift) & 255)) * k)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
 
 /**
  * A card's horizon: the sky's light tones in a low dither at the foot of a card with room to spare, the same on the

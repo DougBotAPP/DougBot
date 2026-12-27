@@ -107,25 +107,14 @@ export function botNoise(seed: number, n: number): number {
 export function botBlinkAt(seed: number, t: number): number {
   "worklet";
   if (!Number.isFinite(t)) return 0;
-  const slot = Math.floor(t / 4.2);
-  let closure = 0;
-  for (let idx = 0; idx < 2; idx++) {
-    const s = idx === 0 ? slot - 1 : slot;
-    const start = s * 4.2 + 0.5 + botNoise(seed, s * 2) * 2.9;
-    const u1 = (t - start) / 0.19;
-    if (u1 > 0 && u1 < 1) {
-      const c1 = Math.sin(Math.PI * u1);
-      if (c1 > closure) closure = c1;
-    }
-    if (botNoise(seed, s * 2 + 1) > 0.8) {
-      const u2 = (t - (start + 0.34)) / 0.19;
-      if (u2 > 0 && u2 < 1) {
-        const c2 = Math.sin(Math.PI * u2);
-        if (c2 > closure) closure = c2;
-      }
-    }
-  }
-  return closure;
+  // Each slot's double-blink finishes by s*4.2 + 3.93, strictly before (s+1)*4.2, so only the current slot can overlap t.
+  const s = Math.floor(t / 4.2);
+  const start = s * 4.2 + 0.5 + botNoise(seed, s * 2) * 2.9;
+  const u1 = (t - start) / 0.19;
+  if (u1 > 0 && u1 < 1) return Math.sin(Math.PI * u1);
+  const u2 = (t - (start + 0.34)) / 0.19;
+  if (u2 > 0 && u2 < 1 && botNoise(seed, s * 2 + 1) > 0.8) return Math.sin(Math.PI * u2);
+  return 0;
 }
 
 /** Smooth gaze wandering at rest (`wanderAt` in `dougbot-avatares.js`). */
@@ -133,12 +122,31 @@ export function botWanderAt(seed: number, t: number): { x: number; y: number } {
   "worklet";
   if (!Number.isFinite(t)) return { x: 0, y: 0 };
   const s = Math.floor(t / 1.9);
-  const k0 = s - 1;
-  const ax = botNoise(seed, 1000 + k0 * 3) < 0.4 ? 0 : (botNoise(seed, 1001 + k0 * 3) * 2 - 1) * 0.6;
-  const ay = botNoise(seed, 1000 + k0 * 3) < 0.4 ? 0 : (botNoise(seed, 1002 + k0 * 3) * 2 - 1) * 0.35;
-  const bx = botNoise(seed, 1000 + s * 3) < 0.4 ? 0 : (botNoise(seed, 1001 + s * 3) * 2 - 1) * 0.6;
-  const by = botNoise(seed, 1000 + s * 3) < 0.4 ? 0 : (botNoise(seed, 1002 + s * 3) * 2 - 1) * 0.35;
-  const e = smooth01((t - s * 1.9) / 0.16);
+  const u = (t - s * 1.9) / 0.16;
+  const sb = 1000 + s * 3;
+  // Outside the 0.16 s transition band (91.6% of frames), only one slot contributes.
+  if (u >= 1) {
+    if (botNoise(seed, sb) < 0.4) return { x: 0, y: 0 };
+    return {
+      x: (botNoise(seed, sb + 1) * 2 - 1) * 0.6,
+      y: (botNoise(seed, sb + 2) * 2 - 1) * 0.35,
+    };
+  }
+  const sa = sb - 3;
+  if (u <= 0) {
+    if (botNoise(seed, sa) < 0.4) return { x: 0, y: 0 };
+    return {
+      x: (botNoise(seed, sa + 1) * 2 - 1) * 0.6,
+      y: (botNoise(seed, sa + 2) * 2 - 1) * 0.35,
+    };
+  }
+  const aOn = botNoise(seed, sa) >= 0.4;
+  const ax = aOn ? (botNoise(seed, sa + 1) * 2 - 1) * 0.6 : 0;
+  const ay = aOn ? (botNoise(seed, sa + 2) * 2 - 1) * 0.35 : 0;
+  const bOn = botNoise(seed, sb) >= 0.4;
+  const bx = bOn ? (botNoise(seed, sb + 1) * 2 - 1) * 0.6 : 0;
+  const by = bOn ? (botNoise(seed, sb + 2) * 2 - 1) * 0.35 : 0;
+  const e = u * u * (3 - 2 * u);
   return { x: ax + (bx - ax) * e, y: ay + (by - ay) * e };
 }
 
@@ -148,13 +156,10 @@ export function botWorkTurn(seed: number, age: number): number {
   if (!Number.isFinite(age) || age < 0) return -1;
   const first = 1.2 + 1.2 * botNoise(seed, 41);
   if (age < first) return -1;
-  const n = Math.floor((age - first) / 7.5);
-  for (let idx = 0; idx < 2; idx++) {
-    const k = idx === 0 ? n : n - 1;
-    if (k < 0) continue;
-    const start = first + k * 7.5 + (k ? 1.5 * botNoise(seed, 60 + k) : 0);
-    if (age >= start && age < start + 1.5) return age - start;
-  }
+  // Previous slot k = n - 1 ends by first + n*7.5 - 4.5, strictly before age >= first + n*7.5.
+  const k = Math.floor((age - first) / 7.5);
+  const start = first + k * 7.5 + (k ? 1.5 * botNoise(seed, 60 + k) : 0);
+  if (age >= start && age < start + 1.5) return age - start;
   return -1;
 }
 
@@ -179,6 +184,84 @@ export function olhoCodeOf(olho: OlhoDoKit | "doug"): number {
   return 0;
 }
 
+/** Base resting breath pose (`rest` with pace); hoisted worklet avoids per-frame closure allocation. */
+function botRestPose(
+  safeSeed: number,
+  t: number,
+  reduced: boolean,
+  pace: number,
+  withWander: boolean,
+  withBlink: boolean,
+): BotMotionPose {
+  "worklet";
+  if (reduced) {
+    return {
+      lift: 0,
+      roll: 0,
+      sx: 1,
+      sy: 1,
+      gazeX: 0,
+      gazeY: 0,
+      blink: 0,
+      squintL: 0,
+      squintR: 0,
+      arc: 0,
+      slit: 0,
+      pulse: 0,
+    };
+  }
+  const tau = Math.PI * 2;
+  const roll = 1.6 * Math.sin((tau * t) / (5.3 * pace) + 2);
+  const cosBreath = Math.cos((tau * t) / (3.4 * pace));
+  const lift = -0.45 * (1 - cosBreath);
+  // sin(theta - pi/2) === -cos(theta), reusing cosBreath without a second trig call.
+  const breath = -cosBreath;
+  let gazeX = 0;
+  let gazeY = 0;
+  if (withWander) {
+    const s = Math.floor(t / 1.9);
+    const u = (t - s * 1.9) / 0.16;
+    const sb = 1000 + s * 3;
+    if (u >= 1) {
+      if (botNoise(safeSeed, sb) >= 0.4) {
+        gazeX = (botNoise(safeSeed, sb + 1) * 2 - 1) * 0.6;
+        gazeY = (botNoise(safeSeed, sb + 2) * 2 - 1) * 0.35;
+      }
+    } else if (u <= 0) {
+      const sa = sb - 3;
+      if (botNoise(safeSeed, sa) >= 0.4) {
+        gazeX = (botNoise(safeSeed, sa + 1) * 2 - 1) * 0.6;
+        gazeY = (botNoise(safeSeed, sa + 2) * 2 - 1) * 0.35;
+      }
+    } else {
+      const sa = sb - 3;
+      const aOn = botNoise(safeSeed, sa) >= 0.4;
+      const ax = aOn ? (botNoise(safeSeed, sa + 1) * 2 - 1) * 0.6 : 0;
+      const ay = aOn ? (botNoise(safeSeed, sa + 2) * 2 - 1) * 0.35 : 0;
+      const bOn = botNoise(safeSeed, sb) >= 0.4;
+      const bx = bOn ? (botNoise(safeSeed, sb + 1) * 2 - 1) * 0.6 : 0;
+      const by = bOn ? (botNoise(safeSeed, sb + 2) * 2 - 1) * 0.35 : 0;
+      const e = u * u * (3 - 2 * u);
+      gazeX = ax + (bx - ax) * e;
+      gazeY = ay + (by - ay) * e;
+    }
+  }
+  return {
+    lift,
+    roll,
+    sx: 1 - 0.008 * breath,
+    sy: 1 + 0.012 * breath,
+    gazeX,
+    gazeY,
+    blink: withBlink ? botBlinkAt(safeSeed, t) : 0,
+    squintL: 0,
+    squintR: 0,
+    arc: 0,
+    slit: 0,
+    pulse: 0,
+  };
+}
+
 /**
  * Computes the avatar kit 0.3 pose at `time` seconds for state code `estadoCode` (`ESTADO_CODE`).
  * Pure worklet — runs directly on the UI thread with zero allocations beyond its return record.
@@ -196,28 +279,6 @@ export function botPoseAt(
   const safeSeed = finiteOr(seed, 1) | 0;
   const safeAge = Math.max(0, finiteOr(stateAge, safeTime));
   const t = reduced ? 0 : safeTime + botNoise(safeSeed, 7) * 10;
-
-  // Base resting breath (`rest` with pace)
-  const restPose = (pace: number): BotMotionPose => {
-    const roll = reduced ? 0 : 1.6 * Math.sin((tau * t) / (5.3 * pace) + 2);
-    const lift = reduced ? 0 : -0.45 * (1 - Math.cos((tau * t) / (3.4 * pace)));
-    const breath = reduced ? 0 : Math.sin((tau * t) / (3.4 * pace) - Math.PI / 2);
-    const w = reduced ? { x: 0, y: 0 } : botWanderAt(safeSeed, t);
-    return {
-      lift,
-      roll,
-      sx: 1 - 0.008 * breath,
-      sy: 1 + 0.012 * breath,
-      gazeX: w.x,
-      gazeY: w.y,
-      blink: reduced ? 0 : botBlinkAt(safeSeed, t),
-      squintL: 0,
-      squintR: 0,
-      arc: 0,
-      slit: 0,
-      pulse: 0,
-    };
-  };
 
   // 1 = pensando
   if (estadoCode === 1) {
@@ -280,63 +341,39 @@ export function botPoseAt(
 
   // 3 = pedindo
   if (estadoCode === 3) {
-    const p = restPose(1.1);
+    const p = botRestPose(safeSeed, t, reduced, 1.1, false, true);
     const f = reduced ? 1 : (((t % 3.4) + 3.4) % 3.4) / 3.4;
     const pulo = f < 0.18 ? Math.sin((Math.PI * f) / 0.18) : 0;
-    return {
-      lift: p.lift - 2.4 * pulo,
-      roll: p.roll,
-      sx: p.sx - 0.018 * pulo,
-      sy: p.sy + 0.035 * pulo,
-      gazeX: 0,
-      gazeY: -1,
-      blink: p.blink,
-      squintL: 0,
-      squintR: 0,
-      arc: 0,
-      slit: 0,
-      pulse: reduced ? 0 : Math.sin(safeTime * 4.2),
-    };
+    p.lift -= 2.4 * pulo;
+    p.sx -= 0.018 * pulo;
+    p.sy += 0.035 * pulo;
+    p.gazeY = -1;
+    p.pulse = reduced ? 0 : Math.sin(safeTime * 4.2);
+    return p;
   }
 
   // 4 = terminou (happy celebration hop over DONE_TURN_S = 3.87 s)
   if (estadoCode === 4) {
-    const p = restPose(1.25);
+    const p = botRestPose(safeSeed, t, reduced, 1.25, true, false);
     const length = 6.2 * (1 + 0.15 * botNoise(safeSeed, 31));
     const cycle = Math.floor(safeAge / length);
     const since = safeAge - cycle * length;
-    let lift = p.lift;
-    let sy = p.sy;
-    let sx = p.sx;
-    let roll = p.roll;
     if (!reduced && since < 3.87) {
       const swell = Math.sin((Math.PI * since) / 3.87);
       const way = cycle % 2 ? -1 : 1;
-      lift -= 2.6 * swell;
-      sy += 0.045 * swell;
-      sx -= 0.02 * swell;
+      p.lift -= 2.6 * swell;
+      p.sy += 0.045 * swell;
+      p.sx -= 0.02 * swell;
       // Playful celebration wobble matching the kit's celebration turn feel in 2D.
-      roll += way * 8 * Math.sin((Math.PI * 2 * since) / 3.87) * swell;
+      p.roll += way * 8 * Math.sin((Math.PI * 2 * since) / 3.87) * swell;
     }
-    return {
-      lift,
-      roll,
-      sx,
-      sy,
-      gazeX: p.gazeX,
-      gazeY: p.gazeY,
-      blink: 0,
-      squintL: 0,
-      squintR: 0,
-      arc: 1,
-      slit: 0,
-      pulse: 0,
-    };
+    p.arc = 1;
+    return p;
   }
 
   // 5 = dormindo
   if (estadoCode === 5) {
-    const r = reduced ? 0 : Math.sin((tau * t) / 5.6 - Math.PI / 2);
+    const r = reduced ? 0 : -Math.cos((tau * t) / 5.6);
     return {
       lift: 0,
       roll: 2.5,
@@ -354,7 +391,7 @@ export function botPoseAt(
   }
 
   // 0 = ok (rest)
-  return restPose(1);
+  return botRestPose(safeSeed, t, reduced, 1, true, true);
 }
 
 /**
@@ -494,7 +531,7 @@ export function botEyeGeometry(
     desce = 1.3;
   }
 
-  const full = smooth01((open - 0.72) / 0.28);
+  const full = olhoCode >= 3 ? smooth01((open - 0.72) / 0.28) : 0;
   // Half-moon eye (`meia`) when open
   if (olhoCode === 3 && full > 0.5) {
     const r = 7.3 * k;
@@ -517,12 +554,12 @@ export function botEyeGeometry(
   }
 
   const scale = isDoug ? 1 : k;
-  const wMix = smooth01(open / 0.5);
+  const wMix = open >= 0.5 ? 1 : smooth01(open / 0.5);
   const w = (wClosed + (baseW - wClosed) * wMix) * scale;
   const h = Math.max(hClosed, baseH * open) * scale;
   const r = Math.min(w, h) / 2;
-  const dy = desce * Math.min(1, (1 - open) / 0.3);
-  const rot = (giroDeg * full * Math.PI) / 180;
+  const dy = desce ? desce * Math.min(1, (1 - open) / 0.3) : 0;
+  const rot = giroDeg ? (giroDeg * full * Math.PI) / 180 : 0;
   return {
     kind: 0,
     cx,

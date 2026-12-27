@@ -53,6 +53,15 @@
   }
 }
 
+/* Pause infinite face loops when idle, away, hidden, or offscreen (ADR 0228), keeping 0 Hz GPU wakeups at rest. */
+html[data-sight="idle"] .db-face--alive:not(.db-face--thinking) :is(.db-face__head, .db-face__head svg, .db-face__eye),
+html[data-sight="away"] .db-face--alive :is(.db-face__head, .db-face__head svg, .db-face__eye),
+html[data-sight="hidden"] .db-face--alive :is(.db-face__head, .db-face__head svg, .db-face__eye),
+[data-offscreen] .db-face--alive :is(.db-face__head, .db-face__head svg, .db-face__eye),
+.db-face--alive[data-offscreen] :is(.db-face__head, .db-face__head svg, .db-face__eye) {
+  animation-play-state: paused;
+}
+
 @keyframes db-face-open {
   from {
     transform: scaleY(0.1);

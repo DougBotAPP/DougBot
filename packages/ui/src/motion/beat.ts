@@ -26,6 +26,86 @@ const workAccents = new Set([
   "calm-typing-hop",
 ]);
 
+/**
+ * Strictly-finite one-shot UI animations (`iterations !== Infinity`, not in `workAccents`).
+ * Skipping `target.getAnimations()` on these avoids synchronous style recalculations on ~80-90% of `animationstart` events.
+ */
+export const KNOWN_FINITE = new Set([
+  "ac-after-skeleton",
+  "ac-appup-rim",
+  "ac-avatar-in",
+  "ac-check-draw",
+  "ac-check-pop",
+  "ac-chip-in",
+  "ac-consult-in",
+  "ac-dialog-in",
+  "ac-dialog-out",
+  "ac-fade-in",
+  "ac-fade-out",
+  "ac-fade-up",
+  "ac-hosting-hop",
+  "ac-mark-in",
+  "ac-mo-fade",
+  "ac-mo-in",
+  "ac-msg-enter",
+  "ac-msg-sent",
+  "ac-note-tip-in",
+  "ac-pill-in",
+  "ac-pixdone-pop",
+  "ac-place-in",
+  "ac-pop-down",
+  "ac-pop-left",
+  "ac-pop-out",
+  "ac-pop-right",
+  "ac-pop-up",
+  "ac-rise",
+  "ac-scroll-fade",
+  "ac-sheet-down",
+  "ac-sheet-up",
+  "ac-skeleton-sweep",
+  "ac-slide-nudge",
+  "ac-tab-in",
+  "ac-tip-in",
+  "ac-token-in",
+  "ac-tools-swap",
+  "ac-turn-in",
+  "ac-turn-out",
+  "ac-typing-pop",
+  "db-boot-words",
+  "db-face-open",
+  "db-pronto",
+  "db-respira",
+  "db-send-a",
+  "db-send-b",
+  "db-send-glow-a",
+  "db-send-glow-b",
+  "msg-focus",
+  "ni-fade",
+  "ni-in",
+  "ni-out",
+  "page-in",
+  "rq-answer-in",
+  "rq-flash",
+  "sidebar-bump",
+  "sidebar-row-in",
+  "thread-panel-in",
+  "vd-badge-pop",
+  "vd-boot-name",
+  "vd-dialog-in",
+  "vd-grow",
+  "vd-inl-in",
+  "vd-page-in",
+  "vd-panel-in",
+  "vd-rail-in",
+  "vd-row-in",
+  "vd-side-in",
+  "vd-swap-in",
+  "vd-toast-timer",
+  "wg-arr-in",
+  "wg-flash",
+  "wg-in",
+]);
+
 /** Holds one loop or work accent to the beat. */
 export function keepToBeat(animation: Animation): boolean {
   const effect = animation.effect;
@@ -56,12 +136,15 @@ export function keepToBeat(animation: Animation): boolean {
 export function installBeat(doc: Document = document): () => void {
   if (typeof doc.getAnimations !== "function") return () => {};
   const started = (e: AnimationEvent) => {
+    if (KNOWN_FINITE.has(e.animationName)) return;
     const target = e.target;
     if (!(target instanceof Element) || typeof target.getAnimations !== "function") return;
     // The loop may be on a `::before`: those come only with the subtree, told apart by whose they are.
     for (const a of target.getAnimations(e.pseudoElement ? { subtree: true } : undefined)) {
       if ((a as CSSAnimation).animationName !== e.animationName) continue;
-      if (((a.effect as KeyframeEffect | null)?.pseudoElement ?? "") !== e.pseudoElement) continue;
+      const effect = a.effect as KeyframeEffect | null;
+      if (e.pseudoElement && effect?.target != null && effect.target !== target) continue;
+      if ((effect?.pseudoElement ?? "") !== e.pseudoElement) continue;
       keepToBeat(a);
     }
   };
