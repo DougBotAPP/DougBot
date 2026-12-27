@@ -19,7 +19,7 @@ import {
   toolGroupKey,
   type WORD_GROUPS,
 } from "./tools/directory";
-import { labelWords } from "./tools/tool-words";
+import { labelWords, translatedTerms } from "./tools/tool-words";
 import type { ToolDefinition } from "./tools/types";
 
 /**
@@ -533,19 +533,53 @@ export const wordGroups = (message: string): (keyof typeof WORD_GROUPS)[] => [
 ];
 
 /**
- * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
- * run in this conversation called (the thread; in a channel's or DM's main timeline, its previous run there). Only
- * what that one run used, so a group comes along for the next message and drops once a run goes without it: a
- * greeting after computer work no longer carries the computer's tools. A miss costs one `find_tools` search.
+ * Keep groups used in the previous run here (ADR 0043). A matching request may also bring back
+ * one small group used successfully across recent runs of this session. Other groups stay discoverable.
  */
 export async function keptToolGroups(
   db: Database,
   run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
   previousRead = previousThreadRun(db, run, { model: false }),
+  request = "",
 ): Promise<string[]> {
   const previous = await previousRead;
   if (!previous) return [];
   const names = new Set(previous.tools);
-  return [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter((k) => !CORE_GROUPS.has(k));
+  const kept = [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter(
+    (k) => !CORE_GROUPS.has(k),
+  );
+  if (request && previous.successes) {
+    const group = recurringGroup(request, previous.successes, deferrableGroups(tools), kept);
+    if (group) kept.push(group);
+  }
+  return kept;
+}
+
+/** At most one extra small schema group. Never infer an account or a permission from history. */
+export function recurringGroup(request: string, turns: string[][], groups: ToolGroup[], kept: string[]) {
+  if (turns.length < 3) return;
+  const terms = translatedTerms(labelWords(request));
+  let best: string | undefined;
+  let high = 1;
+  for (const group of groups) {
+    if (kept.includes(group.key) || group.tools.length > FIND_DEFAULT || CORE_GROUPS.has(group.key)) continue;
+    if (group.tools.some((t) => t.connectionId)) continue;
+    const names = new Set(group.tools.map((t) => t.name));
+    const hits = turns.filter((turn) => turn.some((name) => names.has(name))).length;
+    if (hits <= high || hits * 2 < turns.length) continue;
+    if (
+      ![group.label, group.key, ...names].some((label) =>
+        labelWords(label.replaceAll("_", " ")).some(
+          (w) => w.length >= 4 && terms.has(w) && !["list", "read", "create", "update", "search", "delete"].includes(w),
+        ),
+      )
+    )
+      continue;
+    if (group.tools.reduce((sum, t) => sum + t.description.length + JSON.stringify(t.inputSchema).length, 0) > 8000)
+      continue;
+    best = group.key;
+    high = hits;
+  }
+  return best;
 }

@@ -28,6 +28,7 @@ import {
   type Transcript,
   unwrapToolInvocation,
 } from "../src";
+import { createFileArtifact } from "../src/artifacts";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -461,9 +462,16 @@ function researchTools(counters: {
             background: false,
           });
           counters.lastPersonSeen = auth.personId;
+          if (!f || !auth.personId) throw new Error("Missing requester");
+          const file = await createFileArtifact(f.artifactDeps, { type: "person", userId: auth.personId }, ctx.orgId, {
+            title: String(args.title),
+            name: "synthesis.md",
+            channelId: ctx.channelId,
+            bytes: new TextEncoder().encode(String(args.body)),
+          });
           return {
             content: `Created artifact "${String(args.title)}".`,
-            data: { artifact: { id: Bun.randomUUIDv7(), version: 1, title: String(args.title) } },
+            data: { artifact: { id: file.id, version: 1, title: String(args.title) } },
           };
         },
       },

@@ -39,7 +39,13 @@ const REFUSED_CHANGE_MARKS = new RegExp(
   `^(?:(?:## Learned|-)\\s+|${REFUSED_CHANGE}|(?:role|access|settings|skill [^:]*): )+`,
 );
 const REFUSED_APPROVAL = /^"(.*)" was refused(?:: (.*)| by a person\.)$/s;
-const CORRECTION = /^A person corrected ".*?": (.*)$/s;
+const CORRECTION = /^A person corrected "(.*?)": (.*)$/s;
+
+/** Read the original reply excerpt and the person's replacement separately, including older lessons. */
+export function correctionParts(content: string) {
+  const match = CORRECTION.exec(content);
+  return match ? { original: match[1] ?? "", correction: match[2] ?? "" } : null;
+}
 
 /**
  * What a person reads of a lesson the server wrote for its agent (`recordRefusal`, `learnFromRefusal`,
@@ -54,8 +60,8 @@ export function itemWords({ content }: Pick<ContextItem, "content">): {
     return { text: content.replace(REFUSED_CHANGE_MARKS, "").replace(/^removing "(.*)"$/s, "$1"), how: "refused" };
   const approval = REFUSED_APPROVAL.exec(content);
   if (approval) return { text: [approval[1], approval[2]].filter(Boolean).join(": "), how: "refused" };
-  const correction = CORRECTION.exec(content);
-  if (correction) return { text: correction[1] ?? "", how: "corrected" };
+  const correction = correctionParts(content);
+  if (correction) return { text: correction.correction, how: "corrected" };
   return { text: content, how: null };
 }
 export type Evidence = ContextItem["evidence"][number];
