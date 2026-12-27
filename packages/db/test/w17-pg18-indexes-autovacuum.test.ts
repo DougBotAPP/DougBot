@@ -6,14 +6,14 @@ import { createTestDatabase } from "./pglite";
 
 const EXPECTED_INDEXES = [
   "agent_mail_relay_inbox_acked_idx",
-  "agent_questions_org_agent_idx",
+  "agent_questions_agent_org_idx",
   "agent_run_steps_run_kind_tool_use_seq_idx",
   "agent_runs_org_error_created_idx",
   "agent_runs_waiting_brain_machine_idx",
   "agent_runs_work_recovery_machine_idx",
   "app_grants_oauth_unused_idx",
   "app_sends_grant_id_idx",
-  "approvals_org_agent_idx",
+  "approvals_agent_org_idx",
   "audit_log_org_guardrail_event_id_idx",
   "audit_log_org_non_tool_call_id_idx",
   "audit_log_org_refusal_created_idx",
