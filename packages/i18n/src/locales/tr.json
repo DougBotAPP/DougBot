@@ -20652,6 +20652,18 @@
       "badWidth": "Bu görsel boyutu geçerli değil.",
       "fileRemoved": "Bu sürümün dosyası kaldırıldı.",
       "badTimeline": "Bu kurgu zaman çizelgesi geçerli değil.",
+      "generationFailed": "Oluşturma başarısız oldu. Sahneyi kontrol edip tekrar deneyin.",
+      "generationMismatch": "Makbuz başka bir oluşturma işlemine ait. Tekrar denemeden önce cüzdanınızı kontrol edin.",
+      "invalidOutput": "Yapay zekânın hazırladığı görsel senaryo eksik. Yeniden oluşturun.",
+      "invalidShot": "Sahnenin açıklamasını ve süresini kontrol edin.",
+      "quoteChanged": "Sahne veya fiyat değişti. Onaylamadan önce yeni teklifi kontrol edin.",
+      "unknownPrice": "Bu sahnenin fiyatı şu anda alınamıyor. Daha sonra tekrar deneyin.",
+      "approvedScene": "Bu bölümü değiştirmeden önce onaylanan sahneyi yeniden açın.",
+      "badArea": "Video karesinin içinde bir alan seçin.",
+      "badFilm": "Video başlığını, bölüm numarasını ve toplam bölüm sayısını kontrol edin.",
+      "badScenes": "Kesimleri videonun tamamını boşluk veya çakışma olmadan kapsayacak şekilde ayarlayın.",
+      "duplicatePart": "Bu bölüm zaten inceleniyor. Yeni kurguyu başka bir sürüm olarak gönderin.",
+      "staleScenes": "Sahneler değişti. Devam etmeden önce inceleme sayfasını yenileyin.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "signature": {

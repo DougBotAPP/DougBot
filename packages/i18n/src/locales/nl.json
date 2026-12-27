@@ -20805,6 +20805,18 @@
       "badWidth": "Dat afbeeldingsformaat is niet geldig.",
       "fileRemoved": "Het bestand van deze versie is verwijderd.",
       "badTimeline": "Die tijdlijn van de montage is niet geldig.",
+      "generationFailed": "Het genereren is mislukt. Controleer de scène en probeer het opnieuw.",
+      "generationMismatch": "Dit betalingsbewijs hoort bij een andere generatie. Controleer je portemonnee voordat je het opnieuw probeert.",
+      "invalidOutput": "Het storyboard van de AI is onvolledig. Laat het opnieuw maken.",
+      "invalidShot": "Controleer de beschrijving en de duur van de scène.",
+      "quoteChanged": "De scène of de prijs is gewijzigd. Controleer de nieuwe kostenraming voordat je bevestigt.",
+      "unknownPrice": "De prijs van deze scène is niet beschikbaar. Probeer het later opnieuw.",
+      "approvedScene": "Open de goedgekeurde scène opnieuw voordat je dit fragment wijzigt.",
+      "badArea": "Selecteer een gebied binnen het videobeeld.",
+      "badFilm": "Controleer de videotitel, het deelnummer en het totale aantal delen.",
+      "badScenes": "Pas de snijpunten aan zodat de scènes de hele video beslaan zonder gaten of overlap.",
+      "duplicatePart": "Dit deel wordt al beoordeeld. Stuur de nieuwe montage als een andere versie.",
+      "staleScenes": "De scènes zijn gewijzigd. Vernieuw de beoordeling voordat je doorgaat.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "signature": {

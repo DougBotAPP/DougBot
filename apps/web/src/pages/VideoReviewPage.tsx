@@ -1697,7 +1697,7 @@ function ReviewBody({
           </div>
         )}
         {checkedUntil && !asking && (
-          <Button className="vr-limit" size="sm" variant="ghost" icon="clock" onClick={() => story.jump(checkedUntil)}>
+          <Button className="vr-limit" size="sm" variant="ghost" onClick={() => story.jump(checkedUntil)}>
             {s.checked(timecode(checkedUntil))}
           </Button>
         )}

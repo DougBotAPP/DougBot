@@ -21943,6 +21943,18 @@
       "badWidth": "Ten rozmiar obrazu jest nieprawidłowy.",
       "fileRemoved": "Plik tej wersji został usunięty.",
       "badTimeline": "Ta oś czasu montażu jest nieprawidłowa.",
+      "generationFailed": "Generowanie nie powiodło się. Sprawdź scenę i spróbuj ponownie.",
+      "generationMismatch": "Potwierdzenie dotyczy innego generowania. Przed kolejną próbą sprawdź portfel.",
+      "invalidOutput": "Scenorys wygenerowany przez AI jest niekompletny. Wygeneruj go ponownie.",
+      "invalidShot": "Sprawdź opis i czas trwania sceny.",
+      "quoteChanged": "Scena lub cena uległa zmianie. Przed potwierdzeniem sprawdź nową wycenę.",
+      "unknownPrice": "Cena tej sceny jest niedostępna. Spróbuj ponownie później.",
+      "approvedScene": "Otwórz ponownie zatwierdzoną scenę przed zmianą tego fragmentu.",
+      "badArea": "Zaznacz obszar w obrębie kadru.",
+      "badFilm": "Sprawdź tytuł filmu, numer części i łączną liczbę części.",
+      "badScenes": "Dostosuj cięcia, aby sceny obejmowały cały film bez przerw i nakładania się.",
+      "duplicatePart": "Ta część jest już w trakcie weryfikacji. Wyślij nowy montaż jako kolejną wersję.",
+      "staleScenes": "Sceny uległy zmianie. Odśwież widok weryfikacji, aby kontynuować.",
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
     "signature": {
