@@ -159,7 +159,9 @@ for (let d = 0; d < DAYS; d++) {
   if (rnd() < (mon === 11 ? .28 : .03)) add(d, -R(15, 120), "Gifts", "Presents", pick(["Thimble & Twine", "Booknook", "Lark Gifts"]));
 }
 tx.sort((a, b) => a[0] - b[0]);
-const monthOf = (d) => { const dt = dateOf(d); return (dt.getUTCFullYear() - 2023) * 12 + dt.getUTCMonth() - 11; };
+const MONTH_OF_DAY = new Uint8Array(DAYS);
+for (let d = 0; d < DAYS; d++) { const dt = dateOf(d); MONTH_OF_DAY[d] = (dt.getUTCFullYear() - 2023) * 12 + dt.getUTCMonth() - 11; }
+const monthOf = (d) => { if (d >= 0 && d < DAYS) return MONTH_OF_DAY[d]; const dt = dateOf(d); return (dt.getUTCFullYear() - 2023) * 12 + dt.getUTCMonth() - 11; };
 const MNAME = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const mLabel = (m) => `${MNAME[(m + 11) % 12]} ${2023 + Math.floor((m + 11) / 12)}`;
 // Month × category totals.
@@ -307,7 +309,9 @@ function envUpdate(){ for (const row of $("env").children) { const c = row.datas
     st.className = "st" + (over ? " over" : ""); st.innerHTML = (over ? `${money(spent - b)} over` : `${money(b - spent)} left`) + `<span style="color:#8a7b68;font-weight:400"> of ${money(b)}</span>`; } }
 
 // ——————————————————— recurring payments, found by cadence ———————————————————
-function recurring(){
+let recurringFound = null;
+function computeRecurring(){
+  if (recurringFound) return recurringFound;
   const by = new Map(); for (const t of tx) if (t[1] < 0) { const k = t[4]; if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
   const found = [];
   for (const [m, list] of by) { if (list.length < 6) continue; const gaps = list.slice(1).map((t, i) => t[0] - list[i][0]); const g = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
@@ -315,12 +319,18 @@ function recurring(){
     const steady = gaps.filter((x) => Math.abs(x - g) <= 3).length / gaps.length;
     if (g >= 26 && g <= 33 && steady > .8 && sd / mean < .25) found.push({ m, cat: list[0][2], amt: -list[list.length - 1][1], last: list[list.length - 1][0], months: new Set(list.map((t) => monthOf(t[0]))), varies: sd / mean > .03 }); }
   found.sort((a, b) => b.amt - a.amt);
+  recurringFound = found;
+  return found;
+}
+function recurring(){
+  const found = computeRecurring();
   $("recNote").textContent = `${found.length} monthly, by cadence`;
   $("rec").innerHTML = found.slice(0, 8).map((r) => { const nx = dateOf(r.last + 30.4), ticks = [...Array(12).keys()].map((i) => `<u class="${r.months.has(NOW_M - 11 + i) ? "on" : ""}"></u>`).join("");
     return `<div class="rec"><i style="background:${CAT[r.cat].c}"></i><span class="m">${r.m}</span><span class="ticks" title="last 12 months">${ticks}</span><span class="am">${r.varies ? "≈" : ""}${money(r.amt)}</span><span class="nx">monthly · next ${nx.getUTCDate()} ${MNAME[nx.getUTCMonth()]}${r.varies ? " · amount varies" : ""}</span></div>`; }).join(""); while ($("rec").children.length > 2 && $("rec").getBoundingClientRect().bottom > innerHeight - 34) $("rec").lastElementChild.remove(); }
 
 function renderAll(){ figs(); riverLegend(); river(); renderTM(TM.path); compare(1); envelopes(); recurring(); }
-addEventListener("resize", () => renderAll());
+let rz = 0;
+addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => renderAll()); });
 (async () => { await document.fonts.ready;
   renderAll(); requestAnimationFrame(() => { document.documentElement.dataset.ready = "1"; }); })();
 </script>

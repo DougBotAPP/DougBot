@@ -308,14 +308,19 @@ function layout(){
   }
   let x = GW; for (const c of cols){ c.x = Math.round(x); c.cw = Math.round(c.cw); x += c.cw; }
   visCols = cols;
+  colNameW.clear(); itemTextW.clear();
   railStatic = null;
-  dirty = true;
+  markDirty();
 }
 
 // ---------- state ----------
 const S = { pos:0, target:0, prevPos:0, vel:0, focus:-1, hover:-1, sortCol:"order_id", dir:1, perm:null, permCol:null,
   mode:"table", glide:null, agg:null, speedRows:0, filterOnly:false };
-let dirty = true;
+let dirty = true, frameRaf = 0;
+function scheduleFrame(){ if (!frameRaf) frameRaf = requestAnimationFrame(frame); }
+function markDirty(){ dirty = true; scheduleFrame(); }
+const colNameW = new Map(), itemTextW = new Map();
+function measureCached(g, cache, text){ let w = cache.get(text); if (w === undefined) { w = g.measureText(text).width; cache.set(text, w); } return w; }
 const maxPos = () => Math.max(0, N - Math.floor(bodyH/RH));
 function rowAt(r){ // display position -> generator index
   if (S.perm) return S.dir > 0 ? S.perm[r] : S.perm[N-1-r];
@@ -323,16 +328,19 @@ function rowAt(r){ // display position -> generator index
 }
 
 // ---------- scan (Web Workers over all 12M rows) ----------
-const SCAN = { done:false, ms:0, workers:0, progress:0, cube:null, bk:null, qh:null, ph:null, ah:null, mh:null, distinctItems:0, B:2048 };
+const SCAN = { done:false, ms:0, workers:0, progress:0, cube:null, bk:null, qh:null, ph:null, ah:null, mh:null, distinctItems:0, colTotals:null, maxMarginHist:0, B:2048 };
+let maxDayOrders = 0; for (let d=0; d<G.DAYS; d++) maxDayOrders = Math.max(maxDayOrders, G.C[d+1]-G.C[d]);
 let workerURL = null, pool = [];
+function revokeWorkerURL(){ if (workerURL) { URL.revokeObjectURL(workerURL); workerURL = null; } }
 function makeWorkers(n){
   try {
     const src = makeGen.toString() + "\n(" + workerMain.toString() + ")();";
     workerURL = URL.createObjectURL(new Blob([src], { type:"text/javascript" }));
     for (let i=0;i<n;i++) pool.push(new Worker(workerURL));
     return true;
-  } catch (e) { pool = []; return false; }
+  } catch (e) { revokeWorkerURL(); pool = []; return false; }
 }
+addEventListener("pagehide", revokeWorkerURL);
 function runScan(){
   const n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
   const B = SCAN.B;
@@ -346,7 +354,18 @@ function runScan(){
   const finish = () => {
     SCAN.ms = performance.now() - t0; SCAN.done = true;
     SCAN.distinctItems = SCAN.seen.reduce((s,v)=>s+v,0);
-    railStatic = null; dirty = true; updateFooter(); scanResolve();
+    const regCnt = new Float64Array(6), catCnt = new Float64Array(8), stCnt = new Float64Array(5);
+    for (let s=0;s<5;s++) for (let r=0;r<6;r++) for (let k=0;k<8;k++){
+      const v = SCAN.cube[((s*6+r)*8+k)*3]; regCnt[r] += v; catCnt[k] += v; stCnt[s] += v;
+    }
+    SCAN.colTotals = {
+      region: { cnt: regCnt, mx: Math.max(...regCnt) },
+      category: { cnt: catCnt, mx: Math.max(...catCnt) },
+      status: { cnt: stCnt, mx: Math.max(...stCnt) },
+    };
+    let mmh = 0; for (const v of SCAN.mh) if (v > mmh) mmh = v; SCAN.maxMarginHist = mmh;
+    revokeWorkerURL();
+    railStatic = null; markDirty(); updateFooter(); scanResolve();
   };
   if (makeWorkers(n)){
     SCAN.workers = n;
@@ -437,9 +456,9 @@ function drawHeader(g, alpha){
     g.textAlign = right ? "right" : "left";
     const tx = right ? x + w - 12 : x + 12;
     g.font = `500 13px ${UI}`; g.fillStyle = sorted ? "#f1f3f5" : "#d3d6db"; g.fillText(c.name, tx, 25);
+    const nameW = measureCached(g, colNameW, c.name);
     g.font = `10.5px ${MONO}`; g.fillStyle = "#5b6068"; g.fillText(c.type, tx, 41);
     // sort / filter affordances
-    const nameW = (g.font = `500 13px ${UI}`, g.measureText(c.name).width);
     const ax = right ? tx - nameW - 14 : tx + nameW + 7;
     if (c.sort){
       g.fillStyle = sorted ? LIME : "#41454c";
@@ -487,14 +506,12 @@ function drawProfile(g, c, x, y, w, h){
     case "item": label(fmtInt(SCAN.distinctItems) + " distinct"); break;
     case "price_12w": label("12 weeks"); break;
     case "ordered_at": { // orders per day, all 731 days (from the day table)
-      const C = G.C; let mx = 0; for (let d=0; d<G.DAYS; d++) mx = Math.max(mx, C[d+1]-C[d]);
+      const C = G.C, mx = maxDayOrders;
       g.fillStyle = "#4a4f57"; const bw = w/G.DAYS;
       for (let d=0; d<G.DAYS; d++){ const v = (C[d+1]-C[d])/mx*h; g.fillRect(x + d*bw, y + h - v, Math.max(0.8, bw), v); }
       break; }
     case "region": case "category": case "status": {
-      const K = c.key === "region" ? 6 : c.key === "category" ? 8 : 5, cnt = new Float64Array(K);
-      for (let s=0;s<5;s++) for (let r=0;r<6;r++) for (let k=0;k<8;k++){ const v = cube[((s*6+r)*8+k)*3]; cnt[c.key==="region"?r:c.key==="category"?k:s] += v; }
-      let mx = 0; for (const v of cnt) mx = Math.max(mx, v);
+      const { cnt, mx } = SCAN.colTotals[c.key], K = cnt.length;
       const bw = w/K;
       for (let k=0;k<K;k++){ const bh = Math.max(2, cnt[k]/mx*h);
         g.fillStyle = c.key === "status" ? ST_COL[k][2] : "#4a4f57"; g.fillRect(x + k*bw, y + h - bh, bw - 2, bh); }
@@ -503,7 +520,7 @@ function drawProfile(g, c, x, y, w, h){
     case "unit_price": histBars(g, SCAN.ph, x, y, w, h, 0, 40, "#4a4f57"); break;
     case "amount": histBars(g, SCAN.ah, x, y, w, h, 0, 40, "#4a4f57"); break;
     case "margin": {
-      let mx = 0; for (const v of SCAN.mh) mx = Math.max(mx, v); const bw = w/50;
+      const mx = SCAN.maxMarginHist, bw = w/50;
       for (let i=0;i<50;i++){ const bh = SCAN.mh[i]/mx*h; g.fillStyle = i < 15 ? "#6b3a33" : "#4a4f57"; g.fillRect(x + i*bw, y + h - bh, Math.max(1, bw-1), bh); }
       g.fillStyle = "#8b9099"; g.fillRect(x + 15*bw - 0.5, y - 1, 1, h + 2);
       break; }
@@ -546,7 +563,7 @@ function drawRows(g, list, opts){
       g.textAlign = "left";
       for (const it of list){ if (it.h < 6) continue; g.globalAlpha = it.a; const d = it.d;
         g.font = `13px ${UI}`; g.fillStyle = "#eceef1"; g.fillText(d.item, x + 12, it.y + it.h/2 + 0.5);
-        const tw = g.measureText(d.item).width;
+        const tw = measureCached(g, itemTextW, d.item);
         g.font = `12px ${UI}`; g.fillStyle = "#6c717a"; if (12 + tw + 8 + 40 < w) g.fillText(d.variant, x + 12 + tw + 7, it.y + it.h/2 + 0.5);
         if (d.promo && w > 200){ g.font = `10px ${MONO}`; g.fillStyle = "#8f9a6a"; g.textAlign = "right"; g.fillText("promo", x + w - 10, it.y + it.h/2 + 0.5); g.textAlign = "left"; }
       }
@@ -828,18 +845,20 @@ function updateFooter(){
   else el.innerHTML = `full scan <em>${fmtInt(N)}</em> rows in <em>${(SCAN.ms/1000).toFixed(2)} s</em> · ${SCAN.workers ? SCAN.workers + " workers" : "main thread"} · measured in this page`;
 }
 
-// ---------- frame loop ----------
+// ---------- frame loop (demand-driven: 0% idle CPU at rest) ----------
 function frame(t){
-  if (S.glide) S.glide(t);
+  frameRaf = 0;
+  let keepGoing = false;
+  if (S.glide){ S.glide(t); if (S.glide) keepGoing = true; }
   else if (!S.agg){ // wheel smoothing
-    const d = S.target - S.pos; if (Math.abs(d) > 0.002){ S.pos += Math.abs(d) < 0.02 ? d : d*0.22; dirty = true; }
+    const d = S.target - S.pos; if (Math.abs(d) > 0.002){ S.pos += Math.abs(d) < 0.02 ? d : d*0.22; dirty = true; keepGoing = true; }
   }
-  if (SCAN.done && PROFILE_T < 1){ if (!profT0) profT0 = t; PROFILE_T = REDUCED ? 1 : easeOut(clamp01((t - profT0)/900)); dirty = true; }
+  if (SCAN.done && PROFILE_T < 1){ if (!profT0) profT0 = t; PROFILE_T = REDUCED ? 1 : easeOut(clamp01((t - profT0)/900)); dirty = true; if (PROFILE_T < 1) keepGoing = true; }
   const v = S.pos - S.prevPos; S.prevPos = S.pos;
-  S.speedRows = v; if (Math.abs(v) > 0.001) dirty = true;
-  if (S.agg && !S.agg.done){ dirty = true; if ((performance.now() - S.agg.t0) > 4200) S.agg.done = true; }
+  S.speedRows = v; if (Math.abs(v) > 0.001){ dirty = true; keepGoing = true; }
+  if (S.agg && !S.agg.done){ dirty = true; if ((performance.now() - S.agg.t0) > 4200) S.agg.done = true; else keepGoing = true; }
   if (dirty){ dirty = false; render(); }
-  requestAnimationFrame(frame);
+  if (keepGoing || dirty) scheduleFrame();
 }
 
 // ---------- glides ----------
@@ -847,7 +866,7 @@ function glideTo(to, totalS){
   return new Promise((ok) => {
     S.target = S.pos; S.focus = -1;
     const from = S.pos, D = to - from;
-    if (REDUCED || Math.abs(D) < 1){ S.pos = S.target = S.prevPos = to; S.focus = to; dirty = true; ok(); return; }
+    if (REDUCED || Math.abs(D) < 1){ S.pos = S.target = S.prevPos = to; S.focus = to; markDirty(); ok(); return; }
     // velocity profile: smoothstep ramp (Ta), cruise (Tc), exponential settle (Td) that lands exactly on `to`.
     const T = totalS, Ta = T*0.26, Tc = T*0.2, Td = T - Ta - Tc, eps = 0.35, AD = Math.abs(D);
     let lo = 0.5, hi = 40, k = 5, V = 0, R0 = 0;
@@ -870,6 +889,7 @@ function glideTo(to, totalS){
       let p = posAt(s); if (s >= Ta + Tc) p = AD - (AD - p); else p *= scale;
       S.pos = from + sgn*Math.min(AD, p); S.target = S.pos; dirty = true;
     };
+    scheduleFrame();
   });
 }
 function setChips(list){
@@ -885,7 +905,7 @@ async function aggregate(){
   if (S.glide){ S.glide = null; }
   S.target = S.pos; S.speedRows = 0;
   setChips([{ html: '<span class="kw" style="color:#9fb35c">WHERE</span> status = <span class="str">\'delivered\'</span>' }]);
-  S.agg = buildAgg(); dirty = true;
+  S.agg = buildAgg(); markDirty();
   $("ordkw").style.display = $("ordcol").style.display = $("orddir").style.display = "none";
   if (REDUCED){ S.agg.t0 -= 10000; }
   await new Promise((ok) => setTimeout(ok, REDUCED ? 30 : 1000));
@@ -897,7 +917,7 @@ async function aggregate(){
 function clearAgg(){
   S.agg = null; $("chips").innerHTML = "";
   $("ordkw").style.display = $("ordcol").style.display = $("orddir").style.display = "";
-  dirty = true;
+  markDirty();
 }
 // ---------- input ----------
 function syncOrder(){ $("ordcol").textContent = S.sortCol; $("orddir").textContent = S.dir > 0 ? "ASC" : "DESC"; }
@@ -906,6 +926,7 @@ grid.addEventListener("wheel", (e) => {
   let dy = e.deltaY * (e.deltaMode === 1 ? RH*3 : e.deltaMode === 2 ? bodyH : 1);
   let rows = dy/RH; if (e.shiftKey || e.altKey) rows *= 2500;
   S.target = Math.max(0, Math.min(maxPos(), S.target + rows));
+  scheduleFrame();
 }, { passive:false });
 let sorting = false;
 grid.addEventListener("click", async (e) => {
@@ -923,21 +944,21 @@ grid.addEventListener("click", async (e) => {
       catch (err) { $("sortnote").textContent = "sort needs workers"; }
       sorting = false;
     }
-    syncOrder(); S.focus = -1; dirty = true; railStatic = railStatic; return;
+    syncOrder(); S.focus = -1; markDirty(); return;
   }
-  const row = Math.floor(S.pos + (y - HH)/RH); if (row >= 0 && row < N){ S.focus = row === S.focus ? -1 : row; dirty = true; }
+  const row = Math.floor(S.pos + (y - HH)/RH); if (row >= 0 && row < N){ S.focus = row === S.focus ? -1 : row; markDirty(); }
 });
 grid.addEventListener("mousemove", (e) => {
   const r = grid.getBoundingClientRect(), y = e.clientY - r.top;
-  const row = y < HH ? -1 : Math.floor(S.pos + (y - HH)/RH); if (row !== S.hover){ S.hover = row; dirty = true; }
+  const row = y < HH ? -1 : Math.floor(S.pos + (y - HH)/RH); if (row !== S.hover){ S.hover = row; markDirty(); }
 });
-grid.addEventListener("mouseleave", () => { S.hover = -1; dirty = true; });
+grid.addEventListener("mouseleave", () => { if (S.hover !== -1) { S.hover = -1; markDirty(); } });
 let railDrag = false;
 function railTo(e){
   const r = rail.getBoundingClientRect(), y = e.clientY - r.top; const rs = railStatic || buildRailStatic();
   const span = Math.floor(bodyH/RH);
   const p = Math.max(0, Math.min(maxPos(), (y - rs.top)/rs.h*N - span/2));
-  S.pos = S.target = p; dirty = true;
+  S.pos = S.target = p; markDirty();
 }
 rail.addEventListener("pointerdown", (e) => { if (S.glide) return; if (S.agg) clearAgg(); railDrag = true; rail.setPointerCapture(e.pointerId); S.focus = -1; railTo(e); });
 rail.addEventListener("pointermove", (e) => { if (railDrag) railTo(e); });
@@ -948,10 +969,10 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.agg) clearAgg();
   if (S.agg || S.glide) return;
   const page = Math.floor(bodyH/RH) - 1;
-  if (e.key === "PageDown") S.target = Math.min(maxPos(), S.target + page);
-  if (e.key === "PageUp") S.target = Math.max(0, S.target - page);
-  if (e.key === "ArrowDown") S.target = Math.min(maxPos(), S.target + 1);
-  if (e.key === "ArrowUp") S.target = Math.max(0, S.target - 1);
+  if (e.key === "PageDown") { S.target = Math.min(maxPos(), S.target + page); scheduleFrame(); }
+  if (e.key === "PageUp") { S.target = Math.max(0, S.target - page); scheduleFrame(); }
+  if (e.key === "ArrowDown") { S.target = Math.min(maxPos(), S.target + 1); scheduleFrame(); }
+  if (e.key === "ArrowUp") { S.target = Math.max(0, S.target - 1); scheduleFrame(); }
   if (e.key === "End") glideTo(maxPos(), 2.4);
   if (e.key === "Home") glideTo(0, 2.4);
 });
@@ -965,9 +986,9 @@ let rz; addEventListener("resize", () => { cancelAnimationFrame(rz); rz = reques
   const FIRST = ["pointermove","pointerdown","keydown","wheel","resize"];
   const scanOnce = () => { for (const type of FIRST) removeEventListener(type, scanOnce, true); runScan(); };
   if (innerWidth > 900) runScan(); else for (const type of FIRST) addEventListener(type, scanOnce, true);
-  render();
+  dirty = false; render();
+  cancelAnimationFrame(frameRaf); frameRaf = 0;
   requestAnimationFrame(() => { document.documentElement.dataset.ready = "1"; });
-  requestAnimationFrame(frame);
 })();
 })();
 </script>

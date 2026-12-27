@@ -127,7 +127,21 @@ for (let i = 0; i < N; i++) {
   const med = 240 * (device === 1 ? .55 : device === 2 ? .8 : 1.2) * (1 + .25 * plan) * eng;
   for (let j = 0; j < 4; j++) SESS[i * 4 + j] = binOf(med * Math.exp(1.05 * gauss()));
 }
-const wk0 = Date.UTC(2026, 6, 1); const wkLabel = (c) => new Date(wk0 + c * 7 * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const wk0 = Date.UTC(2026, 6, 1);
+const wkFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const wkLabels = Array.from({ length: C }, (_, c) => wkFmt.format(wk0 + c * 7 * 864e5));
+const wkLabel = (c) => wkLabels[c];
+const segKey = (s) => `${s.plan}:${s.region}:${s.device}`;
+const segCounts = new Map();
+function segCount(s){
+  const key = segKey(s); let n = segCounts.get(key);
+  if (n !== undefined) return n;
+  n = 0; for (let i = 0; i < N; i++) {
+    if ((s.plan >= 0 && U.plan[i] !== s.plan) || (s.region >= 0 && U.region[i] !== s.region) || (s.device >= 0 && U.device[i] !== s.device)) continue;
+    n++;
+  }
+  segCounts.set(key, n); return n;
+}
 
 // ——————————— aggregates for a segment ———————————
 function aggregate(seg){
@@ -140,6 +154,7 @@ function aggregate(seg){
   const ret = new Float64Array(C * K).fill(NaN); for (let c = 0; c < C; c++) for (let k = 0; k < K && c + k < C; k++) ret[c * K + k] = size[c] ? act[c * K + k] / size[c] : 0;
   const curve = (from, to) => { const out = []; for (let k = 0; k < K; k++) { let a = 0, s = 0; for (let c = from; c < to; c++) if (c + k < C) { a += act[c * K + k]; s += size[c]; } out.push(s ? a / s : NaN); } return out; };
   const pct = (q) => { const tot = hist.reduce((a, b) => a + b, 0); let acc = 0; for (let b = 0; b < HB; b++) { acc += hist[b]; if (acc >= q * tot) return Math.pow(2, b / 4 + 3 + .125); } return 0; };
+  segCounts.set(segKey(seg), n);
   return { n, size, ret, before: curve(0, CHANGE), after: curve(CHANGE, C), fun: [...fun.slice(1)], hist, p50: pct(.5), p90: pct(.9), p99: pct(.99) };
 }
 const ALL = aggregate({ plan: -1, region: -1, device: -1 });
@@ -153,8 +168,9 @@ function mix(a, b, t){ const m = (x, y) => (Number.isNaN(x) || Number.isNaN(y) ?
 const DPR = () => devicePixelRatio || 1;
 function ctxOf(id){ const c = $(id), r = c.getBoundingClientRect(), d = DPR(); if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height); return [g, r.width, r.height]; }
 const RAMP = ["#f4f4fd", "#e3e3fa", "#c9c8f4", "#a6a4ec", "#8482e2", "#6865d8", "#4f4bc4", "#3b36a3", "#2b2780"];
-function rampColor(v){ const x = Math.max(0, Math.min(.999, v / .62)) * (RAMP.length - 1), i = Math.floor(x), f = x - i; const a = RAMP[i], b = RAMP[Math.min(RAMP.length - 1, i + 1)];
-  const h = (s, o) => parseInt(s.slice(o, o + 2), 16); return `rgb(${Math.round(lerp(h(a, 1), h(b, 1), f))},${Math.round(lerp(h(a, 3), h(b, 3), f))},${Math.round(lerp(h(a, 5), h(b, 5), f))})`; }
+const RAMP_RGB = RAMP.map((s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)]);
+function rampColor(v){ const x = Math.max(0, Math.min(.999, v / .62)) * (RAMP_RGB.length - 1), i = Math.floor(x), f = x - i; const a = RAMP_RGB[i], b = RAMP_RGB[Math.min(RAMP_RGB.length - 1, i + 1)];
+  return `rgb(${Math.round(lerp(a[0], b[0], f))},${Math.round(lerp(a[1], b[1], f))},${Math.round(lerp(a[2], b[2], f))})`; }
 let heatGeom = null;
 function drawHeat(S){
   const [g, w, h] = ctxOf("heat"); const L = 118, T = 26, cw = (w - L - 10) / K, ch = Math.min(34, (h - T - 8) / C); heatGeom = { L, T, cw, ch };
@@ -222,14 +238,20 @@ function setSeg(next, ms = 900){ seg = next; const from = shown, to = aggregate(
 const segName = (s) => cap1([s.plan >= 0 ? DIM.plan[s.plan] : "", s.region >= 0 ? DIM.region[s.region] : "", s.device >= 0 ? DIM.device[s.device].toLowerCase() : ""].filter(Boolean).join(" · ") || "Everyone");
 const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
 let saved = [{ plan: 2, region: -1, device: 1 }, { plan: 0, region: 1, device: -1 }, { plan: -1, region: -1, device: 2 }];
-function renderSaved(){ $("saved").innerHTML = saved.map((s, i) => `<a class="seg${JSON.stringify(s) === JSON.stringify(seg) ? " on" : ""}" data-i="${i}"><i></i><span>${segName(s)}</span><small>${(aggregate(s).n / 1000).toFixed(1)}k</small></a>`).join("");
+function renderSaved(){ const curKey = segKey(seg); $("saved").innerHTML = saved.map((s, i) => `<a class="seg${segKey(s) === curKey ? " on" : ""}" data-i="${i}"><i></i><span>${segName(s)}</span><small>${(segCount(s) / 1000).toFixed(1)}k</small></a>`).join("");
   $("saved").querySelectorAll("a").forEach((a) => a.onclick = async () => { await setSeg(saved[+a.dataset.i]); renderSaved(); }); }
-$("saveSeg").onclick = () => { if (!saved.some((s) => JSON.stringify(s) === JSON.stringify(seg))) saved.unshift({ ...seg }); saved = saved.slice(0, 5); renderSaved(); };
+$("saveSeg").onclick = () => { const curKey = segKey(seg); if (!saved.some((s) => segKey(s) === curKey)) saved.unshift({ ...seg }); saved = saved.slice(0, 5); renderSaved(); };
 // hover a heatmap row
+let hoverC = -1, hoverK = -1;
 $("heat").addEventListener("pointermove", (e) => { if (!heatGeom) return; const r = $("heat").getBoundingClientRect(), y = e.clientY - r.top, x = e.clientX - r.left, c = Math.floor((y - heatGeom.T) / heatGeom.ch), k = Math.floor((x - heatGeom.L) / heatGeom.cw);
-  if (c >= 0 && c < C) { hl = c; hlT = 1; } else hl = -1; render(shown);
-  const tip = $("tip"); if (c >= 0 && c < C && k >= 0 && k < K && c + k < C) { tip.style.opacity = 1; tip.style.transform = ""; tip.style.left = `${x}px`; tip.style.top = `${y - 10}px`; tip.innerHTML = `<b>Cohort of ${wkLabel(c)}</b> · week ${k}<br>${Math.round(shown.ret[c * K + k] * 100)}% of ${Math.round(shown.size[c]).toLocaleString("en-US")} still active`; } else tip.style.opacity = 0; });
-$("heat").addEventListener("pointerleave", () => { hl = -1; $("tip").style.opacity = 0; render(shown); });
+  const inRow = c >= 0 && c < C, inCell = inRow && k >= 0 && k < K && c + k < C, tip = $("tip");
+  if (inCell) { tip.style.left = `${x}px`; tip.style.top = `${y - 10}px`; }
+  if (c === hoverC && k === hoverK) return;
+  hoverC = c; hoverK = k;
+  const nextHl = inRow ? c : -1;
+  if (nextHl !== hl) { hl = nextHl; if (hl >= 0) hlT = 1; drawHeat(shown); drawCurves(shown); }
+  if (inCell) { tip.style.opacity = 1; tip.style.transform = ""; tip.innerHTML = `<b>Cohort of ${wkLabel(c)}</b> · week ${k}<br>${Math.round(shown.ret[c * K + k] * 100)}% of ${Math.round(shown.size[c]).toLocaleString("en-US")} still active`; } else tip.style.opacity = 0; });
+$("heat").addEventListener("pointerleave", () => { hoverC = -1; hoverK = -1; $("tip").style.opacity = 0; if (hl !== -1) { hl = -1; drawHeat(shown); drawCurves(shown); } });
 
 addEventListener("resize", () => render(shown));
 (async () => { await document.fonts.ready;

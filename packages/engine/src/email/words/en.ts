@@ -1,5 +1,5 @@
-import { plural } from "@dougbot/i18n/format";
 import type { Inline, Text } from "../layout";
+import { plural } from "./plural";
 
 /**
  * Every email's words, in English and pt-BR. Plain text only (bold is `{ b }`): the layout escapes it.

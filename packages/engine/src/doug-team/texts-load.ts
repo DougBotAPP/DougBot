@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSealedBundle, openHouseBundle } from "./sealed-bundle";
+import { isSealedBundle, openHouseBundleAsync } from "./sealed-bundle";
 import { bodyOf, type DougTeamTexts, safeSkillFilePath, textsOfBundle } from "./texts";
 
 /**
@@ -84,9 +85,17 @@ export async function loadDougTeamTexts(
     if (!res.ok) throw new Error(`The Doug team's texts answered ${res.status}`);
     return dougTeamTextsOfBytes(new Uint8Array(await res.arrayBuffer()), options);
   }
-  if (!existsSync(source)) throw new Error("The Doug team's texts are not where DOUG_TEAM_TEXTS says");
-  if (statSync(source).isFile()) return dougTeamTextsOfBytes(readFileSync(source), options);
-  return textsOfFolder(source);
+  let st: Awaited<ReturnType<typeof stat>>;
+  try {
+    st = await stat(source);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error("The Doug team's texts are not where DOUG_TEAM_TEXTS says");
+    }
+    throw error;
+  }
+  if (st.isFile()) return dougTeamTextsOfBytes(await readFile(source), options);
+  return textsOfFolderAsync(source);
 }
 
 /**
@@ -101,13 +110,15 @@ export async function dougTeamTextsOfBytes(
   if (isSealedBundle(bytes)) {
     const key = options.key?.trim() || (await options.relayUnlock?.())?.trim();
     if (!key) throw new SealedTextsNeedKeyError();
-    return openHouseBundle(bytes, key);
+    return openHouseBundleAsync(bytes, key);
   }
-  return textsOfBundle(JSON.parse(Buffer.from(bytes).toString("utf8")));
+  return textsOfBundle(JSON.parse(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8")));
 }
 
 /** A skill's other text files (references, notes, templates, and runnable scripts). */
 const SKILL_FILE = /\.(md|txt|json|py|sh|js|mjs|jsx|ts|css|html)$/i;
+
+const normalizeLf = (s: string) => (s.includes("\r") ? s.replace(/\r\n?/g, "\n") : s);
 
 /** Every file under `dir`, as paths relative to it with `/` between parts. */
 function filesUnder(dir: string): string[] {
@@ -115,6 +126,77 @@ function filesUnder(dir: string): string[] {
   for (const d of readdirSync(dir, { withFileTypes: true, recursive: true }))
     if (d.isFile()) out.push(relative(dir, join(d.parentPath, d.name)).split(sep).join("/"));
   return out.sort();
+}
+
+async function filesUnderAsync(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const d of await readdir(dir, { withFileTypes: true, recursive: true }))
+    if (d.isFile()) out.push(relative(dir, join(d.parentPath, d.name)).split(sep).join("/"));
+  return out.sort();
+}
+
+async function textsOfFolderAsync(dir: string): Promise<DougTeamTexts> {
+  const agents: Record<string, string> = {};
+  const skills: Record<string, string> = {};
+  const skillFiles: Record<string, Record<string, string>> = {};
+  const agentsDir = join(dir, "agents");
+  const skillsDir = join(dir, "skills");
+
+  const loadAgents = async () => {
+    let entries: string[];
+    try {
+      entries = await readdir(agentsDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    const mdFiles = entries.filter((f) => f.endsWith(".md"));
+    const contents = await Promise.all(mdFiles.map((f) => readFile(join(agentsDir, f), "utf8")));
+    for (let i = 0; i < mdFiles.length; i++) {
+      const name = mdFiles[i];
+      const body = contents[i];
+      if (name !== undefined && body !== undefined) agents[name.slice(0, -3)] = bodyOf(body);
+    }
+  };
+
+  const loadSkills = async () => {
+    let entries: Dirent[];
+    try {
+      entries = await readdir(skillsDir, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    const dirs = entries.filter((d) => d.isDirectory()).map((d) => d.name);
+    await Promise.all(
+      dirs.map(async (name) => {
+        const folder = join(skillsDir, name);
+        let skillBody: string;
+        try {
+          skillBody = await readFile(join(folder, "SKILL.md"), "utf8");
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+          throw error;
+        }
+        skills[name] = bodyOf(skillBody);
+        const relPaths = (await filesUnderAsync(folder)).filter(
+          (path) => path !== "SKILL.md" && SKILL_FILE.test(path) && safeSkillFilePath(path),
+        );
+        if (relPaths.length === 0) return;
+        const bodies = await Promise.all(relPaths.map((path) => readFile(join(folder, path), "utf8")));
+        const files: Record<string, string> = {};
+        for (let i = 0; i < relPaths.length; i++) {
+          const path = relPaths[i];
+          const body = bodies[i];
+          if (path !== undefined && body !== undefined) files[path] = normalizeLf(body);
+        }
+        skillFiles[name] = files;
+      }),
+    );
+  };
+
+  await Promise.all([loadAgents(), loadSkills()]);
+  return Object.keys(skillFiles).length > 0 ? { agents, skills, skillFiles } : { agents, skills };
 }
 
 /** The texts of a folder laid out as the material is; a skill's other text files become its `skillFiles`. */
@@ -137,7 +219,7 @@ export function textsOfFolder(dir: string): DougTeamTexts {
       const files: Record<string, string> = {};
       for (const path of filesUnder(folder))
         if (path !== "SKILL.md" && SKILL_FILE.test(path) && safeSkillFilePath(path))
-          files[path] = readFileSync(join(folder, path), "utf8").replace(/\r\n?/g, "\n");
+          files[path] = normalizeLf(readFileSync(join(folder, path), "utf8"));
       if (Object.keys(files).length > 0) skillFiles[d.name] = files;
     }
   return Object.keys(skillFiles).length > 0 ? { agents, skills, skillFiles } : { agents, skills };

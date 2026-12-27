@@ -11,6 +11,7 @@ const CRAFT =
   /(?<![\p{L}\p{N}])(?:decupagem|frame\s+a\s+frame|quadro\s+a\s+quadro|estudar-referencia|analyze_reference_video|check_video_edit|send_for_review)(?![\p{L}\p{N}])/iu;
 const FILM =
   /(?<![\p{L}\p{N}])(?:films?|filmes?|epis[oó]dios?|episodes?|storyboards?|document[aá]rios?|documentar(?:y|ies)|anima[çc][ãa]o)(?![\p{L}\p{N}])/iu;
+const SCENES = /\b(?:cenas?|scenes?)\b/iu;
 const PARTS = /\b(?:trechos?|cap[ií]tulos?|chapters?|segments?|parts?)\b/iu;
 const PRODUCTION =
   /\b(?:revis(?:ar?|e|or|[aã]o)|review(?:ing)?|edit(?:ing|ar?|e)?|mont(?:e|ar?|agem)|produz(?:a|ir)?|produ(?:ce|cing)|dirigir|divid(?:ir|a)|split|aprov(?:ar?|e)|approve)\b/iu;
@@ -20,16 +21,49 @@ const EDIT =
 /** Whether a conversation or standing studio/video description calls for frame-level craft. */
 export function matchesVideoFrameCraft(text: string): boolean {
   // Generating a new clip alone needs no footage to decode. A combined generation and edit still gets both guides.
-  return (
-    CRAFT.test(text) ||
-    text
-      .split("\n")
-      .some(
-        (line) =>
-          (VIDEO.test(line) && (EDIT.test(line) || !isMediaBrief(line))) ||
-          (PRODUCTION.test(line) && (FILM.test(line) || (/\b(?:cenas?|scenes?)\b/iu.test(line) && PARTS.test(line)))),
-      )
-  );
+  if (CRAFT.test(text)) return true;
+
+  const vm = VIDEO.exec(text);
+  if (vm) {
+    let nl = text.indexOf("\n");
+    if (nl === -1) {
+      if (EDIT.test(text) || !isMediaBrief(text)) return true;
+    } else {
+      let start = text.lastIndexOf("\n", vm.index) + 1;
+      nl = text.indexOf("\n", start);
+      let first = !vm[0].includes("\n");
+      for (;;) {
+        const line = nl === -1 ? text.slice(start) : text.slice(start, nl);
+        if ((first || VIDEO.test(line)) && (EDIT.test(line) || !isMediaBrief(line))) return true;
+        first = false;
+        if (nl === -1) break;
+        start = nl + 1;
+        nl = text.indexOf("\n", start);
+      }
+    }
+  }
+
+  const hasFilm = FILM.test(text);
+  const hasScenes = SCENES.test(text);
+  if (!hasFilm && !hasScenes) return false;
+  const pm = PRODUCTION.exec(text);
+  if (!pm) return false;
+  let nl = text.indexOf("\n");
+  if (nl === -1) return hasFilm || PARTS.test(text);
+  let start = text.lastIndexOf("\n", pm.index) + 1;
+  nl = text.indexOf("\n", start);
+  for (;;) {
+    const line = nl === -1 ? text.slice(start) : text.slice(start, nl);
+    if (
+      PRODUCTION.test(line) &&
+      ((hasFilm && FILM.test(line)) || (hasScenes && SCENES.test(line) && PARTS.test(line)))
+    ) {
+      return true;
+    }
+    if (nl === -1) return false;
+    start = nl + 1;
+    nl = text.indexOf("\n", start);
+  }
 }
 
 const BODY = `# Edição e replicação de referência frame a frame

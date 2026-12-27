@@ -234,7 +234,8 @@ for (const t of towns) {
   for (const r of [9, 16, 24, 31]) if (r < 12 + t.pop * .4) for (let q = 0; q < 3; q++) { const a0 = R(0, 6.283), a1 = a0 + R(.5, 1.6); t.streets.moveTo(t.x + Math.cos(a0) * r, t.y + Math.sin(a0) * r); t.streets.arc(t.x, t.y, r, a0, a1); }
 }
 // Depots: on the edge of five of the larger towns.
-const depots = towns.slice().sort((a, b) => b.pop - a.pop).slice(0, 5).map((t, i) => { const sp = t.spokes[(i * 3) % t.spokes.length]; const p = sp[sp.length - 1]; return { id: i, town: t.id, name: t.name, x: p[0], y: p[1], spoke: (i * 3) % t.spokes.length, bays: 6 + (i === 0 ? 2 : 0) }; });
+const townsByPop = towns.slice().sort((a, b) => b.pop - a.pop);
+const depots = townsByPop.slice(0, 5).map((t, i) => { const sp = t.spokes[(i * 3) % t.spokes.length]; const p = sp[sp.length - 1]; return { id: i, town: t.id, name: t.name, x: p[0], y: p[1], spoke: (i * 3) % t.spokes.length, bays: 6 + (i === 0 ? 2 : 0) }; });
 
 // Shortest routes between towns (Floyd–Warshall on time).
 const NT = towns.length, dist = [], nxt = [];
@@ -298,8 +299,8 @@ events.sort((a, b) => a.t - b.t); arrivals.sort((a, b) => a.t - b.t);
 const okPrefix = []; arrivals.reduce((s, a, i) => (okPrefix[i] = s + (a.ok ? 1 : 0)), 0);
 
 function pieceAt(veh, t){ const P = veh.pieces; if (t < P[0].t0 || t >= P[P.length-1].t1) return null; let lo = 0, hi = P.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P[m].t0 <= t) lo = m; else hi = m - 1; } return P[lo]; }
-function posOf(p, t){ if (p.k !== "d") return [p.x, p.y, 0]; const f = clamp((t - p.t0) / (p.t1 - p.t0), 0, 1), d = f * p.len, c = p.cum; let i = 1; while (i < c.length - 1 && c[i] < d) i++;
-  const g = (d - c[i-1]) / Math.max(1e-6, c[i] - c[i-1]), a = p.pts[i-1], b = p.pts[i]; return [lerp(a[0], b[0], g), lerp(a[1], b[1], g), Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+function posOf(p, t){ if (p.k !== "d") return [p.x, p.y, 0]; const f = clamp((t - p.t0) / (p.t1 - p.t0), 0, 1), d = f * p.len, c = p.cum; let lo = 1, hi = c.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (c[m] < d) lo = m + 1; else hi = m; }
+  const i = lo, g = (d - c[i-1]) / Math.max(1e-6, c[i] - c[i-1]), a = p.pts[i-1], b = p.pts[i]; return [lerp(a[0], b[0], g), lerp(a[1], b[1], g), Math.atan2(b[1] - a[1], b[0] - a[0])]; }
 function stateOf(veh, t){ const p = pieceAt(veh, t); if (!p) return null; const [x, y, ang] = posOf(p, t); const f = p.t1 > p.t0 ? clamp((t - p.t0) / (p.t1 - p.t0), 0, 1) : 0; const delay = lerp(p.d0, p.d1, f);
   const status = p.k === "i" || delay > 40 ? 2 : delay > 10 ? 1 : 0; return { x, y, ang, delay, status, p, km: p.km0 + f * p.len }; }
 // Delayed vehicles per 10 minutes, for the scrubber's histogram.
@@ -308,14 +309,13 @@ const BUCK = []; for (let t = T0; t < T1; t += 10) { let d = 0, x = 0; for (cons
 const BAYS = depots.map((d) => { const a = []; for (let t = T0; t < T1; t += 10) { let n = 0; for (const v of vehicles) if (v.dep === d.id) { const p = pieceAt(v, t); if (p && p.k === "s" && p.label && p.label.includes("depot")) n++; } a.push(n / d.bays); } return a; });
 
 // ———————————————————————————————————————— terrain raster ————————————————————————————————————————
-const RS = 2, terr = document.createElement("canvas"); terr.width = W * RS; terr.height = H * RS;
+const RS = 1, terr = document.createElement("canvas"); terr.width = W * RS; terr.height = H * RS;
 { const g = terr.getContext("2d"), img = g.createImageData(terr.width, terr.height), d = img.data, TW = terr.width;
   for (let py = 0; py < terr.height; py++) for (let px = 0; px < TW; px++) {
     const x = px / RS, y = py / RS, h = hAt(x, y), hx = hAt(x + 1.5, y) - hAt(x - 1.5, y), hy = hAt(x, y + 1.5) - hAt(x, y - 1.5), o = (py * TW + px) * 4;
     if (h < 0) { const dd = clamp(-h / .3, 0, 1), sh = Math.exp(-dd * 9); d[o] = 5 + 6 * sh; d[o+1] = 9 + 12 * sh; d[o+2] = 14 + 16 * sh; d[o+3] = 255; continue; }
-    const shade = clamp(.5 + (-hx * 1.0 - hy * .7) * 15, 0, 1), e = clamp(h / .9, 0, 1);
-    const base = [lerp(27, 44, e), lerp(35, 45, e), lerp(43, 50, e)], lit = lerp(.5, 1.5, shade);
-    d[o] = base[0] * lit; d[o+1] = base[1] * lit; d[o+2] = base[2] * lit; d[o+3] = 255; }
+    const shade = clamp(.5 + (-hx * 1.0 - hy * .7) * 15, 0, 1), e = clamp(h / .9, 0, 1), lit = lerp(.5, 1.5, shade);
+    d[o] = lerp(27, 44, e) * lit; d[o+1] = lerp(35, 45, e) * lit; d[o+2] = lerp(43, 50, e) * lit; d[o+3] = 255; }
   g.putImageData(img, 0, 0); }
 
 // ———————————————————————————————————————— view ————————————————————————————————————————
@@ -326,7 +326,15 @@ const base = () => Math.max(VW / (W * 1.02), VH / (H * 1.02));
 const scl = () => base() * cam.z;
 const toScreen = (x, y) => [(x - cam.x) * scl() + VW / 2, (y - cam.y) * scl() + VH / 2];
 const toWorld = (sx, sy) => [(sx - VW / 2) / scl() + cam.x, (sy - VH / 2) / scl() + cam.y];
-function resize(){ DPR = devicePixelRatio || 1; VW = innerWidth; VH = innerHeight; cv.width = VW * DPR; cv.height = VH * DPR; dirty = true; drawHist(); drawDepots(); }
+function sizeCanvas(c, force){
+  let w = c._cw, h = c._ch;
+  if (force || !w || !h) { w = c.clientWidth; h = c.clientHeight; if (!w || !h) return null; c._cw = w; c._ch = h; }
+  const pw = Math.round(w * DPR), ph = Math.round(h * DPR);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+  const g = c.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+function resize(){ DPR = devicePixelRatio || 1; VW = innerWidth; VH = innerHeight; cv.width = VW * DPR; cv.height = VH * DPR; markDirty(); drawHist(true); drawDepots(true); if (S.sel) vehCard(true); }
 function homeCam(){ const pw = document.querySelector(".exc").offsetWidth, fx0 = pw + 60, fx1 = VW - pw - 60, fy0 = 110, fy1 = VH - 160;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const t of towns) { x0 = Math.min(x0, t.x); y0 = Math.min(y0, t.y); x1 = Math.max(x1, t.x); y1 = Math.max(y1, t.y); }
   x0 -= 50; x1 += 140; y0 -= 50; y1 += 50; const k = Math.min((fx1 - fx0) / (x1 - x0), (fy1 - fy0) / (y1 - y0));
@@ -389,7 +397,7 @@ function draw(){
   // Labels: towns (big first, no overlaps), depots, corridor names when close.
   const boxes = []; const free = (b) => boxes.every((o) => b[0] > o[2] || b[2] < o[0] || b[1] > o[3] || b[3] < o[1]);
   g.textBaseline = "alphabetic";
-  for (const t of towns.slice().sort((a, b) => b.pop - a.pop)) {  const [x, y] = toScreen(t.x, t.y); const big = t.pop > 40, fs = big ? 13 : 11.5;
+  for (const t of townsByPop) {  const [x, y] = toScreen(t.x, t.y); const big = t.pop > 40, fs = big ? 13 : 11.5;
     g.font = `${big ? 600 : 500} ${fs}px ui-monospace, Menlo, Consolas, monospace`; g.letterSpacing = "2px"; const label = t.name.toUpperCase(), w = g.measureText(label).width;
     const ox = cam.z < 2.4 ? 20 : 10, oy = cam.z < 2.4 ? -14 : -7; const bx = [x + ox, y + oy - 13, x + ox + w, y + oy + 3]; if (!free(bx)) continue; boxes.push(bx);
     g.fillStyle = "#e7eef4"; g.beginPath(); g.arc(x, y, big ? 3.6 : 2.6, 0, 6.283); g.fill(); g.strokeStyle = "rgba(7,11,16,.85)"; g.lineWidth = 4; g.textAlign = "left";
@@ -440,11 +448,11 @@ function exceptions(){
   shownEv = n;
 }
 $("excList").addEventListener("click", (e) => { const el = e.target.closest(".ev"); if (el && el.dataset.v !== "") selectVehicle(+el.dataset.v); });
-function drawDepots(){
+function drawDepots(resized = false){
   const bi = clamp(Math.floor((S.t - T0) / 10), 0, BAYS[0].length - 1);
   if (!$("depots").children.length) $("depots").innerHTML = depots.map((d) => `<div class="drow"><span class="n">${d.name}<small>DEPOT ${d.id + 1}</small></span><span class="p" id="dp${d.id}"></span><canvas id="dc${d.id}"></canvas><span class="io" id="di${d.id}"></span></div>`).join("");
   for (const d of depots) {
-    const u = BAYS[d.id][bi], c = $("dc" + d.id), w = c.clientWidth, h = c.clientHeight; if (!w) continue; c.width = w * DPR; c.height = h * DPR; const g = c.getContext("2d"); g.scale(DPR, DPR);
+    const u = BAYS[d.id][bi], sized = sizeCanvas($("dc" + d.id), resized); if (!sized) continue; const [g, w, h] = sized;
     const a = BAYS[d.id], bw = w / a.length;
     for (let i = 0; i < a.length; i++) { const v = clamp(a[i], 0, 1.2) / 1.2; g.fillStyle = i <= bi ? (a[i] > .9 ? "#ffb020" : "#2f8fb3") : "#1a2530"; g.fillRect(i * bw, h - 2 - v * (h - 4), Math.max(1, bw - .6), v * (h - 4) + 1); }
     g.fillStyle = "#e6eef5"; g.fillRect(bi * bw, 0, 1.5, h);
@@ -455,7 +463,7 @@ function drawDepots(){
   const rows = edges.map((e) => ({ e, c: cong(e, S.t) })).sort((a, b) => b.c - a.c).slice(0, 4);
   $("corr").innerHTML = rows.map(({ e, c }) => { const lv = clamp((c - 1) / 1.6, 0, 1); return `<div class="crow"><span class="nm">${e.name}</span><span class="bar"><i style="width:${Math.max(4, lv * 100)}%;background:${lv > .5 ? "#ff6a3d" : lv > .15 ? "#ffb020" : "#2f8fb3"}"></i></span><span class="d">×${c.toFixed(2)}</span><span class="via">${towns[e.a].name} – ${towns[e.b].name} · ${(e.len / 10).toFixed(0)} km</span></div>`; }).join("");
 }
-function vehCard(){
+function vehCard(resized = false){
   const el = $("veh"); const v = S.sel; if (!v) { el.classList.remove("on"); return; }
   el.classList.add("on"); const s = stateOf(v, S.t), d = depots[v.dep];
   const stt = !s ? (S.t < v.start ? ["At depot", "#8b9bab"] : ["Day done", "#8b9bab"]) : s.status === 2 ? ["Exception", "#ff4d5e"] : s.status === 1 ? [`Delayed +${Math.round(s.delay)}`, "#ffb020"] : ["On time", "#3fd0ff"];
@@ -465,7 +473,7 @@ function vehCard(){
       <div class="vt"><div class="micro" style="margin-bottom:6px">The day · drive / stop / stationary</div><canvas id="vtl"></canvas></div><div class="stops" id="vstops"></div>`;
   }
   $("vst").textContent = stt[0]; $("vst").style.color = stt[1]; $("vst").style.borderColor = stt[1] + "66";
-  const c = $("vtl"), w = c.clientWidth, h = c.clientHeight; c.width = w * DPR; c.height = h * DPR; const g = c.getContext("2d"); g.scale(DPR, DPR);
+  const sized = sizeCanvas($("vtl"), resized); if (!sized) return; const [g, w] = sized;
   const X = (t) => (t - T0) / (T1 - T0) * w;
   g.fillStyle = "#121a23"; g.fillRect(0, 14, w, 18);
   for (const p of v.pieces) { g.fillStyle = p.k === "d" ? (p.d1 > 10 ? "#ffb020" : "#2f8fb3") : p.k === "i" ? "#ff4d5e" : "#4fd39a"; g.globalAlpha = p.t0 < S.t ? 1 : .35; g.fillRect(X(p.t0), p.k === "d" ? 17 : 14, Math.max(1, X(p.t1) - X(p.t0)), p.k === "d" ? 12 : 18); }
@@ -474,8 +482,8 @@ function vehCard(){
   $("vstops").innerHTML = v.stops.slice(0, 7).map((st, i) => `<div class="srow${st.t <= S.t ? " done" : ""}"><span class="num">${i + 1}</span><span>${hhmm(st.t)}</span><span class="pl">${towns[st.town].name} · ${st.parcels} parcels</span><span style="color:${st.delay > 18 ? "#ff7b87" : st.delay > 10 ? "#ffc861" : "#7fe3b6"}">${st.delay >= 0 ? "+" : "−"}${Math.abs(Math.round(st.delay))} min</span></div>`).join("");
 }
 const hist = $("hist"), track = $("track");
-function drawHist(){
-  const w = hist.clientWidth, h = hist.clientHeight; if (!w) return; hist.width = w * DPR; hist.height = h * DPR; const g = hist.getContext("2d"); g.scale(DPR, DPR);
+function drawHist(resized = false){
+  const sized = sizeCanvas(hist, resized); if (!sized) return; const [g, w, h] = sized;
   const X = (t) => (t - T0) / (T1 - T0) * w, top = 22, bh = h - top - 22, mx = Math.max(...BUCK.map(([a, b]) => a + b));
   g.fillStyle = "rgba(63,208,255,.05)"; g.fillRect(0, top, X(S.t), bh);
   BUCK.forEach(([d, x], i) => { const t = T0 + i * 10, x0 = X(t) + 1, bw = X(t + 10) - X(t) - 2, past = t < S.t;
@@ -493,15 +501,15 @@ function panels(force){ const now = performance.now(); if (!force && now - lastP
 let drag = null, vel = [0, 0];
 cv.addEventListener("pointerdown", (e) => { cancelAnim(); S.follow = false; drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: 0, t: performance.now() }; cv.setPointerCapture(e.pointerId); cv.classList.add("drag"); });
 cv.addEventListener("pointermove", (e) => {
-  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.hypot(dx, dy)); const nx = drag.cx - dx / scl(), ny = drag.cy - dy / scl(); vel = [nx - cam.x, ny - cam.y]; cam.x = nx; cam.y = ny; dirty = true; return; }
-  const h = pick(e.clientX, e.clientY); if (h !== S.hover) { S.hover = h; dirty = true; } cv.classList.toggle("hover", !!h);
+  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.hypot(dx, dy)); const nx = drag.cx - dx / scl(), ny = drag.cy - dy / scl(); vel = [nx - cam.x, ny - cam.y]; cam.x = nx; cam.y = ny; markDirty(); return; }
+  const h = pick(e.clientX, e.clientY); if (h !== S.hover) { S.hover = h; markDirty(); } cv.classList.toggle("hover", !!h);
 });
 cv.addEventListener("pointerup", (e) => { cv.classList.remove("drag"); const d = drag; drag = null; if (!d) return;
   if (d.moved < 4) { const v = pick(e.clientX, e.clientY); if (v) selectVehicle(v.id, { follow: false }); else if (cam.z < 2.6) { const [x, y] = toWorld(e.clientX, e.clientY); zoomTo(x, y, Math.min(8, cam.z * 2.2), 900); } }
   else if (!REDUCED) glide(); });
-function glide(){ const step = () => { vel[0] *= .9; vel[1] *= .9; cam.x += vel[0]; cam.y += vel[1]; dirty = true; if (Math.hypot(...vel) > .02 && !drag) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+function glide(){ const step = () => { vel[0] *= .9; vel[1] *= .9; cam.x += vel[0]; cam.y += vel[1]; markDirty(); if (Math.hypot(...vel) > .02 && !drag) requestAnimationFrame(step); }; requestAnimationFrame(step); }
 cv.addEventListener("wheel", (e) => { e.preventDefault(); cancelAnim(); const [wx, wy] = toWorld(e.clientX, e.clientY); const z = clamp(cam.z * Math.exp(-e.deltaY * .0018), 1.02, 14);
-  if (REDUCED || Math.abs(e.deltaY) < 60) { cam.z = z; const [ax, ay] = toWorld(e.clientX, e.clientY); cam.x += wx - ax; cam.y += wy - ay; dirty = true; } else zoomAround(e.clientX, e.clientY, z, 420); }, { passive: false });
+  if (REDUCED || Math.abs(e.deltaY) < 60) { cam.z = z; const [ax, ay] = toWorld(e.clientX, e.clientY); cam.x += wx - ax; cam.y += wy - ay; markDirty(); } else zoomAround(e.clientX, e.clientY, z, 420); }, { passive: false });
 function zoomAround(sx, sy, z, ms){ const [wx, wy] = toWorld(sx, sy), z0 = cam.z; animate(ms, (u) => { cam.z = Math.exp(lerp(Math.log(z0), Math.log(z), u)); const [ax, ay] = toWorld(sx, sy); cam.x += wx - ax; cam.y += wy - ay; }); }
 function pick(sx, sy){ let best = null, bd = cam.z > 2.6 ? 14 : 0; if (!bd) return null; for (const v of vehicles) { const s = stateOf(v, S.t); if (!s) continue; const [x, y] = toScreen(s.x, s.y), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = v; } } return best; }
 $("zin").onclick = () => zoomAround(VW / 2, VH / 2, Math.min(14, cam.z * 1.8), 500);
@@ -513,35 +521,39 @@ track.addEventListener("pointerdown", (e) => { pause(); scrubbing = true; track.
 track.addEventListener("pointermove", (e) => { if (scrubbing) scrubTo(e); });
 track.addEventListener("pointerup", () => { scrubbing = false; });
 $("playBtn").onclick = () => S.playing ? pause() : playLoop();
-addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); S.playing ? pause() : playLoop(); } if (e.key === "Escape") { S.sel = null; S.follow = false; dirty = true; panels(true); }
+addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); S.playing ? pause() : playLoop(); } if (e.key === "Escape") { S.sel = null; S.follow = false; markDirty(); panels(true); }
   if (e.key === "+" || e.key === "=") $("zin").onclick(); if (e.key === "-") $("zout").onclick(); if (e.key === "ArrowRight") setTime(S.t + 10); if (e.key === "ArrowLeft") setTime(S.t - 10); });
 
-function setTime(t){ S.t = clamp(t, T0, T1 - .01); dirty = true; panels(); }
+function setTime(t){ S.t = clamp(t, T0, T1 - .01); markDirty(); panels(); }
 let playRaf = 0;
 function playLoop(){ if (S.t >= T1 - 1) S.t = T0; S.playing = true; document.body.classList.add("playing"); let last = performance.now();
   const step = (now) => { if (!S.playing) return; setTime(S.t + (now - last) / 1000 * 3); last = now; if (S.t >= T1 - .02) return pause(); playRaf = requestAnimationFrame(step); }; playRaf = requestAnimationFrame(step); }
 function pause(){ S.playing = false; cancelAnimationFrame(playRaf); document.body.classList.remove("playing"); panels(true); }
 
 // Tweens: one at a time; any manual input cancels.
-function animate(ms, fn){ cancelAnim(); return new Promise((ok) => { if (REDUCED || ms <= 0) { fn(1); dirty = true; ok(); return; } const t0 = performance.now(); const a = { ok };
-  const step = (now) => { if (S.anim !== a) return ok(); const u = clamp((now - t0) / ms, 0, 1); fn(ease(u), u); dirty = true; if (u < 1) a.raf = requestAnimationFrame(step); else { S.anim = null; ok(); } };
+function animate(ms, fn){ cancelAnim(); return new Promise((ok) => { if (REDUCED || ms <= 0) { fn(1); markDirty(); ok(); return; } const t0 = performance.now(); const a = { ok };
+  const step = (now) => { if (S.anim !== a) return ok(); const u = clamp((now - t0) / ms, 0, 1); fn(ease(u), u); markDirty(); if (u < 1) a.raf = requestAnimationFrame(step); else { S.anim = null; ok(); } };
   S.anim = a; a.raf = requestAnimationFrame(step); }); }
 function cancelAnim(){ if (S.anim) { cancelAnimationFrame(S.anim.raf); const a = S.anim; S.anim = null; a.ok(); } }
 function zoomTo(x, y, z, ms){ const x0 = cam.x, y0 = cam.y, z0 = cam.z;
   return animate(ms, (u) => { cam.z = Math.exp(lerp(Math.log(z0), Math.log(z), u)); const cu = 1 - Math.pow(1 - u, 1.6); cam.x = lerp(x0, x, cu); cam.y = lerp(y0, y, cu); }); }
 
-function selectVehicle(id, opts = {}){ const v = typeof id === "number" ? vehicles[id] : id; if (!v) return; S.sel = v; S.follow = opts.follow !== false; dirty = true; panels(true); }
+function selectVehicle(id, opts = {}){ const v = typeof id === "number" ? vehicles[id] : id; if (!v) return; S.sel = v; S.follow = opts.follow !== false; markDirty(); panels(true); }
 
-
+// Demand-driven render loop: schedules rAF only while dirty, selected, playing, or animating (0% idle CPU).
+let frameRaf = 0;
+function requestDraw(){ if (!frameRaf) frameRaf = requestAnimationFrame(frame); }
+function markDirty(){ dirty = true; requestDraw(); }
 function frame(){
+  frameRaf = 0;
   if (S.follow && S.sel && !S.anim) { const s = stateOf(S.sel, S.t); if (s) { cam.x = lerp(cam.x, s.x, .12); cam.y = lerp(cam.y, s.y, .12); dirty = true; } }
   if (dirty || S.sel) { draw(); dirty = false; }
   if (S.anim || S.playing) panels();
-  requestAnimationFrame(frame);
+  if (dirty || S.sel || S.playing || S.anim) requestDraw();
 }
 addEventListener("resize", resize);
 (async () => { await document.fonts.ready;
-  resize(); Object.assign(cam, homeCam()); panels(true); draw(); requestAnimationFrame(() => { document.documentElement.dataset.ready = "1"; }); requestAnimationFrame(frame); })();
+  resize(); Object.assign(cam, homeCam()); panels(true); draw(); dirty = false; cancelAnimationFrame(frameRaf); frameRaf = 0; requestAnimationFrame(() => { document.documentElement.dataset.ready = "1"; }); })();
 </script>
 </body>
 </html>
