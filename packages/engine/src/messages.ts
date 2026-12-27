@@ -79,7 +79,6 @@ import {
   inCurrentSession,
   isPanelSession,
   joinsRun,
-  repliesInThreadSql,
   waitsOnUsage,
   workKeepsThread,
   workTakesPersonMessage,
@@ -543,11 +542,11 @@ export function parseChannelNames(body: string): string[] {
  * posted in it: `meta` reaches every reader, and only then are they all its members. Elsewhere its members' apps
  * match the channel by its current name.
  */
-function channelRefsSql(orgId: string, channelId: string, names: string[]) {
+function channelRefsSql(orgId: SQL, channelId: SQL, names: string[]) {
   // Names match [a-z0-9_-]: safe as an array literal.
   return sql`coalesce((select jsonb_build_object('channelRefs', jsonb_object_agg(c.name, c.id)) from ${channels} c
-      where c.org_id = ${orgId}::uuid and c.kind = 'channel' and c.name = any(${`{${names.join(",")}}`}::text[])
-        and (c.visibility = 'public' or c.id = ${channelId}::uuid)
+      where c.org_id = ${orgId} and c.kind = 'channel' and c.name = any(${`{${names.join(",")}}`}::text[])
+        and (c.visibility = 'public' or c.id = ${channelId})
       having count(*) > 0), '{}'::jsonb)`;
 }
 
@@ -879,6 +878,19 @@ export async function insertMessageWithRuns(
   // A quote reply to an agent's message is for that agent (`replyRefFor` wrote it, never the client).
   const quoted = person ? (input.meta?.replyTo as ReplyRef | undefined)?.author : undefined;
   const quotedAgentId = quoted?.type === "agent" && quoted.id && UUID.test(quoted.id) ? quoted.id : null;
+  // Scalar parameters hoisted once into the leading `p` CTE so PostgreSQL receives <64 bind params and a compact
+  // SQL string (`p as not materialized` lets the planner pull up every `p.*` reference directly into index scans).
+  const pOrg = sql`p.org_id`;
+  const pChannel = sql`p.channel_id`;
+  const pThread = sql`p.thread_id`;
+  const pUser = sql`p.user_id`;
+  const pId = sql`p.id`;
+  const pQuotedMsg = sql`p.quoted_msg_id`;
+  const pQuotedAgent = sql`p.quoted_agent_id`;
+  const pHandles = sql`p.handles`;
+  const pReferenced = sql`p.referenced`;
+  const baseMetaJson = JSON.stringify(localReport ? { ...input.meta, localReport: true } : (input.meta ?? {}));
+
   /**
    * SQL: the message is for another agent than `agent`: it doesn't mention it, and mentions others or quotes another
    * agent's message (a mention wins: "@dev see what Theo said" quoting Theo is for Dev). Then no task in progress of
@@ -888,7 +900,7 @@ export async function insertMessageWithRuns(
     and (exists (select 1 from mentioned)${
       quotedAgentId
         ? sql`
-      or ${agent} <> ${quotedAgentId}::uuid`
+      or ${agent} <> ${pQuotedAgent}`
         : sql``
     }))`;
   /**
@@ -897,15 +909,15 @@ export async function insertMessageWithRuns(
    * started by naming it is not who the person talks to while the agent that named it spoke last.
    */
   const talkingTo = (r: SQL) => sql`(not ${forAnother(sql`${r}.agent_id`)} and (
-    ${r}.agent_id = ${quotedAgentId}::uuid
-    or exists (select 1 from ${messages} tm where tm.org_id = ${input.orgId}::uuid and tm.id = ${r}.trigger_message_id
-      and tm.author_user_id = ${userId})
+    ${quotedAgentId ? sql`${r}.agent_id = ${pQuotedAgent}` : sql`false`}
+    or exists (select 1 from ${messages} tm where tm.org_id = ${pOrg} and tm.id = ${r}.trigger_message_id
+      and tm.author_user_id = ${pUser})
     or ${r}.agent_id = coalesce(
-      (select lm.author_agent_id from ${messages} lm where lm.org_id = ${input.orgId}::uuid
-        and lm.channel_id = ${input.channelId}::uuid and lm.thread_id = ${threadId}::uuid and lm.author_type = 'agent'
+      (select lm.author_agent_id from ${messages} lm where lm.org_id = ${pOrg}
+        and lm.channel_id = ${pChannel} and lm.thread_id = ${pThread} and lm.author_type = 'agent'
         order by lm.created_at desc limit 1),
-      (select rm.author_agent_id from ${messages} rm where rm.org_id = ${input.orgId}::uuid
-        and rm.id = ${threadId}::uuid))))`;
+      (select rm.author_agent_id from ${messages} rm where rm.org_id = ${pOrg}
+        and rm.id = ${pThread}))))`;
   /**
    * SQL: the author may join run `r` of agent `ra`. One asked by someone else read the agent's private workings, so
    * who those were kept from gets a run of their own (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
@@ -913,9 +925,9 @@ export async function insertMessageWithRuns(
   const sharesWorkings = (r: SQL) =>
     userId === null
       ? sql`true`
-      : sql`(${workingsOpenSql("ra", sql`${userId}::text`)}
-    or exists (select 1 from ${messages} wm where wm.org_id = ${input.orgId}::uuid and wm.id = ${r}.trigger_message_id
-      and wm.author_user_id = ${userId}))`;
+      : sql`(${workingsOpenSql("ra", pUser)}
+    or exists (select 1 from ${messages} wm where wm.org_id = ${pOrg} and wm.id = ${r}.trigger_message_id
+      and wm.author_user_id = ${pUser}))`;
   /**
    * SQL: run `r` waits on a card a person answers on the card itself (docs/adr/doug-0152-task-scoped-cards.md): an
    * approval, a secret, a question, help in its browser or on its computer, a device, an app to connect, a mission's
@@ -934,11 +946,11 @@ export async function insertMessageWithRuns(
   /** SQL: the message quotes run `r`: a message it wrote (its card, its reply) or the one that asked it. */
   const quotesRun = (r: SQL) =>
     quotedMessageId
-      ? sql`exists (select 1 from ${messages} qm where qm.org_id = ${input.orgId}::uuid
-          and qm.id = ${quotedMessageId}::uuid and (qm.agent_run_id = ${r}.id or qm.id = ${r}.trigger_message_id))`
+      ? sql`exists (select 1 from ${messages} qm where qm.org_id = ${pOrg}
+          and qm.id = ${pQuotedMsg} and (qm.agent_run_id = ${r}.id or qm.id = ${r}.trigger_message_id))`
       : sql`false`;
   /** SQL: a person's message that leaves run `r` alone: it waits on a card and the message doesn't quote it. */
-  const cardHolds = (r: SQL) => sql`(${person}::boolean and ${parkedOnCard(r)} and not ${quotesRun(r)})`;
+  const cardHolds = (r: SQL) => (person ? sql`(${parkedOnCard(r)} and not ${quotesRun(r)})` : sql`false`);
   // Where it reaches runs from (`joinsRun`) when it is new in the main timeline. It calls several agents: where it
   // answers in the thread under it, it joins none of their runs (ADR 0214 §5).
   const tabLink = typeof input.meta?.tabLink === "string" ? input.meta.tabLink : null;
@@ -951,14 +963,17 @@ export async function insertMessageWithRuns(
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
   const audience = messageAudienceSql(input.orgId, input.channelId, userId);
+  /** Same predicate as `audience.allows(alias)`, reading `p.org_id`/`p.user_id` instead of re-binding them per CTE. */
+  const audienceAllows = (alias: string) => {
+    const a = sql.raw(alias);
+    return sql`(${a}.org_id = ${pOrg} and coalesce(${pUser} is null or ${a}.owner_user_id = ${pUser} or (select may_talk from message_access), false))`;
+  };
   // Single-answer @everyone picked the channel lead (docs/adr/doug-0097-channel-lead-and-context.md §1): allow the
   // right hand when selected as lead even if it is not an explicit channel member.
   const everyoneLeadBy =
     everyoneShapeOf(input.meta)?.answer === "one" ? (everyoneShapeOf(input.meta)?.by ?? null) : null;
   const threadOk = threadId
-    ? sql`exists (
-          select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
-            and r.channel_id = ${input.channelId}::uuid and r.thread_id is null)`
+    ? sql`exists (select 1 from ${messages} r where r.id = ${pThread} and r.org_id = ${pOrg} and r.channel_id = ${pChannel} and r.thread_id is null)`
     : sql`true`;
   /**
    * A part that can find no row for this message (what decides it is known here: who writes it, where, whom it names,
@@ -977,7 +992,7 @@ export async function insertMessageWithRuns(
   const kindCheck = (kinds: string[], not: boolean) =>
     kind !== undefined
       ? sql.raw(String(kinds.includes(kind) !== not))
-      : sql`exists (select 1 from ${channels} kc where kc.id = ${input.channelId}::uuid
+      : sql`exists (select 1 from ${channels} kc where kc.id = ${pChannel}
           and kc.kind ${sql.raw(not ? "not in" : "in")} (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))}))`;
   const kindIs = (...kinds: string[]) => kindCheck(kinds, false);
   // Give target lookup the same bounded head start as the approved action.
@@ -996,496 +1011,324 @@ export async function insertMessageWithRuns(
     localDesktopCommand(body, input.meta.desktopFocus);
   const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
   const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
+  const floorWindowSec = sql.raw(String(FLOOR_WINDOW_MS / 1000));
+  const assessDelaySec = sql.raw(String(THREAD_ASSESS_DELAY_MS / 1000));
+  const chimeMaxHop = sql.raw(String(AGENT_CHIME_IN_MAX_HOP));
+  const deliveryAttempts = sql.raw(String(INTEGRATION_DELIVERY_ATTEMPTS));
+  const skipPost = mediaOnly || localReport;
+  const hasArchived = speaker && threadId !== null;
+  const hasMuted = speaker && !mediaOnly && threadId !== null;
+  const hasEveryone = everyone && kind !== "dm";
+  const hasTaskReadersNamed = mentions.length > 0 && kindMay("task", "file");
+  const hasWorkThread = startRuns && threadId !== null && kindMay("channel");
+  const hasTaskAgent = startRuns && kindMay("task");
+  const hasFloorRuns = startRuns && !threadId && deliver && kindMay("channel");
+  const hasHeld = startRuns && deliver && threadId !== null;
+  const hasReopened = !mediaOnly && threadId !== null;
+  const hasIntegrationDelivery = input.author.type === "agent" && !localReport;
+  const writeGuards = sql`${threadOk}${hasArchived ? sql` and not exists (select 1 from archived)` : sql``}${clientId !== null ? sql` and exists (select 1 from fresh)` : sql``}`;
   const rows = rowsOf<RawMessage>(
-    await tx.execute(sql`with archived as (${only(
-      speaker && threadId !== null,
-      sql`
-        -- An archived thread is read only for people and integration apps (ADR 0029); an agent's run already going still lands.
-        select 1 from ${threads} th
-        where ${speaker}::boolean and ${threadId}::uuid is not null and th.org_id = ${input.orgId}::uuid
-          and th.root_message_id = ${threadId}::uuid and th.state = 'archived'`,
+    await tx.execute(sql`with p as not materialized (
+select ${input.orgId}::uuid as org_id, ${input.channelId}::uuid as channel_id, ${threadId ? sql`${threadId}::uuid` : sql`null::uuid`} as thread_id, ${userId !== null ? sql`${userId}::text` : sql`null::text`} as user_id, ${id}::uuid as id, ${agentId ? sql`${agentId}::uuid` : sql`null::uuid`} as agent_id, ${runId ? sql`${runId}::uuid` : sql`null::uuid`} as run_id, ${stretchId ? sql`${stretchId}::uuid` : sql`null::uuid`} as stretch_id, ${clientId !== null ? sql`${clientId}::text` : sql`null::text`} as client_id, ${quotedMessageId ? sql`${quotedMessageId}::uuid` : sql`null::uuid`} as quoted_msg_id, ${quotedAgentId ? sql`${quotedAgentId}::uuid` : sql`null::uuid`} as quoted_agent_id, ${handles}::text[] as handles, ${referenced}::uuid[] as referenced, ${body}::text as body, ${baseMetaJson}::jsonb as meta, ${queueAfter}::boolean as queue_after, ${steerNow}::boolean as steer_now, ${hop}::int as hop
+), archived as (${only(
+      // An archived thread is read only for people and integration apps (ADR 0029); an agent's run already going still lands.
+      hasArchived,
+      sql`select 1 from p cross join ${threads} th where th.org_id = ${pOrg} and th.root_message_id = ${pThread} and th.state = 'archived'`,
       "1",
     )}
-      ), claimed as (${only(
-        clientId !== null,
-        sql`
-        -- Only when the message will be written (same checks as m): a refused send claims nothing.
-        -- Taken already (a resend, or the same send racing): no row, so nothing below writes anything.
-        insert into ${schema.messageClientIds} (org_id, user_id, client_id, message_id)
-        select ${input.orgId}::uuid, ${userId}::text, ${clientId}::text, ${id}::uuid
-        where ${clientId}::text is not null and ${threadOk} and not exists (select 1 from archived)
-        on conflict do nothing
-        returning message_id`,
-        "null::uuid as message_id",
-      )}
-      ), fresh as (
-        -- The write goes ahead: no client id, or this send claimed it.
-        select 1 where ${clientId}::text is null or exists (select 1 from claimed)
-      ), task_readers_named as (${only(
-        mentions.length > 0 && kindMay("task", "file"),
-        sql`
-        -- A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them: who is named there and
-        -- sees the task, or reads the file, is mentioned.
-        select om.user_id from ${schema.organizationMembers} om
-        where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
-          and om.handle = any(${handles}::text[])
-          and ${kindIs("task", "file")}
-          and ${conversationReaderSql(sql`${input.channelId}::uuid`, sql`om.user_id`)}`,
-        "null::text as user_id",
-      )}
-      ), muted as (${only(
-        speaker && !mediaOnly && threadId !== null,
-        sql`
-        -- A mission's thread (ADR 0029): only its owner and those who can decide make its agent act.
-        -- Anyone else addressing it starts nothing: the message becomes a suggestion.
-        select mi.id as mission_id, mi.agent_id,
-          not exists (select 1 from ${schema.missionParticipants} mo
-            where mo.mission_id = mi.id and mo.user_id = ${userId}) as outsider
-        from ${schema.missions} mi
-        where ${speaker}::boolean and not ${mediaOnly}::boolean and ${threadId}::uuid is not null
-          and mi.org_id = ${input.orgId}::uuid
-          and mi.thread_root_id = ${threadId}::uuid and mi.status in ('proposed', 'active', 'paused', 'awaiting_close')
-          and mi.owner_id is distinct from ${userId}
-          and not exists (select 1 from ${schema.missionParticipants} mp
-            where mp.mission_id = mi.id and mp.user_id = ${userId} and mp.role = 'decide')`,
-        "null::uuid as mission_id, null::uuid as agent_id, null::boolean as outsider",
-      )}
-      ), everyone as (${only(
-        everyone && kind !== "dm",
-        sql`
-        select 1 where ${everyone}::boolean
-          and ${maySql(sql`${input.orgId}::uuid`, sql`${userId}::text`, "mention_everyone")}
-          and ${kindIsNot("dm")}`,
-        "1",
-      )}
-      ), ${audience.cte}, named as (${only(
-        mentions.length > 0,
-        sql`
-        select a.id from ${agents} a
-        where a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and a.handle = any(${handles}::text[])
-          and a.id is distinct from ${agentId}::uuid
-          and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
-              and cm.channel_id = ${input.channelId}::uuid)
-            or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)})`,
-        "null::uuid as id",
-      )}
-      ), everyone_agents as (${only(
-        everyone,
-        sql`
-        -- The agents that answer this person here (the others aren't "blocked": nobody named them), the right hand
-        -- only where it is a member (ADR 0137, addendum 2026-11-15), never one held (standing.ts: its run would only
-        -- fail, as the router leaves it out).
-        select a.id from ${agents} a
-        join ${channelMembers} cm on cm.agent_id = a.id and cm.channel_id = ${input.channelId}::uuid
-        where exists (select 1 from everyone) and a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and a.operator_hold_at is null and a.id not in (select id from named)
-          and ${audience.allows("a")}
-        union
-        select a.id from ${agents} a
-        where exists (select 1 from everyone) and ${everyoneLeadBy}::uuid is not null and a.id = ${everyoneLeadBy}::uuid
-          and a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and a.operator_hold_at is null and a.id not in (select id from named)
-          and ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}
-          and ${audience.allows("a")}`,
-        "null::uuid as id",
-      )}
-      ), mentioned as (
-        select id from named union all select id from everyone_agents
-      ), mentioned_people as (${only(
-        mentions.length > 0 || everyone,
-        sql`
-        select om.user_id from ${schema.organizationMembers} om
-        left join ${channelMembers} pcm on pcm.user_id = om.user_id and pcm.channel_id = ${input.channelId}::uuid
-        where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
-          and ((pcm.id is not null and (om.handle = any(${handles}::text[]) or exists (select 1 from everyone)))
-            -- Named, an administrator hears it from a channel they read without being in it (ADR 0151).
-            or (om.handle = any(${handles}::text[])
-              and ${kindIs("channel")}
-              and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")}))`,
-        "null::text as user_id",
-      )}
-      ), answered as (${only(
-        answers,
-        sql`
-        -- A person's quote of an agent's question card answers it, unless it is for someone else
-        -- (docs/adr/doug-0152-task-scoped-cards.md). Where no card shows (WhatsApp, a bridged chat), their reply where the agent
-        -- asked (same channel and thread) does.
-        update ${agentQuestions} q set status = 'answered', answer = ${body}, answered_by_user_id = ${userId},
-          answered_at = now()
-        where ${answers}::boolean and q.status = 'open' and not exists (select 1 from archived)
-          and exists (select 1 from fresh) and q.id = (
-            select oq.id from ${agentQuestions} oq
-            where oq.org_id = ${input.orgId}::uuid and oq.channel_id = ${input.channelId}::uuid
-              and oq.status = 'open' and oq.expires_at > now()
-              and (oq.requested_for_user_id is null or oq.requested_for_user_id = ${userId})
-              and ${
-                quotedMessageId
-                  ? sql`oq.message_id = ${quotedMessageId}::uuid`
-                  : sql`oq.thread_id is not distinct from ${threadId}::uuid
-              -- In a channel's main timeline many talk at once: who it is for or who asked the agent answers it,
-              -- or whoever addresses it.
-              and (${threadId}::uuid is not null or oq.requested_for_user_id = ${userId}
-                or not ${kindIs("channel")}
-                -- Named: a mention of everyone is no answer to whatever each agent asked.
-                or oq.agent_id in (select id from named)
-                or exists (select 1 from ${agentRuns} ar join ${messages} tm on tm.id = ar.trigger_message_id
-                  where ar.id = oq.run_id and tm.author_user_id = ${userId}))`
-              }
-            order by oq.created_at desc limit 1)
-          and not ${forAnother(sql`q.agent_id`)}
-          and q.agent_id not in (select agent_id from muted)
-          and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audience.allows("qa")})
-          and ${threadOk}
-        returning q.id, q.run_id, q.agent_id`,
-        "null::uuid as id, null::uuid as run_id, null::uuid as agent_id",
-      )}
-      ), work_thread as (${only(
-        startRuns && threadId !== null && kindMay("channel"),
-        sql`
-        -- A person's reply in the thread where an agent's background work posts (its anchor's, or the thread it was
-        -- asked in) is for that agent, as a reply in a thread an agent works in always was: a reply turn of its own
-        -- answers it now (ADR 0121 addendum 2026-11-06). In a DM the agent is addressed anyway. Naming a person there
-        -- talks to them: the router decides.
-        select distinct w.agent_id from ${schema.agentWorks} w
-        join ${agents} wa on wa.id = w.agent_id and wa.archived_at is null
-        where ${startRuns}::boolean and ${threadId}::uuid is not null and not exists (select 1 from mentioned)
-          and not exists (select 1 from mentioned_people)
-          and w.org_id = ${input.orgId}::uuid and w.channel_id = ${input.channelId}::uuid
-          and w.status in ('live', 'queued')
-          and ((w.own_thread and w.anchor_message_id = ${threadId}::uuid)
-            or (not w.own_thread and w.home_thread_id = ${threadId}::uuid))
-          and not ${forAnother(sql`w.agent_id`)}
-          and ${kindIs("channel")}
-          and ${audience.allows("wa")}`,
-        "null::uuid as agent_id",
-      )}
-      ), task_agent as (${only(
-        startRuns && kindMay("task"),
-        sql`
-        -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
-        -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
-        -- the router.
-        select t.agent_id from (select ${taskAgentSql(sql`${input.channelId}::uuid`)} as agent_id) t
-        where ${startRuns}::boolean and not exists (select 1 from mentioned)
-          and not exists (select 1 from mentioned_people) and not exists (select 1 from task_readers_named)
-          and (${quotedAgentId}::uuid is null or t.agent_id = ${quotedAgentId}::uuid)
-          and ${kindIs("task")}`,
-        "null::uuid as agent_id",
-      )}
-      ), addressed as (${only(
-        startRuns,
-        sql`
-        select a.id as agent_id,
-          case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) then 'mention'
-            else 'dm' end as trig,
-          ${audience.allows("a")} as allowed
-        from ${agents} a
-        where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id
-              and cm.channel_id = ${input.channelId}::uuid)
-            or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)})
-          and a.id not in (select agent_id from answered)
-          and a.id <> all(${referenced}::uuid[])
-          and (a.id in (select id from mentioned) or a.id in (select agent_id from work_thread)
-            or a.id in (select agent_id from task_agent)
-            or (not exists (select 1 from mentioned) and not exists (select 1 from answered) and ${kindIs("dm")}))`,
-        "null::uuid as agent_id, null::text as trig, null::boolean as allowed",
-      )}
-      ), answering as (
-        -- Who can talk to the agent: the others get no run, only a notice for the sender.
-        select agent_id, trig from addressed where allowed and agent_id not in (select agent_id from muted)
-      ), floor_runs as (${only(
-        startRuns && !threadId && deliver && kindMay("channel"),
-        sql`
-        -- The floor (a follow-up without @ in a channel's main timeline): it goes to the agent still
-        -- answering this same person there (who asked it: askedBy), asked within the last minutes. Deterministic,
-        -- no router. Only while one agent is at it: with two answering them (a question to each), the next message
-        -- may be for one of them or both, so the router decides.
-        select r.id, r.agent_id from ${agentRuns} r
-        join ${agents} ra on ra.id = r.agent_id
-        where ${startRuns && !threadId}::boolean and ${deliver}::boolean and not exists (select 1 from mentioned)
-          and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
-          and r.status in ('queued', 'running') and not r.background and ${joinsRun(sql`r`, main)}
-          and ${askedBy(sql`r`, userId)}
-          and ${workKeepsThread(sql`r`)}
-          and r.agent_id not in (select agent_id from answered)
-          and r.agent_id not in (select agent_id from muted)
-          and r.agent_id <> all(${referenced}::uuid[])
-          and not ${forAnother(sql`r.agent_id`)}
-          and r.created_at > now() - ${FLOOR_WINDOW_MS / 1000}::int * interval '1 second'
-          and ra.archived_at is null
-          and ${kindIs("channel")}
-          and ${audience.allows("ra")}`,
-        "null::uuid as id, null::uuid as agent_id",
-      )}
-      ), active as (${only(
-        deliver,
-        sql`
-        -- One active run per agent and conversation: a new message goes to it instead of a second run.
-        -- Addressed agents (mention, DM) with a run in this conversation, and, for a reply in a
-        -- thread, an agent working in that thread the person talks to (talkingTo: no mention needed). A new
-        -- message in the channel joins the agent's run that answers in the channel itself (not one in
-        -- a thread's panel, a range thread or a mission), while it is queued or working (one waiting for
-        -- an approval or an answer would hold the new request), or while it waits for its computer, its plan or its
-        -- budget (one catch-up per conversation): two people calling Ada get one Ada.
-        -- Background runs (a routine's) hold no conversation: a person's message never goes to one.
-        -- Nor does a run waiting on an approval: the agent answers in a run of its own meanwhile
-        -- (one waiting on a secret or a mission's decision hands it on after the insert: steering.ts).
-        select distinct on (r.agent_id) r.id, r.agent_id,
-          coalesce(ra.busy_message_mode, os.busy_message_mode, 'steer') as busy_mode
-        from ${agentRuns} r
-        join ${agents} ra on ra.id = r.agent_id
-        left join ${organizationSettings} os on os.org_id = r.org_id
-        where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
-          and r.status in ('queued', 'running', 'waiting_input')
-          and not r.background
-          -- A run from before the conversation's latest "Nova sessão" takes nothing new: the message starts its own.
-          and ${inCurrentSession(sql`r`)}
-          -- Background work (ADR 0121) never holds a person's message while it works: a reply turn answers it.
-          and ${workTakesPersonMessage(sql`r`, userId)}
-          -- An app's message reaches only a run started by that app's own message (ADR 0251).
-          and ${
-            appId
-              ? sql`exists (select 1 from ${messages} am where am.org_id = ${input.orgId}::uuid
-            and am.id = r.trigger_message_id and am.author_type = 'app' and am.meta -> 'app' ->> 'id' = ${appId}::text)`
-              : sql`true`
-          }
-          and r.agent_id not in (select agent_id from answered)
-          and r.agent_id not in (select agent_id from muted)
-          and r.agent_id <> all(${referenced}::uuid[])
-          -- A run waiting on a card takes only what quotes it: the card holds its task, not the conversation.
-          and not ${cardHolds(sql`r`)}
-          and ${sharesWorkings(sql`r`)}
-          and (
-            (r.agent_id in (select agent_id from answering)
-              and (${joinsRun(sql`r`, { thread: sql`coalesce(${threadId}::uuid, ${id}::uuid)` })}
-                -- In a DM the main timeline is one conversation; each thread (a mission's) is its own, so the
-                -- agent works in both at once instead of one taking the other's messages.
-                or ${
-                  threadId
-                    ? sql`false`
-                    : sql`(${joinsRun(sql`r`, main)} and (
-                  ${kindIs("dm")} or r.status in ('queued', 'running')
-                  or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)}))))`
-                }))
-            ${
-              threadId
-                ? sql`or (${joinsRun(sql`r`, { thread: sql`${threadId}::uuid` })}
-              and ${talkingTo(sql`r`)}
-              and ${audience.allows("ra")})`
-                : sql``
-            }
-            or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)
-            -- A quote of a card its run waits on, wherever it shows: that run reads it (the card's wait decides what it
-            -- does: onMessageWhileWaiting).
-            ${
-              person && quotedMessageId
-                ? sql`or (${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
-              and not ${forAnother(sql`r.agent_id`)} and ${audience.allows("ra")})`
-                : sql``
-            }
-          )
-        order by r.agent_id, r.created_at desc`,
-        "null::uuid as id, null::uuid as agent_id, null::text as busy_mode",
-      )}
-      ), held as (${only(
-        startRuns && deliver && threadId !== null,
-        sql`
-        -- A reply in a thread where the agent's run waits on an approval or, for a person's message that doesn't
-        -- quote it, on any card (it takes nothing new): the agent answers it in a run of its own, as that run would
-        -- have read it, and the card stays as it was.
-        select distinct r.agent_id from ${agentRuns} r
-        join ${agents} ra on ra.id = r.agent_id
-        where ${startRuns}::boolean and ${deliver}::boolean and ${threadId}::uuid is not null
-          and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
-          and r.thread_root_id = ${threadId}::uuid and not r.background
-          and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)}
-            or (r.status in ('queued', 'running', 'waiting_input') and not ${sharesWorkings(sql`r`)}))
-          and ra.archived_at is null
-          and r.agent_id not in (select agent_id from answered)
-          and r.agent_id not in (select agent_id from muted)
-          and r.agent_id <> all(${referenced}::uuid[])
-          and ${talkingTo(sql`r`)}
-          and ${audience.allows("ra")}`,
-        "null::uuid as agent_id",
-      )}
-      ), steered as (${only(
-        deliver,
-        sql`
-        -- Queued on the run only while it is still active: one that ended since (its unread messages
-        -- already handed on) is never appended to; the message starts a run of its own below instead.
-        -- In queue mode (docs/adr/doug-0091-steer-like-lab.md), a running run holds the message in
-        -- after_message_ids so a fresh run answers it once the turn ends (unless steerNow).
-        -- Same conditions as m (the message is written).
-        update ${agentRuns} r set
-          pending_message_ids = case
-            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
-              then r.pending_message_ids
-            else array_append(r.pending_message_ids, ${id}::uuid)
-          end,
-          after_message_ids = case
-            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
-              then array_append(r.after_message_ids, ${id}::uuid)
-            else r.after_message_ids
-          end,
-          updated_at = now()
-        from active a where r.id = a.id
-          and r.status in ('queued', 'running', 'waiting_input')
-          and ${threadOk} and not exists (select 1 from archived) and exists (select 1 from fresh)
-        returning r.id, r.agent_id`,
-        "null::uuid as id, null::uuid as agent_id",
-      )}
-      ), m as (
-        insert into ${messages} (id, created_at, org_id, channel_id, thread_id, author_type, author_user_id,
-          author_agent_id, agent_run_id, hop, stretch_id, body, mentioned_agent_ids, mentioned_user_ids, meta, origin)
-        select ${id}::uuid, coalesce(${input.createdAt?.toISOString() ?? null}::timestamptz, now()), ${input.orgId}::uuid, ${input.channelId}::uuid, ${threadId}::uuid,
-          ${input.author.type}::author_type, ${userId}, ${agentId}::uuid, ${runId}::uuid,
-          coalesce((select sr.hop from ${agentRuns} sr where sr.id = ${runId}::uuid), ${hop}),
-          coalesce(${stretchId}::uuid, (select coalesce(sr.stretch_id, sr.trigger_message_id) from ${agentRuns} sr
-            where sr.id = ${runId}::uuid)),
-          ${body},
-          coalesce((select array_agg(id) from mentioned), '{}'::uuid[]),
-          coalesce((select array_agg(user_id) from (select user_id from mentioned_people
-            union select user_id from task_readers_named) mp), '{}'::text[]),
-          -- Only this statement says a message mentions everyone.
-          (${JSON.stringify(localReport ? { ...input.meta, localReport: true } : (input.meta ?? {}))}::jsonb - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')
-            || coalesce((select jsonb_build_object('mentionsEveryone', true)
-                || jsonb_strip_nulls(jsonb_build_object('everyoneShape',
-                  ${JSON.stringify(input.meta ?? {})}::jsonb -> 'everyoneShape')) from everyone), '{}'::jsonb)
-            -- The agents only the mention of everyone woke: they may stay quiet (reply-policy.ts).
-            || coalesce((select jsonb_build_object('everyoneAgentIds', jsonb_agg(id)) from everyone_agents
-                having count(*) > 0), '{}'::jsonb)
-            || ${channelNames.length > 0 ? channelRefsSql(input.orgId, input.channelId, channelNames) : sql`'{}'::jsonb`}
-            || coalesce((select jsonb_build_object('answersQuestionId', id) from answered), '{}'::jsonb)
-            -- For an agent's background work, answered by its own reply turn: nobody routes it again.
-            || coalesce((select jsonb_build_object('forWork', true) from work_thread limit 1), '{}'::jsonb)
-            -- For the task's agent, which answers it as in a DM: nobody routes it again.
-            || coalesce((select jsonb_build_object('forTask', true) from task_agent
-                where agent_id in (select agent_id from addressed)), '{}'::jsonb)
-            -- Delivered to a task in progress: nobody routes it again (no second run).
-            || coalesce((select jsonb_build_object('steeredRunIds', jsonb_agg(st.id)) from steered st
-                having count(*) > 0), '{}'::jsonb)
-            -- Addressed the mission's agent without the right to: a suggestion the owner decides.
-            || coalesce((select jsonb_build_object('missionSuggestion',
-                  jsonb_build_object('status', 'pending', 'missionId', mu.mission_id))
-                from muted mu where mu.agent_id in (select agent_id from addressed)
-                  -- A plain reply there by someone who takes no part: a suggestion too, so the owner sees it.
-                  or (mu.outsider and not exists (select 1 from mentioned)) limit 1), '{}'::jsonb),
-          ${origin}
-        where ${threadOk}
-          -- An archived thread is read only for people (ADR 0029); an agent's run already going still lands.
-          and not exists (select 1 from archived)
-          -- A resend (its client id already claimed) writes nothing.
-          and exists (select 1 from fresh)
-        returning *
-      ), opened as (${only(
-        runId !== null && threadId !== null,
-        sql`
-        -- What a run that answers under its trigger (ADR 0214 / 0261) first posts there opens that thread, as
-        -- "Responder" does: from then on the channel shows one line for it.
-        insert into ${threads} (id, org_id, channel_id, root_message_id, opened_by_reply_at)
-        select gen_random_uuid(), m.org_id, m.channel_id, m.thread_id, m.created_at from m
-        join ${agentRuns} orun on orun.id = m.agent_run_id and orun.reply_in_thread and orun.thread_root_id = m.thread_id
-        on conflict (org_id, root_message_id) do update set opened_by_reply_at = excluded.opened_by_reply_at,
-          updated_at = now()
-          where ${threads}.opened_by_reply_at is null
-        returning id`,
-        "null::uuid as id",
-      )}
-      ), reopened as (${only(
-        !mediaOnly && threadId !== null,
-        sql`
-        -- A person replying in a closed thread reopens it (one indexed update; no row = nothing to do), and so does
-        -- an agent's reply in one that closed by itself when its run ended (closed by nobody). A GIF or a sticker
-        -- alone doesn't, like a reaction.
-        update ${threads} t set state = 'open', closed_by = null, closed_at = null, updated_at = now()
-        where (${person}::boolean or t.closed_by is null) and not ${mediaOnly}::boolean and ${threadId}::uuid is not null
-          and t.org_id = ${input.orgId}::uuid
-          and t.root_message_id = ${threadId}::uuid and t.state = 'closed' and exists (select 1 from m)
-        returning t.id`,
-        "null::uuid as id",
-      )}
-      ), runs as (${only(
-        startRuns,
-        sql`
-        insert into ${agentRuns} (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop,
-          stretch_id, reply_in_thread)
-        select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
-          coalesce(${threadId}::uuid, ${id}::uuid), ${id}::uuid, an.trig::agent_run_trigger, ${hop} + 1, ${id}::uuid,
-          ${repliesInThreadSql(input.channelId, threadId, panelSession)}
-        from (select agent_id, trig from answering
-          union select agent_id, 'mention' from held where agent_id not in (select agent_id from answering)) an
-        where exists (select 1 from m)
-          and an.agent_id not in (select agent_id from steered)
-        on conflict do nothing
-        returning id, agent_id, reply_in_thread`,
-        "null::uuid as id, null::uuid as agent_id, null::boolean as reply_in_thread",
-      )}
-      ), jobs as (
-        insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
-          'agent_run.execute:' || r.id, 4 from runs r
-        union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),
-          'agent_run.execute:' || a.run_id || ':question:' || a.id, 4 from answered a
-        union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'search.index',
-          jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
-          where not ${mediaOnly || localReport}::boolean
-        union all
-        select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
-          'message.posted:' || m.id, 8 from m
-          -- An agent's message without a mention goes to the router too: another agent may chime in (ADR 0034).
-          -- A GIF or a sticker alone goes to nobody, an agent's silent one after its reply included (ADR 0091).
-          where not ${mediaOnly || localReport}::boolean and (m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0
-            or m.hop < ${AGENT_CHIME_IN_MAX_HOP})
-        union all
-        -- In-app notifications: people mentioned, a reply in a thread, a person's DM, an agent's answer to whoever
-        -- is behind its run (ADR 0071), a routine's report (it may have no mention and no run).
-        select gen_random_uuid(), ${input.orgId}::uuid, 'notifications.message', jsonb_build_object('messageId', m.id),
-          'notifications.message:' || m.id, 4 from m
-          where not ${silent}::boolean and (cardinality(m.mentioned_user_ids) > 0 or m.thread_id is not null
-            or m.agent_run_id is not null or m.meta -> 'routine' is not null
-            or (m.author_type = 'person' and ${kindIs("dm")}))
-        union all
-        -- An agent's message where an integration app reads, for the app's webhook (ADR 0251). Notices and a
-        -- confidential thread's words never leave.
-        select gen_random_uuid(), ${input.orgId}::uuid, ${INTEGRATION_DELIVERY_JOB},
-          jsonb_build_object('appId', ia.id, 'messageId', m.id), ${INTEGRATION_DELIVERY_JOB} || ':' || ia.id || ':' || m.id,
-          ${INTEGRATION_DELIVERY_ATTEMPTS}
-        from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id
-        join ${schema.integrationApps} ia on ia.id = iac.app_id
-        where not ${localReport}::boolean and m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
-          and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'
-        on conflict do nothing
-        returning id
-      ), assess as (${only(
-        threadId !== null && !silent,
-        sql`
-        -- A reply: the thread's title and "resolved?" are assessed a while later (threads.assess);
-        -- a newer reply's job takes over. An agent's silent sticker or GIF
-        -- after its reply leaves it to the reply's own job (the assessment doesn't count it as newer).
-        insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts, next_attempt_at)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'threads.assess',
-          jsonb_build_object('threadRootId', m.thread_id, 'messageId', m.id), 'threads.assess:' || m.id, 2,
-          now() + ${THREAD_ASSESS_DELAY_MS / 1000}::int * interval '1 second'
-        from m where m.thread_id is not null and not ${silent}::boolean
-        on conflict do nothing
-        returning id`,
-        "null::uuid as id",
-      )}
-      )
-      select m.*,
-        coalesce((select json_agg(json_build_object('id', r.id, 'agentId', r.agent_id, 'replyInThread', r.reply_in_thread))
-          from runs r), '[]'::json) as runs,
-        coalesce((select json_agg(ad.agent_id) from addressed ad where not ad.allowed), '[]'::json) as blocked,
-        coalesce((select json_agg(json_build_object('id', s.id, 'agentId', s.agent_id)) from steered s), '[]'::json)
-          as steered,
-        (select json_build_object('id', an.run_id, 'agentId', an.agent_id) from answered an limit 1) as answered,
-        (select count(*) from jobs)::int as jobs,
-        exists (select 1 from reopened) as reopened
-      from m`),
+), claimed as (${only(
+      // Only when the message will be written (same checks as m): a refused send claims nothing.
+      clientId !== null,
+      sql`insert into ${schema.messageClientIds} (org_id, user_id, client_id, message_id)
+select ${pOrg}, ${pUser}, p.client_id, ${pId} from p where ${threadOk}${hasArchived ? sql` and not exists (select 1 from archived)` : sql``}
+on conflict do nothing returning message_id`,
+      "null::uuid as message_id",
+    )}
+), fresh as (${clientId === null ? sql`select 1` : sql`select 1 where exists (select 1 from claimed)`}
+), task_readers_named as (${only(
+      // A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them.
+      hasTaskReadersNamed,
+      sql`select om.user_id from p cross join ${schema.organizationMembers} om
+where om.org_id = ${pOrg} and om.user_id is distinct from ${pUser} and om.handle = any(${pHandles}) and ${kindIs("task", "file")} and ${conversationReaderSql(pChannel, sql`om.user_id`)}`,
+      "null::text as user_id",
+    )}
+), muted as (${only(
+      // A mission's thread (ADR 0029): only its owner and those who can decide make its agent act.
+      hasMuted,
+      sql`select mi.id as mission_id, mi.agent_id, not exists (select 1 from ${schema.missionParticipants} mo where mo.mission_id = mi.id and mo.user_id = ${pUser}) as outsider
+from p cross join ${schema.missions} mi
+where mi.org_id = ${pOrg} and mi.thread_root_id = ${pThread} and mi.status in ('proposed', 'active', 'paused', 'awaiting_close') and mi.owner_id is distinct from ${pUser}
+and not exists (select 1 from ${schema.missionParticipants} mp where mp.mission_id = mi.id and mp.user_id = ${pUser} and mp.role = 'decide')`,
+      "null::uuid as mission_id, null::uuid as agent_id, null::boolean as outsider",
+    )}
+), everyone as (${only(
+      hasEveryone,
+      sql`select 1 from p where ${maySql(pOrg, pUser, "mention_everyone")} and ${kindIsNot("dm")}`,
+      "1",
+    )}
+), ${audience.cte}, named as (${only(
+      mentions.length > 0,
+      sql`select a.id from p cross join ${agents} a
+where a.org_id = ${pOrg} and a.archived_at is null and a.handle = any(${pHandles}) and a.id is distinct from p.agent_id
+and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id and cm.channel_id = ${pChannel}) or ${rightHandReaches(sql`a`, pChannel)})`,
+      "null::uuid as id",
+    )}
+), everyone_agents as (${only(
+      // The agents that answer this person here (the others aren't "blocked": nobody named them).
+      everyone,
+      sql`select ${everyoneLeadBy ? sql`` : sql`distinct `}a.id from p cross join ${agents} a
+join ${channelMembers} cm on cm.agent_id = a.id and cm.channel_id = ${pChannel}
+where exists (select 1 from everyone) and a.org_id = ${pOrg} and a.archived_at is null and a.operator_hold_at is null and a.id not in (select id from named) and ${audienceAllows("a")}${
+        everyoneLeadBy
+          ? sql`
+union select a.id from p cross join ${agents} a
+where exists (select 1 from everyone) and a.id = ${everyoneLeadBy}::uuid and a.org_id = ${pOrg} and a.archived_at is null and a.operator_hold_at is null and a.id not in (select id from named) and ${rightHandReaches(sql`a`, pChannel)} and ${audienceAllows("a")}`
+          : sql``
+      }`,
+      "null::uuid as id",
+    )}
+), mentioned as (${everyone ? sql`select id from named union all select id from everyone_agents` : sql`select id from named`}
+), mentioned_people as (${only(
+      mentions.length > 0 || everyone,
+      sql`select om.user_id from p cross join ${schema.organizationMembers} om
+left join ${channelMembers} pcm on pcm.user_id = om.user_id and pcm.channel_id = ${pChannel}
+where om.org_id = ${pOrg} and om.user_id is distinct from ${pUser}
+and ((pcm.id is not null and (om.handle = any(${pHandles}) or exists (select 1 from everyone))) or (om.handle = any(${pHandles}) and ${kindIs("channel")} and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")}))`,
+      "null::text as user_id",
+    )}
+), answered as (${only(
+      // A person's quote of an agent's question card answers it (docs/adr/doug-0152-task-scoped-cards.md).
+      answers,
+      sql`update ${agentQuestions} q set status = 'answered', answer = p.body, answered_by_user_id = ${pUser}, answered_at = now()
+from p
+where q.status = 'open' and ${writeGuards} and q.id = (
+select oq.id from ${agentQuestions} oq
+where oq.org_id = ${pOrg} and oq.channel_id = ${pChannel} and oq.status = 'open' and oq.expires_at > now() and (oq.requested_for_user_id is null or oq.requested_for_user_id = ${pUser}) and ${
+        quotedMessageId
+          ? sql`oq.message_id = ${pQuotedMsg}`
+          : sql`oq.thread_id is not distinct from ${pThread} and (${pThread} is not null or oq.requested_for_user_id = ${pUser} or not ${kindIs("channel")} or oq.agent_id in (select id from named) or exists (select 1 from ${agentRuns} ar join ${messages} tm on tm.id = ar.trigger_message_id where ar.id = oq.run_id and tm.author_user_id = ${pUser}))`
+      }
+order by oq.created_at desc limit 1)
+and not ${forAnother(sql`q.agent_id`)} and q.agent_id not in (select agent_id from muted) and exists (select 1 from ${agents} qa where qa.id = q.agent_id and ${audienceAllows("qa")})
+returning q.id, q.run_id, q.agent_id`,
+      "null::uuid as id, null::uuid as run_id, null::uuid as agent_id",
+    )}
+), work_thread as (${only(
+      // A person's reply in the thread where an agent's background work posts (ADR 0121 addendum 2026-11-06).
+      hasWorkThread,
+      sql`select distinct w.agent_id from p cross join ${schema.agentWorks} w
+join ${agents} wa on wa.id = w.agent_id and wa.archived_at is null
+where not exists (select 1 from mentioned) and not exists (select 1 from mentioned_people) and w.org_id = ${pOrg} and w.channel_id = ${pChannel} and w.status in ('live', 'queued') and ((w.own_thread and w.anchor_message_id = ${pThread}) or (not w.own_thread and w.home_thread_id = ${pThread})) and not ${forAnother(sql`w.agent_id`)} and ${kindIs("channel")} and ${audienceAllows("wa")}`,
+      "null::uuid as agent_id",
+    )}
+), task_agent as (${only(
+      // A task's conversation is a DM with the task's agent.
+      hasTaskAgent,
+      sql`select t.agent_id from p cross join lateral (select ${taskAgentSql(pChannel)} as agent_id) t
+where not exists (select 1 from mentioned) and not exists (select 1 from mentioned_people) and not exists (select 1 from task_readers_named) and (${quotedAgentId ? sql`t.agent_id = ${pQuotedAgent}` : sql`true`}) and ${kindIs("task")}`,
+      "null::uuid as agent_id",
+    )}
+), addressed as (${only(
+      startRuns,
+      sql`select a.id as agent_id, case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) then 'mention' else 'dm' end as trig, ${audienceAllows("a")} as allowed
+from p cross join ${agents} a
+where a.org_id = ${pOrg} and a.archived_at is null and (exists (select 1 from ${channelMembers} cm where cm.agent_id = a.id and cm.channel_id = ${pChannel}) or ${rightHandReaches(sql`a`, pChannel)}) and a.id not in (select agent_id from answered) and a.id <> all(${pReferenced}) and (a.id in (select id from mentioned) or a.id in (select agent_id from work_thread) or a.id in (select agent_id from task_agent) or (not exists (select 1 from mentioned) and not exists (select 1 from answered) and ${kindIs("dm")}))`,
+      "null::uuid as agent_id, null::text as trig, null::boolean as allowed",
+    )}
+), answering as (select agent_id, trig from addressed where allowed${hasMuted ? sql` and agent_id not in (select agent_id from muted)` : sql``}
+), floor_runs as (${only(
+      // The floor (a follow-up without @ in a channel's main timeline).
+      hasFloorRuns,
+      sql`select r.id, r.agent_id from p cross join ${agentRuns} r join ${agents} ra on ra.id = r.agent_id
+where not exists (select 1 from mentioned) and r.org_id = ${pOrg} and r.channel_id = ${pChannel} and r.status in ('queued', 'running') and not r.background and ${joinsRun(sql`r`, main)} and ${askedBy(sql`r`, userId)} and ${workKeepsThread(sql`r`)} and r.agent_id not in (select agent_id from answered) and r.agent_id not in (select agent_id from muted) and r.agent_id <> all(${pReferenced}) and not ${forAnother(sql`r.agent_id`)} and r.created_at > now() - ${floorWindowSec} * interval '1 second' and ra.archived_at is null and ${kindIs("channel")} and ${audienceAllows("ra")}`,
+      "null::uuid as id, null::uuid as agent_id",
+    )}
+), active as (${only(
+      // One active run per agent and conversation: a new message goes to it instead of a second run.
+      deliver,
+      sql`select distinct on (r.agent_id) r.id, r.agent_id, coalesce(ra.busy_message_mode, os.busy_message_mode, 'steer') as busy_mode
+from p cross join ${agentRuns} r join ${agents} ra on ra.id = r.agent_id left join ${organizationSettings} os on os.org_id = r.org_id
+where r.org_id = ${pOrg} and r.channel_id = ${pChannel} and r.status in ('queued', 'running', 'waiting_input') and not r.background and ${inCurrentSession(sql`r`)} and ${workTakesPersonMessage(sql`r`, userId)} and ${
+        appId
+          ? sql`exists (select 1 from ${messages} am where am.org_id = ${pOrg} and am.id = r.trigger_message_id and am.author_type = 'app' and am.meta -> 'app' ->> 'id' = ${appId}::text)`
+          : sql`true`
+      } and r.agent_id not in (select agent_id from answered) and r.agent_id not in (select agent_id from muted) and r.agent_id <> all(${pReferenced}) and not ${cardHolds(sql`r`)} and ${sharesWorkings(sql`r`)}
+and ((r.agent_id in (select agent_id from answering) and (${joinsRun(sql`r`, { thread: sql`coalesce(${pThread}, ${pId})` })} or ${
+        threadId
+          ? sql`false`
+          : sql`(${joinsRun(sql`r`, main)} and (${kindIs("dm")} or r.status in ('queued', 'running') or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)}))))`
+      }))${
+        threadId
+          ? sql` or (${joinsRun(sql`r`, { thread: pThread })} and ${talkingTo(sql`r`)} and ${audienceAllows("ra")})`
+          : sql``
+      }${
+        hasFloorRuns
+          ? sql` or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)`
+          : sql``
+      }${
+        person && quotedMessageId
+          ? sql` or (${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)} and not ${forAnother(sql`r.agent_id`)} and ${audienceAllows("ra")})`
+          : sql``
+      })
+order by r.agent_id, r.created_at desc`,
+      "null::uuid as id, null::uuid as agent_id, null::text as busy_mode",
+    )}
+), held as (${only(
+      // A reply in a thread where the agent's run waits on an approval, unquoted card, or kept workings starts its own run.
+      hasHeld,
+      sql`select distinct r.agent_id from p cross join ${agentRuns} r join ${agents} ra on ra.id = r.agent_id
+where r.org_id = ${pOrg} and r.channel_id = ${pChannel} and r.thread_root_id = ${pThread} and not r.background and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)} or (r.status in ('queued', 'running', 'waiting_input') and not ${sharesWorkings(sql`r`)})) and ra.archived_at is null and r.agent_id not in (select agent_id from answered) and r.agent_id not in (select agent_id from muted) and r.agent_id <> all(${pReferenced}) and ${talkingTo(sql`r`)} and ${audienceAllows("ra")}`,
+      "null::uuid as agent_id",
+    )}
+), steered as (${only(
+      // Queued on the run while still active; in queue mode (doug-0091) held in after_message_ids unless steerNow.
+      deliver,
+      sql`update ${agentRuns} r set
+pending_message_ids = case when r.status = 'running' and (a.busy_mode = 'queue' or p.queue_after) and not p.steer_now then r.pending_message_ids else array_append(r.pending_message_ids, ${pId}) end,
+after_message_ids = case when r.status = 'running' and (a.busy_mode = 'queue' or p.queue_after) and not p.steer_now then array_append(r.after_message_ids, ${pId}) else r.after_message_ids end,
+updated_at = now()
+from p cross join active a
+where r.id = a.id and r.status in ('queued', 'running', 'waiting_input') and ${writeGuards}
+returning r.id, r.agent_id`,
+      "null::uuid as id, null::uuid as agent_id",
+    )}
+), m as (
+insert into ${messages} (id, created_at, org_id, channel_id, thread_id, author_type, author_user_id, author_agent_id, agent_run_id, hop, stretch_id, body, mentioned_agent_ids, mentioned_user_ids, meta, origin)
+select ${pId}, ${input.createdAt ? sql`${input.createdAt.toISOString()}::timestamptz` : sql`now()`}, ${pOrg}, ${pChannel}, ${pThread}, ${input.author.type}::author_type, ${pUser}, p.agent_id, p.run_id,
+${runId ? sql`coalesce((select sr.hop from ${agentRuns} sr where sr.id = p.run_id), p.hop)` : sql`p.hop`},
+${runId ? sql`coalesce(p.stretch_id, (select coalesce(sr.stretch_id, sr.trigger_message_id) from ${agentRuns} sr where sr.id = p.run_id))` : sql`p.stretch_id`},
+p.body,
+coalesce((select array_agg(id) from mentioned), '{}'::uuid[]),
+${
+  hasTaskReadersNamed
+    ? sql`coalesce((select array_agg(user_id) from (select user_id from mentioned_people union select user_id from task_readers_named) mp), '{}'::text[])`
+    : mentions.length > 0 || everyone
+      ? sql`coalesce((select array_agg(user_id) from mentioned_people), '{}'::text[])`
+      : sql`'{}'::text[]`
+},
+(p.meta - 'mentionsEveryone' - 'everyoneAgentIds' - 'everyoneShape')${
+      hasEveryone
+        ? sql` || coalesce((select jsonb_build_object('mentionsEveryone', true) || jsonb_strip_nulls(jsonb_build_object('everyoneShape', p.meta -> 'everyoneShape')) from everyone), '{}'::jsonb)`
+        : sql``
+    }${
+      everyone
+        ? sql` || coalesce((select jsonb_build_object('everyoneAgentIds', jsonb_agg(id)) from everyone_agents having count(*) > 0), '{}'::jsonb)`
+        : sql``
+    }${channelNames.length > 0 ? sql` || ${channelRefsSql(pOrg, pChannel, channelNames)}` : sql``}${
+      answers
+        ? sql` || coalesce((select jsonb_build_object('answersQuestionId', id) from answered), '{}'::jsonb)`
+        : sql``
+    }${
+      hasWorkThread
+        ? sql` || coalesce((select jsonb_build_object('forWork', true) from work_thread limit 1), '{}'::jsonb)`
+        : sql``
+    }${
+      hasTaskAgent
+        ? sql` || coalesce((select jsonb_build_object('forTask', true) from task_agent where agent_id in (select agent_id from addressed)), '{}'::jsonb)`
+        : sql``
+    }${
+      deliver
+        ? sql` || coalesce((select jsonb_build_object('steeredRunIds', jsonb_agg(st.id)) from steered st having count(*) > 0), '{}'::jsonb)`
+        : sql``
+    }${
+      hasMuted
+        ? sql` || coalesce((select jsonb_build_object('missionSuggestion', jsonb_build_object('status', 'pending', 'missionId', mu.mission_id)) from muted mu where mu.agent_id in (select agent_id from addressed) or (mu.outsider and not exists (select 1 from mentioned)) limit 1), '{}'::jsonb)`
+        : sql``
+    }, ${origin}
+from p where ${writeGuards}
+returning *
+), opened as (${only(
+      // What a run that answers under its trigger (ADR 0214 / 0261) first posts there opens that thread.
+      runId !== null && threadId !== null,
+      sql`insert into ${threads} (id, org_id, channel_id, root_message_id, opened_by_reply_at)
+select gen_random_uuid(), m.org_id, m.channel_id, m.thread_id, m.created_at from m
+join ${agentRuns} orun on orun.id = m.agent_run_id and orun.reply_in_thread and orun.thread_root_id = m.thread_id
+on conflict (org_id, root_message_id) do update set opened_by_reply_at = excluded.opened_by_reply_at, updated_at = now() where ${threads}.opened_by_reply_at is null
+returning id`,
+      "null::uuid as id",
+    )}
+), reopened as (${only(
+      // A person replying in a closed thread reopens it, and so does an agent's reply in one that closed by itself.
+      hasReopened,
+      sql`update ${threads} t set state = 'open', closed_by = null, closed_at = null, updated_at = now() from p
+where (${sql.raw(person ? "true" : "false")} or t.closed_by is null) and t.org_id = ${pOrg} and t.root_message_id = ${pThread} and t.state = 'closed' and exists (select 1 from m)
+returning t.id`,
+      "null::uuid as id",
+    )}
+), runs as (${only(
+      startRuns,
+      sql`insert into ${agentRuns} (id, org_id, agent_id, channel_id, thread_root_id, trigger_message_id, trigger, hop, stretch_id, reply_in_thread)
+select gen_random_uuid(), ${pOrg}, an.agent_id, ${pChannel}, coalesce(${pThread}, ${pId}), ${pId}, an.trig::agent_run_trigger, p.hop + 1, ${pId},
+${
+  panelSession && !threadId
+    ? sql`true`
+    : threadId
+      ? sql`false`
+      : sql`exists (select 1 from ${channels} rc where rc.id = ${pChannel} and rc.kind = 'channel' and rc.reply_in_threads)`
+}
+from p cross join ${
+        hasHeld
+          ? sql`(select agent_id, trig from answering union select agent_id, 'mention' from held where agent_id not in (select agent_id from answering)) an`
+          : sql`answering an`
+      }
+where exists (select 1 from m) and an.agent_id not in (select agent_id from steered)
+on conflict do nothing returning id, agent_id, reply_in_thread`,
+      "null::uuid as id, null::uuid as agent_id, null::boolean as reply_in_thread",
+    )}
+), jobs as (
+insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
+${sql.join(
+  [
+    ...(startRuns
+      ? [
+          sql`select gen_random_uuid(), ${pOrg}, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``}, 'agent_run.execute:' || r.id, 4 from p cross join runs r`,
+        ]
+      : []),
+    ...(answers
+      ? [
+          sql`select gen_random_uuid(), ${pOrg}, 'agent_run.execute', jsonb_build_object('runId', a.run_id), 'agent_run.execute:' || a.run_id || ':question:' || a.id, 4 from p cross join answered a`,
+        ]
+      : []),
+    ...(skipPost
+      ? []
+      : [
+          sql`select gen_random_uuid(), m.org_id, 'search.index', jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m`,
+          sql`select gen_random_uuid(), m.org_id, 'message.posted', jsonb_build_object('messageId', m.id), 'message.posted:' || m.id, 8 from m where m.author_type = 'person' or cardinality(m.mentioned_agent_ids) > 0 or m.hop < ${chimeMaxHop}`,
+        ]),
+    ...(silent
+      ? []
+      : [
+          sql`select gen_random_uuid(), m.org_id, 'notifications.message', jsonb_build_object('messageId', m.id), 'notifications.message:' || m.id, 4 from p cross join m where cardinality(m.mentioned_user_ids) > 0 or m.thread_id is not null or m.agent_run_id is not null or m.meta -> 'routine' is not null or (m.author_type = 'person' and ${kindIs("dm")})`,
+        ]),
+    ...(hasIntegrationDelivery
+      ? [
+          sql`select gen_random_uuid(), m.org_id, ${INTEGRATION_DELIVERY_JOB}, jsonb_build_object('appId', ia.id, 'messageId', m.id), ${INTEGRATION_DELIVERY_JOB} || ':' || ia.id || ':' || m.id, ${deliveryAttempts} from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id join ${schema.integrationApps} ia on ia.id = iac.app_id where m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'`,
+        ]
+      : []),
+    ...(!startRuns && !answers && skipPost && silent && !hasIntegrationDelivery
+      ? [sql`select null::uuid, null::uuid, null::text, null::jsonb, null::text, null::int where false`]
+      : []),
+  ],
+  sql` union all `,
+)}
+on conflict do nothing returning id
+), assess as (${only(
+      // A reply: the thread's title and "resolved?" are assessed a while later (threads.assess).
+      threadId !== null && !silent,
+      sql`insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts, next_attempt_at)
+select gen_random_uuid(), m.org_id, 'threads.assess', jsonb_build_object('threadRootId', m.thread_id, 'messageId', m.id), 'threads.assess:' || m.id, 2, now() + ${assessDelaySec} * interval '1 second'
+from m where m.thread_id is not null on conflict do nothing returning id`,
+      "null::uuid as id",
+    )}
+)
+select m.*,
+${startRuns ? sql`coalesce((select json_agg(json_build_object('id', r.id, 'agentId', r.agent_id, 'replyInThread', r.reply_in_thread)) from runs r), '[]'::json)` : sql`'[]'::json`} as runs,
+${startRuns ? sql`coalesce((select json_agg(ad.agent_id) from addressed ad where not ad.allowed), '[]'::json)` : sql`'[]'::json`} as blocked,
+${deliver ? sql`coalesce((select json_agg(json_build_object('id', s.id, 'agentId', s.agent_id)) from steered s), '[]'::json)` : sql`'[]'::json`} as steered,
+${answers ? sql`(select json_build_object('id', an.run_id, 'agentId', an.agent_id) from answered an limit 1)` : sql`null::json`} as answered,
+(select count(*) from jobs)::int as jobs,
+${hasReopened ? sql`exists (select 1 from reopened)` : sql`false`} as reopened
+from m`),
   );
   const row = rows[0];
   if (!row) {

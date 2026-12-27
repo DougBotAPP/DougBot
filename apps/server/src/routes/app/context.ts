@@ -302,6 +302,12 @@ export function requireSession(auth: Auth) {
   );
 }
 
+/** Exact match for Zod v4 `z.uuid()`: RFC 4122/9562 v1-v8 plus nil and max UUIDs. */
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+
+export const isUuid = (value: unknown): value is string => typeof value === "string" && UUID_RE.test(value);
+
 /** What an agent's page reads about how it works, under `/organizations/{orgId}/agents/{agentId}/{part}`. */
 const AGENT_DETAIL_READS = new Set([
   "access",
@@ -333,7 +339,7 @@ export function agentDetailsGate(deps: Pick<AppDeps, "auth" | "db">) {
       !orgId ||
       !part ||
       !AGENT_DETAIL_READS.has(part) ||
-      !z.uuid().safeParse(agentId).success ||
+      !isUuid(agentId) ||
       (part === "memories" && c.req.query("about") === "me")
     ) {
       return next();
@@ -362,8 +368,7 @@ export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
   const session = requireSession(deps.auth);
   return createMiddleware<AppEnv>(async (c, next) => {
     const orgId = c.req.param("orgId");
-    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
-      return next();
+    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !isUuid(orgId)) return next();
     // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
     if (OPEN_WHILE_DELETING.test(c.req.path)) return next();
     const refusal = closedRefusal(await orgStanding(deps.db, orgId));

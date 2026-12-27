@@ -194,17 +194,35 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
  * then background ones up to `maxBackground` in the long room left.
  */
 export async function claimJobs(db: Database, options: ProcessOptions): Promise<ClaimedJob[]> {
+  return (await claimJobsWithMeta(db, options)).jobs;
+}
+
+async function claimJobsWithMeta(
+  db: Database,
+  options: ProcessOptions & { holdLong?: boolean },
+): Promise<{ jobs: ClaimedJob[]; saturated: boolean }> {
   const now = options.now ?? new Date();
   const batch = options.batchSize ?? 20;
   const lanes = laneJobs(options.skipKinds);
   // A lane is claimed only when a job of its kinds may be due: most rounds of a pump (every job that ends starts one)
   // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
   const due = await dueKindCounts(db, now, options.skipKinds);
-  if (due.length === 0) return [];
-  const anyQuick = due.some((row) => !LONG_KINDS.has(row.kind));
-  const anyLong = due.some((row) => LONG_KINDS.has(row.kind));
+  if (due.length === 0) return { jobs: [], saturated: false };
+  let dueQuick = 0;
+  let dueLong = 0;
+  let dueTeamImports = 0;
   let dueBgCandidates = 0;
-  for (const row of due) if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
+  for (const row of due) {
+    if (LONG_KINDS.has(row.kind)) {
+      dueLong += row.n;
+      if (row.kind === TEAM_IMPORT) dueTeamImports += row.n;
+      if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
+    } else {
+      dueQuick += row.n;
+    }
+  }
+  const anyQuick = dueQuick > 0;
+  const anyLong = dueLong > 0;
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
@@ -212,10 +230,9 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
   // new import arrives between counting and claiming. Never lease jobs just to wait for memory.
   const maxImports = options.maxTeamImports ?? longRoom;
-  const first =
-    maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
+  const first = maxImports >= longRoom || dueTeamImports > 0 ? Math.min(longRoom, maxImports) : 0;
   const long = first > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, first, true) : [];
-  if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
+  if (first < longRoom && dueLong > dueTeamImports) {
     const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
     long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
   }
@@ -226,6 +243,17 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   for (const job of long) if (BACKGROUND_KINDS.has(job.kind)) claimedBgCandidates++;
   const background =
     room > 0 && dueBgCandidates > claimedBgCandidates ? await claimWhere(db, options, now, lanes.background, room) : [];
+  const claimedTotal = quick.length + long.length + background.length;
+  const longAllowed = options.holdLong !== true;
+  const saturated =
+    claimedTotal >= batch ||
+    dueQuick > quick.length ||
+    (quickRoom > 0 && quick.length >= quickRoom) ||
+    (longAllowed &&
+      (dueLong > long.length + background.length ||
+        (longRoom > 0 && long.length >= longRoom) ||
+        (room > 0 && background.length >= room) ||
+        (dueTeamImports > 0 && maxImports < dueTeamImports)));
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -253,7 +281,7 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
       });
     }
   }
-  return runnable;
+  return { jobs: runnable, saturated };
 }
 
 /**
@@ -566,6 +594,8 @@ export async function processOutbox(db: Database, handlers: JobHandlers, options
 export interface OutboxPump {
   /** Claims as many due jobs as there are free slots and starts them; returns how many it started. */
   pump(): Promise<number>;
+  /** Whether the last `pump()` hit capacity or a lane cap so more due jobs may be waiting for a slot. */
+  saturated(): boolean;
   /** Jobs running now. */
   inFlight(): number;
   /** Long jobs (`LONG_JOB_KINDS`) running now, background ones included. */
@@ -808,6 +838,7 @@ export function createOutboxPump(
     : limits.lanes.long;
   let importing = 0;
   let claiming = false;
+  let lastSaturated = false;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
   const peak: LaneSlots = { quick: 0, long: 0 };
@@ -821,13 +852,18 @@ export function createOutboxPump(
       const quickRunning = running.size - longRunning;
       // Runs the long lane shed while they ran (`MEMORY_SHED_AT`) hold none of the quick lane's slots.
       const free = slots.quick + slots.long - quickRunning - Math.min(longRunning, slots.long);
-      if (free <= 0 || claiming) return 0;
+      if (free <= 0) {
+        lastSaturated = true;
+        return 0;
+      }
+      if (claiming) return 0;
       const held = options.holdLong?.() === true;
       let jobs: ClaimedJob[];
       claiming = true;
       try {
-        jobs = await claimJobs(db, {
+        const result = await claimJobsWithMeta(db, {
           ...options,
+          holdLong: held,
           onTiming,
           batchSize: free,
           maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
@@ -835,6 +871,8 @@ export function createOutboxPump(
           maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
           maxTeamImports: importLimit - importing,
         });
+        jobs = result.jobs;
+        lastSaturated = result.saturated;
       } finally {
         claiming = false;
       }
@@ -849,7 +887,7 @@ export function createOutboxPump(
             if (job.long) longRunning--;
             if (job.background) backgroundRunning--;
             if (job.kind === TEAM_IMPORT) importing--;
-            options.onSlotFree?.();
+            if (lastSaturated) options.onSlotFree?.();
           });
         running.add(p);
       }
@@ -857,6 +895,7 @@ export function createOutboxPump(
       peak.long = Math.max(peak.long, longRunning);
       return jobs.length;
     },
+    saturated: () => lastSaturated,
     inFlight: () => running.size,
     longInFlight: () => longRunning,
     async idle() {

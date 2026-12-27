@@ -3,7 +3,16 @@ import { GIF_CATEGORIES, GIF_CATEGORY_IDS, mediaSettings, requirePermission } fr
 import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
+import {
+  type AppDeps,
+  createAppRouter,
+  errors,
+  isUuid,
+  json,
+  OrgParams,
+  requireSession,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Chat"];
 
@@ -111,11 +120,7 @@ export function gifRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     const gifId = c.req.param("gifId");
     const size = c.req.query("size") ?? "full";
-    if (
-      !z.uuid().safeParse(orgId).success ||
-      !GIF_ID_PATTERN.test(gifId) ||
-      !(GIF_SIZES as readonly string[]).includes(size)
-    ) {
+    if (!isUuid(orgId) || !GIF_ID_PATTERN.test(gifId) || !(GIF_SIZES as readonly string[]).includes(size)) {
       return apiError(c, 400, "invalid_request", "Not a GIF");
     }
     const user = c.get("user");

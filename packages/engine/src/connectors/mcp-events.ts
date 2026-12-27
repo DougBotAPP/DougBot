@@ -1,8 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, type Database, eq, gt, isNotNull, isNull, lte, or, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { recordAudit } from "../audit";
 import { connectorNotYours } from "../connector-triggers";
@@ -249,6 +247,11 @@ export interface StreamState {
   lastEventId: string | null;
 }
 
+let mcpClientMod: Promise<typeof import("@modelcontextprotocol/sdk/client/index.js")> | undefined;
+const loadMcpClient = () => (mcpClientMod ??= import("@modelcontextprotocol/sdk/client/index.js"));
+let mcpStreamableMod: Promise<typeof import("@modelcontextprotocol/sdk/client/streamableHttp.js")> | undefined;
+const loadMcpStreamable = () => (mcpStreamableMod ??= import("@modelcontextprotocol/sdk/client/streamableHttp.js"));
+
 /**
  * Wraps an SDK client over `transport` with every notification sent to `handlers`. The handler for each runs one
  * after another, in the order the server sent them.
@@ -258,6 +261,7 @@ export async function listenOver(
   handlers: McpListenHandlers,
   state: StreamState = { stream: "open", lastEventId: null },
 ): Promise<McpListener> {
+  const { Client } = await loadMcpClient();
   const client = new Client({ name: BRAND_NAME, version: "1" }, { capabilities: {} });
   let chain = Promise.resolve();
   client.fallbackNotificationHandler = async (notification) => {
@@ -353,6 +357,7 @@ export function streamWatch(base: FetchLike, state: StreamState): FetchLike {
 
 /** The listening session over streamable HTTP: the SSRF guard, our tolerant reads, and no reconnect of the SDK's own. */
 export const listenOverHttp: McpListen = async (connection, headers, handlers, options) => {
+  const { StreamableHTTPClientTransport } = await loadMcpStreamable();
   const state: StreamState = { stream: "pending", lastEventId: options.lastEventId };
   const transport = new StreamableHTTPClientTransport(new URL(connection.serverUrl), {
     requestInit: { headers },

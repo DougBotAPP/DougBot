@@ -1141,3 +1141,60 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     expect(await claim("last")).toEqual([]);
   },
 );
+
+test("createOutboxPump saturation tracking skips idle onSlotFree probes and still drains saturated bursts", async () => {
+  let freed = 0;
+  let ran = 0;
+  const pump = createOutboxPump(
+    db,
+    {
+      quick: async () => {
+        ran++;
+      },
+    },
+    { workerId: "sat", maxInFlight: 5, quickSlots: 2, onSlotFree: () => freed++ },
+  );
+
+  // Under-capacity claim: pump reports unsaturated and completion fires no idle onSlotFree wakeups.
+  await enqueue(db, job("quick"));
+  expect(await pump.pump()).toBe(1);
+  expect(pump.saturated()).toBe(false);
+  await pump.idle();
+  expect(ran).toBe(1);
+  expect(freed).toBe(0);
+
+  // Saturated burst (> maxInFlight): pump marks saturated, fires onSlotFree until drained, then clears saturation.
+  let activePump: ReturnType<typeof createOutboxPump>;
+  let satFreed = 0;
+  let satRan = 0;
+  activePump = createOutboxPump(
+    db,
+    {
+      burst: async () => {
+        await Bun.sleep(2);
+        satRan++;
+      },
+    },
+    {
+      workerId: "sat-burst",
+      maxInFlight: 3,
+      quickSlots: 1,
+      onSlotFree: () => {
+        satFreed++;
+        void activePump.pump();
+      },
+    },
+  );
+  for (let i = 0; i < 8; i++) await enqueue(db, job("burst"));
+  expect(await activePump.pump()).toBe(3);
+  expect(activePump.saturated()).toBe(true);
+  // Wait for all 8 jobs to drain via onSlotFree.
+  const deadline = Date.now() + 5_000;
+  while (satRan < 8 && Date.now() < deadline) await Bun.sleep(5);
+  await activePump.idle();
+  expect(satRan).toBe(8);
+  expect(satFreed).toBeGreaterThanOrEqual(5);
+  // After an empty probe, saturation resets to false.
+  expect(await activePump.pump()).toBe(0);
+  expect(activePump.saturated()).toBe(false);
+});

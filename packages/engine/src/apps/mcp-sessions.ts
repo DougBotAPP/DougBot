@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { channelTopic, orgTopic, type PubSub, userTopic } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, gte, lt, schema } from "@dougbot/db";
-import { PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { requireChannelAccess } from "../channels";
 import { ForbiddenError, NotFoundError } from "../errors";
 import type { AppPrincipal } from "./grants";
 import { appsUrls } from "./urls";
+
+/** Matches `PROTOCOL_VERSION_META_KEY` from `@modelcontextprotocol/server` without loading the SDK/Ajv at boot. */
+export const MCP_PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 
 /**
  * Stateful sessions of AI apps on `/mcp` and their event stream (docs/adr/doug-0159-mcp-events.md, on ADR 0119). An
@@ -434,7 +436,7 @@ export function mcpPostShape(body: unknown, accept: string | null | undefined) {
   const meta = message.params?._meta;
   const metaObject = meta && typeof meta === "object" ? (meta as Record<string, unknown>) : null;
   // The 2026 protocol carries its version in `_meta` and keeps no sessions: only the 2025 handshake opens one.
-  const modern = metaObject ? PROTOCOL_VERSION_META_KEY in metaObject : false;
+  const modern = metaObject ? MCP_PROTOCOL_VERSION_META_KEY in metaObject : false;
   const token = metaObject?.progressToken;
   return {
     opens: takesStreams && !modern && message.method === "initialize",

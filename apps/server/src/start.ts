@@ -58,6 +58,7 @@ import {
   type Config,
   ConfigError,
   composioAuthConfigs,
+  connectorOAuthApps,
   loadConfig,
   redactConfig,
 } from "@dougbot/config";
@@ -81,10 +82,13 @@ import {
   archiveReviewsWithRemovedFiles,
   autoJoinDueMeetings,
   backfillMemoryTrust,
+  type CarryDeps,
   cappedPlatformCredentials,
   chainEveryBackfill,
+  composioConnectorsOf,
   composioRelayCredentials,
   composioUsageHook,
+  connectOverHttp,
   createAgentMailAdapter,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
@@ -149,6 +153,7 @@ import {
   walletRecoveryKey,
   walletRelayCredentials,
   widenDmHowTos,
+  withComposio,
 } from "@dougbot/engine";
 import {
   ClientConfigError,
@@ -162,10 +167,6 @@ import {
   resolveAdapters,
 } from "@dougbot/modules";
 import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers";
-import { createApp } from "./app";
-import { createAppsSite } from "./apps-site";
-import { createAuth } from "./auth";
-import { clientVitals } from "./client-vitals";
 import {
   type DougTextsFromRelay,
   dougTextsCounts,
@@ -175,29 +176,17 @@ import {
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
-import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
-import { settleForwardedHeaders } from "./http/client-ip";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
-import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { modelFeedSourceOf } from "./model-feed";
-import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
 import { preparePublicTunnel } from "./public-tunnel";
 import { apnsKeyGaps, createServerPushSenders, liveActivitySender } from "./push-senders";
-import { createLiveSockets } from "./realtime/live";
-import { createMachineSockets } from "./realtime/machines";
-import { createStreamSockets } from "./realtime/streams";
-import { createRealtime, type SocketData } from "./realtime/ws";
+import type { SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
-import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
-import { tunnelService } from "./routes/tunnel-relay/service";
-import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
-import { startServerUpdateCheck } from "./server-update-check";
-import { startTelemetry } from "./telemetry";
 import { prepareTempDir } from "./temp-dir";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
@@ -1032,13 +1021,26 @@ async function boot(
     builtInDatabase: !database.client,
     companyRequestsRetentionDays: config.COMPANY_REQUESTS_RETENTION_DAYS,
     retention: { outboxDays: config.OUTBOX_RETENTION_DAYS, runStepsDays: config.AGENT_RUN_STEPS_RETENTION_DAYS },
-    carry: carryDepsOf({
-      db: database.db,
-      config,
-      adapters,
-      blobs: engine.artifacts?.blobs,
-      net: { allowPrivate: allowsPrivateEndpoints(config) },
-    }),
+    carry: ((): CarryDeps => {
+      const composio = composioConnectorsOf(adapters.mail);
+      const blobs = engine.artifacts?.blobs;
+      return {
+        connectors: {
+          db: database.db,
+          keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
+          oauthApps: connectorOAuthApps(config),
+          publicUrl: config.PUBLIC_URL,
+          connect: withComposio(connectOverHttp, composio),
+          composio,
+        },
+        skills: () => {
+          if (!blobs) throw new Error("storage is not configured on this server");
+          return { db: database.db, blobs, pubsub: adapters.pubsub };
+        },
+        credentials: { keyWrapper: adapters.keyWrapper, net: { allowPrivate: allowsPrivateEndpoints(config) } },
+        pubsub: adapters.pubsub,
+      };
+    })(),
     errors,
     liveActivities: adapters.liveActivities ?? null,
     auditCheckpoints: {
@@ -1056,243 +1058,290 @@ async function boot(
     log,
   });
   restartHold = hold;
-  const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
-  const clientVitalsTimer = worker
-    ? null
-    : setInterval(() => {
-        // The apps' starts, step by step and by build, in the log: what two builds did at start, side by side (ADR 0268).
-        for (const line of clientVitals.takeStartups()) log.info("client startups", { ...line });
-        const vitals = clientVitals.take();
-        if (vitals) log.info("client vitals", { vitals });
-      }, 60_000);
-  clientVitalsTimer?.unref?.();
-  // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
-  const routeTimings = createRouteTimings({ log });
-  const routeTimingsTimer = setInterval(() => {
-    const routes = routeTimings.take();
-    if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
-  }, ROUTE_TIMINGS_EVERY_MS);
-  routeTimingsTimer.unref?.();
-  // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
-  const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
-
-  const auth = createAuth({
-    db: database.db,
-    config,
-    log,
-    emailDelivers: adapters.email.delivers,
-    rateLimiter: adapters.rateLimiter,
-    humanCheck: adapters.humanCheck,
-    pubsub: adapters.pubsub,
-  });
+  let telemetry: { stop(): void } | null = null;
+  let clientVitalsTimer: ReturnType<typeof setInterval> | null = null;
+  let routeTimingsTimer: ReturnType<typeof setInterval> | null = null;
+  let serverCheck: { stop(): void } | null = null;
+  let liveSockets: { stop(): void } | null = null;
+  let sweepTimer: ReturnType<typeof setInterval> | null = null;
+  let operator: { port?: number; stop(): void } | null = null;
   let stopping = false;
-  const app = createApp({
-    routeTimings,
-    edition,
-    version,
-    modules,
-    client,
-    draining: () => stopping,
-    restart: () => hold.state(),
-    moduleContext: ctx,
-    services: {
+  let server: Bun.Server<SocketData> | Bun.Server<undefined>;
+
+  if (worker) {
+    // A worker answers its health check alone: the image's check reads it, and a deploy waits for it.
+    // HTTP routes, auth, realtime sockets, apps-site and operator API stay unloaded in worker processes.
+    server = Bun.serve({
+      hostname: config.HOST,
+      port: config.PORT,
+      fetch: workerHealth({
+        version,
+        edition,
+        modules: modules.map((m) => m.name),
+        pingDatabase: database.ping,
+        draining: () => stopping,
+        restart: () => hold.state(),
+      }),
+    });
+    log.info("running jobs only, answering /api/health alone (SERVER_ROLE=worker)", {
+      url: `http://${config.HOST}:${config.PORT}`,
+    });
+    // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
+    void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
+  } else {
+    const [
+      { createApp },
+      { createAppsSite },
+      { createAuth },
+      { clientVitals },
+      { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES },
+      { settleForwardedHeaders },
+      { createRouteTimings },
+      { OPERATOR_API_PREFIX, serveOperatorApi },
+      { createLiveSockets },
+      { createMachineSockets },
+      { createStreamSockets },
+      { createRealtime },
+      { startServerUpdateCheck },
+      { startTelemetry },
+    ] = await Promise.all([
+      import("./app"),
+      import("./apps-site"),
+      import("./auth"),
+      import("./client-vitals"),
+      import("./http/body-limit"),
+      import("./http/client-ip"),
+      import("./http/route-timings"),
+      import("./operator/app"),
+      import("./realtime/live"),
+      import("./realtime/machines"),
+      import("./realtime/streams"),
+      import("./realtime/ws"),
+      import("./server-update-check"),
+      import("./telemetry"),
+    ]);
+
+    telemetry = startTelemetry({ db: database.db, config, log });
+    clientVitalsTimer = setInterval(() => {
+      // The apps' starts, step by step and by build, in the log: what two builds did at start, side by side (ADR 0268).
+      for (const line of clientVitals.takeStartups()) log.info("client startups", { ...line });
+      const vitals = clientVitals.take();
+      if (vitals) log.info("client vitals", { vitals });
+    }, 60_000);
+    clientVitalsTimer.unref?.();
+    // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
+    const routeTimings = createRouteTimings({ log });
+    routeTimingsTimer = setInterval(() => {
+      const routes = routeTimings.take();
+      if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
+    }, ROUTE_TIMINGS_EVERY_MS);
+    routeTimingsTimer.unref?.();
+    // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
+    serverCheck = startServerUpdateCheck({ db: database.db, config, log });
+
+    const auth = createAuth({
+      db: database.db,
+      config,
+      log,
+      emailDelivers: adapters.email.delivers,
+      rateLimiter: adapters.rateLimiter,
+      humanCheck: adapters.humanCheck,
+      pubsub: adapters.pubsub,
+    });
+    const app = createApp({
+      routeTimings,
+      edition,
+      version,
+      modules,
+      client,
+      draining: () => stopping,
+      restart: () => hold.state(),
+      moduleContext: ctx,
+      services: {
+        db: database.db,
+        auth,
+        config,
+        adapters,
+        wakeWorkers: workers.wakeAll,
+        firecrawlLocal,
+        // Native mode alone answers only its own loopback names: it is a person's computer (doug-0154).
+        personalComputer: ownHostsOnly,
+        publicTunnelStatus: publicTunnel?.status,
+        publicTunnelAlias: publicTunnel?.alias,
+        reserveTunnelAlias: publicTunnel?.reserve,
+        extras: {
+          embed: engine.gateway.embed,
+          storage: engine.storage,
+          artifacts: engine.artifacts,
+          context: engine.context,
+          sandbox: engine.sandbox,
+          browserLive: engine.browserLive,
+          streams: engine.streams,
+          router: engine.router,
+          jevKey: engine.jevKey,
+          gifKey: gifKey ?? undefined,
+          githubApp: engine.githubApp,
+          speech: engine.speech,
+          voice: engine.voice,
+          liveVoice: engine.liveVoice,
+          house: engine.house,
+          wallet: engine.wallet,
+          walletRelayServices: engine.walletRelayServices,
+          fixedIp: engine.fixedIp,
+          phone: engine.phone,
+          meetings: engine.meetings,
+          meetingsHub: engine.meetingsHub,
+          videoReviews: engine.videoReviews,
+          whatsappAgent: engine.whatsappAgent,
+          gitProxy: engine.gitProxy,
+          pushRelaySender,
+          live: engine.live,
+          liveDeps: engine.liveDeps,
+        },
+      },
+      log,
+      pingDatabase: database.ping,
+      webDir: existsSync(webDir) ? webDir : undefined,
+    });
+    if (!existsSync(webDir)) log.warn("web app not found; serving API only", { webDir });
+
+    // Live files' sockets (ADR 0196 §3): one per open spreadsheet, presentation or canvas.
+    const openedLiveSockets = createLiveSockets({
       db: database.db,
       auth,
       config,
-      adapters,
-      wakeWorkers: workers.wakeAll,
-      firecrawlLocal,
-      // Native mode alone answers only its own loopback names: it is a person's computer (doug-0154).
-      personalComputer: ownHostsOnly,
-      publicTunnelStatus: publicTunnel?.status,
-      publicTunnelAlias: publicTunnel?.alias,
-      reserveTunnelAlias: publicTunnel?.reserve,
-      extras: {
-        embed: engine.gateway.embed,
-        storage: engine.storage,
-        artifacts: engine.artifacts,
-        context: engine.context,
-        sandbox: engine.sandbox,
-        browserLive: engine.browserLive,
-        streams: engine.streams,
-        router: engine.router,
-        jevKey: engine.jevKey,
-        gifKey: gifKey ?? undefined,
-        githubApp: engine.githubApp,
-        speech: engine.speech,
-        voice: engine.voice,
-        liveVoice: engine.liveVoice,
-        house: engine.house,
-        wallet: engine.wallet,
-        walletRelayServices: engine.walletRelayServices,
-        fixedIp: engine.fixedIp,
-        phone: engine.phone,
-        meetings: engine.meetings,
-        meetingsHub: engine.meetingsHub,
-        videoReviews: engine.videoReviews,
-        whatsappAgent: engine.whatsappAgent,
-        gitProxy: engine.gitProxy,
-        pushRelaySender,
-        live: engine.live,
-        liveDeps: engine.liveDeps,
-      },
-    },
-    log,
-    pingDatabase: database.ping,
-    webDir: existsSync(webDir) ? webDir : undefined,
-  });
-  if (!worker && !existsSync(webDir)) log.warn("web app not found; serving API only", { webDir });
-
-  // Live files' sockets (ADR 0196 §3): one per open spreadsheet, presentation or canvas.
-  const liveSockets = createLiveSockets({
-    db: database.db,
-    auth,
-    config,
-    pubsub: adapters.pubsub,
-    rateLimiter: adapters.rateLimiter,
-    docs: engine.live,
-    artifacts: engine.artifacts,
-    log,
-  });
-  // The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3), only where the relay is mounted.
-  const ownWallet = engine.wallet?.wallet;
-  const walletRelayVoice =
-    config.WALLET_RELAY_SERVE === "on" && ownWallet?.charges && ownWallet.mode === "direct"
-      ? walletRelayVoiceSockets({
-          db: database.db,
-          config,
-          charges: ownWallet.charges,
-          media: ownWallet.media,
-          wallet: ownWallet,
-          rateLimiter: adapters.rateLimiter,
-          log,
-          services: engine.walletRelayServices,
-        })
-      : null;
-  const realtime = createRealtime({
-    db: database.db,
-    auth,
-    config,
-    log,
-    ...adapters,
-    machines: createMachineSockets(engine.machineHub),
-    browserLive: engine.browserLive,
-    liveVoice: engine.liveVoice,
-    streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
-    live: liveSockets,
-    ...(walletRelayVoice ? { walletRelayVoice } : {}),
-    typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
-  });
-  const appsSite = createAppsSite({
-    db: database.db,
-    config,
-    adapters,
-    webDir: existsSync(webDir) ? webDir : undefined,
-    log,
-  });
-  const publicUrl = new URL(config.PUBLIC_URL);
-  const ownHosts = ownHostsOnly
-    ? new Set([`127.0.0.1:${config.PORT}`, `localhost:${config.PORT}`, publicUrl.host])
-    : null;
-  /**
-   * A 421 for a name not its own; and a page opened at another of its own names goes to `PUBLIC_URL`,
-   * the only origin that sign-in and saving accept. Temporary: `PUBLIC_URL` changes with Tailscale.
-   */
-  const ownHostAnswer = (req: Request) => {
-    const host = req.headers.get("host") ?? "";
-    if (!ownHosts || host === publicUrl.host) return null;
-    if (!ownHosts.has(host)) return new Response("This server answers only at its own address.\n", { status: 421 });
-    if (req.method !== "GET" || !req.headers.get("accept")?.includes("text/html")) return null;
-    const { pathname, search } = new URL(req.url);
-    return Response.redirect(new URL(pathname + search, publicUrl).href, 302);
-  };
-  // A worker answers its health check alone: the image's check reads it, and a deploy waits for it.
-  const server = worker
-    ? Bun.serve({
-        hostname: config.HOST,
-        port: config.PORT,
-        fetch: workerHealth({
-          version,
-          edition,
-          modules: modules.map((m) => m.name),
-          pingDatabase: database.ping,
-          draining: () => stopping,
-          restart: () => hold.state(),
-        }),
-      })
-    : Bun.serve<SocketData>({
-        hostname: config.HOST,
-        port: config.PORT,
-        // Bun's default (10 s) cuts a request still waiting on its answer: opening a site in an agent's
-        // browser waits for the page, and a closed browser starts first (up to 90 s on the computer).
-        idleTimeout: 120,
-        // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
-        maxRequestBodySize: SERVER_BODY_BYTES,
-        fetch: (req, srv) => {
-          // Before anything reads it: who the client is, as the connection says unless a proxy opened it.
-          settleForwardedHeaders(
-            req.headers,
-            srv.requestIP(req)?.address,
-            config.TRUSTED_PROXIES,
-            config.TRUSTED_PROXIES_STRICT === "on",
-          );
-          // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
-          // or socket of the workspace is ever at it.
-          if (appsSite.ownsHost(req)) return appsSite.fetch(req);
-          // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
-          const pathname = new URL(req.url).pathname;
-          if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
-            srv.timeout(req, 0);
-          }
-          // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
-          if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
-          return publicTunnel?.guard(req) ?? ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
-        },
-        websocket: realtime.websocket,
-        // What the HTTP app doesn't answer itself: a WebSocket upgrade that failed before the socket opened.
-        error(error) {
-          log.error("request failed", { error, stack: error.stack });
-          return new Response("Something went wrong on our side\n", { status: 500 });
-        },
-      });
-  log.info(worker ? "running jobs only, answering /api/health alone (SERVER_ROLE=worker)" : "listening", {
-    url: `http://${config.HOST}:${config.PORT}`,
-  });
-  const relay = !worker && config.TUNNEL_RELAY_SERVE === "on" ? tunnelService(database.db, config) : null;
-  let sweeping = false;
-  const sweepTimer = relay
-    ? setInterval(() => {
-        if (sweeping || stopping) return;
-        sweeping = true;
-        void relay
-          .sweep()
-          .then((failed) => {
-            if (failed) log.warn("tunnel cleanup will be retried", { failed });
+      pubsub: adapters.pubsub,
+      rateLimiter: adapters.rateLimiter,
+      docs: engine.live,
+      artifacts: engine.artifacts,
+      log,
+    });
+    liveSockets = openedLiveSockets;
+    // The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3), only where the relay is mounted.
+    const ownWallet = engine.wallet?.wallet;
+    const walletRelayVoice =
+      config.WALLET_RELAY_SERVE === "on" && ownWallet?.charges && ownWallet.mode === "direct"
+        ? (await import("./routes/wallet-relay/voice")).walletRelayVoiceSockets({
+            db: database.db,
+            config,
+            charges: ownWallet.charges,
+            media: ownWallet.media,
+            wallet: ownWallet,
+            rateLimiter: adapters.rateLimiter,
+            log,
+            services: engine.walletRelayServices,
           })
-          .catch(() => log.warn("could not check inactive tunnels"))
-          .finally(() => {
-            sweeping = false;
-          });
-      }, 60_000)
-    : null;
-  // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
-  void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
-  const operator = worker
-    ? null
-    : serveOperatorApi({
-        db: database.db,
-        config,
-        version: release,
-        log,
-        pubsub: adapters.pubsub,
-        hub: engine.machineHub,
-        emails: adapters.email.delivers,
-        humanCheck: adapters.humanCheck,
-        sessions: engine.sessions,
-        composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
-      });
-  if (operator) {
-    log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
+        : null;
+    const realtime = createRealtime({
+      db: database.db,
+      auth,
+      config,
+      log,
+      ...adapters,
+      machines: createMachineSockets(engine.machineHub),
+      browserLive: engine.browserLive,
+      liveVoice: engine.liveVoice,
+      streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
+      live: openedLiveSockets,
+      ...(walletRelayVoice ? { walletRelayVoice } : {}),
+      typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
+    });
+    const appsSite = createAppsSite({
+      db: database.db,
+      config,
+      adapters,
+      webDir: existsSync(webDir) ? webDir : undefined,
+      log,
+    });
+    const publicUrl = new URL(config.PUBLIC_URL);
+    const ownHosts = ownHostsOnly
+      ? new Set([`127.0.0.1:${config.PORT}`, `localhost:${config.PORT}`, publicUrl.host])
+      : null;
+    /**
+     * A 421 for a name not its own; and a page opened at another of its own names goes to `PUBLIC_URL`,
+     * the only origin that sign-in and saving accept. Temporary: `PUBLIC_URL` changes with Tailscale.
+     */
+    const ownHostAnswer = (req: Request) => {
+      const host = req.headers.get("host") ?? "";
+      if (!ownHosts || host === publicUrl.host) return null;
+      if (!ownHosts.has(host)) return new Response("This server answers only at its own address.\n", { status: 421 });
+      if (req.method !== "GET" || !req.headers.get("accept")?.includes("text/html")) return null;
+      const { pathname, search } = new URL(req.url);
+      return Response.redirect(new URL(pathname + search, publicUrl).href, 302);
+    };
+    server = Bun.serve<SocketData>({
+      hostname: config.HOST,
+      port: config.PORT,
+      // Bun's default (10 s) cuts a request still waiting on its answer: opening a site in an agent's
+      // browser waits for the page, and a closed browser starts first (up to 90 s on the computer).
+      idleTimeout: 120,
+      // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
+      maxRequestBodySize: SERVER_BODY_BYTES,
+      fetch: (req, srv) => {
+        // Before anything reads it: who the client is, as the connection says unless a proxy opened it.
+        settleForwardedHeaders(
+          req.headers,
+          srv.requestIP(req)?.address,
+          config.TRUSTED_PROXIES,
+          config.TRUSTED_PROXIES_STRICT === "on",
+        );
+        // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
+        // or socket of the workspace is ever at it.
+        if (appsSite.ownsHost(req)) return appsSite.fetch(req);
+        // A conversation's file of up to 2 GB or a portal send streaming a large video can outlast the idle limit.
+        const pathname = new URL(req.url).pathname;
+        if (req.method === "POST" && (FILE_UPLOAD_PATH.test(pathname) || PORTAL_SEND_PATH.test(pathname))) {
+          srv.timeout(req, 0);
+        }
+        // A computer's file: its bytes are stored before the answer, which a large video can keep quiet past the limit.
+        if (req.method === "PUT" && MACHINE_UPLOAD_PATH.test(pathname)) srv.timeout(req, 0);
+        return publicTunnel?.guard(req) ?? ownHostAnswer(req) ?? realtime.fetch(req, srv, (r) => app.fetch(r));
+      },
+      websocket: realtime.websocket,
+      // What the HTTP app doesn't answer itself: a WebSocket upgrade that failed before the socket opened.
+      error(error) {
+        log.error("request failed", { error, stack: error.stack });
+        return new Response("Something went wrong on our side\n", { status: 500 });
+      },
+    });
+    log.info("listening", { url: `http://${config.HOST}:${config.PORT}` });
+    const relay =
+      config.TUNNEL_RELAY_SERVE === "on"
+        ? (await import("./routes/tunnel-relay/service")).tunnelService(database.db, config)
+        : null;
+    let sweeping = false;
+    sweepTimer = relay
+      ? setInterval(() => {
+          if (sweeping || stopping) return;
+          sweeping = true;
+          void relay
+            .sweep()
+            .then((failed) => {
+              if (failed) log.warn("tunnel cleanup will be retried", { failed });
+            })
+            .catch(() => log.warn("could not check inactive tunnels"))
+            .finally(() => {
+              sweeping = false;
+            });
+        }, 60_000)
+      : null;
+    // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
+    void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
+    operator = serveOperatorApi({
+      db: database.db,
+      config,
+      version: release,
+      log,
+      pubsub: adapters.pubsub,
+      hub: engine.machineHub,
+      emails: adapters.email.delivers,
+      humanCheck: adapters.humanCheck,
+      sessions: engine.sessions,
+      composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
+    });
+    if (operator) {
+      log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
+    }
   }
   if (engine.sessions) log.info("session screening on: screens are read while people are in control (ADR 0076)");
 
@@ -1360,7 +1409,7 @@ async function boot(
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
     if (clientVitalsTimer) clearInterval(clientVitalsTimer);
-    clearInterval(routeTimingsTimer);
+    if (routeTimingsTimer) clearInterval(routeTimingsTimer);
     serverCheck?.stop();
     dougUnlock?.stop();
     void server?.stop();
@@ -1370,7 +1419,7 @@ async function boot(
     engine.streams.stop();
     // People's live files open again on the next instance; what their apps sent that isn't stored yet goes again from
     // their state vectors there. The documents stay here for the agents' tools in the runs still finishing.
-    liveSockets.stop();
+    liveSockets?.stop();
     // Runs in progress get up to 20 s to finish; the rest are checkpointed and resume on the next instance. The other
     // jobs running here get as long, 5 s at least, then go back to the queue, due at once, instead of waiting out
     // their lease. A task's call cut by the stop is sent again to the next instance, which answers it from what is

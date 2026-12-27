@@ -703,3 +703,44 @@ describe("one broken tool schema", () => {
     expect(reloaded).toEqual({ reloaded: true, problems: [] });
   });
 });
+
+describe("MCP protocol constant and SDK error classification parity", () => {
+  test("inlined protocol version meta key matches @modelcontextprotocol/server", async () => {
+    const [{ MCP_PROTOCOL_VERSION_META_KEY }, { PROTOCOL_VERSION_META_KEY }] = await Promise.all([
+      import("../src/apps/mcp-sessions"),
+      import("@modelcontextprotocol/server"),
+    ]);
+    expect(MCP_PROTOCOL_VERSION_META_KEY).toBe(PROTOCOL_VERSION_META_KEY);
+  });
+
+  test("mcpFailure and toolsChanged classify real @modelcontextprotocol/sdk error instances", async () => {
+    const [{ UnauthorizedError }, { SseError }, { StreamableHTTPError }, { ErrorCode, McpError }, { toolsChanged }] =
+      await Promise.all([
+        import("@modelcontextprotocol/sdk/client/auth.js"),
+        import("@modelcontextprotocol/sdk/client/sse.js"),
+        import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
+        import("@modelcontextprotocol/sdk/types.js"),
+        import("../src/connectors/mcp-recovery"),
+      ]);
+    expect(mcpFailure(new UnauthorizedError("denied"), "open")).toEqual({ kind: "auth", phase: "open", status: 401 });
+    expect(mcpFailure(new StreamableHTTPError(404, "session not found"), "call")).toEqual({
+      kind: "session",
+      phase: "call",
+      status: 404,
+    });
+    expect(mcpFailure(new SseError(503, "down", {} as never), "open")).toEqual({
+      kind: "server",
+      phase: "open",
+      status: 503,
+    });
+    expect(mcpFailure(new McpError(ErrorCode.RequestTimeout, "timed out"), "call")).toEqual({
+      kind: "timeout",
+      phase: "call",
+    });
+    expect(mcpFailure(new McpError(ErrorCode.ConnectionClosed, "MCP error -32000: Connection closed"), "call")).toEqual(
+      { kind: "dropped", phase: "call" },
+    );
+    expect(toolsChanged(new McpError(ErrorCode.InvalidParams, "bad args"))).toBe(true);
+    expect(toolsChanged(new McpError(ErrorCode.InternalError, "server boom"))).toBe(false);
+  });
+});

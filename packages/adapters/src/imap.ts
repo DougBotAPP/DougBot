@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ConnectionOptions } from "node:tls";
-import { ImapFlow, type SearchObject } from "imapflow";
+import type { SearchObject } from "imapflow";
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
 import type Mail from "nodemailer/lib/mailer";
@@ -134,8 +134,12 @@ function tlsOptions(host: string): ConnectionOptions {
   return { rejectUnauthorized: true, servername: host, minVersion: "TLSv1.2" };
 }
 
+let imapFlowMod: Promise<typeof import("imapflow")> | undefined;
+const loadImapFlow = () => (imapFlowMod ??= import("imapflow"));
+
 /** Real IMAP session over imapflow. */
 export async function connectImapFlow(config: ImapConnectConfig): Promise<ImapSession> {
+  const { ImapFlow } = await loadImapFlow();
   const startTls = config.port === 143;
   const client = new ImapFlow({
     host: config.host,

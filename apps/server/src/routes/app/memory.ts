@@ -43,6 +43,7 @@ import {
   body,
   createAppRouter,
   errors,
+  isUuid,
   json,
   OrgParams,
   requireSession,
@@ -845,7 +846,7 @@ export function memoryRoutes(deps: AppDeps) {
       const rows = await listProposals(db, c.get("user").id, c.req.valid("param").orgId, {
         agentId: q.agentId,
         status: q.status === "refused" ? "rejected" : q.status,
-        ids: q.ids?.split(",").filter((id) => z.uuid().safeParse(id).success),
+        ids: q.ids?.split(",").filter((id) => isUuid(id)),
       });
       // An inbox row can outlive what it was for (the text changed by hand, the agent archived): this list ends it,
       // whole or the open ones alone (both hold every row still to decide; any other filter leaves some out).

@@ -1,6 +1,10 @@
-import { DOMParser, type Element, type Node } from "@xmldom/xmldom";
+import type { DOMParser as DomParserCtor, Element, Node } from "@xmldom/xmldom";
 import { cleanXmlChars, decodeXmlEntities } from "../format";
 import { officeUnreadable } from "./limits";
+
+let cachedDomParser: typeof DomParserCtor | undefined;
+const getDomParser = (): typeof DomParserCtor =>
+  (cachedDomParser ??= (require("@xmldom/xmldom") as typeof import("@xmldom/xmldom")).DOMParser);
 
 /**
  * XML for the Office readers and writers (ADR 0198). Parts are parsed with @xmldom/xmldom and read by local names, so
@@ -67,7 +71,8 @@ export function parseXml(text: string, part: string): Element {
   if (tagCount(text) > MAX_XML_TAGS) throw officeUnreadable(`${part} is too large to read`);
   let root: Element | null = null;
   try {
-    const parser = new DOMParser({
+    const DomParser = getDomParser();
+    const parser = new DomParser({
       locator: false,
       onError: (level, message) => {
         if (level === "fatalError") throw new Error(message);

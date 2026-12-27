@@ -558,7 +558,7 @@ export function startWorkers(deps: WorkerDeps) {
     onTiming: (name, ms, attrs) => log.debug(name, { ms, ...attrs }),
   });
   every("outbox", WORKER_INTERVALS_MS.outbox, async () => {
-    while (!stopped && (await outboxPump.pump()) > 0) {}
+    while (!stopped && (await outboxPump.pump()) > 0 && outboxPump.saturated()) {}
   });
   // Beats that fired late since the last look at the slots, each beat a long block swallowed included: a busy
   // processor keeps them from growing. A count, so one pause (a full collection) doesn't hold them for a step.
