@@ -1,5 +1,4 @@
 import type { Member, OrgRole, OrgSummary, WorkspaceMode } from "../api/types";
-import { isPersonal } from "./workspace-mode";
 
 /**
  * What a personal workspace shows its person (ADR 0159): a simpler view of the same workspace. Nothing here changes
@@ -8,6 +7,7 @@ import { isPersonal } from "./workspace-mode";
  */
 
 type Org = Pick<OrgSummary, "mode"> | null | undefined;
+const isPersonal = (org: Org) => org?.mode === "personal";
 
 /**
  * Settings in a personal workspace (ADR 0159 §3), in this order: Your account, About you, AI and usage, Connectors,
@@ -66,12 +66,27 @@ export function personalSettingsNav<T extends { id: string }>(
   open: readonly T[],
   others?: number,
 ): { main: T[]; advanced: T[] } {
-  const ids = new Set(open.map((s) => s.id));
+  const byId = new Map<string, T[]>();
+  for (const s of open) {
+    const list = byId.get(s.id);
+    if (list) list.push(s);
+    else byId.set(s.id, [s]);
+  }
   const short = personalSettingsShort(others);
-  return {
-    main: short.flatMap((id) => open.filter((s) => s.id === id)),
-    advanced: open.filter((s) => !short.includes(s.id) && personalSettingsHost(s.id, ids) === null),
-  };
+  const shortSet = new Set(short);
+  const main: T[] = [];
+  for (const id of short) {
+    const items = byId.get(id);
+    if (items) main.push(...items);
+  }
+  const advanced: T[] = [];
+  for (const s of open) {
+    if (!shortSet.has(s.id)) {
+      const host = PERSONAL_SETTINGS_PARTS[s.id];
+      if (!host || !byId.has(host)) advanced.push(s);
+    }
+  }
+  return { main, advanced };
 }
 
 /** The sections a personal workspace names in its own words: About you, People. */
@@ -143,11 +158,13 @@ export function modeSwitchLines(to: WorkspaceMode, others: number): ModeSwitchLi
  * workspace's Admin). Null when there is none to give: only the first choice is offered. The roles stay what they are.
  */
 export function personalHelperRole(roles: readonly OrgRole[]): OrgRole | null {
-  return (
-    [...roles]
-      .filter((r) => r.kind === "custom" && r.givable && r.permissions.includes("administrator"))
-      .sort((a, b) => a.position - b.position)[0] ?? null
-  );
+  let best: OrgRole | null = null;
+  for (const r of roles) {
+    if (r.kind === "custom" && r.givable && r.permissions.includes("administrator")) {
+      if (!best || r.position < best.position) best = r;
+    }
+  }
+  return best;
 }
 
 /** How many people other than `meId` are members. */

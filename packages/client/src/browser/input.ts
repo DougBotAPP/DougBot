@@ -1,5 +1,8 @@
 import { frameJpegSize as jpegSize } from "@dougbot/tokens/images";
-import { type BrowserFrameMetadata, type BrowserInputEvent, type BrowserModifiers, TEXT_EVENT_MAX } from "./live";
+import type { BrowserFrameMetadata, BrowserInputEvent, BrowserModifiers } from "./live";
+
+/** The most text one `text` event carries (mirror of `TEXT_EVENT_MAX` in `./live`). */
+const TEXT_EVENT_MAX = 10_000;
 
 /**
  * A person's input on the live view (ADR 0040 §7, §14): where a click, a drag

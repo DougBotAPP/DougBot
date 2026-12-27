@@ -12,9 +12,24 @@ export function timedComments(notes: readonly VideoReviewNote[], version: number
 /** Keep simultaneous comments distinct. Between marks the two arrows go to the marks on either side. */
 export function commentSteps(notes: readonly TimedNote[], ms: number, picked: string | null) {
   const at = Math.round(ms);
-  const first = notes.findIndex((n) => n.atMs >= at);
-  const here = notes[first]?.atMs === at;
-  const chosen = here && picked ? notes.findIndex((n) => n.atMs === at && n.id === picked) : -1;
+  let lo = 0;
+  let hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((notes[mid] as TimedNote).atMs < at) lo = mid + 1;
+    else hi = mid;
+  }
+  const first = lo < notes.length && (notes[lo] as TimedNote).atMs >= at ? lo : -1;
+  const here = first >= 0 && (notes[first] as TimedNote).atMs === at;
+  let chosen = -1;
+  if (here && picked) {
+    for (let i = first; i < notes.length && (notes[i] as TimedNote).atMs === at; i++) {
+      if ((notes[i] as TimedNote).id === picked) {
+        chosen = i;
+        break;
+      }
+    }
+  }
   const index = here ? (chosen < 0 ? first : chosen) : -1;
   const next = index >= 0 ? index + 1 : first < 0 ? notes.length : first;
   return {

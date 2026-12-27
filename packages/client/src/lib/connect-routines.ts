@@ -1,7 +1,6 @@
 import { CONNECTION_TEMPLATES } from "@dougbot/ui/proactivity";
 import type { TFunction } from "i18next";
 import type { Agent, ApiRule, ConnectorDef, CustomServer, Routine, RoutineInput } from "../api/types";
-import { catalogToolClass } from "./access-levels";
 import { createsRoutinesFor } from "./audience";
 import {
   everyDay,
@@ -38,14 +37,14 @@ export interface ConnectRoutine {
   rule?: TemplateRule;
 }
 
-export const CONNECT_ROUTINES: readonly ConnectRoutine[] = [
+export const CONNECT_ROUTINES: readonly ConnectRoutine[] = /* @__PURE__ */ (() => [
   { template: "inbox", apps: "mailbox", rule: everyDay("08:00") },
   ...Object.entries(CONNECTION_TEMPLATES).map(([key, apps]) => ({
     template: key as keyof typeof CONNECTION_TEMPLATES,
     apps,
     ...(key === "errors" ? { rule: weekdays("09:00", "14:00") } : {}),
   })),
-];
+])();
 
 /** Only offer a review if the tools about to be enabled include a read. */
 export function reviewApp(t: TFunction, def: ConnectorDef | null, server: CustomServer | null) {
@@ -53,7 +52,7 @@ export function reviewApp(t: TFunction, def: ConnectorDef | null, server: Custom
     return !server.toolsError && reviewToolsOf(t, server).some((tool) => tool.level === "read" && !tool.pending)
       ? (def?.id ?? "custom")
       : null;
-  if (def?.tools.length && !def.tools.some((tool) => catalogToolClass(tool) === "read")) return null;
+  if (def?.tools.length && !def.tools.some((tool) => !tool.sensitive && tool.scope.endsWith(".read"))) return null;
   return def?.id ?? null;
 }
 
@@ -76,14 +75,27 @@ const templateOf = (r: ConnectRoutine) => {
 };
 
 /** When: the rules a person picks from, the routine's own first. */
-const WHEN: readonly TemplateRule[] = [
+const WHEN: readonly TemplateRule[] = /* @__PURE__ */ (() => [
   weekdays("09:00", "14:00"),
   weekdays("09:00"),
   weekdays("10:00"),
   everyDay("08:00"),
   weekly("MO", "09:00"),
-];
-const sameRule = (a: TemplateRule, b: TemplateRule) => JSON.stringify(a) === JSON.stringify(b);
+])();
+
+function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+const sameRule = (a: TemplateRule, b: TemplateRule) =>
+  a.freq === b.freq &&
+  a.interval === b.interval &&
+  sameList(a.times, b.times) &&
+  sameList(a.byWeekday, b.byWeekday) &&
+  sameList(a.byMonthDay, b.byMonthDay);
 
 export function connectRoutineRules(r: ConnectRoutine): TemplateRule[] {
   const own = r.rule ?? templateOf(r).rule;

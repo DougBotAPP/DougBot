@@ -1,7 +1,12 @@
 import type { TFunction } from "i18next";
 import type { AppNotification, UsageCapBucketTotals, UsageCapLimits, UsageCapState } from "../api/types";
 import { formatPercent, formatTokensShort, formatUsd, upcomingAt } from "./format";
-import { parseAmount } from "./text";
+
+function parseAmount(value: string) {
+  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return Number.NaN;
+  return Number(normalized);
+}
 
 export type UsageCapFieldKey = keyof UsageCapLimits;
 

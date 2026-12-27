@@ -1,5 +1,6 @@
 import type { PlanCard, PortalWeek } from "../api/types";
-import { portalDayOf } from "./portal";
+
+const portalDayOf = (date: string | null | undefined) => date?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
 
 /*
  * A card carried to another week of the schedule (docs/adr/doug-0057-redesign-vidro-celular.md, item 9, and its

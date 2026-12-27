@@ -157,7 +157,7 @@ export const COMPOSER_SLASH_COMMANDS: readonly SlashCommandMeta[] = [
   },
 ];
 
-const stripSlash = (s: string) => (s.startsWith("/") ? s.slice(1) : s).toLowerCase();
+const stripSlash = (s: string) => (s.charCodeAt(0) === 47 ? s.slice(1) : s).toLowerCase();
 
 export interface SearchableCommand {
   key: string;
@@ -165,6 +165,38 @@ export interface SearchableCommand {
   aliases?: readonly string[];
   keywords?: readonly string[];
   description?: unknown;
+}
+
+function scoreCommand(c: SearchableCommand, q: string): number {
+  const primary = stripSlash(c.label);
+  if (primary === q) return 1000;
+  const aliases = c.aliases;
+  let aliasHit = 0;
+  if (aliases !== undefined) {
+    for (let j = 0; j < aliases.length; j++) {
+      const norm = stripSlash(aliases[j] as string);
+      if (norm === q) return 950;
+      if (aliasHit < 800 && norm.startsWith(q)) aliasHit = 800;
+      else if (aliasHit < 600 && norm.includes(q)) aliasHit = 600;
+    }
+  }
+  if (primary.startsWith(q)) return 850;
+  if (aliasHit === 800) return 800;
+  if (primary.includes(q)) return 650;
+  if (aliasHit === 600) return 600;
+  const keywords = c.keywords;
+  if (keywords !== undefined) {
+    let kwSub = false;
+    for (let j = 0; j < keywords.length; j++) {
+      const kw = (keywords[j] as string).toLowerCase();
+      if (kw.startsWith(q)) return 450;
+      if (!kwSub && kw.includes(q)) kwSub = true;
+    }
+    if (kwSub) return 350;
+  }
+  const desc = c.description;
+  if (typeof desc === "string" && desc.toLowerCase().includes(q)) return 200;
+  return 0;
 }
 
 /** Scores and filters slash commands (exact > exact alias > prefix > alias prefix > substring > keywords/description). */
@@ -175,23 +207,10 @@ export function rankSlashCommands<T extends SearchableCommand>(commands: readonl
   for (let i = 0; i < commands.length; i++) {
     const c = commands[i];
     if (!c) continue;
-    const primary = stripSlash(c.label);
-    const aliases = (c.aliases ?? []).map(stripSlash);
-    const keywords = (c.keywords ?? []).map((k) => k.toLowerCase());
-    const desc = typeof c.description === "string" ? c.description.toLowerCase() : "";
-    let score = 0;
-    if (primary === q) score = 1000;
-    else if (aliases.includes(q)) score = 950;
-    else if (primary.startsWith(q)) score = 850;
-    else if (aliases.some((a) => a.startsWith(q))) score = 800;
-    else if (primary.includes(q)) score = 650;
-    else if (aliases.some((a) => a.includes(q))) score = 600;
-    else if (keywords.some((k) => k.startsWith(q))) score = 450;
-    else if (keywords.some((k) => k.includes(q))) score = 350;
-    else if (desc.includes(q)) score = 200;
+    const score = scoreCommand(c, q);
     if (score > 0) scored.push({ item: c, score, index: i });
   }
-  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  if (scored.length > 1) scored.sort((a, b) => b.score - a.score || a.index - b.index);
   return scored.map((s) => s.item);
 }
 
@@ -260,7 +279,8 @@ const CURRENCY_QUERY_RE = /^\d+(?:[.,_]\d+)*(?:[kmb])?(?:[-–]\d+(?:[.,_]\d+)*(
 export function isCurrencyAmountQuery(query: string): boolean {
   const q = query.trim();
   if (!q) return false;
-  if (/^\d/.test(q)) return true;
+  const first = q.charCodeAt(0);
+  if (first >= 48 && first <= 57) return true;
   return CURRENCY_QUERY_RE.test(q);
 }
 

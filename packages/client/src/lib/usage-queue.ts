@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { CatchUpClosed, UsageQueue, UsageQueueRow } from "../api/types";
 import { joinNames, keepWhole, relativeTime } from "./format";
-import { usageWhen } from "./plan-usage";
+import { usageWhen } from "./usage-when";
 
 /**
  * An agent's line of work waiting on its plan or budget (ADR 0118), worded for the web's dialog and the phone's sheet:

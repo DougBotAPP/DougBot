@@ -1,7 +1,36 @@
 import type { TFunction } from "i18next";
 import type { Agent, OrgStanding, Routine } from "../api/types";
 import { billingHoldOf } from "./billing";
-import { aboutContext, aboutOf, type BusinessType } from "./team-plan";
+import type { BusinessType } from "./team-plan";
+
+const TEMPLATE_BUSINESSES: readonly Exclude<BusinessType, "other">[] = [
+  "agency",
+  "store",
+  "clinic",
+  "software",
+  "support",
+  "services",
+  "realestate",
+  "infoproduct",
+  "creator",
+];
+const ANSWER_JOINER = " · ";
+
+const aboutContext = (t: TFunction, business: BusinessType | null, line: string) =>
+  [business && business !== "other" ? t(`teamPlan.business.${business}`) : "", line.trim()]
+    .filter(Boolean)
+    .join(ANSWER_JOINER);
+
+function aboutOf(t: TFunction, context: string): { business: BusinessType | null; line: string } {
+  const text = context.trim();
+  for (const b of TEMPLATE_BUSINESSES) {
+    const words = t(`teamPlan.business.${b}`);
+    if (text === words) return { business: b, line: "" };
+    if (text.startsWith(`${words}${ANSWER_JOINER}`))
+      return { business: b, line: text.slice(words.length + ANSWER_JOINER.length).trim() };
+  }
+  return { business: null, line: text };
+}
 
 /** The ready-made agents a new workspace is offered (in its right hand's DM, ADR 0137), in this order. */
 export const PRESETS = ["theo", "ada", "lia", "atlas"] as const;

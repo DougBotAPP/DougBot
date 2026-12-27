@@ -1,4 +1,15 @@
-import { parse } from "tldts";
+import { createRequire } from "node:module";
+
+let tldtsParse: typeof import("tldts").parse | null = null;
+
+/** Lazily loads `tldts` on the first non-preset host so server boot avoids parsing the Public Suffix List trie. */
+function parseHost(host: string) {
+  if (!tldtsParse) {
+    const req = createRequire(import.meta.url);
+    tldtsParse = (req("tldts") as typeof import("tldts")).parse;
+  }
+  return tldtsParse(host);
+}
 
 // Not a valid app name. Carries the unpinned Mac session over the relay only.
 export const MAC_DESKTOP = "@mac-desktop";
@@ -39,15 +50,18 @@ export function requestedSite(text: string): string | undefined {
       command,
     )?.[1];
   if (!target) return;
-  const address = sites.get(target.toLowerCase()) ?? target.replace(/ +(?:ponto|dot) +/giu, ".");
+  const known = sites.get(target.toLowerCase());
+  if (known) return `https://${known}/`;
+  const address = target.replace(/ +(?:ponto|dot) +/giu, ".");
   const match = /^(?:https:\/\/)?([a-z0-9.-]+)(\/[a-z0-9._~/-]*)?$/i.exec(address);
   if (!match?.[1]) return;
   const host = match[1].toLowerCase();
   if (
+    !host.includes(".") ||
     host.split(".").some((label) => !label || label.startsWith("xn--") || label.startsWith("-") || label.endsWith("-"))
   )
     return;
-  const { domain, isIcann } = parse(host);
+  const { domain, isIcann } = parseHost(host);
   if (!domain || !isIcann) return;
   return new URL(`https://${host}${match[2] ?? "/"}`).href;
 }

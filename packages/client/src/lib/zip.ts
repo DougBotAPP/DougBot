@@ -51,14 +51,15 @@ async function inflate(data: Blob, max: number): Promise<Uint8Array> {
 /** IBM code page 850's upper half (Western Europe's Windows): a zip's names when its UTF-8 flag (bit 11) is clear. */
 export const CP850_HIGH =
   "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0";
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+const strictUtf8 = /* @__PURE__ */ new TextDecoder("utf-8", { fatal: true });
+const looseUtf8 = /* @__PURE__ */ new TextDecoder();
 
 /** A name as the zip wrote it: UTF-8 when flagged, or when it reads as UTF-8 (many tools don't flag it); else CP850. */
 function entryName(bytes: Uint8Array, utf8: boolean): string {
   try {
     return strictUtf8.decode(bytes);
   } catch {
-    if (utf8) return new TextDecoder().decode(bytes);
+    if (utf8) return looseUtf8.decode(bytes);
     return Array.from(bytes, (b) => (b < 128 ? String.fromCharCode(b) : (CP850_HIGH[b - 128] as string))).join("");
   }
 }

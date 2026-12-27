@@ -41,7 +41,7 @@ export type QrPayload =
   | { kind: "text"; text: string; warnings: QrWarning[] };
 
 /** Link shorteners: the address doesn't say where it goes. */
-const SHORTENERS = new Set([
+const SHORTENERS = /* @__PURE__ */ new Set([
   "bit.ly",
   "bitly.com",
   "tinyurl.com",
@@ -87,11 +87,20 @@ function linkWarnings(url: URL, raw: string, hidden: boolean): QrWarning[] {
   return warnings;
 }
 
-/** One `KEY:value;` field of a `WIFI:` code (backslash escapes understood). */
-function wifiField(text: string, key: string): string | null {
-  const re = new RegExp(`(?:^|;|:)${key}:((?:\\\\.|[^;])*)`, "i");
-  const m = re.exec(text.replace(/^WIFI:/i, ";"));
-  return m?.[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : null;
+const WIFI_PREFIX_RE = /^WIFI:/i;
+const WIFI_UNESCAPE_RE = /\\(.)/g;
+const WIFI_FIELD_RES = {
+  S: /(?:^|;|:)S:((?:\\.|[^;])*)/i,
+  T: /(?:^|;|:)T:((?:\\.|[^;])*)/i,
+  P: /(?:^|;|:)P:((?:\\.|[^;])*)/i,
+  H: /(?:^|;|:)H:((?:\\.|[^;])*)/i,
+} as const;
+
+/** One `KEY:value;` field of a `WIFI:` code body (backslash escapes understood). */
+function wifiField(body: string, key: keyof typeof WIFI_FIELD_RES): string | null {
+  const m = WIFI_FIELD_RES[key].exec(body);
+  if (m?.[1] === undefined) return null;
+  return m[1].includes("\\") ? m[1].replace(WIFI_UNESCAPE_RE, "$1") : m[1];
 }
 
 /** The fields of an EMV code (Pix): two digits of id, two of length, the value; nested where asked. */
@@ -116,13 +125,14 @@ export function readQr(text: string): QrPayload {
   const hiddenWarn: QrWarning[] = hiddenFound ? ["hiddenCharacters"] : [];
   if (!raw) return { kind: "text", text: "", warnings: hiddenWarn };
 
-  if (/^WIFI:/i.test(raw)) {
+  if (WIFI_PREFIX_RE.test(raw)) {
+    const body = raw.replace(WIFI_PREFIX_RE, ";");
     return {
       kind: "wifi",
-      ssid: wifiField(raw, "S") ?? "",
-      security: wifiField(raw, "T"),
-      password: wifiField(raw, "P"),
-      hidden: /^true$/i.test(wifiField(raw, "H") ?? ""),
+      ssid: wifiField(body, "S") ?? "",
+      security: wifiField(body, "T"),
+      password: wifiField(body, "P"),
+      hidden: /^true$/i.test(wifiField(body, "H") ?? ""),
       warnings: hiddenWarn,
     };
   }

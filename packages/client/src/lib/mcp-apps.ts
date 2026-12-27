@@ -6,9 +6,10 @@ import {
   type McpAppInfo,
   type McpAppToolResult,
 } from "@dougbot/ui/mcp-apps";
-import { BLOCK_VIEWPORT } from "./blocks";
 import { isolatedPage } from "./isolated-page";
 import { MCP_APP_SHIM } from "./mcp-app-shim";
+
+const BLOCK_VIEWPORT = '<meta name="viewport" content="width=device-width,initial-scale=1">';
 
 /**
  * The host's side of an MCP App (SEP-1865, docs/adr/doug-0133-mcp-apps-inline-cards.md): the page it runs as, inside
@@ -111,7 +112,7 @@ const INVALID_PARAMS = -32602;
  * invisible letters and selectors beside them. The two joiners stay: emoji and several scripts are written with them.
  */
 const UNREADABLE = /[\p{Cf}\u115f\u1160\u3164\uffa0\u{e0000}-\u{e0fff}]/gu;
-const JOINERS = new Set(["\u200c", "\u200d"]);
+const JOINERS = /* @__PURE__ */ new Set(["\u200c", "\u200d"]);
 
 /** Control characters go too, but for a new line and a tab. */
 const readable = (text: string) =>

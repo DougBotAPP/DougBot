@@ -1,8 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { decodeBase64 } from "./composio-mail";
 
 /** How old (or how far ahead) a webhook timestamp may be, in seconds. */
 export const WEBHOOK_TOLERANCE_SECONDS = 300;
+
+/** Decodes base64 or base64url (padding optional). */
+function decodeBase64(data: string): Uint8Array {
+  const normal = data.replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "");
+  const padded = normal + "=".repeat((4 - (normal.length % 4)) % 4);
+  return new Uint8Array(Buffer.from(padded, "base64"));
+}
 
 /** The HMAC keys of a secret: itself, and for a `whsec_<base64>` secret its decoded bytes too. */
 const keysOf = (secret: string): (string | Uint8Array)[] =>

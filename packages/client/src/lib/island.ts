@@ -1,7 +1,14 @@
 import type { AppNotification, MediaKind, NotificationEvent } from "../api/types";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
-import { mediaKindOf } from "./media";
-import { channelOf, isSnoozed } from "./notifications";
+
+const channelOf = (n: Pick<AppNotification, "source">) => n.source.channelId ?? n.source.dmId ?? null;
+const isSnoozed = (n: Pick<AppNotification, "snoozedUntil">, now = Date.now()) =>
+  !!n.snoozedUntil && Date.parse(n.snoozedUntil) > now;
+const MEDIA_KINDS: readonly MediaKind[] = ["gif", "sticker", "voice", "photo", "file"];
+function mediaKindOf(v: unknown): MediaKind | null {
+  const kind = typeof v === "object" && v !== null && !Array.isArray(v) ? (v as { kind?: unknown }).kind : v;
+  return MEDIA_KINDS.find((k) => k === kind) ?? null;
+}
 
 /**
  * The island (ADR 0071 §9): what reaches me while the app is open shows in a dark pill at the top of the screen
@@ -52,7 +59,7 @@ export function settledBy(event: NotificationEvent, now = Date.now()): string | 
 }
 
 /** Kinds whose `latest.title` says it better than its text (an approval's action, a routine's name). */
-const TITLED = new Set(["approval", "mission_stopped", "routine_failed", "routine_paused"]);
+const TITLED = /* @__PURE__ */ new Set(["approval", "mission_stopped", "routine_failed", "routine_paused"]);
 
 /**
  * The line under a notice's headline: the message's snippet, an approval's action, the word for a GIF, a sticker,
