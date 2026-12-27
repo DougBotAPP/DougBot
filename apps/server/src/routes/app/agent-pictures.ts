@@ -67,6 +67,8 @@ const PictureParams = AgentParams.extend({
 });
 const ClientId = z.string().min(8).max(64);
 const MoodParams = AgentParams.extend({ mood: Mood.openapi({ param: { name: "mood", in: "path" } }) });
+const fileTooLarge = (c: Context) => apiError(c, 413, "agent_picture.too_large", "The file can be up to 20 MB");
+const moodBodyLimit = bodyLimit({ maxSize: MOOD_UPLOAD_MAX_BYTES + MULTIPART_SLACK_BYTES, onError: fileTooLarge });
 
 export function agentPictureRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
@@ -206,11 +208,8 @@ export function agentPictureRoutes(deps: AppDeps) {
     },
   );
 
-  const fileTooLarge = (c: Context) => apiError(c, 413, "agent_picture.too_large", "The file can be up to 20 MB");
-  app.use("/organizations/:orgId/agents/:agentId/pictures/moods/:mood", async (c, next) =>
-    c.req.method === "PUT"
-      ? bodyLimit({ maxSize: MOOD_UPLOAD_MAX_BYTES + MULTIPART_SLACK_BYTES, onError: fileTooLarge })(c, next)
-      : next(),
+  app.use("/organizations/:orgId/agents/:agentId/pictures/moods/:mood", (c, next) =>
+    c.req.method === "PUT" ? moodBodyLimit(c, next) : next(),
   );
   endpoints.put(
     "/organizations/{orgId}/agents/{agentId}/pictures/moods/{mood}",

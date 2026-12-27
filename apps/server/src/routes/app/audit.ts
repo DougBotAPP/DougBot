@@ -148,6 +148,10 @@ export function auditRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
+  const signingKeyDeps = {
+    keyWrapper: deps.adapters.keyWrapper,
+    keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+  };
   app.use("/organizations/*", requireSession(deps.auth));
 
   endpoints.get(
@@ -230,16 +234,19 @@ export function auditRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       // Who may read the trail may check it (docs/adr/doug-0152-auditable-ai-governance.md).
-      await requirePermission(db, c.get("user").id, orgId, "view_audit");
-      const keyWrapper = deps.adapters.keyWrapper;
-      const key = await auditSigningKey(db, {
-        keyWrapper,
-        keyWrappers: [keyWrapper, ...deps.adapters.legacyKeyWrappers],
-      });
+      const [perm, keyResult] = await Promise.allSettled([
+        requirePermission(db, c.get("user").id, orgId, "view_audit"),
+        auditSigningKey(db, signingKeyDeps),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (keyResult.status === "rejected") throw keyResult.reason;
       // Bounded unless the whole chain is asked for (doug-0152): a click never walks a long trail at once.
       const { full, ...range } = c.req.valid("query");
       const recent = full === "true" ? undefined : AUDIT_INTEGRITY_RECENT;
-      return c.json(await verifyAuditChain(db, orgId, { ...range, recent }, { publicKey: key.publicKey }), 200);
+      return c.json(
+        await verifyAuditChain(db, orgId, { ...range, recent }, { publicKey: keyResult.value.publicKey }),
+        200,
+      );
     },
   );
 

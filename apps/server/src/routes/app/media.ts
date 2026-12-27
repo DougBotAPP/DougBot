@@ -454,13 +454,23 @@ export function mediaRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId } = c.req.valid("param");
-      await requirePermission(db, c.get("user").id, orgId, "read");
+      const userId = c.get("user").id;
       const zim = adapters.zimMedia;
-      if (!zim) return mediaOff(c);
+      if (!zim) {
+        await requirePermission(db, userId, orgId, "read");
+        return mediaOff(c);
+      }
       const ask = c.req.valid("json");
+      const [perm, catalog] = await Promise.allSettled([
+        requirePermission(db, userId, orgId, "read"),
+        mediaCatalog(zim, db),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (catalog.status === "rejected") return refused(c, catalog.reason);
+      const { models } = catalog.value;
+      if (ask.mode && !catalogModeNames(models).includes(ask.mode))
+        return apiError(c, 400, "media.mode", UNLISTED_MODE);
       try {
-        const { models } = await mediaCatalog(zim, db);
-        if (await unlistedMode(zim, ask.mode)) return apiError(c, 400, "media.mode", UNLISTED_MODE);
         // The price doesn't depend on the words: a form without them yet still shows it.
         return c.json({ credits: await quoteCredits(zim, models, { ...ask, prompt: ask.prompt || "-" }) }, 200);
       } catch (error) {

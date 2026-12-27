@@ -38,7 +38,7 @@ import {
   restorePglite,
 } from "@dougbot/db";
 import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
-import { INSTALL_DOCS_URL } from "@dougbot/i18n/help";
+import { docsUrl } from "@dougbot/i18n/docs";
 import { envEntries, upsertEnv } from "@dougbot/setup/src/lib";
 import { nativeDataFolder } from "../../../scripts/native-package-data";
 import { expandHome } from "../runner/config";
@@ -118,6 +118,8 @@ export function nativeFiles(dir: string) {
 
 /** Where a restore builds the new database, and where it waits once complete, before taking `db`'s place. */
 const restoreFolders = (db: string) => ({ building: `${db}.new`, complete: `${db}.restored` });
+
+const INSTALL_DOCS_URL = docsUrl("en", "install-on-a-server");
 
 const ENV_HEADER = `# DougBot on this computer, with its database built in (dougbot-server). The guide:
 # ${INSTALL_DOCS_URL}. DOUGBOT_SECRET encrypts the keys stored in the database: it

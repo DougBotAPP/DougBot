@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +36,7 @@ const HEADER_BYTES = 16 * 1024;
 
 const CRLF = Buffer.from("\r\n");
 const HEADERS_END = Buffer.from("\r\n\r\n");
+const EMPTY = Buffer.alloc(0);
 
 function boundaryOf(contentType: string | undefined | null) {
   const m = /^multipart\/form-data\s*;.*?boundary=(?:"([^"]+)"|([^\s;]+))/i.exec(contentType ?? "");
@@ -240,7 +240,7 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
         sink: ReturnType<ReturnType<typeof Bun.file>["writer"]> | null;
         chunks: Buffer[];
         unflushed: number;
-        hash: ReturnType<typeof createHash>;
+        hash: Bun.CryptoHasher;
         size: number;
         head: Buffer[];
         headSize: number;
@@ -252,7 +252,12 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
   let part: Part | null = null;
   type State = "preamble" | "headers" | "body" | "after" | "done";
   let state = "preamble" as State;
-  let pending: Buffer = Buffer.alloc(0);
+  let pending: Buffer = EMPTY;
+  // Reusable boundary-seam buffer for `state === "body"`: keeps only the trailing `delimiter.length - 1` bytes
+  // across chunks so incoming body chunks are scanned and written zero-copy without `Buffer.concat`.
+  const tailLen = delimiter.length - 1;
+  const seam = Buffer.allocUnsafe(tailLen * 2);
+  let seamLen = 0;
 
   const openDiskSink = async (p: Extract<Part, { kind: "file" }>) => {
     if (!dir) dir = await mkdtemp(join(tmpdir(), options.single ? "dougbot-upload-" : "dougbot-upload-batch-"));
@@ -273,12 +278,13 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
     }
   };
 
-  const write = async (bytes: Buffer) => {
+  const write = async (bytes: Uint8Array) => {
     if (bytes.length === 0 || !part || part.kind === "skip") return;
     if (part.kind === "field") {
       fieldBytes += bytes.length;
       if (fieldBytes > options.fieldBytes) throw new UploadTooLarge();
-      part.chunks.push(bytes);
+      // Retained in RAM until the part ends: copy so a reusable seam or large chunk buffer is never held.
+      part.chunks.push(Buffer.from(bytes));
       return;
     }
     part.size += bytes.length;
@@ -287,7 +293,7 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
     part.hash.update(bytes);
     if (part.sink === null) {
       if (part.size <= inMemoryLimit) {
-        part.chunks.push(bytes);
+        part.chunks.push(Buffer.from(bytes));
         return;
       }
       for (const c of part.chunks) {
@@ -350,7 +356,7 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
         sink: null,
         chunks: [],
         unflushed: 0,
-        hash: createHash("sha256"),
+        hash: new Bun.CryptoHasher("sha256"),
         size: 0,
         head: [],
         headSize: 0,
@@ -365,6 +371,61 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
     } else {
       part = { kind: "skip" };
     }
+  };
+
+  /**
+   * Scans `chunk` directly in `state === "body"` with zero per-chunk concatenation: only a potential boundary match
+   * straddling the seam between the previous chunk's tail (`seam[0..seamLen]`) and the start of `chunk` touches `seam`.
+   * Returns true once `delimiter` was found (moving the remainder into `pending` and transitioning to `"after"`).
+   */
+  const feedBody = async (chunk: Buffer): Promise<boolean> => {
+    if (seamLen > 0) {
+      const take = Math.min(chunk.length, tailLen);
+      chunk.copy(seam, seamLen, 0, take);
+      const combinedLen = seamLen + take;
+      const at = seam.subarray(0, combinedLen).indexOf(delimiter);
+      if (at >= 0) {
+        if (at > 0) await write(seam.subarray(0, at));
+        await finishPart();
+        const consumedFromChunk = at + delimiter.length - seamLen;
+        seamLen = 0;
+        pending = chunk.subarray(consumedFromChunk);
+        state = "after";
+        return true;
+      }
+      if (chunk.length < tailLen) {
+        if (combinedLen > tailLen) {
+          const out = combinedLen - tailLen;
+          await write(seam.subarray(0, out));
+          seam.copyWithin(0, out, combinedLen);
+          seamLen = tailLen;
+        } else {
+          seamLen = combinedLen;
+        }
+        return false;
+      }
+      const prevLen = seamLen;
+      seamLen = 0;
+      await write(seam.subarray(0, prevLen));
+    }
+    const at = chunk.indexOf(delimiter);
+    if (at >= 0) {
+      if (at > 0) await write(chunk.subarray(0, at));
+      await finishPart();
+      pending = chunk.subarray(at + delimiter.length);
+      state = "after";
+      return true;
+    }
+    const out = chunk.length - tailLen;
+    if (out > 0) {
+      await write(chunk.subarray(0, out));
+      chunk.copy(seam, 0, out, chunk.length);
+      seamLen = tailLen;
+    } else {
+      chunk.copy(seam, 0, 0, chunk.length);
+      seamLen = chunk.length;
+    }
+    return false;
   };
 
   const step = async (ended: boolean): Promise<boolean> => {
@@ -405,25 +466,22 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
         if (end > HEADER_BYTES) throw new BadUpload("the upload's parts are malformed");
         await startPart(pending.subarray(0, end).toString("utf8"));
         pending = pending.subarray(end + HEADERS_END.length);
+        seamLen = 0;
         state = "body";
         return true;
       }
       case "body": {
-        const at = pending.indexOf(delimiter);
-        if (at < 0) {
-          const keep = ended ? 0 : delimiter.length - 1;
-          const out = pending.length - keep;
-          if (out > 0) {
-            await write(Buffer.from(pending.subarray(0, out)));
-            pending = pending.subarray(out);
-          }
-          return false;
+        if (pending.length > 0) {
+          const chunk = pending;
+          pending = EMPTY;
+          if (await feedBody(chunk)) return true;
         }
-        await write(Buffer.from(pending.subarray(0, at)));
-        await finishPart();
-        pending = pending.subarray(at + delimiter.length);
-        state = "after";
-        return true;
+        if (ended && seamLen > 0) {
+          const len = seamLen;
+          seamLen = 0;
+          await write(seam.subarray(0, len));
+        }
+        return false;
       }
       case "done":
         return false;
@@ -434,8 +492,24 @@ async function readParts(request: Request, options: Limits): Promise<StreamedUpl
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (value) pending = pending.length ? Buffer.concat([pending, value]) : Buffer.from(value);
-      while (await step(done)) {}
+      if (value && value.byteLength > 0) {
+        const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        if (state === "body" && pending.length === 0) {
+          if (await feedBody(chunk)) {
+            while (await step(done)) {}
+          } else if (done) {
+            while (await step(true)) {}
+          }
+        } else {
+          pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+          while (await step(done)) {}
+        }
+        if (pending.length > 0 && pending.buffer.byteLength > pending.byteLength * 2) {
+          pending = Buffer.from(pending);
+        }
+      } else if (done) {
+        while (await step(true)) {}
+      }
       if (done || state === "done") break;
     }
     if (state !== "done") throw new BadUpload("the upload ended before its last part");

@@ -38,6 +38,7 @@ import {
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/etag";
 import {
   type AppDeps,
   body,
@@ -422,6 +423,7 @@ export const ApprovalRule = z
 export const DOCS_READ_PER_PERSON = { limit: 60, windowMs: 60_000 };
 
 const ApprovalParams = OrgParams.extend({ approvalId: z.uuid() });
+const DocPictureParams = ApprovalParams.extend({ artifactId: z.uuid() });
 const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 /** The card it was decided from, for the audit's "via" (ADR 0137 §4): ignored unless that card lists it. */
 const Via = z.uuid().optional().openapi({ description: "The right hand's approvals card it was decided from." });
@@ -852,18 +854,32 @@ export function approvalRoutes(deps: AppDeps) {
   // The picture an edit puts in or takes out, at its card's version: shown in an <img> to who may see the approval.
   app.get("/organizations/:orgId/approvals/:approvalId/google-doc/pictures/:artifactId", async (c) => {
     const artifacts = deps.extras?.artifacts;
-    const params = OrgParams.extend({ approvalId: z.uuid(), artifactId: z.uuid() }).safeParse(c.req.param());
+    const params = DocPictureParams.safeParse(c.req.param());
     if (!artifacts || !params.success) return apiError(c, 404, "not_found", "Picture not found");
     const { orgId, approvalId, artifactId } = params.data;
     const who = { actorId: c.get("user").id, orgId, approvalId };
     const picture = await googleDocPicture({ ...docDeps, artifacts }, who, artifactId);
+    const etag = `"doc-pic-${approvalId}-${artifactId}"`;
+    // An approval's picture never changes: it is one version of the file.
+    const cacheControl = "private, max-age=31536000, immutable";
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          etag,
+          "cache-control": cacheControl,
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+        },
+      });
+    }
     return new Response(picture.body as Uint8Array<ArrayBuffer>, {
       headers: {
         "content-type": picture.contentType,
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
-        // An approval's picture never changes: it is one version of the file.
-        "cache-control": "private, max-age=86400",
+        etag,
+        "cache-control": cacheControl,
       },
     });
   });

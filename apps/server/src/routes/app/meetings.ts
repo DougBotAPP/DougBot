@@ -1122,10 +1122,14 @@ export function meetingRoutes(deps: AppDeps) {
   router.openapi(capturePieceRoute, async (c) => {
     const { orgId, sessionId } = c.req.valid("param");
     const { elapsedMs, piece } = c.req.valid("json");
+    const audioBuf = piece ? Buffer.from(piece.audio, "base64") : undefined;
     return c.json(
       await keepCapturedMeeting(meetingDeps(), c.get("user").id, orgId, sessionId, {
         elapsedMs,
-        piece: piece && { ...piece, audio: new Uint8Array(Buffer.from(piece.audio, "base64")) },
+        piece:
+          piece && audioBuf
+            ? { ...piece, audio: new Uint8Array(audioBuf.buffer, audioBuf.byteOffset, audioBuf.byteLength) }
+            : undefined,
       }),
       200,
     );

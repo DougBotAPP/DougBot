@@ -15,8 +15,9 @@ import {
   vapidKeys,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
-import { deviceAccountsOf, sessionOf } from "../../auth";
+import { sessionOf } from "../../auth";
 import { apiError, errorResponse } from "../../http/errors";
+import { matchesIfNoneMatch } from "../../http/etag";
 import {
   type AppDeps,
   body,
@@ -50,6 +51,20 @@ const base64url = (min: number, max: number) =>
   z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}={0,2}$`), "must be base64url");
 
 const bytesOf = (s: string) => Buffer.from(s.replace(/=+$/, ""), "base64url");
+
+/**
+ * Whether the request carries a Better Auth multi-session cookie for any session other than `currentToken`.
+ * Single-account browsers still carry one `_multi-<currentToken>` cookie written by Better Auth's `multiSession`
+ * plugin, which can never yield another account in `listDeviceSessions`.
+ */
+function hasOtherMultiSessionCookie(cookie: string | undefined, currentToken: string): boolean {
+  if (!cookie?.includes("_multi-")) return false;
+  const own = currentToken.toLowerCase();
+  for (const match of cookie.matchAll(/_multi-([^=;\s]+)=/g)) {
+    if (match[1]?.toLowerCase() !== own) return true;
+  }
+  return false;
+}
 
 /** The other accounts signed in on the same phone on this server, by id (ADR 0183): they keep the token too. */
 const SharedWith = z.array(z.string().min(1).max(200)).max(8).optional();
@@ -111,13 +126,20 @@ export function pushRoutes(deps: AppDeps) {
       summary: "This server's Web Push key",
       description:
         "The VAPID public key a browser subscribes with (`applicationServerKey`), base64url. 404 `web_push_off` when this server sends no browser push (`WEB_PUSH=off`).",
-      responses: { 200: json(z.object({ publicKey: z.string() })), ...errors },
+      responses: {
+        200: json(z.object({ publicKey: z.string() })),
+        304: { description: "Not modified" },
+        ...errors,
+      },
     },
     async (c) => {
       if (!deps.adapters.webPush) return apiError(c, 404, "web_push_off", "This server sends no browser push");
       const wrappers = [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers];
       const { publicKey } = await vapidKeys(db, wrappers, deps.config);
-      return c.json({ publicKey }, 200);
+      const etag = `"${publicKey}"`;
+      const headers = { etag, "cache-control": "private, max-age=3600" };
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) return c.body(null, 304, headers);
+      return c.json({ publicKey }, 200, headers);
     },
   );
 
@@ -140,12 +162,17 @@ export function pushRoutes(deps: AppDeps) {
         return c.body(null, 204);
       }
       // A browser hears pushes only while the session that turned them on lasts (ADR 0071).
+      // `requireSession` already populated `sessionOf` for this request, so this resolves from the per-request cache.
       const session = await sessionOf(deps.auth, c.req.raw.headers);
       const sessionId = session?.session.id;
-      // The browser's other accounts (ADR 0183), read from its own cookies: each keeps hearing its pushes here.
-      const { accounts } = await deviceAccountsOf(deps.auth, c.req.raw.headers);
-      const sharedWith = accounts.filter((a) => !a.current).map((a) => a.user.id);
-      if (!sessionId || !(await registerPushDevice(db, user.id, { ...input, sessionId, sharedWith }))) {
+      if (!session || !sessionId) return apiError(c, 401, "unauthorized", "Sign in to continue");
+      // Only query multi-session device cookies when another account's `_multi-` cookie is present (ADR 0183),
+      // avoiding `keepDeviceSessions` whose renewal cookies are never sent back on this 204 route.
+      const kept = hasOtherMultiSessionCookie(c.req.header("cookie"), session.session.token)
+        ? await deps.auth.api.listDeviceSessions({ headers: c.req.raw.headers })
+        : [];
+      const sharedWith = kept.filter((k) => k.user.id !== session.user.id).map((k) => k.user.id);
+      if (!(await registerPushDevice(db, user.id, { ...input, sessionId, sharedWith }))) {
         return apiError(c, 401, "unauthorized", "Sign in to continue");
       }
       return c.body(null, 204);

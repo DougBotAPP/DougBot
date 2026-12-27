@@ -54,6 +54,8 @@ const SOURCE_EVIDENCE: Record<PluggableSource, EvidenceKey> = {
   incidents: "incidents",
 };
 
+const SOURCE_EVIDENCE_KEYS = Object.keys(SOURCE_EVIDENCE) as PluggableSource[];
+
 const EvidenceControl = z
   .object({
     standard: z.string(),
@@ -119,13 +121,16 @@ export function auditEvidenceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
-      await requirePermission(db, user.id, orgId, "view_audit");
-      const lang = controlLocale(c.req.valid("query").locale ?? "en");
       const sources = evidenceSourcesFor(deps, user.id);
+      const [perm, integrityResult] = await Promise.allSettled([
+        requirePermission(db, user.id, orgId, "view_audit"),
+        sources.integrity(orgId),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (integrityResult.status === "rejected") throw integrityResult.reason;
+      const lang = controlLocale(c.req.valid("query").locale ?? "en");
       const has = availableSources(sources);
-      const missing = (Object.keys(SOURCE_EVIDENCE) as PluggableSource[])
-        .filter((s) => !has[s])
-        .map((s) => SOURCE_EVIDENCE[s]);
+      const missing = SOURCE_EVIDENCE_KEYS.filter((s) => !has[s]).map((s) => SOURCE_EVIDENCE[s]);
       return c.json(
         {
           controls: CONTROLS.map((ctl) => ({
@@ -138,7 +143,7 @@ export function auditEvidenceRoutes(deps: AppDeps) {
             orgDuty: ctl.orgDuty?.[lang] ?? null,
             evidenced: ctl.evidence.length > 0 && ctl.evidence.every((k) => !missing.includes(k)),
           })),
-          integrity: await sources.integrity(orgId),
+          integrity: integrityResult.value,
           unavailable: missing.map((k) => EVIDENCE_FILES[k]),
           maxDays: EVIDENCE_MAX_DAYS,
         },
@@ -171,7 +176,12 @@ export function auditEvidenceRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const { from, to, locale } = c.req.valid("query");
       const user = c.get("user");
-      await requirePermission(db, user.id, orgId, "view_audit");
+      const [perm, orgResult] = await Promise.allSettled([
+        requirePermission(db, user.id, orgId, "view_audit"),
+        getOrganization(db, orgId),
+      ]);
+      if (perm.status === "rejected") throw perm.reason;
+      if (orgResult.status === "rejected") throw orgResult.reason;
       const range = { from: momentOf(from, false), to: momentOf(to, true) };
       const problem = evidenceRangeProblem(range);
       if (problem === "too_long") {
@@ -180,7 +190,7 @@ export function auditEvidenceRoutes(deps: AppDeps) {
         });
       }
       if (problem) throw new ValidationError("Give a period that ends after it starts", "evidence.range_invalid");
-      const org = await getOrganization(db, orgId);
+      const org = orgResult.value;
       const pack = await buildEvidencePack(evidenceSourcesFor(deps, user.id), orgId, range, locale ?? "en", {
         generatedBy: { id: user.id, name: user.name },
         orgName: org?.name ?? null,

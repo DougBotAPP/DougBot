@@ -1,5 +1,6 @@
 import { getMembership, readRefusal } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { sessionOf } from "../../auth";
 import { apiError } from "../../http/errors";
 import { issueSocketTicket, SOCKET_TICKET_MS } from "../../realtime/socket-ticket";
 import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
@@ -29,9 +30,11 @@ export function realtimeTicketRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("json");
       const user = c.get("user");
-      const session = await auth.api.getSession({ headers: c.req.raw.headers, query: { disableCookieCache: true } });
+      const [session, membership] = await Promise.all([
+        sessionOf(auth, c.req.raw.headers),
+        getMembership(db, user.id, orgId),
+      ]);
       if (!session || session.user.id !== user.id) return apiError(c, 401, "unauthorized", "Sign in to continue");
-      const membership = await getMembership(db, user.id, orgId);
       if (!membership || readRefusal(membership.standing)) {
         return apiError(c, 403, "org.not_member", "Not a member of this organization");
       }

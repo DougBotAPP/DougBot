@@ -559,7 +559,8 @@ export function skillRoutes(deps: AppDeps) {
       }
       let zip: Uint8Array;
       try {
-        zip = new Uint8Array(Buffer.from(input.zipBase64, "base64"));
+        const buf = Buffer.from(input.zipBase64, "base64");
+        zip = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       } catch {
         throw new ValidationError("zipBase64 is not valid base64");
       }

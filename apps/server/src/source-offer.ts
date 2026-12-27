@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { RateLimiter } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
@@ -22,6 +21,25 @@ export interface SourceOffer {
   bytes: number;
   /** Its public address: what `sourceUrl` says. */
   url: string;
+}
+
+const HASH_CHUNK_BYTES = 256 * 1024;
+
+/** Streams `path` through SHA-256 in reusable 256 KiB chunks so boot never loads the full archive into RAM. */
+function hashFileSync(path: string): string {
+  const fd = openSync(path, "r");
+  try {
+    const hasher = new Bun.CryptoHasher("sha256");
+    const buf = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      hasher.update(n === buf.length ? buf : buf.subarray(0, n));
+    }
+    return hasher.digest("hex");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 type OfferConfig = Pick<Config, "SOURCE_ARCHIVE" | "SOURCE_ARCHIVE_DIR" | "DOUG_COMMIT" | "PUBLIC_URL">;
@@ -50,7 +68,7 @@ export function loadSourceOffer(config: OfferConfig, log: Logger): SourceOffer |
     const file = `dougbot-source-${commit.slice(0, 12)}.tar.gz`;
     const path = join(dir, file);
     const bytes = statSync(path).size;
-    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+    const sha256 = hashFileSync(path);
     if (said.sha256 !== sha256) return refuse("the archive doesn't match its SHA-256");
     return { commit, file, path, sha256, bytes, url: new URL(`/source/${file}`, config.PUBLIC_URL).href };
   } catch (error) {

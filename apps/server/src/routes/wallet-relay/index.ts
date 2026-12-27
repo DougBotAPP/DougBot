@@ -87,8 +87,6 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
 
   app.get("/services", async (c) => {
-    // What proves this server is the same one after its database is lost (addendum 2026-12-23): only its hash is kept.
-    await noteWalletRecovery(db, c.get("installation"), c.req.header("x-dougbot-recovery"));
     // What this server offers its own workspaces, less what the relay keeps from other installations: the house voice
     // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2); Gemini Live and the house phone line
     // only where their routers have what they need (addendum 2026-12-11).
@@ -100,9 +98,14 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
           : id === "phone-call"
             ? Boolean(deps.services?.phone)
             : true;
-    const served = await Promise.all(
-      WALLET_SERVICES.map(async (id) => (relayServes(id) && (await deps.wallet.served(id)) ? id : null)),
-    );
+    // What proves this server is the same one after its database is lost (addendum 2026-12-23): only its hash is kept.
+    const [, served, pricing, meetings, meetingsInteractive] = await Promise.all([
+      noteWalletRecovery(db, c.get("installation"), c.req.header("x-dougbot-recovery")),
+      Promise.all(WALLET_SERVICES.map(async (id) => (relayServes(id) && (await deps.wallet.served(id)) ? id : null))),
+      deps.wallet.pricing(),
+      walletRelayMeetingsServed(deps),
+      walletRelayMeetingsInteractiveServed(deps),
+    ]);
     // Each router says its own services' hints (their cost per unit, their model).
     const hints = {
       ...walletRelayJevHints(deps),
@@ -115,14 +118,14 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     // to say, so the answer would tell anyone about any address.
     return c.json(
       {
-        pricing: await deps.wallet.pricing(),
+        pricing,
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
         // What the relay serves free beside the wallet (addendum 2026-12-11): an id list keeps every
         // `WalletServiceId` reader as it was.
         capabilities: {
           gifs: walletRelayGifsServed(deps),
-          meetings: await walletRelayMeetingsServed(deps),
-          meetingsInteractive: await walletRelayMeetingsInteractiveServed(deps),
+          meetings,
+          meetingsInteractive,
         },
       },
       200,
@@ -138,20 +141,23 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     const installation = c.get("installation");
     const pass = relayPassthrough(c.req.method, asked, installation.id);
     if (!pass.ok) return relayError(c, pass.status, pass.code, pass.message);
-    if (pass.orgId) await noteWalletRelayWorkspace(db, installation, pass.orgId);
+    const hasBody = c.req.method !== "GET" && c.req.method !== "HEAD";
+    const [, left, rawBody] = await Promise.all([
+      pass.orgId ? noteWalletRelayWorkspace(db, installation, pass.orgId) : Promise.resolve(),
+      pass.needsCredit && pass.wallet ? deps.charges.available(pass.wallet) : Promise.resolve(undefined),
+      hasBody ? c.req.arrayBuffer() : Promise.resolve(undefined),
+    ]);
     if (pass.needsCredit && pass.wallet) {
-      const left = await deps.charges.available(pass.wallet);
       if (left === null)
         return relayError(c, 503, "media_unavailable", "The wallet didn't answer. Try again later", {
           retryable: true,
         });
-      if (left < 1)
+      if (left !== undefined && left < 1)
         return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits", {
           balance: Math.max(0, Math.floor(left)),
         });
     }
-    const hasBody = c.req.method !== "GET" && c.req.method !== "HEAD";
-    const body = hasBody ? new Uint8Array(await c.req.arrayBuffer()) : undefined;
+    const body = rawBody !== undefined ? new Uint8Array(rawBody) : undefined;
     if (pass.topup && !returnsHome(body, installation.publicUrl)) {
       return relayError(c, 400, "return_url", "A top-up returns to the installation's own address");
     }

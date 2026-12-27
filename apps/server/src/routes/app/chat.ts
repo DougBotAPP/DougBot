@@ -3,8 +3,8 @@ import {
   activeRunsIn,
   addChannelMember,
   answerNow,
+  can,
   cancelFollowUp,
-  canViewCost,
   channelCard,
   consultationConversation,
   consultationsIn,
@@ -571,11 +571,16 @@ export function chatRoutes(deps: AppDeps) {
     },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      await requireChannelAccess(db, c.get("user").id, orgId, channelId);
-      const [runs, consults] = await Promise.all([
+      const [access, runsResult, consultsResult] = await Promise.allSettled([
+        requireChannelAccess(db, c.get("user").id, orgId, channelId),
         activeRunsIn(db, orgId, channelId),
         openConsultationsIn(db, orgId, channelId),
       ]);
+      if (access.status === "rejected") throw access.reason;
+      if (runsResult.status === "rejected") throw runsResult.reason;
+      if (consultsResult.status === "rejected") throw consultsResult.reason;
+      const runs = runsResult.value;
+      const consults = consultsResult.value;
       return c.json(
         {
           runs: runs.map((r) => ({
@@ -607,8 +612,8 @@ export function chatRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requireChannelAccess(db, userId, orgId, channelId);
-      const seesCost = await canViewCost(db, userId, orgId);
+      const { workspace } = await requireChannelAccess(db, userId, orgId, channelId);
+      const seesCost = can(workspace, "view_usage");
       const list = await consultationsIn(db, orgId, channelId, { canViewCost: seesCost });
       return c.json({ consultations: list.map(serializeConsultation) }, 200);
     },
@@ -626,8 +631,8 @@ export function chatRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, channelId, consultationId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requireChannelAccess(db, userId, orgId, channelId);
-      const seesCost = await canViewCost(db, userId, orgId);
+      const { workspace } = await requireChannelAccess(db, userId, orgId, channelId);
+      const seesCost = can(workspace, "view_usage");
       const found = await consultationConversation(db, orgId, channelId, consultationId, userId, {
         canViewCost: seesCost,
       });
@@ -1054,9 +1059,13 @@ export function chatRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await requireChannelAccess(db, userId, orgId, channelId);
-      const followUps = await pendingReturns(db, userId, orgId, { channelId });
-      return c.json({ followUps }, 200);
+      const [access, followUps] = await Promise.allSettled([
+        requireChannelAccess(db, userId, orgId, channelId),
+        pendingReturns(db, userId, orgId, { channelId }),
+      ]);
+      if (access.status === "rejected") throw access.reason;
+      if (followUps.status === "rejected") throw followUps.reason;
+      return c.json({ followUps: followUps.value }, 200);
     },
   );
 

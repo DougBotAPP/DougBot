@@ -17,6 +17,8 @@ export const SOCKET_TICKET_MS = 60_000;
 const PREFIX = "ws-ticket:";
 
 const identifierOf = (ticket: string) => `${PREFIX}${sha256(ticket)}`;
+/** Per-DB timestamp of the last expired-ticket sweep: throttled to at most once per ticket lifetime. */
+const lastSweep = new WeakMap<Database, number>();
 
 export async function issueSocketTicket(
   db: Database,
@@ -24,10 +26,23 @@ export async function issueSocketTicket(
   now = Date.now(),
 ): Promise<string> {
   const ticket = randomBytes(24).toString("base64url");
-  // The old ones of every session go as new ones come: the table never keeps more than a minute's.
-  await db
-    .delete(schema.verifications)
-    .where(and(like(schema.verifications.identifier, `${PREFIX}%`), lt(schema.verifications.expiresAt, new Date(now))));
+  // Sweep expired tickets at most once per ticket lifetime per DB so bursts never repeatedly scan `verifications`;
+  // `redeemSocketTicket` already enforces `expiresAt > now`.
+  const prev = lastSweep.get(db);
+  if (prev === undefined || now - prev >= SOCKET_TICKET_MS || now < prev) {
+    lastSweep.set(db, now);
+    try {
+      await db
+        .delete(schema.verifications)
+        .where(
+          and(like(schema.verifications.identifier, `${PREFIX}%`), lt(schema.verifications.expiresAt, new Date(now))),
+        );
+    } catch (error) {
+      if (prev === undefined) lastSweep.delete(db);
+      else lastSweep.set(db, prev);
+      throw error;
+    }
+  }
   await db.insert(schema.verifications).values({
     id: randomUUID(),
     identifier: identifierOf(ticket),
