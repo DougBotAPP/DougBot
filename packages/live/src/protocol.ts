@@ -1,7 +1,7 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { type Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
-import { writeSyncStep1, writeSyncStep2, writeUpdate } from "y-protocols/sync";
+import { writeSyncStep1, writeSyncStep2 } from "y-protocols/sync";
 import * as Y from "yjs";
 
 /**
@@ -74,12 +74,44 @@ export function syncStep2(doc: Y.Doc, stateVector?: Uint8Array): Uint8Array {
   return encoding.toUint8Array(encoder);
 }
 
+function varUintSize(n: number): number {
+  if (n < 0x80) return 1;
+  if (n < 0x4000) return 2;
+  if (n < 0x200000) return 3;
+  if (n < 0x10000000) return 4;
+  let size = 4;
+  let v = Math.floor(n / 0x10000000);
+  while (v > 0) {
+    size++;
+    v = Math.floor(v / 128);
+  }
+  return size;
+}
+
+function writeVarUintAt(out: Uint8Array, offset: number, n: number): number {
+  let pos = offset;
+  let v = n;
+  if (v < 0x80) {
+    out[pos++] = v;
+    return pos;
+  }
+  while (v >= 0x80) {
+    out[pos++] = (v & 0x7f) | 0x80;
+    v = v > 0x7fffffff ? Math.floor(v / 128) : v >>> 7;
+  }
+  out[pos++] = v;
+  return pos;
+}
+
 /** An update as it happens. */
 export function updateMessage(update: Uint8Array): Uint8Array {
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MSG_SYNC);
-  writeUpdate(encoder, update);
-  return encoding.toUint8Array(encoder);
+  const len = update.byteLength;
+  const out = new Uint8Array(2 + varUintSize(len) + len);
+  out[0] = MSG_SYNC;
+  out[1] = SYNC_UPDATE;
+  const pos = writeVarUintAt(out, 2, len);
+  out.set(update, pos);
+  return out;
 }
 
 /** The awareness states of `clients` (a client without a state goes as a removal); unknown clients are skipped. */
@@ -90,17 +122,17 @@ export function awarenessMessage(awareness: Awareness, clients: number[]): Uint8
 
 /** An awareness update already encoded (to forward one as it came). */
 export function awarenessUpdateMessage(update: Uint8Array): Uint8Array {
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MSG_AWARENESS);
-  encoding.writeVarUint8Array(encoder, update);
-  return encoding.toUint8Array(encoder);
+  const len = update.byteLength;
+  const out = new Uint8Array(1 + varUintSize(len) + len);
+  out[0] = MSG_AWARENESS;
+  const pos = writeVarUintAt(out, 1, len);
+  out.set(update, pos);
+  return out;
 }
 
 /** Asks the other side for every awareness state it knows. */
 export function queryAwarenessMessage(): Uint8Array {
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MSG_QUERY_AWARENESS);
-  return encoding.toUint8Array(encoder);
+  return new Uint8Array([MSG_QUERY_AWARENESS]);
 }
 
 /** One client's entry in an awareness update: its state (`null` = gone) and the clock that orders its states. */
@@ -210,9 +242,9 @@ function readSync(decoder: decoding.Decoder, ctx: ReadContext): ReadResult {
   }
   if (kind !== SYNC_STEP2 && kind !== SYNC_UPDATE) throw new LiveProtocolError(`Unknown sync message ${kind}`);
   if (!ctx.allowWrite) return { type: "sync", rejected: true };
-  let applied: Uint8Array | null = null;
+  const updates: Uint8Array[] = [];
   const listen = (update: Uint8Array, origin: unknown) => {
-    if (origin === ctx.origin) applied = applied ? Y.mergeUpdates([applied, update]) : update;
+    if (origin === ctx.origin) updates.push(update);
   };
   ctx.doc.on("update", listen);
   let failure: unknown = null;
@@ -223,7 +255,8 @@ function readSync(decoder: decoding.Decoder, ctx: ReadContext): ReadResult {
   } finally {
     ctx.doc.off("update", listen);
   }
-  const update = applied as Uint8Array | null;
+  const update =
+    updates.length === 0 ? null : updates.length === 1 ? (updates[0] as Uint8Array) : Y.mergeUpdates(updates);
   if (failure !== null && update === null) throw new LiveProtocolError("Malformed update", { cause: failure });
   const result: ReadResult = { type: "sync" };
   if (update) result.update = update;
@@ -238,6 +271,7 @@ function readAwareness(decoder: decoding.Decoder, ctx: ReadContext): ReadResult 
   } catch (error) {
     throw new LiveProtocolError("Malformed awareness message", { cause: error });
   }
+  let filtered = false;
   if (ctx.filterAwareness) {
     const kept: AwarenessEntry[] = [];
     for (const entry of readAwarenessUpdate(update)) {
@@ -246,13 +280,14 @@ function readAwareness(decoder: decoding.Decoder, ctx: ReadContext): ReadResult 
     }
     if (!kept.length) return { type: "awareness" };
     update = writeAwarenessUpdate(kept);
+    filtered = true;
   }
   try {
     applyAwarenessUpdate(ctx.awareness, update, ctx.origin);
   } catch (error) {
     throw new LiveProtocolError("Malformed awareness update", { cause: error });
   }
-  return { type: "awareness", update: update.slice() };
+  return { type: "awareness", update: filtered ? update : update.slice() };
 }
 
 /** The client's keep-alive and the server's answer (JSON text frames, as on `/api/ws`). */
@@ -266,16 +301,22 @@ export const LIVE_PONG_UNSAVED = '{"type":"pong","unsaved":true}';
 
 /** Whether a text frame is the keep-alive ping (the only control a client sends). */
 export function isLivePing(text: string): boolean {
+  if (text === LIVE_PING) return true;
+  if (text === LIVE_PONG || text === LIVE_PONG_UNSAVED) return false;
   return controlType(text) === "ping";
 }
 
 /** Whether a text frame is the server's answer to a ping. */
 export function isLivePong(text: string): boolean {
+  if (text === LIVE_PONG || text === LIVE_PONG_UNSAVED) return true;
+  if (text === LIVE_PING) return false;
   return controlType(text) === "pong";
 }
 
 /** Whether a pong says changes sent before its ping still wait to be stored (`LIVE_PONG_UNSAVED`). */
 export function pongUnsaved(text: string): boolean {
+  if (text === LIVE_PONG_UNSAVED) return true;
+  if (text === LIVE_PONG || text === LIVE_PING) return false;
   try {
     const raw: unknown = JSON.parse(text);
     return typeof raw === "object" && raw !== null && (raw as { unsaved?: unknown }).unsaved === true;

@@ -7,24 +7,10 @@
 import type * as Y from "yjs";
 import { colName, quoteSheetName } from "../a1";
 import type { SheetLocale } from "../locale";
-import { booleanText, type ErrorCode, errorText } from "../values";
-import { colAxis, rowAxis, sheetName } from "./grid";
+import { booleanText, errorText } from "../values";
+import { type Axis, axisOf, colsArray, rowsArray, sheetOf } from "./grid";
 import { ptNameOf } from "./names-pt";
 import type { Ast, BinOp, CellRefId } from "./types";
-
-interface Style {
-  num(v: number): string;
-  bool(v: boolean): string;
-  err(code: ErrorCode): string;
-  fn(name: string): string;
-  sep: string;
-  colSep: string;
-  rowSep: string;
-  arrOpen: string;
-  arrClose: string;
-  ref(ref: CellRefId): string;
-  range(from: CellRefId, to: CellRefId): string;
-}
 
 const BIN_LEVEL: Record<BinOp, number> = {
   "=": 1,
@@ -59,46 +45,11 @@ function wrap(text: string, child: Ast, min: number): string {
   return level(child) < min ? `(${text})` : text;
 }
 
-function print(ast: Ast, s: Style): string {
-  switch (ast.t) {
-    case "num":
-      return s.num(ast.v);
-    case "str":
-      return `"${ast.v.replace(/"/g, '""')}"`;
-    case "bool":
-      return s.bool(ast.v);
-    case "err":
-      return s.err(ast.v);
-    case "ref":
-      return s.ref(ast.ref);
-    case "range":
-      return s.range(ast.from, ast.to);
-    case "name":
-      return ast.name;
-    case "missing":
-      return "";
-    case "paren":
-      return `(${print(ast.a, s)})`;
-    case "un":
-      if (ast.op === "%") return `${wrap(print(ast.a, s), ast.a, 6)}%`;
-      return `${ast.op}${wrap(print(ast.a, s), ast.a, 7)}`;
-    case "bin": {
-      const p = BIN_LEVEL[ast.op];
-      const left = wrap(print(ast.a, s), ast.a, p);
-      const right = wrap(print(ast.b, s), ast.b, p + 1);
-      return `${left}${ast.op}${right}`;
-    }
-    case "call":
-      return `${s.fn(ast.fn)}(${ast.args.map((a) => print(a, s)).join(s.sep)})`;
-    case "arr":
-      return `${s.arrOpen}${ast.rows.map((row) => row.map((a) => print(a, s)).join(s.colSep)).join(s.rowSep)}${s.arrClose}`;
-  }
-}
-
 /** A number as the canonical form writes it: shortest round-trip digits, `E` for exponents. */
 export function canonicalNumber(v: number): string {
   if (Object.is(v, -0)) return "0";
-  return String(v).replace("e", "E");
+  const s = String(v);
+  return s.includes("e") ? s.replace("e", "E") : s;
 }
 
 function canonicalRef(ref: CellRefId): string {
@@ -108,23 +59,61 @@ function canonicalRef(ref: CellRefId): string {
   return `{${sheet}${row},${col}}`;
 }
 
-const CANONICAL_STYLE: Style = {
-  num: canonicalNumber,
-  bool: (v) => (v ? "TRUE" : "FALSE"),
-  err: (code) => code,
-  fn: (name) => name,
-  sep: ",",
-  colSep: ",",
-  rowSep: ";",
-  arrOpen: "{ ",
-  arrClose: " }",
-  ref: canonicalRef,
-  range: (from, to) => `${canonicalRef(from)}:${canonicalRef(to)}`,
-};
+function printCanonicalNode(ast: Ast): string {
+  switch (ast.t) {
+    case "num":
+      return canonicalNumber(ast.v);
+    case "str":
+      return ast.v.includes('"') ? `"${ast.v.replace(/"/g, '""')}"` : `"${ast.v}"`;
+    case "bool":
+      return ast.v ? "TRUE" : "FALSE";
+    case "err":
+      return ast.v;
+    case "ref":
+      return canonicalRef(ast.ref);
+    case "range":
+      return `${canonicalRef(ast.from)}:${canonicalRef(ast.to)}`;
+    case "name":
+      return ast.name;
+    case "missing":
+      return "";
+    case "paren":
+      return `(${printCanonicalNode(ast.a)})`;
+    case "un":
+      if (ast.op === "%") return `${wrap(printCanonicalNode(ast.a), ast.a, 6)}%`;
+      return `${ast.op}${wrap(printCanonicalNode(ast.a), ast.a, 7)}`;
+    case "bin": {
+      const p = BIN_LEVEL[ast.op];
+      const left = wrap(printCanonicalNode(ast.a), ast.a, p);
+      const right = wrap(printCanonicalNode(ast.b), ast.b, p + 1);
+      return `${left}${ast.op}${right}`;
+    }
+    case "call": {
+      const args = ast.args;
+      const n = args.length;
+      if (n === 0) return `${ast.fn}()`;
+      let out = `${ast.fn}(${printCanonicalNode(args[0] as Ast)}`;
+      for (let i = 1; i < n; i++) out += `,${printCanonicalNode(args[i] as Ast)}`;
+      return `${out})`;
+    }
+    case "arr": {
+      let out = "{ ";
+      for (let r = 0; r < ast.rows.length; r++) {
+        if (r > 0) out += ";";
+        const row = ast.rows[r] as Ast[];
+        for (let c = 0; c < row.length; c++) {
+          if (c > 0) out += ",";
+          out += printCanonicalNode(row[c] as Ast);
+        }
+      }
+      return `${out} }`;
+    }
+  }
+}
 
 /** The canonical text of a tree (no "="): `SUM({r1,c2}:{r9,c2})`. */
 export function printCanonical(ast: Ast): string {
-  return print(ast, CANONICAL_STYLE);
+  return printCanonicalNode(ast);
 }
 
 export interface DisplayContext {
@@ -133,81 +122,197 @@ export interface DisplayContext {
   locale: SheetLocale;
 }
 
-interface Located {
-  row: number | null;
-  col: number | null;
+interface DisplayState {
+  doc: Y.Doc;
+  sheetId: string;
+  locale: SheetLocale;
+  pt: boolean;
+  decComma: boolean;
+  sep: string;
+  colSep: string;
+  refError: string;
+  ownLoaded: boolean;
+  ownRows: Axis | null;
+  ownCols: Axis | null;
 }
 
-function locate(ref: CellRefId, ctx: DisplayContext): Located | null {
-  const sheet = ref.sheet ?? ctx.sheetId;
-  const rows = rowAxis(ctx.doc, sheet);
-  const cols = colAxis(ctx.doc, sheet);
-  if (!rows || !cols) return null;
+function loadOwnAxes(st: DisplayState): void {
+  st.ownLoaded = true;
+  const sheet = sheetOf(st.doc, st.sheetId);
+  if (sheet) {
+    st.ownRows = axisOf(rowsArray(sheet));
+    st.ownCols = axisOf(colsArray(sheet));
+  }
+}
+
+function a1Part(row: number | null, col: number | null, absRow: boolean, absCol: boolean): string {
+  const c = col === null ? "" : absCol ? `$${colName(col)}` : colName(col);
+  const r = row === null ? "" : absRow ? `$${row + 1}` : `${row + 1}`;
+  return c + r;
+}
+
+function printDisplayRef(ref: CellRefId, st: DisplayState): string {
+  let prefix = "";
+  let rows: Axis | null;
+  let cols: Axis | null;
+  if (ref.sheet === undefined) {
+    if (!st.ownLoaded) loadOwnAxes(st);
+    rows = st.ownRows;
+    cols = st.ownCols;
+  } else {
+    const sheet = sheetOf(st.doc, ref.sheet);
+    if (!sheet) return st.refError;
+    const rawName = sheet.get("name");
+    prefix = `${quoteSheetName(typeof rawName === "string" ? rawName : "")}!`;
+    rows = axisOf(rowsArray(sheet));
+    cols = axisOf(colsArray(sheet));
+  }
+  if (!rows || !cols) return st.refError;
   const row = ref.row === null ? null : rows.pos.get(ref.row);
   const col = ref.col === null ? null : cols.pos.get(ref.col);
-  if (row === undefined || col === undefined) return null;
-  return { row, col };
+  if (row === undefined || col === undefined) return st.refError;
+  return prefix + a1Part(row, col, ref.absRow === true, ref.absCol === true);
 }
 
-function a1Part(at: Located, ref: CellRefId): string {
-  const col = at.col === null ? "" : `${ref.absCol ? "$" : ""}${colName(at.col)}`;
-  const row = at.row === null ? "" : `${ref.absRow ? "$" : ""}${at.row + 1}`;
-  return col + row;
+function printDisplayRange(from: CellRefId, to: CellRefId, st: DisplayState): string {
+  let prefix = "";
+  let rowsA: Axis | null;
+  let colsA: Axis | null;
+  if (from.sheet === undefined) {
+    if (!st.ownLoaded) loadOwnAxes(st);
+    rowsA = st.ownRows;
+    colsA = st.ownCols;
+  } else {
+    const sheet = sheetOf(st.doc, from.sheet);
+    if (!sheet) return st.refError;
+    const rawName = sheet.get("name");
+    prefix = `${quoteSheetName(typeof rawName === "string" ? rawName : "")}!`;
+    rowsA = axisOf(rowsArray(sheet));
+    colsA = axisOf(colsArray(sheet));
+  }
+  if (!rowsA || !colsA) return st.refError;
+  const ra = from.row === null ? null : rowsA.pos.get(from.row);
+  const ca = from.col === null ? null : colsA.pos.get(from.col);
+  if (ra === undefined || ca === undefined) return st.refError;
+
+  let rowsB: Axis | null = rowsA;
+  let colsB: Axis | null = colsA;
+  const toSheet = to.sheet ?? from.sheet;
+  if (toSheet !== from.sheet) {
+    if (toSheet === undefined) {
+      if (!st.ownLoaded) loadOwnAxes(st);
+      rowsB = st.ownRows;
+      colsB = st.ownCols;
+    } else {
+      const sheet = sheetOf(st.doc, toSheet);
+      if (!sheet) return st.refError;
+      rowsB = axisOf(rowsArray(sheet));
+      colsB = axisOf(colsArray(sheet));
+    }
+    if (!rowsB || !colsB) return st.refError;
+  }
+  const rb = to.row === null ? null : rowsB.pos.get(to.row);
+  const cb = to.col === null ? null : colsB.pos.get(to.col);
+  if (rb === undefined || cb === undefined) return st.refError;
+
+  // Rows or columns moved past each other still read top-left to bottom-right, each `$` with its own edge.
+  let r1 = ra;
+  let c1 = ca;
+  let r2 = rb;
+  let c2 = cb;
+  let absR1 = from.absRow === true;
+  let absC1 = from.absCol === true;
+  let absR2 = to.absRow === true;
+  let absC2 = to.absCol === true;
+  if (r1 !== null && r2 !== null && r1 > r2) {
+    const tr = r1;
+    r1 = r2;
+    r2 = tr;
+    const ta = absR1;
+    absR1 = absR2;
+    absR2 = ta;
+  }
+  if (c1 !== null && c2 !== null && c1 > c2) {
+    const tc = c1;
+    c1 = c2;
+    c2 = tc;
+    const ta = absC1;
+    absC1 = absC2;
+    absC2 = ta;
+  }
+  return `${prefix}${a1Part(r1, c1, absR1, absC1)}:${a1Part(r2, c2, absR2, absC2)}`;
 }
 
-function sheetPrefix(ref: CellRefId, ctx: DisplayContext): string | null {
-  if (ref.sheet === undefined) return "";
-  const name = sheetName(ctx.doc, ref.sheet);
-  return name === null ? null : `${quoteSheetName(name)}!`;
-}
-
-/** The style that writes A1 in a person's language; references that no longer resolve read `#REF!`. */
-function displayStyle(ctx: DisplayContext): Style {
-  const { locale } = ctx;
-  const pt = locale.fnNames === "pt";
-  const refError = errorText("#REF!", locale);
-  return {
-    num: (v) => {
-      const text = canonicalNumber(v);
-      return locale.decimal === "," ? text.replace(".", ",") : text;
-    },
-    bool: (v) => booleanText(v, locale),
-    err: (code) => errorText(code, locale),
-    fn: (name) => (pt ? ptNameOf(name) : name),
-    sep: locale.argSep,
-    colSep: locale.argSep === ";" ? "\\" : ",",
-    rowSep: ";",
-    arrOpen: "{",
-    arrClose: "}",
-    ref: (ref) => {
-      const prefix = sheetPrefix(ref, ctx);
-      const at = locate(ref, ctx);
-      return prefix === null || !at ? refError : prefix + a1Part(at, ref);
-    },
-    range: (from, to) => {
-      const prefix = sheetPrefix(from, ctx);
-      const a = locate(from, ctx);
-      const b = locate({ ...to, sheet: to.sheet ?? from.sheet }, ctx);
-      if (prefix === null || !a || !b) return refError;
-      // Rows or columns moved past each other still read top-left to bottom-right, each `$` with its own edge.
-      let fa = from;
-      let fb = to;
-      let pa = a;
-      let pb = b;
-      const rows = a.row !== null && b.row !== null && a.row > b.row;
-      const cols = a.col !== null && b.col !== null && a.col > b.col;
-      if (rows || cols) {
-        pa = { row: rows ? b.row : a.row, col: cols ? b.col : a.col };
-        pb = { row: rows ? a.row : b.row, col: cols ? a.col : b.col };
-        fa = { ...from, absRow: rows ? to.absRow : from.absRow, absCol: cols ? to.absCol : from.absCol };
-        fb = { ...to, absRow: rows ? from.absRow : to.absRow, absCol: cols ? from.absCol : to.absCol };
+function printDisplayNode(ast: Ast, st: DisplayState): string {
+  switch (ast.t) {
+    case "num": {
+      const text = canonicalNumber(ast.v);
+      return st.decComma && text.includes(".") ? text.replace(".", ",") : text;
+    }
+    case "str":
+      return ast.v.includes('"') ? `"${ast.v.replace(/"/g, '""')}"` : `"${ast.v}"`;
+    case "bool":
+      return booleanText(ast.v, st.locale);
+    case "err":
+      return errorText(ast.v, st.locale);
+    case "ref":
+      return printDisplayRef(ast.ref, st);
+    case "range":
+      return printDisplayRange(ast.from, ast.to, st);
+    case "name":
+      return ast.name;
+    case "missing":
+      return "";
+    case "paren":
+      return `(${printDisplayNode(ast.a, st)})`;
+    case "un":
+      if (ast.op === "%") return `${wrap(printDisplayNode(ast.a, st), ast.a, 6)}%`;
+      return `${ast.op}${wrap(printDisplayNode(ast.a, st), ast.a, 7)}`;
+    case "bin": {
+      const p = BIN_LEVEL[ast.op];
+      const left = wrap(printDisplayNode(ast.a, st), ast.a, p);
+      const right = wrap(printDisplayNode(ast.b, st), ast.b, p + 1);
+      return `${left}${ast.op}${right}`;
+    }
+    case "call": {
+      const fn = st.pt ? ptNameOf(ast.fn) : ast.fn;
+      const args = ast.args;
+      const n = args.length;
+      if (n === 0) return `${fn}()`;
+      let out = `${fn}(${printDisplayNode(args[0] as Ast, st)}`;
+      for (let i = 1; i < n; i++) out += `${st.sep}${printDisplayNode(args[i] as Ast, st)}`;
+      return `${out})`;
+    }
+    case "arr": {
+      let out = "{";
+      for (let r = 0; r < ast.rows.length; r++) {
+        if (r > 0) out += ";";
+        const row = ast.rows[r] as Ast[];
+        for (let c = 0; c < row.length; c++) {
+          if (c > 0) out += st.colSep;
+          out += printDisplayNode(row[c] as Ast, st);
+        }
       }
-      return `${prefix}${a1Part(pa, fa)}:${a1Part(pb, fb)}`;
-    },
-  };
+      return `${out}}`;
+    }
+  }
 }
 
 /** A tree as a person reads it, in A1 and their language (no "="). */
 export function printDisplay(ast: Ast, ctx: DisplayContext): string {
-  return print(ast, displayStyle(ctx));
+  const { locale } = ctx;
+  const st: DisplayState = {
+    doc: ctx.doc,
+    sheetId: ctx.sheetId,
+    locale,
+    pt: locale.fnNames === "pt",
+    decComma: locale.decimal === ",",
+    sep: locale.argSep,
+    colSep: locale.argSep === ";" ? "\\" : ",",
+    refError: errorText("#REF!", locale),
+    ownLoaded: false,
+    ownRows: null,
+    ownCols: null,
+  };
+  return printDisplayNode(ast, st);
 }

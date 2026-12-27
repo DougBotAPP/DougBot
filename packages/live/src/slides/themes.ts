@@ -153,75 +153,22 @@ export interface TextLook {
   lineHeight: number;
 }
 
-type RoleLook = Omit<TextLook, "fontFamily" | "color" | "size"> & {
-  size: keyof SlideTheme["sizes"] | number;
-  color: keyof SlideTheme["colors"];
-};
+const SHAPE_INK_MAX = 256;
+const shapeInkCache = new WeakMap<SlideTheme, Map<string, string>>();
 
-function roleLook(theme: SlideTheme, role: SlideRole | undefined): RoleLook {
-  const heading = theme.weights.heading;
-  switch (role) {
-    case "title":
-      return {
-        font: "heading",
-        size: "title",
-        weight: heading,
-        color: "text",
-        align: "left",
-        valign: "bottom",
-        lineHeight: 1.1,
-      };
-    case "subtitle":
-      return {
-        font: "body",
-        size: "subtitle",
-        weight: 400,
-        color: "muted",
-        align: "left",
-        valign: "top",
-        lineHeight: 1.25,
-      };
-    case "caption":
-      return {
-        font: "body",
-        size: "caption",
-        weight: 400,
-        color: "muted",
-        align: "left",
-        valign: "top",
-        lineHeight: 1.3,
-      };
-    case "number":
-      return {
-        font: "heading",
-        size: "number",
-        weight: theme.weights.number,
-        color: "accent",
-        align: "left",
-        valign: "bottom",
-        lineHeight: 1,
-      };
-    case "quote":
-      return {
-        font: "heading",
-        size: Math.round(theme.sizes.title * 0.9),
-        weight: heading === 700 ? 700 : 400,
-        color: "text",
-        align: "left",
-        valign: "bottom",
-        lineHeight: 1.2,
-      };
-    default:
-      return {
-        font: "body",
-        size: "body",
-        weight: 400,
-        color: "text",
-        align: "left",
-        valign: "top",
-        lineHeight: 1.35,
-      };
+function shapeInk(theme: SlideTheme, fill: string): string {
+  let cache = shapeInkCache.get(theme);
+  if (cache) {
+    const hit = cache.get(fill);
+    if (hit !== undefined) return hit;
+  } else {
+    cache = new Map();
+    shapeInkCache.set(theme, cache);
   }
+  const ink = readableOn(fill, [theme.colors.bg, theme.colors.text]);
+  if (cache.size >= SHAPE_INK_MAX) cache.clear();
+  cache.set(fill, ink);
+  return ink;
 }
 
 /** Shapes without a fill of their own take the accent. */
@@ -234,30 +181,83 @@ export function textLook(
   theme: SlideTheme,
   el: { type: ElementType; role?: SlideRole; style?: ElementStyle },
 ): TextLook {
-  const base = roleLook(theme, el.role);
-  const style = el.style ?? {};
-  const font = style.font ?? base.font;
-  let color = style.color ?? theme.colors[base.color];
-  let align = base.align;
-  let valign = base.valign;
-  let weight = base.weight;
+  let baseFont: "heading" | "body";
+  let baseSize: number;
+  let weight: 400 | 600 | 700;
+  let baseColor: string;
+  let align: "left" | "center" | "right" = "left";
+  let valign: "top" | "middle" | "bottom";
+  let lineHeight: number;
+  switch (el.role) {
+    case "title":
+      baseFont = "heading";
+      baseSize = theme.sizes.title;
+      weight = theme.weights.heading;
+      baseColor = theme.colors.text;
+      valign = "bottom";
+      lineHeight = 1.1;
+      break;
+    case "subtitle":
+      baseFont = "body";
+      baseSize = theme.sizes.subtitle;
+      weight = 400;
+      baseColor = theme.colors.muted;
+      valign = "top";
+      lineHeight = 1.25;
+      break;
+    case "caption":
+      baseFont = "body";
+      baseSize = theme.sizes.caption;
+      weight = 400;
+      baseColor = theme.colors.muted;
+      valign = "top";
+      lineHeight = 1.3;
+      break;
+    case "number":
+      baseFont = "heading";
+      baseSize = theme.sizes.number;
+      weight = theme.weights.number;
+      baseColor = theme.colors.accent;
+      valign = "bottom";
+      lineHeight = 1;
+      break;
+    case "quote":
+      baseFont = "heading";
+      baseSize = Math.round(theme.sizes.title * 0.9);
+      weight = theme.weights.heading === 700 ? 700 : 400;
+      baseColor = theme.colors.text;
+      valign = "bottom";
+      lineHeight = 1.2;
+      break;
+    default:
+      baseFont = "body";
+      baseSize = theme.sizes.body;
+      weight = 400;
+      baseColor = theme.colors.text;
+      valign = "top";
+      lineHeight = 1.35;
+      break;
+  }
+  const style = el.style;
+  const font = style?.font ?? baseFont;
+  let color = style?.color ?? baseColor;
   if (el.type === "shape") {
     // A shape's label sits in its middle, in the color that reads best on its fill.
     align = "center";
     valign = "middle";
     weight = 600;
-    const fill = shapeFill(theme, el.style);
-    if (!style.color && fill !== "none") color = readableOn(fill, [theme.colors.bg, theme.colors.text]);
+    const fill = style?.fill ?? theme.colors.accent;
+    if (!style?.color && fill !== "none") color = shapeInk(theme, fill);
   }
   return {
     font,
     fontFamily: font === "heading" ? theme.fonts.heading : theme.fonts.body,
-    size: style.size ?? (typeof base.size === "number" ? base.size : theme.sizes[base.size]),
-    weight: style.weight ?? weight,
+    size: style?.size ?? baseSize,
+    weight: style?.weight ?? weight,
     color,
-    align: style.align ?? align,
-    valign: style.valign ?? valign,
-    lineHeight: base.lineHeight,
+    align: style?.align ?? align,
+    valign: style?.valign ?? valign,
+    lineHeight,
   };
 }
 

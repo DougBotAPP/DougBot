@@ -6,6 +6,30 @@
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MESSAGE_LINK_RE = /^(https?:\/\/[^/?#]+)?(\/org\/[^?#]+)\?([^#]*)(#.*)?$/i;
+const MESSAGE_PARAM_RE = /(?:^|&)m=([^&]*)/;
+const AT_SERVER_RE = /^https?:\/\/[^/?#\\@]+(\/org\/([^/?#]+)(?:[/?#].*)?)$/i;
+const FILE_LINK_RE = /^(https?:\/\/[^/?#]+)?(\/[^?#]*)(?:\?([^#]*))?(#.*)?$/i;
+const APP_DRIVE_RE = /^\/org\/([^/]+)\/drive\/?$/;
+const API_ARTIFACT_RE = /^\/api\/app\/organizations\/([^/]+)\/artifacts\/([^/]+)\/(?:file|download)\/?$/;
+const ARTIFACT_PARAM_RE = /(?:^|&)artifact=([^&]*)/;
+const V_PARAM_RE = /(?:^|&)v=([^&]*)/;
+const VERSION_PARAM_RE = /(?:^|&)version=([^&]*)/;
+
+function stripTrailingSlashes(s: string): string {
+  let end = s.length;
+  while (end > 0 && s.charCodeAt(end - 1) === 47) end--;
+  return end === s.length ? s : s.slice(0, end);
+}
+
+function matchesOrigin(origin: string, origins: readonly string[]): boolean {
+  if (origins.length === 0) return false;
+  const lower = origin.toLowerCase();
+  for (let i = 0; i < origins.length; i++) {
+    if (stripTrailingSlashes(origins[i] as string).toLowerCase() === lower) return true;
+  }
+  return false;
+}
 
 export interface MessagePlace {
   id: string;
@@ -34,14 +58,17 @@ export interface MessageLink {
  * for anything else, another server's address included.
  */
 export function parseMessageLink(href: string, origins: readonly string[] = []): MessageLink | null {
-  const match = /^(https?:\/\/[^/?#]+)?(\/org\/[^?#]+)\?([^#]*)(#.*)?$/i.exec(href.trim());
+  if (!href.includes("?") || !href.includes("m=") || (!href.includes("/c/") && !href.includes("/threads/"))) {
+    return null;
+  }
+  const match = MESSAGE_LINK_RE.exec(href.trim());
   if (!match) return null;
   const [, origin, path = "", query = ""] = match;
-  if (origin && !origins.some((o) => o.replace(/\/+$/, "").toLowerCase() === origin.toLowerCase())) return null;
+  if (origin && !matchesOrigin(origin, origins)) return null;
   const parts = path.split("/").filter(Boolean);
   if (parts.length !== 4) return null;
   const [, orgId = "", kind, placeId = ""] = parts;
-  const messageId = /(?:^|&)m=([^&]*)/.exec(query)?.[1] ?? "";
+  const messageId = MESSAGE_PARAM_RE.exec(query)?.[1] ?? "";
   if (!UUID.test(orgId) || !UUID.test(placeId) || !UUID.test(messageId)) return null;
   if (kind === "c") return { orgId, messageId, channelId: placeId, threadId: null };
   if (kind === "threads") return { orgId, messageId, channelId: null, threadId: placeId };
@@ -55,10 +82,19 @@ export function parseMessageLink(href: string, origins: readonly string[] = []):
  * outside it. Anything else comes back as it was.
  */
 export function atThisServer(href: string, server: string, orgIds: readonly string[]): string {
-  const match = /^https?:\/\/[^/?#\\@]+(\/org\/([^/?#]+)(?:[/?#].*)?)$/i.exec(href.trim());
+  if (orgIds.length === 0 || !href.includes("://")) return href;
+  const match = AT_SERVER_RE.exec(href.trim());
   const orgId = match?.[2]?.toLowerCase();
-  if (!match || !orgId || !orgIds.some((id) => id.toLowerCase() === orgId)) return href;
-  return `${server.replace(/\/+$/, "")}${match[1]}`;
+  if (!match || !orgId) return href;
+  let found = false;
+  for (let i = 0; i < orgIds.length; i++) {
+    if ((orgIds[i] as string).toLowerCase() === orgId) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) return href;
+  return `${stripTrailingSlashes(server)}${match[1]}`;
 }
 
 /** A file's address in the app (ADR 0157): the Drive with the file open, at a version when given. */
@@ -79,16 +115,18 @@ export interface FileLink {
  * full address on one of `origins` (this server's). Null for anything else.
  */
 export function parseFileLink(href: string, origins: readonly string[] = []): FileLink | null {
-  const match = /^(https?:\/\/[^/?#]+)?(\/[^?#]*)(?:\?([^#]*))?(#.*)?$/i.exec(href.trim());
+  if (!href.includes("/drive") && !href.includes("/artifacts/")) return null;
+  const match = FILE_LINK_RE.exec(href.trim());
   if (!match) return null;
   const [, origin, path = "", query = ""] = match;
-  if (origin && !origins.some((o) => o.replace(/\/+$/, "").toLowerCase() === origin.toLowerCase())) return null;
-  const param = (name: string) => new RegExp(`(?:^|&)${name}=([^&]*)`).exec(query)?.[1] ?? "";
-  const app = /^\/org\/([^/]+)\/drive\/?$/.exec(path);
-  const api = /^\/api\/app\/organizations\/([^/]+)\/artifacts\/([^/]+)\/(?:file|download)\/?$/.exec(path);
+  if (origin && !matchesOrigin(origin, origins)) return null;
+  const app = APP_DRIVE_RE.exec(path);
+  const api = app ? null : API_ARTIFACT_RE.exec(path);
+  if (!app && !api) return null;
   const orgId = app?.[1] ?? api?.[1] ?? "";
-  const artifactId = app ? param("artifact") : (api?.[2] ?? "");
+  const artifactId = app ? (ARTIFACT_PARAM_RE.exec(query)?.[1] ?? "") : (api?.[2] ?? "");
   if (!UUID.test(orgId) || !UUID.test(artifactId)) return null;
-  const version = Number(param(app ? "v" : "version"));
+  const rawVer = (app ? V_PARAM_RE : VERSION_PARAM_RE).exec(query)?.[1] ?? "";
+  const version = rawVer ? Number(rawVer) : 0;
   return { orgId, artifactId, version: Number.isInteger(version) && version > 0 ? version : null };
 }

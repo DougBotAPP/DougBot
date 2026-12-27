@@ -94,22 +94,43 @@ export type AgentFullLook = Required<Omit<AgentAppearance, "shape" | "figure" | 
   material?: AgentMaterial;
 };
 
-const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
-  typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+const COLOR_SET: ReadonlySet<string> = new Set(AGENT_COLORS);
+const EYES_SET: ReadonlySet<string> = new Set(AGENT_EYES);
+const ACCESSORY_SET: ReadonlySet<string> = new Set(ALL_ACCESSORIES);
+const SHAPE_SET: ReadonlySet<string> = new Set(AGENT_SHAPES);
+const FIGURE_SET: ReadonlySet<string> = new Set(AGENT_FIGURES);
+const MATERIAL_SET: ReadonlySet<string> = new Set(AGENT_MATERIALS);
+
+function pick<T extends string>(set: ReadonlySet<string>, v: unknown): T | undefined {
+  return typeof v === "string" && set.has(v) ? (v as T) : undefined;
+}
 
 /** Only known values (the backend's allow-list); anything else falls back to the default look. */
 export function normalizeAppearance(raw: unknown): AgentAppearance {
-  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return {
-    color:
-      pick(AGENT_COLORS, o.color) ??
-      (typeof o.color === "string" && HEX_COLOR.test(o.color) ? (o.color.toLowerCase() as AgentColor) : undefined),
-    eyes: pick(AGENT_EYES, o.eyes),
-    accessory: pick(ALL_ACCESSORIES, o.accessory),
-    ...(pick(AGENT_SHAPES, o.shape) ? { shape: pick(AGENT_SHAPES, o.shape) } : {}),
-    ...(pick(AGENT_FIGURES, o.figure) ? { figure: pick(AGENT_FIGURES, o.figure) } : {}),
-    ...(pick(AGENT_MATERIALS, o.material) ? { material: pick(AGENT_MATERIALS, o.material) } : {}),
+  if (!raw || typeof raw !== "object") {
+    return { color: undefined, eyes: undefined, accessory: undefined };
+  }
+  const o = raw as Record<string, unknown>;
+  const rawColor = o.color;
+  let color: AgentColor | undefined;
+  if (typeof rawColor === "string") {
+    if (COLOR_SET.has(rawColor)) color = rawColor as AgentColor;
+    else if (rawColor.length === 7 && rawColor.charCodeAt(0) === 35 && HEX_COLOR.test(rawColor)) {
+      color = rawColor.toLowerCase() as AgentColor;
+    }
+  }
+  const out: AgentAppearance = {
+    color,
+    eyes: pick<AgentEyes>(EYES_SET, o.eyes),
+    accessory: pick<AgentAccessory>(ACCESSORY_SET, o.accessory),
   };
+  const shape = pick<AgentShape>(SHAPE_SET, o.shape);
+  if (shape !== undefined) out.shape = shape;
+  const figure = pick<AgentFigure>(FIGURE_SET, o.figure);
+  if (figure !== undefined) out.figure = figure;
+  const material = pick<AgentMaterial>(MATERIAL_SET, o.material);
+  if (material !== undefined) out.material = material;
+  return out;
 }
 
 /** Whether a look was picked for the bot (a form or a figure): it draws as picked, not from the agent's trade. */

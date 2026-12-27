@@ -131,12 +131,16 @@ function fromIntl(tag: string): Known | null {
   }
 }
 
+const CACHE_MAX = 200;
 const CACHE = new Map<string, SheetLocale>();
 /** What each resolved tag follows, also for tags read from `Intl` (for `currencyAfter`). */
 const RESOLVED = new Map<string, Known>();
 
 function build(tag: string, known: Known): SheetLocale {
-  RESOLVED.set(tag, known);
+  if (!KNOWN[tag]) {
+    if (RESOLVED.size >= CACHE_MAX) RESOLVED.clear();
+    RESOLVED.set(tag, known);
+  }
   return {
     tag,
     decimal: known.decimal,
@@ -167,7 +171,7 @@ export function sheetLocale(tag: string): SheetLocale {
   const cached = CACHE.get(tag);
   if (cached) return cached;
   const locale = resolve(canonicalTag(tag));
-  if (CACHE.size > 200) CACHE.clear();
+  if (CACHE.size >= CACHE_MAX) CACHE.clear();
   CACHE.set(tag, locale);
   return locale;
 }
@@ -228,7 +232,15 @@ const PT_NAMES: LocaleNames = {
   daysShort: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
 };
 
-const NAMES = new Map<string, LocaleNames>();
+const SEEDED_NAMES: readonly [string, LocaleNames][] = [
+  ["en", EN_NAMES],
+  ["en-US", EN_NAMES],
+  ["en-GB", EN_NAMES],
+  ["pt", PT_NAMES],
+  ["pt-BR", PT_NAMES],
+  ["pt-PT", PT_NAMES],
+];
+const NAMES = new Map<string, LocaleNames>(SEEDED_NAMES);
 
 function intlNames(tag: string): LocaleNames | null {
   try {
@@ -249,13 +261,17 @@ function intlNames(tag: string): LocaleNames | null {
 
 /** Month and weekday names for formats like `mmm` and `dddd`, in the reader's language (English when unknown). */
 export function localeNames(locale: Pick<SheetLocale, "tag">): LocaleNames {
-  const lang = locale.tag.split("-")[0]?.toLowerCase();
-  if (lang === "en") return EN_NAMES;
-  if (lang === "pt") return PT_NAMES;
-  const cached = NAMES.get(locale.tag);
+  const tag = locale.tag;
+  const cached = NAMES.get(tag);
   if (cached) return cached;
-  const names = intlNames(locale.tag) ?? EN_NAMES;
-  NAMES.set(locale.tag, names);
+  const dash = tag.indexOf("-");
+  const lang = (dash < 0 ? tag : tag.slice(0, dash)).toLowerCase();
+  const names = lang === "en" ? EN_NAMES : lang === "pt" ? PT_NAMES : (intlNames(tag) ?? EN_NAMES);
+  if (NAMES.size >= CACHE_MAX) {
+    NAMES.clear();
+    for (const [k, v] of SEEDED_NAMES) NAMES.set(k, v);
+  }
+  NAMES.set(tag, names);
   return names;
 }
 

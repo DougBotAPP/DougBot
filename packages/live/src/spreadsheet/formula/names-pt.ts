@@ -291,12 +291,22 @@ const ACCENTS: Readonly<Record<string, string>> = {
   Ñ: "N",
 };
 
+function foldUpper(upper: string): string {
+  const n = upper.length;
+  let i = 0;
+  while (i < n && upper.charCodeAt(i) <= 127) i++;
+  if (i === n) return upper;
+  let out = upper.slice(0, i);
+  for (; i < n; i++) {
+    const ch = upper.charAt(i);
+    out += upper.charCodeAt(i) > 127 ? (ACCENTS[ch] ?? ch) : ch;
+  }
+  return out;
+}
+
 /** Upper-case without accents: how typed names are matched ("média" and "MEDIA" both find AVERAGE). */
 export function foldName(name: string): string {
-  const upper = name.toUpperCase();
-  let out = "";
-  for (const c of upper) out += ACCENTS[c] ?? c;
-  return out;
+  return foldUpper(name.toUpperCase());
 }
 
 let fromPt: Map<string, string> | null = null;
@@ -320,7 +330,11 @@ function ptIndex(): Map<string, string> {
 /** The canonical name for a name typed in Portuguese (with or without accents), or null when it isn't one. */
 export function canonicalFromPt(name: string): string | null {
   const index = ptIndex();
-  return index.get(name.toUpperCase()) ?? index.get(foldName(name)) ?? null;
+  const upper = name.toUpperCase();
+  const hit = index.get(upper);
+  if (hit !== undefined) return hit;
+  const folded = foldUpper(upper);
+  return folded === upper ? null : (index.get(folded) ?? null);
 }
 
 /** A canonical name in Portuguese; names without a Brazilian name (and unknown ones) stay as they are. */
