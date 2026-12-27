@@ -191,6 +191,104 @@ describe("the sentinel", () => {
     expect(plain.seen).toEqual(["Os builds ", "Os builds rodam no ", "Os builds rodam no GitHub Actions."]);
     expect(stream(["NOW ", "is fine"]).shown).toBe("NOW is fine");
   });
+
+  test("linear sentinel scanners match reference regex behavior on tricky boundary cases", () => {
+    const MARKS = "`*_~\"'“”‘’()\\[\\]<>";
+    const EDGE = /^[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+|[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+$/g;
+    const WORD = /^no[_-]?reply$/i;
+    const GLUED_START = new RegExp(`^(\\s*)[${MARKS}]*NO_REPLY(?!_[A-Za-z0-9]|[0-9])[${MARKS}.!:;,-]*\\s*`);
+    const GLUED_END = new RegExp(`(?<![_0-9])[${MARKS}]*NO_REPLY[${MARKS}.!]*\\s*$`);
+    const PARTIAL_END = new RegExp(
+      `(?<![_0-9a-z])[${MARKS}]*N(?:O(?:_(?:R(?:E(?:P(?:L(?:Y)?)?)?)?)?)?)?[${MARKS}.!]*$`,
+    );
+    const SPELLINGS = ["no_reply", "no-reply", "noreply"];
+    const refCore = (s: string) => s.replace(EDGE, "");
+    const refLine = (l: string) => WORD.test(refCore(l)) || refCore(l) === "NO REPLY";
+    const refTrunc = (t: string) => {
+      const c = refCore(t);
+      return c.length >= 2 && "NO_REPLY".startsWith(c);
+    };
+    const refCouldBe = (open: string) => {
+      if (refLine(open)) return true;
+      const r = open.replace(/^[\s`*_~"'“”‘’()[\]{}<>#|-]+/, "");
+      return !r || SPELLINGS.some((s) => s.startsWith(r.toLowerCase())) || "NO REPLY".startsWith(r);
+    };
+    const refVisible = (text: string, final: boolean) => {
+      if (final && refTrunc(text)) return "";
+      const lines = text.split("\n");
+      const open = final ? null : (lines.pop() ?? "");
+      const kept = lines.filter((l) => !refLine(l)).map((l) => l.replace(GLUED_START, "$1").replace(GLUED_END, ""));
+      if (final) return kept.join("\n");
+      const tail = open === null || refCouldBe(open) ? "" : open.replace(GLUED_START, "$1").replace(PARTIAL_END, "");
+      return kept.map((l) => `${l}\n`).join("") + tail;
+    };
+    const refEnds = (text: string) => {
+      const stripped = refVisible(text, true).trim();
+      if (text.trim() !== "" && stripped === "") return true;
+      const last = text.trim().split("\n").at(-1) ?? "";
+      return refLine(last) || GLUED_END.test(last);
+    };
+
+    const cases = [
+      "",
+      "   ",
+      "\nhello",
+      "NO_REPLY\nhello",
+      "Hello world\nSecond line\nThird line.",
+      "  **NO_REPLY**  keep this",
+      "NO_REPLY_COUNT stays",
+      "NO_REPLY1 stays",
+      "NO_REPLY_ trailing mark",
+      "foo_NO_REPLY",
+      "foo__NO_REPLY",
+      "foo1_NO_REPLY",
+      "foo1*NO_REPLY",
+      "foo1*_NO_REPLY",
+      "Done. NO_REPLY.   ",
+      "Done. NO_REPLY   .",
+      "Done. N",
+      "Done. N_",
+      "Done. NO_",
+      "Done. NO__",
+      "Done. NO_R_",
+      "Done. NO_N",
+      "Done. NN",
+      "Done. N*N",
+      "Done. a_N",
+      "Done. a*N",
+      "Done. aN",
+      "Done. AN",
+      "Done. N_R",
+      "Done. NO_R ",
+      "Done. **NO_RE**...",
+      "Line 1\n**no-reply**\nLine 3",
+      "Line 1\nNO REPLY\n",
+      "No reply.",
+      "   ...   ",
+    ];
+    for (const sample of cases) {
+      for (const final of [true, false]) {
+        expect([sample, final, visibleText(sample, final)]).toEqual([sample, final, refVisible(sample, final)]);
+      }
+      expect([sample, stripSentinel(sample)]).toEqual([sample, refVisible(sample, true).trim()]);
+      expect([sample, endsWithSentinel(sample)]).toEqual([sample, refEnds(sample)]);
+    }
+  });
+
+  test("ReDoS regression: adversarial EDGE, GLUED_END, and PARTIAL_END inputs run in linear time", () => {
+    const started = performance.now();
+    const edgeBomb = `${" ".repeat(40_000)}a${"-".repeat(40_000)}b`;
+    expect(stripSentinel(edgeBomb)).toBe(`a${"-".repeat(40_000)}b`);
+
+    const gluedBomb = `a${"*".repeat(25_000)}NO_REPLY${".".repeat(25_000)}x`;
+    expect(endsWithSentinel(gluedBomb)).toBe(false);
+    expect(stripSentinel(gluedBomb)).toBe(gluedBomb);
+
+    const partialBomb = `a${"*".repeat(15_000)}N${".".repeat(15_000)}x`;
+    expect(visibleText(partialBomb, false)).toBe(partialBomb);
+
+    expect(performance.now() - started).toBeLessThan(250);
+  });
 });
 
 describe("what a run posts beside the request it stops on", () => {

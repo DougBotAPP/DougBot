@@ -1,4 +1,4 @@
-import { and, asc, type Executor, eq, gte, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, gte, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
 import { memoizedRunRead } from "./cache";
 import { cutText } from "./format";
 import { messagePosition, messagePositionOf } from "./message-place";
@@ -177,35 +177,81 @@ export async function loadReplyPolicy(
 ): Promise<(ReplyPolicy & { listsPass: boolean }) | null> {
   if (!runId) return null;
   const load = async (): Promise<(ReplyPolicy & { listsPass: boolean }) | null> => {
-    const [row] = await db
-      .select({
-        agentId: agentRuns.agentId,
-        hop: agentRuns.hop,
-        trigger: agentRuns.trigger,
-        background: agentRuns.background,
-        answerOwed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'answerOwed')::boolean, false)`,
-        passListed: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'passListed')::boolean, false)`,
-        catchUp: sql<boolean>`coalesce((${agentRuns.transcript} -> 'catchUp' ->> 'mayPass')::boolean, false)`,
-        moot: sql<boolean>`coalesce((${agentRuns.transcript} ->> 'requestMoot')::boolean, false)`,
-        authorType: messages.authorType,
-        authorAgentId: messages.authorAgentId,
-        meta: messages.meta,
-        followUp: sql<boolean>`${agentRuns.trigger} = 'router' and ${followUpSql}`,
-      })
-      .from(agentRuns)
-      .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
-      .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
+    // Detoast `agent_runs.transcript` once via LATERAL `jsonb_to_record`, and prune `messages` partitions via the
+    // UUIDv7 trigger id timestamp (±1 day) while keeping a full fallback for non-v7 ids.
+    const [row] = rowsOf<{
+      agent_id: string;
+      hop: number;
+      trigger: AgentRun["trigger"];
+      background: boolean;
+      answer_owed: boolean;
+      pass_listed: boolean;
+      catch_up: boolean;
+      moot: boolean;
+      author_type: Message["authorType"] | null;
+      author_agent_id: string | null;
+      meta: Record<string, unknown> | string | null;
+      follow_up: boolean;
+    }>(
+      await db.execute(sql`
+        select
+          r.agent_id,
+          r.hop,
+          r.trigger,
+          r.background,
+          coalesce(t."answerOwed", false) as answer_owed,
+          coalesce(t."passListed", false) as pass_listed,
+          coalesce((t."catchUp" ->> 'mayPass')::boolean, false) as catch_up,
+          coalesce(t."requestMoot", false) as moot,
+          m.author_type,
+          m.author_agent_id,
+          m.meta,
+          (r.trigger = 'router' and exists (
+            select 1 from ${routingDecisions} d
+            where d.message_id = r.trigger_message_id and d.reason like 'follow-up%'
+          )) as follow_up
+        from ${agentRuns} r
+        left join lateral jsonb_to_record(r.transcript) as t(
+          "answerOwed" boolean,
+          "passListed" boolean,
+          "catchUp" jsonb,
+          "requestMoot" boolean
+        ) on true
+        left join ${messages} m
+          on m.org_id = r.org_id
+          and m.id = r.trigger_message_id
+          and m.created_at >= case
+            when substring(r.trigger_message_id::text, 15, 1) = '7'
+              then to_timestamp((('x' || translate(substring(r.trigger_message_id::text, 1, 13), '-', ''))::bit(48)::bigint) / 1000.0) - interval '1 day'
+            else '-infinity'::timestamptz
+          end
+          and m.created_at <= case
+            when substring(r.trigger_message_id::text, 15, 1) = '7'
+              then to_timestamp((('x' || translate(substring(r.trigger_message_id::text, 1, 13), '-', ''))::bit(48)::bigint) / 1000.0) + interval '1 day'
+            else 'infinity'::timestamptz
+          end
+        where r.id = ${runId}::uuid and r.org_id = ${orgId}::uuid
+      `),
+    );
     if (!row) return null;
-    const trigger = row.authorType
-      ? { authorType: row.authorType, authorAgentId: row.authorAgentId, meta: row.meta ?? {} }
-      : null;
-    const options = {
-      followUp: row.followUp === true,
-      answerOwed: row.answerOwed === true,
-      catchUp: row.catchUp === true,
+    const run = {
+      agentId: row.agent_id,
+      hop: Number(row.hop),
+      trigger: row.trigger,
+      background: row.background === true,
     };
-    const policy = replyPolicyFor(row, trigger, { ...options, moot: row.moot === true });
-    return { ...policy, listsPass: replyPolicyFor(row, trigger, options).mayPass || row.passListed === true };
+    const meta =
+      typeof row.meta === "string"
+        ? (JSON.parse(row.meta) as Record<string, unknown>)
+        : (row.meta ?? ({} as Record<string, unknown>));
+    const trigger = row.author_type ? { authorType: row.author_type, authorAgentId: row.author_agent_id, meta } : null;
+    const options = {
+      followUp: row.follow_up === true,
+      answerOwed: row.answer_owed === true,
+      catchUp: row.catch_up === true,
+    };
+    const policy = replyPolicyFor(run, trigger, { ...options, moot: row.moot === true });
+    return { ...policy, listsPass: replyPolicyFor(run, trigger, options).mayPass || row.pass_listed === true };
   };
   if ("rollback" in db) return load();
   return memoizedRunRead(`replyPolicy:${orgId}:${runId}`, load);
@@ -221,40 +267,147 @@ export async function routedAsFollowUp(db: Executor, run: Pick<AgentRun, "id" | 
 // ── The sentinel ─────────────────────────────────────────────────────────────
 
 /** Marks and punctuation a model wraps the word in: `NO_REPLY`, **NO_REPLY**, "NO_REPLY.", [NO_REPLY]. */
-const EDGE = /^[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+|[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+$/g;
-const core = (s: string) => s.replace(EDGE, "");
+const WS_CHAR = /\s/;
+const ASCII_WS = new Set(" \t\n\r\f\v");
+const isWsChar = (ch: string) => ASCII_WS.has(ch) || (ch.charCodeAt(0) >= 0xa0 && WS_CHAR.test(ch));
+const EDGE_CHARS = new Set(" \t\n\r\f\v`*_~\"'“”‘’()[]{}<>.,!?:;#|-");
+const isEdgeChar = (ch: string) => EDGE_CHARS.has(ch) || (ch.charCodeAt(0) >= 0xa0 && WS_CHAR.test(ch));
+const OPEN_EDGE_CHARS = new Set(" \t\n\r\f\v`*_~\"'“”‘’()[]{}<>#|-");
+const isOpenEdgeChar = (ch: string) => OPEN_EDGE_CHARS.has(ch) || (ch.charCodeAt(0) >= 0xa0 && WS_CHAR.test(ch));
+const MARKS_SET = new Set("`*_~\"'“”‘’()[]<>");
+const GLUED_START_TAIL = new Set(".!:;,-");
 /** The word alone, in any case and spelling the models use (not "No reply.", which is a real answer). */
 const WORD = /^no[_-]?reply$/i;
-const MARKS = "`*_~\"'“”‘’()\\[\\]<>";
-/** The exact word glued to real text at the start of a line ("NO_REPLY Sure…"); not part of an identifier. */
-const GLUED_START = new RegExp(`^(\\s*)[${MARKS}]*${NO_REPLY}(?!_[A-Za-z0-9]|[0-9])[${MARKS}.!:;,-]*\\s*`);
-/** …or at its end ("…done. NO_REPLY", "…done.NO_REPLY"). */
-const GLUED_END = new RegExp(`(?<![_0-9])[${MARKS}]*${NO_REPLY}[${MARKS}.!]*\\s*$`);
-/** A line still being written that could end as the glued word ("…done. NO_RE"): held while it could. */
-const PARTIAL_END = new RegExp(`(?<![_0-9a-z])[${MARKS}]*N(?:O(?:_(?:R(?:E(?:P(?:L(?:Y)?)?)?)?)?)?)?[${MARKS}.!]*$`);
+/** Fast substring check before splitting ordinary multi-line replies that cannot contain any sentinel variant. */
+const SENTINEL_HINT = /no[_ -]?reply/i;
 const SPELLINGS = ["no_reply", "no-reply", "noreply"];
+
+/** Linear two-pointer trim of wrapping marks/punctuation/whitespace without O(N²) alternation regexes. */
+function edgeBounds(s: string): [number, number] {
+  let start = 0;
+  let end = s.length;
+  while (start < end && isEdgeChar(s.charAt(start))) start++;
+  while (end > start && isEdgeChar(s.charAt(end - 1))) end--;
+  return [start, end];
+}
 
 /** A line that is only the word (with marks, spacing, punctuation). */
 export const isSentinelLine = (line: string) => {
-  const c = core(line);
+  const [start, end] = edgeBounds(line);
+  const len = end - start;
+  if (len < 7 || len > 8) return false;
+  const c = line.slice(start, end);
   return WORD.test(c) || c === "NO REPLY";
 };
 
 /** The whole text is the word cut short ("NO", "NO_RE"): a model stopped mid-word. */
 const isTruncatedSentinel = (text: string) => {
-  const c = core(text);
-  return c.length >= 2 && NO_REPLY.startsWith(c);
+  const [start, end] = edgeBounds(text);
+  const len = end - start;
+  return len >= 2 && len <= NO_REPLY.length && NO_REPLY.startsWith(text.slice(start, end));
 };
 
 /** A line being streamed that may still turn into the word on its own. */
 function couldBeSentinelLine(open: string) {
   if (isSentinelLine(open)) return true;
-  const r = open.replace(/^[\s`*_~"'“”‘’()[\]{}<>#|-]+/, "");
-  if (!r) return true;
+  let start = 0;
+  while (start < open.length && isOpenEdgeChar(open.charAt(start))) start++;
+  if (start === open.length) return true;
+  if (open.length - start > NO_REPLY.length) return false;
+  const r = open.slice(start);
   return SPELLINGS.some((s) => s.startsWith(r.toLowerCase())) || "NO REPLY".startsWith(r);
 }
 
-const stripGlued = (line: string) => line.replace(GLUED_START, "$1").replace(GLUED_END, "");
+/**
+ * The exact word glued to real text at the start of a line ("NO_REPLY Sure…"); not part of an identifier.
+ * Linear equivalent of `/^(\s*)[MARKS]*NO_REPLY(?!_[A-Za-z0-9]|[0-9])[MARKS.!:;,-]*\s* /`.
+ */
+function stripGluedStart(line: string): string {
+  let wsEnd = 0;
+  while (wsEnd < line.length && isWsChar(line.charAt(wsEnd))) wsEnd++;
+  let i = wsEnd;
+  while (i < line.length && MARKS_SET.has(line.charAt(i))) i++;
+  if (!line.startsWith(NO_REPLY, i)) return line;
+  let j = i + NO_REPLY.length;
+  const next = line[j];
+  if (next !== undefined) {
+    if (next >= "0" && next <= "9") return line;
+    if (next === "_" && j + 1 < line.length) {
+      const after = line.charAt(j + 1);
+      if ((after >= "A" && after <= "Z") || (after >= "a" && after <= "z") || (after >= "0" && after <= "9")) {
+        return line;
+      }
+    }
+  }
+  while (j < line.length && (MARKS_SET.has(line.charAt(j)) || GLUED_START_TAIL.has(line.charAt(j)))) j++;
+  while (j < line.length && isWsChar(line.charAt(j))) j++;
+  return line.slice(0, wsEnd) + line.slice(j);
+}
+
+/**
+ * The exact word glued to real text at the end of a line ("…done. NO_REPLY", "…done.NO_REPLY").
+ * Linear equivalent of `/(?<![_0-9])[MARKS]*NO_REPLY[MARKS.!]*\s*$/`.
+ */
+function stripGluedEnd(line: string): string {
+  const idx = line.lastIndexOf(NO_REPLY);
+  if (idx === -1) return line;
+  let j = idx + NO_REPLY.length;
+  while (j < line.length && (MARKS_SET.has(line.charAt(j)) || line.charAt(j) === "." || line.charAt(j) === "!")) j++;
+  while (j < line.length && isWsChar(line.charAt(j))) j++;
+  if (j !== line.length) return line;
+  let i = idx;
+  while (i > 0 && MARKS_SET.has(line.charAt(i - 1))) i--;
+  let cut = i;
+  while (cut <= idx && cut > 0) {
+    const prev = line.charAt(cut - 1);
+    if (prev === "_" || (prev >= "0" && prev <= "9")) cut++;
+    else break;
+  }
+  if (cut > idx) return line;
+  return line.slice(0, cut);
+}
+
+/**
+ * A line still being written that could end as the glued word ("…done. NO_RE"): held while it could.
+ * Linear equivalent of `/(?<![_0-9a-z])[MARKS]*N(?:O(?:_(?:R(?:E(?:P(?:L(?:Y)?)?)?)?)?)?)?[MARKS.!]*$/`.
+ */
+function stripPartialEnd(line: string): string {
+  let end = line.length;
+  while (
+    end > 0 &&
+    (MARKS_SET.has(line.charAt(end - 1)) || line.charAt(end - 1) === "." || line.charAt(end - 1) === "!")
+  )
+    end--;
+  const minK = Math.max(0, end - NO_REPLY.length);
+  let nPos = -1;
+  for (let k = minK; k < end; k++) {
+    if (line.charAt(k) === "N" && NO_REPLY.startsWith(line.slice(k, end))) {
+      nPos = k;
+      break;
+    }
+  }
+  if (nPos === -1) return line;
+  let i = nPos;
+  while (i > 0 && MARKS_SET.has(line.charAt(i - 1))) i--;
+  let cut = i;
+  while (cut <= nPos && cut > 0) {
+    const prev = line.charAt(cut - 1);
+    if (prev === "_" || (prev >= "0" && prev <= "9") || (prev >= "a" && prev <= "z")) cut++;
+    else break;
+  }
+  if (cut > nPos) return line;
+  return line.slice(0, cut);
+}
+
+const stripGlued = (line: string) => (line.includes(NO_REPLY) ? stripGluedEnd(stripGluedStart(line)) : line);
+
+function stripLines(text: string): string {
+  const kept: string[] = [];
+  for (const line of text.split("\n")) {
+    if (!isSentinelLine(line)) kept.push(stripGlued(line));
+  }
+  return kept.join("\n");
+}
 
 /**
  * What of `text` may be shown. Lines that are only the word go, and the word
@@ -264,14 +417,29 @@ const stripGlued = (line: string) => line.replace(GLUED_START, "$1").replace(GLU
  * it. What was shown stays a prefix of what is shown later.
  */
 export function visibleText(text: string, final: boolean): string {
-  if (final && isTruncatedSentinel(text)) return "";
-  const lines = text.split("\n");
-  const open = final ? null : (lines.pop() ?? "");
-  const kept = lines.filter((l) => !isSentinelLine(l)).map(stripGlued);
-  if (final) return kept.join("\n");
-  const tail =
-    open === null || couldBeSentinelLine(open) ? "" : open.replace(GLUED_START, "$1").replace(PARTIAL_END, "");
-  return kept.map((l) => `${l}\n`).join("") + tail;
+  if (final) {
+    if (isTruncatedSentinel(text)) return "";
+    if (!SENTINEL_HINT.test(text)) return text;
+    return stripLines(text);
+  }
+  const lastNl = text.lastIndexOf("\n");
+  const closed = lastNl >= 0 ? text.slice(0, lastNl) : "";
+  const open = lastNl >= 0 ? text.slice(lastNl + 1) : text;
+  let prefix = "";
+  if (lastNl >= 0) {
+    if (!SENTINEL_HINT.test(closed)) {
+      prefix = `${closed}\n`;
+    } else {
+      const kept: string[] = [];
+      for (const line of closed.split("\n")) {
+        if (!isSentinelLine(line)) kept.push(stripGlued(line));
+      }
+      prefix = kept.length > 0 ? `${kept.join("\n")}\n` : "";
+    }
+  }
+  if (couldBeSentinelLine(open)) return prefix;
+  const openClean = open.includes(NO_REPLY) ? stripGluedStart(open) : open;
+  return prefix + stripPartialEnd(openClean);
 }
 
 /**
@@ -295,8 +463,10 @@ export const isSentinelOnly = (text: string) => text.trim() !== "" && stripSenti
  */
 export function endsWithSentinel(text: string) {
   if (isSentinelOnly(text)) return true;
-  const last = text.trim().split("\n").at(-1) ?? "";
-  return isSentinelLine(last) || GLUED_END.test(last);
+  const trimmed = text.trim();
+  const nl = trimmed.lastIndexOf("\n");
+  const last = nl >= 0 ? trimmed.slice(nl + 1) : trimmed;
+  return isSentinelLine(last) || stripGluedEnd(last) !== last;
 }
 
 // ── The `pass` tool ──────────────────────────────────────────────────────────

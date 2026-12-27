@@ -78,21 +78,36 @@ export function noteStep(
   calls: { name: string; input: unknown; content: string; isError: boolean }[],
 ): { state: StuckState; sign: StuckSign | null } {
   const before = state?.steps ?? [];
-  const seen = new Set(before.flatMap((s) => s.outcomes));
-  const outcomes = calls.map((c) => print(canonicalJson([c.name, c.input ?? null, normalized(c.content)])));
-  const failed = calls.filter((c) => c.isError).map((c) => normalized(c.content));
+  const seen = new Set<string>();
+  for (const prev of before) {
+    for (const outcome of prev.outcomes) seen.add(outcome);
+  }
+  const outcomes: string[] = [];
+  const callParts: string[] = [];
+  const failed: string[] = [];
+  const said: StepPrint["said"] = [];
+  // Compute canonicalJson(input) and normalized(content) once per call instead of 3× / 2×.
+  for (const c of calls) {
+    const nameJson = JSON.stringify(c.name);
+    const inputJson = canonicalJson(c.input ?? null);
+    const norm = normalized(c.content);
+    outcomes.push(print(`[${nameJson},${inputJson},${JSON.stringify(norm)}]`));
+    callParts.push(`[${nameJson},${inputJson}]`);
+    if (c.isError) failed.push(norm);
+    said.push({
+      tool: c.name,
+      input: cutText(c.input == null ? "{}" : inputJson, 200),
+      result: cutText(c.content, 300),
+      ...(c.isError ? { failed: true as const } : {}),
+    });
+  }
   const step: StepPrint = {
     turn,
-    call: print(canonicalJson(calls.map((c) => [c.name, c.input ?? null]))),
+    call: print(`[${callParts.join(",")}]`),
     outcomes,
     ...(failed.length > 0 ? { error: print(failed.sort().join("\n")) } : {}),
     stale: outcomes.every((o) => seen.has(o)),
-    said: calls.map((c) => ({
-      tool: c.name,
-      input: cutText(canonicalJson(c.input ?? {}), 200),
-      result: cutText(c.content, 300),
-      ...(c.isError ? { failed: true as const } : {}),
-    })),
+    said,
   };
   const next: StuckState = { ...state, since: state?.since ?? 0, steps: [...before, step].slice(-STUCK.window) };
   const fresh = next.steps.filter((s) => s.turn > next.since);

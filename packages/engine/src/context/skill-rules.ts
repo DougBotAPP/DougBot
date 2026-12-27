@@ -142,8 +142,10 @@ const TASK_FILLER = new Set([
   "habilidade",
 ]);
 
+const NON_ASCII = /\P{ASCII}/u;
+
 function foldAccents(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "");
+  return NON_ASCII.test(text) ? text.normalize("NFD").replace(/\p{M}/gu, "") : text;
 }
 
 function foldPlural(word: string): string {
@@ -204,7 +206,7 @@ export function personRuleSkillFor(
 /** Appends a single-line note under `## Review notes` at the end of `body`, keeping every prior line untouched. */
 export function withReviewNote(body: string, note: string): string {
   const line = `- ${note.replace(/\s+/g, " ").trim().slice(0, REVIEW_NOTE_MAX)}`;
-  const trimmed = body.replace(/\s+$/, "");
+  const trimmed = body.trimEnd();
   const lastHeading = trimmed.lastIndexOf("\n## ");
   const tail = lastHeading >= 0 ? trimmed.slice(lastHeading + 1) : trimmed;
   const hasNotes = tail === REVIEW_NOTES_HEADING || tail.startsWith(`${REVIEW_NOTES_HEADING}\n`);
@@ -268,11 +270,26 @@ const STOP_WORDS = new Set([
   "diante",
 ]);
 
+const SIGNIFICANT_WORDS_CACHE_MAX = 256;
+const significantWordsCache = new Map<string, Set<string>>();
+
 function significantWords(text: string): Set<string> {
+  let cached = significantWordsCache.get(text);
+  if (cached) return cached;
+  if (significantWordsCache.size >= SIGNIFICANT_WORDS_CACHE_MAX) {
+    significantWordsCache.clear();
+  }
   const matches = foldAccents(text)
     .toLowerCase()
     .match(/[\p{L}\p{N}]{4,}/gu);
-  return new Set((matches ?? []).filter((word) => !STOP_WORDS.has(word)));
+  cached = new Set<string>();
+  if (matches) {
+    for (const word of matches) {
+      if (!STOP_WORDS.has(word)) cached.add(word);
+    }
+  }
+  significantWordsCache.set(text, cached);
+  return cached;
 }
 
 /**
@@ -283,10 +300,19 @@ export function heldByPersonRuleSkill(quotes: readonly string[], skillBodies: re
   if (skillBodies.length === 0) return false;
   const skills = skillBodies.map(significantWords);
   return quotes.some((quote) => {
-    const words = [...significantWords(quote)];
-    return (
-      words.length >= 3 && skills.some((held) => words.filter((word) => held.has(word)).length >= 0.7 * words.length)
-    );
+    const words = significantWords(quote);
+    if (words.size < 3) return false;
+    const needed = 0.7 * words.size;
+    return skills.some((held) => {
+      let matched = 0;
+      for (const word of words) {
+        if (held.has(word)) {
+          matched++;
+          if (matched >= needed) return true;
+        }
+      }
+      return false;
+    });
   });
 }
 

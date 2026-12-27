@@ -3,6 +3,7 @@ import {
   cheapModelOf,
   contextWindowOf,
   costNanoUsd,
+  forgetModelNames,
   isKnownModel,
   listedModels,
   MODEL_CATALOG,
@@ -17,6 +18,7 @@ import {
   pricesAt,
   providerCause,
   routerModelOf,
+  setListedModels,
   setOpenRouterModels,
   siblingModels,
   summedCostNanoUsd,
@@ -322,6 +324,65 @@ describe("models listed at run time (OpenRouter's)", () => {
     expect(outputTokensWithin("nvidia/nemotron-3-ultra-550b-a55b:free", 1000, 1)).toBe(Number.POSITIVE_INFINITY);
     setOpenRouterModels({}, 0);
     expect(isKnownModel("~z-ai/glm-latest")).toBe(false);
+    expect(modelForTier("openrouter", "medium")).toBeNull();
+    expect(cheapModelOf("openrouter")).toBeNull();
+    expect(routerModelOf("openrouter")).toBeNull();
+  });
+
+  test("catalog lookup caches invalidate cleanly on setListedModels and forgetModelNames, and pricesAt caches intro cutoffs", () => {
+    // Prime caches when OpenRouter has no listed models.
+    expect(modelForTier("openrouter", "small")).toBeNull();
+    expect(siblingModels("openrouter:demo/a")).toEqual([]);
+    setListedModels({
+      "openrouter:demo/a": {
+        provider: "openrouter",
+        label: "Demo A",
+        prices: { input: 100, output: 200, cacheRead: 10, cacheWrite: 100 },
+        serverSideFallback: false,
+        cheap: true,
+        router: true,
+        tier: "small",
+      },
+      "openrouter:demo/b": {
+        provider: "openrouter",
+        label: "Demo B",
+        prices: { input: 500, output: 1000, cacheRead: 50, cacheWrite: 500 },
+        serverSideFallback: false,
+        tier: "medium",
+      },
+    });
+    expect(cheapModelOf("openrouter")).toBe("openrouter:demo/a");
+    expect(routerModelOf("openrouter")).toBe("openrouter:demo/a");
+    expect(modelForTier("openrouter", "medium")).toBe("openrouter:demo/b");
+    expect(siblingModels("openrouter:demo/a")).toEqual(["openrouter:demo/b"]);
+    expect(listedModels().some(([id]) => id === "openrouter:demo/a")).toBe(true);
+
+    // Mutate MODEL_CATALOG as model-feed does and invalidate via forgetModelNames().
+    MODEL_CATALOG["test-temp-small"] = {
+      provider: "inception",
+      label: "Temp Small",
+      prices: { input: 50, output: 100, cacheRead: 5, cacheWrite: 50 },
+      serverSideFallback: false,
+      cheap: true,
+      tier: "small",
+    };
+    try {
+      forgetModelNames();
+      expect(cheapModelOf("inception")).toBe("test-temp-small");
+      expect(modelForTier("inception", "small")).toBe("test-temp-small");
+    } finally {
+      delete MODEL_CATALOG["test-temp-small"];
+      forgetModelNames();
+    }
+    expect(cheapModelOf("inception")).toBeNull();
+
+    // pricesAt returns exact intro vs standard prices across repeated calls.
+    const argon = MODEL_CATALOG["gemini-4-argon"];
+    if (!argon?.intro) throw new Error("no Argon intro");
+    for (let i = 0; i < 5; i++) {
+      expect(pricesAt(argon, new Date("2026-11-30T23:59:59.999Z"))).toBe(argon.intro.prices);
+      expect(pricesAt(argon, new Date("2026-12-01T00:00:00.000Z"))).toBe(argon.prices);
+    }
   });
 });
 

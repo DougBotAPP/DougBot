@@ -221,6 +221,22 @@ describe("skill-rules pure helpers (ADR 0133)", () => {
     );
     expect(heldByPersonRuleSkill(["Prefers dark mode in editor."], skillBodies)).toBe(false);
     expect(heldByPersonRuleSkill(["Short note"], skillBodies)).toBe(false);
+
+    // Exercise bounded significant-words cache eviction (>256 unique bodies) across ASCII and accented inputs.
+    for (let i = 0; i < 270; i++) {
+      const body = `Procedimento único número ${i}: validar relatório financeiro antes de publicar releases.`;
+      expect(
+        heldByPersonRuleSkill([`Validar relatorio financeiro antes de publicar releases numero ${i}`], [body]),
+      ).toBe(true);
+    }
+
+    // withReviewNote trims large trailing whitespace linearly without regex backtracking.
+    const started = performance.now();
+    const padded = `1. Lead with Summary.${" ".repeat(50_000)}\n`;
+    expect(withReviewNote(padded, "Keep bullets concise")).toBe(
+      "1. Lead with Summary.\n\n## Review notes\n\n- Keep bullets concise\n",
+    );
+    expect(performance.now() - started).toBeLessThan(100);
   });
 
   test("skillUpdateVerdict enforces house, ownership, locked, personal, editsAgent, reviewMode, and trust", () => {

@@ -34,13 +34,42 @@ export type KeyPurpose =
   | "account-tokens"
   | "wallet-recovery";
 
+const MAX_CACHED_MASTER_SECRETS = 8;
+
+interface DerivedKeyEntry {
+  readonly key: Buffer;
+  readonly hex: string;
+}
+
+/** Bounded HKDF cache: at most 8 master secrets × 17 purposes, never mutated by callers. */
+const derivedKeyCache = new Map<string, Map<KeyPurpose, DerivedKeyEntry>>();
+
+function deriveEntry(masterSecret: string, purpose: KeyPurpose): DerivedKeyEntry {
+  let byPurpose = derivedKeyCache.get(masterSecret);
+  if (!byPurpose) {
+    if (derivedKeyCache.size >= MAX_CACHED_MASTER_SECRETS) {
+      const oldest = derivedKeyCache.keys().next().value;
+      if (oldest !== undefined) derivedKeyCache.delete(oldest);
+    }
+    byPurpose = new Map();
+    derivedKeyCache.set(masterSecret, byPurpose);
+  }
+  let entry = byPurpose.get(purpose);
+  if (!entry) {
+    const key = Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
+    entry = { key, hex: key.toString("hex") };
+    byPurpose.set(purpose, entry);
+  }
+  return entry;
+}
+
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
-  return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
+  return deriveEntry(masterSecret, purpose).key;
 }
 
 /** A purpose-specific secret (hex) for libraries that take a string secret, e.g. Better Auth. */
 export function deriveSecret(masterSecret: string, purpose: KeyPurpose): string {
-  return deriveKey(masterSecret, purpose).toString("hex");
+  return deriveEntry(masterSecret, purpose).hex;
 }
 
 /**

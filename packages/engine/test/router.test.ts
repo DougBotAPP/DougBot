@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema, sql } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
 import { ProviderError, systemText, textOf } from "@dougbot/providers";
 import {
   buildRunContext,
@@ -1251,4 +1251,67 @@ describe("a question to each agent, then one fact they share", () => {
       expect(runs.flatMap((r) => r.pendingMessageIds)).not.toContain(second.id);
     });
   }
+});
+
+describe("routeMessage optimizations: author fallback, thread root bounds, and inverted name index", () => {
+  test("reuses author name from org members, falls back to DB when author left the org, and resolves v7 & v4 thread roots", async () => {
+    f = await setup();
+    const bruna = await addMember(f.db, f.org.id, "member", "Brúna Costa");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: bruna.id });
+
+    // UUIDv4 thread root (non-v7) must still be found by root lookup without partition bound exclusion.
+    const v4RootId = crypto.randomUUID();
+    await f.db.insert(schema.messages).values({
+      id: v4RootId,
+      orgId: f.org.id,
+      channelId: f.general.id,
+      authorType: "agent",
+      authorAgentId: f.agent.id,
+      body: "Relatório pronto em produção.",
+    });
+    const replyToV4 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: v4RootId,
+      author: { type: "person", userId: f.owner.id },
+      body: "Bruna, viu esse status do dev?",
+    });
+
+    const seen: RoutingInput[] = [];
+    const strategy: RouterStrategy = {
+      name: "spy",
+      async decide(input) {
+        seen.push(input);
+        return { agents: [{ agentId: f.agent.id, score: 0.9 }], needsAgent: 0.9 };
+      },
+    };
+    const res1 = await routeMessage(
+      { db: f.db, strategy, policy: { ...DEFAULT_ROUTER_POLICY, maxHops: 3 } },
+      { orgId: f.org.id, messageId: replyToV4.id },
+    );
+    expect(res1.selected).toEqual([f.agent.id]);
+    expect(seen[0]?.message.author).toBe("ana");
+    // Inverted name index matches accented member ("Brúna Costa") and agent ("@dev") in deterministic order.
+    expect(seen[0]?.message.names).toEqual(["Brúna Costa", "@dev"]);
+    expect(seen[0]?.thread[0]?.body).toBe("Relatório pronto em produção.");
+
+    // Remove Brúna from organizationMembers so she is absent from `people` (keeping her as agent owner so audienceSql
+    // still includes the candidate): the DB fallback must still resolve her display name.
+    const formerMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: bruna.id },
+      body: "alguém confere o deploy?",
+    });
+    await f.db.update(schema.agents).set({ ownerUserId: bruna.id }).where(eq(schema.agents.id, f.agent.id));
+    await f.db
+      .delete(schema.organizationMembers)
+      .where(and(eq(schema.organizationMembers.orgId, f.org.id), eq(schema.organizationMembers.userId, bruna.id)));
+    const res2 = await routeMessage(
+      { db: f.db, strategy, policy: { ...DEFAULT_ROUTER_POLICY, maxHops: 3 } },
+      { orgId: f.org.id, messageId: formerMsg.id },
+    );
+    expect(res2.selected).toEqual([f.agent.id]);
+    expect(seen[1]?.message.author).toBe("Brúna Costa");
+  });
 });

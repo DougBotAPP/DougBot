@@ -943,9 +943,55 @@ export const CLAUDE_CODE_ALIASES: Record<"fable" | "opus" | "sonnet" | "haiku", 
 /** Models a provider lists at run time (OpenRouter's, `openrouter.ts`), beside the fixed catalog. */
 let listed = new Map<string, ModelInfo>();
 
+const EMPTY_LISTED: [string, ModelInfo][] = [];
+const EMPTY_SIBLINGS: string[] = [];
+const CATALOG_CACHE_MAX = 256;
+const SIBLING_CACHE_MAX = 1024;
+
+let listedCache: [string, ModelInfo][] | undefined;
+let byProviderCache: Map<string, [string, ModelInfo][]> | undefined;
+const cheapModelCache = new Map<string, string | null>();
+const routerModelCache = new Map<string, string | null>();
+const tierModelCache: Record<ModelTier, Map<string, string | null>> = {
+  small: new Map(),
+  medium: new Map(),
+  large: new Map(),
+};
+const siblingModelsCache = new Map<string, string[]>();
+const introUntilMsCache = new Map<string, number>();
+
+function clearCatalogCaches() {
+  listedCache = undefined;
+  byProviderCache = undefined;
+  cheapModelCache.clear();
+  routerModelCache.clear();
+  tierModelCache.small.clear();
+  tierModelCache.medium.clear();
+  tierModelCache.large.clear();
+  siblingModelsCache.clear();
+  introUntilMsCache.clear();
+}
+
+function modelsOfProvider(provider: string): [string, ModelInfo][] {
+  if (!byProviderCache) {
+    byProviderCache = new Map();
+    for (const entry of listedModels()) {
+      const p = entry[1].provider;
+      let group = byProviderCache.get(p);
+      if (!group) {
+        group = [];
+        byProviderCache.set(p, group);
+      }
+      group.push(entry);
+    }
+  }
+  return byProviderCache.get(provider) ?? EMPTY_LISTED;
+}
+
 /** Replaces the models listed at run time. A catalog id is never shadowed. */
 export function setListedModels(models: Record<string, ModelInfo>) {
   listed = new Map(Object.entries(models).filter(([id]) => !Object.hasOwn(MODEL_CATALOG, id)));
+  clearCatalogCaches();
 }
 
 /**
@@ -1001,6 +1047,7 @@ export function setCustomModels(orgId: string, models: Record<string, ModelInfo>
   for (const [id, info] of Object.entries(models)) lastKnown.set(id, info);
   if (Object.keys(models).length === 0) custom.delete(orgId);
   else custom.set(orgId, new Map(Object.entries(models)));
+  siblingModelsCache.clear();
 }
 
 /** An organization's endpoint models, in the order they were set. */
@@ -1019,7 +1066,8 @@ export function modelInfo(model: string): ModelInfo | undefined {
 }
 
 /** Every model: the catalog's, then the listed ones in their list's order. */
-export const listedModels = (): [string, ModelInfo][] => [...Object.entries(MODEL_CATALOG), ...listed];
+export const listedModels = (): [string, ModelInfo][] =>
+  (listedCache ??= [...Object.entries(MODEL_CATALOG), ...listed]);
 
 /** What may stand before a model's id in a provider's words ("models/gemini-…", "zai-org/GLM-…"). */
 const MODEL_PATH = "(?:(?:models|google|anthropic|openai|deepseek|zai-org|z-ai|moonshotai|minimax|xiaomi|meta)/)*";
@@ -1031,9 +1079,10 @@ const MODEL_FAMILY =
   "(?:claude|gpt|gemini|deepseek)-(?=[a-z0-9.-]*?(?:\\d|\\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\\b))[a-z0-9]+(?:[.-][a-z0-9]+)*";
 
 let modelNames: RegExp | undefined;
-/** The catalog changed: its names are read again. */
+/** The catalog changed: its names and lookup indexes are read again. */
 export const forgetModelNames = () => {
   modelNames = undefined;
+  clearCatalogCaches();
 };
 const modelNamePattern = () => {
   const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
@@ -1064,13 +1113,23 @@ export function withoutModelNames(text: string): string {
  * one, else its recommended one (a line with no small model, like Kimi's).
  */
 export function cheapModelOf(provider: string): string | null {
-  const own = listedModels().filter(([, m]) => m.provider === provider);
-  return (own.find(([, m]) => m.cheap) ?? own.find(([, m]) => m.recommended))?.[0] ?? null;
+  const cached = cheapModelCache.get(provider);
+  if (cached !== undefined) return cached;
+  const own = modelsOfProvider(provider);
+  const found = (own.find(([, m]) => m.cheap) ?? own.find(([, m]) => m.recommended))?.[0] ?? null;
+  if (cheapModelCache.size >= CATALOG_CACHE_MAX) cheapModelCache.clear();
+  cheapModelCache.set(provider, found);
+  return found;
 }
 
 /** The provider's model for routing and the judge, never a large one: null for a line with none (Kimi). */
 export function routerModelOf(provider: string): string | null {
-  return listedModels().find(([, m]) => m.provider === provider && m.router)?.[0] ?? null;
+  const cached = routerModelCache.get(provider);
+  if (cached !== undefined) return cached;
+  const found = modelsOfProvider(provider).find(([, m]) => m.router)?.[0] ?? null;
+  if (routerModelCache.size >= CATALOG_CACHE_MAX) routerModelCache.clear();
+  routerModelCache.set(provider, found);
+  return found;
 }
 
 /**
@@ -1093,8 +1152,14 @@ export function nearestTier<T>(
 
 /** A provider's model for a tier (`nearestTier`); null when the provider has no tiered model. */
 export function modelForTier(provider: string, tier: ModelTier): string | null {
-  const own = listedModels().filter(([, m]) => m.provider === provider);
-  return nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+  const map = tierModelCache[tier];
+  const cached = map.get(provider);
+  if (cached !== undefined) return cached;
+  const own = modelsOfProvider(provider);
+  const found = nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+  if (map.size >= CATALOG_CACHE_MAX) map.clear();
+  map.set(provider, found);
+  return found;
 }
 
 /**
@@ -1103,12 +1168,17 @@ export function modelForTier(provider: string, tier: ModelTier): string | null {
  * with no tier (a workspace's endpoint, most of OpenRouter's list).
  */
 export function siblingModels(model: string): string[] {
+  const cached = siblingModelsCache.get(model);
+  if (cached !== undefined) return cached;
   const own = modelInfo(model);
-  if (!own?.tier) return [];
+  if (!own?.tier) return EMPTY_SIBLINGS;
   const at = MODEL_TIERS.indexOf(own.tier);
   const order = [...MODEL_TIERS.slice(0, at + 1).reverse(), ...MODEL_TIERS.slice(at + 1)];
-  const others = listedModels().filter(([id, m]) => id !== model && m.provider === own.provider && m.tier);
-  return order.flatMap((tier) => others.filter(([, m]) => m.tier === tier).map(([id]) => id));
+  const others = modelsOfProvider(own.provider).filter(([id, m]) => id !== model && m.tier);
+  const result = order.flatMap((tier) => others.filter(([, m]) => m.tier === tier).map(([id]) => id));
+  if (siblingModelsCache.size >= SIBLING_CACHE_MAX) siblingModelsCache.clear();
+  siblingModelsCache.set(model, result);
+  return result;
 }
 
 /** The model's context window in tokens (`DEFAULT_CONTEXT_WINDOW` when the catalog doesn't say). */
@@ -1160,6 +1230,16 @@ const tokensCost = (p: TokenPrices, u: ModelUsage) =>
   u.cacheWriteTokens * p.cacheWrite +
   (u.cacheWriteLongTokens ?? 0) * (LONG_CACHE_WRITE * p.input - p.cacheWrite);
 
+const introUntilMs = (until: string): number => {
+  let ms = introUntilMsCache.get(until);
+  if (ms === undefined) {
+    if (introUntilMsCache.size >= CATALOG_CACHE_MAX) introUntilMsCache.clear();
+    ms = Date.parse(until);
+    introUntilMsCache.set(until, ms);
+  }
+  return ms;
+};
+
 /**
  * What a call made at `at` pays per token: the introductory prices before their day, the off-peak ones outside
  * the peak hours. Budget reservations
@@ -1167,7 +1247,7 @@ const tokensCost = (p: TokenPrices, u: ModelUsage) =>
  * lasts; give them `at` too if that ever stops agents early.
  */
 export const pricesAt = (info: ModelInfo, at = new Date()) => {
-  if (info.intro && at.getTime() < Date.parse(info.intro.until)) return info.intro.prices;
+  if (info.intro && at.getTime() < introUntilMs(info.intro.until)) return info.intro.prices;
   return info.offPeak && !atPeak(info.offPeak.peakHoursUtc, at) ? info.offPeak.prices : info.prices;
 };
 

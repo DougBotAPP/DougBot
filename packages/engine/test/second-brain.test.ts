@@ -697,3 +697,20 @@ test("a late passage cannot expose a credential from a legacy note, even through
   expect(answer.text).not.toContain("abcdefg");
   expect(answer.itemIds).not.toContain(legacy.id);
 });
+
+test("memoryFocus handles NFD accents, repeated refs, and overlapping bare-word + ref queries without double-counting", () => {
+  const filler =
+    "A operação de logística e faturamento revisou métricas da região Sudeste com previsão para sexta-feira. ";
+  // NFD combining marks anywhere in a long doc still anchor accurately on accented terms.
+  const nfdText = `Relato\u0301rio de auditoria.\n${filler.repeat(120)}A cla\u0301usula de rescisa\u0303o foi aprovada pela diretoria financeira. ${filler.repeat(40)}`;
+  const nfdFocus = memoryFocus("Qual o status da cláusula de rescisão da diretoria financeira?");
+  expect(nfdFocus.excerpt(nfdText, 260)).toContain("diretoria financeira");
+
+  // Query containing both a bare word ("ord") and a ref sharing that prefix ("ORD-987654"):
+  // repeated ref picks the later passage with matching query terms, never double-counting "ord" inside "ORD-987654".
+  const repeatedDoc = `${filler.repeat(40)}Referência ORD-987654 aberta inicialmente. ${filler.repeat(80)}Correção final para ORD-987654: prazo alterado na diretoria financeira. ${filler.repeat(30)}`;
+  const overlapFocus = memoryFocus("ord ORD-987654 prazo diretoria financeira");
+  const excerpt = overlapFocus.excerpt(repeatedDoc, 260);
+  expect(excerpt).toContain("Correção final para ORD-987654");
+  expect(excerpt).toContain("diretoria financeira");
+});

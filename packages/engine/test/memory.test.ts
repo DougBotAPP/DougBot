@@ -1928,4 +1928,103 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
       expect(await notices()).toHaveLength(1);
     });
   });
+
+  test("reflectThread batch-upserts entity profiles (new, updated, duplicate keys) and indexes reactions via Map", async () => {
+    let reflectPrompt = "";
+    f = await setup({
+      reply: (req) => {
+        if (isReflect(req)) {
+          reflectPrompt = JSON.stringify(req.messages);
+          return {
+            chunks: [
+              JSON.stringify({
+                summary: "Batch reflection summary",
+                items: [
+                  {
+                    kind: "lesson",
+                    subject: "status formatting",
+                    content: "Keep status updates under five lines.",
+                    confidence: 0.9,
+                    sources: [refOf(req, "deployed staging")],
+                    about_agent: "dev",
+                    scope: "agent",
+                  },
+                ],
+                entities: [
+                  { name: "Stripe", type: "service", note: "Handles card billing in BRL", sources: [] },
+                  { name: "stripe", type: "service", note: "Webhook signing secret rotated monthly", sources: [] },
+                  { name: "Redis", type: "service", note: "Not used in core server", sources: [] },
+                  { name: "Postgres", type: "database", note: "Runs monthly partitions on messages", sources: [] },
+                  { name: "SecretSvc", type: "service", note: "api_key=sk-ant-1234567890abcdef1234", sources: [] },
+                ],
+              }),
+            ],
+          };
+        }
+        return { chunks: ["ok"] };
+      },
+    });
+    // Seed an existing Postgres entity profile so batch upsert covers both INSERT and unnest supersede UPDATE.
+    const existing = (
+      await consolidateItem(f.db, {
+        orgId: f.org.id,
+        kind: "entity_profile",
+        scopeType: "entity",
+        scopeId: "postgres",
+        subject: "postgres",
+        title: "Postgres (database)",
+        content: "- Primary datastore for all workspaces",
+        channelIds: [f.general.id],
+      })
+    ).item;
+
+    const root = await post(f, "Let's review our staging setup");
+    const agentReply = await agentSays(f, f.agent.id, "I deployed staging cleanly.", root.id);
+    await f.db.insert(schema.messageReactions).values([
+      { orgId: f.org.id, messageId: agentReply.id, userId: f.owner.id, reaction: "+1" },
+      { orgId: f.org.id, messageId: agentReply.id, userId: f.owner.id, reaction: "🎉" },
+    ]);
+
+    const res = await reflectThread(f.context, { orgId: f.org.id, threadRootId: root.id });
+    expect(res.skipped).toBeUndefined();
+    expect(reflectPrompt).toContain("👍 by ana");
+
+    // Pre-indexed reactions still attach human feedback evidence to agent-authored sources.
+    const [lesson] = await listContextItems(f.db, f.owner.id, f.org.id, { agentId: f.agent.id, kinds: ["lesson"] });
+    expect(
+      lesson?.evidence.some((e) => e.type === "human" && e.ref === `reaction:${agentReply.id}:${f.owner.id}`),
+    ).toBe(true);
+
+    const profiles = await f.db
+      .select()
+      .from(schema.contextItems)
+      .where(and(eq(schema.contextItems.orgId, f.org.id), eq(schema.contextItems.kind, "entity_profile")));
+    const active = profiles.filter((p) => p.status === "active" && p.supersededBy === null);
+    expect(active.map((p) => p.scopeId).sort()).toEqual(["postgres", "redis", "stripe"]);
+
+    const pgProfile = active.find((p) => p.scopeId === "postgres");
+    expect(pgProfile?.version).toBe(2);
+    expect(pgProfile?.content).toContain("Primary datastore for all workspaces");
+    expect(pgProfile?.content).toContain("Runs monthly partitions on messages");
+
+    const oldPg = profiles.find((p) => p.id === existing.id);
+    expect(oldPg?.status).toBe("archived");
+    expect(oldPg?.supersededBy).toBe(pgProfile?.id);
+
+    // Duplicate entity name in the same reflection folds both notes cleanly into one active row.
+    const stripeProfile = active.find((p) => p.scopeId === "stripe");
+    expect(stripeProfile?.content).toContain("Handles card billing in BRL");
+    expect(stripeProfile?.content).toContain("Webhook signing secret rotated monthly");
+
+    // Outbox search.index jobs enqueued for all inserted new rows AND superseded old rows.
+    const indexedIds = (
+      await f.db
+        .select({ payload: schema.outbox.payload })
+        .from(schema.outbox)
+        .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, "search.index")))
+    ).map((r) => (r.payload as { sourceId?: string }).sourceId);
+    for (const id of [...active.map((a) => a.id), existing.id]) {
+      expect(indexedIds).toContain(id);
+    }
+  });
 });

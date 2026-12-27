@@ -253,6 +253,26 @@ describe("the strategy in force (doug-0173)", () => {
       .where(and(eq(schema.contextItems.orgId, f.org.id), eq(schema.contextItems.status, "active")));
     expect(item).toMatchObject({ kind: "decision", agentId: null, pinned: true, channelIds: [], trust: "high" });
   });
+
+  test("listStrategies resolves multi-version history chains, caps history at HISTORY_SHOWN, and keeps per-subject order", async () => {
+    f = await setup({ contextTools: true });
+    for (let i = 1; i <= 8; i++) {
+      await decide({
+        about: "Loja Norte",
+        headline: `Plano v${i}`,
+        parts: [{ label: "Verba", value: `R$ ${i * 100}` }],
+        why: `Motivo v${i}`,
+      });
+    }
+    const [view] = await listStrategies(f.db, f.org.id, [f.general.id], "Loja Norte");
+    expect(view?.about).toBe("Loja Norte");
+    expect(view?.current).toMatchObject({ headline: "Plano v8", until: null, endedBecause: "" });
+    // 7 superseded versions exist, capped at HISTORY_SHOWN (6), newest first, each pointing at its successor's reason.
+    expect(view?.history).toHaveLength(6);
+    expect(view?.history[0]).toMatchObject({ headline: "Plano v7", endedBecause: "Motivo v8" });
+    expect(view?.history[0]?.until).toBe(view?.current?.since as string);
+    expect(view?.history.at(-1)).toMatchObject({ headline: "Plano v2", endedBecause: "Motivo v3" });
+  });
 });
 
 test("its tools come with a message about a strategy or a budget, never with a greeting", () => {

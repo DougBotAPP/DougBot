@@ -490,4 +490,85 @@ describe("a pass leaves no words on its step line", () => {
     expect(saidOf(events).join(" ")).toContain("Vou olhar os builds");
     expect(await agentMessages()).toEqual(["Dois na fila."]);
   });
+
+  test("loadReplyPolicy reads transcript flags via LATERAL jsonb_to_record for UUIDv7 and non-v7 trigger ids", async () => {
+    f = await setup();
+    const v7Msg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "alguém pode olhar?",
+    });
+    const [r1] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: v7Msg.id,
+        triggerMessageId: v7Msg.id,
+        trigger: "router",
+        hop: 1,
+        status: "running",
+        transcript: { answerOwed: true, passListed: true, catchUp: { mayPass: false }, requestMoot: false },
+      })
+      .returning();
+    expect(await loadReplyPolicy(f.db, f.org.id, r1?.id ?? "")).toEqual({
+      mayPass: false,
+      background: false,
+      listsPass: true,
+    });
+
+    // Null transcript + moot/catchUp flags + non-v7 (UUIDv4) trigger message id still resolves trigger metadata.
+    const v4Id = crypto.randomUUID();
+    await f.db.insert(schema.messages).values({
+      id: v4Id,
+      orgId: f.org.id,
+      channelId: f.general.id,
+      authorType: "person",
+      authorUserId: f.owner.id,
+      body: "pergunta em id v4",
+      meta: { replyTo: { author: { type: "agent", id: f.agent.id } } },
+    });
+    const [r2] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: v4Id,
+        triggerMessageId: v4Id,
+        trigger: "router",
+        hop: 1,
+        status: "running",
+        transcript: null,
+      })
+      .returning();
+    expect(await loadReplyPolicy(f.db, f.org.id, r2?.id ?? "")).toEqual({
+      mayPass: false,
+      background: false,
+      listsPass: false,
+    });
+
+    const [r3] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: v7Msg.id,
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "mention",
+        hop: 1,
+        status: "running",
+        transcript: { requestMoot: true, catchUp: { mayPass: false } },
+      })
+      .returning();
+    // Moot request allows passing, without adding `pass` to a run that started without it.
+    expect(await loadReplyPolicy(f.db, f.org.id, r3?.id ?? "")).toEqual({
+      mayPass: true,
+      background: false,
+      listsPass: false,
+    });
+  });
 });

@@ -7,6 +7,7 @@ import {
   type Executor,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lte,
@@ -883,15 +884,23 @@ export async function routeMessage(
 ): Promise<RouteResult> {
   const { db } = deps;
   // A workspace on hold, suspended or being deleted asks no strategy (Jev bills the server): nobody answers there now.
-  const refusal = await standingRefusal(db, input.orgId);
+  // Run the initial independent reads in parallel while preserving the exact early-exit order.
+  const [refusal, hold, stored, [already]] = await Promise.all([
+    standingRefusal(db, input.orgId),
+    billingHold(db, input.orgId),
+    getMessage(db, input.orgId, input.messageId),
+    db
+      .select({ id: routingDecisions.id })
+      .from(routingDecisions)
+      .where(eq(routingDecisions.messageId, input.messageId)),
+  ]);
   const paused = {
     runs: [],
     skipped: refusal instanceof OrgDeletingError ? "org_deleting" : "org_paused",
   } as const satisfies RouteResult;
   // Waiting for its first plan: a person's message reaches the candidates, to be kept for after it (`no_ai`).
-  const waitsForPlan = (await billingHold(db, input.orgId)) === "payment";
+  const waitsForPlan = hold === "payment";
   if (refusal && !waitsForPlan) return paused;
-  const stored = await getMessage(db, input.orgId, input.messageId);
   if (!stored) return { runs: [], skipped: "message_missing" };
   // An integration app's message (ADR 0251) is routed as a person's, with the app as its author here (`app:<id>`,
   // never a user id): its own earlier messages are its talk, nobody else's are, and nobody is behind it.
@@ -913,13 +922,9 @@ export async function routeMessage(
         singleAgentMinScore: undefined,
       }
     : deps.policy;
+  if (already) return { runs: [], skipped: "already_routed" };
   // The person behind it (`authority.ts`): the author, or for an agent's message the person behind its run.
   const personId = byAgent ? await requesterOf(db, message) : app ? null : message.authorUserId;
-  const [already] = await db
-    .select({ id: routingDecisions.id })
-    .from(routingDecisions)
-    .where(eq(routingDecisions.messageId, message.id));
-  if (already) return { runs: [], skipped: "already_routed" };
 
   const rows = await db
     .select({
@@ -975,16 +980,24 @@ export async function routeMessage(
   // Channel lead resolution (docs/adr/doug-0097-channel-lead-and-context.md §1, §2):
   // - Suppressed completely on `forSomeoneElse` (released from a run, ADR 0112).
   // - On an agent's own message (`byAgent`), an active lead suppresses spontaneous agent chime-ins.
-  let leadAgentId: string | null = null;
+  // For person messages not waiting for a plan, `hasAi` and `platformCapReached` are independent of lead resolution.
+  const checkAiEarly = !waitsForPlan && !byAgent;
+  const [resolvedLead, earlyHasAi, earlyPlatformCap] = await Promise.all([
+    !options.forSomeoneElse
+      ? resolveChannelLead(db, {
+          orgId: message.orgId,
+          channelId: message.channelId,
+          authorUserId: byAgent ? personId : message.authorUserId,
+          ...(byAgent ? {} : { candidates: candidates.map((c) => ({ id: c.agentId })) }),
+          outOfOffice: outSet,
+          ...(deps.ai ? { ai: deps.ai } : {}),
+        })
+      : Promise.resolve(null),
+    checkAiEarly && deps.hasAi ? deps.hasAi(message.orgId) : Promise.resolve(true),
+    checkAiEarly && deps.platformCapReached ? deps.platformCapReached(message.orgId) : Promise.resolve(false),
+  ]);
+  let leadAgentId: string | null = resolvedLead;
   if (!options.forSomeoneElse) {
-    leadAgentId = await resolveChannelLead(db, {
-      orgId: message.orgId,
-      channelId: message.channelId,
-      authorUserId: byAgent ? personId : message.authorUserId,
-      ...(byAgent ? {} : { candidates: candidates.map((c) => ({ id: c.agentId })) }),
-      outOfOffice: outSet,
-      ...(deps.ai ? { ai: deps.ai } : {}),
-    });
     if (leadAgentId && deps.outOfOffice && !candidates.some((c) => c.agentId === leadAgentId)) {
       const leadOut = await deps.outOfOffice(message.orgId, [leadAgentId]).catch(() => new Set<string>());
       if (leadOut.has(leadAgentId)) leadAgentId = null;
@@ -1016,8 +1029,17 @@ export async function routeMessage(
   // No AI anywhere in the organization: nobody could answer, whatever the strategy (Jev only scores, so it
   // never misses a key). Stored as `no_ai`, which "Responder agora" routes again once an AI is connected.
   if (waitsForPlan) return { ...(await unrouted(NO_AI, KEPT_ON_HOLD)), held: true };
-  if (deps.hasAi && !(await deps.hasAi(message.orgId))) return unrouted(NO_AI);
-  if (await deps.platformCapReached?.(message.orgId)) return unrouted(PLATFORM_CAP);
+  if (checkAiEarly) {
+    if (!earlyHasAi) return unrouted(NO_AI);
+    if (earlyPlatformCap) return unrouted(PLATFORM_CAP);
+  } else {
+    const [hasAi, platformCap] = await Promise.all([
+      deps.hasAi ? deps.hasAi(message.orgId) : Promise.resolve(true),
+      deps.platformCapReached ? deps.platformCapReached(message.orgId) : Promise.resolve(false),
+    ]);
+    if (!hasAi) return unrouted(NO_AI);
+    if (platformCap) return unrouted(PLATFORM_CAP);
+  }
   const quietMs = byAgent ? 0 : (deps.quietMs ?? 0);
   if (quietMs > 0) {
     const end = message.createdAt.getTime() + quietMs;
@@ -1042,11 +1064,6 @@ export async function routeMessage(
     }
     if (await continuedSoon(db, message, quietMs)) return { runs: [], skipped: "continued" };
   }
-  const [channel] = await db
-    .select({ id: channels.id, name: channels.name, topic: channels.topic })
-    .from(channels)
-    .where(and(eq(channels.id, message.channelId), eq(channels.orgId, message.orgId)));
-  if (!channel) return { runs: [], skipped: "message_missing" };
   const historyOf = (where: ReturnType<typeof and>) =>
     db
       .select({
@@ -1080,7 +1097,12 @@ export async function routeMessage(
         and(eq(routingDecisions.orgId, messages.orgId), eq(routingDecisions.messageId, messages.id)),
       )
       .where(and(eq(messages.orgId, message.orgId), eq(messages.channelId, message.channelId), where));
-  const [history, [root], people, personal] = await Promise.all([
+  const rootBounds = message.threadId ? uuidV7Bounds(message.threadId) : null;
+  const [[channel], history, [root], people, personal] = await Promise.all([
+    db
+      .select({ id: channels.id, name: channels.name, topic: channels.topic })
+      .from(channels)
+      .where(and(eq(channels.id, message.channelId), eq(channels.orgId, message.orgId))),
     historyOf(
       and(
         isNull(messages.deletedAt),
@@ -1094,7 +1116,17 @@ export async function routeMessage(
       .orderBy(desc(messages.createdAt))
       .limit(ROUTER_SLICE.messages),
     // A reply in a thread: the message it is under is what the thread is about, however long ago.
-    message.threadId ? historyOf(and(eq(messages.id, message.threadId), isNull(messages.deletedAt))) : [],
+    // UUIDv7 ±1 day created_at bounds let Postgres prune monthly `messages` partitions directly.
+    message.threadId
+      ? historyOf(
+          and(
+            eq(messages.id, message.threadId),
+            isNull(messages.deletedAt),
+            rootBounds ? gte(messages.createdAt, rootBounds.from) : undefined,
+            rootBounds ? lte(messages.createdAt, rootBounds.to) : undefined,
+          ),
+        )
+      : [],
     db
       .select({ id: users.id, name: users.name, handle: organizationMembers.handle })
       .from(organizationMembers)
@@ -1103,6 +1135,7 @@ export async function routeMessage(
     // A personal workspace (ADR 0159): the person mostly talks to their agents, not to other people.
     isPersonalWorkspace(db, message.orgId),
   ]);
+  if (!channel) return { runs: [], skipped: "message_missing" };
   // The person's messages right before this one, here, each within the quiet period of the next and one the
   // router decides on itself (`routable`): decided with it, as one message (their own jobs stopped as `continued`).
   const run: typeof history = [];
@@ -1139,7 +1172,10 @@ export async function routeMessage(
 
   // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
   // connection is never named: the router's reason is read by the whole conversation.
-  const [granted, connections] = await Promise.all([
+  // Reuse the author's name from `people` when present, falling back to a DB read in parallel only when absent.
+  const memberAuthor = !app && message.authorUserId ? people.find((p) => p.id === message.authorUserId) : undefined;
+  const candidateAgentIds = candidates.map((c) => c.agentId);
+  const [granted, connections, machineOf, authorFallback] = await Promise.all([
     db
       .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
       .from(agentScopes)
@@ -1151,15 +1187,7 @@ export async function routeMessage(
           isNull(connectorConnections.ownerUserId),
         ),
       )
-      .where(
-        and(
-          eq(agentScopes.orgId, message.orgId),
-          inArray(
-            agentScopes.agentId,
-            candidates.map((c) => c.agentId),
-          ),
-        ),
-      ),
+      .where(and(eq(agentScopes.orgId, message.orgId), inArray(agentScopes.agentId, candidateAgentIds))),
     db
       .select({ label: connectorConnections.label })
       .from(connectorConnections)
@@ -1170,6 +1198,20 @@ export async function routeMessage(
           isNull(connectorConnections.ownerUserId),
         ),
       ),
+    // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
+    agentMachines(db, message.orgId, candidateAgentIds).catch(() => new Map<string, TeamMachine>()),
+    app
+      ? Promise.resolve([{ name: app.name }])
+      : memberAuthor
+        ? Promise.resolve([{ name: memberAuthor.name }])
+        : message.authorUserId
+          ? db.select({ name: users.name }).from(users).where(eq(users.id, message.authorUserId))
+          : message.authorAgentId
+            ? db
+                .select({ name: sql<string>`'@' || ${agents.handle}` })
+                .from(agents)
+                .where(eq(agents.id, message.authorAgentId))
+            : Promise.resolve([] as { name: string }[]),
   ]);
   const orgApps = connections.map((c) => c.label);
   for (const c of candidates) {
@@ -1178,12 +1220,6 @@ export async function routeMessage(
       orgApps,
     );
   }
-  // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
-  const machineOf = await agentMachines(
-    db,
-    message.orgId,
-    candidates.map((c) => c.agentId),
-  ).catch(() => new Map<string, TeamMachine>());
   if (new Set([...machineOf.values()].map((m) => m.id)).size >= 2) {
     for (const c of candidates) {
       const m = machineOf.get(c.agentId);
@@ -1199,16 +1235,7 @@ export async function routeMessage(
     candidates = candidates.filter((c) => !spoke.has(c.agentId));
     if (candidates.length === 0) return { runs: [], skipped: "no_candidates" };
   }
-  const [author] = app
-    ? [{ name: app.name }]
-    : message.authorUserId
-      ? await db.select({ name: users.name }).from(users).where(eq(users.id, message.authorUserId))
-      : message.authorAgentId
-        ? await db
-            .select({ name: sql<string>`'@' || ${agents.handle}` })
-            .from(agents)
-            .where(eq(agents.id, message.authorAgentId))
-        : [];
+  const [author] = authorFallback;
 
   const before = history.filter((m) => !run.includes(m));
   const candidateIds = new Set(candidates.map((c) => c.agentId));
@@ -1221,12 +1248,16 @@ export async function routeMessage(
       keys: [c.handle, firstWord(c.name)],
     })),
   ];
+  const seenNameable = new Set(nameable.map((n) => n.id));
   for (const m of [...history, ...(root ? [root] : [])]) {
-    if (m.authorAgentId && m.agentHandle && !nameable.some((n) => n.id === m.authorAgentId))
+    if (m.authorAgentId && m.agentHandle && !seenNameable.has(m.authorAgentId)) {
+      seenNameable.add(m.authorAgentId);
       nameable.push({ id: m.authorAgentId, label: `@${m.agentHandle}`, agent: true, keys: [m.agentHandle] });
+    }
   }
+  const matchNames = buildNameIndex(nameable);
   const namesOf = (m: { body: string; authorUserId: string | null; authorAgentId: string | null }) =>
-    namesIn(m.body, nameable, m.authorUserId ?? m.authorAgentId);
+    matchNames(m.body, m.authorUserId ?? m.authorAgentId);
 
   // Conversation continuity: within the window, the agent that spoke last here, or the one this
   // person addressed in their previous message, is who a follow-up without a mention is for.
@@ -1974,18 +2005,67 @@ interface Nameable {
   keys: string[];
 }
 
-/** Lower case, no accents: how names are compared with a message's words. */
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const UUIDV7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PARTITION_PAD_MS = 86_400_000;
+
+/** Derives a ±1 day `created_at` window from a UUIDv7 id so Postgres prunes monthly `messages` partitions. */
+function uuidV7Bounds(id: string): { from: Date; to: Date } | null {
+  if (!UUIDV7_PATTERN.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms)) return null;
+  return { from: new Date(ms - PARTITION_PAD_MS), to: new Date(ms + PARTITION_PAD_MS) };
+}
+
+/** Lower case, no accents: how names are compared with a message's words (ASCII fast-path avoids NFD). */
+const NON_ASCII = /\P{ASCII}/u;
+const fold = (text: string) =>
+  NON_ASCII.test(text) ? text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase() : text.toLowerCase();
 const firstWord = (text: string) => fold(text).match(/[\p{L}\p{N}]+/u)?.[0] ?? "";
 
 /**
- * Who `body` names besides `authorId`, by @ or by name: a whole first name or handle, any case and accent
- * ("boa noite BRÚNA" names Bruna).
+ * Pre-indexes `nameable` keys once per routing call so matching each message's words runs in O(W) instead of
+ * scanning and NFD-folding every workspace member on every message.
  */
-function namesIn(body: string, nameable: Nameable[], authorId: string | null): Nameable[] {
-  const text = fold(body);
-  const words = new Set([...(text.match(/[\p{L}\p{N}]+/gu) ?? []), ...(text.match(/[\p{L}\p{N}_-]+/gu) ?? [])]);
-  return nameable.filter((n) => n.id !== authorId && n.keys.some((k) => k.length > 1 && words.has(fold(k))));
+function buildNameIndex(nameable: Nameable[]) {
+  const index = new Map<string, Nameable[]>();
+  const order = new Map<Nameable, number>();
+  for (const [i, n] of nameable.entries()) {
+    order.set(n, i);
+    for (const raw of n.keys) {
+      if (raw.length <= 1) continue;
+      const k = fold(raw);
+      let list = index.get(k);
+      if (!list) {
+        list = [];
+        index.set(k, list);
+      }
+      if (list[list.length - 1] !== n) list.push(n);
+    }
+  }
+  return (body: string, authorId: string | null): Nameable[] => {
+    const text = fold(body);
+    const matched = new Set<Nameable>();
+    const addKey = (word: string) => {
+      const list = index.get(word);
+      if (!list) return;
+      for (const n of list) {
+        if (n.id !== authorId) matched.add(n);
+      }
+    };
+    const tokens = text.match(/[\p{L}\p{N}_-]+/gu);
+    if (tokens) {
+      for (const tok of tokens) {
+        addKey(tok);
+        if (tok.includes("_") || tok.includes("-")) {
+          for (const sub of tok.split(/[_-]+/)) {
+            if (sub) addKey(sub);
+          }
+        }
+      }
+    }
+    if (matched.size <= 1) return [...matched];
+    return [...matched].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  };
 }
 
 /** A short message without a mention ("and now?"): by length only. */

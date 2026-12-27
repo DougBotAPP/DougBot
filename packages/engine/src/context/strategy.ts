@@ -296,32 +296,50 @@ export async function listStrategies(
     .limit(500);
   const groups = new Map<string, typeof rows>();
   for (const row of rows) {
-    const key = [row.item.subjectKey, ...row.item.channelIds].join("|");
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const key =
+      row.item.channelIds.length === 0
+        ? row.item.subjectKey
+        : `${row.item.subjectKey}|${row.item.channelIds.join("|")}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = [];
+      groups.set(key, group);
+    }
+    group.push(row);
   }
-  return [...groups].flatMap(([key, versions]) => {
-    const views = versions.flatMap(({ item, name }): StrategyVersion[] => {
+  const viewsOut: StrategyView[] = [];
+  for (const [key, versions] of groups) {
+    const byId = new Map<string, (typeof rows)[number]["item"]>();
+    for (const v of versions) {
+      byId.set(v.item.id, v.item);
+    }
+    let current: StrategyVersion | null = null;
+    const history: StrategyVersion[] = [];
+    for (const { item, name } of versions) {
       const s = item.strategy;
-      if (!s) return [];
-      const next = item.supersededBy ? versions.find((v) => v.item.id === item.supersededBy)?.item : undefined;
-      return [
-        {
-          id: item.id,
-          headline: s.headline,
-          parts: s.parts,
-          why: s.why,
-          by: name,
-          since: item.createdAt.toISOString(),
-          until: item.supersededBy ? (next?.createdAt ?? item.updatedAt).toISOString() : null,
-          endedBecause: next?.strategy?.why ?? "",
-        },
-      ];
-    });
-    const current = views.find((v) => v.until === null) ?? null;
-    const history = views.filter((v) => v.until !== null).slice(0, HISTORY_SHOWN);
-    const named = versions.find((v) => v.item.id === (current ?? history[0])?.id)?.item.strategy;
-    return named ? [{ key, about: named.about, current, history }] : [];
-  });
+      if (!s) continue;
+      const next = item.supersededBy ? byId.get(item.supersededBy) : undefined;
+      const view: StrategyVersion = {
+        id: item.id,
+        headline: s.headline,
+        parts: s.parts,
+        why: s.why,
+        by: name,
+        since: item.createdAt.toISOString(),
+        until: item.supersededBy ? (next?.createdAt ?? item.updatedAt).toISOString() : null,
+        endedBecause: next?.strategy?.why ?? "",
+      };
+      if (view.until === null) {
+        if (!current) current = view;
+      } else if (history.length < HISTORY_SHOWN) {
+        history.push(view);
+      }
+    }
+    const leadId = (current ?? history[0])?.id;
+    const named = leadId ? byId.get(leadId)?.strategy : undefined;
+    if (named) viewsOut.push({ key, about: named.about, current, history });
+  }
+  return viewsOut;
 }
 
 /** Whose strategies a reply shows (`show_strategy`): their data as it was, the apps read what holds now. */
