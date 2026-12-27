@@ -64,18 +64,24 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 const NS = "http://www.w3.org/2000/svg";
+const DEFAULT_ICON_SIZE = 16;
+const TEMPLATE_CACHE = new WeakMap<Document, Map<IconName, SVGSVGElement>>();
 
-export function icon(name: IconName, size = 16): SVGSVGElement {
-  const svg = document.createElementNS(NS, "svg");
+function buildIconTemplate(doc: Document, name: IconName): SVGSVGElement {
+  const svg = doc.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
+  svg.setAttribute("width", String(DEFAULT_ICON_SIZE));
+  svg.setAttribute("height", String(DEFAULT_ICON_SIZE));
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", `icon icon--${name}`);
   if (name === "stop") {
-    const r = document.createElementNS(NS, "rect");
-    for (const [k, v] of Object.entries({ x: "7", y: "7", width: "10", height: "10", rx: "2", fill: "currentColor" }))
-      r.setAttribute(k, v);
+    const r = doc.createElementNS(NS, "rect");
+    r.setAttribute("x", "7");
+    r.setAttribute("y", "7");
+    r.setAttribute("width", "10");
+    r.setAttribute("height", "10");
+    r.setAttribute("rx", "2");
+    r.setAttribute("fill", "currentColor");
     svg.append(r);
     return svg;
   }
@@ -86,14 +92,36 @@ export function icon(name: IconName, size = 16): SVGSVGElement {
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   for (const d of PATHS[name]) {
-    const p = document.createElementNS(NS, "path");
+    const p = doc.createElementNS(NS, "path");
     p.setAttribute("d", d);
     svg.append(p);
   }
   if (name === "mark") {
-    const c = document.createElementNS(NS, "circle");
-    for (const [k, v] of Object.entries({ cx: "12", cy: "10", r: "2.4" })) c.setAttribute(k, v);
+    const c = doc.createElementNS(NS, "circle");
+    c.setAttribute("cx", "12");
+    c.setAttribute("cy", "10");
+    c.setAttribute("r", "2.4");
     svg.append(c);
+  }
+  return svg;
+}
+
+export function icon(name: IconName, size = DEFAULT_ICON_SIZE): SVGSVGElement {
+  let byDoc = TEMPLATE_CACHE.get(document);
+  if (!byDoc) {
+    byDoc = new Map<IconName, SVGSVGElement>();
+    TEMPLATE_CACHE.set(document, byDoc);
+  }
+  let template = byDoc.get(name);
+  if (!template) {
+    template = buildIconTemplate(document, name);
+    byDoc.set(name, template);
+  }
+  const svg = template.cloneNode(true) as SVGSVGElement;
+  if (size !== DEFAULT_ICON_SIZE) {
+    const px = String(size);
+    svg.setAttribute("width", px);
+    svg.setAttribute("height", px);
   }
   return svg;
 }

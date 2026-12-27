@@ -16,6 +16,7 @@ import { appVersion } from "./version";
 
 type Env = Record<string, string | undefined>;
 
+const execFileAsync = promisify(execFile);
 const program = () => join(nativeBundleDir(), "web", "install", "doug.js");
 /** Which version of the app put it there: an update of the app brings its own, a `doug update` in between stays. */
 const versionFile = (env: Env) => join(programDir(env), "app-version");
@@ -47,7 +48,7 @@ export async function setDougCommand(on: boolean, env: Env = process.env): Promi
   const runner = runnerBinary();
   const file = join(programDir(env), "doug.js");
   if (runner && existsSync(file)) {
-    await promisify(execFile)(runner, [file, "uninstall", "--json"], {
+    await execFileAsync(runner, [file, "uninstall", "--json"], {
       cwd: programDir(env),
       env: { ...env, BUN_BE_BUN: "1" } as NodeJS.ProcessEnv,
       timeout: 20_000,
@@ -61,13 +62,14 @@ export async function setDougCommand(on: boolean, env: Env = process.env): Promi
 
 /** After an update of the app: the program it carries, and where the app is now. */
 export function refreshDougCommand(env: Env = process.env): void {
-  if (!dougCommand(env)?.path) return;
   let from = "";
   try {
     from = readFileSync(versionFile(env), "utf8");
   } catch {
-    // Put there by the installer of the site: its server updates it.
+    // Put there by the installer of the site (or never installed): skip PATH scan.
     return;
   }
-  if (from !== appVersion()) put(env);
+  if (from === appVersion()) return;
+  if (!dougCommand(env)?.path) return;
+  put(env);
 }

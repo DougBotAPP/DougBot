@@ -10,7 +10,7 @@ import type { OpeningCut } from "@dougbot/ui/blocks/spec";
 import { useEventListener } from "expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, Text, useReducedMotion } from "@/ui";
@@ -18,14 +18,15 @@ import { useAppInFront } from "@/ui/motion/light";
 import { ownSource } from "../review/media";
 import { useColors, useOrgId } from "../shared/hooks";
 
-function Clip({ url, clip, preview }: { url: string; clip: OpeningCut; preview?: OpeningPreview }) {
+const Clip = memo(function Clip({ url, clip, preview }: { url: string; clip: OpeningCut; preview?: OpeningPreview }) {
   const source = useMemo(() => ownSource(url), [url]);
   const player = useVideoPlayer(source, (video) => {
     video.muted = true;
-    video.timeUpdateEventInterval = 0.05;
+    video.timeUpdateEventInterval = 0;
   });
   const { take = -1, playing, fail } = preview ?? {};
   const [ready, setReady] = useState(-1);
+  const active = Boolean(playing && ready === take);
   useEffect(() => {
     let prepared = false;
     const prepare = () => {
@@ -41,14 +42,15 @@ function Clip({ url, clip, preview }: { url: string; clip: OpeningCut; preview?:
     return () => listener.remove();
   }, [player, clip, take, fail]);
   useEffect(() => {
-    if (playing && ready === take) player.play();
+    player.timeUpdateEventInterval = active ? 0.05 : 0;
+    if (active) player.play();
     else player.pause();
-  }, [player, playing, ready, take]);
+  }, [player, active]);
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
-    if (playing && ready === take) preview?.tick(currentTime);
+    if (active) preview?.tick(currentTime);
   });
   useEventListener(player, "playToEnd", () => {
-    if (playing && ready === take) preview?.next();
+    if (active) preview?.next();
   });
   return (
     <VideoView
@@ -63,7 +65,7 @@ function Clip({ url, clip, preview }: { url: string; clip: OpeningCut; preview?:
       ]}
     />
   );
-}
+});
 
 export function OpeningStudio(props: OpeningProps) {
   const api = useApi();

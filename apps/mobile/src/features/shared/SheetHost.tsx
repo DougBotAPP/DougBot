@@ -29,15 +29,20 @@ export function SheetHostProvider({ children }: { children: ReactNode }) {
   const [content, setContent] = useState<ReactNode>(null);
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
+  const isOpen = useRef(false);
   const onClosed = useRef<(() => void) | null>(null);
   const listeners = useRef(new Set<(open: boolean) => void>());
   // What waits for the sheet to be gone; dropped with the screen.
   const [afterGone] = useState(createAfterGone);
   useEffect(() => () => afterGone.drop(), [afterGone]);
-  const gone = afterGone.gone;
+  const gone = useCallback(() => {
+    if (!isOpen.current) setContent(null);
+    afterGone.gone();
+  }, [afterGone]);
   // `then` only when a function: the scrim's press passes its event here.
   const close = useCallback(
     (then?: unknown) => {
+      isOpen.current = false;
       afterGone.closing(typeof then === "function" ? (then as () => void) : undefined);
       setOpen(false);
       for (const l of listeners.current) l(false);
@@ -50,6 +55,7 @@ export function SheetHostProvider({ children }: { children: ReactNode }) {
   const host = useMemo<SheetHost>(
     () => ({
       open: (next, options) => {
+        isOpen.current = true;
         for (const l of listeners.current) l(true);
         setContent(next);
         setSolid(Boolean(options?.solid));
@@ -71,7 +77,7 @@ export function SheetHostProvider({ children }: { children: ReactNode }) {
     <SheetContext.Provider value={host}>
       {children}
       <Sheet open={open} onClose={close} solid={solid} onGone={gone}>
-        <View style={styles.in}>{content}</View>
+        {content !== null ? <View style={styles.in}>{content}</View> : null}
       </Sheet>
     </SheetContext.Provider>
   );

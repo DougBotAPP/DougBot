@@ -328,25 +328,23 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     void open();
   });
 
-  const deleteModal = (
+  const deleteModal = deletingAccount ? (
     <Modal
-      visible={deletingAccount}
+      visible
       animationType="slide"
       presentationStyle="pageSheet"
       supportedOrientations={["portrait", "landscape"]}
       onRequestClose={() => setDeletingAccount(false)}
     >
-      {deletingAccount ? (
-        <GestureHandlerRootView style={[styles.screen, { backgroundColor: c.bg }]}>
-          <SafeAreaProvider>
-            <ToastHost>
-              <DeleteAccountScreen onClose={() => setDeletingAccount(false)} />
-            </ToastHost>
-          </SafeAreaProvider>
-        </GestureHandlerRootView>
-      ) : null}
+      <GestureHandlerRootView style={[styles.screen, { backgroundColor: c.bg }]}>
+        <SafeAreaProvider>
+          <ToastHost>
+            <DeleteAccountScreen onClose={() => setDeletingAccount(false)} />
+          </ToastHost>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </Modal>
-  );
+  ) : null;
 
   const loadFailed = settings.error ?? agents.error;
   if (!me.data || !known || screen === "open" || (creating && orgId && screen === "template"))

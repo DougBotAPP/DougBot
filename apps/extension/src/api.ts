@@ -14,14 +14,48 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiCallOptions {
+  signal?: AbortSignal;
+}
+
 export interface Api {
   origin: string;
-  get<T>(path: string): Promise<T>;
-  send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, json?: unknown): Promise<T>;
+  get<T>(path: string, options?: ApiCallOptions): Promise<T>;
+  send<T>(
+    method: "POST" | "PUT" | "PATCH" | "DELETE",
+    path: string,
+    json?: unknown,
+    options?: ApiCallOptions,
+  ): Promise<T>;
+}
+
+const REQUEST_TIMEOUT_MS = 20_000;
+
+interface InflightGet {
+  promise: Promise<unknown>;
+  controller: AbortController;
+  waiters: number;
 }
 
 export function createApi(origin: string): Api {
-  async function call<T>(method: string, path: string, json?: unknown): Promise<T> {
+  const inflightGets = new Map<string, InflightGet>();
+
+  async function execute<T>(
+    method: string,
+    path: string,
+    json: unknown,
+    controller: AbortController,
+    callerSignal?: AbortSignal,
+  ): Promise<T> {
+    if (callerSignal?.aborted) {
+      throw new ApiError(0, "aborted", callerSignal.reason instanceof Error ? callerSignal.reason.message : "Aborted");
+    }
+    const timer = setTimeout(
+      () => controller.abort(new DOMException("Request timed out", "TimeoutError")),
+      REQUEST_TIMEOUT_MS,
+    );
+    const onAbort = () => controller.abort(callerSignal?.reason);
+    callerSignal?.addEventListener("abort", onAbort, { once: true });
     let res: Response;
     try {
       res = await fetch(`${origin}/api/app${path}`, {
@@ -29,10 +63,14 @@ export function createApi(origin: string): Api {
         credentials: "include",
         headers: json === undefined ? {} : { "content-type": "application/json" },
         ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-        signal: AbortSignal.timeout(20_000),
+        signal: controller.signal,
       });
     } catch (error) {
-      throw new ApiError(0, "network", error instanceof Error ? error.message : String(error));
+      const code = callerSignal?.aborted ? "aborted" : "network";
+      throw new ApiError(0, code, error instanceof Error ? error.message : String(error));
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onAbort);
     }
     if (res.status === 204) return undefined as T;
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
@@ -41,10 +79,63 @@ export function createApi(origin: string): Api {
     }
     return body as T;
   }
+
+  function get<T>(path: string, options?: ApiCallOptions): Promise<T> {
+    const signal = options?.signal;
+    if (signal?.aborted) {
+      return Promise.reject(
+        new ApiError(0, "aborted", signal.reason instanceof Error ? signal.reason.message : "Aborted"),
+      );
+    }
+    let entry = inflightGets.get(path);
+    if (!entry) {
+      const controller = new AbortController();
+      const promise = execute<T>("GET", path, undefined, controller).finally(() => {
+        if (inflightGets.get(path) === entry) inflightGets.delete(path);
+      });
+      entry = { promise, controller, waiters: 0 };
+      inflightGets.set(path, entry);
+    }
+    entry.waiters++;
+    const current = entry;
+    if (!signal) {
+      return current.promise.finally(() => {
+        current.waiters = Math.max(0, current.waiters - 1);
+      }) as Promise<T>;
+    }
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        current.waiters = Math.max(0, current.waiters - 1);
+        if (current.waiters === 0) current.controller.abort(signal.reason);
+        reject(new ApiError(0, "aborted", signal.reason instanceof Error ? signal.reason.message : "Aborted"));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      current.promise.then(
+        (value) => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener("abort", onAbort);
+          current.waiters = Math.max(0, current.waiters - 1);
+          resolve(value as T);
+        },
+        (error) => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener("abort", onAbort);
+          current.waiters = Math.max(0, current.waiters - 1);
+          reject(error);
+        },
+      );
+    });
+  }
+
   return {
     origin,
-    get: (path) => call("GET", path),
-    send: (method, path, json) => call(method, path, json),
+    get,
+    send: (method, path, json, options) => execute(method, path, json, new AbortController(), options?.signal),
   };
 }
 

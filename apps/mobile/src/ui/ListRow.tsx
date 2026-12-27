@@ -156,9 +156,14 @@ export const ListRow = memo(function ListRow({
   const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
-  const groupPreview = useConvoPreview();
   const direct = convo === "direct" || convo === "stacked";
-  const convoPreview = direct ? directPreview(appScale) : groupPreview;
+  const convoPreview = convo
+    ? direct
+      ? directPreview(appScale)
+      : appScale === 1
+        ? CONVO_PREVIEW
+        : scaleMetrics(15, 20, appScale)
+    : undefined;
   // A conversation's name and time are set sizes, grown by the person's text size as a variant would be.
   const nameSize = direct ? DIRECT_NAME : CONVO_NAME;
   const convoName = convo ? scaleMetrics(nameSize.fontSize, nameSize.lineHeight, appScale) : null;
@@ -177,29 +182,34 @@ export const ListRow = memo(function ListRow({
     convo === "direct" ? styles.directRow : null,
     background ? { backgroundColor: background } : null,
   ];
-  const nameText = (
-    <Text
-      variant="title"
-      // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
-      numberOfLines={convo ? 2 : titleLines}
-      {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-      style={[styles.shrink, convoName, unread ? styles.unreadName : null]}
-    >
-      {title}
-    </Text>
-  );
-  const subText = (
-    <Text
-      variant="small"
-      tone={unread && !convo ? "ink2" : "muted"}
-      numberOfLines={convo ? 1 : subLines}
-      {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
-      style={convo ? convoPreview : LIST_PREVIEW}
-    >
-      {sub}
-    </Text>
-  );
-  const subNode = typeof sub === "string" ? subText : sub;
+  const titleNode =
+    typeof title === "string" ? (
+      <Text
+        variant="title"
+        // A conversation's name wraps to a second line rather than ending in "…" (rule 17).
+        numberOfLines={convo ? 2 : titleLines}
+        {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+        style={[styles.shrink, convoName, unread ? styles.unreadName : null]}
+      >
+        {title}
+      </Text>
+    ) : (
+      <View style={styles.shrink}>{title}</View>
+    );
+  const subNode =
+    typeof sub === "string" ? (
+      <Text
+        variant="small"
+        tone={unread && !convo ? "ink2" : "muted"}
+        numberOfLines={convo ? 1 : subLines}
+        {...(convo ? { maxFontSizeMultiplier: CONVO_MAX_SCALE } : {})}
+        style={convo ? convoPreview : LIST_PREVIEW}
+      >
+        {sub}
+      </Text>
+    ) : (
+      sub
+    );
   const timeNode =
     time || pinned ? (
       <View
@@ -237,7 +247,7 @@ export const ListRow = memo(function ListRow({
           {/* The words give way to each other, never to the edge: the name whole, what was said in what it leaves. With
               nothing said, what stands at the right (why it stopped) takes the room instead. */}
           <View style={[styles.directWords, sub ? styles.grow : styles.directAlone]}>
-            {typeof title === "string" ? nameText : <View style={styles.shrink}>{title}</View>}
+            {titleNode}
             {sub ? (
               // Too little room and the words fall to a second line nobody sees, instead of a letter and "…".
               <View style={[styles.directSub, { height: titleLine }]}>
@@ -252,7 +262,7 @@ export const ListRow = memo(function ListRow({
       ) : (
         <View style={styles.tx}>
           <View style={styles.l1}>
-            {typeof title === "string" ? nameText : <View style={styles.shrink}>{title}</View>}
+            {titleNode}
             {timeNode}
           </View>
           {over}

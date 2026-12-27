@@ -9,6 +9,7 @@ import {
 import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { LegendList } from "@legendapp/list/react-native";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,7 +25,7 @@ import { previewOf } from "../shared/logic";
 import { FocusLive, PushedHeader } from "../shared/parts";
 import { unreadTopicsLabel } from "./unread-topics";
 
-function TopicRow({ topic, divider }: { topic: ThreadInfo; divider: boolean }) {
+const TopicRow = memo(function TopicRow({ topic, divider }: { topic: ThreadInfo; divider: boolean }) {
   const { t } = useTranslation();
   const when = useWhen();
   const title = threadTitle(topic) || t("mobile.chat.thread");
@@ -50,7 +51,12 @@ function TopicRow({ topic, divider }: { topic: ThreadInfo; divider: boolean }) {
       onPress={() => router.push(chatHref(topic.channelId, topic.id))}
     />
   );
-}
+});
+
+const topicKeyExtractor = (item: ThreadInfo) => item.id;
+const renderTopicRow = ({ item, index }: { item: ThreadInfo; index: number }) => (
+  <TopicRow topic={item} divider={index > 0} />
+);
 
 export function UnreadTopicsScreen({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation();
@@ -91,8 +97,8 @@ export function UnreadTopicsScreen({ channelId }: { channelId: string }) {
       <FocusLive>
         <LegendList
           data={rows}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item, index }) => <TopicRow topic={item} divider={index > 0} />}
+          keyExtractor={topicKeyExtractor}
+          renderItem={renderTopicRow}
           estimatedItemSize={90}
           contentInsetAdjustmentBehavior="automatic"
           refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}

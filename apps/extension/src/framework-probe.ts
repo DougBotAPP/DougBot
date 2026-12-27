@@ -34,23 +34,27 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
     const el = deepElementAt(x, y);
     if (!el) return null;
 
-    // Locate closest data-testid / data-test-id / data-cy up a few levels.
+    // Single 6-level ancestor walk shared across data-testid and all framework checks.
+    const chain: Element[] = [];
     let dataTestId: string | undefined;
     let cur: Element | null = el;
     for (let i = 0; i < 6 && cur; i++, cur = cur.parentElement) {
-      const tid = cur.getAttribute("data-testid") || cur.getAttribute("data-test-id") || cur.getAttribute("data-cy");
-      if (tid?.trim()) {
-        dataTestId = tid.trim().slice(0, 200);
-        break;
+      chain.push(cur);
+      if (!dataTestId) {
+        const tid = cur.getAttribute("data-testid") || cur.getAttribute("data-test-id") || cur.getAttribute("data-cy");
+        if (tid) {
+          const trimmed = tid.trim();
+          if (trimmed) dataTestId = trimmed.slice(0, 200);
+        }
       }
     }
 
-    const parseDebugStack = (stack: unknown): { file: string; line?: number; col?: number } | undefined => {
-      if (typeof stack !== "string") return undefined;
+    const stackLocRe = /\(?((?:https?:\/\/|file:\/\/|\/|webpack:\/\/\/|@fs\/)[^):\s]+):(\d+):(\d+)\)?/;
+    const parseDebugStack = (stack: string): { file: string; line?: number; col?: number } | undefined => {
       for (const rawLine of stack.split("\n")) {
         const line = rawLine.trim();
         if (!line || line.includes("react-dom") || line.includes("node_modules")) continue;
-        const m = /\(?((?:https?:\/\/|file:\/\/|\/|webpack:\/\/\/|@fs\/)[^):\s]+):(\d+):(\d+)\)?/.exec(line);
+        const m = stackLocRe.exec(line);
         if (m?.[1]) {
           const ln = Number(m[2]);
           const col = Number(m[3]);
@@ -64,22 +68,26 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
       return undefined;
     };
 
-    const reactFiberOf = (node: Element): Record<string, unknown> | null => {
-      let n: Element | null = node;
-      for (let depth = 0; depth < 6 && n; depth++, n = n.parentElement) {
-        const keys = Object.keys(n);
-        for (const k of keys) {
-          if (k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$")) {
-            const fiber = (n as unknown as Record<string, unknown>)[k];
-            if (fiber && typeof fiber === "object") return fiber as Record<string, unknown>;
+    let fiber: Record<string, unknown> | null = null;
+    findFiber: for (let i = 0; i < chain.length; i++) {
+      const rec = chain[i] as unknown as Record<string, unknown>;
+      for (const k in rec) {
+        if (
+          k.charCodeAt(0) === 95 &&
+          (k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$")) &&
+          Object.hasOwn(rec, k)
+        ) {
+          const candidate = rec[k];
+          if (candidate && typeof candidate === "object") {
+            fiber = candidate as Record<string, unknown>;
+            break findFiber;
           }
         }
       }
-      return null;
-    };
+    }
 
-    const reactNameOf = (fiber: Record<string, unknown>): string | null => {
-      const type = fiber.type as Record<string, unknown> | ((...a: unknown[]) => unknown) | string | null | undefined;
+    const reactNameOf = (node: Record<string, unknown>): string | null => {
+      const type = node.type as Record<string, unknown> | ((...a: unknown[]) => unknown) | string | null | undefined;
       if (!type || typeof type === "string") return null;
       if (typeof type === "function") {
         const fn = type as unknown as { displayName?: unknown; name?: unknown };
@@ -103,10 +111,10 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
       return null;
     };
 
-    const fiber = reactFiberOf(el);
     if (fiber) {
       const names: string[] = [];
       let source: { file: string; line?: number; col?: number } | undefined;
+      const seenStacks = new Set<string>();
       let f: Record<string, unknown> | null = fiber;
       let steps = 0;
       while (f && steps++ < 40) {
@@ -125,11 +133,17 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
                 : typeof (f._debugStack as { stack?: unknown }).stack === "string"
                   ? (f._debugStack as { stack: string }).stack
                   : undefined;
-            source = parseDebugStack(stackStr);
+            if (stackStr && !seenStacks.has(stackStr)) {
+              seenStacks.add(stackStr);
+              source = parseDebugStack(stackStr);
+            }
           }
         }
-        const name = reactNameOf(f);
-        if (name && names[names.length - 1] !== name && names.length < 10) names.push(name);
+        if (names.length < 10) {
+          const name = reactNameOf(f);
+          if (name && names[names.length - 1] !== name) names.push(name);
+        }
+        if (source && names.length >= 10) break;
         const ret: unknown = f.return;
         f = ret && typeof ret === "object" ? (ret as Record<string, unknown>) : null;
       }
@@ -145,9 +159,8 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
     }
 
     // Vue 3 (__vueParentComponent) or Vue 2 (__vue__)
-    let vn: Element | null = el;
-    for (let depth = 0; depth < 6 && vn; depth++, vn = vn.parentElement) {
-      const rec = vn as unknown as Record<string, unknown>;
+    for (let i = 0; i < chain.length; i++) {
+      const rec = chain[i] as unknown as Record<string, unknown>;
       const v3 = rec.__vueParentComponent as Record<string, unknown> | undefined;
       if (v3 && typeof v3 === "object") {
         const names: string[] = [];
@@ -156,10 +169,13 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
         let steps = 0;
         while (comp && steps++ < 20) {
           const t = comp.type as Record<string, unknown> | undefined;
-          const name =
-            (typeof t?.name === "string" && t.name) || (typeof t?.__name === "string" && t.__name) || undefined;
-          if (name && names[names.length - 1] !== name && names.length < 10) names.push(name.slice(0, 160));
+          if (names.length < 10) {
+            const name =
+              (typeof t?.name === "string" && t.name) || (typeof t?.__name === "string" && t.__name) || undefined;
+            if (name && names[names.length - 1] !== name) names.push(name.slice(0, 160));
+          }
           if (!source && typeof t?.__file === "string" && t.__file) source = { file: t.__file.slice(0, 400) };
+          if (source && names.length >= 10) break;
           comp = comp.parent && typeof comp.parent === "object" ? (comp.parent as Record<string, unknown>) : null;
         }
         return {
@@ -189,9 +205,10 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
     }
 
     // Svelte (__svelte_meta.loc)
-    let sn: Element | null = el;
-    for (let depth = 0; depth < 6 && sn; depth++, sn = sn.parentElement) {
-      const meta = (sn as unknown as Record<string, unknown>).__svelte_meta as Record<string, unknown> | undefined;
+    for (let i = 0; i < chain.length; i++) {
+      const meta = (chain[i] as unknown as Record<string, unknown>).__svelte_meta as
+        | Record<string, unknown>
+        | undefined;
       if (meta && typeof meta === "object") {
         const loc = meta.loc as Record<string, unknown> | undefined;
         const file = typeof loc?.file === "string" ? loc.file.slice(0, 400) : undefined;
@@ -217,9 +234,9 @@ export function probeFrameworkAtPoint(x: number, y: number): FrameworkProbeResul
     }
 
     // Custom Element / Web Component
-    let wn: Element | null = el;
-    for (let depth = 0; depth < 6 && wn; depth++, wn = wn.parentElement) {
-      if (wn.localName.includes("-")) {
+    for (let i = 0; i < chain.length; i++) {
+      const wn = chain[i];
+      if (wn?.localName.includes("-")) {
         return {
           ...(dataTestId ? { dataTestId } : {}),
           framework: { kind: "web-component", component: wn.localName.slice(0, 160) },

@@ -57,6 +57,7 @@ export function FrameView({
   const raised = useSurface("e2");
   const [view, setView] = useState({ width: 0, height: 0 });
   const [sliding, setSliding] = useState(false);
+  const frameSource = useMemo(() => ({ uri: browserFrameDataUrl(frame) ?? undefined }), [frame]);
   const meta = useMemo(() => frameMetadata(frame), [frame]);
   const { deviceWidth, deviceHeight } = meta;
   const drawn = useMemo(
@@ -120,12 +121,7 @@ export function FrameView({
   return (
     <GestureDetector gesture={gesture}>
       <View style={styles.frame} onLayout={onLayout} accessible accessibilityLabel={t("mobile.browser.live.page")}>
-        <Image
-          source={{ uri: browserFrameDataUrl(frame) ?? undefined }}
-          style={StyleSheet.absoluteFill}
-          resizeMode="contain"
-          fadeDuration={0}
-        />
+        <Image source={frameSource} style={StyleSheet.absoluteFill} resizeMode="contain" fadeDuration={0} />
         {edge === undefined ? null : <PictureEdge radius={edge} />}
         {cursor ? <AgentPointer {...cursor} view={pointerView} /> : null}
         {sliding ? (

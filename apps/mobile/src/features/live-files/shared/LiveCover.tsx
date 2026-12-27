@@ -15,7 +15,7 @@ import {
 } from "@dougbot/live/slides";
 import type { SheetPreview } from "@dougbot/live/spreadsheet";
 import { Image } from "expo-image";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import Svg, { G, Line, Path, Rect } from "react-native-svg";
 import { Icon, useTheme } from "@/ui";
@@ -76,7 +76,10 @@ const COVER_BLOCKS = 8;
  */
 export const DocumentCover = memo(function DocumentCover({ content }: { content: DocumentCoverContent }) {
   const { colors: c } = useTheme();
-  const blocks: DocBlock[] = (content.preview?.blocks ?? markdownToBlocks(content.markdown)).slice(0, COVER_BLOCKS);
+  const blocks = useMemo<DocBlock[]>(
+    () => (content.preview?.blocks ?? markdownToBlocks(content.markdown)).slice(0, COVER_BLOCKS),
+    [content.preview?.blocks, content.markdown],
+  );
   return (
     <View style={[styles.fill, styles.docPage, { backgroundColor: c.raised }]}>
       {blocks.map((block, i) => {
@@ -390,6 +393,13 @@ export const CanvasCover = memo(function CanvasCover({
 }) {
   const { colors: c, scheme } = useTheme();
   const dark = scheme === "dark";
+  const strokePaths = useMemo(() => {
+    const paths = new Map<string, string>();
+    for (const s of preview.shapes) {
+      if (s.type === "draw" && s.points?.length) paths.set(s.id, strokePath(s.points));
+    }
+    return paths;
+  }, [preview.shapes]);
   const b = preview.bounds;
   if (!b || preview.shapes.length === 0 || width <= 0 || height <= 0)
     return (
@@ -454,12 +464,13 @@ export const CanvasCover = memo(function CanvasCover({
             return (
               <Rect key={s.id} x={x} y={y + h * 0.3} width={w} height={Math.max(1.5, h * 0.4)} rx={1} fill={c.line2} />
             );
-          case "draw":
+          case "draw": {
             // A pen stroke: its points, from its box's corner, at the cover's scale.
-            return s.points?.length ? (
+            const d = strokePaths.get(s.id);
+            return d ? (
               <G key={s.id} transform={`translate(${x} ${y}) scale(${k})`}>
                 <Path
-                  d={strokePath(s.points)}
+                  d={d}
                   fill="none"
                   stroke={s.stroke && s.stroke !== "none" ? s.stroke : c.ink2}
                   strokeWidth={(s.tool === "marker" ? 3 : 1) / k}
@@ -469,6 +480,7 @@ export const CanvasCover = memo(function CanvasCover({
                 />
               </G>
             ) : null;
+          }
           case "shape":
             return (
               <Rect

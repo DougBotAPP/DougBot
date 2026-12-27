@@ -47,7 +47,8 @@ describe("the live picture's edge on the phone", () => {
     // The picture's own view draws it: over the picture, under the agent's pointer and the touch hint.
     const LINE = "{edge === undefined ? null : <PictureEdge radius={edge} />}";
     expect(parts).toContain(LINE);
-    expect(before(parts, "source={{ uri: browserFrameDataUrl(frame)", LINE)).toBe(true);
+    expect(parts).toContain("browserFrameDataUrl(frame)");
+    expect(before(parts, "source={frameSource}", LINE)).toBe(true);
     expect(before(parts, LINE, "<AgentPointer {...cursor}")).toBe(true);
   });
 

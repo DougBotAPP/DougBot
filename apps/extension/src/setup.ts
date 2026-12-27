@@ -9,15 +9,18 @@ export const THEME_KEY = "uiTheme";
  * The identity's theme (`tokens.css`): the one the person chose in the panel, else the system's, kept in step when
  * either changes.
  */
-export function followTheme() {
+export function followTheme(): () => void {
   const media = window.matchMedia("(prefers-color-scheme: light)");
   let chosen: "light" | "dark" | null = null;
+  let active = true;
   const apply = () => {
+    if (!active) return;
     document.documentElement.dataset.theme = chosen ?? (media.matches ? "light" : "dark");
   };
   apply();
   media.addEventListener("change", apply);
   const read = (value: unknown) => {
+    if (!active) return;
     chosen = value === "light" || value === "dark" ? value : null;
     apply();
   };
@@ -25,9 +28,16 @@ export function followTheme() {
     (v) => read(v[THEME_KEY]),
     () => undefined,
   );
-  chrome.storage.onChanged.addListener((changes, area) => {
+  const onChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
     if (area === "local" && THEME_KEY in changes) read(changes[THEME_KEY]?.newValue);
-  });
+  };
+  chrome.storage.onChanged.addListener(onChanged);
+  return () => {
+    if (!active) return;
+    active = false;
+    media.removeEventListener("change", apply);
+    chrome.storage.onChanged.removeListener(onChanged);
+  };
 }
 
 /** Where the server's origin is kept (`chrome.storage.local`). */

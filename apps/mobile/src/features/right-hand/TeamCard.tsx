@@ -38,7 +38,7 @@ import {
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { WAVE_SECONDS } from "@dougbot/ui/agent/stickers";
 import type { TFunction } from "i18next";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { StickerCanvas } from "@/agent/StickerCanvas";
@@ -684,72 +684,79 @@ function AdjustForm({
  * agent with no channel (it lives in its DM with the person, ADR 0159) has a block of its own, with no channel on top.
  */
 export function TeamMapSheet({ plan, open, onClose }: { plan: TeamPlan; open: boolean; onClose: () => void }) {
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <Sheet open={open} onClose={onClose} onGone={handleGone} solid>
+      {rendered ? <TeamMapBody plan={plan} /> : null}
+    </Sheet>
+  );
+}
+
+function TeamMapBody({ plan }: { plan: TeamPlan }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const c = useColors();
   const dir = useDirectory();
   const lodi = dir.agents.find(isRightHand);
   return (
-    <Sheet open={open} onClose={onClose} solid>
-      <ScrollView contentContainerStyle={styles.form}>
-        <Text variant="title2">{t(modeKey(org, "teamPlan.map.title"))}</Text>
-        <Text variant="footnote" tone="muted" style={styles.bold}>
-          {t("teamPlan.map.people")}
+    <ScrollView contentContainerStyle={styles.form}>
+      <Text variant="title2">{t(modeKey(org, "teamPlan.map.title"))}</Text>
+      <Text variant="footnote" tone="muted" style={styles.bold}>
+        {t("teamPlan.map.people")}
+      </Text>
+      <Text variant="small">{joinNames([t("agentActions.you"), ...plan.invite], t)}</Text>
+      {teamColumns(plan).map((col) => (
+        <View key={col.key} style={[styles.mapCol, { borderColor: c.line2 }]}>
+          {col.channel ? (
+            <View style={styles.line}>
+              <LineIcon name="hash" size={17} color={c.muted} />
+              {/* "New" inside the name's line, on its baseline. */}
+              <Text variant="body" style={[styles.bold, styles.fill]}>
+                {col.channel}
+                {col.fresh ? (
+                  <Text variant="caption" style={[styles.bold, { color: c.info }]}>
+                    {` ${t("teamPlan.card.new")}`}
+                  </Text>
+                ) : null}
+              </Text>
+            </View>
+          ) : null}
+          {col.agents.map((a) => (
+            <MediaRow
+              key={a.handle}
+              size="row"
+              face={<AgentAvatar agent={fullLook(a.appearance)} size={MEDIA_ROW.row.face} name={a.name} live={false} />}
+              name={a.name}
+              meta={a.role}
+            >
+              {a.routines.map((r) => (
+                <View key={r.name} style={styles.line}>
+                  <LineIcon name="clock" size={14} color={c.muted} variant="footnote" />
+                  <Text variant="footnote" tone="muted" style={styles.fill}>
+                    {proposedRoutineWhen(t, i18n.language, r)}
+                  </Text>
+                </View>
+              ))}
+            </MediaRow>
+          ))}
+        </View>
+      ))}
+      {plan.weekly && lodi ? (
+        <Text variant="small" tone="muted">
+          {t("teamPlan.map.reviewer", { name: lodi.name })}
         </Text>
-        <Text variant="small">{joinNames([t("agentActions.you"), ...plan.invite], t)}</Text>
-        {teamColumns(plan).map((col) => (
-          <View key={col.key} style={[styles.mapCol, { borderColor: c.line2 }]}>
-            {col.channel ? (
-              <View style={styles.line}>
-                <LineIcon name="hash" size={17} color={c.muted} />
-                {/* "New" inside the name's line, on its baseline. */}
-                <Text variant="body" style={[styles.bold, styles.fill]}>
-                  {col.channel}
-                  {col.fresh ? (
-                    <Text variant="caption" style={[styles.bold, { color: c.info }]}>
-                      {` ${t("teamPlan.card.new")}`}
-                    </Text>
-                  ) : null}
-                </Text>
-              </View>
-            ) : null}
-            {col.agents.map((a) => (
-              <MediaRow
-                key={a.handle}
-                size="row"
-                face={
-                  <AgentAvatar agent={fullLook(a.appearance)} size={MEDIA_ROW.row.face} name={a.name} live={false} />
-                }
-                name={a.name}
-                meta={a.role}
-              >
-                {a.routines.map((r) => (
-                  <View key={r.name} style={styles.line}>
-                    <LineIcon name="clock" size={14} color={c.muted} variant="footnote" />
-                    <Text variant="footnote" tone="muted" style={styles.fill}>
-                      {proposedRoutineWhen(t, i18n.language, r)}
-                    </Text>
-                  </View>
-                ))}
-              </MediaRow>
-            ))}
-          </View>
-        ))}
-        {plan.weekly && lodi ? (
-          <Text variant="small" tone="muted">
-            {t("teamPlan.map.reviewer", { name: lodi.name })}
-          </Text>
-        ) : null}
-        {plan.approvals ? (
-          <Text variant="small">
-            <Text variant="small" style={styles.bold}>
-              {t("teamPlan.map.waits")}
-            </Text>{" "}
-            · {plan.approvals}
-          </Text>
-        ) : null}
-      </ScrollView>
-    </Sheet>
+      ) : null}
+      {plan.approvals ? (
+        <Text variant="small">
+          <Text variant="small" style={styles.bold}>
+            {t("teamPlan.map.waits")}
+          </Text>{" "}
+          · {plan.approvals}
+        </Text>
+      ) : null}
+    </ScrollView>
   );
 }
 
@@ -773,6 +780,31 @@ export function TeamTemplatesSheet({
   /** The business the first run's row 1 saved (ADR 0155 §6): its template opens picked. */
   initial?: string | undefined;
 }) {
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <Sheet open={open} onClose={onClose} onGone={handleGone} solid>
+      {rendered ? (
+        <TeamTemplatesBody open={open} onClose={onClose} onNone={onNone} initial={initial} onMade={onMade} />
+      ) : null}
+    </Sheet>
+  );
+}
+
+function TeamTemplatesBody({
+  open,
+  onClose,
+  onNone,
+  initial,
+  onMade,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onMade?: ((channelId: string) => void) | undefined;
+  onNone: () => void;
+  initial?: string | undefined;
+}) {
   const createAgent = useCreateAgent();
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
@@ -787,7 +819,7 @@ export function TeamTemplatesSheet({
   const doug = useDougTemplate(orgId, i18n.language, open && !personal);
   const dougAway = useDougUnavailable(orgId, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(orgId);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initial ?? null);
   const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     if (open) setPicked(initial ?? null);
@@ -799,153 +831,151 @@ export function TeamTemplatesSheet({
   const made = !personal && doug.data?.made === true;
   const renamed = chosen && !made ? renamedHandles(chosen.team.agents) : "";
   return (
-    <Sheet open={open} onClose={onClose} solid>
-      <ScrollView contentContainerStyle={styles.form}>
-        <Text variant="title2">{chosen ? chosen.name : t(modeKey(org, "teamPlan.templates.title"))}</Text>
+    <ScrollView contentContainerStyle={styles.form}>
+      <Text variant="title2">{chosen ? chosen.name : t(modeKey(org, "teamPlan.templates.title"))}</Text>
+      <Text variant="small" tone="muted">
+        {chosen
+          ? chosen.description
+          : held
+            ? t(modeKey(org, "teamPlan.templates.heldLead"))
+            : t(modeKey(org, "teamPlan.templates.lead"), { name })}
+      </Text>
+      {made ? (
         <Text variant="small" tone="muted">
-          {chosen
-            ? chosen.description
-            : held
-              ? t(modeKey(org, "teamPlan.templates.heldLead"))
-              : t(modeKey(org, "teamPlan.templates.lead"), { name })}
+          {t("errors.dougTeam.made")}
         </Text>
-        {made ? (
-          <Text variant="small" tone="muted">
-            {t("errors.dougTeam.made")}
-          </Text>
-        ) : null}
-        {chosen ? (
-          <>
-            {chosen.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
-            {renamed ? <Text variant="small">{t("teamPlan.templates.renamed", { handles: renamed })}</Text> : null}
-            <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
-            {held ? null : (
-              <Text variant="footnote" tone="muted">
-                {t(modeKey(org, "teamPlan.templates.tailor"))}
-              </Text>
-            )}
-            <Text variant="caption" tone="muted">
-              {countsText(t, chosen.team, personal)}
+      ) : null}
+      {chosen ? (
+        <>
+          {chosen.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
+          {renamed ? <Text variant="small">{t("teamPlan.templates.renamed", { handles: renamed })}</Text> : null}
+          <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
+          {held ? null : (
+            <Text variant="footnote" tone="muted">
+              {t(modeKey(org, "teamPlan.templates.tailor"))}
             </Text>
-            <Button
-              variant="primary"
-              wide
-              label={t(modeKey(org, "teamPlan.templates.create"))}
-              disabled={made}
-              loading={use.isPending}
-              onPress={() =>
-                use.mutate(
-                  { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
-                  {
-                    // A step that failed: its reason, and the card stays open in the right hand's DM.
-                    onSuccess: (out) => {
-                      if (out.state !== "created")
-                        return setRefused(
-                          out.error
-                            ? teamFailureText(t, out.error, i18n.language)
-                            : t(modeKey(org, "teamPlan.templates.failed")),
-                        );
-                      onClose();
-                      onMade?.(out.channelId);
-                    },
-                    onError: failed,
+          )}
+          <Text variant="caption" tone="muted">
+            {countsText(t, chosen.team, personal)}
+          </Text>
+          <Button
+            variant="primary"
+            wide
+            label={t(modeKey(org, "teamPlan.templates.create"))}
+            disabled={made}
+            loading={use.isPending}
+            onPress={() =>
+              use.mutate(
+                { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
+                {
+                  // A step that failed: its reason, and the card stays open in the right hand's DM.
+                  onSuccess: (out) => {
+                    if (out.state !== "created")
+                      return setRefused(
+                        out.error
+                          ? teamFailureText(t, out.error, i18n.language)
+                          : t(modeKey(org, "teamPlan.templates.failed")),
+                      );
+                    onClose();
+                    onMade?.(out.channelId);
                   },
-                )
-              }
-            />
-            {refused ? (
-              <Text variant="small" tone="danger">
-                {refused}
-              </Text>
-            ) : null}
-            <Button
-              variant="ghost"
-              wide
-              label={t("common.back")}
-              disabled={use.isPending}
-              onPress={() => setPicked(null)}
-            />
-          </>
-        ) : (
-          <>
-            {dougAway.unavailable ? (
-              <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
-            ) : null}
-            {templates.map((x) => (
-              <Pressable
-                key={x.id}
-                accessibilityRole="button"
-                onPress={() => setPicked(x.id)}
-                style={({ pressed }) => [
-                  styles.template,
-                  { borderColor: c.line2, backgroundColor: pressed ? c.sunken : c.raised },
-                ]}
-              >
-                <View style={styles.faces}>
-                  {pickerFaces(x.team.agents).shown.map((a) => (
-                    <AgentAvatar key={a.handle} agent={fullLook(a.appearance)} size={22} name={a.name} live={false} />
-                  ))}
-                  {pickerFaces(x.team.agents).more > 0 ? (
-                    <Text variant="caption" tone="muted">
-                      +{pickerFaces(x.team.agents).more}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={styles.fill}>
-                  <Text variant="body" style={styles.bold}>
-                    {x.name}
+                  onError: failed,
+                },
+              )
+            }
+          />
+          {refused ? (
+            <Text variant="small" tone="danger">
+              {refused}
+            </Text>
+          ) : null}
+          <Button
+            variant="ghost"
+            wide
+            label={t("common.back")}
+            disabled={use.isPending}
+            onPress={() => setPicked(null)}
+          />
+        </>
+      ) : (
+        <>
+          {dougAway.unavailable ? (
+            <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
+          ) : null}
+          {templates.map((x) => (
+            <Pressable
+              key={x.id}
+              accessibilityRole="button"
+              onPress={() => setPicked(x.id)}
+              style={({ pressed }) => [
+                styles.template,
+                { borderColor: c.line2, backgroundColor: pressed ? c.sunken : c.raised },
+              ]}
+            >
+              <View style={styles.faces}>
+                {pickerFaces(x.team.agents).shown.map((a) => (
+                  <AgentAvatar key={a.handle} agent={fullLook(a.appearance)} size={22} name={a.name} live={false} />
+                ))}
+                {pickerFaces(x.team.agents).more > 0 ? (
+                  <Text variant="caption" tone="muted">
+                    +{pickerFaces(x.team.agents).more}
                   </Text>
-                  <Text variant="small" tone="muted">
-                    {x.sub}
-                  </Text>
-                  {x.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
-                </View>
-              </Pressable>
-            ))}
-            {held ? null : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={onNone}
-                style={({ pressed }) => [
-                  styles.template,
-                  { borderColor: c.line2, backgroundColor: pressed ? c.sunken : c.raised },
-                ]}
-              >
-                <View style={[styles.faces, styles.pen]}>
-                  <Icon name="pen" size={16} color={c.muted} />
-                </View>
-                <View style={styles.fill}>
-                  <Text variant="body" style={styles.bold}>
-                    {t("teamPlan.templates.none")}
-                  </Text>
-                  <Text variant="small" tone="muted">
-                    {t(modeKey(org, "teamPlan.templates.noneSub"), { name })}
-                  </Text>
-                </View>
-              </Pressable>
-            )}
-            <Button
-              variant="text"
-              size="sm"
-              label={t("teamPlan.templates.import")}
-              onPress={() => {
-                onClose();
-                router.push("/settings/import");
-              }}
-            />
-            <Button
-              variant="text"
-              size="sm"
-              label={t("teamPlan.templates.scratch")}
-              onPress={() => {
-                onClose();
-                createAgent();
-              }}
-            />
-          </>
-        )}
-      </ScrollView>
-    </Sheet>
+                ) : null}
+              </View>
+              <View style={styles.fill}>
+                <Text variant="body" style={styles.bold}>
+                  {x.name}
+                </Text>
+                <Text variant="small" tone="muted">
+                  {x.sub}
+                </Text>
+                {x.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
+              </View>
+            </Pressable>
+          ))}
+          {held ? null : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onNone}
+              style={({ pressed }) => [
+                styles.template,
+                { borderColor: c.line2, backgroundColor: pressed ? c.sunken : c.raised },
+              ]}
+            >
+              <View style={[styles.faces, styles.pen]}>
+                <Icon name="pen" size={16} color={c.muted} />
+              </View>
+              <View style={styles.fill}>
+                <Text variant="body" style={styles.bold}>
+                  {t("teamPlan.templates.none")}
+                </Text>
+                <Text variant="small" tone="muted">
+                  {t(modeKey(org, "teamPlan.templates.noneSub"), { name })}
+                </Text>
+              </View>
+            </Pressable>
+          )}
+          <Button
+            variant="text"
+            size="sm"
+            label={t("teamPlan.templates.import")}
+            onPress={() => {
+              onClose();
+              router.push("/settings/import");
+            }}
+          />
+          <Button
+            variant="text"
+            size="sm"
+            label={t("teamPlan.templates.scratch")}
+            onPress={() => {
+              onClose();
+              createAgent();
+            }}
+          />
+        </>
+      )}
+    </ScrollView>
   );
 }
 

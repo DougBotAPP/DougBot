@@ -90,7 +90,8 @@ export function installLauncher(env: LauncherEnv, input: LauncherInput): Install
   const iconDir = join(env.dataDir, "local-app-icons");
   mkdirSync(iconDir, { recursive: true });
   const iconPath = join(iconDir, `${desktopFileSlug(input.orgId, input.appId)}.png`);
-  writeFileSync(iconPath, generateAppIconPng(input.appId, 128));
+  const iconPng = generateAppIconPng(input.appId, 128);
+  writeFileSync(iconPath, iconPng);
 
   const launcherPath = launcherPathFor(env, input);
   ensureParent(launcherPath);
@@ -104,7 +105,7 @@ export function installLauncher(env: LauncherEnv, input: LauncherInput): Install
     const execPath = join(macos, "launch");
     const plistPath = join(contents, "Info.plist");
     const resIconPath = join(resources, "icon.png");
-    writeFileSync(resIconPath, readFileSync(iconPath));
+    writeFileSync(resIconPath, iconPng);
     writeFileSync(
       plistPath,
       [

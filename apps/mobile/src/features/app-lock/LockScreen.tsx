@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,6 +40,9 @@ export function LockScreen({
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lockoutMs, setLockoutMs] = useState<number>(() => (pinRecord ? lockoutRemainingMs(pinRecord, Date.now()) : 0));
+  const lockoutRef = useRef(lockoutMs);
+  lockoutRef.current = lockoutMs;
+  const lockedOut = lockoutMs > 0;
 
   // Block Android hardware back button while the lock screen is active.
   useEffect(() => {
@@ -47,16 +50,17 @@ export function LockScreen({
     return () => sub.remove();
   }, []);
 
-  // Tick the lockout countdown once per second while locked out.
+  // Tick the lockout countdown once per second while locked out (single interval per lockout).
   useEffect(() => {
-    if (lockoutMs <= 0) return;
+    if (!lockedOut) return;
     const timer = setInterval(() => {
-      const next = pinRecord ? lockoutRemainingMs(pinRecord, Date.now()) : Math.max(0, lockoutMs - 1000);
+      const next = pinRecord ? lockoutRemainingMs(pinRecord, Date.now()) : Math.max(0, lockoutRef.current - 1000);
+      lockoutRef.current = next;
       setLockoutMs(next);
       if (next <= 0) setError(null);
     }, 1000);
     return () => clearInterval(timer);
-  }, [lockoutMs, pinRecord]);
+  }, [lockedOut, pinRecord]);
 
   const biometricName = t(biometricLabelKey(capability.kind, Platform.OS));
   const biometricIcon = biometricIconName(capability.kind);
