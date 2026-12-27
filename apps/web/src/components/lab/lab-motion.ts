@@ -4,6 +4,28 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 const SPEC_SELECTOR = ".lab-mural__tile, .ac-composer";
 const WATCHED_ATTRS = ["aria-selected", "aria-current", "aria-expanded", "data-status"] as const;
 
+type LabSight = ReturnType<typeof sight>;
+const labSightListeners = new Set<(state: LabSight) => void>();
+let stopLabSight: (() => void) | null = null;
+
+function subscribeLabSight(listener: (state: LabSight) => void): () => void {
+  labSightListeners.add(listener);
+  const current = sight();
+  listener(current);
+  if (!stopLabSight) {
+    stopLabSight = onSight((next) => {
+      for (const fn of labSightListeners) fn(next);
+    });
+  }
+  return () => {
+    labSightListeners.delete(listener);
+    if (labSightListeners.size === 0 && stopLabSight) {
+      stopLabSight();
+      stopLabSight = null;
+    }
+  };
+}
+
 export interface IndicatorRect {
   pos: number;
   size: number;
@@ -123,7 +145,7 @@ export function useSlidingIndicator(
       });
     };
 
-    const offSight = onSight((nextSight) => {
+    const offSight = subscribeLabSight((nextSight) => {
       if (nextSight !== "away" && nextSight !== "hidden" && dirtyWhileAway) {
         dirtyWhileAway = false;
         scheduleSync();
@@ -304,8 +326,7 @@ export function useSpecularPointer(enabled: boolean): void {
     };
 
     if (mq?.matches) clearAll();
-    syncActive();
-    const offSight = onSight(syncActive);
+    const offSight = subscribeLabSight(syncActive);
     mq?.addEventListener?.("change", onMotionChange);
 
     return () => {
