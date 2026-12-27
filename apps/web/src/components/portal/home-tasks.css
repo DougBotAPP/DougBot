@@ -1,0 +1,109 @@
+/* Tiny CSS leaf for HomeTasks (HomePage) so HomePage does not import full pages/portal.css. */
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage] {
+  --stage: var(--vd-stage-todo);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="doing"] {
+  --stage: var(--vd-stage-doing);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="approval"] {
+  --stage: var(--vd-stage-approval);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="adjusting"] {
+  --stage: var(--vd-stage-adjusting);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="approved"] {
+  --stage: var(--vd-stage-approved);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="scheduled"] {
+  --stage: var(--vd-stage-scheduled);
+}
+:is(.portal-dot, .plan-cal__chip, .plan-card__stage)[data-stage="posted"] {
+  --stage: var(--vd-stage-posted);
+}
+.portal-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--stage);
+}
+.home-tasks__card {
+  display: flex;
+  flex-direction: column;
+}
+.home-tasks__group + .home-tasks__group {
+  border-top: 1px solid var(--line2);
+}
+.home-tasks__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.home-tasks__name > span {
+  font-weight: 400;
+  color: var(--faint);
+}
+.home-tasks__group[data-group="late"] > .home-tasks__name {
+  color: var(--attention);
+}
+.home-tasks__list {
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  list-style: none;
+}
+.home-tasks__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--row-py) var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+.home-tasks__row:hover {
+  background: var(--surface);
+}
+.home-tasks__text {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.home-tasks__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.home-tasks__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.home-tasks__chips {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.home-tasks__chips:empty {
+  display: none;
+}
+.home-tasks__review,
+.team-agenda__review {
+  margin-top: var(--space-3);
+}
+.team-agenda__review-sum,
+.home-tasks__review > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: var(--space-3) var(--space-4);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}

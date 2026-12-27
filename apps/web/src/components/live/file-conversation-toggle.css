@@ -1,0 +1,19 @@
+/* Closed-state toggle styles for FileConversationButton without eagerly loading threads.css + issues.css. */
+.task-talk__toggle .ac-countchip {
+  margin-left: 2px;
+}
+.task-talk__toggle[data-unread] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.ac-count.task-talk__mentions {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--danger);
+  color: var(--on-ink, var(--raised));
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: normal;
+}

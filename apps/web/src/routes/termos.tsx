@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { legalPage } from "@/app/guards";
-import { LegalPage } from "@/pages/LegalPage";
-import { NoLegalPage } from "@/pages/NoLegalPage";
+
+const LegalPage = lazy(() => import("@/pages/LegalPage").then((m) => ({ default: m.LegalPage })));
+const NoLegalPage = lazy(() => import("@/pages/NoLegalPage").then((m) => ({ default: m.NoLegalPage })));
 
 /**
  * The Portuguese address of the Terms of Use: DougBot's own document (`docs/legal/termos.pt-BR.md`) on a server that
@@ -10,6 +12,10 @@ import { NoLegalPage } from "@/pages/NoLegalPage";
 export const Route = createFileRoute("/termos")({
   loader: ({ context }) => legalPage(context, "terms"),
   component: function TermsPt() {
-    return Route.useLoaderData() === "own" ? <LegalPage kind="terms" lang="pt-BR" /> : <NoLegalPage kind="terms" />;
+    return (
+      <Suspense fallback={null}>
+        {Route.useLoaderData() === "own" ? <LegalPage kind="terms" lang="pt-BR" /> : <NoLegalPage kind="terms" />}
+      </Suspense>
+    );
   },
 });

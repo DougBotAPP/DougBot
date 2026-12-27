@@ -7,10 +7,10 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useLiveStore } from "@/realtime/context";
 import { AgentAvatar } from "./AgentAvatar";
 import { useOrg } from "./org-context";
-import { RequestChoices } from "./RequestCard";
 import "./quick-decisions.css";
 
 const ApprovalAsk = lazy(() => import("./ApprovalAsk").then((module) => ({ default: module.ApprovalAsk })));
+const RequestChoices = lazy(() => import("./RequestCard").then((module) => ({ default: module.RequestChoices })));
 
 export function QuickDecisions() {
   const { org, me } = useOrg();
@@ -88,14 +88,16 @@ function Round({ orgId, userId }: { orgId: string; userId: string }) {
                   {current.kind === "question" ? (
                     <>
                       <h3 aria-live="polite">{current.text}</h3>
-                      <RequestChoices
-                        choices={current.choices.map((label) => ({ label, busy: round.picking === label }))}
-                        onPick={(index) => {
-                          const choice = current.choices[index];
-                          if (choice) round.answer(choice);
-                        }}
-                        disabled={busy}
-                      />
+                      <Suspense fallback={<Spinner size={16} />}>
+                        <RequestChoices
+                          choices={current.choices.map((label) => ({ label, busy: round.picking === label }))}
+                          onPick={(index) => {
+                            const choice = current.choices[index];
+                            if (choice) round.answer(choice);
+                          }}
+                          disabled={busy}
+                        />
+                      </Suspense>
                     </>
                   ) : (
                     <Suspense fallback={<Spinner size={16} />}>

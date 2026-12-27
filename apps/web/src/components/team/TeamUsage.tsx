@@ -2,11 +2,19 @@ import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { can } from "@dougbot/client/lib/permissions";
 import { Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { MyUsage, PeopleTab } from "@/components/PeopleUsage";
-import { CostBreakdownCard } from "@/components/PlanUsage";
-import { WorkResultsCard } from "@/components/WorkResultsCard";
+
+const LazyMyUsage = lazy(() => import("@/components/PeopleUsage").then((m) => ({ default: m.MyUsage })));
+const LazyPeopleTab = lazy(() => import("@/components/PeopleUsage").then((m) => ({ default: m.PeopleTab })));
+const LazyCostBreakdownCard = lazy(() =>
+  import("@/components/PlanUsage").then((m) => ({ default: m.CostBreakdownCard })),
+);
+const LazyWorkResultsCard = lazy(() =>
+  import("@/components/WorkResultsCard").then((m) => ({ default: m.WorkResultsCard })),
+);
 
 /**
  * Equipe › Governança e uso (ADR 0148): Settings' Uso › Pessoas (ADR 0141) where the team is, the same component and
@@ -38,15 +46,17 @@ export function TeamUsage() {
           </>
         )}
       </p>
-      {can(org, "view_usage") ? (
-        <>
-          <CostBreakdownCard />
-          <WorkResultsCard key={org.id} />
-          <PeopleTab />
-        </>
-      ) : (
-        <MyUsage />
-      )}
+      <Suspense fallback={<LoadingCards count={2} />}>
+        {can(org, "view_usage") ? (
+          <>
+            <LazyCostBreakdownCard />
+            <LazyWorkResultsCard key={org.id} />
+            <LazyPeopleTab />
+          </>
+        ) : (
+          <LazyMyUsage />
+        )}
+      </Suspense>
     </section>
   );
 }

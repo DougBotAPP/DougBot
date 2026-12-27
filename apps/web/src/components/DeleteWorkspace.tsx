@@ -29,9 +29,8 @@ import {
 } from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { AddPasswordDialog } from "@/components/AddPassword";
 import { useLocalServerHere } from "@/components/ThisMac";
 import { useNow } from "@/hooks/useNow";
 import { thisMac } from "@/lib/desktop";
@@ -43,6 +42,10 @@ import {
 } from "@/lib/this-mac-proof";
 import { saveExport } from "@/lib/workspace-export";
 import "./deletion.css";
+
+const LazyAddPasswordDialog = lazy(() =>
+  import("@/components/AddPassword").then((m) => ({ default: m.AddPasswordDialog })),
+);
 
 /**
  * Deleting a workspace (owners): what goes, until when any owner can restore it, its export, its name typed to
@@ -351,7 +354,11 @@ export function DeletionProofField({ proof }: { proof: DeletionProofState }) {
           <Icon name="lock" size={16} />
           <span>{t("proof.addPassword")}</span>
         </p>
-        <AddPasswordDialog open={proof.adding.open} onClose={() => proof.adding.set(false)} />
+        {proof.adding.open && (
+          <Suspense fallback={null}>
+            <LazyAddPasswordDialog open onClose={() => proof.adding.set(false)} />
+          </Suspense>
+        )}
       </>
     );
   if (proof.kind === "thisMac")

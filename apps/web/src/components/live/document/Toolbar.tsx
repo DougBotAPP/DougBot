@@ -12,10 +12,9 @@ import {
 } from "@dougbot/ui";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useRoving } from "../spreadsheet/Toolbar";
+import { useRoving } from "../slides/roving";
 import type { DocFormat, DocStyle } from "./commands";
-import "../slides/slides.css";
-import "../spreadsheet/sheet.css";
+import "../toolbar-shared.css";
 
 /**
  * The document's toolbar (ADR 0200), in the spreadsheet's look (`sheet-tools`): undo and redo | the block's style

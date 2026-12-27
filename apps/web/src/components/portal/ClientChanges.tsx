@@ -18,10 +18,9 @@ import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
 import { useHiddenTools, usePortalOn } from "../SidebarSetup";
-import { ClientMark } from "./client-color";
+import { ClientMark } from "./ClientMark";
 import { type PortalWho, usePortalPeople } from "./members";
-// The client's mark is drawn by the portal's styles; the rows by Decisões' own.
-import "@/pages/portal.css";
+// ClientMark brings its own minimal portal-mark styles; the rows use Decisões' own.
 import "@/pages/decisions.css";
 
 /**

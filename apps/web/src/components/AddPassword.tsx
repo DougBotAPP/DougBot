@@ -3,12 +3,38 @@ import { errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors
 import { passwordState } from "@dougbot/client/lib/text";
 import { Alert, Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { useToast } from "@/lib/toast";
-import { PasswordHelp } from "@/pages/AuthPage";
+import "./password-help.css";
+
+function passwordHelp(t: TFunction, password: string) {
+  const state = passwordState(password);
+  if (state === "empty") return { text: t("auth.passwordHelp"), invalid: false };
+  if (state === "ok") return { text: t("auth.passwordOk"), invalid: false };
+  if (state === "long") return { text: t("auth.passwordTooLong"), invalid: true };
+  return { text: t("auth.passwordMissing", { count: 8 - password.length }), invalid: true };
+}
+
+function PasswordHelp({ password }: { password: string }) {
+  const { t } = useTranslation();
+  const help = passwordHelp(t, password);
+  const ok = passwordState(password) === "ok";
+  return (
+    <span className={help.invalid ? "auth__help auth__help--bad" : ok ? "auth__help auth__help--ok" : "auth__help"}>
+      <span className="auth__meter" aria-hidden="true" data-done={ok || undefined}>
+        {Array.from({ length: 8 }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: eight fixed cells
+          <i key={i} data-on={i < password.length || undefined} />
+        ))}
+      </span>
+      {help.text}
+    </span>
+  );
+}
 
 /**
  * "Adicionar uma senha" (Configurações › Sua conta): for an account that signs in another way (Google or Apple, or

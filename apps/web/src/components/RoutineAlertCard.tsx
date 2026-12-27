@@ -1,4 +1,9 @@
-import type { AlertMessageRef, AppNotification, RoutineAlertCard as RoutineAlertCardData } from "@dougbot/client";
+import type {
+  AlertMessageRef,
+  AppNotification,
+  NotificationActor,
+  RoutineAlertCard as RoutineAlertCardData,
+} from "@dougbot/client";
 import {
   type OpenTarget,
   routineAlertRefTarget,
@@ -8,12 +13,22 @@ import {
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, cx, Icon, Menu, MenuItem } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { type Dir, nameOf } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
+import type { useDirectory } from "@/hooks/useDirectory";
 import "./routine-alert-card.css";
+
+type Dir = ReturnType<typeof useDirectory>;
+
+const nameOf = (t: TFunction, dir: Dir, a: NotificationActor | undefined) =>
+  !a
+    ? ""
+    : a.type === "agent"
+      ? shownName(dir.anyAgent(a.id)?.name ?? t("channel.unknownAgent"))
+      : (dir.memberById.get(a.id)?.name ?? t("channel.unknownPerson"));
 
 type SnoozeChoice = "tomorrow" | "custom";
 

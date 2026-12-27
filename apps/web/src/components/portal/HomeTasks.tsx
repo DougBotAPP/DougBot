@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { usePortalOn } from "@/components/SidebarSetup";
 import { StageChip } from "./stage";
-import "@/pages/portal.css";
+import "./home-tasks.css";
 
 /** How many of what comes next Home shows: the rest is on each client's schedule. */
 const NEXT_SHOWN = 5;

@@ -5,7 +5,7 @@ import { isOpenMission, missionCells, missionCellTitles, waitingText } from "@do
 import { can } from "@dougbot/client/lib/permissions";
 import { Button, EmptyState, GroupHeading, Icon, Menu } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentSpinner } from "@/components/AgentAvatar";
 import { MenuEntries } from "@/components/DesktopMenus";
@@ -16,7 +16,8 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import type { MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import { ExecutorChip, MachineChip, MissionHead, MissionStatusChip, MissionStrip } from "./MissionBits";
-import { CloseMissionDialog } from "./MissionDialogs";
+
+const LazyCloseMissionDialog = lazy(() => import("./MissionDialogs").then((m) => ({ default: m.CloseMissionDialog })));
 
 /**
  * The Missões tab: one card per mission with its agent, the
@@ -216,7 +217,11 @@ function MissionCard({ mission: m }: { mission: Mission }) {
           {t("missions.list.openThread")}
         </Button>
       </div>
-      {closing && <CloseMissionDialog mission={m} open={closing} onOpenChange={setClosing} />}
+      {closing && (
+        <Suspense fallback={null}>
+          <LazyCloseMissionDialog mission={m} open={closing} onOpenChange={setClosing} />
+        </Suspense>
+      )}
     </article>
   );
 }

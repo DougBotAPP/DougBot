@@ -4,13 +4,18 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button } from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { type BrainTarget, ModelPickerPopover } from "@/components/ai/ModelPicker";
+import type { BrainTarget } from "@/components/ai/ModelPicker";
 import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { useToast } from "@/lib/toast";
 import { useDismissRun } from "@/realtime/context";
+
+const LazyModelPickerPopover = lazy(() =>
+  import("@/components/ai/ModelPicker").then((m) => ({ default: m.ModelPickerPopover })),
+);
 
 type Choice = { model?: string; accountId?: string };
 
@@ -63,7 +68,15 @@ function RetryOtherModel({ agent, retry }: { agent: Agent; retry: (choice: Choic
   const { org } = useOrg();
   const brain = useAgentBrain(org.id, agent.id);
   const thinks = useAgentThinks(agent);
+  const [loaded, setLoaded] = useState(false);
   if (!brain.data) return null;
+  if (!loaded) {
+    return (
+      <Button size="sm" variant="ghost" icon="sparkle" aria-expanded={false} onClick={() => setLoaded(true)}>
+        {t("channel.retryOther")}
+      </Button>
+    );
+  }
   const target: BrainTarget = {
     view: brain.data,
     apiModel: agent.model,
@@ -79,14 +92,40 @@ function RetryOtherModel({ agent, retry }: { agent: Agent; retry: (choice: Choic
     saved: (model) => t("channel.retryWith", { model }),
   };
   return (
-    <ModelPickerPopover
-      agent={agent}
-      target={target}
-      trigger={(open) => (
-        <Button size="sm" variant="ghost" icon="sparkle" aria-expanded={open}>
+    <Suspense
+      fallback={
+        <Button size="sm" variant="ghost" icon="sparkle" loading>
           {t("channel.retryOther")}
         </Button>
-      )}
-    />
+      }
+    >
+      <LoadedRetryPicker agent={agent} target={target} label={t("channel.retryOther")} />
+    </Suspense>
+  );
+}
+
+/** Mounts the lazy picker popover and opens it once on arrival so the first click opens in one step. */
+function LoadedRetryPicker({ agent, target, label }: { agent: Agent; target: BrainTarget; label: string }) {
+  const hostRef = useRef<HTMLSpanElement>(null);
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (openedRef.current) return;
+    const btn = hostRef.current?.querySelector<HTMLButtonElement>("button");
+    if (!btn || btn.getAttribute("aria-expanded") === "true") return;
+    openedRef.current = true;
+    btn.click();
+  }, []);
+  return (
+    <span ref={hostRef} style={{ display: "contents" }}>
+      <LazyModelPickerPopover
+        agent={agent}
+        target={target}
+        trigger={(open) => (
+          <Button size="sm" variant="ghost" icon="sparkle" aria-expanded={open}>
+            {label}
+          </Button>
+        )}
+      />
+    </span>
   );
 }

@@ -15,7 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { ClientMark } from "@/components/portal/client-color";
+import { ClientMark } from "@/components/portal/ClientMark";
 import { HiddenClients } from "@/components/portal/client-edit";
 import { NewBoardButton } from "@/components/portal/NewBoardDialog";
 import { usePortalClientsQuery } from "@/components/portal/portal-link";
