@@ -705,6 +705,7 @@ import {
   SUPPLIED_TEXT_TOOLS,
   textReplyMenu,
   toolGroupKey,
+  toolStabilityTier,
   turnMeans,
   withoutDirectories,
 } from "./tools/directory";
@@ -11485,14 +11486,23 @@ function brainTurnOf(
       }));
     },
     // Codex uses these names to refresh its MCP list when a later turn needs more tools.
-    tools: (plan.kind === "model"
-      ? menu
-      : t.focusedCatalog
-        ? tools.filter((d) => focusedDirect(d.name, !!t.failureReport))
-        : t.answerCatalog
-          ? menu.filter((d) => answerDirect(d.name))
-          : tools
-    ).map((d) => (isStableTool(d) ? { ...brainToolOf(d), stable: true } : brainToolOf(d))),
+    tools: (() => {
+      const selected =
+        plan.kind === "model"
+          ? menu
+          : t.focusedCatalog
+            ? tools.filter((d) => focusedDirect(d.name, !!t.failureReport))
+            : t.answerCatalog
+              ? menu.filter((d) => answerDirect(d.name))
+              : tools;
+      const tier1Only =
+        t.toolGroups?.some((g) => g === GREETING_TOOLS || g === ANSWER_TOOLS || g === FOCUSED_WORK_TOOLS) ?? false;
+      return selected.map((d) =>
+        (tier1Only ? toolStabilityTier(d) === 1 : isStableTool(d))
+          ? { ...brainToolOf(d), stable: true }
+          : brainToolOf(d),
+      );
+    })(),
     ...(model ? { model } : {}),
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),

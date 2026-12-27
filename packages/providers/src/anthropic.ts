@@ -413,22 +413,35 @@ function stableToolTokens(tools: readonly ToolSpec[]): number {
 
 /**
  * Whether the stable tools prefix warrants a dedicated Anthropic cache breakpoint:
- * - Requires at least one dynamic (non-stable) tool beyond the static directory pair (`find_tools`/`use_tool`),
- *   otherwise base turns keep that breakpoint slot for org-shared `system[1]`.
  * - Requires cumulative stable tool tokens to meet the model's minimum cache threshold so dead breakpoints are
  *   never emitted.
+ * - Always placed when a dynamic (non-stable) tool group beyond `find_tools`/`use_tool` is loaded.
+ * - On base turns (only static `find_tools`/`use_tool` after the stable core), placed only when a spare breakpoint
+ *   slot remains after automatic + history + marked system blocks, warming the core-tool prefix for subsequent
+ *   dynamic-group turns without ever evicting org-shared `system[1]` on multi-message turns.
  */
 function hasToolBreakpoint(request: ModelRequest): boolean {
   const tools = request.tools;
   if (!tools?.length) return false;
   let hasStable = false;
+  let hasNonStable = false;
   let hasDynamic = false;
   for (const t of tools) {
     if (t.stable) hasStable = true;
-    else if (!STATIC_DIRECTORY_TOOLS.has(t.name)) hasDynamic = true;
+    else {
+      hasNonStable = true;
+      if (!STATIC_DIRECTORY_TOOLS.has(t.name)) hasDynamic = true;
+    }
   }
-  if (!hasStable || !hasDynamic) return false;
-  return stableToolTokens(tools) >= minCacheTokens(request.model);
+  if (!hasStable || !hasNonStable) return false;
+  if (stableToolTokens(tools) < minCacheTokens(request.model)) return false;
+  if (hasDynamic) return true;
+  const hasHistoryBreakpoint = request.messages.some(
+    (m) => typeof m.content !== "string" && m.content.some((b) => b.type === "text" && b.cache),
+  );
+  const markedSystem =
+    typeof request.system === "string" ? 1 : request.system.filter((b) => b.text.length > 0 && b.cache).length;
+  return MAX_BREAKPOINTS - 1 - (hasHistoryBreakpoint ? 1 : 0) - markedSystem >= 1;
 }
 
 /** The system's breakpoints: what is left after the automatic one, the stable tools' one and the history's. */
