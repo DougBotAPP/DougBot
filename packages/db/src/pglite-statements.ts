@@ -121,8 +121,10 @@ export class StatementCachePGlite extends PGlite {
     const notices = { syncToFs: false, onNotice: options?.onNotice };
     const kept = this.#stale ? undefined : this.#kept.get(query);
     if (kept) {
-      this.#kept.delete(query);
-      this.#kept.set(query, kept);
+      if (this.#kept.size > KEPT_STATEMENTS >> 1) {
+        this.#kept.delete(query);
+        this.#kept.set(query, kept);
+      }
       if (params.length !== kept.types.length) return this.#unnamed(query, params, options);
       try {
         return await this.execProtocolStream(this.#bindAndRun(kept, params, options), notices);
@@ -210,7 +212,7 @@ export class StatementCachePGlite extends PGlite {
 }
 
 /** Statements kept at most; past it, the least recently used is closed for the next one. */
-export const KEPT_STATEMENTS = 400;
+export const KEPT_STATEMENTS = 800;
 
 interface Kept {
   name: string;

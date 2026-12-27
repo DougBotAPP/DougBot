@@ -1,11 +1,5 @@
-import {
-  MEETING_TERMINAL_STATES,
-  type MeetingBridge,
-  MeetingBridgeError,
-  type MeetingMediaBridge,
-  type MeetingSessionState,
-} from "@dougbot/adapters";
-import { and, eq, inArray, notInArray, schema } from "@dougbot/db";
+import { type MeetingBridge, MeetingBridgeError, type MeetingMediaBridge } from "@dougbot/adapters";
+import { and, eq, inArray, schema } from "@dougbot/db";
 import { publishMeetingUpdated } from "./events";
 import { type MeetingDeps, sessionRowToView } from "./meetings";
 
@@ -36,8 +30,6 @@ export type MeetingMediaRefusal =
   | "superseded"
   | "barge_in"
   | "failed";
-
-const TERMINAL = [...MEETING_TERMINAL_STATES];
 
 export const nowOf = (deps: Pick<MeetingDeps, "now">) => deps.now?.() ?? new Date();
 
@@ -166,10 +158,3 @@ export async function refreshMeetingLive(
   if (row) await publishMeetingSession(deps, row);
   return row ?? null;
 }
-
-/** Whether the call is over, or on its way out. */
-export const meetingLeaving = (status: string) =>
-  status === "leaving" || MEETING_TERMINAL_STATES.has(status as MeetingSessionState);
-
-/** A session's row condition: not over yet. */
-export const notOver = notInArray(meetingSessions.status, TERMINAL);

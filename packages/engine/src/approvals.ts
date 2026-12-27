@@ -1893,13 +1893,3 @@ export async function approvalsSeen(
       decides(row, actorId, membership, asking.get(row.agentId) ?? null) || coveredFor(row, actorId, covers) !== null,
   }));
 }
-
-/** Pending approvals per agent, for badges. */
-export async function pendingApprovalCounts(db: Database, orgId: string) {
-  return db
-    .select({ agentId: approvals.agentId, handle: agents.handle, pending: sql<number>`count(*)::int` })
-    .from(approvals)
-    .innerJoin(agents, eq(agents.id, approvals.agentId))
-    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending")))
-    .groupBy(approvals.agentId, agents.handle);
-}

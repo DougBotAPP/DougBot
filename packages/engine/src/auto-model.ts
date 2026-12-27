@@ -292,11 +292,16 @@ export async function chooseAutoModel(
     timeoutMs?: number;
   },
 ): Promise<AutoChoice> {
-  const choice = stickyChoice(await judgeAutoModel(judge, input), input.previous, {
+  // Apply the floor BEFORE `stickyChoice` so a `small` verdict raised to `floor: "medium"` stays on a warm `large`
+  // prompt cache (gap = 1), AND enforce the floor AFTER `stickyChoice` so a kept `small` previous pick never falls
+  // below `floor`.
+  const judged = await judgeAutoModel(judge, input);
+  const floored = input.floor ? atLeast(judged, input.floor) : judged;
+  const sticky = stickyChoice(floored, input.previous, {
     cacheTtl: input.cacheTtl,
     now: input.now,
   });
-  return input.floor ? atLeast(choice, input.floor) : choice;
+  return input.floor ? atLeast(sticky, input.floor) : sticky;
 }
 
 /** `choice` raised to `floor` when it is below it, saying so in its reason. */

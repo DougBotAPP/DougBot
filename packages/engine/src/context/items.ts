@@ -466,6 +466,8 @@ export interface MemoryJudging {
    * may hold a permission ("no need to ask me before each send"), so the permission check is skipped.
    */
   personsRule?: boolean;
+  /** Caller already ran `changesPermissions` on this exact item, so skip the duplicate judge call. */
+  permissionChecked?: boolean;
 }
 
 /** Candidate boundaries shared by the semantic and word-based paths. A
@@ -516,7 +518,8 @@ export async function consolidateItem(
   judging: MemoryJudging = {},
 ): Promise<ConsolidateResult> {
   const { judge } = judging;
-  if (!judging.personsRule) await checkPermissionText(judge, input.orgId, `${input.title ?? ""}\n${input.content}`);
+  if (!judging.personsRule && !judging.permissionChecked)
+    await checkPermissionText(judge, input.orgId, `${input.title ?? ""}\n${input.content}`);
   // By meaning first (outside the transaction: the judge is a network call); words when it can't.
   if (judge && judging.semantic) {
     const plan = await planConsolidation(db, judge, input);

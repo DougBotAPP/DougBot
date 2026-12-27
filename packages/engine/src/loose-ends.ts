@@ -333,7 +333,7 @@ export function givesUp(reply: string): boolean {
 
 /** Looking for a tool, or talk on the way: nothing of the work was tried. */
 const LOOKED =
-  /^(?:mcp__\w+?__)?(?:ToolSearch|find_tools|load_skill|say_now|set_goal|set_status|react|TodoWrite|update_plan)\b/i;
+  /^(?:mcp__\w+?__)?(?:ToolSearch|tool_search|tool_describe|find_tools|load_skill|say_now|set_goal|set_status|react|TodoWrite|update_plan)\b/i;
 
 // ── An act it says it did ────────────────────────────────────────────────────
 
@@ -403,7 +403,7 @@ const withoutCode = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, " ")
 
 /** Reading and looking up: no call of these could have done an act outside. Anything else might have. */
 const READ_ONLY =
-  /^(?:mcp__\w+?__)?(?:ToolSearch|find_|load_skill|say_now|set_goal|set_status|react|TodoWrite|update_plan|read_|list_|search_|get_|history_|web_(?:search|fetch|map|crawl)|image_search|place_search|people_search|team_status|team_usage|show_strategy|Read\b|Grep\b|Glob\b|LS\b|WebSearch\b|WebFetch\b)/;
+  /^(?:mcp__\w+?__)?(?:ToolSearch|tool_search|tool_describe|find_|load_skill|say_now|set_goal|set_status|react|TodoWrite|update_plan|read_|list_|search_|get_|history_|vault_list|computer_status|drive_folders|web_(?:search|fetch|map|crawl)|image_search|place_search|people_search|team_status|team_usage|show_strategy|Read\b|Grep\b|Glob\b|LS\b|WebSearch\b|WebFetch\b)/;
 
 // ── Leave for what was asked ─────────────────────────────────────────────────
 

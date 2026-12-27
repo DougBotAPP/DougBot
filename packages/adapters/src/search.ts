@@ -270,12 +270,35 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
       return {
         backend: "postgres",
         async upsert(docs) {
+          if (docs.length === 0) return;
           for (const d of docs) {
             if (d.orgId !== orgId) throw new Error("document belongs to another organization");
+          }
+          const titleOf = (d: (typeof docs)[number]) =>
+            d.keywords?.trim() ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}` : (d.title ?? "");
+          // Non-message batches (artifacts, issues, wiki, context items) do not need the channel FOR SHARE lock,
+          // so deduplicate by (kind, sourceId) and upsert in a single multi-row statement.
+          if (docs.length > 1 && docs.every((d) => d.kind !== "message")) {
+            const unique = new Map<string, (typeof docs)[number]>();
+            for (const d of docs) unique.set(`${d.kind}\0${d.sourceId}`, d);
+            const values = [...unique.values()].map(
+              (d) =>
+                sql`(${orgId}, ${d.kind}, ${d.sourceId}, ${uuids(d.channelIds)}, ${titleOf(d)}, ${d.body},
+                  ${d.embedding ? sql.param(d.embedding, t.embedding) : null}, ${d.embedding ? (d.embeddingModel ?? null) : null},
+                  ${d.createdAt.toISOString()}::timestamptz)`,
+            );
+            await db.execute(sql`insert into ${t}
+              (org_id, kind, source_id, channel_ids, title, body, embedding, embedding_model, source_created_at)
+              values ${sql.join(values, sql`, `)}
+              on conflict (kind, source_id) do update set
+                org_id = excluded.org_id, channel_ids = excluded.channel_ids, title = excluded.title,
+                body = excluded.body, embedding = excluded.embedding, embedding_model = excluded.embedding_model,
+                source_created_at = excluded.source_created_at, updated_at = now()`);
+            return;
+          }
+          for (const d of docs) {
             // Keywords ride on the title's second line: indexed and ranked as the title, cut off every hit.
-            const title = d.keywords?.trim()
-              ? `${(d.title ?? "").replace(/\n/g, " ")}\n${d.keywords.trim()}`
-              : (d.title ?? "");
+            const title = titleOf(d);
             // The channel may have been purged while the message was being embedded. FOR SHARE makes deletion
             // wait for this write (so its purge sees it), or rechecks deleted_at after a concurrent deletion.
             const messageChannel =
@@ -295,8 +318,23 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           }
         },
         async delete(refs) {
-          for (const r of refs) {
+          if (refs.length === 0) return;
+          if (refs.length === 1) {
+            const r = refs[0]!;
             await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, r.kind), eq(t.sourceId, r.sourceId)));
+            return;
+          }
+          const byKind = new Map<string, string[]>();
+          for (const r of refs) {
+            let list = byKind.get(r.kind);
+            if (!list) {
+              list = [];
+              byKind.set(r.kind, list);
+            }
+            list.push(r.sourceId);
+          }
+          for (const [kind, ids] of byKind) {
+            await db.delete(t).where(and(eq(t.orgId, orgId), eq(t.kind, kind), inArray(t.sourceId, ids)));
           }
         },
         async query(q) {
@@ -401,29 +439,55 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                     .limit(50),
                 )
               : Promise.resolve([]);
-          const vectorRows = q.embedding
-            ? (async () => {
-                const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
-                // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
-                // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
-                const nearest = sql`with nearest as materialized (
-                    select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
-                    where ${scope} and ${t.embedding} is not null
-                      ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
-                    order by distance limit 50
-                  ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
-                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
-                const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
-                  (r) => r.id,
-                );
-                if (ids.length === 0) return [];
+          const runVector = async (): Promise<ShownRow[]> => {
+            if (!q.embedding) return [];
+            const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
+            // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
+            // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
+            // Join the full columns inside the same statement so vector search takes 1 round trip instead of 2.
+            const nearest = sql`select ${t.id} as id, ${t.kind} as kind, ${t.sourceId} as source_id,
+                ${t.channelIds} as channel_ids, ${t.title} as title, left(${t.body}, ${SNIPPET_LENGTH}) as body,
+                ${t.sourceCreatedAt} as source_created_at
+              from ${t}
+              join (
+                select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
+                where ${scope} and ${t.embedding} is not null
+                  ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
+                order by distance limit 50
+              ) n on n.id = ${t.id}
+              where n.distance < ${q.maxDistance ?? 0.75}
+              order by n.distance + 0`;
+            const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
+            const rows = rowsOf<{
+              id: string;
+              kind: string;
+              source_id: string;
+              channel_ids: string[];
+              title: string;
+              body: string;
+              source_created_at: Date | string;
+            }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan));
+            return rows.map((r) => ({
+              id: r.id,
+              kind: r.kind,
+              sourceId: r.source_id,
+              channelIds: r.channel_ids,
+              title: r.title,
+              body: r.body,
+              sourceCreatedAt:
+                r.source_created_at instanceof Date ? r.source_created_at : new Date(r.source_created_at),
+            }));
+          };
+          // When `minTextRank` is set, vector hits outside `byText` are discarded: run full-text first so 0 or 1 text
+          // matches skip the HNSW vector scan completely.
+          const [byText, byVector] = q.minTextRank
+            ? await (async () => {
+                const bt = await textRows;
+                if (bt.length <= 1) return [bt, [] as ShownRow[]] as const;
                 q.signal?.throwIfAborted();
-                const full = await db.select(shownById).from(t).where(inArray(t.id, ids));
-                const byId = new Map(full.map((r) => [r.id, r]));
-                return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as ShownRow] : []));
+                return [bt, await runVector()] as const;
               })()
-            : Promise.resolve([]);
-          const [byText, byVector] = await Promise.all([textRows, vectorRows]);
+            : await Promise.all([textRows, runVector()]);
           q.signal?.throwIfAborted();
           add(byText);
           const passed = new Set(byText.map((r) => r.id));

@@ -1,4 +1,5 @@
 import { and, desc, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "../cache";
 import { enqueue } from "../outbox";
 import { addRunStep } from "../runs";
 
@@ -61,7 +62,19 @@ export async function holdForLane(
   runId: string,
   limits: { maxTaskTurns?: number; slots?: number } = {},
   now = Date.now(),
+  orgId?: string,
 ): Promise<boolean> {
+  if (orgId && cachesEnabled() && !("rollback" in db)) {
+    const hasCli = await hasOrgResource(orgId, "cliSessionAgents", async () => {
+      const [a] = await db
+        .select({ id: schema.agents.id })
+        .from(schema.agents)
+        .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.cliSession, true)))
+        .limit(1);
+      return a !== undefined;
+    });
+    if (!hasCli) return false;
+  }
   const [row] = await db
     .select({
       id: schema.agentRuns.id,

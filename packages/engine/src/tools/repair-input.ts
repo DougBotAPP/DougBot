@@ -71,7 +71,9 @@ function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
   const props = propsOf(schema);
   const known = Object.keys(props);
   if (known.length === 0) return given;
-  const required = (Array.isArray(schema.required) ? schema.required.map(String) : []).filter((k) => !(k in given));
+  const requiredList = Array.isArray(schema.required) ? schema.required.map(String) : [];
+  const requiredSet = new Set(requiredList);
+  const required = requiredList.filter((k) => !(k in given));
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(given)) {
     let name = key;
@@ -85,9 +87,22 @@ function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
       if (only && !(only in out)) name = only;
     }
     const sub = props[name];
+    // Models frequently emit `null` for omitted optional fields on non-nullable schemas: drop them instead of wasting a turn.
+    if (item === null && !requiredSet.has(name) && isRecord(sub) && !typesOf(sub).includes("null")) continue;
     out[name] = isRecord(sub) ? fix(sub, item, depth + 1) : item;
   }
   return out;
+}
+
+/** Unwraps a single `arguments`/`params`/`input` wrapper object when the schema doesn't define that key. */
+export function unwrapInput(schema: JsonSchema, input: Record<string, unknown>): Record<string, unknown> {
+  const [key, ...more] = Object.keys(input);
+  const inner = key === undefined ? undefined : input[key];
+  if (key && more.length === 0 && WRAPPERS.includes(key) && !(key in propsOf(schema))) {
+    const read = typeof inner === "string" ? parsed(inner) : inner;
+    if (isRecord(read)) return read;
+  }
+  return input;
 }
 
 /**
@@ -96,13 +111,7 @@ function fix(schema: JsonSchema, value: unknown, depth: number): unknown {
  * or added, and the agent reads what is wrong. Runs before any approval, so a person sees what will really run.
  */
 export function repairInput(schema: JsonSchema, input: Record<string, unknown>): Record<string, unknown> | null {
-  let given = input;
-  const [key, ...more] = Object.keys(input);
-  const inner = key === undefined ? undefined : input[key];
-  if (key && more.length === 0 && WRAPPERS.includes(key) && !(key in propsOf(schema))) {
-    const read = typeof inner === "string" ? parsed(inner) : inner;
-    if (isRecord(read)) given = read;
-  }
+  const given = unwrapInput(schema, input);
   const fixed = fix(schema, given, 0);
   return isRecord(fixed) && validateJson(schema, fixed).length === 0 ? fixed : null;
 }

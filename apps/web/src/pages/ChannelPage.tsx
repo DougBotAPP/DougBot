@@ -434,7 +434,7 @@ import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { useInviteOffer } from "@/components/invite/InviteOffer";
+import { InviteOfferRow, useInviteOffer } from "@/components/invite/InviteOffer";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { LiveCodeToggle } from "@/components/LiveCode";
@@ -731,9 +731,6 @@ const LazyQueueWaitTurns = lazy(() =>
 );
 const LazyWaitToolOffAction = lazy(() =>
   import("@/components/devices/ToolOneClick").then((m) => ({ default: m.WaitToolOffAction })),
-);
-const LazyInviteOfferRow = lazy(() =>
-  import("@/components/invite/InviteOffer").then((m) => ({ default: m.InviteOfferRow })),
 );
 const LazyTeamChecks = lazy(() => import("@/components/TeamChecks").then((m) => ({ default: m.TeamChecks })));
 const LazyReviewCards = lazy(() =>
@@ -4196,32 +4193,35 @@ function ChannelView({
       : undefined;
   const docShown =
     !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen && !threadsOpen ? docPanel : null;
-  const docControl =
-    chrome?.panel && outerDocPanel
-      ? outerDocPanel
-      : {
-          current: docShown ? docShown.target : null,
-          open: (target: GoogleFileTarget, options?: { undo?: boolean }) => {
-            // An agent's page stands where the file would: left open, the file would load out of sight under it.
-            if (profileKeeps()) return;
-            if (floatingProfile) setAgentPlace(null);
-            setTasksOpen(false);
-            setSearchOpen(false);
-            setThreadsOpen(false);
-            setPanel(null);
-            setDocMinimized(false);
-            const at = Date.now();
-            const key = panelKeyOf(target) || `file-${at}`;
-            setDocTabs((now) => {
-              const file = { key, target, undo: Boolean(options?.undo), at };
-              const had = now?.files ?? [];
-              let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
-              // The one opened longest ago goes, never the one in sight.
-              if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
-              return { files, active: key };
-            });
-          },
-        };
+  const openDocRef = useRef<(target: GoogleFileTarget, options?: { undo?: boolean }) => void>(() => {});
+  openDocRef.current = (target: GoogleFileTarget, options?: { undo?: boolean }) => {
+    // An agent's page stands where the file would: left open, the file would load out of sight under it.
+    if (profileKeeps()) return;
+    if (floatingProfile) setAgentPlace(null);
+    setTasksOpen(false);
+    setSearchOpen(false);
+    setThreadsOpen(false);
+    setPanel(null);
+    setDocMinimized(false);
+    const at = Date.now();
+    const key = panelKeyOf(target) || `file-${at}`;
+    setDocTabs((now) => {
+      const file = { key, target, undo: Boolean(options?.undo), at };
+      const had = now?.files ?? [];
+      let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
+      // The one opened longest ago goes, never the one in sight.
+      if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
+      return { files, active: key };
+    });
+  };
+  const stableOpenDoc = useCallback((target: GoogleFileTarget, options?: { undo?: boolean }) => {
+    openDocRef.current(target, options);
+  }, []);
+  const docTarget = docShown ? docShown.target : null;
+  const docControl = useMemo(
+    () => (chrome?.panel && outerDocPanel ? outerDocPanel : { current: docTarget, open: stableOpenDoc }),
+    [chrome?.panel, outerDocPanel, docTarget, stableOpenDoc],
+  );
   const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
@@ -7147,6 +7147,8 @@ function InlineWorkTogether({
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
+const EMPTY_ANSWER_CARDS: Record<string, never> = {};
+
 /**
  * A message in the timeline: folded with "Mostrar" when its author is someone the person blocked
  * (docs/adr/doug-0120-report-and-block.md), else `TimelineRow`.
@@ -7542,6 +7544,19 @@ const TimelineRow = memo(function TimelineRow({
   // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
   const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
+  const liveRunId = live?.runId;
+  const liveCards = live?.cards;
+  const liveAnswers = useMemo(
+    () => (liveRunId !== undefined ? { runId: liveRunId, cards: liveCards ?? EMPTY_ANSWER_CARDS } : undefined),
+    [liveRunId, liveCards],
+  );
+  const pinFrom = useMemo(
+    () =>
+      m.author.type === "agent" && m.author.id && !m.local && !readOnly
+        ? { messageId: m.id, agentId: m.author.id }
+        : null,
+    [m.author.type, m.author.id, m.id, m.local, readOnly],
+  );
   const barred = !readOnly && (feedback || personBar || agentCardBar);
   const trailCards = (
     <>
@@ -7856,7 +7871,7 @@ const TimelineRow = memo(function TimelineRow({
                     renderMention={renderMention}
                     wikiLink={wikiLink}
                     accent={chartColorOf(agent)}
-                    answers={{ runId: live.runId, cards: live.cards ?? {} }}
+                    answers={liveAnswers}
                     streaming
                   />
                 )}
@@ -8002,11 +8017,7 @@ const TimelineRow = memo(function TimelineRow({
                             channelRefs={channelRefsOf(m.meta)}
                             accent={chartColorOf(agent)}
                             answers={answers}
-                            pinFrom={
-                              m.author.type === "agent" && m.author.id && !m.local && !readOnly
-                                ? { messageId: m.id, agentId: m.author.id }
-                                : null
-                            }
+                            pinFrom={pinFrom}
                           />
                         )}
                       </ClippedBody>
@@ -9200,7 +9211,7 @@ function AddMembersDialog({
           />
           {invite && (
             <Suspense fallback={null}>
-              <LazyInviteOfferRow email={invite} channel={channel} onPick={onInvite} />
+              <InviteOfferRow email={invite} channel={channel} onPick={onInvite} />
             </Suspense>
           )}
           {!invite && inviteDialog && can(org, "invite_people") && (

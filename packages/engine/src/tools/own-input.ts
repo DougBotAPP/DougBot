@@ -1,6 +1,6 @@
 import { cutAtWord } from "@dougbot/adapters/redact";
 import { type JsonSchema, validateJson } from "./json-schema";
-import { repairInput } from "./repair-input";
+import { repairInput, unwrapInput } from "./repair-input";
 import type { ToolDefinition } from "./types";
 
 type Input = Record<string, unknown>;
@@ -201,7 +201,7 @@ export function madeWhole(
 ): MadeWhole | null {
   const fields = propsOf(tool.inputSchema) as Input;
   const said: string[] = [];
-  let input = given;
+  let input = unwrapInput(tool.inputSchema, given);
   const apply = (made: { input: Input; said: string[] } | null) => {
     if (!made) return;
     input = made.input;

@@ -16,13 +16,14 @@ const importers = (name: string) =>
 
 test("the computers' screens and the import load with their own pages, never with the app (#1)", () => {
   expect(importers("Machines")).toEqual(["components/devices/DevicePage.tsx", "components/devices/DevicesSection.tsx"]);
-  expect(importers("DevicePage")).toEqual(["pages/SettingsPage.tsx"]);
-  expect(importers("DevicesSection")).toEqual(["components/devices/DevicePage.tsx", "pages/SettingsPage.tsx"]);
-  expect(importers("ImportFlow")).toEqual([
-    "components/new-agent/ImportAgentsDialog.tsx",
-    "pages/NewAgentPage.tsx",
-    "pages/SettingsPage.tsx",
-  ]);
+  // SettingsPage loads each tab lazily so opening one section never pulls DevicePage, DevicesSection or ImportFlow up front.
+  expect(importers("DevicePage")).toEqual([]);
+  expect(importers("DevicesSection")).toEqual(["components/devices/DevicePage.tsx"]);
+  expect(importers("ImportFlow")).toEqual(["components/new-agent/ImportAgentsDialog.tsx", "pages/NewAgentPage.tsx"]);
+  const settingsCode = SOURCES.find((s) => s.path === "pages/SettingsPage.tsx")?.code;
+  expect(settingsCode).toContain('import("@/components/devices/DevicePage")');
+  expect(settingsCode).toContain('import("@/components/devices/DevicesSection")');
+  expect(settingsCode).toContain('import("@/components/ImportFlow")');
   // Over the new agent's dialog, which the app's shell holds: only its `lazy(() => import(…))` reaches the import.
   expect(importers("ImportAgentsDialog")).toEqual([]);
   expect(SOURCES.find((s) => s.path === "components/new-agent/NewAgentDialog.tsx")?.code).toContain(

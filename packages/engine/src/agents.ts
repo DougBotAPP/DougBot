@@ -42,7 +42,7 @@ import { actingFor } from "./audit-chain";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { newAgentCliSession } from "./cli-session/default";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -524,6 +524,7 @@ export async function createAgent(
   }
   caches.agents.delete(`${orgId}:team`);
   caches.agents.delete(`${orgId}:right-hand`);
+  markOrgResource(orgId, "cliSessionAgents");
   await publishAgentsChanged(options.pubsub, orgId);
   return agent;
 }
@@ -742,6 +743,7 @@ export async function updateAgent(
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
   caches.agents.delete(`${orgId}:right-hand`);
+  markOrgResource(orgId, "cliSessionAgents");
   if (before && before.ownerUserId !== agent.ownerUserId) {
     // What its old owner approved for good was theirs to decide: the new owner is asked again.
     await dropAgentRules(db, orgId, [agentId], { type: "person", id: actorId });
@@ -932,6 +934,7 @@ function forgetAgentCaches(orgId: string, agentId: string) {
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
   caches.agents.delete(`${orgId}:right-hand`);
+  markOrgResource(orgId, "cliSessionAgents");
   caches.agents.delete(`${orgId}:archived`);
   caches.agents.delete(`${orgId}:old-handles`);
   caches.channelMembers.deletePrefix(`${orgId}:`);

@@ -17,6 +17,12 @@ const ICONS: Record<GoogleFileKind, IconName> = { document: "file", spreadsheets
  * Nor for the file already open beside: every message that names it would offer it again. Closed, they offer it.
  */
 export function GoogleDocCards({ orgId, body }: { orgId: string; body: string }) {
+  // Skip mounting QueryObserver / matchMedia / context hooks on the >99% of messages without Google Docs links.
+  if (!body.includes("docs.google.com")) return null;
+  return <GoogleDocCardsInner orgId={orgId} body={body} />;
+}
+
+function GoogleDocCardsInner({ orgId, body }: { orgId: string; body: string }) {
   const { t } = useTranslation();
   const links = useMemo(() => googleFileLinksIn(body), [body]);
   const panel = useGoogleDocPanel();

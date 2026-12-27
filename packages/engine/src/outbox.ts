@@ -201,12 +201,19 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
   const due = await dueKindCounts(db, now, options.skipKinds);
   if (due.length === 0) return [];
-  const anyQuick = due.some((row) => !LONG_KINDS.has(row.kind));
-  const anyLong = due.some((row) => LONG_KINDS.has(row.kind));
+  let quickDue = 0;
+  let longDue = 0;
   let dueBgCandidates = 0;
-  for (const row of due) if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
+  for (const row of due) {
+    if (LONG_KINDS.has(row.kind)) longDue += row.n;
+    else quickDue += row.n;
+    if (BACKGROUND_KINDS.has(row.kind)) dueBgCandidates += row.n;
+  }
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
-  const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
+  const quick =
+    quickRoom > 0 && quickDue > 0
+      ? await claimWhere(db, options, now, lanes.quick, quickRoom, false, false, quickDue === 1)
+      : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
   // An import holds the archive and its chunks (up to 50 MiB each), plus the expanded skill.
   // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
@@ -214,7 +221,8 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const maxImports = options.maxTeamImports ?? longRoom;
   const first =
     maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
-  const long = first > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, first, true) : [];
+  const long =
+    first > 0 && longDue > 0 ? await claimWhere(db, options, now, lanes.long, first, true, true, longDue === 1) : [];
   if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
     const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
     long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
@@ -224,8 +232,11 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
   let claimedBgCandidates = 0;
   for (const job of long) if (BACKGROUND_KINDS.has(job.kind)) claimedBgCandidates++;
+  const bgRemaining = dueBgCandidates - claimedBgCandidates;
   const background =
-    room > 0 && dueBgCandidates > claimedBgCandidates ? await claimWhere(db, options, now, lanes.background, room) : [];
+    room > 0 && bgRemaining > 0
+      ? await claimWhere(db, options, now, lanes.background, room, false, true, bgRemaining === 1)
+      : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -292,12 +303,44 @@ const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`
  * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
  * one up by its id, with room for the ones another worker is taking.
  */
-function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, foreground = false) {
+function claimWhere(
+  db: Database,
+  options: ClaimOptions,
+  now: Date,
+  filter: SQL,
+  limit: number,
+  foreground = false,
+  mayHaveRuns = true,
+  singleDue = false,
+) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
+  const expiredProcessing = mayHaveRuns
+    ? sql`(${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql})`
+    : sql`(${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-      or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql}))
+      or ${expiredProcessing})
     and ${filter}`;
+  if (singleDue) {
+    // Only one due job in this lane: workspace turn ranking cannot change the order, so skip the `busy`/`turns` CTEs.
+    return db
+      .update(outbox)
+      .set({
+        status: "processing",
+        attempts: sql`${outbox.attempts} + 1`,
+        lockedUntil: leaseUntil,
+        lockedBy: options.workerId,
+      })
+      .where(
+        sql`${outbox.id} in (
+          select ${outbox.id} from ${outbox}
+          where ${due}
+          order by ${outbox.nextAttemptAt}, ${outbox.id}
+          limit 1
+          for update skip locked)`,
+      )
+      .returning();
+  }
   // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
   // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.

@@ -1,5 +1,5 @@
 import type { ErrorReporter, PubSub, SearchIndexResolver } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gte, inArray, isNull, lt, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, gte, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import { createLlmJudge, type Judge } from "../judge";
@@ -385,24 +385,35 @@ export async function ensurePeriodSummary(
         isNull(contextItems.supersededBy),
       ),
     );
+  const minMessages = options.minMessages ?? 30;
+  const periodWhere = and(
+    eq(messages.orgId, orgId),
+    eq(messages.channelId, channelId),
+    isNull(messages.deletedAt),
+    gte(messages.createdAt, period.from),
+    lt(messages.createdAt, period.to),
+  );
+  // Cheap count/max check before transferring up to 500 full message bodies.
+  const [stats] = await deps.db
+    .select({
+      n: sql<number>`count(*)::int`,
+      lastAt: sql<Date | string | null>`max(${messages.createdAt})`,
+    })
+    .from(messages)
+    .where(periodWhere);
+  const lastAt = stats?.lastAt ? new Date(stats.lastAt) : null;
+  if (!lastAt || (stats?.n ?? 0) < minMessages) return existing ?? null;
+  if (existing?.coversUntil && existing.coversUntil >= lastAt) return existing;
   const rows = await deps.db
     .select()
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.channelId, channelId),
-        isNull(messages.deletedAt),
-        gte(messages.createdAt, period.from),
-        lt(messages.createdAt, period.to),
-      ),
-    )
+    .where(periodWhere)
     // The newest 500 of the period, oldest first (a busy week keeps its latest days).
     .orderBy(desc(messages.createdAt))
     .limit(500);
   rows.reverse();
   const last = rows.at(-1);
-  if (!last || rows.length < (options.minMessages ?? 30)) return existing ?? null;
+  if (!last || rows.length < minMessages) return existing ?? null;
   if (existing?.coversUntil && existing.coversUntil >= last.createdAt) return existing;
   const result = await deps.gateway.complete({
     orgId,

@@ -617,6 +617,3 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
   }
   if (done?.state === "sending") await setDelivery(deps.db, review.id, null);
 }
-
-/** A review's delivery as stored, or null before any. */
-export const deliveryOf = (row: { delivery: unknown }) => (row.delivery ?? null) as DesignDelivery | null;

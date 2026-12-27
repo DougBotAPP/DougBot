@@ -866,21 +866,3 @@ export async function roleMailLoss(
   }
   return [...lost.values()];
 }
-
-/** The people who hold a role (ids), for the role's screen. Every member may read it. */
-export async function roleMembers(db: Database, actorId: string, orgId: string, roleId: string) {
-  await requireActiveMembership(db, actorId, orgId);
-  const role = await loadRole(db, orgId, roleId);
-  if (role.kind === "everyone") {
-    const rows = await db
-      .select({ userId: organizationMembers.userId })
-      .from(organizationMembers)
-      .where(eq(organizationMembers.orgId, orgId));
-    return rows.map((r) => r.userId);
-  }
-  const rows = await db
-    .select({ userId: organizationMemberRoles.userId })
-    .from(organizationMemberRoles)
-    .where(and(eq(organizationMemberRoles.orgId, orgId), eq(organizationMemberRoles.roleId, roleId)));
-  return rows.map((r) => r.userId);
-}

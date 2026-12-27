@@ -1179,7 +1179,10 @@ export function startWorkers(deps: WorkerDeps) {
     log.error("background job failed", { job: "accountContacts", error }),
   );
 
-  const offWake = deps.pubsub.subscribe(WAKE_TOPIC, () => void ticks.get("outbox")?.());
+  const offWake = deps.pubsub.subscribe(WAKE_TOPIC, (event) => {
+    if ((event as { from?: string } | null)?.from === workerId) return;
+    void ticks.get("outbox")?.();
+  });
   // A person canceled a run: the instance executing it aborts it.
   const offCancel = listenForRunCancels(deps.pubsub);
 
@@ -1191,7 +1194,7 @@ export function startWorkers(deps: WorkerDeps) {
     /** Wake this instance and every other one (after a commit that enqueued work). */
     wakeAll() {
       void ticks.get("outbox")?.();
-      void deps.pubsub.publish(WAKE_TOPIC, { type: "wake" }).catch(() => {});
+      void deps.pubsub.publish(WAKE_TOPIC, { type: "wake", from: workerId }).catch(() => {});
     },
     stop() {
       stopped = true;

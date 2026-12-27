@@ -63,6 +63,7 @@ async function dropMailGrants(db: Executor, orgId: string, where: SQL, actorId: 
     if (accountId) pairs.set(`${agentId}:${accountId}`, { agentId, accountId });
   for (const { agentId, accountId } of pairs.values()) {
     caches.scopes.delete(`${orgId}:${agentId}`);
+    caches.scopes.delete(`${orgId}:${agentId}:names`);
     await recordAudit(db, {
       orgId,
       ...actingFor(actorId),
@@ -469,6 +470,7 @@ export async function setAgentScopes(
         throw new ForbiddenError("Only its person gives a personal connection to an agent");
   }
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   await db.transaction(async (tx) => {
     await lockAgentGrants(tx, orgId, agentId);
     await tx
@@ -494,11 +496,13 @@ export async function setAgentScopes(
     await queueConnectionCheck(tx, orgId);
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
 }
 
 /** Forgets an agent's cached grants after a change made outside this file (an access review's cut, doug-0152). */
 export function forgetAgentScopes(orgId: string, agentId: string) {
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
 }
 
 /** Adds grants without permission checks: for internal setup (new agents, tests). */
@@ -511,6 +515,7 @@ export async function grantScopes(
 ) {
   if (grants.length === 0) return;
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   await db
     .insert(agentScopes)
     .values(grants.map((g) => ({ orgId, agentId, connectionId: g.connectionId, scope: g.scope, grantedByUserId })))

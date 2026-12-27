@@ -12,10 +12,12 @@ import "./blocked-fold.css";
  */
 export function useBlockedFold(message: Pick<Message, "author">, enabled = true) {
   const { org } = useOrg();
-  const blocked = useBlockedPeople(org.id, enabled).data;
-  const ids = useMemo(() => new Set((blocked ?? []).map((b) => b.userId)), [blocked]);
+  // Agents can never be blocked people: avoid subscribing every agent message row to the blocked-people query.
+  const active = enabled && message.author.type === "person";
+  const blocked = useBlockedPeople(org.id, active).data;
+  const ids = useMemo(() => (blocked?.length ? new Set(blocked.map((b) => b.userId)) : null), [blocked]);
   const [shown, setShown] = useState(false);
-  return { folded: !shown && fromBlocked(message, ids), show: () => setShown(true) };
+  return { folded: !shown && ids !== null && fromBlocked(message, ids), show: () => setShown(true) };
 }
 
 export function BlockedFold({ onShow }: { onShow: () => void }) {

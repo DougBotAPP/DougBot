@@ -22,7 +22,7 @@ import {
 import { inLine, mayCall } from "./autonomy-settings";
 import { agentBrowserStatus } from "./browser/status";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
-import { caches } from "./cache";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { capabilityKeys, summarizeScopes } from "./capabilities";
 import { channelAudienceSql } from "./channels";
 import { agentDesktopUseStatus } from "./desktop/status";
@@ -58,6 +58,21 @@ const {
  */
 export async function agentScopeNames(db: Database, orgId: string, agentIds: string[]) {
   if (agentIds.length === 0) return [];
+  const cacheOn = cachesEnabled();
+  const out: { agentId: string; scope: string }[] = [];
+  let missing: string[] = agentIds;
+  if (cacheOn) {
+    missing = [];
+    for (const id of agentIds) {
+      const hit = caches.scopes.get(`${orgId}:${id}:names`) as string[] | undefined;
+      if (hit) {
+        for (const scope of hit) out.push({ agentId: id, scope });
+      } else {
+        missing.push(id);
+      }
+    }
+    if (missing.length === 0) return out;
+  }
   const rows = await db
     .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connector: connectorConnections.connector })
     .from(agentScopes)
@@ -65,14 +80,20 @@ export async function agentScopeNames(db: Database, orgId: string, agentIds: str
     .where(
       and(
         eq(agentScopes.orgId, orgId),
-        inArray(agentScopes.agentId, agentIds),
+        sql`${agentScopes.agentId} = any(${`{${missing.join(",")}}`}::uuid[])`,
         or(isNull(agentScopes.connectionId), isNull(connectorConnections.ownerUserId)),
       ),
     );
-  return rows.map((r) => ({
+  const mapped = rows.map((r) => ({
     agentId: r.agentId,
     scope: r.scope.startsWith("connector:") && r.connector ? `${r.connector}:${r.scope.slice(10)}` : r.scope,
   }));
+  if (cacheOn) {
+    const byAgent = new Map<string, string[]>(missing.map((id) => [id, []]));
+    for (const row of mapped) byAgent.get(row.agentId)?.push(row.scope);
+    for (const [id, scopes] of byAgent) caches.scopes.set(`${orgId}:${id}:names`, scopes);
+  }
+  return out.length === 0 ? mapped : [...out, ...mapped];
 }
 
 /** Granted to every new agent, but each works only where the agent's computer serves it. */
@@ -90,6 +111,20 @@ export async function rosterScopeNames(
   agentIds: string[],
 ) {
   if (agentIds.length === 0) return [];
+  if (cachesEnabled()) {
+    const hasMachines = await hasOrgResource(orgId, "machines", async () => {
+      const [row] = await db
+        .select({ id: schema.machines.id })
+        .from(schema.machines)
+        .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt)))
+        .limit(1);
+      return row !== undefined;
+    });
+    if (!hasMachines) {
+      const rows = await agentScopeNames(db, orgId, agentIds);
+      return rows.filter((r) => !COMPUTER_SCOPES.has(r.scope));
+    }
+  }
   // Every run's context reads this: one round trip, and one read per computer however many agents share it.
   const reads = new Map<string, Promise<MachineStatus | null>>();
   const hub = machines

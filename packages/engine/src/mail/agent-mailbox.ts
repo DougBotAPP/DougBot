@@ -934,6 +934,7 @@ export async function removeAgentMailbox(
     });
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   if (blobs) for (const k of kept) if (k.key) await blobs.delete(k.key).catch(() => {});
   // Free again everywhere: on DougBot's mail relay, at once when it answers, else at the next reconcile.
   if (on?.releaseAddress) await on.releaseAddress(row.address).catch(() => {});

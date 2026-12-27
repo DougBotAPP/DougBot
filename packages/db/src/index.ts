@@ -51,3 +51,6 @@ export {
   type StoredContextBrain,
 } from "./schema";
 export * from "./trace";
+
+/** Escapes `%`, `_`, and `\` for SQL `LIKE` / `ILIKE` patterns. */
+export const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");

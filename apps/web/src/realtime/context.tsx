@@ -578,14 +578,17 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       if (status !== "open" || opened) return;
       opened = true;
       void qc.invalidateQueries({ queryKey: keys.limits(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
+      // Skip duplicating the boot `/api/me` fetch when it just succeeded within the last 5 s; billing returns or
+      // stale tabs still refresh cleanly.
+      const meUpdatedAt = qc.getQueryState(keys.me)?.dataUpdatedAt ?? 0;
+      if (Date.now() - meUpdatedAt > 5_000) void qc.invalidateQueries({ queryKey: keys.me });
       void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
     });
     // Approvals I can decide arrive here even when I'm not in that channel (sidebar badge, Aprovações).
     const offUser = conn.onUserEvent((event) => {
       if ((event.type === "approval.created" || event.type === "approval.decided") && "approval" in event) {
         cacheApproval(qc, orgId, event.approval);
-        void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+        void qc.invalidateQueries({ queryKey: keys.approvals(orgId), exact: true });
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
       if (isAgentUnavailable(event)) streams.unavailable(event);
@@ -1078,7 +1081,8 @@ export function applyThreadEvent(
   } else void qc.invalidateQueries({ queryKey: one });
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
   if (["created", "context", "moved", "returned", "deleted"].includes(event.change)) {
-    void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", event.channelId] });
+    void qc.invalidateQueries({ queryKey: keys.messages(orgId, event.channelId) });
+    void qc.invalidateQueries({ queryKey: keys.thread(orgId, event.channelId, event.threadId) });
   }
 }
 

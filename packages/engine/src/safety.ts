@@ -2,6 +2,7 @@ import { and, type Database, desc, eq, schema } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { getMessage } from "./messages";
@@ -136,6 +137,7 @@ export async function blockPerson(db: Database, userId: string, orgId: string, t
   if (targetId === userId) throw new ValidationError("You can't block yourself", "block.self");
   if (!(await getMembership(db, targetId, orgId))) throw new NotFoundError("That person is not in this organization");
   await db.insert(userBlocks).values({ orgId, blockerUserId: userId, blockedUserId: targetId }).onConflictDoNothing();
+  markOrgResource(orgId, "userBlocks");
 }
 
 /** Unblocks (idempotent). Works for someone who has left the workspace too, so the list never keeps a ghost. */
@@ -146,4 +148,5 @@ export async function unblockPerson(db: Database, userId: string, orgId: string,
     .where(
       and(eq(userBlocks.orgId, orgId), eq(userBlocks.blockerUserId, userId), eq(userBlocks.blockedUserId, targetId)),
     );
+  markOrgResource(orgId, "userBlocks");
 }

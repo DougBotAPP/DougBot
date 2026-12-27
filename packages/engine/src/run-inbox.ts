@@ -462,6 +462,21 @@ export async function othersHere(
     createdAt?: Date;
   },
 ): Promise<{ held: string | null; runs: SiblingHeader[] }> {
+  // Fast index probe on (org_id, status): when the agent has no other active run, skip the approvals join,
+  // session window subquery, and transcript jsonb projection completely.
+  const [anyOther] = await db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, run.orgId),
+        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+        eq(agentRuns.agentId, run.agentId),
+        ne(agentRuns.id, run.id),
+      ),
+    )
+    .limit(1);
+  if (!anyOther) return { held: null, runs: [] };
   const rows = await db
     .select({
       run: {

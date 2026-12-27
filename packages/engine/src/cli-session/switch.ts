@@ -2,7 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, markOrgResource } from "../cache";
 import type { CliAccess } from "../tools/run-policy";
 import { cliSessionOn } from "./on";
 
@@ -70,5 +70,6 @@ export async function setCliSession(
     });
   });
   caches.agents.delete(`${orgId}:${agentId}`);
+  markOrgResource(orgId, "cliSessionAgents");
   return read(db, orgId, agentId);
 }

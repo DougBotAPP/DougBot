@@ -1,9 +1,8 @@
-import type { DeckData, WorkbookData } from "@dougbot/live";
+import type { WorkbookData } from "@dougbot/live";
 import { readCsv } from "./csv";
 import { OFFICE_LIMITS, officeTooLarge, officeUnreadable, officeUnsupported } from "./limits";
 import { readOds } from "./ods-read";
 import { isCompoundFile, isZipFile } from "./package";
-import { readPptx } from "./pptx-read";
 import { readBiff } from "./xls-read";
 import { readXlsx } from "./xlsx-read";
 
@@ -99,9 +98,4 @@ export async function readWorkbook(bytes: Uint8Array, name: string, contentType 
     throw officeUnreadable("it is not a spreadsheet");
   }
   throw officeUnsupported(name);
-}
-
-/** A PowerPoint deck as data (`readPptx`): its slides in order, at 1920 units wide, its pictures in `media`. */
-export async function readDeck(bytes: Uint8Array): Promise<DeckData> {
-  return readPptx(bytes);
 }

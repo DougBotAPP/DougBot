@@ -317,6 +317,10 @@ export function seedRunReadMemo<T>(key: string, value: T): void {
   if (store) store.set(key, Promise.resolve(value));
 }
 
+export function peekRunReadMemo<T>(key: string): Promise<T> | undefined {
+  return runReadMemo.getStore()?.get(key) as Promise<T> | undefined;
+}
+
 export function clearRunReadMemo(): void {
   runReadMemo.getStore()?.clear();
 }

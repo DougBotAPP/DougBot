@@ -154,6 +154,7 @@ export async function setAgentDatabase(
   if (!connection) throw new NotFoundError("Database not found", "database.not_found");
   const policy = normalizeDatabasePolicy(input.policy);
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   await db.transaction(async (tx) => {
     await tx
       .delete(agentScopes)
@@ -179,5 +180,6 @@ export async function setAgentDatabase(
     });
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   return { connectionId, level: input.level, policy };
 }

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { PGlite, type QueryOptions, type Results, type Transaction } from "@electric-sql/pglite";
 import { NodeFS } from "@electric-sql/pglite/nodefs";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
 import { StatementCachePGlite } from "./pglite-statements";
 
 /**
@@ -321,6 +320,7 @@ export async function dumpPglite(folder: string): Promise<string> {
       }
       return send(message, options);
     };
+    const { pgDump } = await import("@electric-sql/pglite-tools/pg_dump");
     const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });
     return await file.text();
   } finally {

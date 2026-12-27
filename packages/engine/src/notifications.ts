@@ -1022,27 +1022,32 @@ export async function emitReadWholeConversation(
   const placeOf = (r: NotificationView) => (r.source as { channelId?: unknown } | null)?.channelId;
   const isAnswer = (r: NotificationView) => r.kind === "agent_reply" && placeOf(r) === channelId;
   const done = rows.filter((r) => r.doneAt !== null);
-  for (const r of [...done.filter(isAnswer), ...done.filter((r) => !isAnswer(r))])
-    await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
-  for (const r of rows) {
-    if (r.doneAt !== null) continue;
-    await publishUserEvent(deps.pubsub, orgId, userId, {
-      type: "notification.upserted",
-      notification: r,
-      alert: false,
-    });
-  }
+  const events: Promise<unknown>[] = [
+    ...[...done.filter(isAnswer), ...done.filter((r) => !isAnswer(r))].map((r) =>
+      publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id }),
+    ),
+    ...rows
+      .filter((r) => r.doneAt === null)
+      .map((r) =>
+        publishUserEvent(deps.pubsub, orgId, userId, {
+          type: "notification.upserted",
+          notification: r,
+          alert: false,
+        }),
+      ),
+  ];
   if (rows.length) {
-    if (precomputedCounts && deps.pubsub) {
-      await publishUserEvent(deps.pubsub, orgId, userId, {
-        type: "notification.counts",
-        unread: precomputedCounts.unread,
-        waiting: precomputedCounts.waiting,
-      });
-    } else {
-      await publishCounts(deps, orgId, userId);
-    }
+    events.push(
+      precomputedCounts && deps.pubsub
+        ? publishUserEvent(deps.pubsub, orgId, userId, {
+            type: "notification.counts",
+            unread: precomputedCounts.unread,
+            waiting: precomputedCounts.waiting,
+          })
+        : publishCounts(deps, orgId, userId),
+    );
   }
+  await Promise.all(events);
 }
 
 // ── Failures of one cause ─────────────────────────────────────────────────────

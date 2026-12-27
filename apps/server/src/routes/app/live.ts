@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import {
   type ArtifactDeps,
+  askAgentAbout,
   copyAssetFrom,
   createLiveFile,
   duplicateLiveFile,
@@ -13,6 +14,8 @@ import {
   type LiveDocs,
   liveSnapshotOf,
   MAX_MESSAGE_LENGTH,
+  officePreview,
+  openAsLive,
   putAsset,
   renameLiveFile,
   requireActiveMembership,
@@ -34,7 +37,6 @@ import {
   requireSession,
   sessionRoutes,
 } from "./context";
-import { askAgentAbout, officePreview, openAsLive } from "./live-engine";
 import { LiveSelection } from "./schemas";
 
 const tags = ["Live files"];
@@ -561,7 +563,13 @@ export function liveRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
-      const preview = await officePreview(liveDeps(), c.get("user").id, orgId, artifactId, version);
+      const preview = await officePreview(
+        liveDeps(),
+        { type: "person", userId: c.get("user").id },
+        orgId,
+        artifactId,
+        version,
+      );
       return c.json(withMediaUrls(preview, orgId, artifactId, version), 200);
     },
   );
@@ -575,7 +583,13 @@ export function liveRoutes(deps: AppDeps) {
     const version = raw && /^[1-9]\d{0,8}$/.test(raw) ? Number(raw) : undefined;
     const notFound = () => apiError(c, 404, "artifact.not_found", "Picture not found");
     if (!isUuid(orgId) || !isUuid(artifactId) || name.length > 200) return notFound();
-    const preview = await officePreview(liveDeps(), c.get("user").id, orgId, artifactId, version);
+    const preview = await officePreview(
+      liveDeps(),
+      { type: "person", userId: c.get("user").id },
+      orgId,
+      artifactId,
+      version,
+    );
     const media = mediaOf(preview)?.[name];
     if (!media?.bytes || !ASSET_TYPES.has(media.type)) return notFound();
     return new Response(media.bytes as Uint8Array<ArrayBuffer>, {
@@ -604,7 +618,7 @@ export function liveRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const userId = c.get("user").id;
-      const made = await openAsLive(liveDeps(), userId, orgId, artifactId);
+      const made = await openAsLive(liveDeps(), { type: "person", userId }, orgId, artifactId);
       return c.json(await withFacts(userId, orgId, made), 201);
     },
   );

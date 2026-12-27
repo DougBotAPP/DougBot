@@ -136,21 +136,29 @@ export async function isStuck(
   input: { orgId: string; agentId: string; runId: string; request: string; sign: StuckSign; steps: StepPrint[] },
 ): Promise<{ stuck: boolean; by: string }> {
   if (!judge) return { stuck: true, by: "structural" };
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const answers = await judge.ask({
-      orgId: input.orgId,
-      agentId: input.agentId,
-      runId: input.runId,
-      kind: "stuck_run",
-      state: {
-        request: cutText(input.request, 1000),
-        repeated: REPEATED[input.sign],
-        steps: input.steps.flatMap((s) => s.said),
-      },
-      questions: { stuck: STUCK_QUESTION },
-    });
+    const answers = await Promise.race([
+      judge.ask({
+        orgId: input.orgId,
+        agentId: input.agentId,
+        runId: input.runId,
+        kind: "stuck_run",
+        state: {
+          request: cutText(input.request, 1000),
+          repeated: REPEATED[input.sign],
+          steps: input.steps.flatMap((s) => s.said),
+        },
+        questions: { stuck: STUCK_QUESTION },
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("stuck judge timeout")), 3000);
+      }),
+    ]);
     return { stuck: (answers.stuck?.noul ?? 0) >= STUCK.verdict, by: judge.nameFor?.(input.orgId) ?? judge.name };
   } catch {
     return { stuck: true, by: "structural" };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

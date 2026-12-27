@@ -211,6 +211,3 @@ function reachesWalletRelay(config: LegalSettings): boolean {
     return false;
   }
 }
-
-/** What a field with no setting shows, in each language the documents are written in. */
-export const LEGAL_PLACEHOLDER = { "pt-BR": "[a preencher]", en: "[to be filled]" } as const;

@@ -207,8 +207,9 @@ export async function ownWords(
   ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Database },
 ): Promise<string | null> {
   if (!ctx.runId) return null;
-  const { trust, person } = await learnTrust(ctx);
+  const { trust, person, calls } = await learningEvidence(ctx);
   if (trust !== "high" || !person) return null;
+  if (calls.some((c) => OTHERS_WORDS.has(c.name))) return null;
   const [trigger] = await ctx.db
     .select({
       authorType: messages.authorType,
@@ -219,8 +220,6 @@ export async function ownWords(
     .from(messages)
     .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
   if (!trigger || !ownTyped(trigger) || trigger.authorUserId !== person) return null;
-  const calls = await runCalls(ctx.db, { id: ctx.runId, orgId: ctx.orgId });
-  if (calls.some((c) => OTHERS_WORDS.has(c.name))) return null;
   const [answered] = await ctx.db
     .select({ id: agentQuestions.id })
     .from(agentQuestions)

@@ -23,11 +23,37 @@ import { splitCss } from "./vite-split-css";
 // process serves the API, the WebSocket and the app.
 // React Compiler: components and hooks are memoized at build time (what doesn't follow the rules of
 // React is left as written; `"use no memo"` opts a file out).
+const reactCompiler = reactCompilerPreset();
+const smartReactCompiler = {
+  ...reactCompiler,
+  rolldown: {
+    ...reactCompiler.rolldown,
+    // Every JSX element closes with `/>` or `</`, and every React hook/HOC calls `useXxx(`, `forwardRef`, `memo(`,
+    // or imports `"react"`. Narrowing the default `/\b[A-Z]/` filter skips ~750 pure TypeScript files in Rust before
+    // crossing into Babel.
+    filter: {
+      code: /\/>|<\/|from\s+["']react["']|\buse[A-Z]\w*\s*\(|forwardRef|\bmemo\s*\(/,
+    },
+  },
+};
+
 export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    babel({
+      presets: [smartReactCompiler],
+      // Production builds disable source maps (`build.sourcemap: false`); skip generating discarded Babel maps
+      // and skip pure non-React data packages (15+ MB of i18n dictionaries, tokens, generated SVGs, docs data).
+      sourceMap: false,
+      exclude: [
+        /[\\/]node_modules[\\/]/,
+        /[\\/]packages[\\/](?:i18n|tokens|live|adapters)[\\/]/,
+        /\.gen\.(?:[jt]s)$/,
+        /[\\/]docs[\\/]doug-docs\.ts$/,
+        /[\\/]emoji-data\.ts$/,
+      ],
+    }),
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
@@ -163,11 +189,6 @@ export default defineConfig({
             {
               name: "vendor-radix",
               test: /node_modules[\\/](?:@radix-ui[\\/](?!react-slot|react-compose-refs)|@floating-ui)[\\/]/,
-              priority: 12,
-            },
-            {
-              name: "vendor-markdown",
-              test: /node_modules[\\/](?:marked|dompurify|lowlight|remark|rehype|unified|micromark|mdast|hast)[\\/]/,
               priority: 12,
             },
             {

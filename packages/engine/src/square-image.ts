@@ -12,8 +12,8 @@ export const SQUARE_LOGO = 512;
 type ResvgModule = typeof import("@resvg/resvg-wasm");
 let resvg: Promise<ResvgModule | null> | null = null;
 
-/** resvg's WebAssembly, loaded once; another part of the engine may have loaded it already (`enableSvgRasterizer`). */
-function loadResvg(): Promise<ResvgModule | null> {
+/** resvg's WebAssembly, loaded once across the engine (`squareLogo` and `enableSvgRasterizer`). */
+export function loadResvg(): Promise<ResvgModule | null> {
   resvg ??= (async () => {
     try {
       const mod = await import("@resvg/resvg-wasm");
