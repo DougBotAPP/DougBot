@@ -11,6 +11,21 @@ export const SEARCH_PAGE = 100;
 const MAX_TRIES = 3;
 const isDate = (chip: SearchChip) => chip.op === "during" || chip.op === "before" || chip.op === "after";
 
+export function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /** Try dates first, and widening the conversation last. Repeated from/in/mentions are alternatives:
  * removing just one can only narrow the search. A private conversation always keeps its scope. */
 export async function findSearchAlternative(
@@ -21,18 +36,27 @@ export async function findSearchAlternative(
   sort: SearchSort,
   signal: AbortSignal,
 ) {
+  if (signal.aborted) return null;
   const q = text.trim();
   if (!q && chips.length < 2) return null;
+  let inCount = 0;
+  let fromCount = 0;
+  let mentionsCount = 0;
+  for (const chip of chips) {
+    if (chip.op === "in") inCount++;
+    else if (chip.op === "from") fromCount++;
+    else if (chip.op === "mentions") mentionsCount++;
+  }
   const priority = (chip: SearchChip) => (isDate(chip) ? 0 : chip.op === "in" ? 2 : 1);
-  const candidates = chips
-    .map((chip, index) => ({ chip, index }))
-    .filter(({ chip }) => {
-      if (chip.op === "in" && chip.place.dm) return false;
-      if (chip.op === "in" || chip.op === "from" || chip.op === "mentions")
-        return !chips.some((other) => other !== chip && other.op === chip.op);
-      return true;
-    })
-    .sort((a, b) => priority(a.chip) - priority(b.chip));
+  const candidates: { chip: SearchChip; index: number }[] = [];
+  for (let index = 0; index < chips.length; index++) {
+    const chip = chips[index] as SearchChip;
+    if (chip.op === "in" && (chip.place.dm || inCount > 1)) continue;
+    if (chip.op === "from" && fromCount > 1) continue;
+    if (chip.op === "mentions" && mentionsCount > 1) continue;
+    candidates.push({ chip, index });
+  }
+  candidates.sort((a, b) => priority(a.chip) - priority(b.chip));
   const original = searchFilterInput(chips, sort);
   let tries = 0;
   for (const { chip, index } of candidates) {
@@ -83,7 +107,7 @@ export function useSearchAlternative(
     queryKey: [...keys.org(orgId), "search-alternative", text, scope],
     queryFn: async ({ signal }) => {
       // Let typing and filter picks settle, including on the phone where search runs on every key.
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await sleepAbortable(250, signal);
       if (signal.aborted) return null;
       if ("kinds" in scope) {
         const filters = scope.sort ? { sort: scope.sort } : undefined;
@@ -94,8 +118,10 @@ export function useSearchAlternative(
     },
     meta: { quiet: true },
     retry: false,
-    staleTime: 0,
-    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    staleTime: 15_000,
+    gcTime: 30_000,
   });
   if (!result.isSuccess || result.fetchStatus !== "idle" || !result.data) return null;
   const { index, count } = result.data;

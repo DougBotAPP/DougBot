@@ -1,5 +1,5 @@
 import type { BlockViewPart, OpeningCut } from "@dougbot/ui/blocks/spec";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 export type OpeningPart = Extract<BlockViewPart, { kind: "hooks" }>;
 
@@ -8,6 +8,19 @@ export interface OpeningProps {
   busy: boolean;
   said: ReadonlySet<string>;
   onUse: (key: string, text: string, index: number) => void;
+}
+
+const secondsFormatters = new Map<string, Intl.NumberFormat>();
+
+/** Formats a clip duration in seconds using a cached `Intl.NumberFormat` per locale. */
+export function formatOpeningSeconds(ms: number, locale: string): string {
+  let formatter = secondsFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+    if (secondsFormatters.size >= 32) secondsFormatters.clear();
+    secondsFormatters.set(locale, formatter);
+  }
+  return `${formatter.format(ms / 1000 || 0)} s`;
 }
 
 export function sourceKey(cut: OpeningCut) {
@@ -65,34 +78,44 @@ export function useOpeningPreview({ part, busy, said, onUse }: OpeningProps, loc
     [cut, next, take],
   );
   const pause = useCallback(() => set((prev) => (prev.playing ? { ...prev, playing: false } : prev)), []);
-  if (!item || !cuts || !cut) return null;
+  const pt = locale.startsWith("pt");
+  const meta = useMemo(() => {
+    if (!cuts) return null;
+    let length = 0;
+    const baseSegments = cuts.map((clip, position) => {
+      const duration = cutDuration(clip);
+      const time = formatOpeningSeconds(duration, locale);
+      length += duration;
+      return {
+        end: length,
+        duration,
+        time,
+        label: clip.label,
+        description: `${position + 1}. ${clip.label} · ${time}`,
+      };
+    });
+    const total = formatOpeningSeconds(length, locale);
+    const words = {
+      title: part.label || (pt ? "Escolha a abertura" : "Choose an opening"),
+      preview: pt ? `Prévia sem som · ${total}` : `Silent preview · ${total}`,
+      use: pt ? "Usar esta abertura" : "Use this opening",
+      error: pt ? "Não consegui tocar este trecho." : "This clip couldn't play.",
+      retry: pt ? "Tentar de novo" : "Try again",
+    };
+    return { baseSegments, total, words };
+  }, [cuts, part.label, locale, pt]);
+  const following = cuts?.[shot + 1];
+  const clips = useMemo(
+    () => (cut ? (following && sourceKey(following) !== sourceKey(cut) ? [cut, following] : [cut]) : []),
+    [cut, following],
+  );
+  if (!item || !cuts || !cut || !meta) return null;
   const key = `${part.key}.opening.${item.letter}`;
   const chosen = said.has(key);
-  const pt = locale.startsWith("pt");
-  const seconds = (ms: number) => `${Number((ms / 1000).toFixed(2)).toLocaleString(locale)} s`;
-  let length = 0;
-  const segments = cuts.map((clip, position) => {
-    const duration = cutDuration(clip);
-    const time = seconds(duration);
-    length += duration;
-    return {
-      end: length,
-      duration,
-      time,
-      label: clip.label,
-      description: `${position + 1}. ${clip.label} · ${time}`,
-      progress: position < shot ? 1 : position === shot ? state.progress : 0,
-    };
-  });
-  const following = cuts[shot + 1];
-  const clips = following && sourceKey(following) !== sourceKey(cut) ? [cut, following] : [cut];
-  const words = {
-    title: part.label || (pt ? "Escolha a abertura" : "Choose an opening"),
-    preview: pt ? `Prévia sem som · ${seconds(length)}` : `Silent preview · ${seconds(length)}`,
-    use: pt ? "Usar esta abertura" : "Use this opening",
-    error: pt ? "Não consegui tocar este trecho." : "This clip couldn't play.",
-    retry: pt ? "Tentar de novo" : "Try again",
-  };
+  const segments = meta.baseSegments.map((seg, position) => ({
+    ...seg,
+    progress: position < shot ? 1 : position === shot ? state.progress : 0,
+  }));
   return {
     ...state,
     item,
@@ -100,8 +123,8 @@ export function useOpeningPreview({ part, busy, said, onUse }: OpeningProps, loc
     clips,
     segments,
     chosen,
-    words,
-    total: seconds(length),
+    words: meta.words,
+    total: meta.total,
     tick,
     next,
     fail,

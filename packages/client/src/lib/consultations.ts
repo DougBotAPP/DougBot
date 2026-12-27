@@ -1,7 +1,7 @@
 import { withoutRelayLine } from "@dougbot/ui/agent-talk";
 import type { TFunction } from "i18next";
 import type { ConsultationStatus, MessageConsultation } from "../api/types";
-import { formatLineTime } from "./work";
+import { formatLineTime } from "./format";
 
 export { CONSULT_SUBJECT_CHARS, consultSubject, withoutRelayLine } from "@dougbot/ui/agent-talk";
 

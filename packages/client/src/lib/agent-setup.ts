@@ -13,8 +13,7 @@ import { thinksWith } from "./brain";
 import { advancedParts, effortLevel, viewSpeedFits } from "./brain-advanced";
 import { isContextLimit } from "./context-limits";
 import { firstName } from "./format";
-import { planLabel, planOfAccount } from "./no-ai";
-import { planModel, planOf } from "./plans";
+import { planLabel, planModel, planOf, planOfAccount } from "./plans";
 import { isAuto } from "./providers";
 
 /*

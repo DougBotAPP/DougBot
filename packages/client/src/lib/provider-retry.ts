@@ -1,5 +1,14 @@
 import type { TFunction } from "i18next";
-import { workDuration } from "./long-work";
+
+/** Minutes as people say them: "12 min", "1 h 20 min" (mirrors `workDuration` in `./long-work`). */
+function workDuration(t: TFunction, ms: number): string {
+  const say = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return say("work.duration.minutes", { count: minutes });
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? say("work.duration.hoursMinutes", { h, m }) : say("work.duration.hours", { count: h });
+}
 
 /**
  * A run whose provider failed the turn for now while its brain asks again (`agent.retrying`): the working line says

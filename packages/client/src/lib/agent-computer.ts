@@ -1,7 +1,5 @@
 import type { TFunction } from "i18next";
 import type { BrowserHandoff, BrowserUnavailableReason, DesktopStatus, Edition, Machine } from "../api/types";
-import { isWaitingHandoff } from "../browser";
-import { drivesOnDesktop } from "../desktop";
 import {
   type EtaView,
   etaLine,
@@ -102,6 +100,18 @@ export function cantShow(f: AgentComputerFacts): CantShow {
 /** The workspace's own computer isn't ready, and the agent has none yet: it waits for that one. */
 const waitsForWorkspace = (f: Pick<AgentComputerFacts, "edition" | "setup" | "machine">) =>
   f.edition === "cloud" && f.machine === null && setupPending(f.setup);
+
+/** Waiting for someone to open it, not yet expired (mirrors `isWaitingHandoff` in `../browser`). */
+const isWaitingHandoff = (h: Pick<BrowserHandoff, "status" | "expiresAt">, now = Date.now()): boolean =>
+  h.status === "pending" && (!h.expiresAt || Date.parse(h.expiresAt) > now);
+
+/** Whether helping with `h` happens on the agent's whole screen (mirrors `drivesOnDesktop` in `../desktop`). */
+const drivesOnDesktop = (
+  h: Pick<BrowserHandoff, "id" | "screen">,
+  status: Partial<Pick<DesktopStatus, "available" | "canControl" | "handoff">> | null | undefined,
+): boolean =>
+  (h.screen ?? "browser") === "desktop" ||
+  (status?.available === true && status.canControl === true && status.handoff?.id === h.id);
 
 /** A request waits for this person: it went to them, or to nobody in particular. */
 export const asksMe = (h: BrowserHandoff, userId: string) =>

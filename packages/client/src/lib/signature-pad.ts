@@ -22,13 +22,18 @@ const LEAST_INK = 24;
 
 /** Points closer than this to the last one add nothing to the line and only jitter it. */
 const LEAST_STEP = 0.8;
+const LEAST_STEP_SQ = LEAST_STEP * LEAST_STEP;
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
 /** Adds a point to the stroke being drawn, unless it is too close to the last one to matter. */
 export function addPoint(stroke: PadPoint[], point: PadPoint): boolean {
   const last = stroke[stroke.length - 1];
-  if (last && Math.hypot(point.x - last.x, point.y - last.y) < LEAST_STEP) return false;
+  if (last) {
+    const dx = point.x - last.x;
+    const dy = point.y - last.y;
+    if (dx * dx + dy * dy < LEAST_STEP_SQ) return false;
+  }
   stroke.push(point);
   return true;
 }
@@ -66,7 +71,21 @@ export function inkLength(strokes: readonly PadStroke[]): number {
 }
 
 /** Whether there is enough drawn to send: Enviar stays off until then. */
-export const hasSignature = (strokes: readonly PadStroke[]) => inkLength(strokes) >= LEAST_INK;
+export function hasSignature(strokes: readonly PadStroke[]): boolean {
+  let total = 0;
+  for (let k = 0; k < strokes.length; k++) {
+    const s = strokes[k] as PadStroke;
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1] as PadPoint;
+      const b = s[i] as PadPoint;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      total += Math.sqrt(dx * dx + dy * dy);
+      if (total >= LEAST_INK) return true;
+    }
+  }
+  return false;
+}
 
 export interface InkBox {
   x: number;

@@ -1,6 +1,5 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import type { Message, ThreadInfo } from "../api/types";
-import { landedAfter } from "./timeline";
 
 /**
  * The conversation layouts the code still knows (`chatPrefs` on their membership, on every device). `comfortable` is
@@ -133,6 +132,14 @@ export const facesShown = (style: ChatStyle, dm: boolean) => !(dm && mineOnRight
 /** Where a conversation opens the first time it is shown with `unread` messages waiting. */
 export const opensAtLastRead = (prefs: ChatPrefs | undefined, unread: number) =>
   openAtOf(prefs) === "read" && unread > 0;
+
+/** Mirrors `PLACE_KEPT_MS` / `postedAtOf` / `landedAfter` in `./timeline` without pulling the timeline module. */
+const PLACE_KEPT_MS = 10 * 60_000;
+const postedAtOf = (id: string) => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+const landedAfter = (m: Pick<Message, "id" | "createdAt">, at: number) => {
+  const placed = Date.parse(m.createdAt);
+  return placed > at || (placed > at - PLACE_KEPT_MS && postedAtOf(m.id) > at);
+};
 
 /**
  * The first message that landed after `lastReadAt` and isn't mine: where the "Novas" line goes. Null: none in what's

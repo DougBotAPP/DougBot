@@ -21,8 +21,22 @@ export function previewGivesWay(
   return state.failed || (state.waiting && state.waitedMs >= limitMs);
 }
 
+/** Cap on tracked preview keys so long scroll sessions never leak unboundedly. */
+export const PREVIEW_WAIT_MAX_KEYS = 256;
+
 /** When each keyed preview began waiting: a list that remounts its rows (a chat's) keeps counting from there. */
 const waitingSince = new Map<string, number>();
+
+function rememberWaiting(key: string, since: number) {
+  if (!waitingSince.has(key)) {
+    while (waitingSince.size >= PREVIEW_WAIT_MAX_KEYS) {
+      const oldest = waitingSince.keys().next().value;
+      if (oldest === undefined) break;
+      waitingSince.delete(oldest);
+    }
+  }
+  waitingSince.set(key, since);
+}
 
 /**
  * `true` once a preview failed or kept `waiting` for `ms` (`PREVIEW_WAIT_MS` by default). It stays given way: a card
@@ -47,7 +61,7 @@ export function usePreviewGivesWay(
     if (late) return;
     const now = Date.now();
     const since = key === undefined ? now : (waitingSince.get(key) ?? now);
-    if (key !== undefined) waitingSince.set(key, since);
+    if (key !== undefined) rememberWaiting(key, since);
     const timer = setTimeout(() => setLate(true), Math.max(0, since + ms - now));
     return () => clearTimeout(timer);
   }, [waiting, late, ms, key]);
