@@ -56,15 +56,41 @@ export function repoExists(listing: GitHubRepositories | undefined, entry: strin
 }
 
 /** What "merge without asking" picks from: the repositories GitHub reaches that the agent may use (`reach`, empty: all). */
-export const mergeChoices = (listing: GitHubRepositories | undefined, reach: string[]) =>
-  (listing?.accounts ?? [])
-    .flatMap((a) => a.repositories.map((r) => r.fullName))
-    .filter((name) => reach.length === 0 || covers(reach, name));
+export function mergeChoices(listing: GitHubRepositories | undefined, reach: string[]): string[] {
+  const accounts = listing?.accounts;
+  if (!accounts?.length) return [];
+  const out: string[] = [];
+  if (reach.length === 0) {
+    for (const a of accounts) {
+      for (const r of a.repositories) out.push(r.fullName);
+    }
+    return out;
+  }
+  const exact = new Set<string>();
+  const owners = new Set<string>();
+  for (const e of reach) {
+    const low = e.toLowerCase();
+    exact.add(low);
+    if (low.endsWith("/*")) owners.add(low.slice(0, -2));
+  }
+  for (const a of accounts) {
+    for (const r of a.repositories) {
+      const low = r.fullName.toLowerCase();
+      if (exact.has(low) || owners.has(ownerOf(low))) out.push(r.fullName);
+    }
+  }
+  return out;
+}
 
 /** Whether the list covers a repository (itself, or its whole account). */
 export const covers = (list: string[], fullName: string) => {
   const f = fullName.toLowerCase();
-  return list.some((e) => e.toLowerCase() === f || e.toLowerCase() === `${ownerOf(f)}/*`);
+  const wildcard = `${ownerOf(f)}/*`;
+  for (const e of list) {
+    const low = e.toLowerCase();
+    if (low === f || low === wildcard) return true;
+  }
+  return false;
 };
 
 /** The picker's list after checking or unchecking one entry (a whole account takes its repositories' place). */
@@ -85,13 +111,26 @@ export function toggleRepo(list: string[], entry: string, on: boolean): string[]
  */
 export function applyPick(old: string[], picked: RepoChoice, exists: (entry: string) => boolean): RepoChoice {
   if (picked.mode === "all") return ALL_REPOS;
-  const coveredByAccount = (e: string) =>
-    !isAccount(e) && picked.list.some((p) => isAccount(p) && ownerOf(p).toLowerCase() === ownerOf(e).toLowerCase());
-  const kept = old.filter(
-    (e) => (picked.list.some((p) => p.toLowerCase() === e.toLowerCase()) || !exists(e)) && !coveredByAccount(e),
-  );
-  const added = picked.list.filter((p) => !kept.some((e) => e.toLowerCase() === p.toLowerCase()));
-  return { mode: "some", list: [...kept, ...added] };
+  const pickedExact = new Set<string>();
+  const pickedOwners = new Set<string>();
+  for (const p of picked.list) {
+    const low = p.toLowerCase();
+    pickedExact.add(low);
+    if (isAccount(p)) pickedOwners.add(ownerOf(low));
+  }
+  const kept: string[] = [];
+  const keptSet = new Set<string>();
+  for (const e of old) {
+    const low = e.toLowerCase();
+    if ((pickedExact.has(low) || !exists(e)) && (isAccount(e) || !pickedOwners.has(ownerOf(low)))) {
+      kept.push(e);
+      keptSet.add(low);
+    }
+  }
+  for (const p of picked.list) {
+    if (!keptSet.has(p.toLowerCase())) kept.push(p);
+  }
+  return { mode: "some", list: kept };
 }
 
 /** Puts an entry first (where the agent starts). */

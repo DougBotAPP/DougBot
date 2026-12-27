@@ -52,13 +52,18 @@ export function stuckAgents(
   now = Date.now(),
 ): StuckAgent[] {
   const status = new Map((statuses ?? []).map((s) => [s.agentId, s]));
-  const live = (limits ?? []).filter((l) => !(l.until && Date.parse(l.until) <= now));
-  const alertOf = (id: string) => live.find((l) => l.agents.some((a) => a.id === id));
+  const alertByAgent = new Map<string, AiLimit>();
+  for (const l of limits ?? []) {
+    if (l.until && Date.parse(l.until) <= now) continue;
+    for (const a of l.agents) {
+      if (!alertByAgent.has(a.id)) alertByAgent.set(a.id, l);
+    }
+  }
   return agents.flatMap((agent): StuckAgent[] => {
     if (isRightHand(agent) || !mayPickModel(agent, viewerId, managesAgent(agent))) return [];
     const s = status.get(agent.id);
     const kind = s?.status?.kind ?? null;
-    const alert = alertOf(agent.id);
+    const alert = alertByAgent.get(agent.id);
     const budget = kind !== null && BUDGET_KINDS.has(kind);
     const plan = (kind !== null && PLAN_KINDS.has(kind)) || alert !== undefined;
     // Out with a line of its own words: its brain says which limit.
@@ -156,7 +161,12 @@ export function quotaTargets(
         },
       ]
     : [];
-  const here = (t: QuotaTarget) => stuck.filter((s) => t.computer && s.agent.brain?.computer === t.computer).length;
+  const stuckByComputer = new Map<string, number>();
+  for (const s of stuck) {
+    const computer = s.agent.brain?.computer;
+    if (computer) stuckByComputer.set(computer, (stuckByComputer.get(computer) ?? 0) + 1);
+  }
+  const here = (t: QuotaTarget) => (t.computer ? (stuckByComputer.get(t.computer) ?? 0) : 0);
   const plans = [...accounts, ...own].sort((a, b) => here(b) - here(a) || a.used - b.used);
   return [...plans, ...key];
 }
@@ -247,6 +257,7 @@ export function useQuotaSwitch(orgId: string, stuck: readonly StuckAgent[], opti
   const { target, asked } = quotaSelection(targets, chosenKey, stuck, off);
   const preview = useSetupPreview(orgId, target && asked.length > 0 ? target.setup : null, asked);
   const { results, go } = quotaPreview(asked, preview.data ?? []);
+  const goSet = new Set(go);
   const checking = asked.length > 0 && preview.isPending;
 
   const title = (p: QuotaTarget) => (p.kind === "key" ? t("aiPanel.noQuota.key") : p.title);
@@ -258,7 +269,7 @@ export function useQuotaSwitch(orgId: string, stuck: readonly StuckAgent[], opti
     const r = results.get(s.agent.id);
     if (!r) return null;
     const place = placeName(target);
-    if (go.includes(r.agentId)) return { text: t("aiPanel.noQuota.moves", { place }), ok: true };
+    if (goSet.has(r.agentId)) return { text: t("aiPanel.noQuota.moves", { place }), ok: true };
     const owner = s.agent.ownerUserId ? memberById.get(s.agent.ownerUserId)?.name : null;
     return { text: setupResultLine(t, r, { now: place, owner }), ok: false };
   };

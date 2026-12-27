@@ -72,8 +72,7 @@ const host = (url: string) => {
 const accountNote = (label: string, account: string | null | undefined) =>
   account && !label.includes(account) ? account : null;
 
-export function fromConnection(c: Connection, catalog: ConnectorDef[]): ConnectedItem {
-  const def = catalog.find((d) => d.id === c.connector) ?? null;
+function buildFromConnection(c: Connection, def: ConnectorDef | null): ConnectedItem {
   return {
     id: c.id,
     custom: false,
@@ -97,13 +96,17 @@ export function fromConnection(c: Connection, catalog: ConnectorDef[]): Connecte
   };
 }
 
-export function fromServer(s: CustomServer, catalog: ConnectorDef[]): ConnectedItem {
+export function fromConnection(c: Connection, catalog: ConnectorDef[]): ConnectedItem {
+  return buildFromConnection(c, catalog.find((d) => d.id === c.connector) ?? null);
+}
+
+function buildFromServer(s: CustomServer, def: ConnectorDef | null): ConnectedItem {
   const pending = toolsToReview(s);
   return {
     id: s.id,
     custom: true,
     label: s.label,
-    def: catalog.find((d) => d.kind === "remote_mcp" && sameServer(d.serverUrl, s.serverUrl)) ?? null,
+    def,
     image: s.iconUrl ?? null,
     // Composio's address means nothing to people: only the account, when it is known.
     account: s.accountLabel ? accountNote(s.label, s.accountLabel) : s.via === "composio" ? null : host(s.serverUrl),
@@ -119,6 +122,11 @@ export function fromServer(s: CustomServer, catalog: ConnectorDef[]): ConnectedI
     ownerUserId: s.ownerUserId ?? null,
     agentIds: s.agentIds ?? [],
   };
+}
+
+export function fromServer(s: CustomServer, catalog: ConnectorDef[]): ConnectedItem {
+  const def = catalog.find((d) => d.kind === "remote_mcp" && sameServer(d.serverUrl, s.serverUrl)) ?? null;
+  return buildFromServer(s, def);
 }
 
 /**
@@ -138,26 +146,117 @@ export function reconnectAddsText(t: TFunction, item: Pick<ConnectedItem, "recon
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
+function isSpaceCode(c: number): boolean {
+  if (c <= 0x20) return c === 0x20 || (c >= 0x09 && c <= 0x0d);
+  if (c < 0xa0) return false;
+  return (
+    c === 0xa0 ||
+    c === 0xfeff ||
+    c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+/** Strips a trailing `\s+\d+$` suffix in O(N) without regex backtracking. */
+function stripTrailingNumber(s: string): string {
+  const len = s.length;
+  let i = len;
+  while (i > 0) {
+    const c = s.charCodeAt(i - 1);
+    if (c >= 0x30 && c <= 0x39) i--;
+    else break;
+  }
+  if (i === len) return s;
+  const digitsStart = i;
+  while (i > 0 && isSpaceCode(s.charCodeAt(i - 1))) i--;
+  return i < digitsStart ? s.slice(0, i) : s;
+}
+
+/** Strips a trailing `\s*\([^)]*\)$` group in O(N) without regex backtracking. */
+function stripTrailingParenGroup(s: string): string {
+  const len = s.length;
+  if (len < 2 || s.charCodeAt(len - 1) !== 0x29) return s;
+  // `[^)]*` cannot cross `)`, so scan back to the last `)` to find the leftmost matching `(`.
+  let open = -1;
+  for (let i = len - 2; i >= 0; i--) {
+    const c = s.charCodeAt(i);
+    if (c === 0x29) break;
+    if (c === 0x28) open = i;
+  }
+  if (open < 0) return s;
+  let start = open;
+  while (start > 0 && isSpaceCode(s.charCodeAt(start - 1))) start--;
+  return s.slice(0, start);
+}
+
+function normalizeServerUrl(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 0x2f) end--;
+  return (end === url.length ? url : url.slice(0, end)).toLowerCase();
+}
+
+const catalogSlugIndex = new WeakMap<readonly object[], { length: number; map: Map<string, unknown> }>();
+
+function slugIndexOf<T extends Pick<ConnectorDef, "id" | "label">>(catalog: readonly T[]): Map<string, T> {
+  const cached = catalogSlugIndex.get(catalog);
+  if (cached && cached.length === catalog.length) return cached.map as Map<string, T>;
+  const map = new Map<string, T>();
+  for (const d of catalog) {
+    const idKey = slug(d.id);
+    if (!map.has(idKey)) map.set(idKey, d);
+    const labelKey = slug(d.label);
+    if (!map.has(labelKey)) map.set(labelKey, d);
+  }
+  catalogSlugIndex.set(catalog, { length: catalog.length, map });
+  return map;
+}
+
 /**
  * The catalog entry a work log's app is ("GitHub", "himetrica"): by id or name, else by a connection's name without
  * its number and its account ("Stripe (Acme) 2" is Stripe).
  */
 export function appConnector<T extends Pick<ConnectorDef, "id" | "label">>(catalog: T[], app: string): T | null {
-  const unnumbered = app.replace(/\s+\d+$/, "");
-  for (const name of [app, unnumbered, unnumbered.replace(/\s*\([^)]*\)$/, "")]) {
-    const key = slug(name);
-    const def = catalog.find((d) => slug(d.id) === key || slug(d.label) === key);
-    if (def) return def;
+  const index = slugIndexOf(catalog);
+  const direct = index.get(slug(app));
+  if (direct) return direct;
+  const unnumbered = stripTrailingNumber(app);
+  if (unnumbered !== app) {
+    const found = index.get(slug(unnumbered));
+    if (found) return found;
+  }
+  const base = stripTrailingParenGroup(unnumbered);
+  if (base !== unnumbered) {
+    const found = index.get(slug(base));
+    if (found) return found;
   }
   return null;
 }
 
 /** Every active connection, oldest first. */
 export function connectedItems(connections: Connection[], servers: CustomServer[], catalog: ConnectorDef[]) {
-  return [
-    ...connections.filter((c) => !c.revokedAt).map((c) => fromConnection(c, catalog)),
-    ...servers.map((s) => fromServer(s, catalog)),
-  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const byId = new Map<string, ConnectorDef>();
+  const remoteByUrl = new Map<string, ConnectorDef>();
+  for (const d of catalog) {
+    if (!byId.has(d.id)) byId.set(d.id, d);
+    if (d.kind === "remote_mcp" && d.serverUrl) {
+      const key = normalizeServerUrl(d.serverUrl);
+      if (!remoteByUrl.has(key)) remoteByUrl.set(key, d);
+    }
+  }
+  const out: ConnectedItem[] = [];
+  for (const c of connections) {
+    if (!c.revokedAt) out.push(buildFromConnection(c, byId.get(c.connector) ?? null));
+  }
+  for (const s of servers) {
+    const def = s.serverUrl ? (remoteByUrl.get(normalizeServerUrl(s.serverUrl)) ?? null) : null;
+    out.push(buildFromServer(s, def));
+  }
+  return out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
 }
 
 /**

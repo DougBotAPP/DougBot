@@ -12,13 +12,38 @@ export const MAX_SECRET_BYTES = 16 * 1024;
 const EC = { name: "ECDH", namedCurve: "P-256" } as const;
 const INFO = new TextEncoder().encode("agentes.chat secret v1");
 
-const b64 = (bytes: ArrayBuffer | Uint8Array) => {
+type NodeBufferCtor = {
+  from(input: ArrayBuffer, byteOffset?: number, byteLength?: number): { toString(enc: "base64"): string };
+  from(input: string, enc: "base64"): Uint8Array;
+};
+
+const B64_CHUNK = 0x8000;
+
+export const b64 = (bytes: ArrayBuffer | Uint8Array): string => {
   const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const bufCtor = (globalThis as { Buffer?: NodeBufferCtor }).Buffer;
+  if (typeof bufCtor?.from === "function") {
+    return bufCtor.from(u.buffer as ArrayBuffer, u.byteOffset, u.byteLength).toString("base64");
+  }
+  if (u.byteLength <= B64_CHUNK) return btoa(String.fromCharCode.apply(null, u as unknown as number[]));
   let s = "";
-  for (const byte of u) s += String.fromCharCode(byte);
+  for (let i = 0; i < u.byteLength; i += B64_CHUNK) {
+    s += String.fromCharCode.apply(null, u.subarray(i, i + B64_CHUNK) as unknown as number[]);
+  }
   return btoa(s);
 };
-const unb64 = (text: string) => Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0));
+
+export const unb64 = (text: string): Uint8Array<ArrayBuffer> => {
+  const bufCtor = (globalThis as { Buffer?: NodeBufferCtor }).Buffer;
+  if (typeof bufCtor?.from === "function") {
+    const buf = bufCtor.from(text, "base64");
+    return new Uint8Array(buf.buffer as ArrayBuffer, buf.byteOffset, buf.byteLength);
+  }
+  const raw = atob(text);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+};
 
 export function secretAad(input: { requestId: string; orgId: string; name: string; target: SecretTarget }) {
   const t = input.target;

@@ -131,7 +131,21 @@ export function whereOnCard(
 }
 
 /** A tool's code name, as a call's own line starts with it: snake case or dotted, no spaces (`panel.goal_upsert`). */
-const CODE_NAME = /^[\w-]*[._][\w.-]*$/;
+function isCodeName(s: string): boolean {
+  const len = s.length;
+  if (len === 0) return false;
+  let hasSep = false;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 0x5f || c === 0x2e) {
+      hasSep = true;
+    } else if (!((c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a) || (c >= 0x30 && c <= 0x39) || c === 0x2d)) {
+      return false;
+    }
+  }
+  return hasSep;
+}
+
 /** The values a call's own line carries after that name (`owner=acme`, engine `connectors/mcp.ts`). */
 const CALL_VALUE = /^[\w.-]+=/;
 
@@ -156,7 +170,7 @@ export function approvalDetail(
   const [first = "", ...rest] = approval.detail.split(" · ");
   if (rest.length === 0) return approval.detail;
   const named = toolKey(first).key === toolKey(approval.tool).key;
-  if ((named || CODE_NAME.test(first)) && CALL_VALUE.test(rest[0] ?? "")) return where("");
+  if ((named || isCodeName(first)) && CALL_VALUE.test(rest[0] ?? "")) return where("");
   return named ? where("") || rest.join(" · ") : approval.detail;
 }
 

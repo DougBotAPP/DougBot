@@ -168,6 +168,44 @@ describe("peersOf", () => {
     expect(me?.state.at?.slide).toBe("here");
     expect(me?.state.mode).toBe("editing");
   });
+
+  test("local setLocalStateField mutations are always reflected while remote objects reuse sanitized cache", () => {
+    const awareness = room();
+    awareness.setLocalState({ user: ada, mode: "viewing", at: { slide: "s1" } });
+    put(awareness, 401, { user: { kind: "person", id: "peer-1" }, mode: "viewing", at: { slide: "r1" } }, 10);
+    const first = peersOf(awareness);
+    expect(first.find((p) => p.self)?.state.at?.slide).toBe("s1");
+    const remoteState1 = first.find((p) => p.user.id === "peer-1")?.state;
+
+    // setLocalStateField mutates the local state object in place; peersOf must not serve a stale cached copy.
+    awareness.setLocalStateField("at", { slide: "s2" });
+    awareness.setLocalStateField("mode", "editing");
+    const second = peersOf(awareness);
+    expect(second.find((p) => p.self)?.state.at?.slide).toBe("s2");
+    expect(second.find((p) => p.self)?.state.mode).toBe("editing");
+    // Unchanged remote state object reuses its cached PeerState reference.
+    expect(second.find((p) => p.user.id === "peer-1")?.state).toBe(remoteState1);
+  });
+
+  test("worst-case JSON-escaped control chars still respect LIVE_LIMITS.awarenessBytes", () => {
+    const escaped = "\u0000".repeat(200);
+    const state = sanitizePeerState(
+      {
+        mode: "editing",
+        cursorPm: {
+          anchor: { type: { client: 1, clock: 1 }, tname: "\u0000".repeat(64) },
+          head: { item: { client: 2, clock: 2 }, tname: "\u0000".repeat(64) },
+        },
+        activity: {
+          key: "writing",
+          params: { p1: escaped, p2: escaped, p3: escaped, p4: escaped },
+        },
+      },
+      { user: { kind: "person", id: "\u0000".repeat(64) }, viewOnly: false },
+    );
+    expect(state).not.toBeNull();
+    expect(bytes(state)).toBeLessThanOrEqual(LIVE_LIMITS.awarenessBytes);
+  });
 });
 
 describe("utf8Length", () => {

@@ -4,6 +4,7 @@ import {
   createFakeGifs,
   createGiphyGifs,
   createKeyedGifs,
+  createRelayedGifs,
   GIF_FILE_MAX_BYTES,
   GifProviderError,
   gifRatingAllowed,
@@ -321,5 +322,52 @@ describe("GIPHY with the installation's key (ADR 0091, amended 2026-10-31)", () 
       expect(await checkGiphyKey("some-key", { fetch: fakeGiphy({ status }).fetch })).toBe("unknown");
     }
     expect(await checkGiphyKey("some-key", { fetch: fakeGiphy({ down: true }).fetch })).toBe("unknown");
+  });
+
+  test("single-flight coalesces concurrent identical page and lookup requests into one upstream call", async () => {
+    let apiCalls = 0;
+    const base = fakeGiphy();
+    const slowFetch = (async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      if (url.hostname === "api.giphy.com") {
+        apiCalls++;
+        await Bun.sleep(10);
+      }
+      return base.fetch(input);
+    }) as typeof globalThis.fetch;
+
+    const gifs = createGiphyGifs({ apiKey: "k", fetch: slowFetch });
+    const pages = await Promise.all(
+      Array.from({ length: 8 }, () => gifs.trending({ rating: "g", limit: 4, offset: 0 })),
+    );
+    expect(apiCalls).toBe(1);
+    expect(pages.every((p) => p.gifs[0]?.id === "aaa111")).toBe(true);
+
+    // Concurrent lookup for an unseen ID also fires only one API call.
+    const fresh = createGiphyGifs({ apiKey: "k", fetch: slowFetch });
+    apiCalls = 0;
+    const looked = await Promise.all(Array.from({ length: 8 }, () => fresh.get("bbb222", "pg")));
+    expect(apiCalls).toBe(1);
+    expect(looked.every((g) => g?.id === "bbb222")).toBe(true);
+
+    // Relayed GIF provider also coalesces concurrent identical page requests.
+    let relayCalls = 0;
+    const relayed = createRelayedGifs({
+      relay: {
+        available: () => true,
+        services: async () => ({ pricing: null, services: [], capabilities: { gifs: true } }),
+        request: async () => {
+          relayCalls++;
+          await Bun.sleep(10);
+          return Response.json({ gifs: [{ id: "aaa111", title: "Dance", width: 200, height: 100 }], next: null });
+        },
+      } as never,
+      orgIdProvider: () => "org-1",
+    });
+    const rPages = await Promise.all(
+      Array.from({ length: 8 }, () => relayed.search({ query: "dance", rating: "g", limit: 4, offset: 0 })),
+    );
+    expect(relayCalls).toBe(1);
+    expect(rPages.every((p) => p.gifs[0]?.id === "aaa111")).toBe(true);
   });
 });
