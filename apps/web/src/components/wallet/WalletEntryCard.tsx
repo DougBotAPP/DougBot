@@ -3,6 +3,7 @@ import { walletEntryText } from "@dougbot/client/lib/wallet-words";
 import { Button, Card, CardHeader } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "@/lib/intl";
 import { useOrg } from "../org-context";
 import { useWalletOn } from "./wallet-links";
 import "./wallet.css";
@@ -29,7 +30,7 @@ export function WalletEntryCard() {
             {t("wallet.title")}
             {balance !== null && (
               <span className="wallet-entry__balance">
-                {t("wallet.creditsCount", { count: balance, formatted: balance.toLocaleString(i18n.language) })}
+                {t("wallet.creditsCount", { count: balance, formatted: formatNumber(i18n.language, balance) })}
               </span>
             )}
           </>

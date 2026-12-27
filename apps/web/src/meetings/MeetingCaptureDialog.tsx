@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { formatDateTime } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { CaptureRefusal, canCapture, startCapture } from "./capture";
 import "@/pages/meetings.css";
@@ -27,7 +28,7 @@ export function MeetingCaptureDialog({ channelId, onClose }: { channelId?: strin
     // Said in the dialog, and a closed picker isn't said at all.
     meta: { silent: true },
     mutationFn: async () => {
-      const when = new Date().toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+      const when = formatDateTime(i18n.language, new Date(), { dateStyle: "short", timeStyle: "short" });
       // Not waited for: the browser's picker needs this very click.
       const copied = navigator.clipboard.writeText(t("meetings.capture.notice")).then(
         () => true,

@@ -20,6 +20,10 @@ export function focusSearchSoon(field: { current: { focus: () => void } | null }
   window.setTimeout(() => field?.current?.focus(), 50);
 }
 
+function setSearchField(ref: { current: { focus: () => void } | null }, handle: { focus: () => void } | null) {
+  ref.current = handle;
+}
+
 /**
  * The conversation header's search (Discord's): an icon that opens, in place, a field whose mini menu offers the
  * filters and recent searches; Enter shows the results in the panel (`onOpen`). The field closes back to its icon on
@@ -55,18 +59,18 @@ export function HeaderSearch({
   const focusNext = useRef<"field" | "icon" | null>(null);
   useEffect(() => {
     if (!ws) return;
-    ws.field.current = {
+    setSearchField(ws.field, {
       focus: () => {
         if (phone) return setSheet(true);
         if (input.current) return input.current.focus();
         focusNext.current = "field";
         setOpen(true);
       },
-    };
+    });
     return () => {
-      ws.field.current = null;
+      setSearchField(ws.field, null);
     };
-  });
+  }, [ws, phone]);
   const place = ws?.placeOf(channelId);
   // On arriving in a channel, an empty search (or one only scoped to another place) is scoped here; a removed chip
   // stays removed while the person stays.
@@ -81,9 +85,11 @@ export function HeaderSearch({
   const carried = ws?.carry.current?.channelId === channelId;
   const held = dm && ws && place && !carried ? inDmOnly(ws.chips, place) : null;
   const heldKey = held?.map(searchChipKey).join(" ");
+  const chipsKey = ws?.chips.map(searchChipKey).join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: syncs DM chips only when their serialized key diverges.
   useEffect(() => {
-    if (ws && held && heldKey !== ws.chips.map(searchChipKey).join(" ")) ws.setChips(held);
-  });
+    if (ws && held && heldKey !== chipsKey) ws.setChips(held);
+  }, [ws, heldKey, chipsKey]);
   const shownChips = (held ? held.slice(1) : ws?.chips) ?? [];
   // The `in:` chip it starts with is where it is, not something the person put in it.
   const holds =

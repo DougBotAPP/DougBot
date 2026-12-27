@@ -7,6 +7,7 @@ import { Icon, ProviderLogo, planState, Radio, RadioGroup } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { type CSSProperties, Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "@/lib/intl";
 import { planWord } from "@/lib/plan-usage";
 
 /** A row's id in the list: an account's or a key's. */
@@ -167,9 +168,7 @@ export function HaveRow({
           <span className="arrival-have__meter" aria-hidden="true">
             <i style={{ "--used": `${used}%` } as CSSProperties} />
           </span>
-          <span className="arrival-have__pct">
-            {new Intl.NumberFormat(i18n.language, { style: "percent" }).format(used / 100)}
-          </span>
+          <span className="arrival-have__pct">{formatNumber(i18n.language, used / 100, { style: "percent" })}</span>
         </span>
       )}
     </>

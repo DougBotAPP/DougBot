@@ -64,10 +64,11 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
   }
   const agentInitials = (agentId: string) => initials.get(agentId);
   /** `@ada` → "Ada", `@joao` → "João"; unknown handles stay as typed. */
-  const mentionName = (handle: string) =>
-    (agentByHandle.get(handle.toLowerCase())?.name && shownName(agentByHandle.get(handle.toLowerCase())?.name ?? "")) ??
-    memberByHandle.get(handle.toLowerCase())?.name ??
-    null;
+  const mentionName = (handle: string) => {
+    const key = handle.toLowerCase();
+    const agentName = agentByHandle.get(key)?.name;
+    return (agentName && shownName(agentName)) ?? memberByHandle.get(key)?.name ?? null;
+  };
   /** The workspace member a handle names (with their photo); undefined for an agent or an unknown handle. */
   const mentionPerson = (handle: string) => {
     const key = handle.toLowerCase();
@@ -75,15 +76,19 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
     const member = memberByHandle.get(key);
     return member ? (memberById.get(member.userId) ?? member) : undefined;
   };
+  const mentionToneCache = new Map<string, AgentColor | undefined>();
   /**
    * A mention's color: an agent's bot's, a person's role's, as their name shows in the bubbles (`nameColorOf`); none
    * for a person with no colored role or an unknown handle (a neutral chip).
    */
   const mentionTone = (handle: string): AgentColor | undefined => {
-    const agent = agentByHandle.get(handle.toLowerCase());
+    const key = handle.toLowerCase();
+    if (mentionToneCache.has(key)) return mentionToneCache.get(key);
+    const agent = agentByHandle.get(key);
+    let tone: AgentColor | undefined;
     // Its bot's color (IDENTIDADE.md: a bot's color shows where it is), a hex the chip's gradient takes.
-    if (agent)
-      return corDoBot(
+    if (agent) {
+      tone = corDoBot(
         botDoAgente({
           name: agent.name,
           handle: agent.handle,
@@ -92,8 +97,12 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
           look: lookOf(agent),
         }),
       ) as AgentColor;
-    const person = mentionPerson(handle);
-    return person ? (memberRoleColor(person, roleList) as AgentColor | undefined) : undefined;
+    } else {
+      const person = mentionPerson(handle);
+      tone = person ? (memberRoleColor(person, roleList) as AgentColor | undefined) : undefined;
+    }
+    if (mentionToneCache.size < 2048) mentionToneCache.set(key, tone);
+    return tone;
   };
   /** Who a handle names, for the face before their mention: an agent or a member; undefined for anyone else. */
   const mentionWho = (handle: string): (Actor & { id: string; name: string }) | undefined => {
@@ -102,8 +111,12 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
     const person = mentionPerson(handle);
     return person ? { type: "person", id: person.userId, name: person.name } : undefined;
   };
+  const nameColorCache = new Map<string, readonly [string, string] | undefined>();
   /** A name's color in the bubbles, on a light and a dark surface: an agent's own, a person's role's; none: the ink. */
-  const nameColorOf = (author: Message["author"]) => {
+  const nameColorOf = (author: Message["author"]): readonly [string, string] | undefined => {
+    const key = `${author.type === "agent" ? "a" : "m"}:${author.id ?? ""}`;
+    if (nameColorCache.has(key)) return nameColorCache.get(key);
+    let pair: readonly [string, string] | undefined;
     // An agent's name in its bot's color (IDENTIDADE.md §6 "Mensagem"); on a light surface a darker tone of it, to
     // read AA on white.
     if (author.type === "agent") {
@@ -113,12 +126,16 @@ export function buildDirectory(input: DirectoryInput, t: TFunction) {
           a ? { name: a.name, handle: a.handle, role: a.role, builtin: a.builtin, look: lookOf(a) } : { name: "" },
         ),
       );
-      return [DougBot.mix(cor, "#000000", 0.55), cor] as const;
+      pair = [DougBot.mix(cor, "#000000", 0.55), cor] as const;
+    } else {
+      const color = memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roleList);
+      if (color) {
+        const [top, deep] = agentGradient(color as AgentColor);
+        pair = [deep, top] as const;
+      }
     }
-    const color = memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roleList);
-    if (!color) return undefined;
-    const [top, deep] = agentGradient(color as AgentColor);
-    return [deep, top] as const;
+    if (nameColorCache.size < 2048) nameColorCache.set(key, pair);
+    return pair;
   };
   return {
     agents: agentList.filter((a) => a.listed !== false),

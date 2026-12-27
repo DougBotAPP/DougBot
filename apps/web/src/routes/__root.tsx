@@ -51,6 +51,8 @@ const AccountDeletingScreen = lazy(() =>
   import("@/components/Standing").then((m) => ({ default: m.AccountDeletingScreen })),
 );
 
+const loadWebPush = () => import("@/lib/web-push");
+
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: Root,
   notFoundComponent: NotFoundFallback,
@@ -119,7 +121,7 @@ function SignedIn() {
     let stop: (() => void) | undefined;
     const start = () => {
       if (cancelled) return;
-      void import("@/lib/web-push").then(({ listenForPushOpens }) => {
+      void loadWebPush().then(({ listenForPushOpens }) => {
         if (cancelled) return;
         stop = listenForPushOpens((click) => {
           const theirs = click.data?.user;

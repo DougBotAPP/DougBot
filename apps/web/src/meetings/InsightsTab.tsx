@@ -6,6 +6,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { formatNumber } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { dateTime, type MeetingFocus, msStamp } from "./hub-format";
 
@@ -332,6 +333,6 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 function hours(minutes: number, locale: string): string {
   if (minutes < 60) return `${minutes} min`;
   const h = minutes / 60;
-  const shown = new Intl.NumberFormat(locale, { maximumFractionDigits: h < 10 ? 1 : 0 }).format(h);
+  const shown = formatNumber(locale, h, { maximumFractionDigits: h < 10 ? 1 : 0 });
   return `${shown} h`;
 }

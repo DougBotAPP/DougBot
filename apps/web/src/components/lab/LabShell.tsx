@@ -137,7 +137,7 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useStreamsStructural } from "@/realtime/context";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
-import { useMarketplaceWords } from "../marketplace/words";
+import { useMarketplaceTitle } from "../marketplace/title";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { UsageBadge } from "../UsageLine";
@@ -152,7 +152,7 @@ import { ChannelPhoto } from "../ProfilePhoto";
 import { openPalette, openRailSetup, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
-import { useReviewWords } from "../video-review/words";
+import { useReviewTitle } from "../video-review/title";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useCustomLayout } from "./custom-layout";
@@ -2227,9 +2227,9 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const localAppsOn = useLocalAppsOn();
   const homeWidgetsOn = useHomeWidgetsOn();
   const reviews = useVideoReviews(orgId);
-  const reviewWords = useReviewWords();
+  const reviewTitle = useReviewTitle();
   const localAppsWords = useLocalAppsWords();
-  const marketplaceWords = useMarketplaceWords();
+  const marketplaceTitle = useMarketplaceTitle();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
   const inReview = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
   const decisions = useDecisionsCount() ?? 0;
@@ -2249,7 +2249,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
-      ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
+      ? page("review", "/org/$orgId/review", "video", reviewTitle, inReview + decisions).map((p) => ({
           ...p,
           ...(reviewWaits.length > 0 ? { aria: `${p.label} · ${reviewWaits.join(", ")}` } : {}),
         }))
@@ -2269,7 +2269,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
           },
         ]
       : []),
-    ...page("marketplace", "/org/$orgId/marketplace", "store", marketplaceWords.title),
+    ...page("marketplace", "/org/$orgId/marketplace", "store", marketplaceTitle),
     {
       id: "apps",
       to: "/org/$orgId/settings/$section",

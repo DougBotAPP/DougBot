@@ -41,6 +41,7 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
     enabled: Boolean(api.meetings),
     queryFn: () => api.meetings!.get(org.id, card.meeting.sessionId, 40),
     refetchInterval: (q) => {
+      if (q.state.status === "error") return false;
       const st = q.state.data?.status;
       return st && TERMINAL.has(st) ? false : 4_000;
     },

@@ -14,8 +14,7 @@ export function TeamNow({ agentName }: { agentName: string }) {
   const now = useQuery({
     queryKey: ["bug-desk-now"],
     queryFn: () => api.system.bugDeskNow(),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: true,
+    refetchInterval: (q) => (q.state.status === "error" ? false : 30_000),
   });
   const peers = now.data ?? [];
   if (now.isError || !now.data) return null;

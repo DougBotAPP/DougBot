@@ -18,11 +18,8 @@ test("the computers' screens and the import load with their own pages, never wit
   expect(importers("Machines")).toEqual(["components/devices/DevicePage.tsx", "components/devices/DevicesSection.tsx"]);
   expect(importers("DevicePage")).toEqual(["pages/SettingsPage.tsx"]);
   expect(importers("DevicesSection")).toEqual(["components/devices/DevicePage.tsx", "pages/SettingsPage.tsx"]);
-  expect(importers("ImportFlow")).toEqual([
-    "components/new-agent/ImportAgentsDialog.tsx",
-    "pages/NewAgentPage.tsx",
-    "pages/SettingsPage.tsx",
-  ]);
+  expect(importers("ImportFlow")).toEqual(["components/new-agent/ImportAgentsDialog.tsx", "pages/SettingsPage.tsx"]);
+  expect(SOURCES.find((s) => s.path === "pages/NewAgentPage.tsx")?.code).toContain('import("@/components/ImportFlow")');
   // Over the new agent's dialog, which the app's shell holds: only its `lazy(() => import(…))` reaches the import.
   expect(importers("ImportAgentsDialog")).toEqual([]);
   expect(SOURCES.find((s) => s.path === "components/new-agent/NewAgentDialog.tsx")?.code).toContain(

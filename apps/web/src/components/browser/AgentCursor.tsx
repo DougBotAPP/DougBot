@@ -51,13 +51,16 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     if (!el) return;
     el.style.left = `${p.x * 100}%`;
     el.style.top = `${p.y * 100}%`;
+    el.style.transform = "";
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
   useLayoutEffect(() => {
     if (!pointer) return;
     const to = { x: pointer.x / pointer.width, y: pointer.y / pointer.height };
-    const tall = cursor.current?.parentElement?.clientHeight ?? 0;
+    const parent = cursor.current?.parentElement;
+    const wide = parent?.clientWidth ?? 0;
+    const tall = parent?.clientHeight ?? 0;
     const edges = { flip: to.x > CURSOR_FLIP_AT, lift: cursorTagLifts(to.y * tall, tall) };
     if (pointerAtRest(pointer, Date.now())) {
       place(to);
@@ -86,11 +89,20 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     const ms = glideMs(Math.hypot(to.x - from.x, (to.y - from.y) * ratio));
     if (reduced) arrived();
     else {
+      const gpuGlide = wide > 0 && tall > 0;
+      const move = (p: CursorSpot) => {
+        if (!gpuGlide) return place(p);
+        at.current = p;
+        const el = cursor.current;
+        if (!el) return;
+        // Anchor left/top at `from` once and glide via compositor-only translate3d (0 layouts during 60Hz glide).
+        el.style.transform = `translate3d(${(p.x - from.x) * wide}px, ${(p.y - from.y) * tall}px, 0)`;
+      };
       const t0 = performance.now();
       const step = (now: number) => {
         const t = Math.min(1, (now - t0) / ms);
         if (t >= 1) return arrived();
-        place(glidePoint(from, to, t, ratio));
+        move(glidePoint(from, to, t, ratio));
         frame = requestAnimationFrame(step);
       };
       place(from);

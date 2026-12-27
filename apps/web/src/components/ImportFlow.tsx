@@ -1746,6 +1746,12 @@ export function ImportReport({
   );
 }
 
+/** Self-contained standalone import flow (holds its own `useImportFlow` state so callers can lazy-load this module). */
+export function StandaloneImportFlow({ orgId }: { orgId: string }) {
+  const flow = useImportFlow(orgId);
+  return <ImportFlow flow={flow} orgId={orgId} standalone />;
+}
+
 /**
  * Configurações → Importar e exportar (admins): the import flow, and this workspace as a file, with what it never
  * carries (whoever shares the file needs that); the full list is on the help page. A workspace being deleted takes no

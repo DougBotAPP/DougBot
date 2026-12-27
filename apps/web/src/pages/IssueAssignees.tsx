@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { actorFromKey, actorKey, useActors } from "@/components/actors";
 import { PeoplePicker, type PickKey } from "@/components/MemberPicker";
+import "./issues.css";
 
 /** The agent of a task that is at work, and how: its face moves while it runs and rests closed once stalled. */
 export interface WorkingFace {

@@ -44,6 +44,7 @@ import { columnIdOf, columnsOf, PRIORITIES, splitCriteria, useColumnTitle } from
 import { useToast } from "@/lib/toast";
 import { AssigneesField } from "./IssueAssignees";
 import { ProjectDialog } from "./IssueProjects";
+import "./issues.css";
 
 /** Description + criteria back into the quick box's text ("-" lines are criteria there). */
 const joinCriteria = (description: string, criteria: string[]) =>

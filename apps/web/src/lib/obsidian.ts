@@ -7,6 +7,7 @@ import {
   type WikiPageSummary,
 } from "@dougbot/client";
 import { readZip } from "@dougbot/client/lib/zip";
+import { formatNumber } from "@/lib/intl";
 
 /*
  * Notes to import in the browser: an Obsidian vault or plain Markdown as a
@@ -65,6 +66,7 @@ export interface VaultReport {
 export const MAX_VAULT_BYTES = 500 * 1024 * 1024;
 const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const MAX_ATTACHMENTS = 300;
+const UPLOAD_CONCURRENCY = 6;
 const BATCH = 200;
 
 const ATTACH = /\.(png|jpe?g|gif|webp|svg|avif|bmp|pdf|mp4|mov|webm|mp3|wav|m4a|ogg|xlsx?|csv|docx?|pptx?|zip|txt)$/i;
@@ -243,11 +245,19 @@ function vaultRoot(files: VaultFile[]) {
   return firsts.size === 1 && only ? only : "";
 }
 
+/** Attachments indexed by lowercase filename (first match wins, matching linear `.find`). */
+function attachmentIndex(attachments: VaultReport["attachments"]) {
+  const index = new Map<string, VaultReport["attachments"][number]>();
+  for (const a of attachments) {
+    const key = lower(base(a.path));
+    if (!index.has(key)) index.set(key, a);
+  }
+  return index;
+}
+
 /** An embed points at an attachment (by file name), not at a note. */
-const attachmentOf = (report: Pick<VaultReport, "attachments">, target: string) => {
-  const want = lower(base(target));
-  return report.attachments.find((a) => lower(base(a.path)) === want);
-};
+const attachmentOf = (index: ReadonlyMap<string, VaultReport["attachments"][number]>, target: string) =>
+  index.get(lower(base(target)));
 
 export async function readVault(
   files: VaultFile[],
@@ -286,12 +296,13 @@ export async function readVault(
   // Not said (dropped on the page): a vault when it carries Obsidian's own folder, else plain Markdown.
   const source = options.source ?? (skipped.config > 0 ? "obsidian" : "files");
 
+  const attachmentsByName = attachmentIndex(attachments);
   const known = new Set(
     [...notes.flatMap((n) => [n.title, ...n.aliases]), ...(options.existing ?? []).map((p) => p.title)].map(lower),
   );
   const broken = new Set<string>();
   for (const n of notes) {
-    for (const l of n.links) if (!known.has(lower(base(l))) && !attachmentOf({ attachments }, l)) broken.add(l);
+    for (const l of n.links) if (!known.has(lower(base(l))) && !attachmentOf(attachmentsByName, l)) broken.add(l);
   }
   const existing = new Set((options.existing ?? []).map((p) => lower(p.title)));
   const folders = new Map<string, number>();
@@ -302,7 +313,7 @@ export async function readVault(
   const embedded = new Set<string>();
   for (const n of notes)
     for (const e of n.embeds) {
-      const a = attachmentOf({ attachments }, e);
+      const a = attachmentOf(attachmentsByName, e);
       if (a) embedded.add(a.path);
     }
   const embeddedFiles = attachments.filter((a) => embedded.has(a.path));
@@ -494,29 +505,41 @@ export async function importVault(
   options: VaultImportOptions,
 ): Promise<VaultImportResult> {
   const notes = report.notes.filter((n) => options.folders.has(n.folder.split("/")[0] ?? ""));
+  const attachmentsByName = attachmentIndex(report.attachments);
   const wanted = new Map<string, VaultReport["attachments"][number]>();
   for (const n of notes)
     for (const e of n.embeds) {
-      const a = attachmentOf(report, e);
+      const a = attachmentOf(attachmentsByName, e);
       if (a && a.size <= MAX_ATTACHMENT_BYTES && wanted.size < MAX_ATTACHMENTS) wanted.set(a.path, a);
     }
   const ids = new Map<string, string>();
+  const queue = [...wanted.values()];
   let done = 0;
-  for (const a of wanted.values()) {
-    options.onProgress?.("files", done, wanted.size);
-    try {
-      const blob = await a.file.blob();
-      const created = await api.artifacts.upload(orgId, new File([blob], base(a.path)), { title: base(a.path) });
-      ids.set(a.path, created.id);
-    } catch {
-      // An attachment that fails stays as a card "not imported"; the page still comes.
-    }
-    done++;
+  let next = 0;
+  if (queue.length > 0) {
+    options.onProgress?.("files", 0, queue.length);
+    const worker = async () => {
+      for (;;) {
+        const index = next++;
+        const a = queue[index];
+        if (!a) break;
+        try {
+          const blob = await a.file.blob();
+          const created = await api.artifacts.upload(orgId, new File([blob], base(a.path)), { title: base(a.path) });
+          ids.set(a.path, created.id);
+        } catch {
+          // An attachment that fails stays as a card "not imported"; the page still comes.
+        }
+        done++;
+        options.onProgress?.("files", done, queue.length);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, queue.length) }, worker));
   }
   const { inputs, tooLong } = vaultInputs(notes, (n) => {
     const attachments: Record<string, string> = {};
     for (const e of n.embeds) {
-      const a = attachmentOf(report, e);
+      const a = attachmentOf(attachmentsByName, e);
       const id = a && ids.get(a.path);
       if (id) attachments[e] = id;
     }
@@ -557,7 +580,7 @@ export const fmtBytes = (n: number, locale: string) =>
     ? `${n} B`
     : n < 1_048_576
       ? `${Math.round(n / 1024)} KB`
-      : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_048_576)} MB`;
+      : `${formatNumber(locale, n / 1_048_576, { maximumFractionDigits: 1 })} MB`;
 
 /** An embed target that is a file (has an extension other than .md), not a note. */
 export const isAttachmentName = (target: string) => /\.[a-z0-9]{2,5}$/i.test(target) && !isMd(target);

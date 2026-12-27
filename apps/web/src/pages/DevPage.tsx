@@ -26,23 +26,35 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { type DevBridgeUiState, initialDevBridgeUiState } from "@/components/dev/bridge-state";
 import { DevHome } from "@/components/dev/DevHome";
 import { useDevPlace } from "@/components/dev/place";
 import { type DevView, devViewOf } from "@/components/dev/view";
 import { MachineChip } from "@/components/missions/MissionBits";
-import { type MissionDialog, MissionDialogs, MissionMenu } from "@/components/missions/MissionHeader";
+import { type MissionDialog, MissionDialogs, MissionMenu } from "@/components/missions/MissionMenu";
 import { NAV_ID, NavToggle, useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { DevBridgePanel, type DevBridgeUiState, initialDevBridgeUiState } from "../components/dev/DevBridgePanel";
-import { DevDiff } from "../components/dev/DevDiff";
-import { DevPullPanel } from "../components/dev/DevPullPanel";
-import { DevResult } from "../components/dev/DevResult";
-import { ThreadPage } from "./ThreadPage";
 import "./dev.css";
 
 const DevTerminal = lazy(() => import("@/components/dev/DevTerminal").then((m) => ({ default: m.DevTerminal })));
+const DevBridgePanel = lazy(() =>
+  import("../components/dev/DevBridgePanel").then((m) => ({ default: m.DevBridgePanel })),
+);
+const DevDiff = lazy(() => import("../components/dev/DevDiff").then((m) => ({ default: m.DevDiff })));
+const DevPullPanel = lazy(() => import("../components/dev/DevPullPanel").then((m) => ({ default: m.DevPullPanel })));
+const DevResult = lazy(() => import("../components/dev/DevResult").then((m) => ({ default: m.DevResult })));
+const ThreadPage = lazy(() => import("./ThreadPage").then((m) => ({ default: m.ThreadPage })));
+
+function DevPaneSkeleton() {
+  return (
+    <div className="dev-wait" aria-hidden="true">
+      <Skeleton width="40%" height={20} />
+      <Skeleton width="70%" height={16} />
+    </div>
+  );
+}
 
 /** What fits beside what, from the page's own width: the list and the rail take theirs first. */
 type Fit = "wide" | "mid" | "narrow";
@@ -231,11 +243,21 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
 
   const talk = (
     <div className="dev-talk">
-      <ThreadPage threadId={m.threadId} bare={{ to: agent }} />
+      <Suspense fallback={<DevPaneSkeleton />}>
+        <ThreadPage threadId={m.threadId} bare={{ to: agent }} />
+      </Suspense>
     </div>
   );
   const result = (
-    <DevResult mission={m} agent={agent} pull={gh.data} onTell={tell} compact={fit !== "narrow" && view === "split"} />
+    <Suspense fallback={<DevPaneSkeleton />}>
+      <DevResult
+        mission={m}
+        agent={agent}
+        pull={gh.data}
+        onTell={tell}
+        compact={fit !== "narrow" && view === "split"}
+      />
+    </Suspense>
   );
   const shown: Tab = fit !== "mid" && tab === "talk" ? "changes" : tab;
   const bridge = useDevBridge(org.id, m.id, shown === "bridge");
@@ -286,32 +308,36 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
       )}
       {shown === "changes" && (
         <div className="dev-panel" {...panelProps("changes")}>
-          <DevDiff
-            mission={m}
-            agent={agent}
-            folder={folder.data}
-            error={folder.error}
-            comments={gh.data?.pull?.comments}
-            jump={jump}
-            // With the panel beside it, its foot says who is writing.
-            alone={fit === "narrow"}
-            onTell={tell}
-            onRetry={() => void folder.refetch()}
-          />
+          <Suspense fallback={<DevPaneSkeleton />}>
+            <DevDiff
+              mission={m}
+              agent={agent}
+              folder={folder.data}
+              error={folder.error}
+              comments={gh.data?.pull?.comments}
+              jump={jump}
+              // With the panel beside it, its foot says who is writing.
+              alone={fit === "narrow"}
+              onTell={tell}
+              onRetry={() => void folder.refetch()}
+            />
+          </Suspense>
         </div>
       )}
       {shown === "bridge" && (
         <div className="dev-panel" {...panelProps("bridge")}>
-          <DevBridgePanel
-            mission={m}
-            bridge={bridge.data}
-            pending={bridge.isPending}
-            error={bridge.error}
-            hasFailedCheck={Boolean(gh.data?.checks.some((c) => c.status === "failed"))}
-            ui={bridgeUi}
-            onUiChange={setBridgeUi}
-            onRetry={() => void bridge.refetch()}
-          />
+          <Suspense fallback={<DevPaneSkeleton />}>
+            <DevBridgePanel
+              mission={m}
+              bridge={bridge.data}
+              pending={bridge.isPending}
+              error={bridge.error}
+              hasFailedCheck={Boolean(gh.data?.checks.some((c) => c.status === "failed"))}
+              ui={bridgeUi}
+              onUiChange={setBridgeUi}
+              onRetry={() => void bridge.refetch()}
+            />
+          </Suspense>
         </div>
       )}
       {/* Kept while the other tabs are looked at: leaving it would end what runs in it. */}
@@ -336,18 +362,20 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
     </section>
   );
   const pull = (
-    <DevPullPanel
-      mission={m}
-      agent={agent}
-      folder={folder.data}
-      gh={gh.data}
-      error={gh.data ? null : gh.error}
-      folderError={folder.error}
-      onRetry={() => void gh.refetch()}
-      onRetryFolder={() => void folder.refetch()}
-      onFile={openFile}
-      onTell={tell}
-    />
+    <Suspense fallback={<DevPaneSkeleton />}>
+      <DevPullPanel
+        mission={m}
+        agent={agent}
+        folder={folder.data}
+        gh={gh.data}
+        error={gh.data ? null : gh.error}
+        folderError={folder.error}
+        onRetry={() => void gh.refetch()}
+        onRetryFolder={() => void folder.refetch()}
+        onFile={openFile}
+        onTell={tell}
+      />
+    </Suspense>
   );
 
   return (

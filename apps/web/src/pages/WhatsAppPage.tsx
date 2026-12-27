@@ -77,18 +77,25 @@ import {
   SwapLabel,
   type VoiceNotice,
 } from "@dougbot/ui";
-import { type DragEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type DragEvent,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { composerAttachments } from "@/components/ComposerAttachments";
-import { WhatsAppCrmPanel } from "@/components/kanban/WhatsAppCrmPanel";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
-import { AutoReplyDialog } from "@/components/whatsapp/AutoReplyDialog";
 import { placeTimes } from "@/components/whatsapp/bubble-times";
 import { useComposerExtras } from "@/components/whatsapp/ComposerExtras";
-import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
 import { useFunnelWords } from "@/components/whatsapp/funnel-words";
 import { useGroupAutopilot } from "@/components/whatsapp/GroupAutopilotPanel";
@@ -101,7 +108,26 @@ import {
   type WhatsAppParticipantCandidate,
 } from "@/components/whatsapp/mentions";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
-import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
+
+const WhatsAppCrmPanel = lazy(() =>
+  import("@/components/kanban/WhatsAppCrmPanel").then((m) => ({ default: m.WhatsAppCrmPanel })),
+);
+const AutoReplyDialog = lazy(() =>
+  import("@/components/whatsapp/AutoReplyDialog").then((m) => ({ default: m.AutoReplyDialog })),
+);
+const ContactDossierPanel = lazy(() =>
+  import("@/components/whatsapp/ContactDossierPanel").then((m) => ({ default: m.ContactDossierPanel })),
+);
+const ConnectDialog = lazy(() =>
+  import("@/components/whatsapp/WhatsAppDialogs").then((m) => ({ default: m.ConnectDialog })),
+);
+const NewChatDialog = lazy(() =>
+  import("@/components/whatsapp/WhatsAppDialogs").then((m) => ({ default: m.NewChatDialog })),
+);
+const NumberDialog = lazy(() =>
+  import("@/components/whatsapp/WhatsAppDialogs").then((m) => ({ default: m.NumberDialog })),
+);
+
 import { WhatsAppFunnel } from "@/components/whatsapp/WhatsAppFunnel";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
@@ -2147,13 +2173,15 @@ function Conversation({
             aria-label={w.dossier.backdropClose}
             onClick={onToggleCrm}
           />
-          <WhatsAppCrmPanel
-            chatId={chatId}
-            fallbackName={chat.name}
-            fallbackPhone={chat.phone}
-            dealAccountId={account.mine && !account.shared && !chat.ignored && !chat.member ? account.id : undefined}
-            onClose={onToggleCrm}
-          />
+          <Suspense fallback={null}>
+            <WhatsAppCrmPanel
+              chatId={chatId}
+              fallbackName={chat.name}
+              fallbackPhone={chat.phone}
+              dealAccountId={account.mine && !account.shared && !chat.ignored && !chat.member ? account.id : undefined}
+              onClose={onToggleCrm}
+            />
+          </Suspense>
         </>
       )}
     </div>
@@ -2226,12 +2254,14 @@ export function WhatsAppPage(place: WhatsAppPlace) {
     <>
       <WhatsAppNumbers {...place} onConnect={() => setConnecting(true)} />
       {connecting && (
-        <ConnectDialog
-          onClose={(id) => {
-            setConnecting(false);
-            if (id) place.onPick({ account: id });
-          }}
-        />
+        <Suspense fallback={null}>
+          <ConnectDialog
+            onClose={(id) => {
+              setConnecting(false);
+              if (id) place.onPick({ account: id });
+            }}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -2745,18 +2775,20 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
             aria-label={w.dossier.backdropClose}
             onClick={toggleDossier}
           />
-          <ContactDossierPanel
-            key={activeChat.id}
-            account={account}
-            chat={activeChat}
-            onInsertText={(inserted) =>
-              setComposerText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${inserted}` : inserted))
-            }
-            onOpenPix={() => setShowPixBar(true)}
-            onOpenMedia={(item, items) => setDossierMedia({ id: item.id, items })}
-            onClose={toggleDossier}
-            w={w}
-          />
+          <Suspense fallback={null}>
+            <ContactDossierPanel
+              key={activeChat.id}
+              account={account}
+              chat={activeChat}
+              onInsertText={(inserted) =>
+                setComposerText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${inserted}` : inserted))
+              }
+              onOpenPix={() => setShowPixBar(true)}
+              onOpenMedia={(item, items) => setDossierMedia({ id: item.id, items })}
+              onClose={toggleDossier}
+              w={w}
+            />
+          </Suspense>
         </>
       )}
       {dossierMedia && account && (
@@ -2770,17 +2802,31 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
           w={w}
         />
       )}
-      {dialog === "qr" && <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />}
-      {dialog === "settings" && <NumberDialog account={account} onClose={() => setDialog(null)} />}
-      {dialog === "autoReply" && <AutoReplyDialog account={account} onClose={() => setDialog(null)} />}
+      {dialog === "qr" && (
+        <Suspense fallback={null}>
+          <ConnectDialog accountId={account.id} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
+      {dialog === "settings" && (
+        <Suspense fallback={null}>
+          <NumberDialog account={account} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
+      {dialog === "autoReply" && (
+        <Suspense fallback={null}>
+          <AutoReplyDialog account={account} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {dialog === "newChat" && (
-        <NewChatDialog
-          accountId={account.id}
-          onClose={(id) => {
-            setDialog(null);
-            if (id) onPick({ account: account.id, chat: id });
-          }}
-        />
+        <Suspense fallback={null}>
+          <NewChatDialog
+            accountId={account.id}
+            onClose={(id) => {
+              setDialog(null);
+              if (id) onPick({ account: account.id, chat: id });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

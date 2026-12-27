@@ -85,7 +85,7 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { LevelRow, useConnectedById } from "@/components/AccessLevels";
@@ -107,14 +107,11 @@ import {
 } from "@/components/AgentFields";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/ConnectAi";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import type { FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/connector-icon";
-import { ImportFlow, useImportFlow } from "@/components/ImportFlow";
-import { MailIcon } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { useMediaQuery } from "@/components/NavDrawer";
-import { AppsPickerDialog } from "@/components/new-agent/AppsPicker";
 import { useOrg } from "@/components/org-context";
-import { InstallSkillDialog, SkillPicker } from "@/components/Skills";
 import { AgentBornSky, AgentPreviewSky, OnboardingHorizon } from "@/components/Sky";
 import { StepRail } from "@/components/StepRail";
 import { useFlowExit } from "@/hooks/useFlowExit";
@@ -154,6 +151,16 @@ import { STORAGE_KEYS } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import "./new-agent.css";
+
+const ConnectFlow = lazy(() => import("@/components/ConnectFlow").then((m) => ({ default: m.ConnectFlow })));
+const StandaloneImportFlow = lazy(() =>
+  import("@/components/ImportFlow").then((m) => ({ default: m.StandaloneImportFlow })),
+);
+const AppsPickerDialog = lazy(() =>
+  import("@/components/new-agent/AppsPicker").then((m) => ({ default: m.AppsPickerDialog })),
+);
+const InstallSkillDialog = lazy(() => import("@/components/Skills").then((m) => ({ default: m.InstallSkillDialog })));
+const SkillPicker = lazy(() => import("@/components/Skills").then((m) => ({ default: m.SkillPicker })));
 
 /** The icon next to each group of roles on the first step. */
 const GROUP_ICON: Record<RoleGroupId, IconName> = { tech: "code", customers: "members", operations: "layers" };
@@ -369,7 +376,6 @@ function NewAgentFlow({
   const [previewOpen, setPreviewOpen] = useState(false);
   // Bringing agents from another app, in place of the role cards (the same flow as Configurações → Importar).
   const [importing, setImporting] = useState(false);
-  const importFlow = useImportFlow(org.id);
   // Connecting another app and installing a skill open over the steps: nothing here leaves for Settings.
   const catalog = useCatalog();
   const [picking, setPicking] = useState(false);
@@ -1060,7 +1066,9 @@ function NewAgentFlow({
         return (
           <>
             {head(t("shell.importAgents"))}
-            <ImportFlow flow={importFlow} orgId={org.id} standalone />
+            <Suspense fallback={<Spinner />}>
+              <StandaloneImportFlow orgId={org.id} />
+            </Suspense>
           </>
         );
       }
@@ -1487,12 +1495,14 @@ function NewAgentFlow({
               )}
             </div>
             {(library.data ?? []).length > 0 && (
-              <SkillPicker
-                skills={library.data ?? []}
-                selected={skillIds ?? new Set()}
-                onChange={setSkillIds}
-                idPrefix="ag-skill"
-              />
+              <Suspense fallback={<Spinner />}>
+                <SkillPicker
+                  skills={library.data ?? []}
+                  selected={skillIds ?? new Set()}
+                  onChange={setSkillIds}
+                  idPrefix="ag-skill"
+                />
+              </Suspense>
             )}
           </section>
         )}
@@ -2046,44 +2056,54 @@ function NewAgentFlow({
         )}
       </div>
       {picking && (
-        <AppsPickerDialog
-          agentName={name.trim()}
-          connectors={catalog.data?.connectors ?? []}
-          suggested={Object.entries(rolePreset?.levels ?? {}).flatMap(([id, level]) => (level === "none" ? [] : [id]))}
-          connected={connectedApps}
-          // Every connected app is a row of the step's list already.
-          onCard={connectedApps}
-          inList
-          canConnect={(d) => can(org, "manage_connectors") || personalAllowed(d.id)}
-          onUse={() => {}}
-          onConnect={(def) => {
-            keepForReturn();
-            setConnecting({ step: 0, def });
-          }}
-          onClose={() => setPicking(false)}
-        />
+        <Suspense fallback={null}>
+          <AppsPickerDialog
+            agentName={name.trim()}
+            connectors={catalog.data?.connectors ?? []}
+            suggested={Object.entries(rolePreset?.levels ?? {}).flatMap(([id, level]) =>
+              level === "none" ? [] : [id],
+            )}
+            connected={connectedApps}
+            // Every connected app is a row of the step's list already.
+            onCard={connectedApps}
+            inList
+            canConnect={(d) => can(org, "manage_connectors") || personalAllowed(d.id)}
+            onUse={() => {}}
+            onConnect={(def) => {
+              keepForReturn();
+              setConnecting({ step: 0, def });
+            }}
+            onClose={() => setPicking(false)}
+          />
+        </Suspense>
       )}
-      <ConnectFlow
-        flow={connecting}
-        onChange={setConnecting}
-        onClose={() => {
-          setConnecting(null);
-          wizardReturn.forget();
-        }}
-        returnTo={from ? undefined : wizardReturn.path()}
-      />
-      {managesAgents && (
-        <InstallSkillDialog
-          open={installing}
-          onOpenChange={(open) => {
-            setInstalling(open);
-            if (!open) wizardReturn.forget();
-          }}
-          onInstalled={(id) => setSkillIds((prev) => new Set(prev).add(id))}
-          initialUrl={installLink}
-          connected={Boolean(returned?.params.connected)}
-          returnTo={from ? undefined : (url) => wizardReturn.path({ install: url })}
-        />
+      {connecting && (
+        <Suspense fallback={null}>
+          <ConnectFlow
+            flow={connecting}
+            onChange={setConnecting}
+            onClose={() => {
+              setConnecting(null);
+              wizardReturn.forget();
+            }}
+            returnTo={from ? undefined : wizardReturn.path()}
+          />
+        </Suspense>
+      )}
+      {managesAgents && installing && (
+        <Suspense fallback={null}>
+          <InstallSkillDialog
+            open
+            onOpenChange={(open) => {
+              setInstalling(open);
+              if (!open) wizardReturn.forget();
+            }}
+            onInstalled={(id) => setSkillIds((prev) => new Set(prev).add(id))}
+            initialUrl={installLink}
+            connected={Boolean(returned?.params.connected)}
+            returnTo={from ? undefined : (url) => wizardReturn.path({ install: url })}
+          />
+        </Suspense>
       )}
       <Dialog
         open={leaveBlocker.status === "blocked" || leavingFlow}

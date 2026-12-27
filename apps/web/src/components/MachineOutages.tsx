@@ -34,7 +34,7 @@ import {
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -105,11 +105,7 @@ function OutageNotice({
   const edition = useComputerEdition(org.id);
   const cloud = edition === "cloud";
   // "há 12 min" moves on by itself.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(30_000);
   const names = joinNames(
     o.agents.map((a) => a.name),
     t,
@@ -411,9 +407,11 @@ function useWaitState(notice: BrainUnavailable, agentId: string | null) {
       ? "back"
       : "waiting";
   // The name it had while offline stays once it is back (the computers list may not have it).
-  const seen = useRef<string | null>(null);
-  if (outage) seen.current = outage.name;
-  const name = outage?.name ?? machine?.name ?? seen.current ?? t("outage.someComputer");
+  const [seenName, setSeenName] = useState<string | null>(outage?.name ?? null);
+  useEffect(() => {
+    if (outage?.name) setSeenName(outage.name);
+  }, [outage?.name]);
+  const name = outage?.name ?? machine?.name ?? seenName ?? t("outage.someComputer");
   return { outages, outage, mine, state, name };
 }
 

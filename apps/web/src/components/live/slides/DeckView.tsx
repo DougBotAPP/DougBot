@@ -7,7 +7,7 @@ import type {
   ThemeId,
 } from "@dougbot/live/slides";
 import { isSlideLayout, isThemeId } from "@dougbot/live/slides";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { Scaled, SlideBody, SlideImages, type SlideImageUrl, themeFrom } from "./render";
@@ -18,10 +18,63 @@ import { useBoxSize } from "./useBoxSize";
  * live file's deck (`DeckView`, a version, a file in the trash). Slides one under another at the width of the room,
  * numbered, hidden ones marked, as a long document reads; each is drawn only once it comes near the screen.
  */
+type ObserveSlide = (el: HTMLElement, onSeen: () => void) => () => void;
+
+/** Shares one IntersectionObserver across every slide in a deck instead of allocating one observer per slide. */
+function useSharedSlideObserver(): ObserveSlide {
+  const callbacksRef = useRef<Map<Element, () => void> | null>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+
+  useEffect(() => {
+    return () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+      callbacksRef.current?.clear();
+    };
+  }, []);
+
+  return useCallback<ObserveSlide>((el, onSeen) => {
+    if (typeof IntersectionObserver === "undefined") {
+      onSeen();
+      return () => {};
+    }
+    let callbacks = callbacksRef.current;
+    if (!callbacks) {
+      callbacks = new Map();
+      callbacksRef.current = callbacks;
+    }
+    let io = observerRef.current;
+    if (!io) {
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const cb = callbacks?.get(entry.target);
+            if (cb) {
+              callbacks?.delete(entry.target);
+              io?.unobserve(entry.target);
+              cb();
+            }
+          }
+        },
+        { rootMargin: "600px 0px" },
+      );
+      observerRef.current = io;
+    }
+    callbacks.set(el, onSeen);
+    io.observe(el);
+    return () => {
+      callbacks?.delete(el);
+      io?.unobserve(el);
+    };
+  }, []);
+}
+
 export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
   const { t } = useTranslation();
   const { view, url } = useDeckOf(deck);
   const [box, size] = useBoxSize<HTMLElement>();
+  const observeSlide = useSharedSlideObserver();
   const width = Math.max(200, Math.min(1200, (size.w || 960) - 48));
   return (
     <SlideImages.Provider value={url}>
@@ -33,7 +86,7 @@ export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
                 ? t("live.slides.deck.hiddenNumber", { n: slide.index + 1 })
                 : t("live.slides.deck.number", { n: slide.index + 1 })}
             </figcaption>
-            <LazySlide slide={slide} theme={view.theme} w={view.w} h={view.h} width={width} />
+            <LazySlide slide={slide} theme={view.theme} w={view.w} h={view.h} width={width} observe={observeSlide} />
           </figure>
         ))}
       </section>
@@ -47,26 +100,21 @@ function LazySlide({
   w,
   h,
   width,
+  observe,
 }: {
   slide: SlideView;
   theme: ThemeId;
   w: number;
   h: number;
   width: number;
+  observe: ObserveSlide;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
     if (!el || seen) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: "600px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [el, seen]);
+    return observe(el, () => setSeen(true));
+  }, [el, seen, observe]);
   const scale = width / w;
   return (
     <div ref={setEl} className="sl-deck__frame" style={{ width: w * scale, height: h * scale } as CSSProperties}>

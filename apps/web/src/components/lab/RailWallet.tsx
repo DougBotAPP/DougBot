@@ -1,6 +1,7 @@
 import { compactCredits, useWallet, walletAlert } from "@dougbot/client";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "@/lib/intl";
 import { useOrg } from "../org-context";
 import { useWalletOn } from "../wallet/wallet-links";
 
@@ -20,7 +21,7 @@ export function RailWallet({ inline = false }: { inline?: boolean }) {
   const on = useWalletOn();
   const view = useWallet(org.id, on).data;
   if (!on || !view?.available || view.balance === null) return null;
-  const whole = view.balance.toLocaleString(i18n.language);
+  const whole = formatNumber(i18n.language, view.balance);
   const alert = walletAlert(view);
   const topUp = alert !== null && view.canTopUp;
   const label = [

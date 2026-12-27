@@ -40,6 +40,7 @@ import { useTranslation } from "react-i18next";
 import { onScreen } from "@/chat/on-screen";
 import { DeliveryKitMenuItem } from "@/components/artifacts/DeliveryKit";
 import { useDirectory } from "@/hooks/useDirectory";
+import { formatDateTime } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
 import { MeetingJoinDialog } from "@/meetings/MeetingJoinDialog";
@@ -168,7 +169,7 @@ export function ConversationPill({
 }
 
 const when = (iso: string, locale: string) =>
-  new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  formatDateTime(locale, iso, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
  * "Sessões anteriores": each with its title and date; one opens read-only, with "Continuar esta sessão". `open`: a

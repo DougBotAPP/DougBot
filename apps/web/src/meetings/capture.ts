@@ -114,9 +114,12 @@ export async function startCapture(
   const ctx = new AudioContext();
   try {
     const session = await api.capture!(input.orgId, { title: input.title, channelId: input.channelId });
-    await ctx.audioWorklet.addModule(
-      URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" })),
-    );
+    const workletUrl = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" }));
+    try {
+      await ctx.audioWorklet.addModule(workletUrl);
+    } finally {
+      URL.revokeObjectURL(workletUrl);
+    }
     if (ctx.state === "suspended") await ctx.resume().catch(() => {});
     record(api, { orgId: input.orgId, sessionId: session.id, tab, mic, ctx });
   } catch (error) {

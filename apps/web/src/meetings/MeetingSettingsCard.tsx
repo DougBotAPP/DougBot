@@ -55,7 +55,12 @@ export function MeetingSettingsCard() {
     queryKey: ["meetings", org.id, "list"],
     enabled: Boolean(api.meetings && statusQuery.data?.available),
     queryFn: () => api.meetings!.list(org.id, { limit: 10 }),
-    refetchInterval: 8_000,
+    refetchInterval: (q) => {
+      if (q.state.status === "error") return false;
+      const list = q.state.data?.sessions;
+      if (!list) return false;
+      return list.some((s) => !["ended", "interrupted", "failed"].includes(s.status)) ? 8_000 : false;
+    },
   });
 
   const settings = statusQuery.data;

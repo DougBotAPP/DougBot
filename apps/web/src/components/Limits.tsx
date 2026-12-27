@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { BillingLinkButton, useOpenBilling } from "@/components/BillingLinkButton";
 import { useOrg } from "@/components/org-context";
+import { formatNumber } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -165,9 +166,9 @@ export function BillingMeters() {
             used: Math.min(connectors.usedUsd, connectors.limitUsd),
             limit: connectors.limitUsd,
             value: t("billing.shareUsed", {
-              share: new Intl.NumberFormat(i18n.language, { style: "percent" }).format(
-                Math.min(1, connectors.usedUsd / connectors.limitUsd),
-              ),
+              share: formatNumber(i18n.language, Math.min(1, connectors.usedUsd / connectors.limitUsd), {
+                style: "percent",
+              }),
             }),
             note: null,
           },

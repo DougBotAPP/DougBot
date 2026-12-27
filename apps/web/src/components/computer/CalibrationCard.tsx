@@ -12,6 +12,7 @@ import {
 import { Alert, Button, Card, CardHeader, Chip, codeAndBold, Field, Meter, Segmented, Select } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatDateTime } from "@/lib/intl";
 import { useOrg } from "../org-context";
 import "./calibration.css";
 
@@ -188,7 +189,7 @@ function Result({
 }) {
   const { t, i18n } = useTranslation();
   const level = c.levels.find((l) => l.id === picked) ?? c.levels[0];
-  const when = c.measuredAt ? new Date(c.measuredAt).toLocaleDateString(i18n.language) : "";
+  const when = c.measuredAt ? formatDateTime(i18n.language, c.measuredAt) : "";
   const machine = [c.machine?.model, c.machine?.chip, c.machine?.memoryGb ? `${c.machine.memoryGb} GB` : null]
     .filter(Boolean)
     .join(" · ");

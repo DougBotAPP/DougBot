@@ -39,16 +39,8 @@ import {
   Select,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KanbanAccessDialog } from "@/components/kanban/KanbanAccessDialog";
-import { KanbanCalendar } from "@/components/kanban/KanbanCalendar";
-import { KanbanCardDialog } from "@/components/kanban/KanbanCardDialog";
-import { KanbanCsvDialog } from "@/components/kanban/KanbanCsvDialog";
-import { KanbanFieldsDialog } from "@/components/kanban/KanbanFieldsDialog";
-import { KanbanLabelsDialog } from "@/components/kanban/KanbanLabelsDialog";
-import { KanbanListSettingsDialog } from "@/components/kanban/KanbanListSettingsDialog";
-import { KanbanTable } from "@/components/kanban/KanbanTable";
 import {
   DeleteCardDialog,
   downloadCsv,
@@ -76,6 +68,29 @@ import { type CardMove, type DropResult, useIssueDrag } from "./issue-drag";
 import "./issues.css";
 import "./portal.css";
 import "./kanban.css";
+
+const KanbanAccessDialog = lazy(() =>
+  import("@/components/kanban/KanbanAccessDialog").then((m) => ({ default: m.KanbanAccessDialog })),
+);
+const KanbanCalendar = lazy(() =>
+  import("@/components/kanban/KanbanCalendar").then((m) => ({ default: m.KanbanCalendar })),
+);
+const KanbanCardDialog = lazy(() =>
+  import("@/components/kanban/KanbanCardDialog").then((m) => ({ default: m.KanbanCardDialog })),
+);
+const KanbanCsvDialog = lazy(() =>
+  import("@/components/kanban/KanbanCsvDialog").then((m) => ({ default: m.KanbanCsvDialog })),
+);
+const KanbanFieldsDialog = lazy(() =>
+  import("@/components/kanban/KanbanFieldsDialog").then((m) => ({ default: m.KanbanFieldsDialog })),
+);
+const KanbanLabelsDialog = lazy(() =>
+  import("@/components/kanban/KanbanLabelsDialog").then((m) => ({ default: m.KanbanLabelsDialog })),
+);
+const KanbanListSettingsDialog = lazy(() =>
+  import("@/components/kanban/KanbanListSettingsDialog").then((m) => ({ default: m.KanbanListSettingsDialog })),
+);
+const KanbanTable = lazy(() => import("@/components/kanban/KanbanTable").then((m) => ({ default: m.KanbanTable })));
 
 interface BoardFilters {
   q: string;
@@ -208,26 +223,34 @@ export function KanbanBoardPage({ boardId }: { boardId: string }) {
       <Head board={board} view={activeView} onView={(v) => setView(v === "board" ? null : v)} />
       <FilterToolbar board={board} filters={filters} hasFilters={hasFilters} onChange={setFilters} />
       {activeView === "calendar" ? (
-        <KanbanCalendar board={filteredBoard} onOpen={setCardId} />
+        <Suspense fallback={<LoadingCards count={3} />}>
+          <KanbanCalendar board={filteredBoard} onOpen={setCardId} />
+        </Suspense>
       ) : activeView === "table" ? (
-        <KanbanTable
-          board={board}
-          cards={filteredCards}
-          onOpen={setCardId}
-          sortBy={filters.sortBy}
-          sortDir={filters.sortDir}
-          onSort={(col) =>
-            setFilters((prev) => ({
-              ...prev,
-              sortBy: col,
-              sortDir: prev.sortBy === col && prev.sortDir === "asc" ? "desc" : "asc",
-            }))
-          }
-        />
+        <Suspense fallback={<LoadingCards count={3} />}>
+          <KanbanTable
+            board={board}
+            cards={filteredCards}
+            onOpen={setCardId}
+            sortBy={filters.sortBy}
+            sortDir={filters.sortDir}
+            onSort={(col) =>
+              setFilters((prev) => ({
+                ...prev,
+                sortBy: col,
+                sortDir: prev.sortBy === col && prev.sortDir === "asc" ? "desc" : "asc",
+              }))
+            }
+          />
+        </Suspense>
       ) : (
         <Board board={filteredBoard} fullBoard={board} disableDrag={hasFilters} onOpen={setCardId} />
       )}
-      <KanbanCardDialog board={board} cardId={cardId} onClose={() => setCardId(null)} />
+      {cardId && (
+        <Suspense fallback={null}>
+          <KanbanCardDialog board={board} cardId={cardId} onClose={() => setCardId(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -474,10 +497,26 @@ function Head({
           </>
         }
       />
-      <KanbanLabelsDialog open={labels} board={board} onClose={() => setLabels(false)} />
-      <KanbanFieldsDialog open={fieldsOpen} board={board} onClose={() => setFieldsOpen(false)} />
-      <KanbanAccessDialog open={accessOpen} board={board} onClose={() => setAccessOpen(false)} />
-      <KanbanCsvDialog open={csvOpen} mode="board" board={board} onClose={() => setCsvOpen(false)} />
+      {labels && (
+        <Suspense fallback={null}>
+          <KanbanLabelsDialog open board={board} onClose={() => setLabels(false)} />
+        </Suspense>
+      )}
+      {fieldsOpen && (
+        <Suspense fallback={null}>
+          <KanbanFieldsDialog open board={board} onClose={() => setFieldsOpen(false)} />
+        </Suspense>
+      )}
+      {accessOpen && (
+        <Suspense fallback={null}>
+          <KanbanAccessDialog open board={board} onClose={() => setAccessOpen(false)} />
+        </Suspense>
+      )}
+      {csvOpen && (
+        <Suspense fallback={null}>
+          <KanbanCsvDialog open mode="board" board={board} onClose={() => setCsvOpen(false)} />
+        </Suspense>
+      )}
       <Dialog
         open={deleting}
         onOpenChange={(o) => !o && setDeleting(false)}
@@ -715,7 +754,11 @@ function Board({
           <AddList onAdd={(name) => createList.mutate({ name }, { onError: failed })} />
         </section>
       </BoardFrame>
-      <KanbanListSettingsDialog boardId={board.id} list={listSettings} onClose={() => setListSettings(null)} />
+      {listSettings && (
+        <Suspense fallback={null}>
+          <KanbanListSettingsDialog boardId={board.id} list={listSettings} onClose={() => setListSettings(null)} />
+        </Suspense>
+      )}
       <Dialog
         open={deletingFullList !== null}
         onOpenChange={(o) => {

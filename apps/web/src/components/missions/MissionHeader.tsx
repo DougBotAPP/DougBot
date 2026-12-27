@@ -1,9 +1,8 @@
-import type { Mission, MissionControl, ThreadInfo } from "@dougbot/client";
+import type { Mission, ThreadInfo } from "@dougbot/client";
 import {
   cacheMission,
   useMachines,
   useMissionAct,
-  useMissionControl,
   useMissionParticipants,
   useMissionPlan,
   useRequestJoin,
@@ -20,10 +19,10 @@ import {
   planCellTitles,
 } from "@dougbot/client/lib/missions";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { AvatarStack, Button, Icon, Menu, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { AvatarStack, Button, Icon, Menu, MenuItem } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { onScreen } from "@/chat/on-screen";
@@ -42,9 +41,11 @@ import {
   useElapsedNow,
   useMissionPanel,
 } from "./MissionBits";
-import { CloseMissionDialog, ShareMissionDialog } from "./MissionDialogs";
-import { SessionsDialog } from "./MissionSessions";
-import { MissionSettingsDialog } from "./MissionSettings";
+import { type MissionDialog, MissionDialogs, MissionMenu, useMissionControls } from "./MissionMenu";
+
+const SessionsDialog = lazy(() => import("./MissionSessions").then((m) => ({ default: m.SessionsDialog })));
+
+export { type MissionDialog, MissionDialogs, MissionMenu, useMissionControls };
 
 /**
  * A mission's thread: the thread header IS the mission header (ADR 0029 §13).
@@ -257,113 +258,13 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
           {m.role === "owner" && <PickComputer mission={m} />}
         </div>
       )}
-      {dialog === "sessions" && <SessionsDialog mission={m} tasks={sessions} onClose={() => setDialog(null)} />}
+      {dialog === "sessions" && (
+        <Suspense fallback={null}>
+          <SessionsDialog mission={m} tasks={sessions} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       <MissionDialogs mission={m} dialog={dialog} onDialog={setDialog} />
     </header>
-  );
-}
-
-/** What a mission's menu opens. */
-export type MissionDialog = "share" | "close" | "settings";
-
-/** Pauses, resumes or stops a mission and says so, a stop with its way back. */
-export function useMissionControls(m: Mission) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const control = useMissionControl(org.id);
-  const act = (action: MissionControl): void =>
-    control.mutate(
-      { missionId: m.id, action },
-      {
-        onSuccess: (out) => {
-          if (action === "stop") {
-            toast.show(t("missions.toast.stopped", { count: out.canceledTasks ?? 0 }), "info", {
-              label: t("missions.actions.resume"),
-              run: () => act("resume"),
-            });
-          } else toast.show(t(`missions.toast.${action}`));
-        },
-        onError: (error) => toast.show(errorText(t, error), "error"),
-      },
-    );
-  return { act, pending: control.isPending };
-}
-
-/** A mission's "…": pause, resume, stop, share, close and its settings, wherever the mission is the page's subject. */
-export function MissionMenu({ mission: m, onDialog }: { mission: Mission; onDialog: (dialog: MissionDialog) => void }) {
-  const { t } = useTranslation();
-  const { act } = useMissionControls(m);
-  const open = isOpenMission(m);
-  const menu = open && (m.canAct || m.canManage);
-  return (
-    <Menu
-      align="end"
-      label={t("missions.menu.label")}
-      trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={t("missions.pinned.more")} />}
-    >
-      {/* Actions only, each saying what it does; the settings are in their own dialog. */}
-      {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
-        <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
-          {t("missions.menu.pause")}
-        </MenuItem>
-      )}
-      {menu && m.canAct && m.status === "paused" && (
-        <MenuItem icon="play" description={t("missions.menu.resumeHint")} onSelect={() => act("resume")}>
-          {t("missions.menu.resume")}
-        </MenuItem>
-      )}
-      {menu && m.canAct && m.status !== "proposed" && (
-        <MenuItem icon="stop" description={t("missions.menu.stopHint")} onSelect={() => act("stop")}>
-          {t("missions.menu.stop")}
-        </MenuItem>
-      )}
-      <MenuItem icon="members" description={t("missions.menu.shareHint")} onSelect={() => onDialog("share")}>
-        {t("missions.menu.share")}
-      </MenuItem>
-      {open && m.canManage && (
-        <MenuItem icon="archive" danger description={t("missions.menu.closeHint")} onSelect={() => onDialog("close")}>
-          {t("missions.menu.close")}
-        </MenuItem>
-      )}
-      {open && (
-        <>
-          <MenuSeparator />
-          <MenuItem
-            icon="settings"
-            hint={t(`missions.commandApproval.${m.commandApproval}` as const)}
-            onSelect={() => onDialog("settings")}
-          >
-            {t("missions.menu.settings")}
-          </MenuItem>
-        </>
-      )}
-    </Menu>
-  );
-}
-
-/** The dialogs `MissionMenu` opens. */
-export function MissionDialogs({
-  mission: m,
-  dialog,
-  onDialog,
-}: {
-  mission: Mission;
-  dialog: string | null;
-  onDialog: (dialog: MissionDialog | null) => void;
-}) {
-  return (
-    <>
-      <ShareMissionDialog mission={m} open={dialog === "share"} onOpenChange={(o) => onDialog(o ? "share" : null)} />
-      {m.canManage && (
-        <CloseMissionDialog mission={m} open={dialog === "close"} onOpenChange={(o) => onDialog(o ? "close" : null)} />
-      )}
-      <MissionSettingsDialog
-        mission={m}
-        open={dialog === "settings"}
-        onOpenChange={(o) => onDialog(o ? "settings" : null)}
-      />
-    </>
   );
 }
 

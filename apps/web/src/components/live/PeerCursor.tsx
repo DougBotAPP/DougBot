@@ -40,7 +40,10 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
   const now = useRef<CursorPoint | null>(null);
   const gliding = useRef(false);
   const project = useRef(toScreen);
-  project.current = toScreen;
+
+  useLayoutEffect(() => {
+    project.current = toScreen;
+  });
 
   const place = (p: CursorPoint) => {
     now.current = p;
@@ -50,18 +53,6 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
     node.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)`;
   };
 
-  /** Near the layer's right or bottom edge the tag opens to the arrow's left or above it, never cut. */
-  const edges = (p: CursorPoint) => {
-    const node = el.current;
-    const box = node?.parentElement;
-    if (!node || !box) return;
-    const s = project.current(p);
-    const w = box.clientWidth;
-    const h = box.clientHeight;
-    node.classList.toggle("is-flip", w > 0 && s.x > w * CURSOR_FLIP_AT);
-    node.classList.toggle("is-lift", cursorTagLifts(s.y, h));
-  };
-
   const x = at?.x;
   const y = at?.y;
   // biome-ignore lint/correctness/useExhaustiveDependencies: one run per point the peer gives, reading the newest.
@@ -69,8 +60,16 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
     const node = el.current;
     if (x === undefined || y === undefined || !node) return;
     const to = { x, y };
+    // Read container dimensions once BEFORE mutating classList to avoid write-then-read forced layouts.
+    const box = node.parentElement;
+    const w = box?.clientWidth ?? 0;
+    const h = box?.clientHeight ?? 0;
+    const screenTo = project.current(to);
     node.classList.remove("is-idle", "is-quiet");
-    edges(to);
+    if (box) {
+      node.classList.toggle("is-flip", w > 0 && screenTo.x > w * CURSOR_FLIP_AT);
+      node.classList.toggle("is-lift", cursorTagLifts(screenTo.y, h));
+    }
     const timers = [
       setTimeout(() => node.classList.add("is-quiet"), CURSOR_TAG_MS),
       setTimeout(() => node.classList.add("is-idle"), CURSOR_IDLE_MS),
@@ -81,9 +80,8 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
       place(to);
     } else {
       const a = project.current(from);
-      const b = project.current(to);
-      const width = node.parentElement?.clientWidth || 1000;
-      const ms = glideMs(Math.hypot(b.x - a.x, b.y - a.y) / width);
+      const width = w || 1000;
+      const ms = glideMs(Math.hypot(screenTo.x - a.x, screenTo.y - a.y) / width);
       const t0 = performance.now();
       gliding.current = true;
       const step = (time: number) => {

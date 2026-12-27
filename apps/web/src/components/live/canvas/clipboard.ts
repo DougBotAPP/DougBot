@@ -4,8 +4,8 @@ import {
   type ArrowEnd,
   addShape,
   ancestorsOf,
+  containsPoint,
   descendantsOf,
-  frameAt,
   type NewShape,
   type Point,
   readShapes,
@@ -30,6 +30,13 @@ export const LEGACY_CLIP_TYPE = "application/x-agentes-canvas";
 /** Where the same data hides in the HTML copy (browsers that drop custom types keep the HTML); also its older name. */
 const HTML_ATTR = "data-dougbot-canvas";
 const HTML_ATTRS = "data-(?:dougbot|agentes)-canvas";
+const HTML_ATTR_RE = new RegExp(`${HTML_ATTRS}="([A-Za-z0-9+/=]+)"`);
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+const BASE64_CHUNK = 0x8000;
+
+type Base64Bytes = Uint8Array & { toBase64?: () => string };
+const bytesFromBase64 = (Uint8Array as unknown as { fromBase64?: (value: string) => Uint8Array }).fromBase64;
 
 export interface ClipShape extends ShapeView {
   /** An arrow's ends where they were, for an end whose shape wasn't copied. */
@@ -84,17 +91,22 @@ const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;"));
 
 function toBase64Text(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
+  const bytes = textEncoder.encode(text) as Base64Bytes;
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+  if (bytes.length <= BASE64_CHUNK) return btoa(String.fromCharCode(...bytes));
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK)));
+  }
+  return btoa(parts.join(""));
 }
 
 function fromBase64Text(b64: string): string {
+  if (typeof bytesFromBase64 === "function") return textDecoder.decode(bytesFromBase64(b64));
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  return textDecoder.decode(bytes);
 }
 
 /** What a copy writes: our type, an HTML copy carrying the same data, and the words. */
@@ -120,7 +132,7 @@ export function readClip(data: { json?: string | null; html?: string | null }): 
     const clip = parse(data.json);
     if (clip) return clip;
   }
-  const match = data.html ? new RegExp(`${HTML_ATTRS}="([A-Za-z0-9+/=]+)"`).exec(data.html) : null;
+  const match = data.html ? HTML_ATTR_RE.exec(data.html) : null;
   if (match?.[1]) {
     try {
       return parse(fromBase64Text(match[1]));
@@ -198,6 +210,29 @@ export function pasteClip(
   ];
   const made = new Map<string, string>();
   const top: string[] = [];
+  // Pre-read existing frames once instead of rescanning the full document for every pasted shape.
+  const existing = readShapes(doc, { text: false });
+  const existingById = shapeIndex(existing);
+  const frames: { id: string; x: number; y: number; w: number; h: number; depth: number }[] = [];
+  const frameDepth = new Map<string, number>();
+  for (const s of existing) {
+    if (s.type !== "frame") continue;
+    const d = ancestorsOf(s.id, existingById).length;
+    frames.push({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, depth: d });
+    frameDepth.set(s.id, d);
+  }
+  const frameUnder = (x: number, y: number): string | null => {
+    let best: string | null = null;
+    let bestDepth = -1;
+    for (const frame of frames) {
+      if (!containsPoint(frame, { x, y })) continue;
+      if (frame.depth >= bestDepth) {
+        best = frame.id;
+        bestDepth = frame.depth;
+      }
+    }
+    return best;
+  };
   doc.transact(() => {
     for (const s of ordered) {
       if (s.type === "pending") continue;
@@ -229,13 +264,18 @@ export function pasteClip(
         shape.y = s.y + dy;
         if (parent) shape.parent = parent;
         else {
-          const under = frameAt(doc, s.x + dx + s.w / 2, s.y + dy + s.h / 2);
+          const under = frameUnder(s.x + dx + s.w / 2, s.y + dy + s.h / 2);
           if (under) shape.parent = under;
         }
       }
       try {
         const id = addShape(doc, shape, origin);
         made.set(s.id, id);
+        if (s.type === "frame") {
+          const d = shape.parent ? (frameDepth.get(shape.parent) ?? 0) + 1 : 0;
+          frameDepth.set(id, d);
+          frames.push({ id, x: s.x + dx, y: s.y + dy, w: s.w, h: s.h, depth: d });
+        }
         if (!parent && !follows) top.push(id);
       } catch {
         // A shape this canvas can't hold (past its limits): the rest still come.

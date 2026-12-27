@@ -1,10 +1,9 @@
 import type { AppNotification } from "@dougbot/client";
-import { type DeviceNotice, deviceNoticeOf, joinFacts } from "@dougbot/client/lib/devices";
+import { type DeviceNotice, deviceNoticeOf } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { firstName } from "@dougbot/client/lib/format";
 import { installableCli, toolWords } from "@dougbot/client/lib/machines";
 import { Button, cx, ProviderLogo } from "@dougbot/ui";
-import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -95,16 +94,7 @@ function Wrap({
   );
 }
 
-/** A device notice's second line: a joining computer's facts, or what the agent is doing. */
-export function deviceNoticeLine(t: TFunction, n: AppNotification): string | null {
-  const d = deviceNoticeOf(n);
-  if (!d) return null;
-  // The server writes a joining computer's facts as one line (`latest.text`: "Linux · 203.0.113.7 · Frankfurt").
-  if (d.join?.os)
-    return joinFacts(t, { hostname: d.join.name, os: d.join.os, arch: "", ip: d.join.ip, location: d.join.location });
-  if (d.kind === "device.internet_shared") return t("devices.notice.internetSharedLine");
-  return d.text;
-}
+export { deviceNoticeLine } from "./device-notice-line";
 
 /**
  * A device notice's own decision, in the row: Let it join or Deny a computer, Stop an agent on the person's phone,

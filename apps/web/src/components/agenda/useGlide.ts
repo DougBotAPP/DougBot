@@ -13,6 +13,7 @@ export function useGlide(root: RefObject<HTMLElement | null>, what: string) {
   useLayoutEffect(() => {
     const box = root.current;
     if (!box) return;
+    if (was.current?.what === what) return;
     const from = box.getBoundingClientRect();
     const places = new Map<string, DOMRect>();
     const before = was.current;
@@ -39,5 +40,5 @@ export function useGlide(root: RefObject<HTMLElement | null>, what: string) {
         );
     }
     was.current = { what, places };
-  });
+  }, [root, what]);
 }
