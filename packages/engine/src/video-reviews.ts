@@ -1040,20 +1040,65 @@ export async function findReviews(
     .split(/[^\p{L}\p{N}-]+/u)
     .map((w) => w.replace(/^#/, ""))
     .filter((w) => w.length > 0);
-  const all = await summaries(deps.db, orgId, undefined, FIND_REVIEWS_AMONG);
-  const found = all.filter((r) => {
-    if (input.status ? r.status !== input.status : r.status === "archived") return false;
-    if (words.length === 0) return true;
-    const hay = folded(
-      [r.id, r.title, r.client, r.taskTitle ?? "", r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : ""].join(" "),
-    );
-    return words.every((w) => hay.includes(w));
-  });
+  const statusClause = input.status ? eq(videoReviews.status, input.status) : ne(videoReviews.status, "archived");
+  const candidates =
+    words.length === 0
+      ? await deps.db
+          .select({
+            id: videoReviews.id,
+            portalClient: videoReviews.portalClient,
+            senderUserId: videoReviews.senderUserId,
+          })
+          .from(videoReviews)
+          .where(and(eq(videoReviews.orgId, orgId), statusClause))
+          .orderBy(desc(videoReviews.updatedAt))
+          .limit(FIND_REVIEWS_AMONG)
+      : (
+          await deps.db
+            .select({
+              id: videoReviews.id,
+              title: videoReviews.title,
+              client: videoReviews.client,
+              portalClient: videoReviews.portalClient,
+              senderUserId: videoReviews.senderUserId,
+              taskNumber: schema.issues.number,
+              taskTitle: schema.issues.title,
+            })
+            .from(videoReviews)
+            .leftJoin(schema.issues, eq(schema.issues.id, videoReviews.taskId))
+            .where(and(eq(videoReviews.orgId, orgId), statusClause))
+            .orderBy(desc(videoReviews.updatedAt))
+            .limit(FIND_REVIEWS_AMONG)
+        ).filter((r) => {
+          const hay = folded(
+            [r.id, r.title, r.client, r.taskTitle ?? "", r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : ""].join(
+              " ",
+            ),
+          );
+          return words.every((w) => hay.includes(w));
+        });
+  const total = candidates.length;
+  if (total === 0) return { total: 0, reviews: [] };
   const base = deps.publicUrl.replace(/\/+$/, "");
   const shown = Math.min(Math.max(input.limit ?? FIND_REVIEWS_SHOWN, 1), FIND_REVIEWS_SHOWN);
+  const top = candidates.slice(0, shown);
+  const topIds = top.map((r) => r.id);
+  const portalIds = [...new Set(top.flatMap((r) => (r.portalClient ? [r.portalClient.toLowerCase()] : [])))];
+  const senderReviewIds = top.filter((r) => r.senderUserId).map((r) => r.id);
+  const [rows, versions, profiles, open, rounds] = await Promise.all([
+    summaryRows(deps.db, orgId, topIds),
+    summaryVersions(deps.db, topIds),
+    summaryProfiles(deps.db, orgId, portalIds),
+    summaryOpenNotes(deps.db, topIds),
+    latestRounds(deps.db, senderReviewIds),
+  ]);
+  const byId = new Map(assembleSummaries(rows, versions, profiles, open, rounds).map((r) => [r.id, r]));
   return {
-    total: found.length,
-    reviews: found.slice(0, shown).map((r) => ({ ...r, link: base + reviewPath(orgId, r.id) })),
+    total,
+    reviews: topIds.flatMap((id) => {
+      const r = byId.get(id);
+      return r ? [{ ...r, link: base + reviewPath(orgId, r.id) }] : [];
+    }),
   };
 }
 
@@ -1947,14 +1992,8 @@ export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolS
 
 // ---------- reading ----------
 
-async function summaries(
-  db: Database,
-  orgId: string,
-  ids?: string[],
-  newest = 200,
-  viewer?: string,
-): Promise<VideoReviewSummary[]> {
-  const rows = await db
+function summaryRows(db: Database, orgId: string, ids?: string[], newest = 200, viewer?: string) {
+  return db
     .select({
       review: videoReviews,
       ...(viewer
@@ -1979,9 +2018,10 @@ async function summaries(
     .where(and(eq(videoReviews.orgId, orgId), ids ? inArray(videoReviews.id, ids) : undefined))
     .orderBy(desc(videoReviews.updatedAt))
     .limit(ids ? ids.length : newest);
-  if (rows.length === 0) return [];
-  const reviewIds = rows.map((r) => r.review.id);
-  const versions = await db
+}
+
+function summaryVersions(db: Database, reviewIds: string[]) {
+  return db
     .select({
       reviewId: videoReviewVersions.reviewId,
       version: videoReviewVersions.version,
@@ -1991,26 +2031,39 @@ async function summaries(
     })
     .from(videoReviewVersions)
     .where(inArray(videoReviewVersions.reviewId, reviewIds));
+}
+
+function summaryProfiles(db: Database, orgId: string, portalIds: string[]) {
+  if (portalIds.length === 0) return Promise.resolve([]);
+  return db
+    .select({
+      client: schema.portalClients.client,
+      name: schema.portalClients.name,
+      handle: schema.portalClients.handle,
+    })
+    .from(schema.portalClients)
+    .where(and(eq(schema.portalClients.orgId, orgId), inArray(sql`lower(${schema.portalClients.client})`, portalIds)));
+}
+
+function summaryOpenNotes(db: Database, reviewIds: string[]) {
+  return db
+    .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
+    .from(videoReviewNotes)
+    .where(and(inArray(videoReviewNotes.reviewId, reviewIds), isNull(videoReviewNotes.sentAt)));
+}
+
+function assembleSummaries(
+  rows: Awaited<ReturnType<typeof summaryRows>>,
+  versions: Awaited<ReturnType<typeof summaryVersions>>,
+  profiles: Awaited<ReturnType<typeof summaryProfiles>>,
+  open: Awaited<ReturnType<typeof summaryOpenNotes>>,
+  rounds: Map<string, ReviewRoundView>,
+  viewer?: string,
+): VideoReviewSummary[] {
   const coverEntryOf = (reviewId: string) =>
     versions
       .filter((v) => v.reviewId === reviewId && (v.pages ?? []).length > 0)
       .sort((a, b) => b.version - a.version)[0];
-  // The Gestão client a piece is for, by the id the board calls it (`portalClient`): its name and Instagram handle.
-  const portalIds = [
-    ...new Set(rows.flatMap((r) => (r.review.portalClient ? [r.review.portalClient.toLowerCase()] : []))),
-  ];
-  const profiles = portalIds.length
-    ? await db
-        .select({
-          client: schema.portalClients.client,
-          name: schema.portalClients.name,
-          handle: schema.portalClients.handle,
-        })
-        .from(schema.portalClients)
-        .where(
-          and(eq(schema.portalClients.orgId, orgId), inArray(sql`lower(${schema.portalClients.client})`, portalIds)),
-        )
-    : [];
   const accountOf = (review: typeof videoReviews.$inferSelect) => {
     const id = review.portalClient?.toLowerCase();
     const profile = id ? profiles.find((p) => p.client.toLowerCase() === id) : undefined;
@@ -2018,14 +2071,6 @@ async function summaries(
     const name = profile?.name.trim() || review.client.trim();
     return name || handle ? { name, handle } : null;
   };
-  const open = await db
-    .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
-    .from(videoReviewNotes)
-    .where(and(inArray(videoReviewNotes.reviewId, reviewIds), isNull(videoReviewNotes.sentAt)));
-  const rounds = await latestRounds(
-    db,
-    rows.filter((r) => r.review.senderUserId).map((r) => r.review.id),
-  );
   return rows.map(({ review, agentName, agentHandle, senderName, taskNumber, taskTitle, dismissed }) => {
     const current = versions.find((v) => v.reviewId === review.id && v.version === review.version);
     const excerpt = review.post?.caption?.trim() || current?.note?.trim() || review.brief.trim();
@@ -2064,6 +2109,30 @@ async function summaries(
       createdAt: review.createdAt.toISOString(),
     };
   });
+}
+
+async function summaries(
+  db: Database,
+  orgId: string,
+  ids?: string[],
+  newest = 200,
+  viewer?: string,
+): Promise<VideoReviewSummary[]> {
+  const rows = await summaryRows(db, orgId, ids, newest, viewer);
+  if (rows.length === 0) return [];
+  const reviewIds = rows.map((r) => r.review.id);
+  // The Gestão client a piece is for, by the id the board calls it (`portalClient`): its name and Instagram handle.
+  const portalIds = [
+    ...new Set(rows.flatMap((r) => (r.review.portalClient ? [r.review.portalClient.toLowerCase()] : []))),
+  ];
+  const senderReviewIds = rows.filter((r) => r.review.senderUserId).map((r) => r.review.id);
+  const [versions, profiles, open, rounds] = await Promise.all([
+    summaryVersions(db, reviewIds),
+    summaryProfiles(db, orgId, portalIds),
+    summaryOpenNotes(db, reviewIds),
+    latestRounds(db, senderReviewIds),
+  ]);
+  return assembleSummaries(rows, versions, profiles, open, rounds, viewer);
 }
 
 /**
@@ -2115,11 +2184,14 @@ export async function dismissVideoReview(
 }
 
 async function requireReview(db: Database, userId: string, orgId: string, reviewId: string) {
-  const [review] = await db
-    .select()
-    .from(videoReviews)
-    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId)));
-  if (!review || !(await sees(db, userId, orgId))) throw new NotFoundError("No such review");
+  const [[review], visible] = await Promise.all([
+    db
+      .select()
+      .from(videoReviews)
+      .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId))),
+    sees(db, userId, orgId),
+  ]);
+  if (!review || !visible) throw new NotFoundError("No such review");
   return review;
 }
 
@@ -2153,71 +2225,147 @@ export async function getVideoReview(
   reviewId: string,
 ): Promise<VideoReviewView> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
-  // The person the changes are for opened them: the log keeps the first time (doug-0012 §10).
-  if (review.senderUserId === userId) await seeRounds(deps.db, review.id, userId);
-  const [summary] = await summaries(deps.db, orgId, [review.id]);
-  if (!summary) throw new NotFoundError("No such review");
-  const versions = await deps.db
-    .select()
-    .from(videoReviewVersions)
-    .where(eq(videoReviewVersions.reviewId, review.id))
-    .orderBy(asc(videoReviewVersions.version));
-  // A version sent before light copies existed gets one the first time it's opened.
-  if (review.medium !== "design") {
-    for (const v of versions) if (v.lightState === "") await queueLight(deps, orgId, v.id);
-    // One that failed (the storage or the server was down) is tried again, so a phone isn't left on the original.
-    for (const v of versions) if (v.lightState === "failed") await retryLight(deps, orgId, v.id);
-  }
-  const livePages =
+  const directUserIds = [...new Set([review.senderUserId, review.decidedBy].filter((id): id is string => Boolean(id)))];
+  const needsCardCaption =
+    Boolean(review.portalClient) && (review.status !== "approved" || !review.delivery) && !review.post?.caption;
+  // Wave 1: all independent reads for the review in parallel (omitting version `timeline`/`qa` TOAST blobs).
+  const [versions, notes, [agentRow], directUsers, portalSetting, portalProfiles, [task], rounds, cardCaption] =
+    await Promise.all([
+      deps.db
+        .select({
+          id: videoReviewVersions.id,
+          version: videoReviewVersions.version,
+          artifactId: videoReviewVersions.artifactId,
+          note: videoReviewVersions.note,
+          lightState: videoReviewVersions.lightState,
+          pages: videoReviewVersions.pages,
+          sourceArtifactId: videoReviewVersions.sourceArtifactId,
+          editedBy: videoReviewVersions.editedBy,
+          hasTimeline: sql<boolean>`${videoReviewVersions.timeline} is not null`,
+          createdAt: videoReviewVersions.createdAt,
+        })
+        .from(videoReviewVersions)
+        .where(eq(videoReviewVersions.reviewId, review.id))
+        .orderBy(asc(videoReviewVersions.version)),
+      deps.db
+        .select({ note: videoReviewNotes, authorName: users.name })
+        .from(videoReviewNotes)
+        .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
+        .where(eq(videoReviewNotes.reviewId, review.id))
+        .orderBy(
+          asc(videoReviewNotes.version),
+          sql`${videoReviewNotes.page} asc nulls first`,
+          sql`${videoReviewNotes.atMs} asc nulls first`,
+          asc(videoReviewNotes.createdAt),
+        ),
+      review.agentId
+        ? deps.db.select({ name: agents.name, handle: agents.handle }).from(agents).where(eq(agents.id, review.agentId))
+        : Promise.resolve([]),
+      directUserIds.length > 0
+        ? deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, directUserIds))
+        : Promise.resolve([]),
+      review.portalClient
+        ? deps.db
+            .select({ afterApprove: schema.portalClientSettings.afterApprove })
+            .from(schema.portalClientSettings)
+            .where(
+              and(
+                eq(schema.portalClientSettings.orgId, orgId),
+                eq(schema.portalClientSettings.client, review.portalClient),
+              ),
+            )
+        : Promise.resolve([]),
+      review.portalClient ? summaryProfiles(deps.db, orgId, [review.portalClient.toLowerCase()]) : Promise.resolve([]),
+      review.taskId
+        ? deps.db
+            .select({
+              id: schema.issues.id,
+              number: schema.issues.number,
+              title: schema.issues.title,
+              source: schema.issues.source,
+            })
+            .from(schema.issues)
+            .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
+        : Promise.resolve([]),
+      // The person the changes are for opened them: record first sight before reading the rounds (doug-0012 §10).
+      review.senderUserId
+        ? review.senderUserId === userId
+          ? seeRounds(deps.db, review.id, userId).then(() => roundsOf(deps.db, review.id))
+          : roundsOf(deps.db, review.id)
+        : Promise.resolve([]),
+      needsCardCaption
+        ? portalOf(deps.db, deps.portal, orgId).then((p) => cardCaptionOf(deps.db, p, review))
+        : Promise.resolve(""),
+    ]);
+
+  // Wave 2: follow-ups that depend on `versions` (only issued when needed).
+  const userById = new Map(directUsers.map((u) => [u.id, u]));
+  const missingEditorIds = [
+    ...new Set(versions.flatMap((v) => (v.editedBy && !userById.has(v.editedBy) ? [v.editedBy] : []))),
+  ];
+  const [livePages, extraEditors] = await Promise.all([
     review.medium === "design"
-      ? await liveArtifactIds(
+      ? liveArtifactIds(
           deps.db,
           orgId,
           versions.flatMap((v) => (v.pages ?? []).map((p) => p.artifactId)),
         )
-      : null;
-  const editorIds = [...new Set(versions.flatMap((v) => (v.editedBy ? [v.editedBy] : [])))];
-  const editors = editorIds.length
-    ? await deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, editorIds))
-    : [];
-  const notes = await deps.db
-    .select({ note: videoReviewNotes, authorName: users.name })
-    .from(videoReviewNotes)
-    .leftJoin(users, eq(users.id, videoReviewNotes.authorUserId))
-    .where(eq(videoReviewNotes.reviewId, review.id))
-    .orderBy(
-      asc(videoReviewNotes.version),
-      sql`${videoReviewNotes.page} asc nulls first`,
-      sql`${videoReviewNotes.atMs} asc nulls first`,
-      asc(videoReviewNotes.createdAt),
-    );
-  const [decider] = review.decidedBy
-    ? await deps.db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, review.decidedBy))
-    : [];
-  const portalSetting = review.portalClient
-    ? await deps.db
-        .select({ afterApprove: schema.portalClientSettings.afterApprove })
-        .from(schema.portalClientSettings)
-        .where(
-          and(
-            eq(schema.portalClientSettings.orgId, orgId),
-            eq(schema.portalClientSettings.client, review.portalClient),
-          ),
-        )
-    : [];
-  const [task] = review.taskId
-    ? await deps.db
-        .select({
-          id: schema.issues.id,
-          number: schema.issues.number,
-          title: schema.issues.title,
-          source: schema.issues.source,
-        })
-        .from(schema.issues)
-        .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
-    : [];
+      : Promise.resolve(null),
+    missingEditorIds.length > 0
+      ? deps.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, missingEditorIds))
+      : Promise.resolve([]),
+    review.medium !== "design"
+      ? (async () => {
+          // A version sent before light copies existed gets one the first time it's opened.
+          for (const v of versions) if (v.lightState === "") await queueLight(deps, orgId, v.id);
+          // One that failed (the storage or the server was down) is tried again, so a phone isn't left on the original.
+          for (const v of versions) if (v.lightState === "failed") await retryLight(deps, orgId, v.id);
+        })()
+      : Promise.resolve(),
+  ]);
+  for (const e of extraEditors) userById.set(e.id, e);
+
+  const current = versions.find((v) => v.version === review.version);
+  const coverEntry =
+    review.medium === "design" ? [...versions].reverse().find((v) => (v.pages ?? []).length > 0) : undefined;
+  const profile = review.portalClient
+    ? portalProfiles.find((p) => p.client.toLowerCase() === review.portalClient?.toLowerCase())
+    : undefined;
+  const accountHandle = profile?.handle?.trim().replace(/^@+/, "") || null;
+  const accountName = profile?.name.trim() || review.client.trim();
+  const decider = review.decidedBy ? (userById.get(review.decidedBy) ?? null) : null;
+  const openNotes = notes.filter(({ note }) => note.version === review.version && note.sentAt === null).length;
+
   return {
-    ...summary,
+    id: review.id,
+    medium: review.medium === "design" ? "design" : "video",
+    title: review.title,
+    client: review.client,
+    status: review.status,
+    archivedReason: review.archivedReason ?? null,
+    version: review.version,
+    artifactId: current?.artifactId ?? null,
+    cover: coverEntry?.pages?.[0]?.artifactId ?? null,
+    coverVersion: coverEntry?.version ?? null,
+    pageCount: coverEntry?.pages?.length ?? 0,
+    account: accountName || accountHandle ? { name: accountName, handle: accountHandle } : null,
+    agent:
+      review.agentId && agentRow?.name
+        ? { id: review.agentId, name: agentRow.name, handle: agentRow.handle ?? "" }
+        : null,
+    sender: review.senderUserId
+      ? { id: review.senderUserId, name: userById.get(review.senderUserId)?.name ?? "" }
+      : null,
+    taskId: review.taskId,
+    taskNumber: review.taskId ? (task?.number ?? null) : null,
+    taskTitle: review.taskId ? (task?.title ?? null) : null,
+    taskPart: review.taskId ? (review.taskPart ?? 1) : null,
+    round: rounds[rounds.length - 1] ?? null,
+    channelId: review.channelId,
+    threadId: review.threadId,
+    openNotes,
+    updatedAt: review.updatedAt.toISOString(),
+    createdAt: review.createdAt.toISOString(),
     post: review.post ?? {},
     final: review.final ?? null,
     task: task
@@ -2228,20 +2376,14 @@ export async function getVideoReview(
           stage: clientStageOf(review, task.source),
         }
       : null,
-    rounds: review.senderUserId ? await roundsOf(deps.db, review.id) : [],
+    rounds,
     // On a Gestão card: the Review screen lets people confirm the caption that goes onto the card with the piece.
     portal: review.portalClient
       ? {
           client: review.portalClient,
           afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
           // The caption that goes up with it, while it can still be changed: read from the card only then.
-          ...(review.status !== "approved" || !review.delivery
-            ? {
-                caption:
-                  review.post?.caption ||
-                  (await cardCaptionOf(deps.db, await portalOf(deps.db, deps.portal, orgId), review)),
-              }
-            : {}),
+          ...(review.status !== "approved" || !review.delivery ? { caption: review.post?.caption || cardCaption } : {}),
         }
       : null,
     delivery: review.delivery ?? null,
@@ -2258,8 +2400,8 @@ export async function getVideoReview(
         pages: pageIds,
         missingPages,
         source: v.sourceArtifactId !== null,
-        editedBy: v.editedBy ? (editors.find((e) => e.id === v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
-        hasTimeline: Boolean(v.timeline),
+        editedBy: v.editedBy ? (userById.get(v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
+        hasTimeline: Boolean(v.hasTimeline),
         createdAt: v.createdAt.toISOString(),
       };
     }),
@@ -2284,7 +2426,7 @@ export async function getVideoReview(
       sent: note.sentAt !== null,
       createdAt: note.createdAt.toISOString(),
     })),
-    decidedBy: decider ?? null,
+    decidedBy: decider,
     decidedAt: review.decidedAt?.toISOString() ?? null,
   };
 }
@@ -3129,19 +3271,43 @@ export async function reviewVideo(
   | { bad: true; size: number }
   | { redirect: string }
 > {
-  const review = await requireReview(deps.db, userId, orgId, reviewId);
-  const [v] = await deps.db
-    .select()
-    .from(videoReviewVersions)
-    .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, version)));
-  if (!v) throw new NotFoundError("No such version");
-  const file = await versionFile(deps, orgId, v.artifactId);
-  if (!file) throw new NotFoundError("The video of this version was removed");
-  if (!options.original && v.lightState === "ready") {
+  const [[row], visible] = await Promise.all([
+    deps.db
+      .select({
+        reviewId: videoReviews.id,
+        versionId: videoReviewVersions.id,
+        artifactId: videoReviewVersions.artifactId,
+        lightState: videoReviewVersions.lightState,
+        blobKey: artifactVersions.blobKey,
+        storageConfigId: artifactVersions.storageConfigId,
+        size: artifactVersions.size,
+      })
+      .from(videoReviews)
+      .leftJoin(
+        videoReviewVersions,
+        and(eq(videoReviewVersions.reviewId, videoReviews.id), eq(videoReviewVersions.version, version)),
+      )
+      .leftJoin(
+        artifacts,
+        and(eq(artifacts.orgId, orgId), eq(artifacts.id, videoReviewVersions.artifactId), isNull(artifacts.deletedAt)),
+      )
+      .leftJoin(
+        artifactVersions,
+        and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+      )
+      .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId))),
+    sees(deps.db, userId, orgId),
+  ]);
+  if (!row || !visible) throw new NotFoundError("No such review");
+  if (!row.versionId || !row.artifactId || row.lightState === null) throw new NotFoundError("No such version");
+  if (!row.blobKey || row.size === null) throw new NotFoundError("The video of this version was removed");
+  const store = await deps.artifacts.blobs.forConfig(orgId, row.storageConfigId);
+  const file = { blobKey: row.blobKey, storageConfigId: row.storageConfigId, size: row.size, store };
+  if (!options.original && row.lightState === "ready") {
     const light = await file.store.get(lightKey(file.blobKey)).catch(() => null);
     if (light) return { body: light.body, contentType: "video/mp4", light: true };
-    await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, v.id));
-    await queueLight(deps, orgId, v.id);
+    await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, row.versionId));
+    await queueLight(deps, orgId, row.versionId);
   }
   // The original, exactly the part the player asks for, as the store reads it: Apple's player gives up on a part
   // shorter than it asked for, and a long one is never held whole here.
@@ -3174,7 +3340,7 @@ export async function reviewVideo(
     return { part, size: read.total, body: read.body, contentType: read.contentType || "video/mp4", light: false };
   }
   if (file.size > LIGHT_SOURCE_BYTES) {
-    return { redirect: `/api/app/organizations/${orgId}/artifacts/${v.artifactId}/file` };
+    return { redirect: `/api/app/organizations/${orgId}/artifacts/${row.artifactId}/file` };
   }
   const object = await file.store.get(file.blobKey);
   if (!object) throw new NotFoundError("The stored file is missing");
