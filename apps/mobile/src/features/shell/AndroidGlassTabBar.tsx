@@ -1,7 +1,16 @@
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  Dimensions,
+  type LayoutChangeEvent,
+  PixelRatio,
+  Pressable,
+  Text as RNText,
+  type ScaledSize,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
 import { recordAction } from "@/lib/breadcrumbs";
@@ -39,17 +48,121 @@ export interface AndroidGlassTabBarProps extends BottomTabBarProps {
 /** The active capsule's glide: firm and quick, and the same on every phone (Reduce Motion is read by `useLightMotion`). */
 const LENS_SPRING = { damping: 20, stiffness: 280, mass: 1, reduceMotion: ReduceMotion.Never } as const;
 
+// Subscribes solely to `fontScale` changes, avoiding re-renders on Android keyboard show/hide window height changes.
+let cachedFontScale = PixelRatio.getFontScale();
+const fontScaleListeners = new Set<() => void>();
+let fontScaleSub: { remove: () => void } | null = null;
+function subscribeSystemFontScale(listener: () => void) {
+  fontScaleListeners.add(listener);
+  if (!fontScaleSub) {
+    cachedFontScale = PixelRatio.getFontScale();
+    fontScaleSub = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+      if (window.fontScale === cachedFontScale) return;
+      cachedFontScale = window.fontScale;
+      for (const cb of fontScaleListeners) cb();
+    });
+  }
+  return () => {
+    fontScaleListeners.delete(listener);
+    if (fontScaleListeners.size === 0) {
+      fontScaleSub?.remove();
+      fontScaleSub = null;
+    }
+  };
+}
+const readSystemFontScale = () => cachedFontScale;
+function useSystemFontScale(): number {
+  return useSyncExternalStore(subscribeSystemFontScale, readSystemFontScale, readSystemFontScale);
+}
+
+const AndroidTabItem = memo(function AndroidTabItem({
+  tab,
+  label,
+  labelSize,
+  focused,
+  slotWidth,
+  simple,
+  indicator,
+  lime,
+  inkColor,
+  ink2Color,
+  badgeRing,
+  onPressRoute,
+}: {
+  tab: ResolvedPlace;
+  label: string;
+  labelSize: number;
+  focused: boolean;
+  slotWidth: number;
+  simple: boolean;
+  indicator: string;
+  lime: string;
+  inkColor: string;
+  ink2Color: string;
+  badgeRing: string;
+  onPressRoute: (routeName: string) => void;
+}) {
+  const handlePress = useCallback(() => onPressRoute(tab.route), [onPressRoute, tab.route]);
+  return (
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
+      style={({ pressed }) => [
+        styles.item,
+        simple && styles.simpleLens,
+        focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <View style={styles.iconBox}>
+        <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : ink2Color} size={22} />
+        {tab.badge ? (
+          <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
+            <RNText
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={[styles.badgeText, { color: TAB_BADGE.text }]}
+            >
+              {tab.badge}
+            </RNText>
+          </View>
+        ) : null}
+      </View>
+      <RNText
+        numberOfLines={1}
+        maxFontSizeMultiplier={CHROME_MAX_SCALE}
+        style={[
+          styles.label,
+          focused ? styles.labelSelected : null,
+          { fontSize: labelSize, lineHeight: Math.ceil(labelSize * 1.2) },
+          { color: focused ? inkColor : ink2Color },
+        ]}
+      >
+        {label}
+      </RNText>
+    </Pressable>
+  );
+});
+
 /**
  * Android's floating glass tab bar: the four places in one pill that floats over the list above the system's
  * navigation (gesture handle or three buttons), its active place a lime capsule that glides between them on the UI
  * thread, and Buscar a round glass button apart beside it, as iOS 26 draws its own. No shadow: the glass edge is a
  * light bevel, brighter on top. The places, words, badges and colors are the ones every bar shares (`useTabPlaces`).
  */
-export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs }: AndroidGlassTabBarProps) {
+export const AndroidGlassTabBar = memo(function AndroidGlassTabBar({
+  state,
+  emitter,
+  navigateToTab,
+  insets,
+  tabs,
+}: AndroidGlassTabBarProps) {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const motion = useLightMotion();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useSystemFontScale();
   const simple = useSimpleMode();
   const moves = motion && !simple;
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
@@ -82,20 +195,26 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
     transform: [{ translateX: Number.isFinite(lensX.value) ? lensX.value : 0 }],
   }));
 
-  const onPillLayout = (e: LayoutChangeEvent) => {
+  const onPillLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (Number.isFinite(w) && w > 0 && Math.abs(w - pillWidth) > 0.5) setPillWidth(w);
-  };
+    if (Number.isFinite(w) && w > 0) {
+      setPillWidth((prev) => (Math.abs(w - prev) > 0.5 ? w : prev));
+    }
+  }, []);
 
-  const press = (routeName: string) => {
-    const route = state.routes.find((r) => r.name === routeName);
+  const navRef = useRef({ state, emitter, navigateToTab });
+  navRef.current = { state, emitter, navigateToTab };
+
+  const press = useCallback((routeName: string) => {
+    const { state: s, emitter: em, navigateToTab: go } = navRef.current;
+    const route = s.routes.find((r) => r.name === routeName);
     if (!route) return;
-    const focused = state.routes[state.index]?.key === route.key;
+    const focused = s.routes[s.index]?.key === route.key;
     haptics.selection();
     recordAction("Tabs", "select");
-    const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-    if (!focused && !event.defaultPrevented) navigateToTab(route.key);
-  };
+    const event = em.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+    if (!focused && !event.defaultPrevented) go(route.key);
+  }, []);
 
   const withOrb = androidShowSearchOrb(tabs.length) && state.routes.some((r) => r.name === SEARCH_TAB_ROUTE);
   const searchFocused = activeRouteName === SEARCH_TAB_ROUTE;
@@ -121,51 +240,23 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                 ]}
               />
             ) : null}
-            {tabs.map((tab, index) => {
-              const focused = tab.route === activeRouteName;
-              return (
-                <Pressable
-                  key={tab.route}
-                  onPress={() => press(tab.route)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: focused }}
-                  accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
-                  style={({ pressed }) => [
-                    styles.item,
-                    simple && styles.simpleLens,
-                    focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
-                  <View style={styles.iconBox}>
-                    <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
-                    {tab.badge ? (
-                      <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
-                        <RNText
-                          numberOfLines={1}
-                          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                          style={[styles.badgeText, { color: TAB_BADGE.text }]}
-                        >
-                          {tab.badge}
-                        </RNText>
-                      </View>
-                    ) : null}
-                  </View>
-                  <RNText
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                    style={[
-                      styles.label,
-                      focused ? styles.labelSelected : null,
-                      { fontSize: labelSize, lineHeight: Math.ceil(labelSize * 1.2) },
-                      { color: focused ? colors.ink : colors.ink2 },
-                    ]}
-                  >
-                    {labels[index]}
-                  </RNText>
-                </Pressable>
-              );
-            })}
+            {tabs.map((tab, index) => (
+              <AndroidTabItem
+                key={tab.route}
+                tab={tab}
+                label={labels[index] ?? tab.label}
+                labelSize={labelSize}
+                focused={tab.route === activeRouteName}
+                slotWidth={slotWidth}
+                simple={simple}
+                indicator={indicator}
+                lime={lime}
+                inkColor={colors.ink}
+                ink2Color={colors.ink2}
+                badgeRing={badgeRing}
+                onPressRoute={press}
+              />
+            ))}
           </View>
         </Glass>
         {withOrb ? (
@@ -185,7 +276,7 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
       </View>
     </View>
   );
-}
+});
 
 /** The glass edge: a brighter top rim than the sides and bottom, light catching the bevel instead of a shadow. */
 const BEVEL = {

@@ -11,7 +11,7 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { brandOf, noWindowsText, partedUsage, usageSourceName, usageSourcePart } from "@dougbot/client/lib/plan-usage";
 import { gradientOf } from "@dougbot/ui/agent/engine";
-import { useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { LayoutAnimationConfig } from "react-native-reanimated";
@@ -46,13 +46,16 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
   }, [api, orgId]);
   const data = usage.data;
   // Plan accounts in inks, in the order they come (now first); the API in the agent's own color.
-  const planTones = [c.ink, c.faint, c.lineStrong];
   const apiTone = gradientOf(agentLook(agent).color)[1];
-  const tones = new Map<string, string>();
-  let plans = 0;
-  for (const s of data?.sources ?? []) {
-    tones.set(s.key, s.type === "api" ? apiTone : (planTones[plans++ % planTones.length] ?? apiTone));
-  }
+  const tones = useMemo(() => {
+    const planTones = [c.ink, c.faint, c.lineStrong];
+    const map = new Map<string, string>();
+    let plans = 0;
+    for (const s of data?.sources ?? []) {
+      map.set(s.key, s.type === "api" ? apiTone : (planTones[plans++ % planTones.length] ?? apiTone));
+    }
+    return map;
+  }, [data?.sources, c.ink, c.faint, c.lineStrong, apiTone]);
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("usageViews.agent.title", agentGrammar(name))} solid={false} grouped />
@@ -91,16 +94,24 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
   );
 }
 
-function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tones: Map<string, string> }) {
-  const { t, i18n } = useTranslation();
-  const g = agentGrammar(name);
-  const month = formatMonth(i18n.language, new Date(`${data.month}-15T12:00:00`));
-  const total = (d: { tokens: Record<string, number> }) => Object.values(d.tokens).reduce((a, b) => a + b, 0);
-  const max = Math.max(1, ...data.days.map(total));
-  const daysInMonth = new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)), 0).getDate();
+/** Builds day columns in O(days) via a date-indexed Map instead of per-day linear scans. */
+export function buildUsageMonthColumns(
+  month: string,
+  days: readonly { date: string; tokens: Record<string, number> }[],
+  tones: ReadonlyMap<string, string>,
+) {
+  const byDate = new Map<string, { date: string; tokens: Record<string, number> }>();
+  let max = 1;
+  for (const day of days) {
+    byDate.set(day.date, day);
+    let sum = 0;
+    for (const value of Object.values(day.tokens)) sum += value;
+    if (sum > max) max = sum;
+  }
+  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
   const columns = Array.from({ length: daysInMonth }, (_, i) => {
-    const date = `${data.month}-${String(i + 1).padStart(2, "0")}`;
-    const day = data.days.find((d) => d.date === date);
+    const date = `${month}-${String(i + 1).padStart(2, "0")}`;
+    const day = byDate.get(date);
     if (!day) return { key: date, parts: [], ahead: true };
     return {
       key: date,
@@ -111,7 +122,46 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
       })),
     };
   });
-  const used = data.sources.filter((s) => s.tokens > 0);
+  return { daysInMonth, columns };
+}
+
+const Month = memo(function Month({
+  data,
+  name,
+  tones,
+}: {
+  data: AgentPlanUsage;
+  name: string;
+  tones: Map<string, string>;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const g = useMemo(() => agentGrammar(name), [name]);
+  const month = useMemo(() => formatMonth(lang, new Date(`${data.month}-15T12:00:00`)), [lang, data.month]);
+  const { daysInMonth, columns } = useMemo(
+    () => buildUsageMonthColumns(data.month, data.days, tones),
+    [data.month, data.days, tones],
+  );
+  const used = useMemo(() => data.sources.filter((s) => s.tokens > 0), [data.sources]);
+  const sentence = useMemo(
+    () =>
+      data.tokens > 0
+        ? t("usageViews.agent.sentence", {
+            ...g,
+            month,
+            tokens: formatTokensShort(t, lang, data.tokens),
+            parts: joinNames(
+              used.map((s) => usageSourcePart(t, lang, s)),
+              t,
+            ),
+          })
+        : "",
+    [data.tokens, t, g, month, lang, used],
+  );
+  const equivalentAmount = useMemo(
+    () => (typeof data.equivalentUsd === "number" && data.equivalentUsd > 0 ? formatUsd(lang, data.equivalentUsd) : ""),
+    [lang, data.equivalentUsd],
+  );
   return (
     <UsageCard icon="chart" title={t("usageViews.agent.title", g)}>
       {data.tokens === 0 ? (
@@ -121,24 +171,16 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
       ) : (
         <>
           <Text variant="title" tone="ink" style={styles.sentence}>
-            {t("usageViews.agent.sentence", {
-              ...g,
-              month,
-              tokens: formatTokensShort(t, i18n.language, data.tokens),
-              parts: joinNames(
-                used.map((s) => usageSourcePart(t, i18n.language, s)),
-                t,
-              ),
-            })}
+            {sentence}
           </Text>
-          {typeof data.equivalentUsd === "number" && data.equivalentUsd > 0 ? (
+          {equivalentAmount ? (
             <InfoHint
               name={t("common.about", { label: t("usageViews.apiPrice") })}
               text={t("usageViews.apiPriceHint")}
               variant="small"
             >
               <Text variant="small" tone="muted">
-                {t("usageViews.agent.equivalent", { amount: formatUsd(i18n.language, data.equivalentUsd) })}
+                {t("usageViews.agent.equivalent", { amount: equivalentAmount })}
               </Text>
             </InfoHint>
           ) : null}
@@ -161,9 +203,9 @@ function Month({ data, name, tones }: { data: AgentPlanUsage; name: string; tone
       )}
     </UsageCard>
   );
-}
+});
 
-function Now({ data, agentId, name }: { data: AgentPlanUsage; agentId: string; name: string }) {
+const Now = memo(function Now({ data, agentId, name }: { data: AgentPlanUsage; agentId: string; name: string }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const g = agentGrammar(name);
@@ -208,10 +250,10 @@ function Now({ data, agentId, name }: { data: AgentPlanUsage; agentId: string; n
       <PlanModels usage={current.usage} provider={current.provider} />
     </UsageCard>
   );
-}
+});
 
 /** The month by account (at phone width the web drops the bars: the name, then the tokens and what they're worth). */
-function BySource({
+const BySource = memo(function BySource({
   data,
   name,
   onApi,
@@ -223,87 +265,94 @@ function BySource({
   apiTone: string;
 }) {
   const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const c = useColors();
-  const g = agentGrammar(name);
+  const g = useMemo(() => agentGrammar(name), [name]);
+  const rows = useMemo(
+    () =>
+      data.sources.map((s) => ({
+        s,
+        when:
+          s.type === "plan" && !s.now && s.lastDay
+            ? t("usageViews.agent.until", { date: formatShortDate(lang, `${s.lastDay}T12:00:00`) })
+            : s.now
+              ? t("usageViews.agent.nowTag")
+              : null,
+        money:
+          s.type === "api"
+            ? s.costUsd !== undefined
+              ? t("usageViews.paid", { amount: formatUsd(lang, s.costUsd) })
+              : s.budgetPercent !== undefined
+                ? t("usageViews.budgetShare", { percent: formatPercent(lang, s.budgetPercent) })
+                : null
+            : typeof s.equivalentUsd === "number"
+              ? t("usageViews.equivalent", { amount: formatUsd(lang, s.equivalentUsd) })
+              : t("usageViews.agent.ofMonth", { percent: formatPercent(lang, s.share) }),
+        tokensText: formatTokensShort(t, lang, s.tokens),
+      })),
+    [data.sources, lang, t],
+  );
   return (
     <UsageCard icon="drive" title={t("usageViews.agent.byAccount")}>
       <View>
-        {data.sources.map((s, i) => {
-          const when =
-            s.type === "plan" && !s.now && s.lastDay
-              ? t("usageViews.agent.until", { date: formatShortDate(i18n.language, `${s.lastDay}T12:00:00`) })
-              : s.now
-                ? t("usageViews.agent.nowTag")
-                : null;
-          const money =
-            s.type === "api"
-              ? s.costUsd !== undefined
-                ? t("usageViews.paid", { amount: formatUsd(i18n.language, s.costUsd) })
-                : s.budgetPercent !== undefined
-                  ? t("usageViews.budgetShare", { percent: formatPercent(i18n.language, s.budgetPercent) })
-                  : null
-              : typeof s.equivalentUsd === "number"
-                ? t("usageViews.equivalent", { amount: formatUsd(i18n.language, s.equivalentUsd) })
-                : t("usageViews.agent.ofMonth", { percent: formatPercent(i18n.language, s.share) });
-          return (
-            <View
-              key={s.key}
-              style={[styles.source, i > 0 && { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth }]}
-            >
-              <View>
-                {s.account ? (
-                  <AccountHead account={s.account} extra={when} />
-                ) : (
-                  <View style={styles.acct}>
-                    {s.type === "api" ? (
-                      <View style={[styles.key, { borderColor: c.line }]}>
-                        <Icon name="lock" size={16} color={apiTone} />
-                      </View>
-                    ) : (
-                      <ProviderLogo id={s.kind ?? "claude_code"} size="sm" off />
-                    )}
-                    <View style={styles.grow}>
-                      <Text variant="callout" tone="ink" style={styles.bold}>
-                        {usageSourceName(t, s)}
-                      </Text>
-                      <Text variant="small" tone="muted" numberOfLines={2}>
-                        {s.type === "api"
-                          ? t(onApi ? "usageViews.agent.apiMain" : "usageViews.agent.apiFallback", g)
-                          : s.removed
-                            ? t("usageViews.agent.removedSub")
-                            : t("usageViews.agent.oldSub")}
-                      </Text>
+        {rows.map(({ s, when, money, tokensText }, i) => (
+          <View
+            key={s.key}
+            style={[styles.source, i > 0 && { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth }]}
+          >
+            <View>
+              {s.account ? (
+                <AccountHead account={s.account} extra={when} />
+              ) : (
+                <View style={styles.acct}>
+                  {s.type === "api" ? (
+                    <View style={[styles.key, { borderColor: c.line }]}>
+                      <Icon name="lock" size={16} color={apiTone} />
                     </View>
-                  </View>
-                )}
-              </View>
-              <View style={styles.n}>
-                <Text variant="callout" tone="ink" style={[styles.bold, styles.tabular]}>
-                  {formatTokensShort(t, i18n.language, s.tokens)}
-                </Text>
-                {money && s.type !== "api" && typeof s.equivalentUsd === "number" ? (
-                  <InfoHint
-                    name={t("common.about", { label: t("usageViews.apiPrice") })}
-                    text={t("usageViews.apiPriceHint")}
-                    variant="small"
-                  >
-                    <Text variant="small" tone="muted" style={styles.tabular}>
-                      {money}
+                  ) : (
+                    <ProviderLogo id={s.kind ?? "claude_code"} size="sm" off />
+                  )}
+                  <View style={styles.grow}>
+                    <Text variant="callout" tone="ink" style={styles.bold}>
+                      {usageSourceName(t, s)}
                     </Text>
-                  </InfoHint>
-                ) : money ? (
+                    <Text variant="small" tone="muted" numberOfLines={2}>
+                      {s.type === "api"
+                        ? t(onApi ? "usageViews.agent.apiMain" : "usageViews.agent.apiFallback", g)
+                        : s.removed
+                          ? t("usageViews.agent.removedSub")
+                          : t("usageViews.agent.oldSub")}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+            <View style={styles.n}>
+              <Text variant="callout" tone="ink" style={[styles.bold, styles.tabular]}>
+                {tokensText}
+              </Text>
+              {money && s.type !== "api" && typeof s.equivalentUsd === "number" ? (
+                <InfoHint
+                  name={t("common.about", { label: t("usageViews.apiPrice") })}
+                  text={t("usageViews.apiPriceHint")}
+                  variant="small"
+                >
                   <Text variant="small" tone="muted" style={styles.tabular}>
                     {money}
                   </Text>
-                ) : null}
-              </View>
+                </InfoHint>
+              ) : money ? (
+                <Text variant="small" tone="muted" style={styles.tabular}>
+                  {money}
+                </Text>
+              ) : null}
             </View>
-          );
-        })}
+          </View>
+        ))}
       </View>
     </UsageCard>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

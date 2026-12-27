@@ -1,7 +1,7 @@
 import { markTerms } from "@dougbot/client/lib/search-filters";
 import * as Clipboard from "expo-clipboard";
 import { type NativeStackNavigationOptions, Stack } from "expo-router";
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -28,7 +28,6 @@ import {
   textLineOf,
   useHeaderActionOptions,
   useHeaderSlot,
-  useScrollUnderPushedOptions,
   useTheme,
 } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
@@ -190,34 +189,13 @@ export function ActionRow({ item: it, leading }: { item: ActionItem; leading: Re
 }
 
 const IOS = Platform.OS === "ios";
+const IS_WEB = Platform.OS === "web";
+const LEGACY_HEADER_BLUR = needsHeaderBlur(Platform.OS, Platform.Version);
+const EMPTY_BAR_OPTIONS: NativeStackNavigationOptions = {};
 /** iOS 26's Liquid Glass bar (a saving word there is a prominent button). */
-const liquidGlass = IOS && !needsHeaderBlur(Platform.OS, Platform.Version);
+const liquidGlass = IOS && !LEGACY_HEADER_BLUR;
 
-/**
- * The bar of a pushed screen, as the native header (react-native-screens): the system back chevron with
- * the edge swipe, a title (with a subtitle under it when given), an action on the right. Renders nothing
- * itself; it sets the screen's header options, so screens keep calling it where the bar used to be.
- * The bar is opaque by default (`solid`, content lays out below it); `solid={false}` makes content scroll
- * under it (glass on iOS 26, blur before; the screen's scroll view needs
- * `contentInsetAdjustmentBehavior="automatic"`); `plate` puts a clear bar over a full-bleed cover. On Android
- * the right actions float in a `HeaderCapsule` and the back button is a round plate (`usePushedOptions`);
- * its opaque bar takes the screen's color (`grouped`), so no band shows above a grouped gray screen.
- * `action` is a word on the right that saves (Conta's "OK"): the system's bar button on iOS (prominent on
- * iOS 26), our small primary button on Android. `actions`: buttons as the system's own bar buttons (a live file's bar,
- * ADR 0196), in place of `right` and `action`.
- */
-export function PushedHeader({
-  title,
-  subtitle,
-  right,
-  action,
-  actions,
-  plate = false,
-  glass = false,
-  ground = false,
-  solid = true,
-  grouped = false,
-}: {
+export interface PushedHeaderProps {
   title?: ReactNode;
   subtitle?: string;
   right?: ReactNode;
@@ -239,15 +217,28 @@ export function PushedHeader({
   solid?: boolean;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
-}) {
-  const { colors } = useTheme();
-  const scrollUnder = useScrollUnderPushedOptions();
-  const glassBar = useGlassPushedOptions();
-  const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
-  // On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
-  // it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
-  const insets = useSafeAreaInsets();
-  const webBar = Platform.OS === "web" ? insets.top + IOS_NAV_BAR : null;
+}
+
+interface PushedHeaderResolvedProps extends PushedHeaderProps {
+  webBar: number | null;
+  barStyle: NativeStackNavigationOptions;
+  barTone: string | null;
+  actionOptions: NativeStackNavigationOptions | null;
+}
+
+function PushedHeaderScreen({
+  title,
+  subtitle,
+  right,
+  action,
+  actions,
+  plate = false,
+  ground = false,
+  webBar,
+  barStyle,
+  barTone,
+  actionOptions,
+}: PushedHeaderResolvedProps) {
   const text = typeof title === "string" ? title : "";
   const titleNode = useHeaderSlot(typeof title === "string" ? null : title);
   const rightNode = useHeaderSlot(right);
@@ -260,19 +251,18 @@ export function PushedHeader({
   });
   const word = action?.label ?? null;
   const wordOff = action?.disabled ?? false;
-  const actionOptions = useHeaderActionOptions({ right: actions });
   const hasActions = (actions?.length ?? 0) > 0;
   // Stable options: `setOptions` runs when the title, subtitle or the presence of actions change, not on
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
-      ...(glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...barStyle,
       ...(ground ? ON_GROUND : null),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
       ...(webBar !== null
         ? {
             headerStyle: {
-              ...((glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder).headerStyle as object),
+              ...(barStyle.headerStyle as object),
               height: webBar,
             } as NativeStackNavigationOptions["headerStyle"],
           }
@@ -312,15 +302,12 @@ export function PushedHeader({
               </View>
             )
           : undefined,
-      ...(hasActions ? actionOptions : null),
+      ...(hasActions && actionOptions ? actionOptions : null),
     }),
     [
       plate,
-      glass,
       ground,
-      glassBar,
-      solid,
-      scrollUnder,
+      barStyle,
       barTone,
       webBar,
       text,
@@ -337,6 +324,83 @@ export function PushedHeader({
   );
   return <Stack.Screen options={options} />;
 }
+
+function PushedHeaderWithActions(props: Omit<PushedHeaderResolvedProps, "actionOptions">) {
+  const actionOptions = useHeaderActionOptions({ right: props.actions });
+  return <PushedHeaderScreen {...props} actionOptions={actionOptions} />;
+}
+
+function PushedHeaderActionsGate(props: Omit<PushedHeaderResolvedProps, "actionOptions">) {
+  if ((props.actions?.length ?? 0) > 0) return <PushedHeaderWithActions {...props} />;
+  return <PushedHeaderScreen {...props} actionOptions={null} />;
+}
+
+function GroupedToneHeader(
+  props: PushedHeaderProps & { webBar: number | null; barStyle: NativeStackNavigationOptions },
+) {
+  const { colors } = useTheme();
+  return <PushedHeaderActionsGate {...props} barTone={colors.grouped} />;
+}
+
+function PushedHeaderTone(
+  props: PushedHeaderProps & { webBar: number | null; barStyle: NativeStackNavigationOptions },
+) {
+  if (props.grouped && Platform.OS === "android" && !props.plate) return <GroupedToneHeader {...props} />;
+  return <PushedHeaderActionsGate {...props} barTone={null} />;
+}
+
+function GlassPushedHeader(props: PushedHeaderProps & { webBar: number | null }) {
+  const glassBar = useGlassPushedOptions();
+  return <PushedHeaderTone {...props} barStyle={glassBar} />;
+}
+
+function ScrollUnderPushedHeader(props: PushedHeaderProps & { webBar: number | null }) {
+  const { colors, scheme } = useTheme();
+  const simple = useSimpleMode();
+  const scrollUnder = useMemo<NativeStackNavigationOptions>(() => {
+    const bar: NativeStackNavigationOptions =
+      !simple && Platform.OS === "ios"
+        ? LEGACY_HEADER_BLUR
+          ? {
+              headerTransparent: true,
+              headerBlurEffect: scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight",
+            }
+          : {}
+        : { headerTransparent: false, headerStyle: { backgroundColor: colors.bg } };
+    return Platform.OS === "ios" ? { headerTransparent: undefined, headerStyle: undefined, ...bar } : bar;
+  }, [colors.bg, scheme, simple]);
+  const barTone = props.grouped && Platform.OS === "android" ? colors.grouped : null;
+  return <PushedHeaderActionsGate {...props} barStyle={scrollUnder} barTone={barTone} />;
+}
+
+function PushedHeaderMode(props: PushedHeaderProps & { webBar?: number | null }) {
+  const webBar = props.webBar ?? null;
+  if (props.glass) return <GlassPushedHeader {...props} webBar={webBar} />;
+  if (!props.plate && !(props.solid ?? true)) return <ScrollUnderPushedHeader {...props} webBar={webBar} />;
+  return <PushedHeaderTone {...props} webBar={webBar} barStyle={props.plate ? coverBarOptions : EMPTY_BAR_OPTIONS} />;
+}
+
+// On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
+// it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
+function WebPushedHeader(props: PushedHeaderProps) {
+  const insets = useSafeAreaInsets();
+  return <PushedHeaderMode {...props} webBar={insets.top + IOS_NAV_BAR} />;
+}
+
+/**
+ * The bar of a pushed screen, as the native header (react-native-screens): the system back chevron with
+ * the edge swipe, a title (with a subtitle under it when given), an action on the right. Renders nothing
+ * itself; it sets the screen's header options, so screens keep calling it where the bar used to be.
+ * The bar is opaque by default (`solid`, content lays out below it); `solid={false}` makes content scroll
+ * under it (glass on iOS 26, blur before; the screen's scroll view needs
+ * `contentInsetAdjustmentBehavior="automatic"`); `plate` puts a clear bar over a full-bleed cover. On Android
+ * the right actions float in a `HeaderCapsule` and the back button is a round plate (`usePushedOptions`);
+ * its opaque bar takes the screen's color (`grouped`), so no band shows above a grouped gray screen.
+ * `action` is a word on the right that saves (Conta's "OK"): the system's bar button on iOS (prominent on
+ * iOS 26), our small primary button on Android. `actions`: buttons as the system's own bar buttons (a live file's bar,
+ * ADR 0196), in place of `right` and `action`.
+ */
+export const PushedHeader = memo(IS_WEB ? WebPushedHeader : PushedHeaderMode);
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
 export interface HeaderWordAction {

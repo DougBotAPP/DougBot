@@ -1,6 +1,6 @@
 import { useApi, useDecideVideoReview, useDismissReview, type VideoReviewSummary } from "@dougbot/client";
 import { Image } from "expo-image";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, PressScale, Text, useTheme, useToast } from "@/ui";
@@ -149,19 +149,20 @@ const ReviewCard = memo(function ReviewCard({
   );
 });
 
-function Poster({ review }: { review: VideoReviewSummary }) {
+const Poster = memo(function Poster({ review }: { review: VideoReviewSummary }) {
   const c = useColors();
   const api = useApi();
   const orgId = useOrgId();
   const { t } = useTranslation();
   const uri = reviewCover(review, orgId, api.videoReviews?.pageUrl, api.artifacts.pictureUrl);
+  const source = useMemo(() => (uri ? ownSource(uri, uri) : null), [uri]);
   const [failed, setFailed] = useState("");
   const video = review.medium === "video";
   return (
     <View style={[styles.poster, { backgroundColor: c.sunken }]}>
-      {uri && failed !== uri ? (
+      {source && uri && failed !== uri ? (
         <Image
-          source={ownSource(uri, uri)}
+          source={source}
           cachePolicy="memory-disk"
           recyclingKey={uri}
           style={StyleSheet.absoluteFill}
@@ -185,7 +186,7 @@ function Poster({ review }: { review: VideoReviewSummary }) {
       ) : null}
     </View>
   );
-}
+});
 
 function Actions({ review }: { review: VideoReviewSummary }) {
   const w = useReviewWords();

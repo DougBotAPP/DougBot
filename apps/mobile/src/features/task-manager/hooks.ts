@@ -3,7 +3,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { todayStart } from "@dougbot/client/lib/task-manager";
 import { useIsFocused } from "expo-router";
 import type { TFunction } from "i18next";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { haptics, useToast } from "@/ui";
@@ -67,7 +67,21 @@ export function useStopper() {
   const toast = useToast();
   const { mutate } = useStopTasks(orgId);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
+  const mounted = useRef(true);
+  const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    mounted.current = true;
+    const active = timers.current;
+    return () => {
+      mounted.current = false;
+      for (const timer of active) clearTimeout(timer);
+      active.clear();
+    };
+  }, []);
+
   const release = useCallback((runIds: readonly string[]) => {
+    if (!mounted.current) return;
     setStopping((was) => {
       const next = new Set(was);
       for (const id of runIds) next.delete(id);
@@ -84,10 +98,16 @@ export function useStopper() {
         { runIds: [...runIds], ...(why ? { reason: why } : {}), ...(chain ? { chain } : {}) },
         {
           onSuccess: (result) => {
+            if (!mounted.current) return;
             if (result.failed > 0) toast({ title: t("taskManager.failed"), icon: "x" });
-            setTimeout(() => release(runIds), STOPPING_HOLD_MS);
+            const timer = setTimeout(() => {
+              timers.current.delete(timer);
+              release(runIds);
+            }, STOPPING_HOLD_MS);
+            timers.current.add(timer);
           },
           onError: () => {
+            if (!mounted.current) return;
             toast({ title: t("taskManager.failed"), icon: "x" });
             release(runIds);
           },

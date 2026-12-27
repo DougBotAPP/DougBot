@@ -1,5 +1,12 @@
-import type { ReactNode } from "react";
-import { Pressable, type PressableProps, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
+import { memo, type ReactNode, useCallback, useMemo, useRef } from "react";
+import {
+  type GestureResponderEvent,
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  StyleSheet,
+  type ViewStyle,
+} from "react-native";
 import Animated, {
   type AnimatedStyle,
   ReduceMotion,
@@ -21,6 +28,11 @@ export interface PressScaleProps extends Omit<PressableProps, "style" | "childre
   /** A light haptic on press in (default true). */
   haptic?: boolean;
   /**
+   * Share press depth via `PressDepth` context so descendant `GlassCard`s brighten their rim while pressed (default
+   * true). Controls that never wrap a `GlassCard` (`Button`, `IconButton`) pass `false` to skip the provider.
+   */
+  depth?: boolean;
+  /**
    * The press area fills the view (default true: a sized circle or tile centers its content). Off for
    * content-sized controls: a growing press area takes whatever height Yoga offers when it measures a row
    * to fit, so a button stood as tall as the screen.
@@ -35,16 +47,19 @@ export interface PressScaleProps extends Omit<PressableProps, "style" | "childre
   children?: ReactNode;
 }
 
+const INSTANT = { duration: 0 } as const;
+
 /**
  * The design system's tactile press: a spring down on press in and back on release (no spring with the system's
  * Reduce Motion), with a light haptic. It is light motion (docs/adr/doug-0147-mobile-stability-first.md, addendum
  * 2026-12-09): one-shot, a transform on the UI thread, started by the finger, so it runs while the app keeps still. Everything pressable in src/ui uses it. A glass card inside brightens its rim
  * as it goes down (`PressDepth`, docs/adr/doug-0060-animations.md).
  */
-export function PressScale({
+export const PressScale = memo(function PressScale({
   to = 0.97,
   sink = false,
   haptic = true,
+  depth = true,
   fill = true,
   contentStyle,
   style,
@@ -56,33 +71,45 @@ export function PressScale({
 }: PressScaleProps) {
   const { motion } = useTheme();
   const light = useLightMotion();
-  const spring = { ...motion.press, reduceMotion: ReduceMotion.Never };
+  const spring = useMemo(() => ({ ...motion.press, reduceMotion: ReduceMotion.Never }), [motion.press]);
   const k = useSharedValue(0);
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - (1 - to) * k.value }, { translateY: sink ? 0.5 * k.value : 0 }],
   }));
-  return (
-    <PressDepth.Provider value={k}>
-      <Animated.View style={[style, animated]}>
-        <Pressable
-          {...rest}
-          disabled={disabled}
-          style={[fill ? styles.fill : undefined, contentStyle]}
-          onPressIn={(e) => {
-            k.value = light ? withSpring(1, spring) : withTiming(1, { duration: 0 });
-            if (haptic && !disabled) haptics.light();
-            onPressIn?.(e);
-          }}
-          onPressOut={(e) => {
-            k.value = light ? withSpring(0, spring) : withTiming(0, { duration: 0 });
-            onPressOut?.(e);
-          }}
-        >
-          {children}
-        </Pressable>
-      </Animated.View>
-    </PressDepth.Provider>
+  const pressInRef = useRef(onPressIn);
+  pressInRef.current = onPressIn;
+  const pressOutRef = useRef(onPressOut);
+  pressOutRef.current = onPressOut;
+  const handlePressIn = useCallback(
+    (e: GestureResponderEvent) => {
+      k.value = light ? withSpring(1, spring) : withTiming(1, INSTANT);
+      if (haptic && !disabled) haptics.light();
+      pressInRef.current?.(e);
+    },
+    [k, light, spring, haptic, disabled],
   );
-}
+  const handlePressOut = useCallback(
+    (e: GestureResponderEvent) => {
+      k.value = light ? withSpring(0, spring) : withTiming(0, INSTANT);
+      pressOutRef.current?.(e);
+    },
+    [k, light, spring],
+  );
+  const pressableStyle = fill ? (contentStyle ? [styles.fill, contentStyle] : styles.fill) : contentStyle;
+  const body = (
+    <Animated.View style={[style, animated]}>
+      <Pressable
+        {...rest}
+        disabled={disabled}
+        style={pressableStyle}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+  return depth ? <PressDepth.Provider value={k}>{body}</PressDepth.Provider> : body;
+});
 
 const styles = StyleSheet.create({ fill: { flexGrow: 1 } });

@@ -34,17 +34,28 @@ struct VoiceHomeView: View {
   // MARK: The stage
 
   private var stage: some View {
-    TabView(selection: $selection) {
+    let locale = store.locale
+    let faceRevision = store.faceRevision
+    return TabView(selection: $selection) {
       ForEach(store.agents) { agent in
         AgentStagePage(
-          agent: agent, isFocused: selection == agent.id,
+          agent: agent,
+          isFocused: selection == agent.id,
+          locale: locale,
+          faceImageURL: agent.isRightHand ? nil : store.faceImageURL(for: agent.id),
+          faceRevision: faceRevision,
+          onCall: {
+            Task { await store.startCall(agent: agent) }
+          },
           onOpenConversation: {
             WatchHaptics.tap()
             sheet = .agent(agentId: agent.id)
-          })
+          }
+        )
+        .equatable()
         .tag(agent.id)
         .containerBackground(for: .tabView) {
-          WatchStageCanvas(accent: WatchTheme.agentColor(agent), dimmed: isLuminanceReduced)
+          WatchStageCanvas(accent: WatchTheme.agentColor(agent), dimmed: isLuminanceReduced).equatable()
         }
       }
     }
@@ -55,7 +66,7 @@ struct VoiceHomeView: View {
       if store.selectedAgentId != id { store.selectAgent(id) }
     }
     .onChange(of: store.selectedAgentId) { _, _ in syncFromStore() }
-    .onChange(of: store.agents.map(\.id)) { _, _ in syncFromStore() }
+    .onChange(of: store.agents) { _, _ in syncFromStore() }
   }
 
   /// The page follows the store's chosen agent (a link, Siri, or the first open).
@@ -84,7 +95,7 @@ struct VoiceHomeView: View {
       .padding(.horizontal, 12)
     }
     .containerBackground(for: .navigation) {
-      WatchStageCanvas(accent: WatchTheme.lime, dimmed: isLuminanceReduced)
+      WatchStageCanvas(accent: WatchTheme.lime, dimmed: isLuminanceReduced).equatable()
     }
   }
 
@@ -120,14 +131,15 @@ struct VoiceHomeView: View {
       .animation(.easeInOut(duration: 0.25), value: isLuminanceReduced)
     }
     ToolbarItemGroup(placement: .bottomBar) {
+      let activeAgent = centered
       Button {
-        guard let agent = centered else { return }
+        guard let agent = activeAgent else { return }
         Task { await store.startCall(agent: agent) }
       } label: {
         Image(systemName: "phone.fill")
       }
       .buttonStyle(WatchGlassCircleStyle(size: 34, foreground: WatchTheme.lime))
-      .disabled(centered == nil)
+      .disabled(activeAgent == nil)
       .accessibilityLabel(t.call)
       .opacity(isLuminanceReduced ? 0 : 1)
       .allowsHitTesting(!isLuminanceReduced)
@@ -136,13 +148,13 @@ struct VoiceHomeView: View {
       Spacer()
 
       Button {
-        guard let agent = centered else { return }
+        guard let agent = activeAgent else { return }
         Task { await store.startWalkieRecording(agent: agent) }
       } label: {
         Image(systemName: "mic.fill")
       }
       .buttonStyle(WatchGlassCircleStyle(size: 34, foreground: WatchTheme.ink))
-      .disabled(centered == nil || !store.canUseVoiceMessages)
+      .disabled(activeAgent == nil || !store.canUseVoiceMessages)
       .opacity(isLuminanceReduced ? 0 : (store.canUseVoiceMessages ? 1 : 0.4))
       .allowsHitTesting(!isLuminanceReduced)
       .accessibilityLabel(store.canUseVoiceMessages ? t.voiceNote : t.voiceMessagesOff)
@@ -175,22 +187,34 @@ struct VoiceHomeView: View {
 }
 
 /// One agent's page: its face, alive, in the glass orb, its name and one quiet line. Nothing else.
-struct AgentStagePage: View {
-  @EnvironmentObject private var store: WatchStore
+/// Value-only props + `Equatable` isolate pages from high-frequency `WatchStore` publishes (audio level, streaming).
+struct AgentStagePage: View, Equatable {
   @Environment(\.isLuminanceReduced) private var isLuminanceReduced
   let agent: WatchAgent
   let isFocused: Bool
+  let locale: String
+  let faceImageURL: URL?
+  let faceRevision: Int
+  var onCall: (@MainActor () -> Void)?
   /// Opens the agent's conversation (listen, dictate); the orb itself calls.
   var onOpenConversation: (@MainActor () -> Void)?
 
   @State private var greeting = false
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.agent == rhs.agent
+      && lhs.isFocused == rhs.isFocused
+      && lhs.locale == rhs.locale
+      && lhs.faceImageURL == rhs.faceImageURL
+      && lhs.faceRevision == rhs.faceRevision
+  }
 
   private var mood: WatchFaceMood {
     if greeting && agent.status == "idle" { return .happy }
     return WatchFaceMood.of(status: agent.status)
   }
 
-  private var t: WatchStrings { WatchStrings(locale: store.locale) }
+  private var t: WatchStrings { WatchStrings(locale: locale) }
 
   /// Under the name: where the work is while it runs, else the agent's role.
   private var microLine: String {
@@ -202,11 +226,18 @@ struct AgentStagePage: View {
     VStack(spacing: 6) {
       Spacer(minLength: 0)
       Button {
-        Task { await store.startCall(agent: agent) }
+        onCall?()
       } label: {
         WatchVoiceOrb(color: WatchTheme.agentColor(agent), orbSize: 104, isDimmed: isLuminanceReduced) {
-          WatchDougFace(agent: agent, store: store, size: 74, mood: mood)
-            .opacity(isLuminanceReduced ? 0.78 : 1)
+          WatchDougFace(
+            hex: WatchAgentColor.hex(agent.color),
+            imageURL: faceImageURL,
+            revision: faceRevision,
+            size: 74,
+            mood: mood,
+            isDoug: agent.isRightHand
+          )
+          .opacity(isLuminanceReduced ? 0.78 : 1)
         }
       }
       .buttonStyle(.plain)

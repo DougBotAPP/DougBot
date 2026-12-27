@@ -298,12 +298,14 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
           ) : null
         }
       />
-      <TeamTemplatesSheet
-        open={templates !== null}
-        initial={templates?.initial}
-        onClose={() => setTemplates(null)}
-        onNone={() => setTemplates(null)}
-      />
+      {templates !== null ? (
+        <TeamTemplatesSheet
+          open
+          initial={templates.initial}
+          onClose={() => setTemplates(null)}
+          onNone={() => setTemplates(null)}
+        />
+      ) : null}
     </>
   );
 }

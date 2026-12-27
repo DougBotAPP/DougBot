@@ -10,6 +10,29 @@ const GLYPH_PT = Platform.OS === "ios" ? 28 : 24;
 
 const cache = new Map<string, Promise<ImageSourcePropType | null>>();
 
+let scratchSurface: ReturnType<typeof Skia.Surface.Make> | null = null;
+let scratchPx = 0;
+let scratchReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+let transparentColor: ReturnType<typeof Skia.Color> | null = null;
+
+function acquireSurface(px: number) {
+  if (scratchSurface && scratchPx === px) return scratchSurface;
+  scratchSurface?.dispose();
+  scratchSurface = Skia.Surface.Make(px, px);
+  scratchPx = scratchSurface ? px : 0;
+  return scratchSurface;
+}
+
+function scheduleSurfaceRelease() {
+  if (scratchReleaseTimer !== null) return;
+  scratchReleaseTimer = setTimeout(() => {
+    scratchReleaseTimer = null;
+    scratchSurface?.dispose();
+    scratchSurface = null;
+    scratchPx = 0;
+  }, 0);
+}
+
 /** An SVG drawn with Skia into a PNG data URI at the screen's scale (`size` in points). */
 function rasterize(svgText: string, size: number): ImageSourcePropType | null {
   const scale = PixelRatio.get();
@@ -19,19 +42,22 @@ function rasterize(svgText: string, size: number): ImageSourcePropType | null {
   // (the viewBox scales the paths).
   const sized = svgText.replace(/\swidth="[\d.]+"\s+height="[\d.]+"/, ` width="${px}" height="${px}"`);
   const svg = Skia.SVG.MakeFromString(sized);
-  const surface = Skia.Surface.Make(px, px);
+  const surface = acquireSurface(px);
   let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
   try {
     if (!svg || !surface) return null;
-    surface.getCanvas().drawSvg(svg, px, px);
+    const canvas = surface.getCanvas();
+    transparentColor ??= Skia.Color("transparent");
+    canvas.clear(transparentColor);
+    canvas.drawSvg(svg, px, px);
     surface.flush();
     snapshot = surface.makeImageSnapshot();
     const png = snapshot.encodeToBase64(ImageFormat.PNG, 100);
     return png ? { uri: `data:image/png;base64,${png}`, width: size, height: size, scale } : null;
   } finally {
     snapshot?.dispose();
-    surface?.dispose();
     svg?.dispose();
+    scheduleSurfaceRelease();
   }
 }
 

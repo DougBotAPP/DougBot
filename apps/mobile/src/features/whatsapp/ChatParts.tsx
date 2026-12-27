@@ -1,9 +1,9 @@
 import type { WhatsAppQuote } from "@dougbot/client";
 import { Image } from "expo-image";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { GestureDetector, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon } from "@/ui";
@@ -15,6 +15,72 @@ import type { Upload } from "./uploads";
 import { useWhatsAppWords } from "./words";
 
 const SPRING = { damping: 20, stiffness: 280, mass: 0.9 };
+const tickHaptic = () => haptics.light();
+
+function SwipeReplyArrow({ x, bg, iconColor }: { x: SharedValue<number>; bg: string; iconColor: string }) {
+  const arrow = useAnimatedStyle(() => ({
+    opacity: Math.min(1, x.value / SWIPE_REPLY),
+    transform: [{ scale: 0.6 + 0.4 * Math.min(1, x.value / SWIPE_REPLY) }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.arrow, { backgroundColor: bg }, arrow]}>
+      <WaGlyph name="reply" size={18} color={iconColor} weight={1.9} />
+    </Animated.View>
+  );
+}
+
+function SwipeToReplyEnabled({ onReply, children }: { onReply: () => void; children: ReactNode }) {
+  const wa = useWa();
+  const x = useSharedValue(0);
+  const past = useSharedValue(0);
+  const shown = useSharedValue(0);
+  const [swiping, setSwiping] = useState(false);
+  const replyRef = useRef(onReply);
+  replyRef.current = onReply;
+  const fireReply = useCallback(() => replyRef.current(), []);
+  const beginSwipe = useCallback(() => setSwiping(true), []);
+  const endSwipe = useCallback(() => setSwiping(false), []);
+  const config = useMemo<PanGestureConfig>(
+    () => ({
+      activeOffsetX: [-10_000, 14],
+      failOffsetY: [-10, 10],
+      onUpdate: (e) => {
+        "worklet";
+        const travel = swipeAt(e.translationX);
+        x.value = travel;
+        if (shown.value === 0 && travel > 0) {
+          shown.value = 1;
+          scheduleOnRN(beginSwipe);
+        }
+        const now = e.translationX >= SWIPE_REPLY ? 1 : 0;
+        if (now === 1 && past.value === 0) scheduleOnRN(tickHaptic);
+        past.value = now;
+      },
+      onDeactivate: () => {
+        "worklet";
+        if (past.value === 1) scheduleOnRN(fireReply);
+        past.value = 0;
+        x.value = withSpring(0, SPRING, (done) => {
+          if (done && shown.value === 1) {
+            shown.value = 0;
+            scheduleOnRN(endSwipe);
+          }
+        });
+      },
+    }),
+    [x, past, shown, fireReply, beginSwipe, endSwipe],
+  );
+  const pan = usePanGesture(config);
+  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return (
+    <GestureDetector gesture={pan}>
+      <View>
+        {swiping ? <SwipeReplyArrow x={x} bg={wa.dayFill} iconColor={wa.soft} /> : null}
+        <Animated.View style={row}>{children}</Animated.View>
+      </View>
+    </GestureDetector>
+  );
+}
 
 /**
  * A message's row that replies when dragged to the right, as WhatsApp's: the bubble follows the finger (on the UI
@@ -30,44 +96,8 @@ export const SwipeToReply = memo(function SwipeToReply({
   enabled: boolean;
   children: ReactNode;
 }) {
-  const wa = useWa();
-  const x = useSharedValue(0);
-  const past = useSharedValue(0);
-  const reply = () => onReply();
-  const tick = () => haptics.light();
-  const pan = usePanGesture({
-    enabled,
-    activeOffsetX: [-10_000, 14],
-    failOffsetY: [-10, 10],
-    onUpdate: (e) => {
-      "worklet";
-      x.value = swipeAt(e.translationX);
-      const now = e.translationX >= SWIPE_REPLY ? 1 : 0;
-      if (now === 1 && past.value === 0) scheduleOnRN(tick);
-      past.value = now;
-    },
-    onDeactivate: () => {
-      "worklet";
-      if (past.value === 1) scheduleOnRN(reply);
-      past.value = 0;
-      x.value = withSpring(0, SPRING);
-    },
-  });
-  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const arrow = useAnimatedStyle(() => ({
-    opacity: Math.min(1, x.value / SWIPE_REPLY),
-    transform: [{ scale: 0.6 + 0.4 * Math.min(1, x.value / SWIPE_REPLY) }],
-  }));
-  return (
-    <GestureDetector gesture={pan}>
-      <View>
-        <Animated.View pointerEvents="none" style={[styles.arrow, { backgroundColor: wa.dayFill }, arrow]}>
-          <WaGlyph name="reply" size={18} color={wa.soft} weight={1.9} />
-        </Animated.View>
-        <Animated.View style={row}>{children}</Animated.View>
-      </View>
-    </GestureDetector>
-  );
+  if (!enabled) return <>{children}</>;
+  return <SwipeToReplyEnabled onReply={onReply}>{children}</SwipeToReplyEnabled>;
 });
 
 /** Who a quoted message is from, as WhatsApp heads the quote: "You", or the sender. */

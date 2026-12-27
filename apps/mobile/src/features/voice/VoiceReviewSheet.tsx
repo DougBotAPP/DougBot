@@ -23,20 +23,7 @@ export type VoiceReviewOutcome =
   | { send: "text"; result: VoiceReviewResult }
   | { send: "asRecorded" };
 
-/**
- * The voice eraser on the phone (ADR 0100, addendum 2026-12-15), the web's `VoiceReview` in a sheet: the take's words
- * read back (`voice.dictate`), each fact a field (names, prices, dates, quantities, times), the rest as said. It goes as
- * the audio with the corrected words as its text, or as the corrected text alone; nothing is recorded again and no
- * voice is made.
- */
-export function VoiceReviewSheet({
-  open,
-  allowText = true,
-  read,
-  onDone,
-  onClose,
-  onDiscard,
-}: {
+interface VoiceReviewSheetProps {
   open: boolean;
   /** "Só o texto corrigido" is offered (the conversation can take a typed message). */
   allowText?: boolean;
@@ -47,7 +34,32 @@ export function VoiceReviewSheet({
   onClose: () => void;
   /** "Apagar áudio": the take is thrown away. */
   onDiscard: () => void;
-}) {
+}
+
+/**
+ * The voice eraser on the phone (ADR 0100, addendum 2026-12-15), the web's `VoiceReview` in a sheet: the take's words
+ * read back (`voice.dictate`), each fact a field (names, prices, dates, quantities, times), the rest as said. It goes as
+ * the audio with the corrected words as its text, or as the corrected text alone; nothing is recorded again and no
+ * voice is made.
+ */
+export function VoiceReviewSheet(props: VoiceReviewSheetProps) {
+  const [mounted, setMounted] = useState(props.open);
+  useEffect(() => {
+    if (props.open) setMounted(true);
+  }, [props.open]);
+  if (!props.open && !mounted) return null;
+  return <VoiceReviewSheetBody {...props} onGone={() => setMounted(false)} />;
+}
+
+function VoiceReviewSheetBody({
+  open,
+  allowText = true,
+  read,
+  onDone,
+  onClose,
+  onDiscard,
+  onGone,
+}: VoiceReviewSheetProps & { onGone: () => void }) {
   const { t } = useTranslation();
   const c = useColors();
   const [state, setState] = useState<"reading" | "failed" | "ready">("reading");
@@ -81,7 +93,7 @@ export function VoiceReviewSheet({
   const changes = ok?.changes ?? [];
 
   return (
-    <Sheet open={open} onClose={onClose} solid>
+    <Sheet open={open} onClose={onClose} onGone={onGone} solid>
       <SheetTitle title={t("voiceReview.title")} subtitle={t("voiceReview.intro")} />
       {state === "reading" ? (
         <View style={styles.state} accessibilityLiveRegion="polite">

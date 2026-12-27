@@ -1,6 +1,6 @@
 import { BlurView } from "expo-blur";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
-import type { ComponentRef, ReactNode, RefObject } from "react";
+import { type ComponentRef, memo, type ReactNode, type RefObject } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useAndroidBlurTarget } from "./android/BlurContext";
 import { androidGlassIntensity, androidGlassOverlay, androidLiveBlurEnabled } from "./android/glass-android";
@@ -37,12 +37,13 @@ export interface GlassProps {
 /** Read once: the system doesn't gain or lose Liquid Glass while the app runs. */
 export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
 
-/**
- * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; on Android 12+
- * the GPU's blur of a sibling `BlurTargetView` (`AndroidBlurTargetProvider`) under a translucent fill and a directional
- * rim, and where there is no target to read (inside a Modal, before Android 12) a frosted surface with that rim.
- */
-export function Glass({
+/** Android-only branch so iOS and solid surfaces never subscribe to `BlurContext`. */
+function AndroidBlurGlass(props: GlassProps) {
+  const contextBlurTarget = useAndroidBlurTarget();
+  return <GlassSurface {...props} contextBlurTarget={contextBlurTarget} />;
+}
+
+function GlassSurface({
   style,
   intensity = 60,
   solid = false,
@@ -53,10 +54,10 @@ export function Glass({
   tint,
   opaque,
   blurTarget: blurTargetProp,
+  contextBlurTarget = null,
   children,
-}: GlassProps) {
+}: GlassProps & { contextBlurTarget?: RefObject<ComponentRef<typeof View> | null> | null }) {
   const { colors, scheme } = useTheme();
-  const contextBlurTarget = useAndroidBlurTarget();
   const simple = useSimpleMode();
   // Retain a sheet's explicit dimming layer. Every surface above it is opaque on all platforms.
   if (simple) {
@@ -159,3 +160,15 @@ export function Glass({
     </View>
   );
 }
+
+function AndroidGlassEntry(props: GlassProps) {
+  if (props.solid || props.blurTarget !== undefined) return <GlassSurface {...props} />;
+  return <AndroidBlurGlass {...props} />;
+}
+
+/**
+ * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; on Android 12+
+ * the GPU's blur of a sibling `BlurTargetView` (`AndroidBlurTargetProvider`) under a translucent fill and a directional
+ * rim, and where there is no target to read (inside a Modal, before Android 12) a frosted surface with that rim.
+ */
+export const Glass = memo(Platform.OS === "android" ? AndroidGlassEntry : GlassSurface);

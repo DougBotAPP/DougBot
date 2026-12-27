@@ -1,4 +1,14 @@
-import { Children, createContext, Fragment, isValidElement, type ReactNode, useContext, useState } from "react";
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   type LayoutChangeEvent,
@@ -56,7 +66,16 @@ export interface EventPillProps {
  * card: no fill, one hairline, the small controls' corner cut at the bottom left; left aligned where the caller puts
  * it (the messages' text column). What opens text is an action like the others, with a chevron that turns.
  */
-export function EventPill({ mark, markColor, children, time, actions, below, waiting = false, style }: EventPillProps) {
+export const EventPill = memo(function EventPill({
+  mark,
+  markColor,
+  children,
+  time,
+  actions,
+  below,
+  waiting = false,
+  style,
+}: EventPillProps) {
   const { colors: c } = useTheme();
   // On a phone two actions beside a sentence leave it no room: then they go on a row of their own, in the frame.
   const [room, setRoom] = useState(0);
@@ -65,7 +84,16 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
   // A sentence that takes more than one line beside its actions puts them under it: a tall column with one word in it
   // reads as a table. Once under, they stay (with the room they leave, the sentence might fit one line again).
   const [wraps, setWraps] = useState(false);
+  const measure = list.length > 0 && !wraps;
   const stacked = list.length > 0 && (wraps || (room > 0 && actionsWidth > 0 && room - actionsWidth < ACT_TEXT_MIN));
+  const onRoomLayout = useCallback((e: LayoutChangeEvent) => {
+    const next = Math.round(e.nativeEvent.layout.width);
+    setRoom((prev) => (prev === next ? prev : next));
+  }, []);
+  const onActionsLayout = useCallback((e: LayoutChangeEvent) => {
+    const next = Math.round(e.nativeEvent.layout.width);
+    setActionsWidth((prev) => (prev === next ? prev : next));
+  }, []);
   const markNode =
     typeof mark === "string" ? (
       <LineIcon name={mark as IconName} size={MARK} color={markColor ?? c.faint} variant="small" />
@@ -75,7 +103,7 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
       </LineIcon>
     );
   return (
-    <View style={[styles.pill, style]} onLayout={(e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.width)}>
+    <View style={[styles.pill, style]} onLayout={measure ? onRoomLayout : undefined}>
       <View style={[styles.frame, stacked ? styles.frameStacked : null, { borderColor: c.line2 }]}>
         <View style={[styles.main, stacked ? null : styles.mainBeside]}>
           {markNode}
@@ -83,9 +111,13 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
             variant="small"
             tone={waiting ? "ink" : "ink2"}
             style={styles.words}
-            onTextLayout={(e) => {
-              if (!wraps && list.length > 0 && e.nativeEvent.lines.length > 1) setWraps(true);
-            }}
+            onTextLayout={
+              measure
+                ? (e) => {
+                    if (e.nativeEvent.lines.length > 1) setWraps(true);
+                  }
+                : undefined
+            }
           >
             {children}
           </Text>
@@ -101,16 +133,18 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
               // Under the sentence, more actions than a phone's width (a request's four answers) wrap to a new line.
               style={[styles.actions, stacked ? styles.actionsWrap : null]}
               // Its own width, beside the sentence or under it: the measure that decides where it goes.
-              onLayout={(e: LayoutChangeEvent) => setActionsWidth(e.nativeEvent.layout.width)}
+              onLayout={!wraps ? onActionsLayout : undefined}
             >
-              {list.map((action, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the actions in order, each after its hairline
-                <View key={i} style={stacked ? styles.slotUnder : styles.slot}>
-                  {/* Beside the sentence, a hairline before each; under it, words on its column with no rule. */}
-                  {stacked ? null : <View style={[styles.rule, { backgroundColor: c.line }]} />}
-                  <UnderContext.Provider value={stacked}>{action}</UnderContext.Provider>
-                </View>
-              ))}
+              <UnderContext.Provider value={stacked}>
+                {list.map((action, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the actions in order, each after its hairline
+                  <View key={i} style={stacked ? styles.slotUnder : styles.slot}>
+                    {/* Beside the sentence, a hairline before each; under it, words on its column with no rule. */}
+                    {stacked ? null : <View style={[styles.rule, { backgroundColor: c.line }]} />}
+                    {action}
+                  </View>
+                ))}
+              </UnderContext.Provider>
             </View>
           </View>
         ) : null}
@@ -118,7 +152,7 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
       {below}
     </View>
   );
-}
+});
 
 /** The actions one by one: a fragment's own children, never the fragment as one. */
 function actionsOf(actions: ReactNode): ReactNode[] {
@@ -146,7 +180,7 @@ export interface EventPillActionProps {
 }
 
 /** One action inside an `EventPill` ("Continue", "Add a reason", "Cancel", "Show"), after a hairline. */
-export function EventPillAction({
+export const EventPillAction = memo(function EventPillAction({
   label,
   onPress,
   lead,
@@ -202,13 +236,13 @@ export function EventPillAction({
       ) : null}
     </Pressable>
   );
-}
+});
 
 /** The text an `EventPill` opens, under its frame: the conversation's quiet rule on its left. */
-export function EventPillText({ children }: { children: ReactNode }) {
+export const EventPillText = memo(function EventPillText({ children }: { children: ReactNode }) {
   const { colors: c } = useTheme();
   return <View style={[styles.text, { borderLeftColor: c.line }]}>{children}</View>;
-}
+});
 
 const styles = StyleSheet.create({
   pill: { alignSelf: "stretch", alignItems: "flex-start", gap: 4 },

@@ -107,7 +107,6 @@ export function showActionSheet(
 
 /** The host of `pickOne` and `showActionSheet`, mounted once at the app's root. */
 export function PickerHost() {
-  const { t } = useTranslation();
   const [ask, setAsk] = useState<Pending | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -135,16 +134,57 @@ export function PickerHost() {
     };
   }, []);
 
-  const finish = (key: string | null) => {
-    const pending = current.current;
-    if (!pending) return;
-    current.current = null;
-    // A pick changes its row now; an action waits for the sheet to be gone (it may present something).
-    if (pending.mode === "pick" || key === null) pending.done(key);
-    else after.current = () => pending.done(key);
-    setOpen(false);
-  };
+  // Avoid mounting `<Sheet>` (and its window-dimension / safe-area / Reanimated hooks) at app root while idle.
+  if (!ask && !open) return null;
 
+  return (
+    <PickerSheetBody
+      ask={ask}
+      open={open}
+      query={query}
+      setQuery={setQuery}
+      toggled={toggled}
+      setToggled={setToggled}
+      finish={(key) => {
+        const pending = current.current;
+        if (!pending) return;
+        current.current = null;
+        // A pick changes its row now; an action waits for the sheet to be gone (it may present something).
+        if (pending.mode === "pick" || key === null) pending.done(key);
+        else after.current = () => pending.done(key);
+        setOpen(false);
+      }}
+      onGone={() => {
+        const run = after.current;
+        after.current = null;
+        // A new ask may have come while this one left: it keeps its list.
+        if (!current.current) setAsk(null);
+        run?.();
+      }}
+    />
+  );
+}
+
+function PickerSheetBody({
+  ask,
+  open,
+  query,
+  setQuery,
+  toggled,
+  setToggled,
+  finish,
+  onGone,
+}: {
+  ask: Pending | null;
+  open: boolean;
+  query: string;
+  setQuery: (next: string) => void;
+  toggled: boolean;
+  setToggled: (next: boolean) => void;
+  finish: (key: string | null) => void;
+  onGone: () => void;
+}) {
+  const { t } = useTranslation();
   const options = ask?.options ?? [];
   const searchable = Boolean(ask) && ask?.mode === "pick" && (ask.search ?? options.length >= SEARCH_FROM);
   const typed = query.trim();
@@ -193,18 +233,7 @@ export function PickerHost() {
   ) : null;
 
   return (
-    <Sheet
-      open={open}
-      onClose={() => finish(null)}
-      header={bar}
-      onGone={() => {
-        const run = after.current;
-        after.current = null;
-        // A new ask may have come while this one left: it keeps its list.
-        if (!current.current) setAsk(null);
-        run?.();
-      }}
-    >
+    <Sheet open={open} onClose={() => finish(null)} header={bar} onGone={onGone}>
       {ask ? (
         <GroupedList>
           {shown.map((o) => {

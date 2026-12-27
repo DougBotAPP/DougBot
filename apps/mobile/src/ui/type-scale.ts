@@ -98,26 +98,70 @@ export function typeStyle(os: OS, style: TypeStyle, fontWeight?: Weight): TypeMe
   return fontWeight ? { ...base, fontWeight } : base;
 }
 
+const TABULAR: ["tabular-nums"] = ["tabular-nums"];
+
+type CountStyleValue = {
+  fontSize: number;
+  lineHeight: number;
+  fontWeight: Weight;
+  fontVariant: ["tabular-nums"];
+};
+
+const countStyleByWeight = new Map<Weight, Map<number, CountStyleValue>>();
+const semiboldCountStyleCache = new Map<number, CountStyleValue>();
+countStyleByWeight.set(weights.semibold, semiboldCountStyleCache);
+
 /**
  * A number in the chrome (unread badges, section counts, times, "expira em", the undo countdown): the system
  * font, semibold, tabular figures so it doesn't jump as it changes. Doto is only for a rare hero number.
  */
-export function countStyle(fontSize: number, fontWeight: Weight = weights.semibold) {
-  return {
+export function countStyle(fontSize: number, fontWeight: Weight = weights.semibold): CountStyleValue {
+  let bucket = fontWeight === weights.semibold ? semiboldCountStyleCache : countStyleByWeight.get(fontWeight);
+  if (!bucket) {
+    bucket = new Map();
+    countStyleByWeight.set(fontWeight, bucket);
+  }
+  const cached = bucket.get(fontSize);
+  if (cached) return cached;
+  const value: CountStyleValue = {
     fontSize,
     lineHeight: Math.round(fontSize * 1.2),
     fontWeight,
-    fontVariant: ["tabular-nums"] as ["tabular-nums"],
+    fontVariant: TABULAR,
   };
+  if (bucket.size >= 64) bucket.clear();
+  bucket.set(fontSize, value);
+  return value;
 }
+
+type CountBadgeValue = {
+  box: {
+    minWidth: number;
+    minHeight: number;
+    paddingHorizontal: number;
+    borderRadius: number;
+    alignItems: "center";
+    justifyContent: "center";
+  };
+  text: {
+    lineHeight: number;
+    includeFontPadding: boolean;
+    textAlign: "center";
+    textAlignVertical: "center";
+  };
+};
+
+const countBadgeCache = new Map<number, CountBadgeValue>();
 
 /**
  * A count on a pill (`<Count inverted />`: unread badges, tab badges): one line exactly the pill's height, centered
  * both ways, so "1", "12" and "99+" sit in its middle. Android's extra font padding off, or the figures sit low.
  */
-export function countBadge(fontSize: number) {
+export function countBadge(fontSize: number): CountBadgeValue {
+  const cached = countBadgeCache.get(fontSize);
+  if (cached) return cached;
   const height = Math.round(fontSize * 1.55);
-  return {
+  const value: CountBadgeValue = {
     box: {
       minWidth: height,
       // Not a fixed height: the line grows with the person's text size (up to the chrome's cap) and the pill with it.
@@ -134,6 +178,9 @@ export function countBadge(fontSize: number) {
       textAlignVertical: "center" as const,
     },
   };
+  if (countBadgeCache.size >= 64) countBadgeCache.clear();
+  countBadgeCache.set(fontSize, value);
+  return value;
 }
 
 /**
