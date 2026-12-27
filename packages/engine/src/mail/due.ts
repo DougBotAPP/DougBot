@@ -1,9 +1,10 @@
-import type { PubSub } from "@dougbot/adapters";
+import type { MailProvider, PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { canTalkTo, speakerOf } from "../audience";
 import { reviewOwner } from "../connection-review";
 import { sha256 } from "../crypto";
 import { openPersonAgentDm } from "../dms";
+import { NotFoundError } from "../errors";
 import { publishMessageCreated } from "../events";
 import { checkGuardrailPause } from "../guardrails";
 import { insertMessageWithRuns, messageView } from "../messages";
@@ -17,7 +18,7 @@ import { resolveProactivity } from "../ronda";
 import { isRondaTarget, type RondaSignal } from "../ronda-changes";
 import { localDate } from "../rrule";
 import { standingRefusal } from "../standing";
-import { type MailDeps, mailboxAddresses, openAccount } from "./accounts";
+import { type MailAccountRow, type MailDeps, mailboxAddresses, openMailProvider } from "./accounts";
 import { senderName } from "./attention";
 import {
   canReadBody,
@@ -89,10 +90,41 @@ function words(row: FollowUp, now: Date, zone: string, pt: boolean, firstName?: 
 }
 
 // A slot isn't a permanent grant. Recheck before any provider I/O and after that I/O, inside the delivery transaction.
+// Project only non-TOAST columns (skipping `routines.prompt`, `agents.instructions`, `mail_accounts.secret_ciphertext`).
 async function authority(db: Executor, row: FollowUp, lock = false) {
   const { org_id: orgId, user_id: userId, agent_id: agentId, account_id: accountId } = row;
   const [result] = await db
-    .select({ routine: routines, agent: agents, account: mailAccounts })
+    .select({
+      routine: {
+        id: routines.id,
+        name: routines.name,
+        active: routines.active,
+        deletedAt: routines.deletedAt,
+        target: routines.target,
+        proactivity: routines.proactivity,
+      },
+      agent: {
+        id: agents.id,
+        deletedAt: agents.deletedAt,
+        archivedAt: agents.archivedAt,
+        proactivity: agents.proactivity,
+        ownerUserId: agents.ownerUserId,
+      },
+      account: {
+        id: mailAccounts.id,
+        orgId: mailAccounts.orgId,
+        provider: mailAccounts.provider,
+        via: mailAccounts.via,
+        address: mailAccounts.address,
+        aliases: mailAccounts.aliases,
+        status: mailAccounts.status,
+        revokedAt: mailAccounts.revokedAt,
+        createdByUserId: mailAccounts.createdByUserId,
+        offActions: mailAccounts.offActions,
+        askActions: mailAccounts.askActions,
+        sentFolder: mailAccounts.sentFolder,
+      },
+    })
     .from(routines)
     .innerJoin(agents, and(eq(agents.orgId, orgId), eq(agents.id, agentId)))
     .innerJoin(mailAccounts, and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.id, accountId)))
@@ -105,7 +137,10 @@ async function authority(db: Executor, row: FollowUp, lock = false) {
       ),
     );
   if (!result) return null;
-  const { routine, agent, account } = result;
+  const { routine, agent } = result;
+  // Projected subset of `MailAccountRow`: `readableMail`/`canReadBody`/`ownMail`/`inspectMail`/`rememberAppointment`
+  // only read these non-TOAST columns; mailbox opens load credentials once per account via `openMailProvider`.
+  const account = result.account as MailAccountRow;
   if (
     !routine.active ||
     routine.deletedAt ||
@@ -124,22 +159,30 @@ async function authority(db: Executor, row: FollowUp, lock = false) {
     (pro.sources.mailAccounts?.length && !pro.sources.mailAccounts.includes(accountId))
   )
     return null;
+  const needsReviewOwner = !isRondaTarget(routine.target);
+  if (needsReviewOwner && routine.proactivity?.reviewId !== accountId) return null;
+  const [ownerOk, member, standing, paused, settings, sources] = await Promise.all([
+    needsReviewOwner ? reviewOwner(db, orgId, userId, accountId, agentId) : Promise.resolve(true),
+    getMembership(db, userId, orgId),
+    standingRefusal(db, orgId, agentId),
+    checkGuardrailPause(db, orgId, { agentId, personWaiting: false }),
+    proactiveSettings(db, orgId, userId, lock).catch((error) => {
+      if (error instanceof NotFoundError) return null;
+      throw error;
+    }),
+    currentSources(db, orgId, userId, [{ id: row.id, agentId, sourceRef: row.source_ref }]),
+  ]);
   if (
-    !isRondaTarget(routine.target) &&
-    (routine.proactivity?.reviewId !== accountId || !(await reviewOwner(db, orgId, userId, accountId, agentId)))
-  )
-    return null;
-  const member = await getMembership(db, userId, orgId);
-  if (
+    !ownerOk ||
     !member ||
+    !settings ||
     !can(member, "read") ||
     !can(member, "post") ||
     !canTalkTo(agent, userId, speakerOf(member)) ||
-    (await standingRefusal(db, orgId, agentId)) ||
-    (await checkGuardrailPause(db, orgId, { agentId, personWaiting: false }))
+    standing ||
+    paused
   )
     return null;
-  const settings = await proactiveSettings(db, orgId, userId, lock);
   const { prefs } = settings;
   if (
     !prefs.enabled ||
@@ -148,110 +191,113 @@ async function authority(db: Executor, row: FollowUp, lock = false) {
     settings.declined.includes(accountId)
   )
     return null;
-  if (!(await currentSources(db, orgId, userId, [{ id: row.id, agentId, sourceRef: row.source_ref }])).has(row.id))
-    return null;
+  if (!sources.has(row.id)) return null;
   return { settings, account, routine };
 }
 
-async function verified(deps: Deps, row: FollowUp, now: Date) {
+type ProviderLoader = (orgId: string, accountId: string) => Promise<MailProvider>;
+
+async function verified(deps: Deps, row: FollowUp, now: Date, loadProvider: ProviderLoader) {
   const { db } = deps;
   const auth = await authority(db, row);
   if (!auth) return "stop";
   const { account, settings } = auth;
   const { zone, prefs } = settings;
   const { org_id: orgId, user_id: personId, agent_id: agentId } = row;
+  const needsInterrupt = prefs.topics[followTopic(row.facts.kind)] === "instant";
+  const [interruptOk, policy] = await Promise.all([
+    needsInterrupt ? canInterrupt(db, orgId, personId, settings, now, true) : Promise.resolve(true),
+    agentMailPolicy(db, orgId, agentId, account.id),
+  ]);
+  if (!interruptOk) return "later";
+  const provider = await loadProvider(orgId, account.id);
+  const original = await provider.read(row.message_key);
   if (
-    prefs.topics[followTopic(row.facts.kind)] === "instant" &&
-    !(await canInterrupt(db, orgId, personId, settings, now, true))
+    !original.from ||
+    !isEmailAddress(original.from.address) ||
+    senderKey(original) !== row.sender_key ||
+    original.id !== row.message_key ||
+    messageRefusal(policy, original, now) ||
+    outsideInbox(original)
   )
-    return "later";
-  const policy = await agentMailPolicy(db, orgId, agentId, account.id);
-  const provider = await openAccount(deps, account);
-  try {
-    const original = await provider.read(row.message_key);
-    if (
-      !original.from ||
-      !isEmailAddress(original.from.address) ||
-      senderKey(original) !== row.sender_key ||
-      original.id !== row.message_key ||
-      messageRefusal(policy, original, now) ||
-      outsideInbox(original)
-    )
-      return "stop";
-    const observed = +new Date(row.observed_at);
-    // A clipped preview may omit a second time, a tentative status or a qualification.
-    // Never ring on the preview alone, even if a bounded scan ran out of full reads.
-    const current = await confirmedDetails(provider, original, zone);
-    if (
-      !current?.at ||
-      current.kind !== row.facts.kind ||
-      current.state === "cancelled" ||
-      +current.at !== +new Date(row.starts_at)
-    )
-      return "stop";
-    const since = new Date(observed).toISOString().slice(0, 10);
-    // Catch a last-minute cancellation, even after the day's last regular inbox sweep.
-    const recent = await provider.search({ from: original.from.address, since, limit: 25 });
-    const q = {
-      orgId,
-      personId,
-      agentId,
-      now,
-      schedule: {
-        routineId: row.routine_id,
-        runId: row.run_id,
-        zone,
-        declined: settings.declined,
-        startHour: prefs.startHour,
-        endHour: prefs.endHour,
-      },
-    };
-    const budget = { left: 5 };
-    for (const m of [...recent].reverse()) {
-      if (Date.parse(m.date) <= observed || Date.parse(m.date) > +now || senderKey(m) !== row.sender_key) continue;
-      const fact = await inspectMail(account, provider, policy, m, q, budget);
-      if (fact?.kind === row.facts.kind) await rememberAppointment(db, q, account, policy, m, fact);
-    }
-    if (row.facts.kind === "deadline") {
-      const sent =
-        account.sentFolder ||
-        (account.provider === "gmail" ? "SENT" : account.provider === "outlook" ? "sentitems" : null);
-      if (!sent) return "stop";
-      if (policy.folders.length && !policy.folders.includes("ALL") && !policy.folders.includes(sent)) return "stop";
-      if (
-        policy.senders.length &&
-        !mailboxAddresses(account).every((address) => matchesAddressRules(policy.senders, address))
-      )
-        return "stop";
-      const replies = await provider.search({ folder: sent, to: original.from.address, since, limit: 25 });
-      const subject = (s: string) =>
-        s
-          .toLowerCase()
-          .replace(/^(?:(?:re|res|aw):\s*)+/i, "")
-          .trim();
-      if (
-        replies.some(
-          (m) =>
-            ownMail(account, m) &&
-            !messageRefusal(policy, m, now) &&
-            Date.parse(m.date) > observed &&
-            (row.thread_key && m.threadId
-              ? threadKey(m) === row.thread_key
-              : !!original.subject && subject(m.subject) === subject(original.subject)),
-        )
-      )
-        return "stop";
-    }
-    const { at: _, previousAt: _previous, reference: _reference, ...facts } = current;
-    return { facts, firstName: senderName(original.from.name?.trim() ?? "") };
-  } finally {
-    await provider.close().catch(() => {});
+    return "stop";
+  const observed = +new Date(row.observed_at);
+  // A clipped preview may omit a second time, a tentative status or a qualification.
+  // Never ring on the preview alone, even if a bounded scan ran out of full reads.
+  const current = await confirmedDetails(provider, original, zone);
+  if (
+    !current?.at ||
+    current.kind !== row.facts.kind ||
+    current.state === "cancelled" ||
+    +current.at !== +new Date(row.starts_at)
+  )
+    return "stop";
+  const since = new Date(observed).toISOString().slice(0, 10);
+  const sentFolder =
+    row.facts.kind === "deadline"
+      ? account.sentFolder ||
+        (account.provider === "gmail" ? "SENT" : account.provider === "outlook" ? "sentitems" : null)
+      : null;
+  const canSearchSent =
+    row.facts.kind === "deadline" &&
+    Boolean(sentFolder) &&
+    (!policy.folders.length || policy.folders.includes("ALL") || policy.folders.includes(sentFolder as string)) &&
+    (!policy.senders.length ||
+      mailboxAddresses(account).every((address) => matchesAddressRules(policy.senders, address)));
+  // Catch a last-minute cancellation, even after the day's last regular inbox sweep, and check sent replies in parallel.
+  const [recent, replies] = await Promise.all([
+    provider.search({ from: original.from.address, since, limit: 25 }),
+    canSearchSent && sentFolder
+      ? provider.search({ folder: sentFolder, to: original.from.address, since, limit: 25 })
+      : Promise.resolve(null),
+  ]);
+  const q = {
+    orgId,
+    personId,
+    agentId,
+    now,
+    schedule: {
+      routineId: row.routine_id,
+      runId: row.run_id,
+      zone,
+      declined: settings.declined,
+      startHour: prefs.startHour,
+      endHour: prefs.endHour,
+    },
+  };
+  const budget = { left: 5 };
+  for (const m of [...recent].reverse()) {
+    if (Date.parse(m.date) <= observed || Date.parse(m.date) > +now || senderKey(m) !== row.sender_key) continue;
+    const fact = await inspectMail(account, provider, policy, m, q, budget);
+    if (fact?.kind === row.facts.kind) await rememberAppointment(db, q, account, policy, m, fact);
   }
+  if (row.facts.kind === "deadline") {
+    if (!canSearchSent || !replies) return "stop";
+    const subject = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/^(?:(?:re|res|aw):\s*)+/i, "")
+        .trim();
+    if (
+      replies.some(
+        (m) =>
+          ownMail(account, m) &&
+          !messageRefusal(policy, m, now) &&
+          Date.parse(m.date) > observed &&
+          (row.thread_key && m.threadId
+            ? threadKey(m) === row.thread_key
+            : !!original.subject && subject(m.subject) === subject(original.subject)),
+      )
+    )
+      return "stop";
+  }
+  const { at: _, previousAt: _previous, reference: _reference, ...facts } = current;
+  return { facts, firstName: senderName(original.from.name?.trim() ?? "") };
 }
 
-async function deliver(deps: Deps, row: FollowUp, now: Date) {
+async function deliver(deps: Deps, row: FollowUp, now: Date, loadProvider: ProviderLoader) {
   const { org_id: orgId, user_id: userId, agent_id: agentId, routine_id: routineId, run_id: runId } = row;
-  const check = await verified(deps, row, now);
+  const check = await verified(deps, row, now, loadProvider);
   if (check === "later") return false;
   const message = await deps.db.transaction(async (tx) => {
     // A concurrent reschedule or cancellation invalidates this exact claim.
@@ -339,17 +385,41 @@ export async function remindMailFollowUps(deps: Deps, now = new Date()) {
    select id from mail_follow_ups where due_at<=${now} and starts_at>${now} order by due_at limit 40 for update skip locked
  ) returning *`),
   );
+  // Group leased follow-ups by (org_id, account_id) so each mailbox is opened at most once per tick
+  // (lazily, only after authority and quiet-hour checks pass for an item in that group).
+  const byAccount = new Map<string, FollowUp[]>();
+  for (const item of leased) {
+    const key = `${item.org_id}:${item.account_id}`;
+    let group = byAccount.get(key);
+    if (!group) {
+      group = [];
+      byAccount.set(key, group);
+    }
+    group.push(item);
+  }
+  const groups = [...byAccount.values()];
   let sent = 0,
     failed = 0;
   const run = async () => {
-    for (let item = leased.pop(); item; item = leased.pop()) {
+    for (let group = groups.pop(); group; group = groups.pop()) {
+      const slot: { provider: MailProvider | null } = { provider: null };
+      const loadProvider: ProviderLoader = async (orgId, accountId) => {
+        if (!slot.provider) slot.provider = await openMailProvider(deps, orgId, accountId);
+        return slot.provider;
+      };
       try {
-        if (await deliver(deps, item, now)) sent++;
-      } catch {
-        failed++;
-      } // Retry an unreachable provider after the lease. Never log email or authentication data.
+        for (const item of group) {
+          try {
+            if (await deliver(deps, item, now, loadProvider)) sent++;
+          } catch {
+            failed++;
+          } // Retry an unreachable provider after the lease. Never log email or authentication data.
+        }
+      } finally {
+        await slot.provider?.close().catch(() => {});
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, leased.length) }, run));
+  await Promise.all(Array.from({ length: Math.min(4, groups.length) }, run));
   return { sent, failed };
 }

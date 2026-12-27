@@ -9,7 +9,7 @@ import {
   type PushSender,
 } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
-import { createTestDatabase } from "@dougbot/db/testing";
+import { createTestDatabase, statementsDuring } from "@dougbot/db/testing";
 import { createLocalKeyWrapper, sha256 } from "../src/crypto";
 import { ValidationError } from "../src/errors";
 import {
@@ -20,7 +20,7 @@ import {
   registerRelayInstance,
   relaySend,
 } from "../src/push-relay";
-import { relayCredentials } from "../src/push-relay-client";
+import { RELAY_CREDENTIALS_TTL_MS, relayCredentials } from "../src/push-relay-client";
 
 const { pushRelayInstances, instancePush } = schema;
 
@@ -307,5 +307,53 @@ describe("relay credentials", () => {
     await creds.clear();
     const [row] = await db.select().from(instancePush).where(eq(instancePush.id, 1));
     expect(row?.updatedAt.getTime()).toBe(made.getTime());
+  });
+
+  test("caches opened credentials for 60s with single-flight deduplication and invalidates on save/clear", async () => {
+    const local = createLocalKeyWrapper(SECRET);
+    let unwraps = 0;
+    const counting = (): KeyWrapper[] => [
+      {
+        id: local.id,
+        wrap: local.wrap,
+        unwrap: async (blob, aad) => {
+          unwraps++;
+          return local.unwrap(blob, aad);
+        },
+      },
+    ];
+    let clock = 1_000_000;
+    const creds = relayCredentials(db, counting, URL_A, () => clock);
+    await creds.save({ instanceId: "inst-1", secret: "s1" });
+
+    // Concurrent cold reads share a single DB SELECT + AES-GCM unwrap.
+    const coldSql = await statementsDuring(async () => {
+      const results = await Promise.all(Array.from({ length: 10 }, () => creds.get()));
+      for (const r of results) expect(r).toEqual({ instanceId: "inst-1", secret: "s1" });
+    });
+    expect(coldSql.filter((s) => s.includes("instance_push"))).toHaveLength(1);
+    expect(unwraps).toBe(1);
+
+    // Subsequent reads within TTL hit memory with zero SQL and zero unwraps.
+    clock += RELAY_CREDENTIALS_TTL_MS - 1;
+    const warmSql = await statementsDuring(async () => {
+      for (let i = 0; i < 20; i++) expect(await creds.get()).toEqual({ instanceId: "inst-1", secret: "s1" });
+    });
+    expect(warmSql).toHaveLength(0);
+    expect(unwraps).toBe(1);
+
+    // After TTL expires, next read reloads from DB.
+    clock += 1;
+    expect(await creds.get()).toEqual({ instanceId: "inst-1", secret: "s1" });
+    expect(unwraps).toBe(2);
+
+    // save() invalidates immediately so new credentials are visible without waiting for TTL.
+    await creds.save({ instanceId: "inst-2", secret: "s2" });
+    expect(await creds.get()).toEqual({ instanceId: "inst-2", secret: "s2" });
+    expect(unwraps).toBe(3);
+
+    // clear() invalidates immediately.
+    await creds.clear();
+    expect(await creds.get()).toBeNull();
   });
 });

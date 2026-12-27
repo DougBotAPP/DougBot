@@ -11,6 +11,8 @@ import {
   drainOutbox,
   EMPTY_COMPACTION_STATE,
   effectiveWindow,
+  ensureBrainSession,
+  loadLatestConversationBrainSession,
   type MachineStatus,
   onCompactionResult,
   onProviderRetry,
@@ -631,5 +633,125 @@ describe("executor integration with PGlite", () => {
     const [cleared] = await f.db.select().from(schema.brainSessions).where(eq(schema.brainSessions.id, bs.id));
     expect(cleared?.compactionPending).toBe(false);
     expect(cleared?.compactionInstructions).toBeNull();
+  });
+
+  test("loadLatestConversationBrainSession UNION ALL matches main-channel, agentId, since, and threadRootId semantics", async () => {
+    f = await setup();
+    const [otherAgent] = await f.db
+      .insert(schema.agents)
+      .values({ orgId: f.org.id, name: "Ops", handle: "ops", model: f.agent.model })
+      .returning();
+    const t0 = new Date("2026-12-01T10:00:00Z");
+    const t1 = new Date("2026-12-01T11:00:00Z");
+    const t2 = new Date("2026-12-01T12:00:00Z");
+    const t3 = new Date("2026-12-01T13:00:00Z");
+    const threadRoot = Bun.randomUUIDv7();
+    const mainMsg = Bun.randomUUIDv7();
+
+    // Main session with threadRootId = null (t0)
+    await ensureBrainSession(
+      f.db,
+      {
+        id: "bs-null-root",
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: null,
+        provider: "claude_code",
+        machineId: null,
+        accountId: null,
+      },
+      t0,
+    );
+    // Main-channel session started on a message root (thread_root_id = trigger_message_id, !replyInThread, !background) (t1)
+    await ensureBrainSession(
+      f.db,
+      {
+        id: "bs-main-run",
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: mainMsg,
+        provider: "claude_code",
+        machineId: null,
+        accountId: null,
+      },
+      t1,
+    );
+    await f.db.insert(schema.agentRuns).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      triggerMessageId: mainMsg,
+      threadRootId: mainMsg,
+      brainSessionId: "bs-main-run",
+      trigger: "mention",
+      hop: 0,
+      status: "done",
+      replyInThread: false,
+      background: false,
+      createdAt: t1,
+    });
+    // Thread-only session (newer at t2, must NOT match main conversation)
+    await ensureBrainSession(
+      f.db,
+      {
+        id: "bs-thread-only",
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: threadRoot,
+        provider: "claude_code",
+        machineId: null,
+        accountId: null,
+      },
+      t2,
+    );
+    await f.db.insert(schema.agentRuns).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      triggerMessageId: Bun.randomUUIDv7(),
+      threadRootId: threadRoot,
+      brainSessionId: "bs-thread-only",
+      trigger: "mention",
+      hop: 0,
+      status: "done",
+      replyInThread: true,
+      background: false,
+      createdAt: t2,
+    });
+    // Another agent's null-root main session (newest at t3)
+    await ensureBrainSession(
+      f.db,
+      {
+        id: "bs-other-agent",
+        orgId: f.org.id,
+        agentId: otherAgent?.id as string,
+        channelId: f.general.id,
+        threadRootId: null,
+        provider: "claude_code",
+        machineId: null,
+        accountId: null,
+      },
+      t3,
+    );
+
+    // Without agentId: picks newest main session across agents (bs-other-agent at t3).
+    expect((await loadLatestConversationBrainSession(f.db, f.org.id, f.general.id))?.id).toBe("bs-other-agent");
+    // Scoped to f.agent: picks bs-main-run (t1 > t0), skipping bs-thread-only (t2).
+    expect((await loadLatestConversationBrainSession(f.db, f.org.id, f.general.id, { agentId: f.agent.id }))?.id).toBe(
+      "bs-main-run",
+    );
+    // With `since` after bs-main-run (t1), only thread_root_id IS NULL (bs-null-root) qualifies for f.agent.
+    expect(
+      (await loadLatestConversationBrainSession(f.db, f.org.id, f.general.id, { agentId: f.agent.id, since: t2 }))?.id,
+    ).toBe("bs-null-root");
+    // Explicit threadRootId returns bs-thread-only.
+    expect(
+      (await loadLatestConversationBrainSession(f.db, f.org.id, f.general.id, { threadRootId: threadRoot }))?.id,
+    ).toBe("bs-thread-only");
+    // Empty channel returns null.
+    expect(await loadLatestConversationBrainSession(f.db, f.org.id, Bun.randomUUIDv7())).toBeNull();
   });
 });

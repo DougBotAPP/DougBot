@@ -34,5 +34,14 @@ export const PUSH: Record<AppLocale, Partial<PushStrings>> = {
   ru,
 };
 
+const mergedStrings = new Map<AppLocale, { src: Partial<PushStrings>; strings: PushStrings }>();
+
 /** A language's push words, English where it has none. */
-export const pushStrings = (locale: AppLocale): PushStrings => ({ ...en, ...PUSH[locale] });
+export const pushStrings = (locale: AppLocale): PushStrings => {
+  const src = PUSH[locale];
+  const hit = mergedStrings.get(locale);
+  if (hit && hit.src === src) return hit.strings;
+  const strings = src === en ? en : { ...en, ...src };
+  mergedStrings.set(locale, { src, strings });
+  return strings;
+};

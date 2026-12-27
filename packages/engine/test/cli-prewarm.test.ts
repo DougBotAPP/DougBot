@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { BRAIN_PREWARM_PROTOCOL, FIRST_TURN_PREWARM_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { addChannelMember, createJobHandlers, drainOutbox, startSession } from "../src";
 import { createCliPrewarm, PREWARM_EVERY_MS, PREWARM_RECENT_MS } from "../src/cli-prewarm";
 import { reserveFirstTurn, takeFirstTurn } from "../src/cli-session/first-turn";
@@ -373,4 +374,41 @@ test("a person back in the DM the next morning: a session that last answered 14 
   await f.db.update(schema.agentCliSessions).set({ lastTurnAt: new Date(Date.now() - PREWARM_RECENT_MS - 60_000) });
   expect(await createCliPrewarm({ db: f.db, hub }).typing(where)).toBe(0);
   expect(calls).toHaveLength(1);
+});
+
+test("canWarmAgent bounds messages EXISTS by UUIDv7 created_at and DM query filters agent_id", async () => {
+  f = await setup();
+  const fx = f;
+  const machineId = await cliAgent(fx);
+  const root = await post(fx, "Thread root");
+  await session(fx, root.id, { machineId });
+  const { hub } = fakeHub();
+
+  const mentionStmts = await statementsDuring(async () => {
+    const sent = await createCliPrewarm({ db: fx.db, hub }).typing({
+      orgId: fx.org.id,
+      channelId: fx.general.id,
+      threadId: root.id,
+      mention: { userId: fx.owner.id, agentId: fx.agent.id },
+    });
+    expect(sent).toBe(1);
+  });
+  const existsStmt = mentionStmts.find((s) => s.includes('from "messages"') && s.includes("exists("));
+  expect(existsStmt).toBeDefined();
+  expect(existsStmt).toContain('"created_at" >=');
+  expect(existsStmt).toContain('"created_at" <=');
+
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, fx.agent.id);
+  await session(fx, dm.id, { machineId, sessionId: "dm-sess" });
+  const dmStmts = await statementsDuring(async () => {
+    const sent = await createCliPrewarm({ db: fx.db, hub }).typing({
+      orgId: fx.org.id,
+      channelId: dm.id,
+      threadId: null,
+    });
+    expect(sent).toBe(1);
+  });
+  const cliSessStmt = dmStmts.find((s) => s.includes('from "agent_cli_sessions"'));
+  expect(cliSessStmt).toBeDefined();
+  expect(cliSessStmt).toContain('"agent_cli_sessions"."agent_id" =');
 });

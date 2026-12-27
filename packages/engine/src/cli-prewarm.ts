@@ -65,6 +65,17 @@ export interface CliPrewarm {
   typing(where: TypingIn): Promise<number>;
 }
 
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const THREAD_PARTITION_PAD_MS = 15 * 60_000;
+
+/** Extracts a bounded `[ts - 15m, ts + 15m]` window from a UUIDv7 so Postgres prunes monthly `messages` partitions. */
+function threadIdWindow(id: string): { from: Date; to: Date } | null {
+  if (!UUIDV7_RE.test(id)) return null;
+  const ms = Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+  if (!Number.isFinite(ms) || ms < 1_577_836_800_000) return null;
+  return { from: new Date(ms - THREAD_PARTITION_PAD_MS), to: new Date(ms + THREAD_PARTITION_PAD_MS) };
+}
+
 async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<TypingIn["mention"]>) {
   const { agentId, userId } = mention;
   const { orgId, channelId, threadId } = where;
@@ -79,6 +90,7 @@ async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<
     return false;
   // A hint cannot name an agent from outside this channel, or another channel's session as a thread.
   const { agents, channelMembers, messages } = schema;
+  const threadWin = threadId ? threadIdWindow(threadId) : null;
   const [present] = await db
     .select(ACCESS_COLUMNS)
     .from(channelMembers)
@@ -97,6 +109,7 @@ async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<
         threadId
           ? sql`exists(select 1 from ${messages} where ${messages.orgId} = ${orgId}::uuid
               and ${messages.channelId} = ${channelId}::uuid and ${messages.id} = ${threadId}::uuid
+              ${threadWin ? sql`and ${messages.createdAt} >= ${threadWin.from} and ${messages.createdAt} <= ${threadWin.to}` : sql``}
               and ${messages.threadId} is null and ${messages.deletedAt} is null)`
           : undefined,
       ),
@@ -134,6 +147,7 @@ export function createCliPrewarm(deps: {
         if (asked.size <= ASKED_KEPT) break;
         asked.delete(old);
       }
+      let dmAgentId: string | null = null;
       if (mention) {
         if (!(await canWarmAgent(deps.db, where, mention).catch(() => false))) return 0;
       } else {
@@ -156,6 +170,7 @@ export function createCliPrewarm(deps: {
             ),
           );
         if (!dm || Number(dm.people) > 1 || Number(dm.agents) !== 1) return 0;
+        dmAgentId = dm.agent;
         if (dm.agent && dm.person && where.personId === dm.person) recipient = { userId: dm.person, agentId: dm.agent };
       }
       const s = schema.agentCliSessions;
@@ -185,7 +200,10 @@ export function createCliPrewarm(deps: {
                     where cs.org_id = ${where.orgId}::uuid and cs.channel_id = ${where.channelId}::uuid
                       and cs.started_at > ${s.createdAt})`,
                 )
-              : inArray(s.conversation, [...new Set([conversation, where.channelId])]),
+              : and(
+                  ...(dmAgentId ? [eq(s.agentId, dmAgentId)] : []),
+                  inArray(s.conversation, [...new Set([conversation, where.channelId])]),
+                ),
             eq(schema.agents.orgId, where.orgId),
             isNull(schema.agents.operatorHoldAt),
             sql`((${s.brain} = 'claude_code' and ${schema.agents.brain} <> 'codex') or (
@@ -227,11 +245,14 @@ export function createCliPrewarm(deps: {
           status.protocol < CODEX_PREWARM_PROTOCOL ||
           !ownSignInServes({ pairedByUserId: status.pairedByUserId ?? null }, agent.ownerUserId) ||
           !ownSignInProven(status.executors, "codex") ||
-          computerBrainUnavailable("codex", machineId, status, at) ||
-          !(await planThinksFor(deps.db, { orgId, ownerUserId: agent.ownerUserId }, machineId, undefined)) ||
-          (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "codex"))?.enabled
+          computerBrainUnavailable("codex", machineId, status, at)
         )
           return 0;
+        const [canPlan, mcpPolicy] = await Promise.all([
+          planThinksFor(deps.db, { orgId, ownerUserId: agent.ownerUserId }, machineId, undefined),
+          cliMcpPolicyForTurn(deps.db, orgId, machineId, "codex"),
+        ]);
+        if (!canPlan || mcpPolicy?.enabled) return 0;
         const session =
           agent.sessionId ??
           reserveFirstTurn(
@@ -303,22 +324,25 @@ export function createCliPrewarm(deps: {
           !ownSignInServes({ pairedByUserId: status.pairedByUserId ?? null }, agent.ownerUserId) ||
           !supportsDeferredSystem(status.executors?.claude?.version) ||
           !ownSignInProven(status.executors, "claude_code") ||
-          computerBrainUnavailable("claude_code", machineId, status, at) ||
-          !(await planThinksFor(deps.db, agent, machineId, undefined))
+          computerBrainUnavailable("claude_code", machineId, status, at)
         )
           return 0;
         const chat = isRightHand(agent);
-        if (!chat && (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "claude"))?.enabled) return 0;
+        const own = { kind: "claude_code" as const, model: brainModelFor("claude_code", agent) };
+        const checkFullText = !chat && Boolean(deps.toolsOnDemand) && !isT3CoderAgent(agent);
+        const [canPlan, mcpPolicy, hasFullText, smallPlan] = await Promise.all([
+          planThinksFor(deps.db, agent, machineId, undefined),
+          chat ? Promise.resolve(null) : cliMcpPolicyForTurn(deps.db, orgId, machineId, "claude"),
+          checkFullText
+            ? fullTextAtHand(deps.db, { orgId, agentId, conversations: [conversation, channelId] }, new Date(at))
+            : Promise.resolve(false),
+          rightHandOnSmallPlan(deps.db, agent, { kind: own.kind, machineId }),
+        ]);
+        if (!canPlan || (!chat && mcpPolicy?.enabled)) return 0;
         // As the turn itself will be: the short toolbox only while the agent's full text isn't at hand.
-        const readAnswer =
-          !chat &&
-          deps.toolsOnDemand &&
-          !isT3CoderAgent(agent) &&
-          !(await fullTextAtHand(deps.db, { orgId, agentId, conversations: [conversation, channelId] }, new Date(at)));
+        const readAnswer = checkFullText && !hasFullText;
         // What the turn itself will ask for: the runner keeps an empty process only for the same model, effort and
         // speed, and "Automático" is none of them until it is resolved.
-        const own = { kind: "claude_code" as const, model: brainModelFor("claude_code", agent) };
-        const smallPlan = await rightHandOnSmallPlan(deps.db, agent, { kind: own.kind, machineId });
         const auto = autoApplied(agent, own, pinnedPlanChoice(own.kind, smallPlan), "anthropic");
         const model = auto.brainModel ?? own.model;
         const speed = brainSpeedFor(agent, { ...own, model }, { background: false, workId: null }, false);
@@ -354,24 +378,24 @@ export function createCliPrewarm(deps: {
         (a, b) => Number(b.conversation === conversation) - Number(a.conversation === conversation),
       ))
         if (!picked.has(row.agentId) && picked.size < PREWARM_AGENTS) picked.set(row.agentId, row);
+      const results = await Promise.all(
+        [...picked.values()].map(async (row) => {
+          if (row.brain === "codex") return warmCodex(row);
+          const status = await deps.hub.status(row.machineId).catch(() => null);
+          if (!status?.online || status.paused || status.protocol < BRAIN_PREWARM_PROTOCOL) return 0;
+          // A head start: whatever the computer answers, the turn starts the process itself as before.
+          void deps.hub
+            .call<"brain.prewarm">(row.machineId, {
+              op: "brain.prewarm",
+              agent: { id: row.agentId, handle: row.handle },
+              session: row.sessionId,
+            })
+            .catch(() => undefined);
+          return 1;
+        }),
+      );
       let sent = 0;
-      for (const row of picked.values()) {
-        if (row.brain === "codex") {
-          sent += await warmCodex(row);
-          continue;
-        }
-        const status = await deps.hub.status(row.machineId).catch(() => null);
-        if (!status?.online || status.paused || status.protocol < BRAIN_PREWARM_PROTOCOL) continue;
-        sent += 1;
-        // A head start: whatever the computer answers, the turn starts the process itself as before.
-        void deps.hub
-          .call<"brain.prewarm">(row.machineId, {
-            op: "brain.prewarm",
-            agent: { id: row.agentId, handle: row.handle },
-            session: row.sessionId,
-          })
-          .catch(() => undefined);
-      }
+      for (const n of results) sent += n;
       return sent;
     },
   };

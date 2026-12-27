@@ -471,4 +471,24 @@ describe("reading what GitHub sent", () => {
     ).toEqual({ repo: "acme/app", number: 7, authored: false });
     expect(githubItemOfCall("issue_write", { owner: "acme", repo: "app", method: "update" }, "done")).toBeNull();
   });
+
+  test("namesApp mention detection handles edge cases and short-circuits on large bodies", () => {
+    const mentioned = (body: string, slug = SLUG) =>
+      githubAppEventOf("issue_comment", commentOn(3, body, MEMBER_GH, false), slug)?.mentioned ?? false;
+    expect(mentioned("@agentes-chat start")).toBe(true);
+    expect(mentioned("(@Agentes-Chat) please")).toBe(true);
+    expect(mentioned("Thanks @agentes-chat[bot]!")).toBe(true);
+    expect(mentioned("end @agentes-chat")).toBe(true);
+    expect(mentioned("email@agentes-chat")).toBe(false);
+    expect(mentioned("a/b@agentes-chat")).toBe(false);
+    expect(mentioned("a.b@agentes-chat")).toBe(false);
+    expect(mentioned("a-b@agentes-chat")).toBe(false);
+    expect(mentioned("@@agentes-chat")).toBe(false);
+    expect(mentioned("@agentes-chat-extra")).toBe(false);
+    expect(mentioned("@agentes-chat", "")).toBe(false);
+    const bigHit = `@agentes-chat check this\n${"@someone foo bar ".repeat(6000)}`;
+    const bigMiss = "@someone foo bar ".repeat(6000);
+    expect(mentioned(bigHit)).toBe(true);
+    expect(mentioned(bigMiss)).toBe(false);
+  });
 });

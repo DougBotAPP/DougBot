@@ -30,6 +30,14 @@ export interface WorkEvent {
 
 type RunRef = { id: string; orgId: string; agentId: string };
 
+export interface WorkEventInput {
+  type: WorkEventType;
+  payload: Record<string, unknown>;
+}
+
+/** Max events written in a single `jsonb_to_recordset` batch. */
+const MAX_EVENT_BATCH = 500;
+
 /** Appends one event to the run's log, numbered after its last one (in one statement: never two with one number). */
 export async function appendWorkEvent(
   db: Executor,
@@ -42,6 +50,33 @@ export async function appendWorkEvent(
     select ${Bun.randomUUIDv7()}::uuid, ${run.orgId}::uuid, ${run.agentId}::uuid, ${run.id}::uuid,
       coalesce(max(e.seq), 0) + 1, ${type}, ${JSON.stringify(payload)}::jsonb
     from ${agentWorkEvents} e where e.run_id = ${run.id}::uuid`);
+}
+
+/** Appends a batch of events to the run's log in order, numbered after its last one in a single statement. */
+export async function appendWorkEvents(db: Executor, run: RunRef, events: readonly WorkEventInput[]) {
+  if (events.length === 0) return;
+  if (events.length === 1) {
+    const [only] = events;
+    if (only) await appendWorkEvent(db, run, only.type, only.payload);
+    return;
+  }
+  const { agentWorkEvents } = schema;
+  const batch = events.map((e) => ({
+    id: Bun.randomUUIDv7(),
+    type: e.type,
+    payload: e.payload,
+  }));
+  await db.execute(sql`with base as (
+      select coalesce(max(e.seq), 0) as seq from ${agentWorkEvents} e where e.run_id = ${run.id}::uuid
+    ),
+    rows as (
+      select r.id, r.type, r.payload, row_number() over () as ord
+      from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb) as r(id uuid, type text, payload jsonb)
+    )
+    insert into ${agentWorkEvents} (id, org_id, agent_id, run_id, seq, type, payload)
+    select rows.id, ${run.orgId}::uuid, ${run.agentId}::uuid, ${run.id}::uuid,
+      base.seq + rows.ord, rows.type, rows.payload
+    from rows cross join base`);
 }
 
 /** A run's events in order. */
@@ -145,33 +180,56 @@ export function workEventOf(e: BrainEvent): { type: WorkEventType; payload: Reco
 
 /**
  * The brain with its turns logged (a CLI session's): `turn_started`, then each kept event as the stream passes. A
- * write that fails never stops the turn.
+ * write that fails never stops the turn. Events arriving while a write is in flight coalesce into a single batched
+ * insert so the stream never stalls on Postgres, draining cleanly before terminal events and on generator exit.
  */
 export function recordedBrain(brain: Brain, db: Executor, run: RunRef): Brain {
-  const append = (type: WorkEventType, payload: Record<string, unknown>) =>
-    appendWorkEvent(db, run, type, payload).catch(() => {});
   return {
     ...brain,
     kind: brain.kind,
     async *run(turn: BrainTurn, io: BrainIO) {
-      // Write `turn_started` concurrently so the CLI process launches without waiting on Postgres; preserve exact
-      // sequence order by chaining subsequent writes and flushing before terminal events and generator exit.
-      let chain: Promise<void> = append("turn_started", {
+      const pending: WorkEventInput[] = [];
+      let flushing: Promise<void> | null = null;
+
+      const flush = (): Promise<void> => {
+        if (flushing) return flushing;
+        if (pending.length === 0) return Promise.resolve();
+        const task = (async () => {
+          while (pending.length > 0) {
+            const batch = pending.splice(0, MAX_EVENT_BATCH);
+            await appendWorkEvents(db, run, batch).catch(() => {});
+          }
+        })().finally(() => {
+          if (flushing === task) flushing = null;
+        });
+        flushing = task;
+        return task;
+      };
+
+      const drain = async () => {
+        while (pending.length > 0 || flushing) {
+          await flush();
+        }
+      };
+
+      const enqueueEvent = (type: WorkEventType, payload: Record<string, unknown>) => {
+        pending.push({ type, payload });
+        if (!flushing) void flush();
+      };
+
+      enqueueEvent("turn_started", {
         session: turn.session?.id ?? null,
         resume: turn.session?.resume === true,
       });
       try {
         for await (const e of brain.run(turn, io)) {
           const kept = workEventOf(e);
-          if (kept) {
-            await chain;
-            chain = append(kept.type, kept.payload);
-          }
-          if (e.type === "done" || e.type === "error") await chain;
+          if (kept) enqueueEvent(kept.type, kept.payload);
+          if (e.type === "done" || e.type === "error") await drain();
           yield e;
         }
       } finally {
-        await chain;
+        await drain();
       }
     },
   };

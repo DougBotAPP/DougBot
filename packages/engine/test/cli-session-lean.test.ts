@@ -522,6 +522,22 @@ test("jobSkills appends bounded run_skill_script/read_skill_file index for house
 
     expect(plainBody).toBe(dougSkills().get(plainSlug)?.body ?? "");
     expect(plainBody).not.toContain("## Files in this skill");
+
+    // Repeated reads reuse the cached house file index; reloading house texts invalidates it automatically.
+    const second = await jobSkills(f.db, f.org.id, f.agent.id);
+    expect(second.find((s) => s.slug === withFilesSlug)?.body).toBe(withFilesBody);
+    setDougTeamTexts(
+      textsOfBundle({
+        ...TEST_DOUG_TEAM_TEXTS,
+        skillFiles: {
+          [withFilesSlug]: { "scripts/fresh.py": "print('fresh')" },
+        },
+      }),
+    );
+    const reloaded = await jobSkills(f.db, f.org.id, f.agent.id);
+    const reloadedBody = reloaded.find((s) => s.slug === withFilesSlug)?.body ?? "";
+    expect(reloadedBody).toContain("- scripts/fresh.py (script: run with run_skill_script)");
+    expect(reloadedBody).not.toContain("scripts/mix.py");
   } finally {
     setDougTeamTexts(textsOfBundle(TEST_DOUG_TEAM_TEXTS));
   }

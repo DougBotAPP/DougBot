@@ -166,14 +166,21 @@ export function leanSystem(
   budget = SYSTEM_BUDGET,
   options?: LeanSystemOptions,
 ): { text: string; dropped: string[]; cut: string[] } {
-  const sections = [...contextSections(system)].filter(([heading]) => !leftOutOfCli(heading, options));
+  const sections: [string, string][] = [];
+  const left: string[] = [];
+  for (const entry of contextSections(system)) {
+    if (leftOutOfCli(entry[0], options)) left.push(entry[0]);
+    else sections.push(entry);
+  }
   const order = sections
     .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))
     .sort((a, b) => a.r - b.r || a.i - b.i);
-  const preambleSize = order.filter((s) => s.r === -1).reduce((sum, s) => sum + s.text.length + 2, 0);
-  const criticalSize = order
-    .filter((s) => s.r > 0 && s.r < FIRST.length && !isExpandable(s.heading))
-    .reduce((sum, s) => sum + s.text.length + 2, 0);
+  let preambleSize = 0;
+  let criticalSize = 0;
+  for (const s of order) {
+    if (s.r === -1) preambleSize += s.text.length + 2;
+    else if (s.r > 0 && s.r < FIRST.length && !isExpandable(s.heading)) criticalSize += s.text.length + 2;
+  }
   const instructionsFloor = Math.min(INSTRUCTIONS_FLOOR, Math.floor(Math.max(0, budget - preambleSize) * 0.5));
   let remainingCritical = Math.min(criticalSize, Math.max(0, budget - preambleSize - instructionsFloor));
   let room = budget;
@@ -205,18 +212,16 @@ export function leanSystem(
     } else dropped.push(s.heading);
     if (critical) remainingCritical = Math.max(0, remainingCritical - (s.text.length + 2));
   }
-  const left = [...contextSections(system).keys()].filter((h) => leftOutOfCli(h, options));
-  const ordered = [
-    ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => !volatile(h)),
-    ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => volatile(h)),
-  ];
+  const stableText: string[] = [];
+  const volatileText: string[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    const text = kept.get(i);
+    if (text === undefined) continue;
+    if (volatile(sections[i]?.[0] ?? "")) volatileText.push(text);
+    else stableText.push(text);
+  }
   return {
-    text: ordered
-      .flatMap(([, i]) => {
-        const text = kept.get(i);
-        return text !== undefined ? [text] : [];
-      })
-      .join("\n\n"),
+    text: (volatileText.length > 0 ? [...stableText, ...volatileText] : stableText).join("\n\n"),
     dropped: [...left, ...dropped],
     cut,
   };
@@ -299,29 +304,28 @@ export async function essentialMemory(
 /** Safety cap below runner `SKILL_BODY_MAX` (65,536) so appended file indexes never drop a skill. */
 const CLI_SKILL_BODY_CAP = 60_000;
 const CLI_SKILL_LISTED_FILES = 40;
+const CLI_SKILL_FILES_HEADER =
+  "\n\n## Files in this skill\nScripts live on the server and run via `run_skill_script(skill, path, args)`; reference files are read via `read_skill_file(skill, path)`.";
+const EMPTY_LINES: readonly string[] = [];
 
-/**
- * Formats a skill body for CLI delivery (`turn.skills` / `--plugin-dir`): preserves protected house resolution via
- * `skillBodyOf` and appends a bounded index of attached house scripts/reference files so CLI sessions discover
- * `run_skill_script` / `read_skill_file` targets without needing a `load_skill` tool round-trip.
- */
-function cliSkillBody(houseSkill: string | null, rawBody: string): string {
-  const base = skillBodyOf({ houseSkill, body: rawBody });
-  if (!base.trim() || !houseSkill) return base;
-  const files = houseSkillFiles(houseSkill);
+/** Formatted file-index lines cached by house-skill files map identity (auto-invalidated when the bundle reloads). */
+const houseSkillIndexCache = new WeakMap<Readonly<Record<string, string>>, readonly string[]>();
+
+function houseSkillIndexLines(files: Readonly<Record<string, string>>): readonly string[] {
+  const cached = houseSkillIndexCache.get(files);
+  if (cached) return cached;
+  let hasAny = false;
+  for (const _ in files) {
+    hasAny = true;
+    break;
+  }
+  if (!hasAny) return EMPTY_LINES;
   const paths = Object.keys(files).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
-  if (paths.length === 0) return base;
-
-  const header =
-    "\n\n## Files in this skill\nScripts live on the server and run via `run_skill_script(skill, path, args)`; reference files are read via `read_skill_file(skill, path)`.";
-  if (base.length + header.length >= CLI_SKILL_BODY_CAP - 40) return base;
-
   const candidateLines = paths
     .slice(0, CLI_SKILL_LISTED_FILES)
     .map((p) =>
       runsCode(p) ? `- ${p} (script: run with run_skill_script)` : `- ${p} (reference: read with read_skill_file)`,
     );
-
   if (paths.length > CLI_SKILL_LISTED_FILES) {
     const folded = new Map<string, number>();
     for (const p of paths.slice(CLI_SKILL_LISTED_FILES)) {
@@ -332,15 +336,30 @@ function cliSkillBody(houseSkill: string | null, rawBody: string): string {
       candidateLines.push(`- ${folder} (${count} more, list with read_skill_file)`);
     }
   }
+  houseSkillIndexCache.set(files, candidateLines);
+  return candidateLines;
+}
 
-  let out = `${base}${header}`;
-  let added = 0;
+/**
+ * Formats a skill body for CLI delivery (`turn.skills` / `--plugin-dir`): preserves protected house resolution via
+ * `skillBodyOf` and appends a bounded index of attached house scripts/reference files so CLI sessions discover
+ * `run_skill_script` / `read_skill_file` targets without needing a `load_skill` tool round-trip.
+ */
+function cliSkillBody(houseSkill: string | null, rawBody: string): string {
+  const base = skillBodyOf({ houseSkill, body: rawBody });
+  if (!base.trim() || !houseSkill) return base;
+  const candidateLines = houseSkillIndexLines(houseSkillFiles(houseSkill));
+  if (candidateLines.length === 0) return base;
+  if (base.length + CLI_SKILL_FILES_HEADER.length >= CLI_SKILL_BODY_CAP - 40) return base;
+
+  const lines: string[] = [];
+  let len = base.length + CLI_SKILL_FILES_HEADER.length;
   for (const line of candidateLines) {
-    if (out.length + line.length + 1 > CLI_SKILL_BODY_CAP) break;
-    out = `${out}\n${line}`;
-    added++;
+    if (len + line.length + 1 > CLI_SKILL_BODY_CAP) break;
+    lines.push(line);
+    len += line.length + 1;
   }
-  return added > 0 ? out : base;
+  return lines.length > 0 ? `${base}${CLI_SKILL_FILES_HEADER}\n${lines.join("\n")}` : base;
 }
 
 /**

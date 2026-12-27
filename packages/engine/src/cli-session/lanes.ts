@@ -39,16 +39,37 @@ export async function laneHoldReason(
   run: QueuedRun,
   limits: { maxTaskTurns?: number; slots?: number } = {},
 ): Promise<HoldReason | null> {
+  const slots = limits.slots ?? CLI_TURN_SLOTS;
+  if (slots <= 0) return "server-busy";
+  const maxTaskTurns = limits.maxTaskTurns ?? MAX_TASK_TURNS;
+  const isSide = sideTask(run);
+  const slotLimit = Math.ceil(slots);
+  if (!isSide || maxTaskTurns <= 0) {
+    const [counts] = rowsOf<{ server: number }>(
+      await db.execute(sql`select count(*)::int as server from (
+        select 1 from ${schema.agentRuns} r join ${schema.agents} a on a.id = r.agent_id
+        where r.status = 'running' and a.cli_session limit ${slotLimit}
+      ) s`),
+    );
+    if (Number(counts?.server ?? 0) >= slots) return "server-busy";
+    return isSide ? "task-limit" : null;
+  }
+  const taskLimit = Math.ceil(maxTaskTurns);
   const [counts] = rowsOf<{ server: number; tasks: number }>(
     await db.execute(sql`select
-      (select count(*) from ${schema.agentRuns} r join ${schema.agents} a on a.id = r.agent_id
-        where r.status = 'running' and a.cli_session) as server,
-      (select count(*) from ${schema.agentRuns} r
+      (select count(*)::int from (
+        select 1 from ${schema.agentRuns} r join ${schema.agents} a on a.id = r.agent_id
+        where r.status = 'running' and a.cli_session limit ${slotLimit}
+      ) s) as server,
+      (select count(*)::int from (
+        select 1 from ${schema.agentRuns} r
         where r.org_id = ${run.orgId}::uuid and r.agent_id = ${run.agentId}::uuid and r.status = 'running'
-          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background or r.issue_id is not null)) as tasks`),
+          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background or r.issue_id is not null)
+        limit ${taskLimit}
+      ) t) as tasks`),
   );
-  if (Number(counts?.server ?? 0) >= (limits.slots ?? CLI_TURN_SLOTS)) return "server-busy";
-  if (sideTask(run) && Number(counts?.tasks ?? 0) >= (limits.maxTaskTurns ?? MAX_TASK_TURNS)) return "task-limit";
+  if (Number(counts?.server ?? 0) >= slots) return "server-busy";
+  if (Number(counts?.tasks ?? 0) >= maxTaskTurns) return "task-limit";
   return null;
 }
 
@@ -113,7 +134,13 @@ export async function heldLaneOf(db: Executor, runId: string): Promise<HoldReaso
   const [row] = await db
     .select({ reason: sql<string>`${schema.agentRunSteps.data}->>'heldLane'` })
     .from(schema.agentRunSteps)
-    .where(and(eq(schema.agentRunSteps.runId, runId), sql`${schema.agentRunSteps.data} ? 'heldLane'`))
+    .where(
+      and(
+        eq(schema.agentRunSteps.runId, runId),
+        eq(schema.agentRunSteps.kind, "context"),
+        sql`${schema.agentRunSteps.data} ? 'heldLane'`,
+      ),
+    )
     .orderBy(desc(schema.agentRunSteps.createdAt))
     .limit(1);
   return row?.reason === "task-limit" || row?.reason === "server-busy" ? row.reason : null;

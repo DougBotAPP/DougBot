@@ -1,6 +1,7 @@
 import { PushError, type PushMessage, type PushResult, type PushSender } from "./push";
 import { APNS_PUSH_TOKEN } from "./push-apns";
 import { FCM_PUSH_TOKEN } from "./push-fcm";
+import { mapLimit } from "./push-util";
 
 /**
  * Phone pushes through the push relay (ADR 0152, ADR 0178). The phone app is one app in the stores, built
@@ -19,6 +20,9 @@ export interface RelayCredentials {
 
 /** The relay takes at most this many messages per request. */
 export const PUSH_RELAY_BATCH = 100;
+
+/** Concurrent `/send` batch requests when fanning out past `PUSH_RELAY_BATCH` messages. */
+const PUSH_RELAY_CONCURRENCY = 4;
 
 type RelayErrorBody = { error?: { code?: string; message?: string; params?: { retryable?: unknown } } };
 type RegisterBody = RelayErrorBody & { instanceId?: unknown; secret?: unknown };
@@ -41,6 +45,7 @@ export function createRelayPushSender(options: {
   const userAgent = `agentes.chat/${options.version ?? "dev"}`;
   const timeoutMs = options.timeoutMs ?? 15_000;
   let registering: Promise<{ instanceId: string; secret: string }> | null = null;
+  let reauth: Promise<{ instanceId: string; secret: string }> | null = null;
 
   /** One registration at a time: concurrent sends on a fresh installation share it. */
   function register(): Promise<{ instanceId: string; secret: string }> {
@@ -76,9 +81,25 @@ export function createRelayPushSender(options: {
     return (await options.credentials.get()) ?? (await register());
   }
 
+  /** One 401 recovery at a time so concurrent batches share a single re-registration. */
+  function recover(failedId: string): Promise<{ instanceId: string; secret: string }> {
+    if (reauth) return reauth;
+    const pending = (async () => {
+      // Another send may have registered again already: use its credentials rather than clearing them.
+      const stored = await options.credentials.get();
+      if (stored && stored.instanceId !== failedId) return stored;
+      await options.credentials.clear();
+      return register();
+    })().finally(() => {
+      reauth = null;
+    });
+    reauth = pending;
+    return pending;
+  }
+
   /** POSTs `body` to `path` with the installation's credentials; on 401, registers again once. */
-  async function call(path: string, body: unknown): Promise<unknown> {
-    let credentials = await current();
+  async function call(path: string, body: unknown, initial?: { instanceId: string; secret: string }): Promise<unknown> {
+    let credentials = initial ?? (await current());
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -98,13 +119,7 @@ export function createRelayPushSender(options: {
       }
       const payload = (await res.json().catch(() => ({}))) as RelayErrorBody;
       if (res.status === 401 && attempt === 0) {
-        // Another send may have registered again already: use its credentials rather than clearing them.
-        const stored = await options.credentials.get();
-        if (stored && stored.instanceId !== credentials.instanceId) credentials = stored;
-        else {
-          await options.credentials.clear();
-          credentials = await register();
-        }
+        credentials = await recover(credentials.instanceId);
         continue;
       }
       if (!res.ok) throw failure("push relay refused the request", res.status, payload);
@@ -127,10 +142,17 @@ export function createRelayPushSender(options: {
           results[i] = { token: m.to, ok: false, unregistered: true, error };
         }
       });
+      if (sendable.length === 0) return results;
+      const batches: number[][] = [];
       for (let i = 0; i < sendable.length; i += PUSH_RELAY_BATCH) {
-        const at = sendable.slice(i, i + PUSH_RELAY_BATCH);
+        batches.push(sendable.slice(i, i + PUSH_RELAY_BATCH));
+      }
+      const credentials = await current();
+      await mapLimit(batches, PUSH_RELAY_CONCURRENCY, async (at) => {
         const batch = at.map((n) => messages[n] as PushMessage);
-        const payload = (await call("/send", { messages: batch.map(relayMessageOf) })) as { results?: unknown };
+        const payload = (await call("/send", { messages: batch.map(relayMessageOf) }, credentials)) as {
+          results?: unknown;
+        };
         const got = Array.isArray(payload.results) ? (payload.results as Partial<PushResult>[]) : null;
         if (!got || got.length !== batch.length) {
           throw new PushError("push relay answered with the wrong number of results", true);
@@ -151,7 +173,7 @@ export function createRelayPushSender(options: {
                     error: typeof r.error === "string" ? r.error : "error",
                   };
         });
-      }
+      });
       return results;
     },
   };

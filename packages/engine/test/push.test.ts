@@ -13,6 +13,7 @@ import {
   userTopic,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { unplainLeaves } from "../../i18n/test/plain-marks";
 import {
@@ -1216,5 +1217,73 @@ describe("VAPID keys", () => {
     expect(subject(slashes)).toBe(slashes);
     expect(subject(`${slashes}///`)).toBe(slashes);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("deliverPush reads source message once with created_at partition bounds and sends to phone and browser concurrently", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+    const sessId = await signIn(bia.id);
+    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "pt-BR" });
+    await registerPushDevice(f.db, bia.id, webSubscription(BROWSER, sessId, "pt-BR"));
+    const presence = { online: async () => [bia.id] };
+
+    const routineMsg = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "audio" });
+    await f.db
+      .update(schema.messages)
+      .set({
+        body: "",
+        meta: {
+          routine: { id: crypto.randomUUID(), name: "Conferência" },
+          voice: { clipId: crypto.randomUUID(), durationMs: 12_000, peaks: [0.5] },
+        },
+      })
+      .where(eq(schema.messages.id, routineMsg.id));
+    const [n] = await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "dm",
+      groupKey: `dm:${routineMsg.id}`,
+      waiting: false,
+      actor: { type: "agent", id: f.agent.id },
+      source: { channelId: f.general.id, messageId: routineMsg.id },
+      latest: { text: "" },
+    });
+    if (!n) throw new Error("expected notification");
+
+    let activeSenders = 0;
+    let peakSenders = 0;
+    const phonePush: PushSender = {
+      id: "fake",
+      async send(msgs) {
+        activeSenders++;
+        peakSenders = Math.max(peakSenders, activeSenders);
+        await new Promise((r) => setTimeout(r, 15));
+        activeSenders--;
+        return msgs.map((m) => ({ token: m.to, ok: true, unregistered: false }));
+      },
+    };
+    const fakeWeb = createFakeWebPushSender();
+    const webPush = {
+      id: "fake-web",
+      async send(input: Parameters<typeof fakeWeb.send>[0]) {
+        activeSenders++;
+        peakSenders = Math.max(peakSenders, activeSenders);
+        await new Promise((r) => setTimeout(r, 15));
+        activeSenders--;
+        return fakeWeb.send(input);
+      },
+    };
+
+    const stmts = await statementsDuring(async () => {
+      const res = await deliverPush({ db: f.db, push: phonePush, webPush, presence }, n.id);
+      expect(res).toEqual({ sent: 2, removed: 0, failed: 0 });
+    });
+    const msgReads = stmts.filter((s) => s.includes('from "messages"') && s.includes('"body"') && s.includes('"meta"'));
+    expect(msgReads).toHaveLength(1);
+    expect(msgReads[0]).toContain('"created_at" >=');
+    expect(msgReads[0]).toContain('"created_at" <=');
+    expect(peakSenders).toBe(2);
+    expect((fakeWeb.sent[0]?.payload as { body?: string } | undefined)?.body).toContain("mensagem de voz");
   });
 });

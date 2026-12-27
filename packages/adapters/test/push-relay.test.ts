@@ -296,4 +296,43 @@ describe("relay push sender", () => {
     expect(error).toBeInstanceOf(PushError);
     expect((error as PushError).retryable).toBe(true);
   });
+
+  test("resolves credentials once per send and dispatches >100-message batches concurrently up to 4", async () => {
+    const relay = fakeRelay();
+    let getCalls = 0;
+    const baseCreds = memoryCredentials();
+    const credentials: RelayCredentials = {
+      get: async () => {
+        getCalls++;
+        return baseCreds.get();
+      },
+      save: (c) => baseCreds.save(c),
+      clear: () => baseCreds.clear(),
+    };
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const delayedFetch = (async (url: string, init: RequestInit) => {
+      if (url.endsWith("/send")) {
+        inFlight++;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 15));
+        inFlight--;
+      }
+      return relay.fetch(url, init);
+    }) as unknown as typeof fetch;
+
+    const sender = createRelayPushSender({ url: RELAY_URL, credentials, fetch: delayedFetch });
+    const messages = Array.from({ length: 650 }, (_, i) => msg(i));
+    const results = await sender.send(messages);
+    expect(getCalls).toBe(1);
+    expect(peakInFlight).toBe(4);
+    expect(results.map((r) => r.token)).toEqual(messages.map((m) => m.to));
+    expect(results.every((r) => r.ok)).toBe(true);
+
+    // Concurrent batches hitting 401 recover with a single re-registration.
+    relay.forget();
+    const retryResults = await sender.send(Array.from({ length: 400 }, (_, i) => msg(i)));
+    expect(retryResults.every((r) => r.ok)).toBe(true);
+    expect(relay.calls.filter((c) => c.path === "/instances")).toHaveLength(2);
+  });
 });

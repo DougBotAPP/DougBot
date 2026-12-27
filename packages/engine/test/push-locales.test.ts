@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { PUSH } from "../src/push/messages";
+import { en } from "../src/push/messages/en";
 import { strings as ru } from "../src/push/messages/ru";
 import { PUSH_BODY_MAX, PUSH_TITLE_MAX, pushStrings, renderPush } from "../src/push-messages";
 
@@ -82,4 +83,7 @@ test("a language without a word says it in English", () => {
   }
   expect(pushStrings("ru").questionBody).not.toBe(pushStrings("en").questionBody);
   expect(pushStrings("pt-BR").questionBody).not.toBe(pushStrings("en").questionBody);
+  // Memoized per locale: repeated calls reuse the merged object without reallocating.
+  expect(pushStrings("pt-BR")).toBe(pushStrings("pt-BR"));
+  expect(pushStrings("en")).toBe(en);
 });

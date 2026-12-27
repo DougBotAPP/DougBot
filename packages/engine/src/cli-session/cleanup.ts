@@ -1,4 +1,4 @@
-import { and, asc, type Database, eq, inArray, or, schema } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import type { ModelGateway } from "../gateway";
@@ -158,16 +158,20 @@ export async function reviewAgentMemory(
         .update(contextItems)
         .set({ status: "archived", updatedAt: now })
         .where(and(eq(contextItems.orgId, input.orgId), inArray(contextItems.id, archived)));
-    for (const m of plan.merge) {
-      await tx
-        .update(contextItems)
-        .set({ status: "archived", supersededBy: m.keep, updatedAt: now })
-        .where(and(eq(contextItems.orgId, input.orgId), inArray(contextItems.id, m.drop)));
-      if (m.content)
-        await tx
-          .update(contextItems)
-          .set({ content: m.content, updatedAt: now })
-          .where(and(eq(contextItems.orgId, input.orgId), eq(contextItems.id, m.keep)));
+    const nowIso = now.toISOString();
+    const dropPairs = plan.merge.flatMap((m) => m.drop.map((id) => ({ id, keep: m.keep })));
+    if (dropPairs.length > 0) {
+      await tx.execute(sql`update ${contextItems} c
+        set status = 'archived', superseded_by = v.keep, updated_at = ${nowIso}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(dropPairs)}::jsonb) as v(id uuid, keep uuid)
+        where c.org_id = ${input.orgId}::uuid and c.id = v.id`);
+    }
+    const keepUpdates = plan.merge.flatMap((m) => (m.content ? [{ id: m.keep, content: m.content }] : []));
+    if (keepUpdates.length > 0) {
+      await tx.execute(sql`update ${contextItems} c
+        set content = v.content, updated_at = ${nowIso}::timestamptz
+        from jsonb_to_recordset(${JSON.stringify(keepUpdates)}::jsonb) as v(id uuid, content text)
+        where c.org_id = ${input.orgId}::uuid and c.id = v.id`);
     }
     await recordAudit(tx, {
       orgId: input.orgId,
@@ -208,7 +212,18 @@ async function completeWithSmallModel(deps: CleanupDeps, orgId: string, prompt: 
 export async function duplicateRoutines(db: Database, orgId: string, agentId?: string) {
   const { routines } = schema;
   const rows = await db
-    .select()
+    .select({
+      id: routines.id,
+      name: routines.name,
+      agentId: routines.agentId,
+      prompt: routines.prompt,
+      target: routines.target,
+      triggerType: routines.triggerType,
+      cron: routines.cron,
+      phrase: routines.phrase,
+      event: routines.event,
+      timezone: routines.timezone,
+    })
     .from(routines)
     .where(
       and(eq(routines.orgId, orgId), eq(routines.active, true), ...(agentId ? [eq(routines.agentId, agentId)] : [])),
@@ -226,7 +241,12 @@ export async function duplicateRoutines(db: Database, orgId: string, agentId?: s
       r.event,
       r.timezone,
     ]);
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    let group = groups.get(key);
+    if (!group) {
+      group = [];
+      groups.set(key, group);
+    }
+    group.push(r);
   }
   return [...groups.values()]
     .filter((g) => g.length > 1)
