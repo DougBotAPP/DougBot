@@ -40,7 +40,25 @@ function parseBody(raw: string): unknown {
   }
 }
 
-async function request(url: URL, init: RequestInit, timeoutMs: number, fetchImpl: typeof fetch): Promise<RemoteAnswer> {
+const RUNTIME_URL_CACHE_MAX = 64;
+const runtimeUrlCache = new Map<string, string>();
+
+function runtimeUrl(origin: string, path: string): string {
+  const key = `${origin}\0${path}`;
+  const cached = runtimeUrlCache.get(key);
+  if (cached !== undefined) return cached;
+  const href = new URL(path, origin).href;
+  if (runtimeUrlCache.size >= RUNTIME_URL_CACHE_MAX) runtimeUrlCache.clear();
+  runtimeUrlCache.set(key, href);
+  return href;
+}
+
+async function request(
+  url: URL | string,
+  init: RequestInit,
+  timeoutMs: number,
+  fetchImpl: typeof fetch,
+): Promise<RemoteAnswer> {
   let response: Response;
   try {
     response = await fetchImpl(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
@@ -48,9 +66,14 @@ async function request(url: URL, init: RequestInit, timeoutMs: number, fetchImpl
     const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     throw new RemoteError(timeout ? "Tempo esgotado" : "Sem conexão", 0, timeout ? "timeout" : "network");
   }
+  const etag = response.headers.get("etag");
+  if (response.status === 204 || response.status === 304) {
+    if (response.body) void response.body.cancel().catch(() => {});
+    return { status: response.status, body: null, etag };
+  }
   const text = await response.text().catch(() => "");
   const body = parseBody(text);
-  return { status: response.status, body, etag: response.headers.get("etag") };
+  return { status: response.status, body, etag };
 }
 
 function errorOf(answer: RemoteAnswer): { code: string; message: string; params: Record<string, unknown> } {
@@ -96,7 +119,7 @@ export async function runtimeRequest(
   etag?: string | null,
   options: RemoteOptions = {},
 ): Promise<RemoteAnswer> {
-  const url = new URL(path, origin);
+  const url = runtimeUrl(origin, path);
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (etag) headers["If-None-Match"] = etag;

@@ -38,9 +38,21 @@ export function browsersOf(status: ControlStatus | null | undefined): ControlBro
 /** An app counts as in use this long after the agent's last command in it (it thinks between steps). */
 export const APP_BUSY_MS = 90_000;
 
+const ISO_CACHE_MAX = 256;
+const isoMsCache = new Map<string, number>();
+
+function parseIsoMs(iso: string): number {
+  const cached = isoMsCache.get(iso);
+  if (cached !== undefined) return cached;
+  const parsed = Date.parse(iso);
+  if (isoMsCache.size >= ISO_CACHE_MAX) isoMsCache.clear();
+  isoMsCache.set(iso, parsed);
+  return parsed;
+}
+
 /** The agents using the person's apps now (ADR 0258): "<Agent> is using <App>" with Stop. */
 export function appUsesOf(status: ControlStatus | null | undefined, now = Date.now()): ControlAppUse[] {
-  return (status?.apps ?? []).filter((u) => now - Date.parse(u.actedAt) < APP_BUSY_MS);
+  return (status?.apps ?? []).filter((u) => now - parseIsoMs(u.actedAt) < APP_BUSY_MS);
 }
 
 /** The tray's badge: a dot when an agent needs a person, a ring while one is in its browser or the person's apps. */
@@ -48,9 +60,27 @@ export function browserBadgeOf(
   statuses: readonly (ControlStatus | null | undefined)[],
   now = Date.now(),
 ): "needs" | "browsing" | null {
-  const all = statuses.flatMap(browsersOf);
-  if (all.some((b) => b.handoff?.status === "pending")) return "needs";
-  return all.length > 0 || statuses.some((s) => appUsesOf(s, now).length > 0) ? "browsing" : null;
+  let browsing = false;
+  for (let i = 0; i < statuses.length; i += 1) {
+    const browsers = statuses[i]?.browsers;
+    if (!browsers) continue;
+    for (let j = 0; j < browsers.length; j += 1) {
+      const b = browsers[j];
+      if (!b || (!b.open && !b.handoff)) continue;
+      if (b.handoff?.status === "pending") return "needs";
+      browsing = true;
+    }
+  }
+  if (browsing) return "browsing";
+  for (let i = 0; i < statuses.length; i += 1) {
+    const apps = statuses[i]?.apps;
+    if (!apps) continue;
+    for (let j = 0; j < apps.length; j += 1) {
+      const u = apps[j];
+      if (u && now - parseIsoMs(u.actedAt) < APP_BUSY_MS) return "browsing";
+    }
+  }
+  return null;
 }
 
 /**
@@ -75,8 +105,9 @@ export function newHelpRequests(
 ): { key: string; agentId: string; request?: string; status: ControlStatus }[] {
   const out: { key: string; agentId: string; request?: string; status: ControlStatus }[] = [];
   for (const s of statuses) {
-    if (!s) continue;
-    for (const b of browsersOf(s)) {
+    const browsers = s?.browsers;
+    if (!s || !browsers) continue;
+    for (const b of browsers) {
       if (b.handoff?.status !== "pending") continue;
       const key = `${s.org?.id ?? ""}:${b.agentId}:${b.handoff.request ?? ""}`;
       if (!before.has(key))
@@ -90,8 +121,9 @@ export function newHelpRequests(
 export function helpRequestKeys(statuses: readonly (ControlStatus | null | undefined)[]): Set<string> {
   const keys = new Set<string>();
   for (const s of statuses) {
-    if (!s) continue;
-    for (const b of browsersOf(s)) {
+    const browsers = s?.browsers;
+    if (!s || !browsers) continue;
+    for (const b of browsers) {
       if (b.handoff?.status === "pending") keys.add(`${s.org?.id ?? ""}:${b.agentId}:${b.handoff.request ?? ""}`);
     }
   }

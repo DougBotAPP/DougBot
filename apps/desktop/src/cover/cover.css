@@ -44,6 +44,8 @@
   inset: 0;
   background: var(--stage);
   opacity: var(--l-stage, 1);
+}
+.cover[data-fading] .cover__stage {
   will-change: opacity;
 }
 .cover__in {
@@ -64,6 +66,8 @@
   width: var(--tile);
   height: var(--tile);
   overflow: visible;
+}
+.cover[data-fading] .cover__doug {
   will-change: transform, opacity;
 }
 .cover .db-stage__glow,
