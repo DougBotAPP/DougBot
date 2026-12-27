@@ -178,7 +178,12 @@ describe("HomeWidgets query gating", () => {
     const approvalsSpy = spyOn(api.approvals, "list");
     const portalSpy = api.portal ? spyOn(api.portal, "overview") : null;
 
-    await renderPage(<HomeWidgets />, { api, org: true });
+    await renderPage(
+      <div className="page page--list home">
+        <HomeWidgets />
+      </div>,
+      { api, org: true },
+    );
     await settle(6);
 
     expect(videoReviewCalls).toBe(0);
@@ -213,7 +218,12 @@ describe("HomeWidgets query gating", () => {
     const routinesSpy = spyOn(api.routines, "list");
     const portalSpy = api.portal ? spyOn(api.portal, "overview") : null;
 
-    await renderPage(<HomeWidgets />, { api, org: true });
+    await renderPage(
+      <div className="page page--list home">
+        <HomeWidgets />
+      </div>,
+      { api, org: true },
+    );
     await settle(6);
 
     expect(videoReviewCalls).toBeGreaterThan(0);
