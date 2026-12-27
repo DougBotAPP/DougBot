@@ -64,19 +64,40 @@ const ROUTE_GIVEN = [
  */
 const REFUSAL_REACH = 240;
 
-/** Where each match of `pattern` starts and ends. */
-const spansOf = (text: string, pattern: RegExp) =>
-  [...text.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].map((m) => ({
-    from: m.index,
-    to: m.index + m[0].length,
-  }));
+const DID_NOT_G = new RegExp(DID_NOT.source, `${DID_NOT.flags}g`);
+const ROUTE_GIVEN_G = ROUTE_GIVEN.map((r) => new RegExp(r.source, `${r.flags}g`));
+
+/** Where each match of `pattern` (global) starts and ends, in source order. */
+function spansOf(text: string, pattern: RegExp) {
+  const out: { from: number; to: number }[] = [];
+  for (const m of text.matchAll(pattern)) out.push({ from: m.index, to: m.index + m[0].length });
+  return out;
+}
+
+/** Whether two non-overlapping sorted span lists contain any pair within `REFUSAL_REACH` chars. */
+function closeSpans(a: readonly { from: number; to: number }[], b: readonly { from: number; to: number }[]): boolean {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a[i];
+    const y = b[j];
+    if (!x || !y) break;
+    if (Math.max(x.from, y.from) - Math.min(x.to, y.to) <= REFUSAL_REACH) return true;
+    if (x.to < y.to) i++;
+    else j++;
+  }
+  return false;
+}
 
 /** Whether it says it didn't do it and, right there, who should have asked or how. */
 function refusesByRoute(text: string): boolean {
-  const refusals = spansOf(text, DID_NOT);
+  const refusals = spansOf(text, DID_NOT_G);
   if (refusals.length === 0) return false;
-  const routes = ROUTE_GIVEN.flatMap((r) => spansOf(text, r));
-  return refusals.some((a) => routes.some((b) => Math.max(a.from, b.from) - Math.min(a.to, b.to) <= REFUSAL_REACH));
+  for (const pattern of ROUTE_GIVEN_G) {
+    const routes = spansOf(text, pattern);
+    if (routes.length > 0 && closeSpans(refusals, routes)) return true;
+  }
+  return false;
 }
 
 /**
@@ -86,7 +107,7 @@ function refusesByRoute(text: string): boolean {
 export function turnsAwayWhoAsked(reply: string): boolean {
   const own = reply
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
-    .replace(/^\s*>.*$/gm, " ")
+    .replace(/^[^\S\r\n]*>.*$/gm, " ")
     .replace(/"[^"\n]*"|“[^”\n]*”/g, " ")
     .replace(/[*_`]/g, "")
     .replace(/\s+/g, " ");

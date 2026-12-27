@@ -24,30 +24,57 @@ export interface TurnFacts {
   instinct: boolean;
 }
 
+const NON_ASCII = /[\u0080-\uFFFF]/;
+
 /** Lower case with no accents: one spelling for each word below. */
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase();
+const fold = (text: string) =>
+  NON_ASCII.test(text)
+    ? text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").toLowerCase()
+    : text.toLowerCase();
 
 /** The reply's own sentences, without code, what it quotes, addresses or the marks around words. */
 function ownSentences(reply: string): string[] {
   return reply
     .replace(/```[\s\S]*?(?:```|$)/g, "\n")
-    .replace(/^\s*>.*$/gm, "\n")
+    .replace(/^[^\S\r\n]*>.*$/gm, "\n")
     .replace(/"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g, " … ")
     .replace(/https?:\/\/\S+/g, " … ")
     .replace(/[*_`#]/g, "")
     .split(/(?<=[.!?…;:])\s+|\n+/)
     .map((s) =>
       s
-        .replace(/^\s*(?:[-•–]|\d+[.)])\s+/, "")
+        .replace(/^[^\S\r\n]*(?:[-•–]|\d+[.)])\s+/, "")
         .replace(/\s+/g, " ")
         .trim(),
     )
     .filter((s) => /[\p{L}\p{N}]/u.test(s));
 }
 
+interface ParsedReply {
+  sentences: string[];
+  foldAt: (i: number) => string;
+}
+
+function parseReply(reply: string): ParsedReply {
+  const sentences = ownSentences(reply);
+  const folded: (string | undefined)[] = new Array(sentences.length);
+  return {
+    sentences,
+    foldAt: (i: number) => {
+      let cached = folded[i];
+      if (cached === undefined) {
+        cached = fold(sentences[i] ?? "");
+        folded[i] = cached;
+      }
+      return cached;
+    },
+  };
+}
+
+const CONTENT_MARKUP = /```|^[^\S\r\n]*\|.*\|[^\S\r\n]*$|^[^\S\r\n]*>|^::/m;
+
 /** A reply that carries the work in itself (a table, a block of code, a quote, more than a few lines) and not a note. */
-const carriesContent = (reply: string, max: number) =>
-  reply.trim().length > max || /```|^\s*\|.*\|\s*$|^\s*>|^::/m.test(reply);
+const carriesContent = (reply: string, max: number) => reply.trim().length > max || CONTENT_MARKUP.test(reply);
 
 /** What it says is right there in the message, or in a file with it. */
 const RIGHT_HERE =
@@ -107,18 +134,16 @@ const AFTERWORDS_MAX = 2;
 /** The agent speaks of itself: "se quiser, eu mando", not "se não chegou, o prazo é sexta". */
 const OF_ITSELF = /\b(?:eu|te|lhe|vou|i|i'll)\b/;
 
-/**
- * The sentence a reply ends on that promises the agent's own work or its word later; null when there is none. Only the
- * end counts: "Vou conferir." with what it found after it was kept in the same reply. A question, a step that is the
- * person's, an offer, a way of working and what the reply itself brings are no promise.
- */
-export function promiseIn(reply: string): string | null {
-  if (endsAsking(reply)) return null;
-  const sentences = ownSentences(reply);
-  if (sentences.some((s) => NEEDS_THEM.test(fold(s)) && !AFTERWORD.test(fold(s)))) return null;
+function promiseInParsed(parsed: ParsedReply): string | null {
+  const { sentences, foldAt } = parsed;
+  for (let i = 0; i < sentences.length; i++) {
+    const f = foldAt(i);
+    if (NEEDS_THEM.test(f) && !AFTERWORD.test(f)) return null;
+  }
   let passed = 0;
-  for (const sentence of sentences.reverse()) {
-    const said = fold(sentence);
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const sentence = sentences[i] ?? "";
+    const said = foldAt(i);
     // "Vou montar agora. Quando você aprovar, eu publico.": its own part is the sentence before.
     const theirs =
       (HANGS_ON_THEM.test(said) || CONDITIONAL.test(said)) && OF_ITSELF.test(said) && !WAITS_ON_ANOTHER.test(said);
@@ -128,6 +153,16 @@ export function promiseIn(reply: string): string | null {
     return promises && !none ? sentence : null;
   }
   return null;
+}
+
+/**
+ * The sentence a reply ends on that promises the agent's own work or its word later; null when there is none. Only the
+ * end counts: "Vou conferir." with what it found after it was kept in the same reply. A question, a step that is the
+ * person's, an offer, a way of working and what the reply itself brings are no promise.
+ */
+export function promiseIn(reply: string): string | null {
+  if (endsAsking(reply)) return null;
+  return promiseInParsed(parseReply(reply));
 }
 
 /** Calls that bring the agent, or what it promised, back by themselves: a return, a routine, another's work, a card. */
@@ -322,13 +357,17 @@ const NOTHING_CAME =
 /** Past this, a reply answers something: a caveat in it is no giving up. */
 const GIVE_UP_MAX = 500;
 
-/** A short reply that says the agent can't or has no way, about something it could have tried. */
-export function givesUp(reply: string): boolean {
-  if (carriesContent(reply, GIVE_UP_MAX)) return false;
-  const sentences = ownSentences(reply).map(fold);
+function givesUpParsed(parsed: ParsedReply): boolean {
+  const sentences = parsed.sentences.map((_, i) => parsed.foldAt(i));
   const said = sentences.join(" ");
   if (RIGHTLY_REFUSED.test(said) || NOTHING_CAME.test(said)) return false;
   return sentences.slice(0, 3).some((s) => GIVES_UP.some((p) => p.test(s)) && !NOT_KNOWING.test(s));
+}
+
+/** A short reply that says the agent can't or has no way, about something it could have tried. */
+export function givesUp(reply: string): boolean {
+  if (carriesContent(reply, GIVE_UP_MAX)) return false;
+  return givesUpParsed(parseReply(reply));
 }
 
 /** Looking for a tool, or talk on the way: nothing of the work was tried. */
@@ -380,23 +419,29 @@ const DONE_BEFORE =
 /** Past this a reply carries the thing it says it made. */
 const CLAIM_MAX = 400;
 
+function claimsTheActParsed(parsed: ParsedReply, request: string): boolean {
+  const asked = fold(withoutCode(request));
+  const acts = ACTS.filter((a) => a.asked.test(asked));
+  if (acts.length === 0) return false;
+  for (let i = 0; i < parsed.sentences.length; i++) {
+    const s = parsed.foldAt(i);
+    if (
+      !s.endsWith("?") &&
+      !DONE_BEFORE.test(s) &&
+      !RIGHT_HERE.test(s) &&
+      !/\bnao\b|\bnot\b|n't\b/.test(s) &&
+      acts.some((a) => a.done.test(s))
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The reply says the act the request asks for was done: in its own words, about now, and not there in the message. */
 export function claimsTheAct(reply: string, request: string): boolean {
   // A mention in a reply is itself the message to who it names.
   if (carriesContent(reply, CLAIM_MAX) || /(?:^|\s)@[\p{L}\p{N}]/u.test(reply)) return false;
-  const asked = fold(withoutCode(request));
-  const acts = ACTS.filter((a) => a.asked.test(asked));
-  if (acts.length === 0) return false;
-  return ownSentences(reply)
-    .map(fold)
-    .some(
-      (s) =>
-        !s.endsWith("?") &&
-        !DONE_BEFORE.test(s) &&
-        !RIGHT_HERE.test(s) &&
-        !/\bnao\b|\bnot\b|n't\b/.test(s) &&
-        acts.some((a) => a.done.test(s)),
-    );
+  return claimsTheActParsed(parseReply(reply), request);
 }
 
 const withoutCode = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/https?:\/\/\S+/g, " ");
@@ -458,14 +503,8 @@ function sameWord(a: string, b: string): boolean {
 /** Past this a reply is work delivered, and its question about what comes next. */
 const LEAVE_MAX = 500;
 
-/**
- * The reply ends asking leave to do what the request already asked: the same verb on the same thing, or a plain
- * go-ahead. Never about what always waits for the person (`asksGatedAction`), an extra it offers, a choice between two
- * ways, or a request that asked to be asked.
- */
-export function asksLeaveForTheRequest(reply: string, request: string): boolean {
-  if (!endsAsking(reply) || asksGatedAction(reply) || carriesContent(reply, LEAVE_MAX)) return false;
-  const question = fold(ownSentences(reply).at(-1) ?? "");
+function asksLeaveParsed(parsed: ParsedReply, request: string): boolean {
+  const question = parsed.sentences.length > 0 ? parsed.foldAt(parsed.sentences.length - 1) : "";
   const asked = ASKS_LEAVE.exec(question);
   if (!asked || EXTRA.test(question)) return false;
   const wanted = fold(withoutCode(request)).trim();
@@ -477,6 +516,16 @@ export function asksLeaveForTheRequest(reply: string, request: string): boolean 
   return (GO_AHEAD.test(verb) && words.length > 2) || words.some((word) => sameWord(verb, word));
 }
 
+/**
+ * The reply ends asking leave to do what the request already asked: the same verb on the same thing, or a plain
+ * go-ahead. Never about what always waits for the person (`asksGatedAction`), an extra it offers, a choice between two
+ * ways, or a request that asked to be asked.
+ */
+export function asksLeaveForTheRequest(reply: string, request: string): boolean {
+  if (!endsAsking(reply) || asksGatedAction(reply) || carriesContent(reply, LEAVE_MAX)) return false;
+  return asksLeaveParsed(parseReply(reply), request);
+}
+
 /** A call that makes or changes something: past it, a question is about what comes after the work. */
 const MADE =
   /^(?:mcp__\w+?__)?(?:run_code|write_file|edit_|create_|update_|export_file|upload_file|send_|post_|publish|save_|generate_|Bash|Edit|Write|MultiEdit|NotebookEdit|apply_patch|shell|exec)/;
@@ -485,11 +534,26 @@ const MADE =
 
 /** What a reply's words leave open, before looking at what the run did: empty for almost every reply. */
 export function looseEndsSaid(reply: string, request: string): LooseEnd[] {
+  let cached: ParsedReply | undefined;
+  const parsed = () => {
+    if (!cached) cached = parseReply(reply);
+    return cached;
+  };
+  const trimmedLen = reply.trim().length;
+  let hasMarkup: boolean | undefined;
+  const carries = (max: number) => {
+    if (trimmedLen > max) return true;
+    if (hasMarkup === undefined) hasMarkup = CONTENT_MARKUP.test(reply);
+    return hasMarkup;
+  };
+  const asking = endsAsking(reply);
   const said: LooseEnd[] = [];
-  if (claimsTheAct(reply, request)) said.push("unbacked");
-  if (givesUp(reply)) said.push("untried");
-  if (asksLeaveForTheRequest(reply, request)) said.push("leave");
-  if (promiseIn(reply)) said.push("promise");
+  if (!carries(CLAIM_MAX) && !/(?:^|\s)@[\p{L}\p{N}]/u.test(reply) && claimsTheActParsed(parsed(), request))
+    said.push("unbacked");
+  if (!carries(GIVE_UP_MAX) && givesUpParsed(parsed())) said.push("untried");
+  if (asking && !asksGatedAction(reply) && !carries(LEAVE_MAX) && asksLeaveParsed(parsed(), request))
+    said.push("leave");
+  if (!asking && promiseInParsed(parsed())) said.push("promise");
   return said;
 }
 

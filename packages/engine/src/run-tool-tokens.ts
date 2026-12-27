@@ -76,8 +76,24 @@ export async function verifyRunToolToken(
 ): Promise<RunToolTokenCheck> {
   if (!isRunToolToken(token)) return refuse("bridge.invalid_token", "Not allowed: unknown tool token.");
   const [row] = await db
-    .select()
+    .select({
+      orgId: runToolTokens.orgId,
+      agentId: runToolTokens.agentId,
+      machineId: runToolTokens.machineId,
+      runId: runToolTokens.runId,
+      taskId: runToolTokens.taskId,
+      expiresAt: runToolTokens.expiresAt,
+      revokedAt: runToolTokens.revokedAt,
+      runStatus: agentRuns.status,
+      runOrgId: agentRuns.orgId,
+      runAgentId: agentRuns.agentId,
+      taskMachineId: machineTasks.machineId,
+      taskEndedAt: machineTasks.endedAt,
+      taskRunId: machineTasks.runId,
+    })
     .from(runToolTokens)
+    .leftJoin(agentRuns, eq(agentRuns.id, runToolTokens.runId))
+    .leftJoin(machineTasks, eq(machineTasks.id, runToolTokens.taskId))
     .where(eq(runToolTokens.tokenHash, sha256(token)));
   if (!row || row.revokedAt) return refuse("bridge.invalid_token", "Not allowed: unknown tool token.");
   if (row.machineId !== machineId) {
@@ -85,35 +101,28 @@ export async function verifyRunToolToken(
   }
   if (row.expiresAt.getTime() <= now.getTime()) return refuse("bridge.expired", "This run's tool token expired.");
   if (row.taskId) {
-    const [task] = await db
-      .select({ machineId: machineTasks.machineId, endedAt: machineTasks.endedAt, runId: machineTasks.runId })
-      .from(machineTasks)
-      .where(eq(machineTasks.id, row.taskId));
-    if (!task || task.machineId !== machineId) return refuse("bridge.invalid_token", "Not allowed: unknown task.");
-    if (task.endedAt) return refuse("mission.task_ended", "This task already ended.");
+    if (!row.taskMachineId || row.taskMachineId !== machineId)
+      return refuse("bridge.invalid_token", "Not allowed: unknown task.");
+    if (row.taskEndedAt) return refuse("mission.task_ended", "This task already ended.");
     return {
       ok: true,
       identity: {
         orgId: row.orgId,
         agentId: row.agentId,
-        runId: task.runId ?? "",
+        runId: row.taskRunId ?? "",
         machineId,
         taskId: row.taskId,
       },
     };
   }
   if (!row.runId) return refuse("bridge.invalid_token", "Not allowed: unknown tool token.");
-  const [run] = await db
-    .select({ status: agentRuns.status, orgId: agentRuns.orgId, agentId: agentRuns.agentId })
-    .from(agentRuns)
-    .where(eq(agentRuns.id, row.runId));
-  if (!run || run.orgId !== row.orgId || run.agentId !== row.agentId) {
+  if (!row.runStatus || row.runOrgId !== row.orgId || row.runAgentId !== row.agentId) {
     return refuse("bridge.invalid_token", "Not allowed: unknown run.");
   }
-  if (run.status === "waiting_approval" || run.status === "waiting_input") {
+  if (row.runStatus === "waiting_approval" || row.runStatus === "waiting_input") {
     return refuse("bridge.run_waiting", "This run is waiting for a person: stop now and end your turn.");
   }
-  if (run.status !== "running") return refuse("bridge.run_ended", "This run has ended: stop now.");
+  if (row.runStatus !== "running") return refuse("bridge.run_ended", "This run has ended: stop now.");
   return { ok: true, identity: { orgId: row.orgId, agentId: row.agentId, runId: row.runId, machineId } };
 }
 
