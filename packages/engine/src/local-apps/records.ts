@@ -23,6 +23,11 @@ import type {
   AppRuntimeEvent,
 } from "./types";
 
+/** Exact match for Zod v4 `z.uuid()`: RFC 4122/9562 v1-v8 plus nil and max UUIDs. */
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+const isUuid = (value: unknown): value is string => typeof value === "string" && UUID_RE.test(value);
+
 const {
   localAppCollections: C,
   localAppRecords: R,
@@ -304,7 +309,7 @@ export async function listAppRecords(
 }
 export async function getAppRecord(deps: LocalAppsDeps, c: AppRecordContext, id: string) {
   const { where, col } = await authorize(deps.db, c, "read");
-  if (!z.uuid().safeParse(id).success) throw invalid();
+  if (!isUuid(id)) throw invalid();
   const [row] = await deps.db
     .select()
     .from(R)
@@ -402,7 +407,7 @@ async function mutate(deps: LocalAppsDeps, c: AppRecordContext, m: AppRecordMuta
     const event: AppRuntimeEvent = { orgId, appId, env, collection, rev };
     let existing: Row | undefined;
     if (m.op !== "create") {
-      if (!z.uuid().safeParse(m.id).success) throw invalid();
+      if (!isUuid(m.id)) throw invalid();
       [existing] = await tx
         .select()
         .from(R)

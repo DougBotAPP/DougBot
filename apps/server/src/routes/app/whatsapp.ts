@@ -105,6 +105,7 @@ import {
   body,
   createAppRouter,
   errors,
+  isUuid,
   json,
   MULTIPART_SLACK_BYTES,
   OrgParams,
@@ -1057,17 +1058,16 @@ export function whatsappRoutes(deps: AppDeps) {
   // A conversation's profile photo, for the number's people: what the list's and the header's `<img>` load. This
   // server fetches it from WhatsApp's own (`whatsappChatPhoto`); the browser keeps it for six hours. 404: none.
   app.get("/organizations/:orgId/whatsapp/accounts/:accountId/chats/:chatId/photo", async (c) => {
-    const params = z.object({ orgId: z.uuid(), accountId: z.uuid(), chatId: z.uuid() }).safeParse({
-      orgId: c.req.param("orgId"),
-      accountId: c.req.param("accountId"),
-      chatId: c.req.param("chatId"),
-    });
-    if (!params.success) return apiError(c, 400, "invalid_request", "Not a conversation");
+    const orgId = c.req.param("orgId");
+    const accountId = c.req.param("accountId");
+    const chatId = c.req.param("chatId");
+    if (!isUuid(orgId) || !isUuid(accountId) || !isUuid(chatId)) {
+      return apiError(c, 400, "invalid_request", "Not a conversation");
+    }
     const user = c.get("user");
     if (await limited(`whatsapp-photo:${user.id}`, WHATSAPP_PHOTOS_PER_PERSON)) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
-    const { orgId, accountId, chatId } = params.data;
     const got = await reaching(c, () => whatsappChatPhoto(wa, user.id, orgId, accountId, chatId));
     if (got.refused) return got.refused;
     const photo = got.value;
@@ -1334,7 +1334,7 @@ export function whatsappRoutes(deps: AppDeps) {
   app.get("/organizations/:orgId/whatsapp/voices/:voiceId/preview", async (c) => {
     const orgId = c.req.param("orgId");
     const voiceId = c.req.param("voiceId");
-    if (!z.uuid().safeParse(orgId).success || !isVoiceOutId(voiceId)) {
+    if (!isUuid(orgId) || !isVoiceOutId(voiceId)) {
       return apiError(c, 400, "invalid_request", "Not a voice");
     }
     await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");

@@ -9,6 +9,7 @@ import { type LocalAppsDeps, requireAppPublisher } from "./service";
 import type { AppBindingView, AppManifestV1 } from "./types";
 
 const { localAppBindings: B, localAppSites: S, localAppReleases: L, routines: T } = schema;
+const bindingIdSchema = z.uuid();
 const label = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const eventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("app.record_created"), appId: z.string(), collection: label, recordId: z.uuid() }),
@@ -153,7 +154,7 @@ export async function triggerAppAgent(
 
 export async function processAppEventJob(deps: LocalAppsDeps, orgId: string, payload: Record<string, unknown>) {
   const e = eventSchema.parse(payload);
-  const bindingId = z.uuid().parse(payload.bindingId);
+  const bindingId = bindingIdSchema.parse(payload.bindingId);
   return deps.db.transaction(async (db) => {
     // Lock the site across all bindings. Keep the sliding window and the routine enqueue atomic on retry.
     const site = await liveApp(db, orgId, e.appId);

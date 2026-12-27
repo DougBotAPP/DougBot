@@ -27,6 +27,10 @@ const agentCount = sql<number>`(select count(*) from ${agents}
 export const orgCreatedAtMs = sql<Date>`date_trunc('milliseconds', ${organizations.createdAt})`.mapWith(
   (v: string | Date) => new Date(v),
 );
+/** Exact match for Zod v4 `z.uuid()`: RFC 4122/9562 v1-v8 plus nil and max UUIDs. */
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+
 /** A page of workspaces ends at this key: `[createdAt (ms), id]`. */
 export const OrgCursor = z.tuple([z.iso.datetime(), z.uuid()]);
 
@@ -59,7 +63,7 @@ export async function operatorListOrgs(db: Database, query: OperatorOrgQuery) {
         query.standing ? eq(organizations.standing, query.standing) : undefined,
         q
           ? or(
-              z.uuid().safeParse(q).success ? eq(organizations.id, q) : undefined,
+              UUID_RE.test(q) ? eq(organizations.id, q) : undefined,
               sql`strpos(lower(${organizations.name}), lower(${q}::text)) > 0`,
               sql`exists (select 1 from ${organizationMembers}
                 join ${users} on ${users.id} = ${organizationMembers.userId}

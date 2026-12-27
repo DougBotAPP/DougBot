@@ -423,24 +423,100 @@ export function createRealtime(deps: RealtimeDeps) {
   };
   // A new message reaches its members' sockets on this replica as `channel.activity` (no content): their lists
   // count it as unread without subscribing to every channel. The author's own sockets never hear it.
-  // Indexed per org so fanout stays O(org sockets) and orgs with no open sockets skip the audience lookup entirely.
+  // Indexed per org and per (org, user) so fanout stays O(min(|audience|, |org sockets|)), orgs with no open
+  // sockets skip the audience lookup entirely, and `orgTopic` has one hub-level subscription per active org.
   const browsers = new Set<BrowserSocket>();
   const browsersByOrg = new Map<string, Set<BrowserSocket>>();
+  const browsersByOrgUser = new Map<string, Map<string, Set<BrowserSocket>>>();
+  const orgTopicUnsubs = new Map<string, Unsubscribe>();
+  const dropChannel = (ws: BrowserSocket, channelId: string, reason: string) => {
+    const pending = ws.data.pending.get(channelId);
+    if (pending) pending.revoked = true;
+    const off = ws.data.subscriptions.get(channelId);
+    if (!off) return;
+    off();
+    ws.data.subscriptions.delete(channelId);
+    if (ws.readyState === 1) send(ws, { type: "unsubscribed", channelId, reason });
+  };
+  const handleOrgEvent = (orgId: string, raw: unknown) => {
+    const event = raw as unknown as OrgEvent;
+    if (event.type === "membership.revoked") {
+      const userSockets = browsersByOrgUser.get(orgId)?.get(event.userId);
+      if (!userSockets) return;
+      for (const ws of [...userSockets]) {
+        if (event.channelId) {
+          dropChannel(ws, event.channelId, "revoked");
+          continue;
+        }
+        for (const channelId of [...ws.data.subscriptions.keys(), ...ws.data.pending.keys()])
+          dropChannel(ws, channelId, "revoked");
+        if (ws.readyState === 1) {
+          send(ws, { type: "error", code: event.quiet ? "membership_ended" : "membership_revoked" });
+          // Closed outside the publisher's call stack (in-memory pub/sub delivers synchronously).
+          ws.close(4403, "membership revoked");
+        }
+      }
+      return;
+    }
+    const orgBrowsers = browsersByOrg.get(orgId);
+    if (!orgBrowsers) return;
+    if (event.type === "channel.archived") {
+      for (const ws of orgBrowsers) dropChannel(ws, event.channelId, "archived");
+      return;
+    }
+    if (event.type === "org.broadcast") {
+      const close = closesWorkspace(event.event);
+      for (const ws of close ? [...orgBrowsers] : orgBrowsers) {
+        if (ws.readyState === 1) sendEvent(ws, event.event, { scope: "org" });
+        if (close && ws.readyState === 1) ws.close(4403, "organization closed");
+      }
+    }
+  };
   const addBrowser = (ws: BrowserSocket) => {
     browsers.add(ws);
-    let orgSet = browsersByOrg.get(ws.data.orgId);
+    const { orgId, user } = ws.data;
+    let orgSet = browsersByOrg.get(orgId);
     if (!orgSet) {
       orgSet = new Set();
-      browsersByOrg.set(ws.data.orgId, orgSet);
+      browsersByOrg.set(orgId, orgSet);
+      orgTopicUnsubs.set(
+        orgId,
+        deps.pubsub.subscribe(orgTopic(orgId), (raw) => handleOrgEvent(orgId, raw)),
+      );
     }
     orgSet.add(ws);
+    let byUser = browsersByOrgUser.get(orgId);
+    if (!byUser) {
+      byUser = new Map();
+      browsersByOrgUser.set(orgId, byUser);
+    }
+    let userSet = byUser.get(user.id);
+    if (!userSet) {
+      userSet = new Set();
+      byUser.set(user.id, userSet);
+    }
+    userSet.add(ws);
   };
   const removeBrowser = (ws: BrowserSocket) => {
     browsers.delete(ws);
-    const orgSet = browsersByOrg.get(ws.data.orgId);
+    const { orgId, user } = ws.data;
+    const orgSet = browsersByOrg.get(orgId);
     if (orgSet) {
       orgSet.delete(ws);
-      if (orgSet.size === 0) browsersByOrg.delete(ws.data.orgId);
+      if (orgSet.size === 0) {
+        browsersByOrg.delete(orgId);
+        orgTopicUnsubs.get(orgId)?.();
+        orgTopicUnsubs.delete(orgId);
+      }
+    }
+    const byUser = browsersByOrgUser.get(orgId);
+    if (byUser) {
+      const userSet = byUser.get(user.id);
+      if (userSet) {
+        userSet.delete(ws);
+        if (userSet.size === 0) byUser.delete(user.id);
+      }
+      if (byUser.size === 0) browsersByOrgUser.delete(orgId);
     }
   };
   /** Shared non-forced session validation across multiple tabs/devices of the same session token. */
@@ -488,9 +564,19 @@ export function createRealtime(deps: RealtimeDeps) {
         const orgBrowsers = browsersByOrg.get(orgId);
         if (!orgBrowsers || orgBrowsers.size === 0) return;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
-        for (const ws of orgBrowsers)
-          if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
-            sendEvent(ws, event, { scope: "user" });
+        const byUser = browsersByOrgUser.get(orgId);
+        if (byUser && userIds.size < orgBrowsers.size) {
+          for (const uid of userIds) {
+            if (uid === authorUserId) continue;
+            const userSockets = byUser.get(uid);
+            if (!userSockets) continue;
+            for (const ws of userSockets) if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
+          }
+        } else {
+          for (const ws of orgBrowsers)
+            if (ws.readyState === 1 && ws.data.user.id !== authorUserId && userIds.has(ws.data.user.id))
+              sendEvent(ws, event, { scope: "user" });
+        }
       })
       .catch(() => {});
   });
@@ -1019,15 +1105,6 @@ export function createRealtime(deps: RealtimeDeps) {
         if (!(await liveSession(ws, false))) return;
         addBrowser(ws);
         const { orgId, user } = ws.data;
-        const drop = (channelId: string, reason: string) => {
-          const pending = ws.data.pending.get(channelId);
-          if (pending) pending.revoked = true;
-          const off = ws.data.subscriptions.get(channelId);
-          if (!off) return;
-          off();
-          ws.data.subscriptions.delete(channelId);
-          if (ws.readyState === 1) send(ws, { type: "unsubscribed", channelId, reason });
-        };
         let rechecking = false;
         let ticks = 0;
         const period = sessionRecheckPeriod(deps.sessionRecheckMs ?? SESSION_RECHECK_MS);
@@ -1060,7 +1137,7 @@ export function createRealtime(deps: RealtimeDeps) {
                 ws.close(4403, "membership revoked");
                 return;
               }
-              for (const channelId of checked) if (!allowed.has(channelId)) drop(channelId, "revoked");
+              for (const channelId of checked) if (!allowed.has(channelId)) dropChannel(ws, channelId, "revoked");
             } catch {
               // A failed durable check must not leave a private subscription open.
               if (ws.readyState === 1) ws.close(1011, "membership unavailable");
@@ -1070,24 +1147,6 @@ export function createRealtime(deps: RealtimeDeps) {
           })();
         }, period);
         ws.data.system.push(
-          deps.pubsub.subscribe(orgTopic(orgId), (raw) => {
-            const event = raw as unknown as OrgEvent;
-            if (event.type === "channel.archived") return drop(event.channelId, "archived");
-            if (event.type === "org.broadcast") {
-              if (ws.readyState === 1) sendEvent(ws, event.event, { scope: "org" });
-              if (closesWorkspace(event.event) && ws.readyState === 1) ws.close(4403, "organization closed");
-              return;
-            }
-            if (event.type !== "membership.revoked" || event.userId !== user.id) return;
-            if (event.channelId) return drop(event.channelId, "revoked");
-            for (const channelId of [...ws.data.subscriptions.keys(), ...ws.data.pending.keys()])
-              drop(channelId, "revoked");
-            if (ws.readyState === 1) {
-              send(ws, { type: "error", code: event.quiet ? "membership_ended" : "membership_revoked" });
-              // Closed outside the publisher's call stack (in-memory pub/sub delivers synchronously).
-              ws.close(4403, "membership revoked");
-            }
-          }),
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
             if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
           }),

@@ -75,6 +75,7 @@ import {
   body,
   createAppRouter,
   errors,
+  isUuid,
   json,
   MULTIPART_SLACK_BYTES,
   noContent,
@@ -468,7 +469,7 @@ export function artifactRoutes(deps: AppDeps) {
   const field = (fields: Record<string, string>, name: string, max: number, uuid = false) => {
     const value = fields[name];
     if (value === undefined || value === "") return undefined;
-    if (value.length > max || (uuid && !z.uuid().safeParse(value).success)) {
+    if (value.length > max || (uuid && !isUuid(value))) {
       throw new ValidationError(`${name} is not valid`);
     }
     return value;
@@ -902,7 +903,7 @@ export function artifactRoutes(deps: AppDeps) {
    */
   const liveExport = async (userId: string, orgId: string, artifactId: string, asked: string | undefined) => {
     if (asked === "patch" || asked === "docx" || asked === "json" || !exportsLive()) return null;
-    if (!z.uuid().safeParse(orgId).success || !z.uuid().safeParse(artifactId).success) return null;
+    if (!isUuid(orgId) || !isUuid(artifactId)) return null;
     const [row] = await db
       .select({ kind: schema.artifacts.kind })
       .from(schema.artifacts)

@@ -22,8 +22,12 @@ import { formatMoneyUsd } from "@dougbot/i18n/format";
 import { appLocale, localeInfo } from "@dougbot/i18n/locale";
 import { deepMerge } from "@dougbot/i18n/tree";
 import { nanoUsdToUsd } from "@dougbot/providers";
-import { z } from "zod";
 import { notifiedIds } from "./approvals";
+
+/** Exact match for Zod v4 `z.email()`. */
+const EMAIL_RE = /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+export const isEmail = (value: unknown): value is string => typeof value === "string" && EMAIL_RE.test(value);
+
 import { isComputerBrain, planName } from "./brains/types";
 import { invitationMailProof } from "./crypto";
 import { invitationEmailKey, type QueuedEmail } from "./email/delivery";
@@ -899,7 +903,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       // The address proved itself with a code (ADR 0072), so it is a mailto link, which copies whole. Only an address
       // the ask route would accept (`z.email()`): its characters stand as they are in a mailto URL. Anything else
       // stays typed text.
-      const address = z.email().safeParse(t.email).success ? { mail: t.email } : inertText(t.email);
+      const address = isEmail(t.email) ? { mail: t.email } : inertText(t.email);
       return doc(
         c.subject,
         c.preheader,
@@ -1045,9 +1049,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       // The person's words first, as they asked for them to travel: their lines, no number masked, and only what would
       // become a link broken. Then who asked and from where, and which installation it is.
       // Their address, whole and readable: a mailto the client draws, or the text as typed when it isn't one.
-      const address: Text = z.email().safeParse(t.email).success
-        ? { mail: t.email }
-        : inertText(t.email, SUPPORT_EMAIL_MAX);
+      const address: Text = isEmail(t.email) ? { mail: t.email } : inertText(t.email, SUPPORT_EMAIL_MAX);
       const named = inertText(t.name);
       const facts: [string, Text][] = [
         [c.facts.from, named ? [named, " <", address, ">"] : address],
@@ -1447,8 +1449,7 @@ export async function sendQueuedEmail(sender: EmailSender, payload: Record<strin
   if (to.length === 0) throw new PermanentJobError("email without recipients");
   const { subject, html, text, inline } = renderEmail(payload.template as EmailTemplate, art);
   // An answer goes to the person it speaks for, when the job names one (`queueEmail`'s `replyTo`).
-  const replyTo =
-    typeof payload.replyTo === "string" && z.email().safeParse(payload.replyTo).success ? payload.replyTo : null;
+  const replyTo = isEmail(payload.replyTo) ? payload.replyTo : null;
   await sender
     .send({
       subject,

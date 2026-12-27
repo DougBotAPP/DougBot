@@ -1,9 +1,20 @@
 import { MailError, OutboundAddressError } from "@dougbot/adapters";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { McpSession } from "./mcp";
+
+// Match `@modelcontextprotocol/sdk` JSON-RPC codes and error classes without eagerly importing the SDK at boot.
+const MCP_ERROR_REQUEST_TIMEOUT = -32001;
+const MCP_ERROR_CONNECTION_CLOSED = -32000;
+const MCP_ERROR_INVALID_PARAMS = -32602;
+
+function isSdkError(error: unknown, className: string): error is Error & { code?: unknown } {
+  if (!(error instanceof Error)) return false;
+  let proto: object | null = Object.getPrototypeOf(error);
+  while (proto && proto !== Error.prototype) {
+    if (proto.constructor?.name === className) return true;
+    proto = Object.getPrototypeOf(proto);
+  }
+  return error.name === className;
+}
 
 /**
  * What a failed MCP session means and when it is tried again on a fresh one
@@ -79,14 +90,16 @@ function httpStatusFailure(status: number, message: string, phase: McpPhase): Mc
 
 export function mcpFailure(error: unknown, phase: McpPhase): McpFailure {
   const of = (kind: McpFailureKind, more: Partial<McpFailure> = {}): McpFailure => ({ kind, phase, ...more });
-  if (error instanceof UnauthorizedError) return of("auth", { status: 401 });
-  if (error instanceof StreamableHTTPError) return httpStatusFailure(error.code ?? -1, error.message, phase);
-  if (error instanceof SseError && typeof error.code === "number") {
+  if (isSdkError(error, "UnauthorizedError")) return of("auth", { status: 401 });
+  if (isSdkError(error, "StreamableHTTPError")) {
+    return httpStatusFailure(typeof error.code === "number" ? error.code : -1, error.message, phase);
+  }
+  if (isSdkError(error, "SseError") && typeof error.code === "number") {
     return httpStatusFailure(error.code, error.message, phase);
   }
-  if (error instanceof McpError) {
-    if (error.code === ErrorCode.RequestTimeout) return of("timeout");
-    if (error.code === ErrorCode.ConnectionClosed && /: Connection closed$/.test(error.message)) return of("dropped");
+  if (isSdkError(error, "McpError")) {
+    if (error.code === MCP_ERROR_REQUEST_TIMEOUT) return of("timeout");
+    if (error.code === MCP_ERROR_CONNECTION_CLOSED && /: Connection closed$/.test(error.message)) return of("dropped");
     return of("other");
   }
   if (error instanceof MailError) return of(error.retryable ? "busy" : "lasting");
@@ -232,7 +245,7 @@ const TOOL_CHANGED =
  * were listed: its listing is read again on the next turn instead of served from the cache.
  */
 export function toolsChanged(said: unknown): boolean {
-  if (said instanceof McpError && said.code === ErrorCode.InvalidParams) return true;
+  if (isSdkError(said, "McpError") && said.code === MCP_ERROR_INVALID_PARAMS) return true;
   const words = said instanceof Error ? said.message : typeof said === "string" ? said : "";
   return TOOL_CHANGED.test(words.slice(0, 2000));
 }

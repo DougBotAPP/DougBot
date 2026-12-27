@@ -1,5 +1,5 @@
 import { BRAND_NAME } from "@dougbot/i18n/brand";
-import { McpServer } from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { errorResult, listed, toolError, toolResult } from "../apps/tools";
 import { appsUrls } from "../apps/urls";
@@ -42,10 +42,18 @@ const fenced = (m: AppMessage) => {
   return { ...rest, untrusted_text: text };
 };
 
+type McpServerSdk = typeof import("@modelcontextprotocol/server");
+const requireMcpServerSdk = (): McpServerSdk => require("@modelcontextprotocol/server") as McpServerSdk;
+
 /** One McpServer per request, for the app. */
-export function buildIntegrationMcpServer(deps: IntegrationMcpDeps, p: IntegrationPrincipal, version: string) {
+export function buildIntegrationMcpServer(
+  deps: IntegrationMcpDeps,
+  p: IntegrationPrincipal,
+  version: string,
+  sdk: McpServerSdk = requireMcpServerSdk(),
+): McpServer {
   const urls = appsUrls(deps.publicUrl);
-  const server = new McpServer(
+  const server = new sdk.McpServer(
     { name: "dougbot", title: BRAND_NAME, version, websiteUrl: urls.issuer },
     {
       instructions: `This connection is the integration app "${p.name.slice(0, 64)}" in a ${BRAND_NAME} workspace. It posts as itself in the channels list_channels returns, never as a person; agents there answer what it posts. read_messages returns what was written since a cursor.`,

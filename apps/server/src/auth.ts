@@ -891,24 +891,125 @@ function sessionCacheOf(auth: Auth): SessionCache {
   return cache;
 }
 
+// RFC 7230 §3.2.6 token / RFC 6265 §4.1.1 cookie-octet (+ SP, comma), matching Better Auth's `parseCookies`.
+const COOKIE_NAME_RE = /^[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E\x5F\x60\x61-\x7A\x7C\x7E]+$/;
+const COOKIE_VALUE_RE = /^[\x20\x21\x23-\x3A\x3C-\x5B\x5D-\x7E]*$/;
+const SESSION_TOKEN_SUFFIX = "session_token";
+const SESSION_TOKEN_LEN = SESSION_TOKEN_SUFFIX.length;
+
+function tryDecodeCookieValue(raw: string): string {
+  if (raw.indexOf("%") === -1) return raw;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Scans a `Cookie` header directly for `session_token` cookies without allocating a `Map` or decoding unrelated
+ * cookies; produces byte-identical output to iterating Better Auth's `parseCookies`.
+ */
+function scanSessionCookies(cookie: string, keyOnly: true): boolean;
+function scanSessionCookies(cookie: string, keyOnly: false): string | null;
+function scanSessionCookies(cookie: string, keyOnly: boolean): string | null | boolean {
+  if (cookie.length < SESSION_TOKEN_LEN + 1 || cookie.indexOf(SESSION_TOKEN_SUFFIX) === -1) {
+    return keyOnly ? false : null;
+  }
+  let firstName: string | null = null;
+  let firstVal = "";
+  let multi: Map<string, string> | null = null;
+  const len = cookie.length;
+  let pos = 0;
+  while (pos < len) {
+    let semi = cookie.indexOf(";", pos);
+    if (semi === -1) semi = len;
+    const eq = cookie.indexOf("=", pos);
+    if (eq !== -1 && eq < semi) {
+      let kStart = pos;
+      let kEnd = eq;
+      while (kStart < kEnd) {
+        const c = cookie.charCodeAt(kStart);
+        if (c !== 32 && c !== 9) break;
+        kStart++;
+      }
+      while (kEnd > kStart) {
+        const c = cookie.charCodeAt(kEnd - 1);
+        if (c !== 32 && c !== 9) break;
+        kEnd--;
+      }
+      const kLen = kEnd - kStart;
+      if (
+        kLen >= SESSION_TOKEN_LEN &&
+        (kLen === SESSION_TOKEN_LEN || cookie.charCodeAt(kEnd - SESSION_TOKEN_LEN - 1) === 46) &&
+        cookie.endsWith(SESSION_TOKEN_SUFFIX, kEnd)
+      ) {
+        const name = cookie.slice(kStart, kEnd);
+        if (COOKIE_NAME_RE.test(name)) {
+          let vStart = eq + 1;
+          let vEnd = semi;
+          while (vStart < vEnd) {
+            const c = cookie.charCodeAt(vStart);
+            if (c !== 32 && c !== 9) break;
+            vStart++;
+          }
+          while (vEnd > vStart) {
+            const c = cookie.charCodeAt(vEnd - 1);
+            if (c !== 32 && c !== 9) break;
+            vEnd--;
+          }
+          if (vEnd - vStart >= 2 && cookie.charCodeAt(vStart) === 34 && cookie.charCodeAt(vEnd - 1) === 34) {
+            vStart++;
+            vEnd--;
+          }
+          const rawVal = cookie.slice(vStart, vEnd);
+          if (COOKIE_VALUE_RE.test(rawVal)) {
+            if (keyOnly) return true;
+            const val = tryDecodeCookieValue(rawVal);
+            if (multi) {
+              multi.set(name, val);
+            } else if (firstName === null || firstName === name) {
+              firstName = name;
+              firstVal = val;
+            } else {
+              multi = new Map([
+                [firstName, firstVal],
+                [name, val],
+              ]);
+            }
+          }
+        }
+      }
+    }
+    pos = semi + 1;
+  }
+  if (keyOnly) return false;
+  if (multi) {
+    const tokens: string[] = [];
+    for (const [name, value] of multi) tokens.push(`${name}=${value}`);
+    return tokens.sort().join("; ");
+  }
+  return firstName !== null ? `${firstName}=${firstVal}` : null;
+}
+
 /**
  * What names the request's session: its session cookies' values, or a SHA-256 digest of the `Authorization` header.
  */
-function sessionCacheKey(headers: Headers): string | null {
+export function sessionCacheKey(headers: Headers): string | null {
   const authz = headers.get("authorization");
   if (authz) {
     const hash = new Bun.CryptoHasher("sha256").update(authz).digest("hex");
     return `b:${hash}`;
   }
   const cookie = headers.get("cookie");
-  if (!cookie) return null;
-  const tokens: string[] = [];
-  for (const [name, value] of parseCookies(cookie))
-    if (/(?:^|\.)session_token$/.test(name)) tokens.push(`${name}=${value}`);
-  return tokens.length > 0 ? tokens.sort().join("; ") : null;
+  return cookie ? scanSessionCookies(cookie, false) : null;
 }
 
-export const mayHaveSession = (headers: Headers) => headers.has("authorization") || sessionCacheKey(headers) !== null;
+export const mayHaveSession = (headers: Headers) => {
+  if (headers.has("authorization")) return true;
+  const cookie = headers.get("cookie");
+  return cookie ? scanSessionCookies(cookie, true) : false;
+};
 
 /**
  * Forgets the sessions kept across requests (`sessionOf`): `userId`'s, or every one. Called on anything that can end

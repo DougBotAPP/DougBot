@@ -981,4 +981,35 @@ describe("outbox delivery", () => {
     const text = payload ? renderEmail(payload.template, art).text : "";
     expect(text).toContain(`(${inviterEmail.replace(/([.@])/g, `$1${BREAK}`)}) convidou você para entrar na`);
   });
+
+  test("isEmail matches Zod v4 z.email().safeParse across valid and invalid addresses", async () => {
+    const [{ isEmail }, { z }] = await Promise.all([import("../src/email"), import("zod")]);
+    const schema = z.email();
+    const cases: unknown[] = [
+      "alice@example.com",
+      "alice.smith+tag_1@sub.domain.co.uk",
+      "user'tag-1@example-site.io",
+      "a@b.co",
+      "a@b.c",
+      "",
+      "no-at-sign",
+      "@example.com",
+      "alice@",
+      "alice@.com",
+      "alice..bob@example.com",
+      ".alice@example.com",
+      "alice.@example.com",
+      "alice@example..com",
+      "alice@-example.com",
+      "alice@example.com ",
+      "alice@example.com\n",
+      "alice bob@example.com",
+      null,
+      undefined,
+      42,
+    ];
+    for (const value of cases) {
+      expect(isEmail(value), String(value)).toBe(schema.safeParse(value).success);
+    }
+  });
 });

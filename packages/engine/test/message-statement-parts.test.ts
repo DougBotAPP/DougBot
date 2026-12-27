@@ -21,7 +21,7 @@ const writes = async (input: Omit<NewMessage, "orgId" | "channelId">, startRuns:
   const statements = await statementsDuring(() =>
     insertMessageWithRuns(f.db, { orgId: f.org.id, channelId: f.general.id, ...input }, { startRuns, kind }),
   );
-  return statements.filter((q) => q.startsWith("with archived as ("));
+  return statements.filter((q) => q.startsWith("with p as not materialized ("));
 };
 
 /** The statement that wrote this message. */
@@ -258,4 +258,22 @@ test("a message given its conversation's kind writes, starts and reaches what on
           compared++;
         }
   expect(compared).toBe(places.length * authors.length * scenes.length * bodies.length);
+});
+
+test("leading p CTE keeps insertMessageWithRuns bind params under 45 and channel SQL under 16 KB", async () => {
+  f = await setup();
+  const person = { type: "person", userId: f.owner.id } as const;
+  const statements = await statementsDuring(() =>
+    insertMessageWithRuns(
+      f.db,
+      { orgId: f.org.id, channelId: f.general.id, author: person, body: "Hello @dev" },
+      { startRuns: true, kind: "channel" },
+    ),
+  );
+  const [stmt] = statements.filter((q) => q.startsWith("with p as not materialized ("));
+  expect(stmt).toBeDefined();
+  const text = stmt as string;
+  const maxParam = Math.max(0, ...[...text.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])));
+  expect(maxParam).toBeLessThan(45);
+  expect(Buffer.byteLength(text, "utf8")).toBeLessThan(16_384);
 });

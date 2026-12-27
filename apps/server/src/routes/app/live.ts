@@ -28,6 +28,7 @@ import {
   body,
   createAppRouter,
   errors,
+  isUuid,
   json,
   MULTIPART_SLACK_BYTES,
   OrgParams,
@@ -40,7 +41,6 @@ import { LiveSelection } from "./schemas";
 const tags = ["Live files"];
 const LiveKind = z.enum(["spreadsheet", "slides", "canvas", "document"]);
 const ArtifactParams = OrgParams.extend({ artifactId: z.uuid() });
-const isUuid = (value: string) => z.uuid().safeParse(value).success;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 /** What an asset may be: pictures only, whatever was stored, so nothing else is ever served from here. */

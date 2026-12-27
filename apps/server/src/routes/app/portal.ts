@@ -104,6 +104,7 @@ import {
   body,
   createAppRouter,
   errors,
+  isUuid,
   json,
   noContent,
   OrgParams,
@@ -459,7 +460,7 @@ export function portalRoutes(deps: AppDeps) {
   const portalIn = (orgId: string) => portalOf(db, adapters.approvalPortal, orgId);
   const onlyItsWorkspace = async (c: Context, next: () => Promise<void>) => {
     const orgId = /\/organizations\/([^/]+)\/portal(?:\/|$)/.exec(c.req.path)?.[1];
-    if (orgId && z.uuid().safeParse(orgId).success && !(await portalIn(orgId))) return portalOff(c);
+    if (orgId && isUuid(orgId) && !(await portalIn(orgId))) return portalOff(c);
     await next();
   };
   app.use("/organizations/:orgId/portal", onlyItsWorkspace);
@@ -1032,7 +1033,7 @@ export function portalRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     await requirePermission(db, c.get("user").id, orgId, "read");
     const fileId = c.req.param("fileId");
-    if (fileId !== "voice" && !z.uuid().safeParse(fileId).success) {
+    if (fileId !== "voice" && !isUuid(fileId)) {
       return apiError(c, 404, "portal.no_file", "No such file");
     }
     const file = await teamNoteFile({ db, blobs: adapters.platformBlobs }, orgId, c.req.param("noteId"), fileId);

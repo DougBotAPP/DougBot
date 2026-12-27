@@ -1,7 +1,11 @@
-import { DOMParser, type Element, type Node } from "@xmldom/xmldom";
+import type { DOMParser as DomParserCtor, Element, Node } from "@xmldom/xmldom";
 import { sniffModelImage } from "../avatars";
 import { ValidationError } from "../errors";
 import { xmlAttr, xmlText } from "../office/xml";
+
+let cachedDomParser: typeof DomParserCtor | undefined;
+const getDomParser = (): typeof DomParserCtor =>
+  (cachedDomParser ??= (require("@xmldom/xmldom") as typeof import("@xmldom/xmldom")).DOMParser);
 
 /**
  * SVG pictures in live files (ADR 0196 §8): an icon, a logo, a diagram or an illustration an agent writes, or an SVG
@@ -552,7 +556,8 @@ export function sanitizeSvg(input: string | Uint8Array): CleanSvg {
 
   let root: Element | null = null;
   try {
-    const parser = new DOMParser({
+    const DomParser = getDomParser();
+    const parser = new DomParser({
       locator: false,
       onError: (level, message) => {
         if (level !== "warning") throw new Error(message);

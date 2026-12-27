@@ -8,17 +8,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
-import {
-  type AuthInfo,
-  type CallToolResult,
-  createMcpHandler,
-  isLegacyRequest,
-  McpServer,
-  PROTOCOL_VERSION_META_KEY,
-  ProtocolError,
-  ProtocolErrorCode,
-  WebStandardStreamableHTTPServerTransport,
-} from "@modelcontextprotocol/server";
+import type { AuthInfo, CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type Agent, listAgents } from "../agents";
 import { canTalkTo, listsAgentTo, speakerOf, talkError } from "../audience";
@@ -41,7 +31,7 @@ import { listWorkingRuns } from "../working";
 import { registerDevTools } from "./dev-tools";
 import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
-import { type McpSessionRow, setMcpSubscription } from "./mcp-sessions";
+import { MCP_PROTOCOL_VERSION_META_KEY, type McpSessionRow, setMcpSubscription } from "./mcp-sessions";
 import { type AppScope, appsUrls } from "./urls";
 import { registerAppPrompts, registerAppResources, registerWorkflowTools, taskActivity } from "./workflow";
 
@@ -725,10 +715,21 @@ async function resolveAgent(deps: AppsToolDeps, p: AppPrincipal, ref: string) {
   return agent;
 }
 
+type McpServerSdk = typeof import("@modelcontextprotocol/server");
+let mcpServerSdkPromise: Promise<McpServerSdk> | undefined;
+const loadMcpServerSdk = () => (mcpServerSdkPromise ??= import("@modelcontextprotocol/server"));
+const requireMcpServerSdk = (): McpServerSdk => require("@modelcontextprotocol/server") as McpServerSdk;
+
 /** One McpServer per request, from the principal: each tool only for a connection that holds its scope. */
-export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version: string, extra: AppsServerExtra = {}) {
+export function buildAppsMcpServer(
+  deps: AppsToolDeps,
+  p: AppPrincipal,
+  version: string,
+  extra: AppsServerExtra = {},
+  sdk: McpServerSdk = requireMcpServerSdk(),
+) {
   const urls = appsUrls(deps.publicUrl);
-  const server = new McpServer(
+  const server = new sdk.McpServer(
     {
       name: "dougbot",
       title: BRAND_NAME,
@@ -1114,7 +1115,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
   registerManageTools(deps, p, tool);
   registerAppResources(server, deps, p);
   registerAppPrompts(server, p);
-  if (extra.session) registerSubscriptions(server, deps, p, extra.session);
+  if (extra.session) registerSubscriptions(server, deps, p, extra.session, sdk);
   return server;
 }
 
@@ -1127,20 +1128,26 @@ export interface AppsServerExtra {
 }
 
 /** `resources/subscribe` and `resources/unsubscribe` on a session; what changes arrives on its `GET /mcp` stream. */
-function registerSubscriptions(server: McpServer, deps: AppsToolDeps, p: AppPrincipal, session: McpSessionRow) {
+function registerSubscriptions(
+  server: McpServer,
+  deps: AppsToolDeps,
+  p: AppPrincipal,
+  session: McpSessionRow,
+  sdk: McpServerSdk,
+) {
   server.server.registerCapabilities({ resources: { subscribe: true, listChanged: true } });
   for (const [method, on] of [
     ["resources/subscribe", true],
     ["resources/unsubscribe", false],
   ] as const)
     server.server.setRequestHandler(method, async (request) => {
-      if (p.refusal) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, p.refusal);
+      if (p.refusal) throw new sdk.ProtocolError(sdk.ProtocolErrorCode.InvalidRequest, p.refusal);
       const uri = String((request.params as { uri?: unknown } | undefined)?.uri ?? "");
       try {
         await setMcpSubscription(deps.db, session, p, uri, on);
       } catch (error) {
         if (error instanceof NotFoundError || error instanceof ForbiddenError)
-          throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+          throw new sdk.ProtocolError(sdk.ProtocolErrorCode.InvalidParams, error.message);
         throw error;
       }
       return {};
@@ -1178,7 +1185,7 @@ export function mcpRequestHeaders(headers: Headers, body: unknown): Headers {
   const out = new Headers(headers);
   const message = body && typeof body === "object" ? (body as { method?: unknown; params?: { _meta?: unknown } }) : {};
   const meta = message.params?._meta;
-  if (message.method === "initialize" && !(meta && typeof meta === "object" && PROTOCOL_VERSION_META_KEY in meta))
+  if (message.method === "initialize" && !(meta && typeof meta === "object" && MCP_PROTOCOL_VERSION_META_KEY in meta))
     for (const name of ["mcp-protocol-version", "mcp-method", "mcp-name"]) out.delete(name);
   const accept = out.get("accept") ?? "";
   if (!accept.includes("application/json") || !accept.includes("text/event-stream"))
@@ -1193,32 +1200,44 @@ export function mcpRequestHeaders(headers: Headers, body: unknown): Headers {
  * server-sent events, its progress first (doug-0159). `session` adds the session's subscriptions.
  */
 export function createAppsMcpHandler(deps: AppsToolDeps, options: { version: string; maxBodyBytes: number }) {
-  const build = (authInfo: AuthInfo | undefined, extra: AppsServerExtra = {}) => {
+  const build = (sdk: McpServerSdk, authInfo: AuthInfo | undefined, extra: AppsServerExtra = {}) => {
     const principal = authInfo?.extra?.principal as AppPrincipal | IntegrationPrincipal | undefined;
     if (!principal) throw new Error("mcp handler without a principal");
     // An integration app (ADR 0251) gets its own three tools, never a person's.
-    if (isIntegrationPrincipal(principal)) return buildIntegrationMcpServer(deps, principal, options.version);
-    return buildAppsMcpServer(deps, principal, options.version, extra);
+    if (isIntegrationPrincipal(principal)) return buildIntegrationMcpServer(deps, principal, options.version, sdk);
+    return buildAppsMcpServer(deps, principal, options.version, extra, sdk);
   };
-  const modern = createMcpHandler(({ authInfo }) => build(authInfo), {
-    legacy: "reject",
-    responseMode: "json",
-    maxRequestBodySize: options.maxBodyBytes,
-    onerror: (error) => deps.onRefused?.(error),
-  });
+  // Load `@modelcontextprotocol/server` + Ajv on first `/mcp` request rather than at server boot.
+  let runtimePromise:
+    | Promise<{
+        sdk: McpServerSdk;
+        modern: ReturnType<McpServerSdk["createMcpHandler"]>;
+      }>
+    | undefined;
+  const loadRuntime = () =>
+    (runtimePromise ??= loadMcpServerSdk().then((sdk) => ({
+      sdk,
+      modern: sdk.createMcpHandler(({ authInfo }) => build(sdk, authInfo), {
+        legacy: "reject",
+        responseMode: "json",
+        maxRequestBodySize: options.maxBodyBytes,
+        onerror: (error) => deps.onRefused?.(error),
+      }),
+    })));
   return async (
     request: Request,
     principal: AppPrincipal | IntegrationPrincipal,
     extra: AppsServerExtra = {},
   ): Promise<Response> => {
+    const { sdk, modern } = await loadRuntime();
     const authInfo: AuthInfo = isIntegrationPrincipal(principal)
       ? { token: principal.appId, clientId: principal.appId, scopes: [], extra: { principal } }
       : { token: principal.grantId, clientId: principal.grantId, scopes: principal.scopes, extra: { principal } };
-    if (!(await isLegacyRequest(request, undefined, { maxRequestBodySize: options.maxBodyBytes })))
+    if (!(await sdk.isLegacyRequest(request, undefined, { maxRequestBodySize: options.maxBodyBytes })))
       return modern.fetch(request, { authInfo });
-    const server = build(authInfo, extra);
+    const server = build(sdk, authInfo, extra);
     const stream = extra.stream === true;
-    const transport = new WebStandardStreamableHTTPServerTransport({
+    const transport = new sdk.WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: !stream,
       maxRequestBodySize: options.maxBodyBytes,

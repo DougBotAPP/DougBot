@@ -1,11 +1,6 @@
 import { type ComposioClient, composioFile, FileTooLargeError } from "@dougbot/adapters";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport, SseError } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/types.js";
 import { z } from "zod";
 import { ARTIFACT_LIMITS, type ArtifactDeps, createFileArtifact, fileReach } from "../artifacts";
@@ -183,11 +178,40 @@ function listedTool(raw: unknown): McpTool {
   };
 }
 
+/** Matches `ErrorCode.ConnectionClosed` from `@modelcontextprotocol/sdk/types.js` without eager SDK boot import. */
+const CONNECTION_CLOSED_CODE = -32000;
+
+let mcpClientMod: Promise<typeof import("@modelcontextprotocol/sdk/client/index.js")> | undefined;
+const loadMcpClient = () => (mcpClientMod ??= import("@modelcontextprotocol/sdk/client/index.js"));
+
+let mcpHttpMods:
+  | Promise<{
+      UnauthorizedError: typeof import("@modelcontextprotocol/sdk/client/auth.js").UnauthorizedError;
+      SSEClientTransport: typeof import("@modelcontextprotocol/sdk/client/sse.js").SSEClientTransport;
+      SseError: typeof import("@modelcontextprotocol/sdk/client/sse.js").SseError;
+      StreamableHTTPClientTransport: typeof import("@modelcontextprotocol/sdk/client/streamableHttp.js").StreamableHTTPClientTransport;
+      StreamableHTTPError: typeof import("@modelcontextprotocol/sdk/client/streamableHttp.js").StreamableHTTPError;
+    }>
+  | undefined;
+const loadMcpHttp = () =>
+  (mcpHttpMods ??= Promise.all([
+    import("@modelcontextprotocol/sdk/client/auth.js"),
+    import("@modelcontextprotocol/sdk/client/sse.js"),
+    import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
+  ]).then(([auth, sse, http]) => ({
+    UnauthorizedError: auth.UnauthorizedError,
+    SSEClientTransport: sse.SSEClientTransport,
+    SseError: sse.SseError,
+    StreamableHTTPClientTransport: http.StreamableHTTPClientTransport,
+    StreamableHTTPError: http.StreamableHTTPError,
+  })));
+
 /**
  * Wraps an official MCP SDK client over any transport. `mcpApps` (`MCP_APPS`, off unless said) tells the server this
  * client shows its views (docs/adr/doug-0133-mcp-apps-inline-cards.md).
  */
 export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: boolean }): Promise<McpSession> {
+  const { Client } = await loadMcpClient();
   const client = new Client(
     { name: BRAND_NAME, version: "1" },
     {
@@ -340,6 +364,8 @@ async function openOverHttp(
   const url = new URL(connection.serverUrl);
   const fetchFn = tolerantMcpFetch(opts?.fetch ?? outboundFetch({ ownRedirects: true }));
   const open = async () => {
+    const { UnauthorizedError, SSEClientTransport, SseError, StreamableHTTPClientTransport, StreamableHTTPError } =
+      await loadMcpHttp();
     const streamable = new StreamableHTTPClientTransport(url, { requestInit: { headers }, fetch: fetchFn });
     try {
       return await mcpSessionOver(streamable, opts);
@@ -478,7 +504,7 @@ function closedWhenUnanswered(events: ReadableStream<string>, id: string | numbe
   let answered = false;
   let resumable = false;
   const lost = (out: ReadableStreamDefaultController<string>) => {
-    const error = { code: ErrorCode.ConnectionClosed, message: "Connection closed" };
+    const error = { code: CONNECTION_CLOSED_CODE, message: "Connection closed" };
     // The blank lines first end whatever event the stream was cut in the middle of.
     out.enqueue(`\n\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, error })}\n\n`);
     out.close();
