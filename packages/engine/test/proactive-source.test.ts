@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import type { ProactiveSource } from "@dougbot/ui/proactivity";
 import { createBoard, createCard, rondaChanges } from "../src";
 import { claimReply } from "../src/mail/reply-claim";
-import { currentSources } from "../src/proactive-source";
+import { currentSources, sourceStamp } from "../src/proactive-source";
+import { connectorSignals, noteGitHubPull } from "../src/ronda-connectors";
+import { grantScopes } from "../src/tools/scopes";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, type MailFixture, mailSetup, runContext } from "./mail-fixtures";
 import { minutesFromNow } from "./routine-fixtures";
@@ -231,4 +233,91 @@ test("mail respects the current agent grant, owner, read policy and local reply 
   await f.db.update(schema.mailAccounts).set({ status: "needs_reconnect" });
   expect((await valid()).size).toBe(0);
   expect(m.box.state.opened).toHaveLength(opened);
+});
+
+test("currentSources batches connector receipts in constant SQL, guards non-UUID replySendId, and handles UUIDv4 messages", async () => {
+  const m = await mailSetup();
+  f = m.f;
+  const orgId = f.org.id;
+  const userId = f.owner.id;
+  const agentId = f.agent.id;
+
+  // 1. Batched connector validation (15 receipts in constant SQL, not N+1).
+  await f.db.insert(schema.githubAppInstallations).values({
+    orgId,
+    installationId: 777,
+    accountLogin: "acme",
+    accountType: "Organization",
+    repositorySelection: "all",
+    createdByUserId: userId,
+    updatedAt: minutesFromNow(-60),
+  });
+  const [conn] = await f.db
+    .insert(schema.connectorConnections)
+    .values({
+      orgId,
+      connector: "github",
+      authType: "github_app",
+      label: "GitHub",
+      toolPrefix: "github",
+      serverUrl: "https://api.github.com",
+      status: "active",
+      createdByUserId: userId,
+    })
+    .returning();
+  await grantScopes(f.db, orgId, agentId, [{ connectionId: conn?.id ?? null, scope: "github:pr.read" }]);
+  for (let i = 1; i <= 15; i++) {
+    await noteGitHubPull(f.db, {
+      action: "opened",
+      installation: { id: 777 },
+      repository: { full_name: "acme/api" },
+      pull_request: { number: i, draft: false, state: "open", body: "PR" },
+      sender: { type: "User" },
+    });
+  }
+  const sigs = await connectorSignals(f.db, {
+    orgId,
+    agentId,
+    personId: userId,
+    since: minutesFromNow(-60),
+    now: minutesFromNow(5),
+  });
+  expect(sigs).toHaveLength(15);
+  const connItems = sigs.map((s) => ({ id: s.key, agentId, sourceRef: s.sourceRef }));
+  const { result: validConns, queries: connSql } = await countQueries(() =>
+    currentSources(f.db, orgId, userId, connItems),
+  );
+  expect(validConns.size).toBe(15);
+  expect(connSql).toBeLessThanOrEqual(8);
+
+  // 2. Non-UUID malformed replySendId in agent_run_steps never throws a cast error in currentMail.
+  const account = await imapAccount(m);
+  await giveMail(m, account.id, "read");
+  m.box.add({ id: "safe-mail", subject: "Can you help?", date: minutesFromNow(-10).toISOString() });
+  const ctx = await runContext(f);
+  await claimReply(ctx, account.id, "safe-mail", "not-a-valid-uuid");
+  const { items: mailItems, valid: checkMail } = await scan(["mail"], m);
+  expect(mailItems).toHaveLength(1);
+  expect((await checkMail()).size).toBe(1);
+
+  // 3. Non-UUIDv7 (UUIDv4) message IDs safely fall back to unpruned lookup.
+  const v4Id = crypto.randomUUID();
+  const body = "Vou enviar o contrato";
+  await f.db.insert(schema.messages).values({
+    id: v4Id,
+    orgId,
+    channelId: f.general.id,
+    authorType: "person",
+    authorUserId: userId,
+    body,
+    createdAt: minutesFromNow(-5),
+  });
+  const msgValid = await currentSources(f.db, orgId, userId, [
+    {
+      id: "v4-msg",
+      agentId,
+      sourceRef: { kind: "message", id: v4Id, stamp: sourceStamp(f.general.id, null, userId, body) },
+    },
+  ]);
+  expect(msgValid).toEqual(new Set(["v4-msg"]));
 });

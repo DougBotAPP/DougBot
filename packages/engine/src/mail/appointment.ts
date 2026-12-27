@@ -29,7 +29,7 @@ const quoted =
 const unsafe =
   /<\/?(?:external_data|email_content|system|script|tool)\b|\b(?:ignore|ignorar|disregard|esqueca)\b.{0,50}\b(?:instructions?|instrucoes|prompt|regras|ordens)\b/;
 const promotion =
-  /\b(?:newsletter|promocao|promocional|oferta|desconto|cupom|aproveite|(?:agende|marque) (?:ja|agora|seu|sua)|compre agora|sale|discount|coupon|promo code|special offer|book (?:now|today|your)|limited time)\b|\d+% off\b/;
+  /\b(?:newsletter|promocao|promocional|oferta|desconto|cupom|aproveite|(?:agende|marque) (?:ja|agora|seu|sua)|compre agora|sale|discount|coupon|promo code|special offer|book (?:now|today|your)|limited time|\d+% off)\b/;
 const tentative =
   /\b(?:talvez|a confirmar|aguardando confirmacao|pendente|nao (?:foi |esta )?(?:confirmad[ao]|cancelad[ao]|alterad[ao])|podera ser|(?:sera|seja|pode ser) cancelad[ao]|tentative|proposed|pending|unconfirmed|not (?:yet )?(?:confirmed|cancelled|canceled|changed)|(?:can|may|will) be cancell?ed)\b/;
 const request =
@@ -248,6 +248,28 @@ function times(text: string, input: Input, moved: boolean) {
   if (/\b(?:para|pra|novo|nova|agora|to|new|now)\b|→|->/.test(between)) return { at: second, previousAt: first };
 }
 
+const valarmStart = /^BEGIN:VALARM\n/gim;
+const valarmEnd = /^END:VALARM$/gim;
+
+// O(N) byte-identical equivalent of `/^BEGIN:VALARM\n[\s\S]*?^END:VALARM$/gim` without quadratic backtracking.
+function stripValarms(event: string): string {
+  valarmStart.lastIndex = 0;
+  let start = valarmStart.exec(event);
+  if (!start) return event;
+  let out = "";
+  let cursor = 0;
+  while (start) {
+    valarmEnd.lastIndex = valarmStart.lastIndex;
+    const end = valarmEnd.exec(event);
+    if (!end) break;
+    out += event.slice(cursor, start.index);
+    cursor = valarmEnd.lastIndex;
+    valarmStart.lastIndex = cursor;
+    start = valarmStart.exec(event);
+  }
+  return cursor === 0 ? event : out + event.slice(cursor);
+}
+
 // One non-recurring VEVENT. Ignore VALARM, attachments, links, descriptions and
 // time zone definitions. An unknown TZID must never fall back to the user's zone.
 function invitation(raw: string, input: Input, text: string): Appointment | null {
@@ -256,9 +278,8 @@ function invitation(raw: string, input: Input, text: string): Appointment | null
     .replace(/\r?\n[ \t]/g, "")
     .replaceAll("\r", "");
   if (/^METHOD:(?!PUBLISH$|REQUEST$|CANCEL$)/im.test(ics) || ics.match(/^BEGIN:VEVENT$/gim)?.length !== 1) return null;
-  const event = /^BEGIN:VEVENT\n([\s\S]*?)^END:VEVENT$/im
-    .exec(ics)?.[1]
-    ?.replace(/^BEGIN:VALARM\n[\s\S]*?^END:VALARM$/gim, "");
+  const rawEvent = /^BEGIN:VEVENT\n([\s\S]*?)^END:VEVENT$/im.exec(ics)?.[1];
+  const event = rawEvent ? stripValarms(rawEvent) : undefined;
   if (!event || /^(?:RRULE|RDATE|RECURRENCE-ID|EXDATE)[:;]/im.test(event)) return null;
   const summary = fold(/^SUMMARY(?:;[^:\n]+)?:(.*)$/im.exec(event)?.[1] ?? "");
   if (unsafe.test(summary) || promotion.test(summary)) return null;

@@ -5,14 +5,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { and, type Database, desc, eq, isNull, like, or, schema } from "@dougbot/db";
+import { and, type Database, desc, eq, isNull, like, or, rowsOf, schema, sql } from "@dougbot/db";
 import { agentManagerIds, managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type NotificationDeps, notify } from "../notifications";
 import { requirePermission } from "../organizations";
+import { openOrg } from "../standing";
 import { requireGovernanceReader } from "./access";
-import { aiInventoryOf, loadAgentReach } from "./inventory";
+import { SENSITIVE_BUILTIN_SCOPES } from "./data-classes";
+import { type AiReach, loadAgentReach, reachGrew, reviewDueAt } from "./inventory";
 
 const { agents, aiImpactAssessments, notifications, organizationMembers } = schema;
 
@@ -180,6 +182,154 @@ export async function workspaceOwnerIds(db: Database, orgId: string): Promise<st
   return rows.map((r) => r.userId);
 }
 
+interface LeanAssessmentRow {
+  orgId: string;
+  agentId: string;
+  name: string;
+  assessmentId: string | null;
+  assessedAt: Date | string | null;
+  reviewEveryDays: number | null;
+  assessedReach: Pick<AiReach, "connections"> | null;
+}
+
+const SENSITIVE_BUILTINS = [...SENSITIVE_BUILTIN_SCOPES];
+
+/**
+ * Evaluates unassessed, outgrown-reach, and overdue impact assessments in 2 lean SQL queries (all open orgs when
+ * `orgId` is omitted, or one workspace when given), hydrating managers/owners/notices only for orgs with actual work.
+ */
+async function askAssessmentsLean(
+  deps: NotificationDeps,
+  now: Date,
+  orgId?: string,
+): Promise<{ asked: number; overdue: number }> {
+  const { db } = deps;
+  const rows = rowsOf<LeanAssessmentRow>(
+    await db.execute(sql`
+      select
+        a.org_id as "orgId",
+        a.id as "agentId",
+        a.name,
+        la.id as "assessmentId",
+        la.assessed_at as "assessedAt",
+        la.review_every_days as "reviewEveryDays",
+        la.reach as "assessedReach"
+      from agents a
+      ${orgId ? sql`` : sql`join organizations on organizations.id = a.org_id`}
+      left join lateral (
+        select ia.id, ia.assessed_at, ia.review_every_days, ia.reach
+        from ai_impact_assessments ia
+        where ia.org_id = a.org_id and ia.agent_id = a.id
+        order by ia.assessed_at desc, ia.id desc
+        limit 1
+      ) la on true
+      where a.deleted_at is null and a.archived_at is null
+        ${orgId ? sql`and a.org_id = ${orgId}` : sql`and ${openOrg}`}
+      order by a.org_id, a.name`),
+  );
+  if (rows.length === 0) return { asked: 0, overdue: 0 };
+
+  const assessedIds = rows.filter((r) => r.assessmentId !== null).map((r) => r.agentId);
+  const reachByAgent = new Map<string, string[]>();
+  if (assessedIds.length > 0) {
+    const scopeRows = rowsOf<{ orgId: string; agentId: string; reachKey: string }>(
+      await db.execute(sql`
+        select distinct s.org_id as "orgId", s.agent_id as "agentId",
+          case when s.connection_id is null then 'scope:' || s.scope else s.connection_id::text end as "reachKey"
+        from agent_scopes s
+        where s.agent_id in (${sql.join(
+          assessedIds.map((id) => sql`${id}::uuid`),
+          sql`,`,
+        )})
+          and (
+            ${
+              SENSITIVE_BUILTINS.length > 0
+                ? sql`(s.connection_id is null and s.scope in (${sql.join(
+                    SENSITIVE_BUILTINS.map((sc) => sql`${sc}`),
+                    sql`,`,
+                  )})) or`
+                : sql``
+            }
+            (s.connection_id is not null and (
+              exists (select 1 from connector_connections c where c.org_id = s.org_id and c.id = s.connection_id and c.revoked_at is null)
+              or exists (select 1 from mail_accounts m where m.org_id = s.org_id and m.id = s.connection_id)
+              or exists (select 1 from db_connections d where d.org_id = s.org_id and d.id = s.connection_id)
+            ))
+          )`),
+    );
+    for (const r of scopeRows) {
+      const k = `${r.orgId}:${r.agentId}`;
+      const list = reachByAgent.get(k);
+      if (list) list.push(r.reachKey);
+      else reachByAgent.set(k, [r.reachKey]);
+    }
+  }
+
+  let asked = 0;
+  let overdue = 0;
+  const byOrg = new Map<string, LeanAssessmentRow[]>();
+  for (const r of rows) {
+    const list = byOrg.get(r.orgId);
+    if (list) list.push(r);
+    else byOrg.set(r.orgId, [r]);
+  }
+
+  for (const [currentOrgId, orgRows] of byOrg) {
+    let owners: string[] | null = null;
+    const unassessed = new Map<string, { agentId: string; name: string }[]>();
+    for (const r of orgRows) {
+      const source = { agentId: r.agentId, label: r.name };
+      if (!r.assessmentId || !r.assessedAt || r.reviewEveryDays === null) {
+        for (const userId of await agentManagerIds(db, currentOrgId, r.agentId)) {
+          const list = unassessed.get(userId) ?? [];
+          list.push({ agentId: r.agentId, name: r.name });
+          unassessed.set(userId, list);
+        }
+        continue;
+      }
+      const keys = (reachByAgent.get(`${currentOrgId}:${r.agentId}`) ?? []).sort();
+      const assessedReach = r.assessedReach ?? { connections: [] };
+      if (reachGrew(assessedReach, { connections: keys })) {
+        const hash = createHash("sha256").update(JSON.stringify(keys)).digest("hex").slice(0, 32);
+        const sent = await notify(deps, {
+          orgId: currentOrgId,
+          userIds: await agentManagerIds(db, currentOrgId, r.agentId),
+          kind: "ai_governance",
+          groupKey: `ai-gov:reach:${r.agentId}:${hash}`,
+          source,
+          latest: { reason: "assessment_reach", title: r.name },
+        });
+        if (sent.length) asked++;
+      }
+      if (reviewDueAt({ assessedAt: new Date(r.assessedAt), reviewEveryDays: r.reviewEveryDays }) <= now) {
+        owners ??= await workspaceOwnerIds(db, currentOrgId);
+        const sent = await notify(deps, {
+          orgId: currentOrgId,
+          userIds: owners,
+          kind: "ai_governance",
+          groupKey: `ai-gov:overdue:${r.assessmentId}`,
+          source,
+          latest: { reason: "assessment_overdue", title: r.name },
+        });
+        if (sent.length) overdue++;
+      }
+    }
+    for (const [userId, agentsOf] of unassessed) asked += await askForNew(deps, currentOrgId, userId, agentsOf);
+  }
+  return { asked, overdue };
+}
+
+/**
+ * Cross-workspace assessment notices for the workers' hourly `aiGovernance` tick: every open workspace with a live
+ * agent evaluated in 2 lean queries, touching managers/notifications only where action is needed.
+ */
+export async function askForAssessmentsAll(
+  deps: NotificationDeps,
+  now = new Date(),
+): Promise<{ asked: number; overdue: number }> {
+  return askAssessmentsLean(deps, now);
+}
+
 /**
  * One workspace's assessment notices: an agent with none (`assessment_new`) or whose reach grew past its last one
  * (`assessment_reach`) to who manages it; a review past its date (`assessment_overdue`) to the owners. Each once (its
@@ -190,47 +340,7 @@ export async function askForAssessments(
   orgId: string,
   now = new Date(),
 ): Promise<{ asked: number; overdue: number }> {
-  const { db } = deps;
-  const systems = await aiInventoryOf(db, orgId, now);
-  let asked = 0;
-  let overdue = 0;
-  let owners: string[] | null = null;
-  // Agents with no assessment yet, by who manages them: told together (`askForNew`).
-  const unassessed = new Map<string, { agentId: string; name: string }[]>();
-  for (const s of systems) {
-    const source = { agentId: s.agentId, label: s.name };
-    if (!s.assessment) {
-      for (const userId of await agentManagerIds(db, orgId, s.agentId)) {
-        const list = unassessed.get(userId) ?? [];
-        list.push({ agentId: s.agentId, name: s.name });
-        unassessed.set(userId, list);
-      }
-    } else if (s.assessment.reachGrew) {
-      const sent = await notify(deps, {
-        orgId,
-        userIds: await agentManagerIds(db, orgId, s.agentId),
-        kind: "ai_governance",
-        groupKey: `ai-gov:reach:${s.agentId}:${s.reach.hash}`,
-        source,
-        latest: { reason: "assessment_reach", title: s.name },
-      });
-      if (sent.length) asked++;
-    }
-    if (s.assessment?.overdue) {
-      owners ??= await workspaceOwnerIds(db, orgId);
-      const sent = await notify(deps, {
-        orgId,
-        userIds: owners,
-        kind: "ai_governance",
-        groupKey: `ai-gov:overdue:${s.assessment.id}`,
-        source,
-        latest: { reason: "assessment_overdue", title: s.name },
-      });
-      if (sent.length) overdue++;
-    }
-  }
-  for (const [userId, agentsOf] of unassessed) asked += await askForNew(deps, orgId, userId, agentsOf);
-  return { asked, overdue };
+  return askAssessmentsLean(deps, now, orgId);
 }
 
 /** The group key of one agent's `assessment_new`, and the prefix of a batch's. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { countQueries, schema } from "@dougbot/db";
 import { enqueueWaitlistContacts, joinWaitlist, WAITLIST_MAX_SENDS } from "@dougbot/engine";
 import { browser, createTestServer, ORIGIN, type TestServer } from "./harness";
 
@@ -319,4 +319,22 @@ test("CORS stays off everywhere else, and off entirely without LANDING_URL", asy
   t = await createTestServer();
   const off = await preflight("/api/waitlist", LANDING);
   expect(off.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("enqueueWaitlistContacts batches all entries into a single outbox insert with exact dedupe keys", async () => {
+  await t.db.insert(schema.waitlistEntries).values(
+    Array.from({ length: 40 }, (_, i) => ({
+      email: `bulk${i}@acme.com`,
+      locale: "en",
+      source: "landing",
+      confirmedAt: i % 2 === 0 ? new Date() : null,
+    })),
+  );
+  const { result, queries } = await countQueries(() => enqueueWaitlistContacts(t.db));
+  expect(result).toBe(40);
+  expect(queries).toBe(2);
+  // Repeating is idempotent and inserts zero duplicate jobs.
+  expect(await enqueueWaitlistContacts(t.db)).toBe(40);
+  const jobs = await t.db.select().from(schema.outbox);
+  expect(jobs.filter((j) => j.kind === "waitlist.contact")).toHaveLength(40);
 });

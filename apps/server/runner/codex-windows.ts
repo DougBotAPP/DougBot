@@ -186,6 +186,7 @@ export function runMxcCheck(
 
 /** How long a "no MXC here" is kept before asking again (Windows may have been updated meanwhile). */
 export const WINDOWS_MXC_RETRY_MS = 10 * 60_000;
+const MAX_MXC_CHECKS = 128;
 
 const mxcChecks = new Map<string, { ok: boolean; at: number }>();
 
@@ -204,7 +205,14 @@ export async function windowsMxcReady(input: {
   const now = input.now ?? Date.now;
   const key = `${input.bin ?? "codex"}@${input.version}`;
   const kept = mxcChecks.get(key);
-  if (kept && (kept.ok || now() - kept.at < WINDOWS_MXC_RETRY_MS)) return kept.ok;
+  if (kept) {
+    if (kept.ok || now() - kept.at < WINDOWS_MXC_RETRY_MS) {
+      mxcChecks.delete(key);
+      mxcChecks.set(key, kept);
+      return kept.ok;
+    }
+    mxcChecks.delete(key);
+  }
   const home = path.join(input.runnerHome, "brain", "codex-windows-check");
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const env = accountEnv("codex", home);
@@ -219,6 +227,18 @@ export async function windowsMxcReady(input: {
     });
   const ok = await check(MXC_CHECK_ARGS, { cwd: home, env });
   if (ok === null) return null;
-  mxcChecks.set(key, { ok, at: now() });
+  const at = now();
+  mxcChecks.delete(key);
+  if (mxcChecks.size >= MAX_MXC_CHECKS) {
+    for (const [k, v] of mxcChecks) {
+      if (!v.ok && at - v.at >= WINDOWS_MXC_RETRY_MS) mxcChecks.delete(k);
+    }
+    while (mxcChecks.size >= MAX_MXC_CHECKS) {
+      const oldest = mxcChecks.keys().next().value;
+      if (oldest === undefined) break;
+      mxcChecks.delete(oldest);
+    }
+  }
+  mxcChecks.set(key, { ok, at });
   return ok;
 }

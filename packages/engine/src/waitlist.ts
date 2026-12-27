@@ -148,7 +148,25 @@ export async function enqueueWaitlistContacts(db: Database): Promise<number> {
     .select({ id: waitlistEntries.id, confirmedAt: waitlistEntries.confirmedAt })
     .from(waitlistEntries)
     .where(ne(waitlistEntries.source, WAITLIST_IMPORT_SOURCE));
-  for (const row of rows) await enqueueWaitlistContact(db, row.id, row.confirmedAt ? "confirmed" : "pending");
+  if (rows.length === 0) return 0;
+  const now = new Date();
+  const batchSize = 2_000;
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const chunk = rows.slice(i, i + batchSize);
+    await db
+      .insert(schema.outbox)
+      .values(
+        chunk.map((row) => ({
+          orgId: null,
+          kind: "waitlist.contact",
+          payload: { entryId: row.id },
+          dedupeKey: row.confirmedAt ? `waitlist.contact:${row.id}` : `waitlist.contact:${row.id}:pending`,
+          nextAttemptAt: now,
+          maxAttempts: 8,
+        })),
+      )
+      .onConflictDoNothing();
+  }
   return rows.length;
 }
 

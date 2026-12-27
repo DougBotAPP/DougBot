@@ -314,8 +314,24 @@ export const codexModelRefused = (message: string) =>
 
 /** How long a sign-in's refusal of a model is remembered: its turns leave that model out meanwhile. */
 const REFUSED_MODEL_MS = 6 * 60 * 60_000;
+const MAX_REFUSED_MODELS = 2_048;
 // Per-process memory, so each server process pays one refused turn per sign-in and model; store it if that matters.
 const refusedModels = new Map<string, number>();
+
+function noteRefusedModel(key: string, now: number) {
+  refusedModels.delete(key);
+  if (refusedModels.size >= MAX_REFUSED_MODELS) {
+    for (const [k, until] of refusedModels) {
+      if (until <= now) refusedModels.delete(k);
+    }
+    while (refusedModels.size >= MAX_REFUSED_MODELS) {
+      const oldest = refusedModels.keys().next().value;
+      if (oldest === undefined) break;
+      refusedModels.delete(oldest);
+    }
+  }
+  refusedModels.set(key, now + REFUSED_MODEL_MS);
+}
 
 export class CodexBrain implements Brain {
   readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
@@ -330,10 +346,13 @@ export class CodexBrain implements Brain {
   async *run(turn: BrainTurn, io: BrainIO): AsyncIterable<BrainEvent> {
     const key =
       turn.model && turn.session ? `${this.kind}:${turn.account?.id ?? turn.session.machineId}:${turn.model}` : null;
-    const refused = key !== null && (refusedModels.get(key) ?? 0) > Date.now();
+    const now = Date.now();
+    const until = key !== null ? refusedModels.get(key) : undefined;
+    const refused = until !== undefined && until > now;
+    if (key !== null && until !== undefined && !refused) refusedModels.delete(key);
     for await (const event of this.attempt(refused ? { ...turn, model: undefined } : turn, io)) {
       if (key && event.type === "error" && codexModelRefused(event.message)) {
-        refusedModels.set(key, Date.now() + REFUSED_MODEL_MS);
+        noteRefusedModel(key, Date.now());
       }
       yield event;
     }

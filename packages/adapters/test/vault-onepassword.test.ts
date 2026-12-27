@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createOnePasswordSource,
   keyNameFromTitle,
+  ONEPASSWORD_SOURCE_KIND,
   type OnePasswordSdk,
   type OnePasswordSourceOptions,
 } from "../src/vault/onepassword";
@@ -497,5 +498,53 @@ describe("key names from titles", () => {
     expect(keyNameFromTitle("2fa backup")).toBe("KEY_2FA_BACKUP");
     expect(keyNameFromTitle("🔑")).toBeUndefined();
     expect(keyNameFromTitle("x".repeat(100))).toHaveLength(64);
+  });
+});
+
+describe("1Password source: bounded caches", () => {
+  test("evicts oldest clients and read caches once past capacity", async () => {
+    let created = 0;
+    let clock = 1_000_000;
+    const source = createOnePasswordSource({
+      now: () => clock,
+      loadSdk: async () => ({
+        createClient: async () => {
+          created++;
+          return {
+            vaults: { list: async () => [] },
+            items: {
+              list: async () => [],
+              get: async () => {
+                throw new Error("unused");
+              },
+              getAll: async () => ({ individualResponses: [] }),
+              create: async () => {
+                throw new Error("unused");
+              },
+              put: async () => {
+                throw new Error("unused");
+              },
+            },
+          };
+        },
+      }),
+    });
+    const conn = (i: number) => ({
+      id: `conn-${i}`,
+      orgId: `org-${i}`,
+      kind: ONEPASSWORD_SOURCE_KIND,
+      config: { vaultId: `vault-${i}` },
+      secret: { token: `ops_token_${i}_01234567890123456789` },
+    });
+    for (let i = 0; i < 140; i++) {
+      await source.list(conn(i));
+    }
+    expect(created).toBe(140);
+    // The newest connection is still cached; the oldest (evicted past MAX_CLIENTS = 128) recreates a client.
+    await source.list(conn(139));
+    expect(created).toBe(140);
+    await source.list(conn(0));
+    expect(created).toBe(141);
+    clock += 1;
   });
 });

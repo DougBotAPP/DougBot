@@ -40,7 +40,7 @@ import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/type
 import { caches, markOrgResource, type TtlCache } from "./cache";
 import { canceledBy } from "./cancel";
 import { addChannelMember, requireChannelAccess, requirePlacesAgent } from "./channels";
-import { hasLegacyReview, reviewCandidates, reviewOwner } from "./connection-review";
+import { reviewCandidates, reviewOwner, reviewOwnersBatch } from "./connection-review";
 import {
   type ConnectorEventId,
   type ConnectorTriggerDeps,
@@ -1742,18 +1742,18 @@ export async function ensureConnectionReviews(
   let made = 0;
   const page = await reviewCandidates(deps.db, now, 40, cursor?.after);
   if (cursor) cursor.after = page.length === 40 ? page.at(-1)?.id : undefined;
+  const resolved = await reviewOwnersBatch(deps.db, page);
   for (const s of page) {
-    if (await hasLegacyReview(deps.db, s)) continue;
-    const owner = await reviewOwner(deps.db, s.orgId, s.userId, s.id);
-    if (!owner) continue;
+    const match = resolved.get(s.id);
+    if (!match) continue;
+    const { owner, locale } = match;
     const {
       agentId,
       settings: { zone, prefs },
     } = owner;
     const hour = prefs.startHour;
     const cron = `0 ${hour} * * *`;
-    const [person] = await deps.db.select({ locale: users.locale }).from(users).where(eq(users.id, s.userId));
-    const pt = person?.locale?.startsWith("pt");
+    const pt = locale?.startsWith("pt");
     const source =
       s.kind === "mail"
         ? "Email"

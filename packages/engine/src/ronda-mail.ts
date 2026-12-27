@@ -7,13 +7,13 @@ import {
   type Appointment,
   canReadBody,
   followTopic,
-  inspectMail,
+  inspectMailBatch,
   type MailSchedule,
   mailSource,
   outsideInbox,
   ownMail,
   readableMail,
-  rememberAppointment,
+  rememberAppointments,
 } from "./mail/follow-ups";
 import { agentMailPolicies } from "./mail/policies";
 import { rondaMailReaders } from "./mail/ronda-access";
@@ -88,7 +88,7 @@ export async function rondaMail(
     q.agentId,
     readable.map((a) => a.id),
   );
-  const found: {
+  type FoundEntry = {
     accountId: string;
     address: string;
     m: MailSummary;
@@ -97,66 +97,76 @@ export async function rondaMail(
     urgent?: boolean;
     key?: string;
     suppress: boolean;
-  }[] = [];
-  for (const account of readable) {
-    const policy = policies.get(account.id);
-    if (!policy) continue;
-    let provider: Awaited<ReturnType<typeof openAccount>> | null = null;
-    try {
-      provider = await openAccount(deps, account).catch(() => null);
-      if (!provider) continue;
-      const schedule = q.schedule;
-      const personal =
-        schedule && canReadBody(account) && account.createdByUserId === q.personId && account.via !== "agentmail"
-          ? { ...q, schedule }
-          : null;
-      const since = personal && schedule?.catchUp ? new Date(+q.now - 7 * 86400000) : q.since;
-      const list = await provider
-        .search({ since: since.toISOString().slice(0, 10), limit: PER_MAILBOX })
-        .catch(() => []);
-      const incoming = list.filter(
-        (m) => Date.parse(m.date) >= +since && Date.parse(m.date) < +q.now && !messageRefusal(policy, m, q.now),
-      );
-      const facts = new Map<string, Appointment>();
-      if (personal && (!q.disabledTopics?.includes("commitments") || !q.disabledTopics?.includes("deadlines"))) {
-        const budget = { left: 8 };
+  };
+  const perMailbox = new Array<FoundEntry[]>(readable.length);
+  let nextBox = 0;
+  const scanMailbox = async () => {
+    while (nextBox < readable.length) {
+      const idx = nextBox++;
+      const account = readable[idx];
+      if (!account) continue;
+      const policy = policies.get(account.id);
+      if (!policy) continue;
+      const local: FoundEntry[] = [];
+      let provider: Awaited<ReturnType<typeof openAccount>> | null = null;
+      try {
+        provider = await openAccount(deps, account).catch(() => null);
+        if (!provider) continue;
+        const schedule = q.schedule;
+        const personal =
+          schedule && canReadBody(account) && account.createdByUserId === q.personId && account.via !== "agentmail"
+            ? { ...q, schedule }
+            : null;
+        const since = personal && schedule?.catchUp ? new Date(+q.now - 7 * 86400000) : q.since;
+        const list = await provider
+          .search({ since: since.toISOString().slice(0, 10), limit: PER_MAILBOX })
+          .catch(() => []);
+        const incoming = list.filter(
+          (m) => Date.parse(m.date) >= +since && Date.parse(m.date) < +q.now && !messageRefusal(policy, m, q.now),
+        );
+        let facts = new Map<string, Appointment>();
+        if (personal && (!q.disabledTopics?.includes("commitments") || !q.disabledTopics?.includes("deadlines"))) {
+          facts = await inspectMailBatch(account, provider, policy, incoming, personal, 8, 4);
+          // Reconcile in source order so a change can replace the earlier booking in the very first scan.
+          const ordered = [...incoming]
+            .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
+            .flatMap((m) => {
+              const fact = facts.get(m.id);
+              return fact ? [{ m, fact }] : [];
+            });
+          await rememberAppointments(deps.db, personal, account, policy, ordered);
+        }
         for (const m of incoming) {
-          const fact = await inspectMail(account, provider, policy, m, personal, budget);
-          if (fact) facts.set(m.id, fact);
-        }
-        // Reconcile in source order so a change can replace the earlier booking in the very first scan.
-        for (const m of [...incoming].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+          if (Date.parse(m.date) < +q.since) continue;
           const fact = facts.get(m.id);
-          if (fact) await rememberAppointment(deps.db, personal, account, policy, m, fact);
+          const attention = ownMail(account, m) ? null : mailAttention(m);
+          const topic = fact ? followTopic(fact.kind) : (attention?.topic ?? inboxTopic(`${m.subject} ${m.snippet}`));
+          if (q.disabledTopics?.includes(topic)) continue;
+          // A confirmed booking has its own future delivery. No inbox nudge for it now.
+          const update = fact && schedule ? appointmentUpdate(fact, schedule.zone) : undefined;
+          const notice = fact ? update : (attention ?? undefined);
+          const suppress =
+            ownMail(account, m) || outsideInbox(m) || (!!fact && !notice) || (!attention && !fact && !!schedule);
+          const key = attention?.key && !fact ? `connectors.${sha256(attention.key).slice(0, 32)}` : undefined;
+          local.push({
+            accountId: account.id,
+            address: account.address,
+            m,
+            topic,
+            notice,
+            key,
+            suppress,
+            urgent: fact ? fact.state === "changed" || fact.state === "cancelled" : attention?.urgent,
+          });
         }
+      } finally {
+        await provider?.close().catch(() => {});
       }
-      for (const m of incoming) {
-        if (Date.parse(m.date) < +q.since) continue;
-        const fact = facts.get(m.id);
-        const attention = ownMail(account, m) ? null : mailAttention(m);
-        const topic = fact ? followTopic(fact.kind) : (attention?.topic ?? inboxTopic(`${m.subject} ${m.snippet}`));
-        if (q.disabledTopics?.includes(topic)) continue;
-        // A confirmed booking has its own future delivery. No inbox nudge for it now.
-        const update = fact && schedule ? appointmentUpdate(fact, schedule.zone) : undefined;
-        const notice = fact ? update : (attention ?? undefined);
-        const suppress =
-          ownMail(account, m) || outsideInbox(m) || (!!fact && !notice) || (!attention && !fact && !!schedule);
-        const key = attention?.key && !fact ? `connectors.${sha256(attention.key).slice(0, 32)}` : undefined;
-        found.push({
-          accountId: account.id,
-          address: account.address,
-          m,
-          topic,
-          notice,
-          key,
-          suppress,
-          urgent: fact ? fact.state === "changed" || fact.state === "cancelled" : attention?.urgent,
-        });
-      }
-    } finally {
-      await provider?.close().catch(() => {});
+      perMailbox[idx] = local;
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, readable.length) }, scanMailbox));
+  const found: FoundEntry[] = perMailbox.flatMap((list) => list ?? []);
   if (found.length === 0) return none;
   found.sort((a, b) => Date.parse(b.m.date) - Date.parse(a.m.date));
   const several = readable.length > 1;

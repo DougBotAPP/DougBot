@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { type Database, type Executor, rowsOf, sql } from "@dougbot/db";
+import { type Database, type Executor, rowsOf, schema, sql } from "@dougbot/db";
 import {
   DEFAULT_PROACTIVITY,
   type Initiative,
@@ -14,11 +14,14 @@ import {
 } from "@dougbot/ui/proactivity";
 import { audienceSql } from "./audience";
 import { NotFoundError, ValidationError } from "./errors";
+import { publishUserEvent } from "./events";
 import { isValidTimeZone } from "./management";
-import { notificationSnippet, notify } from "./notifications";
-import { getMembership, requirePermission } from "./organizations";
+import { noticeOn, noticePrefsOf } from "./notice-prefs";
+import { notificationCounts, notificationSnippet, notificationView } from "./notifications";
+import { requirePermission } from "./organizations";
 import { currentSources, type SourceRef } from "./proactive-source";
-import { workRefusal } from "./standing";
+import { pushWorthy } from "./push";
+import { accountInUse, openOrg } from "./standing";
 import { taskSeenSql } from "./task-access";
 
 const DAY = 86_400_000;
@@ -221,56 +224,201 @@ export async function initiativeFeedback(
 
 // A requested reminder points back to the original conversation, so it cannot replay a proposal or start another agent.
 export async function remindInitiatives(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
-  const due = rowsOf<{ id: string; org_id: string; user_id: string }>(
-    await deps.db.execute(sql`
-    select id,org_id,user_id from proactive_initiatives where status='snoozed' and until_at<=${now} order by until_at limit 100`),
-  );
-  let sent = 0;
-  for (const item of due) {
-    const { org_id: orgId, user_id: userId } = item;
-    const delivered = await deps.db.transaction(async (tx) => {
-      const [row] = rowsOf<{
-        channel_id: string;
-        message_id: string | null;
-        agent_id: string;
-        source_ref: SourceRef | null;
-        body: string;
-        valid: boolean;
-        topic: ProactiveTopic;
-        source: ProactiveSource | null;
-      }>(
-        await tx.execute(sql`update proactive_initiatives p set status='open',until_at=null
-         where p.id=${item.id} and p.org_id=${orgId} and status='snoozed' and until_at<=${now}
-         returning p.*,(${visible} and (p.expires_at is null or p.expires_at>${now})) as valid`),
-      );
-      if (!row?.valid) return false;
-      const member = await getMembership(tx, userId, orgId);
-      if (!member || workRefusal(member.standing)) return false;
-      const { prefs } = await proactiveSettings(tx, orgId, userId);
-      if (!prefs.enabled || prefs.topics[row.topic] === "off" || (row.source && !prefs.sources.includes(row.source)))
-        return false;
-      if (
-        row.source_ref &&
-        !(
-          await currentSources(tx, orgId, userId, [{ id: item.id, agentId: row.agent_id, sourceRef: row.source_ref }])
-        ).has(item.id)
-      )
-        return false;
-      const said = await notify(
-        { ...deps, db: tx },
-        {
-          orgId,
-          userIds: [userId],
-          kind: "dm",
-          groupKey: `initiative:${item.id}:${now.getTime()}`,
-          actor: { type: "agent", id: row.agent_id },
-          source: { channelId: row.channel_id, ...(row.message_id ? { messageId: row.message_id } : {}) },
-          latest: { text: notificationSnippet(row.body) },
-        },
-      );
-      return said.length > 0;
-    });
-    if (delivered) sent++;
+  interface ClaimedRow {
+    id: string;
+    org_id: string;
+    user_id: string;
+    channel_id: string;
+    message_id: string | null;
+    agent_id: string;
+    source_ref: SourceRef | null;
+    body: string;
+    valid: boolean;
+    topic: ProactiveTopic;
+    source: ProactiveSource | null;
   }
-  return sent;
+  const delivered = await deps.db.transaction(async (tx) => {
+    const claimed = rowsOf<ClaimedRow>(
+      await tx.execute(sql`
+        update proactive_initiatives p set status='open',until_at=null
+        from (
+          select id from proactive_initiatives
+          where status='snoozed' and until_at<=${now}
+          order by until_at limit 100
+          for update skip locked
+        ) due
+        where p.id=due.id
+        returning p.id,p.org_id,p.user_id,p.channel_id,p.message_id,p.agent_id,p.source_ref,p.body,p.topic,p.source,
+          (${visible} and (p.expires_at is null or p.expires_at>${now})) as valid`),
+    );
+    const valid = claimed.filter((r) => r.valid);
+    if (valid.length === 0) return [];
+
+    const groups = new Map<string, { orgId: string; userId: string; rows: ClaimedRow[] }>();
+    for (const row of valid) {
+      const key = `${row.org_id}:${row.user_id}`;
+      const group = groups.get(key);
+      if (group) group.rows.push(row);
+      else groups.set(key, { orgId: row.org_id, userId: row.user_id, rows: [row] });
+    }
+
+    const pairTuples = sql.join(
+      [...groups.values()].map((g) => sql`(${g.orgId}::uuid, ${g.userId}::text)`),
+      sql`,`,
+    );
+    const memberRows = rowsOf<{
+      org_id: string;
+      user_id: string;
+      prefs: ProactivityPrefs | null;
+      notice_prefs: unknown;
+      has_device: boolean;
+    }>(
+      await tx.execute(sql`
+        select m.org_id, m.user_id, m.team_week->'proactivity' as prefs, m.notice_prefs,
+          exists(select 1 from push_devices d where d.user_id=m.user_id) as has_device
+        from organization_members m
+        join organizations on organizations.id=m.org_id
+        join users on users.id=m.user_id
+        where (m.org_id, m.user_id) in (${pairTuples})
+          and ${openOrg} and ${accountInUse}`),
+    );
+    const memberByKey = new Map(memberRows.map((m) => [`${m.org_id}:${m.user_id}`, m]));
+
+    const toNotify: {
+      row: ClaimedRow;
+      groupKey: string;
+      noticePrefs: ReturnType<typeof noticePrefsOf>;
+      hasDevice: boolean;
+    }[] = [];
+    for (const [key, group] of groups) {
+      const m = memberByKey.get(key);
+      if (!m) continue;
+      const prefs: ProactivityPrefs = {
+        ...DEFAULT_PROACTIVITY,
+        ...m.prefs,
+        topics: { ...DEFAULT_PROACTIVITY.topics, ...m.prefs?.topics },
+      };
+      if (!prefs.enabled) continue;
+      const eligible = group.rows.filter(
+        (row) => prefs.topics[row.topic] !== "off" && (!row.source || prefs.sources.includes(row.source)),
+      );
+      if (eligible.length === 0) continue;
+      const withRef = eligible.filter((r) => r.source_ref !== null);
+      const liveIds = withRef.length
+        ? await currentSources(
+            tx,
+            group.orgId,
+            group.userId,
+            withRef.map((r) => ({ id: r.id, agentId: r.agent_id, sourceRef: r.source_ref })),
+          )
+        : null;
+      const noticePrefs = noticePrefsOf(m.notice_prefs);
+      for (const row of eligible) {
+        if (row.source_ref && !liveIds?.has(row.id)) continue;
+        toNotify.push({
+          row,
+          groupKey: `initiative:${row.id}:${now.getTime()}`,
+          noticePrefs,
+          hasDevice: m.has_device,
+        });
+      }
+    }
+    if (toNotify.length === 0) return [];
+
+    const stamped = new Date();
+    const values = toNotify.map((item) => {
+      const text = notificationSnippet(item.row.body);
+      const source = {
+        channelId: item.row.channel_id,
+        ...(item.row.message_id ? { messageId: item.row.message_id } : {}),
+      };
+      const latest = text ? { text } : {};
+      const actors = [{ type: "agent" as const, id: item.row.agent_id }];
+      return sql`(${Bun.randomUUIDv7()}::uuid, ${item.row.org_id}::uuid, ${item.row.user_id}::text, 'dm'::text, false::boolean, ${item.groupKey}::text, ${JSON.stringify(actors)}::jsonb, 1::int, ${JSON.stringify(source)}::jsonb, ${JSON.stringify(latest)}::jsonb, ${stamped}::timestamptz, ${stamped}::timestamptz)`;
+    });
+    const inserted = rowsOf<typeof schema.notifications.$inferSelect>(
+      await tx.execute(sql`
+        with wanted(id, org_id, user_id, kind, waiting, group_key, actors, count, source, latest, created_at, updated_at) as (
+          values ${sql.join(values, sql`,`)}
+        )
+        insert into notifications (id, org_id, user_id, kind, waiting, group_key, actors, count, source, latest, created_at, updated_at)
+        select w.* from wanted w
+        where not exists (
+          select 1 from notifications e
+          where e.org_id=w.org_id and e.user_id=w.user_id and e.group_key=w.group_key
+        )
+        on conflict do nothing
+        returning id, org_id as "orgId", user_id as "userId", kind, waiting, group_key as "groupKey",
+          actors, count, source, latest, read_at as "readAt", done_at as "doneAt",
+          done_by_user as "doneByUser", snoozed_until as "snoozedUntil",
+          created_at as "createdAt", updated_at as "updatedAt"`),
+    );
+    if (inserted.length === 0) return [];
+
+    const metaByGroup = new Map(
+      toNotify.map((item) => [`${item.row.org_id}:${item.row.user_id}:${item.groupKey}`, item]),
+    );
+    const pushRows: {
+      orgId: string;
+      kind: string;
+      payload: { notificationId: string };
+      dedupeKey: string;
+      nextAttemptAt: Date;
+      maxAttempts: number;
+    }[] = [];
+    const results: { row: typeof schema.notifications.$inferSelect; prefs: ReturnType<typeof noticePrefsOf> }[] = [];
+    for (const raw of inserted) {
+      const row = {
+        ...raw,
+        createdAt: new Date(raw.createdAt),
+        updatedAt: new Date(raw.updatedAt),
+        readAt: raw.readAt ? new Date(raw.readAt) : null,
+        doneAt: raw.doneAt ? new Date(raw.doneAt) : null,
+        snoozedUntil: raw.snoozedUntil ? new Date(raw.snoozedUntil) : null,
+      };
+      const meta = metaByGroup.get(`${row.orgId}:${row.userId}:${row.groupKey}`);
+      const noticePrefs = meta?.noticePrefs ?? {};
+      results.push({ row, prefs: noticePrefs });
+      if (meta?.hasDevice && pushWorthy(row, stamped, noticePrefs)) {
+        pushRows.push({
+          orgId: row.orgId,
+          kind: "push.send",
+          payload: { notificationId: row.id },
+          dedupeKey: `push.send:${row.id}`,
+          nextAttemptAt: stamped,
+          maxAttempts: 4,
+        });
+      }
+    }
+    if (pushRows.length > 0) {
+      await tx.insert(schema.outbox).values(pushRows).onConflictDoNothing();
+    }
+    return results;
+  });
+
+  if (deps.pubsub && delivered.length > 0) {
+    const countTargets = new Map<string, { orgId: string; userId: string }>();
+    for (const { row, prefs } of delivered) {
+      countTargets.set(`${row.orgId}:${row.userId}`, { orgId: row.orgId, userId: row.userId });
+      const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > Date.now();
+      if (!snoozed) {
+        await publishUserEvent(deps.pubsub, row.orgId, row.userId, {
+          type: "notification.upserted",
+          notification: notificationView(row),
+          alert: noticeOn(prefs, row.kind as "dm", row.waiting),
+        });
+      }
+    }
+    for (const { orgId, userId } of countTargets.values()) {
+      const c = await notificationCounts(deps, userId, orgId).catch(() => null);
+      if (c) {
+        await publishUserEvent(deps.pubsub, orgId, userId, {
+          type: "notification.counts",
+          unread: c.unread,
+          waiting: c.waiting,
+        });
+      }
+    }
+  }
+  return delivered.length;
 }

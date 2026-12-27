@@ -345,8 +345,35 @@ export function createOnePasswordSource(options: OnePasswordSourceOptions = {}):
   const loadSdk = options.loadSdk ?? importSdk;
   let sdkPromise: Promise<OnePasswordSdk> | null = null;
   let sdk: OnePasswordSdk | null = null;
+  const MAX_CLIENTS = 128;
+  const MAX_READ_CACHES = 256;
   const clients = new Map<string, ClientEntry>();
   const caches = new Map<string, ReadCache>();
+
+  const setClient = (connectionId: string, entry: ClientEntry, at: number) => {
+    clients.delete(connectionId);
+    if (clients.size >= MAX_CLIENTS) {
+      for (const [k, v] of clients) {
+        if (v.expiresAt <= at) clients.delete(k);
+      }
+      while (clients.size >= MAX_CLIENTS) {
+        const oldest = clients.keys().next().value;
+        if (oldest === undefined) break;
+        clients.delete(oldest);
+      }
+    }
+    clients.set(connectionId, entry);
+  };
+
+  const setReadCache = (connectionId: string, entry: ReadCache) => {
+    caches.delete(connectionId);
+    while (caches.size >= MAX_READ_CACHES) {
+      const oldest = caches.keys().next().value;
+      if (oldest === undefined) break;
+      caches.delete(oldest);
+    }
+    caches.set(connectionId, entry);
+  };
   const fingerprintKey = globalThis.crypto.getRandomValues(new Uint8Array(32));
 
   const fingerprint = (token: string, vaultId: string) =>
@@ -412,9 +439,15 @@ export function createOnePasswordSource(options: OnePasswordSourceOptions = {}):
   /** The connection's client: kept (fresh: false) or newly created (fresh: true). */
   async function clientFor(connection: VaultConnection, signal?: AbortSignal) {
     const { token, vaultId, fingerprint: print } = readConnection(connection);
+    const at = now();
     const kept = clients.get(connection.id);
-    if (kept && kept.fingerprint === print && kept.expiresAt > now()) {
-      return { client: await bounded(() => kept.client, "list", signal), vaultId, print, fresh: false };
+    if (kept) {
+      if (kept.fingerprint === print && kept.expiresAt > at) {
+        clients.delete(connection.id);
+        clients.set(connection.id, kept);
+        return { client: await bounded(() => kept.client, "list", signal), vaultId, print, fresh: false };
+      }
+      clients.delete(connection.id);
     }
     const loaded = await theSdk();
     let client: Promise<OnePasswordClient>;
@@ -426,8 +459,9 @@ export function createOnePasswordSource(options: OnePasswordSourceOptions = {}):
       client = Promise.reject(err);
     }
     // Kept while it is being created too, so calls at the same moment share one sign-in.
-    const entry: ClientEntry = { fingerprint: print, client, expiresAt: now() + CLIENT_TTL_MS };
-    clients.set(connection.id, entry);
+    const createdAt = now();
+    const entry: ClientEntry = { fingerprint: print, client, expiresAt: createdAt + CLIENT_TTL_MS };
+    setClient(connection.id, entry, createdAt);
     client.catch(() => {
       if (clients.get(connection.id) === entry) clients.delete(connection.id);
     });
@@ -518,7 +552,7 @@ export function createOnePasswordSource(options: OnePasswordSourceOptions = {}):
             if (overview && response?.error?.type === "itemNotFound") gone.add(overview.id);
           }
         }
-        caches.set(connection.id, { fingerprint: print, reads });
+        setReadCache(connection.id, { fingerprint: print, reads });
 
         const items: VaultSourceItem[] = [];
         for (const overview of wanted) {

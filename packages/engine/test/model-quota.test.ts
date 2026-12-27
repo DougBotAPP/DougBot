@@ -21,7 +21,7 @@ import {
   updateAgent,
 } from "../src";
 import { noteProviderFailure } from "../src/brains/select";
-import { noteOverloadedModel, noteSpentModel } from "../src/model-quota";
+import { modelSpent, noteOverloadedModel, noteSpentModel } from "../src/model-quota";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
@@ -640,4 +640,20 @@ test("ed6b41d968: a tier allowing no model ends like an unavailable model instea
   expect(run?.status).toBe("failed");
   expect(run?.error).toContain("model_unavailable@Gemini");
   expect(run?.transcript?.outage).toBeUndefined();
+});
+
+test("model-quota cache stays bounded under heavy key churn and evicts expired entries before live ones", () => {
+  const base = Date.now();
+  // Insert 5,000 short-lived entries that expire before the newest entries are inserted.
+  for (let i = 0; i < 5_000; i++) {
+    noteSpentModel(`api:churn-${i}:platform:gemini-4-hydrogen`, spent(base + 1_000), base);
+  }
+  const later = base + 5_000;
+  // Insert 4,200 live entries at `later` (past the 4,096 ceiling): expired keys are swept first, then oldest live keys.
+  for (let i = 0; i < 4_200; i++) {
+    noteSpentModel(`api:live-${i}:platform:gemini-4-hydrogen`, spent(later + 60_000), later);
+  }
+  expect(modelSpent("api:churn-0:platform:gemini-4-hydrogen", later)).toBe(false);
+  expect(modelSpent("api:live-0:platform:gemini-4-hydrogen", later)).toBe(false);
+  expect(modelSpent("api:live-4199:platform:gemini-4-hydrogen", later)).toBe(true);
 });

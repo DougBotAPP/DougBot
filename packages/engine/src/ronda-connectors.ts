@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import type { ProactiveTopic } from "@dougbot/ui/proactivity";
 import { ACCESS_COLUMNS, canTalkTo, managesRoutinesOf, speakerOf } from "./audience";
 import { UUID } from "./authority";
@@ -10,7 +10,7 @@ import { presetForServer } from "./connectors/presets";
 import { sha256 } from "./crypto";
 import { agentRepositoryList, parseRepo, repoInList } from "./git/repos";
 import { signedByAgent } from "./git/signature";
-import { can, getMembership } from "./organizations";
+import { can, getMembership, type Membership } from "./organizations";
 import { isRightHand } from "./right-hand";
 import type { RondaSignal } from "./ronda-changes";
 import { workRefusal } from "./standing";
@@ -413,4 +413,146 @@ export async function connectorSignalValid(
   const q = { orgId, agentId, personId: userId };
   const [row] = await receipts(db, q, { id: ref.id });
   return !!row && receiptStamp(row, q) === ref.stamp;
+}
+
+/** Batched `connectorSignalValid`: loads receipts, eligible agents, grants and repos once per batch instead of N+1. */
+export async function connectorSignalsValidBatch(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  member: Membership,
+  items: readonly { id: string; agentId: string; sourceRef: { id: string; stamp: string } }[],
+): Promise<Set<string>> {
+  const valid = new Set<string>();
+  if (items.length === 0 || !can(member, "read") || !can(member, "post") || workRefusal(member.standing)) return valid;
+  const candidates = items.filter((item) => UUID.test(item.sourceRef.id));
+  if (candidates.length === 0) return valid;
+
+  const agentIds = [...new Set(candidates.map((x) => x.agentId))];
+  const agentRows = await db
+    .select({ id: agents.id, ...ACCESS_COLUMNS, builtin: agents.builtin })
+    .from(agents)
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        inArray(agents.id, agentIds),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+        isNull(agents.operatorHoldAt),
+      ),
+    );
+  const speaker = speakerOf(member);
+  const eligibleAgents = new Set(
+    agentRows
+      .filter((a) => canTalkTo(a, userId, speaker) && (isRightHand(a) || managesRoutinesOf(a, userId, member)))
+      .map((a) => a.id),
+  );
+  if (eligibleAgents.size === 0) return valid;
+
+  const activeItems = candidates.filter((x) => eligibleAgents.has(x.agentId));
+  if (activeItems.length === 0) return valid;
+
+  const receiptIds = [...new Set(activeItems.map((x) => x.sourceRef.id))];
+  const eligibleAgentList = [...eligibleAgents];
+  const rows = rowsOf<Receipt>(
+    await db.execute(sql`
+      select o.id, o.payload, c.id as connection, c.tool_prefix as prefix, c.server_url as "serverUrl",
+        c.account_id as "accountId", c.composio_account_id as "composioAccountId", c.owner_user_id as "ownerUserId",
+        s.method, s.filter, s.poll_tool as "pollTool", s.resource_uri as "resourceUri"
+      from outbox o
+      join connector_connections c on c.org_id=o.org_id and c.id::text=o.payload->>'connection'
+        and c.revoked_at is null and c.status='active'
+      left join mcp_event_subscriptions s on s.org_id=c.org_id and s.connection_id=c.id
+        and s.id::text=o.payload->>'binding' and s.active
+      where o.org_id=${orgId} and o.kind=${KIND} and o.status='done' and o.payload->>'person'=${digest(userId)}
+        and o.id in (${sql.join(
+          receiptIds.map((id) => sql`${id}::uuid`),
+          sql`,`,
+        )})
+        and not exists (select 1 from organization_members m where m.org_id=o.org_id and m.user_id=${userId}
+          and m.team_week->'declinedReviews' ? c.id::text)
+        and (
+          (c.connector='github' and c.owner_user_id is null and (
+            (o.payload->>'type'='app' and exists (
+              select 1 from github_app_installations i where i.org_id=c.org_id and i.id::text=o.payload->>'binding'
+              and i.created_by_user_id=${userId} and i.suspended_at is null and i.updated_at<=o.created_at))
+            or (o.payload->>'type'='hook' and c.created_by_user_id=${userId} and c.auth_type<>'github_app' and exists (
+              select 1 from webhook_endpoints w where w.org_id=c.org_id and w.id::text=o.payload->>'binding'
+              and w.provider='github' and w.created_by_user_id=${userId} and w.revoked_at is null
+              and (w.secret_set_at is null or w.secret_set_at<=o.created_at)))
+          ))
+          or (c.connector like 'custom:%' and coalesce(c.owner_user_id,c.created_by_user_id)=${userId}
+            and o.payload->>'type' in ('client','ticket','lead')
+            and o.payload->>'agent' in (${sql.join(
+              eligibleAgentList.map((id) => sql`${id}`),
+              sql`,`,
+            )})
+            and exists (select 1 from routines r where r.org_id=c.org_id and r.id=s.routine_id and r.active
+              and r.deleted_at is null and r.agent_id::text=o.payload->>'agent' and r.created_by_user_id=${userId}
+              and r.trigger_type='event' and r.event='mcp.event')
+            and (s.poll_tool is null or exists (select 1 from custom_tools t where t.org_id=c.org_id and t.connection_id=c.id
+              and t.name=s.poll_tool and t.removed_at is null and t.access='read' and not t.sensitive and not coalesce(t.destructive_hint,false))))
+        )`),
+  );
+  if (rows.length === 0) return valid;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  const matchedAgents = new Set<string>();
+  const repoAgents = new Set<string>();
+  for (const item of activeItems) {
+    const r = byId.get(item.sourceRef.id);
+    if (!r) continue;
+    const { type, repo, key } = r.payload;
+    if (typeof key !== "string" || r.payload.account !== accountStamp(r)) continue;
+    if (type !== "app" && type !== "hook" && r.payload.agent !== item.agentId) continue;
+    if (receiptStamp(r, { orgId, personId: userId, agentId: item.agentId }) !== item.sourceRef.stamp) continue;
+    matchedAgents.add(item.agentId);
+    if (repo) repoAgents.add(item.agentId);
+  }
+  if (matchedAgents.size === 0) return valid;
+
+  const [keysEntries, reposEntries] = await Promise.all([
+    Promise.all([...matchedAgents].map(async (id) => [id, await freshGrantedKeys(db, orgId, id)] as const)),
+    Promise.all([...repoAgents].map(async (id) => [id, await agentRepositoryList(db, orgId, id)] as const)),
+  ]);
+  const keysByAgent = new Map(keysEntries);
+  const reposByAgent = new Map(reposEntries);
+
+  for (const item of activeItems) {
+    const r = byId.get(item.sourceRef.id);
+    if (!r) continue;
+    const { type, repo, number, key } = r.payload;
+    if (typeof key !== "string" || r.payload.account !== accountStamp(r)) continue;
+    if (type !== "app" && type !== "hook" && r.payload.agent !== item.agentId) continue;
+    if (receiptStamp(r, { orgId, personId: userId, agentId: item.agentId }) !== item.sourceRef.stamp) continue;
+    const keys = keysByAgent.get(item.agentId);
+    if (!keys) continue;
+    if (type === "app" || type === "hook") {
+      const parsed = typeof repo === "string" && parseRepo(repo);
+      const repos = reposByAgent.get(item.agentId) ?? [];
+      if (
+        positive(number) &&
+        parsed &&
+        repoInList(repos, parsed.owner, parsed.repo) &&
+        isAllowed(
+          toolAccess(keys, {
+            connectionId: r.connection,
+            scope: "github:pr.read",
+            name: exposedToolName(r.prefix, "pull_request_read"),
+          }),
+        )
+      ) {
+        valid.add(item.id);
+      }
+      continue;
+    }
+    if (
+      r.payload.subscription === subscriptionStamp(r) &&
+      keys.has(grantKey(r.connection, customScope(r.connection, "read"))) &&
+      ![...keys].some((k) => k.startsWith(grantKey(r.connection, "deny:")))
+    ) {
+      valid.add(item.id);
+    }
+  }
+  return valid;
 }

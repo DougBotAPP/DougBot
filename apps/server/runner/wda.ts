@@ -235,7 +235,18 @@ const PROFILE_DIRS = [
   ["Library", "MobileDevice", "Provisioning Profiles"],
 ];
 /** Decoded profiles by file, kept while the file is unchanged: a look runs every minute. */
+const MAX_PROFILE_CACHE = 256;
 const profileCache = new Map<string, { mtime: number; xml: string }>();
+
+function cacheProfile(file: string, entry: { mtime: number; xml: string }) {
+  profileCache.delete(file);
+  while (profileCache.size >= MAX_PROFILE_CACHE) {
+    const oldest = profileCache.keys().next().value;
+    if (oldest === undefined) break;
+    profileCache.delete(oldest);
+  }
+  profileCache.set(file, entry);
+}
 let lastLookLine = "";
 
 /**
@@ -306,10 +317,15 @@ export async function appleLook(o: AppleLookOptions = {}): Promise<AppleLook> {
         const file = path.join(folder, name);
         const mtime = (await stat(file).catch(() => null))?.mtimeMs ?? 0;
         const cached = profileCache.get(file);
-        let xml = cached?.mtime === mtime ? cached.xml : null;
+        let xml: string | null = null;
+        if (cached?.mtime === mtime) {
+          profileCache.delete(file);
+          profileCache.set(file, cached);
+          xml = cached.xml;
+        }
         if (xml === null) {
           xml = await run("security", ["cms", "-D", "-i", file]);
-          if (xml !== null) profileCache.set(file, { mtime, xml });
+          if (xml !== null) cacheProfile(file, { mtime, xml });
         }
         read++;
         const team = xml ? profileTeam(xml, now) : null;

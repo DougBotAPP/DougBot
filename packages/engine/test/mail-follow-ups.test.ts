@@ -15,6 +15,8 @@ import {
   setRonda,
   updateProactivity,
 } from "../src";
+import { inspectMailBatch } from "../src/mail/follow-ups";
+import { DEFAULT_MAIL_POLICY } from "../src/mail/policies";
 import { proactiveSettings } from "../src/proactivity";
 import { giveMail, gmailAccount, type MailFixture, mailSetup } from "./mail-fixtures";
 import { routineDeps, routineRow, routineRunRow } from "./routine-fixtures";
@@ -320,4 +322,67 @@ test("10. Mixed mail groups a GitHub notice and a customer request, suppresses p
   await run(at("29T08:00"));
   const digest = await f.db.select().from(schema.messages);
   expect(digest.filter((x) => x.body.includes("Maria"))).toHaveLength(1);
+});
+
+test("11. inspectMailBatch runs stateless HTTP reads concurrently while keeping IMAP strictly serial", async () => {
+  const { f, accountId, routineId } = await ready();
+  const [account] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, accountId));
+  if (!account) throw Error("Missing account");
+  const reader = {
+    orgId: f.org.id,
+    personId: f.owner.id,
+    agentId: f.agent.id,
+    now,
+    schedule: { routineId, runId: Bun.randomUUIDv7(), zone, declined: [], startHour: 8, endHour: 20 },
+  };
+  const summaries = Array.from({ length: 6 }, (_, i) => ({
+    id: `m-${i}`,
+    from,
+    to: [{ address: account.address }],
+    cc: [],
+    date: at(`28T09:${10 + i}`).toISOString(),
+    folder: "INBOX",
+    unread: true,
+    hasAttachments: false,
+    subject: `Agendamento confirmado #${i}`,
+    snippet: "Veja detalhes no corpo.",
+  }));
+  const measureMaxInFlight = async (via: typeof account.via) => {
+    let active = 0;
+    let peak = 0;
+    const provider = {
+      search: async () => summaries,
+      read: async (id: string) => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 15));
+        active--;
+        const match = summaries.find((s) => s.id === id);
+        if (!match) throw Error(`Missing summary ${id}`);
+        return {
+          ...match,
+          text: "Corte de cabelo em 31/12/2026 às 10h15.",
+          attachments: [],
+        };
+      },
+      attachment: async () => ({ filename: "", contentType: "", data: new Uint8Array() }),
+      close: async () => {},
+    };
+    const facts = await inspectMailBatch(
+      { ...account, via },
+      provider as never,
+      DEFAULT_MAIL_POLICY,
+      summaries,
+      reader,
+    );
+    return { peak, size: facts.size };
+  };
+  const httpRun = await measureMaxInFlight("composio");
+  expect(httpRun.size).toBe(6);
+  expect(httpRun.peak).toBeGreaterThan(1);
+  expect(httpRun.peak).toBeLessThanOrEqual(4);
+
+  const imapRun = await measureMaxInFlight("imap");
+  expect(imapRun.size).toBe(6);
+  expect(imapRun.peak).toBe(1);
 });

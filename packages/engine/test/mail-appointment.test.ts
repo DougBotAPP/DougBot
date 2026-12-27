@@ -294,3 +294,50 @@ test("ignore all-day, invalid, tentative, recurring or multiple events and repli
     expect(read("Invitation", "", invite(lines))).toBeNull();
   expect(read("Accepted", "", invite(start, "REPLY"))).toBeNull();
 });
+
+test("VALARM stripping and promotion checks stay O(N) on adversarial inputs and keep exact .ics semantics", () => {
+  // Valid .ics with multiple VALARM blocks (mixed case, empty body, promotional text inside alarm, Unicode ß)
+  const withAlarms = [
+    "DTSTART:20270104T113000",
+    "SUMMARY:Haircut Straße",
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "SUMMARY:50% off promotion inside alarm",
+    "DTSTART:20270104T110000",
+    "END:VALARM",
+    "begin:valarm",
+    "end:valarm",
+    "BEGIN:VALARM",
+    "DESCRIPTION:Fake END:VALARM inside line",
+    "END:VALARM",
+  ].join("\n");
+  expect(read("Invitation", "", invite(withAlarms))).toMatchObject({
+    kind: "appointment",
+    state: "confirmed",
+    at: new Date("2027-01-04T14:30Z"),
+    label: "Haircut",
+  });
+
+  // Real promos with % off are still rejected; non-promo digit strings are accepted.
+  expect(read("Appointment confirmed", "Haircut tomorrow at 10 AM - 50% off today!")).toBeNull();
+  expect(read("Appointment confirmed", "Haircut tomorrow at 10 AM (30% off)")).toBeNull();
+  expect(read("Consulta confirmada", "Protocolo 987654321 hoje às 10h15.")?.at).toEqual(new Date("2026-12-26T13:15Z"));
+
+  // Adversarial 64 KB unpaired BEGIN:VALARM\n must run in O(N) without ReDoS backtracking.
+  const badIcs =
+    "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:redos@example.com\nSUMMARY:Haircut\nDTSTART:20270104T113000\n" +
+    "BEGIN:VALARM\n".repeat(4500) +
+    "END:VEVENT\nEND:VCALENDAR";
+  const t0 = performance.now();
+  const parsed = read("Invitation", "", badIcs);
+  const icsElapsed = performance.now() - t0;
+  expect(parsed).toMatchObject({ kind: "appointment", state: "confirmed", at: new Date("2027-01-04T14:30Z") });
+  expect(icsElapsed).toBeLessThan(50);
+
+  // Adversarial 20 KB digit run must run in O(N) without quadratic backtracking on `\d+% off`.
+  const digits = "0".repeat(20_000);
+  const t1 = performance.now();
+  expect(read("Protocolo", digits)).toBeNull();
+  const promoElapsed = performance.now() - t1;
+  expect(promoElapsed).toBeLessThan(50);
+});

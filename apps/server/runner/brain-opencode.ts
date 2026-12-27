@@ -621,6 +621,7 @@ export const OPENCODE_GO_CHECK_MS = 30 * 60_000;
 export const OPENCODE_GO_PROBE_MS = 2_500;
 
 /** Per account: whether its key's own usage endpoint answered (an active Go subscription), and when that was read. */
+const MAX_GO_KEYS = 512;
 const goKeys = new Map<string, { go: boolean; at: number }>();
 
 /**
@@ -638,8 +639,13 @@ export async function opencodeKeyDefault(
   if (!key) return OPENCODE_DEFAULT_MODEL;
   const now = opts.now ?? Date.now();
   const seen = goKeys.get(accountId);
-  if (seen && now - seen.at < OPENCODE_GO_CHECK_MS) {
-    return seen.go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
+  if (seen) {
+    if (now - seen.at < OPENCODE_GO_CHECK_MS) {
+      goKeys.delete(accountId);
+      goKeys.set(accountId, seen);
+      return seen.go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
+    }
+    goKeys.delete(accountId);
   }
   const usage = await fetchPlanKeyUsage("opencode", key, {
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
@@ -648,6 +654,17 @@ export async function opencodeKeyDefault(
   }).catch(() => null);
   // `backoff` (429) says nothing of the subscription: it takes the same default and is asked again later.
   const go = usage !== null && usage !== "backoff";
+  goKeys.delete(accountId);
+  if (goKeys.size >= MAX_GO_KEYS) {
+    for (const [k, v] of goKeys) {
+      if (now - v.at >= OPENCODE_GO_CHECK_MS) goKeys.delete(k);
+    }
+    while (goKeys.size >= MAX_GO_KEYS) {
+      const oldest = goKeys.keys().next().value;
+      if (oldest === undefined) break;
+      goKeys.delete(oldest);
+    }
+  }
   goKeys.set(accountId, { go, at: now });
   return go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
 }

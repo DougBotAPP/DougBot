@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, rowsOf, schema, sql } from "@dougbot/db";
+import { countQueries, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { DEFAULT_PROACTIVITY } from "@dougbot/ui/proactivity";
 import {
   actOnInitiative,
@@ -440,4 +440,56 @@ test("the two calendar detectors share a single read and silence a live meeting 
   );
   expect(decision.kind).toBe("quiet");
   expect((await prefs()).stats.sent).toBe(0);
+});
+
+test("remindInitiatives claims and notifies a batch in constant SQL and skips locked rows under concurrency", async () => {
+  f = await setup();
+  await updateProactivity(f.db, f.owner.id, f.org.id, anytime);
+  const brief = await on();
+  const dueAt = minutesFromNow(-5);
+  const future = minutesFromNow(60);
+  for (let i = 0; i < 20; i++) {
+    await f.db.execute(sql`
+      insert into proactive_initiatives
+        (id, org_id, user_id, agent_id, routine_id, run_id, event_key, topic, channel_id, body, status, until_at, sent_at)
+      values
+        (${Bun.randomUUIDv7()}, ${f.org.id}, ${f.owner.id}, ${f.agent.id}, ${brief.routineId}, gen_random_uuid(),
+         ${`batch-${i}`}, 'deadlines', ${brief.deliverTo.channelId}, ${`Reminder ${i}`}, 'snoozed', ${dueAt}, now())`);
+  }
+  // One expired snoozed row should be reopened silently without producing a notification.
+  await f.db.execute(sql`
+    insert into proactive_initiatives
+      (id, org_id, user_id, agent_id, routine_id, run_id, event_key, topic, channel_id, body, status, until_at, expires_at, sent_at)
+    values
+      (${Bun.randomUUIDv7()}, ${f.org.id}, ${f.owner.id}, ${f.agent.id}, ${brief.routineId}, gen_random_uuid(),
+       'batch-expired', 'deadlines', ${brief.deliverTo.channelId}, 'Expired', 'snoozed', ${dueAt}, ${dueAt}, now())`);
+  // One future snoozed row must remain untouched.
+  await f.db.execute(sql`
+    insert into proactive_initiatives
+      (id, org_id, user_id, agent_id, routine_id, run_id, event_key, topic, channel_id, body, status, until_at, sent_at)
+    values
+      (${Bun.randomUUIDv7()}, ${f.org.id}, ${f.owner.id}, ${f.agent.id}, ${brief.routineId}, gen_random_uuid(),
+       'batch-future', 'deadlines', ${brief.deliverTo.channelId}, 'Future', 'snoozed', ${future}, now())`);
+
+  const now = new Date();
+  const { result, queries } = await countQueries(() => remindInitiatives({ db: f.db }, now));
+  expect(result).toBe(20);
+  expect(queries).toBeLessThanOrEqual(4);
+  const notifs = await f.db.select().from(schema.notifications);
+  expect(notifs).toHaveLength(20);
+  // A second tick sees nothing left due (expired was reopened too).
+  expect(await remindInitiatives({ db: f.db }, now)).toBe(0);
+
+  // Concurrent ticks on another batch never deliver duplicates.
+  for (let i = 0; i < 6; i++) {
+    await f.db.execute(sql`
+      insert into proactive_initiatives
+        (id, org_id, user_id, agent_id, routine_id, run_id, event_key, topic, channel_id, body, status, until_at, sent_at)
+      values
+        (${Bun.randomUUIDv7()}, ${f.org.id}, ${f.owner.id}, ${f.agent.id}, ${brief.routineId}, gen_random_uuid(),
+         ${`race-${i}`}, 'deadlines', ${brief.deliverTo.channelId}, ${`Race ${i}`}, 'snoozed', ${dueAt}, now())`);
+  }
+  const [a, b] = await Promise.all([remindInitiatives({ db: f.db }, now), remindInitiatives({ db: f.db }, now)]);
+  expect(a + b).toBe(6);
+  expect(await f.db.select().from(schema.notifications)).toHaveLength(26);
 });
