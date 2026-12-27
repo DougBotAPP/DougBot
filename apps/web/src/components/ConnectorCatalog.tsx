@@ -27,9 +27,9 @@ import { ConnectorIcon, hasOwnMark } from "@/components/connector-icon";
 export { ConnectorIcon, hasOwnMark };
 
 import { matchRank } from "@/components/connector-rank";
-import { DatabaseIcon } from "@/components/DatabaseConnect";
+import { DatabaseIcon } from "@/components/database-icon";
 import { LoadingCards } from "@/components/Loading";
-import { MailIcon, mailAuthKind, mailChoiceName } from "@/components/MailConnect";
+import { MailIcon, mailAuthKind, mailChoiceName } from "@/components/mail-icon";
 import { useOrg } from "@/components/org-context";
 import { ConnectorSky } from "@/components/Sky";
 import { X_HANDLE, XRepliesIcon } from "@/components/XReplies";
@@ -141,18 +141,7 @@ const OTHER = "other";
  * could do, how it connects, Conectar); "Não achou?" connects any service by its address. A search with no match
  * (or an empty category) is an agent searching with a magnifier, with the same way in by address.
  */
-export function ConnectorCatalogDialog({
-  open,
-  onOpenChange,
-  connectors,
-  connected,
-  loading,
-  onPick,
-  onOther,
-  mail,
-  database,
-  xReplies,
-}: {
+export interface ConnectorCatalogDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   connectors: ConnectorDef[];
@@ -169,7 +158,27 @@ export function ConnectorCatalogDialog({
   database?: { connected: boolean; onPick: () => void };
   /** Replies on X through the Chrome extension (docs/adr/doug-0148-x-replies.md), in "Social". */
   xReplies?: { connected: boolean; onPick: () => void };
-}) {
+}
+
+export function ConnectorCatalogDialog(props: ConnectorCatalogDialogProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  if (props.open && !everOpened) setEverOpened(true);
+  if (!everOpened) return null;
+  return <ConnectorCatalogDialogBody {...props} />;
+}
+
+function ConnectorCatalogDialogBody({
+  open,
+  onOpenChange,
+  connectors,
+  connected,
+  loading,
+  onPick,
+  onOther,
+  mail,
+  database,
+  xReplies,
+}: ConnectorCatalogDialogProps) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const instance = useQuery(instanceQuery(useApi()));
@@ -305,16 +314,19 @@ export function ConnectorCatalogDialog({
   // Ready to connect first; "Em breve" last.
   entries.sort((a, b) => Number(b.available) - Number(a.available));
 
+  const counts = new Map<ConnectorCategory | "email" | "all" | "connected", number>();
+  counts.set("all", entries.length);
+  let connectedCount = 0;
+  for (const e of entries) {
+    if (e.connected) connectedCount += 1;
+    counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
+  }
+  counts.set("connected", connectedCount);
   const present = [
     ...((mail?.choices.length ?? 0) > 0 ? (["email"] as const) : []),
-    ...CATEGORIES.filter((c) => entries.some((e) => e.category === c)),
+    ...CATEGORIES.filter((c) => (counts.get(c) ?? 0) > 0),
   ];
-  const countOf = (c: typeof category) =>
-    c === "all"
-      ? entries.length
-      : c === "connected"
-        ? entries.filter((e) => e.connected).length
-        : entries.filter((e) => e.category === c).length;
+  const countOf = (c: typeof category) => counts.get(c) ?? 0;
   const needle = q.trim().toLowerCase();
   const rankOf = (e: Entry) =>
     matchRank(
@@ -570,9 +582,13 @@ function ServiceDialog({
   onConnect: () => void;
 }) {
   const { t } = useTranslation();
+  const open = other || !!entry;
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
+  if (!everOpened) return null;
   return (
     <Dialog
-      open={other || !!entry}
+      open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}

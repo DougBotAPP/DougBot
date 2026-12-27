@@ -47,9 +47,10 @@ function boxWith(rich: RichDoc) {
   return { doc, fragment };
 }
 
-function mount(fragment: Y.XmlFragment, props: Partial<Parameters<typeof RichText>[0]> = {}) {
+async function mount(fragment: Y.XmlFragment, props: Partial<Parameters<typeof RichText>[0]> = {}) {
   const ref = createRef<RichTextHandle>();
   const result = render(<RichText ref={ref} fragment={fragment} label="Texto" {...props} />);
+  await waitFor(() => expect(result.container.querySelector(".rt-editor")).not.toBeNull());
   const view = (): EditorView => {
     const v = ref.current?.view();
     if (!v) throw new Error("no editor");
@@ -144,10 +145,10 @@ describe("RichView", () => {
 });
 
 describe("RichText", () => {
-  test("shows the box's text and writes what is typed into it, undone by the file's undo", () => {
+  test("shows the box's text and writes what is typed into it, undone by the file's undo", async () => {
     const { doc, fragment } = boxWith([{ runs: [{ text: "Olá" }] }]);
     const undo = new Y.UndoManager(fragment, { trackedOrigins: new Set([LOCAL]) });
-    const { container, view } = mount(fragment, { undoManager: undo });
+    const { container, view } = await mount(fragment, { undoManager: undo });
     expect(container.querySelector(".rt-editor")?.textContent).toBe("Olá");
     act(() => {
       select(view(), 4);
@@ -168,9 +169,9 @@ describe("RichText", () => {
     expect(undo.canUndo()).toBe(false);
   });
 
-  test("the toolbar's commands: marks, color, link, list and level", () => {
+  test("the toolbar's commands: marks, color, link, list and level", async () => {
     const { fragment } = boxWith([{ runs: [{ text: "acme site" }] }]);
-    const { ref, view } = mount(fragment);
+    const { ref, view } = await mount(fragment);
     act(() => {
       select(view(), 1, 5);
       ref.current?.run(toggleRichMark("bold"));
@@ -197,9 +198,9 @@ describe("RichText", () => {
     expect(readRich(fragment)[0]?.level).toBeUndefined();
   });
 
-  test("typed shortcuts start lists; Enter keeps the list, Enter on an empty item and Backspace leave it", () => {
+  test("typed shortcuts start lists; Enter keeps the list, Enter on an empty item and Backspace leave it", async () => {
     const { fragment } = boxWith([{ runs: [] }]);
-    const { view } = mount(fragment);
+    const { view } = await mount(fragment);
     act(() => {
       select(view(), 1);
       typeText(view(), "- Leite");
@@ -224,17 +225,17 @@ describe("RichText", () => {
     expect(readRich(fragment)[1]?.list).toBeUndefined();
   });
 
-  test("a read-only box can't be typed in", () => {
+  test("a read-only box can't be typed in", async () => {
     const { fragment } = boxWith([{ runs: [{ text: "Fixo" }] }]);
-    const { container } = mount(fragment, { readOnly: true });
+    const { container } = await mount(fragment, { readOnly: true });
     const editor = container.querySelector(".rt-editor");
     expect(editor?.getAttribute("contenteditable")).toBe("false");
     expect(editor?.getAttribute("aria-readonly")).toBe("true");
   });
 
-  test("an empty box shows its hint; numbered items show their numbers", () => {
+  test("an empty box shows its hint; numbered items show their numbers", async () => {
     const { fragment } = boxWith([]);
-    const { container } = mount(fragment, { placeholder: "Clique para adicionar um texto" });
+    const { container } = await mount(fragment, { placeholder: "Clique para adicionar um texto" });
     expect(container.querySelector(".rt-empty")?.getAttribute("data-placeholder")).toBe(
       "Clique para adicionar um texto",
     );
@@ -243,7 +244,7 @@ describe("RichText", () => {
       { list: "ordered", runs: [{ text: "Dois" }] },
     ]);
     cleanup();
-    const second = mount(numbered.fragment);
+    const second = await mount(numbered.fragment);
     expect([...second.container.querySelectorAll("p[data-n]")].map((p) => p.getAttribute("data-n"))).toEqual([
       "1",
       "2",
@@ -253,7 +254,7 @@ describe("RichText", () => {
   test("another person's caret shows in their color with their name; this person's goes out as cursorPm", async () => {
     const { doc, fragment } = boxWith([{ runs: [{ text: "Plano de vendas" }] }]);
     const awareness = new Awareness(doc);
-    const { container, view } = mount(fragment, {
+    const { container, view } = await mount(fragment, {
       awareness,
       look: (_id, user) => (user.id === "bea" ? { name: "Bea", color: "#b5179e" } : null),
     });

@@ -61,36 +61,20 @@ import {
   MenuSeparator,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { BringOver } from "@/components/BringOver";
 import { ConnectedRow } from "@/components/ConnectedRow";
-import { ConnectFlow, type FlowState, HeaderNames } from "@/components/ConnectFlow";
-import { ConnectorCatalogDialog, ConnectorIcon } from "@/components/ConnectorCatalog";
-import {
-  DatabaseConnectFlow,
-  DatabaseDisconnectDialog,
-  type DatabaseFlowState,
-  DatabaseReconnectDialog,
-  DatabaseRow,
-  DatabaseScopeDialog,
-} from "@/components/DatabaseConnect";
+import type { FlowState } from "@/components/ConnectFlow";
+import { ConnectorIcon } from "@/components/connector-icon";
+import type { DatabaseFlowState } from "@/components/DatabaseConnect";
 import { GitHubAppPanel, GitHubAppServerCard } from "@/components/GitHubAppPanel";
 import { LoadingList } from "@/components/Loading";
-import {
-  MailAddressesDialog,
-  MailConnectFlow,
-  MailDisconnectDialog,
-  type MailFlowState,
-  MailIcon,
-  MailReconnectDialog,
-  MailRow,
-  mailChoices,
-} from "@/components/MailConnect";
+import type { MailFlowState } from "@/components/MailConnect";
+import { MailIcon, mailChoices } from "@/components/mail-icon";
 import { type OwnerTab, OwnerTabs, PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
-import { XRepliesFlow, XRepliesRow } from "@/components/XReplies";
 import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFocusHome } from "@/hooks/useFocusHome";
@@ -98,6 +82,59 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { oauthReturnPath, takesConnectorReturn } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
+
+const LazyConnectorCatalogDialog = lazy(() =>
+  import("@/components/ConnectorCatalog").then((m) => ({ default: m.ConnectorCatalogDialog })),
+);
+const LazyConnectFlow = lazy(() => import("@/components/ConnectFlow").then((m) => ({ default: m.ConnectFlow })));
+const LazyMailConnectFlow = lazy(() =>
+  import("@/components/MailConnect").then((m) => ({ default: m.MailConnectFlow })),
+);
+const LazyMailReconnectDialog = lazy(() =>
+  import("@/components/MailConnect").then((m) => ({ default: m.MailReconnectDialog })),
+);
+const LazyMailAddressesDialog = lazy(() =>
+  import("@/components/MailConnect").then((m) => ({ default: m.MailAddressesDialog })),
+);
+const LazyMailDisconnectDialog = lazy(() =>
+  import("@/components/MailConnect").then((m) => ({ default: m.MailDisconnectDialog })),
+);
+const LazyMailRow = lazy(() => import("@/components/MailConnect").then((m) => ({ default: m.MailRow })));
+const LazyDatabaseConnectFlow = lazy(() =>
+  import("@/components/DatabaseConnect").then((m) => ({ default: m.DatabaseConnectFlow })),
+);
+const LazyDatabaseReconnectDialog = lazy(() =>
+  import("@/components/DatabaseConnect").then((m) => ({ default: m.DatabaseReconnectDialog })),
+);
+const LazyDatabaseScopeDialog = lazy(() =>
+  import("@/components/DatabaseConnect").then((m) => ({ default: m.DatabaseScopeDialog })),
+);
+const LazyDatabaseDisconnectDialog = lazy(() =>
+  import("@/components/DatabaseConnect").then((m) => ({ default: m.DatabaseDisconnectDialog })),
+);
+const LazyDatabaseRow = lazy(() => import("@/components/DatabaseConnect").then((m) => ({ default: m.DatabaseRow })));
+const LazyXRepliesFlow = lazy(() => import("@/components/XReplies").then((m) => ({ default: m.XRepliesFlow })));
+const LazyXRepliesRow = lazy(() => import("@/components/XReplies").then((m) => ({ default: m.XRepliesRow })));
+
+/** Keeps a lazy dialog mounted after its first open so Radix exit animations and focus return work cleanly. */
+function useEverOpened(open: boolean): boolean {
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
+  return everOpened;
+}
+
+function HeaderNames({ names }: { names: string[] }) {
+  const { i18n } = useTranslation();
+  return new Intl.ListFormat(i18n.language).formatToParts(names).map((part, i) =>
+    part.type === "element" ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while it shows
+      <code key={i}>{part.value}</code>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
+      <Fragment key={i}>{part.value}</Fragment>
+    ),
+  );
+}
 
 /**
  * Settings → Conectores: what the organization connected, one row per
@@ -311,7 +348,7 @@ export function ConnectorsSection({
     />
   );
   const mailRow = (account: (typeof accounts)[number]) => (
-    <MailRow
+    <LazyMailRow
       key={`mail-${account.id}`}
       account={account}
       agents={agentList}
@@ -335,6 +372,21 @@ export function ConnectorsSection({
   const look = useRightHandLook();
   const [moving, setMoving] = useState<ConnectedItem | null>(null);
   const [takingOff, setTakingOff] = useState<ConnectedItem | null>(null);
+  const everAdding = useEverOpened(adding);
+  const everFlow = useEverOpened(flow !== null);
+  const everMailFlow = useEverOpened(mailFlow !== null);
+  const everReconnecting = useEverOpened(reconnecting !== null);
+  const everAddressesOf = useEverOpened(addressesOf !== null);
+  const everRemovingMail = useEverOpened(removingMail !== null);
+  const everDbFlow = useEverOpened(dbFlow !== null);
+  const everXFlow = useEverOpened(xFlow);
+  const everReconnectingDb = useEverOpened(reconnectingDb !== null);
+  const everScopingDb = useEverOpened(scopingDb !== null);
+  const everRemovingDb = useEverOpened(removingDb !== null);
+  const everRemoving = useEverOpened(removing !== null);
+  const everRenaming = useEverOpened(renaming !== null);
+  const everMoving = useEverOpened(moving !== null);
+  const everTakingOff = useEverOpened(takingOff !== null);
   const othersCount = tabs.others.length + tabs.othersMail.length;
   // A row taken off or removed leaves the focus on the list's heading, not on the page.
   useFocusHome("conn-sec", ["connected-others", "sec-conn"]);
@@ -356,7 +408,7 @@ export function ConnectorsSection({
           <CardHeader id="sec-own-mail" icon="mail" title={t("connectors.personal.mailTitle")} />
           <p className="small muted">{t("connectors.personal.mailNote")}</p>
           <List className="connected-list" aria-label={t("connectors.personal.mailTitle")}>
-            {accounts.map(mailRow)}
+            <Suspense fallback={null}>{accounts.map(mailRow)}</Suspense>
           </List>
         </Card>
       )}
@@ -452,21 +504,29 @@ export function ConnectorsSection({
         )}
         {apps.length + listedMail.length + dbList.length + (!personal && xReplies.data?.agent ? 1 : 0) > 0 && (
           <List className="connected-list" aria-label={t("connectors.connectedList")}>
-            {listedMail.map(mailRow)}
-            {dbList.map((connection) => (
-              <DatabaseRow
-                key={`db-${connection.id}`}
-                connection={connection}
-                agents={agentList}
-                admin={admin}
-                onTools={() => setDbFlow({ step: 1, connection })}
-                onWho={() => setDbFlow({ step: 2, connection })}
-                onReconnect={() => setReconnectingDb(connection)}
-                onScope={() => setScopingDb(connection)}
-                onDisconnect={() => setRemovingDb(connection)}
-              />
-            ))}
-            {!personal && <XRepliesRow agents={agentList} onOpen={() => setXFlow(true)} />}
+            {listedMail.length > 0 && <Suspense fallback={null}>{listedMail.map(mailRow)}</Suspense>}
+            {dbList.length > 0 && (
+              <Suspense fallback={null}>
+                {dbList.map((connection) => (
+                  <LazyDatabaseRow
+                    key={`db-${connection.id}`}
+                    connection={connection}
+                    agents={agentList}
+                    admin={admin}
+                    onTools={() => setDbFlow({ step: 1, connection })}
+                    onWho={() => setDbFlow({ step: 2, connection })}
+                    onReconnect={() => setReconnectingDb(connection)}
+                    onScope={() => setScopingDb(connection)}
+                    onDisconnect={() => setRemovingDb(connection)}
+                  />
+                ))}
+              </Suspense>
+            )}
+            {!personal && Boolean(xReplies.data?.agent) && (
+              <Suspense fallback={null}>
+                <LazyXRepliesRow agents={agentList} onOpen={() => setXFlow(true)} />
+              </Suspense>
+            )}
             {apps.map(row)}
           </List>
         )}
@@ -513,79 +573,131 @@ export function ConnectorsSection({
           </List>
         )}
 
-        <ConnectorCatalogDialog
-          open={adding}
-          onOpenChange={setAdding}
-          // GitHub connects for the team only: not offered on Pessoal.
-          connectors={personal ? defs.filter((d) => personalAllowed(d.id)) : defs}
-          connected={connectedIds(items)}
-          loading={catalog.isLoading}
-          onPick={(def) => {
-            setAdding(false);
-            // Connected already: a server by address takes another account, a catalog connector a new sign-in. GitHub
-            // through the DougBot app alone has no sign-in: it offers the app on another account, or an account.
-            const item = items.find((i) => i.def?.id === def.id);
-            setFlow(
-              item && !item.viaGithubApp
-                ? { step: 0, def, mode: item.custom ? "add" : "reconnect", item }
-                : { step: 0, def, personal },
-            );
-          }}
-          onOther={() => {
-            setAdding(false);
-            setFlow({ step: 0, def: null, personal });
-          }}
-          mail={{
-            choices: mailChoices(mailProviders.data),
-            connected: new Set(accounts.map(choiceOf)),
-            onPick: (choice) => {
-              setAdding(false);
-              // A mailbox is its person's: it shows under Pessoal.
-              if (tabs.shown) setPicked("personal");
-              setMailFlow({ step: 0, choice });
-            },
-          }}
-          database={
-            personal
-              ? undefined
-              : {
-                  connected: dbList.length > 0,
-                  onPick: () => {
-                    setAdding(false);
-                    setDbFlow({ step: 0 });
-                  },
-                }
-          }
-          xReplies={
-            personal
-              ? undefined
-              : {
-                  connected: Boolean(xReplies.data?.agent),
-                  onPick: () => {
-                    setAdding(false);
-                    setXFlow(true);
-                  },
-                }
-          }
-        />
-        <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
-        <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
-        <MailReconnectDialog account={reconnecting} onClose={() => setReconnecting(null)} />
-        <MailAddressesDialog account={addressesOf} onClose={() => setAddressesOf(null)} />
-        <MailDisconnectDialog account={removingMail} onClose={() => setRemovingMail(null)} />
-        <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
-        <XRepliesFlow open={xFlow} onClose={() => setXFlow(false)} />
-        <DatabaseReconnectDialog connection={reconnectingDb} onClose={() => setReconnectingDb(null)} />
-        <DatabaseScopeDialog connection={scopingDb} onClose={() => setScopingDb(null)} />
-        <DatabaseDisconnectDialog connection={removingDb} onClose={() => setRemovingDb(null)} />
-        <DisconnectDialog
-          item={removing}
-          using={removing ? using(removing).length : 0}
-          onClose={() => setRemoving(null)}
-        />
-        <RenameDialog item={renaming} onClose={() => setRenaming(null)} />
-        <MoveToTeamDialog item={moving} onClose={() => setMoving(null)} />
-        <TakeOffDialog item={takingOff} agents={takingOff ? using(takingOff) : []} onClose={() => setTakingOff(null)} />
+        {everAdding && (
+          <Suspense fallback={null}>
+            <LazyConnectorCatalogDialog
+              open={adding}
+              onOpenChange={setAdding}
+              // GitHub connects for the team only: not offered on Pessoal.
+              connectors={personal ? defs.filter((d) => personalAllowed(d.id)) : defs}
+              connected={connectedIds(items)}
+              loading={catalog.isLoading}
+              onPick={(def) => {
+                setAdding(false);
+                // Connected already: a server by address takes another account, a catalog connector a new sign-in. GitHub
+                // through the DougBot app alone has no sign-in: it offers the app on another account, or an account.
+                const item = items.find((i) => i.def?.id === def.id);
+                setFlow(
+                  item && !item.viaGithubApp
+                    ? { step: 0, def, mode: item.custom ? "add" : "reconnect", item }
+                    : { step: 0, def, personal },
+                );
+              }}
+              onOther={() => {
+                setAdding(false);
+                setFlow({ step: 0, def: null, personal });
+              }}
+              mail={{
+                choices: mailChoices(mailProviders.data),
+                connected: new Set(accounts.map(choiceOf)),
+                onPick: (choice) => {
+                  setAdding(false);
+                  // A mailbox is its person's: it shows under Pessoal.
+                  if (tabs.shown) setPicked("personal");
+                  setMailFlow({ step: 0, choice });
+                },
+              }}
+              database={
+                personal
+                  ? undefined
+                  : {
+                      connected: dbList.length > 0,
+                      onPick: () => {
+                        setAdding(false);
+                        setDbFlow({ step: 0 });
+                      },
+                    }
+              }
+              xReplies={
+                personal
+                  ? undefined
+                  : {
+                      connected: Boolean(xReplies.data?.agent),
+                      onPick: () => {
+                        setAdding(false);
+                        setXFlow(true);
+                      },
+                    }
+              }
+            />
+          </Suspense>
+        )}
+        {everFlow && (
+          <Suspense fallback={null}>
+            <LazyConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
+          </Suspense>
+        )}
+        {everMailFlow && (
+          <Suspense fallback={null}>
+            <LazyMailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
+          </Suspense>
+        )}
+        {everReconnecting && (
+          <Suspense fallback={null}>
+            <LazyMailReconnectDialog account={reconnecting} onClose={() => setReconnecting(null)} />
+          </Suspense>
+        )}
+        {everAddressesOf && (
+          <Suspense fallback={null}>
+            <LazyMailAddressesDialog account={addressesOf} onClose={() => setAddressesOf(null)} />
+          </Suspense>
+        )}
+        {everRemovingMail && (
+          <Suspense fallback={null}>
+            <LazyMailDisconnectDialog account={removingMail} onClose={() => setRemovingMail(null)} />
+          </Suspense>
+        )}
+        {everDbFlow && (
+          <Suspense fallback={null}>
+            <LazyDatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
+          </Suspense>
+        )}
+        {everXFlow && (
+          <Suspense fallback={null}>
+            <LazyXRepliesFlow open={xFlow} onClose={() => setXFlow(false)} />
+          </Suspense>
+        )}
+        {everReconnectingDb && (
+          <Suspense fallback={null}>
+            <LazyDatabaseReconnectDialog connection={reconnectingDb} onClose={() => setReconnectingDb(null)} />
+          </Suspense>
+        )}
+        {everScopingDb && (
+          <Suspense fallback={null}>
+            <LazyDatabaseScopeDialog connection={scopingDb} onClose={() => setScopingDb(null)} />
+          </Suspense>
+        )}
+        {everRemovingDb && (
+          <Suspense fallback={null}>
+            <LazyDatabaseDisconnectDialog connection={removingDb} onClose={() => setRemovingDb(null)} />
+          </Suspense>
+        )}
+        {everRemoving && (
+          <DisconnectDialog
+            item={removing}
+            using={removing ? using(removing).length : 0}
+            onClose={() => setRemoving(null)}
+          />
+        )}
+        {everRenaming && <RenameDialog item={renaming} onClose={() => setRenaming(null)} />}
+        {everMoving && <MoveToTeamDialog item={moving} onClose={() => setMoving(null)} />}
+        {everTakingOff && (
+          <TakeOffDialog
+            item={takingOff}
+            agents={takingOff ? using(takingOff) : []}
+            onClose={() => setTakingOff(null)}
+          />
+        )}
       </Card>
     </>
   );

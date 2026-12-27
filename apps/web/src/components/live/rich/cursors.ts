@@ -16,7 +16,7 @@ export interface CaretLook {
   color: string;
 }
 
-export const richCursorsKey = new PluginKey<DecorationSet>("richCursors");
+export const richCursorsKey = /* @__PURE__ */ new PluginKey<DecorationSet>("richCursors");
 
 /** The caret element: a thin bar in the person's color and their name above it (shown on hover, rich.css). */
 function caretElement(look: CaretLook): HTMLElement {

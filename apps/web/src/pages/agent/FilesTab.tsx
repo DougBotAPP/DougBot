@@ -5,15 +5,18 @@ import { relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { Button, Card, EmptyState, Icon, SearchField, Segmented, Toolbar } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { useArtifactViewer, useAuthorName } from "@/components/artifacts/ArtifactViewer";
-import { DrivePreview } from "@/components/drive/DrivePreview";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { lookOf } from "@/lib/look";
 import { CardHead, useAgentEdit } from "./context";
+
+const LazyDrivePreview = lazy(() =>
+  import("@/components/drive/DrivePreview").then((m) => ({ default: m.DrivePreview })),
+);
 
 const KINDS: ArtifactKind[] = ["document", "table", "file", "diagram", "html", "diff"];
 
@@ -149,7 +152,9 @@ export function FilesTab() {
         <ul className="agp-list agp-files">
           {shown.map((a) => (
             <li key={a.id} className="agp-file">
-              <DrivePreview artifact={a} size="sm" />
+              <Suspense fallback={null}>
+                <LazyDrivePreview artifact={a} size="sm" />
+              </Suspense>
               <span className="agp-file__text">
                 <button type="button" className="agp-file__title" onClick={() => viewer.open(a.id)}>
                   {a.title}

@@ -42,7 +42,8 @@ export const NO_FORMAT: RichFormat = {
   level: 0,
 };
 
-const { marks: M, nodes: N } = richSchema;
+const marksOf = () => richSchema.marks;
+const nodesOf = () => richSchema.nodes;
 
 function markActive(state: EditorState, type: MarkType): boolean {
   const { from, $from, to, empty } = state.selection;
@@ -73,7 +74,7 @@ function selectedParagraphs(state: EditorState): { node: PMNode; pos: number }[]
   const out: { node: PMNode; pos: number }[] = [];
   const { from, to } = state.selection;
   state.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type === N.paragraph) {
+    if (node.type === nodesOf().paragraph) {
       out.push({ node, pos });
       return false;
     }
@@ -81,7 +82,7 @@ function selectedParagraphs(state: EditorState): { node: PMNode; pos: number }[]
   });
   if (!out.length) {
     const $from = state.selection.$from;
-    if ($from.parent.type === N.paragraph) out.push({ node: $from.parent, pos: $from.before() });
+    if ($from.parent.type === nodesOf().paragraph) out.push({ node: $from.parent, pos: $from.before() });
   }
   return out;
 }
@@ -89,6 +90,7 @@ function selectedParagraphs(state: EditorState): { node: PMNode; pos: number }[]
 export function richFormat(state: EditorState): RichFormat {
   const first = selectedParagraphs(state)[0]?.node;
   const level = typeof first?.attrs.level === "number" ? first.attrs.level : 0;
+  const M = marksOf();
   return {
     bold: markActive(state, M.bold),
     italic: markActive(state, M.italic),
@@ -116,7 +118,7 @@ export function sameFormat(a: RichFormat, b: RichFormat): boolean {
   );
 }
 
-export const toggleRichMark = (key: RichMarkKey): Command => toggleMark(M[key] as MarkType);
+export const toggleRichMark = (key: RichMarkKey): Command => toggleMark(marksOf()[key] as MarkType);
 
 /** Sets a mark with attributes over the selection (or for what is typed next), or takes it away with null. */
 function setMarkAttrs(type: MarkType, attrs: Record<string, string> | null): Command {
@@ -139,7 +141,7 @@ function setMarkAttrs(type: MarkType, attrs: Record<string, string> | null): Com
 /** Colors the selection ("#rrggbb"), or brings it back to the box's own color with null. */
 export function setRichColor(color: string | null): Command {
   if (color !== null && !isRichColor(color)) return () => false;
-  return setMarkAttrs(M.color as MarkType, color ? { color } : null);
+  return setMarkAttrs(marksOf().color as MarkType, color ? { color } : null);
 }
 
 /**
@@ -150,7 +152,7 @@ export function setRichLink(href: string | null): Command {
   const clean = href === null ? null : normalizeHref(href);
   if (href !== null && !clean) return () => false;
   return (state, dispatch) => {
-    const type = M.link as MarkType;
+    const type = marksOf().link as MarkType;
     let { from, to } = state.selection;
     if (state.selection.empty) {
       const range = markRange(state, type);
@@ -183,7 +185,7 @@ function insertLinked(href: string): Command {
   return (state, dispatch) => {
     if (dispatch) {
       const text = href.replace(/^mailto:/, "");
-      const mark = (M.link as MarkType).create({ href });
+      const mark = (marksOf().link as MarkType).create({ href });
       dispatch(state.tr.replaceSelectionWith(richSchema.text(text, [mark]), false).scrollIntoView());
     }
     return true;
@@ -267,8 +269,9 @@ export function shiftRichLevel(delta: 1 | -1): Command {
 
 /** Enter: a new paragraph that keeps the list, level and alignment; on an empty list item, the list ends there. */
 export const splitParagraph: Command = (state, dispatch) => {
+  const paragraph = nodesOf().paragraph;
   const { $from, $to } = state.selection;
-  if ($from.parent.type !== N.paragraph || !$from.sameParent($to)) return false;
+  if ($from.parent.type !== paragraph || !$from.sameParent($to)) return false;
   const attrs = $from.parent.attrs;
   if ($from.parent.content.size === 0 && (attrs.list || (attrs.level ?? 0) > 0)) {
     // An empty item: out of the list (or one level up), as every editor does.
@@ -280,7 +283,7 @@ export const splitParagraph: Command = (state, dispatch) => {
     const tr = state.tr;
     if (!state.selection.empty) tr.deleteSelection();
     const pos = tr.selection.from;
-    tr.split(pos, 1, [{ type: N.paragraph as NonNullable<typeof N.paragraph>, attrs: { ...attrs } }]);
+    tr.split(pos, 1, [{ type: paragraph as NonNullable<typeof paragraph>, attrs: { ...attrs } }]);
     // Marks being typed with carry over.
     const marks = state.storedMarks ?? $from.marks();
     if (marks.length) tr.ensureMarks(marks);
@@ -292,7 +295,7 @@ export const splitParagraph: Command = (state, dispatch) => {
 /** Backspace at the start of a list item leaves the list; at the start of an indented paragraph, outdents it. */
 export const liftParagraph: Command = (state, dispatch) => {
   const { $from, empty } = state.selection;
-  if (!empty || $from.parentOffset !== 0 || $from.parent.type !== N.paragraph) return false;
+  if (!empty || $from.parentOffset !== 0 || $from.parent.type !== nodesOf().paragraph) return false;
   const attrs = $from.parent.attrs;
   if (attrs.list) return setParagraphs(() => ({ list: null }))(state, dispatch);
   if ((attrs.level ?? 0) > 0) return shiftRichLevel(-1)(state, dispatch);
@@ -301,7 +304,7 @@ export const liftParagraph: Command = (state, dispatch) => {
 
 /** Shift-Enter: a line break inside the paragraph. */
 export const lineBreak: Command = (state, dispatch) => {
-  const br = N.hard_break;
+  const br = nodesOf().hard_break;
   if (!br) return false;
   dispatch?.(state.tr.replaceSelectionWith(br.create()).scrollIntoView());
   return true;
@@ -311,7 +314,7 @@ export const lineBreak: Command = (state, dispatch) => {
 function listRule(pattern: RegExp, kind: RichList): InputRule {
   return new InputRule(pattern, (state, _match, start, end): Transaction | null => {
     const $start = state.doc.resolve(start);
-    if ($start.parent.type !== N.paragraph || $start.parentOffset !== 0) return null;
+    if ($start.parent.type !== nodesOf().paragraph || $start.parentOffset !== 0) return null;
     if ($start.parent.attrs.list === kind) return null;
     return state.tr
       .delete(start, end)

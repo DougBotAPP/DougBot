@@ -53,9 +53,9 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type BrainTarget, ModelPickerButton } from "@/components/ai/ModelPicker";
+import type { BrainTarget } from "@/components/ai/ModelPicker";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -64,6 +64,10 @@ import { useExtraWords } from "./extra-words";
 import { useWhatsAppError } from "./whatsapp-errors";
 import { useWords, type WhatsAppWords } from "./words";
 import "./whatsapp-dialogs.css";
+
+const LazyModelPickerButton = lazy(() =>
+  import("@/components/ai/ModelPicker").then((m) => ({ default: m.ModelPickerButton })),
+);
 
 export { useWhatsAppError };
 
@@ -682,7 +686,9 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                 <NumberAi account={account} agent={chosen} />
               ) : (
                 <div className="wa-ai">
-                  <ModelPickerButton agent={chosen} size="row" />
+                  <Suspense fallback={null}>
+                    <LazyModelPickerButton agent={chosen} size="row" />
+                  </Suspense>
                 </div>
               )}
             </Field>
@@ -1306,11 +1312,13 @@ function NumberAi({ account, agent }: { account: WhatsAppAccount; agent: Agent }
           />
         </div>
       )}
-      {own && target ? (
-        <ModelPickerButton agent={agent} size="row" target={target} />
-      ) : (
-        <ModelPickerButton agent={agent} size="row" />
-      )}
+      <Suspense fallback={null}>
+        {own && target ? (
+          <LazyModelPickerButton agent={agent} size="row" target={target} />
+        ) : (
+          <LazyModelPickerButton agent={agent} size="row" />
+        )}
+      </Suspense>
     </div>
   );
 }

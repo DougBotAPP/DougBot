@@ -16,7 +16,7 @@ interface UndoState {
   prevSel: ReturnType<typeof getRelativeSelection> | null;
 }
 
-const richUndoKey = new PluginKey<UndoState>("richUndo");
+const richUndoKey = /* @__PURE__ */ new PluginKey<UndoState>("richUndo");
 
 function bindingOf(state: EditorState): Binding | null {
   return (ySyncPluginKey.getState(state) as { binding?: Binding } | undefined)?.binding ?? null;

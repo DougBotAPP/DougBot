@@ -42,7 +42,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
 import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
 import { useWalletService } from "@/components/wallet/wallet-links";
-import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
+import { OpenPage, Step, StepTitle } from "./add-account-steps";
 
 /*
  * Who picks the agents for a message nobody mentioned (ADR 0074), and Jev on a self-hosted server (ADR 0073):
