@@ -300,7 +300,7 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_INTRO} Include constraints, attempts, evidence and pending work when known. They cannot see this chat. Never repeat a request they received. Continue working. Their reply wakes you. Use ask_user for people and tell_agent for jobs.`,
+    description: `${ASK_TEAM_INTRO} Give context without secrets. They cannot see this chat. Ask once and continue until the reply wakes you. People: ask_user. Jobs: tell_agent.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -587,7 +587,7 @@ async function chainOf(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">) 
 function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judge | null }): ToolDefinition {
   return {
     name: TELL_AGENT_TOOL,
-    description: `${TELL_TEAM_INTRO} Include constraints, attempts, evidence and pending work when known. They cannot see this chat. People here see the handoff. The owner works privately for the requester with their own permissions and involves others as needed. Continue working. Results return automatically even after your turn. Never poll, resend, schedule a follow_up or notify idle agents. Use ask_agent for questions.`,
+    description: `${TELL_TEAM_INTRO} Give context without secrets. They cannot see this chat. People see the handoff. The owner uses their permissions privately for the requester. Continue working. Results return automatically. Never poll, resend, schedule a follow_up or notify idle agents. Questions: ask_agent.`,
     scope: "",
     inputSchema: {
       type: "object",

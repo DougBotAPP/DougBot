@@ -1,15 +1,11 @@
 import { untrustedBlock } from "./untrusted";
 
 export const briefFields = {
-  objective: { type: "string", maxLength: 600, description: "Requested outcome and acceptance criteria." },
-  constraints: { type: "string", maxLength: 1000, description: "Limits and decisions to preserve." },
-  attempts: { type: "string", maxLength: 1200, description: "What was tried and observed." },
-  evidence: {
-    type: "string",
-    maxLength: 1600,
-    description: "Verifiable sources, paths, revisions or links. Omit secrets.",
-  },
-  pending: { type: "string", maxLength: 1000, description: "Work left, blockers and checks needed." },
+  objective: { type: "string", maxLength: 600 },
+  constraints: { type: "string", maxLength: 1000 },
+  attempts: { type: "string", maxLength: 1200 },
+  evidence: { type: "string", maxLength: 1600 },
+  pending: { type: "string", maxLength: 1000 },
 };
 
 // Keep ordinary requests byte-for-byte stable for deduplication. Never copy a

@@ -1,4 +1,3 @@
-import { isBrainEffort } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
@@ -468,8 +467,8 @@ export function autoApplied(
     if (model) out.apiModel = model;
   }
   if (plan.kind === "model") {
-    if (isAutoModel(agent.model) && !plan.effort && !(agent.brain === "model" && isBrainEffort(agent.brainEffort)))
-      out.effort = choice.effort;
+    // An automatic API model may still have the prior fixed model’s effort stored.
+    if (isAutoModel(agent.model)) out.effort = choice.effort;
     return out;
   }
   if (isAutoModel(plan.model)) {
