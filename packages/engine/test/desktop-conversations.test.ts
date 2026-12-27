@@ -11,7 +11,7 @@ afterEach(async () => {
   await f?.close();
 });
 
-const JOIN = EXTRA_COLUMNS.filter((s) => s.includes("|x:desktop"));
+const JOIN = EXTRA_COLUMNS.filter((s) => /^\s*update\b/i.test(s) && s.includes("|x:desktop"));
 
 const open = (tabId?: string) => openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, { tabId });
 const keyOf = async (id: string) =>

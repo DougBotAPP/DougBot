@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { dougAgent, dougSkills, syncHouseAgentSkills } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -184,5 +185,149 @@ describe("syncHouseAgentSkills", () => {
       );
     expect(rows).toHaveLength(expected);
     expect(rows.every((r) => r.houseSkill === r.slug)).toBe(true);
+  });
+
+  test("batches multi-org sync and performs 0 writes (3 read-only queries) on warm boot", async () => {
+    f = await setup();
+    const allSonySlugs = sony().skills;
+    const staleSlug = allSonySlugs[0] as string;
+    const deletedSlug = allSonySlugs[1] as string;
+    const optedOutSlug = allSonySlugs[2] as string;
+
+    // Create 4 extra active orgs plus 1 deleting org (which must be skipped).
+    const activeOrgs: string[] = [f.org.id];
+    await f.db
+      .update(schema.agents)
+      .set({ houseTemplate: "sony", instructions: "" })
+      .where(eq(schema.agents.id, f.agent.id));
+    for (let i = 0; i < 4; i++) {
+      const [org] = await f.db
+        .insert(schema.organizations)
+        .values({ name: `Multi Org ${i}` })
+        .returning();
+      activeOrgs.push(org?.id as string);
+      await f.db.insert(schema.agents).values({
+        orgId: org?.id as string,
+        name: `Bot ${i}`,
+        handle: `bot-${i}`,
+        model: "test",
+        houseTemplate: "sony",
+        instructions: "",
+      });
+    }
+    const [deletingOrg] = await f.db
+      .insert(schema.organizations)
+      .values({ name: "Deleting Org", deletionDueAt: new Date(Date.now() + 86_400_000) })
+      .returning();
+    await f.db.insert(schema.agents).values({
+      orgId: deletingOrg?.id as string,
+      name: "Leaving Bot",
+      handle: "leaving",
+      model: "test",
+      houseTemplate: "sony",
+      instructions: "",
+    });
+
+    // Seed stale descriptions in 2 orgs, deleted skill in 1 org, and opted-out link in 1 org.
+    for (const orgId of activeOrgs.slice(0, 2)) {
+      await f.db.insert(schema.skills).values({
+        orgId,
+        slug: staleSlug,
+        name: staleSlug,
+        description: "Stale multi-org description",
+        body: "",
+        houseSkill: staleSlug,
+        source: "manual",
+      });
+    }
+    await f.db.insert(schema.skills).values({
+      orgId: activeOrgs[2] as string,
+      slug: deletedSlug,
+      name: deletedSlug,
+      description: "Deleted",
+      body: "",
+      houseSkill: deletedSlug,
+      source: "manual",
+      deletedAt: new Date(),
+    });
+    const [optSkill] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug: optedOutSlug,
+        name: optedOutSlug,
+        description: dougSkills().get(optedOutSlug)?.description ?? "",
+        body: "",
+        houseSkill: optedOutSlug,
+        source: "manual",
+      })
+      .returning();
+    await f.db.insert(schema.agentSkills).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      skillId: optSkill?.id as string,
+      enabled: false,
+    });
+
+    // First sync across all 5 active orgs (deleting org skipped).
+    const first = await syncHouseAgentSkills(f.db);
+    expect(first).toEqual({
+      created: activeOrgs.length * allSonySlugs.length - 4,
+      linked: activeOrgs.length * allSonySlugs.length - 2,
+      descriptions: 2,
+    });
+
+    // Deleting org received no skills.
+    const deletingSkills = await f.db
+      .select({ id: schema.skills.id })
+      .from(schema.skills)
+      .where(eq(schema.skills.orgId, deletingOrg?.id as string));
+    expect(deletingSkills).toHaveLength(0);
+
+    // Warm boot: 3 read-only SELECTs, 0 writes, { created: 0, linked: 0, descriptions: 0 }.
+    let second: Awaited<ReturnType<typeof syncHouseAgentSkills>> | undefined;
+    const warmStatements = await statementsDuring(async () => {
+      second = await syncHouseAgentSkills(f.db);
+    });
+    expect(second).toEqual({ created: 0, linked: 0, descriptions: 0 });
+    expect(warmStatements).toHaveLength(3);
+    expect(warmStatements.filter((s) => /^\s*(?:insert|update|delete)\b/i.test(s))).toEqual([]);
+
+    // Adding a second house agent to an already-synced org only inserts that agent's missing links.
+    const [secondAgent] = await f.db
+      .insert(schema.agents)
+      .values({
+        orgId: f.org.id,
+        name: "Second Bot",
+        handle: "second-bot",
+        model: "test",
+        houseTemplate: "sony",
+        instructions: "",
+      })
+      .returning();
+    let third: Awaited<ReturnType<typeof syncHouseAgentSkills>> | undefined;
+    const deltaStatements = await statementsDuring(async () => {
+      third = await syncHouseAgentSkills(f.db);
+    });
+    expect(third).toEqual({ created: 0, linked: allSonySlugs.length, descriptions: 0 });
+    // 3 reads + 1 bulk INSERT into agent_skills (no redundant inserts for existing agents/skills).
+    expect(deltaStatements).toHaveLength(4);
+
+    // Verify original agent's opt-out stayed disabled while second agent got it enabled.
+    const [firstOptOut] = await f.db
+      .select({ enabled: schema.agentSkills.enabled })
+      .from(schema.agentSkills)
+      .where(and(eq(schema.agentSkills.agentId, f.agent.id), eq(schema.agentSkills.skillId, optSkill?.id as string)));
+    const [secondEnabled] = await f.db
+      .select({ enabled: schema.agentSkills.enabled })
+      .from(schema.agentSkills)
+      .where(
+        and(
+          eq(schema.agentSkills.agentId, secondAgent?.id as string),
+          eq(schema.agentSkills.skillId, optSkill?.id as string),
+        ),
+      );
+    expect(firstOptOut?.enabled).toBe(false);
+    expect(secondEnabled?.enabled).toBe(true);
   });
 });

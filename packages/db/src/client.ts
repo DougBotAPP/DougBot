@@ -72,7 +72,12 @@ const CONCURRENT_INDEX = /^\s*(?:create(?:\s+unique)?|drop)\s+index\s+concurrent
  * unrecorded and runs whole again, so each of its statements has to stand being run twice, and a concurrent build
  * that failed leaves an invalid index under its name, which only a DROP before the CREATE clears.
  */
-export async function migrateInSteps(db: unknown, folder: string, upTo?: number) {
+export async function migrateInSteps(
+  db: unknown,
+  folder: string,
+  upTo?: number,
+  { singleProcess = false }: { singleProcess?: boolean } = {},
+) {
   // Both of Drizzle's Postgres migrators are `dialect.migrate(readMigrationFiles(config), session, config)`.
   const { dialect, session } = db as { dialect: PgDialect; session: PgSession };
   // 0001 is immutable. Only retire its helper if this very run creates it. During a rolling upgrade the
@@ -96,7 +101,11 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   }
   // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
   if (fresh) await session.execute(sql`drop function if exists agenteschat_ensure_message_partitions(integer)`);
-  if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
+  if (upTo === undefined)
+    await applyExtraSchema(db as Database, all.map((m) => m.hash).join(), {
+      fresh: Boolean(fresh),
+      batch: Boolean(fresh || singleProcess),
+    });
 }
 
 /** An extra statement that puts stored rows right, not the schema: see `applyExtraSchema`. */
@@ -104,12 +113,288 @@ const REPAIRS_ROWS = /^\s*(?:update|with)\b/i;
 /** How long a statement of the extra schema waits for its table's lock before letting the queue behind it through. */
 const EXTRA_LOCK_TIMEOUT_MS = 5_000;
 
+interface SchemaCatalog {
+  schema: string;
+  tables: Set<string>;
+  columns: Map<string, Set<string>>;
+  indexes: Set<string>;
+  enums: Map<string, Set<string>>;
+}
+
+/**
+ * Snapshot of existing relations, columns, valid indexes and enum labels in `current_schema()` in one query.
+ * Used on upgrades so provably-idempotent `IF NOT EXISTS` DDL statements already satisfied in `pg_catalog` are
+ * skipped without acquiring redundant `ACCESS EXCLUSIVE` locks or paying per-statement round trips.
+ */
+async function loadSchemaCatalog(db: Database): Promise<SchemaCatalog> {
+  const [row] = rowsOf<{
+    catalog:
+      | string
+      | {
+          schema: string;
+          tables: string[];
+          columns: [string, string][];
+          indexes: string[];
+          enums: [string, string][];
+        };
+  }>(
+    await db.execute(sql`
+      SELECT json_build_object(
+        'schema', current_schema()::text,
+        'tables', coalesce((
+          SELECT json_agg(c.relname)
+          FROM pg_class c
+          WHERE c.relnamespace = current_schema()::regnamespace
+            AND c.relkind IN ('r', 'p')
+        ), '[]'::json),
+        'columns', coalesce((
+          SELECT json_agg(json_build_array(c.relname, a.attname))
+          FROM pg_attribute a
+          JOIN pg_class c ON c.oid = a.attrelid
+          WHERE c.relnamespace = current_schema()::regnamespace
+            AND c.relkind IN ('r', 'p')
+            AND a.attnum > 0
+            AND NOT a.attisdropped
+        ), '[]'::json),
+        'indexes', coalesce((
+          SELECT json_agg(c.relname)
+          FROM pg_class c
+          JOIN pg_index i ON i.indexrelid = c.oid
+          WHERE c.relnamespace = current_schema()::regnamespace
+            AND c.relkind IN ('i', 'I')
+            AND i.indisvalid
+        ), '[]'::json),
+        'enums', coalesce((
+          SELECT json_agg(json_build_array(t.typname, e.enumlabel))
+          FROM pg_enum e
+          JOIN pg_type t ON t.oid = e.enumtypid
+          WHERE t.typnamespace = current_schema()::regnamespace
+        ), '[]'::json)
+      ) AS catalog
+    `),
+  );
+  const raw = row?.catalog;
+  const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const columns = new Map<string, Set<string>>();
+  for (const [table, col] of parsed?.columns ?? []) {
+    let cols = columns.get(table);
+    if (!cols) {
+      cols = new Set<string>();
+      columns.set(table, cols);
+    }
+    cols.add(col);
+  }
+  const enums = new Map<string, Set<string>>();
+  for (const [typeName, label] of parsed?.enums ?? []) {
+    let labels = enums.get(typeName);
+    if (!labels) {
+      labels = new Set<string>();
+      enums.set(typeName, labels);
+    }
+    labels.add(label);
+  }
+  return {
+    schema: parsed?.schema ?? "public",
+    tables: new Set<string>(parsed?.tables ?? []),
+    columns,
+    indexes: new Set<string>(parsed?.indexes ?? []),
+    enums,
+  };
+}
+
+const PG_IDENT = `(?:"(?:""|[^"])+"|[a-zA-Z_][a-zA-Z0-9_$]*)`;
+const PG_QUAL = String.raw`(?:(${PG_IDENT})\s*\.\s*)?(${PG_IDENT})`;
+const CREATE_TABLE_INE = new RegExp(String.raw`^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+${PG_QUAL}\s*\([\s\S]+\)$`, "i");
+const ALTER_TABLE_HEAD = new RegExp(
+  String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?${PG_QUAL}\s+([\s\S]+)$`,
+  "i",
+);
+const ADD_COLUMN_INE = new RegExp(String.raw`^ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+(${PG_IDENT})\s+`, "i");
+const DROP_COLUMN_ACTION = new RegExp(String.raw`^DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?(${PG_IDENT})(?=\s|$)`, "i");
+const CREATE_INDEX_INE = new RegExp(
+  String.raw`^CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+(${PG_IDENT})\s+ON\s+(?:ONLY\s+)?${PG_QUAL}(?=\s|\()`,
+  "i",
+);
+const ALTER_TYPE_ADD_VALUE_INE = new RegExp(
+  String.raw`^ALTER\s+TYPE\s+${PG_QUAL}\s+ADD\s+VALUE\s+IF\s+NOT\s+EXISTS\s+'((?:''|[^'])*)'(?:\s+(?:BEFORE|AFTER)\s+'(?:''|[^'])*')?$`,
+  "i",
+);
+const DROP_TABLE_STMT = new RegExp(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${PG_QUAL}(?=\s|$)`, "i");
+const DROP_INDEX_STMT = new RegExp(String.raw`^DROP\s+INDEX\s+(?:IF\s+EXISTS\s+)?${PG_QUAL}(?=\s|$)`, "i");
+
+function normalizePgIdent(raw: string): string {
+  return raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw.toLowerCase();
+}
+
+/** True when `sqlText` contains a semicolon outside single/double quotes (multi-statement string). */
+function hasInternalSemicolon(sqlText: string): boolean {
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < sqlText.length; i++) {
+    const ch = sqlText[i];
+    if (quote) {
+      if (ch === quote) {
+        if (sqlText[i + 1] === quote) i++;
+        else quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === ";") return true;
+  }
+  return false;
+}
+
+/** Splits comma-separated top-level clauses outside parentheses and quotes. */
+function splitTopLevelCommas(text: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) {
+        if (text[i + 1] === quote) i++;
+        else quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts;
+}
+
+/** Strips leading `-- ...` line comments and a single optional trailing `;`. */
+function cleanStatement(statement: string): string {
+  return statement
+    .replace(/^(?:\s*--[^\n]*(?:\n|$))+/g, "")
+    .trim()
+    .replace(/;\s*$/, "")
+    .trim();
+}
+
+function matchesCatalogSchema(schemaRaw: string | undefined, catalog: SchemaCatalog): boolean {
+  return !schemaRaw || normalizePgIdent(schemaRaw) === catalog.schema;
+}
+
+/**
+ * Returns true ONLY when `statement` is one of the four provably-idempotent `IF NOT EXISTS` DDL shapes
+ * (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE [UNIQUE] INDEX IF NOT EXISTS`,
+ * `ALTER TYPE ... ADD VALUE IF NOT EXISTS`) and `catalog` already has every referenced object.
+ */
+function isAlreadySatisfied(statement: string, catalog: SchemaCatalog): boolean {
+  const text = cleanStatement(statement);
+  if (!text || hasInternalSemicolon(text)) return false;
+
+  const createTable = CREATE_TABLE_INE.exec(text);
+  if (createTable) {
+    const [, schemaRaw, tableRaw] = createTable;
+    return (
+      matchesCatalogSchema(schemaRaw, catalog) &&
+      tableRaw !== undefined &&
+      catalog.tables.has(normalizePgIdent(tableRaw))
+    );
+  }
+
+  const alterTable = ALTER_TABLE_HEAD.exec(text);
+  if (alterTable) {
+    const [, schemaRaw, tableRaw, actionsRaw] = alterTable;
+    if (!matchesCatalogSchema(schemaRaw, catalog) || !tableRaw || !actionsRaw) return false;
+    const table = normalizePgIdent(tableRaw);
+    const cols = catalog.columns.get(table);
+    if (!cols) return false;
+    const actions = splitTopLevelCommas(actionsRaw);
+    if (actions.length === 0) return false;
+    for (const action of actions) {
+      const m = ADD_COLUMN_INE.exec(action);
+      if (!m?.[1] || !cols.has(normalizePgIdent(m[1]))) return false;
+    }
+    return true;
+  }
+
+  const createIndex = CREATE_INDEX_INE.exec(text);
+  if (createIndex) {
+    const [, indexRaw, schemaRaw] = createIndex;
+    return (
+      matchesCatalogSchema(schemaRaw, catalog) &&
+      indexRaw !== undefined &&
+      catalog.indexes.has(normalizePgIdent(indexRaw))
+    );
+  }
+
+  const alterType = ALTER_TYPE_ADD_VALUE_INE.exec(text);
+  if (alterType) {
+    const [, schemaRaw, typeRaw, labelRaw] = alterType;
+    if (!matchesCatalogSchema(schemaRaw, catalog) || !typeRaw || labelRaw === undefined) return false;
+    return catalog.enums.get(normalizePgIdent(typeRaw))?.has(labelRaw.replaceAll("''", "'")) === true;
+  }
+
+  return false;
+}
+
+/** Keeps the catalog snapshot coherent if an unskipped statement drops an object later recreated by `IF NOT EXISTS`. */
+function invalidateCatalogOnDrop(statement: string, catalog: SchemaCatalog) {
+  const text = cleanStatement(statement);
+  const dropIndex = DROP_INDEX_STMT.exec(text);
+  if (dropIndex?.[2] && matchesCatalogSchema(dropIndex[1], catalog)) {
+    catalog.indexes.delete(normalizePgIdent(dropIndex[2]));
+    return;
+  }
+  const dropTable = DROP_TABLE_STMT.exec(text);
+  if (dropTable?.[2] && matchesCatalogSchema(dropTable[1], catalog)) {
+    const table = normalizePgIdent(dropTable[2]);
+    catalog.tables.delete(table);
+    catalog.columns.delete(table);
+    return;
+  }
+  const alterTable = ALTER_TABLE_HEAD.exec(text);
+  if (alterTable?.[2] && alterTable[3] && matchesCatalogSchema(alterTable[1], catalog)) {
+    const cols = catalog.columns.get(normalizePgIdent(alterTable[2]));
+    if (!cols) return;
+    for (const action of splitTopLevelCommas(alterTable[3])) {
+      const m = DROP_COLUMN_ACTION.exec(action);
+      if (m?.[1]) cols.delete(normalizePgIdent(m[1]));
+    }
+  }
+}
+
+/**
+ * Groups statements into transaction batches, splitting ONLY after a contiguous run of `ALTER TYPE ... ADD VALUE`
+ * statements so Postgres never rejects a subsequent statement in the same transaction with `55P04` ("unsafe use of
+ * new value"). When no `ADD VALUE` statements remain, the entire list runs in one transaction.
+ */
+function batchExtraStatements(statements: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    if (s === undefined) continue;
+    current.push(s);
+    const next = statements[i + 1];
+    if (/\bADD\s+VALUE\b/i.test(s) && next !== undefined && !/\bADD\s+VALUE\b/i.test(next)) {
+      chunks.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
 /**
  * Applies `statements` (docs/adr/doug-0203-boot-schema-guard.md). Each one can run twice, and a boot used to run them
  * all: hundreds of ALTERs, each asking for a lock that waits for every reader of its table while every new reader waits
  * for it. Now the schema's statements run only when they, or the journal's migrations under them, changed since this
- * database last took them (their hash in `drizzle.__extra_schema`). The ones that repair rows run at every boot: the
- * version before keeps writing while this one migrates.
+ * database last took them (their hash in `drizzle.__extra_schema`). On an upgrade, a single `pg_catalog` check skips
+ * provably-idempotent `IF NOT EXISTS` DDL statements whose objects already exist, avoiding hundreds of redundant
+ * `ACCESS EXCLUSIVE` lock acquisitions. The ones that repair rows run at every boot: the version before keeps writing
+ * while this one migrates.
  *
  * A statement that can't have its lock in `lockTimeoutMs` gives way and asks again a moment later, for as long as it
  * takes: giving up would fail the boot over a dump that is still running.
@@ -120,7 +405,9 @@ export async function applyExtraSchema(
   {
     statements = EXTRA_COLUMNS,
     lockTimeoutMs = EXTRA_LOCK_TIMEOUT_MS,
-  }: { statements?: readonly string[]; lockTimeoutMs?: number } = {},
+    fresh = false,
+    batch = false,
+  }: { statements?: readonly string[]; lockTimeoutMs?: number; fresh?: boolean; batch?: boolean } = {},
 ) {
   const hash = createHash("sha256")
     .update(JSON.stringify([journal, statements]))
@@ -133,24 +420,44 @@ export async function applyExtraSchema(
     for (const statement of statements) if (REPAIRS_ROWS.test(statement)) await db.execute(sql.raw(statement));
     return;
   }
+  // On an existing database upgrade, snapshot `pg_catalog` once and skip already-satisfied `IF NOT EXISTS` DDL.
+  let pending: readonly string[] = statements;
+  if (!fresh) {
+    const catalog = await loadSchemaCatalog(db);
+    const filtered: string[] = [];
+    for (const statement of statements) {
+      if (isAlreadySatisfied(statement, catalog)) continue;
+      invalidateCatalogOnDrop(statement, catalog);
+      filtered.push(statement);
+    }
+    pending = filtered;
+  }
   // Nothing recorded while they run: after a failure halfway, this version and the one before both start over.
   await db.execute(sql`delete from drizzle.__extra_schema`);
-  for (const statement of statements) {
-    for (let tries = 1; ; tries++) {
-      try {
-        // A transaction each, so the timeout ends with it and no lock is held while the next table's is waited for.
-        await db.transaction(async (tx) => {
-          await tx.execute(sql.raw(`set local lock_timeout = ${Math.round(lockTimeoutMs)}`));
-          await tx.execute(sql.raw(statement));
-        });
-        break;
-      } catch (error) {
-        if (!lockNotAvailable(error)) throw error;
-        if (tries % 10 === 1)
-          console.warn(
-            `migrations: waiting for another session's lock (a dump, a long query) to run: ${statement.trim().slice(0, 120)}`,
-          );
-        await Bun.sleep(Math.min(250 * tries, lockTimeoutMs));
+  if (fresh || batch) {
+    for (const chunk of batchExtraStatements(pending)) {
+      await db.transaction(async (tx) => {
+        for (const statement of chunk) await tx.execute(sql.raw(statement));
+      });
+    }
+  } else {
+    for (const statement of pending) {
+      for (let tries = 1; ; tries++) {
+        try {
+          // A transaction each, so the timeout ends with it and no lock is held while the next table's is waited for.
+          await db.transaction(async (tx) => {
+            await tx.execute(sql.raw(`set local lock_timeout = ${Math.round(lockTimeoutMs)}`));
+            await tx.execute(sql.raw(statement));
+          });
+          break;
+        } catch (error) {
+          if (!lockNotAvailable(error)) throw error;
+          if (tries % 10 === 1)
+            console.warn(
+              `migrations: waiting for another session's lock (a dump, a long query) to run: ${statement.trim().slice(0, 120)}`,
+            );
+          await Bun.sleep(Math.min(250 * tries, lockTimeoutMs));
+        }
       }
     }
   }
@@ -3599,6 +3906,7 @@ export const EXTRA_COLUMNS = [
   // The desktop app kept conversations of its own with each agent for a day, which the web and the phone never listed
   // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)): they join the ones every app shares. The
   // only one with its agent becomes the conversation; beside another it becomes one of its tabs, nothing lost.
+  `CREATE INDEX IF NOT EXISTS "channels_dm_desktop_legacy_idx" ON "channels" ("id") WHERE "kind" = 'dm' AND "dm_key" LIKE '%|x:desktop%'`,
   `UPDATE "channels" d SET
      "dm_key" = CASE
        WHEN NOT EXISTS (SELECT 1 FROM "channels" o
@@ -3662,6 +3970,41 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
+  // All-kinds date-sorted search queries (`sort: newest | oldest` or date range without `kind` filter).
+  `CREATE INDEX IF NOT EXISTS "search_documents_org_source_created_idx" ON "search_documents" ("org_id", "source_created_at" DESC)`,
+  // Unconditional leading-column indexes for high-volume foreign keys (prevents full-table scans on CASCADE / SET NULL).
+  `CREATE INDEX IF NOT EXISTS "outbox_org_id_idx" ON "outbox" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_org_id_idx" ON "whatsapp_messages" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "machine_rpc_org_id_idx" ON "machine_rpc" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "machine_mcp_calls_org_id_idx" ON "machine_mcp_calls" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "run_tool_tokens_org_id_idx" ON "run_tool_tokens" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_org_id_idx" ON "telegram_updates" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "machine_tasks_run_id_idx" ON "machine_tasks" ("run_id")`,
+  `CREATE INDEX IF NOT EXISTS "db_queries_connection_id_idx" ON "db_queries" ("connection_id")`,
+  `CREATE INDEX IF NOT EXISTS "mail_sends_account_id_idx" ON "mail_sends" ("account_id")`,
+  `CREATE INDEX IF NOT EXISTS "kanban_card_activity_board_id_idx" ON "kanban_card_activity" ("board_id")`,
+  `CREATE INDEX IF NOT EXISTS "issues_column_id_idx" ON "issues" ("column_id")`,
+  `CREATE INDEX IF NOT EXISTS "issues_thread_channel_id_idx" ON "issues" ("thread_channel_id")`,
+  `CREATE INDEX IF NOT EXISTS "drive_folders_parent_id_idx" ON "drive_folders" ("parent_id")`,
+  // Partial indexes for open, gathered and failed routine runs (reaper, in-flight checks, cooldown pickup, friction watch).
+  `CREATE INDEX IF NOT EXISTS "routine_runs_open_status_idx" ON "routine_runs" ("status", "agent_run_id") WHERE "finished_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_open_routine_created_idx" ON "routine_runs" ("routine_id", "created_at") WHERE "finished_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_queued_gathered_idx" ON "routine_runs" ("routine_id", "created_at") WHERE "status" = 'queued' AND ("event"->>'gathered') = 'true'`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_org_failed_finished_idx" ON "routine_runs" ("org_id", "finished_at" DESC) WHERE "status" = 'failed' AND "finished_at" IS NOT NULL`,
+  // Partial indexes for sparse message metadata lookups (`postTeamCard`, `canceledReturns`, `shownInReply`).
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_team_proposal_pending_idx" ON "messages" ("org_id", "channel_id", "created_at", "id") WHERE ("meta"->'actionCard'->>'kind') = 'team_proposal' AND ("meta"->'actionCard'->>'state') = 'pending'`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_canceled_follow_up_idx" ON "messages" ("org_id", "created_at" DESC) WHERE "deleted_at" IS NULL AND ("meta"->'notice'->>'kind') = 'follow_up' AND ("meta"->'notice'->'refs'->>'state') = 'canceled' AND ("meta"->'notice'->'refs'->>'wake') IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_generations_idx" ON "messages" ("org_id", "channel_id", "created_at") WHERE "meta" ? 'generations'`,
+  // Partial indexes for recurring-task rollback (`takeNextBack`) and channel-scoped issue lookups.
+  `CREATE INDEX IF NOT EXISTS "issues_org_repeat_from_idx" ON "issues" ("org_id", ("repeat"->>'from')) WHERE "repeat" IS NOT NULL AND ("repeat"->>'from') IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "issues_org_channel_idx" ON "issues" ("org_id", "channel_id") WHERE "channel_id" IS NOT NULL`,
+  // GIN indexes for `channel_ids` containment queries (`purgeChannel`, `rulesForPerson`, search visibility).
+  `CREATE INDEX IF NOT EXISTS "context_items_channel_ids_gin_idx" ON "context_items" USING gin ("channel_ids") WITH (fastupdate = off)`,
+  `CREATE INDEX IF NOT EXISTS "search_documents_channel_ids_gin_idx" ON "search_documents" USING gin ("channel_ids") WITH (fastupdate = off)`,
+  // Partial index for open AI limit alert episodes.
+  `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_open_org_account_idx" ON "ai_limit_alerts" ("org_id", "account_id") WHERE "ended_at" IS NULL`,
+  // Per-user media generation history index.
+  `CREATE INDEX IF NOT EXISTS "media_generations_org_user_created_idx" ON "media_generations" ("org_id", "user_id", "created_at" DESC) WHERE "user_id" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -3738,7 +4081,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
     migrate: async () => {
       await ready;
       await assertMigrationsMatch(db as unknown as Database, migrationsFolder);
-      await migrateInSteps(db, migrationsFolder);
+      await migrateInSteps(db, migrationsFolder, undefined, { singleProcess: true });
     },
     ping: async () => {
       await ready;
