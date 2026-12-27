@@ -17,6 +17,29 @@ import "./memories.css";
 /** How many rows each list shows. */
 const LIST = 5;
 
+/** Picks the top `k` items according to comparator `cmp` in O(N * k) without cloning or sorting the whole array. */
+function topK<T>(items: readonly T[], k: number, cmp: (a: T, b: T) => number): T[] {
+  const top: T[] = [];
+  for (const item of items) {
+    if (top.length < k) {
+      top.push(item);
+      for (let i = top.length - 1; i > 0 && cmp(top[i] as T, top[i - 1] as T) < 0; i--) {
+        const tmp = top[i] as T;
+        top[i] = top[i - 1] as T;
+        top[i - 1] = tmp;
+      }
+    } else if (cmp(item, top[k - 1] as T) < 0) {
+      top[k - 1] = item;
+      for (let i = k - 1; i > 0 && cmp(top[i] as T, top[i - 1] as T) < 0; i--) {
+        const tmp = top[i] as T;
+        top[i] = top[i - 1] as T;
+        top[i - 1] = tmp;
+      }
+    }
+  }
+  return top;
+}
+
 /**
  * Memória (docs/adr/doug-0055-redesign-vidro.md): what every agent learned from the team. A small title with a small
  * search beside it, a filter per agent, then the constellation: each agent's face with its memories around it, drawn
@@ -46,12 +69,14 @@ export function MemoriesPage() {
   if (memories.isError && !memories.data)
     return <ErrorState error={memories.error} onRetry={() => memories.refetch()} />;
 
-  const agentsHere = [...new Set(all.map((m) => m.agentId))]
-    .map((id) => ({ id, name: nameOf(id), count: all.filter((m) => m.agentId === id).length }))
+  const agentCounts = new Map<string, number>();
+  for (const m of all) agentCounts.set(m.agentId, (agentCounts.get(m.agentId) ?? 0) + 1);
+  const agentsHere = [...agentCounts.entries()]
+    .map(([id, count]) => ({ id, name: nameOf(id), count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const found = search ? findMemories(shown, search, nameOf) : [];
-  const recent = [...shown].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, LIST);
-  const used = [...shown].sort((a, b) => b.uses - a.uses || a.id.localeCompare(b.id)).slice(0, LIST);
+  const recent = topK(shown, LIST, (a, b) => (b.updatedAt < a.updatedAt ? -1 : b.updatedAt > a.updatedAt ? 1 : 0));
+  const used = topK(shown, LIST, (a, b) => b.uses - a.uses || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const row = (m: Memory) => (
     <li key={m.id}>
       <Link
@@ -182,6 +207,9 @@ function Sky({
   const at = new Map(sky?.agents.map((a) => [a.id, a]));
   const height = sky?.height ?? given;
   const chosen = picked ? byId.get(picked) : undefined;
+  const chosenAgentName = chosen
+    ? (at.get(chosen.agentId)?.name ?? agents.find((a) => a.id === chosen.agentId)?.name ?? "")
+    : "";
   return (
     <section className="vd-mem__sky vd-card" aria-label={t("places.memory.sky")}>
       <header className="vd-mem__sky-head">
@@ -261,16 +289,12 @@ function Sky({
       </div>
       {chosen && (
         <div className="vd-mem__picked" aria-live="polite">
-          <AgentAvatar
-            agentId={chosen.agentId}
-            name={agents.find((a) => a.id === chosen.agentId)?.name ?? ""}
-            size="sm"
-          />
+          <AgentAvatar agentId={chosen.agentId} name={chosenAgentName} size="sm" />
           <span className="vd-mem__row-text">
             <span className="vd-mem__row-line">{text(chosen)}</span>
             <span className="vd-mem__row-meta">
               {t("places.memory.line", {
-                name: agents.find((a) => a.id === chosen.agentId)?.name ?? "",
+                name: chosenAgentName,
                 count: chosen.uses,
               })}
             </span>

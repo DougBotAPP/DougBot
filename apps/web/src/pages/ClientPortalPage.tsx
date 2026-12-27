@@ -1,5 +1,5 @@
 import { Button, Logo } from "@dougbot/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { portalActions, portalFiles, readPortal } from "./client-portal/api";
 import { ClientPortalApp } from "./client-portal/ClientPortalApp";
 import type { ClientPortalData } from "./client-portal/types";
@@ -18,24 +18,23 @@ export function ClientPortalPage({ token }: { token: string }) {
 }
 
 function ClientPortalSession({ token }: { token: string }) {
-  const locale = useMemo(clientLocale, []);
+  const locale = useMemo(() => clientLocale(), []);
   const w = WORDS[locale];
   const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "paused" | "failed">("loading");
   const [data, setData] = useState<ClientPortalData | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const loaded = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const read = await readPortal(token);
-      if (read === "missing" || read === "paused") return setPhase(read);
+      if (read === "missing") return setPhase("missing");
+      if (read === "paused") return setPhase("paused");
       setData(read);
       setNow(Date.now());
-      loaded.current = true;
       setPhase("ready");
     } catch {
       // A page already open keeps what it shows; only a first read that fails says so.
-      if (!loaded.current) setPhase("failed");
+      setPhase((prev) => (prev === "loading" ? "failed" : prev));
     }
   }, [token]);
 

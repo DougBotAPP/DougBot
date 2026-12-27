@@ -116,7 +116,9 @@ export function AskDock({
   // ↑ from the empty composer beside it comes to the dock. One listener while it has options, reading this draw's
   // state through a ref: not one taken off and put back on the document at every draw.
   const keyState = useRef({ count, selected, composer, choose });
-  keyState.current = { count, selected, composer, choose };
+  useEffect(() => {
+    keyState.current = { count, selected, composer, choose };
+  });
   const listening = count > 0;
   useEffect(() => {
     if (!listening) return;

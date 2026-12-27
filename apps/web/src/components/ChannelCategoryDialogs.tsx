@@ -58,28 +58,42 @@ export function NewCategoryDialog({
   initialName?: string;
   onCreated?: (category: ChannelCategory) => void;
 }) {
+  if (!open) return null;
+  return (
+    <NewCategoryDialogOpen
+      onOpenChange={onOpenChange}
+      withChannel={withChannel}
+      nameOnly={nameOnly}
+      initialName={initialName}
+      onCreated={onCreated}
+    />
+  );
+}
+
+function NewCategoryDialogOpen({
+  onOpenChange,
+  withChannel,
+  nameOnly,
+  initialName = "",
+  onCreated,
+}: {
+  onOpenChange: (open: boolean) => void;
+  withChannel?: string;
+  nameOnly?: boolean;
+  initialName?: string;
+  onCreated?: (category: ChannelCategory) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const channels = useChannels(org.id);
   const categories = useChannelCategories(org.id);
   const create = useCreateChannelCategory(org.id);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(withChannel ? [withChannel] : []));
   const [touched, setTouched] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
-  // Only as it opens: what opened it can change while it saves, once the list holds the category being made (Mover's
-  // `initialName` goes empty when its search finds that name).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
-  useEffect(() => {
-    if (!open) return;
-    setName(initialName);
-    setQ("");
-    setPicked(new Set(withChannel ? [withChannel] : []));
-    setTouched(false);
-    create.reset();
-  }, [open]);
   const categoryName = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
   const taken = useHeldWhile(
     (categories.data ?? []).some((c) => sameName(c.name, name)),
@@ -118,7 +132,7 @@ export function NewCategoryDialog({
   const showError = touched || error === "taken";
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t("channelCategories.newCategory")}
       description={t("channelCategories.newCategoryDesc")}
@@ -213,18 +227,27 @@ export function RenameCategoryDialog({
   category: ChannelCategory | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  if (category === null) return null;
+  return <RenameCategoryDialogOpen category={category} onOpenChange={onOpenChange} />;
+}
+
+function RenameCategoryDialogOpen({
+  category,
+  onOpenChange,
+}: {
+  category: ChannelCategory;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const categories = useChannelCategories(org.id);
   const rename = useRenameChannelCategory(org.id);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(category.name);
   useEffect(() => {
-    if (category) setName(category.name);
+    setName(category.name);
   }, [category]);
-  // Never taken by itself, also while the dialog closes: its field still shows then, with `category` already null.
-  const renaming = useHeldWhile(category, category === null);
-  const taken = (categories.data ?? []).some((c) => c.id !== renaming?.id && sameName(c.name, name));
+  const taken = (categories.data ?? []).some((c) => c.id !== category.id && sameName(c.name, name));
   const error = !name.trim()
     ? t("channelCategories.nameEmpty")
     : taken
@@ -232,7 +255,7 @@ export function RenameCategoryDialog({
       : undefined;
   return (
     <Dialog
-      open={category !== null}
+      open
       onOpenChange={onOpenChange}
       title={t("channelCategories.renameTitle")}
       closeLabel={t("common.close")}
@@ -352,18 +375,30 @@ export function MoveChannelDialog({
   onOpenChange: (open: boolean) => void;
   canCreate: boolean;
 }) {
+  if (channel === null) return null;
+  return <MoveChannelDialogOpen channel={channel} onOpenChange={onOpenChange} canCreate={canCreate} />;
+}
+
+function MoveChannelDialogOpen({
+  channel,
+  onOpenChange,
+  canCreate,
+}: {
+  channel: Channel;
+  onOpenChange: (open: boolean) => void;
+  canCreate: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const channels = useChannels(org.id);
   const categories = useChannelCategories(org.id);
   const place = usePlaceChannel(org.id);
-  const current = channel?.categoryId ?? NONE;
-  const [dest, setDest] = useState<string>(NONE);
+  const current = channel.categoryId ?? NONE;
+  const [dest, setDest] = useState<string>(current);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   useEffect(() => {
-    if (!channel) return;
     setDest(channel.categoryId ?? NONE);
     setQ("");
   }, [channel]);
@@ -373,15 +408,25 @@ export function MoveChannelDialog({
   ];
   const needle = q.trim().toLowerCase();
   const shown = all.filter((c) => !needle || c.name.toLowerCase().includes(needle));
+  const channelsByCategory = new Map<string, string[]>();
+  for (const c of channels.data ?? []) {
+    if (!c.categoryId || c.id === channel.id) continue;
+    let names = channelsByCategory.get(c.categoryId);
+    if (!names) {
+      names = [];
+      channelsByCategory.set(c.categoryId, names);
+    }
+    names.push(c.name);
+  }
   const lineOf = (id: string) => {
     if (id === NONE) return t("channelCategories.noCategoryDesc");
-    const names = (channels.data ?? []).filter((c) => c.categoryId === id && c.id !== channel?.id).map((c) => c.name);
-    return names.length ? names.join(", ") : t("channelCategories.moveEmptyCategory");
+    const names = channelsByCategory.get(id);
+    return names?.length ? names.join(", ") : t("channelCategories.moveEmptyCategory");
   };
   const destName = all.find((c) => c.id === dest)?.name ?? "";
   const same = dest === current;
   const submit = () => {
-    if (!channel || same) return;
+    if (same) return;
     const categoryId = dest === NONE ? null : dest;
     place.mutate(
       { channelId: channel.id, categoryId },
@@ -400,9 +445,9 @@ export function MoveChannelDialog({
   return (
     <>
       <Dialog
-        open={channel !== null && !creating}
+        open={!creating}
         onOpenChange={onOpenChange}
-        title={t("channelCategories.moveTitle", { channel: channel?.name ?? "" })}
+        title={t("channelCategories.moveTitle", { channel: channel.name })}
         description={t("channelCategories.moveDesc")}
         closeLabel={t("common.close")}
         width={480}

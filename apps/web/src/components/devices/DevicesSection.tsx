@@ -30,19 +30,28 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentComputersCard } from "@/components/AgentComputer";
-import { AccountComputersCard } from "@/components/computer/CrossMachine";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { HostComputerCard } from "@/components/Machines";
 import { useOrg } from "@/components/org-context";
 import { useComputerEdition, WorkspaceComputerCard } from "@/components/WorkspaceComputer";
 import { useToast } from "@/lib/toast";
-import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
-import { JoinRequestDialog, RemoveDeviceDialog, RenameDeviceDialog } from "./dialogs";
+import type { ConnectStart } from "./ConnectDialog";
 import { DevicePortrait, OwnerLine, ownerOf, StatusPill, WhoLine } from "./parts";
+
+const LazyAgentComputersCard = lazy(() =>
+  import("@/components/AgentComputer").then((m) => ({ default: m.AgentComputersCard })),
+);
+const LazyAccountComputersCard = lazy(() =>
+  import("@/components/computer/CrossMachine").then((m) => ({ default: m.AccountComputersCard })),
+);
+const LazyConnectDialog = lazy(() => import("./ConnectDialog").then((m) => ({ default: m.ConnectDialog })));
+const LazyJoinRequestDialog = lazy(() => import("./dialogs").then((m) => ({ default: m.JoinRequestDialog })));
+const LazyRenameDeviceDialog = lazy(() => import("./dialogs").then((m) => ({ default: m.RenameDeviceDialog })));
+const LazyRemoveDeviceDialog = lazy(() => import("./dialogs").then((m) => ({ default: m.RemoveDeviceDialog })));
+
 import {
   useDenyRequest,
   useDevices,
@@ -166,13 +175,27 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
         ))}
       {edition === "selfhost" && <HostComputerCard onlyOff />}
       {(edition === "selfhost" ||
-        (edition === "cloud" && list.some((device) => device.machineKind === "connected"))) && <AgentComputersCard />}
-      <AccountComputersCard onUse={(existing) => setConnect({ step: "computer", existing })} />
+        (edition === "cloud" && list.some((device) => device.machineKind === "connected"))) && (
+        <Suspense fallback={null}>
+          <LazyAgentComputersCard />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <LazyAccountComputersCard onUse={(existing) => setConnect({ step: "computer", existing })} />
+      </Suspense>
       <p className="page__note">
         <HelpLink slug="computers">{t("devices.how")}</HelpLink>
       </p>
-      <ConnectDialog start={connect} onClose={() => setConnect(null)} />
-      <JoinRequestDialog request={joining} onClose={() => setJoining(null)} />
+      {connect !== null && (
+        <Suspense fallback={null}>
+          <LazyConnectDialog start={connect} onClose={() => setConnect(null)} />
+        </Suspense>
+      )}
+      {joining !== null && (
+        <Suspense fallback={null}>
+          <LazyJoinRequestDialog request={joining} onClose={() => setJoining(null)} />
+        </Suspense>
+      )}
       <DeviceRenameDialog target={renaming} onClose={() => setRenaming(null)} />
       <DeviceRemoveDialog target={removing} onClose={() => setRemoving(null)} />
     </>
@@ -366,25 +389,31 @@ export function DeviceRowView({
 
 /** Rename from a row's menu or a device's page. */
 export function DeviceRenameDialog({ target, onClose }: { target: Target | null; onClose: () => void }) {
+  if (target === null) return null;
+  return <DeviceRenameDialogOpen target={target} onClose={onClose} />;
+}
+
+function DeviceRenameDialogOpen({ target, onClose }: { target: Target; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const computer = useUpdateComputer(org.id);
   const phone = useUpdatePhone(org.id);
-  const save = target?.kind === "phone" ? phone : computer;
+  const save = target.kind === "phone" ? phone : computer;
   return (
-    <RenameDeviceDialog
-      open={target !== null}
-      name={target?.device.name ?? ""}
-      onClose={onClose}
-      saving={save.isPending}
-      onSave={async (name) => {
-        if (!target) return;
-        if (target.kind === "phone") await phone.mutateAsync({ id: target.device.id, name });
-        else await computer.mutateAsync({ id: target.device.id, name });
-        toast.show(t("devices.renamed", { name }));
-      }}
-    />
+    <Suspense fallback={null}>
+      <LazyRenameDeviceDialog
+        open
+        name={target.device.name}
+        onClose={onClose}
+        saving={save.isPending}
+        onSave={async (name) => {
+          if (target.kind === "phone") await phone.mutateAsync({ id: target.device.id, name });
+          else await computer.mutateAsync({ id: target.device.id, name });
+          toast.show(t("devices.renamed", { name }));
+        }}
+      />
+    </Suspense>
   );
 }
 
@@ -398,42 +427,56 @@ export function DeviceRemoveDialog({
   onClose: () => void;
   onRemoved?: () => void;
 }) {
+  if (target === null) return null;
+  return <DeviceRemoveDialogOpen target={target} onClose={onClose} onRemoved={onRemoved} />;
+}
+
+function DeviceRemoveDialogOpen({
+  target,
+  onClose,
+  onRemoved,
+}: {
+  target: Target;
+  onClose: () => void;
+  onRemoved?: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const remove = useRemoveComputer(org.id);
   const forget = useForgetPhone(org.id);
-  const phone = target?.kind === "phone";
-  const wifi = target?.kind === "phone" && iphoneOverWifi(target.device);
+  const phone = target.kind === "phone";
+  const wifi = target.kind === "phone" && iphoneOverWifi(target.device);
   const pending = phone ? forget.isPending : remove.isPending;
   return (
-    <RemoveDeviceDialog
-      open={target !== null}
-      name={target?.device.name ?? ""}
-      phone={phone}
-      wifi={wifi}
-      host={target?.kind === "computer" && target.device.machineKind === "host"}
-      onClose={onClose}
-      removing={pending}
-      onRemove={() => {
-        if (!target) return;
-        const name = target.device.name;
-        const done = {
-          onSuccess: () => {
-            toast.show(
-              target.kind === "computer" && target.device.machineKind === "host"
-                ? t("machines.host.stopped")
-                : t(wifi ? "devices.iphone.wifi.stopped" : phone ? "devices.forgotten" : "devices.removed", { name }),
-            );
-            onClose();
-            onRemoved?.();
-          },
-          onError: (err: unknown) => toast.show(errorText(t, err), "error"),
-        };
-        if (phone) forget.mutate(target.device.id, done);
-        else remove.mutate(target.device.id, done);
-      }}
-    />
+    <Suspense fallback={null}>
+      <LazyRemoveDeviceDialog
+        open
+        name={target.device.name}
+        phone={phone}
+        wifi={wifi}
+        host={target.kind === "computer" && target.device.machineKind === "host"}
+        onClose={onClose}
+        removing={pending}
+        onRemove={() => {
+          const name = target.device.name;
+          const done = {
+            onSuccess: () => {
+              toast.show(
+                target.kind === "computer" && target.device.machineKind === "host"
+                  ? t("machines.host.stopped")
+                  : t(wifi ? "devices.iphone.wifi.stopped" : phone ? "devices.forgotten" : "devices.removed", { name }),
+              );
+              onClose();
+              onRemoved?.();
+            },
+            onError: (err: unknown) => toast.show(errorText(t, err), "error"),
+          };
+          if (phone) forget.mutate(target.device.id, done);
+          else remove.mutate(target.device.id, done);
+        }}
+      />
+    </Suspense>
   );
 }
 

@@ -939,39 +939,18 @@ function Description({
     const value = draft ?? "";
     return { value, start: el?.selectionStart ?? value.length, end: el?.selectionEnd ?? value.length };
   };
-  const tools = [
-    {
-      icon: "bold" as const,
-      label: t("wiki.editor.bold"),
-      run: () => {
-        const s = at();
-        apply(wrapSelection(s.value, s.start, s.end, "**", "**", t("wiki.editor.boldText")));
-      },
-    },
-    {
-      icon: "italic" as const,
-      label: t("wiki.editor.italic"),
-      run: () => {
-        const s = at();
-        apply(wrapSelection(s.value, s.start, s.end, "_", "_", t("wiki.editor.italicText")));
-      },
-    },
-    {
-      icon: "list" as const,
-      label: t("wiki.editor.list"),
-      run: () => {
-        const s = at();
-        apply(prefixLines(s.value, s.start, s.end, "- "));
-      },
-    },
-    {
-      icon: "link" as const,
-      label: t("wiki.editor.link"),
-      run: () => {
-        const s = at();
-        apply(wrapSelection(s.value, s.start, s.end, "[", "](https://)", t("portal.detail.linkText")));
-      },
-    },
+  const runTool = (kind: "bold" | "italic" | "list" | "link") => {
+    const s = at();
+    if (kind === "bold") apply(wrapSelection(s.value, s.start, s.end, "**", "**", t("wiki.editor.boldText")));
+    else if (kind === "italic") apply(wrapSelection(s.value, s.start, s.end, "_", "_", t("wiki.editor.italicText")));
+    else if (kind === "list") apply(prefixLines(s.value, s.start, s.end, "- "));
+    else apply(wrapSelection(s.value, s.start, s.end, "[", "](https://)", t("portal.detail.linkText")));
+  };
+  const tools: readonly { icon: "bold" | "italic" | "list" | "link"; label: string }[] = [
+    { icon: "bold", label: t("wiki.editor.bold") },
+    { icon: "italic", label: t("wiki.editor.italic") },
+    { icon: "list", label: t("wiki.editor.list") },
+    { icon: "link", label: t("wiki.editor.link") },
   ];
   const name = t("portal.detail.description");
   return (
@@ -998,7 +977,7 @@ function Description({
                 title={tool.label}
                 // The text keeps its selection: the press never takes the focus.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={tool.run}
+                onClick={() => runTool(tool.icon)}
               />
             ))}
           </div>
@@ -1020,10 +999,10 @@ function Description({
                 save();
               } else if (mod && e.key.toLowerCase() === "b") {
                 e.preventDefault();
-                tools[0]?.run();
+                runTool("bold");
               } else if (mod && e.key.toLowerCase() === "i") {
                 e.preventDefault();
-                tools[1]?.run();
+                runTool("italic");
               }
             }}
           />

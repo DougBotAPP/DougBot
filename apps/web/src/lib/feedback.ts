@@ -23,10 +23,11 @@ export interface Reported {
   facts: [string, string][];
 }
 
-const squeeze = (s: string) =>
+/** Collapses horizontal whitespace and trims blank space around newlines in linear O(N) time. */
+export const squeeze = (s: string) =>
   s
-    .replace(/[ \t ]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/(?: ?\n)+ ?/g, "\n")
     .trim();
 const textOf = (el: Element | null) => squeeze((el as HTMLElement | null)?.innerText ?? el?.textContent ?? "");
 

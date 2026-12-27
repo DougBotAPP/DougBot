@@ -23,6 +23,7 @@ const STATE_ICON = { deny: "close", inherit: "dash", allow: "check" } as const;
 const KEY_I18N = { post: "post", talk_to_agents: "callAgents", manage_channels: "manage" } as const;
 
 const sameTarget = (a: Target, b: Target) => a.type === b.type && a.id === b.id;
+const targetKey = (x: Target) => `${x.type}:${x.id}`;
 const stateOf = (o: ChannelOverride | undefined, key: ChannelKey): State =>
   o?.allow.includes(key) ? "allow" : o?.deny.includes(key) ? "deny" : "inherit";
 
@@ -44,18 +45,25 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
   const [added, setAdded] = useState<Target[]>([]);
   const [picked, setPicked] = useState<Target | null>(null);
   const everyoneTarget: Target | null = everyone ? { type: "role", id: everyone.id } : null;
+  const everyoneKey = everyoneTarget ? targetKey(everyoneTarget) : null;
+  const savedByKey = new Map<string, ChannelOverride>();
+  for (const o of saved) savedByKey.set(targetKey(o.target), o);
+  const roleByIdMap = new Map<string, OrgRole>();
+  for (const r of roles) roleByIdMap.set(r.id, r);
   const targets: Target[] = [
     ...(everyoneTarget ? [everyoneTarget] : []),
     ...roles
-      .filter((r) => !isEveryone(r) && saved.some((o) => sameTarget(o.target, { type: "role", id: r.id })))
+      .filter((r) => !isEveryone(r) && savedByKey.has(`role:${r.id}`))
       .map((r) => ({ type: "role" as const, id: r.id })),
     ...saved.filter((o) => o.target.type === "person").map((o) => o.target),
-    ...added.filter(
-      (a) => !saved.some((o) => sameTarget(o.target, a)) && !(everyoneTarget && sameTarget(a, everyoneTarget)),
-    ),
+    ...added.filter((a) => {
+      const k = targetKey(a);
+      return !savedByKey.has(k) && k !== everyoneKey;
+    }),
   ];
-  const current = (picked && targets.find((x) => sameTarget(x, picked))) ?? targets[0] ?? null;
-  const roleById = (id: string) => roles.find((r) => r.id === id);
+  const targetKeys = new Set(targets.map(targetKey));
+  const current = (picked && targetKeys.has(targetKey(picked)) ? picked : null) ?? targets[0] ?? null;
+  const roleById = (id: string) => roleByIdMap.get(id);
   const nameOf = (x: Target) => {
     if (x.type === "person") return dir.memberById.get(x.id)?.name ?? t("channel.unknownPerson");
     const role = roleById(x.id);
@@ -69,7 +77,7 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
     const role = roleById(x.id);
     return <RoleMark color={role?.color ?? "graphite"} icon={role?.icon ?? "person"} size={18} />;
   };
-  const overrideOf = (x: Target) => saved.find((o) => sameTarget(o.target, x));
+  const overrideOf = (x: Target) => savedByKey.get(targetKey(x));
   const change = (x: Target, key: ChannelKey, state: State) => {
     const was = overrideOf(x) ?? { target: x, allow: [], deny: [] };
     const allow = was.allow.filter((k) => k !== key);
@@ -105,7 +113,7 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
   };
   const options = [
     ...roles
-      .filter((r: OrgRole) => !isEveryone(r) && !targets.some((x) => sameTarget(x, { type: "role", id: r.id })))
+      .filter((r: OrgRole) => !isEveryone(r) && !targetKeys.has(`role:${r.id}`))
       .map((r) => ({
         value: `role:${r.id}`,
         label: r.name,
@@ -114,7 +122,7 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
         disabled: !r.givable,
       })),
     ...dir.members
-      .filter((m) => !targets.some((x) => sameTarget(x, { type: "person", id: m.userId })))
+      .filter((m) => !targetKeys.has(`person:${m.userId}`))
       .map((m) => ({
         value: `person:${m.userId}`,
         label: m.name,

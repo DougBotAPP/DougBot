@@ -27,7 +27,9 @@ export function useScreenRecorder(onDone: (file: File) => void) {
   const [failed, setFailed] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const done = useRef(onDone);
-  done.current = onDone;
+  useEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
 
   const recording = seconds !== null;
   useEffect(() => {

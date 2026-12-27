@@ -10,8 +10,6 @@ export function usePairedVideo() {
   const [sound, setSound] = useState(1);
   const duration = Math.max(...lengths);
   const ready = lengths.every((n) => n > 0);
-  const before = players.current[0];
-  const after = players.current[1];
 
   function metadata(side: number, element: HTMLVideoElement) {
     if (!Number.isFinite(element.duration) || !element.duration) return setFailed(true);
@@ -33,6 +31,7 @@ export function usePairedVideo() {
   }
   async function toggle() {
     if (playing) return pause();
+    const [before, after] = players.current;
     if (!ready || !before || !after) return;
     if (now >= duration) seek(0);
     setPlaying(true);
@@ -46,7 +45,8 @@ export function usePairedVideo() {
   }
 
   useEffect(() => {
-    if (!before || !after || !playing) return;
+    const [before, after] = players.current;
+    if (!before || !after || !playing || !ready) return;
     const longerBefore = before.duration >= after.duration;
     const leader = longerBefore ? before : after;
     const follower = longerBefore ? after : before;
@@ -74,7 +74,7 @@ export function usePairedVideo() {
       if (!leader.paused) leader.pause();
       if (!follower.paused) follower.pause();
     };
-  }, [playing, before, after]);
+  }, [playing, ready]);
   return {
     players,
     playing,

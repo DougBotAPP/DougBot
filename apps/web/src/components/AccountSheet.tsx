@@ -32,6 +32,11 @@ export function AccountSheet({
   /** "Trocar": the workspace list (the top bar's switcher). */
   onSwitch: () => void;
 }) {
+  if (!open) return null;
+  return <AccountSheetOpen onOpenChange={onOpenChange} onSwitch={onSwitch} />;
+}
+
+function AccountSheetOpen({ onOpenChange, onSwitch }: { onOpenChange: (open: boolean) => void; onSwitch: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
@@ -41,13 +46,13 @@ export function AccountSheet({
   const dir = useDirectory(org.id);
   // What Apps conectados lists: the catalog's connections and the servers connected by address (a preset like
   // Instagram or Canva is one of those), the same `connectedItems` its page and an agent's "Pode usar" read.
-  const connections = useConnections(org.id, open).data;
-  const servers = useCustomServers(org.id, open).data;
+  const connections = useConnections(org.id, true).data;
+  const servers = useCustomServers(org.id, true).data;
   const catalog = useCatalog().data?.connectors;
   const apps = connections && servers ? connectedItems(connections, servers, catalog ?? []).length : null;
-  const accounts = useAiAccounts(org.id, open).data?.accounts;
+  const accounts = useAiAccounts(org.id, true).data?.accounts;
   const people = dir.members.length + dir.agents.length;
-  const now = useNow(open ? 60_000 : false);
+  const now = useNow(60_000);
   const fullest = Math.max(
     -1,
     ...(accounts ?? []).flatMap((a) => (a.usage ? planSummaryWindows(a.usage, now).map((w) => w.used) : [])),
@@ -104,7 +109,7 @@ export function AccountSheet({
   );
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       title={t("places.accountSheet.title")}
       closeLabel={t("common.close")}

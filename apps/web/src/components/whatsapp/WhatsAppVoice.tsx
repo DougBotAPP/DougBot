@@ -20,7 +20,9 @@ export function WhatsAppVoice({ message, url, onGone }: { message: WhatsAppMessa
   const known = message.media?.seconds ? message.media.seconds * 1000 : 0;
   const [read, setRead] = useState(0);
   const gone = useRef(onGone);
-  gone.current = onGone;
+  useEffect(() => {
+    gone.current = onGone;
+  }, [onGone]);
   // No length from WhatsApp: the file's head says it (only its metadata is fetched).
   useEffect(() => {
     if (known) return;

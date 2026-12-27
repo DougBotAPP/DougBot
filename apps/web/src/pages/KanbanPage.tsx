@@ -2,14 +2,19 @@ import { type KanbanBoardSummary, useKanbanBoards } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { Button, Chip, EmptyState, Icon, PageHeader, TabPanel, Tabs } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CrmDirectory } from "@/components/kanban/CrmDirectory";
-import { NewBoardDialog } from "@/components/kanban/NewBoardDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useNow } from "@/hooks/useNow";
 import "./kanban.css";
+
+const LazyCrmDirectory = lazy(() =>
+  import("@/components/kanban/CrmDirectory").then((m) => ({ default: m.CrmDirectory })),
+);
+const LazyNewBoardDialog = lazy(() =>
+  import("@/components/kanban/NewBoardDialog").then((m) => ({ default: m.NewBoardDialog })),
+);
 
 export type KanbanDirectoryTab = "boards" | "contacts" | "companies";
 
@@ -86,12 +91,28 @@ export function KanbanPage({ tab = "boards" }: { tab?: KanbanDirectoryTab }) {
                   ))}
                 </ul>
               )}
-              <NewBoardDialog open={creating} onClose={() => setCreating(false)} />
+              {creating && (
+                <Suspense fallback={null}>
+                  <LazyNewBoardDialog open onClose={() => setCreating(false)} />
+                </Suspense>
+              )}
             </>
           )}
         </TabPanel>
-        <TabPanel value="contacts">{tab === "contacts" && <CrmDirectory tab="contacts" />}</TabPanel>
-        <TabPanel value="companies">{tab === "companies" && <CrmDirectory tab="companies" />}</TabPanel>
+        <TabPanel value="contacts">
+          {tab === "contacts" && (
+            <Suspense fallback={<LoadingCards count={3} />}>
+              <LazyCrmDirectory tab="contacts" />
+            </Suspense>
+          )}
+        </TabPanel>
+        <TabPanel value="companies">
+          {tab === "companies" && (
+            <Suspense fallback={<LoadingCards count={3} />}>
+              <LazyCrmDirectory tab="companies" />
+            </Suspense>
+          )}
+        </TabPanel>
       </Tabs>
     </div>
   );

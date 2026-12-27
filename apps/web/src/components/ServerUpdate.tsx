@@ -240,6 +240,21 @@ export function ServerUpdateDialog({
   notice?: ServerUpdateNotice | null;
   reload?: () => void;
 }) {
+  if (!open) return null;
+  return <ServerUpdateDialogOpen onClose={onClose} update={update} notice={notice} reload={reload} />;
+}
+
+function ServerUpdateDialogOpen({
+  onClose,
+  update,
+  notice,
+  reload = defaultReload,
+}: {
+  onClose: () => void;
+  update: ServerUpdate;
+  notice?: ServerUpdateNotice | null;
+  reload?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const flow = useServerUpdateFlow({ reload });
   const instance = useQuery(instanceQuery(useApi())).data;
@@ -261,7 +276,7 @@ export function ServerUpdateDialog({
           : null;
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("serverUpdate.title")}
       subtitle={to ? version : undefined}

@@ -32,7 +32,9 @@ export function useEscClose(close: (() => void) | undefined) {
   // Read on the first render, before a field inside takes the focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const latest = useRef(close);
-  latest.current = close;
+  useEffect(() => {
+    latest.current = close;
+  });
   const active = Boolean(close);
   useEffect(() => {
     if (!active) return;

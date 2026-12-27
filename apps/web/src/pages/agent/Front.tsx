@@ -40,22 +40,16 @@ import {
 import { planState } from "@dougbot/ui/plan-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resourceName, useConnectedById } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentSetupCard } from "@/components/AgentSetup";
-import { UseInAiDialog } from "@/components/AiApps";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
-import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { useOpenComputer } from "@/components/computer/open";
 import { HouseAwayAlert } from "@/components/HouseTexts";
-import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
-import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
-import { UsageQueueChip } from "@/components/UsageQueue";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
@@ -63,11 +57,25 @@ import type { AgentSection, AgentTab } from "@/lib/agent-edit";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { HandsetIcon } from "@/live-voice/icons";
-import { NeedsKeyDialog, useLiveVoiceActions } from "@/live-voice/LiveVoice";
+import { useLiveVoiceActions } from "@/live-voice/live-voice-context";
 import { OLD_LINKS } from "./ComputerNow";
 import { LabProfile } from "./LabProfile";
 import { RunIcon } from "./pieces";
 import "./front.css";
+
+const LazyAgentSetupCard = lazy(() => import("@/components/AgentSetup").then((m) => ({ default: m.AgentSetupCard })));
+const LazyUseInAiDialog = lazy(() => import("@/components/AiApps").then((m) => ({ default: m.UseInAiDialog })));
+const LazyModelPickerDialog = lazy(() =>
+  import("@/components/ai/ModelPicker").then((m) => ({ default: m.ModelPickerDialog })),
+);
+const LazyPublishMarketplaceDialog = lazy(() =>
+  import("@/components/marketplace/PublishMarketplaceDialog").then((m) => ({ default: m.PublishMarketplaceDialog })),
+);
+const LazyNoAiChip = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.NoAiChip })));
+const LazyUsageQueueChip = lazy(() => import("@/components/UsageQueue").then((m) => ({ default: m.UsageQueueChip })));
+const LazyNeedsKeyDialog = lazy(() =>
+  import("@/live-voice/LiveVoiceRuntime").then((m) => ({ default: m.NeedsKeyDialog })),
+);
 
 /** How many of what it may use show by name before "+N". */
 const USES_NAMED = 3;
@@ -201,9 +209,20 @@ function AgentFrontFull({
   const publishDialog = (
     <>
       {publishing && (
-        <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setPublishing(false)} />
+        <Suspense fallback={null}>
+          <LazyPublishMarketplaceDialog
+            initialKind="bot"
+            initialAgent={agent}
+            locked
+            onClose={() => setPublishing(false)}
+          />
+        </Suspense>
       )}
-      {usingIn && <UseInAiDialog name={agent.name} handle={agent.handle} onClose={() => setUsingIn(false)} />}
+      {usingIn && (
+        <Suspense fallback={null}>
+          <LazyUseInAiDialog name={agent.name} handle={agent.handle} onClose={() => setUsingIn(false)} />
+        </Suspense>
+      )}
     </>
   );
   // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page
@@ -246,8 +265,10 @@ function AgentFrontFull({
           <HouseAwayAlert house={agent.houseInstructions} />
           <div className="agf-states">
             <AgentState agent={agent} channelName={(id) => channels.data?.find((c) => c.id === id)?.name} />
-            <NoAiChip agentId={agent.id} />
-            <UsageQueueChip agentId={agent.id} />
+            <Suspense fallback={null}>
+              <LazyNoAiChip agentId={agent.id} />
+              <LazyUsageQueueChip agentId={agent.id} />
+            </Suspense>
           </div>
         </header>
 
@@ -314,7 +335,9 @@ function FirstHere({
 }) {
   return (
     <>
-      <AgentSetupCard agent={agent} place="profile" />
+      <Suspense fallback={null}>
+        <LazyAgentSetupCard agent={agent} place="profile" />
+      </Suspense>
       <WaitsOnYou agent={agent} viewer={viewer} onMemory={() => onOpen("memory")} />
     </>
   );
@@ -376,7 +399,11 @@ function CallTile({ agent }: { agent: Agent }) {
           live.callAgentOr(agent.id, channelId, () => setNeedsKey(true));
         }}
       />
-      {needsKey && <NeedsKeyDialog name={agent.name} onClose={() => setNeedsKey(false)} />}
+      {needsKey && (
+        <Suspense fallback={null}>
+          <LazyNeedsKeyDialog name={agent.name} onClose={() => setNeedsKey(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -581,20 +608,22 @@ function Facts({
       {/* The same picker a conversation has; "Mais opções" is the full "Quem pensa" in Ajustes (beside a
           conversation, the picker opens it in the panel by itself). */}
       {picking && (
-        <ModelPickerDialog
-          agent={agent}
-          onClose={() => setPicking(false)}
-          onMore={
-            openPanel
-              ? undefined
-              : () =>
-                  void navigate({
-                    to: "/org/$orgId/agents/$agentId",
-                    params: { orgId: org.id, agentId: agent.id },
-                    search: { tab: "settings", sec: "brain", brain: "more" },
-                  })
-          }
-        />
+        <Suspense fallback={null}>
+          <LazyModelPickerDialog
+            agent={agent}
+            onClose={() => setPicking(false)}
+            onMore={
+              openPanel
+                ? undefined
+                : () =>
+                    void navigate({
+                      to: "/org/$orgId/agents/$agentId",
+                      params: { orgId: org.id, agentId: agent.id },
+                      search: { tab: "settings", sec: "brain", brain: "more" },
+                    })
+            }
+          />
+        </Suspense>
       )}
     </Card>
   );

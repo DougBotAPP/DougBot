@@ -21,16 +21,18 @@ import {
   Spinner,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { desktopHasLocalApps, inLocalAppWindow, type LocalAppInstalledEntry, localAppDesktop } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
-import { AppDataInspector, type AppInspectorTab } from "./AppDataInspector";
-import { AppShareDialog } from "./AppShareDialog";
+import type { AppInspectorTab } from "./AppDataInspector";
 import { LocalAppFrame } from "./LocalAppFrame";
 import { useLocalAppError, useLocalAppsWords } from "./words";
 import "./local-apps.css";
+
+const LazyAppDataInspector = lazy(() => import("./AppDataInspector").then((m) => ({ default: m.AppDataInspector })));
+const LazyAppShareDialog = lazy(() => import("./AppShareDialog").then((m) => ({ default: m.AppShareDialog })));
 
 /**
  * Full-bleed DougBot App view:
@@ -226,9 +228,10 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
   };
 
   const handleTogglePause = async () => {
+    const toastMessage = isPaused ? t("localApps.view.resumedToast") : t("localApps.view.pausedToast");
     try {
       await pause.mutateAsync(!isPaused);
-      toast.show(isPaused ? t("localApps.view.resumedToast") : t("localApps.view.pausedToast"), "neutral");
+      toast.show(toastMessage, "neutral");
     } catch (error) {
       toast.show(say(error), "error");
     }
@@ -247,9 +250,8 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
       await refreshInstalled();
     } catch (error) {
       toast.show(say(error), "error");
-    } finally {
-      setDesktopBusy(false);
     }
+    setDesktopBusy(false);
   };
 
   const handleInstallToggle = async () => {
@@ -265,9 +267,8 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
       await refreshInstalled();
     } catch (error) {
       toast.show(say(error), "error");
-    } finally {
-      setDesktopBusy(false);
     }
+    setDesktopBusy(false);
   };
 
   const handleGoToChat = () => {
@@ -537,24 +538,30 @@ function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; 
           )}
         </div>
 
-        <AppDataInspector
-          open={inspectorOpen}
-          orgId={orgId}
-          app={app}
-          initialTab={inspectorTab}
-          onClose={() => setInspectorOpen(false)}
-        />
+        {inspectorOpen && (
+          <Suspense fallback={null}>
+            <LazyAppDataInspector
+              open={inspectorOpen}
+              orgId={orgId}
+              app={app}
+              initialTab={inspectorTab}
+              onClose={() => setInspectorOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
 
       {shareOpen && (
-        <AppShareDialog
-          open={shareOpen}
-          orgId={orgId}
-          app={app}
-          rev={shownRev}
-          manifest={doc?.manifest}
-          onClose={() => setShareOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyAppShareDialog
+            open={shareOpen}
+            orgId={orgId}
+            app={app}
+            rev={shownRev}
+            manifest={doc?.manifest}
+            onClose={() => setShareOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

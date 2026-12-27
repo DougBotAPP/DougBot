@@ -20,10 +20,46 @@ interface Take {
   spoke: string;
 }
 
-/** Recordings of this page's previews, by agent, voice and language. */
+/** Maximum cached audio preview blob URLs retained per tab (LRU eviction revokes older blobs). */
+export const MAX_PREVIEW_TAKES = 24;
+
+/** Recordings of this page's previews, by agent, voice and language (LRU-ordered). */
 const takes = new Map<string, Take>();
 /** Voices this workspace's key turned down, so the picker can say so before anyone clicks again. */
 const refused = new Set<string>();
+
+function revokeBlobUrl(url: string) {
+  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Stores a recorded preview take, revoking any replaced or LRU-evicted object URLs to prevent Blob memory leaks. */
+export function storePreviewTake(key: string, next: Take) {
+  const prev = takes.get(key);
+  if (prev) {
+    takes.delete(key);
+    if (prev.url !== next.url) revokeBlobUrl(prev.url);
+  }
+  takes.set(key, next);
+  while (takes.size > MAX_PREVIEW_TAKES) {
+    const oldestKey = takes.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = takes.get(oldestKey);
+    takes.delete(oldestKey);
+    if (oldest) revokeBlobUrl(oldest.url);
+  }
+}
+
+/** Revokes and clears all cached preview recordings (primarily for tests / cleanup). */
+export function clearPreviewTakes() {
+  for (const take of takes.values()) revokeBlobUrl(take.url);
+  takes.clear();
+  refused.clear();
+}
+
+/** Current number of retained preview recordings. */
+export const previewTakeCount = () => takes.size;
 
 const QUIET_END_MS = 2500;
 const NUDGE_MS = 3500;
@@ -74,8 +110,12 @@ export class VoicePreview {
     this.stop();
     if (same) return;
     const take = takes.get(key);
-    if (take) this.playTake(key, take.url);
-    else void this.record(key, agentId, voice);
+    if (take) {
+      // Refresh LRU position on replay.
+      takes.delete(key);
+      takes.set(key, take);
+      this.playTake(key, take.url);
+    } else void this.record(key, agentId, voice);
   }
 
   stop() {
@@ -167,7 +207,10 @@ export class VoicePreview {
               recorder.onstop = () => {
                 if (!said || !chunks.length) return;
                 const spoke = leg?.session?.voice ?? voice;
-                takes.set(key, { url: URL.createObjectURL(new Blob(chunks, { type: recorder?.mimeType })), spoke });
+                storePreviewTake(key, {
+                  url: URL.createObjectURL(new Blob(chunks, { type: recorder?.mimeType })),
+                  spoke,
+                });
                 if (spoke !== voice) refused.add(voice);
                 for (const fn of this.listeners) fn();
               };

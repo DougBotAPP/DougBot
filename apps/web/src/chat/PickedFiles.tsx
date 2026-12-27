@@ -47,7 +47,8 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
   // A lone generated picture or video is in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011).
   // What the reply's link says first: the frame from the first paint, never a plain card swapped for it.
   const carried = lone ? generationLookOf(lone) : null;
-  const read = useArtifact(org.id, lone && !carried ? lone.id : null, lone?.version).data?.generation;
+  const loneId = lone && !carried ? lone.id : null;
+  const read = useArtifact(org.id, loneId, lone?.version).data?.generation;
   const made = carried ?? read;
   return (
     <>

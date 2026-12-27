@@ -130,7 +130,9 @@ export function FeedbackModal({ reported, onClose }: { reported: Reported | null
   }, [sent]);
   // Closed without sending: what was uploaded goes now, not in an hour.
   const held = useRef<Added[]>([]);
-  held.current = sent ? [] : files;
+  useEffect(() => {
+    held.current = sent ? [] : files;
+  }, [sent, files]);
   useEffect(
     () => () => {
       for (const f of held.current) {

@@ -25,7 +25,7 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -240,6 +240,19 @@ export function NewChannelDialog({
   /** Opened from a cargo's Canais: it starts limited to these cargos. */
   roleIds?: string[];
 }) {
+  if (!open) return null;
+  return <NewChannelDialogOpen onOpenChange={onOpenChange} category={category} roleIds={roleIds} />;
+}
+
+function NewChannelDialogOpen({
+  onOpenChange,
+  category = null,
+  roleIds,
+}: {
+  onOpenChange: (open: boolean) => void;
+  category?: string | null;
+  roleIds?: string[];
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -253,7 +266,7 @@ export function NewChannelDialog({
     roleIds?.length ? { mode: "roles", roleIds } : { mode: "public", roleIds: [] },
   );
   const [categoryId, setCategoryId] = useState<string | null>(category);
-  const [selected, setSelected] = useState<Set<PickKey>>(new Set());
+  const [selected, setSelected] = useState<Set<PickKey>>(() => new Set());
   const [touched, setTouched] = useState(false);
   const create = useMutation({
     mutationFn: async () => {
@@ -273,27 +286,11 @@ export function NewChannelDialog({
       await navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: channel.id } });
     },
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the cargos it opens with are read once per opening
-  useEffect(() => {
-    if (!open) return;
-    setName("");
-    setTopic("");
-    setAccess(roleIds?.length ? { mode: "roles", roleIds } : { mode: "public", roleIds: [] });
-    setCategoryId(category);
-    setSelected(new Set());
-    setTouched(false);
-    create.reset();
-  }, [open, category, create.reset]);
   const taken = useHeldWhile(new Set((channels.data ?? []).map((c) => c.name)), create.isPending || create.isSuccess);
   const error = channelNameError(name, taken);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t(modeKey(org, "newChannel.title"))}
-      closeLabel={t("common.close")}
-    >
+    <Dialog open onOpenChange={onOpenChange} title={t(modeKey(org, "newChannel.title"))} closeLabel={t("common.close")}>
       <form
         style={{ display: "contents" }}
         onSubmit={(e) => {

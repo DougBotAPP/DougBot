@@ -1,7 +1,6 @@
 import type { BrainScope, Credential, Edition, MachineAccount, MachineAccountKind } from "@dougbot/client";
 import {
   keys,
-  useAgentBrain,
   useAiAccounts,
   useApi,
   useComputerSetup,
@@ -35,8 +34,6 @@ import { brainTool, installableCli, isPaused, machineTitle } from "@dougbot/clie
 import {
   type AiChoice,
   ALL_AGENTS,
-  behindComputer,
-  catchUp,
   dimmedLine,
   type ExistingSignIn,
   freePlanAccount,
@@ -47,7 +44,6 @@ import {
   PLAN_CHOICES,
   type PlanChoice,
   type PlanGate,
-  planGate,
   planGateWithoutAgent,
   planLabel,
   planMark,
@@ -93,7 +89,7 @@ import {
 import { matchesWords } from "@dougbot/ui/search";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -107,9 +103,10 @@ import { useToast } from "@/lib/toast";
 import { AddAccount, OpenPage, Step, StepTitle } from "./AddAccountFlow";
 import { CliMissing } from "./CliMissing";
 import { EndpointForm } from "./EndpointForm";
+import { type PlanGates, usePlanGates } from "./plan-gates";
 import { PlanHold, usePlanHold } from "./plan-hold";
 
-export { PlanHold, usePlanHold };
+export { type PlanGates, PlanHold, usePlanGates, usePlanHold };
 
 /*
  * One picker wherever an AI is connected (the setup's AI step, Connect an AI, Settings › AI accounts): for one agent
@@ -118,78 +115,6 @@ export { PlanHold, usePlanHold };
  * signs in on the agent's computer (ADR 0059): while the workspace's computer is on its way, its panel waits in
  * place and turns on by itself, with what needs no computer (a maker's page, a key to paste) on meanwhile.
  */
-
-/**
- * What each plan can do now for one agent (`planGate`), from its brain view, its computer's accounts row and the
- * workspace's setup. `poll`: asked again this often where no event keeps them current (the setup opens no socket).
- */
-export function usePlanGates(orgId: string, agentId: string | undefined, poll: number | false = false) {
-  const api = useApi();
-  const { org } = useOrg();
-  const asks = agentId !== undefined;
-  const brain = useAgentBrain(orgId, agentId ?? "", asks, poll);
-  const ai = useAiAccounts(orgId, asks, poll);
-  const machines = useMachines(orgId, asks, poll);
-  // Codex's own sign-in is known only by a usage read with it: looked up again here (it comes back as
-  // `machine.updated`, or with the next poll), so a computer's own ChatGPT sign-in shows before any turn ran.
-  useEffect(() => {
-    if (asks) void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
-  }, [api, orgId, asks]);
-  const setupQ = useComputerSetup(orgId);
-  const edition = computerEdition(setupQ.data);
-  const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
-  const view = brain.data;
-  const row = ai.data?.computers.find((c) => c.machineId === view?.computer?.machineId);
-  const liveMachine = machines.data?.find((m) => m.id === view?.computer?.machineId);
-  // Once ready, the workspace's computer is every agent's: a view from before that still has none is asked again
-  // now with the accounts (a coding plan reads that computer's row there), not at their next poll. Until both
-  // answers are in (`catchUp`, bounded), every plan reads as ready with its sign-in loading, as the rest of the page
-  // says ready. Asked once per agent: still none after it, and nothing is coming (`caughtUp`).
-  const behind = behindComputer({ edition, setup, brain: view });
-  const [caughtUp, setCaughtUp] = useState<string>();
-  const caught = agentId !== undefined && caughtUp === agentId;
-  const [asking, setAsking] = useState(false);
-  const { refetch: brainAgain } = brain;
-  const { refetch: accountsAgain } = ai;
-  useEffect(() => {
-    if (!behind || caught) return;
-    setAsking(true);
-    void catchUp([brainAgain(), accountsAgain()]).then(() => {
-      setAsking(false);
-      setCaughtUp(agentId);
-    });
-  }, [behind, caught, agentId, brainAgain, accountsAgain]);
-  const catching = (behind && !caught) || asking;
-  // A panel here waited for that computer: once it's ready, it says so whenever it shows again (another plan, another
-  // step and back).
-  const [waited, setWaited] = useState(false);
-  const markWaited = useCallback(() => setWaited(true), []);
-  const gateOf = (choice: PlanChoice): PlanGate =>
-    catching
-      ? { state: "ready" }
-      : planGate({
-          choice,
-          edition,
-          setup,
-          // A coding plan also needs to know whether that computer takes a plan's key, and Claude or ChatGPT on a
-          // computer the person connected whether its own sign-in is there (`ownSignInFor`).
-          brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,
-          computer: row,
-          paused: liveMachine ? isPaused(liveMachine) : undefined,
-          caughtUp: caught,
-          standing: org.standing,
-        });
-  // A poll that fails once keeps the last view: a sign-in in progress goes on. A read that failed with nothing to show
-  // ends the panel's wait with Tentar de novo.
-  const failed = (brain.isError && !view) || (ai.isError && !ai.data) || (setupQ.isError && !setupQ.data);
-  const { refetch: setupAgain } = setupQ;
-  const retry = useCallback(() => {
-    for (const again of [brainAgain, accountsAgain, setupAgain]) void again();
-  }, [brainAgain, accountsAgain, setupAgain]);
-  return { gateOf, view, row, failed, retry, edition, waited, markWaited, catching };
-}
-
-export type PlanGates = ReturnType<typeof usePlanGates>;
 
 /**
  * Which one the person pays with, a plan or an API key, then one select of whose (a plan that can't sign in dims, and
@@ -220,7 +145,9 @@ export function AiPicker({
   const { t } = useTranslation();
   // Back from the key, the plan it left.
   const lastPlan = useRef<PlanChoice>("claude");
-  if (choice && choice !== "key") lastPlan.current = choice;
+  useEffect(() => {
+    if (choice && choice !== "key") lastPlan.current = choice;
+  }, [choice]);
   return (
     // biome-ignore lint/a11y/useSemanticElements: rows and selects, not a native fieldset
     <div className="ai-picker" role="group" aria-label={t("onboarding.keyStep.title")}>
@@ -329,23 +256,24 @@ export function useExistingAi({
   const save = async (run: () => Promise<ExistingUsed>) => {
     setBusy(true);
     setRefused(null);
+    const toInvalidate = [
+      keys.agentBrain(org.id, agent.id),
+      keys.agents(org.id),
+      keys.aiAccounts(org.id),
+      keys.aiStatus(org.id),
+    ];
     try {
       const used = await run();
-      for (const key of [
-        keys.agentBrain(org.id, agent.id),
-        keys.agents(org.id),
-        keys.aiAccounts(org.id),
-        keys.aiStatus(org.id),
-      ])
+      toInvalidate.forEach((key) => {
         void qc.invalidateQueries({ queryKey: key });
+      });
       onUsed(agent.id, used);
     } catch (error) {
       const refusal = keyRefusal(t, error);
       setRefused(refusal);
       if (!refusal) toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const pickAccount = (a: MachineAccount, move: boolean) =>
     save(async () => {
@@ -1049,21 +977,23 @@ function PlanSteps({
     try {
       await api.agents.setBrain(org.id, agentId, { brain: a.kind, account: a.id });
       setAssigned((x) => ({ ...x, [agentId]: a }));
-      onAssigned?.(agentId, a);
+      if (onAssigned) onAssigned(agentId, a);
       refresh([agentId]);
     } catch {
       setFailed({ agentId, account: a });
-    } finally {
-      setSaving((n) => n - 1);
     }
+    setSaving((n) => n - 1);
   };
   // One account for every agent of "All agents" (one sign-in for all, or one already there), each in turn.
   const assignAll = async (a: MachineAccount) => {
     for (const x of todo) if (!assigned[x.id]) await assign(x.id, a);
   };
+  const saveOwnBrains = async () => {
+    for (const a of todo) await api.agents.setBrain(org.id, a.id, { brain: kind, account: null });
+  };
   const saveOwn = async () => {
     try {
-      for (const a of todo) await api.agents.setBrain(org.id, a.id, { brain: kind, account: null });
+      await saveOwnBrains();
       setOwnSaved(true);
       refresh(todo.map((a) => a.id));
       onDone(
@@ -1201,18 +1131,20 @@ function PlanSteps({
             return { id: m.machineId, name: live ? machineTitle(live, hostLabel) : m.name };
           })
       : [];
+  const moveTargets = async (targetMachineId: string) => {
+    for (const id of movableIds) await api.sandbox.setTarget(org.id, id, targetMachineId);
+  };
   const switchComputer = async (targetMachineId: string) => {
     if (movableIds.length === 0 || movingComputer) return;
     setMovingComputer(true);
     try {
-      for (const id of movableIds) await api.sandbox.setTarget(org.id, id, targetMachineId);
+      await moveTargets(targetMachineId);
       refresh(movableIds);
       void qc.invalidateQueries({ queryKey: keys.computers(org.id) });
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setMovingComputer(false);
     }
+    setMovingComputer(false);
   };
 
   const wait = (

@@ -58,7 +58,18 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
   const collapsed = !editing && shrunk;
   const [dragging, setDragging] = useState(false);
   const [place, setPlace] = useState<Place | null>(null);
-  const drag = useRef<{ x: number; from: number; at: SidebarSize; frame: number; raw: number } | null>(null);
+  const drag = useRef<{
+    x: number;
+    from: number;
+    at: SidebarSize;
+    frame: number;
+    raw: number;
+    anchor: number;
+    gap: number;
+    hit: number;
+    snapped: boolean;
+  } | null>(null);
+  const remeasureRef = useRef<(() => void) | null>(null);
 
   const shell = () => ref.current?.parentElement ?? null;
 
@@ -83,6 +94,8 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     let sidebar: HTMLElement | undefined;
     let work: HTMLElement | undefined;
     const measure = () => {
+      // During active drag (without snapping to/from rail), the handle position is computed directly from width in rAF.
+      if (drag.current && !drag.current.snapped) return;
       if (!sidebar || !work || sidebar.dataset.float === "true" || OVER_PAGE.has(getComputedStyle(sidebar).position)) {
         setPlace(null);
         return;
@@ -98,6 +111,7 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
       };
       setPlace((now) => (now && samePlace(now, next) ? now : next));
     };
+    remeasureRef.current = measure;
     const sizes = new ResizeObserver(measure);
     // Only the shell's direct children matter. A conversation switch can move other children and
     // must not scan the message tree or force layout by reconnecting unchanged observers.
@@ -121,6 +135,7 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     children.observe(el, { childList: true });
     watch();
     return () => {
+      remeasureRef.current = null;
       sizes.disconnect();
       children.disconnect();
     };
@@ -143,9 +158,27 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     if (e.button !== 0 || editor?.saving) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    const sidebar = shell()?.querySelector<HTMLElement>(":scope > .sidebar");
-    const from = collapsed ? limits().rail : (sidebar?.getBoundingClientRect().width ?? width);
-    drag.current = { x: e.clientX, from, at: { width, rail: collapsed }, frame: 0, raw: from };
+    const el = shell();
+    const sidebar = el?.querySelector<HTMLElement>(":scope > .sidebar");
+    const work = el?.querySelector<HTMLElement>(":scope > .shell__work");
+    const box = el?.getBoundingClientRect();
+    const sr = sidebar?.getBoundingClientRect();
+    const wr = work?.getBoundingClientRect();
+    const from = collapsed ? limits().rail : (sr?.width ?? width);
+    const gap = sr && wr ? Math.max(0, right ? sr.left - wr.right : wr.left - sr.right) : (place?.gap ?? 0);
+    const hit = Math.max(8, gap) + 8;
+    const anchor = box && sr ? (right ? sr.right - box.left : sr.left - box.left) : 0;
+    drag.current = {
+      x: e.clientX,
+      from,
+      at: { width, rail: collapsed },
+      frame: 0,
+      raw: from,
+      anchor,
+      gap,
+      hit,
+      snapped: collapsed,
+    };
     document.documentElement.dataset.sidebarResizing = "";
     setDragging(true);
   };
@@ -157,7 +190,12 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     d.frame = requestAnimationFrame(() => {
       d.frame = 0;
       const to = sizeAt(d.raw);
+      if (to.rail !== d.at.rail) d.snapped = true;
       apply(to, d.at);
+      if (!to.rail && !d.snapped && ref.current) {
+        const left = right ? d.anchor - to.width - d.gap / 2 - d.hit / 2 : d.anchor + to.width + d.gap / 2 - d.hit / 2;
+        ref.current.style.left = `${left}px`;
+      }
       d.at = to;
     });
   };
@@ -172,6 +210,7 @@ function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
     const to = sizeAt(d.raw);
     apply(to, d.at);
     if (!to.rail && d.raw !== d.from) keepWidth(to.width);
+    remeasureRef.current?.();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = now();

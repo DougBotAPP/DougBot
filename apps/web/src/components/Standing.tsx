@@ -24,14 +24,14 @@ import {
   workspaceNotes,
   workspaceOpens,
 } from "@dougbot/client/lib/deletion";
-import { errorText, holdText, sessionEnded, supportLineOf, suspendedText } from "@dougbot/client/lib/errors";
+import { errorText, holdText, sessionEnded, suspendedText } from "@dougbot/client/lib/errors";
 import { stepPermissions } from "@dougbot/client/lib/home";
 import { planHoldOf } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand, leadsWithPlan, rightHandOf } from "@dougbot/client/lib/right-hand";
 import type { FirstRunPowers } from "@dougbot/client/lib/setup-checklist";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, cx, Icon, InfoHint, Spinner } from "@dougbot/ui";
+import { Button, Icon, InfoHint, Spinner } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -41,6 +41,7 @@ import { AuthShell } from "@/components/AuthLayout";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountEntry } from "@/components/DeleteAccount";
 import { useOrg } from "@/components/org-context";
+import { SupportLine } from "@/components/SupportLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
 import { usePaidReturn } from "@/lib/paid-return";
@@ -56,25 +57,7 @@ import { useToast } from "@/lib/toast";
  * §7). The screens in place of the app have the sign-in's look.
  */
 
-/** "Precisa de ajuda? Escreva para …", or to ask who runs the server, as `supportLineOf` says. */
-export function SupportLine({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  const line = supportLineOf(useAuthConfig().data);
-  if (!line) return null;
-  return (
-    <span className={cx("support-line", className)}>
-      {line === "ask" ? (
-        t("support.ask")
-      ) : (
-        <>
-          {t("support.writeBefore")}
-          <a href={`mailto:${line.email}`}>{line.email}</a>
-          {t("support.writeAfter")}
-        </>
-      )}
-    </span>
-  );
-}
+export { SupportLine };
 
 const PAID_POLL_MS = 5000;
 

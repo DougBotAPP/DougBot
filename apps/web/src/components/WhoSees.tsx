@@ -8,7 +8,6 @@ import {
   audienceKind,
   audienceOfKind,
   pickedOf,
-  whoSeesLabel,
 } from "@dougbot/client/lib/who-sees";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
@@ -29,7 +28,10 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useToast } from "@/lib/toast";
+import { useWhoSeesLabel, WhoSeesButton } from "./who-sees-button";
 import "./who-sees.css";
+
+export { useWhoSeesLabel, WhoSeesButton };
 
 const KINDS: {
   kind: AudienceKind;
@@ -40,72 +42,6 @@ const KINDS: {
   { kind: "me", icon: "lock", label: "whoSees.me" },
   { kind: "people", icon: "person", label: "whoSees.people" },
 ];
-
-/** The setting in a few words, from the directory's names. */
-export function useWhoSeesLabel() {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
-  return (a: { mode: "everyone" | "people"; userIds?: readonly string[] }) =>
-    whoSeesLabel(t, a, me.user.id, (id) => dir.members.find((m) => m.userId === id)?.name, org);
-}
-
-/**
- * Who sees it, as a button: the setting itself, and the way to change it. A field's control (`select`) is drawn as
- * the select it stands with, its chevron opening the dialog.
- */
-export function WhoSeesButton({
-  value,
-  onClick,
-  disabled,
-  select,
-}: {
-  value: { mode: "everyone" | "people"; userIds?: readonly string[] };
-  onClick: () => void;
-  disabled?: boolean;
-  select?: boolean;
-}) {
-  const { t } = useTranslation();
-  const label = useWhoSeesLabel()(value);
-  const icon = value.mode === "everyone" ? "audienceEveryone" : "lock";
-  if (select)
-    return (
-      <div className="ac-select ac-select--sm">
-        <button
-          type="button"
-          className="ac-select__trigger"
-          aria-haspopup="dialog"
-          aria-label={`${t("whoSees.label")}: ${label}`}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          <span className="ac-select__value">
-            <span>
-              <span className="ac-select__lead" aria-hidden="true">
-                <Icon name={icon} size={16} />
-              </span>
-              <span className="ac-select__text">{label}</span>
-            </span>
-          </span>
-          <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m6 8 4 4 4-4" />
-          </svg>
-        </button>
-      </div>
-    );
-  return (
-    <Button
-      size="sm"
-      className="who-sees__button"
-      icon={icon}
-      aria-label={`${t("whoSees.label")}: ${label}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {label}
-    </Button>
-  );
-}
 
 /**
  * "Quem vê" (ADR 0151), for a task and a wiki page alike: everyone, only me, or specific people. Administrators always

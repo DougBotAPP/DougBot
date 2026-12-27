@@ -35,7 +35,9 @@ export function useScreenKeys({
   onCopied: (text: string, written: boolean) => void;
 }) {
   const on = useRef({ onRefused, onCopied });
-  on.current = { onRefused, onCopied };
+  useEffect(() => {
+    on.current = { onRefused, onCopied };
+  }, [onRefused, onCopied]);
   const waiting = useRef<((text: string) => void) | null>(null);
 
   useEffect(() => {

@@ -29,7 +29,9 @@ export function BetaDialog({ onContinue, onWrite }: { onContinue: () => void; on
   // Someone who starts writing is writing to the conversation: the character lands in its box and the notice goes.
   // Space and Enter stay the button's.
   const write = useRef(onWrite);
-  write.current = onWrite;
+  useEffect(() => {
+    write.current = onWrite;
+  }, [onWrite]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!writes(e) || e.key === " ") return;

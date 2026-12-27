@@ -103,11 +103,11 @@ export function ToolList({
   const { t } = useTranslation();
   const { org } = useOrg();
   const { order, put } = useToolOrder(org.id, isPersonal(org));
-  const dragging = useRef<SidebarItem | null>(null);
+  const [dragging, setDragging] = useState<SidebarItem | null>(null);
   const [mark, setMark] = useState<{ id: SidebarItem; where: "before" | "after" } | null>(null);
   const shown = order.filter((id) => items.includes(id));
   const end = () => {
-    dragging.current = null;
+    setDragging(null);
     setMark(null);
   };
   const paired = TOOL_PAIR.every((id) => shown.includes(id));
@@ -136,13 +136,12 @@ export function ToolList({
         put(moveShownTool(order, shown, id, e.key === "ArrowUp" ? -1 : 1), e.currentTarget);
       },
       onDragStart: (e: DragEvent) => {
-        dragging.current = id;
+        setDragging(id);
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData(TOOL_DRAG, id);
       },
       onDragOver: (e: DragEvent) => {
-        const from = dragging.current;
-        if (!from || from === id) return;
+        if (!dragging || dragging === id) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         const r = e.currentTarget.getBoundingClientRect();
@@ -150,7 +149,7 @@ export function ToolList({
         if (mark?.id !== id || mark.where !== where) setMark({ id, where });
       },
       onDrop: (e: DragEvent) => {
-        const from = dragging.current;
+        const from = dragging;
         const m = mark;
         end();
         if (!from || !m) return;
@@ -190,6 +189,11 @@ export function ToolList({
  * Reset to default goes back to, is the workspace's mode's (ADR 0159).
  */
 export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <SidebarSetupDialogOpen onClose={onClose} />;
+}
+
+function SidebarSetupDialogOpen({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -208,8 +212,8 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
   const shown = toolsHere(tools.order, usePortalOn(), useHiddenTools(), useMediaOn());
   // What another device changed since this one loaded shows as the dialog opens.
   useEffect(() => {
-    if (open) void refetch();
-  }, [open, refetch]);
+    void refetch();
+  }, [refetch]);
   const options = (id: SidebarItem): SegmentedOption<SidebarPlace>[] => [
     { value: "always", label: t("shell.sidebarSetup.always") },
     { value: "more", label: t("shell.sidebarSetup.more") },
@@ -219,7 +223,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
   ];
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => !next && onClose()}
       title={t("shell.customizeSidebar")}
       description={t("shell.sidebarSetup.description")}

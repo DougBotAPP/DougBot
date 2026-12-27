@@ -11,7 +11,6 @@ import {
   type AgentComputerPick,
   agentComputerPick,
   bulkComputerPlan,
-  canChooseAgentComputer,
   computerBatches,
   NO_COMPUTER,
   type NoComputer,
@@ -241,26 +240,7 @@ function AgentMachineFolders({ agent, machineId }: { agent: Agent; machineId: st
   );
 }
 
-export function useAgentComputerChoices(agent: Agent, currentId?: string) {
-  const { org, me } = useOrg();
-  const edition = useComputerEdition(org.id);
-  const machines = useMachines(org.id, canChooseAgentComputer(agent, me.user.id));
-  const { setup } = useNoComputer();
-  const pick = agentComputerPick({
-    agent,
-    meId: me.user.id,
-    administrator: can(org, "administrator"),
-    edition,
-    machines: machines.data ?? [],
-    setup,
-    currentId,
-  });
-  const show =
-    !isRightHand(agent) &&
-    (edition === "selfhost" ||
-      (edition === "cloud" && pick.canPick && pick.choices.some((machine) => machine.kind !== "managed")));
-  return { ...pick, show };
-}
+export { useAgentComputerChoices } from "@/components/agent-computer-choices";
 
 export function AgentComputersCard() {
   const { t } = useTranslation();

@@ -54,7 +54,7 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenComputer } from "@/components/computer/open";
@@ -64,14 +64,25 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { OpenPrefsButton, ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
 import { useToast } from "@/lib/toast";
-import { BrowserProfilesCard } from "./browser/BrowserProfiles";
-import { MachineBrowserCard } from "./browser/MachineBrowserCard";
-import { CalibrationCard } from "./computer/CalibrationCard";
-import { Egress } from "./computer/Egress";
-import { MachineControlsCard } from "./desktop/MachineControlsCard";
-import { MachineDesktopUseCard } from "./desktop/MachineDesktopUseCard";
 import { CommandBlock, MachineChip, osOf } from "./machine-bits";
 import { ComputerTitle, SetupFacts, useSetupView } from "./WorkspaceComputer";
+
+const LazyBrowserProfilesCard = lazy(() =>
+  import("./browser/BrowserProfiles").then((m) => ({ default: m.BrowserProfilesCard })),
+);
+const LazyMachineBrowserCard = lazy(() =>
+  import("./browser/MachineBrowserCard").then((m) => ({ default: m.MachineBrowserCard })),
+);
+const LazyCalibrationCard = lazy(() =>
+  import("./computer/CalibrationCard").then((m) => ({ default: m.CalibrationCard })),
+);
+const LazyEgress = lazy(() => import("./computer/Egress").then((m) => ({ default: m.Egress })));
+const LazyMachineControlsCard = lazy(() =>
+  import("./desktop/MachineControlsCard").then((m) => ({ default: m.MachineControlsCard })),
+);
+const LazyMachineDesktopUseCard = lazy(() =>
+  import("./desktop/MachineDesktopUseCard").then((m) => ({ default: m.MachineDesktopUseCard })),
+);
 
 /** "Pausado até 16:24" (another day: "Pausado até 18 out 09:00"), "Pausado"; null when not paused now. */
 export function pauseText(t: TFunction, locale: string, paused: MachinePause | null | undefined, now = new Date()) {
@@ -386,8 +397,8 @@ export function HostComputerCard({ onlyOff = false }: { onlyOff?: boolean } = {}
           />
         </p>
       )}
-      <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />
-      <RemoveDialog machine={removing} onClose={() => setRemoving(null)} />
+      {renaming !== null && <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />}
+      {removing !== null && <RemoveDialog machine={removing} onClose={() => setRemoving(null)} />}
     </Card>
   );
 }
@@ -806,7 +817,9 @@ export function MachineFactsExtra({ machine: m }: { machine: Machine }) {
   const { t } = useTranslation();
   return (
     <>
-      <Egress machine={m} />
+      <Suspense fallback={null}>
+        <LazyEgress machine={m} />
+      </Suspense>
       {m.workspace && m.mode !== "system" && (
         <span className="small muted machine-row__workspace">
           {t("machines.workspace")} <code>{m.workspace}</code>
@@ -826,13 +839,15 @@ export function MachineAccessCards({ machine: m }: { machine: Machine }) {
     <>
       <FoldersCard machine={m} onReduce={setReduce} />
       <ToolsCard machine={m} onReduce={setReduce} />
-      <MachineBrowserCard machine={m} onTurnOff={() => setReduce({ kind: "tool", tool: "browser" })} />
-      {profilesApply(m) && <BrowserProfilesCard machine={m} />}
-      <MachineControlsCard machine={m} />
-      <MachineDesktopUseCard machine={m} />
-      <CalibrationCard machine={m} />
+      <Suspense fallback={null}>
+        <LazyMachineBrowserCard machine={m} onTurnOff={() => setReduce({ kind: "tool", tool: "browser" })} />
+        {profilesApply(m) && <LazyBrowserProfilesCard machine={m} />}
+        <LazyMachineControlsCard machine={m} />
+        <LazyMachineDesktopUseCard machine={m} />
+        <LazyCalibrationCard machine={m} />
+      </Suspense>
       <GrantCard machine={m} />
-      <ReduceDialog machine={m} reduce={reduce} onClose={() => setReduce(null)} />
+      {reduce !== null && <ReduceDialog machine={m} reduce={reduce} onClose={() => setReduce(null)} />}
     </>
   );
 }
@@ -922,7 +937,9 @@ export function MachinePage({ machineId }: { machineId: string }) {
               })}
             </span>
           )}
-          <Egress machine={m} />
+          <Suspense fallback={null}>
+            <LazyEgress machine={m} />
+          </Suspense>
           {paused && <span className="small muted">{t("machines.pausedHint")}</span>}
           {/* System mode: each agent works in its own home, never in the folder the computer was connected from. */}
           {m.mode === "system" && !managed && m.kind !== "host" && (
@@ -949,18 +966,20 @@ export function MachinePage({ machineId }: { machineId: string }) {
       ) : (
         <MachineAccessCards machine={m} />
       )}
-      <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />
-      <RemoveDialog
-        machine={removing}
-        onClose={() => setRemoving(null)}
-        onRemoved={() =>
-          void navigate({
-            to: "/org/$orgId/settings/$section",
-            params: { orgId: org.id, section: "devices" },
-            search: {},
-          })
-        }
-      />
+      {renaming !== null && <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />}
+      {removing !== null && (
+        <RemoveDialog
+          machine={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() =>
+            void navigate({
+              to: "/org/$orgId/settings/$section",
+              params: { orgId: org.id, section: "devices" },
+              search: {},
+            })
+          }
+        />
+      )}
     </>
   );
 }

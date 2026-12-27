@@ -18,7 +18,7 @@ export function useReveal(box: RefObject<HTMLElement | null>, open: boolean) {
     from.current = null;
     if (!open || !el || start === null) return;
     // Focusable only for this: a click on the words later doesn't focus them.
-    el.tabIndex = -1;
+    el.setAttribute("tabindex", "-1");
     el.addEventListener("blur", () => el.removeAttribute("tabindex"), { once: true });
     el.focus({ preventScroll: true });
     if (el.ownerDocument.documentElement.hasAttribute("data-simple-mode")) return;

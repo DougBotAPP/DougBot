@@ -27,10 +27,17 @@ export function useCentreCurrent(strip: RefObject<HTMLElement | null>, current: 
   useLayoutEffect(() => {
     const el = strip.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    let width = el.getBoundingClientRect().width;
-    const resized = new ResizeObserver(() => {
-      const now = el.getBoundingClientRect().width;
-      if (now === width) return;
+    let width: number | null = null;
+    const resized = new ResizeObserver((entries) => {
+      const entryWidth = entries?.[0]?.contentRect?.width;
+      const now = entryWidth !== undefined ? entryWidth : el.getBoundingClientRect().width;
+      if (width === null) {
+        width = now;
+        // Initial observation matches the mount layout already placed above unless called without entries in tests.
+        if (entryWidth !== undefined) return;
+      } else if (now === width) {
+        return;
+      }
       width = now;
       place(el, "instant");
     });
@@ -42,6 +49,7 @@ export function useCentreCurrent(strip: RefObject<HTMLElement | null>, current: 
 function place(strip: HTMLElement, behavior: ScrollBehavior) {
   const item = strip.querySelector("[aria-current]");
   if (!item) return;
+  if (strip.clientWidth > 0 && strip.scrollWidth <= strip.clientWidth) return;
   const box = strip.getBoundingClientRect();
   const at = item.getBoundingClientRect();
   strip.scrollTo({ left: strip.scrollLeft + at.left + at.width / 2 - (box.left + box.width / 2), behavior });

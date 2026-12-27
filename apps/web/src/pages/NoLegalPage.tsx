@@ -1,7 +1,7 @@
 import { Logo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { SupportLine } from "@/components/Standing";
+import { SupportLine } from "@/components/SupportLine";
 import "./legal.css";
 
 /** `/terms` or `/privacy` on a server with no page of its own for it, and where to ask. */

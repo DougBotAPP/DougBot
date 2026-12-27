@@ -1,8 +1,10 @@
 import type { AgentSection, AgentTab } from "@dougbot/client/lib/agent-edit";
 import { Button, GroupHeading, type IconName } from "@dougbot/ui";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessTab } from "./AccessTab";
-import { SettingsTab } from "./SettingsTab";
+
+const LazySettingsTab = lazy(() => import("./SettingsTab").then((m) => ({ default: m.SettingsTab })));
 
 /** The tabs a personal workspace's bar leaves out, a click away from Advanced. */
 const ELSEWHERE: { tab: AgentTab; icon: IconName }[] = [
@@ -39,7 +41,15 @@ export function AdvancedTab({
           </Button>
         ))}
       </nav>
-      <SettingsTab part="advanced" section={section} onSection={onSection} onArchive={onArchive} onDelete={onDelete} />
+      <Suspense fallback={null}>
+        <LazySettingsTab
+          part="advanced"
+          section={section}
+          onSection={onSection}
+          onArchive={onArchive}
+          onDelete={onDelete}
+        />
+      </Suspense>
       <GroupHeading title={t("agentPage.advanced.tools")} />
       <AccessTab part="advanced" />
     </div>

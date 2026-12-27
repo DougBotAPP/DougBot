@@ -88,7 +88,12 @@ export function CommentBox({
     if (!words || sending) return;
     setSending(true);
     try {
-      const talk = artifact.conversation ?? (await api.artifacts.conversation(orgId, artifact.id));
+      let talk: { channelId: string; rootId: string };
+      if (artifact.conversation) {
+        talk = artifact.conversation;
+      } else {
+        talk = await api.artifacts.conversation(orgId, artifact.id);
+      }
       await api.chat.post(orgId, talk.channelId, {
         body: `@${agent.handle} ${words}`,
         threadId: talk.rootId,

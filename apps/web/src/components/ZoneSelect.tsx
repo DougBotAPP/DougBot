@@ -29,9 +29,8 @@ export function ZoneSelect({
   const dir = useDirectory(org.id);
   const orgZone = settings.data?.timezone;
   const people = dir.members.map((m) => m.timezone).join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `people` stands for the members' zones
   const suggested = useMemo(
-    () => [browserTimezone() ?? "", orgZone ?? "", ...dir.members.map((m) => m.timezone), "UTC"].filter(Boolean),
+    () => [browserTimezone() ?? "", orgZone ?? "", ...(people ? people.split(",") : []), "UTC"].filter(Boolean),
     [orgZone, people],
   );
   return (

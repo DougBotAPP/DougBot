@@ -150,7 +150,7 @@ export function ToolsPage() {
   const working = tasks.data?.tasks.length ?? 0;
   const routines = useRoutines(org.id);
   const automatic = (routines.data ?? []).filter((r) => r.active).length;
-  const day = useMemo(today, []);
+  const day = useMemo(() => today(), []);
   const calendar = useCalendar(org.id, day.from, day.to);
   const agenda = calendar.data;
   const todayCount = (agenda?.events.length ?? 0) + (agenda?.reminders?.length ?? 0);

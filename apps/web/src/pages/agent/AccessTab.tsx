@@ -26,7 +26,7 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import {
@@ -42,18 +42,22 @@ import { ConnectorIcon } from "@/components/connector-icon";
 import { LoadingLine } from "@/components/Loading";
 import { PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
-import { SkillPicker } from "@/components/Skills";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFocusHome } from "@/hooks/useFocusHome";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
-import { ApprovalRulesCard } from "./ApprovalRulesCard";
-import { ApprovalsLevelCard } from "./ApprovalsLevelCard";
 import { CardHead, ChangedTag, useAgentEdit, WasLine } from "./context";
-import { DatabaseAccessCard } from "./DatabaseAccess";
-import { MailAccessCard } from "./MailAccess";
 import { ReadOnlyNote } from "./pieces";
-import { MergeReposBlock, ReposBlock } from "./Repos";
+
+const LazySkillPicker = lazy(() => import("@/components/Skills").then((m) => ({ default: m.SkillPicker })));
+const LazyApprovalRulesCard = lazy(() => import("./ApprovalRulesCard").then((m) => ({ default: m.ApprovalRulesCard })));
+const LazyApprovalsLevelCard = lazy(() =>
+  import("./ApprovalsLevelCard").then((m) => ({ default: m.ApprovalsLevelCard })),
+);
+const LazyDatabaseAccessCard = lazy(() => import("./DatabaseAccess").then((m) => ({ default: m.DatabaseAccessCard })));
+const LazyMailAccessCard = lazy(() => import("./MailAccess").then((m) => ({ default: m.MailAccessCard })));
+const LazyReposBlock = lazy(() => import("./Repos").then((m) => ({ default: m.ReposBlock })));
+const LazyMergeReposBlock = lazy(() => import("./Repos").then((m) => ({ default: m.MergeReposBlock })));
 
 type AccessFilter = "all" | "on" | "ask";
 
@@ -131,10 +135,10 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
         extra={changed ? <WasLine changeKey={key} /> : undefined}
         below={
           isGithub(r) && level(r) !== "none" ? (
-            <>
-              <ReposBlock />
-              <MergeReposBlock />
-            </>
+            <Suspense fallback={null}>
+              <LazyReposBlock />
+              <LazyMergeReposBlock />
+            </Suspense>
           ) : r.kind === "connector" && r.connector === "google-workspace" && r.connectionId ? (
             <GoogleGmailAccessBlock connectionId={r.connectionId} editable={editable} />
           ) : undefined
@@ -266,8 +270,16 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
                   )}
                 </Card>
               )}
-              {basic && <MailAccessCard />}
-              {advanced && <DatabaseAccessCard />}
+              {basic && (
+                <Suspense fallback={null}>
+                  <LazyMailAccessCard />
+                </Suspense>
+              )}
+              {advanced && (
+                <Suspense fallback={null}>
+                  <LazyDatabaseAccessCard />
+                </Suspense>
+              )}
               {advanced && (
                 <Card as="section" className="agp-card" aria-labelledby="ac-builtin">
                   <CardHead id="ac-builtin" icon="agent" title={t("agentPage.access.builtin")} />
@@ -284,8 +296,16 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
           )}
         </div>
         <div className="agp-col">
-          {basic && <ApprovalsLevelCard />}
-          {advanced && <ApprovalRulesCard />}
+          {basic && (
+            <Suspense fallback={null}>
+              <LazyApprovalsLevelCard />
+            </Suspense>
+          )}
+          {advanced && (
+            <Suspense fallback={null}>
+              <LazyApprovalRulesCard />
+            </Suspense>
+          )}
           {advanced && (
             <Card
               as="section"
@@ -324,12 +344,14 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
                   {t("skills.emptyText")}
                 </EmptyState>
               ) : skillsEditable ? (
-                <SkillPicker
-                  skills={library}
-                  selected={enabled}
-                  onChange={(next) => set("skills", [...next].sort())}
-                  idPrefix="agp-skill"
-                />
+                <Suspense fallback={<LoadingLine width={200} />}>
+                  <LazySkillPicker
+                    skills={library}
+                    selected={enabled}
+                    onChange={(next) => set("skills", [...next].sort())}
+                    idPrefix="agp-skill"
+                  />
+                </Suspense>
               ) : enabled.size > 0 ? (
                 <span className="agp-chips">
                   {library

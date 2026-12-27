@@ -6,7 +6,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Icon, ProviderLogo } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { usePlanGates } from "@/components/ai/ConnectAiSteps";
+import { usePlanGates } from "@/components/ai/plan-gates";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { ConnectAiProvider, type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
 import { KnownComputers } from "@/components/devices/KnownComputers";

@@ -122,7 +122,9 @@ export function useThreadControls(options?: { onDone?: (action: ThreadAction, do
     const done: ThreadInfo[] = [];
     for (const thread of threads) {
       try {
-        done.push((await mutation.mutateAsync({ type: "action", thread, action })) ?? thread);
+        const res = await mutation.mutateAsync({ type: "action", thread, action });
+        if (res) done.push(res);
+        else done.push(thread);
       } catch (error) {
         toast.show(errorText(t, error), "error");
       }
