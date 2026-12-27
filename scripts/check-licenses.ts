@@ -6,7 +6,7 @@
  * GPL-2.0-only can't be combined with AGPL-3.0 at all), so no dependency may bring strong copyleft.
  * Run in CI via `bun run check:licenses`, after `bun install`.
  */
-import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { type Dirent, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 
@@ -53,17 +53,41 @@ export function licenseProblem(pkg: { name?: string; license?: unknown }): strin
 
 /** Every package folder under a node_modules folder, nested node_modules included. */
 function* packageDirs(nodeModules: string): Generator<string> {
-  for (const entry of readdirSync(nodeModules)) {
-    if (entry.startsWith(".")) continue;
-    const path = join(nodeModules, entry);
-    for (const dir of entry.startsWith("@") ? readdirSync(path).map((name) => join(path, name)) : [path]) {
-      // Not a folder: a stray file, a link to one of our own workspaces (AGPL by design), or a link
-      // into the isolated store (node_modules/.bun), which is read as roots of its own.
-      if (!lstatSync(dir).isDirectory()) continue;
-      yield dir;
-      const nested = join(dir, "node_modules");
-      if (existsSync(nested)) yield* packageDirs(nested);
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(nodeModules, { withFileTypes: true });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return;
+    throw err;
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || !entry.isDirectory()) continue;
+    const path = join(nodeModules, entry.name);
+    if (entry.name.startsWith("@")) {
+      for (const scoped of readdirSync(path, { withFileTypes: true })) {
+        // Not a folder: a stray file, a link to one of our own workspaces (AGPL by design), or a link
+        // into the isolated store (node_modules/.bun), which is read as roots of its own.
+        if (!scoped.isDirectory()) continue;
+        const dir = join(path, scoped.name);
+        yield dir;
+        yield* packageDirs(join(dir, "node_modules"));
+      }
+      continue;
     }
+    yield path;
+    yield* packageDirs(join(path, "node_modules"));
+  }
+}
+
+const READ_CONCURRENCY = 64;
+
+async function readPackageJson(dir: string): Promise<{ name?: string; license?: unknown }> {
+  try {
+    return (await Bun.file(join(dir, "package.json")).json()) as { name?: string; license?: unknown };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw err;
   }
 }
 
@@ -75,21 +99,29 @@ if (import.meta.main) {
     ...new Glob("{apps,packages}/*/node_modules").scanSync({ onlyFiles: false }),
     ...new Glob("node_modules/.bun/*/node_modules").scanSync({ onlyFiles: false, dot: true }),
   ];
-  const problems: string[] = [];
-  let checked = 0;
+  const dirs: string[] = [];
   for (const root of roots) {
-    for (const dir of packageDirs(root)) {
-      checked++;
-      const file = Bun.file(join(dir, "package.json"));
-      const problem = licenseProblem((await file.exists()) ? await file.json() : {});
-      if (problem) problems.push(`${dir}: ${problem}`);
-    }
+    for (const dir of packageDirs(root)) dirs.push(dir);
   }
+  const checked = dirs.length;
   // A layout with every package behind a link this script doesn't follow would otherwise pass unread.
   if (checked === 0) {
     console.error("No installed packages found: run bun install first.");
     process.exit(1);
   }
+  const results = new Array<string | null>(checked).fill(null);
+  let cursor = 0;
+  const worker = async () => {
+    while (true) {
+      const i = cursor++;
+      if (i >= checked) return;
+      const dir = dirs[i] as string;
+      const problem = licenseProblem(await readPackageJson(dir));
+      if (problem) results[i] = `${dir}: ${problem}`;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, checked) }, worker));
+  const problems = results.filter((p): p is string => p !== null);
   if (problems.length > 0) {
     console.error(
       `Dependencies under a license DougBot can't ship (add one to REVIEWED only after reading its terms):\n${problems.join("\n")}`,

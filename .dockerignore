@@ -38,3 +38,24 @@ apps/mobile/.expo
 **/*.jks
 **/*.keystore
 **/credentials.json
+.github
+.perf
+**/__pycache__
+**/*.pyc
+**/*.source.json
+# Tests stay out of the image, except the upgrade smoke script CI runs inside the container (ci.yml compose job).
+**/test
+!apps/server/test
+apps/server/test/*
+!apps/server/test/memory-upgrade.ts
+**/*.test.*
+**/*.spec.*
+packages/engine/eval
+scripts/geometry
+# Non-server workspace apps stay out of the image; keep package.json so `bun install --frozen-lockfile` resolves workspaces.
+apps/mobile/*
+!apps/mobile/package.json
+apps/desktop/*
+!apps/desktop/package.json
+apps/extension/*
+!apps/extension/package.json

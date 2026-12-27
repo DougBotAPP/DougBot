@@ -40,6 +40,13 @@ jobs:
         if: env.EXPO_TOKEN != ''
         with:
           bun-version-file: package.json
+      - name: Cache Bun downloads
+        if: env.EXPO_TOKEN != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
         if: env.EXPO_TOKEN != ''
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
