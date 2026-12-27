@@ -9,6 +9,6 @@ import type { Widen } from "./widen";
  * Rules (docs/design/design-system/README.md): short sentences, active voice,
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
-export const en = mergeLocaleTrees(enBoot, enRest);
+export const en = /* @__PURE__ */ mergeLocaleTrees(enBoot, enRest);
 
 export type Translations = Widen<typeof en>;

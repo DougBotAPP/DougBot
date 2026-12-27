@@ -42,7 +42,7 @@ export function isError(v: unknown): v is CellError {
   );
 }
 
-const CODES = new Set<string>(ERROR_CODES);
+const CODES = /* @__PURE__ */ new Set<string>(ERROR_CODES);
 
 export function isErrorCode(text: string): text is ErrorCode {
   return CODES.has(text);
@@ -71,16 +71,31 @@ export function errorText(code: ErrorCode, locale: Pick<SheetLocale, "fnNames">)
   return code === "#CYCLE!" ? "#REF!" : code;
 }
 
-const FROM_TEXT = new Map<string, ErrorCode>();
-for (const code of ERROR_CODES) {
-  if (code === "#CYCLE!") continue;
-  FROM_TEXT.set(code, code);
-  FROM_TEXT.set(PT_ERRORS[code], code);
-}
+const FROM_TEXT: ReadonlyMap<string, ErrorCode> = /* @__PURE__ */ new Map<string, ErrorCode>([
+  ["#NULL!", "#NULL!"],
+  ["#NULO!", "#NULL!"],
+  ["#DIV/0!", "#DIV/0!"],
+  ["#VALUE!", "#VALUE!"],
+  ["#VALOR!", "#VALUE!"],
+  ["#REF!", "#REF!"],
+  ["#NAME?", "#NAME?"],
+  ["#NOME?", "#NAME?"],
+  ["#NUM!", "#NUM!"],
+  ["#NÚM!", "#NUM!"],
+  ["#N/A", "#N/A"],
+  ["#N/D", "#N/A"],
+  ["#CALC!", "#CALC!"],
+  ["#SPILL!", "#SPILL!"],
+  ["#DESPEJAR!", "#SPILL!"],
+]);
 
 /** Reads an error typed or pasted in either language ("#N/D" or "#N/A"), case-insensitively. */
 export function errorFromText(text: string): ErrorCode | null {
-  return FROM_TEXT.get(text.trim().toUpperCase()) ?? null;
+  const trimmed = text.trim();
+  const len = trimmed.length;
+  // Shortest error is "#N/A" (4 chars), longest is "#DESPEJAR!" (10 chars), and all start with "#".
+  if (len < 4 || len > 10 || trimmed.charCodeAt(0) !== 35) return null;
+  return FROM_TEXT.get(trimmed.toUpperCase()) ?? null;
 }
 
 const ERROR_KEYS: Record<ErrorCode, string> = {
@@ -112,7 +127,10 @@ export function booleanText(value: boolean, locale: Pick<SheetLocale, "fnNames">
 
 /** Reads TRUE/FALSE in either language, case-insensitively. */
 export function booleanFromText(text: string): boolean | null {
-  const t = text.trim().toUpperCase();
+  const trimmed = text.trim();
+  const len = trimmed.length;
+  if (len !== 4 && len !== 5 && len !== 10) return null;
+  const t = trimmed.toUpperCase();
   if (t === "TRUE" || t === "VERDADEIRO") return true;
   if (t === "FALSE" || t === "FALSO") return false;
   return null;

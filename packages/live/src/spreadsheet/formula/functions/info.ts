@@ -52,16 +52,16 @@ function typeOf(v: Val | undefined): number {
 }
 
 export const INFO: Record<string, FnSpec> = {
-  ISBLANK: is((v) => v === null),
-  ISNUMBER: is((v) => typeof v === "number"),
-  ISTEXT: is((v) => typeof v === "string"),
-  ISNONTEXT: is((v) => typeof v !== "string"),
-  ISLOGICAL: is((v) => typeof v === "boolean"),
-  ISERROR: is((v) => isErr(v)),
-  ISERR: is((v) => isErr(v) && v.error !== "#N/A"),
-  ISNA: is((v) => isErr(v) && v.error === "#N/A"),
-  ISEVEN: parity(false),
-  ISODD: parity(true),
+  ISBLANK: /* @__PURE__ */ is((v) => v === null),
+  ISNUMBER: /* @__PURE__ */ is((v) => typeof v === "number"),
+  ISTEXT: /* @__PURE__ */ is((v) => typeof v === "string"),
+  ISNONTEXT: /* @__PURE__ */ is((v) => typeof v !== "string"),
+  ISLOGICAL: /* @__PURE__ */ is((v) => typeof v === "boolean"),
+  ISERROR: /* @__PURE__ */ is((v) => isErr(v)),
+  ISERR: /* @__PURE__ */ is((v) => isErr(v) && v.error !== "#N/A"),
+  ISNA: /* @__PURE__ */ is((v) => isErr(v) && v.error === "#N/A"),
+  ISEVEN: /* @__PURE__ */ parity(false),
+  ISODD: /* @__PURE__ */ parity(true),
   ISREF: { min: 1, max: 1, args: ["value"], fn: ([v]) => v !== undefined && isRef(v) },
   ISFORMULA: {
     min: 1,

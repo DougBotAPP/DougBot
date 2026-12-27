@@ -22,6 +22,7 @@ import type { LegalDocument, LegalKind } from "./types";
 import { legalZhHans } from "./zh-Hans";
 
 export { type LegalInline, legalInline } from "./inline";
+export { loadLegalDocument } from "./lazy";
 export type { LegalBlock, LegalDocument, LegalKind, LegalSection } from "./types";
 
 const BY_LOCALE: Record<AppLocale, Partial<Record<LegalKind, LegalDocument>>> = {
@@ -41,14 +42,21 @@ const BY_LOCALE: Record<AppLocale, Partial<Record<LegalKind, LegalDocument>>> = 
   ru: legalRu,
 };
 
+function collectLegal(
+  kind: LegalKind,
+): Partial<Record<AppLocale, LegalDocument>> & Record<"en" | "pt-BR", LegalDocument> {
+  const out: Partial<Record<AppLocale, LegalDocument>> = {};
+  for (const code of Object.keys(BY_LOCALE) as AppLocale[]) {
+    const doc = BY_LOCALE[code][kind];
+    if (doc) out[code] = doc;
+  }
+  return out as Partial<Record<AppLocale, LegalDocument>> & Record<"en" | "pt-BR", LegalDocument>;
+}
+
 /** Each page in every language that has it (English always). */
 export const legalDocuments = {
-  terms: Object.fromEntries(
-    Object.entries(BY_LOCALE).flatMap(([code, docs]) => (docs.terms ? [[code, docs.terms]] : [])),
-  ) as Partial<Record<AppLocale, LegalDocument>> & Record<"en" | "pt-BR", LegalDocument>,
-  privacy: Object.fromEntries(
-    Object.entries(BY_LOCALE).flatMap(([code, docs]) => (docs.privacy ? [[code, docs.privacy]] : [])),
-  ) as Partial<Record<AppLocale, LegalDocument>> & Record<"en" | "pt-BR", LegalDocument>,
+  terms: /* @__PURE__ */ collectLegal("terms"),
+  privacy: /* @__PURE__ */ collectLegal("privacy"),
 };
 
 /** The page in `locale`, or in English where that language has none. */

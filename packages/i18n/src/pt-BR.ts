@@ -9,4 +9,4 @@ import { mergeLocaleTrees } from "./tree";
  * Rules (docs/design/design-system/README.md): short sentences, active voice,
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
-export const ptBR = mergeLocaleTrees(ptBRBoot, ptBRRest) satisfies LocaleStrings;
+export const ptBR = /* @__PURE__ */ mergeLocaleTrees(ptBRBoot, ptBRRest) satisfies LocaleStrings;

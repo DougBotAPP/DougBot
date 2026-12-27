@@ -12,7 +12,7 @@ import type { FnSpec } from "./spec";
 import { STATS } from "./stats";
 import { TEXT } from "./text";
 
-export const FUNCTIONS: Readonly<Record<string, FnSpec>> = Object.freeze({
+export const FUNCTIONS: Readonly<Record<string, FnSpec>> = /* @__PURE__ */ Object.freeze({
   ...MATH,
   ...STATS,
   ...LOGIC,

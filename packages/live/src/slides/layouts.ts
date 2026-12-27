@@ -66,18 +66,34 @@ export const FALLBACK_SLOTS = { title: TITLE, body: BODY } as const;
 export const HEADLINE_ROLES: readonly SlideRole[] = ["title", "number", "quote"];
 export const MAIN_TEXT_ROLES: readonly SlideRole[] = ["body", "subtitle", "caption"];
 
-/** The text slot of a layout that takes a slide's headline, or its main text. */
-export function slotFor(layout: SlideLayout, part: "title" | "body"): (LayoutSlot & { type: "text" }) | null {
-  const roles = part === "title" ? HEADLINE_ROLES : MAIN_TEXT_ROLES;
-  for (const role of roles) {
-    const slot = LAYOUTS[layout].find((s): s is LayoutSlot & { type: "text" } => s.type === "text" && s.role === role);
-    if (slot) return slot;
+type TextSlot = LayoutSlot & { type: "text" };
+
+function buildSlotIndex(): Record<SlideLayout, { title: TextSlot | null; body: TextSlot | null }> {
+  const find = (slots: readonly LayoutSlot[], roles: readonly SlideRole[]): TextSlot | null => {
+    for (const role of roles) {
+      for (const s of slots) {
+        if (s.type === "text" && s.role === role) return s;
+      }
+    }
+    return null;
+  };
+  const out = {} as Record<SlideLayout, { title: TextSlot | null; body: TextSlot | null }>;
+  for (const key of Object.keys(LAYOUTS) as SlideLayout[]) {
+    const slots = LAYOUTS[key];
+    out[key] = { title: find(slots, HEADLINE_ROLES), body: find(slots, MAIN_TEXT_ROLES) };
   }
-  return null;
+  return out;
+}
+
+const SLOTS_BY_LAYOUT = /* @__PURE__ */ buildSlotIndex();
+
+/** The text slot of a layout that takes a slide's headline, or its main text. */
+export function slotFor(layout: SlideLayout, part: "title" | "body"): TextSlot | null {
+  return SLOTS_BY_LAYOUT[layout][part];
 }
 
 /** The family a role belongs to: when a slide changes layout, a text moves to a slot of the same family. */
 export function roleFamily(role: SlideRole): "headline" | "main" | "second" {
-  if (HEADLINE_ROLES.includes(role)) return "headline";
+  if (role === "title" || role === "number" || role === "quote") return "headline";
   return role === "body2" ? "second" : "main";
 }

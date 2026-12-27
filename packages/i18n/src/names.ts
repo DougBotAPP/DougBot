@@ -1,5 +1,13 @@
 /** The app's own starter names (`newAgent.roles.*.agent`) that are feminine without ending in "a". */
-const FEMININE = new Set(["iris"]);
+const FEMININE = /* @__PURE__ */ new Set(["iris"]);
+const DIACRITICS = /[̀-ͯ]/g;
+
+function isAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
 
 /**
  * An agent's grammatical gender, for the languages whose sentences agree with it ("a Ada", "o Theo", she/he) and for
@@ -8,6 +16,7 @@ const FEMININE = new Set(["iris"]);
  * feminine and ends otherwise ("Beatriz") reads as masculine. One rule for the apps and the server.
  */
 export function isFeminineName(name: string) {
-  const plain = name.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const trimmed = name.trim();
+  const plain = (isAscii(trimmed) ? trimmed : trimmed.normalize("NFD").replace(DIACRITICS, "")).toLowerCase();
   return plain.endsWith("a") || FEMININE.has(plain);
 }
