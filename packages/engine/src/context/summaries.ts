@@ -1,5 +1,6 @@
 import type { ErrorReporter, PubSub, SearchIndexResolver } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lt, schema } from "@dougbot/db";
+import { caches } from "../cache";
 import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import { createLlmJudge, type Judge } from "../judge";
@@ -58,11 +59,15 @@ export async function resolveSummaryModel(
   deps: Pick<ContextDeps, "db" | "summaryModel" | "cheapModels">,
   orgId: string,
 ) {
-  const [row] = await deps.db
-    .select({ model: organizationSettings.summaryModel })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  if (row?.model) return row.model;
+  // Cached with the org's default keys (`invalidateDefaults` drops `${orgId}:default:` on any settings/key update).
+  const configured = (await caches.credentials.getOrLoad(`${orgId}:default:@summary`, async () => {
+    const [row] = await deps.db
+      .select({ model: organizationSettings.summaryModel })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return row?.model ?? null;
+  })) as string | null;
+  if (configured) return configured;
   return cheapModelForOrg(deps.db, orgId, { anthropic: deps.summaryModel, ...deps.cheapModels });
 }
 
@@ -209,12 +214,17 @@ export async function maybeQueueSummaryAhead(
     historyMessages: number;
     maxMessages: number;
     lastShownAt?: Date | null;
+    /** Already-fetched current thread summary, avoiding a duplicate DB read when the caller has it. */
+    currentSummary?: Pick<ContextItem, "id" | "coversUntil"> | null;
   },
 ): Promise<boolean> {
   if (input.maxMessages <= 0) return false;
   const threshold = Math.max(1, Math.floor(input.maxMessages * SUMMARIZE_AHEAD_SHARE));
   if (input.historyMessages < threshold) return false;
-  const current = await currentThreadSummary(db, input.orgId, input.threadRootId);
+  const current =
+    input.currentSummary !== undefined
+      ? input.currentSummary
+      : await currentThreadSummary(db, input.orgId, input.threadRootId);
   if (current?.coversUntil && input.lastShownAt && current.coversUntil >= input.lastShownAt) return false;
   return enqueue(db, {
     orgId: input.orgId,

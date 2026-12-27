@@ -468,8 +468,22 @@ export function presentTools(
       }),
     );
     const later = tools.filter((t) => !now.has(t));
-    // The core tool definitions form the provider's cached prefix across questions and actions.
-    const shown = withDirectories([...now], sensitive, tools);
+    // Two-tier core stability: non-deferrable Tier-1 core tools first, then DEFER_FOR_ANSWER Tier-2 core tools
+    // (each tier sorted by name), followed by dynamically loaded group tools. Keeps :answer cold turns as a prefix
+    // of full turns and keeps all core tools contiguous ahead of any dynamic group across every provider.
+    const tier1: ToolDefinition[] = [];
+    const tier2: ToolDefinition[] = [];
+    const dynamic: ToolDefinition[] = [];
+    for (const t of now) {
+      const tier = toolStabilityTier(t);
+      if (tier === 1) tier1.push(t);
+      else if (tier === 2) tier2.push(t);
+      else dynamic.push(t);
+    }
+    const byName = (a: ToolDefinition, b: ToolDefinition) => a.name.localeCompare(b.name);
+    tier1.sort(byName);
+    tier2.sort(byName);
+    const shown = withDirectories([...tier1, ...tier2, ...dynamic], sensitive, tools);
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
@@ -771,17 +785,29 @@ export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connection
   !RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name));
 
 /**
- * A core tool whose definition is the same in every run of the agent (`ToolSpec.stable`, the cached start of the
- * tool list): not the on-demand pair (it names what isn't loaded) nor `pass` (only a run nobody called gets it).
+ * A core tool whose definition stays constant across turns (`ToolSpec.stable`, placed first before any dynamic group):
+ * includes both Tier-1 non-deferrable core tools and Tier-2 `DEFER_FOR_ANSWER` core tools so all core tools stay
+ * contiguous ahead of dynamically loaded groups across all providers and exceed provider cache minimums. Excludes the
+ * on-demand directory pair (its catalog text varies with loaded groups), `pass` and ephemeral live-call stage tools.
  */
 export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   isCore(tool) &&
-  !canDeferForAnswer(tool) &&
   tool.name !== ON_DEMAND_FIND &&
   tool.name !== ON_DEMAND_USE &&
   tool.name !== PASS_TOOL &&
   tool.name !== "share_call_screen" &&
   tool.name !== "show_call_file";
+
+/**
+ * Two-tier core stability rank:
+ * - `1`: non-deferrable core tools (present on both `:answer` cold turns and full turns)
+ * - `2`: `DEFER_FOR_ANSWER` core tools (present on all full turns; deferred on `:answer` turns)
+ * - `0`: dynamic or situational tools (`find_tools`, `use_tool`, `pass`, live-call stage, non-core groups)
+ */
+export const toolStabilityTier = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">): 0 | 1 | 2 => {
+  if (!isStableTool(tool)) return 0;
+  return canDeferForAnswer(tool) ? 2 : 1;
+};
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";

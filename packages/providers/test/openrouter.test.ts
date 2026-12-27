@@ -367,6 +367,47 @@ describe("OpenRouter adapter (Chat Completions, scripted transport)", () => {
     ]);
   });
 
+  test("EXPLICIT_CACHE models place Slot #4 moving breakpoint on the trailing tool/user turn within 4 breakpoints", async () => {
+    setOpenRouterModels(models());
+    for (const model of ["qwen/qwen3-max", "deepseek/deepseek-v3.2"]) {
+      const { fetcher, requests } = scripted({ body: sse([delta({ content: "done" }, "stop")]) });
+      await call(
+        {
+          model,
+          system: [
+            { text: "org", cache: true },
+            { text: "agent", cache: true },
+            { text: "extra", cache: true },
+          ],
+          messages: [
+            { role: "user", content: "earlier" },
+            { role: "assistant", content: "ok" },
+            { role: "user", content: "check repo" },
+            { role: "assistant", content: [{ type: "tool_use", id: "c1", name: "read_file", input: { p: "a" } }] },
+            { role: "user", content: [{ type: "tool_result", toolUseId: "c1", content: "result 1" }] },
+            { role: "assistant", content: [{ type: "tool_use", id: "c2", name: "read_file", input: { p: "b" } }] },
+            { role: "user", content: [{ type: "tool_result", toolUseId: "c2", content: "result 2" }] },
+          ],
+          notes: { at: 2, text: "# This turn" },
+        },
+        fetcher,
+      ).result;
+      const body = requests[0]?.body as { messages: { role: string; content: unknown }[] };
+      const totalBps = (JSON.stringify(body).match(/"cache_control"/g) ?? []).length;
+      expect(totalBps).toBe(4);
+      // 2 latest system blocks + 1 history end + 1 trailing tool result = 4.
+      expect(body.messages[0]?.content).toEqual([
+        { type: "text", text: "org" },
+        { type: "text", text: "agent", cache_control: { type: "ephemeral" } },
+        { type: "text", text: "extra", cache_control: { type: "ephemeral" } },
+      ]);
+      // Earlier tool result stays plain; trailing tool result carries the moving breakpoint.
+      const toolMsgs = body.messages.filter((m) => m.role === "tool");
+      expect(toolMsgs[0]?.content).toBe("result 1");
+      expect(toolMsgs[1]?.content).toEqual([{ type: "text", text: "result 2", cache_control: { type: "ephemeral" } }]);
+    }
+  });
+
   test("the reply: text deltas, tool calls by index, merged reasoning, the answering model, split usage and OpenRouter's cost", async () => {
     setOpenRouterModels(models());
     const { fetcher } = scripted({

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { asc, eq, schema } from "@dougbot/db";
+import { asc, countQueries, eq, schema } from "@dougbot/db";
 import {
   type ContentBlock,
   contextLimitsFor,
@@ -16,11 +16,19 @@ import {
   createJobHandlers,
   currentThreadSummary,
   drainOutbox,
+  enableCaches,
+  insertMessage,
   type Judge,
+  markOrgResource,
   maybeQueueSummaryAhead,
+  missionOfThread,
   postPersonMessage,
+  resolveSummaryModel,
   SUMMARIZE_AHEAD_JOB,
+  startOrJoinRun,
+  statusCandidates,
   type ToolSource,
+  updateOrgSettings,
 } from "../src";
 import {
   CHARS_PER_TOKEN,
@@ -341,5 +349,73 @@ describe("in a run", () => {
     );
     expect(summaryCall).toBeDefined();
     expect(String(summaryCall?.request.messages[0]?.content)).toContain(`[id:${root.id}]`);
+
+    // Passing the already-fetched currentSummary skips the duplicate currentThreadSummary query completely.
+    const { result: queuedAgain, queries } = await countQueries(() =>
+      maybeQueueSummaryAhead(f.db, {
+        orgId: f.org.id,
+        threadRootId: root.id,
+        historyMessages: 4,
+        maxMessages: 4,
+        lastShownAt: summary?.coversUntil ?? new Date(),
+        currentSummary: summary,
+      }),
+    );
+    expect(queuedAgain).toBe(false);
+    expect(queries).toBe(0);
+  });
+
+  test("warm-path caches: resolveSummaryModel caches settings and invalidates on update; missionOfThread and statusCandidates skip missions queries for orgs with no missions", async () => {
+    enableCaches(true);
+    try {
+      f = await setup();
+      // Warm resolveSummaryModel once, then verify warm calls run 0 SQL queries.
+      expect(await resolveSummaryModel(f.context, f.org.id)).toBe("claude-haiku-5-5");
+      const warmSummaryModel = await countQueries(() => resolveSummaryModel(f.context, f.org.id));
+      expect(warmSummaryModel.result).toBe("claude-haiku-5-5");
+      expect(warmSummaryModel.queries).toBe(0);
+
+      // Updating org settings invalidates the cached summaryModel immediately.
+      await updateOrgSettings(f.db, f.owner.id, f.org.id, { summaryModel: "claude-sonnet-5-5" });
+      expect(await resolveSummaryModel(f.context, f.org.id)).toBe("claude-sonnet-5-5");
+
+      const root = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "person", userId: f.owner.id },
+        body: "@dev oi",
+      });
+      const started = await startOrJoinRun(f.db, root, f.agent.id, "mention");
+      if (!started || !("created" in started)) throw new Error("expected run");
+      const run = started.created;
+
+      // First probe learns the org has no missions; warm calls to missionOfThread and statusCandidates run 0 mission queries.
+      expect(await missionOfThread(f.db, f.org.id, run.threadRootId)).toBeNull();
+      const warmMission = await countQueries(() => missionOfThread(f.db, f.org.id, run.threadRootId));
+      expect(warmMission.result).toBeNull();
+      expect(warmMission.queries).toBe(0);
+      // statusCandidates with triggerMeta + cached channel runs 0 DB queries on warm turn.
+      await statusCandidates(f.db, { ...run, replyInThread: true }, [], {});
+      const warmStatus = await countQueries(() => statusCandidates(f.db, { ...run, replyInThread: true }, [], {}));
+      expect(warmStatus.queries).toBe(0);
+
+      // Once a mission is created and marked, missionOfThread immediately sees it.
+      await f.db.insert(schema.missions).values({
+        orgId: f.org.id,
+        threadRootId: run.threadRootId,
+        channelId: f.general.id,
+        agentId: f.agent.id,
+        ownerId: f.owner.id,
+        title: "Ship it",
+        goal: "Ship v2",
+        mainSessionId: crypto.randomUUID(),
+        createdBy: f.owner.id,
+      });
+      markOrgResource(f.org.id, "missions");
+      const found = await missionOfThread(f.db, f.org.id, run.threadRootId);
+      expect(found?.title).toBe("Ship it");
+    } finally {
+      enableCaches(false);
+    }
   });
 });

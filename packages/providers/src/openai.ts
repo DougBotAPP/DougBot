@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import type {
   FunctionTool,
   Response,
@@ -28,6 +28,54 @@ import {
   type ToolImage,
   textOf,
 } from "./types";
+
+let openaiSdk: Promise<typeof OpenAI> | null = null;
+let openaiCtor: typeof OpenAI | null = null;
+
+/** Lazily loads `openai` on first OpenAI/OpenRouter call so cold boot skips parsing the SDK. */
+export function loadOpenAI(): Promise<typeof OpenAI> {
+  if (openaiCtor) return Promise.resolve(openaiCtor);
+  openaiSdk ??= import("openai").then(
+    (m) => {
+      openaiCtor = m.default;
+      return m.default;
+    },
+    (error) => {
+      openaiSdk = null;
+      throw error;
+    },
+  );
+  return openaiSdk;
+}
+
+export type OpenAIErrorKind =
+  | "OpenAIError"
+  | "APIError"
+  | "RateLimitError"
+  | "AuthenticationError"
+  | "PermissionDeniedError"
+  | "InternalServerError"
+  | "APIConnectionTimeoutError"
+  | "APIConnectionError"
+  | "APIUserAbortError";
+
+function hasProtoName(error: unknown, name: string): boolean {
+  let proto = error && typeof error === "object" ? Object.getPrototypeOf(error) : null;
+  while (proto && proto !== Object.prototype) {
+    if (proto.constructor?.name === name) return true;
+    proto = Object.getPrototypeOf(proto);
+  }
+  return false;
+}
+
+/** Matches OpenAI SDK error classes without requiring the `openai` package to be eagerly imported. */
+export function isOpenAIError<K extends OpenAIErrorKind>(
+  error: unknown,
+  kind: K,
+): error is InstanceType<(typeof OpenAI)[K]> {
+  if (openaiCtor) return error instanceof openaiCtor[kind];
+  return error instanceof Error && hasProtoName(error, "OpenAIError") && hasProtoName(error, kind);
+}
 
 /**
  * OpenAI over the Responses API, streaming. A client per call with the
@@ -66,8 +114,9 @@ export function createOpenAIProvider(
 ): ModelProvider {
   const id = options.id ?? "openai";
   const muse = options.muse ?? false;
-  const client = (apiKey: string, organization?: string, project?: string) =>
-    new OpenAI({
+  const client = async (apiKey: string, organization?: string, project?: string) => {
+    const OpenAICtor = await loadOpenAI();
+    return new OpenAICtor({
       apiKey,
       baseURL: options.baseURL,
       maxRetries: options.maxRetries ?? 2,
@@ -75,6 +124,7 @@ export function createOpenAIProvider(
       organization: organization ?? null,
       project: project ?? null,
     });
+  };
 
   return {
     id,
@@ -93,7 +143,8 @@ export function createOpenAIProvider(
       /** OpenAI took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
-        const stream = client(apiKey, organization, project).responses.stream(
+        const sdk = await loadOpenAI();
+        const stream = (await client(apiKey, organization, project)).responses.stream(
           {
             model: request.model,
             ...prompt(request, session, { id, muse }),
@@ -143,7 +194,7 @@ export function createOpenAIProvider(
         const response = await stream.finalResponse();
         // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
         if (response.status === "failed") {
-          throw new OpenAI.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
+          throw new sdk.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
         }
         // A stream that just ends hands back what it had so far: never a reply.
         if (response.status === "in_progress" || response.status === "queued")
@@ -355,9 +406,9 @@ export function saidIn(error: InstanceType<typeof OpenAI.APIError>) {
  * stream, the server's own `server_error`), the same words as a reply that broke off (`ProviderError.dropped`).
  */
 export function brokenOff(error: unknown, mapped: ProviderError): ProviderError {
-  if (error instanceof ProviderError || error instanceof OpenAI.APIUserAbortError) return mapped;
+  if (error instanceof ProviderError || isOpenAIError(error, "APIUserAbortError")) return mapped;
   if (mapped.status !== undefined) return mapped;
-  const code = error instanceof OpenAI.APIError ? error.code : undefined;
+  const code = isOpenAIError(error, "APIError") ? error.code : undefined;
   return code && code !== "server_error" ? mapped : droppedReply(mapped.message, mapped.said);
 }
 
@@ -368,7 +419,7 @@ export function brokenOff(error: unknown, mapped: ProviderError): ProviderError 
  */
 export function openAIError(error: unknown): ProviderError {
   if (error instanceof ProviderError) return error;
-  if (error instanceof OpenAI.APIError) {
+  if (isOpenAIError(error, "APIError")) {
     if (error.code === "insufficient_quota") {
       const said = saidIn(error);
       const why = `no prepaid credit left at the provider (429 insufficient_quota)${said ? `: ${said}` : ""}`;
@@ -380,14 +431,14 @@ export function openAIError(error: unknown): ProviderError {
       if (error.code === "server_error") return new ProviderError("provider error", true);
     }
   }
-  if (error instanceof OpenAI.RateLimitError) return new ProviderError("rate limited by provider", true, 429);
-  if (error instanceof OpenAI.AuthenticationError) return new ProviderError("invalid provider API key", false, 401);
-  if (error instanceof OpenAI.PermissionDeniedError) return deniedError(error.code, saidIn(error));
-  if (error instanceof OpenAI.InternalServerError) return new ProviderError("provider error", true, error.status);
-  if (error instanceof OpenAI.APIConnectionTimeoutError) return new ProviderError("provider timed out", true);
-  if (error instanceof OpenAI.APIConnectionError) return new ProviderError("could not reach provider", true);
-  if (error instanceof OpenAI.APIUserAbortError) return new ProviderError("request aborted", false);
-  if (error instanceof OpenAI.APIError) {
+  if (isOpenAIError(error, "RateLimitError")) return new ProviderError("rate limited by provider", true, 429);
+  if (isOpenAIError(error, "AuthenticationError")) return new ProviderError("invalid provider API key", false, 401);
+  if (isOpenAIError(error, "PermissionDeniedError")) return deniedError(error.code, saidIn(error));
+  if (isOpenAIError(error, "InternalServerError")) return new ProviderError("provider error", true, error.status);
+  if (isOpenAIError(error, "APIConnectionTimeoutError")) return new ProviderError("provider timed out", true);
+  if (isOpenAIError(error, "APIConnectionError")) return new ProviderError("could not reach provider", true);
+  if (isOpenAIError(error, "APIUserAbortError")) return new ProviderError("request aborted", false);
+  if (isOpenAIError(error, "APIError")) {
     const what = [error.status ?? "?", error.code].filter(Boolean).join(" ");
     const said = saidIn(error);
     return new ProviderError(
@@ -398,7 +449,7 @@ export function openAIError(error: unknown): ProviderError {
       said,
     );
   }
-  if (error instanceof OpenAI.OpenAIError || error instanceof SyntaxError) {
+  if (isOpenAIError(error, "OpenAIError") || error instanceof SyntaxError) {
     return new ProviderError(`could not read the model's reply: ${error.message}`, true);
   }
   return new ProviderError(error instanceof Error ? error.message : String(error), false);

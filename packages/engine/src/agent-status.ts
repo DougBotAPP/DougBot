@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { LATER_JOB } from "./brakes";
+import { hasOrgResource } from "./cache";
 import { getChannelCached } from "./channel-cache";
 import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
@@ -595,11 +596,22 @@ export async function statusCandidates(
           .then((r) => r[0] ?? null)
       : null,
     run.threadRootId && (run.replyInThread || run.threadRootId !== run.triggerMessageId)
-      ? db
-          .select({ title: missions.title, agentId: missions.agentId, channelId: missions.channelId })
-          .from(missions)
-          .where(and(eq(missions.orgId, run.orgId), eq(missions.threadRootId, run.threadRootId)))
-          .then((r) => r[0] ?? null)
+      ? hasOrgResource(run.orgId, "missions", async () => {
+          const [row] = await db
+            .select({ id: missions.id })
+            .from(missions)
+            .where(eq(missions.orgId, run.orgId))
+            .limit(1);
+          return Boolean(row);
+        }).then((any) =>
+          any
+            ? db
+                .select({ title: missions.title, agentId: missions.agentId, channelId: missions.channelId })
+                .from(missions)
+                .where(and(eq(missions.orgId, run.orgId), eq(missions.threadRootId, run.threadRootId as string)))
+                .then((r) => r[0] ?? null)
+            : null,
+        )
       : null,
     triggerMeta !== undefined
       ? { meta: triggerMeta }

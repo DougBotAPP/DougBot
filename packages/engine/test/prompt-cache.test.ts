@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { CODEX_FOLDER_PROTOCOL, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { asc, eq, schema } from "@dougbot/db";
-import { createAnthropicProvider, type ModelRequest } from "@dougbot/providers";
+import { createAnthropicProvider, type ModelRequest, stableToolsFirst, type ToolSpec } from "@dougbot/providers";
 import {
+  ANSWER_TOOLS,
   addRunStep,
   type Brain,
   type BrainTurn,
@@ -11,8 +12,11 @@ import {
   createJobHandlers,
   drainOutbox,
   grantScopes,
+  isStableTool,
   type MachineStatus,
   postPersonMessage,
+  presentTools,
+  type ToolDefinition,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -86,20 +90,125 @@ test("API brain: core tools first and cached for an hour whatever group loads; t
   const hour = { type: "ephemeral", ttl: "1h" };
   for (const body of [a, b]) {
     const tools = body.tools as Record<string, unknown>[];
-    const at = tools.findIndex((t) => t.cache_control);
-    // The stable tools are the start of the list, the breakpoint on the last of them.
-    expect(at).toBe(stable(greeting).length - 1);
-    expect(tools[at]?.cache_control).toEqual(hour);
+    // Minimal test catalog (< 1,024 tok stable tools) and base turns never emit a dead tool breakpoint,
+    // preserving both org-shared system[1] and agent-settled system[3] even on multi-message turns.
+    expect(tools.some((t) => t.cache_control)).toBe(false);
     const marks = (body.system as Record<string, unknown>[]).filter((s) => s.cache_control);
-    // With history before the trigger (the second run), its end takes the organization's breakpoint (token-trim B8).
-    expect(marks.map((s) => s.cache_control)).toEqual(body === a ? [hour, hour] : [hour]);
-    // The conversation's automatic breakpoint stays at 5 minutes: 4 in all.
+    expect(marks.map((s) => s.cache_control)).toEqual([hour, hour]);
+    // The conversation's automatic breakpoint stays at 5 minutes: <= 4 in all.
     expect(body.cache_control).toEqual({ type: "ephemeral" });
   }
-  // Loading the Issues group changed none of the bytes up to the tools' breakpoint.
+  // All core tools (including DEFER_FOR_ANSWER ones like remember/expand) stay contiguous ahead of list_issues.
+  expect(stable(greeting)).toContain("remember");
+  expect(stable(greeting)).toContain("expand");
+  // Loading the Issues group changed none of the bytes up to the end of the stable core tools.
   const upTo = (body: Record<string, unknown>) =>
     JSON.stringify((body.tools as unknown[]).slice(0, stable(greeting).length));
   expect(upTo(b)).toBe(upTo(a));
+});
+
+test("two-tier core stability: core tools stay contiguous ahead of wiki+drive, :answer stays a prefix, and system[1] is preserved on base turns", async () => {
+  const mk = (name: string, scope: string, pad = 650): ToolDefinition => ({
+    name,
+    description: `${name} description ${"x".repeat(pad)}`,
+    inputSchema: { type: "object", properties: { q: { type: "string" } } },
+    scope,
+    execute: async () => ({ content: "ok" }),
+  });
+  const catalog: ToolDefinition[] = [
+    // Tier-1 non-deferrable core
+    mk("search_context", "context:read"),
+    mk("web_fetch", ""),
+    mk("web_search", ""),
+    // Tier-2 DEFER_FOR_ANSWER core (21 realistic core tools so total stable > 4,096 tok)
+    mk("ask_agent", ""),
+    mk("ask_choices", ""),
+    mk("ask_user", ""),
+    mk("create_skill", "skills:write"),
+    mk("expand", ""),
+    mk("follow_up", ""),
+    mk("post_message", ""),
+    mk("post_update", ""),
+    mk("react", ""),
+    mk("read_wiki_page", "wiki:read"),
+    mk("remember", "memory:write"),
+    mk("request_approval", ""),
+    mk("request_connection", ""),
+    mk("request_permission", ""),
+    mk("save_how_to", "memory:write"),
+    mk("say_now", ""),
+    mk("search_wiki", "wiki:read"),
+    mk("send_dm", ""),
+    mk("show_block", ""),
+    mk("tell_agent", ""),
+    mk("vault_list", ""),
+    // Dynamic groups that previously interleaved alphabetically before 19 core tools
+    mk("create_wiki_page", "wiki:write", 100),
+    mk("update_wiki_page", "wiki:write", 100),
+    mk("list_artifacts", "drive:read", 100),
+    mk("read_artifact", "drive:read", 100),
+  ];
+
+  const answer = presentTools(catalog, undefined, [ANSWER_TOOLS]);
+  const base = presentTools(catalog, undefined, []);
+  const wikiDrive = presentTools(catalog, undefined, ["wiki", "drive"]);
+
+  // (c) :answer cold-turn prefix compatibility: Tier-1 core tools come first in presentTools across all modes.
+  const answerCore = answer.filter(isStableTool).map((t) => t.name);
+  expect(answerCore).toEqual(["search_context", "web_fetch", "web_search"]);
+  expect(base.slice(0, answerCore.length).map((t) => t.name)).toEqual(answerCore);
+  expect(wikiDrive.slice(0, answerCore.length).map((t) => t.name)).toEqual(answerCore);
+
+  // (b) All 24 core tools stay contiguous ahead of wiki+drive across all 11+ providers (via stableToolsFirst).
+  const toSpecs = (ts: ToolDefinition[]): ToolSpec[] =>
+    ts.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      ...(isStableTool(t) ? { stable: true } : {}),
+    }));
+  const baseWire = stableToolsFirst(toSpecs(base));
+  const wikiWire = stableToolsFirst(toSpecs(wikiDrive));
+  expect(baseWire.filter((t) => t.stable)).toHaveLength(24);
+  expect(wikiWire.slice(0, 24).map((t) => t.name)).toEqual(baseWire.slice(0, 24).map((t) => t.name));
+  // create_wiki_page is pushed AFTER all 24 core tools instead of interleaving before expand/remember/etc.
+  expect(wikiWire.findIndex((t) => t.name === "create_wiki_page")).toBeGreaterThanOrEqual(24);
+
+  const req = (tools: ToolSpec[]): ModelRequest => ({
+    model: "claude-opus-5-6",
+    system: [
+      { text: "# Conduct\nrules" },
+      { text: "# Organization\nAcme", cache: true },
+      { text: "You are Dev." },
+      { text: "# What you can do", cache: true },
+    ],
+    messages: [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: "now" },
+    ],
+    notes: { at: 2, text: "# This turn" },
+    tools,
+    cacheTtl: "1h",
+    maxTokens: 100,
+  });
+
+  // (a) Multi-message base turn: no redundant tool breakpoint, org-shared system[1] IS preserved!
+  const baseBody = await anthropicBody(req(toSpecs(base)));
+  expect((baseBody.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
+  expect((baseBody.system as Record<string, unknown>[])[1]?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  expect((baseBody.system as Record<string, unknown>[])[3]?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+
+  // (d) :answer turn (3 tools < 4,096 tok): never emits a dead tool breakpoint.
+  const answerBody = await anthropicBody(req(toSpecs(answer)));
+  expect((answerBody.tools as Record<string, unknown>[]).some((t) => t.cache_control)).toBe(false);
+  expect((answerBody.system as Record<string, unknown>[])[1]?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+
+  // Dynamic group loaded with >= 4,096 tok stable core: live breakpoint lands on tools[23].
+  const wikiBody = await anthropicBody(req(toSpecs(wikiDrive)));
+  const wikiTools = wikiBody.tools as Record<string, unknown>[];
+  expect(wikiTools.findIndex((t) => t.cache_control)).toBe(23);
+  expect(wikiTools[23]?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
 });
 
 test("computer brain: one system text per session, recent work and where it starts read per turn, the message once", async () => {

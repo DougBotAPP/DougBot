@@ -705,7 +705,9 @@ import {
   SUPPLIED_TEXT_TOOLS,
   textReplyMenu,
   toolGroupKey,
+  toolStabilityTier,
   turnMeans,
+  withoutDirectories,
 } from "./tools/directory";
 import { driveRequest } from "./tools/drive-request";
 import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
@@ -4110,6 +4112,7 @@ async function executeRunInner(
             historyMessages: context.stats.threadMessages,
             maxMessages: deps.contextMessages,
             lastShownAt: context.stats.lastShownAt,
+            currentSummary: current,
           }),
         );
       }
@@ -11483,14 +11486,23 @@ function brainTurnOf(
       }));
     },
     // Codex uses these names to refresh its MCP list when a later turn needs more tools.
-    tools: (plan.kind === "model"
-      ? menu
-      : t.focusedCatalog
-        ? tools.filter((d) => focusedDirect(d.name, !!t.failureReport))
-        : t.answerCatalog
-          ? menu.filter((d) => answerDirect(d.name))
-          : tools
-    ).map((d) => (isStableTool(d) ? { ...brainToolOf(d), stable: true } : brainToolOf(d))),
+    tools: (() => {
+      const selected =
+        plan.kind === "model"
+          ? menu
+          : t.focusedCatalog
+            ? tools.filter((d) => focusedDirect(d.name, !!t.failureReport))
+            : t.answerCatalog
+              ? menu.filter((d) => answerDirect(d.name))
+              : tools;
+      const tier1Only =
+        t.toolGroups?.some((g) => g === GREETING_TOOLS || g === ANSWER_TOOLS || g === FOCUSED_WORK_TOOLS) ?? false;
+      return selected.map((d) =>
+        (tier1Only ? toolStabilityTier(d) === 1 : isStableTool(d))
+          ? { ...brainToolOf(d), stable: true }
+          : brainToolOf(d),
+      );
+    })(),
     ...(model ? { model } : {}),
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),
@@ -12081,7 +12093,20 @@ export function isParallelReadCall(
   const name = bareName(use.name);
   if (isSayNow(name)) return false;
   const listed = turnTools.find((t) => t.name === name);
-  if (!listed || listed.whyAsks || isSensitive(listed)) return false;
+  if (!listed) {
+    // Direct calls to deferred read tools (e.g. list_artifacts, read_artifact, list_issues, list_events) bypass
+    // `use_tool` and resolve in the gateway against the full catalog; resolve the exact tool behind directories with
+    // the exact same safety guards so independent reads still run in parallel.
+    const deferred = withoutDirectories(turnTools).find((t) => t.name === name);
+    return Boolean(
+      deferred &&
+        !directoryRole(deferred) &&
+        !deferred.whyAsks &&
+        !isSensitive(deferred) &&
+        toolKind(deferred).kind === "read",
+    );
+  }
+  if (listed.whyAsks || isSensitive(listed)) return false;
   const role = directoryRole(listed);
   if (!role) return toolKind(listed).kind === "read";
   if (role.kind === "find") return true;

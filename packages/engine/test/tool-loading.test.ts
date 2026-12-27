@@ -311,10 +311,10 @@ test("tools on demand: core and loaded groups as they are, the rest behind find_
   expect(presentTools(tools()).map((t) => t.name)).toHaveLength(9);
   const shown = presentTools(tools(), undefined, ["issues"]);
   expect(shown.map((t) => t.name)).toEqual([
-    "ask_user",
-    "remember",
     "search_context",
+    "ask_user",
     "read_wiki_page",
+    "remember",
     "create_issue",
     "list_issues",
     "find_tools",

@@ -283,9 +283,16 @@ export function hasOrgResource(orgId: string, resource: string, probe: () => Pro
   return caches.orgResources.getOrLoad(`${orgId}:${resource}`, probe) as Promise<boolean>;
 }
 
-/** Clears an org-resource presence flag so the next check sees newly inserted rows. */
+/**
+ * Marks an org resource as present. No-op when already known present in this process (avoiding repeated cache
+ * evictions, pub/sub storms, and redundant LIMIT 1 probes on hot paths such as `tool_result` steps); otherwise updates
+ * locally to `true` and notifies peer processes to drop any cached `false`.
+ */
 export function markOrgResource(orgId: string, resource: string): void {
-  caches.orgResources.delete(`${orgId}:${resource}`);
+  if (!enabled) return;
+  const key = `${orgId}:${resource}`;
+  if (caches.orgResources.get(key) === true) return;
+  caches.orgResources.updateAndNotify(key, true);
 }
 
 /**

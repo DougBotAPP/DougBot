@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import type {
   BetaBase64ImageSource,
   BetaContentBlock,
@@ -15,6 +15,7 @@ import {
   type ContentBlock,
   deniedError,
   droppedReply,
+  estimateTokens,
   hasToolImages,
   laidOut,
   type ModelMessage,
@@ -32,6 +33,54 @@ import {
   textOf,
   withoutImages,
 } from "./types";
+
+let anthropicSdk: Promise<typeof Anthropic> | null = null;
+let anthropicCtor: typeof Anthropic | null = null;
+
+/** Lazily loads `@anthropic-ai/sdk` on first Anthropic call so cold boot skips parsing the SDK. */
+function loadAnthropic(): Promise<typeof Anthropic> {
+  if (anthropicCtor) return Promise.resolve(anthropicCtor);
+  anthropicSdk ??= import("@anthropic-ai/sdk").then(
+    (m) => {
+      anthropicCtor = m.default;
+      return m.default;
+    },
+    (error) => {
+      anthropicSdk = null;
+      throw error;
+    },
+  );
+  return anthropicSdk;
+}
+
+type AnthropicErrorKind =
+  | "AnthropicError"
+  | "APIError"
+  | "BadRequestError"
+  | "RateLimitError"
+  | "AuthenticationError"
+  | "PermissionDeniedError"
+  | "InternalServerError"
+  | "APIConnectionTimeoutError"
+  | "APIConnectionError"
+  | "APIUserAbortError";
+
+function hasProtoName(error: unknown, name: string): boolean {
+  let proto = error && typeof error === "object" ? Object.getPrototypeOf(error) : null;
+  while (proto && proto !== Object.prototype) {
+    if (proto.constructor?.name === name) return true;
+    proto = Object.getPrototypeOf(proto);
+  }
+  return false;
+}
+
+function isAnthropicError<K extends AnthropicErrorKind>(
+  error: unknown,
+  kind: K,
+): error is InstanceType<(typeof Anthropic)[K]> {
+  if (anthropicCtor) return error instanceof anthropicCtor[kind];
+  return error instanceof Error && hasProtoName(error, "AnthropicError") && hasProtoName(error, kind);
+}
 
 /** The tool a compatible endpoint gives structured output through: its input is the reply. */
 const STRUCTURED_OUTPUT = "structured_output";
@@ -93,8 +142,9 @@ export function createAnthropicProvider(
 ): ModelProvider {
   const id = options.id ?? "anthropic";
   const { compat } = options;
-  const client = (apiKey: string, workspaceId?: string, baseURL?: string) =>
-    new Anthropic({
+  const client = async (apiKey: string, workspaceId?: string, baseURL?: string) => {
+    const AnthropicCtor = await loadAnthropic();
+    return new AnthropicCtor({
       apiKey,
       baseURL: baseURL ?? options.baseURL,
       maxRetries: options.maxRetries ?? 2,
@@ -102,6 +152,7 @@ export function createAnthropicProvider(
       // Keys not scoped to a workspace must name one on every request.
       ...(workspaceId ? { defaultHeaders: { "anthropic-workspace-id": workspaceId } } : {}),
     });
+  };
 
   return {
     id,
@@ -114,8 +165,9 @@ export function createAnthropicProvider(
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
       const answerSchema = compat ? request.outputSchema : undefined;
+      const markTools = !compat && hasToolBreakpoint(request);
       const tools = [
-        ...toTools(request.tools ?? [], !compat, compat ? undefined : cacheControl(request)),
+        ...toTools(request.tools ?? [], !compat, markTools ? cacheControl(request) : undefined),
         ...(answerSchema
           ? [
               {
@@ -144,18 +196,37 @@ export function createAnthropicProvider(
           ...(fallback ? ["server-side-fallback-2026-07-01"] : []),
           ...(bind ? [THINKING_BINDING_BETA] : []),
         ];
+        // Another company's endpoint (DeepSeek, Kimi, Z.ai, MiniMax) isn't trusted to take images, unless it says it does.
+        const messages = toMessageParams(
+          textOnly ? withoutImages(request.messages, request.model) : request.messages,
+          id,
+          withThinking,
+          // Anthropic behind a compatible endpoint refuses a 1-hour breakpoint after the system's 5-minute ones.
+          compat ? undefined : cacheControl(request),
+        );
+        // Claude behind a compatible endpoint (`commandcode:claude-*`, `custom:*claude*` / Bedrock) doesn't take
+        // top-level automatic caching: place a moving 5-minute breakpoint on the trailing user message (e.g.
+        // `tool_result` turns) so multi-step tool loops cache incrementally instead of re-billing O(N²).
+        // Non-Claude compatible models cache prefixes automatically on the server and keep their exact wire shape.
+        if (
+          compat &&
+          /claude/i.test(request.model) &&
+          messages.length > 1 &&
+          countMessageBreakpoints(messages) < MAX_BREAKPOINTS
+        ) {
+          markLastUserMessage(messages);
+        }
+        const systemBreakpoints = compat
+          ? {
+              control: { type: "ephemeral" as const },
+              max: Math.max(0, MAX_BREAKPOINTS - countMessageBreakpoints(messages)),
+            }
+          : room(request, markTools);
         return {
           model: request.model,
           max_tokens: request.maxTokens,
-          system: toSystem(request, compat ? undefined : room(request)),
-          // Another company's endpoint (DeepSeek, Kimi, Z.ai, MiniMax) isn't trusted to take images, unless it says it does.
-          messages: toMessageParams(
-            textOnly ? withoutImages(request.messages, request.model) : request.messages,
-            id,
-            withThinking,
-            // Anthropic behind a compatible endpoint refuses a 1-hour breakpoint after the system's 5-minute ones.
-            compat ? undefined : cacheControl(request),
-          ),
+          system: toSystem(request, systemBreakpoints),
+          messages,
           ...(compat ? {} : { cache_control: { type: "ephemeral" as const } }),
           ...(tools.length > 0 ? { tools } : {}),
           ...(forced && thinkingOff ? { tool_choice: { type: "any" as const } } : {}),
@@ -184,7 +255,7 @@ export function createAnthropicProvider(
       // Pre-warm (`maxTokens` 0): the API writes the prompt to the cache and answers nothing, billing no output.
       if (request.maxTokens === 0 && !compat) {
         try {
-          const message = await client(apiKey, workspaceId, baseURL).beta.messages.create(
+          const message = await (await client(apiKey, workspaceId, baseURL)).beta.messages.create(
             { ...params(true), max_tokens: 0, stream: false },
             { signal: request.signal },
           );
@@ -200,7 +271,7 @@ export function createAnthropicProvider(
         }
       }
       const call = async (withThinking: boolean): Promise<ModelResult> => {
-        const stream = client(apiKey, workspaceId, baseURL).beta.messages.stream(params(withThinking), {
+        const stream = (await client(apiKey, workspaceId, baseURL)).beta.messages.stream(params(withThinking), {
           signal: request.signal,
         });
         stream.on("streamEvent", (event) => {
@@ -287,7 +358,7 @@ export function createAnthropicProvider(
       : {
           async countTokens(request: ModelRequest, { apiKey, workspaceId }: { apiKey: string; workspaceId?: string }) {
             try {
-              const result = await client(apiKey, workspaceId).beta.messages.countTokens({
+              const result = await (await client(apiKey, workspaceId)).beta.messages.countTokens({
                 model: request.model,
                 system: toSystem(request),
                 messages: toMessageParams(request.messages, id),
@@ -313,13 +384,73 @@ type CacheControl = { type: "ephemeral"; ttl?: "1h" };
 const cacheControl = (request: ModelRequest): CacheControl =>
   request.cacheTtl === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
 
+/** Static on-demand directory tools present on base turns: not a dynamically loaded tool group. */
+const STATIC_DIRECTORY_TOOLS = new Set(["find_tools", "use_tool"]);
+
+/** Minimum cacheable prefix length (tokens) enforced by Anthropic prompt caching per Claude family. */
+function minCacheTokens(model: string): number {
+  if (/(?:opus-4-[01]\b|opus-4$|sonnet-(?:3|4(?:-5)?|5-5))/i.test(model)) return 1024;
+  if (/sonnet/i.test(model)) return 2048;
+  if (/haiku-3/i.test(model)) return 2048;
+  if (/haiku|opus|fable/i.test(model)) return 4096;
+  return 1024;
+}
+
+function stableToolTokens(tools: readonly ToolSpec[]): number {
+  let chars = 0;
+  for (const t of tools) {
+    if (!t.stable) continue;
+    // Measure the serialized wire tool object (keys + eager_input_streaming + JSON schema), matching `promptChars`.
+    chars += JSON.stringify({
+      name: t.name,
+      description: t.description,
+      input_schema: t.inputSchema,
+      eager_input_streaming: true,
+    }).length;
+  }
+  return estimateTokens(chars);
+}
+
+/**
+ * Whether the stable tools prefix warrants a dedicated Anthropic cache breakpoint:
+ * - Requires cumulative stable tool tokens to meet the model's minimum cache threshold so dead breakpoints are
+ *   never emitted.
+ * - Always placed when a dynamic (non-stable) tool group beyond `find_tools`/`use_tool` is loaded.
+ * - On base turns (only static `find_tools`/`use_tool` after the stable core), placed only when a spare breakpoint
+ *   slot remains after automatic + history + marked system blocks, warming the core-tool prefix for subsequent
+ *   dynamic-group turns without ever evicting org-shared `system[1]` on multi-message turns.
+ */
+function hasToolBreakpoint(request: ModelRequest): boolean {
+  const tools = request.tools;
+  if (!tools?.length) return false;
+  let hasStable = false;
+  let hasNonStable = false;
+  let hasDynamic = false;
+  for (const t of tools) {
+    if (t.stable) hasStable = true;
+    else {
+      hasNonStable = true;
+      if (!STATIC_DIRECTORY_TOOLS.has(t.name)) hasDynamic = true;
+    }
+  }
+  if (!hasStable || !hasNonStable) return false;
+  if (stableToolTokens(tools) < minCacheTokens(request.model)) return false;
+  if (hasDynamic) return true;
+  const hasHistoryBreakpoint = request.messages.some(
+    (m) => typeof m.content !== "string" && m.content.some((b) => b.type === "text" && b.cache),
+  );
+  const markedSystem =
+    typeof request.system === "string" ? 1 : request.system.filter((b) => b.text.length > 0 && b.cache).length;
+  return MAX_BREAKPOINTS - 1 - (hasHistoryBreakpoint ? 1 : 0) - markedSystem >= 1;
+}
+
 /** The system's breakpoints: what is left after the automatic one, the stable tools' one and the history's. */
-const room = (request: ModelRequest) => ({
+const room = (request: ModelRequest, markTools = hasToolBreakpoint(request)) => ({
   control: cacheControl(request),
   max:
     MAX_BREAKPOINTS -
     1 -
-    (request.tools?.some((t) => t.stable) ? 1 : 0) -
+    (markTools ? 1 : 0) -
     (request.messages.some((m) => typeof m.content !== "string" && m.content.some((b) => b.type === "text" && b.cache))
       ? 1
       : 0),
@@ -332,11 +463,19 @@ const room = (request: ModelRequest) => ({
 function toSystem(request: ModelRequest, breakpoints?: { control: CacheControl; max: number }): BetaTextBlockParam[] {
   const control = breakpoints?.control ?? { type: "ephemeral" as const };
   if (typeof request.system === "string") {
-    return [{ type: "text", text: request.system, cache_control: control }];
+    return [
+      {
+        type: "text",
+        text: request.system,
+        ...(breakpoints && breakpoints.max <= 0 ? {} : { cache_control: control }),
+      },
+    ];
   }
   const blocks = request.system.filter((b) => b.text.length > 0);
   const marked = blocks.filter((b) => b.cache);
-  const kept = new Set(breakpoints ? marked.slice(Math.max(0, marked.length - breakpoints.max)) : marked);
+  const kept = new Set(
+    breakpoints ? (breakpoints.max > 0 ? marked.slice(Math.max(0, marked.length - breakpoints.max)) : []) : marked,
+  );
   return blocks.map((b) => ({
     type: "text" as const,
     text: b.text,
@@ -446,9 +585,57 @@ function fromContentBlock(block: BetaContentBlock, provider: string): ContentBlo
   return { type: "opaque", provider, data: block as unknown as Record<string, unknown> };
 }
 
+function countMessageBreakpoints(messages: readonly BetaMessageParam[]): number {
+  let count = 0;
+  for (const m of messages) {
+    if (typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if ("cache_control" in b && b.cache_control != null) count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Attaches a 5-minute `cache_control` breakpoint to the last cacheable block of the last `user` message
+ * unless that message already carries one (e.g. history end before per-turn notes). Returns whether a
+ * breakpoint was attached.
+ */
+function markLastUserMessage(messages: BetaMessageParam[]): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== "user") continue;
+    if (typeof m.content === "string") {
+      if (!m.content) return false;
+      messages[i] = {
+        role: "user",
+        content: [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }],
+      };
+      return true;
+    }
+    if (m.content.some((b) => "cache_control" in b && b.cache_control != null)) return false;
+    for (let j = m.content.length - 1; j >= 0; j--) {
+      const block = m.content[j];
+      if (!block) continue;
+      if (block.type === "text" && !block.text) continue;
+      if (
+        block.type === "text" ||
+        block.type === "tool_result" ||
+        block.type === "image" ||
+        block.type === "document"
+      ) {
+        m.content[j] = { ...block, cache_control: { type: "ephemeral" } };
+        return true;
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
 /** A 400 about the thinking sent back (a signature it can't verify, a block out of place): worth a call without it. */
 const refusesThinking = (error: unknown) =>
-  error instanceof Anthropic.BadRequestError && /thinking|signature/i.test(error.message);
+  isAnthropicError(error, "BadRequestError") && /thinking|signature/i.test(error.message);
 
 function mapStopReason(reason: string | null): StopReason {
   if (reason === "end_turn" || reason === "max_tokens" || reason === "refusal" || reason === "tool_use") return reason;
@@ -467,8 +654,8 @@ function saidIn(error: InstanceType<typeof Anthropic.APIError>) {
  * it names, and a tool input the model sampled wrong, stay as they are.
  */
 function brokenOff(error: unknown): unknown {
-  if (error instanceof ProviderError || error instanceof Anthropic.APIUserAbortError) return error;
-  if (error instanceof Anthropic.APIError) {
+  if (error instanceof ProviderError || isAnthropicError(error, "APIUserAbortError")) return error;
+  if (isAnthropicError(error, "APIError")) {
     const serverSide = !error.type || error.type === "api_error" || error.type === "overloaded_error";
     if (error.status !== undefined || !serverSide) return error;
   } else if (error instanceof Error && error.message.startsWith("Unable to parse tool parameter JSON")) return error;
@@ -479,14 +666,14 @@ function brokenOff(error: unknown): unknown {
 function toProviderError(error: unknown): ProviderError {
   if (error instanceof ProviderError) return error;
   // Most specific first: rate limits and server errors are worth retrying, bad requests and auth are not.
-  if (error instanceof Anthropic.RateLimitError) return new ProviderError("rate limited by provider", true, 429);
-  if (error instanceof Anthropic.AuthenticationError) return new ProviderError("invalid provider API key", false, 401);
-  if (error instanceof Anthropic.PermissionDeniedError) return deniedError(error.type, saidIn(error));
-  if (error instanceof Anthropic.InternalServerError) return new ProviderError("provider error", true, error.status);
-  if (error instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError("provider timed out", true);
-  if (error instanceof Anthropic.APIConnectionError) return new ProviderError("could not reach provider", true);
-  if (error instanceof Anthropic.APIUserAbortError) return new ProviderError("request aborted", false);
-  if (error instanceof Anthropic.APIError) {
+  if (isAnthropicError(error, "RateLimitError")) return new ProviderError("rate limited by provider", true, 429);
+  if (isAnthropicError(error, "AuthenticationError")) return new ProviderError("invalid provider API key", false, 401);
+  if (isAnthropicError(error, "PermissionDeniedError")) return deniedError(error.type, saidIn(error));
+  if (isAnthropicError(error, "InternalServerError")) return new ProviderError("provider error", true, error.status);
+  if (isAnthropicError(error, "APIConnectionTimeoutError")) return new ProviderError("provider timed out", true);
+  if (isAnthropicError(error, "APIConnectionError")) return new ProviderError("could not reach provider", true);
+  if (isAnthropicError(error, "APIUserAbortError")) return new ProviderError("request aborted", false);
+  if (isAnthropicError(error, "APIError")) {
     const status = error.status;
     const said = saidIn(error);
     // Failed mid-stream with no words: the request was taken, so nothing says it was refused.
@@ -501,7 +688,7 @@ function toProviderError(error: unknown): ProviderError {
     );
   }
   // With eager input streaming a tool input can arrive as unparseable JSON: retrying the turn is the fix.
-  if (error instanceof Anthropic.AnthropicError || error instanceof SyntaxError) {
+  if (isAnthropicError(error, "AnthropicError") || error instanceof SyntaxError) {
     return new ProviderError(`could not read the model's reply: ${error.message}`, true);
   }
   return new ProviderError(error instanceof Error ? error.message : String(error), false);

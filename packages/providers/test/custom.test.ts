@@ -402,6 +402,9 @@ describe("calls", () => {
     expect(other.body).toContain(
       "The picture is not shown to you: this agent's AI (moonshotai.kimi-k2.5) reads text only",
     );
+    // Claude on a custom Anthropic endpoint gets the moving trailing tool_result breakpoint; non-Claude keeps plain blocks.
+    expect(claude.body).toContain('"cache_control":{"type":"ephemeral"}');
+    expect(other.body).not.toContain('"cache_control"');
   });
 
   test("tool calls without an index, or with object arguments, stay apart and readable", async () => {
