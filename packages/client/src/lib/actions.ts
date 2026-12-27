@@ -228,12 +228,15 @@ export function workspaceActionWords(action: string, words: Record<string, strin
 /** A translated sentence's `<b>…</b>` marks as runs, for a surface that draws them itself (React Native has no HTML). */
 export function boldRuns(text: string): { text: string; bold: boolean }[] {
   const out: { text: string; bold: boolean }[] = [];
-  const re = /<b>([\s\S]*?)<\/b>/g;
   let last = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index > last) out.push({ text: text.slice(last, m.index), bold: false });
-    if (m[1]) out.push({ text: m[1], bold: true });
-    last = m.index + m[0].length;
+  while (last < text.length) {
+    const open = text.indexOf("<b>", last);
+    if (open === -1) break;
+    const close = text.indexOf("</b>", open + 3);
+    if (close === -1) break;
+    if (open > last) out.push({ text: text.slice(last, open), bold: false });
+    if (close > open + 3) out.push({ text: text.slice(open + 3, close), bold: true });
+    last = close + 4;
   }
   if (last < text.length) out.push({ text: text.slice(last), bold: false });
   return out;

@@ -20,12 +20,15 @@ type Attrs = Record<string, unknown>;
 /** y-prosemirror names a mark that may overlap itself `name--<hash>`; ours never do, but read both. */
 const HASHED_MARK = /^(.*)--[a-zA-Z0-9+/=]{8}$/;
 
-const markName = (attribute: string) => HASHED_MARK.exec(attribute)?.[1] ?? attribute;
+const markName = (attribute: string) =>
+  attribute.includes("--") ? (HASHED_MARK.exec(attribute)?.[1] ?? attribute) : attribute;
 
 function runOf(text: string, attributes: Attrs | undefined): DocRun {
   const run: DocRun = { text };
   if (!attributes) return run;
-  for (const [attribute, value] of Object.entries(attributes)) {
+  for (const attribute in attributes) {
+    if (!Object.hasOwn(attributes, attribute)) continue;
+    const value = attributes[attribute];
     if (value === null || value === undefined) continue;
     switch (markName(attribute)) {
       case "bold":
@@ -58,32 +61,59 @@ function runOf(text: string, attributes: Attrs | undefined): DocRun {
   return run;
 }
 
+function pushTextRuns(text: Y.XmlText, out: DocRun[]): void {
+  const delta = text.toDelta() as { insert?: unknown; attributes?: Attrs }[];
+  for (let i = 0; i < delta.length; i++) {
+    const op = delta[i];
+    if (op && typeof op.insert === "string" && op.insert) out.push(runOf(op.insert, op.attributes));
+  }
+}
+
 function textRuns(text: Y.XmlText): DocRun[] {
   const runs: DocRun[] = [];
-  for (const op of text.toDelta() as { insert?: unknown; attributes?: Attrs }[]) {
-    if (typeof op.insert === "string" && op.insert) runs.push(runOf(op.insert, op.attributes));
-  }
+  pushTextRuns(text, runs);
   return runs;
+}
+
+function pushInlineRuns(node: Y.XmlElement | Y.XmlFragment, out: DocRun[]): void {
+  const arr = node.toArray();
+  for (let i = 0; i < arr.length; i++) {
+    const child = arr[i];
+    if (child instanceof Y.XmlText) pushTextRuns(child, out);
+    else if (child instanceof Y.XmlElement) {
+      if (child.nodeName === "hard_break") out.push({ text: "\n" });
+      else pushInlineRuns(child, out);
+    }
+  }
 }
 
 /** An element's inline content as runs: texts, line breaks, and the words of anything else inside. */
 function inlineRuns(node: Y.XmlElement | Y.XmlFragment): DocRun[] {
   const runs: DocRun[] = [];
-  for (const child of node.toArray()) {
-    if (child instanceof Y.XmlText) runs.push(...textRuns(child));
+  pushInlineRuns(node, runs);
+  return runs;
+}
+
+/** Raw text of a `Y.XmlText` without XML mark tags (`Y.XmlText.prototype.toString` wraps marks in tags). */
+const plainTextOf = (text: Y.XmlText): string => Y.Text.prototype.toString.call(text);
+
+function pushPlain(node: Y.XmlElement | Y.XmlFragment, parts: string[]): void {
+  const arr = node.toArray();
+  for (let i = 0; i < arr.length; i++) {
+    const child = arr[i];
+    if (child instanceof Y.XmlText) parts.push(plainTextOf(child));
     else if (child instanceof Y.XmlElement) {
-      if (child.nodeName === "hard_break") runs.push({ text: "\n" });
-      else runs.push(...inlineRuns(child));
+      if (child.nodeName === "hard_break") parts.push("\n");
+      else pushPlain(child, parts);
     }
   }
-  return runs;
 }
 
 /** The plain text of a node, texts only (a code block's lines). */
 function plainOf(node: Y.XmlElement): string {
-  return inlineRuns(node)
-    .map((r) => r.text)
-    .join("");
+  const parts: string[] = [];
+  pushPlain(node, parts);
+  return parts.join("");
 }
 
 const children = (node: Y.XmlElement | Y.XmlFragment) =>
@@ -100,12 +130,7 @@ function cellOf(cell: Y.XmlElement | Y.XmlText): DocCell {
   return { blocks };
 }
 
-const wordsOf = (node: Y.XmlElement | Y.XmlText) =>
-  node instanceof Y.XmlText
-    ? textRuns(node)
-        .map((r) => r.text)
-        .join("")
-    : plainOf(node);
+const wordsOf = (node: Y.XmlElement | Y.XmlText) => (node instanceof Y.XmlText ? plainTextOf(node) : plainOf(node));
 
 /** A node as it is stored, before `normalizeBlock` checks it. */
 function rawBlock(node: Y.XmlElement | Y.XmlText, top: boolean): DocBlock | null {

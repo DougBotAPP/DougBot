@@ -54,7 +54,7 @@ export const draftAddresses = (text: string) => [
 
 const lines = (v: string) => v.replace(/\r\n?/g, "\n");
 /** The server's own rule for an address (`mail/text.ts`). */
-const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
+const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:][^\s@<>()",;:.]*\.[^\s@<>()",;:]+$/;
 export const isDraftAddress = (address: string) => EMAIL.test(address);
 
 /** Only the fields that changed, as `approve` takes them; undefined: nothing did. */

@@ -36,6 +36,12 @@ const IMPORT = "openbot-agent-import";
 const TRANSFER = "openbot-instance-transfer";
 const APPS: Record<string, string> = { "grok-bot": "Grok Bot" };
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function manifest(files: ImportFile[]) {
   for (const file of files) {
     const doc = jsonOf(file);
@@ -65,7 +71,7 @@ export function parse(files: ImportFile[], d: Draft) {
     if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(key)) continue;
     names.set(key, name);
     const folder = (path: unknown) => {
-      const p = str(path).replace(/\/+$/, "");
+      const p = stripTrailingSlashes(str(path));
       return p.startsWith(`agents/${key}/`) ? p : "";
     };
     // Instructions longer than the manifest allows are written whole to files/INSTRUCTIONS.md.

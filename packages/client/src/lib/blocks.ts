@@ -128,9 +128,19 @@ export interface PollOptionTally {
 
 /** A poll's options with who marked each. */
 export function pollTally(options: string[], poll: Poll): PollOptionTally[] {
+  const n = options.length;
+  const buckets: string[][] = Array.from({ length: n }, () => []);
+  for (let i = 0; i < poll.votes.length; i++) {
+    const vote = poll.votes[i];
+    if (vote && vote.option >= 0 && vote.option < n) {
+      const bucket = buckets[vote.option];
+      if (bucket) bucket.push(vote.userId);
+    }
+  }
+  const people = poll.people;
   return options.map((label, option) => {
-    const voters = poll.votes.filter((v) => v.option === option).map((v) => v.userId);
-    return { option, label, voters, share: poll.people > 0 ? voters.length / poll.people : 0 };
+    const voters = buckets[option] ?? [];
+    return { option, label, voters, share: people > 0 ? voters.length / people : 0 };
   });
 }
 

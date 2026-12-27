@@ -84,7 +84,8 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
   const timeoutMs = options.timeoutMs ?? 60_000;
   const now = options.now ?? Date.now;
   let registering: Promise<ComposioRelayIdentity> | null = null;
-  // Kept in memory once read, so a webhook's signature is checked without a database read.
+  let loading: Promise<ComposioRelayIdentity | null> | null = null;
+  // Kept in memory once loaded so steady-state RPCs and webhook checks skip repeated DB reads and decryption.
   let known: ComposioRelayIdentity | null = null;
 
   function register(): Promise<ComposioRelayIdentity> {
@@ -128,14 +129,32 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
     return pending;
   }
 
+  function loadKnown(): Promise<ComposioRelayIdentity | null> {
+    if (known) return Promise.resolve(known);
+    if (loading) return loading;
+    const pending = options.credentials
+      .get()
+      .then((creds) => {
+        if (creds) known = creds;
+        return known;
+      })
+      .finally(() => {
+        loading = null;
+      });
+    loading = pending;
+    return pending;
+  }
+
   async function current(): Promise<ComposioRelayIdentity> {
-    known = (await options.credentials.get()) ?? known;
-    return known ?? (await register());
+    if (known) return known;
+    return (await loadKnown()) ?? (await register());
   }
 
   async function call<T>(path: string, body: unknown): Promise<T> {
     let who = await current();
-    for (let attempt = 0; ; attempt++) {
+    let refreshed = false;
+    let reregistered = false;
+    for (;;) {
       let res: Response;
       try {
         res = await http(`${base}${path}`, {
@@ -155,11 +174,28 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
       }
       const payload = (await res.json().catch(() => ({}))) as RelayErrorBody & T;
       if (res.ok) return payload;
-      if (res.status === 401 && attempt === 0) {
-        await options.credentials.clear();
-        known = null;
-        who = await register();
-        continue;
+      if (res.status === 401) {
+        if (!refreshed) {
+          refreshed = true;
+          const cached = known;
+          if (cached && (cached.instanceId !== who.instanceId || cached.secret !== who.secret)) {
+            who = cached;
+            continue;
+          }
+          const fresh = await options.credentials.get();
+          if (fresh && (fresh.instanceId !== who.instanceId || fresh.secret !== who.secret)) {
+            known = fresh;
+            who = fresh;
+            continue;
+          }
+        }
+        if (!reregistered) {
+          reregistered = true;
+          await options.credentials.clear();
+          known = null;
+          who = await register();
+          continue;
+        }
       }
       throw failure(res.status, payload);
     }
@@ -261,8 +297,21 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
     },
 
     async verifyWebhook(headers, rawBody) {
-      const secret = (known ?? (await options.credentials.get().catch(() => null)))?.webhookSecret;
-      if (!secret || !verifyStandardWebhook(secret, headers, rawBody, now())) throw new ComposioSignatureError();
+      const fromCache = known !== null;
+      const currentCreds = known ?? (await loadKnown().catch(() => null));
+      let ok = Boolean(currentCreds && verifyStandardWebhook(currentCreds.webhookSecret, headers, rawBody, now()));
+      if (!ok && fromCache) {
+        try {
+          const fresh = await options.credentials.get();
+          if (fresh) {
+            known = fresh;
+            if (fresh.webhookSecret !== currentCreds?.webhookSecret) {
+              ok = verifyStandardWebhook(fresh.webhookSecret, headers, rawBody, now());
+            }
+          }
+        } catch {}
+      }
+      if (!ok) throw new ComposioSignatureError();
       let payload: unknown;
       try {
         payload = JSON.parse(rawBody);

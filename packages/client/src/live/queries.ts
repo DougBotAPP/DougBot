@@ -29,11 +29,22 @@ export const liveKeys = {
     [...keys.artifacts(orgId), "office-preview", fileId, version ?? "latest"] as const,
 };
 
+/** Refreshes Drive lists, week summaries, and optionally one file's metadata without wiping cached blobs or previews. */
+export function refreshLiveArtifactLists(qc: QueryClient, orgId: string, fileId?: string) {
+  const base = keys.artifacts(orgId);
+  const tasks = [
+    qc.invalidateQueries({ queryKey: [...base, "list"] }),
+    qc.invalidateQueries({ queryKey: [...base, "week"] }),
+  ];
+  if (fileId) tasks.push(qc.invalidateQueries({ queryKey: [...base, "one", fileId] }));
+  return Promise.all(tasks);
+}
+
 /** "Novo" › Planilha, Apresentação, Quadro: the file comes back (the Drive refreshes); open it with `useLiveRoom`. */
 export function useCreateLiveFile(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: CreateLiveFileInput) => api.live.create(orgId, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSuccess: () => refreshLiveArtifactLists(qc, orgId),
   }));
 }
 
@@ -75,7 +86,7 @@ export function useOfficePreview(
 export function useRenameLiveFile(orgId: string, fileId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (title: string) => api.live.rename(orgId, fileId, title),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSuccess: () => refreshLiveArtifactLists(qc, orgId, fileId),
   }));
 }
 
@@ -83,7 +94,7 @@ export function useRenameLiveFile(orgId: string, fileId: string) {
 export function useDuplicateLiveFile(orgId: string, fileId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (title?: string) => api.live.duplicate(orgId, fileId, title),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSuccess: () => refreshLiveArtifactLists(qc, orgId),
   }));
 }
 
@@ -91,7 +102,7 @@ export function useDuplicateLiveFile(orgId: string, fileId: string) {
 export function useOpenAs(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (fileId: string) => api.live.openAs(orgId, fileId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.artifacts(orgId) }),
+    onSuccess: () => refreshLiveArtifactLists(qc, orgId),
   }));
 }
 

@@ -65,12 +65,62 @@ export function useKanbanCardActivity(orgId: string, cardId: string | null | und
   });
 }
 
+export interface KanbanChangeScope {
+  cardId?: string;
+  removeCardActivity?: boolean;
+  contactIds?: readonly string[];
+  companyIds?: readonly string[];
+  crmWhatsapp?: boolean;
+}
+
+/** Refreshes only the changed board, its search, the board list, optional card activity, and any linked CRM entities. */
+export function invalidateKanbanBoardChange(
+  qc: QueryClient,
+  orgId: string,
+  boardId: string,
+  scope: KanbanChangeScope = {},
+) {
+  const tasks: Promise<void>[] = [
+    qc.invalidateQueries({ queryKey: kanbanKeys.board(orgId, boardId) }),
+    qc.invalidateQueries({ queryKey: kanbanKeys.list(orgId) }),
+    qc.invalidateQueries({ queryKey: ["org", orgId, "kanban", "search", boardId] }),
+  ];
+  if (scope.cardId) {
+    if (scope.removeCardActivity) qc.removeQueries({ queryKey: kanbanKeys.activity(orgId, scope.cardId) });
+    else tasks.push(qc.invalidateQueries({ queryKey: kanbanKeys.activity(orgId, scope.cardId) }));
+  }
+  if (scope.contactIds && scope.contactIds.length > 0) {
+    tasks.push(qc.invalidateQueries({ queryKey: ["org", orgId, "crm", "contacts"] }));
+    for (const id of new Set(scope.contactIds)) {
+      tasks.push(qc.invalidateQueries({ queryKey: crmKeys.contact(orgId, id) }));
+    }
+  }
+  if (scope.companyIds && scope.companyIds.length > 0) {
+    tasks.push(qc.invalidateQueries({ queryKey: ["org", orgId, "crm", "companies"] }));
+    for (const id of new Set(scope.companyIds)) {
+      tasks.push(qc.invalidateQueries({ queryKey: crmKeys.company(orgId, id) }));
+    }
+  }
+  if (scope.crmWhatsapp) tasks.push(qc.invalidateQueries({ queryKey: ["org", orgId, "crm", "whatsapp"] }));
+  return Promise.all(tasks);
+}
+
+function findCardIn(board: KanbanBoard | undefined, cardId: string): KanbanCard | undefined {
+  if (!board) return undefined;
+  for (const list of board.lists) {
+    const found = list.cards.find((c) => c.id === cardId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Runs `change` on the cached board at once, puts it back if the server refuses, reads it again after. */
 function useBoardChange<V>(
   orgId: string,
   boardId: string,
   run: (v: V) => Promise<unknown>,
   change?: (b: KanbanBoard, v: V) => KanbanBoard,
+  scopeOf?: (v: V, before: KanbanBoard | undefined) => KanbanChangeScope,
 ) {
   const qc = useQueryClient();
   const key = kanbanKeys.board(orgId, boardId);
@@ -78,18 +128,18 @@ function useBoardChange<V>(
     meta: { silent: true },
     mutationFn: run,
     onMutate: async (v: V) => {
-      if (!change) return { before: undefined };
-      await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<KanbanBoard>(key);
-      if (before) qc.setQueryData(key, change(before, v));
-      return { before };
+      if (!change) return { before };
+      await qc.cancelQueries({ queryKey: key });
+      const current = qc.getQueryData<KanbanBoard>(key);
+      if (current) qc.setQueryData(key, change(current, v));
+      return { before: current ?? before };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before);
+      if (change && ctx?.before) qc.setQueryData(key, ctx.before);
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: kanbanKeys.all(orgId) });
-      void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
+    onSettled: (_data, _error, v, ctx) => {
+      void invalidateKanbanBoardChange(qc, orgId, boardId, scopeOf ? scopeOf(v, ctx?.before) : undefined);
     },
   });
 }
@@ -199,6 +249,22 @@ export function useDeleteKanbanList(orgId: string, boardId: string) {
     boardId,
     (listId) => api.kanban.removeList(orgId, listId),
     (b, listId) => ({ ...b, lists: b.lists.filter((l) => l.id !== listId) }),
+    (listId, before) => {
+      const removed = before?.lists.find((l) => l.id === listId);
+      if (!removed) return {};
+      const contactIds: string[] = [];
+      const companyIds: string[] = [];
+      let crmWhatsapp = false;
+      for (const card of removed.cards) {
+        if (card.contactId) {
+          contactIds.push(card.contactId);
+          crmWhatsapp = true;
+        }
+        if (card.companyId) companyIds.push(card.companyId);
+        if (!crmWhatsapp && card.links?.some((link) => link.kind === "whatsapp")) crmWhatsapp = true;
+      }
+      return { contactIds, companyIds, crmWhatsapp };
+    },
   );
 }
 
@@ -243,6 +309,11 @@ export function useCreateKanbanCard(orgId: string, boardId: string) {
       const lists = b.lists.map((l) => (l.id === list.id ? { ...l, cards: [...l.cards, card] } : l));
       return moveCardIn({ ...b, lists }, card.id, list.id, input.position);
     },
+    (input) => ({
+      contactIds: input.contactId ? [input.contactId] : undefined,
+      companyIds: input.companyId ? [input.companyId] : undefined,
+      crmWhatsapp: Boolean(input.contactId || input.links?.some((link) => link.kind === "whatsapp")),
+    }),
   );
 }
 
@@ -254,6 +325,21 @@ export function useUpdateKanbanCard(orgId: string, boardId: string) {
     boardId,
     ({ cardId, ...patch }) => api.kanban.updateCard(orgId, cardId, patch),
     (b, { cardId, ...patch }) => patchCardIn(b, cardId, patch),
+    (v, before) => {
+      const prev = findCardIn(before, v.cardId);
+      const contactIds: string[] = [];
+      const companyIds: string[] = [];
+      if (prev?.contactId) contactIds.push(prev.contactId);
+      if (v.contactId) contactIds.push(v.contactId);
+      if (prev?.companyId) companyIds.push(prev.companyId);
+      if (v.companyId) companyIds.push(v.companyId);
+      const crmWhatsapp = Boolean(
+        contactIds.length > 0 ||
+          prev?.links?.some((link) => link.kind === "whatsapp") ||
+          v.links?.some((link) => link.kind === "whatsapp"),
+      );
+      return { cardId: v.cardId, contactIds, companyIds, crmWhatsapp };
+    },
   );
 }
 
@@ -264,13 +350,30 @@ export function useDeleteKanbanCard(orgId: string, boardId: string) {
     boardId,
     (cardId) => api.kanban.removeCard(orgId, cardId),
     (b, cardId) => ({ ...b, lists: b.lists.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) })) }),
+    (cardId, before) => {
+      const prev = findCardIn(before, cardId);
+      return {
+        cardId,
+        removeCardActivity: true,
+        contactIds: prev?.contactId ? [prev.contactId] : undefined,
+        companyIds: prev?.companyId ? [prev.companyId] : undefined,
+        crmWhatsapp: Boolean(prev?.contactId || prev?.links?.some((link) => link.kind === "whatsapp")),
+      };
+    },
   );
 }
 
 export function useKanbanComment(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{ cardId: string; text: string }>(orgId, boardId, ({ cardId, text }) =>
-    api.kanban.comment(orgId, cardId, text),
+  return useBoardChange<{ cardId: string; text: string }>(
+    orgId,
+    boardId,
+    ({ cardId, text }) => api.kanban.comment(orgId, cardId, text),
+    undefined,
+    ({ cardId }, before) => {
+      const prev = findCardIn(before, cardId);
+      return { cardId, contactIds: prev?.contactId ? [prev.contactId] : undefined };
+    },
   );
 }
 
@@ -289,6 +392,10 @@ export function useRemoveKanbanComment(orgId: string, boardId: string) {
         ),
       })),
     }),
+    ({ cardId }, before) => {
+      const prev = findCardIn(before, cardId);
+      return { cardId, contactIds: prev?.contactId ? [prev.contactId] : undefined };
+    },
   );
 }
 
@@ -298,7 +405,7 @@ export function useImportKanbanCsv(orgId: string, boardId: string) {
     mutationFn: (input: { csv: string; listId?: string; mapping?: Record<string, string> }) =>
       api.kanban.importCsv(orgId, boardId, input),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: kanbanKeys.all(orgId) });
+      void invalidateKanbanBoardChange(qc, orgId, boardId);
     },
   }));
 }

@@ -39,9 +39,15 @@ export function shellQuote(value: string): string {
   return /^[\w@%+=:,./~-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** The terminal installer (servers, Linux): no code; it prints one to confirm in the browser. */
 export const installCommand = (origin: string) =>
-  `curl -fsSL ${origin.replace(/\/+$/, "")}/api/machines/install.sh | sh`;
+  `curl -fsSL ${stripTrailingSlashes(origin)}/api/machines/install.sh | sh`;
 
 /** Granting happens on the machine: the fallback command for people without the app. */
 export const allowFolderCommand = (path: string, handle?: string) =>
@@ -262,8 +268,20 @@ export function profileRefusalLine(t: TFunction, err: unknown): string {
 
 /** The last part of a path: "/Users/you/Projects/loja-v5" → "loja-v5". */
 export function folderName(path: string): string {
-  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
-  return parts[parts.length - 1] || path;
+  let end = path.length;
+  while (end > 0) {
+    const code = path.charCodeAt(end - 1);
+    if (code === 47 || code === 92) end--;
+    else break;
+  }
+  if (end === 0) return path;
+  let start = end - 1;
+  while (start >= 0) {
+    const code = path.charCodeAt(start);
+    if (code === 47 || code === 92) break;
+    start--;
+  }
+  return path.slice(start + 1, end) || path;
 }
 
 export const MACHINE_TOOLS: MachineToolName[] = [
