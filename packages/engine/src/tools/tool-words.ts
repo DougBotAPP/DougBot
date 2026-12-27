@@ -304,9 +304,11 @@ export function translatedTerms(words: readonly string[]) {
 const COGNATE = 0.6;
 /** Letters two words start with alike to be one word in two languages or forms ("migração", "migration"). */
 const COGNATE_LETTERS = 5;
+const PREFIX_INDEX_MIN = 32;
 
-/** One catalog, many queries: only words with the same prefix can be cognates. */
-export function catalogWords(vocabulary: ReadonlySet<string>) {
+const prefixCache = new WeakMap<ReadonlySet<string>, { size: number; groups: Map<string, string[]> }>();
+
+function buildPrefixGroups(vocabulary: ReadonlySet<string>): Map<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const word of vocabulary) {
     if (word.length < COGNATE_LETTERS) continue;
@@ -315,11 +317,29 @@ export function catalogWords(vocabulary: ReadonlySet<string>) {
     if (group) group.push(word);
     else groups.set(prefix, [word]);
   }
+  return groups;
+}
+
+function cachedPrefixGroups(vocabulary: ReadonlySet<string>): Map<string, string[]> {
+  const hit = prefixCache.get(vocabulary);
+  if (hit && hit.size === vocabulary.size) return hit.groups;
+  const groups = buildPrefixGroups(vocabulary);
+  prefixCache.set(vocabulary, { size: vocabulary.size, groups });
+  return groups;
+}
+
+/** One catalog, many queries: only words with the same prefix can be cognates. */
+export function catalogWords(vocabulary: ReadonlySet<string>) {
+  const groups = vocabulary.size >= PREFIX_INDEX_MIN ? cachedPrefixGroups(vocabulary) : buildPrefixGroups(vocabulary);
   return (word: string) => variants(word, vocabulary, groups.get(word.slice(0, COGNATE_LETTERS)) ?? []);
 }
 
 /** A word of a query and the ones it may be in a tool's other language, each with the share of its worth. */
 export function waysToSay(word: string, vocabulary: ReadonlySet<string>) {
+  if (vocabulary.size >= PREFIX_INDEX_MIN && word.length >= COGNATE_LETTERS) {
+    const groups = cachedPrefixGroups(vocabulary);
+    return variants(word, vocabulary, groups.get(word.slice(0, COGNATE_LETTERS)) ?? []);
+  }
   return variants(word, vocabulary, vocabulary);
 }
 

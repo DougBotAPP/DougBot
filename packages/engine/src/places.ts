@@ -172,7 +172,10 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
       body: JSON.stringify({ textQuery: query, pageSize: limit, languageCode: language }),
       signal: wait(ctx.signal),
     });
-    if (!res.ok) throw new Error(`answered ${res.status}`);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`answered ${res.status}`);
+    }
     return parseGooglePlaces((await res.json()) as Record<string, unknown>);
   };
 
@@ -189,7 +192,10 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
       headers: { "user-agent": USER_AGENT, accept: "application/json" },
       signal: wait(ctx.signal),
     });
-    if (!res.ok) throw new Error(`answered ${res.status}`);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`answered ${res.status}`);
+    }
     return parseNominatim(await res.json());
   };
 
@@ -265,12 +271,15 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
           failed.push(`${source.id}: ${error instanceof Error ? error.message : String(error)}`);
           continue;
         }
-        await record(ctx, source.id, source.cost, source.wallet ? "wallet" : undefined);
         if (found.length === 0) {
+          await record(ctx, source.id, source.cost, source.wallet ? "wallet" : undefined);
           failed.push(`${source.id}: no places`);
           continue;
         }
-        const ids = await nextAnswerIds(ctx.db, ctx, "p", found.length);
+        const [, ids] = await Promise.all([
+          record(ctx, source.id, source.cost, source.wallet ? "wallet" : undefined),
+          nextAnswerIds(ctx.db, ctx, "p", found.length),
+        ]);
         const cards: AnswerCard[] = found.map((p, i) => ({ ...p, id: ids[i] as string, kind: "place" }));
         return {
           content: `${cards.map((c) => placeLine(c.id, c)).join("\n")}\n${ANSWER_HINT}`,

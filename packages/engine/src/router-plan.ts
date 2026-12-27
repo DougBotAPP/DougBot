@@ -1,5 +1,5 @@
-import { type AccountKind, isAccountKind, type PubSub, ROUTE_PROTOCOL, ROUTE_TIMEOUT_MS } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, isNotNull, isNull, schema } from "@dougbot/db";
+import { type AccountKind, type PubSub, ROUTE_PROTOCOL, ROUTE_TIMEOUT_MS } from "@dougbot/adapters";
+import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, schema } from "@dougbot/db";
 import { recordPlanUsage, toolOff } from "./brains/claude-code";
 import { publishChannelEvent } from "./events";
 import type { MachineCaller } from "./machine-hub";
@@ -61,6 +61,7 @@ export async function planSignInsOf(
         and(
           eq(machineAccounts.orgId, orgId),
           eq(machineAccounts.status, "active"),
+          inArray(machineAccounts.kind, ["claude_code", "codex"]),
           isNull(machineAccounts.provider),
           userId ? eq(machineAccounts.createdBy, userId) : isNotNull(machineAccounts.createdBy),
         ),
@@ -88,21 +89,14 @@ export async function planSignInsOf(
       )
       .orderBy(asc(agents.createdAt)),
   ]);
+  const seenAccounts = new Set<string>();
+  const seenOwnMachines = new Set<string>();
   const found: (PlanSignIn & { usedAt: number })[] = [];
   for (const r of lent) {
     // One per account: one made for all agents thinks for several of them (protocol 29).
-    // Cursor's, OpenCode's, Grok's, Antigravity's and Devin's CLIs pick nobody (`brain.route` is Claude Code's and Codex's).
-    if (
-      !r.ownerId ||
-      !isAccountKind(r.kind) ||
-      r.kind === "cursor" ||
-      r.kind === "opencode" ||
-      r.kind === "grok" ||
-      r.kind === "antigravity" ||
-      r.kind === "devin" ||
-      found.some((s) => s.accountId === r.accountId)
-    )
-      continue;
+    // Only Claude Code and Codex speak `brain.route`.
+    if (!r.ownerId || (r.kind !== "claude_code" && r.kind !== "codex") || seenAccounts.has(r.accountId)) continue;
+    seenAccounts.add(r.accountId);
     found.push({
       machineId: r.machineId,
       agent: { id: r.agentId, handle: r.handle },
@@ -114,7 +108,8 @@ export async function planSignInsOf(
   }
   // One per computer: its own sign-in is one folder, whichever agent thinks with it.
   for (const r of own) {
-    if (!r.ownerId || found.some((s) => s.machineId === r.machineId && s.accountId === null)) continue;
+    if (!r.ownerId || seenOwnMachines.has(r.machineId)) continue;
+    seenOwnMachines.add(r.machineId);
     found.push({
       machineId: r.machineId,
       agent: { id: r.agentId, handle: r.handle },

@@ -122,25 +122,33 @@ export async function pauseRoutine(
         or(eq(routines.active, true), sql`${routines.pausedReason} is distinct from ${reason}`),
       ),
     )
-    .returning();
+    .returning({
+      id: routines.id,
+      orgId: routines.orgId,
+      name: routines.name,
+      agentId: routines.agentId,
+      createdByUserId: routines.createdByUserId,
+    });
   if (!row) return false;
-  await recordAudit(deps.db, {
-    orgId: row.orgId,
-    actor: { type: "system", id: null },
-    action: "routine.paused",
-    target: { type: "routine", id: row.id },
-    details: { reason },
-  });
-  await notifyRoutinePaused(deps, {
-    orgId: row.orgId,
-    routineId: row.id,
-    name: row.name,
-    agentId: row.agentId,
-    creatorUserId: row.createdByUserId,
-    reason,
-    text: routineCodeText(reason),
-    key: String(now.getTime()),
-  }).catch(() => {});
+  await Promise.all([
+    recordAudit(deps.db, {
+      orgId: row.orgId,
+      actor: { type: "system", id: null },
+      action: "routine.paused",
+      target: { type: "routine", id: row.id },
+      details: { reason },
+    }),
+    notifyRoutinePaused(deps, {
+      orgId: row.orgId,
+      routineId: row.id,
+      name: row.name,
+      agentId: row.agentId,
+      creatorUserId: row.createdByUserId,
+      reason,
+      text: routineCodeText(reason),
+      key: String(now.getTime()),
+    }).catch(() => {}),
+  ]);
   return true;
 }
 

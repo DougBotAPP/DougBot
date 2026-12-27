@@ -1,4 +1,4 @@
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, or, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
@@ -38,49 +38,54 @@ export async function syncGoogleWorkspaceMailbox(
       .where(and(eq(mailWatches.accountId, accountId), eq(mailWatches.status, "needs_reconnect")));
   };
 
-  const [byConn] = await deps.db
-    .select()
+  const matches = await deps.db
+    .select({
+      id: mailAccounts.id,
+      via: mailAccounts.via,
+      status: mailAccounts.status,
+      connectorConnectionId: mailAccounts.connectorConnectionId,
+    })
     .from(mailAccounts)
     .where(
       and(
         eq(mailAccounts.orgId, connection.orgId),
-        eq(mailAccounts.connectorConnectionId, connection.id),
         isNull(mailAccounts.revokedAt),
+        or(eq(mailAccounts.connectorConnectionId, connection.id), eq(mailAccounts.address, address)),
       ),
     );
+  const byConn = matches.find((row) => row.connectorConnectionId === connection.id);
   if (byConn) {
-    await deps.db
-      .update(mailAccounts)
-      .set({ address, status: "active", lastError: null, updatedAt: now })
-      .where(eq(mailAccounts.id, byConn.id));
-    await reactivateWatches(byConn.id);
+    await Promise.all([
+      deps.db
+        .update(mailAccounts)
+        .set({ address, status: "active", lastError: null, updatedAt: now })
+        .where(eq(mailAccounts.id, byConn.id)),
+      reactivateWatches(byConn.id),
+    ]);
     return byConn.id;
   }
 
-  const [byAddr] = await deps.db
-    .select()
-    .from(mailAccounts)
-    .where(
-      and(eq(mailAccounts.orgId, connection.orgId), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)),
-    );
+  const byAddr = matches[0];
   if (byAddr) {
     if (byAddr.via === "google" || (byAddr.via === "composio" && byAddr.status === "needs_reconnect")) {
-      await deps.db
-        .update(mailAccounts)
-        .set({
-          via: "google",
-          provider: "gmail",
-          connectorConnectionId: connection.id,
-          externalAccountId: null,
-          status: "active",
-          lastError: null,
-          updatedAt: now,
-        })
-        .where(eq(mailAccounts.id, byAddr.id));
-      await deps.db
-        .update(mailWatches)
-        .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
-        .where(eq(mailWatches.accountId, byAddr.id));
+      await Promise.all([
+        deps.db
+          .update(mailAccounts)
+          .set({
+            via: "google",
+            provider: "gmail",
+            connectorConnectionId: connection.id,
+            externalAccountId: null,
+            status: "active",
+            lastError: null,
+            updatedAt: now,
+          })
+          .where(eq(mailAccounts.id, byAddr.id)),
+        deps.db
+          .update(mailWatches)
+          .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
+          .where(eq(mailWatches.accountId, byAddr.id)),
+      ]);
       return byAddr.id;
     }
     // Active Composio (or IMAP) mailbox with this address stays untouched until the user chooses to migrate.

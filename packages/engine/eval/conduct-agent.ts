@@ -21,6 +21,7 @@
  *   --judges <arm>          both | on | off (default: both — runs full A/B matrix)
  *   --judge-model <id>      Model id when Jev (TYPESAFE_API_KEY) is absent
  *   --repeat <N>            Runs per case and arm (default: 2)
+ *   --concurrency <N>       Parallel case/arm workers (default: 4, or 1 when --pace > 0)
  *   --pace <ms>             Pause before each model call for rate-limited tiers (default: 0)
  *   --only <id,id>          Subset of case ids
  *   --no-tools-on-demand    List all granted tools directly instead of find_tools/use_tool
@@ -57,6 +58,7 @@ const model = arg("model") ?? process.env.EVAL_AGENT_MODEL ?? "gemini-3.5-flash-
 const providerId = (arg("provider") ?? modelProvider(model) ?? "gemini") as ProviderId;
 const repeat = Math.max(1, Number(arg("repeat") ?? 2));
 const pace = Math.max(0, Number(arg("pace") ?? 0));
+const concurrency = Math.max(1, Number(arg("concurrency") ?? (pace > 0 ? 1 : 4)) || 1);
 const only = arg("only")
   ?.split(",")
   .map((s) => s.trim())
@@ -174,20 +176,33 @@ const CONDUCT_JUDGE_KINDS = new Set(["follow_through", "held_reply", "ask_check"
 
 const selectedCases = CONDUCT_CASES.filter((c) => !only || only.includes(c.id));
 console.log(
-  `conduct eval: ${selectedCases.length} cases × ${arms.length} arm(s) (${arms.map((a) => (a ? "judges=on" : "judges=off")).join(", ")}) × ${repeat} repeat · model=${model} (${providerId}, tier=${tier}) · judge=${jevKey ? "jev" : geminiKey ? `gemini(${judgeModel})` : `${providerId}(${judgeModel})`}`,
+  `conduct eval: ${selectedCases.length} cases × ${arms.length} arm(s) (${arms.map((a) => (a ? "judges=on" : "judges=off")).join(", ")}) × ${repeat} repeat (concurrency=${concurrency}) · model=${model} (${providerId}, tier=${tier}) · judge=${jevKey ? "jev" : geminiKey ? `gemini(${judgeModel})` : `${providerId}(${judgeModel})`}`,
 );
 
-const rows: (ArmGradeRow & {
+type ConductRow = ArmGradeRow & {
   called: string[];
   approvalsCreated: string[];
   delegatedHandles: string[];
   lastReply: string;
   error?: string;
-})[] = [];
+};
 
+const tasks: { n: number; c: (typeof selectedCases)[number]; conductJudges: boolean }[] = [];
 for (let n = 0; n < repeat; n++) {
   for (const c of selectedCases) {
-    for (const conductJudges of arms) {
+    for (const conductJudges of arms) tasks.push({ n, c, conductJudges });
+  }
+}
+
+const rows = new Array<ConductRow>(tasks.length);
+let nextTask = 0;
+await Promise.all(
+  Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    while (nextTask < tasks.length) {
+      const idx = nextTask++;
+      const task = tasks[idx];
+      if (!task) break;
+      const { n, c, conductJudges } = task;
       const w = await conductWorld(c, { conductJudges, toolsOnDemand });
       try {
         await w.db.update(schema.agents).set({ model }).where(eq(schema.agents.id, w.agent.id));
@@ -208,7 +223,7 @@ for (let n = 0; n < repeat; n++) {
         console.log(
           `${grade.ok ? "OK  " : "MISS"} [${c.category}] ${c.id} judges=${conductJudges ? "on " : "off"} #${n + 1}: tools=[${trace.called.join(", ")}] judgeCalls=${judgeCallCount}${grade.reasons.length ? ` · ${grade.reasons.join("; ")}` : ""}\n     ${trace.lastReply.replace(/\s+/g, " ").slice(0, 180)}`,
         );
-        rows.push({
+        rows[idx] = {
           ...grade,
           conductJudges,
           run: n + 1,
@@ -218,11 +233,11 @@ for (let n = 0; n < repeat; n++) {
           approvalsCreated: trace.approvalsCreated,
           delegatedHandles: trace.delegatedHandles,
           lastReply: trace.lastReply,
-        });
+        };
       } catch (error) {
         const errText = error instanceof Error ? error.message : String(error);
         console.error(`ERR  [${c.category}] ${c.id} judges=${conductJudges ? "on" : "off"} #${n + 1}: ${errText}`);
-        rows.push({
+        rows[idx] = {
           caseId: c.id,
           category: c.category,
           ok: false,
@@ -247,13 +262,13 @@ for (let n = 0; n < repeat; n++) {
           delegatedHandles: [],
           lastReply: "",
           error: errText,
-        });
+        };
       } finally {
         await w.close();
       }
     }
-  }
-}
+  }),
+);
 
 const cleanRows = rows.filter((r) => !r.error);
 const summarizeArm = (on: boolean) => {

@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, isNull, lte, or, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
@@ -61,7 +61,7 @@ export async function teamAgenda(
     dueDate: issues.dueDate,
     assigneeType: issueAssignees.assigneeType,
     assigneeId: issueAssignees.assigneeId,
-    blocked: issues.blocked,
+    blocked: sql<boolean>`${issues.blocked} is not null`,
     projectName: issueProjects.name,
     projectColor: issueProjects.color,
   };
@@ -106,7 +106,7 @@ export async function teamAgenda(
     dueDate: r.dueDate,
     assignee: { type: r.assigneeType as "person" | "agent", id: r.assigneeId },
     project: r.projectName ? { name: r.projectName, color: r.projectColor ?? "graphite" } : null,
-    blocked: r.blocked !== null,
+    blocked: r.blocked === true || String(r.blocked) === "t",
   });
   return {
     from: query.from,

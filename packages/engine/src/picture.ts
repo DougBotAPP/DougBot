@@ -146,21 +146,32 @@ export function loadOrMakePicture(key: string, load: () => Promise<Picture | nul
 export const renderPicture = encodePicture;
 
 const WARM_CONCURRENCY = 2;
-const warmQueue: (() => Promise<void>)[] = [];
+const WARM_MAX_PENDING = 16;
+const warmQueue: { key: string; run: () => Promise<void> }[] = [];
+const warming = new Set<string>();
+const warmQueued = new Set<string>();
+const warmTimers = new Set<ReturnType<typeof setTimeout>>();
 let warmActive = 0;
 
 function pumpWarmQueue() {
   while (warmActive < WARM_CONCURRENCY && warmQueue.length > 0) {
     const task = warmQueue.shift();
     if (!task) break;
+    warmQueued.delete(task.key);
     warmActive++;
-    void task()
+    void task
+      .run()
       .catch(() => undefined)
       .finally(() => {
         warmActive--;
         pumpWarmQueue();
       });
   }
+}
+
+/** Pending background pre-warm items (delayed timers + queued jobs), for tests and diagnostics. */
+export function pendingPictureWarms() {
+  return warming.size + warmQueue.length;
 }
 
 /**
@@ -173,15 +184,38 @@ export function schedulePictureWarm(
   size: PictureSize,
   persist?: (picture: Picture) => Promise<void>,
 ) {
-  if (cachedPicture(key) || making.has(key) || warmQueue.length >= 16) return;
+  if (
+    cache.has(key) ||
+    making.has(key) ||
+    warming.has(key) ||
+    warmQueued.has(key) ||
+    warming.size + warmQueue.length >= WARM_MAX_PENDING
+  ) {
+    return;
+  }
+  warming.add(key);
   const timer = setTimeout(() => {
-    if (cachedPicture(key) || making.has(key)) return;
-    warmQueue.push(async () => {
-      const out = await makePicture(key, original, size);
-      if (out && out !== original && persist) await persist(out).catch(() => undefined);
+    warmTimers.delete(timer);
+    warming.delete(key);
+    if (
+      cache.has(key) ||
+      making.has(key) ||
+      warmQueued.has(key) ||
+      warming.size + warmQueue.length >= WARM_MAX_PENDING
+    ) {
+      return;
+    }
+    warmQueued.add(key);
+    warmQueue.push({
+      key,
+      run: async () => {
+        const out = await makePicture(key, original, size);
+        if (out && out !== original && persist) await persist(out).catch(() => undefined);
+      },
     });
     pumpWarmQueue();
   }, 80);
+  warmTimers.add(timer);
   timer.unref?.();
 }
 
@@ -189,5 +223,9 @@ export function schedulePictureWarm(
 export function forgetPictures() {
   cache.clear();
   cached = 0;
+  for (const timer of warmTimers) clearTimeout(timer);
+  warmTimers.clear();
+  warming.clear();
+  warmQueued.clear();
   warmQueue.length = 0;
 }

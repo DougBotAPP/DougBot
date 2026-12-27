@@ -12,10 +12,21 @@
 import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
 import { clipWhole } from "@dougbot/ui/clip";
 import type { PreviewMediaKind } from "./message-preview";
-import { pushStrings } from "./push/messages";
+import { pushStrings as loadPushStrings, PUSH, type PushStrings } from "./push/messages";
 
 export type PushLocale = AppLocale;
-export { pushStrings };
+
+const stringsByLocale = new Map<PushLocale, { source: Partial<PushStrings> | undefined; strings: PushStrings }>();
+
+/** A language's push words, English where it has none (memoized per locale, invalidating if `PUSH[locale]` changes). */
+export function pushStrings(locale: PushLocale): PushStrings {
+  const source = PUSH[locale];
+  const cached = stringsByLocale.get(locale);
+  if (cached && cached.source === source) return cached.strings;
+  const strings = loadPushStrings(locale);
+  stringsByLocale.set(locale, { source, strings });
+  return strings;
+}
 
 export const PUSH_TITLE_MAX = 80;
 export const PUSH_BODY_MAX = 180;
@@ -77,13 +88,13 @@ const clip = (s: string, max: number) => clipWhole(s.replace(/\s+/g, " ").trim()
  * wait, over the line of the one it opens.
  */
 export function renderPush(locale: PushLocale, input: PushTextInput): { title: string; body: string } {
-  const one = renderOne(locale, input);
+  const s = pushStrings(locale);
+  const one = renderOne(locale, s, input);
   if (!input.still || input.still < 1) return one;
-  return { title: clip(pushStrings(locale).teamWatchStill(input.still), PUSH_TITLE_MAX), body: one.title };
+  return { title: clip(s.teamWatchStill(input.still), PUSH_TITLE_MAX), body: one.title };
 }
 
-function renderOne(locale: PushLocale, input: PushTextInput): { title: string; body: string } {
-  const s = pushStrings(locale);
+function renderOne(locale: PushLocale, s: PushStrings, input: PushTextInput): { title: string; body: string } {
   const actor = input.actorName?.trim() || (input.actorType === "agent" ? s.anAgent : s.someone);
   // A GIF or a sticker alone (ADR 0091) says what it was where its words would go.
   const sent = input.media

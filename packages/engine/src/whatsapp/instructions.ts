@@ -1,6 +1,6 @@
 import { firstWords, ROUTE_LIMITS, speechEnginesFor } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
-import { type Agent, getAgent } from "../agents";
+import { type Agent, getAgentCached } from "../agents";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
 import { WHATSAPP_INSTRUCTIONS_MAX, type WhatsAppAccountRow } from "./accounts";
@@ -93,13 +93,21 @@ export async function draftWhatsAppInstructions(
   accountId: string,
   input: WhatsAppDirectionInput,
 ): Promise<WhatsAppInstructionsDraft> {
-  await requirePermission(deps.db, userId, orgId, "manage_connectors");
-  const [row] = await deps.db
-    .select()
-    .from(schema.whatsappAccounts)
-    .where(and(eq(schema.whatsappAccounts.orgId, orgId), eq(schema.whatsappAccounts.id, accountId)));
+  const [, [row]] = await Promise.all([
+    requirePermission(deps.db, userId, orgId, "manage_connectors"),
+    deps.db
+      .select({
+        agentId: schema.whatsappAccounts.agentId,
+        label: schema.whatsappAccounts.label,
+        brain: schema.whatsappAccounts.brain,
+        people: schema.whatsappAccounts.people,
+        instructions: schema.whatsappAccounts.instructions,
+      })
+      .from(schema.whatsappAccounts)
+      .where(and(eq(schema.whatsappAccounts.orgId, orgId), eq(schema.whatsappAccounts.id, accountId))),
+  ]);
   if (!row) throw new NotFoundError("WhatsApp number not found");
-  const agent = row.agentId ? await getAgent(deps.db, orgId, row.agentId) : null;
+  const agent = row.agentId ? await getAgentCached(deps.db, orgId, row.agentId) : null;
   if (!agent || agent.archivedAt) throw new ConflictError("Choose the number's agent first", "whatsapp.no_agent");
 
   const typed = (input.text ?? "").trim();

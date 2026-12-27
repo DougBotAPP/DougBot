@@ -1,3 +1,4 @@
+import { and, eq, inArray, schema } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import {
   canvasBackground,
@@ -31,6 +32,7 @@ import {
   setFileSharing,
   storedFileOfArtifact,
 } from "../artifacts";
+import { UUID } from "../authority";
 import { NotFoundError, ValidationError } from "../errors";
 import { imageSize } from "../image-size";
 import {
@@ -59,6 +61,7 @@ import { createLiveFile } from "./create";
 import type { LiveDocs } from "./docs";
 import { documentExport, liveAssetBytes } from "./document-export";
 import { loadHeadDoc } from "./store";
+import { rasterPicture } from "./svg";
 
 /**
  * Office files and live files meeting (ADR 0198): an uploaded workbook, deck or Word document as the apps draw it
@@ -81,7 +84,7 @@ export type LiveExportFormat = "xlsx" | "csv" | "pptx" | "pdf" | "docx" | "md";
  * Previews by file, version and content, kept ten minutes and within a budget of bytes (a deck holds its pictures):
  * a version never changes, so it is read once while it is looked at, and each of its pictures is served from here.
  */
-class PreviewCache {
+export class PreviewCache {
   private readonly entries = new Map<string, { value: Promise<OfficePreview>; bytes: number; expires: number }>();
   private total = 0;
 
@@ -97,13 +100,20 @@ class PreviewCache {
       this.delete(key);
       return undefined;
     }
+    this.entries.delete(key);
+    this.entries.set(key, entry);
     return entry.value;
   }
 
   set(key: string, value: Promise<OfficePreview>, bytes: number) {
+    const now = Date.now();
     this.delete(key);
-    this.entries.set(key, { value, bytes, expires: Date.now() + this.ttlMs });
+    this.entries.set(key, { value, bytes, expires: now + this.ttlMs });
     this.total += bytes;
+    if (this.total <= this.maxBytes) return;
+    for (const [k, entry] of this.entries) {
+      if (k !== key && entry.expires < now) this.delete(k);
+    }
     for (const [oldest] of this.entries) {
       if (this.total <= this.maxBytes || oldest === key) break;
       this.delete(oldest);
@@ -230,13 +240,23 @@ export async function openAsLive(
   fileId: string,
 ): Promise<ArtifactView> {
   const source = await officeSource(deps, actor, orgId, fileId);
-  const bytes = await sourceBytes(deps, actor, orgId, fileId, source.version);
   const name = source.content.name;
   const title = titleOf(name);
-  const locale =
+  const previewKey = `${orgId}:${fileId}:${source.version}:${source.content.sha256}`;
+  const cached = source.kind === "document" ? undefined : previews.get(previewKey);
+  const localePromise =
     actor.type === "person"
-      ? await personLocale(deps.db, actor.userId)
-      : await lineLocale(deps.db, orgId, null, actor.runId ?? null);
+      ? personLocale(deps.db, actor.userId)
+      : lineLocale(deps.db, orgId, null, actor.runId ?? null);
+  const [loaded, locale] = await Promise.all([
+    cached
+      ? cached.catch(async () => ({
+          kind: "bytes" as const,
+          bytes: await sourceBytes(deps, actor, orgId, fileId, source.version),
+        }))
+      : sourceBytes(deps, actor, orgId, fileId, source.version).then((bytes) => ({ kind: "bytes" as const, bytes })),
+    localePromise,
+  ]);
   const note = serverText(locale, "live.defaults.fromFile", { name });
   // A Drive upload's sharing comes along from the start: a file of the Drive itself is the workspace's by default
   // (ADR 0157, amendment 2026-11-17), which the upload may not be.
@@ -248,7 +268,14 @@ export async function openAsLive(
   let made: ArtifactView;
   try {
     if (source.kind === "workbook") {
-      const workbook = await readWorkbook(bytes, name, source.content.contentType);
+      const workbook =
+        loaded.kind === "workbook"
+          ? loaded.workbook
+          : await readWorkbook(
+              loaded.kind === "bytes" ? loaded.bytes : await sourceBytes(deps, actor, orgId, fileId, source.version),
+              name,
+              source.content.contentType,
+            );
       made = await createLiveFile(deps, actor, orgId, {
         kind: "spreadsheet",
         title,
@@ -257,7 +284,16 @@ export async function openAsLive(
         init: (doc) => spreadsheetFromData(doc, workbook, SYSTEM),
       });
     } else if (source.kind === "deck") {
-      const deck = readPptx(bytes);
+      const deck: DeckData =
+        loaded.kind === "deck"
+          ? {
+              ...loaded.deck,
+              // `deckPictures` writes `media.asset`; clone each media entry so the cached preview stays untouched.
+              media: Object.fromEntries(Object.entries(loaded.deck.media).map(([k, m]) => [k, { ...m }])),
+            }
+          : readPptx(
+              loaded.kind === "bytes" ? loaded.bytes : await sourceBytes(deps, actor, orgId, fileId, source.version),
+            );
       const pictures = deckPictures(deck);
       made = await createLiveFile(deps, actor, orgId, {
         kind: "slides",
@@ -268,6 +304,8 @@ export async function openAsLive(
         init: (doc) => slidesFromData(doc, deck, SYSTEM),
       });
     } else {
+      const bytes =
+        loaded.kind === "bytes" ? loaded.bytes : await sourceBytes(deps, actor, orgId, fileId, source.version);
       const read = docxToDocument(bytes, {
         pictureId: () => Bun.randomUUIDv7(),
         maxPictureBytes: OFFICE_LIMITS.inlineImageBytes,
@@ -314,6 +352,76 @@ const CONTENT_TYPES: Record<string, string> = {
   json: "application/json",
 };
 
+const DECK_MEDIA_CONCURRENCY = 6;
+
+/** Batch-fetches a deck's picture rows in 1 SQL query and prefetches blobs + rasterization with bounded concurrency. */
+async function prefetchDeckMedia(
+  deps: ArtifactDeps,
+  orgId: string,
+  fileId: string,
+  deck: ReturnType<typeof deckOfDoc>,
+  skipHidden: boolean,
+) {
+  const idSet = new Set<string>();
+  for (const slide of deck.slides) {
+    if (skipHidden && slide.hidden) continue;
+    if (slide.bg && typeof slide.bg === "object" && UUID.test(slide.bg.asset)) idSet.add(slide.bg.asset);
+    for (const el of slide.elements) {
+      if (el.type === "image" && el.asset && UUID.test(el.asset)) idSet.add(el.asset);
+    }
+  }
+  const ids = [...idSet];
+  const prefetched = new Map<string, { bytes: Uint8Array; type: string } | null>();
+  if (ids.length > 0) {
+    const rows = await deps.db
+      .select({
+        id: schema.liveAssets.id,
+        storageConfigId: schema.liveAssets.storageConfigId,
+        blobKey: schema.liveAssets.blobKey,
+        contentType: schema.liveAssets.contentType,
+      })
+      .from(schema.liveAssets)
+      .where(
+        and(
+          eq(schema.liveAssets.orgId, orgId),
+          eq(schema.liveAssets.artifactId, fileId),
+          inArray(schema.liveAssets.id, ids),
+        ),
+      );
+    type Store = Awaited<ReturnType<ArtifactDeps["blobs"]["forConfig"]>> | null;
+    const stores = new Map<string | null, Promise<Store>>();
+    const storeFor = (configId: string | null) => {
+      let pending = stores.get(configId);
+      if (!pending) {
+        pending = deps.blobs.forConfig(orgId, configId).catch(() => null);
+        stores.set(configId, pending);
+      }
+      return pending;
+    };
+    let next = 0;
+    const workers = Array.from({ length: Math.min(DECK_MEDIA_CONCURRENCY, rows.length) }, async () => {
+      while (next < rows.length) {
+        const row = rows[next++];
+        if (!row) break;
+        const store = await storeFor(row.storageConfigId);
+        const object = await store?.get(row.blobKey).catch(() => null);
+        if (!object) {
+          prefetched.set(row.id, null);
+          continue;
+        }
+        const picture = await rasterPicture({ bytes: object.body, contentType: row.contentType }).catch(() => null);
+        prefetched.set(row.id, picture ? { bytes: picture.bytes, type: picture.contentType } : null);
+      }
+    });
+    await Promise.all(workers);
+  }
+  return async (asset: string) => {
+    if (prefetched.has(asset)) return prefetched.get(asset) ?? null;
+    if (idSet.has(asset) || !UUID.test(asset)) return null;
+    return liveAssetBytes(deps, orgId, fileId, asset);
+  };
+}
+
 /** A live document written out as `format` (null: its kind's own), or `artifact.format_unavailable`. */
 export async function writeLiveExport(
   deps: ArtifactDeps,
@@ -339,7 +447,7 @@ export async function writeLiveExport(
   }
   if (kind === "slides" && (format === null || format === "pptx" || format === "pdf")) {
     const deck = deckOfDoc(doc);
-    const media = (asset: string) => liveAssetBytes(deps, file.orgId, file.id, asset);
+    const media = await prefetchDeckMedia(deps, file.orgId, file.id, deck, format === "pdf");
     if (format === "pdf") return out("pdf", await slidesPdf(deck, media, file.title));
     return out("pptx", await writePptx(deck, media));
   }

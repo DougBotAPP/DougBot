@@ -1,10 +1,13 @@
 import { type Database, eq, schema, sql } from "@dougbot/db";
+import { caches } from "./cache";
 import { readIcon } from "./connectors/server-icon";
 import { ValidationError } from "./errors";
 
 const { organizationSettings } = schema;
 type Brand = NonNullable<typeof organizationSettings.$inferSelect.portalBrand>;
 const blank: Brand = { name: null, logo: null, primary: null, accent: null, domain: null };
+
+export const portalDomainCacheKey = (orgId: string) => `${orgId}:portal-domain`;
 
 /** The installation validates every pair at boot. Never expose the list of other workspaces' hosts. */
 function domainsFor(orgId: string, allowed?: string) {
@@ -18,11 +21,14 @@ function domainsFor(orgId: string, allowed?: string) {
 export async function portalPublicUrl(db: Database, orgId: string, fallback: string, allowed?: string) {
   const domains = domainsFor(orgId, allowed);
   if (!domains.length) return fallback;
-  const [row] = await db
-    .select({ host: sql<string | null>`${organizationSettings.portalBrand} ->> 'domain'` })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const host = domains.find((domain) => domain === row?.host);
+  const saved = (await caches.orgs.getOrLoad(portalDomainCacheKey(orgId), async () => {
+    const [row] = await db
+      .select({ host: sql<string | null>`${organizationSettings.portalBrand} ->> 'domain'` })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return row?.host ?? null;
+  })) as string | null;
+  const host = domains.find((domain) => domain === saved);
   return host ? `https://${host}` : fallback;
 }
 
@@ -56,4 +62,5 @@ export async function savePortalBrand(db: Database, orgId: string, input: Brand,
       target: organizationSettings.orgId,
       set: { portalBrand, updatedAt: new Date() },
     });
+  caches.orgs.delete(portalDomainCacheKey(orgId));
 }
