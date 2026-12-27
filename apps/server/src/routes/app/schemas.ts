@@ -11,6 +11,9 @@ import {
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
   CHAT_TONES,
+  DEV_QUEUE_KEY_MAX,
+  DEV_QUEUE_MAX_ITEMS,
+  DEV_QUEUE_MAX_PROJECTS,
   GROUPS_NAME_MAX,
   HOME_SECTIONS,
   HOME_WIDGETS,
@@ -222,6 +225,16 @@ export const ChatPrefs = z
       description:
         "Always send: a report an agent offers about the app goes with its reply, without asking; absent: it asks.",
     }),
+    devQueue: z
+      .record(z.string().min(1).max(DEV_QUEUE_KEY_MAX), z.array(z.uuid()).max(DEV_QUEUE_MAX_ITEMS))
+      .refine((q) => Object.keys(q).length <= DEV_QUEUE_MAX_PROJECTS, {
+        message: `At most ${DEV_QUEUE_MAX_PROJECTS} projects can have a queue`,
+      })
+      .optional()
+      .openapi({
+        description:
+          "Personal ordered DEV mission queue per project key (private to this member; never affects other members or grants access).",
+      }),
     advanced: z.boolean().optional().openapi({
       description:
         "Show advanced options: every card of an agent's page and every settings entry (docs/adr/doug-0045-simple-mode.md); absent: simple mode.",

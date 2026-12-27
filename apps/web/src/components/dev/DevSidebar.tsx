@@ -1,12 +1,16 @@
-import type { Mission } from "@dougbot/client";
+import { type Mission, useSetChatPrefs } from "@dougbot/client";
 import {
+  applyDevProjectQueue,
   DEV_FOR_ME,
   type DevProject,
+  type DevQueuedProject,
   type DevWord,
   devForMe,
   devProjects,
   devWord,
+  moveQueueMission,
   projectOf,
+  toggleQueueMission,
 } from "@dougbot/client/dev";
 import { Button, cx, Icon, type IconName, Skeleton } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -46,6 +50,8 @@ export function DevSidebar() {
   const drawer = useNavDrawer();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const { active, ended, id, mission, opens, pending } = useDevPlace();
+  const setChatPrefs = useSetChatPrefs(org.id);
+  const devQueue = org.chatPrefs?.devQueue;
   const [allMine, setAllMine] = useState(false);
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase();
@@ -55,6 +61,10 @@ export function DevSidebar() {
   const over = found(ended);
   const mine = words ? [] : devForMe(active);
   const all = [...active, ...ended];
+  const queuedProjects = applyDevProjectQueue(devProjects(shown), devQueue);
+  const saveQueue = (next: Record<string, string[]>) => {
+    setChatPrefs.mutate({ devQueue: next });
+  };
   /** The first screen, on the project being looked at. */
   const begin = {
     to: "/org/$orgId/dev" as const,
@@ -172,8 +182,20 @@ export function DevSidebar() {
         {shown.length > 0 && (
           <section>
             <h3 className="dev-side__heading">{t("devArea.projects")}</h3>
-            {devProjects(shown).map((p) => (
-              <Project key={p.id} project={p} chosen={id} />
+            {queuedProjects.map((p) => (
+              <Project
+                key={p.id}
+                project={p}
+                chosen={id}
+                onToggleQueue={
+                  p.id ? (missionId) => saveQueue(toggleQueueMission(devQueue, p.id, missionId)) : undefined
+                }
+                onMoveQueue={
+                  p.id
+                    ? (missionId, delta) => saveQueue(moveQueueMission(devQueue, p.id, missionId, delta, p.queuedIds))
+                    : undefined
+                }
+              />
             ))}
           </section>
         )}
@@ -269,10 +291,25 @@ function Rail({
   );
 }
 
-function Project({ project, chosen, closed }: { project: DevProject; chosen: string | null; closed?: boolean }) {
+function Project({
+  project,
+  chosen,
+  closed,
+  onToggleQueue,
+  onMoveQueue,
+}: {
+  project: DevProject | DevQueuedProject;
+  chosen: string | null;
+  closed?: boolean;
+  onToggleQueue?: (missionId: string) => void;
+  onMoveQueue?: (missionId: string, delta: -1 | 1) => void;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(!closed);
   const body = useId();
+  const queuedIds = "queuedIds" in project ? project.queuedIds : [];
+  const positions = "positions" in project ? project.positions : {};
+  const queueCount = queuedIds.length;
   return (
     <div className="dev-side__project">
       <button
@@ -284,26 +321,58 @@ function Project({ project, chosen, closed }: { project: DevProject; chosen: str
       >
         <Icon name="chevronRight" size={14} />
         <span>{project.name ?? t("devArea.noProject")}</span>
+        {queueCount > 0 && (
+          <span className="dev-side__queue-pill">{t("devArea.queue.count", { count: queueCount })}</span>
+        )}
         <small>{project.missions.length}</small>
       </button>
       {open && (
         <ul id={body}>
-          {project.missions.map((m) => (
-            <Row key={m.id} mission={m} chosen={m.id === chosen} />
-          ))}
+          {project.missions.map((m) => {
+            const pos = positions[m.id];
+            return (
+              <Row
+                key={m.id}
+                mission={m}
+                chosen={m.id === chosen}
+                queuePosition={pos}
+                queueLength={queueCount}
+                onToggleQueue={onToggleQueue ? () => onToggleQueue(m.id) : undefined}
+                onMoveUp={onMoveQueue && pos && pos > 1 ? () => onMoveQueue(m.id, -1) : undefined}
+                onMoveDown={onMoveQueue && pos && pos < queueCount ? () => onMoveQueue(m.id, 1) : undefined}
+              />
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-function Row({ mission: m, chosen }: { mission: Mission; chosen: boolean }) {
+function Row({
+  mission: m,
+  chosen,
+  queuePosition,
+  queueLength = 0,
+  onToggleQueue,
+  onMoveUp,
+  onMoveDown,
+}: {
+  mission: Mission;
+  chosen: boolean;
+  queuePosition?: number;
+  queueLength?: number;
+  onToggleQueue?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const word = devWord(m);
+  const isQueued = queuePosition !== undefined;
   return (
-    <li>
+    <li className={cx("dev-side__item", isQueued && "is-queued")}>
       <Link
         to="/org/$orgId/dev"
         params={{ orgId: org.id }}
@@ -319,7 +388,12 @@ function Row({ mission: m, chosen }: { mission: Mission; chosen: boolean }) {
           running={word === "working"}
         />
         <span className="dev-side__text">
-          <b>{m.title}</b>
+          <b>
+            {isQueued && (
+              <span className="dev-side__qbadge">{t("devArea.queue.position", { position: queuePosition })}</span>
+            )}
+            {m.title}
+          </b>
           <small>
             <em className={cx(LIT.includes(word) && "is-lit", BAD.includes(word) && "is-bad")}>
               {t(`devArea.word.${word}`)}
@@ -328,6 +402,44 @@ function Row({ mission: m, chosen }: { mission: Mission; chosen: boolean }) {
           </small>
         </span>
       </Link>
+      {onToggleQueue && (
+        <fieldset className="dev-side__qactions" aria-label={t("devArea.queue.label")}>
+          {isQueued && queueLength > 1 && (
+            <>
+              <button
+                type="button"
+                className="dev-side__qbtn"
+                aria-label={t("devArea.queue.moveUp")}
+                title={t("devArea.queue.moveUp")}
+                disabled={!onMoveUp}
+                onClick={() => onMoveUp?.()}
+              >
+                <Icon name="chevronUp" size={14} />
+              </button>
+              <button
+                type="button"
+                className="dev-side__qbtn"
+                aria-label={t("devArea.queue.moveDown")}
+                title={t("devArea.queue.moveDown")}
+                disabled={!onMoveDown}
+                onClick={() => onMoveDown?.()}
+              >
+                <Icon name="chevronDown" size={14} />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="dev-side__qbtn"
+            aria-label={isQueued ? t("devArea.queue.remove") : t("devArea.queue.add")}
+            title={isQueued ? t("devArea.queue.remove") : t("devArea.queue.add")}
+            aria-pressed={isQueued}
+            onClick={onToggleQueue}
+          >
+            <Icon name={isQueued ? "close" : "list"} size={14} />
+          </button>
+        </fieldset>
+      )}
     </li>
   );
 }

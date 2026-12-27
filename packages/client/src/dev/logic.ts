@@ -47,6 +47,115 @@ export function devProjects(missions: readonly Mission[]): DevProject[] {
   return [...byId.values()];
 }
 
+export interface DevQueuedProject extends DevProject {
+  /** Active mission IDs in this project currently in the member's queue, in queue order. */
+  queuedIds: string[];
+  /** 1-based queue position per active queued mission ID. */
+  positions: Record<string, number>;
+}
+
+const DEV_QUEUE_KEY_MAX = 120;
+const DEV_QUEUE_MAX_PROJECTS = 30;
+const DEV_QUEUE_MAX_ITEMS = 40;
+
+const queueKeyOf = (projectId: string) => projectId.trim().toLowerCase().slice(0, DEV_QUEUE_KEY_MAX);
+
+/**
+ * Orders each project's missions with queued items first (matching the member's personal queue order) and preserves
+ * the server's order for unqueued items. Stale UUIDs no longer in the project are ignored cleanly.
+ */
+export function applyDevProjectQueue(
+  projects: readonly DevProject[],
+  queue: Record<string, string[]> | undefined,
+): DevQueuedProject[] {
+  return projects.map((project) => {
+    const key = queueKeyOf(project.id);
+    const rawIds = key && queue && Object.hasOwn(queue, key) ? queue[key] : undefined;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      return { ...project, queuedIds: [], positions: {} };
+    }
+    const byId = new Map(project.missions.map((m) => [m.id.toLowerCase(), m]));
+    const queued: Mission[] = [];
+    const queuedIds: string[] = [];
+    const positions: Record<string, number> = {};
+    const seen = new Set<string>();
+    for (const rawId of rawIds) {
+      const id = rawId.trim().toLowerCase();
+      if (!id || seen.has(id)) continue;
+      const mission = byId.get(id);
+      if (!mission) continue;
+      seen.add(id);
+      queued.push(mission);
+      queuedIds.push(mission.id);
+      positions[mission.id] = queuedIds.length;
+    }
+    if (queued.length === 0) {
+      return { ...project, queuedIds: [], positions: {} };
+    }
+    const rest = project.missions.filter((m) => !seen.has(m.id.toLowerCase()));
+    return { ...project, missions: [...queued, ...rest], queuedIds, positions };
+  });
+}
+
+function withProjectList(
+  queue: Record<string, string[]> | undefined,
+  key: string,
+  ids: string[],
+): Record<string, string[]> {
+  const next: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(queue ?? {})) {
+    const nk = queueKeyOf(k);
+    if (!nk || nk === key || v.length === 0) continue;
+    next[nk] = [...v];
+  }
+  if (ids.length > 0 && Object.keys(next).length < DEV_QUEUE_MAX_PROJECTS) {
+    next[key] = ids.slice(0, DEV_QUEUE_MAX_ITEMS);
+  }
+  return next;
+}
+
+/** Adds or removes a mission from the member's personal queue for one project (immutable). */
+export function toggleQueueMission(
+  queue: Record<string, string[]> | undefined,
+  projectId: string,
+  missionId: string,
+): Record<string, string[]> {
+  const key = queueKeyOf(projectId);
+  const id = missionId.trim().toLowerCase();
+  if (!key || !id) return { ...(queue ?? {}) };
+  const current = (queue?.[key] ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const nextIds = current.includes(id)
+    ? current.filter((x) => x !== id)
+    : [...current, id].slice(0, DEV_QUEUE_MAX_ITEMS);
+  return withProjectList(queue, key, nextIds);
+}
+
+/** Moves a queued mission up (`-1`) or down (`1`) within its visible active project queue (immutable). */
+export function moveQueueMission(
+  queue: Record<string, string[]> | undefined,
+  projectId: string,
+  missionId: string,
+  delta: -1 | 1,
+  visibleQueuedIds?: readonly string[],
+): Record<string, string[]> {
+  const key = queueKeyOf(projectId);
+  const id = missionId.trim().toLowerCase();
+  if (!key || !id) return { ...(queue ?? {}) };
+  const stored = (queue?.[key] ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const activeOrder = visibleQueuedIds
+    ? visibleQueuedIds.map((x) => x.trim().toLowerCase()).filter((x) => stored.includes(x))
+    : stored;
+  const fromIdx = activeOrder.indexOf(id);
+  const toIdx = fromIdx + delta;
+  if (fromIdx < 0 || toIdx < 0 || toIdx >= activeOrder.length) return { ...(queue ?? {}) };
+  const reordered = [...activeOrder];
+  const [moved] = reordered.splice(fromIdx, 1);
+  if (!moved) return { ...(queue ?? {}) };
+  reordered.splice(toIdx, 0, moved);
+  const stale = stored.filter((x) => !activeOrder.includes(x));
+  return withProjectList(queue, key, [...reordered, ...stale]);
+}
+
 /** A project a request can be about: who worked on it last, and where each of them has it. */
 export interface DevPick {
   id: string;
