@@ -15,8 +15,8 @@
 .vr-area[data-draft] {
   color: var(--warn);
 }
-.vr-picture:focus-visible {
-  outline: 2px solid var(--agent);
+html:not([data-pointer]) .vr-picture:focus-visible {
+  outline: 2px solid var(--focus-color, var(--agent));
   outline-offset: 2px;
 }
 .vr-area-hint,
