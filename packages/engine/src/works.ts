@@ -884,14 +884,27 @@ export async function postWorkUpdate(
   const text = plainText(input.text, WORK_LIMITS.updateMax);
   if (!text) return { ok: false, reason: "Write the update: one plain line." };
   const out = await deps.db.transaction(async (tx) => {
-    const work = await workOfRun(tx, runId);
-    if (!work || (work.status !== "live" && work.status !== "queued"))
+    const [row] = await tx
+      .select({ work: agentWorks, runStatus: agentRuns.status })
+      .from(agentRuns)
+      .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
+      .where(eq(agentRuns.id, runId));
+    if (!row)
       return {
         ok: false as const,
         reason: "This isn't background work: just reply (or call work_in_background first).",
       };
-    const [locked] = await tx.select().from(agentWorks).where(eq(agentWorks.id, work.id)).for("update");
-    if (!locked) return { ok: false as const, reason: "This work ended." };
+    if (isTerminal(row.runStatus)) {
+      return { ok: false as const, reason: "This work was stopped or already ended." };
+    }
+    if (row.work.status !== "live" && row.work.status !== "queued")
+      return {
+        ok: false as const,
+        reason: "This isn't background work: just reply (or call work_in_background first).",
+      };
+    const [locked] = await tx.select().from(agentWorks).where(eq(agentWorks.id, row.work.id)).for("update");
+    if (!locked || (locked.status !== "live" && locked.status !== "queued"))
+      return { ok: false as const, reason: "This work ended." };
     const since = now.getTime() - (locked.updateSeq > 0 ? locked.lastUpdateAt.getTime() : 0);
     const gap = input.important ? WORK_LIMITS.importantGapMs : WORK_LIMITS.minGapMs;
     if (locked.updateSeq > 0 && since < gap) {
@@ -1613,6 +1626,45 @@ export async function liveWorksHere(db: Executor, run: Pick<AgentRun, "orgId" | 
     )
     .orderBy(desc(agentWorks.createdAt))
     .limit(5);
+}
+
+/**
+ * Whether `steer_work` and `stop_work` should stay listed for a conversation run: true while this agent
+ * has live/queued background work here, or if one ended after this run started (so calling `stop_work`
+ * never drops the tool mid-turn into "Unknown tool" or shifts the tool list).
+ */
+export async function hasWorkToolsHere(
+  db: Executor,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "id">,
+): Promise<boolean> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const any = await hasOrgResource(run.orgId, "agentWorks", async () => {
+      const [row] = await db
+        .select({ id: agentWorks.id })
+        .from(agentWorks)
+        .where(eq(agentWorks.orgId, run.orgId))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!any) return false;
+  }
+  const [row] = await db
+    .select({ id: agentWorks.id })
+    .from(agentWorks)
+    .where(
+      and(
+        eq(agentWorks.orgId, run.orgId),
+        eq(agentWorks.agentId, run.agentId),
+        eq(agentWorks.channelId, run.channelId),
+        or(
+          inArray(agentWorks.status, ["live", "queued"]),
+          sql`${agentWorks.finishedAt} >= (select r2.created_at from ${agentRuns} r2 where r2.id = ${run.id})`,
+        ),
+        sql`not exists (select 1 from ${agentRuns} r where r.work_id = ${agentWorks.id} and r.id = ${run.id})`,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 /** Of each live work, the latest steps and updates a reply turn reads: what it does and found so far. */

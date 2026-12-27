@@ -2978,3 +2978,46 @@ test("endWork adopts a real home reply without meta.workEnd instead of posting a
   expect(all.filter((m) => m.meta.bodyCode === "work_end_done")).toHaveLength(0);
   expect(all.find((m) => m.id === reply.id)?.meta.workEnd).toEqual({ id: work.id, status: "done" });
 });
+
+test("postWorkUpdate refuses updates once the backing run is canceled, even if the work row is still live", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev roda a auditoria longa");
+  const { work } = await moved(run);
+  // Simulate a canceled run whose work row hasn't finished transitioning yet (zombie executor).
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "canceled", finishedAt: new Date() })
+    .where(eq(schema.agentRuns.id, run.id));
+
+  const out = await postWorkUpdate(deps(), run.id, { text: "Ainda rodando depois de cancelado." });
+  expect(out.ok).toBe(false);
+  if (!out.ok) expect(out.reason).toContain("stopped or already ended");
+  const [fresh] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work.id));
+  expect(fresh?.updateSeq).toBe(0);
+});
+
+test("stop_work stays listed in the same turn after stopping the last live work instead of turning into Unknown tool", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev roda a migração");
+  const { work } = await moved(run);
+  const controller = await working("@dev para a migração");
+  const id = { orgId: f.org.id, agentId: f.agent.id, runId: controller.id, machineId: "" };
+
+  const first = await invokeToolForRun({ ...deps(), tools: f.tools ?? null }, id, {
+    id: "stop-1",
+    name: STOP_WORK_TOOL,
+    input: { work_id: work.id },
+  });
+  expect(first.result.isError).not.toBe(true);
+  expect(first.result.content).toContain("Stopped.");
+
+  // A second stop_work call in the same turn gets a clean refusal, never "Unknown tool stop_work".
+  const second = await invokeToolForRun({ ...deps(), tools: f.tools ?? null }, id, {
+    id: "stop-2",
+    name: STOP_WORK_TOOL,
+    input: { work_id: work.id },
+  });
+  expect(second.result.isError).toBe(true);
+  expect(second.result.content).not.toContain("Unknown tool");
+  expect(second.result.content).toContain("already ended");
+});
