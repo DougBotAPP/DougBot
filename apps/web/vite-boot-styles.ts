@@ -41,13 +41,19 @@ export function bootStyles(): Plugin {
     name: "doug:boot-styles",
     apply: "build",
     enforce: "pre",
-    async resolveId(source, importer) {
-      if (!source.endsWith(".css") || !importer) return null;
-      const resolved = await this.resolve(source, importer, { skipSelf: true });
-      return resolved && redirected(resolved.id, importer) ? EMPTY : null;
+    resolveId: {
+      filter: { id: /\.css$/ },
+      async handler(source, importer) {
+        if (!source.endsWith(".css") || !importer) return null;
+        const resolved = await this.resolve(source, importer, { skipSelf: true });
+        return resolved && redirected(resolved.id, importer) ? EMPTY : null;
+      },
     },
-    load(id) {
-      return id === EMPTY ? "" : null;
+    load: {
+      filter: { id: /^\0doug-boot-style\.css$/ },
+      handler(id) {
+        return id === EMPTY ? "" : null;
+      },
     },
   };
 }

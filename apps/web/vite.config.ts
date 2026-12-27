@@ -1,9 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import babel from "@rolldown/plugin-babel";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { appFiles } from "./vite-app-files";
 import { bootStyles } from "./vite-boot-styles";
@@ -12,6 +11,7 @@ import { headOrder } from "./vite-head-order";
 import { htmlIntegrity } from "./vite-html-integrity";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
+import { reactCompiler } from "./vite-react-compiler";
 import { releaseNotes } from "./vite-release-notes";
 import { preloadRoutes } from "./vite-route-preload";
 import { screenAlone } from "./vite-screen-alone";
@@ -27,7 +27,7 @@ export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    reactCompiler(),
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
