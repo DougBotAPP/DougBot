@@ -39,13 +39,12 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@dougbot/ui";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { awayOf } from "@/lib/drop-away";
 import { useToast } from "@/lib/toast";
 import { useIssueDrag } from "@/pages/issue-drag";
-import { ApproveForClientDialog } from "./ApproveForClientDialog";
 import {
   BoardColumn,
   BoardFrame,
@@ -56,13 +55,19 @@ import {
   type DropResult,
 } from "./board-parts";
 import { useCopyCardLink } from "./card-link";
-import { ExternalApprovalDialog } from "./ExternalApprovalDialog";
-import { ItemDialog } from "./ItemDialog";
 import { COLUMN_ICON } from "./PortalOverview";
-import { PostHistoryDialog } from "./PostHistoryDialog";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
-import { ScheduleDialog } from "./ScheduleDialog";
 import { InPortalApproval, StageChip } from "./stage";
+
+const ApproveForClientDialog = lazy(() =>
+  import("./ApproveForClientDialog").then((m) => ({ default: m.ApproveForClientDialog })),
+);
+const ExternalApprovalDialog = lazy(() =>
+  import("./ExternalApprovalDialog").then((m) => ({ default: m.ExternalApprovalDialog })),
+);
+const ItemDialog = lazy(() => import("./ItemDialog").then((m) => ({ default: m.ItemDialog })));
+const PostHistoryDialog = lazy(() => import("./PostHistoryDialog").then((m) => ({ default: m.PostHistoryDialog })));
+const ScheduleDialog = lazy(() => import("./ScheduleDialog").then((m) => ({ default: m.ScheduleDialog })));
 
 /** The two columns always open for team cards, even when a client requires sending via Portal. */
 const TEAM_COLUMNS: readonly PortalCardState[] = ["todo", "doing"];
@@ -311,11 +316,31 @@ export function PortalBoard({
           );
         })}
       </BoardFrame>
-      <ExternalApprovalDialog card={externalApproving} onClose={() => setExternalApproving(null)} />
-      <ItemDialog item={editingItem} onClose={() => setEditingItem(null)} />
-      <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
-      <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
-      <PostHistoryDialog item={historyOf} onClose={() => setHistoryOf(null)} />
+      {externalApproving && (
+        <Suspense fallback={null}>
+          <ExternalApprovalDialog card={externalApproving} onClose={() => setExternalApproving(null)} />
+        </Suspense>
+      )}
+      {editingItem && (
+        <Suspense fallback={null}>
+          <ItemDialog item={editingItem} onClose={() => setEditingItem(null)} />
+        </Suspense>
+      )}
+      {scheduling && (
+        <Suspense fallback={null}>
+          <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
+        </Suspense>
+      )}
+      {approving && (
+        <Suspense fallback={null}>
+          <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
+        </Suspense>
+      )}
+      {historyOf && (
+        <Suspense fallback={null}>
+          <PostHistoryDialog item={historyOf} onClose={() => setHistoryOf(null)} />
+        </Suspense>
+      )}
       <DeleteCardDialog card={deleting} onClose={() => setDeleting(null)} />
       {/* Posts on the board are taken off the portal (recoverable below the board), never hard-deleted here. */}
       <ArchivePostDialog item={deletingItem} onClose={() => setDeletingItem(null)} />

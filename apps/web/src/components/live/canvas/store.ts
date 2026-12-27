@@ -21,9 +21,47 @@ export interface ShapesSnapshot {
 const byDrawing = (a: ShapeView, b: ShapeView) =>
   Number(b.type === "frame") - Number(a.type === "frame") || compareStack(a, b);
 
+/** Immutable ReadonlyMap view over one snapshot's list and index table (O(1) per frame, zero cross-frame aliasing). */
+function snapshotMap(
+  list: readonly ShapeView[],
+  indexById: ReadonlyMap<string, number>,
+): ReadonlyMap<string, ShapeView> {
+  return {
+    get size() {
+      return list.length;
+    },
+    get(id: string) {
+      const idx = indexById.get(id);
+      return idx === undefined ? undefined : list[idx];
+    },
+    has(id: string) {
+      return indexById.has(id);
+    },
+    forEach(cb: (value: ShapeView, key: string, map: ReadonlyMap<string, ShapeView>) => void, thisArg?: unknown) {
+      for (const item of list) cb.call(thisArg, item, item.id, this);
+    },
+    *entries(): MapIterator<[string, ShapeView]> {
+      for (const item of list) yield [item.id, item] as [string, ShapeView];
+    },
+    *keys(): MapIterator<string> {
+      for (const item of list) yield item.id;
+    },
+    *values(): MapIterator<ShapeView> {
+      for (const item of list) yield item;
+    },
+    [Symbol.iterator](): MapIterator<[string, ShapeView]> {
+      return this.entries();
+    },
+  };
+}
+
 export class CanvasShapes {
   private readonly map: Y.Map<Y.Map<unknown>>;
   private views = new Map<string, ShapeView>();
+  private list: ShapeView[] = [];
+  private indexById = new Map<string, number>();
+  private dirtyIds = new Set<string>();
+  private orderDirty = true;
   private snap: ShapesSnapshot;
   private readonly listeners = new Set<() => void>();
   private cancel: (() => void) | null = null;
@@ -43,6 +81,8 @@ export class CanvasShapes {
     if (this.attached) return;
     this.attached = true;
     this.views.clear();
+    this.dirtyIds.clear();
+    this.orderDirty = true;
     this.map.forEach((value, id) => {
       this.read(id, value);
     });
@@ -61,14 +101,45 @@ export class CanvasShapes {
   }
 
   private read(id: string, value: unknown) {
+    const prev = this.views.get(id);
     const view = value instanceof Y.Map ? readShape(id, value as Y.Map<unknown>) : null;
-    if (view) this.views.set(id, view);
-    else this.views.delete(id);
+    if (view) {
+      this.views.set(id, view);
+      if (!prev || prev.z !== view.z || (prev.type === "frame") !== (view.type === "frame")) {
+        this.orderDirty = true;
+      } else {
+        this.dirtyIds.add(id);
+      }
+    } else if (prev) {
+      this.views.delete(id);
+      this.orderDirty = true;
+    }
   }
 
   private build(version: number): ShapesSnapshot {
-    const list = [...this.views.values()].sort(byDrawing);
-    return { list, byId: new Map(list.map((s) => [s.id, s])), version };
+    if (this.orderDirty) {
+      const list = [...this.views.values()].sort(byDrawing);
+      const indexById = new Map<string, number>();
+      for (let i = 0; i < list.length; i++) indexById.set((list[i] as ShapeView).id, i);
+      this.list = list;
+      this.indexById = indexById;
+      this.orderDirty = false;
+      this.dirtyIds.clear();
+      return { list, byId: snapshotMap(list, indexById), version };
+    }
+    const list = this.list.slice();
+    for (const id of this.dirtyIds) {
+      const idx = this.indexById.get(id);
+      const view = this.views.get(id);
+      if (idx === undefined || !view) {
+        this.orderDirty = true;
+        return this.build(version);
+      }
+      list[idx] = view;
+    }
+    this.list = list;
+    this.dirtyIds.clear();
+    return { list, byId: snapshotMap(list, this.indexById), version };
   }
 
   private readonly onChange = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {

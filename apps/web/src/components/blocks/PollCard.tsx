@@ -7,6 +7,7 @@ import { PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { CardSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
+import { formatDateTime } from "@/lib/intl";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./blocks.css";
@@ -41,7 +42,7 @@ export function PollCard({ id, version }: { id: string; version?: number }) {
   const tally = pollTally(options, poll);
   const top = Math.max(...tally.map((o) => o.voters.length));
   const nameOf = (userId: string) => dir.memberById.get(userId)?.name ?? t("blocks.someone");
-  const closes = new Date(poll.closesAt).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const closes = formatDateTime(i18n.language, poll.closesAt, { dateStyle: "short", timeStyle: "short" });
   return (
     <section className="live-block" aria-label={question}>
       <CardSky color={colorOf(dir.anyAgent(a.createdBy.id))} />

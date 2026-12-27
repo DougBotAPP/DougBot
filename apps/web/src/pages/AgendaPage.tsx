@@ -30,6 +30,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
+import { formatDateTime } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import "./agenda.css";
 
@@ -125,7 +126,7 @@ export function AgendaPage({ view, now: fixed }: { view: "today" | "week"; now?:
   );
 
   const date = upperFirst(
-    new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" }).format(now),
+    formatDateTime(i18n.language, now, { weekday: "long", day: "numeric", month: "long" }),
     i18n.language,
   );
   const nothing = data.events.length + data.tasks.length + data.done.length === 0;

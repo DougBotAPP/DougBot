@@ -1,15 +1,16 @@
 import type { PlanCard, PortalItem, PortalListKind, PortalPlan } from "@dougbot/client";
 import { usePortalPlan } from "@dougbot/client";
 import { EmptyState } from "@dougbot/ui";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { ItemDialog } from "./ItemDialog";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
 import { PortalNotices } from "./PortalNotices";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
+
+const ItemDialog = lazy(() => import("./ItemDialog").then((m) => ({ default: m.ItemDialog })));
 
 /**
  * A client's strategic schedule (ADR 9001 §8): its lists as a board, or the same cards on a calendar; the legend of
@@ -109,7 +110,11 @@ export function PortalPlanTab({
           )}
         </>
       )}
-      <ItemDialog item={item} onClose={() => setItem(null)} />
+      {item && (
+        <Suspense fallback={null}>
+          <ItemDialog item={item} onClose={() => setItem(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

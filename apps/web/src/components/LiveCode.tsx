@@ -4,6 +4,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { Button, Icon } from "@dougbot/ui";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 
 const KEYWORDS = new Set([
@@ -195,6 +196,6 @@ export function LiveCodeToggle({ name, code, output }: { name: string; code: Liv
 export function formatBytes(locale: string, bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
-  if (kb < 1024) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(kb)} KB`;
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(kb / 1024)} MB`;
+  if (kb < 1024) return `${formatNumber(locale, kb, { maximumFractionDigits: 1 })} KB`;
+  return `${formatNumber(locale, kb / 1024, { maximumFractionDigits: 1 })} MB`;
 }

@@ -12,6 +12,7 @@ import {
 import { Field, Icon, Menu, MenuItem, MenuSeparator, Select } from "@dougbot/ui";
 import { type DragEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { listFormat } from "@/lib/intl";
 
 /**
  * The input block of the Mídia page (ADR doug-0011), the Zim Studio's "Input" card in our kit: the mode on top
@@ -135,7 +136,7 @@ export function MediaInput(props: MediaInputProps) {
       s.videos ? t("mediaGen.nVideos", { count: s.videos }) : null,
       s.audios ? t("mediaGen.nAudios", { count: s.audios }) : null,
     ].filter((x): x is string => x !== null);
-  const list = (items: string[]) => new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
+  const list = (items: string[]) => listFormat(i18n.language, { type: "conjunction" }).format(items);
   // A mode added in the cloud says itself in the catalog's words; the app's own in its strings.
   const hint = (m: MediaInputMode) =>
     !isKnownMediaMode(m)

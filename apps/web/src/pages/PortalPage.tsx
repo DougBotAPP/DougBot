@@ -24,11 +24,10 @@ import {
   Segmented,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { lazy, type ReactElement, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { CardDetailDialog } from "@/components/portal/CardDetailDialog";
 import {
   ClientColorMenu,
   ClientMark,
@@ -37,15 +36,12 @@ import {
 } from "@/components/portal/client-color";
 import { HiddenClients } from "@/components/portal/client-edit";
 import { NewBoardButton } from "@/components/portal/NewBoardDialog";
-import { NewListDialog } from "@/components/portal/NewListDialog";
-import { PlanLegend } from "@/components/portal/PlanLegend";
 import { PortalBoard } from "@/components/portal/PortalBoard";
 import { PortalHome } from "@/components/portal/PortalHome";
 import { PortalNotices } from "@/components/portal/PortalNotices";
 import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
 import { usePortalClientLinks } from "@/components/portal/portal-link";
-import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
 import { ClientFaces } from "@/components/sidebar-helpers";
 import { usePortalOn, useProjectManagementOff } from "@/components/sidebar-setup-hooks";
@@ -54,6 +50,15 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import "./issues.css";
 import "./portal.css";
+
+const CardDetailDialog = lazy(() =>
+  import("@/components/portal/CardDetailDialog").then((m) => ({ default: m.CardDetailDialog })),
+);
+const NewListDialog = lazy(() =>
+  import("@/components/portal/NewListDialog").then((m) => ({ default: m.NewListDialog })),
+);
+const PlanLegend = lazy(() => import("@/components/portal/PlanLegend").then((m) => ({ default: m.PlanLegend })));
+const SendDialog = lazy(() => import("@/components/portal/SendDialog").then((m) => ({ default: m.SendDialog })));
 
 /** What "Send for approval" starts from: a card of the board (its fields and files go along), or nothing. */
 type Sending = { card: PortalCard | null };
@@ -445,48 +450,62 @@ function PortalHere() {
       )}
 
       {/* "New list": made first in the schedule, which then shows it; cards are made in the list itself. */}
-      {client && (
-        <NewListDialog
-          open={newList}
-          client={client}
-          kind={tab === "materials" ? "materials" : "plan"}
-          onClose={() => setNewList(false)}
-          onMade={() => {
-            setNewList(false);
-            go({ client, tab: tab === "materials" ? "materials" : "plan" }, true);
-          }}
-        />
+      {client && newList && (
+        <Suspense fallback={null}>
+          <NewListDialog
+            open
+            client={client}
+            kind={tab === "materials" ? "materials" : "plan"}
+            onClose={() => setNewList(false)}
+            onMade={() => {
+              setNewList(false);
+              go({ client, tab: tab === "materials" ? "materials" : "plan" }, true);
+            }}
+          />
+        </Suspense>
       )}
       {/* The stages' colours and the team's labels, from "···" (the mock's board has no legend at its foot). */}
-      {client && (
+      {client && legend && (
         <Dialog
-          open={legend}
+          open
           onOpenChange={setLegend}
           title={t("portal.plan.legend")}
           closeLabel={t("common.close")}
           width={560}
         >
-          <DialogBody>{plan.data && <PlanLegend labels={plan.data.labels} changes={changes} />}</DialogBody>
+          <DialogBody>
+            {plan.data && (
+              <Suspense fallback={null}>
+                <PlanLegend labels={plan.data.labels} changes={changes} />
+              </Suspense>
+            )}
+          </DialogBody>
         </Dialog>
       )}
       {/* A card opened, from the board or the schedule (`?card=<id>`): closed while it is being sent. */}
-      {client && (
-        <CardDetailDialog
-          client={client}
-          cardId={sending ? null : card}
-          onClose={() => openCard(null)}
-          onSend={(sent) => setSending({ card: sent })}
-          clientLinks={clientLinks}
-        />
+      {client && !sending && card && (
+        <Suspense fallback={null}>
+          <CardDetailDialog
+            client={client}
+            cardId={card}
+            onClose={() => openCard(null)}
+            onSend={(sent) => setSending({ card: sent })}
+            clientLinks={clientLinks}
+          />
+        </Suspense>
       )}
-      <SendDialog
-        open={sending !== null}
-        client={sending?.card?.client ?? client}
-        clients={known}
-        card={sending?.card ?? null}
-        onClose={() => setSending(null)}
-        clientLinks={clientLinks}
-      />
+      {sending !== null && (
+        <Suspense fallback={null}>
+          <SendDialog
+            open
+            client={sending.card?.client ?? client}
+            clients={known}
+            card={sending.card ?? null}
+            onClose={() => setSending(null)}
+            clientLinks={clientLinks}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

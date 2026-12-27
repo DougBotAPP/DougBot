@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { CreditsLink } from "@/components/wallet/wallet-links";
+import { formatDateTime } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -65,5 +66,5 @@ function statusLine(t: TFunction, view: FixedIp, language: string) {
   if (view.status === "none_available") return t("fixedIp.state.noneAvailable");
   if (view.status === "off") return t("fixedIp.state.off");
   if (!view.renewsAt) return t("fixedIp.state.onNoDate");
-  return t("fixedIp.state.on", { date: new Date(view.renewsAt).toLocaleDateString(language) });
+  return t("fixedIp.state.on", { date: formatDateTime(language, view.renewsAt) });
 }

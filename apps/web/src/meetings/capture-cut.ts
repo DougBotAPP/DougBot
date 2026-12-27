@@ -107,16 +107,20 @@ export class PieceCutter {
   }
 }
 
+const LITTLE_ENDIAN = new Uint16Array(new Uint8Array([1, 0]).buffer)[0] === 1;
+const RIFF_TAG = [0x52, 0x49, 0x46, 0x46] as const;
+const WAVE_FMT_TAG = [0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x20] as const;
+const DATA_TAG = [0x64, 0x61, 0x74, 0x61] as const;
+
+type Base64Bytes = Uint8Array & { toBase64?: () => string };
+
 /** The piece as a WAV file (16-bit mono), in base64. */
 export function wavBase64(pcm: Int16Array): string {
-  const bytes = new Uint8Array(44 + pcm.length * 2);
+  const bytes = new Uint8Array(44 + pcm.length * 2) as Base64Bytes;
   const view = new DataView(bytes.buffer);
-  const tag = (at: number, word: string) => {
-    for (let i = 0; i < word.length; i++) bytes[at + i] = word.charCodeAt(i);
-  };
-  tag(0, "RIFF");
+  bytes.set(RIFF_TAG, 0);
   view.setUint32(4, bytes.length - 8, true);
-  tag(8, "WAVEfmt ");
+  bytes.set(WAVE_FMT_TAG, 8);
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, 1, true);
@@ -124,10 +128,17 @@ export function wavBase64(pcm: Int16Array): string {
   view.setUint32(28, RATE * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
-  tag(36, "data");
+  bytes.set(DATA_TAG, 36);
   view.setUint32(40, pcm.length * 2, true);
-  for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i]!, true);
-  let text = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(text);
+  if (LITTLE_ENDIAN) {
+    bytes.set(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), 44);
+  } else {
+    for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i] ?? 0, true);
+  }
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  }
+  return btoa(parts.join(""));
 }

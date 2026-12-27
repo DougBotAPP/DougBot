@@ -4,6 +4,7 @@ import { Card, Select, SettingRow } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useMediaOn } from "@/components/SidebarSetup";
+import { formatNumber } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
 
@@ -28,7 +29,7 @@ export function MediaAllowanceCard() {
   const on = useMediaOn();
   if (agent.mediaMonthlyCredits === undefined) return null;
   const editable = managesAgent(agent);
-  const fmt = (n: number) => n.toLocaleString(i18n.language);
+  const fmt = (n: number) => formatNumber(i18n.language, n);
   const pending = update.isPending ? update.variables : undefined;
   const monthly = pending?.mediaMonthlyCredits ?? agent.mediaMonthlyCredits;
   const askAbove = pending && "mediaAskAbove" in pending ? pending.mediaAskAbove : agent.mediaAskAbove;

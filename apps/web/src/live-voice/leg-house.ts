@@ -131,8 +131,10 @@ export class HouseLeg {
         leg.loop = p;
         handlers.voice?.(p.stream);
       });
+      const workletUrl = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" }));
       const worklet = ctx.audioWorklet
-        .addModule(URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" })))
+        .addModule(workletUrl)
+        .finally(() => URL.revokeObjectURL(workletUrl))
         .then(async () => {
           if (ctx.state === "suspended") await ctx.resume().catch(() => {});
           leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {

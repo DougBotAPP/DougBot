@@ -3,10 +3,10 @@ import { can } from "@dougbot/client/lib/permissions";
 import { WORKSPACE_TOOLS, type WorkspaceTool } from "@dougbot/client/lib/sidebar-items";
 import { Card, CardHeader, Icon, Switch } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
-import { useMarketplaceWords } from "./marketplace/words";
+import { useMarketplaceTitle } from "./marketplace/title";
 import { useOrg } from "./org-context";
 import { SIDEBAR_TOOLS, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "./SidebarSetup";
-import { useReviewWords } from "./video-review/words";
+import { useReviewTitle } from "./video-review/title";
 import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
 /**
@@ -42,8 +42,8 @@ export function WorkspaceToolsCard() {
   const localApps = useLocalAppsOn();
   const homeWidgets = useHomeWidgetsOn();
   const whatsapp = useWhatsApp(org.id).data?.on === true;
-  const review = useReviewWords();
-  const marketplace = useMarketplaceWords();
+  const reviewTitle = useReviewTitle();
+  const marketplaceTitle = useMarketplaceTitle();
   const hidden =
     (update.isPending ? update.variables?.hiddenTools : undefined) ??
     settings.data?.hiddenTools ??
@@ -62,9 +62,9 @@ export function WorkspaceToolsCard() {
     id === "whatsapp"
       ? "WhatsApp"
       : id === "review"
-        ? review.title
+        ? reviewTitle
         : id === "marketplace"
-          ? marketplace.title
+          ? marketplaceTitle
           : id === "localApps"
             ? i18n.language?.toLowerCase().startsWith("pt")
               ? "Mini-apps"

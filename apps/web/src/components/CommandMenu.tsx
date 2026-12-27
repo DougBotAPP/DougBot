@@ -17,13 +17,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { useMarketplaceWords } from "@/components/marketplace/words";
+import { useMarketplaceTitle } from "@/components/marketplace/title";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto, MyFace, OrgMark } from "@/components/ProfilePhoto";
 import { useHiddenTools, useHomeWidgetsOn, useMediaOn } from "@/components/SidebarSetup";
-import { useReviewWords } from "@/components/video-review/words";
+import { useReviewTitle } from "@/components/video-review/title";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { settingsIndex } from "@/pages/settings-index";
@@ -51,8 +51,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const homeWidgetsOn = useHomeWidgetsOn();
   const reviewsQuery = useVideoReviews(org.id);
   const reviewsOn = reviewsQuery.isSuccess && !hiddenTools.includes("review");
-  const reviewWords = useReviewWords();
-  const marketplace = useMarketplaceWords();
+  const reviewTitle = useReviewTitle();
+  const marketplaceTitle = useMarketplaceTitle();
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const newAgent = useNewAgent();
@@ -148,9 +148,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       ...(toolAllowed("kanban")
         ? [{ key: "kanban", to: "/org/$orgId/kanban", icon: "table" as const, label: t("shell.kanban") }]
         : []),
-      ...(reviewsOn
-        ? [{ key: "review", to: "/org/$orgId/review", icon: "video" as const, label: reviewWords.title }]
-        : []),
+      ...(reviewsOn ? [{ key: "review", to: "/org/$orgId/review", icon: "video" as const, label: reviewTitle }] : []),
       ...(mediaOn && toolAllowed("media")
         ? [{ key: "media", to: "/org/$orgId/media", icon: "image" as const, label: t("shell.media") }]
         : []),
@@ -217,7 +215,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       list.push({
         key: "g:marketplace",
         group: goTo,
-        label: marketplace.title,
+        label: marketplaceTitle,
         sub: t("palette.page"),
         keywords: "marketplace bots skills",
         mark: <Icon name="store" size={16} />,
@@ -454,8 +452,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     mediaOn,
     homeWidgetsOn,
     reviewsOn,
-    reviewWords.title,
-    marketplace.title,
+    reviewTitle,
+    marketplaceTitle,
     navigate,
     t,
     goTo,

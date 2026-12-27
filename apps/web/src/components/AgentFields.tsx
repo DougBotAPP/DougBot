@@ -48,6 +48,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { formatNumber } from "@/lib/intl";
 import { QUICK_BUDGETS, ROLE_IDS, ROLE_PRESETS, readBudget } from "@/lib/new-agent";
 
 /*
@@ -63,12 +64,12 @@ export const DEFAULT_KEY = "__default__";
 
 /** "$10", "US$ 12,50": whole amounts without cents, as the language writes dollars. */
 export const usd = (_t: TFunction, locale: string, n: number) =>
-  new Intl.NumberFormat(locale, {
+  formatNumber(locale, n, {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  }).format(n);
+  });
 
 /**
  * The model picker's options: each provider's models under its name, OpenRouter's good picks before the rest of its

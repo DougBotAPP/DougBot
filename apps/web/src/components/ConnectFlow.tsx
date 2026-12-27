@@ -95,6 +95,7 @@ import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useDirectory } from "@/hooks/useDirectory";
 import { oauthReturnPath } from "@/lib/desktop";
 import { forgetGithubOrgs, keepGithubOrgs, readGithubOrgs } from "@/lib/github-orgs";
+import { listFormat } from "@/lib/intl";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 import { reviewNote, ToolLevelsView, ToolReview, type ToolReviewState } from "./ToolReview";
@@ -780,15 +781,17 @@ function ConnectStep({
  */
 export function HeaderNames({ names }: { names: string[] }) {
   const { i18n } = useTranslation();
-  return new Intl.ListFormat(i18n.language).formatToParts(names).map((part, i) =>
-    part.type === "element" ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while it shows
-      <code key={i}>{part.value}</code>
-    ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
-      <Fragment key={i}>{part.value}</Fragment>
-    ),
-  );
+  return listFormat(i18n.language)
+    .formatToParts(names)
+    .map((part, i) =>
+      part.type === "element" ? (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while it shows
+        <code key={i}>{part.value}</code>
+      ) : (
+        // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
+        <Fragment key={i}>{part.value}</Fragment>
+      ),
+    );
 }
 
 /**

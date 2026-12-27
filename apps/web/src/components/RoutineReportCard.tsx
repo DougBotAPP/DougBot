@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { formatDateTime } from "@/lib/intl";
 import { useRoutineControls, useWhen } from "@/pages/routines-helpers";
 import { RoutineReport } from "./ChatNotices";
 import "./routine-report-card.css";
@@ -204,7 +205,7 @@ function Why({ routine }: { routine: Routine }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const date = new Date(routine.createdAt).toLocaleDateString(i18n.language, { day: "numeric", month: "short" });
+  const date = formatDateTime(i18n.language, routine.createdAt, { day: "numeric", month: "short" });
   const by = routine.createdByUserId;
   if (!by) return null;
   const line =

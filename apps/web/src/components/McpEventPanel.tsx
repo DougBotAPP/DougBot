@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { formatDateTime } from "@/lib/intl";
 
 /**
  * An MCP event routine's subscriptions (docs/adr/doug-0159-mcp-events.md): which connected MCP server it waits on,
@@ -52,7 +53,7 @@ export function McpEventPanel({ routine }: { routine: Routine }) {
       <LoadingList count={1} avatar={false} />
     );
 
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = (iso: string) => formatDateTime(i18n.language, iso, { dateStyle: "short", timeStyle: "short" });
   const add = () => {
     if (!chosen || filter === false) return;
     action.mutate(

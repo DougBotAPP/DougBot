@@ -64,9 +64,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
+  lazy,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  Suspense,
   useDeferredValue,
   useEffect,
   useId,
@@ -116,13 +118,14 @@ import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
 import { IssueDeleteProvider, IssueTrash, useIssueDeleting } from "./IssueDelete";
-import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
-import { MissionsLine } from "./MissionsView";
-import { NewIssueDialog } from "./NewIssueDialog";
+import { MissionsLine } from "./MissionsLine";
 import "./issues.css";
+
+const IssueDialog = lazy(() => import("./IssuePage").then((m) => ({ default: m.IssueDialog })));
+const NewIssueDialog = lazy(() => import("./NewIssueDialog").then((m) => ({ default: m.NewIssueDialog })));
 
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
 
@@ -445,15 +448,21 @@ export function IssuesPage() {
           )}
         </div>
         {opened && (
-          <IssueDialog issue={opened} focusMessageId={focusParam ?? undefined} onClose={() => setOpenParam(null)} />
+          <Suspense fallback={null}>
+            <IssueDialog issue={opened} focusMessageId={focusParam ?? undefined} onClose={() => setOpenParam(null)} />
+          </Suspense>
         )}
-        <NewIssueDialog
-          open={creating !== false}
-          columnId={creating ? creating.columnId : null}
-          projectId={presetProject}
-          columns={columns ?? []}
-          onClose={() => setCreating(false)}
-        />
+        {creating !== false && (
+          <Suspense fallback={null}>
+            <NewIssueDialog
+              open
+              columnId={creating.columnId}
+              projectId={presetProject}
+              columns={columns ?? []}
+              onClose={() => setCreating(false)}
+            />
+          </Suspense>
+        )}
         {projectDialog === "new" && (
           <ProjectDialog onClose={() => setProjectDialog(null)} onDone={(p) => setProjectParam(p.id)} />
         )}

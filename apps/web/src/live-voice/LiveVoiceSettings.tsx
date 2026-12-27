@@ -48,6 +48,7 @@ import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
 import { CreditsLink, useWalletService } from "@/components/wallet/wallet-links";
+import { displayNames } from "@/lib/intl";
 import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
 import { PhoneLineCard } from "./PhoneLineCard";
@@ -556,7 +557,7 @@ function useVoiceWords() {
   const { t, i18n } = useTranslation();
   const names = useMemo(() => {
     try {
-      return new Intl.DisplayNames([i18n.language], { type: "language" });
+      return displayNames(i18n.language, { type: "language" });
     } catch {
       return null;
     }

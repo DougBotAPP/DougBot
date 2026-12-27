@@ -5,6 +5,7 @@ import { promisePhrase, rewritePromise } from "@dougbot/client/lib/promise-check
 import { Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { formatDateTime, relativeTimeFormat } from "@/lib/intl";
 import "./send-checks.css";
 
 /** "Sexta-feira", "Amanhã", "Hoje": the promised day as the line names it. */
@@ -15,8 +16,8 @@ function dayName(day: string, locale: string) {
   const diff = Math.round((d.getTime() - start.getTime()) / 86_400_000);
   const said =
     diff >= 0 && diff <= 1
-      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(diff, "day")
-      : new Intl.DateTimeFormat(locale, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" }).format(d);
+      ? relativeTimeFormat(locale, { numeric: "auto" }).format(diff, "day")
+      : formatDateTime(locale, d, diff < 7 ? { weekday: "long" } : { weekday: "long", day: "numeric" });
   return capitalize(said, locale);
 }
 

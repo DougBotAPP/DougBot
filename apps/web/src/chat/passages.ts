@@ -130,6 +130,12 @@ export function selectedPassages(view: Element, selection: Selection | null): st
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return [];
   if (conversationOf(selection.anchorNode) !== view) return [];
   const range = selection.getRangeAt(0);
+  const single = elementOf(range.commonAncestorContainer)?.closest(WORDS);
+  if (single) {
+    if (conversationOf(single) !== view) return [];
+    const text = blocksOf(single, range).join("\n\n").trim();
+    return text ? [text] : [];
+  }
   const out: string[] = [];
   for (const words of view.querySelectorAll(WORDS)) {
     if (!range.intersectsNode(words) || conversationOf(words) !== view) continue;

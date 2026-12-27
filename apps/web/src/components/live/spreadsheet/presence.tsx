@@ -43,28 +43,29 @@ export function useSheetPeers(
   reduced: boolean,
 ): { marks: RangeMark[]; tags: GridTag[] } {
   const looks = usePeerLooks();
-  const moved = useRef(new Map<number, { key: string; at: number }>());
+  const movedRef = useRef(new Map<number, { key: string; at: number }>());
+  const [moved, setMoved] = useState<ReadonlyMap<number, { key: string; at: number }>>(() => new Map());
   const [fades, setFades] = useState<RangeMark[]>([]);
   const [, setTick] = useState(0);
 
   const marks: RangeMark[] = [];
   const tags: GridTag[] = [];
   const now = Date.now();
-  const placed: { id: number; key: string; range: GridRange; color: string; agent: boolean }[] = [];
+  const placed: { id: number; key: string; range: GridRange; color: string; isAgent: boolean; agent: boolean }[] = [];
   if (sheet && source) {
     for (const peer of peers) {
       if (peer.self) continue;
       const range = peerRange(peer, sheet, source);
       if (!range) continue;
       const look = looks(peer.user);
-      const agent = peer.user.kind === "agent";
+      const isAgent = peer.user.kind === "agent";
       const working = peerWorking(peer);
-      marks.push({ range, color: look.color, wash: agent && working ? WASH : 0, width: 2 });
+      marks.push({ range, color: look.color, wash: isAgent && working ? WASH : 0, width: 2 });
       const key = keyOf(range);
-      placed.push({ id: peer.clientId, key, range, color: look.color, agent: agent && working });
+      placed.push({ id: peer.clientId, key, range, color: look.color, isAgent, agent: isAgent && working });
       // An agent's cursor says who it is (`SheetCursors`); a person's range gets their name.
-      if (agent) continue;
-      const last = moved.current.get(peer.clientId);
+      if (isAgent) continue;
+      const last = moved.get(peer.clientId);
       const recent = last?.key === key ? now - last.at < TAG_MS : true;
       tags.push({
         id: String(peer.clientId),
@@ -82,9 +83,12 @@ export function useSheetPeers(
     const at = Date.now();
     const gone: RangeMark[] = [];
     const seen = new Set<number>();
+    let changed = false;
+    let hasPersonPeers = false;
     for (const p of placed) {
+      if (!p.isAgent) hasPersonPeers = true;
       seen.add(p.id);
-      const last = moved.current.get(p.id);
+      const last = movedRef.current.get(p.id);
       if (last?.key === p.key) continue;
       if (last && p.agent && !reduced) {
         const [r1, c1, r2, c2] = last.key.split(":").map(Number) as [number, number, number, number];
@@ -95,11 +99,19 @@ export function useSheetPeers(
           fade: { from: performance.now(), ms: FADE_MS },
         });
       }
-      moved.current.set(p.id, { key: p.key, at });
+      movedRef.current.set(p.id, { key: p.key, at });
+      changed = true;
     }
-    for (const id of [...moved.current.keys()]) if (!seen.has(id)) moved.current.delete(id);
+    for (const id of [...movedRef.current.keys()]) {
+      if (!seen.has(id)) {
+        movedRef.current.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) setMoved(new Map(movedRef.current));
     if (gone.length) setFades((list) => [...list, ...gone]);
-    // Tags hide once their owner has been still a while.
+    // Tags hide once their owner has been still a while; skip idle timer when no person tags are present.
+    if (!hasPersonPeers) return;
     const hide = setTimeout(() => setTick((n) => n + 1), TAG_MS + 50);
     return () => clearTimeout(hide);
   }, [signature, reduced]);
@@ -132,6 +144,22 @@ export function cursorPoint(range: GridRange, rows: Axis, cols: Axis): SheetPoin
  * and follows the grid's own scrolling at once (`view`, redrawn with every frame the grid draws).
  */
 export function SheetCursors({
+  peers,
+  sheet,
+  source,
+  view,
+}: {
+  peers: readonly Peer[];
+  sheet: string;
+  source: DocSource;
+  view: GridView;
+}) {
+  const hasAgentPeers = peers.some((peer) => !peer.self && peer.user.kind === "agent");
+  if (!hasAgentPeers) return null;
+  return <ActiveSheetCursors peers={peers} sheet={sheet} source={source} view={view} />;
+}
+
+function ActiveSheetCursors({
   peers,
   sheet,
   source,

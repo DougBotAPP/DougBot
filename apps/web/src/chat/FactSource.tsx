@@ -6,6 +6,7 @@ import { Button, Field, Icon, type IconName, Textarea } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { formatDateTime } from "@/lib/intl";
 import { FileRef } from "./FileRef";
 import { MessageRef } from "./MessageRef";
 import "./fact-source.css";
@@ -26,7 +27,7 @@ export function factDay(date: string, language: string) {
   const day = new Date(`${date}T12:00:00`);
   return Number.isNaN(day.getTime())
     ? date
-    : day.toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
+    : formatDateTime(language, day, { day: "numeric", month: "long", year: "numeric" });
 }
 
 export function FactSource({ message, children }: { message: Message; children: ReactNode }) {

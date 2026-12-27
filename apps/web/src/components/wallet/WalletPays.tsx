@@ -2,6 +2,7 @@ import { sayablePrice, type WalletServiceView } from "@dougbot/client";
 import { Button, Icon, SettingNote } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatNumber } from "@/lib/intl";
 import { CreditsLink } from "./wallet-links";
 import "./wallet.css";
 
@@ -27,7 +28,7 @@ export function WalletPaysLine({
 }) {
   const { t, i18n } = useTranslation();
   const price = sayablePrice(service.price)
-    ? t(`wallet.price.${service.price.unit}`, { credits: service.price.credits.toLocaleString(i18n.language) })
+    ? t(`wallet.price.${service.price.unit}`, { credits: formatNumber(i18n.language, service.price.credits) })
     : null;
   return (
     <p className="wallet-pays ac-iconline">

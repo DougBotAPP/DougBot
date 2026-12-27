@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -393,25 +394,109 @@ export function PanoramaPart({
   const { org } = useOrg();
   const exporting = useExportPanorama(org.id, blockId, version);
   const [natural, setNatural] = useState<number | null>(null);
-  const [drag, setDrag] = useState<{ start: number; x: number; y: number; offset: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const dragRef = useRef<{
+    start: number;
+    x: number;
+    y: number;
+    offset: number;
+    width: number;
+    height: number;
+    baseX: number;
+    baseY: number;
+    frame: number;
+    pendingOffset: number | null;
+  } | null>(null);
   const aspect = p.aspect ?? natural;
-  const offset = drag?.offset ?? p.offset;
+  const offset = p.offset;
   const geometry = aspect ? panoramaGeometry(aspect, p.slides, p.slideRatio, offset) : null;
   const url = api.artifacts.pictureUrl(org.id, p.artifactId, { version: p.version, size: "view" });
   const fileOf = (id: string) => api.artifacts.fileUrl(org.id, id);
 
+  useEffect(
+    () => () => {
+      const frame = dragRef.current?.frame;
+      if (frame) cancelAnimationFrame(frame);
+    },
+    [],
+  );
+
+  const applyDragVisual = (liveOffset: number) => {
+    const d = dragRef.current;
+    if (!d || !aspect) return;
+    const nextGeo = panoramaGeometry(aspect, p.slides, p.slideRatio, liveOffset);
+    const win = windowRef.current;
+    if (win) {
+      const dx = (nextGeo.window.x - d.baseX) * d.width;
+      const dy = (nextGeo.window.y - d.baseY) * d.height;
+      win.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      win.setAttribute("aria-valuenow", String(Math.round(liveOffset * 100)));
+    }
+    for (let i = 0; i < nextGeo.frames.length; i++) {
+      const slide = slideRefs.current[i];
+      const f = nextGeo.frames[i];
+      if (!slide || !f) continue;
+      const px = f.w >= 0.9999 ? 0 : (f.x / (1 - f.w)) * 100;
+      const py = f.h >= 0.9999 ? 0 : (f.y / (1 - f.h)) * 100;
+      slide.style.backgroundPosition = `${px}% ${py}%`;
+    }
+  };
+
+  const resetDragVisual = () => {
+    const win = windowRef.current;
+    if (win) {
+      win.style.transform = "";
+      win.setAttribute("aria-valuenow", String(Math.round(p.offset * 100)));
+    }
+    if (!geometry) return;
+    for (let i = 0; i < geometry.frames.length; i++) {
+      const slide = slideRefs.current[i];
+      const f = geometry.frames[i];
+      if (!slide || !f) continue;
+      const px = f.w >= 0.9999 ? 0 : (f.x / (1 - f.w)) * 100;
+      const py = f.h >= 0.9999 ? 0 : (f.y / (1 - f.h)) * 100;
+      slide.style.backgroundPosition = `${px}% ${py}%`;
+    }
+  };
+
   const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag || !geometry || !stage.current) return;
-    const rect = stage.current.getBoundingClientRect();
+    const d = dragRef.current;
+    if (!d || !geometry) return;
     const along = geometry.axis === "y";
-    const pixels = along ? e.clientY - drag.y : e.clientX - drag.x;
-    setDrag({ ...drag, offset: draggedOffset(geometry, drag.start, pixels, along ? rect.height : rect.width) });
+    const pixels = along ? e.clientY - d.y : e.clientX - d.x;
+    const nextOffset = draggedOffset(geometry, d.start, pixels, along ? d.height : d.width);
+    d.offset = nextOffset;
+    d.pendingOffset = nextOffset;
+    if (!d.frame) {
+      d.frame = requestAnimationFrame(() => {
+        d.frame = 0;
+        const liveOffset = d.pendingOffset;
+        if (liveOffset === null) return;
+        d.pendingOffset = null;
+        applyDragVisual(liveOffset);
+      });
+    }
   };
   const drop = () => {
-    if (!drag) return;
-    values.set({ [p.name]: Math.round(drag.offset * 1000) / 1000, [p.filesKey]: [] });
-    setDrag(null);
+    const d = dragRef.current;
+    if (!d) return;
+    if (d.frame) cancelAnimationFrame(d.frame);
+    const committed = Math.round(d.offset * 1000) / 1000;
+    dragRef.current = null;
+    if (windowRef.current) windowRef.current.style.transform = "";
+    values.set({ [p.name]: committed, [p.filesKey]: [] });
+    setDragging(false);
+  };
+  const cancelDrag = () => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (d.frame) cancelAnimationFrame(d.frame);
+    dragRef.current = null;
+    resetDragVisual();
+    setDragging(false);
   };
   const nudge = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 0.1 : 0.02;
@@ -460,7 +545,7 @@ export function PanoramaPart({
         ref={stage}
         className="sb-cr__stage"
         style={{ aspectRatio: aspect ? String(aspect) : undefined }}
-        data-dragging={drag ? true : undefined}
+        data-dragging={dragging ? true : undefined}
       >
         <img
           src={url}
@@ -473,6 +558,7 @@ export function PanoramaPart({
         />
         {geometry ? (
           <div
+            ref={windowRef}
             className="sb-cr__window"
             role="slider"
             tabIndex={0}
@@ -488,13 +574,26 @@ export function PanoramaPart({
               height: `${geometry.window.h * 100}%`,
             }}
             onPointerDown={(e) => {
-              if (!geometry.axis) return;
+              if (!geometry.axis || !stage.current) return;
+              const rect = stage.current.getBoundingClientRect();
               e.currentTarget.setPointerCapture(e.pointerId);
-              setDrag({ start: p.offset, x: e.clientX, y: e.clientY, offset: p.offset });
+              dragRef.current = {
+                start: p.offset,
+                x: e.clientX,
+                y: e.clientY,
+                offset: p.offset,
+                width: rect.width,
+                height: rect.height,
+                baseX: geometry.window.x,
+                baseY: geometry.window.y,
+                frame: 0,
+                pendingOffset: null,
+              };
+              setDragging(true);
             }}
             onPointerMove={move}
             onPointerUp={drop}
-            onPointerCancel={() => setDrag(null)}
+            onPointerCancel={cancelDrag}
             onKeyDown={nudge}
           >
             {geometry.frames.map((_, i) => (
@@ -516,7 +615,13 @@ export function PanoramaPart({
           {geometry.frames.map((frame, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the slides in order
             <li key={i} style={{ aspectRatio: String(p.slideRatio) }}>
-              <span className="sb-cr__slide" style={frameBackground(url, frame)} />
+              <span
+                ref={(el) => {
+                  slideRefs.current[i] = el;
+                }}
+                className="sb-cr__slide"
+                style={frameBackground(url, frame)}
+              />
               <span className="sb-cr__slide-n">{i + 1}</span>
             </li>
           ))}
@@ -547,7 +652,7 @@ export function PanoramaPart({
         <Button
           size="sm"
           variant={p.files.length ? "default" : "primary"}
-          disabled={!geometry || exporting.isPending || Boolean(drag)}
+          disabled={!geometry || exporting.isPending || dragging}
           onClick={() => exporting.mutate(p.name)}
         >
           <Icon name={exporting.isPending ? "spinner" : "download"} size={16} />

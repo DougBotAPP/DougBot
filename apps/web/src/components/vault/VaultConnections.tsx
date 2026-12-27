@@ -31,6 +31,7 @@ import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
 import { ConnectedDone } from "@/components/ConnectFlow";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { listFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { useVaultConnectionActions } from "./data";
 import { AccessBlock, AgentFaces, accessSentence, agentsSummary } from "./VaultAccess";
@@ -422,7 +423,7 @@ function SourceCard({
   const dir = useDirectory(org.id);
   const [removing, setRemoving] = useState<VaultConnection | null>(null);
   const id = `vlt-src-${source.kind}`;
-  const kinds = new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(
+  const kinds = listFormat(i18n.language, { style: "long", type: "conjunction" }).format(
     source.kinds.map((k) => t(`vault.kindPlural.${k}`)),
   );
   const disconnect = async () => {

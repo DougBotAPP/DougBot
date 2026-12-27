@@ -8,6 +8,7 @@ import { useOrg } from "@/components/org-context";
 import { switchAccount } from "@/lib/accounts";
 import { useAfterBoot } from "@/lib/after-boot";
 import { desktopServerWindows, inDesktopApp } from "@/lib/desktop-env";
+import { formatNumber } from "@/lib/intl";
 import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
 import { OrgMark, PersonAvatar } from "./ProfilePhotoView";
@@ -128,7 +129,7 @@ export function WorkspaceSwitcher({
       : t("places.workspaces.line", {
           brand,
           count: me.organizations.length,
-          n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
+          n: formatNumber(i18n.language, me.organizations.length),
         });
   const trigger = (
     <button

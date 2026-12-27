@@ -105,8 +105,10 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   Fragment,
+  lazy,
   type MouseEvent,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -114,31 +116,55 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AdminAskActions } from "@/components/AdminAsk";
-import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useConnectAi } from "@/components/ConnectAi";
-import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
+import { deviceNoticeLine } from "@/components/devices/device-notice-line";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useNotificationHref, useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
-import { UsageLimitActions } from "@/components/PeopleUsage";
-import { ClientChanges } from "@/components/portal/ClientChanges";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
-import { ChangeRequestCard } from "@/components/RightHandCards";
-import { RoutineAlertCard } from "@/components/RoutineAlertCard";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { matchesNow } from "@/hooks/useMatchMedia";
+import { formatDateTime } from "@/lib/intl";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
-import { ApproveButton } from "./approvals-helpers";
-import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
+import { approvalPictureId, usePictureUrl } from "./decisions-helpers";
+import "./decisions.css";
 import "./notifications.css";
+
+const AdminAskActions = lazy(() => import("@/components/AdminAsk").then((m) => ({ default: m.AdminAskActions })));
+const ApprovalAsk = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalAsk })));
+const ApprovalGroupAsk = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalGroupAsk })));
+const DeviceNoticeActions = lazy(() =>
+  import("@/components/devices/DeviceNotice").then((m) => ({ default: m.DeviceNoticeActions })),
+);
+const UsageLimitActions = lazy(() =>
+  import("@/components/PeopleUsage").then((m) => ({ default: m.UsageLimitActions })),
+);
+const ClientChanges = lazy(() =>
+  import("@/components/portal/ClientChanges").then((m) => ({ default: m.ClientChanges })),
+);
+const ChangeRequestCard = lazy(() =>
+  import("@/components/RightHandCards").then((m) => ({ default: m.ChangeRequestCard })),
+);
+const RoutineAlertCard = lazy(() =>
+  import("@/components/RoutineAlertCard").then((m) => ({ default: m.RoutineAlertCard })),
+);
+const ApproveButton = lazy(() => import("./approvals-helpers").then((m) => ({ default: m.ApproveButton })));
+const DecisionLead = lazy(() => import("./Decisions").then((m) => ({ default: m.DecisionLead })));
+const DecisionsHead = lazy(() => import("./Decisions").then((m) => ({ default: m.DecisionsHead })));
+const TeamIdeas = lazy(() => import("./Decisions").then((m) => ({ default: m.TeamIdeas })));
+
+const hasAdminAskAction = (n: AppNotification) =>
+  n.kind === "admin_ask" &&
+  n.latest.reason === "channel_agent" &&
+  Boolean(n.source.channelId && n.source.agentId) &&
+  !n.doneAt;
 
 /** Where an item's actions are a row under it, shown by a tap (notifications.css). */
 const NARROW = "(max-width: 720px)";
@@ -158,8 +184,7 @@ function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
   const days = daysBetween(iso, now);
   if (days <= 0) return t("format.hoursAgo", { count: Math.floor(diff / 3_600_000) });
   if (days === 1) return t("format.yesterdayAt", { time: formatTime(locale, iso) });
-  if (days < 7)
-    return `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(iso))} ${formatTime(locale, iso)}`;
+  if (days < 7) return `${formatDateTime(locale, iso, { weekday: "short" })} ${formatTime(locale, iso)}`;
   return formatShortDate(locale, iso);
 }
 
@@ -469,7 +494,7 @@ function SnoozeDialog({ onClose, onPick, busy }: { onClose: () => void; onPick: 
 function SnoozeMenu({ trigger, onPick }: { trigger: ReactNode; onPick: (choice: SnoozeChoice) => void }) {
   const { t, i18n } = useTranslation();
   const times = snoozeTimes();
-  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+  const day = (d: Date) => formatDateTime(i18n.language, d, { weekday: "short" });
   return (
     <Menu trigger={trigger} align="end" label={t("notifications.snooze")}>
       <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
@@ -985,12 +1010,26 @@ function Row({
             )}
             {n.kind === "change_request" && (
               <div className="nt-wr__card">
-                <ChangeRequestCard n={n} />
+                <Suspense fallback={null}>
+                  <ChangeRequestCard n={n} />
+                </Suspense>
               </div>
             )}
-            {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
-            <DeviceNoticeActions n={n} />
-            <AdminAskActions n={n} />
+            {n.kind === "usage_limit" && (
+              <Suspense fallback={null}>
+                <UsageLimitActions n={n} />
+              </Suspense>
+            )}
+            {deviceNoticeOf(n) && !n.doneAt && (
+              <Suspense fallback={null}>
+                <DeviceNoticeActions n={n} />
+              </Suspense>
+            )}
+            {hasAdminAskAction(n) && (
+              <Suspense fallback={null}>
+                <AdminAskActions n={n} />
+              </Suspense>
+            )}
             {n.kind === "plan_lent" && <PlanTakeBack n={n} />}
             {n.kind === "plan_serves" && <PlanOnlyMe n={n} />}
             {n.kind === "whatsapp_needs_person" && <WhatsAppGiveBack n={n} />}
@@ -1157,10 +1196,16 @@ function WaitCard({
       >
         {n.kind === "change_request" && (
           <div className="nt-wr__card">
-            <ChangeRequestCard n={n} />
+            <Suspense fallback={null}>
+              <ChangeRequestCard n={n} />
+            </Suspense>
           </div>
         )}
-        {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
+        {n.kind === "usage_limit" && (
+          <Suspense fallback={null}>
+            <UsageLimitActions n={n} />
+          </Suspense>
+        )}
       </WaitRow>
     );
   let card: ReactNode;
@@ -1335,24 +1380,32 @@ function WaitApproval({
   const listed = approvals.data?.find((a) => a.id === approvalId);
   const one = useApproval(org.id, approvalId, !listed && approvals.isSuccess);
   const a = listed ?? one.data;
-  if (!a)
-    return (
-      <RequestCard
-        id={approvalId}
-        kind="approval"
-        agent={agent}
-        label={t("approval.group")}
-        who={who}
-        mine
-        lead={fallback}
-        end={tail}
-        what={fallback}
-      />
-    );
+  const pendingFallback = (
+    <RequestCard
+      id={approvalId}
+      kind="approval"
+      agent={agent}
+      label={t("approval.group")}
+      who={who}
+      mine
+      lead={fallback}
+      end={tail}
+      what={fallback}
+    />
+  );
+  if (!a) return pendingFallback;
   const items = a.messageId ? approvalCardItems(approvals.data, a.messageId, a) : [a];
   if (items.filter((x) => x.status === "pending").length > 1)
-    return <ApprovalGroupAsk items={items} agent={agent} members={members} who={who} tail={tail} />;
-  return <ApprovalAsk approval={a} agent={agent} members={members} who={who} tail={tail} />;
+    return (
+      <Suspense fallback={pendingFallback}>
+        <ApprovalGroupAsk items={items} agent={agent} members={members} who={who} tail={tail} />
+      </Suspense>
+    );
+  return (
+    <Suspense fallback={pendingFallback}>
+      <ApprovalAsk approval={a} agent={agent} members={members} who={who} tail={tail} />
+    </Suspense>
+  );
 }
 
 /**
@@ -1457,8 +1510,16 @@ function WaitRow({
         <div className="rq__foot ac-tailrow nt-wr__acts">
           {/* A board's notice is decided or resolved right here (ADR 0135). */}
           <WidgetNoticeActions n={n} onOpen={() => h.onOpen(n)} open={false} />
-          <DeviceNoticeActions n={n} inline />
-          <AdminAskActions n={n} inline />
+          {deviceNoticeOf(n) && !n.doneAt && (
+            <Suspense fallback={null}>
+              <DeviceNoticeActions n={n} inline />
+            </Suspense>
+          )}
+          {hasAdminAskAction(n) && (
+            <Suspense fallback={null}>
+              <AdminAskActions n={n} inline />
+            </Suspense>
+          )}
           {/* What the right hand found names its way out on the button; anything else only opens. */}
           <Button size="sm" className="nt-wr__open" title={t("notifications.openTip")} onClick={() => h.onOpen(n)}>
             {found?.act ? (t as unknown as (key: string) => string)(found.act) : t("notifications.open")}
@@ -1576,7 +1637,11 @@ function DecisionRow({
         </Button>
       );
     if (a && a.status === "pending" && a.canDecide && !grouped)
-      return <ApproveButton approval={a} label={asks === "portal" ? t("decisionsPage.act.portal") : undefined} />;
+      return (
+        <Suspense fallback={null}>
+          <ApproveButton approval={a} label={asks === "portal" ? t("decisionsPage.act.portal") : undefined} />
+        </Suspense>
+      );
     if (isConversationOnlyQuestion(n))
       return (
         <Button size="sm" variant="primary" onClick={() => h.onOpen(n)}>
@@ -1644,11 +1709,19 @@ function DecisionRow({
             if (e.button === 1) h.onOpenNew(n);
           }}
         >
-          <DecisionLead picture={picture} icon={icon}>
-            {!picture && (n.kind === "agent_question" || n.kind === "routine_alert") && first ? (
-              <Face actor={first} dir={dir} state={resolving ? "writing" : "waiting"} />
-            ) : undefined}
-          </DecisionLead>
+          <Suspense
+            fallback={
+              <span className="dc-row__lead" aria-hidden="true">
+                <Icon name={icon} size={18} />
+              </span>
+            }
+          >
+            <DecisionLead picture={picture} icon={icon}>
+              {!picture && (n.kind === "agent_question" || n.kind === "routine_alert") && first ? (
+                <Face actor={first} dir={dir} state={resolving ? "writing" : "waiting"} />
+              ) : undefined}
+            </DecisionLead>
+          </Suspense>
           <span className="dc-row__text">
             <b className="dc-row__title">{title}</b>
             <span className="dc-row__sub">
@@ -2230,18 +2303,20 @@ export function NotificationsPage({
     return (
       <div className={embedded ? "nt dc dc--part" : "page page--list nt dc"}>
         {reminderDialog}
-        <DecisionsHead
-          title={embedded ? undefined : title}
-          filter={kindFilter}
-          onFilter={(f) => {
-            setKindFilter(f);
-            setCur(null);
-          }}
-          // One count everywhere (the sidebar's, the home's widget and the phone's tab bar read the same).
-          total={decisionsCount ?? decisions.length}
-          query={query}
-          onQuery={setQuery}
-        />
+        <Suspense fallback={null}>
+          <DecisionsHead
+            title={embedded ? undefined : title}
+            filter={kindFilter}
+            onFilter={(f) => {
+              setKindFilter(f);
+              setCur(null);
+            }}
+            // One count everywhere (the sidebar's, the home's widget and the phone's tab bar read the same).
+            total={decisionsCount ?? decisions.length}
+            query={query}
+            onQuery={setQuery}
+          />
+        </Suspense>
         {list.isPending && <LoadingCards count={3} />}
         {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
         {list.isSuccess && shown.length === 0 && (
@@ -2270,21 +2345,22 @@ export function NotificationsPage({
             <ul className="dc-grid">
               {shown.map((n) =>
                 n.kind === "routine_alert" ? (
-                  <RoutineAlertCard
-                    key={n.id}
-                    n={n}
-                    dir={dir}
-                    when={whenText(t, i18n.language, n.createdAt)}
-                    busy={stateOf(n).busy}
-                    sending={sending === n.id}
-                    cur={cur === n.id}
-                    fresh={fresh.has(n.id)}
-                    leaving={leaving.has(n.id)}
-                    onReplySend={(text) => send(n, text)}
-                    onDone={() => done(n)}
-                    onSnooze={(c) => snooze(n, c)}
-                    onOpen={() => openItem(n)}
-                  />
+                  <Suspense key={n.id} fallback={null}>
+                    <RoutineAlertCard
+                      n={n}
+                      dir={dir}
+                      when={whenText(t, i18n.language, n.createdAt)}
+                      busy={stateOf(n).busy}
+                      sending={sending === n.id}
+                      cur={cur === n.id}
+                      fresh={fresh.has(n.id)}
+                      leaving={leaving.has(n.id)}
+                      onReplySend={(text) => send(n, text)}
+                      onDone={() => done(n)}
+                      onSnooze={(c) => snooze(n, c)}
+                      onOpen={() => openItem(n)}
+                    />
+                  </Suspense>
                 ) : (
                   <DecisionRow
                     key={n.id}
@@ -2318,9 +2394,21 @@ export function NotificationsPage({
             their own. Under a chip, only the ideas (a yes or no) stay, with Aprovar. */}
         {/* A phone has the team's ideas right under the decisions (phone.html?s=dec, on its first screen); the
             clients' change requests follow. The wide screen keeps the mock's order: the requests, then the ideas. */}
-        {phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
-        {kindFilter === "all" && <ClientChanges query={query} />}
-        {!phone && (kindFilter === "all" || kindFilter === "approve") && <TeamIdeas query={query} />}
+        {phone && (kindFilter === "all" || kindFilter === "approve") && (
+          <Suspense fallback={null}>
+            <TeamIdeas query={query} />
+          </Suspense>
+        )}
+        {kindFilter === "all" && (
+          <Suspense fallback={null}>
+            <ClientChanges query={query} />
+          </Suspense>
+        )}
+        {!phone && (kindFilter === "all" || kindFilter === "approve") && (
+          <Suspense fallback={null}>
+            <TeamIdeas query={query} />
+          </Suspense>
+        )}
       </div>
     );
   }

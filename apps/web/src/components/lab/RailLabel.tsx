@@ -93,14 +93,14 @@ export function RailLabel({
     nav.addEventListener("pointerdown", hide);
     nav.addEventListener("focusin", focus);
     nav.addEventListener("focusout", hide);
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", hide, { capture: true, passive: true });
     return () => {
       nav.removeEventListener("pointerover", over);
       nav.removeEventListener("pointerleave", hide);
       nav.removeEventListener("pointerdown", hide);
       nav.removeEventListener("focusin", focus);
       nav.removeEventListener("focusout", hide);
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", hide, { capture: true });
     };
   }, [rail, side]);
   // Under a face the pill stands on the face's middle, moved along only as far as it takes to stay `EDGE_ROOM` inside
@@ -112,7 +112,7 @@ export function RailLabel({
     const width = el.offsetWidth;
     el.style.left = `${Math.max(EDGE_ROOM, Math.min(tip.x - width / 2, window.innerWidth - EDGE_ROOM - width))}px`;
   }, [side, tip.x, tip.label]);
-  const at = side === "below" ? {} : { [side === "right" ? "left" : "right"]: tip.x };
+  const at: CSSProperties = side === "below" ? {} : side === "right" ? { left: tip.x } : { right: tip.x };
   return createPortal(
     <span
       ref={pill}

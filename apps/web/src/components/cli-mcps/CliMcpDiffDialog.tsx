@@ -22,6 +22,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { listFormat } from "@/lib/intl";
 import { useToast } from "@/lib/toast";
 import { WriteResults } from "./WriteResults";
 
@@ -64,7 +65,7 @@ export function CliMcpDiffDialog({
 
   if (!current && !result) return null;
 
-  const listFormatter = new Intl.ListFormat(i18n.language, { style: "short", type: "conjunction" });
+  const listFormatter = listFormat(i18n.language, { style: "short", type: "conjunction" });
   const joinEngines = (ids: readonly CliMcpEngineId[]) =>
     listFormatter.format(ids.map((id) => CLI_MCP_ENGINE_NAMES[id]));
 
