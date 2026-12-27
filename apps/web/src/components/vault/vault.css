@@ -556,8 +556,6 @@ html:not([data-pointer]) .vlt-drop__area:focus-visible {
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 48px;
 }
 .vlt-env__row + .vlt-env__row {
   border-top: 1px solid var(--line);

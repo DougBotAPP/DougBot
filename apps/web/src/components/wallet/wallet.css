@@ -291,8 +291,6 @@ html:not([data-pointer]) .wallet-pack:focus-visible {
   gap: var(--space-3);
   padding-block: var(--row-py);
   border-top: 1px solid var(--vd-hair, var(--line));
-  content-visibility: auto;
-  contain-intrinsic-size: auto 52px;
 }
 .wallet-ledger__row:first-child {
   border-top: 0;

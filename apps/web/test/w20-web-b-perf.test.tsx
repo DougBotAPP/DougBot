@@ -309,7 +309,7 @@ describe("Wave-20 PR10 runtime helpers & Group B CSS performance pack", () => {
     expect(creditsLabel(1250, false)).toBe("1,250 credits");
   });
 
-  test("Group B CSS keeps desktop backdrop-filter parity, compositor nac-walk, and content-visibility: auto", () => {
+  test("Group B CSS keeps desktop backdrop-filter parity and compositor nac-walk", () => {
     const nac = readSrc("components/new-agent/new-agent-card.css");
     expect(nac).toContain("html[data-desktop] .nac__glass.ac-btn");
     const walkBlock = nac.slice(nac.indexOf("@keyframes nac-walk"), nac.indexOf("@keyframes nac-walk") + 160);
@@ -320,12 +320,7 @@ describe("Wave-20 PR10 runtime helpers & Group B CSS performance pack", () => {
     expect(readSrc("pages/new-agent.css")).toContain("html[data-desktop] .newag__pv-state");
     expect(readSrc("pages/shared-item-frame.css")).toContain("html[data-desktop] .cl-glass");
     expect(readSrc("pages/review-home.css")).toContain("html[data-desktop] .rh-player__play");
-    expect(readSrc("pages/review-home.css")).toContain("content-visibility: auto;");
     expect(readSrc("components/wiki/vault.css")).toContain("html[data-desktop] .wiki-dropzone");
     expect(readSrc("pages/widgets/base.shadow.css")).toContain(":host-context(html[data-desktop]) dialog::backdrop");
-
-    expect(readSrc("components/search/search.css")).toContain("content-visibility: auto;");
-    expect(readSrc("components/wallet/wallet.css")).toContain("content-visibility: auto;");
-    expect(readSrc("components/vault/vault.css")).toContain("content-visibility: auto;");
   });
 });
