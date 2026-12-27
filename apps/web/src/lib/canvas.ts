@@ -31,16 +31,23 @@ function blackShare(pixels: Uint8ClampedArray) {
   return black / (pixels.length / 4);
 }
 
+let probeDoc: Document | null = null;
 let probeCanvas: HTMLCanvasElement | null = null;
+let probeGetContext: HTMLCanvasElement["getContext"] | null = null;
 let probeCtx: CanvasRenderingContext2D | null = null;
-let probeInit = false;
 
 function getProbeContext(): CanvasRenderingContext2D | null {
-  if (!probeInit) {
-    probeInit = true;
+  if (!probeCanvas || probeDoc !== document) {
+    probeDoc = document;
     probeCanvas = document.createElement("canvas");
     probeCanvas.width = PROBE.width;
     probeCanvas.height = PROBE.height;
+    probeGetContext = null;
+    probeCtx = null;
+  }
+  const getCtx = probeCanvas.getContext;
+  if (probeGetContext !== getCtx) {
+    probeGetContext = getCtx;
     probeCtx = probeCanvas.getContext("2d", { willReadFrequently: true });
   }
   return probeCtx;
@@ -55,7 +62,7 @@ export function showsPicture(canvas: HTMLCanvasElement) {
   if (canvas.width === 0 || canvas.height === 0) return false;
   const ctx = getProbeContext();
   if (!ctx) return true;
-  ctx.clearRect(0, 0, PROBE.width, PROBE.height);
+  ctx.clearRect?.(0, 0, PROBE.width, PROBE.height);
   ctx.drawImage(canvas, 0, 0, PROBE.width, PROBE.height);
   const pixels = ctx.getImageData(0, 0, PROBE.width, PROBE.height).data;
   return !oneColor(pixels) && blackShare(pixels) <= BLACK_MAX;
