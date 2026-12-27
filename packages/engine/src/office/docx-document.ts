@@ -160,6 +160,6 @@ export function docxToDocument(
     }
     flush();
   };
-  for (const block of readDocx(bytes, true)) visit(block);
+  for (const block of readDocx(bytes, true, { dataUrls: false })) visit(block);
   return { blocks: normalizeBlocks(blocks), pictures };
 }

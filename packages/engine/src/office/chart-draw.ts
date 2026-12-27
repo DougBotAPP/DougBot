@@ -23,13 +23,12 @@ export type ChartMark =
       bold?: boolean;
     };
 
+const COMPACT_NUMBER = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
 /** A number as a chart labels it: short, with its unit. */
 export function chartNumber(n: number, unit?: string): string {
   const abs = Math.abs(n);
-  const text =
-    abs >= 1e3
-      ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n)
-      : String(Math.round(n * 100) / 100);
+  const text = abs >= 1e3 ? COMPACT_NUMBER.format(n) : String(Math.round(n * 100) / 100);
   if (!unit) return text;
   return unit === "%" ? `${text}%` : /^[$€£R]/.test(unit) ? `${unit}${text}` : `${text} ${unit}`;
 }

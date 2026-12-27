@@ -85,6 +85,8 @@ class DocxReader {
     private readonly part: string,
     /** Whether pictures are taken out (the HTML shows them; the Markdown leaves them out). */
     private readonly pictures: boolean,
+    /** Whether extracted pictures also carry base64 `data:` URLs (needed for HTML, unused by live documents). */
+    private readonly dataUrls = true,
   ) {
     const stylesRel = pkg.relOfType(part, REL.styles);
     const styles = stylesRel && !stylesRel.external ? pkg.xml(stylesRel.target) : null;
@@ -181,7 +183,9 @@ class DocxReader {
     this.pictureBytes += bytes.byteLength;
     return {
       kind: "img",
-      src: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+      src: this.dataUrls
+        ? `data:${type};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64")}`
+        : "",
       alt: alt.slice(0, 500),
       bytes,
       type,
@@ -408,7 +412,7 @@ class DocxReader {
 }
 
 /** A Word document's content as blocks (with its pictures when `pictures`): the HTML, the Markdown and a document's. */
-export function readDocx(bytes: Uint8Array, pictures: boolean): Block[] {
+export function readDocx(bytes: Uint8Array, pictures: boolean, options?: { dataUrls?: boolean }): Block[] {
   const pkg = OfficePackage.open(bytes);
   const part = pkg.mainPart("word/document.xml");
   const size = pkg.sizeOf(part);
@@ -417,7 +421,7 @@ export function readDocx(bytes: Uint8Array, pictures: boolean): Block[] {
   const root = pkg.xml(part);
   const body = kid(root, "body");
   if (!body) throw officeUnreadable("it has no document body");
-  return new DocxReader(pkg, part, pictures).blocks(body);
+  return new DocxReader(pkg, part, pictures, options?.dataUrls ?? true).blocks(body);
 }
 
 // ── HTML ─────────────────────────────────────────────────────────────────────
@@ -523,14 +527,21 @@ export async function docxToHtml(bytes: Uint8Array): Promise<string> {
 /** Text with Markdown's marks escaped, so a star or a bracket in the document stays one. */
 const escapeMd = (text: string) => text.replace(/([\\`*_[\]<>|~])/g, "\\$1");
 
+/** Outer whitespace split in linear time (avoids quadratic `/\s*$/` backtracking on interior whitespace runs). */
+function splitOuterWs(text: string): { lead: string; core: string; trail: string } {
+  const trimmedStart = text.trimStart();
+  if (trimmedStart.length === 0) return { lead: text, core: "", trail: "" };
+  const leadLen = text.length - trimmedStart.length;
+  const core = trimmedStart.trimEnd();
+  return { lead: text.slice(0, leadLen), core, trail: text.slice(leadLen + core.length) };
+}
+
 function inlineMd(inlines: readonly Inline[]): string {
   let out = "";
   for (const item of merged(inlines)) {
     if (item.kind === "br") out += "  \n";
     else if (item.kind === "text") {
-      const lead = /^\s*/.exec(item.text)?.[0] ?? "";
-      const trail = /\s*$/.exec(item.text)?.[0] ?? "";
-      const core = item.text.trim();
+      const { lead, core, trail } = splitOuterWs(item.text);
       if (!core) {
         out += item.text;
         continue;

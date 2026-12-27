@@ -81,11 +81,23 @@ const OUTPUT_SCHEMA = {
 const clean = (v: unknown, max: number) =>
   typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max).trim() : "";
 
+/** Strips an optional outer markdown code fence in linear time (avoids quadratic `/\s*```$/` backtracking). */
+function stripCodeFence(text: string): string {
+  let s = text.trim();
+  if (s.startsWith("```")) {
+    s = s.slice(s.startsWith("json", 3) ? 7 : 3).trimStart();
+  }
+  if (s.endsWith("```")) {
+    s = s.slice(0, -3).trimEnd();
+  }
+  return s;
+}
+
 /** The model's answer as suggestions: well-formed ones only, at most three. */
 export function parseWidgetSuggestions(text: string): WidgetSuggestion[] {
   let raw: unknown;
   try {
-    raw = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    raw = JSON.parse(stripCodeFence(text));
   } catch {
     return [];
   }

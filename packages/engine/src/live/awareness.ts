@@ -83,11 +83,24 @@ function merged(states: Iterable<unknown>): PresencePeer[] {
   return [...byUser.values()];
 }
 
+interface ClientPeerEntry {
+  kind: "person" | "agent";
+  id: string;
+  key: string;
+  mode: "viewing" | "editing";
+}
+
+const peerMode = (counts: { viewing: number; editing: number } | undefined): "viewing" | "editing" | null =>
+  !counts ? null : counts.editing > 0 ? "editing" : counts.viewing > 0 ? "viewing" : null;
+
 export class DocPresence {
   readonly awareness: Awareness;
   private readonly owners = new Map<number, PresenceOwner>();
-  /** The last summary `changed` was called for, to call it only when it differs. */
-  private summary = "";
+  /** Reverse index of socket -> client ids held by that socket, for O(1) lookup and teardown. */
+  private readonly bySocket = new Map<object, Set<number>>();
+  /** Incremental per-client peer identity/mode and per-peer mode refcounts, avoiding O(P log P) rescans per cursor move. */
+  private readonly clientPeer = new Map<number, ClientPeerEntry>();
+  private readonly peerCounts = new Map<string, { viewing: number; editing: number }>();
 
   constructor(
     doc: Y.Doc,
@@ -98,9 +111,38 @@ export class DocPresence {
     this.awareness.setLocalState(null);
     this.awareness.on(
       "update",
-      ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) =>
-        this.onUpdate([...added, ...updated, ...removed], removed, origin),
+      ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+        const changed =
+          added.length === 0 && removed.length === 0
+            ? updated
+            : updated.length === 0 && removed.length === 0
+              ? added
+              : added.length === 0 && updated.length === 0
+                ? removed
+                : [...added, ...updated, ...removed];
+        this.onUpdate(changed, removed, origin);
+      },
     );
+  }
+
+  private setOwner(clientId: number, next: PresenceOwner) {
+    const prev = this.owners.get(clientId);
+    if (prev?.kind === "socket" && (next.kind !== "socket" || prev.socket !== next.socket)) {
+      const prevSet = this.bySocket.get(prev.socket);
+      if (prevSet) {
+        prevSet.delete(clientId);
+        if (prevSet.size === 0) this.bySocket.delete(prev.socket);
+      }
+    }
+    this.owners.set(clientId, next);
+    if (next.kind === "socket") {
+      let set = this.bySocket.get(next.socket);
+      if (!set) {
+        set = new Set();
+        this.bySocket.set(next.socket, set);
+      }
+      set.add(clientId);
+    }
   }
 
   private onUpdate(changed: number[], removed: number[], origin: unknown) {
@@ -119,17 +161,94 @@ export class DocPresence {
       // A state that timed out or was removed elsewhere frees its client id; a socket's stays its own while it is open.
       if (this.owners.get(id)?.kind !== "socket") this.owners.delete(id);
     }
-    this.noticeChange();
+    if (this.updatePeers(changed)) this.hooks.changed();
   }
 
-  private noticeChange() {
-    const summary = this.peers()
-      .map((p) => `${p.kind}:${p.id}:${p.mode}`)
-      .sort()
-      .join(",");
-    if (summary === this.summary) return;
-    this.summary = summary;
-    this.hooks.changed();
+  private updatePeers(changed: readonly number[]): boolean {
+    if (changed.length === 1) {
+      const id = changed[0] as number;
+      const raw = this.awareness.states.get(id);
+      const o =
+        raw && typeof raw === "object" ? (raw as { user?: { kind?: unknown; id?: unknown }; mode?: unknown }) : null;
+      const kind = o?.user?.kind;
+      const userId = o?.user?.id;
+      const valid = (kind === "person" || kind === "agent") && typeof userId === "string";
+      const mode: "viewing" | "editing" = o?.mode === "editing" ? "editing" : "viewing";
+      const prev = this.clientPeer.get(id);
+      if (prev && valid && prev.kind === kind && prev.id === userId && prev.mode === mode) return false;
+      if (!prev && !valid) return false;
+      if (prev && valid && prev.kind === kind && prev.id === userId) {
+        const counts = this.peerCounts.get(prev.key) as { viewing: number; editing: number };
+        const before = peerMode(counts);
+        counts[prev.mode]--;
+        counts[mode]++;
+        prev.mode = mode;
+        return peerMode(counts) !== before;
+      }
+      let differs = false;
+      if (prev) {
+        const counts = this.peerCounts.get(prev.key) as { viewing: number; editing: number };
+        const before = peerMode(counts);
+        counts[prev.mode]--;
+        if (counts.viewing === 0 && counts.editing === 0) this.peerCounts.delete(prev.key);
+        if (peerMode(this.peerCounts.get(prev.key)) !== before) differs = true;
+      }
+      if (valid) {
+        const key = `${kind}:${userId}`;
+        this.clientPeer.set(id, { kind, id: userId, key, mode });
+        let counts = this.peerCounts.get(key);
+        const before = peerMode(counts);
+        if (!counts) {
+          counts = { viewing: 0, editing: 0 };
+          this.peerCounts.set(key, counts);
+        }
+        counts[mode]++;
+        if (peerMode(counts) !== before) differs = true;
+      } else {
+        this.clientPeer.delete(id);
+      }
+      return differs;
+    }
+
+    const beforeModes = new Map<string, "viewing" | "editing" | null>();
+    const recordBefore = (key: string) => {
+      if (!beforeModes.has(key)) beforeModes.set(key, peerMode(this.peerCounts.get(key)));
+    };
+    for (const id of changed) {
+      const raw = this.awareness.states.get(id);
+      const o =
+        raw && typeof raw === "object" ? (raw as { user?: { kind?: unknown; id?: unknown }; mode?: unknown }) : null;
+      const kind = o?.user?.kind;
+      const userId = o?.user?.id;
+      const valid = (kind === "person" || kind === "agent") && typeof userId === "string";
+      const mode: "viewing" | "editing" = o?.mode === "editing" ? "editing" : "viewing";
+      const prev = this.clientPeer.get(id);
+      if (prev && valid && prev.kind === kind && prev.id === userId && prev.mode === mode) continue;
+      if (!prev && !valid) continue;
+      if (prev) {
+        recordBefore(prev.key);
+        const counts = this.peerCounts.get(prev.key) as { viewing: number; editing: number };
+        counts[prev.mode]--;
+        if (counts.viewing === 0 && counts.editing === 0) this.peerCounts.delete(prev.key);
+      }
+      if (valid) {
+        const key = `${kind}:${userId}`;
+        recordBefore(key);
+        this.clientPeer.set(id, { kind, id: userId, key, mode });
+        let counts = this.peerCounts.get(key);
+        if (!counts) {
+          counts = { viewing: 0, editing: 0 };
+          this.peerCounts.set(key, counts);
+        }
+        counts[mode]++;
+      } else {
+        this.clientPeer.delete(id);
+      }
+    }
+    for (const [key, before] of beforeModes) {
+      if (peerMode(this.peerCounts.get(key)) !== before) return true;
+    }
+    return false;
   }
 
   /**
@@ -145,26 +264,34 @@ export class DocPresence {
       // Someone else's client: only this same person's own tab, come over from another socket or process.
       if (owner.kind === "agent" || owner.user.kind !== "person" || owner.user.id !== who.user.id) return null;
     }
-    if (!own && this.socketClients(socket).length >= MAX_SOCKET_CLIENTS) return null;
+    if (!own && (this.bySocket.get(socket)?.size ?? 0) >= MAX_SOCKET_CLIENTS) return null;
     const state = sanitizePeerState(entry.state, { user: who.user, viewOnly: who.viewOnly });
     if (!state) return null;
-    this.owners.set(entry.clientId, { kind: "socket", socket, user: who.user });
+    this.setOwner(entry.clientId, { kind: "socket", socket, user: who.user });
     return { clientId: entry.clientId, clock: entry.clock, state };
   }
 
   /** Client ids a socket holds. */
   socketClients(socket: object): number[] {
-    const ids: number[] = [];
-    for (const [id, owner] of this.owners) if (owner.kind === "socket" && owner.socket === socket) ids.push(id);
-    return ids;
+    const set = this.bySocket.get(socket);
+    return set ? [...set] : [];
   }
 
   /** A socket left (or its person now hides): its states go, for everyone, here and in the other processes. */
   dropSocket(socket: object, origin: object) {
-    const ids = this.socketClients(socket);
+    const set = this.bySocket.get(socket);
+    if (!set || set.size === 0) return;
+    const ids = [...set];
     const shown = ids.filter((id) => this.awareness.states.has(id));
     if (shown.length > 0) removeAwarenessStates(this.awareness, shown, origin);
-    for (const id of ids) this.owners.delete(id);
+    for (const id of ids) {
+      const owner = this.owners.get(id);
+      if (owner?.kind === "socket" && owner.socket === socket) {
+        this.owners.delete(id);
+        set.delete(id);
+      }
+    }
+    if (set.size === 0) this.bySocket.delete(socket);
   }
 
   /** The states of `clientIds` as awareness updates, split so each fits `maxBytes` once in base64. */
@@ -192,7 +319,9 @@ export class DocPresence {
   /** Every client id this process's sockets hold with a state (what it re-announces). */
   ownedClients(): number[] {
     const ids: number[] = [];
-    for (const [id, owner] of this.owners) if (owner.kind === "socket" && this.awareness.states.has(id)) ids.push(id);
+    for (const set of this.bySocket.values()) {
+      for (const id of set) if (this.awareness.states.has(id)) ids.push(id);
+    }
     return ids;
   }
 
@@ -212,7 +341,7 @@ export class DocPresence {
       }
       const state = readPeerState(entry.state);
       if (!state) continue;
-      this.owners.set(
+      this.setOwner(
         entry.clientId,
         state.user.kind === "agent"
           ? { kind: "agent", user: state.user }
@@ -228,7 +357,7 @@ export class DocPresence {
     const owner = this.owners.get(clientId);
     if (owner && owner.kind !== "agent") return;
     if (state === null && !this.awareness.states.has(clientId)) return;
-    if (state) this.owners.set(clientId, { kind: "agent", user });
+    if (state) this.setOwner(clientId, { kind: "agent", user });
     const current = this.awareness.meta.get(clientId)?.clock ?? 0;
     // A later clock wins; a removal at the clock of the state it removes is taken too.
     const at = Math.max(clock, state === null ? current : current + 1);
@@ -259,5 +388,8 @@ export class DocPresence {
   destroy() {
     this.awareness.destroy();
     this.owners.clear();
+    this.bySocket.clear();
+    this.clientPeer.clear();
+    this.peerCounts.clear();
   }
 }

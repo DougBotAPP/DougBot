@@ -1,3 +1,4 @@
+import { and, eq, schema } from "@dougbot/db";
 import { runPerson } from "./authority";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -294,16 +295,34 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
         }
         const held = await heldFromCall(ctx, card.boardId);
         if (held) return held;
-        const [board, activity] = await Promise.all([
-          getBoard(ctx.db, actor, ctx.orgId, card.boardId, { includeArchived: Boolean(card.archivedAt) }),
+        const [[boardMeta], [listMeta], activity] = await Promise.all([
+          ctx.db
+            .select({
+              id: schema.kanbanBoards.id,
+              name: schema.kanbanBoards.name,
+              labels: schema.kanbanBoards.labels,
+              fields: schema.kanbanBoards.fields,
+            })
+            .from(schema.kanbanBoards)
+            .where(and(eq(schema.kanbanBoards.id, card.boardId), eq(schema.kanbanBoards.orgId, ctx.orgId))),
+          ctx.db
+            .select({ name: schema.kanbanLists.name })
+            .from(schema.kanbanLists)
+            .where(
+              and(
+                eq(schema.kanbanLists.id, card.listId),
+                eq(schema.kanbanLists.boardId, card.boardId),
+                eq(schema.kanbanLists.orgId, ctx.orgId),
+              ),
+            ),
           listCardActivity(ctx.db, actor, ctx.orgId, card.id, { limit: 25 }),
         ]);
-        const list = board.lists.find((l) => l.id === card.listId);
-        const labelMap = new Map(board.labels.map((l) => [l.id, l.name]));
-        const fieldMap = new Map(board.fields.map((f) => [f.id, f.name]));
+        if (!boardMeta) throw new NotFoundError("Board not found", "kanban.not_found");
+        const labelMap = new Map((boardMeta.labels ?? []).map((l) => [l.id, l.name]));
+        const fieldMap = new Map((boardMeta.fields ?? []).map((f) => [f.id, f.name]));
 
         const header = [
-          `Card "${card.title}" (id ${card.id}) on board "${board.name}" (${board.id}), list "${list?.name ?? card.listId}"`,
+          `Card "${card.title}" (id ${card.id}) on board "${boardMeta.name}" (${boardMeta.id}), list "${listMeta?.name ?? card.listId}"`,
           `Done: ${card.done} | Due: ${card.due ?? "none"} | Stage entered: ${card.stageEnteredAt} | Archived: ${card.archivedAt ?? "no"}`,
           `Labels: ${card.labels.map((id) => labelMap.get(id) ?? id).join(", ") || "none"}`,
           `Members: ${card.members.map((m) => `${m.type}:${m.id}`).join(", ") || "none"}`,
@@ -392,9 +411,6 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
       guard(async () => {
         const actor = await actorFor(ctx);
         const boardId = str(input.board_id);
-        const board = await getBoard(ctx.db, actor, ctx.orgId, boardId);
-        const held = await heldFromCall(ctx, board.id);
-        if (held) return held;
         const res = await searchBoardCards(ctx.db, actor, ctx.orgId, boardId, {
           ...(typeof input.q === "string" && { q: input.q }),
           ...(typeof input.list_id === "string" && { listId: input.list_id }),
@@ -410,11 +426,18 @@ export function createKanbanToolSource(deps: Omit<KanbanDeps, "db">): ToolSource
           ...(typeof input.limit === "number" && { limit: input.limit }),
           ...(typeof input.offset === "number" && { offset: input.offset }),
         });
-        const labelMap = new Map(board.labels.map((l) => [l.id, l.name]));
-        const fieldMap = new Map(board.fields.map((f) => [f.id, f.name]));
-        const body = res.cards.length
-          ? res.cards.map((c) => formatCardSummaryLine(c, labelMap, fieldMap)).join("\n")
-          : "No matching cards found.";
+        const held = await heldFromCall(ctx, boardId);
+        if (held) return held;
+        let body = "No matching cards found.";
+        if (res.cards.length > 0) {
+          const [boardMeta] = await ctx.db
+            .select({ labels: schema.kanbanBoards.labels, fields: schema.kanbanBoards.fields })
+            .from(schema.kanbanBoards)
+            .where(and(eq(schema.kanbanBoards.id, boardId), eq(schema.kanbanBoards.orgId, ctx.orgId)));
+          const labelMap = new Map((boardMeta?.labels ?? []).map((l) => [l.id, l.name]));
+          const fieldMap = new Map((boardMeta?.fields ?? []).map((f) => [f.id, f.name]));
+          body = res.cards.map((c) => formatCardSummaryLine(c, labelMap, fieldMap)).join("\n");
+        }
         return {
           content: `Found ${res.total} matching cards (showing ${res.cards.length}):\n${body}`,
           data: { total: res.total, hasMore: res.hasMore, outcome: stepOutcomeOf("results_found", res.cards.length) },
