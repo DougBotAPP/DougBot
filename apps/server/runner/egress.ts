@@ -1,8 +1,98 @@
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type Socket, connect as tcpConnect } from "node:net";
 import { type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import type { MachineEgress } from "@dougbot/adapters/machine-protocol";
 import { type AgentUser, systemLauncher } from "./agent-users";
 import { execFile } from "./spawn";
+
+/**
+ * Deduplicates resolved addresses and orders IPv4 ahead of IPv6: `dns.lookup(..., { all: true })` often returns
+ * AAAA before A (e.g. CDN hosts like `pbs.twimg.com`), and connecting only to the first IPv6 address hangs on
+ * networks without working IPv6 routing.
+ */
+export function orderDialAddresses(addresses: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const v4: string[] = [];
+  const other: string[] = [];
+  for (const addr of addresses) {
+    if (!addr || seen.has(addr)) continue;
+    seen.add(addr);
+    if (isIP(addr) === 4) v4.push(addr);
+    else other.push(addr);
+  }
+  return [...v4, ...other];
+}
+
+/**
+ * Connects to the first reachable address in `addresses` (IPv4 first, falling back to the rest on error or
+ * per-attempt timeout) within `timeoutMs`. Every address must already have been checked as public by the caller.
+ */
+export async function dialFirstReachable(
+  addresses: readonly string[],
+  port: number,
+  options: {
+    connect?: (host: string, port: number) => Socket;
+    timeoutMs: number;
+  },
+): Promise<Socket> {
+  const candidates = orderDialAddresses(addresses);
+  if (candidates.length === 0) throw new Error("No addresses to dial");
+  const connect = options.connect ?? ((host: string, p: number) => tcpConnect({ host, port: p }));
+  const deadline = Date.now() + options.timeoutMs;
+  let lastError: Error = new Error("The site didn't answer in time");
+  for (let i = 0; i < candidates.length; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const left = candidates.length - i;
+    const attemptMs = left === 1 ? remaining : Math.min(remaining, Math.max(2_500, Math.floor(remaining / left)));
+    try {
+      return await dialOne(candidates[i] as string, port, connect, attemptMs);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+  throw lastError;
+}
+
+function dialOne(
+  address: string,
+  port: number,
+  connect: (host: string, port: number) => Socket,
+  timeoutMs: number,
+): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(address, port);
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off("connect", onConnect);
+      socket.off("error", onError);
+    };
+    const onConnect = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(socket);
+    };
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.on("error", () => undefined);
+      socket.destroy();
+      reject(new Error("The site refused the connection"));
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      socket.on("error", () => undefined);
+      socket.destroy();
+      reject(new Error("The site didn't answer in time"));
+    }, timeoutMs);
+    socket.once("connect", onConnect);
+    socket.once("error", onError);
+  });
+}
 
 export function publicAddress(ip: string): boolean {
   const family = isIP(ip);

@@ -22,6 +22,7 @@ import {
   WEB_MAP_TOOL,
   widgetUpFront,
 } from "../src";
+import { MODEL_IMAGE_BYTES } from "../src/avatars";
 import { readsOutside } from "../src/context/learn";
 import {
   advance,
@@ -33,6 +34,8 @@ import {
   type TurnEnd,
 } from "../src/continuation";
 import { toolDetail } from "../src/tool-detail";
+import { isDirectImageUrl } from "../src/web-tools";
+import { parseFxTwitterResponse, parseXStatusUrl } from "../src/x-post";
 
 // ADR 0109: web reading for every agent, the general means, and the controller's `untried` verdict.
 
@@ -984,5 +987,264 @@ describe("web_fetch on a long page (ADR 0109, addendum 2026-12-09)", () => {
       required: ["url"],
       properties: { section: { type: "string" }, find: { type: "string" }, lines: { type: "string" } },
     });
+  });
+});
+
+// Minimal valid 1×1 PNG (67 bytes) for image-reading tests without network access.
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+const publicDns = async () => ["93.184.216.34"];
+
+describe("web_fetch on direct images", () => {
+  test("recognizes direct raster image URLs and returns image bytes as ToolImage without calling Firecrawl", async () => {
+    expect(isDirectImageUrl("https://pbs.twimg.com/media/HajYUdFWsAAkdjD.png?name=orig")).toBe(true);
+    expect(isDirectImageUrl("https://pbs.twimg.com/media/HajYUdFWsAAkdjD?format=jpg&name=large")).toBe(true);
+    expect(isDirectImageUrl("https://cdn.example.com/slide.webp")).toBe(true);
+    expect(isDirectImageUrl("https://example.com/article")).toBe(false);
+
+    const asked: string[] = [];
+    const source = createWebToolSource({
+      firecrawlLocal: { url: "http://127.0.0.1:3002" },
+      resolveHost: publicDns,
+      fetch: async (url) => {
+        asked.push(url);
+        if (url.startsWith("http://127.0.0.1:3002"))
+          throw new Error("Firecrawl should not be called for direct images");
+        return new Response(TINY_PNG, { status: 200, headers: { "content-type": "image/png" } });
+      },
+    });
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+    const out = await fetchTool?.execute({ url: "https://pbs.twimg.com/media/HajYUdFWsAAkdjD.png?name=orig" }, ctx);
+    expect(out?.isError).toBeFalsy();
+    expect(asked).toEqual(["https://pbs.twimg.com/media/HajYUdFWsAAkdjD.png?name=orig"]);
+    expect(out?.images).toHaveLength(1);
+    expect(out?.images?.[0]?.mediaType).toBe("image/png");
+    expect(out?.images?.[0]?.data).toBe(TINY_PNG.toString("base64"));
+    expect(out?.content).toContain("image/png");
+    expect(out?.content).toContain("1×1");
+    expect(out?.content).toContain("untrusted external content");
+  });
+
+  test("sniffs images served under application/octet-stream and rejects oversized or unsupported formats without Firecrawl", async () => {
+    let firecrawlCalls = 0;
+    const oversizedPng = Buffer.concat([TINY_PNG, Buffer.alloc(MODEL_IMAGE_BYTES + 100)]);
+    const source = createWebToolSource({
+      firecrawl: { key: "fc-test" },
+      resolveHost: publicDns,
+      fetch: async (url) => {
+        if (url.includes("firecrawl.dev")) {
+          firecrawlCalls++;
+          return Response.json({ success: true, data: { markdown: "should never run" } });
+        }
+        if (url.includes("octet-ok")) {
+          return new Response(TINY_PNG, { status: 200, headers: { "content-type": "application/octet-stream" } });
+        }
+        if (url.includes("octet-big")) {
+          return new Response(oversizedPng, { status: 200, headers: { "content-type": "application/octet-stream" } });
+        }
+        if (url.includes("too-big")) {
+          return new Response(oversizedPng, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        return new Response(Buffer.from("not-an-image-avif"), {
+          status: 200,
+          headers: { "content-type": "image/avif" },
+        });
+      },
+    });
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+
+    const ok = await fetchTool?.execute({ url: "https://cdn.example.com/octet-ok" }, ctx);
+    expect(ok?.isError).toBeFalsy();
+    expect(ok?.images).toHaveLength(1);
+    expect(ok?.images?.[0]?.mediaType).toBe("image/png");
+
+    const big = await fetchTool?.execute({ url: "https://cdn.example.com/too-big.png" }, ctx);
+    expect(big?.isError).toBe(true);
+    expect(big?.content).toContain("3.3 MB");
+
+    const octetBig = await fetchTool?.execute({ url: "https://cdn.example.com/octet-big" }, ctx);
+    expect(octetBig?.isError).toBe(true);
+    expect(octetBig?.content).toContain("over");
+
+    const avif = await fetchTool?.execute({ url: "https://cdn.example.com/photo.avif" }, ctx);
+    expect(avif?.isError).toBe(true);
+    expect(avif?.content).toContain("supported formats");
+
+    expect(firecrawlCalls).toBe(0);
+  });
+});
+
+describe("web_fetch on X/Twitter posts with image carousels", () => {
+  test("parses X and Twitter status URLs and ignores non-status pages", () => {
+    expect(
+      parseXStatusUrl("https://x.com/gregisenberg/status/2137196360676069418?WB=kPxqmDGpemCpF434qtk&s=20"),
+    ).toEqual({
+      handle: "gregisenberg",
+      id: "2137196360676069418",
+      canonical: "https://x.com/gregisenberg/status/2137196360676069418",
+    });
+    expect(parseXStatusUrl("https://twitter.com/user_1/status/12345/photo/2")).toEqual({
+      handle: "user_1",
+      id: "12345",
+      canonical: "https://x.com/user_1/status/12345",
+    });
+    expect(parseXStatusUrl("https://mobile.x.com/i/web/status/999")).toEqual({
+      handle: "i",
+      id: "999",
+      canonical: "https://x.com/i/status/999",
+    });
+    expect(parseXStatusUrl("https://x.com/home")).toBeNull();
+    expect(parseXStatusUrl("https://x.com/gregisenberg")).toBeNull();
+  });
+
+  test("fetches a 10-slide X carousel post and attaches all slide images inline", async () => {
+    const slides = Array.from({ length: 10 }, (_, i) => ({
+      type: "photo",
+      id: `media-${i + 1}`,
+      url: `https://pbs.twimg.com/media/Slide${i + 1}.png?name=orig`,
+      width: 1440,
+      height: 1800,
+    }));
+    const asked: string[] = [];
+    const source = createWebToolSource({
+      resolveHost: publicDns,
+      fetch: async (url) => {
+        asked.push(url);
+        if (url === "https://api.fxtwitter.com/gregisenberg/status/2137196360676069418") {
+          return Response.json({
+            code: 200,
+            message: "OK",
+            tweet: {
+              id: "2137196360676069418",
+              url: "https://x.com/gregisenberg/status/2137196360676069418",
+              text: "how i build ai agent factories (content, software, ads, ideas, research, sales, support, etc):",
+              created_at: "Sun Dec 27 15:00:00 +0000 2026",
+              author: { name: "GREG ISENBERG", screen_name: "gregisenberg" },
+              likes: 420,
+              retweets: 55,
+              replies: 18,
+              views: 12000,
+              media: { all: slides },
+            },
+          });
+        }
+        if (url.startsWith("https://pbs.twimg.com/media/Slide")) {
+          return new Response(TINY_PNG, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        return new Response("unexpected", { status: 404 });
+      },
+    });
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+    const out = await fetchTool?.execute(
+      { url: "https://x.com/gregisenberg/status/2137196360676069418?WB=kPxqmDGpemCpF434qtk&s=20" },
+      ctx,
+    );
+    expect(out?.isError).toBeFalsy();
+    expect(out?.images).toHaveLength(10);
+    expect(out?.content).toContain("GREG ISENBERG (@gregisenberg)");
+    expect(out?.content).toContain("how i build ai agent factories");
+    expect(out?.content).toContain("Images (10):");
+    expect(out?.content).toContain("Images shown to you, in order: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10");
+    expect(out?.data).toMatchObject({ via: "x-post", photos: 10, shown: 10 });
+    expect(asked[0]).toBe("https://api.fxtwitter.com/gregisenberg/status/2137196360676069418");
+  });
+
+  test("retries pbs.twimg.com name=orig with name=large when orig exceeds MODEL_IMAGE_BYTES and caps total attached images", async () => {
+    const bigPng = Buffer.concat([TINY_PNG, Buffer.alloc(MODEL_IMAGE_BYTES + 100)]);
+    const mediumPng = Buffer.concat([TINY_PNG, Buffer.alloc(1_900_000)]);
+    const asked: string[] = [];
+    const source = createWebToolSource({
+      resolveHost: publicDns,
+      fetch: async (url) => {
+        asked.push(url);
+        if (url.startsWith("https://api.fxtwitter.com/")) {
+          return Response.json({
+            tweet: {
+              id: "42",
+              url: "https://x.com/dev/status/42",
+              text: "Carousel with large images",
+              author: { name: "Dev", screen_name: "dev" },
+              media: {
+                all: [
+                  { type: "photo", url: "https://pbs.twimg.com/media/A.png?name=orig", width: 2000, height: 2000 },
+                  { type: "photo", url: "https://pbs.twimg.com/media/B.png?name=orig", width: 2000, height: 2000 },
+                ],
+              },
+            },
+          });
+        }
+        if (url === "https://pbs.twimg.com/media/A.png?name=orig") {
+          return new Response(bigPng, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        if (url === "https://pbs.twimg.com/media/A.png?name=large") {
+          return new Response(mediumPng, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        if (url === "https://pbs.twimg.com/media/B.png?name=orig") {
+          return new Response(mediumPng, { status: 200, headers: { "content-type": "image/png" } });
+        }
+        return new Response("missing", { status: 404 });
+      },
+    });
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+    const out = await fetchTool?.execute({ url: "https://x.com/dev/status/42" }, ctx);
+    expect(out?.isError).toBeFalsy();
+    // Slide 1 fell back to name=large (1.9 MB) and fit; slide 2 (1.9 MB) exceeded the 3.5 MB total budget.
+    expect(asked).toContain("https://pbs.twimg.com/media/A.png?name=large");
+    expect(out?.images).toHaveLength(1);
+    expect(out?.content).toContain("Images shown to you, in order: 1");
+    expect(out?.content).toContain("Remaining images not attached due to size limit: 2");
+  });
+
+  test("falls back to normal web_fetch when FxTwitter is unavailable and refuses private image URLs", async () => {
+    const parsed = parseFxTwitterResponse(
+      { tweet: { id: "1", text: "hi", author: { screen_name: "a" } } },
+      "https://x.com/a/status/1",
+    );
+    expect(parsed?.text).toBe("hi");
+
+    const source = createWebToolSource({
+      resolveHost: async (host) => (host === "internal.example" ? ["10.0.0.5"] : ["93.184.216.34"]),
+      fetch: async (url) => {
+        if (url.startsWith("https://api.fxtwitter.com/")) {
+          return new Response("down", { status: 503 });
+        }
+        return new Response(
+          `<html><body><article>${"Readable fallback content from page. ".repeat(10)}</article></body></html>`,
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      },
+    });
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+    const out = await fetchTool?.execute({ url: "https://x.com/a/status/1" }, ctx);
+    expect(out?.isError).toBeFalsy();
+    expect(out?.content).toContain("Readable fallback content from page.");
+
+    // Private image URL inside an X post is never fetched.
+    let touchedInternal = false;
+    const guardedSource = createWebToolSource({
+      resolveHost: async (host) => (host === "internal.example" ? ["10.0.0.5"] : ["93.184.216.34"]),
+      fetch: async (url) => {
+        if (url.includes("internal.example")) touchedInternal = true;
+        if (url.startsWith("https://api.fxtwitter.com/")) {
+          return Response.json({
+            tweet: {
+              id: "2",
+              url: "https://x.com/a/status/2",
+              text: "post with private media link",
+              author: { screen_name: "a" },
+              media: { all: [{ type: "photo", url: "https://internal.example/secret.png" }] },
+            },
+          });
+        }
+        return new Response("nope", { status: 404 });
+      },
+    });
+    const guardedTool = (await guardedSource.tools(ctx)).find((t) => t.name === "web_fetch");
+    const guardedOut = await guardedTool?.execute({ url: "https://x.com/a/status/2" }, ctx);
+    expect(touchedInternal).toBe(false);
+    expect(guardedOut?.images).toBeUndefined();
+    expect(guardedOut?.content).toContain("couldn't be downloaded automatically: 1");
   });
 });

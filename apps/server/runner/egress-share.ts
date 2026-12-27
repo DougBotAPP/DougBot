@@ -8,7 +8,7 @@ import {
   type MachineRequest,
   STREAM_CLOSE,
 } from "@dougbot/adapters/machine-protocol";
-import { onOwnNetwork, publicAddress } from "./egress";
+import { dialFirstReachable, onOwnNetwork, publicAddress } from "./egress";
 import { RunnerError } from "./errors";
 import type { DataSocket } from "./streams";
 
@@ -69,7 +69,7 @@ export class EgressShare {
     let tcp: Socket | null = null;
     let data: DataSocket | null = null;
     try {
-      tcp = await this.reach(found[0] as string, req.port);
+      tcp = await this.reach(found, req.port);
       data = await dialData(streamId);
     } catch (error) {
       this.open--;
@@ -80,22 +80,15 @@ export class EgressShare {
     return { connected: true };
   }
 
-  private reach(address: string, port: number): Promise<Socket> {
-    return new Promise((resolve, reject) => {
-      const socket = (this.o.connect ?? ((h, p) => tcpConnect({ host: h, port: p })))(address, port);
-      const timer = setTimeout(() => {
-        socket.destroy();
-        reject(new RunnerError("not_found", "The site didn't answer in time"));
-      }, this.limits.connectMs);
-      socket.once("connect", () => {
-        clearTimeout(timer);
-        resolve(socket);
+  private async reach(addresses: readonly string[], port: number): Promise<Socket> {
+    try {
+      return await dialFirstReachable(addresses, port, {
+        connect: this.o.connect ?? ((h, p) => tcpConnect({ host: h, port: p })),
+        timeoutMs: this.limits.connectMs,
       });
-      socket.once("error", () => {
-        clearTimeout(timer);
-        reject(new RunnerError("not_found", "The site refused the connection"));
-      });
-    });
+    } catch (error) {
+      throw new RunnerError("not_found", error instanceof Error ? error.message : "Couldn't reach the site");
+    }
   }
 
   private pipe(tcp: Socket, data: DataSocket) {

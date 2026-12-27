@@ -169,9 +169,11 @@ export async function publicHostAddress(
   } catch {
     return { ok: false, reason: "unreachable" };
   }
-  const first = addresses[0];
-  if (!first) return { ok: false, reason: "unreachable" };
+  if (addresses.length === 0) return { ok: false, reason: "unreachable" };
   if (addresses.some(isBlockedAddress)) return { ok: false, reason: "blocked" };
+  // Prefer IPv4 first (same as `fetchPublicDocument` and `publicHttpsFetch`): a server without IPv6 routing
+  // would hang when `dns.lookup(..., { all: true })` puts an AAAA record ahead of A.
+  const first = addresses.find((a) => isIP(a) === 4) ?? (addresses[0] as string);
   return { ok: true, address: first };
 }
 
