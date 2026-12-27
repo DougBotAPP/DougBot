@@ -1,8 +1,16 @@
 import { ZimMediaError } from "@dougbot/adapters";
-import { setWalletService, WALLET_SERVICES, walletHistory, walletView } from "@dougbot/engine";
+import {
+  ForbiddenError,
+  getMembership,
+  setWalletService,
+  WALLET_SERVICES,
+  walletHistory,
+  walletView,
+} from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Doug Wallet"];
@@ -87,6 +95,33 @@ export function walletRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const wallet = () => deps.extras?.wallet ?? null;
+  const walletCache = createRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 512,
+    maxBytes: 4 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("org:")) {
+        const orgId = topic.slice(4);
+        const type = orgEventType(event);
+        if (
+          type.startsWith("wallet.") ||
+          type.includes("wallet") ||
+          type === "credentials.changed" ||
+          type === "connectors.changed" ||
+          type === "limits.changed"
+        ) {
+          cache.invalidateOrg(orgId);
+        }
+      } else if (topic.startsWith("user:")) {
+        const [, orgId] = topic.split(":");
+        const kind = (event.notification as { kind?: unknown } | undefined)?.kind;
+        if (orgId && event.type === "notification.upserted" && kind === "wallet_credits") {
+          cache.invalidateOrg(orgId);
+        }
+      }
+    },
+  });
   const walletOff = <C extends Context>(c: C) => apiError(c, 404, "wallet.off", "This server has no wallet");
   const refused = <C extends Context>(c: C, error: unknown) => {
     if (!(error instanceof ZimMediaError)) throw error;
@@ -104,7 +139,16 @@ export function walletRoutes(deps: AppDeps) {
     async (c) => {
       const w = wallet();
       if (!w) return walletOff(c);
-      return c.json(await walletView(w, c.get("user").id, c.req.valid("param").orgId), 200);
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return walletCache.respond(c, `${orgId}:${userId}`, () => walletView(w, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          if (!(await getMembership(deps.db, userId, orgId))) throw new ForbiddenError();
+        },
+        shouldCache: (v) => v.available,
+      });
     },
   );
 
@@ -121,7 +165,11 @@ export function walletRoutes(deps: AppDeps) {
       const w = wallet();
       if (!w) return walletOff(c);
       const { orgId, serviceId } = c.req.valid("param");
-      return c.json(await setWalletService(w, c.get("user").id, orgId, serviceId, c.req.valid("json").on), 200);
+      try {
+        return c.json(await setWalletService(w, c.get("user").id, orgId, serviceId, c.req.valid("json").on), 200);
+      } finally {
+        walletCache.invalidateOrg(orgId);
+      }
     },
   );
 

@@ -21,6 +21,7 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import { requestLimitIp } from "../../http/client-ip";
 import { apiError, errorResponse } from "../../http/errors";
+import { respondSerializedJson, serializeJson } from "../../http/route-cache";
 import type { Logger } from "../../logger";
 import { OthersQuery } from "./connectors-custom";
 import {
@@ -126,6 +127,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const oauthApps = connectorOAuthApps(config);
+  const providersPayload = serializeJson(mailProviders(adapters.mail, oauthApps));
   const mailDeps: MailDeps = {
     db,
     keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
@@ -158,7 +160,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(mailProviders(adapters.mail, oauthApps), 200);
+      return respondSerializedJson<ReturnType<typeof mailProviders>>(c, providersPayload);
     },
   );
 

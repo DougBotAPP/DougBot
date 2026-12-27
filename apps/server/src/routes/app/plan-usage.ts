@@ -1,5 +1,13 @@
-import { agentPlanUsage, orgPlanUsage, returnRatesSchema, setReturnRates, workResults } from "@dougbot/engine";
+import {
+  agentPlanUsage,
+  orgPlanUsage,
+  requirePermission,
+  returnRatesSchema,
+  setReturnRates,
+  workResults,
+} from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { AccountKind, PlanUsage, PlanWindow } from "./schemas";
 
@@ -174,6 +182,38 @@ export function planUsageRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
+  const usageCache = createRouteCache({
+    ttlMs: 15_000,
+    maxEntries: 512,
+    maxBytes: 8 * 1024 * 1024,
+    pubsub: deps.adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("org:")) {
+        const orgId = topic.slice(4);
+        const type = orgEventType(event);
+        if (
+          type.startsWith("run.") ||
+          type === "agent.status" ||
+          type === "agents.changed" ||
+          type.startsWith("account.") ||
+          type.includes("account") ||
+          type.startsWith("machine.") ||
+          type === "machines.changed" ||
+          type === "credentials.changed" ||
+          type === "usage.changed" ||
+          type === "issues.changed" ||
+          type.startsWith("issue.")
+        ) {
+          cache.invalidateOrg(orgId);
+        }
+      } else if (topic.startsWith("user:")) {
+        const [, orgId] = topic.split(":");
+        if (orgId && (event.type === "ai.limit" || event.type.startsWith("account."))) {
+          cache.invalidateOrg(orgId);
+        }
+      }
+    },
+  });
 
   const path = "/organizations/{orgId}/usage/results";
   const rates = z.strictObject(returnRatesSchema.shape).openapi("ReturnRates");
@@ -216,7 +256,17 @@ export function planUsageRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(results), ...errors },
     },
-    async (c) => c.json(await workResults(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return usageCache.respond(c, `results:${orgId}:${userId}`, () => workResults(db, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          await requirePermission(db, userId, orgId, "view_usage");
+        },
+      });
+    },
   );
   endpoints.put(
     path,
@@ -225,8 +275,14 @@ export function planUsageRoutes(deps: AppDeps) {
       request: { params: OrgParams, body: body(rates) },
       responses: { 200: json(rates), ...errors },
     },
-    async (c) =>
-      c.json(await setReturnRates(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await setReturnRates(db, c.get("user").id, orgId, c.req.valid("json")), 200);
+      } finally {
+        usageCache.invalidateOrg(orgId);
+      }
+    },
   );
 
   endpoints.get(
@@ -236,7 +292,17 @@ export function planUsageRoutes(deps: AppDeps) {
       request: { params: OrgParams },
       responses: { 200: json(OrgPlanUsage), ...errors },
     },
-    async (c) => c.json(await orgPlanUsage(db, c.get("user").id, c.req.valid("param").orgId), 200),
+    async (c) => {
+      const userId = c.get("user").id;
+      const { orgId } = c.req.valid("param");
+      return usageCache.respond(c, `plans:${orgId}:${userId}`, () => orgPlanUsage(db, userId, orgId), {
+        orgId,
+        userId,
+        authorize: async () => {
+          await requirePermission(db, userId, orgId, "read");
+        },
+      });
+    },
   );
 
   endpoints.get(
@@ -247,8 +313,20 @@ export function planUsageRoutes(deps: AppDeps) {
       responses: { 200: json(AgentPlanUsage), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, agentId } = c.req.valid("param");
-      return c.json(await agentPlanUsage(db, c.get("user").id, orgId, agentId), 200);
+      return usageCache.respond(
+        c,
+        `agent:${orgId}:${userId}:${agentId}`,
+        () => agentPlanUsage(db, userId, orgId, agentId),
+        {
+          orgId,
+          userId,
+          authorize: async () => {
+            await requirePermission(db, userId, orgId, "read");
+          },
+        },
+      );
     },
   );
 

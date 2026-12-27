@@ -12,10 +12,12 @@ import {
   noticePrefsView,
   notificationCounts,
   replyRoutineAlert,
+  requirePermission,
   setNoticePref,
   snoozeNotification,
 } from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
+import { createRouteCache, orgEventType } from "../../http/route-cache";
 import { ApprovalOrigin } from "./approvals";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
@@ -217,6 +219,25 @@ export function notificationRoutes(deps: AppDeps) {
   const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const nd = { db, pubsub: adapters.pubsub };
+  const notificationsCache = createRouteCache({
+    ttlMs: 10_000,
+    maxEntries: 1024,
+    maxBytes: 8 * 1024 * 1024,
+    pubsub: adapters.pubsub,
+    onPubsub(topic, event, cache) {
+      if (topic.startsWith("user:")) {
+        const [, orgId, userId] = topic.split(":");
+        if (orgId && userId && event.type.startsWith("notification.")) {
+          cache.invalidateOrgUser(orgId, userId);
+        }
+      } else if (topic.startsWith("org:")) {
+        const orgId = topic.slice(4);
+        if (orgEventType(event) === "channel.archived") {
+          cache.invalidateOrg(orgId);
+        }
+      }
+    },
+  });
 
   endpoints.get(
     "/organizations/{orgId}/notifications",
@@ -236,9 +257,21 @@ export function notificationRoutes(deps: AppDeps) {
       },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       const q = c.req.valid("query");
-      return c.json(await listNotifications(nd, c.get("user").id, orgId, q), 200);
+      return notificationsCache.respond(
+        c,
+        `${orgId}:${userId}:${q.filter ?? ""}:${q.cursor ?? ""}:${q.limit ?? ""}`,
+        () => listNotifications(nd, userId, orgId, q),
+        {
+          orgId,
+          userId,
+          authorize: async () => {
+            await requirePermission(db, userId, orgId, "read");
+          },
+        },
+      );
     },
   );
 
@@ -263,9 +296,14 @@ export function notificationRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       const { filter } = c.req.valid("json");
-      return c.json(await markAllNotificationsRead(nd, c.get("user").id, orgId, filter), 200);
+      try {
+        return c.json(await markAllNotificationsRead(nd, userId, orgId, filter), 200);
+      } finally {
+        notificationsCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -279,9 +317,14 @@ export function notificationRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       const { filter } = c.req.valid("json");
-      return c.json(await markAllNotificationsDone(nd, c.get("user").id, orgId, filter), 200);
+      try {
+        return c.json(await markAllNotificationsDone(nd, userId, orgId, filter), 200);
+      } finally {
+        notificationsCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -293,9 +336,14 @@ export function notificationRoutes(deps: AppDeps) {
       responses: { 200: json(Notification), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, notificationId } = c.req.valid("param");
       const { read } = c.req.valid("json");
-      return c.json(await markNotificationRead(nd, c.get("user").id, orgId, notificationId, read), 200);
+      try {
+        return c.json(await markNotificationRead(nd, userId, orgId, notificationId, read), 200);
+      } finally {
+        notificationsCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -309,7 +357,11 @@ export function notificationRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, notificationId } = c.req.valid("param");
       const { done } = c.req.valid("json");
-      return c.json(await markNotificationDone(nd, c.get("user").id, orgId, notificationId, done), 200);
+      try {
+        return c.json(await markNotificationDone(nd, c.get("user").id, orgId, notificationId, done), 200);
+      } finally {
+        notificationsCache.invalidateOrg(orgId);
+      }
     },
   );
 
@@ -324,12 +376,17 @@ export function notificationRoutes(deps: AppDeps) {
       responses: { 200: json(Notification), ...errors },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, notificationId } = c.req.valid("param");
       const { until } = c.req.valid("json");
-      return c.json(
-        await snoozeNotification(nd, c.get("user").id, orgId, notificationId, until === null ? null : new Date(until)),
-        200,
-      );
+      try {
+        return c.json(
+          await snoozeNotification(nd, userId, orgId, notificationId, until === null ? null : new Date(until)),
+          200,
+        );
+      } finally {
+        notificationsCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -353,18 +410,23 @@ export function notificationRoutes(deps: AppDeps) {
       },
     },
     async (c) => {
+      const userId = c.get("user").id;
       const { orgId, notificationId } = c.req.valid("param");
       const { text } = c.req.valid("json");
-      return c.json(
-        await replyRoutineAlert(
-          { db, pubsub: deps.adapters.pubsub, judge: deps.extras?.context?.judge },
-          c.get("user").id,
-          orgId,
-          notificationId,
-          { text },
-        ),
-        200,
-      );
+      try {
+        return c.json(
+          await replyRoutineAlert(
+            { db, pubsub: deps.adapters.pubsub, judge: deps.extras?.context?.judge },
+            userId,
+            orgId,
+            notificationId,
+            { text },
+          ),
+          200,
+        );
+      } finally {
+        notificationsCache.invalidateOrgUser(orgId, userId);
+      }
     },
   );
 
@@ -415,7 +477,14 @@ export function notificationRoutes(deps: AppDeps) {
       },
       responses: { 200: json(z.object({ sent: z.number().int() })), ...errors },
     },
-    async (c) => c.json(await askAdmins(nd, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      try {
+        return c.json(await askAdmins(nd, c.get("user").id, orgId, c.req.valid("json")), 200);
+      } finally {
+        notificationsCache.invalidateOrg(orgId);
+      }
+    },
   );
 
   return app;
