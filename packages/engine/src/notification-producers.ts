@@ -243,7 +243,11 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   const authorUser = message.authorUserId;
   // A reminder's own words, without the English prefix the chat replaces with its own label.
   const said = typeof meta.reminderText === "string" ? meta.reminderText : await quotedBody(deps, orgId, message);
-  const text = notificationSnippet(readableBody(said, meta));
+  const text = notificationSnippet(
+    message.authorType === "agent" && meta.proactiveId && typeof meta.privatePreview === "string"
+      ? meta.privatePreview
+      : readableBody(said, meta),
+  );
   // Only a GIF or a sticker (ADR 0091): the apps and the push say which, in the person's language.
   const media = previewMediaKind(message.body, meta);
   // A body the server wrote: the apps say it in the reader's language, as the conversation lists do.

@@ -231,7 +231,7 @@ async function visibleDecision(
   }
   if (item.kind === "proposal") {
     const [p] = await listProposals(deps.db, userId, orgId, { ids: [item.targetId] });
-    if (p?.status !== "pending" || !p.canDecide) throw gone();
+    if (p?.status !== "pending" || !p.canDecide || p.target === "memory") throw gone();
     const agentId = p.agentId ?? p.proposedByAgentId;
     const [agent] = agentId
       ? await deps.db

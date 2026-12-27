@@ -31,6 +31,7 @@ import { autonomySettings } from "./autonomy-settings";
 import { caches } from "./cache";
 import { stopRun } from "./cancel";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { type DlpFinding, scanDlpText } from "./guardrails-dlp";
 import { can, type Membership, requirePermission } from "./organizations";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
@@ -539,6 +540,39 @@ export async function checkGuardrailPause(
   opts: { agentId?: string; personWaiting: boolean },
 ): Promise<GuardrailPauseMatch | null> {
   return guardrailPauseOf(await getGuardrailsConfig(db, orgId), opts);
+}
+
+/** What the workspace's DLP makes of a text about to leave: the words that may (redacted or not), or null. */
+export interface GuardrailDlpVerdict {
+  text: string | null;
+  findings: DlpFinding[];
+  action: DlpMode | null;
+}
+
+/**
+ * The workspace's DLP over a text about to be said or shown outside it, where no person can be asked first (a line
+ * spoken in an external call, a page shared there): `audit` lets it out, `redact` lets out its redacted form, `block`
+ * and `approve` hold it. A finding is audited as the gateway's are, with masked samples only.
+ */
+export async function checkGuardrailDlp(
+  db: Executor,
+  orgId: string,
+  text: string,
+  where: { target: { type: string; id: string }; agentId?: string | null; channelId?: string | null },
+): Promise<GuardrailDlpVerdict> {
+  const { dlp } = await getGuardrailsConfig(db, orgId);
+  const scan = scanDlpText(text, dlp);
+  if (!scan.matched) return { text, findings: [], action: null };
+  await recordAudit(db, {
+    orgId,
+    actor: where.agentId ? { type: "agent", id: where.agentId } : { type: "system", id: null },
+    action: GUARDRAIL_AUDIT_ACTIONS.dlpDetected,
+    target: where.target,
+    details: { dlp: { action: dlp.mode, findings: scan.findings } },
+    channelId: where.channelId ?? null,
+  }).catch(() => {});
+  const out = dlp.mode === "audit" ? text : dlp.mode === "redact" ? scan.redacted : null;
+  return { text: out, findings: scan.findings, action: dlp.mode };
 }
 
 /** What a paused run or call says, in English for the agent and the logs; the apps say it from the scope. */

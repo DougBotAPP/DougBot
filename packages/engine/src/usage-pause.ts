@@ -1,6 +1,14 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
-import { extraUsageLeft, modelQuota, PLAN_PAUSE, planBinding, planState, planWindows } from "@dougbot/ui/plan-state";
+import {
+  extraUsageLeft,
+  modelQuota,
+  PLAN_PAUSE,
+  planBinding,
+  planOwn,
+  planState,
+  planWindows,
+} from "@dougbot/ui/plan-state";
 import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -358,7 +366,8 @@ export async function wakeOnRoom(
 ): Promise<string[]> {
   const at = Date.parse(usage.at);
   if (!Number.isFinite(at)) return [];
-  if (planState(usage, now).state === "limited") {
+  // A reading with only other model groups says nothing about room for Gemini.
+  if (planState(usage, now).state === "limited" || (kind === "antigravity" && !usage.windows.some(planOwn))) {
     // Antigravity's Gemini group is full, but another group's own pool has room (ADR 0143): the runs that wait on it
     // (a Claude or GPT model) go on; a Gemini one parks again.
     if (kind !== "antigravity" || !otherPoolRoom(usage, now)) return [];

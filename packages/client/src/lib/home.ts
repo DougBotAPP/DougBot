@@ -1,7 +1,9 @@
-import type { AppNotification, Routine, WaitingItem } from "../api/types";
+import type { AppNotification, Channel, DirectMessage, DmTabSummary, Routine, WaitingItem } from "../api/types";
+import { frontRow } from "./dm-tabs";
 import { isVisible, sortWaiting } from "./notifications";
 import { can } from "./permissions";
 import { type StartPlace, startPlace } from "./start-place";
+import { looksUnread } from "./unread";
 
 /**
  * Início (ADR 0108): what opens when the app starts and the home's sections. Pure:
@@ -94,3 +96,33 @@ export const askStandsFor = (
     (!threadId && ask.kind !== "routine_alert") || (messageId !== undefined && messageId === conversation.lastMessageId)
   );
 };
+
+/** Give each conversation's unread badge to at most one ask, keeping every distinct decision reachable.
+ * Match before collapsing an agent's tabs so an ask in one tab never hides unread messages in another. */
+export function homeUnread(
+  asks: readonly Pick<WaitingItem, "id" | "source" | "kind">[],
+  dms: readonly DirectMessage[],
+  channels: readonly Channel[],
+) {
+  const unreadByAsk = new Map<string, number>();
+  const dmChannels = new Set<string>();
+  const represented = (channelId: string, lastMessageId: string | undefined, unread: number) => {
+    const matches = asks.filter((ask) => askStandsFor(ask, { channelId, lastMessageId }));
+    const row = matches.find((ask) => ask.source.messageId === lastMessageId) ?? matches[0];
+    if (!row) return false;
+    unreadByAsk.set(row.id, unread);
+    return true;
+  };
+  const remaining = <T extends DmTabSummary>(tab: T): T => {
+    dmChannels.add(tab.channelId);
+    return tab.unread > 0 && represented(tab.channelId, tab.lastMessage?.id, tab.unread) ? { ...tab, unread: 0 } : tab;
+  };
+  const unreadDms = dms.flatMap((dm) => {
+    const row = frontRow({ ...remaining(dm), ...(dm.tabs && { tabs: dm.tabs.map(remaining) }) });
+    return row.unread > 0 ? [row] : [];
+  });
+  const unreadChannels = channels.filter(
+    (c) => !dmChannels.has(c.id) && looksUnread(c) && !represented(c.id, c.lastMessage?.id, c.unreadCount ?? 0),
+  );
+  return { unreadByAsk, unreadDms, unreadChannels, dmChannels, count: unreadDms.length + unreadChannels.length };
+}

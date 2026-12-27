@@ -322,3 +322,28 @@ describe("a change proposed for several agents in the chat", () => {
     expect(state.calls.find((c) => c.method === "proposals.accept")?.args).toEqual([ORG_ID, "p-role", undefined]);
   });
 });
+
+test("the review link selects a person's exact memory suggestion and shows both wordings", async () => {
+  const state = seedState();
+  const memory = row("source-fix", {
+    agentId: "",
+    proposedByAgentId: "",
+    requestedBy: { userId: "u-rosa", name: "Rosa" },
+    target: { type: "memory", agentId: "" },
+    before: "A Aurora tem 30 dias para pagar.",
+    after: "A Aurora tem 15 dias para pagar.",
+    why: "",
+  });
+  state.proposals = [row("newer"), memory];
+  await renderApp(`/org/${ORG_ID}/proposals?proposal=source-fix`, { api: createFakeApi(state) });
+  await settle(8);
+  const review = document.querySelector<HTMLElement>(".ap-review");
+  if (!review) throw Error("missing proposal");
+  expect(review.textContent).toContain("Rosa");
+  expect(review.textContent).toContain("Corrigir a memória do time");
+  expect(review.textContent).toContain(memory.before);
+  expect(review.textContent).toContain(memory.after);
+  await act(async () => fireEvent.click(within(review).getByRole("button", { name: "Aceitar mudança" })));
+  await settle(4);
+  expect(state.calls.filter((c) => c.method === "proposals.accept").map((c) => c.args[1])).toEqual([memory.id]);
+});

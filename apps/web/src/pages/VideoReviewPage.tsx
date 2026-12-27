@@ -53,6 +53,7 @@ import { useOrg } from "@/components/org-context";
 import { carries, dropped, linksIn, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
 import { ChangesBox } from "@/components/video-review/ChangesBox";
 import { CommentSteps } from "@/components/video-review/CommentSteps";
+import { ReviewComparison } from "@/components/video-review/ReviewComparison";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
@@ -1496,6 +1497,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 {isLatest ? t("reviewHome.previousVersion") : t("reviewHome.currentVersion")}
               </Button>
             )}
+            <ReviewComparison review={review} w={w} video={video} version={version} />
             {tools && shown?.light && (
               <Button
                 size="sm"

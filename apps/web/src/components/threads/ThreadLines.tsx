@@ -11,8 +11,8 @@ import {
 } from "@dougbot/client/lib/agent-work";
 import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format";
 import { threadMessageCount, threadTitle } from "@dougbot/client/lib/threads";
-import { AvatarStack, Button, CountBadge, Icon, Popover } from "@dougbot/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { AvatarStack, Button, CountBadge, Icon } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -30,9 +30,10 @@ import { useChannelActions } from "@/components/channel-actions";
 import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
+import { SidePanel } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useStreamsStructural } from "@/realtime/context";
-import { ThreadStatusChip } from "./ThreadBits";
+import { ChannelThreadsPanel } from "./ChannelThreadsPanel";
 import "./threads.css";
 
 /**
@@ -52,6 +53,19 @@ export interface ChannelThreadsView {
 
 export const ChannelThreadsContext = createContext<ChannelThreadsView | null>(null);
 export const useChannelThreadsView = () => useContext(ChannelThreadsContext);
+
+/**
+ * The conversation's threads / parallel conversations side panel, held by ChannelPage and read by header buttons
+ * (`ChannelThreadsButton`, `ChannelHeader`'s menu, `MembersColumn`) without re-rendering every message row.
+ */
+export interface ChannelThreadsPanelControl {
+  open: boolean;
+  toggle: () => void;
+  setOpen: (open: boolean) => void;
+}
+
+export const ChannelThreadsPanelContext = createContext<ChannelThreadsPanelControl | null>(null);
+export const useChannelThreadsPanel = () => useContext(ChannelThreadsPanelContext);
 
 /**
  * "Abrir" for a thread: in a channel, the panel beside it; elsewhere, the
@@ -462,106 +476,68 @@ export function ArchivedThreadsNote({ channelId, count }: { channelId: string; c
   );
 }
 
-/** The channel header's "Threads (N)": a popover with this channel's threads and their state. */
+/**
+ * The conversation header's "Threads" / "Conversas paralelas" trigger: shows the thread count badge and opens
+ * `ChannelThreadsPanel` in the conversation's side pane (or a standalone `SidePanel` outside `ChannelPage`).
+ */
 export function ChannelThreadsButton({
   channelId,
   channelName,
-  control,
+  onOpen,
 }: {
   channelId: string;
-  channelName: string;
-  /**
-   * Opened from the conversation's "···" (docs/adr/doug-0055-redesign-vidro.md): no icon of its own, the list opens
-   * under an invisible anchor at the header's end.
-   */
-  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** Groups have a public name. A DM never shows its internal channel name. */
+  channelName?: string;
+  /** Called right before opening (e.g. closing the mobile members sheet). */
+  onOpen?: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
-  const navigate = useNavigate();
   const actions = useChannelActions();
-  const [own, setOwn] = useState(false);
-  const open = control?.open ?? own;
-  const setOpen = control?.onOpenChange ?? setOwn;
+  const panelControl = useChannelThreadsPanel();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const dm = channelName === undefined;
+  const title = t(dm ? "threads.popover.direct" : "threads.popover.title");
   const list = useChannelThreads(org.id, channelId, "all");
-  const archived = useChannelThreads(org.id, channelId, "archived", open);
   const threads = list.data?.threads ?? [];
   const more = Boolean(list.data?.nextCursor);
   const count = more ? t("threads.popover.many", { count: threads.length }) : String(threads.length);
-  const archivedCount = archived.data?.threads.length ?? 0;
-  const go = (threadId: string) => {
-    setOpen(false);
-    if (actions?.openThread) actions.openThread(threadId);
-    else void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId } });
+  const open = panelControl ? panelControl.open : ownOpen;
+  const handlePress = () => {
+    if (!open) onOpen?.();
+    if (panelControl) panelControl.toggle();
+    else setOwnOpen((o) => !o);
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side="bottom"
-      align="end"
-      className="thread-pop"
-      label={t("threads.popover.label", { channel: channelName })}
-      trigger={
-        control ? (
-          <span className="vd-pop-anchor" aria-hidden="true" />
-        ) : (
-          <button
-            type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__threads"
-            aria-label={t("threads.popover.button", { count: threads.length })}
-            title={t("threads.popover.title")}
-          >
-            <Icon name="thread" />
-            {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
-          </button>
-        )
-      }
-    >
-      <div className="thread-pop__head">
-        <b>{t("threads.popover.in", { channel: channelName })}</b>
-        <small>
-          {archivedCount > 0
-            ? t("threads.popover.countArchived", { count: threads.length, archived: archivedCount })
-            : threads.length}
-        </small>
-      </div>
-      {threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}
-      <div className="thread-pop__list">
-        {threads.map((thread) => (
-          <button key={thread.id} type="button" className="thread-pop__row ac-mediarow" onClick={() => go(thread.id)}>
-            <span className="ac-mediarow__face">
-              <span className="thread-kind" aria-hidden="true">
-                <Icon name="thread" size={14} />
-              </span>
-            </span>
-            <span className="ac-mediarow__head thread-pop__name">
-              <b>{threadTitle(thread)}</b>
-            </span>
-            <span className="ac-mediarow__end">
-              <ThreadStatusChip thread={thread} />
-            </span>
-            <small className="ac-mediarow__body thread-pop__sub">
-              {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
-              {relativeTime(t, i18n.language, thread.lastActivityAt)}
-            </small>
-          </button>
-        ))}
-      </div>
-      {/* TODO(missions): "Nova missão aqui" goes in this footer when missions land (ADR 0029 §3). */}
-      <div className="thread-pop__foot">
-        <Button size="sm" asChild>
-          <Link
-            to="/org/$orgId/threads"
-            params={{ orgId: org.id }}
-            search={{ channel: channelId }}
-            onClick={() => setOpen(false)}
-          >
-            {t("threads.popover.seeAll")}
-            <Icon name="chevronRight" size={16} />
-          </Link>
-        </Button>
-      </div>
-    </Popover>
+    <>
+      <button
+        type="button"
+        className={`ac-btn ac-btn--ghost ac-btn--icon channel__icon ${dm ? "dm-threads" : "channel__threads"}`}
+        aria-label={dm ? title : t("threads.popover.button", { count: threads.length })}
+        aria-pressed={open}
+        aria-expanded={open}
+        title={title}
+        onClick={handlePress}
+      >
+        <Icon name="thread" />
+        {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
+      </button>
+      {!panelControl && ownOpen && (
+        <SidePanel
+          label={dm ? title : t("threads.popover.label", { channel: channelName })}
+          onClose={() => setOwnOpen(false)}
+        >
+          <ChannelThreadsPanel
+            channelId={channelId}
+            channelName={channelName}
+            onClose={() => setOwnOpen(false)}
+            onOpenThread={(threadId) => {
+              setOwnOpen(false);
+              actions?.openThread?.(threadId);
+            }}
+          />
+        </SidePanel>
+      )}
+    </>
   );
 }

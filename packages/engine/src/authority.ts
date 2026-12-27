@@ -1,5 +1,6 @@
 import { and, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
-import { caches, cachesEnabled } from "./cache";
+import { batchById } from "./batch-by-id";
+import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { ownTyped } from "./message-origin";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
@@ -26,7 +27,8 @@ const { agentRuns, messages, routineRuns } = schema;
  *   person's run has (one a routine's report or work woke keeps within that routine's `brief`, and one an
  *   integration app woke within `fromApp`: see `run-policy.ts`); what needs a person's request (their channels,
  *   their reminders) is refused, and its approvals and pauses go to the agent's owner. A person writing into such
- *   a run (`steeredBy`) puts that person behind it from then on (except a run started by an integration app).
+ *   a run (`steeredBy`) puts that person behind it from then on (except a run started by an integration app or by the
+ *   words of an external call).
  *
  * Message metadata alone never proves a person: only authorship and server-set links (a message's run, a
  * notice's run, the run on a task's or a folder request's line) are followed, within the workspace.
@@ -38,15 +40,27 @@ export type RunAuthority =
   /**
    * `brief`: the routine whose report or work woke it (reasons `routine_report` and `routine`), whose bounds it keeps.
    * `appId`: the integration app whose message it answers (reason `app`).
+   * `meetingSessionId`: the external call whose words feed it (reason `meeting`); `meetingLive` when someone in the
+   * call asked for something and hears the answer, absent for the minutes written after it.
    */
-  | { kind: "unattended"; personId: null; reason: UnattendedReason; brief?: RoutineBrief | null; appId?: string };
+  | {
+      kind: "unattended";
+      personId: null;
+      reason: UnattendedReason;
+      brief?: RoutineBrief | null;
+      appId?: string;
+      meetingSessionId?: string;
+      meetingLive?: true;
+    };
 
 /**
  * Why nobody is behind an unattended run: a routine's report woke it (`routine_report`), its chain roots in a
  * routine's background run (`routine`: the end of a task one started), an agent's own work (`agent`), or an
  * integration app's message (`app`, ADR 0251): outside text, like what a routine reads, so it keeps the same bounds.
+ * `meeting`: what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md), by people nobody here
+ * vouches for: a request made aloud, or the minutes of its transcript.
  */
-export type UnattendedReason = "routine_report" | "routine" | "agent" | "app";
+export type UnattendedReason = "routine_report" | "routine" | "agent" | "app" | "meeting";
 
 /** What a message's chain roots in. */
 export type MessageRoot =
@@ -58,6 +72,8 @@ export type MessageRoot =
   | { kind: "routine_report"; backgroundRunId: string | null }
   /** An integration app's message (ADR 0251): nobody is behind it, whoever writes into the run later. */
   | { kind: "app"; appId: string }
+  /** What was said in an external call: nobody is behind it either, the person who sent the bot included. */
+  | { kind: "meeting"; sessionId: string; live?: true }
   | { kind: "agent" };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -147,8 +163,11 @@ export function getRunHeaderCached(db: Executor, orgId: string, runId: string): 
   ) as Promise<RunHeader | null>;
 }
 
-async function loadRunHeader(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
-  const [run] = await db
+// A page in an agents' DM walks many chains in parallel. Fetch their missing links together
+// at each depth. Only the reads share a statement: every walk still checks every notice,
+// background run, return address and depth limit. batchById isolates transactions and orgs.
+const runHeaders = batchById(async (db, orgId, _key, ids: string[]) => {
+  const rows = await db
     .select({
       id: agentRuns.id,
       orgId: agentRuns.orgId,
@@ -159,9 +178,29 @@ async function loadRunHeader(db: Executor, orgId: string, runId: string): Promis
       background: agentRuns.background,
     })
     .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  return run ?? null;
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, [...new Set(ids)])));
+  return new Map(rows.map((row) => [row.id, row]));
+});
+
+async function loadRunHeader(db: Executor, orgId: string, runId: string): Promise<RunHeader | null> {
+  const rows = await runHeaders(db, orgId, "runs", runId);
+  return rows.get(runId.toLowerCase()) ?? null;
 }
+
+const messageLinks = batchById(async (db, orgId, _key, ids: string[]) => {
+  const rows = await db
+    .select({
+      id: messages.id,
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      agentRunId: messages.agentRunId,
+      meta: messages.meta,
+      origin: messages.origin,
+    })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+  return new Map(rows.map((row) => [row.id, row]));
+});
 
 const walking = new Map<string, Promise<MessageRoot | null>>();
 
@@ -184,20 +223,8 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
       cachesEnabled() && !("rollback" in db)
         ? (caches.recentMessages.get(`${orgId}:${id}`) as MessageLink | undefined)
         : undefined;
-    const m =
-      cachedMsg ??
-      (
-        (await db
-          .select({
-            authorType: messages.authorType,
-            authorUserId: messages.authorUserId,
-            agentRunId: messages.agentRunId,
-            meta: messages.meta,
-            origin: messages.origin,
-          })
-          .from(messages)
-          .where(and(eq(messages.orgId, orgId), eq(messages.id, id)))) as MessageLink[]
-      )[0];
+    const m: MessageLink | undefined =
+      cachedMsg ?? (await messageLinks(db, orgId, "messages", id)).get(id.toLowerCase());
     if (!m) return null;
     if (m.authorType === "app") {
       const appId = (m.meta.app as { id?: unknown } | undefined)?.id;
@@ -218,6 +245,18 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
     }
     if (notice?.kind === "team_incident" && m.meta.incidentRetry !== true) {
       return { kind: "agent" };
+    }
+    // Words of an external call (doug-0238): asked aloud, or the transcript the minutes are made of. Never the person
+    // who sent the bot, whose request the transcript isn't.
+    const meetingSessionId = notice?.refs?.meetingSessionId;
+    if (
+      notice?.kind === "meeting_request" ||
+      (notice?.kind === "wait_result" && typeof meetingSessionId === "string" && meetingSessionId)
+    ) {
+      const sessionId = typeof meetingSessionId === "string" ? meetingSessionId : "";
+      return notice.kind === "meeting_request"
+        ? { kind: "meeting", sessionId, live: true }
+        : { kind: "meeting", sessionId };
     }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
@@ -301,6 +340,17 @@ export async function runChain(
  * `forUserId`, or an agent whose message isn't theirs. Their words reached the run outside the request it roots in.
  */
 export async function steeredByOthers(db: Executor, orgId: string, forUserId: string, runIds: string[]) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const anySteered = await hasOrgResource(orgId, "steeredMessages", async () => {
+      const [row] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), sql`${messages.meta} ? 'steeredRunIds'`))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!anySteered) return false;
+  }
   const runs = await db
     .select({ channelId: agentRuns.channelId, createdAt: agentRuns.createdAt, triggerId: agentRuns.triggerMessageId })
     .from(agentRuns)
@@ -332,6 +382,17 @@ export async function steeredInChannels(
   channels: string[],
   since: Date,
 ) {
+  if (cachesEnabled() && !("rollback" in db)) {
+    const anySteered = await hasOrgResource(orgId, "steeredMessages", async () => {
+      const [row] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), sql`${messages.meta} ? 'steeredRunIds'`))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!anySteered) return false;
+  }
   const written = await db
     .select({ id: messages.id, authorType: messages.authorType, authorUserId: messages.authorUserId })
     .from(messages)
@@ -382,11 +443,28 @@ export type AuthorityRun = {
  * Only these keys of a run's transcript, in its place in a select: a transcript holds the whole conversation (tens of
  * KB), and the lookups that read a key or two would otherwise ship and parse all of it.
  */
-export const transcriptKeys = (...keys: string[]) =>
-  sql<Record<string, unknown> | null>`jsonb_build_object(${sql.join(
+export function transcriptKeys(...keys: string[]) {
+  const direct = sql<Record<string, unknown> | null>`jsonb_build_object(${sql.join(
     keys.map((k) => sql`${k}::text, ${agentRuns.transcript}->${k}::text`),
     sql`, `,
   )})`;
+  // Each -> can fetch and decompress the same TOAST value again. For a large
+  // transcript project several jsonb fields in one pass. Inline values are
+  // faster with ->. PostgreSQL identifiers must be distinct and fit in 63 bytes.
+  if (
+    keys.length < 2 ||
+    keys.some((k) => !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(k)) ||
+    new Set(keys).size !== keys.length
+  )
+    return direct;
+  const fields = sql.join(
+    keys.map((k) => sql`${sql.identifier(k)} jsonb`),
+    sql`, `,
+  );
+  return sql<Record<string, unknown> | null>`case when pg_column_size(${agentRuns.transcript}) >= 2000
+    then (select to_jsonb(picked_fields) from jsonb_to_record(${agentRuns.transcript}) as picked_fields(${fields}))
+    else ${direct} end`;
+}
 
 /** The person who wrote into an unattended run while it worked (`Transcript.steeredBy`), if any. */
 export const steeredByOf = (transcript: Record<string, unknown> | null | undefined) =>
@@ -427,6 +505,16 @@ export async function runAuthority(db: Executor, run: AuthorityRun): Promise<Run
   if (root.kind === "person") return root;
   // A person writing into it never puts them behind what an app's outside text started (`steeredBy`).
   if (root.kind === "app") return { kind: "unattended", personId: null, reason: "app", appId: root.appId };
+  // Nor behind what an external call's words started.
+  if (root.kind === "meeting") {
+    return {
+      kind: "unattended",
+      personId: null,
+      reason: "meeting",
+      meetingSessionId: root.sessionId,
+      ...(root.live ? { meetingLive: true as const } : {}),
+    };
+  }
   const steeredBy = steeredByOf(run.transcript);
   if (steeredBy) return steeredAuthority(db, run, steeredBy, run.transcript);
   if (root.kind === "agent") return { kind: "unattended", personId: null, reason: "agent" };
@@ -461,7 +549,8 @@ export async function feedingBrief(
  * work woke. Such text may come from outside (inbound mail, a webhook, the web) through the routine, so the run
  * never sends a credential, its writes to connected apps and its mail sends always ask a person (ADR 0038, 0053 §3),
  * except the routine's own actions on its own run and on the runs its report or a teammate's answer woke (`onOwnJob`).
- * A run an integration app's message woke (reason `app`, ADR 0251) is fed the same way: by someone outside.
+ * A run an integration app's message woke (reason `app`, ADR 0251) is fed the same way: by someone outside. So is one
+ * an external call's words woke (reason `meeting`).
  */
 export const fedByRoutine = (authority: RunAuthority | null): boolean =>
   authority?.kind === "routine" || (authority?.kind === "unattended" && authority.reason !== "agent");
@@ -473,6 +562,20 @@ export const fedByRoutine = (authority: RunAuthority | null): boolean =>
 export const fromApp = (authority: RunAuthority | null): authority is Extract<RunAuthority, { kind: "unattended" }> =>
   authority?.kind === "unattended" && authority.reason === "app";
 
+/**
+ * A run fed by what was said in an external call (docs/adr/doug-0238-meeting-live-assistant.md): whoever spoke there
+ * is nobody here, so its tools are an allowlist (`meetingPolicy` in `run-policy.ts`).
+ */
+export const fromMeeting = (
+  authority: RunAuthority | null,
+): authority is Extract<RunAuthority, { kind: "unattended" }> & { reason: "meeting" } =>
+  authority?.kind === "unattended" && authority.reason === "meeting";
+
+/** Someone outside the workspace wrote or said what feeds the run, and reads or hears what it answers. */
+export const fromOutside = (
+  authority: RunAuthority | null,
+): authority is Extract<RunAuthority, { kind: "unattended" }> => fromApp(authority) || fromMeeting(authority);
+
 /** Who is behind a run, by its id (the tool context's `runId`); unattended when the run is gone. */
 export function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   return onceInListing(`authority:${orgId}:${runId}`, () => readRunAuthorityById(db, orgId, runId));
@@ -482,8 +585,14 @@ async function readRunAuthorityById(db: Executor, orgId: string, runId: string):
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
   const run = await getRunHeaderCached(db, orgId, runId);
   if (!run) return { kind: "unattended", personId: null, reason: "agent" };
+  return runAuthorityForHeader(db, run);
+}
+
+/** Same live steering check as runAuthorityById when a scoped read already obtained the run header. */
+export async function runAuthorityForHeader(db: Executor, run: RunHeader): Promise<RunAuthority> {
+  const { orgId, id: runId } = run;
   const authority = await runAuthority(db, run);
-  if (authority.kind !== "unattended" || authority.reason === "app") return authority;
+  if (authority.kind !== "unattended" || fromOutside(authority)) return authority;
   // Any key read detoasts the whole transcript (a large jsonb): `steeredBy` only for a run no person is behind yet.
   const [steered] = await db
     .select({ transcript: transcriptKeys("steeredBy", "steeredRelayed") })

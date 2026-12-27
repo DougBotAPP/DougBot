@@ -10,6 +10,7 @@ import {
   askersOf,
   channelOf,
   runFailedGroupOf,
+  whatsAppFollowUpLine,
   widgetNoticeOf,
   workspaceHeadline,
 } from "@dougbot/client/lib/notifications";
@@ -333,6 +334,7 @@ export function Headline({
     case "issue_assigned":
       return k("issueAssigned", { name });
     case "task_reminder":
+      if (n.latest.reason === "meeting_action") return t("meetings.hub.briefing.checkIn");
       return k("taskReminder", { time: n.latest.text ?? "" });
     case "kanban_assigned":
       return k("kanbanAssigned", { name });
@@ -395,6 +397,7 @@ export function Headline({
       return k("aiLimit", { name: n.latest.title ?? "" });
     // A WhatsApp conversation waits on a person (docs/adr/doug-0002-whatsapp-agent.md, addendum 2026-12-08).
     case "whatsapp_needs_person":
+      if (n.latest.reason === "follow_up") return <>{whatsAppFollowUpLine(n, i18n.language)}</>;
       return k(n.latest.reason === "failed" ? "whatsappUnanswered" : "whatsappNeedsPerson", {
         name,
         chat: n.source.label ?? "WhatsApp",

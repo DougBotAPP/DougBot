@@ -15,7 +15,9 @@ export type TypingKind = "typing" | "voice";
 export function typingAgent(text: string, agents: readonly Pick<Agent, "id" | "handle" | "brain">[]) {
   const handle = /^\s*@([a-z0-9][a-z0-9_-]{1,31})\s/i.exec(text)?.[1]?.toLowerCase();
   return handle
-    ? agents.find((a) => a.brain?.kind === "claude_code" && a.handle.toLowerCase() === handle)?.id
+    ? agents.find(
+        (a) => (a.brain?.kind === "claude_code" || a.brain?.kind === "codex") && a.handle.toLowerCase() === handle,
+      )?.id
     : undefined;
 }
 

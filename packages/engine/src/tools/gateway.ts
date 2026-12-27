@@ -35,6 +35,7 @@ import {
 import { recordAudit } from "../audit";
 import {
   fedByRoutine,
+  fromMeeting,
   MAX_AUTHORITY_CHAIN,
   type RunAuthority,
   runAuthorityById,
@@ -62,6 +63,7 @@ import {
   catalogToolNote,
   getDataCatalog,
   maskCatalogResult,
+  masksResults,
 } from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
 import { personalSurface } from "../desktop/control-session";
@@ -142,13 +144,16 @@ import { canonicalJson, validateJson } from "./json-schema";
 import { withListingMemo } from "./listing-memo";
 import { madeWhole, madeWholeNote } from "./own-input";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
+import { FIELD_ORDER, type RecordSelection } from "./record-selection";
 import { repairInput } from "./repair-input";
+import { compactResultTable, totalResultPage } from "./result-table";
 import {
   type ApprovalsLevel,
   approvalOrigin,
   DEFAULT_APPROVALS_LEVEL,
   effectiveApprovalsLevel,
   isRoutineSend,
+  neverInMeeting,
   opensPullRequest,
   opensPullRequestName,
   type PolicyDecision,
@@ -386,6 +391,8 @@ export function unaskedAtNever(
   decision?: PolicyDecision,
 ): boolean {
   if (decision?.action === "approve" && isRoutineSend(tool)) return false;
+  // Someone in an external call asked: what its policy asks a person about is asked, whatever the agent's level.
+  if (decision?.action === "approve" && fromMeeting(authority)) return false;
   return level === "never" && authority !== null && !asksByChoice(tool);
 }
 
@@ -809,7 +816,13 @@ function asListed(tool: ToolDefinition, decision: PolicyDecision, never = false)
   };
 }
 
-export type ToolCall = { toolUseId: string; name: string; input: Record<string, unknown> };
+export type ToolCall = {
+  toolUseId: string;
+  name: string;
+  input: Record<string, unknown>;
+  pageTotals?: true;
+  recordKey?: RecordSelection;
+};
 export type Approval = typeof approvals.$inferSelect;
 
 export type InvokeResult =
@@ -1234,14 +1247,64 @@ export function createToolGateway(deps: {
     return presentTools(tools, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   }
 
-  /** A connector's call counts toward its usage (ADR 0103), whatever it returned. `approvalsGiven` 1: an approved one. */
   /**
    * A confidential or sensitive source's answer, masked before any model reads it (docs/adr/doug-0152-data-foundation.md):
    * the shown content too, and the audit says what was found, never the data.
    */
-  async function maskedByCatalog(tool: ToolDefinition, output: ToolOutput, ctx: ToolContext): Promise<ToolOutput> {
-    if (!tool.connectionId) return output;
-    const entry = catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId);
+  async function prepareResult(
+    tool: ToolDefinition,
+    { output, text }: { output: ToolOutput; text?: string },
+    ctx: ToolContext,
+    pageTotals: boolean,
+    recordKey?: RecordSelection,
+  ): Promise<ToolOutput> {
+    const entry = tool.connectionId ? catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId) : null;
+    // Thrown errors already have an envelope around just the connector's words.
+    if (text !== undefined) {
+      const frame = (value: string) => {
+        const capped = value.length > MAX_RESULT_CHARS ? `${cutText(value, MAX_RESULT_CHARS)}\n[truncated]` : value;
+        return tool.external ? wrapExternal(tool.name, capped) : capped;
+      };
+      // DLP terms can span field names and values. Never rearrange a classified response before masking it.
+      const canPack =
+        tool.external &&
+        !tool.destructiveHint &&
+        !masksResults(entry) &&
+        !output.isError &&
+        !output.verbatim &&
+        !output.images?.length &&
+        output.shownContent === undefined &&
+        toolKind(tool).kind === "read";
+      // An explicit calculation is itself the result the person and the answer
+      // verifier need to see. Ordinary table packing keeps the source preview.
+      const totals = canPack && pageTotals && !isSensitive(tool) ? totalResultPage(text, PREVIEW_CHARS) : null;
+      const lookup =
+        typeof recordKey === "object" &&
+        recordKey.app &&
+        (!recordKey.connectionId || recordKey.connectionId !== tool.connectionId)
+          ? recordKey.key
+          : recordKey;
+      let order: string | undefined;
+      const view =
+        totals ??
+        (canPack
+          ? compactResultTable(
+              text,
+              MAX_RESULT_CHARS,
+              lookup && !isSensitive(tool) ? lookup : undefined,
+              (verified) => {
+                order = verified;
+              },
+            )
+          : text);
+      output = withHiddenCue({
+        ...output,
+        content: frame(view),
+        ...(order ? { [FIELD_ORDER]: order } : {}),
+        ...(!totals && view !== text ? { shownContent: frame(text) } : {}),
+      });
+    }
+    if (!masksResults(entry)) return output;
     const masked = await maskCatalogResult(ctx.db, ctx.orgId, entry, output.content);
     if (masked.findings.length === 0) return output;
     const shownContent =
@@ -1259,13 +1322,18 @@ export function createToolGateway(deps: {
     return { ...output, content: masked.text, ...(shownContent === undefined ? {} : { shownContent }) };
   }
 
+  /** A connector's call counts toward its usage (ADR 0103), whatever it returned. `approvalsGiven` 1: an approved one. */
   async function run(
     tool: ToolDefinition,
     input: Record<string, unknown>,
     ctx: ToolContext,
-    approvalsGiven = 0,
+    {
+      approvalsGiven = 0,
+      pageTotals = false,
+      recordKey,
+    }: { approvalsGiven?: number; pageTotals?: boolean; recordKey?: RecordSelection } = {},
   ): Promise<ToolOutput> {
-    const output = await maskedByCatalog(tool, await outputOf(tool, input, ctx), ctx);
+    const output = await prepareResult(tool, await outputOf(tool, input, ctx), ctx, pageTotals, recordKey);
     if (tool.connector) {
       const { orgId, agentId } = ctx;
       const errors = output.isError ? 1 : 0;
@@ -1283,7 +1351,11 @@ export function createToolGateway(deps: {
     return output;
   }
 
-  async function outputOf(tool: ToolDefinition, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
+  async function outputOf(
+    tool: ToolDefinition,
+    input: Record<string, unknown>,
+    ctx: ToolContext,
+  ): Promise<{ output: ToolOutput; text?: string }> {
     const done = startInFlight(`tool ${tool.name}`, ctx.runId);
     try {
       const output = await tool.execute(input, ctx);
@@ -1299,12 +1371,7 @@ export function createToolGateway(deps: {
         }).catch(() => {});
       }
       // A NUL or a lone surrogate (a binary printed by a command) would make every save of this result fail.
-      const text = pgSafeText(output.content);
-      const capped = {
-        ...output,
-        content: text.length > MAX_RESULT_CHARS ? `${cutText(text, MAX_RESULT_CHARS)}\n[truncated]` : text,
-      };
-      return withHiddenCue(tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content) } : capped);
+      return { output, text: pgSafeText(output.content) };
     } catch (error) {
       const message = pgSafeText(error instanceof Error ? error.message : String(error));
       // Our own reading of a failed connector call opens the message; only the rest is the server's.
@@ -1322,14 +1389,16 @@ export function createToolGateway(deps: {
         errorNumber(error, "status", 100, 599);
       // An MCP server's error text is its own words too.
       return {
-        content: `Tool failed: ${lead && said !== message ? `${lead}\n` : ""}${
-          tool.external ? wrapExternal(tool.name, said) : said
-        }${hint && `\n${hint}`}`,
-        isError: true,
-        data: {
-          code: "tool.failed",
-          ...(status !== null ? { status } : {}),
-          ...(error instanceof ToolOffError ? { toolOff: error.toolOff } : {}),
+        output: {
+          content: `Tool failed: ${lead && said !== message ? `${lead}\n` : ""}${
+            tool.external ? wrapExternal(tool.name, said) : said
+          }${hint && `\n${hint}`}`,
+          isError: true,
+          data: {
+            code: "tool.failed",
+            ...(status !== null ? { status } : {}),
+            ...(error instanceof ToolOffError ? { toolOff: error.toolOff } : {}),
+          },
         },
       };
     } finally {
@@ -1849,7 +1918,7 @@ export function createToolGateway(deps: {
         tool,
         approval.params,
         { ...ctx, toolUseId, approved: true, ...(approvedBy ? { approvedBy } : {}) },
-        1,
+        { approvalsGiven: 1 },
       );
       outside = readsOutsideText(tool, output);
       // Team actions (ADR 0064): what a person approved and went out is the team's too. Not of a person's own
@@ -2131,6 +2200,20 @@ export function createToolGateway(deps: {
           toolUseId: call.toolUseId,
           name: call.name,
           ...resultStep(output),
+          ...(authority?.kind === "routine" &&
+          authority.brief?.review &&
+          ran &&
+          tool &&
+          toolKind(tool).kind === "read" &&
+          !output.isError &&
+          !dlpFound &&
+          (authority.brief.review.kind !== "whatsapp" || tool.name === "whatsapp_read") &&
+          (authority.brief.review.kind !== "mail" ||
+            tool.connector?.tool === "search" ||
+            tool.connector?.tool === "read") &&
+          (authority.brief.review.kind !== "database" || tool.connector?.tool === "query")
+            ? { reviewRead: authority.brief.review.id }
+            : {}),
           ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),
@@ -2256,6 +2339,20 @@ export function createToolGateway(deps: {
         );
       }
       const decision: PolicyDecision = oneOffAllowed ? { action: "approve" } : policyDecision;
+      // The actions a call runs inside one tool, and a payment in a browser, by what this call does.
+      if (fromMeeting(authority)) {
+        const bare = takeWhy(tool.inputSchema, call.input).input;
+        if (tool.actions?.(bare)?.some(neverInMeeting) || paymentStepOf(tool.name, bare)) {
+          return finish(
+            {
+              content: REFUSALS.meetingNever,
+              isError: true,
+              data: { code: "tool.not_allowed", refusal: "policy" },
+            },
+            "refused",
+          );
+        }
+      }
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
         const granted = freshKeys ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
@@ -2467,8 +2564,14 @@ export function createToolGateway(deps: {
           : null;
       // A tool that previews what it changes asks with its card, unless "Aprovar sempre" on that very target or an
       // agent that never asks lets it in: neither lifts the workspace's own holds.
+      // What someone said in an external call (docs/adr/doug-0238-meeting-live-assistant.md) reaches a write, a send,
+      // code or a private read only through a card: no level, rule or "Aprovar sempre" stands for that person.
+      const meetingAsks =
+        fromMeeting(authority) && decision.action === "approve"
+          ? "It was asked aloud in an external call: a person of the team approves it here."
+          : null;
       const heldByWorkspace =
-        dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
+        meetingAsks ?? dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
       const forced = heldByWorkspace ?? (tool.preview && !never ? PREVIEW_HOLD : null);
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
@@ -2892,7 +2995,16 @@ export function createToolGateway(deps: {
       const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId };
       // Our own tools only (`schedule_action`), never a connected server's.
       if (!tool.connectionId) runCtx.prepareAhead = (request) => prepareAhead(runCtx, authority, request);
-      let output = withRepo(await run(tool, call.input, runCtx));
+      // Resolve only the directory's own flag. A real tool called use_tool
+      // (or a field inside arguments) retains its original meaning.
+      const pageTotals =
+        call.pageTotals === true ||
+        (call !== requested &&
+          !all.has(name) &&
+          /(^|_)use_tool$/.test(name) &&
+          requested.input.pageTotals === true &&
+          !!requested.input.arguments);
+      let output = withRepo(await run(tool, call.input, runCtx, { pageTotals, recordKey: requested.recordKey }));
       // The computer held a command for a person (a merge, a deploy): the card goes out now, as a call with `why`
       // would have asked, so it never rests on the agent calling again. Approved, it runs the approved way.
       const held = tool.whyAsks && ctx.runId && !ctx.approved ? heldCommandReason(output) : null;

@@ -3,7 +3,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { type AiStatusDeps, orgHasAi } from "./ai-status";
-import { caches } from "./cache";
+import { caches, cachesEnabled, markOrgResource } from "./cache";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { type EmailLocale, emailCrew, emailLocale, emailsByLocale, modeStamp, queueEmail } from "./email";
 import { ConflictError } from "./errors";
@@ -302,6 +302,7 @@ export async function setProvisioning(
     return { before, row, same };
   });
   if (!done) return false;
+  caches.orgResources.delete(`${orgId}:computerPreparing`);
   const { before, row, same } = done;
   if (!row) {
     throw new ConflictError(
@@ -427,6 +428,7 @@ export async function issueManagedMachine(
     });
     return row.id;
   });
+  markOrgResource(orgId, "machines");
   return { machineId, enrollCode, expiresAt };
 }
 
@@ -479,6 +481,7 @@ export async function revokeManagedMachine(deps: ProvisioningDeps, orgId: string
       .values({ orgId, ...waiting })
       .onConflictDoUpdate({ target: machineProvisioning.orgId, set: waiting });
   });
+  caches.orgResources.delete(`${orgId}:computerPreparing`);
   const [row] = await deps.db.select().from(machineProvisioning).where(eq(machineProvisioning.orgId, orgId));
   await publishProvisioning(deps, orgId, row ?? null, null);
   return true;
@@ -624,6 +627,7 @@ export async function onManagedMachineHello(
     return { row, agentIds: given.map((a) => a.id) };
   });
   if (!done) return;
+  caches.orgResources.delete(`${orgId}:computerPreparing`);
   for (const agentId of done.agentIds) {
     caches.agents.delete(`${orgId}:${agentId}`);
     await publishOrgEvent(deps.pubsub, {
@@ -648,11 +652,17 @@ export async function computerPreparing(
 ) {
   // Nobody can connect one on such a server, and a paid workspace has no row until the provisioner's first report.
   if (workspaceComputer) return true;
-  const [row] = await db
-    .select({ state: machineProvisioning.state })
-    .from(machineProvisioning)
-    .where(eq(machineProvisioning.orgId, orgId));
-  return Boolean(row && row.state !== "ready");
+  const load = async () => {
+    const [row] = await db
+      .select({ state: machineProvisioning.state })
+      .from(machineProvisioning)
+      .where(eq(machineProvisioning.orgId, orgId));
+    return Boolean(row && row.state !== "ready");
+  };
+  if (cachesEnabled()) {
+    return caches.orgResources.getOrLoad(`${orgId}:computerPreparing`, load) as Promise<boolean>;
+  }
+  return load();
 }
 
 /**

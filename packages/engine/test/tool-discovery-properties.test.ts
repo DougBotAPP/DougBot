@@ -7,6 +7,7 @@ import {
   describeTools,
   discoveryTools,
   rankTools,
+  searchAnswer,
   searchTools,
   type ToolContext,
   type ToolDefinition,
@@ -34,6 +35,7 @@ import {
   queryNames,
   resolveCall,
   searchGaps,
+  toolNameHints,
   withoutDirectories,
 } from "../src/tools/directory";
 
@@ -90,6 +92,69 @@ test("connector-local names, workspace actions and spaced names rank first on bo
       expect(searchTools(tools, { query })[0]?.name).toBe(t.name);
     }
   }
+});
+
+test("two different tasks both get their own tool and schema ahead of other suggestions", () => {
+  const cases = [
+    ["listar eventos do calendário google", "google_calendar_list_events"],
+    ["buscar gmail", "google_gmail_search"],
+    ["search files Google Drive", "google_drive_search"],
+    ["read docs", "google_docs_read"],
+    ["vercel get deployment build logs", "vercel_get_deployment_build_logs"],
+    ["TikTok perfil", "tiktok_get_profile"],
+    ["meta ads listar campanhas", "meta_ads_list_campaigns"],
+    ["ler mensagens de chat telegram", "telegram_read_messages"],
+    ["listar domínios", "vercel_list_domains"],
+    ["listar vídeos tiktok", "tiktok_list_videos"],
+    ["telegram chats", "telegram_list_chats"],
+    ["search recent x", "x_search_recent"],
+  ] as const;
+  for (const [query, name] of cases) {
+    for (const [other, second] of cases) {
+      if (name === second) continue;
+      const found = searchAnswer(all, { queries: [query, query, other], limit: 2 });
+      if (!Array.isArray(found)) throw Error("missing results");
+      expect(found.map((t) => t.name)).toEqual([name, second]);
+      for (const t of found) expect(t.inputSchema).toBe(all.find((item) => item.name === t.name)?.inputSchema);
+    }
+    const exact = "google_drive_list_comments";
+    const mixed = searchTools([...all].reverse(), { queries: [query, `mcp__agentes__${exact}`], limit: 2 });
+    expect(mixed.map((t) => t.name)).toEqual([exact, name]);
+  }
+});
+
+test("an action followed by its app finds the same native tool on both paths, including a one-letter app", () => {
+  const available = groups.flatMap(({ prefix, tools, connector }) =>
+    tools.map((t) => ({ ...t, toolPrefix: prefix, connectorLabel: connector.label })),
+  );
+  const rank = toolRanker(available, "");
+  for (const t of available) {
+    const verb = t.name.slice(t.toolPrefix.length + 1).replaceAll("_", " ");
+    for (const query of [`Can you ${verb} in ${t.connectorLabel}?`, `${verb} on ${t.connectorLabel}`]) {
+      expect(rank(query)[0]?.name).toBe(t.name);
+      expect(searchTools(all, { query })[0]?.name).toBe(t.name);
+    }
+  }
+  for (const [query, expected] of [
+    ["listar menções no X", "x_get_mentions"],
+    ["menções no Threads", "threads_get_mentions"],
+    ["minhas postagens no X", "x_get_my_posts"],
+    ["posts on Threads", "threads_get_my_posts"],
+    ["mensagens no Telegram", "telegram_read_messages"],
+    ["apagar postagem no X", "x_delete_post"],
+    ["ler um post no X", "x_get_post"],
+  ] as const) {
+    expect(rank(query)[0]?.name).toBe(expected);
+    expect(searchTools(all, { query })[0]?.name).toBe(expected);
+  }
+  const accounts = ["primary", "second"].map((toolPrefix) => ({
+    toolPrefix,
+    connectorLabel: "My Drive",
+    name: `${toolPrefix}_open_file`,
+    description: "Open file.",
+  }));
+  expect(toolNameHints(accounts)("Open file in My Drive", 4)).toBeUndefined();
+  expect(toolNameHints(accounts)("Open file in Second", 4)).toBe(accounts[1]);
 });
 
 test("a batch is independent of query order, prior lookups and connector listing order", () => {

@@ -39,6 +39,7 @@ import {
 import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
 import { activeWhatsAppChat } from "./auto-reply";
 import { sendWhatsAppArtifact } from "./files";
+import { resolveWhatsAppFollowUps } from "./funnel";
 import { enrichWhatsAppAudioFromPath, setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
 import {
   bareType,
@@ -1941,7 +1942,10 @@ export async function updateWhatsAppChatMeta(
     .where(eq(schema.whatsappChats.id, chatId))
     .returning();
   if (!row) throw new NotFoundError("Conversation not found");
-  if (patch.ignored) await resolveWhatsAppNeedsPerson(deps, orgId, chatId).catch(() => {});
+  if (patch.ignored) {
+    await resolveWhatsAppNeedsPerson(deps, orgId, chatId).catch(() => {});
+    if (row.deal?.followUpAt) await resolveWhatsAppFollowUps(deps, orgId, chatId).catch(() => {});
+  }
   await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
   return chatView(row, account, new Date(), (await lastStatuses(deps, [chatId])).get(chatId) ?? null);
 }

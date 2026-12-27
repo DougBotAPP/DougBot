@@ -1,3 +1,4 @@
+import { ANALYTICS, CRM, HELP_DESK, PAYMENTS, TASKS } from "@dougbot/ui/proactivity";
 import type { TFunction } from "i18next";
 import type { ConnectorDef, RoutineEvent, RoutineReport } from "../api/types";
 import { type ConnectedItem, connectedIds } from "./connected";
@@ -44,12 +45,8 @@ export const weekly = (day: Day, time: string): TemplateRule => ({
 });
 const firstOfMonth = (time: string): TemplateRule => ({ freq: "monthly", interval: 1, byMonthDay: [1], times: [time] });
 
-/** Connector ids (the catalog's): having any one of them is enough. */
-export const CRM = ["hubspot", "salesforce", "attio", "close"];
-export const HELP_DESK = ["zendesk", "intercom", "intercom-eu"];
-export const PAYMENTS = ["stripe", "mercadopago", "paypal", "square", "abacatepay", "paddle"];
-export const TASKS = ["linear", "atlassian", "asana", "clickup", "monday", "todoist"];
-export const ANALYTICS = ["posthog", "mixpanel", "amplitude", "himetrica"];
+export { ANALYTICS, CRM, HELP_DESK, PAYMENTS, TASKS };
+
 const SHEETS = ["google-sheets", "airtable"];
 
 export type RoutineTemplate = {

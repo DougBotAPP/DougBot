@@ -173,8 +173,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // and their printed QR codes still send it (`LEGACY_APP_OAUTH_REDIRECT` in
     // packages/engine/src/connectors/oauth-return.ts); the ADR weighs the clash with agentes.chat's own phone app.
     scheme: ["dougbot", "agenteschat"],
-    // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
-    // builds of the same version.
+    // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062).
     version: "1.0.2",
     // A phone upright everywhere (the plugin below), only the agent's screen, in control, lying down (`useSideways`);
     // an iPad as it is held (`src/lib/orientation.ts`).
@@ -437,6 +436,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       apkUpdater,
       ...(projectId ? { eas: { projectId } } : {}),
     },
-    runtimeVersion: { policy: "appVersion" },
+    // Updates over the air (docs/adr/doug-0247-updates-over-the-air.md): the JavaScript alone, from EAS Update, asked for
+    // as the app opens and used the next time it does. The runtime version is the native side's fingerprint
+    // (fingerprint.config.js), so JavaScript never reaches a build without the native code it was written for.
+    runtimeVersion: { policy: "fingerprint" },
+    ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}`, fallbackToCacheTimeout: 0 } } : {}),
   };
 };

@@ -25,7 +25,7 @@ const button = (name: string | RegExp) => screen().getByRole("button", { name })
 const line = (title: string) => document.querySelector(`[data-k="t:${title}"]`) as HTMLElement;
 
 /** A day with meetings, tasks with and without a time, and one an agent has ready. */
-async function go({ search = "", empty = false } = {}) {
+async function go({ search = "", empty = false, meetings = [] as [start: string, end: string][] } = {}) {
   const state = seedState();
   const api = createFakeApi(state);
   const ids: Record<string, string> = {};
@@ -34,18 +34,13 @@ async function go({ search = "", empty = false } = {}) {
   for (const task of (await api.agenda.get(ORG_ID, range)).tasks) await api.issues.delete(ORG_ID, task.id);
   for (const item of (await api.agenda.get(ORG_ID, range)).team) await api.issues.delete(ORG_ID, item.id);
   for (const e of (await api.agenda.get(ORG_ID, range)).events) await api.calendar.remove(ORG_ID, e.id).catch(() => {});
+  const meet = (title: string, start: string, end: string) =>
+    api.calendar.create(ORG_ID, { title, start, end, recurrence: "none", participants: [] });
+  for (const [start, end] of meetings) await meet("Reunião particular", start, end);
   if (!empty) {
-    const meet = (title: string, h: number, m: number, minutes: number) =>
-      api.calendar.create(ORG_ID, {
-        title,
-        start: at(h, m),
-        end: at(h, m + minutes),
-        recurrence: "none",
-        participants: [],
-      });
-    await meet("Alinhamento do time", 9, 0, 30);
-    await meet("Reunião de pauta", 11, 0, 60);
-    await meet("Cliente novo", 15, 0, 60);
+    await meet("Alinhamento do time", at(9), at(9, 30));
+    await meet("Reunião de pauta", at(11), at(12));
+    await meet("Cliente novo", at(15), at(16));
     const task = async (title: string, day: string | null, time: string | null, minutes: number) => {
       ids[title] = (await api.agenda.create(ORG_ID, { title, day, at: time, minutes })).id;
     };
@@ -169,6 +164,138 @@ describe("Agenda: today (docs/adr/doug-0222-agenda.md)", () => {
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("O dia é seu");
     expect(screen().getByText("Escreva a primeira tarefa aqui em cima, do jeito que você fala.")).toBeTruthy();
     expect(screen().getByRole("link", { name: "Conectar o calendário" })).toBeTruthy();
+  });
+});
+
+describe("Agenda: a task for a future day", () => {
+  const write = async (value: string) => {
+    const input = screen().getByLabelText("Nova tarefa") as HTMLInputElement;
+    await act(async () => fireEvent.change(input, { target: { value } }));
+    await settle(4);
+    return input;
+  };
+  const offer = () => screen().queryByRole("button", { name: /^Usar / });
+
+  test("checks tomorrow in the loaded agenda, keeps the meeting private and waits for Add after taking the offer", async () => {
+    const { state, api } = await go({
+      empty: true,
+      meetings: [
+        [at(14), at(16)],
+        [at(14, 0, 1), at(14, 30, 1)],
+      ],
+    });
+    const get = api.agenda.get;
+    let reads = 0;
+    api.agenda.get = (...args) => {
+      reads++;
+      return get(...args);
+    };
+    const input = await write("Revisar a proposta amanhã às 14h por 30 min");
+    const facts = document.querySelector(".agenda-write__facts") as HTMLElement;
+    expect(facts.textContent).toContain("Você tem um compromisso até 14:30.");
+    expect(facts.textContent).not.toContain("Reunião particular");
+    await click(button("Usar 14:30"));
+    expect(input.value).toBe("Revisar a proposta amanhã às 14:30 por 30 min");
+    expect(facts.textContent).toContain("Amanhã às 14:30");
+    expect(facts.textContent).not.toContain("compromisso");
+    expect(offer()).toBeNull();
+    expect(reads).toBe(0);
+    expect(calls(state, "agenda.create")).toEqual([]);
+    expect(calls(state, "agenda.plan")).toEqual([]);
+    await click(button("Adicionar"));
+    expect(calls(state, "agenda.create")).toMatchObject([
+      { title: "Revisar a proposta", day: "2026-11-19", at: at(14, 30, 1), minutes: 30 },
+    ]);
+  });
+
+  test("skips a gap too short before a planned task and never offers the next day", async () => {
+    await go({
+      meetings: [
+        [at(13, 30, 1), at(13, 50, 1)],
+        [at(23, 0, 1), at(23, 45, 1)],
+      ],
+    });
+    await write("Revisar amanhã às 13h20 por 30 min");
+    expect(offer()?.textContent).toBe("Usar 15:00");
+    await write("Revisar amanhã às 13h30 por 10 min");
+    expect(offer()?.textContent).toBe("Usar 13:50");
+    await write("Revisar amanhã às 23h por 30 min");
+    expect(screen().getByText("Você tem um compromisso até 23:45.")).toBeTruthy();
+    expect(offer()).toBeNull();
+    await write("Revisar depois de amanhã às 13h30");
+    expect(offer()).toBeNull();
+    expect(screen().queryByText(/Você tem um compromisso/)).toBeNull();
+  });
+
+  test("a distant date gets its own read and never uses the previous answer while it loads", async () => {
+    const { api } = await go({
+      empty: true,
+      meetings: [
+        [at(14, 0, 30), at(15, 0, 30)],
+        [at(14, 0, 31), at(16, 0, 31)],
+      ],
+    });
+    const get = api.agenda.get;
+    const gate = Promise.withResolvers<void>();
+    let reads = 0;
+    api.agenda.get = async (...args) => {
+      if (++reads === 2) await gate.promise;
+      return get(...args);
+    };
+    await write("Revisar em 30 dias");
+    await write("Revisar em 30 dias às 14h @ada");
+    expect(reads).toBe(0);
+    await write("Revisar em 30 dias às 14h");
+    expect(offer()?.textContent).toBe("Usar 15:00");
+    await write("Revisar em 31 dias às 14h");
+    expect(screen().getByText("Conferindo sua agenda…")).toBeTruthy();
+    expect(offer()).toBeNull();
+    expect(screen().queryByText(/Você tem um compromisso/)).toBeNull();
+    gate.resolve();
+    await settle(4);
+    expect(offer()?.textContent).toBe("Usar 16:00");
+    expect(reads).toBe(2);
+  });
+
+  test("a failed check can be retried without losing or submitting the draft", async () => {
+    const { state, api } = await go({ empty: true, meetings: [[at(14, 0, 30), at(15, 0, 30)]] });
+    const get = api.agenda.get;
+    api.agenda.get = async () => {
+      api.agenda.get = get;
+      throw new Error("offline");
+    };
+    const input = await write("Revisar em 30 dias às 14h");
+    expect(screen().getByText("Não foi possível conferir sua agenda.")).toBeTruthy();
+    expect(offer()).toBeNull();
+    await click(button("Tentar de novo"));
+    expect(offer()?.textContent).toBe("Usar 15:00");
+    expect(input.value).toBe("Revisar em 30 dias às 14h");
+    expect(calls(state, "agenda.create")).toEqual([]);
+  });
+
+  test("rejects a missing hour and keeps an offer in the second occurrence of a repeated hour", async () => {
+    const zone = process.env.TZ;
+    try {
+      process.env.TZ = "Europe/Lisbon";
+      const { state } = await go({
+        empty: true,
+        meetings: [["2027-10-31T00:00:00.000Z", "2027-10-31T01:30:00.000Z"]],
+      });
+      await write("Revisar 28/3 às 01h30");
+      expect((button("Adicionar") as HTMLButtonElement).disabled).toBe(true);
+      expect(screen().getByText(/Esse horário não existe/)).toBeTruthy();
+      await write("Revisar 31/10 às 01h");
+      await click(button("Usar 01:30"));
+      await write("Revisar a proposta 31/10 às 01:30");
+      expect(offer()).toBeNull();
+      await click(button("Adicionar"));
+      expect(calls(state, "agenda.create")).toMatchObject([
+        { title: "Revisar a proposta", day: "2027-10-31", at: "2027-10-31T01:30:00.000Z" },
+      ]);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
 

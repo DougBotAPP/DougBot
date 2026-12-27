@@ -801,8 +801,6 @@ export function createMachineHub(deps: MachineHubDeps) {
     if (pendingControl) await pendingControl;
     if (conn.closed || local.get(machine.id) !== conn) return;
     const now = new Date();
-    // Protocol 19: the own sign-ins' usage it knows, over the last known (a runner that just started knows none).
-    const ownUsage = { ...(machine.executors?.ownUsage ?? {}), ...(frame.ownUsage ?? {}) };
     // In single-user mode the agents' own code runs as the runner's user and can send any hello: system mode
     // is believed only from a computer's first hello, and from one that has said so ever since.
     const system = frame.mode === "system" && (machine.lastSeenAt === null || machine.executors?.mode === "system");
@@ -842,7 +840,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         frame.toolchains ||
         frame.permissions
           ? {
-              executors: {
+              // Keep readings that arrived during authentication, then merge hello by timestamp below.
+              executors: sql`${JSON.stringify({
                 // A runner that hasn't looked yet leaves the CLIs out: the last ones stored stand.
                 ...(frame.executors
                   ? { ...frame.executors, detectedAt: now.toISOString() }
@@ -859,12 +858,12 @@ export function createMachineHub(deps: MachineHubDeps) {
                 ...(frame.claudeLoginMethods ? { claudeLoginMethods: frame.claudeLoginMethods } : {}),
                 ...(loginBlocked ? { claudeLoginBlocked: loginBlocked } : {}),
                 ...(frame.authEgressGroup ? { authEgressGroup: true as const } : {}),
-                ...(Object.keys(ownUsage).length > 0 ? { ownUsage } : {}),
                 // A runner whose probe hasn't finished says none: the last ones stored stand.
                 ...((frame.toolchains ?? machine.executors?.toolchains)
                   ? { toolchains: { ...(frame.toolchains ?? machine.executors?.toolchains) } }
                   : {}),
-              },
+              })}::jsonb || case when ${machines.executors} ? 'ownUsage'
+                then jsonb_build_object('ownUsage', ${machines.executors}->'ownUsage') else '{}'::jsonb end`,
             }
           : { executors: sql`${machines.executors} - 'apps' - 'desktopUse'` }),
         paused: conn.pause !== null,
@@ -879,6 +878,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         updatedAt: now,
       })
       .where(eq(machines.id, machine.id));
+    if (frame.ownUsage) await storeOwnUsage({ db, pubsub }, machine.orgId, machine.id, frame.ownUsage);
     // An older socket for this machine on another replica (the runner came back elsewhere) is dropped there.
     await pubsub
       .publish(MACHINE_CONTROL_TOPIC, {

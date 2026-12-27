@@ -15,14 +15,13 @@ import {
   Input,
   List,
 } from "@dougbot/ui";
-import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { useOrg } from "@/components/org-context";
 import { proposedRoutineWhen } from "@/lib/recurrence";
-import { useToast } from "@/lib/toast";
+import { useOperationInstalled } from "./hooks";
 import { operationFaces } from "./OperationCard";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
@@ -40,17 +39,18 @@ export function OperationDialog({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const w = useMarketplaceWords();
   const say = useMarketplaceError();
-  const toast = useToast();
-  const navigate = useNavigate();
+  const { installed, openLead } = useOperationInstalled();
   const install = useInstallMarketplaceOperation(org.id);
   const catalog = useCatalog();
   // Only what this server knows, by name and logo: an id never reaches a person.
   const apps = operation.connectors.flatMap((cid) => catalog.data?.connectors.find((c) => c.id === cid) ?? []);
   const id = useId();
-  const [project, setProject] = useState("");
+  const initialProject = operation.guide ? operation.name : "";
+  const [project, setProject] = useState(initialProject);
+  const existingLead = project.trim() === initialProject ? operation.installedLeadId : undefined;
   const [startNow, setStartNow] = useState(false);
   const faces = operationFaces(operation);
   const lead = operation.members.find((m) => m.lead) ?? operation.members[0];
@@ -59,27 +59,17 @@ export function OperationDialog({
   };
   const submit = () => {
     const name = project.trim();
-    if (!name) return;
+    if (!name || install.isPending) return;
+    if (existingLead) {
+      onClose();
+      openLead(existingLead);
+      return;
+    }
     install.mutate(
       { itemId: operation.id, input: { project: name, startNow, locale: i18n.language } },
       {
         onSuccess: (res) => {
-          const leadAgent = res.agents.find((a) => a.lead) ?? res.agents[0];
-          toast.show(
-            w.operation.installed(res.project, res.agents.length),
-            "success",
-            leadAgent
-              ? {
-                  label: w.operation.openLead,
-                  run: () =>
-                    void navigate({
-                      to: "/org/$orgId/dm/agent/$agentId",
-                      params: { orgId: org.id, agentId: leadAgent.id },
-                    }),
-                }
-              : undefined,
-            res.pausedRoutines > 0 ? w.operation.pausedSome(res.pausedRoutines) : undefined,
-          );
+          installed(res);
           onClose();
         },
       },
@@ -89,14 +79,14 @@ export function OperationDialog({
     <Dialog
       open
       onOpenChange={(open) => !open && close()}
-      title={w.operation.title(operation.name)}
+      title={operation.guide ? operation.name : w.operation.title(operation.name)}
       subtitle={operation.summary}
       closeLabel={w.close}
       width={680}
-      unsaved={Boolean(project.trim())}
+      unsaved={project.trim() !== initialProject}
     >
       <DialogBody className="mp-detail">
-        <p className="mp-card__about">{operation.description}</p>
+        <p className="mp-facts__about">{operation.description}</p>
         <section aria-labelledby={`${id}-who`}>
           <GroupHeading id={`${id}-who`} title={w.operation.who} level={3} count={operation.members.length} />
           <List aria-label={w.operation.who}>
@@ -111,7 +101,7 @@ export function OperationDialog({
                   </span>
                 }
               >
-                <p className="mp-card__about">{m.summary}</p>
+                <p className="mp-facts__about">{m.summary}</p>
                 {m.skills.length > 0 && (
                   <p className="mp-card__meta">
                     {w.bot.skills}: {m.skills.map((s) => s.name).join(", ")}
@@ -134,6 +124,26 @@ export function OperationDialog({
           </List>
           {lead && <p className="mp-card__meta">{w.operation.reportsTo}</p>}
         </section>
+        {operation.guide &&
+          (["indicators", "examples", "checklist"] as const).map((part) => (
+            <section key={part} aria-labelledby={`${id}-${part}`}>
+              <GroupHeading id={`${id}-${part}`} title={w.operation[part]} level={3} />
+              <ul className="mp-op__guide mp-facts__about">
+                {operation.guide?.[part].map((line, i) => (
+                  <li key={line}>
+                    {part === "checklist" ? (
+                      <IntegrationCheck
+                        storageKey={`mp-check:${org.id}:${me.user.id}:${operation.id}:${i}`}
+                        line={line}
+                      />
+                    ) : (
+                      line
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         {apps.length > 0 && (
           <section aria-labelledby={`${id}-apps`}>
             <GroupHeading id={`${id}-apps`} title={w.operation.connectors} level={3} />
@@ -149,11 +159,11 @@ export function OperationDialog({
         )}
         {canInstall ? (
           <div className="mp-custom">
-            <Field label={w.operation.project} example={w.operation.projectExample}>
+            <Field label={w.operation.project} example={operation.guide ? undefined : w.operation.projectExample}>
               <Input
                 value={project}
                 maxLength={40}
-                autoFocus
+                autoFocus={!operation.guide}
                 onChange={(e) => setProject(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") submit();
@@ -165,11 +175,17 @@ export function OperationDialog({
                 {w.operation.handles} <span className="mp-op__handle">@{handleExample(project, lead.key)}</span>.
               </p>
             )}
-            <span className="mp-check">
-              <Checkbox id={`${id}-start`} checked={startNow} onCheckedChange={setStartNow} />
-              <label htmlFor={`${id}-start`}>{w.operation.startNow}</label>
-            </span>
-            {!startNow && <p className="mp-card__meta">{w.operation.startLater}</p>}
+            {operation.guide ? (
+              <p className="mp-card__meta">{w.operation.reviewFirst}</p>
+            ) : (
+              <>
+                <span className="mp-check">
+                  <Checkbox id={`${id}-start`} checked={startNow} onCheckedChange={setStartNow} />
+                  <label htmlFor={`${id}-start`}>{w.operation.startNow}</label>
+                </span>
+                {!startNow && <p className="mp-card__meta">{w.operation.startLater}</p>}
+              </>
+            )}
           </div>
         ) : (
           <Alert tone="neutral" icon="info">
@@ -189,10 +205,37 @@ export function OperationDialog({
             disabled={!project.trim() || install.isPending}
             onClick={submit}
           >
-            {w.operation.install}
+            {existingLead ? w.operation.openLead : w.operation.install}
           </Button>
         )}
       </DialogFooter>
     </Dialog>
+  );
+}
+
+/** A personal checklist on this device. Checking an item never grants access to the app. */
+function IntegrationCheck({ storageKey, line }: { storageKey: string; line: string }) {
+  const id = useId();
+  const [checked, setChecked] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === line;
+    } catch {
+      return false;
+    }
+  });
+  const toggle = (on: boolean) => {
+    setChecked(on);
+    try {
+      if (on) localStorage.setItem(storageKey, line);
+      else localStorage.removeItem(storageKey);
+    } catch {
+      /* Storage unavailable, keep the current dialog usable. */
+    }
+  };
+  return (
+    <span className="mp-check">
+      <Checkbox id={id} checked={checked} onCheckedChange={toggle} />
+      <label htmlFor={id}>{line}</label>
+    </span>
   );
 }

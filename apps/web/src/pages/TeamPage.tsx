@@ -20,6 +20,7 @@ import { TeamChart } from "@/components/team/TeamChart";
 import { TeamList } from "@/components/team/TeamList";
 import { TeamMap } from "@/components/team/TeamMap";
 import { TeamNow } from "@/components/team/TeamNow";
+import { TeamOffice } from "@/components/team/TeamOffice";
 import { TeamSectors } from "@/components/team/TeamSectors";
 import { TeamUsage } from "@/components/team/TeamUsage";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -30,9 +31,9 @@ import { CreateAgentButton } from "@/components/new-agent/CreateAgentTrigger";
 import { TEAM_VIEWS, type TeamView } from "./team-views";
 
 /**
- * Equipe (ADR 0148): one page, six views of the same people, agents and setores. It opens on "Seu time agora"
+ * Equipe (ADR 0148): one page, seven views of the same people, agents and setores. It opens on "Seu time agora"
  * (docs/adr/doug-0017-agents-lean.md), the team's front: who coordinates, what each agent does now and what waits on
- * you. Lista, Organograma (who reports to whom), Mapa (one column per channel, as the team works), Setores and
+ * you. Escritório (screens and execution), Lista, Organograma (who reports to whom), Mapa (one column per channel, as the team works), Setores and
  * Governança e uso are one tab away, in the address (`?view=`).
  */
 export function TeamPage({ view, onView }: { view: TeamView; onView: (view: TeamView) => void }) {
@@ -46,7 +47,7 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
   // Asked with the page, so every view says at once whether an agent can work.
   useAiStatus(org.id);
   const data = team.data;
-  const agents = data?.agents.filter((a) => !isRightHand(dir.agentById.get(a.id))) ?? [];
+  const agents = data?.agents.filter((a) => view === "office" || !isRightHand(dir.agentById.get(a.id))) ?? [];
   // Archived agents have no page: who manages each one brings it back, or deletes it for good (ADR 0082), here; the
   // server's `canManage` on it (ADR 0085 addendum of 2026-11-17), so someone's private agent stays out of reach.
   const former = useFormerAgents(org.id);
@@ -93,7 +94,7 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
   return (
     <div className="page team">
       <PageHeader
-        title={view === "now" ? t("teamNow.title") : t("team.title")}
+        title={view === "now" ? t("teamNow.title") : view === "office" ? t("team.view.office") : t("team.title")}
         count={
           !!data &&
           [
@@ -103,19 +104,21 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
           ].join(" · ")
         }
         actions={
-          <>
-            {canEditCommon && (
-              <Button icon="document" onClick={() => setCommonOpen(true)}>
-                {t("commonInstructions.shortTitle")}
+          view !== "office" && (
+            <>
+              {canEditCommon && (
+                <Button icon="document" onClick={() => setCommonOpen(true)}>
+                  {t("commonInstructions.shortTitle")}
+                </Button>
+              )}
+              {!noAgents && makes}
+              <Button asChild icon="bolt">
+                <Link to="/org/$orgId/ai" params={{ orgId: org.id }}>
+                  {t("aiPanel.title")}
+                </Link>
               </Button>
-            )}
-            {!noAgents && makes}
-            <Button asChild icon="bolt">
-              <Link to="/org/$orgId/ai" params={{ orgId: org.id }}>
-                {t("aiPanel.title")}
-              </Link>
-            </Button>
-          </>
+            </>
+          )
         }
       >
         <Segmented
@@ -156,6 +159,7 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
         </EmptyState>
       )}
       {shown && view === "now" && <TeamNow team={shown} />}
+      {shown && view === "office" && <TeamOffice key={org.id} team={shown} />}
       {shown && view === "list" && <TeamList team={shown} groups={groups} />}
       {shown && view === "chart" && <TeamChart team={shown} groups={groups} />}
       {shown && view === "map" && <TeamMap team={shown} />}

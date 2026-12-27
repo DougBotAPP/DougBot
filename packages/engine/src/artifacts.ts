@@ -1128,6 +1128,8 @@ async function runReachesShared(db: Database, channelId: string, person: string 
  * no person sees: an id reaches it in ways `listArtifacts` doesn't list (attached from another conversation, passed
  * on by the agent asking it, named in a consulted agent's answer).
  */
+export { canRead as canReadArtifact };
+
 async function canRead(db: Database, actor: ArtifactActor, orgId: string, a: Pick<ArtifactRow, "id"> & Readable) {
   if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a);
   if (await agentReaches(db, actor, orgId, a)) return true;
@@ -2646,6 +2648,10 @@ export async function fileForModel(
   const a = await readable(deps, actor, orgId, artifactId);
   if (a.kind !== "file") throw new ValidationError(`this artifact is a ${a.kind}, not an uploaded file`);
   const v = await versionRow(deps.db, a, version);
+  return openModelFile(deps, a, v);
+}
+
+async function openModelFile(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Promise<ModelFile> {
   const name = v.fileName ?? "file";
   if (v.size > MODEL_FILE_READ_BYTES) return { note: tooBigToReadNote(name, v.contentType, v.size) };
   const { body } = await readVersion(deps, a, v);
@@ -2764,6 +2770,28 @@ export async function getArtifact(
   version?: number,
 ): Promise<ArtifactDetailView> {
   const a = await readable(deps, actor, orgId, artifactId);
+  return artifactDetail(deps, a, version);
+}
+
+/** One authorized version per model read. The file reader already opens its bytes,
+ * so building a separate small-text preview would download the same file twice. */
+export async function artifactForModel(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version?: number,
+): Promise<{ artifact: ArtifactDetailView; opened?: ModelFile }> {
+  const a = await readable(deps, actor, orgId, artifactId);
+  if (a.kind !== "file") return { artifact: await artifactDetail(deps, a, version) };
+  const v = await versionRow(deps.db, a, version);
+  return {
+    artifact: detail(view(a, editableKind(a.kind)), v.version, fileContent(v, null)),
+    opened: await openModelFile(deps, a, v),
+  };
+}
+
+async function artifactDetail(deps: ArtifactDeps, a: ArtifactRow, version?: number): Promise<ArtifactDetailView> {
   // A live file without a version asked: its head, newer than any version (ADR 0196 §7).
   if (version === undefined && isLiveArtifactKind(a.kind)) {
     const head = await liveHeadContent(deps, a, a.kind);

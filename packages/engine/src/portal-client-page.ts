@@ -133,10 +133,41 @@ export interface ClientPageNotice {
 }
 
 export interface ClientPageData {
-  team: { name: string };
+  team: { name: string; logo: string | null; primary: string | null; accent: string | null };
+  report: ReturnType<typeof portalResults>;
   client: { name: string; handle: string; logo: boolean };
   posts: ClientPagePost[];
   notices: ClientPageNotice[];
+}
+
+/** Each post counts once per milestone per period, including approvals which later became publications.
+ * Use the publication date recorded by the team, which can differ from when they marked it published.
+ * Only visible posts and their public events enter the report (doug-0240).
+ */
+function portalResults(posts: ClientPagePost[], now: Date) {
+  const end = now.getTime();
+  const window = 30 * 86_400_000;
+  function period(to: number) {
+    const within = (value: string) => {
+      const t = Date.parse(value);
+      return t > to - window && t <= to;
+    };
+    const counts = { sent: 0, changes: 0, approved: 0, published: 0 };
+    for (const post of posts) {
+      const events = new Set(post.history.filter((event) => within(event.at)).map((event) => event.kind));
+      if (events.has("sent")) counts.sent++;
+      if (events.has("adjust_requested")) counts.changes++;
+      if (events.has("approved")) counts.approved++;
+      if (post.status === "published" && post.publishedAt && within(post.publishedAt)) counts.published++;
+    }
+    return counts;
+  }
+  return {
+    from: new Date(end - window).toISOString(),
+    to: now.toISOString(),
+    current: period(end),
+    previous: period(end - window),
+  };
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -164,8 +195,9 @@ const NOTICE_OF: Partial<Record<PortalEventKind, ClientPageNotice["kind"]>> = {
  */
 export async function clientPageData(db: Database, row: ClientRow, now = new Date()): Promise<ClientPageData> {
   const [org] = await db
-    .select({ name: organizations.name })
+    .select({ name: organizations.name, brand: schema.organizationSettings.portalBrand })
     .from(organizations)
+    .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(eq(organizations.id, row.orgId));
   const posts = await db
     .select()
@@ -301,7 +333,13 @@ export async function clientPageData(db: Database, row: ClientRow, now = new Dat
   notices.reverse();
 
   return {
-    team: { name: org?.name ?? "" },
+    team: {
+      name: org?.brand?.name ?? org?.name ?? "",
+      logo: org?.brand?.logo ?? null,
+      primary: org?.brand?.primary ?? null,
+      accent: org?.brand?.accent ?? null,
+    },
+    report: portalResults(shown, now),
     client: { name: row.name, handle: clientHandleOf(row), logo: Boolean(row.logo) },
     posts: shown,
     notices,

@@ -23,7 +23,13 @@ export const widgetApi = {
   action: (actionKey: string, confirm = false) => callWidget<WidgetActionResponse>("action", { actionKey, confirm }),
   openExternal: (url: string) => callWidget<Record<string, never>>("openExternal", { url }),
   management: (action: string, args: Record<string, unknown> = {}) =>
-    callWidget<{ widget?: unknown; routinePaused?: boolean; routineResumed?: boolean }>("management", {
+    callWidget<{
+      widget?: unknown;
+      routinePaused?: boolean;
+      routineResumed?: boolean;
+      refreshed?: boolean;
+      refreshStatus?: string;
+    }>("management", {
       action,
       ...args,
     }),

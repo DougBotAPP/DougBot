@@ -8,6 +8,7 @@ import {
   deleteSkill,
   dismissSkillUpdate,
   draftRunSkill,
+  draftTaughtSkill,
   getSkill,
   getSkillFile,
   getSkillSettings,
@@ -25,6 +26,7 @@ import {
   type SkillDeps,
   saveRunSkill,
   saveSkill,
+  saveTaughtSkill,
   setAgentSkills,
   setSkillAgentsImprove,
   setSkillAutoUpdate,
@@ -35,7 +37,8 @@ import {
   updateSkillFromSource,
   ValidationError,
 } from "@dougbot/engine";
-import { SKILL_ZIP_BASE64_CHARS } from "@dougbot/tokens/skills";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
+import { SKILL_ZIP_BASE64_CHARS, TEACH_FRAMES } from "@dougbot/tokens/skills";
 import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
@@ -348,6 +351,56 @@ export function skillRoutes(deps: AppDeps) {
       });
       return c.json(saved, 201);
     },
+  );
+
+  const TeachingText = z.object({
+    name: z.string().trim().min(1).max(64),
+    description: z.string().trim().min(1).max(1024),
+    body: z.string().trim().min(1).max(20_000),
+  });
+  endpoints.post(
+    "/organizations/{orgId}/skills/teach/draft",
+    {
+      summary: "Preview a skill from screenshots selected for AI analysis, without saving them",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.strictObject({
+            consent: z.literal(true),
+            language: z.enum(LOCALE_CODES),
+            frames: z.array(z.string().max(TEACH_FRAMES.base64Chars).base64()).min(1).max(TEACH_FRAMES.count),
+          }),
+        ),
+      },
+      responses: {
+        200: json(TeachingText.extend({ canEnable: z.boolean() })),
+        429: errorResponse("Too many demonstrations"),
+        ...errors,
+      },
+    },
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      const context = deps.extras?.context;
+      if (!context) throw new ValidationError("AI unavailable", "skill.teach_vision");
+      const rate = await deps.adapters.rateLimiter.consume(`teach-skill:${actor}`, { limit: 12, windowMs: 3600_000 });
+      if (!rate.allowed) return apiError(c, 429, "rate_limited", "Too many demonstrations");
+      c.header("Cache-Control", "no-store");
+      return c.json(await draftTaughtSkill(context, actor, orgId, c.req.valid("json"), c.req.raw.signal), 200);
+    },
+  );
+  endpoints.post(
+    "/organizations/{orgId}/skills/teach",
+    {
+      summary: "Save the personally reviewed text of a new personal skill",
+      request: {
+        params: OrgParams,
+        body: body(TeachingText.extend({ reviewed: z.literal(true), enable: z.boolean() }).strict()),
+      },
+      responses: { 201: json(SkillDetail, "Created"), ...errors },
+    },
+    async (c) =>
+      c.json(await saveTaughtSkill(skills(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 201),
   );
 
   // Skills from the person's own computer (docs/adr/doug-0153-skills-from-the-computer.md).

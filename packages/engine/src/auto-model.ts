@@ -11,6 +11,7 @@ import {
 import type { Agent } from "./agents";
 import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
+import { type PlanTask, taskEffort } from "./brains/task-effort";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
 import { defaultCredentials, usableCredentialRow } from "./credentials";
@@ -50,9 +51,10 @@ export interface AutoChoice {
   /**
    * "judge", or why it is medium/medium ("timeout", "error", "none": no judge, "kept": resumed without one), or
    * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`), or "answer": a short direct
-   * question answered from chat/memory without waiting on the auto-model judge.
+   * question answered from chat/memory without waiting on the auto-model judge. "burst" means the greeting
+   * is only the first part of a request and the judge cannot see the whole task yet.
    */
-  source: "desktop" | "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer" | "burst";
   /** The judge's probability for `tier` (0–1), when it gave one. */
   p?: number;
   /** The tier the run asked for, when the thread's tier was kept instead (`stickyChoice`). */
@@ -113,27 +115,11 @@ export function pinnedPlanModel(kind: BrainKind): string | undefined {
   return undefined;
 }
 
-/**
- * The effort of a computer brain on "Automático" (doug-0093, addendum of 2026-12-22): Claude Code's own default, the
- * level measured to answer as well as `high` in a fifth less time. The other brains keep `high` until they are measured.
- */
-const pinnedPlanEffort = (kind: BrainKind): AutoEffort => (kind === "claude_code" ? "medium" : "high");
-
-/**
- * What a computer brain on "Automático" thinks with, the same on every turn and with no judge asked (doug-0093, and
- * docs/adr/doug-0068-agent-as-cli-session.md §12 for a CLI session). Stand-ins still take over for a limit or a
- * provider's error.
- */
-export function pinnedPlanChoice(kind: BrainKind, smallPlan = false): AutoChoice {
-  const effort = pinnedPlanEffort(kind);
-  if (smallPlan)
-    return {
-      tier: "medium",
-      effort,
-      reason: `The right hand on a small plan keeps the medium tier and ${effort} effort.`,
-      source: "kept",
-    };
-  return { tier: "large", effort, reason: `A computer brain keeps one model and ${effort} effort.`, source: "kept" };
+/** Decide effort once per run, keeping the model and its warm session (doug-0093). */
+export function pinnedPlanChoice(kind: BrainKind, smallPlan = false, task?: PlanTask): AutoChoice {
+  const { effort, reason } = taskEffort(kind, smallPlan, task);
+  const tier = smallPlan ? "medium" : "large";
+  return { tier, effort, reason: `Kept the ${tier} tier with ${effort} effort (${reason}).`, source: "kept" };
 }
 
 /**
@@ -195,13 +181,17 @@ export function stickyChoice(
 ): AutoChoice {
   if (choice.source === "answer") return choice;
   if (!previous || !MODEL_TIERS.includes(previous.tier) || choice.tier === previous.tier) return choice;
+  if (choice.source === "burst" && previous.tier === "small") return choice;
   const since = (options.now ?? Date.now()) - previous.at;
   if (since < 0 || since >= cacheLifeMs(previous.apiModel, options.cacheTtl)) return choice;
   const asked = choice.source === "judge" || choice.source === "small_talk";
   const gap = MODEL_TIERS.indexOf(choice.tier) - MODEL_TIERS.indexOf(previous.tier);
   if (asked && Math.abs(gap) >= 2) return choice;
   if (asked && gap === 1 && (choice.p ?? 0) >= CLEAR_TIER_P) return choice;
-  const effort = asked ? choice.effort : (previous.effort ?? choice.effort);
+  const effort =
+    asked || (choice.source === "burst" && previous.effort === "low")
+      ? choice.effort
+      : (previous.effort ?? choice.effort);
   return {
     ...choice,
     tier: previous.tier,
@@ -219,6 +209,7 @@ export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "
     none: "No judge on this server",
     kept: "Resumed without a choice",
     desktop: "Direct voice control already selected the desktop tool",
+    burst: "A request followed the greeting in the same burst",
   };
   return { tier: "medium", effort: "medium", reason: `${why[source]}: medium tier, medium effort.`, source };
 }
@@ -464,7 +455,7 @@ export function autoModelFor(
  */
 export function autoApplied(
   agent: AutoAgent,
-  plan: Pick<BrainPlan, "kind" | "model">,
+  plan: Pick<BrainPlan, "kind" | "model" | "effort" | "account">,
   choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel"> & Partial<Pick<AutoChoice, "source">>,
   provider: string,
   tiers?: Partial<Record<ModelTier, string>>,
@@ -476,6 +467,7 @@ export function autoApplied(
     if (model) out.apiModel = model;
   }
   if (plan.kind === "model") {
+    // An automatic API model may still have the prior fixed model’s effort stored.
     if (isAutoModel(agent.model)) out.effort = choice.effort;
     return out;
   }
@@ -484,7 +476,7 @@ export function autoApplied(
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }
-  if (autoEffortFor(agent, plan.kind)) out.effort = choice.effort;
+  if (!plan.effort && !plan.account?.standInEffort && autoEffortFor(agent, plan.kind)) out.effort = choice.effort;
   return out;
 }
 

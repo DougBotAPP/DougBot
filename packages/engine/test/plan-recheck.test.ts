@@ -136,6 +136,28 @@ test("a reading whose window reset since it was read is read again, once", async
   expect(await recheckStuckPlans({ db: f?.db as Fixture["db"], hub }, NOW + 10 * 60_000)).toEqual([]);
 });
 
+test("a failed reset lookup retries only free probes, after the cooldown", async () => {
+  const { fx, hub, account, usageOf } = await world();
+  const stale: PlanUsage = {
+    windows: [{ kind: "seven_day", usedPercent: 50, resetsAt: ago(3600_000) }],
+    source: "turn",
+    at: ago(86400_000),
+  };
+  const login = await account(stale);
+  const token = await account(stale, "setup_token");
+  const failed = {
+    ...hub,
+    call: async () => {
+      throw new Error("offline");
+    },
+  };
+  expect((await recheckStuckPlans({ db: fx.db, hub: failed }, NOW)).sort()).toEqual([login, token].sort());
+  expect((await usageOf(login))?.checkedAt).toBeUndefined();
+  expect(await recheckStuckPlans({ db: fx.db, hub }, NOW + 60_000)).toEqual([]);
+  expect(await recheckStuckPlans({ db: fx.db, hub }, NOW + 11 * 60_000)).toEqual([login]);
+  expect(await recheckStuckPlans({ db: fx.db, hub }, NOW + 22 * 60_000)).toEqual([]);
+});
+
 test("an offline computer is asked nothing", async () => {
   const { fx, hub, calls, account } = await world();
   await account(reading(100, ago(6 * 60_000)));
