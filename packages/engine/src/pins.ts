@@ -1,11 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, count, type Database, desc, eq, or, schema } from "@dougbot/db";
+import { and, count, type Database, desc, eq, getTableColumns, gte, isNull, lt, schema, sql } from "@dougbot/db";
 import { caches, invalidateChannelLatest } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
-import { messageAt } from "./message-place";
-import { getMessage, type MessageView, withMessageDetails } from "./messages";
+import { getMessage, type Message, type MessageView, withMessageDetails } from "./messages";
 import { can } from "./organizations";
 
 const { messagePins, messages } = schema;
@@ -63,7 +62,7 @@ export async function pinMessage(
     .select()
     .from(messagePins)
     .where(and(eq(messagePins.channelId, channelId), eq(messagePins.messageId, messageId)));
-  if (existing) return (await pinViews(db, orgId, [existing]))[0] as PinView;
+  if (existing) return pinViewForMessage(db, orgId, existing, message);
   const [{ n } = { n: 0 }] = await db
     .select({ n: count() })
     .from(messagePins)
@@ -99,7 +98,7 @@ export async function pinMessage(
       pinnedAt: row.createdAt.toISOString(),
     });
   }
-  return (await pinViews(db, orgId, [pin]))[0] as PinView;
+  return pinViewForMessage(db, orgId, pin, message);
 }
 
 /** Unpins a message. Not pinned: nothing changes (no error). */
@@ -133,21 +132,65 @@ export async function listPins(db: Database, actorId: string, orgId: string, cha
     .where(and(eq(messagePins.orgId, orgId), eq(messagePins.channelId, channelId)))
     .orderBy(desc(messagePins.createdAt), desc(messagePins.messageId))
     .limit(MAX_PINS_PER_CHANNEL);
-  return pinViews(db, orgId, rows);
+  return pinViews(db, orgId, channelId, rows);
 }
 
-/** Pins with their messages (one read on the messages' exact keys, then the list details). */
-async function pinViews(db: Database, orgId: string, pins: (typeof messagePins.$inferSelect)[]): Promise<PinView[]> {
+/** Single pin view reusing an already-loaded message row. */
+async function pinViewForMessage(
+  db: Database,
+  orgId: string,
+  pin: typeof messagePins.$inferSelect,
+  message: Message,
+): Promise<PinView> {
+  const [view] = await withMessageDetails(db, orgId, [message]);
+  if (!view) throw new NotFoundError("Message not found");
+  return {
+    messageId: pin.messageId,
+    channelId: pin.channelId,
+    threadId: view.threadId,
+    pinnedByUserId: pin.pinnedByUserId,
+    pinnedAt: pin.createdAt.toISOString(),
+    message: view,
+  };
+}
+
+/** Pins with their messages (VALUES join with static partition bounds, then list details). */
+async function pinViews(
+  db: Database,
+  orgId: string,
+  channelId: string,
+  pins: (typeof messagePins.$inferSelect)[],
+): Promise<PinView[]> {
   if (pins.length === 0) return [];
-  const found = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), or(...pins.map((p) => messageAt(p.messageId, p.messageCreatedAt)))));
-  const views = await withMessageDetails(
-    db,
-    orgId,
-    found.filter((m) => !m.deletedAt),
+  let minMs = Number.POSITIVE_INFINITY;
+  let maxMs = Number.NEGATIVE_INFINITY;
+  const tuples = sql.join(
+    pins.map((p) => {
+      const loMs = p.messageCreatedAt.getTime();
+      const hiMs = loMs + 1;
+      if (loMs < minMs) minMs = loMs;
+      if (hiMs > maxMs) maxMs = hiMs;
+      return sql`(${p.messageId}::uuid, ${p.messageCreatedAt.toISOString()}::timestamptz, ${new Date(hiMs).toISOString()}::timestamptz)`;
+    }),
+    sql`, `,
   );
+  const found = await db
+    .select(getTableColumns(messages))
+    .from(messages)
+    .innerJoin(
+      sql`(values ${tuples}) as p(id, lo, hi)`,
+      and(eq(messages.id, sql`p.id`), gte(messages.createdAt, sql`p.lo`), lt(messages.createdAt, sql`p.hi`)),
+    )
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        isNull(messages.deletedAt),
+        gte(messages.createdAt, new Date(minMs)),
+        lt(messages.createdAt, new Date(maxMs)),
+      ),
+    );
+  const views = await withMessageDetails(db, orgId, found);
   const byId = new Map(views.map((v) => [v.id, v]));
   return pins.flatMap((p) => {
     const message = byId.get(p.messageId);

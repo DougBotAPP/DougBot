@@ -1,8 +1,9 @@
-import { and, type Database, type Executor, eq, gt, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, gte, lte, ne, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { en } from "@dougbot/i18n/en";
 import { personAgentDmKey } from "./dms";
 import type { JobDeps } from "./jobs";
+import { PLACE_KEPT_MS } from "./message-place";
 import { enqueue } from "./outbox";
 import { personLocale } from "./requester";
 import { defineLodiLane, type LodiPromptContext } from "./right-hand-lane";
@@ -70,22 +71,22 @@ export async function postWelcome(deps: JobDeps, orgId: string, payload: Record<
   const { db } = deps;
   const userId = typeof payload.userId === "string" ? payload.userId : null;
   if (!userId) return;
-  if (!(await lodiSwitches(db, orgId)).welcomePeople) return;
+  const [switches, standing, [person]] = await Promise.all([
+    lodiSwitches(db, orgId),
+    orgStanding(db, orgId),
+    // No row: they left before the job ran.
+    db
+      .select({ role: organizationMembers.role, workArea: users.workArea, org: organizations.name })
+      .from(organizationMembers)
+      .innerJoin(users, eq(users.id, organizationMembers.userId))
+      .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId))),
+  ]);
   // On a hold nothing answers here: the greeting would promise an agent the person's reply cannot get.
-  if (workRefusal(await orgStanding(db, orgId))) return;
-  // No row: they left before the job ran.
-  const [person] = await db
-    .select({ role: organizationMembers.role, workArea: users.workArea, org: organizations.name })
-    .from(organizationMembers)
-    .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  if (!person) return;
   // An owner has the first-run checklist at the top of this DM, which holds the whole setup: one ask, not two.
-  if (person.role === "owner") return;
-  const lodi = await lodiFor(db, orgId, userId);
+  if (!switches.welcomePeople || workRefusal(standing) || !person || person.role === "owner") return;
+  const [lodi, locale] = await Promise.all([lodiFor(db, orgId, userId), personLocale(db, userId)]);
   if (!lodi) return;
-  const locale = await personLocale(db, userId);
   const chips: ReplyChips = {
     choices: AREAS.map((id) => serverText(locale, `onboarding.flow.area.options.${id}`)),
     multiple: false,
@@ -104,39 +105,74 @@ export async function postWelcome(deps: JobDeps, orgId: string, payload: Record<
   });
 }
 
+/** Looks up the person-agent DM channel first so missing DMs touch zero message partitions. */
+const dmChannel = async (db: Executor, orgId: string, userId: string, lodiId: string) => {
+  const [ch] = await db
+    .select({ id: channels.id, createdAt: channels.createdAt })
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, personAgentDmKey(userId, lodiId))))
+    .limit(1);
+  return ch ?? null;
+};
+
 /** A delayed greeting never interrupts a conversation that already started. */
-const conversationStarted = async (tx: Executor, orgId: string, userId: string, lodiId: string) =>
-  (
-    await tx
-      .select({ id: messages.id })
-      .from(messages)
-      .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
-      .where(and(eq(messages.orgId, orgId), eq(channels.dmKey, personAgentDmKey(userId, lodiId))))
-      .limit(1)
-  ).length > 0;
+const conversationStarted = async (tx: Executor, orgId: string, userId: string, lodiId: string) => {
+  const dm = await dmChannel(tx, orgId, userId, lodiId);
+  if (!dm) return false;
+  return (
+    (
+      await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            eq(messages.channelId, dm.id),
+            gte(messages.createdAt, new Date(dm.createdAt.getTime() - PLACE_KEPT_MS)),
+            lte(messages.createdAt, new Date(Date.now() + 60_000)),
+          ),
+        )
+        .limit(1)
+    ).length > 0
+  );
+};
 
 /** Queues the ask for a first task to the owner who just finished the workspace's onboarding: once per person. */
 export const queueFirstTask = (db: Executor, orgId: string, userId: string) =>
   enqueue(db, { orgId, kind: FIRST_TASK_JOB, payload: { userId }, dedupeKey: `${FIRST_TASK_JOB}:${orgId}:${userId}` });
 
 /** Whether the right hand asked this person for a first task in their DM with it (since `since`, when given). */
-const askedFirstTask = async (db: Executor, orgId: string, userId: string, lodiId: string, since?: Date) =>
-  (
-    await db
-      .select({ id: messages.id })
-      .from(messages)
-      .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          eq(channels.dmKey, personAgentDmKey(userId, lodiId)),
-          eq(messages.authorAgentId, lodiId),
-          sql`${messages.meta} ->> 'bodyCode' = ${FIRST_TASK_BODY}`,
-          since ? gt(messages.createdAt, since) : undefined,
-        ),
-      )
-      .limit(1)
-  ).length > 0;
+const askedFirstTask = async (
+  db: Executor,
+  orgId: string,
+  userId: string,
+  lodiId: string,
+  since?: Date,
+  preloadedDm?: { id: string; createdAt: Date } | null,
+) => {
+  const dm = preloadedDm === undefined ? await dmChannel(db, orgId, userId, lodiId) : preloadedDm;
+  if (!dm) return false;
+  return (
+    (
+      await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            eq(messages.channelId, dm.id),
+            eq(messages.authorAgentId, lodiId),
+            sql`${messages.meta} ->> 'bodyCode' = ${FIRST_TASK_BODY}`,
+            since
+              ? gt(messages.createdAt, since)
+              : gte(messages.createdAt, new Date(dm.createdAt.getTime() - PLACE_KEPT_MS)),
+            lte(messages.createdAt, new Date(Date.now() + 60_000)),
+          ),
+        )
+        .limit(1)
+    ).length > 0
+  );
+};
 
 /**
  * The ask for a first task (docs/adr/doug-0041-doug-defaults.md): one message from the right hand in the owner's DM
@@ -147,16 +183,21 @@ export async function postFirstTask(deps: JobDeps, orgId: string, payload: Recor
   const { db } = deps;
   const userId = typeof payload.userId === "string" ? payload.userId : null;
   if (!userId) return;
-  if (!(await lodiSwitches(db, orgId)).welcomePeople) return;
-  if (workRefusal(await orgStanding(db, orgId))) return;
-  const [person] = await db
-    .select({ role: organizationMembers.role })
-    .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  if (person?.role !== "owner") return;
-  const lodi = await lodiFor(db, orgId, userId);
+  const [switches, standing, [person]] = await Promise.all([
+    lodiSwitches(db, orgId),
+    orgStanding(db, orgId),
+    db
+      .select({ role: organizationMembers.role })
+      .from(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId))),
+  ]);
+  if (!switches.welcomePeople || workRefusal(standing) || person?.role !== "owner") return;
+  const [lodi, locale, personal] = await Promise.all([
+    lodiFor(db, orgId, userId),
+    personLocale(db, userId),
+    isPersonalWorkspace(db, orgId),
+  ]);
   if (!lodi) return;
-  const [locale, personal] = await Promise.all([personLocale(db, userId), isPersonalWorkspace(db, orgId)]);
   const tasks = personal ? ["week", "notes", "compare"] : ["campaign", "customer", "competition"];
   const replyChips: ReplyChips = {
     choices: tasks.map((task) => serverText(locale, `onboarding.first.${task}`)),
@@ -179,9 +220,13 @@ export async function postFirstTask(deps: JobDeps, orgId: string, payload: Recor
  * it, then offer once to repeat it as a routine. "" otherwise, and with the workspace's switch off.
  */
 export async function firstTaskBlock(db: Database, ctx: LodiPromptContext): Promise<string> {
-  if (!(await lodiSwitches(db, ctx.orgId)).welcomePeople) return "";
+  const [switches, dm] = await Promise.all([
+    lodiSwitches(db, ctx.orgId),
+    dmChannel(db, ctx.orgId, ctx.personId, ctx.agentId),
+  ]);
+  if (!switches.welcomePeople || !dm) return "";
   const since = new Date(Date.now() - FIRST_TASK_DAYS * 24 * 3_600_000);
-  if (!(await askedFirstTask(db, ctx.orgId, ctx.personId, ctx.agentId, since))) return "";
+  if (!(await askedFirstTask(db, ctx.orgId, ctx.personId, ctx.agentId, since, dm))) return "";
   return [
     "# Their first task",
     "You offered a first task in this conversation. Treat a short choice as their request. Use the workspace context they already gave you. Drafts are for review here, never permission to publish or send.",

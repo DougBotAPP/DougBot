@@ -21,14 +21,17 @@ export interface AnswerPicture {
 
 /** Kept per card: what was found (or that nothing was, for a while), within a size for the whole process. */
 const CACHE_BYTES = 96 * 1024 * 1024;
+const MAX_ENTRIES = 4096;
 const MISS_TTL_MS = 10 * 60_000;
 const HIT_TTL_MS = 6 * 60 * 60_000;
 const PAGE_BYTES = 512 * 1024;
 const PAGE_TIMEOUT_MS = 8_000;
 const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
+const utf8 = new TextDecoder();
 
 type Held = { picture: AnswerPicture | null; at: number };
 const cache = new Map<string, Held>();
+const inflight = new Map<string, Promise<AnswerPicture | null>>();
 let cachedBytes = 0;
 
 function keep(key: string, picture: AnswerPicture | null) {
@@ -38,7 +41,7 @@ function keep(key: string, picture: AnswerPicture | null) {
   cache.set(key, { picture, at: Date.now() });
   if (picture) cachedBytes += picture.bytes.byteLength;
   for (const [k, v] of cache) {
-    if (cachedBytes <= CACHE_BYTES) break;
+    if (cachedBytes <= CACHE_BYTES && cache.size <= MAX_ENTRIES) break;
     if (v.picture) cachedBytes -= v.picture.bytes.byteLength;
     cache.delete(k);
   }
@@ -89,9 +92,9 @@ async function readPage(raw: string, deps: AnswerPictureDeps): Promise<{ html: s
       chunks.push(chunk);
       size += chunk.byteLength;
       // The head is all that is read.
-      if (size >= PAGE_BYTES || new TextDecoder().decode(chunk).includes("</head>")) break;
+      if (size >= PAGE_BYTES || utf8.decode(chunk).includes("</head>")) break;
     }
-    return { html: new TextDecoder().decode(Buffer.concat(chunks)), url: at.toString() };
+    return { html: utf8.decode(Buffer.concat(chunks)), url: at.toString() };
   }
   return null;
 }
@@ -122,22 +125,31 @@ export async function answerPicture(
 ): Promise<AnswerPicture | null> {
   const held = cache.get(key);
   if (held && Date.now() - held.at < (held.picture ? HIT_TTL_MS : MISS_TTL_MS)) return held.picture;
-  let picture: AnswerPicture | null = null;
-  try {
-    const at = await pictureAddress(card, deps);
-    if (at) {
-      const got = await fetchWebPicture(at, deps);
-      if (got.contentType !== "image/svg+xml") picture = { bytes: got.bytes, contentType: got.contentType };
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const promise = (async () => {
+    let picture: AnswerPicture | null = null;
+    try {
+      const at = await pictureAddress(card, deps);
+      if (at) {
+        const got = await fetchWebPicture(at, deps);
+        if (got.contentType !== "image/svg+xml") picture = { bytes: got.bytes, contentType: got.contentType };
+      }
+    } catch {
+      picture = null;
     }
-  } catch {
-    picture = null;
-  }
-  keep(key, picture);
-  return picture;
+    keep(key, picture);
+    return picture;
+  })().finally(() => {
+    if (inflight.get(key) === promise) inflight.delete(key);
+  });
+  inflight.set(key, promise);
+  return promise;
 }
 
 /** Test seam. */
 export function forgetAnswerPictures() {
   cache.clear();
+  inflight.clear();
   cachedBytes = 0;
 }

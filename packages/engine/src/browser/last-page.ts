@@ -1,5 +1,5 @@
 import { BROWSER_NOT_OPEN } from "@dougbot/adapters";
-import { and, desc, eq, gt, or, schema, sql } from "@dougbot/db";
+import { rowsOf, schema, sql } from "@dougbot/db";
 import { getGuardrailsConfig } from "../guardrails";
 import { checkDomainPolicy } from "../guardrails-dlp";
 import { outboundRefusal } from "../outbound";
@@ -35,36 +35,65 @@ export async function lastPageHere(
   now = Date.now(),
 ): Promise<string | null> {
   const { agentRuns: runs, agentRunSteps: steps } = schema;
-  const since = new Date(now - LAST_PAGE_MS);
-  const [last] = await ctx.db
-    .select({ url: sql<string>`${steps.data}->'data'->>'url'` })
-    .from(runs)
-    .innerJoin(steps, eq(steps.runId, runs.id))
-    .where(
-      and(
-        eq(runs.orgId, ctx.orgId),
-        eq(runs.agentId, ctx.agentId),
-        eq(runs.channelId, ctx.channelId),
-        or(gt(runs.createdAt, since), eq(runs.id, ctx.runId)),
-        eq(steps.kind, "tool_result"),
-        gt(steps.createdAt, since),
-        sql`starts_with(${steps.data}->>'name', 'browser_')`,
-        sql`${steps.data}->'data'->>'url' ~* '^https?://'`,
-        sql`${steps.data}->'data'->>'code' is null`,
-        profileId
-          ? sql`${steps.data}->'data'->'browserProfile'->>'id' = ${profileId}`
-          : sql`${steps.data}->'data'->'browserProfile' is null`,
-        sql`not exists (
-          select 1 from ${steps} c
-          where c.run_id = ${steps.runId} and c.kind = 'tool_call'
-            and c.data->>'toolUseId' = ${steps.data}->>'toolUseId'
-            and coalesce(c.data->'input'->>'computer', '') <> ''
-        )`,
-      ),
-    )
-    .orderBy(desc(steps.createdAt), desc(steps.seq))
-    .limit(1);
-  if (!last || (await outboundRefusal(ctx, last.url))) return null;
-  const { domains } = await getGuardrailsConfig(ctx.db, ctx.orgId);
+  const sinceIso = new Date(now - LAST_PAGE_MS).toISOString();
+  const profileCond = profileId
+    ? sql`s.data->'data'->'browserProfile'->>'id' = ${profileId}`
+    : sql`s.data->'data'->'browserProfile' is null`;
+  // Split the OR on agent_runs into a UNION CTE so Postgres uses the (org_id, channel_id, created_at)
+  // index and primary key, and drive from tiny inline tool_call steps instead of de-TOASTing tool_result
+  // payloads for non-browser tools.
+  const candRuns = ctx.runId
+    ? sql`
+        select id from ${runs}
+        where id = ${ctx.runId}::uuid
+          and org_id = ${ctx.orgId}::uuid
+          and agent_id = ${ctx.agentId}::uuid
+          and channel_id = ${ctx.channelId}::uuid
+        union
+        select id from ${runs}
+        where org_id = ${ctx.orgId}::uuid
+          and agent_id = ${ctx.agentId}::uuid
+          and channel_id = ${ctx.channelId}::uuid
+          and created_at > ${sinceIso}::timestamptz
+      `
+    : sql`
+        select id from ${runs}
+        where org_id = ${ctx.orgId}::uuid
+          and agent_id = ${ctx.agentId}::uuid
+          and channel_id = ${ctx.channelId}::uuid
+          and created_at > ${sinceIso}::timestamptz
+      `;
+  const [last] = rowsOf<{ url: string }>(
+    await ctx.db.execute(sql`
+      with cand_runs as (${candRuns}),
+      browser_calls as (
+        select c.run_id, c.seq as call_seq, c.data->>'toolUseId' as tool_use_id
+        from cand_runs r
+        inner join ${steps} c on c.run_id = r.id and c.kind = 'tool_call'
+        where starts_with(c.data->>'name', 'browser_')
+          and coalesce(c.data->'input'->>'computer', '') = ''
+      )
+      select s.data->'data'->>'url' as url
+      from browser_calls bc
+      inner join ${steps} s
+        on s.run_id = bc.run_id
+       and s.kind = 'tool_result'
+       and s.seq > bc.call_seq
+      where s.created_at > ${sinceIso}::timestamptz
+        and s.data->>'toolUseId' = bc.tool_use_id
+        and starts_with(s.data->>'name', 'browser_')
+        and s.data->'data'->>'url' ~* '^https?://'
+        and s.data->'data'->>'code' is null
+        and ${profileCond}
+      order by s.created_at desc, s.seq desc
+      limit 1
+    `),
+  );
+  if (!last) return null;
+  const [refused, { domains }] = await Promise.all([
+    outboundRefusal(ctx, last.url),
+    getGuardrailsConfig(ctx.db, ctx.orgId),
+  ]);
+  if (refused) return null;
   return checkDomainPolicy([last.url], domains).allowed ? last.url : null;
 }

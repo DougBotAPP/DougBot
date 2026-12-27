@@ -7,9 +7,9 @@
 
 import { and, type Database, eq, gte, inArray, isNotNull, lte, schema, sql } from "@dougbot/db";
 import { TWIN_LOOP_KEY, type TwinLoopIncident, twinLoopIncident } from "../audit-chain";
-import { fileTwinLoopIncident, INCIDENT_LIMITS, type TwinLoopIncidentInput } from "./incidents";
+import { fileTwinLoopIncident, INCIDENT_LIMITS, TWIN_LOOP_INCIDENT_KEY, type TwinLoopIncidentInput } from "./incidents";
 
-const { auditLog } = schema;
+const { aiIncidents, auditLog } = schema;
 
 /** The `audit.annotated` rows part 1 wrote over the loop (and over its cleanup) in a workspace. */
 async function annotationRows(db: Database, orgId: string): Promise<string[]> {
@@ -77,16 +77,19 @@ export async function fileTwinLoopIncidents(db: Database): Promise<number> {
       and(
         eq(auditLog.action, "audit.annotated"),
         sql`${auditLog.details}->>'key' in (${TWIN_LOOP_KEY}, ${`${TWIN_LOOP_KEY}:cleanup`})`,
+        sql`not exists (
+          select 1 from ${aiIncidents} i
+          where i.org_id = ${auditLog.orgId}
+            and i.system_key = ${TWIN_LOOP_INCIDENT_KEY}
+        )`,
       ),
     );
   let filed = 0;
   for (const { orgId } of orgs) {
     const incident = await twinLoopIncident(db, orgId);
     if (!incident) continue;
-    const input = twinLoopIncidentInput(incident, {
-      rows: await annotationRows(db, orgId),
-      operationId: await cleanupOperation(db, orgId, incident),
-    });
+    const [rows, operationId] = await Promise.all([annotationRows(db, orgId), cleanupOperation(db, orgId, incident)]);
+    const input = twinLoopIncidentInput(incident, { rows, operationId });
     if (await fileTwinLoopIncident(db, orgId, input)) filed++;
   }
   return filed;

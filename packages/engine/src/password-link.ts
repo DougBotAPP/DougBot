@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, type Database, type Executor, eq, like, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, like, ne, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { randomToken } from "./crypto";
@@ -82,16 +82,24 @@ export async function memberPasswordLink(
   if (targetId === (await pinnedOwner(db))) {
     throw new ForbiddenError("The server's owner signs in on the computer it runs on", "password_link.server_owner");
   }
-  const theirs = await db
+  const [unowned] = await db
     .select({ orgId: organizationMembers.orgId })
     .from(organizationMembers)
-    .where(eq(organizationMembers.userId, targetId));
-  for (const { orgId: other } of theirs) {
-    if (other === orgId) continue;
-    const there = await getMembership(db, actorId, other);
-    if (there?.role !== "owner") {
-      throw new ForbiddenError("They also belong to a workspace you don't own", "password_link.other_workspace");
-    }
+    .where(
+      and(
+        eq(organizationMembers.userId, targetId),
+        ne(organizationMembers.orgId, orgId),
+        sql`not exists (
+          select 1 from ${organizationMembers} actor
+          where actor.org_id = ${organizationMembers.orgId}
+            and actor.user_id = ${actorId}
+            and actor.role = 'owner'
+        )`,
+      ),
+    )
+    .limit(1);
+  if (unowned) {
+    throw new ForbiddenError("They also belong to a workspace you don't own", "password_link.other_workspace");
   }
   return db.transaction(async (tx) => {
     const link = await issuePasswordLink(tx, deps.publicUrl, targetId, now);

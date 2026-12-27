@@ -6,10 +6,10 @@ import { DOUG_CENTRAL_TIMEOUT_MS, type DougCentralDeps, dougCentralMemberships, 
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
-import { thinkingAgent } from "./right-hand";
+import { isRightHand, personalModel, thinkingAgent } from "./right-hand";
 import { workRefusal } from "./standing";
 
-const { agents, dougCouncils: councils } = schema;
+const { agents, dougCouncils: councils, machineAccounts, providerCredentials, rightHandBrains } = schema;
 export type CouncilRecord = typeof councils.$inferSelect;
 type Opinion = CouncilRecord["members"][number];
 type Seat = Pick<Opinion, "orgId" | "agentId" | "model">;
@@ -73,13 +73,119 @@ async function candidates(deps: DougCentralDeps, userId: string): Promise<Candid
       ),
     )
     .orderBy(asc(agents.createdAt), asc(agents.id));
+  const accessible = rows.filter((row) => {
+    const speaker = allowed.get(row.orgId);
+    return Boolean(speaker && canTalkTo(row, userId, speaker));
+  });
+  const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
+  const rhOrgIds = [...new Set(accessible.filter((r) => isRightHand(r)).map((r) => r.orgId))];
+  // Batch-load right-hand brain overrides, workspace API credentials, and plan accounts across all orgs in 3 queries
+  // instead of N per-org `thinkingAgent` fanouts.
+  type PersonalBrainRow = typeof rightHandBrains.$inferSelect;
+  type PlanAccountRow = {
+    id: string;
+    orgId: string;
+    machineId: string;
+    createdBy: string | null;
+    serves: string;
+    status: string;
+    accountRole: string;
+  };
+  let batched: {
+    personalByOrg: Map<string, PersonalBrainRow>;
+    orgsWithCred: Set<string>;
+    planByKey: Map<string, PlanAccountRow>;
+    orgsWithServingCandidate: Set<string>;
+  } | null = null;
+  if (rhOrgIds.length > 0) {
+    const loaded = await withinTime(
+      Promise.all([
+        deps.db
+          .select()
+          .from(rightHandBrains)
+          .where(and(inArray(rightHandBrains.orgId, rhOrgIds), eq(rightHandBrains.userId, userId))),
+        deps.db
+          .selectDistinct({ orgId: providerCredentials.orgId })
+          .from(providerCredentials)
+          .where(and(inArray(providerCredentials.orgId, rhOrgIds), isNull(providerCredentials.revokedAt))),
+        deps.db
+          .select({
+            id: machineAccounts.id,
+            orgId: machineAccounts.orgId,
+            machineId: machineAccounts.machineId,
+            createdBy: machineAccounts.createdBy,
+            serves: machineAccounts.serves,
+            status: machineAccounts.status,
+            accountRole: machineAccounts.accountRole,
+          })
+          .from(machineAccounts)
+          .where(inArray(machineAccounts.orgId, rhOrgIds)),
+      ]),
+      timeoutMs,
+    ).catch(() => null);
+    if (loaded) {
+      const [personalRows, credRows, accountRows] = loaded;
+      const personalByOrg = new Map(personalRows.map((r) => [r.orgId, r]));
+      const orgsWithCred = new Set(credRows.map((r) => r.orgId));
+      const planByKey = new Map<string, PlanAccountRow>();
+      const orgsWithServingCandidate = new Set<string>();
+      for (const acc of accountRows) {
+        planByKey.set(`${acc.orgId}:${acc.id}`, acc);
+        if (
+          acc.status === "active" &&
+          acc.accountRole !== "paused" &&
+          (acc.serves === "everyone" || acc.createdBy === userId)
+        ) {
+          orgsWithServingCandidate.add(acc.orgId);
+        }
+      }
+      batched = { personalByOrg, orgsWithCred, planByKey, orgsWithServingCandidate };
+    }
+  }
   const members = await Promise.all(
-    rows.map(async (row) => {
-      const speaker = allowed.get(row.orgId);
-      if (!speaker || !canTalkTo(row, userId, speaker)) return null;
-      const a = await withinTime(thinkingAgent(deps.db, row, userId), deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS).catch(
-        () => null,
-      );
+    accessible.map(async (row) => {
+      let a: typeof row | null;
+      if (!isRightHand(row)) {
+        a = row;
+      } else if (!batched) {
+        a = await withinTime(thinkingAgent(deps.db, row, userId), timeoutMs).catch(() => null);
+      } else {
+        const own = batched.personalByOrg.get(row.orgId) ?? null;
+        let needsServingLookup = false;
+        if (!own) {
+          const needsServing =
+            (row.brain ?? "model") === "model"
+              ? !row.credentialId && !batched.orgsWithCred.has(row.orgId)
+              : row.brainAccountId
+                ? (() => {
+                    const ws = batched.planByKey.get(`${row.orgId}:${row.brainAccountId}`);
+                    return Boolean(ws && ws.serves !== "everyone" && ws.createdBy !== userId);
+                  })()
+                : true;
+          needsServingLookup = needsServing && batched.orgsWithServingCandidate.has(row.orgId);
+        }
+        if (needsServingLookup) {
+          a = await withinTime(thinkingAgent(deps.db, row, userId), timeoutMs).catch(() => null);
+        } else {
+          const base = own
+            ? {
+                ...row,
+                brain: own.brain,
+                brainModel: personalModel(own, row),
+                brainAccountId: own.brainAccountId,
+              }
+            : row;
+          const plan = base.brainAccountId ? batched.planByKey.get(`${row.orgId}:${base.brainAccountId}`) : undefined;
+          const ownerUserId = plan?.createdBy ?? null;
+          const everyone = plan?.serves === "everyone";
+          a = {
+            ...base,
+            machineId: plan?.machineId ?? null,
+            ownerUserId,
+            ...(own ? { planForOthers: everyone || ownerUserId === userId } : plan ? { planForOthers: everyone } : {}),
+          };
+        }
+      }
       if (!a || (a.brain !== "model" && (!a.machineId || (a.ownerUserId !== userId && !a.planForOthers)))) return null;
       const model = councilModel(a);
       if (!model) return null;

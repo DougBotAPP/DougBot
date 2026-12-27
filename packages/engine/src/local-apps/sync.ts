@@ -15,7 +15,7 @@ const USES_COMMENT_RE = /<!--\s*dougbot-uses:(\[[\s\S]*?\])\s*-->/i;
 const USES_META_RE = /<meta\s+name=["']dougbot-uses["']\s+content=(["'])(.*?)\1/i;
 
 function utf8Bytes(text: string): number {
-  return new TextEncoder().encode(text).byteLength;
+  return Buffer.byteLength(text, "utf8");
 }
 
 /** Parses optional declared `uses` embedded in raw HTML (via comment or `<meta name="dougbot-uses">`). */
@@ -124,8 +124,18 @@ export async function syncLocalAppInTransaction(
   if (!extracted) throw new ValidationError("A registered app requires HTML", "local_app.not_html");
   if (utf8Bytes(extracted.html) > LOCAL_APP_HTML_MAX_BYTES)
     throw new ValidationError("Page HTML is too large for a mini-app", "local_app.too_large");
+  const htmlSha256 = appHtmlHash(extracted.html);
+  const securityReport = options.securityReport ?? options.security_report ?? null;
+  if (securityReport && securityReport.htmlSha256 !== htmlSha256) throw new ValidationError("Scan does not match HTML");
   const [latest] = await tx
-    .select()
+    .select({
+      rev: localAppVersions.rev,
+      htmlSha256: localAppVersions.htmlSha256,
+      sourceVersion: localAppVersions.sourceVersion,
+      manifest: localAppVersions.manifest,
+      uses: localAppVersions.uses,
+      securityReport: localAppVersions.securityReport,
+    })
     .from(localAppVersions)
     .where(and(eq(localAppVersions.orgId, orgId), eq(localAppVersions.appId, app.id)))
     .orderBy(desc(localAppVersions.rev))
@@ -140,17 +150,39 @@ export async function syncLocalAppInTransaction(
   }
   const stored = versionManifest(latest?.manifest, latest?.uses ?? []);
   const prior = { ...stored, uses: stored.uses ?? [] };
-  const says = ("uses" in content && !!content.uses) || marksUses(extracted.html) || marksUses(latest?.html ?? "");
+  let sameHtml = Boolean(latest?.htmlSha256 && latest.htmlSha256 === htmlSha256);
+  let latestHtml: string | undefined;
+  const loadLatestHtml = async () => {
+    if (latestHtml !== undefined) return latestHtml;
+    if (!latest) return "";
+    const [row] = await tx
+      .select({ html: localAppVersions.html })
+      .from(localAppVersions)
+      .where(
+        and(
+          eq(localAppVersions.orgId, orgId),
+          eq(localAppVersions.appId, app.id),
+          eq(localAppVersions.rev, latest.rev),
+        ),
+      );
+    latestHtml = row?.html ?? "";
+    return latestHtml;
+  };
+  if (latest && latest.htmlSha256 === null) {
+    sameHtml = (await loadLatestHtml()) === extracted.html;
+  }
+  let says = ("uses" in content && !!content.uses) || marksUses(extracted.html);
+  // Only inspect prior HTML for removed dougbot-uses markers when HTML actually changed and prior.uses was non-empty.
+  if (!says && !sameHtml && latest && options.manifest?.uses === undefined && prior.uses.length > 0) {
+    says = marksUses(await loadLatestHtml());
+  }
   const manifest = validateAppManifest({
     ...(options.manifest ?? prior),
     uses: options.manifest?.uses ?? (says ? extracted.uses : prior.uses),
   });
-  const htmlSha256 = appHtmlHash(extracted.html);
-  const securityReport = options.securityReport ?? options.security_report ?? null;
-  if (securityReport && securityReport.htmlSha256 !== htmlSha256) throw new ValidationError("Scan does not match HTML");
   if (
     latest &&
-    latest.html === extracted.html &&
+    sameHtml &&
     isDeepStrictEqual(prior, manifest) &&
     (!securityReport || isDeepStrictEqual(latest.securityReport, securityReport))
   )
