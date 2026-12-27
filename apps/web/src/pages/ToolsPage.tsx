@@ -27,7 +27,7 @@ import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
 
 /** All tile ids rendered by Ferramentas, including the iPhone app's Senhas e acessos and Computador. */
-export type ToolsGridId = ToolTile | "vault" | "computer";
+export type ToolsGridId = ToolTile | "studio" | "vault" | "computer";
 
 /**
  * Primary tools shown on Ferramentas' first grid, matching the iPhone app's order:
@@ -48,6 +48,7 @@ export const PRIMARY_TOOLS: readonly ToolsGridId[] = [
 /** Where each tile opens. */
 const TILE_TO: Record<ToolsGridId, string> = {
   ...Object.fromEntries(Object.entries(SIDEBAR_TOOLS).map(([id, tool]) => [id, tool.to])),
+  studio: "/org/$orgId/video-studio",
   whatsapp: "/org/$orgId/whatsapp",
   notifications: "/org/$orgId/notifications",
   memory: "/org/$orgId/memory",
@@ -79,7 +80,14 @@ const LIVE_MS = 30_000;
 /** Computes the primary and secondary tool grids from `@dougbot/client`'s `toolTilesHere` plus workspace access tools. */
 export function toolsPageTiles(
   hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean; member: boolean; localApps?: boolean; homeWidgets?: boolean },
+  have: {
+    studio?: boolean;
+    media: boolean;
+    whatsapp: boolean;
+    member: boolean;
+    localApps?: boolean;
+    homeWidgets?: boolean;
+  },
 ): { first: ToolsGridId[]; more: ToolTile[] } {
   const tiles = toolTilesHere(hidden, {
     media: have.media,
@@ -90,6 +98,8 @@ export function toolsPageTiles(
   const baseFirst: ToolsGridId[] = tiles.filter((id) => !MORE.has(id));
   const extra: ToolsGridId[] = have.member ? ["vault", "computer"] : [];
   const first: ToolsGridId[] = [...baseFirst, ...extra];
+  if (have.studio && !hidden.includes("studio"))
+    first.splice(first.indexOf("team") < 0 ? baseFirst.length : first.indexOf("team"), 0, "studio");
   const more = tiles.filter((id) => MORE.has(id));
   return { first, more };
 }
@@ -109,7 +119,7 @@ function today() {
  * Agenda, WhatsApp, Mídia, Time, Senhas e acessos, Computador); remaining tools sit under "Mais".
  */
 export function ToolsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const localApps = useLocalAppsWords();
   const marketplace = useMarketplaceWords();
@@ -123,6 +133,7 @@ export function ToolsPage() {
     media,
     whatsapp: whatsappOn,
     member: can(org, "read"),
+    studio: can(org, "read"),
     localApps: localAppsOn,
     homeWidgets: homeWidgetsOn,
   });
@@ -155,6 +166,7 @@ export function ToolsPage() {
   const agenda = calendar.data;
   const todayCount = (agenda?.events.length ?? 0) + (agenda?.reminders?.length ?? 0);
   const label = (id: ToolsGridId) => {
+    if (id === "studio") return i18n.language.startsWith("pt") ? "Studio de Vídeo" : "Video Studio";
     if (id === "whatsapp") return "WhatsApp";
     if (id === "vault") return t("settings.section.vault");
     if (id === "computer") return t("appsDownload.computer");
@@ -168,6 +180,7 @@ export function ToolsPage() {
   };
   const hint = (id: ToolsGridId): string => {
     if ((id === "issues" && tasks.isLoading) || (id === "routines" && routines.isLoading)) return "";
+    if (id === "studio") return "Sonetol Plus";
     if (id === "calendar" && calendar.isLoading) return "";
     if (id === "issues")
       return working > 0 ? t("places.tiles.doing", { count: working }) : t("places.tiles.issuesIdle");
@@ -186,6 +199,7 @@ export function ToolsPage() {
     return t(`places.tiles.${id}Hint`);
   };
   const icon = (id: Exclude<ToolsGridId, "whatsapp">): IconName => {
+    if (id === "studio") return "frame";
     if (id === "notifications") return "bell";
     if (id === "memory") return "star";
     if (id === "marketplace") return "store";

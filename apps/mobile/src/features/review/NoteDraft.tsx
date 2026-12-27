@@ -31,6 +31,9 @@ export interface Draft {
   endMs: number | null;
   x: number | null;
   y: number | null;
+  areaWidth?: number;
+  areaHeight?: number;
+  initialBody?: string;
   /**
    * A design piece's slide (docs/adr/doug-0010-design-review.md): `null` the whole piece, absent a video. A piece
    * has no time: no stretch to mark, and its own kinds (text, type, color, image, layout).
@@ -66,6 +69,7 @@ export function NoteDraft({
   version,
   draft,
   now,
+  studioEndMs,
   onEnd,
   onClose,
   bare = false,
@@ -75,6 +79,8 @@ export function NoteDraft({
   review: VideoReview;
   version: number;
   draft: Draft;
+  /** While the Studio sheet covers the paused player, extend a point to the shot's end. */
+  studioEndMs?: number;
   /** The player's moment now, for "Marcar fim". */
   now: () => number;
   onEnd: (endMs: number | null) => void;
@@ -91,7 +97,10 @@ export function NoteDraft({
   const add = useAddReviewNote(orgId, review.id);
   const addVoice = useAddVoiceReviewNote(orgId, review.id);
   const [kind, setKind] = useState<VideoReviewNoteKind | null>(null);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(draft.initialBody ?? "");
+  const [originalEnd] = useState(draft.endMs);
+  const until = originalEnd ?? studioEndMs;
+  const pt = i18n.language.startsWith("pt");
   const [link, setLink] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const { recording, toggle } = useTapRecorder();
@@ -122,6 +131,7 @@ export function NoteDraft({
     kind,
     x: draft.x,
     y: draft.y,
+    ...(draft.areaWidth && draft.areaHeight ? { areaWidth: draft.areaWidth, areaHeight: draft.areaHeight } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
   const failed = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
@@ -232,7 +242,25 @@ export function NoteDraft({
         <Text variant="subhead" style={styles.bold}>
           {at}
         </Text>
-        {whole || design ? null : (
+        {whole || design ? null : studioEndMs !== undefined ? (
+          until !== undefined && draft.atMs !== null && until > draft.atMs ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              label={
+                draft.endMs !== null
+                  ? pt
+                    ? "Só neste instante"
+                    : "This moment only"
+                  : pt
+                    ? `Até ${timecode(until)}`
+                    : `Until ${timecode(until)}`
+              }
+              onPress={() => onEnd(draft.endMs !== null ? null : until)}
+              disabled={recording || addVoice.isPending || add.isPending}
+            />
+          ) : null
+        ) : (
           <Pressable
             onPress={() => {
               tapHaptic();
@@ -391,7 +419,7 @@ export function NoteDraft({
 const styles = StyleSheet.create({
   box: { borderRadius: 20, padding: 12, gap: 10 },
   bare: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   bold: { fontWeight: "600" },
   link: { textDecorationLine: "underline" },
   kinds: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

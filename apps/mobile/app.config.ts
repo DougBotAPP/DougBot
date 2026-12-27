@@ -174,7 +174,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // packages/engine/src/connectors/oauth-return.ts); the ADR weighs the clash with agentes.chat's own phone app.
     scheme: ["dougbot", "agenteschat"],
     // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062).
-    version: "1.0.2",
+    version: "1.0.3",
     // A phone upright everywhere (the plugin below), only the agent's screen, in control, lying down (`useSideways`);
     // an iPad as it is held (`src/lib/orientation.ts`).
     orientation: "default",

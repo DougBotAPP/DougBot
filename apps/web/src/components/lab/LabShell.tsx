@@ -2217,7 +2217,7 @@ interface RailPage {
 
 /** Every page this person has here, in the default order, with what waits in each, and the bar before any choice. */
 function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
   const hiddenTools = useHiddenTools();
@@ -2291,6 +2291,14 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
+    ...(can(org, "read")
+      ? page(
+          "studio",
+          "/org/$orgId/video-studio",
+          "frame",
+          i18n.language.startsWith("pt") ? "Studio de Vídeo" : "Video Studio",
+        )
+      : []),
   ];
   return { pages, byDefault: railDefault(devModeOn(org)) };
 }

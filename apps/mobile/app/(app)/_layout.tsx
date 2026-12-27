@@ -287,6 +287,7 @@ function AppStack() {
       <Stack.Screen name="board-edit-roles" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="widget/[id]" options={{ ...pushed, ...scrollUnder }} />
       {/* Video review (docs/adr/doug-0007-video-review.md): the list from the home, a video from it or a chat's card. */}
+      <Stack.Screen name="video-studio" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="review/index" options={{ ...pushed, ...scrollUnder }} />
       {/* Out of the tab bar since it became the web sidebar's five (Início's tools open them). */}
       <Stack.Screen name="agents" options={{ ...pushed, ...scrollUnder }} />

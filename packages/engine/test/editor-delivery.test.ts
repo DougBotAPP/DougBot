@@ -190,13 +190,17 @@ describe("editor delivery", () => {
       reviewId: sent.review.id,
       version: 1,
       atMs: 4200,
+      x: 0.75,
+      y: 0.25,
+      areaWidth: 0.5,
+      areaHeight: 0.5,
       body: "corte seco aqui",
       authorUserId: f.owner.id,
     });
     await decideVideoReview(d, f.owner.id, f.org.id, sent.review.id, { decision: "changes" });
     const asked = await lastBody(view.channelId);
     expect(asked.body).toContain("Ajustes em «Reel Aurora» V1. Quando terminar, mande a V2 na tarefa");
-    expect(asked.body).toContain("[0:04.2] corte seco aqui");
+    expect(asked.body).toContain("[0:04.2] corte seco aqui [área na tela: 50% a 100% da esquerda, 0% a 50% do topo]");
     expect(asked.mentioned).toContain(editor.id);
     expect(await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, f.org.id))).toHaveLength(0);
 

@@ -122,6 +122,7 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     issues: t("mobile.me.issues"),
     kanban: t("mobile.kanban.title"),
     review: review.title,
+    studio: i18n.language.startsWith("pt") ? "Studio de Vídeo" : "Video Studio",
     portal: portalWords.title,
     // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
     team: t("mobile.vidro.toolName.team"),

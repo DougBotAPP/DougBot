@@ -91,6 +91,7 @@ import { Route as OrgOrgIdReviewReviewIdRouteImport } from './routes/org.$orgId.
 import { Route as OrgOrgIdSettingsSectionRouteImport } from './routes/org.$orgId.settings_.$section'
 import { Route as OrgOrgIdThreadsIndexRouteImport } from './routes/org.$orgId.threads.index'
 import { Route as OrgOrgIdThreadsThreadIdRouteImport } from './routes/org.$orgId.threads.$threadId'
+import { Route as OrgOrgIdVideoStudioIndexRouteImport } from './routes/org.$orgId.video-studio.index'
 import { Route as OrgOrgIdWikiSlugRouteImport } from './routes/org.$orgId.wiki_.$slug'
 import { Route as OrgOrgIdAgentsAgentIdIndexRouteImport } from './routes/org.$orgId.agents.$agentId.index'
 import { Route as OrgOrgIdAgentsAgentIdMemoryRouteImport } from './routes/org.$orgId.agents.$agentId.memory'
@@ -101,6 +102,7 @@ import { Route as OrgOrgIdSettingsDevicesDeviceIdRouteImport } from './routes/or
 import { Route as OrgOrgIdSettingsDevicesAndroidSetupRouteImport } from './routes/org.$orgId.settings_.devices.android-setup'
 import { Route as OrgOrgIdSettingsDevicesIphoneSetupRouteImport } from './routes/org.$orgId.settings_.devices.iphone-setup'
 import { Route as OrgOrgIdSettingsRolesRoleIdRouteImport } from './routes/org.$orgId.settings_.roles.$roleId'
+import { Route as OrgOrgIdVideoStudioReviewReviewIdRouteImport } from './routes/org.$orgId.video-studio.review.$reviewId'
 import { Route as OrgOrgIdSettingsDevicesPhonesPhoneIdRouteImport } from './routes/org.$orgId.settings_.devices.phones.$phoneId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -514,6 +516,12 @@ const OrgOrgIdThreadsThreadIdRoute = OrgOrgIdThreadsThreadIdRouteImport.update({
   path: '/threads/$threadId',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdVideoStudioIndexRoute =
+  OrgOrgIdVideoStudioIndexRouteImport.update({
+    id: '/video-studio/',
+    path: '/video-studio/',
+    getParentRoute: () => OrgOrgIdRoute,
+  } as any)
 const OrgOrgIdWikiSlugRoute = OrgOrgIdWikiSlugRouteImport.update({
   id: '/wiki_/$slug',
   path: '/wiki/$slug',
@@ -569,6 +577,12 @@ const OrgOrgIdSettingsRolesRoleIdRoute =
   OrgOrgIdSettingsRolesRoleIdRouteImport.update({
     id: '/settings_/roles/$roleId',
     path: '/settings/roles/$roleId',
+    getParentRoute: () => OrgOrgIdRoute,
+  } as any)
+const OrgOrgIdVideoStudioReviewReviewIdRoute =
+  OrgOrgIdVideoStudioReviewReviewIdRouteImport.update({
+    id: '/video-studio/review/$reviewId',
+    path: '/video-studio/review/$reviewId',
     getParentRoute: () => OrgOrgIdRoute,
   } as any)
 const OrgOrgIdSettingsDevicesPhonesPhoneIdRoute =
@@ -662,6 +676,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review/': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads/': typeof OrgOrgIdThreadsIndexRoute
+  '/org/$orgId/video-studio/': typeof OrgOrgIdVideoStudioIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
   '/org/$orgId/dm/agent/$agentId': typeof OrgOrgIdDmAgentAgentIdRoute
   '/org/$orgId/dm/person/$userId': typeof OrgOrgIdDmPersonUserIdRoute
@@ -670,6 +685,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/settings/devices/android-setup': typeof OrgOrgIdSettingsDevicesAndroidSetupRoute
   '/org/$orgId/settings/devices/iphone-setup': typeof OrgOrgIdSettingsDevicesIphoneSetupRoute
   '/org/$orgId/settings/roles/$roleId': typeof OrgOrgIdSettingsRolesRoleIdRoute
+  '/org/$orgId/video-studio/review/$reviewId': typeof OrgOrgIdVideoStudioReviewReviewIdRoute
   '/org/$orgId/agents/$agentId/': typeof OrgOrgIdAgentsAgentIdIndexRoute
   '/org/$orgId/settings/devices/phones/$phoneId': typeof OrgOrgIdSettingsDevicesPhonesPhoneIdRoute
 }
@@ -756,6 +772,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/kanban': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads': typeof OrgOrgIdThreadsIndexRoute
+  '/org/$orgId/video-studio': typeof OrgOrgIdVideoStudioIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
   '/org/$orgId/dm/agent/$agentId': typeof OrgOrgIdDmAgentAgentIdRoute
   '/org/$orgId/dm/person/$userId': typeof OrgOrgIdDmPersonUserIdRoute
@@ -764,6 +781,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/settings/devices/android-setup': typeof OrgOrgIdSettingsDevicesAndroidSetupRoute
   '/org/$orgId/settings/devices/iphone-setup': typeof OrgOrgIdSettingsDevicesIphoneSetupRoute
   '/org/$orgId/settings/roles/$roleId': typeof OrgOrgIdSettingsRolesRoleIdRoute
+  '/org/$orgId/video-studio/review/$reviewId': typeof OrgOrgIdVideoStudioReviewReviewIdRoute
   '/org/$orgId/agents/$agentId': typeof OrgOrgIdAgentsAgentIdIndexRoute
   '/org/$orgId/settings/devices/phones/$phoneId': typeof OrgOrgIdSettingsDevicesPhonesPhoneIdRoute
 }
@@ -852,6 +870,7 @@ export interface FileRoutesById {
   '/org/$orgId/kanban/': typeof OrgOrgIdKanbanIndexRoute
   '/org/$orgId/review/': typeof OrgOrgIdReviewIndexRoute
   '/org/$orgId/threads/': typeof OrgOrgIdThreadsIndexRoute
+  '/org/$orgId/video-studio/': typeof OrgOrgIdVideoStudioIndexRoute
   '/org/$orgId/agents/$agentId/memory': typeof OrgOrgIdAgentsAgentIdMemoryRoute
   '/org/$orgId/dm/agent/$agentId': typeof OrgOrgIdDmAgentAgentIdRoute
   '/org/$orgId/dm/person/$userId': typeof OrgOrgIdDmPersonUserIdRoute
@@ -860,6 +879,7 @@ export interface FileRoutesById {
   '/org/$orgId/settings_/devices/android-setup': typeof OrgOrgIdSettingsDevicesAndroidSetupRoute
   '/org/$orgId/settings_/devices/iphone-setup': typeof OrgOrgIdSettingsDevicesIphoneSetupRoute
   '/org/$orgId/settings_/roles/$roleId': typeof OrgOrgIdSettingsRolesRoleIdRoute
+  '/org/$orgId/video-studio/review/$reviewId': typeof OrgOrgIdVideoStudioReviewReviewIdRoute
   '/org/$orgId/agents/$agentId/': typeof OrgOrgIdAgentsAgentIdIndexRoute
   '/org/$orgId/settings_/devices/phones/$phoneId': typeof OrgOrgIdSettingsDevicesPhonesPhoneIdRoute
 }
@@ -949,6 +969,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/kanban/'
     | '/org/$orgId/review/'
     | '/org/$orgId/threads/'
+    | '/org/$orgId/video-studio/'
     | '/org/$orgId/agents/$agentId/memory'
     | '/org/$orgId/dm/agent/$agentId'
     | '/org/$orgId/dm/person/$userId'
@@ -957,6 +978,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings/devices/android-setup'
     | '/org/$orgId/settings/devices/iphone-setup'
     | '/org/$orgId/settings/roles/$roleId'
+    | '/org/$orgId/video-studio/review/$reviewId'
     | '/org/$orgId/agents/$agentId/'
     | '/org/$orgId/settings/devices/phones/$phoneId'
   fileRoutesByTo: FileRoutesByTo
@@ -1043,6 +1065,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/kanban'
     | '/org/$orgId/review'
     | '/org/$orgId/threads'
+    | '/org/$orgId/video-studio'
     | '/org/$orgId/agents/$agentId/memory'
     | '/org/$orgId/dm/agent/$agentId'
     | '/org/$orgId/dm/person/$userId'
@@ -1051,6 +1074,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings/devices/android-setup'
     | '/org/$orgId/settings/devices/iphone-setup'
     | '/org/$orgId/settings/roles/$roleId'
+    | '/org/$orgId/video-studio/review/$reviewId'
     | '/org/$orgId/agents/$agentId'
     | '/org/$orgId/settings/devices/phones/$phoneId'
   id:
@@ -1138,6 +1162,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/kanban/'
     | '/org/$orgId/review/'
     | '/org/$orgId/threads/'
+    | '/org/$orgId/video-studio/'
     | '/org/$orgId/agents/$agentId/memory'
     | '/org/$orgId/dm/agent/$agentId'
     | '/org/$orgId/dm/person/$userId'
@@ -1146,6 +1171,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/settings_/devices/android-setup'
     | '/org/$orgId/settings_/devices/iphone-setup'
     | '/org/$orgId/settings_/roles/$roleId'
+    | '/org/$orgId/video-studio/review/$reviewId'
     | '/org/$orgId/agents/$agentId/'
     | '/org/$orgId/settings_/devices/phones/$phoneId'
   fileRoutesById: FileRoutesById
@@ -1768,6 +1794,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdThreadsThreadIdRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/video-studio/': {
+      id: '/org/$orgId/video-studio/'
+      path: '/video-studio'
+      fullPath: '/org/$orgId/video-studio/'
+      preLoaderRoute: typeof OrgOrgIdVideoStudioIndexRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/wiki_/$slug': {
       id: '/org/$orgId/wiki_/$slug'
       path: '/wiki/$slug'
@@ -1838,6 +1871,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdSettingsRolesRoleIdRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/video-studio/review/$reviewId': {
+      id: '/org/$orgId/video-studio/review/$reviewId'
+      path: '/video-studio/review/$reviewId'
+      fullPath: '/org/$orgId/video-studio/review/$reviewId'
+      preLoaderRoute: typeof OrgOrgIdVideoStudioReviewReviewIdRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/settings_/devices/phones/$phoneId': {
       id: '/org/$orgId/settings_/devices/phones/$phoneId'
       path: '/settings/devices/phones/$phoneId'
@@ -1893,6 +1933,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdKanbanIndexRoute: typeof OrgOrgIdKanbanIndexRoute
   OrgOrgIdReviewIndexRoute: typeof OrgOrgIdReviewIndexRoute
   OrgOrgIdThreadsIndexRoute: typeof OrgOrgIdThreadsIndexRoute
+  OrgOrgIdVideoStudioIndexRoute: typeof OrgOrgIdVideoStudioIndexRoute
   OrgOrgIdAgentsAgentIdMemoryRoute: typeof OrgOrgIdAgentsAgentIdMemoryRoute
   OrgOrgIdDmAgentAgentIdRoute: typeof OrgOrgIdDmAgentAgentIdRoute
   OrgOrgIdDmPersonUserIdRoute: typeof OrgOrgIdDmPersonUserIdRoute
@@ -1901,6 +1942,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdSettingsDevicesAndroidSetupRoute: typeof OrgOrgIdSettingsDevicesAndroidSetupRoute
   OrgOrgIdSettingsDevicesIphoneSetupRoute: typeof OrgOrgIdSettingsDevicesIphoneSetupRoute
   OrgOrgIdSettingsRolesRoleIdRoute: typeof OrgOrgIdSettingsRolesRoleIdRoute
+  OrgOrgIdVideoStudioReviewReviewIdRoute: typeof OrgOrgIdVideoStudioReviewReviewIdRoute
   OrgOrgIdAgentsAgentIdIndexRoute: typeof OrgOrgIdAgentsAgentIdIndexRoute
   OrgOrgIdSettingsDevicesPhonesPhoneIdRoute: typeof OrgOrgIdSettingsDevicesPhonesPhoneIdRoute
 }
@@ -1950,6 +1992,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdKanbanIndexRoute: OrgOrgIdKanbanIndexRoute,
   OrgOrgIdReviewIndexRoute: OrgOrgIdReviewIndexRoute,
   OrgOrgIdThreadsIndexRoute: OrgOrgIdThreadsIndexRoute,
+  OrgOrgIdVideoStudioIndexRoute: OrgOrgIdVideoStudioIndexRoute,
   OrgOrgIdAgentsAgentIdMemoryRoute: OrgOrgIdAgentsAgentIdMemoryRoute,
   OrgOrgIdDmAgentAgentIdRoute: OrgOrgIdDmAgentAgentIdRoute,
   OrgOrgIdDmPersonUserIdRoute: OrgOrgIdDmPersonUserIdRoute,
@@ -1961,6 +2004,8 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdSettingsDevicesIphoneSetupRoute:
     OrgOrgIdSettingsDevicesIphoneSetupRoute,
   OrgOrgIdSettingsRolesRoleIdRoute: OrgOrgIdSettingsRolesRoleIdRoute,
+  OrgOrgIdVideoStudioReviewReviewIdRoute:
+    OrgOrgIdVideoStudioReviewReviewIdRoute,
   OrgOrgIdAgentsAgentIdIndexRoute: OrgOrgIdAgentsAgentIdIndexRoute,
   OrgOrgIdSettingsDevicesPhonesPhoneIdRoute:
     OrgOrgIdSettingsDevicesPhonesPhoneIdRoute,
