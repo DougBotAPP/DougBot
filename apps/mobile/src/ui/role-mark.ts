@@ -1,5 +1,5 @@
 import { bodyTones, toneAt } from "@dougbot/ui/agent/engine";
-import { ICON_NAMES, type IconName } from "./icons.data";
+import { ICONS, type IconName } from "./icons.data";
 
 /**
  * Dither cells and icon size for a role mark `size` points wide: the web's (`packages/ui` RoleMark), the icon at most
@@ -20,8 +20,7 @@ export function roleMarkFit(size: number) {
 }
 
 /** The icon a mark draws: the role's when the phone has it, else the shield (the server's default). */
-export const roleMarkIcon = (icon: string): IconName =>
-  (ICON_NAMES as readonly string[]).includes(icon) ? (icon as IconName) : "shield";
+export const roleMarkIcon = (icon: string): IconName => (Object.hasOwn(ICONS, icon) ? (icon as IconName) : "shield");
 
 const tonePaths = new Map<string, { fill: string; d: string }[]>();
 

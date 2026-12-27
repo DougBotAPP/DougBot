@@ -304,22 +304,37 @@ export function thinPoints(points: readonly number[], min: number, max = STROKE_
   const n = Math.floor(points.length / 2) * 2;
   if (n === 0) return [];
   let step = Math.max(0, min);
+  const lastIdx = n - 2;
   for (let round = 0; round < 24; round++) {
-    const kept: number[] = [points[0] as number, points[1] as number];
-    for (let i = 2; i < n; i += 2) {
+    let lx = points[0] as number;
+    let ly = points[1] as number;
+    const kept: number[] = [lx, ly];
+    const stepSq = step * step;
+    let overflow = kept.length > max;
+    for (let i = 2; i < n && !overflow; i += 2) {
       const x = points[i] as number;
       const y = points[i + 1] as number;
-      const lx = kept[kept.length - 2] as number;
-      const ly = kept[kept.length - 1] as number;
-      const last = i === n - 2;
-      if (Math.hypot(x - lx, y - ly) >= step) kept.push(x, y);
-      else if (last && (x !== lx || y !== ly)) {
+      const dx = x - lx;
+      const dy = y - ly;
+      if (dx * dx + dy * dy >= stepSq) {
+        kept.push(x, y);
+        lx = x;
+        ly = y;
+        if (kept.length > max) overflow = true;
+      } else if (i === lastIdx && (x !== lx || y !== ly)) {
         // The finger's last place replaces the last one kept (too close to keep both).
-        if (kept.length > 2) kept.splice(kept.length - 2, 2, x, y);
-        else kept.push(x, y);
+        if (kept.length > 2) {
+          kept[kept.length - 2] = x;
+          kept[kept.length - 1] = y;
+        } else {
+          kept.push(x, y);
+          if (kept.length > max) overflow = true;
+        }
+        lx = x;
+        ly = y;
       }
     }
-    if (kept.length <= max) return kept;
+    if (!overflow) return kept;
     step = Math.max(step * 2, 1);
   }
   return points.slice(0, Math.min(max, n));

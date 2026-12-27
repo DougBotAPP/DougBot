@@ -108,19 +108,24 @@ export function useSetLevels() {
 
 /** A long action's line while it runs ("Baixando a skill…" → "Lendo os arquivos…"); undefined otherwise. */
 export function useStepText(active: boolean, steps: string[]): string | undefined {
-  const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const count = steps.length;
+  const [step, setStep] = useState(0);
   useEffect(() => {
-    if (!active) {
-      setSince(null);
-      return;
-    }
+    setStep(0);
+    if (!active || count <= 1) return;
     const start = Date.now();
-    setSince(start);
-    setNow(start);
-    const timer = setInterval(() => setNow(Date.now()), 500);
+    const last = count - 1;
+    let current = 0;
+    const timer = setInterval(() => {
+      const next = stepAt(start, Date.now(), count);
+      if (next !== current) {
+        current = next;
+        setStep(next);
+      }
+      if (next >= last) clearInterval(timer);
+    }, 500);
     return () => clearInterval(timer);
-  }, [active]);
-  if (!active || since === null || steps.length === 0) return undefined;
-  return steps[stepAt(since, now, steps.length)];
+  }, [active, count]);
+  if (!active || count === 0) return undefined;
+  return steps[Math.min(step, count - 1)];
 }

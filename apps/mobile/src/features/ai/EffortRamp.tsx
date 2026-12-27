@@ -14,6 +14,7 @@ import { haptics, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { effortReach, effortStep } from "./effort";
 
 const HEIGHT = 46;
+const BAR_GAP = 6;
 const FILL_SPRING = { stiffness: 220, damping: 22, mass: 1 };
 
 /**
@@ -153,7 +154,9 @@ export function EffortRamp({
           }}
         >
           {width > 0
-            ? levels.map((e, i) => <EffortBar key={e} i={i} steps={STEPS} pos={pos} fill={fill} off={colors.line} />)
+            ? levels.map((e, i) => (
+                <EffortBar key={e} i={i} steps={STEPS} pos={pos} track={track} fill={fill} off={colors.line} />
+              ))
             : null}
         </Animated.View>
       </GestureDetector>
@@ -188,17 +191,27 @@ function EffortBar({
   i,
   steps,
   pos,
+  track,
   fill,
   off,
 }: {
   i: number;
   steps: number;
   pos: SharedValue<number>;
+  track: SharedValue<number>;
   fill: string;
   off: string;
 }) {
   const height = Math.round(HEIGHT * (0.3 + (0.7 * i) / Math.max(1, steps - 1)));
-  const inner = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, pos.value - i)) * 100}%` }));
+  // Left-anchored GPU scaleX via translateX + scaleX, avoiding Yoga width% layout passes on every frame.
+  const inner = useAnimatedStyle(() => {
+    const frac = Math.max(0, Math.min(1, pos.value - i));
+    const barW = Math.max(0, (track.value - BAR_GAP * Math.max(0, steps - 1)) / Math.max(1, steps));
+    return {
+      opacity: frac > 0 ? 1 : 0,
+      transform: [{ translateX: ((frac - 1) * barW) / 2 }, { scaleX: frac }],
+    };
+  });
   return (
     <View style={[styles.bar, { height, backgroundColor: off }]}>
       <Animated.View style={[styles.barFill, { backgroundColor: fill }, inner]} />
@@ -262,9 +275,9 @@ const styles = StyleSheet.create({
   off: { opacity: 0.55 },
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
   bold: { fontWeight: "600" },
-  track: { height: HEIGHT, flexDirection: "row", alignItems: "flex-end", gap: 6 },
+  track: { height: HEIGHT, flexDirection: "row", alignItems: "flex-end", gap: BAR_GAP },
   bar: { flex: 1, borderRadius: 8, overflow: "hidden" },
-  barFill: { height: "100%", borderRadius: 8 },
+  barFill: { width: "100%", height: "100%", borderRadius: 8 },
   names: { flexDirection: "row", marginTop: -2 },
   name: { flex: 1, alignItems: "center", paddingVertical: 6 },
   pressed: { opacity: 0.6 },

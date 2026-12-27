@@ -346,20 +346,22 @@ export function AppLockPage() {
         </>
       ) : null}
 
-      <PinFlowModal
-        visible={pinFlow !== null}
-        title={pinFlowTitle}
-        subtitle={pinFlowSubtitle}
-        value={pinInput}
-        error={pinError}
-        busy={pinBusy}
-        onChange={(next) => {
-          setPinInput(next);
-          if (pinError) setPinError(null);
-        }}
-        onComplete={(entered) => void handlePinFlowComplete(entered)}
-        onCancel={closePinFlow}
-      />
+      {pinFlow !== null ? (
+        <PinFlowModal
+          visible
+          title={pinFlowTitle}
+          subtitle={pinFlowSubtitle}
+          value={pinInput}
+          error={pinError}
+          busy={pinBusy}
+          onChange={(next) => {
+            setPinInput(next);
+            if (pinError) setPinError(null);
+          }}
+          onComplete={(entered) => void handlePinFlowComplete(entered)}
+          onCancel={closePinFlow}
+        />
+      ) : null}
     </Page>
   );
 }
@@ -388,6 +390,7 @@ function PinFlowModal({
   const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  if (!visible) return null;
   return (
     <Modal
       visible={visible}

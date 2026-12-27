@@ -131,8 +131,19 @@ export function taskSubline(
 }
 
 /** "Terminadas hoje", the latest first. */
-export const endedLatestFirst = (ended: readonly EndedTask[]) =>
-  [...ended].sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt));
+export function endedLatestFirst(ended: readonly EndedTask[]): EndedTask[] {
+  const n = ended.length;
+  if (n <= 1) return [...ended];
+  const keyed = new Array<{ item: EndedTask; ts: number }>(n);
+  for (let i = 0; i < n; i++) {
+    const item = ended[i] as EndedTask;
+    keyed[i] = { item, ts: Date.parse(item.finishedAt) };
+  }
+  keyed.sort((a, b) => b.ts - a.ts);
+  const out = new Array<EndedTask>(n);
+  for (let i = 0; i < n; i++) out[i] = (keyed[i] as { item: EndedTask }).item;
+  return out;
+}
 
 /** One agent's tasks now: its DM header's count and its tasks screen (ADR 0128). */
 export interface AgentTaskView {

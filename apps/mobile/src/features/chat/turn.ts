@@ -172,6 +172,32 @@ export function withContinued(meta: Record<string, unknown> | undefined, newRunI
 
 /** What a call printed, as one text: its end when long (the open line shows the newest output). */
 export function outputTail(output: readonly { text: string }[], max = 2000): string {
-  const text = output.map((o) => o.text).join("");
-  return text.length > max ? `…${text.slice(text.length - max + 1)}` : text;
+  if (max < 0) return "…";
+  if (output.length === 0) return "";
+  // Walk backward so megabytes of discarded prefix are never concatenated.
+  const need = Math.max(0, max - 1);
+  let total = 0;
+  const parts: string[] = [];
+  for (let i = output.length - 1; i >= 0; i--) {
+    const chunk = output[i]?.text ?? "";
+    if (chunk.length === 0) continue;
+    const prev = total;
+    total += chunk.length;
+    if (total > max) {
+      if (prev > need) {
+        // Already collected `max` chars (one too many once "…" is prepended): drop the earliest char.
+        const last = parts[parts.length - 1] as string;
+        parts[parts.length - 1] = last.slice(prev - need);
+      } else {
+        const rem = need - prev;
+        if (rem > 0) parts.push(chunk.slice(chunk.length - rem));
+      }
+      parts.push("…");
+      parts.reverse();
+      return parts.join("");
+    }
+    parts.push(chunk);
+  }
+  parts.reverse();
+  return parts.join("");
 }

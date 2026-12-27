@@ -14,7 +14,7 @@ import {
   WEBHOOK_PROVIDER_NAMES,
   webhookTestState,
 } from "@dougbot/client/lib/routine-webhooks";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -27,6 +27,35 @@ import { useColors, useOrgId } from "../shared/hooks";
 /** Repositories offered to pick before typing one: the ones pushed to last. */
 const QUICK_REPOS = 5;
 
+/** Single-pass O(N) selection of the most recently updated repositories by ISO timestamp (stable on ties). */
+export function topQuickRepos<R extends { updatedAt?: string | null }>(
+  accounts: readonly { repositories: readonly R[] }[] | undefined,
+  limit = QUICK_REPOS,
+): R[] {
+  if (!accounts || limit <= 0) return [];
+  const top: R[] = [];
+  const topAt: string[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    const repos = accounts[i]?.repositories;
+    if (!repos) continue;
+    for (let j = 0; j < repos.length; j++) {
+      const repo = repos[j] as R;
+      const at = repo.updatedAt ?? "";
+      const len = top.length;
+      if (len === limit && at <= (topAt[len - 1] as string)) continue;
+      let pos = len < limit ? len : limit - 1;
+      while (pos > 0 && (topAt[pos - 1] as string) < at) {
+        top[pos] = top[pos - 1] as R;
+        topAt[pos] = topAt[pos - 1] as string;
+        pos--;
+      }
+      top[pos] = repo;
+      topAt[pos] = at;
+    }
+  }
+  return top;
+}
+
 /**
  * The web's webhook setup of a GitHub, Sentry or Frame.io event routine, for the phone: whether the service already sends its
  * events, and for who sets webhooks up, the webhook made on the spot, what to paste where, GitHub's in one tap when
@@ -37,7 +66,7 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   const c = useColors();
   const orgId = useOrgId();
   const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [polling, setPolling] = useState(false);
   const query = useWebhookSetup(orgId, provider, polling);
   const action = useWebhookSetupAction(orgId, provider);
@@ -58,10 +87,11 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
     return () => clearInterval(timer);
   }, [testing]);
   const [more, setMore] = useState(false);
-  const test = () => {
-    setNow(Date.now());
-    setSince(Date.now());
-  };
+  const test = useCallback(() => {
+    const at = Date.now();
+    setNow(at);
+    setSince(at);
+  }, []);
   const status =
     state === "working"
       ? t("routines.setup.working", { provider: name })
@@ -132,7 +162,7 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   );
 }
 
-function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => void }) {
+const GitHubSteps = memo(function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => void }) {
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -141,10 +171,7 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
   const action = useWebhookSetupAction(orgId, "github");
   const [repo, setRepo] = useState("");
   const link = githubHookLink(repo);
-  const quick = (repos.data?.accounts ?? [])
-    .flatMap((a) => a.repositories)
-    .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
-    .slice(0, QUICK_REPOS);
+  const quick = useMemo(() => topQuickRepos(repos.data?.accounts, QUICK_REPOS), [repos.data?.accounts]);
   const add = () =>
     action.mutate(
       { type: "repo", repo },
@@ -214,10 +241,16 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
       <GroupedFooter>{t("routines.setup.github.events")}</GroupedFooter>
     </>
   );
-}
+});
 
 /** Sentry and Frame.io sign with a secret of their own: the webhook is made there, its secret pasted back here. */
-function PastedSecretSteps({ provider, setup }: { provider: Exclude<WebhookProvider, "github">; setup: WebhookSetup }) {
+const PastedSecretSteps = memo(function PastedSecretSteps({
+  provider,
+  setup,
+}: {
+  provider: Exclude<WebhookProvider, "github">;
+  setup: WebhookSetup;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -278,7 +311,7 @@ function PastedSecretSteps({ provider, setup }: { provider: Exclude<WebhookProvi
       {action.isError ? <GroupedFooter>{errorText(t, action.error)}</GroupedFooter> : null}
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // From the top: the status wraps, and its first line sits at the mark's middle (5 points down).

@@ -1,7 +1,15 @@
-import { useArchivedChannels, useChannelCard, useChannels, useJoinChannel, useUnarchiveChannel } from "@dougbot/client";
+import {
+  type Channel,
+  useArchivedChannels,
+  useChannelCard,
+  useChannels,
+  useJoinChannel,
+  useUnarchiveChannel,
+} from "@dougbot/client";
 import { joinable } from "@dougbot/client/lib/channel-access";
-import { channelCardFacts, resolveChannelRef } from "@dougbot/client/lib/channel-refs";
+import { channelCardFacts } from "@dougbot/client/lib/channel-refs";
 import { errorText } from "@dougbot/client/lib/errors";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { Button, Icon, Text, useToast } from "@/ui";
@@ -11,19 +19,66 @@ import { useColors, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { useSheetIfAny } from "../shared/SheetHost";
 
+interface ChannelIndex {
+  byId: Map<string, Channel>;
+  byName: Map<string, Channel>;
+}
+
+const EMPTY_CHANNELS: readonly Channel[] = [];
+const channelIndexCache = new WeakMap<readonly Channel[], ChannelIndex>();
+
+function getChannelIndex(channels: readonly Channel[]): ChannelIndex {
+  let index = channelIndexCache.get(channels);
+  if (!index) {
+    const byId = new Map<string, Channel>();
+    const byName = new Map<string, Channel>();
+    for (let i = 0; i < channels.length; i++) {
+      const ch = channels[i] as Channel;
+      if (!byId.has(ch.id)) byId.set(ch.id, ch);
+      const lower = ch.name.toLowerCase();
+      if (!byName.has(lower)) byName.set(lower, ch);
+    }
+    index = { byId, byName };
+    channelIndexCache.set(channels, index);
+  }
+  return index;
+}
+
+/** O(1) WeakMap-indexed equivalent of `resolveChannelRef` for a workspace's channels array. */
+export function resolveIndexedChannelRef(
+  name: string,
+  refs: Record<string, string> | undefined,
+  channels: readonly Channel[],
+): { id: string; known: Channel | null } | null {
+  const key = name.toLowerCase();
+  const { byId, byName } = getChannelIndex(channels);
+  const id = refs?.[key];
+  if (id) return { id, known: byId.get(id) ?? null };
+  const known = byName.get(key);
+  return known ? { id: known.id, known } : null;
+}
+
 /**
  * `#name` in a message (the web's `ChannelRef`): a tap opens the channel it means, a long press shows its card
  * (topic, counts, Join or Open). A channel the viewer can't see stays the text as written; an archived one is
  * struck through and says so.
  */
-export function ChannelRefText({ name, text, refs }: { name: string; text: string; refs?: Record<string, string> }) {
+export const ChannelRefText = memo(function ChannelRefText({
+  name,
+  text,
+  refs,
+}: {
+  name: string;
+  text: string;
+  refs?: Record<string, string>;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const orgId = useOrgId();
   const sheet = useSheetIfAny();
-  const channels = useChannels(orgId).data ?? [];
-  const ref = resolveChannelRef(name, refs, channels);
+  const channels = useChannels(orgId).data ?? EMPTY_CHANNELS;
+  const ref = resolveIndexedChannelRef(name, refs, channels);
   const lookup = useChannelCard(orgId, ref?.id ?? "", Boolean(ref && !ref.known));
   if (!ref || (!ref.known && !lookup.data)) return <RNText>{text}</RNText>;
   const shown = ref.known?.name ?? lookup.data?.name ?? name;
@@ -59,7 +114,7 @@ export function ChannelRefText({ name, text, refs }: { name: string; text: strin
       #{shown}
     </RNText>
   );
-}
+});
 
 /**
  * A channel's card in a sheet: what it is, who is in it, and Join or Open (the web's hover card); an archived one, Restaurar
