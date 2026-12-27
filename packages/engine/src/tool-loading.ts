@@ -1,4 +1,5 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
+import { cachesEnabled } from "./cache";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
@@ -7,13 +8,16 @@ import { tunedBar } from "./jev-tuning";
 import { type Judge, judgeIsCalibrated } from "./judge";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
+import { cacheLifeMs } from "./prompt-cache-ttl";
+import { isPrefixHashes } from "./prompt-prefix";
 import { isPanelSession, mainTimelineSql } from "./run-scope";
-import type { AgentRun } from "./runs";
-import { previousThreadRun } from "./thread-previous-run";
+import { type AgentRun, lastRunStepAt } from "./runs";
+import { type PreviousThreadRun, previousThreadRun } from "./thread-previous-run";
 import {
   CORE_GROUPS,
   deferrableGroups,
   FIND_DEFAULT,
+  isCore,
   queryNames,
   type ToolGroup,
   toolGroupKey,
@@ -532,23 +536,77 @@ export const wordGroups = (message: string): (keyof typeof WORD_GROUPS)[] => [
     : []),
 ];
 
+const UUIDV7_PREFIX = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-/i;
+
+function uuidV7Ms(id: string): number | null {
+  const m = UUIDV7_PREFIX.exec(id);
+  if (!m?.[1] || !m[2]) return null;
+  const ms = Number.parseInt(m[1] + m[2], 16);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /**
- * Keep groups used in the previous run here (ADR 0043). A matching request may also bring back
- * one small group used successfully across recent runs of this session. Other groups stay discoverable.
+ * Whether the previous run in this conversation still has a warm API prompt-cache prefix (`cacheLifeMs`).
+ * Uses `options.at` or the auto-model pick's timestamp when available, falling back to the UUIDv7 creation time of
+ * `previous.id` (when UUIDv7).
+ */
+export function hasWarmPrefix(
+  previous: Pick<PreviousThreadRun, "id" | "prefix" | "pick"> | null | undefined,
+  options: { model?: string; cacheTtl?: "1h"; at?: number; now?: number } = {},
+): boolean {
+  if (!previous || !isPrefixHashes(previous.prefix)) return false;
+  const at = options.at ?? previous.pick?.at ?? uuidV7Ms(previous.id);
+  if (at === null) return false;
+  const since = (options.now ?? Date.now()) - at;
+  const lifeMs = cacheLifeMs(previous.pick?.apiModel ?? options.model, options.cacheTtl);
+  return since >= 0 && since < lifeMs;
+}
+
+/**
+ * Checks whether `previous` has a warm API prompt-cache prefix, consulting the in-process step-write timestamp hint
+ * (`lastRunStepAt`) when caches are enabled and falling back to a primary-key timestamp read for cross-worker or
+ * pinned-model runs whose `pick` is null.
+ */
+export async function isPreviousPrefixWarm(
+  db: Database,
+  previous: Pick<PreviousThreadRun, "id" | "prefix" | "pick"> | null | undefined,
+  options: { model?: string; cacheTtl?: "1h"; now?: number } = {},
+): Promise<boolean> {
+  if (!previous || !isPrefixHashes(previous.prefix)) return false;
+  const knownAt =
+    previous.pick?.at ?? (cachesEnabled() ? lastRunStepAt(previous.id) : undefined) ?? uuidV7Ms(previous.id);
+  if (knownAt !== null) return hasWarmPrefix(previous, { ...options, at: knownAt });
+  const [row] = await db
+    .select({ finishedAt: schema.agentRuns.finishedAt, updatedAt: schema.agentRuns.updatedAt })
+    .from(schema.agentRuns)
+    .where(eq(schema.agentRuns.id, previous.id))
+    .limit(1);
+  const at = (row?.finishedAt ?? row?.updatedAt)?.getTime();
+  return at !== undefined && hasWarmPrefix(previous, { ...options, at });
+}
+
+/**
+ * Keep groups used in the previous run here (ADR 0043). With `skipCore`, tools already present in
+ * the core catalog (`isCore`) do not pull in non-core sibling tools (e.g. `search_wiki` will not
+ * load `create_wiki_page`/`update_wiki_page` and bust the prompt cache). A matching request may also
+ * bring back one small group used successfully across recent runs of this session. Other groups stay
+ * discoverable.
  */
 export async function keptToolGroups(
   db: Database,
   run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
   previousRead = previousThreadRun(db, run, { model: false }),
-  request = "",
+  options?: string | { request?: string; skipCore?: boolean },
 ): Promise<string[]> {
   const previous = await previousRead;
   if (!previous) return [];
+  const request = typeof options === "string" ? options : (options?.request ?? "");
+  const skipCore = typeof options === "string" ? false : Boolean(options?.skipCore);
   const names = new Set(previous.tools);
-  const kept = [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter(
-    (k) => !CORE_GROUPS.has(k),
-  );
+  const kept = [
+    ...new Set(tools.filter((t) => names.has(t.name) && !(skipCore && isCore(t))).map(toolGroupKey)),
+  ].filter((k) => !CORE_GROUPS.has(k));
   if (request && previous.successes) {
     const group = recurringGroup(request, previous.successes, deferrableGroups(tools), kept);
     if (group) kept.push(group);

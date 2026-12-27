@@ -669,6 +669,7 @@ import {
   asksFromChatOnly,
   chooseToolGroups,
   comparesRecords,
+  isPreviousPrefixWarm,
   keptToolGroups,
   localCheckRequest,
   namedAppGroup,
@@ -3244,22 +3245,29 @@ async function executeRunInner(
           // A complete, single-record lookup may include two field names
           // and a second sentence specifying only the output format.
           (simpleAppLookup(question) ? app || readHint() : shortAnswer && readHint()?.exact);
-        const [recent, kept, live, waits] = await Promise.all([
+        const prevRead = previousRun();
+        const [recent, prev, kept, live, waits] = await Promise.all([
           !judge || quick || chatOnly || lookup || checks ? null : recentMessages(),
-          keptToolGroups(db, run, granted, previousRun(), quick || chatOnly || lookup || checks ? "" : question).catch(
-            () => [] as string[],
-          ),
+          prevRead,
+          keptToolGroups(db, run, granted, prevRead, {
+            request: quick || chatOnly || lookup || checks ? "" : question,
+            skipCore: true,
+          }).catch(() => [] as string[]),
           // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
           // it (ADR 0196 §6, ADR 0199).
           carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
           approvalWaits(db, run.orgId, run.channelId).catch(() => true),
         ]);
+        // Keep `tools[]` prefix-stable on warm turns: skip speculative regex-only groups (on-demand `use_tool` still
+        // reaches them without busting the cached `tools + system + messages` prefix), and never load `approvals` when
+        // no approval is waiting (`waits` already loads it when one is).
+        const warmPrefix = await isPreviousPrefixWarm(db, prev, { model: agent.model, cacheTtl }).catch(() => false);
         const keep = [
           ...kept,
           ...(app && !kept.includes(app) ? [app] : []),
           ...(live ? [LIVE_FILES_GROUP] : []),
-          ...(!supplied && judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
-          ...(supplied ? [] : wordGroups(trigger?.body ?? "")),
+          ...(!supplied && !warmPrefix && judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+          ...(supplied || warmPrefix ? [] : wordGroups(trigger?.body ?? "").filter((g) => g !== "approvals")),
           ...(waits ? [toolGroupKey({ name: DECIDE_APPROVALS_TOOL, scope: "" })] : []),
         ];
         const withAttachments = Array.isArray(trigger?.meta.artifacts)
