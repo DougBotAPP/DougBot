@@ -384,4 +384,108 @@ describe("the desktop as screen text", () => {
     );
     expect(l.address).toBe("desktop://xterm/main");
   });
+
+  test("deep unnamed hidden containers, tooltips above windows, and null-pid window tie-breaking stay exact", () => {
+    const SHOWING = 1 << 25;
+    const ENABLED = (1 << 8) | (1 << 24);
+    const snap: HelperSnapshot = {
+      screen: [1280, 720],
+      ms: 0,
+      windows: [
+        // Lower null-pid window matches the exact same box as a higher pid-matched window -> lower index wins ties!
+        {
+          xid: 10,
+          stack: 0,
+          active: false,
+          override: false,
+          class: ["win0", "Win0"],
+          title: "First",
+          pid: null,
+          box: [10, 40, 500, 400],
+          types: ["normal"],
+        },
+        {
+          xid: 11,
+          stack: 1,
+          active: true,
+          override: false,
+          class: ["win1", "Win1"],
+          title: "Second",
+          pid: 500,
+          box: [600, 40, 500, 400],
+          types: ["normal"],
+        },
+        // Tooltip sitting right on top of Second's buttons must never occlude them.
+        {
+          xid: 12,
+          stack: 2,
+          active: false,
+          override: true,
+          class: ["tip", "Tip"],
+          title: "",
+          pid: 500,
+          box: [600, 40, 500, 400],
+          types: ["tooltip"],
+        },
+      ],
+      apps: [
+        {
+          bus: ":1.10",
+          pid: 500,
+          name: "Win1",
+          nodes: [
+            {
+              path: "/org/a11y/atspi/accessible/1",
+              parent: "/org/a11y/atspi/accessible/root",
+              index: 0,
+              children: 1,
+              role: "frame",
+              name: "Second",
+              states: [SHOWING, 0],
+              ifaces: [],
+              box: [600, 40, 500, 400],
+            },
+            // Unnamed hidden list (box 0x0): child button must stay at depth 1 (not depth 2!).
+            {
+              path: "/org/a11y/atspi/accessible/2",
+              parent: "/org/a11y/atspi/accessible/1",
+              index: 0,
+              children: 1,
+              role: "list",
+              name: "",
+              states: [SHOWING, 0],
+              ifaces: [],
+              box: [0, 0, 0, 0],
+            },
+            {
+              path: "/org/a11y/atspi/accessible/3",
+              parent: "/org/a11y/atspi/accessible/2",
+              index: 0,
+              children: 1,
+              role: "push button",
+              name: "Save",
+              states: [SHOWING | ENABLED, 0],
+              ifaces: ["Action"],
+              box: [620, 80, 80, 30],
+            },
+            // Echoing child label inside the button must be suppressed.
+            {
+              path: "/org/a11y/atspi/accessible/4",
+              parent: "/org/a11y/atspi/accessible/3",
+              index: 0,
+              children: 0,
+              role: "label",
+              name: "Save",
+              states: [SHOWING, 0],
+              ifaces: [],
+              box: [625, 85, 60, 20],
+            },
+          ],
+        },
+      ],
+    };
+    const l = look(snap);
+    expect(l.snapshot).toContain('- window "Second" [active, ref=e1]\n  - button "Save" [ref=e2]');
+    expect(l.snapshot).not.toContain('- text "Save"');
+  });
 });

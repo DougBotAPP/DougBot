@@ -131,6 +131,27 @@ class Desktop(unittest.TestCase):
             self.windows.append(window(2000 + i, 1000 + i, ("app", "App")))
         self.assertEqual(len(self.state()["apps"]), k.APPS_MAX)
 
+    def test_mine_is_checked_once_per_unique_pid_in_snapshot(self):
+        calls = []
+        proc = self.fake.proc(others={301})
+        orig_mine = proc.mine
+
+        def counting_mine(pid):
+            calls.append(pid)
+            return orig_mine(pid)
+
+        proc.mine = counting_mine
+        windows = [
+            window(1, 102, ("Thunar", "Thunar")),
+            window(2, 102, ("Thunar", "Thunar")),
+            window(3, 102, ("Thunar", "Thunar")),
+            window(4, 301, ("other", "Other")),
+            window(5, 301, ("other", "Other")),
+        ]
+        state = k.snapshot(windows, proc, CONFIG, HOME)
+        self.assertTrue(state["unkept"])
+        self.assertEqual(calls, [102, 301])
+
 
 class Writing(unittest.TestCase):
     def state(self, n, folder=HOME, browser=False):
@@ -182,6 +203,119 @@ class Files(unittest.TestCase):
         run = subprocess.run([sys.executable, "-I", KEEPER], env=env, capture_output=True, timeout=30)
         self.assertEqual(run.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.dir, ".local", "state", "agentes")))
+
+
+class XWindowsFastPaths(unittest.TestCase):
+    def _make_xwindows(self, events_batches):
+        class FakeX:
+            AnyPropertyType = 0
+            PropertyNotify = 28
+
+        class FakeErr:
+            class XError(Exception):
+                pass
+
+        class FakeProp:
+            def __init__(self, value):
+                self.value = value
+
+        class FakeWin:
+            def __init__(self, xid):
+                self.xid = xid
+
+            def get_full_property(self, atom, _ptype):
+                if atom == 1:
+                    return FakeProp([10, 11, 12])
+                if atom == 2:
+                    return FakeProp([100 + self.xid])
+                if atom == 3:
+                    return FakeProp([99])
+                return None
+
+            def get_wm_class(self):
+                return ("app", "App")
+
+            def get_wm_transient_for(self):
+                return None
+
+        class FakeDisplay:
+            def __init__(self, batches):
+                self.batches = list(batches)
+                self.queue = []
+                self.atom_name_calls = 0
+
+            def intern_atom(self, name):
+                return {"_NET_CLIENT_LIST": 1, "_NET_WM_PID": 2, "_NET_WM_WINDOW_TYPE": 3}[name]
+
+            def create_resource_object(self, _kind, xid):
+                return FakeWin(xid)
+
+            def get_atom_name(self, atom):
+                self.atom_name_calls += 1
+                return "_NET_WM_WINDOW_TYPE_NORMAL"
+
+            def pending_events(self):
+                return len(self.queue)
+
+            def next_event(self):
+                return self.queue.pop(0)
+
+            def push_next_batch(self):
+                if self.batches:
+                    self.queue.extend(self.batches.pop(0))
+                    return True
+                return False
+
+        xw = object.__new__(k.XWindows)
+        xw.X = FakeX
+        xw.error = FakeErr
+        xw.d = FakeDisplay(events_batches)
+        xw.root = FakeWin(0)
+        xw.atoms = {}
+        xw.atom_names = {}
+        xw.client_list = xw.atom("_NET_CLIENT_LIST")
+        return xw
+
+    def test_atom_names_are_cached_across_windows_and_polls(self):
+        xw = self._make_xwindows([])
+        first = xw.windows()
+        second = xw.windows()
+        self.assertEqual(len(first), 3)
+        self.assertEqual(first[0]["types"], ["normal"])
+        self.assertEqual(second[2]["types"], ["normal"])
+        self.assertEqual(xw.d.atom_name_calls, 1)
+
+    def test_wait_ignores_non_client_list_property_events_until_client_list_changes(self):
+        class Ev:
+            def __init__(self, ev_type, atom):
+                self.type = ev_type
+                self.atom = atom
+
+        batches = [
+            [Ev(28, 77), Ev(28, 88)],
+            [Ev(28, 99)],
+            [Ev(28, 77), Ev(28, 1)],  # atom 1 == _NET_CLIENT_LIST
+            [Ev(28, 77)],
+        ]
+        xw = self._make_xwindows(batches)
+        select_calls = 0
+        orig_select = k.select.select
+
+        def fake_select(rlist, _w, _x, _timeout):
+            nonlocal select_calls
+            select_calls += 1
+            if xw.d.push_next_batch():
+                return (rlist, [], [])
+            return ([], [], [])
+
+        k.select.select = fake_select
+        try:
+            xw.wait(5.0)
+        finally:
+            k.select.select = orig_select
+        self.assertEqual(select_calls, 3)
+        # The batch after _NET_CLIENT_LIST was not consumed yet.
+        self.assertEqual(len(xw.d.batches), 1)
 
 
 if __name__ == "__main__":

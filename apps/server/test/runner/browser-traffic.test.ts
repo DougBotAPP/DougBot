@@ -563,3 +563,59 @@ test("a phone is mobile with touch and Chrome on Android of the same version; a 
   const unknown = emulationCommands({ device: "phone", width: 390, height: 844 }, null);
   expect(unknown[2]).toEqual({ method: "Emulation.setUserAgentOverride", params: { userAgent: "" } });
 });
+
+test("CDP pre-filter skips JSON.parse on unhandled events and non-SW responseReceived while preserving all edge cases", () => {
+  const { c, cdp } = counter();
+  cdp.onopen?.();
+  cdp.reply(1); // discovered = true, pending replies = 0
+  cdp.attach("p");
+
+  const origParse = JSON.parse;
+  let parses = 0;
+  JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+    parses++;
+    return origParse(...args);
+  }) as typeof JSON.parse;
+  try {
+    // Unhandled noisy events: zero JSON.parse calls.
+    cdp.event("Network.requestWillBeSent", { requestId: "r1", request: { url: "https://example.com" } }, "p");
+    cdp.event("Network.responseReceivedExtraInfo", { requestId: "r1", headers: { "x-a": "1" } }, "p");
+    cdp.event("Network.resourceChangedPriority", { requestId: "r1", newPriority: "High" }, "p");
+    // Non-SW Network.responseReceived (both explicit false and omitted): zero JSON.parse calls.
+    cdp.event(
+      "Network.responseReceived",
+      { requestId: "r1", response: { status: 200, fromServiceWorker: false } },
+      "p",
+    );
+    cdp.event("Network.responseReceived", { requestId: "r2", response: { status: 200 } }, "p");
+    expect(parses).toBe(0);
+
+    // Spoofed `"fromServiceWorker":false` inside a header before real `fromServiceWorker: true` still parses and marks SW!
+    cdp.event(
+      "Network.responseReceived",
+      {
+        requestId: "r3",
+        response: {
+          headers: { "x-note": '"fromServiceWorker":false' },
+          fromServiceWorker: true,
+        },
+      },
+      "p",
+    );
+    expect(parses).toBe(1);
+
+    // Pretty-printed JSON with space after colon still parses and marks SW!
+    cdp.onmessage?.({
+      data: '{"method":"Network.responseReceived","params":{"requestId":"r4","response":{"fromServiceWorker": true}},"sessionId":"p"}',
+    });
+    expect(parses).toBe(2);
+
+    cdp.event("Network.loadingFinished", { requestId: "r1", encodedDataLength: 1000 }, "p");
+    cdp.event("Network.loadingFinished", { requestId: "r2", encodedDataLength: 500 }, "p");
+    cdp.event("Network.loadingFinished", { requestId: "r3", encodedDataLength: 9999 }, "p");
+    cdp.event("Network.loadingFinished", { requestId: "r4", encodedDataLength: 8888 }, "p");
+  } finally {
+    JSON.parse = origParse;
+  }
+  expect(c.take()).toEqual({ up: 0, down: 1500 });
+});

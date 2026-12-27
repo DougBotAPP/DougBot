@@ -63,7 +63,11 @@ export const appArmorRestricts = (fs: ProfileFs = realProfileFs) => fs.read(APPA
 /** Whether AppArmor here refuses pasta a user namespace: it restricts them, and no profile is pasta's. */
 export function pastaRefused(fs: ProfileFs = realProfileFs): boolean {
   if (!appArmorRestricts(fs)) return false;
-  return !fs.list(APPARMOR_DIR).some((name) => PASTA_NAMED.test(fs.read(`${APPARMOR_DIR}/${name}`) ?? ""));
+  // Probe our own profile directly before reading every file in /etc/apparmor.d.
+  if (PASTA_NAMED.test(fs.read(`${APPARMOR_DIR}/${PASTA_PROFILE_NAME}`) ?? "")) return false;
+  return !fs
+    .list(APPARMOR_DIR)
+    .some((name) => name !== PASTA_PROFILE_NAME && PASTA_NAMED.test(fs.read(`${APPARMOR_DIR}/${name}`) ?? ""));
 }
 
 // ── What a look at the box says ─────────────────────────────────────────────

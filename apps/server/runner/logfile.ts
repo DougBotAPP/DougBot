@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -21,6 +21,7 @@ export function rotatedName(file: string, index: number): string {
 
 export class RotatingFile {
   private size: number | null = null;
+  private fd: number | null = null;
 
   constructor(
     readonly file: string,
@@ -54,11 +55,30 @@ export class RotatingFile {
       }
     }
     if (this.size > 0 && this.size + bytes > this.maxBytes) this.rotate();
-    appendFileSync(this.file, text, { mode: 0o600 });
+    if (this.fd === null) this.fd = openSync(this.file, "a", 0o600);
+    try {
+      writeSync(this.fd, text);
+    } catch (err) {
+      this.close();
+      throw err;
+    }
     this.size += bytes;
   }
 
+  close() {
+    this.size = null;
+    if (this.fd === null) return;
+    const fd = this.fd;
+    this.fd = null;
+    try {
+      closeSync(fd);
+    } catch {
+      // already closed
+    }
+  }
+
   private rotate() {
+    this.close();
     rmSync(rotatedName(this.file, this.keep - 1), { force: true });
     for (let i = this.keep - 2; i >= 0; i--) {
       try {

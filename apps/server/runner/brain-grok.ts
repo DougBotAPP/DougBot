@@ -409,14 +409,22 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
       signal: opts.signal,
       onLine(line) {
         if (final) return;
-        const ev = brainJsonLine(line);
-        if (!ev) return;
-        if (input.chat) {
+        if (
+          input.chat &&
+          (!sawInit ||
+            line.includes("tool_use") ||
+            line.includes("content_block_start") ||
+            line.includes('"init"') ||
+            line.includes("\\u"))
+        ) {
+          const ev = brainJsonLine(line);
+          if (!ev) return;
           const breach = grokChatBreach(ev, sawInit);
           if (breach) return breach;
+          if (ev.type === "system" && ev.subtype === "init") sawInit = true;
         }
-        if (ev.type === "system" && ev.subtype === "init") sawInit = true;
         const parsed = parser.push(line);
+        if (parsed.turnStart) sawInit = true;
         if (parser.session) opts.chats.set(chatKey, parser.session);
         for (const event of parsed.events as CodexBrainEvent[]) {
           if (event.type === "text_delta") {

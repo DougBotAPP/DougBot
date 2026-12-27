@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { claudeBrainArgs } from "../../runner/brain";
@@ -46,4 +46,44 @@ test("skills: only well-formed ones, each a SKILL.md in a plugin the runner owns
     "--plugin-dir",
     "/r/skills/a",
   ]);
+});
+
+test("writeSkillsPlugin skips rewrite on warm identical skills and invalidates on change, deletion, or mutation", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "cli-skills-cache-"));
+  try {
+    const initial = [
+      { slug: "alpha", description: "First", body: "Body A" },
+      { slug: "beta", description: "Second", body: "Body B" },
+    ];
+    const dir = writeSkillsPlugin(root, "agent-cache", initial);
+    expect(dir).not.toBeNull();
+    const pluginJson = path.join(dir ?? "", ".claude-plugin", "plugin.json");
+    const st1 = statSync(pluginJson);
+
+    // Fresh cloned array/objects with byte-identical content hit the warm cache without rewriting plugin.json.
+    const freshCopy = initial.map((s) => ({ slug: `${s.slug}`, description: `${s.description}`, body: `${s.body}` }));
+    expect(writeSkillsPlugin(root, "agent-cache", freshCopy)).toBe(dir);
+    const st2 = statSync(pluginJson);
+    expect(st2.ino).toBe(st1.ino);
+    expect(st2.mtimeMs).toBe(st1.mtimeMs);
+
+    // Mutating caller's input after the write must not poison the cached snapshot.
+    (initial[0] as { body: string }).body = "Mutated in place";
+    expect(writeSkillsPlugin(root, "agent-cache", initial)).toBe(dir);
+    expect(readFileSync(path.join(dir ?? "", "skills", "alpha", "SKILL.md"), "utf8")).toContain("Mutated in place");
+
+    // External deletion of the plugin folder triggers a clean rebuild.
+    rmSync(dir ?? "", { recursive: true, force: true });
+    expect(writeSkillsPlugin(root, "agent-cache", initial)).toBe(dir);
+    expect(existsSync(path.join(dir ?? "", "skills", "beta", "SKILL.md"))).toBe(true);
+
+    // External replacement of plugin.json triggers a rewrite.
+    writeFileSync(pluginJson, "{}\n");
+    rmSync(pluginJson);
+    writeFileSync(pluginJson, '{"name":"tampered"}\n');
+    expect(writeSkillsPlugin(root, "agent-cache", initial)).toBe(dir);
+    expect(JSON.parse(readFileSync(pluginJson, "utf8")).name).toBe("agent-skills");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

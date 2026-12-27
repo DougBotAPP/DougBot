@@ -810,4 +810,16 @@ describe("MacDesktopManager", () => {
       }
     },
   );
+
+  test("mac-desktop-helper openTarget(launch: true) probes target.app directly across roots with strict validation", async () => {
+    const swift = await Bun.file(join(import.meta.dir, "../../runner/mac-desktop-helper.swift")).text();
+    expect(swift).toContain("func applicationURL(named target: String) -> URL?");
+    expect(swift).toContain("guard let app = applicationURL(named: target)");
+    expect(swift).not.toContain("guard let app = applications()[target]");
+    expect(swift).toContain('!target.isEmpty, !target.hasPrefix("."), !target.hasPrefix("-")');
+    expect(swift).toContain('!target.contains("/"), !target.contains(":"), !target.contains("\\n")');
+    expect(swift).toContain('!target.contains("\\r"), !target.contains("\\0")');
+    expect(swift).toContain("expectedName == nil || properties.name == expectedName");
+    expect(swift).toContain("!reservedApps.contains(identifier.lowercased())");
+  });
 });

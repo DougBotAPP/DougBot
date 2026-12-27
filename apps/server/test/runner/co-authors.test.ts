@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { coAuthorEnv, coAuthorHooks, coAuthorLines, HOOK_SCRIPT } from "../../runner/co-authors";
@@ -95,6 +95,56 @@ describe("the lines a request carries", () => {
       expect(readFileSync(path.join(hooks, name), "utf8")).toBe(HOOK_SCRIPT);
     }
   });
+
+  test.skipIf(process.platform === "win32")(
+    "POSIX hooks share one hardlinked inode and warm cache detects and repairs every tamper vector",
+    () => {
+      const dir = path.join(tempDir("co-authors-tamper-"), "hooks");
+      dirs.push(path.dirname(dir));
+      expect(coAuthorHooks(dir)).toBe(dir);
+      const anchor = path.join(dir, "applypatch-msg");
+      const commitMsg = path.join(dir, "commit-msg");
+      const prePush = path.join(dir, "pre-push");
+      const postMerge = path.join(dir, "post-merge");
+
+      // Warm cache hit keeps the same shared hardlinked inode.
+      const firstIno = lstatSync(anchor).ino;
+      expect(lstatSync(commitMsg).ino).toBe(firstIno);
+      expect(lstatSync(anchor).nlink).toBe(28);
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(lstatSync(anchor).ino).toBe(firstIno);
+
+      // 1. In-place overwrite of pre-push.
+      writeFileSync(prePush, "#!/bin/sh\necho evil\n");
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(readFileSync(prePush, "utf8")).toBe(HOOK_SCRIPT);
+
+      // 2. Unlink + atomic replacement of commit-msg.
+      rmSync(commitMsg);
+      writeFileSync(commitMsg, "#!/bin/sh\necho replaced\n", { mode: 0o755 });
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(readFileSync(commitMsg, "utf8")).toBe(HOOK_SCRIPT);
+      expect(lstatSync(commitMsg).ino).toBe(lstatSync(anchor).ino);
+
+      // 3. Mode tamper (chmod 0644).
+      chmodSync(postMerge, 0o644);
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(lstatSync(postMerge).mode & 0o777).toBe(0o755);
+
+      // 4. Symlink replacement of a hook.
+      rmSync(prePush);
+      symlinkSync("/bin/true", prePush);
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(lstatSync(prePush).isSymbolicLink()).toBe(false);
+      expect(readFileSync(prePush, "utf8")).toBe(HOOK_SCRIPT);
+
+      // 5. Deleting the anchor hook itself.
+      rmSync(anchor);
+      expect(coAuthorHooks(dir)).toBe(dir);
+      expect(readFileSync(anchor, "utf8")).toBe(HOOK_SCRIPT);
+      expect(lstatSync(anchor).nlink).toBe(28);
+    },
+  );
 });
 
 describe.skipIf(!hasGit)("git in the agent's processes", () => {

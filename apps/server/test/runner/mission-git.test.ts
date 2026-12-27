@@ -229,3 +229,59 @@ test("the GitHub repository is read from any form of the address, never its cred
     expect(githubRepoOf(url)).toBeNull();
   }
 });
+
+test.skipIf(!can)(
+  "changes handles detached HEAD, tracked upstream branch headers, baseBranch advancement, unknown base SHA, unborn repos, and non-git folders",
+  async () => {
+    const { folder, dir, call, base } = await mission();
+
+    // 1. Upstream tracking with [ahead 1] in status -b header still yields clean short branch name.
+    run(dir, "update-ref", "refs/remotes/origin/main", base);
+    run(dir, "branch", "--set-upstream-to=origin/main", BRANCH);
+    write(dir, "frete.ts", "export const limite = 15000;\n");
+    run(dir, "commit", "-qam", "c1");
+    const c1 = out(dir, "rev-parse", "HEAD");
+    const withUpstream = parseMissionGitChanges(await call({ action: "changes", baseBranch: "main" }));
+    expect(withUpstream?.branch).toBe(BRANCH);
+    expect(withUpstream?.head).toBe(c1);
+    expect(withUpstream?.repo).toBe("acme/loja");
+    expect(withUpstream?.commits).toHaveLength(1);
+
+    // 2. When origin/main advances past `base`, baseBranch merge-base wins.
+    run(dir, "update-ref", "refs/remotes/origin/main", c1);
+    write(dir, "frete.ts", "export const limite = 14000;\n");
+    run(dir, "commit", "-qam", "c2");
+    const advanced = parseMissionGitChanges(await call({ action: "changes", base, baseBranch: "main" }));
+    expect(advanced?.commits.map((c) => c.subject)).toEqual(["c2"]);
+
+    // 3. Unknown base SHA falls back cleanly instead of failing.
+    const unknownBase = parseMissionGitChanges(
+      await call({ action: "changes", base: "0".repeat(40), baseBranch: "main" }),
+    );
+    expect(unknownBase?.commits.map((c) => c.subject)).toEqual(["c2"]);
+
+    // 4. Detached HEAD yields empty branch string.
+    run(dir, "checkout", "-q", "--detach", "HEAD");
+    const detached = parseMissionGitChanges(await call({ action: "changes", base }));
+    expect(detached?.branch).toBe("");
+    expect(detached?.head).toBe(out(dir, "rev-parse", "HEAD"));
+
+    // 5. Unborn repo (no commits yet) returns bad_request; non-git folder returns not_git.
+    const unborn = path.join(folder, "unborn");
+    mkdirSync(unborn, { recursive: true });
+    run(unborn, "init", "-q", "-b", "main");
+    expect(
+      await errorCode(() =>
+        missionGit({ folder, agentId: AGENT.id }, { action: "changes", path: "unborn", base } as MissionGitRequest),
+      ),
+    ).toBe("bad_request");
+
+    const plain = path.join(folder, "plain");
+    mkdirSync(plain, { recursive: true });
+    expect(
+      await errorCode(() =>
+        missionGit({ folder, agentId: AGENT.id }, { action: "changes", path: "plain", base } as MissionGitRequest),
+      ),
+    ).toBe("not_git");
+  },
+);

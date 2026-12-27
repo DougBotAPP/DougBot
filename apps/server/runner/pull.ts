@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { open, rename, rm, stat } from "node:fs/promises";
+import { type FileHandle, open, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { MachineReplies } from "@dougbot/adapters/machine-protocol";
 import { errnoCode, RunnerError } from "./errors";
@@ -29,6 +29,16 @@ export interface PullOptions {
 }
 
 const TRY_AGAIN = "Nothing changed there, so it can be tried again.";
+const PULL_WRITE_BUFFER = 256 * 1024;
+
+async function writeAll(file: FileHandle, buf: Uint8Array, length = buf.byteLength) {
+  let offset = 0;
+  while (offset < length) {
+    const { bytesWritten } = await file.write(buf, offset, length - offset);
+    if (bytesWritten <= 0) throw new Error("short write");
+    offset += bytesWritten;
+  }
+}
 
 const isDiskFull = (err: unknown) => ["ENOSPC", "EDQUOT"].includes(errnoCode(err) ?? "");
 const diskFull = () =>
@@ -75,12 +85,31 @@ export async function pullFile(opts: PullOptions): Promise<MachineReplies["pull"
     }
     const hash = createHash("sha256");
     let size = 0;
+    const cap = Math.min(PULL_WRITE_BUFFER, Math.max(0, Math.floor(opts.size) || 0));
+    const buf = cap > 0 ? Buffer.allocUnsafe(cap) : null;
+    let used = 0;
     for await (const chunk of res.body) {
-      size += chunk.byteLength;
+      const len = chunk.byteLength;
+      if (len === 0) continue;
+      size += len;
       if (size > opts.size) throw damaged;
       hash.update(chunk);
-      await file.writeFile(chunk);
+      if (!buf || len >= buf.byteLength) {
+        if (used > 0 && buf) {
+          await writeAll(file, buf, used);
+          used = 0;
+        }
+        await writeAll(file, chunk, len);
+        continue;
+      }
+      if (used + len > buf.byteLength) {
+        await writeAll(file, buf, used);
+        used = 0;
+      }
+      buf.set(chunk, used);
+      used += len;
     }
+    if (used > 0 && buf) await writeAll(file, buf, used);
     const sha256 = hash.digest("hex");
     if (size !== opts.size || (opts.sha256 && opts.sha256.toLowerCase() !== sha256)) throw damaged;
     // Over an existing file: `write` keeps its permissions, and so does this.

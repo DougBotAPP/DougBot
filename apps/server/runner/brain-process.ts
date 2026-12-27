@@ -1,5 +1,4 @@
 import type { EventEmitter } from "node:events";
-import { createInterface } from "node:readline";
 import { StringDecoder } from "node:string_decoder";
 import { killTree } from "./exec";
 import type { ChildProcess } from "./spawn";
@@ -76,15 +75,48 @@ export async function readBrainProcess(child: ChildProcess, opts: BrainProcessOp
   const { signal } = opts;
   const exited = brainExit(child, opts.stderrLimit);
   let breach: string | undefined;
-  const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-  (lines as unknown as EventEmitter).on("line", (line: string) => {
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  const emitLine = (line: string) => {
     if (breach) return;
     const reason = opts.onLine(line);
     if (reason) {
       breach = reason;
       killTree(child, "SIGKILL");
     }
-  });
+  };
+  const onData = (chunk: Buffer | string) => {
+    if (breach) return;
+    const text = pending + (typeof chunk === "string" ? chunk : decoder.write(chunk));
+    let start = 0;
+    let nl = text.indexOf("\n", start);
+    while (nl !== -1) {
+      const end = nl > start && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      emitLine(text.slice(start, end));
+      if (breach) {
+        pending = "";
+        return;
+      }
+      start = nl + 1;
+      nl = text.indexOf("\n", start);
+    }
+    pending = start === 0 ? text : text.slice(start);
+  };
+  const onEnd = () => {
+    if (breach) {
+      pending = "";
+      return;
+    }
+    const tail = pending + decoder.end();
+    pending = "";
+    if (tail.length > 0) {
+      const end = tail.charCodeAt(tail.length - 1) === 13 ? tail.length - 1 : tail.length;
+      emitLine(tail.slice(0, end));
+    }
+  };
+  const stdout = child.stdout;
+  stdout?.on("data", onData);
+  stdout?.on("end", onEnd);
   if (opts.stdin !== undefined) {
     // A CLI that exits before reading the prompt closes the pipe. Its exit says why.
     child.stdin?.on("error", () => {});
@@ -100,13 +132,16 @@ export async function readBrainProcess(child: ChildProcess, opts: BrainProcessOp
   const exit = await exited;
   signal.removeEventListener("abort", abort);
   if (killTimer) clearTimeout(killTimer);
-  lines.close();
+  stdout?.off("data", onData);
+  stdout?.off("end", onEnd);
   return { ...exit, breach };
 }
 
 export function brainJsonLine(line: string): Record<string, unknown> | null {
+  const text = line.trim();
+  if (!text.startsWith("{")) return null;
   try {
-    const event = JSON.parse(line) as unknown;
+    const event = JSON.parse(text) as unknown;
     return event && typeof event === "object" && !Array.isArray(event) ? (event as Record<string, unknown>) : null;
   } catch {
     return null;

@@ -272,3 +272,50 @@ test("this server's own computer: each organization's agents reach only their ow
   expect(own).toBeLessThan(local.indexOf("@services accept"));
   expect(rules).not.toContain("tcp . 41234");
 });
+
+test("trickled HTTP CONNECT and SOCKS5 requests across chunk boundaries preserve early payload and enforce header caps", async () => {
+  const data = fakeData();
+  const proxy = await startEgressProxy({
+    home: home(),
+    lent: () => true,
+    resolve: async () => ["93.184.216.34"],
+    dial: async () => data.socket,
+  });
+  cleanup.push(() => proxy.close());
+
+  // 1. HTTP CONNECT split so `\r\n\r\n` crosses chunk boundaries, with pipelined early payload.
+  const http = connect(proxy.port, "127.0.0.1");
+  cleanup.push(() => http.destroy());
+  let httpReply = "";
+  http.on("data", (d: Buffer) => {
+    httpReply += d.toString("latin1");
+  });
+  const req = "CONNECT shop.example:443 HTTP/1.1\r\nHost: shop.example:443\r\n\r\npipelined!";
+  for (let i = 0; i < req.length; i += 3) {
+    http.write(req.slice(i, i + 3));
+    await Bun.sleep(1);
+  }
+  await until(() => httpReply.includes("200 Connection Established\r\n\r\n"), "trickled HTTP reply");
+  await until(() => Buffer.concat(data.sent).length >= "pipelined!".length, "pipelined early payload");
+  expect(Buffer.concat(data.sent).toString("utf8")).toBe("pipelined!");
+
+  // 2. SOCKS5 greeting + request sent 1 byte at a time.
+  const socks = connect(proxy.port, "127.0.0.1");
+  cleanup.push(() => socks.destroy());
+  const socksGot: Buffer[] = [];
+  socks.on("data", (d: Buffer) => socksGot.push(d));
+  for (const b of [5, 1, 0]) {
+    socks.write(Buffer.from([b]));
+    await Bun.sleep(1);
+  }
+  await until(() => Buffer.concat(socksGot).length >= 2, "trickled SOCKS greeting reply");
+  for (const b of [5, 1, 0, 3, 12, ...Buffer.from("shop.example"), 1, 187]) {
+    socks.write(Buffer.from([b]));
+  }
+  await until(() => Buffer.concat(socksGot).length >= 12, "trickled SOCKS connect reply");
+  expect([...Buffer.concat(socksGot).subarray(0, 4)]).toEqual([5, 0, 5, 0]);
+
+  // 3. Oversized HTTP header (8193..8196 bytes without CRLFCRLF) replies 405 Method Not Allowed.
+  const over = await ask(proxy.port, `CONNECT shop.example:443 HTTP/1.1\r\nX-Pad: ${"a".repeat(8152)}`);
+  expect(over.got()).toStartWith("HTTP/1.1 405");
+});

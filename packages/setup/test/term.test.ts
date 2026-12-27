@@ -175,6 +175,54 @@ describe("the look's pieces", () => {
     expect(run.stdout).toBe("");
     expect(run.stderr).toBe("");
   });
+
+  test("t_say fast path matches fold + sed byte-for-byte across plain, URL, empty, control, and wrapped lines", () => {
+    const refSay = `
+ref_say() {
+  t_m=$1 t_s=$2
+  shift 2
+  printf '%s\\n' "$*" | t_fold | while IFS= read -r t_l; do
+    t_l=\${t_l% }
+    if [ -n "$C_ACC" ] && t_k=$( (printf '%s\\n' "$t_l" | sed -E "s#$T_URL#$C_ACC&$C_OFF$t_s#g") 2>/dev/null); then
+      t_l=$t_k
+    fi
+    if [ -z "$t_l" ]; then printf '%s\\n' "$t_m"; else printf '%s  %s%s%s\\n' "$t_m" "$t_s" "$t_l" "\${t_s:+$C_OFF}"; fi
+    t_m=$T_B
+  done >&"$T_FD"
+}
+run_cases() {
+  fn=$1
+  "$fn" "$C_OK$M_DONE$C_OFF" "" "Short plain status line"
+  "$fn" "$C_OK$M_DONE$C_OFF" "" "Trailing space "
+  "$fn" "$C_OK$M_DONE$C_OFF" "" " "
+  "$fn" "$C_OK$M_DONE$C_OFF" "" ""
+  "$fn" "$C_OK$M_DONE$C_OFF" "$C_DIM" "Visit https://dougbot.app/setup. Or http://127.0.0.1:3000/ok"
+  "$fn" "$T_B" "$C_BOLD" "Line one
+Line two with https://dougbot.app"
+  "$fn" "$T_B" "" "$(printf 'col1\\tcol2\\tcol3')"
+  "$fn" "$T_B" "$C_DIM" "This is a much longer wrapped explanatory line that exceeds eighty columns on a standard terminal window with https://dougbot.app/docs."
+}
+`;
+    for (const [depth, fold] of [
+      [24, 1],
+      [0, 1],
+      [24, 0],
+    ] as const) {
+      const got = spawnSync(
+        "sh",
+        ["-c", `${TERM_SH}\n${refSay}\nt_init 1; T_DEPTH=${depth} T_FOLD=${fold} T_OPEN=1; t_style; run_cases t_say`],
+        { encoding: "utf8" },
+      );
+      const want = spawnSync(
+        "sh",
+        ["-c", `${TERM_SH}\n${refSay}\nt_init 1; T_DEPTH=${depth} T_FOLD=${fold} T_OPEN=1; t_style; run_cases ref_say`],
+        { encoding: "utf8" },
+      );
+      expect(got.status).toBe(0);
+      expect(got.stderr).toBe("");
+      expect(got.stdout).toBe(want.stdout);
+    }
+  });
 });
 
 describe("what each terminal gets", () => {

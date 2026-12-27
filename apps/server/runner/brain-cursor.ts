@@ -498,12 +498,13 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
   const exit = await readBrainProcess(child, {
     signal: opts.signal,
     onLine(line) {
-      const ev = input.chat && brainJsonLine(line);
-      if (ev) {
+      const ev = brainJsonLine(line);
+      if (!ev) return;
+      if (input.chat) {
         const breach = cursorChatBreach(ev);
         if (breach) return breach;
       }
-      for (const event of mapper.line(line)) opts.emit(event);
+      for (const event of mapper.event(ev)) opts.emit(event);
       if (mapper.chat) opts.chats.set(chatKey, mapper.chat);
     },
   });

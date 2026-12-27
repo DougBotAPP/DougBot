@@ -151,18 +151,76 @@ async function must(cwd: string, args: string[], what: string, o?: RunOptions) {
 
 const line = (r: GitResult) => (r.code === 0 ? r.stdout.trim() : "");
 
-/** The mission's folder: a worktree (or checkout) whose top level is that folder, inside the agent's. */
-export async function missionFolder(folder: string, requested: unknown): Promise<string> {
+const CONFIG_LIST_VALUES_ARGS = CONFIG_LIST_ARGS.filter((a) => a !== "--name-only");
+
+interface InspectedFolder {
+  dir: string;
+  indexPath: string;
+  remoteOriginUrl: string;
+  head?: string;
+  given?: string;
+}
+
+/** Validates local/worktree config keys via `unsafeRepoConfig` and extracts `remote.origin.url` in one pass. */
+function inspectRepoConfig(listing: string): { unsafeKey: string | null; remoteOriginUrl: string } {
+  const parts = listing.split("\0");
+  const scopedNames: string[] = [];
+  let remoteOriginUrl = "";
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const scope = parts[i] ?? "";
+    const entry = parts[i + 1] ?? "";
+    const nl = entry.indexOf("\n");
+    const key = nl >= 0 ? entry.slice(0, nl) : entry;
+    if (key === "remote.origin.url" && nl >= 0) remoteOriginUrl = entry.slice(nl + 1).trim();
+    if (scope === "local" || scope === "worktree") scopedNames.push(scope, key);
+  }
+  return {
+    unsafeKey: scopedNames.length > 0 ? unsafeRepoConfig(scopedNames.join("\0")) : null,
+    remoteOriginUrl,
+  };
+}
+
+async function inspectMissionFolder(folder: string, requested: unknown, baseSha?: unknown): Promise<InspectedFolder> {
   const at = await resolveInWorkspace(folder, typeof requested === "string" ? requested : "");
   if (!at.exists) throw new RunnerError("not_found", "The mission's folder is gone");
-  const top = await run(at.abs, ["rev-parse", "--show-toplevel"]);
+  const wantGiven = isSha(baseSha);
+  const revArgs = [
+    "rev-parse",
+    "--show-toplevel",
+    "--git-path",
+    "index",
+    ...(baseSha !== undefined ? ["HEAD^{commit}", ...(wantGiven ? [`${baseSha}^{commit}`] : [])] : []),
+  ];
+  const [rp, listed] = await Promise.all([run(at.abs, revArgs), run(at.abs, CONFIG_LIST_VALUES_ARGS)]);
+  let top = rp;
+  let head: string | undefined;
+  let given: string | undefined;
+  let indexRel = "";
+  let topLine = "";
+  if (rp.code === 0) {
+    const lines = rp.stdout.replace(/\r\n/g, "\n").trimEnd().split("\n");
+    topLine = lines[0] ?? "";
+    indexRel = lines[1] ?? "";
+    if (baseSha !== undefined) {
+      if (isSha(lines[2])) head = lines[2];
+      if (wantGiven && isSha(lines[3])) given = lines[3];
+    }
+  } else if (baseSha !== undefined) {
+    // Missing HEAD or unknown base SHA: fall back to bare top-level + index probe to preserve exact error codes.
+    top = await run(at.abs, ["rev-parse", "--show-toplevel", "--git-path", "index"]);
+    if (top.code === 0) {
+      const lines = top.stdout.replace(/\r\n/g, "\n").trimEnd().split("\n");
+      topLine = lines[0] ?? "";
+      indexRel = lines[1] ?? "";
+    }
+  }
   if (top.code !== 0) {
     if (/not a git repository/i.test(top.stderr)) throw new RunnerError("not_git", "not a git repository");
     throw new RunnerError("bad_request", gitWhy(top, "git couldn't read the folder"));
   }
   let real = "";
   try {
-    real = realpathSync.native(line(top));
+    real = realpathSync.native(topLine.trim());
   } catch {}
   if (!real || !isInside(folder, real)) {
     throw new RunnerError(
@@ -170,26 +228,56 @@ export async function missionFolder(folder: string, requested: unknown): Promise
       "The folder is inside a repository that starts outside the agent's folder",
     );
   }
-  const listed = await run(real, CONFIG_LIST_ARGS);
   if (listed.code !== 0) throw new RunnerError("bad_request", gitWhy(listed, "git couldn't read the config"));
-  const key = unsafeRepoConfig(listed.stdout);
-  if (key) throw new RunnerError("bad_request", unsafeConfigMessage(key));
-  return real;
+  const { unsafeKey, remoteOriginUrl } = inspectRepoConfig(listed.stdout);
+  if (unsafeKey) throw new RunnerError("bad_request", unsafeConfigMessage(unsafeKey));
+  return {
+    dir: real,
+    indexPath: path.resolve(at.abs, indexRel.trim() || ".git/index"),
+    remoteOriginUrl,
+    ...(head ? { head } : {}),
+    ...(given ? { given } : {}),
+  };
 }
 
-/** The commit the changes are counted from. */
-async function baseOf(dir: string, at: MissionGitBase): Promise<string> {
-  const head = line(await run(dir, ["rev-parse", "--verify", "-q", "HEAD^{commit}"]));
-  if (!head) throw new RunnerError("bad_request", "The repository has no commits yet");
-  const given = isSha(at.base) ? line(await run(dir, ["rev-parse", "--verify", "-q", `${at.base}^{commit}`])) : "";
+/** The mission's folder: a worktree (or checkout) whose top level is that folder, inside the agent's. */
+export async function missionFolder(folder: string, requested: unknown): Promise<string> {
+  return (await inspectMissionFolder(folder, requested)).dir;
+}
+
+/** The commit the changes are counted from, together with HEAD. */
+async function baseOf(
+  dir: string,
+  at: MissionGitBase,
+  pre?: Pick<InspectedFolder, "head" | "given">,
+): Promise<{ base: string; head: string }> {
+  const wantGiven = isSha(at.base) && !pre?.given;
   const branch = typeof at.baseBranch === "string" && /^[\w][\w./-]{0,199}$/.test(at.baseBranch) ? at.baseBranch : "";
-  const met = branch ? line(await run(dir, ["merge-base", `refs/remotes/origin/${branch}`, "HEAD"])) : "";
-  if (!given) return met || head;
-  if (!met || met === given) return given;
-  return (await run(dir, ["merge-base", "--is-ancestor", given, met])).code === 0 ? met : given;
+  const [headRes, givenRes, metRes] = await Promise.all([
+    pre?.head ? null : run(dir, ["rev-parse", "--verify", "-q", "HEAD^{commit}"]),
+    wantGiven ? run(dir, ["rev-parse", "--verify", "-q", `${at.base}^{commit}`]) : null,
+    branch ? run(dir, ["merge-base", `refs/remotes/origin/${branch}`, "HEAD"]) : null,
+  ]);
+  const head = pre?.head ?? (headRes ? line(headRes) : "");
+  if (!head) throw new RunnerError("bad_request", "The repository has no commits yet");
+  const given = pre?.given ?? (givenRes ? line(givenRes) : "");
+  const met = metRes ? line(metRes) : "";
+  if (!given) return { base: met || head, head };
+  if (!met || met === given) return { base: given, head };
+  const base = (await run(dir, ["merge-base", "--is-ancestor", given, met])).code === 0 ? met : given;
+  return { base, head };
 }
 
 const nul = (text: string) => text.split("\0").filter(Boolean);
+
+/** Extracts the short branch name from `git status --porcelain=v1 -z -b`'s first `## …` record; empty when detached. */
+function branchFromStatusHeader(header: string): string {
+  const rest = header.startsWith("## ") ? header.slice(3) : "";
+  if (!rest || rest.startsWith("HEAD (no branch)")) return "";
+  const clean = rest.replace(/^(?:No commits yet|Initial commit) on /, "");
+  const dots = clean.indexOf("...");
+  return dots >= 0 ? clean.slice(0, dots) : clean;
+}
 
 /** The paths with changes no commit has, as `git status` names them (a rename is its two paths). */
 async function loosePaths(dir: string, specs: string[]) {
@@ -209,15 +297,48 @@ async function loosePaths(dir: string, specs: string[]) {
   return new Set(nul(r.stdout).map((l) => l.slice(3)));
 }
 
+/** Like `loosePaths`, plus the current branch name from `-b` without a separate `symbolic-ref` spawn. */
+async function loosePathsAndBranch(dir: string, specs: string[]): Promise<{ loose: Set<string>; branch: string }> {
+  const r = await must(
+    dir,
+    [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "-b",
+      "--no-renames",
+      "--untracked-files=all",
+      "--",
+      ...(specs.length ? specs : [":/"]),
+    ],
+    "git status",
+  );
+  const items = nul(r.stdout);
+  const first = items[0] ?? "";
+  const hasHeader = first.startsWith("## ");
+  const branch = hasHeader ? branchFromStatusHeader(first) : "";
+  const loose = new Set<string>();
+  for (let i = hasHeader ? 1 : 0; i < items.length; i++) {
+    loose.add((items[i] as string).slice(3));
+  }
+  return { loose, branch };
+}
+
 /**
  * `work` with an index of its own that holds the folder as it is now, new files included, so a diff sees everything
  * and the real index (what the agent staged) stays as it was.
  */
-async function withWholeIndex<T>(dir: string, specs: string[], work: (env: Record<string, string>) => Promise<T>) {
+async function withWholeIndex<T>(
+  dir: string,
+  specs: string[],
+  work: (env: Record<string, string>) => Promise<T>,
+  indexPath?: string,
+) {
   const tmp = mkdtempSync(path.join(tmpdir(), "dougbot-index-"));
   try {
     const index = path.join(tmp, "index");
-    const real = path.resolve(dir, line(await run(dir, ["rev-parse", "--git-path", "index"])) || ".git/index");
+    const real =
+      indexPath ?? path.resolve(dir, line(await run(dir, ["rev-parse", "--git-path", "index"])) || ".git/index");
     if (existsSync(real)) copyFileSync(real, index);
     const env = { GIT_INDEX_FILE: index };
     await must(dir, ["add", "-A", "--", ...(specs.length ? specs : [":/"])], "git add", { env });
@@ -283,33 +404,47 @@ async function commitsSince(dir: string, base: string): Promise<MissionGitCommit
   });
 }
 
-async function readChanges(dir: string, at: MissionGitBase): Promise<MissionGitChanges> {
-  const [base, specs] = await Promise.all([baseOf(dir, at), commitPathspecs(dir)]);
-  const [loose, raw, commits, head, branch, remote] = await Promise.all([
-    loosePaths(dir, specs),
-    withWholeIndex(dir, specs, (env) => must(dir, [...DIFF, "--raw", "--numstat", "-z", base], "git diff", { env })),
+async function readChanges(info: InspectedFolder, at: MissionGitBase): Promise<MissionGitChanges> {
+  const { dir, indexPath, remoteOriginUrl } = info;
+  const [{ base, head }, specs] = await Promise.all([baseOf(dir, at, info), commitPathspecs(dir)]);
+  const [{ loose, branch }, raw, commits] = await Promise.all([
+    loosePathsAndBranch(dir, specs),
+    withWholeIndex(
+      dir,
+      specs,
+      (env) => must(dir, [...DIFF, "--raw", "--numstat", "-z", base], "git diff", { env }),
+      indexPath,
+    ),
     commitsSince(dir, base),
-    run(dir, ["rev-parse", "HEAD"]),
-    run(dir, ["symbolic-ref", "--short", "-q", "HEAD"]),
-    run(dir, ["config", "--get", "remote.origin.url"]),
   ]);
   const files = parseFiles(raw.stdout, loose);
   return {
-    branch: line(branch),
-    head: line(head),
-    repo: githubRepoOf(line(remote)),
+    branch,
+    head,
+    repo: githubRepoOf(remoteOriginUrl),
     files: files.slice(0, MISSION_GIT_LIMITS.files),
     more: files.length > MISSION_GIT_LIMITS.files,
     commits,
   };
 }
 
-async function readDiff(dir: string, req: Extract<MissionGitRequest, { action: "diff" }>): Promise<MissionGitDiff> {
-  const [base, specs] = await Promise.all([baseOf(dir, req), commitPathspecs(dir)]);
+async function readDiff(
+  info: InspectedFolder,
+  req: Extract<MissionGitRequest, { action: "diff" }>,
+): Promise<MissionGitDiff> {
+  const { dir, indexPath } = info;
+  const [{ base }, specs] = await Promise.all([baseOf(dir, req, info), commitPathspecs(dir)]);
   const only = req.file === undefined ? [] : ["--", `:(top,literal)${normalizeRequestPath(req.file)}`];
   const max = req.file === undefined ? MISSION_GIT_LIMITS.patch : MISSION_GIT_LIMITS.filePatch;
-  const r = await withWholeIndex(dir, specs, (env) =>
-    must(dir, [...DIFF, "--unified=3", "--src-prefix=a/", "--dst-prefix=b/", base, ...only], "git diff", { env, max }),
+  const r = await withWholeIndex(
+    dir,
+    specs,
+    (env) =>
+      must(dir, [...DIFF, "--unified=3", "--src-prefix=a/", "--dst-prefix=b/", base, ...only], "git diff", {
+        env,
+        max,
+      }),
+    indexPath,
   );
   // Cut at a whole line, so the last one isn't half a line of code.
   const patch = r.cut ? r.stdout.slice(0, r.stdout.lastIndexOf("\n") + 1) : r.stdout;
@@ -457,17 +592,25 @@ export async function missionGit(
     });
     return { land: await landBranch(ctx.folder, ctx.grants, dir, req) };
   }
+  if (req.action === "changes") {
+    const info = await inspectMissionFolder(ctx.folder, req.path, req.base ?? null);
+    const [changes, project] = await Promise.all([
+      readChanges(info, req),
+      req.project ? projectNow(ctx.folder, ctx.grants, req.project, info.dir) : null,
+    ]);
+    return {
+      changes: {
+        ...changes,
+        ...(project ? { project } : {}),
+      },
+    };
+  }
+  if (req.action === "diff") {
+    const info = await inspectMissionFolder(ctx.folder, req.path, req.base ?? null);
+    return { diff: await readDiff(info, req) };
+  }
   const dir = await missionFolder(ctx.folder, req.path);
   switch (req.action) {
-    case "changes":
-      return {
-        changes: {
-          ...(await readChanges(dir, req)),
-          ...(req.project ? { project: await projectNow(ctx.folder, ctx.grants, req.project, dir) } : {}),
-        },
-      };
-    case "diff":
-      return { diff: await readDiff(dir, req) };
     case "edit":
       await editValue(dir, req);
       return {};

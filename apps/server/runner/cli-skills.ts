@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BrainTurnRequest } from "@dougbot/adapters/machine-protocol";
 
@@ -38,6 +38,24 @@ export function cliSkillsOf(skills: unknown): CliSkill[] {
 export const skillMarkdown = (s: CliSkill) =>
   `---\nname: ${s.slug}\ndescription: ${JSON.stringify(s.description)}\n---\n\n${s.body.trim()}\n`;
 
+const PLUGIN_MANIFEST = `${JSON.stringify({ name: "agent-skills", version: "1.0.0", description: "This agent's skills." })}\n`;
+const PLUGIN_MANIFEST_BYTES = BigInt(Buffer.byteLength(PLUGIN_MANIFEST, "utf8"));
+const SKILLS_CACHE_MAX = 256;
+const writtenSkills = new Map<
+  string,
+  { skills: readonly CliSkill[]; pluginIno: bigint; pluginMtimeNs: bigint; pluginCtimeNs: bigint }
+>();
+
+function sameSkills(a: readonly CliSkill[], b: readonly CliSkill[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y || x.slug !== y.slug || x.description !== y.description || x.body !== y.body) return false;
+  }
+  return true;
+}
+
 /**
  * Writes the agent's skills plugin under `root` (`<runner home>/brains/skills/<agent>`, mode 700/600) and returns its
  * folder, or null when there are none (an old folder is removed).
@@ -45,18 +63,50 @@ export const skillMarkdown = (s: CliSkill) =>
 export function writeSkillsPlugin(root: string, agentId: string, skills: readonly CliSkill[]): string | null {
   if (!/^[A-Za-z0-9-]{1,64}$/.test(agentId)) return null;
   const dir = path.join(root, "skills", agentId);
+  const key = path.resolve(dir);
+  if (skills.length === 0) {
+    writtenSkills.delete(key);
+    rmSync(dir, { recursive: true, force: true });
+    return null;
+  }
+  const pluginJson = path.join(dir, ".claude-plugin", "plugin.json");
+  const prev = writtenSkills.get(key);
+  if (prev && sameSkills(prev.skills, skills)) {
+    try {
+      const st = statSync(pluginJson, { bigint: true });
+      if (
+        st.isFile() &&
+        st.ino === prev.pluginIno &&
+        st.mtimeNs === prev.pluginMtimeNs &&
+        st.ctimeNs === prev.pluginCtimeNs &&
+        st.size === PLUGIN_MANIFEST_BYTES
+      ) {
+        return dir;
+      }
+    } catch {
+      // Missing or replaced on disk: rewrite below.
+    }
+  }
+  writtenSkills.delete(key);
   rmSync(dir, { recursive: true, force: true });
-  if (skills.length === 0) return null;
   mkdirSync(path.join(dir, ".claude-plugin"), { recursive: true, mode: 0o700 });
-  writeFileSync(
-    path.join(dir, ".claude-plugin", "plugin.json"),
-    `${JSON.stringify({ name: "agent-skills", version: "1.0.0", description: "This agent's skills." })}\n`,
-    { mode: 0o600 },
-  );
+  writeFileSync(pluginJson, PLUGIN_MANIFEST, { mode: 0o600 });
   for (const s of skills) {
     const folder = path.join(dir, "skills", s.slug);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     writeFileSync(path.join(folder, "SKILL.md"), skillMarkdown(s), { mode: 0o600 });
+  }
+  try {
+    const st = statSync(pluginJson, { bigint: true });
+    if (writtenSkills.size >= SKILLS_CACHE_MAX) writtenSkills.clear();
+    writtenSkills.set(key, {
+      skills: skills.map((s) => ({ slug: s.slug, description: s.description, body: s.body })),
+      pluginIno: st.ino,
+      pluginMtimeNs: st.mtimeNs,
+      pluginCtimeNs: st.ctimeNs,
+    });
+  } catch {
+    // Stat failed; next call will rewrite.
   }
   return dir;
 }
