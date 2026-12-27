@@ -1,10 +1,8 @@
-import { and, type Database, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Executor, eq, schema } from "@dougbot/db";
 import { nameWords } from "@dougbot/ui/tool-names";
-import { getAgentCached } from "../agents";
 import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, fromApp, fromMeeting, type RunAuthority } from "../authority";
 import { batchById } from "../batch-by-id";
-import { cachesEnabled } from "../cache";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
 import type { ToolDefinition } from "./types";
@@ -134,18 +132,6 @@ export function cliApprovalsLevel(level: ApprovalsLevel, cliSession: boolean, ac
 }
 
 const approvalSettings = batchById(async (db, orgId, agentId) => {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const agent = await getAgentCached(db as Database, orgId, agentId);
-    return (
-      agent && {
-        level: cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess),
-        cliSession: agent.cliSession,
-        cliAccess: agent.cliAccess,
-        builtin: agent.builtin,
-        ownerUserId: agent.ownerUserId,
-      }
-    );
-  }
   const [agent] = await db
     .select({
       level: schema.agents.approvalsLevel,

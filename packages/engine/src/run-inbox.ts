@@ -462,22 +462,23 @@ export async function othersHere(
     createdAt?: Date;
   },
 ): Promise<{ held: string | null; runs: SiblingHeader[] }> {
-  // Fast index probe on (org_id, status): when the agent has no other active run, skip the approvals join,
-  // session window subquery, and transcript jsonb projection completely.
-  const [anyOther] = await db
-    .select({ id: agentRuns.id })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.orgId, run.orgId),
-        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-        eq(agentRuns.agentId, run.agentId),
-        ne(agentRuns.id, run.id),
+  // Narrow first on the (org_id, status) index in a single statement so 0 sibling runs skip the approvals join,
+  // session window subquery, and transcript jsonb projection while keeping a constant 1-query footprint.
+  const active = db.$with("active").as(
+    db
+      .select({ id: agentRuns.id })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, run.orgId),
+          inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+          eq(agentRuns.agentId, run.agentId),
+          ne(agentRuns.id, run.id),
+        ),
       ),
-    )
-    .limit(1);
-  if (!anyOther) return { held: null, runs: [] };
+  );
   const rows = await db
+    .with(active)
     .select({
       run: {
         id: agentRuns.id,
@@ -499,7 +500,8 @@ export async function othersHere(
       params: approvals.params,
       status: approvals.status,
     })
-    .from(agentRuns)
+    .from(active)
+    .innerJoin(agentRuns, eq(agentRuns.id, active.id))
     .leftJoin(
       approvals,
       and(
@@ -516,10 +518,6 @@ export async function othersHere(
     )
     .where(
       and(
-        eq(agentRuns.orgId, run.orgId),
-        eq(agentRuns.agentId, run.agentId),
-        ne(agentRuns.id, run.id),
-        inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
         or(eq(agentRuns.channelId, run.channelId), sql`${approvals.id} is not null`),
         or(
           eq(agentRuns.threadRootId, run.threadRootId),
