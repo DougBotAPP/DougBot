@@ -37,6 +37,7 @@ import {
   queueReviewLight,
   type ReviewDecision,
   requireVideoReview,
+  reviewSpot,
   reviewSummaries,
   reviewVersionFile,
   reviewWhere,
@@ -396,6 +397,10 @@ export async function decidePersonVideo(
       endMs: videoReviewNotes.endMs,
       page: videoReviewNotes.page,
       kind: videoReviewNotes.kind,
+      x: videoReviewNotes.x,
+      y: videoReviewNotes.y,
+      areaWidth: videoReviewNotes.areaWidth,
+      areaHeight: videoReviewNotes.areaHeight,
       body: videoReviewNotes.body,
       attachments: videoReviewNotes.attachments,
       author: users.name,
@@ -478,7 +483,7 @@ export async function decidePersonVideo(
       const at = design && n.page === null ? "peça toda" : reviewWhere(n.atMs, n.endMs, n.page);
       const files = (n.attachments ?? []).map((a) => (a.type === "file" ? a.name : a.url));
       lines.push(
-        `- [${at}] ${n.body.replace(/\n+/g, " ").trim() || "(veja o anexo)"}${files.length ? ` (anexo: ${files.join(", ")})` : ""}${n.author ? ` (${n.author})` : ""}`,
+        `- [${at}] ${n.body.replace(/\n+/g, " ").trim() || "(veja o anexo)"}${reviewSpot(n, design ? "na lâmina" : "na tela")}${files.length ? ` (anexo: ${files.join(", ")})` : ""}${n.author ? ` (${n.author})` : ""}`,
       );
     }
   }

@@ -55,8 +55,8 @@ export type CameraPolicyMode = (typeof CAMERA_POLICY_MODES)[number];
 export const TIMELINE_RENDER_ENGINES = ["modal", "compositor", "filmcraft", "ffmpeg", "blender", "local"] as const;
 
 /** Six hours, in milliseconds: no edit runs longer. */
-const MAX_MS = 6 * 60 * 60_000;
-const ms = () => z.number().int().min(0).max(MAX_MS);
+export const TIMELINE_MAX_MS = 6 * 60 * 60_000;
+const ms = () => z.number().int().min(0).max(TIMELINE_MAX_MS);
 const id = () => z.string().min(1).max(64);
 const label = (max = 200) => z.string().max(max);
 

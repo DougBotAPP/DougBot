@@ -182,7 +182,7 @@ const TEMPLATES = [
   },
 ] as unknown as VideoTemplateView[];
 
-const go = async (r: VideoReview, timeline: VideoTimelineProject | null, path = `?tab=timeline`) => {
+const go = async (r: VideoReview, timeline: VideoTimelineProject | null, path = `?tab=timeline`, studio = false) => {
   const api = createFakeApi(seedLegacyState()) as ApiClient;
   const notes: VideoReviewNoteInput[] = [];
   const decisions: string[] = [];
@@ -206,7 +206,7 @@ const go = async (r: VideoReview, timeline: VideoTimelineProject | null, path = 
     timeline: async () => ({ timeline }),
     templates: async () => ({ templates: TEMPLATES }),
   } as ApiClient["videoReviews"];
-  await renderApp(`/org/${ORG_ID}/review/${REVIEW_ID}${path}`, { api });
+  await renderApp(`/org/${ORG_ID}/${studio ? "video-studio/" : ""}review/${REVIEW_ID}${path}`, { api });
   await settle(12);
   return { main: screen().getByRole("main"), notes, decisions };
 };
@@ -423,4 +423,31 @@ test("the rules behind the screen: SMPTE, the engine's name, a clip's note kind 
   expect(Math.max(...bars)).toBe(1);
   expect((bars[0] ?? 0) < (bars[3] ?? 0)).toBe(true);
   expect(barsOf(envelope, 2000, 3000, 4)).toEqual([]);
+});
+
+test("the ruler follows reviewed scenes, retaining other timeline flags and the playhead", async () => {
+  const scenes = [
+    { label: "Novo começo", startMs: 0, endMs: 7000, approved: true },
+    { label: "Desfecho", startMs: 7000, endMs: 15000, approved: false },
+  ];
+  localStorage.setItem(`agentes.review.watched.${REVIEW_ID}.1`, "7300");
+  const { main } = await go(
+    review({ versions: [{ ...version(1), scenes }] }),
+    {
+      ...SONY_TIMELINE,
+      markers: [...(SONY_TIMELINE.markers ?? []), { id: "old", atMs: 2000, kind: "chapter", label: "Antigo" }],
+    },
+    "?tab=timeline",
+    true,
+  );
+  const video = main.querySelector("video") as HTMLVideoElement;
+  Object.defineProperty(video, "duration", { value: 15 });
+  await act(async () => fireEvent.loadedMetadata(video));
+  expect(video.currentTime).toBe(7.3);
+  const titles = Array.from(main.querySelectorAll(".vr-tl-flag"))
+    .map((e) => e.getAttribute("title"))
+    .join(" ");
+  expect(titles).toContain("Desfecho");
+  expect(titles).toContain("Gancho");
+  expect(titles).not.toContain("Antigo");
 });

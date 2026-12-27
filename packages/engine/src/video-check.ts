@@ -154,6 +154,9 @@ export interface VideoCheckResult {
   /** What the check read, for the person and the agent. */
   measured: {
     durationMs: number;
+    /** A long render may have been checked only up to the analyzer's time limit. */
+    fullDurationMs?: number;
+    cutTimesMs?: number[];
     width: number | null;
     height: number | null;
     fps: number | null;
@@ -180,7 +183,7 @@ export interface ReferenceCamera {
  * The blueprint's own version: one kept from an earlier version is measured again, never read as this one. Raise it
  * whenever `buildReferenceBlueprint` reads a measure differently.
  */
-export const REFERENCE_BLUEPRINT_VERSION = 5;
+export const REFERENCE_BLUEPRINT_VERSION = 6;
 
 /** A reference video, read once: its style, the limits it sets an edit, and what they come from. */
 export interface ReferenceBlueprint {
@@ -509,11 +512,10 @@ function rulesOf(b: Omit<ReferenceBlueprint, "rules" | "summary">): string[] {
     );
     if (!cadence.reusesBroll) rules.push("Never the same B-roll twice.");
   }
-  if (b.captions?.seen)
-    rules.push(
-      `Captions in the middle band (60–80% down)${b.captions.onDarkBox ? ", on a dark box" : ""}, never at the top or bottom.`,
-    );
-  else rules.push("Captions in the middle band (60–80% down), at 4.5:1 contrast or more, never at the top or bottom.");
+  rules.push(
+    (b.captions?.seen ? "Possible captions detected. Check the original frames. " : "") +
+      "Keep text-free shots text-free. Only if the brief calls for captions, aim for the middle band (60–80% down) and at least 4.5:1 contrast.",
+  );
   rules.push(
     b.sound.silent
       ? "The reference has no sound: take its pace from the picture; master the edit at -14 LUFS, true peak under -1 dBTP."
@@ -526,7 +528,7 @@ function rulesOf(b: Omit<ReferenceBlueprint, "rules" | "summary">): string[] {
   }
   if (b.lettering && b.lettering.events > 0) {
     rules.push(
-      `Lettering: ${b.lettering.events} measured event(s)${b.lettering.primaryRegion ? ` mostly in ${b.lettering.primaryRegion}` : ""}${b.lettering.medianEntryFrames !== null ? `, median entry ~${b.lettering.medianEntryFrames}f, hold ~${b.lettering.medianHoldFrames ?? 1}f` : ""}. Check per-glyph local contrast (>=4.5:1 small, >=3:1 display).`,
+      `Lettering: ${b.lettering.events} measured event(s)${b.lettering.primaryRegion ? ` mostly in ${b.lettering.primaryRegion}` : ""}${b.lettering.medianEntryFrames !== null ? `, median entry ~${b.lettering.medianEntryFrames}f, hold ~${b.lettering.medianHoldFrames ?? 1}f` : ""}. Verify words visually before treating these signals as text. For lettering check local contrast (>=4.5:1 small, >=3:1 display).`,
     );
   }
   if (b.motionBlur && b.motionBlur.events > 0) {
@@ -559,6 +561,7 @@ export function buildReferenceBlueprint(measure: VideoMeasure): ReferenceBluepri
   const moves = movesOf(measure);
   const style = styleOf(cadence, moves);
   const band = measure.captionBand?.band;
+  const seen = !!measure.captionBand?.hasGlyphs;
   const letters = measure.letteringEvents ?? [];
   const blurs = measure.motionBlurEvents ?? [];
   const shutters = blurs.map((b) => b.estimatedShutter).filter((s): s is number => s !== null);
@@ -572,7 +575,7 @@ export function buildReferenceBlueprint(measure: VideoMeasure): ReferenceBluepri
     camera: cameraOf(style, moves),
     cadence,
     moves,
-    captions: band ? { seen: band.textFrac >= 0.3, onDarkBox: band.textFrac >= 0.3 && band.medianLuma < 60 } : null,
+    captions: band ? { seen, onDarkBox: seen && band.medianLuma < 60 } : null,
     sound: {
       integratedLufs: measure.audio?.integratedLufs ?? null,
       truePeakDbtp: measure.audio?.truePeakDbtp ?? null,
@@ -1049,9 +1052,14 @@ class Findings {
     this.add("look", code, message, fixHint, atMs, endMs);
   }
   /** A finding of this code already covers part of [startMs, endMs). */
-  covers(code: VideoCheckCode, startMs: number, endMs: number): boolean {
+  covers(code: VideoCheckCode, startMs: number, endMs: number, level?: VideoCheckFinding["level"]): boolean {
     return this.list.some(
-      (f) => f.code === code && f.atMs !== undefined && f.atMs < endMs && (f.endMs ?? f.atMs) >= startMs,
+      (f) =>
+        f.code === code &&
+        (!level || f.level === level) &&
+        f.atMs !== undefined &&
+        f.atMs < endMs &&
+        (f.endMs ?? f.atMs) >= startMs,
     );
   }
 }
@@ -1070,6 +1078,10 @@ export function checkVideoEdit(input: VideoCheckInput): VideoCheckResult {
   const shots = measure.shots;
   const measured: VideoCheckResult["measured"] = {
     durationMs: measure.durationMs,
+    ...(measure.gaps.includes("truncated") && measure.container?.durationMs
+      ? { fullDurationMs: measure.container.durationMs }
+      : {}),
+    cutTimesMs: measure.cutsMs.slice(0, 4000),
     width: measure.picture?.width ?? null,
     height: measure.picture?.height ?? null,
     fps: measure.picture ? round(measure.picture.fps, 2) : null,
@@ -2104,36 +2116,61 @@ function freezes(measure: VideoMeasure, reader: TimelineReader, found: Findings)
   }
 }
 
-function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings) {
+function captionBands(measure: VideoMeasure, textClips: VideoTimelineClip[], found: Findings) {
   const band = measure.captionBand;
+  if (!band || (!band.lowContrast.length && !band.unsafeText.length)) return;
+  // textFrac and deep lettering events both count the same bright strokes. Corroborate them locally
+  // with glyph shapes or visible lettering for a color sample (half the span for short readings).
+  const hasText = (span: { startMs: number; endMs: number; glyphs?: boolean }) =>
+    span.glyphs || textClips.some((c) => overlaps(c, span) >= Math.min(250, (span.endMs - span.startMs) / 2));
+  const verify = "Look for words in these frames. If there are none, no edit is needed.";
   const portrait = orientationOf(measure.picture?.width, measure.picture?.height) === "portrait";
-  for (const low of band?.lowContrast ?? [])
-    found.fix(
+  for (const low of band.lowContrast) {
+    if (found.covers("low_caption_contrast", low.startMs, low.endMs, "fix")) continue;
+    const words = hasText(low);
+    const when = `${tc(low.startMs)}–${tc(low.endMs)}`;
+    found.add(
+      words ? "fix" : "look",
       "low_caption_contrast",
-      `Captions at ${tc(low.startMs)}–${tc(low.endMs)} sit on a light background at about ${low.contrastRatio.toFixed(1)}:1: they don't read.`,
-      `Set the words over a cleaner dark area, grade/reframe the shot, or use a 2-layer same-color halo (no dark box or black drop shadow): ${L.captionContrast}:1 at least.`,
+      words
+        ? `Caption contrast at ${when} is about ${low.contrastRatio.toFixed(1)}:1.`
+        : `Low contrast in the caption area at ${when}. No text was confirmed.`,
+      words
+        ? `Set the words over a cleaner area, grade/reframe the shot, or use a 2-layer same-color halo (no dark box or black drop shadow): ${L.captionContrast}:1 at least.`
+        : verify,
       low.startMs,
       low.endMs,
     );
-  for (const unsafe of band?.unsafeText ?? []) {
+  }
+  for (const unsafe of band.unsafeText) {
+    if (found.covers("caption_unsafe_zone", unsafe.startMs, unsafe.endMs, "fix")) continue;
+    const words = hasText(unsafe);
     const where =
       unsafe.band === "top"
         ? "the top 14%, under the app's header"
         : "the bottom 22%, under the app's caption and buttons";
     found.add(
-      portrait ? "fix" : "look",
+      words && portrait ? "fix" : "look",
       "caption_unsafe_zone",
-      `Words sit in ${where} at ${tc(unsafe.startMs)}–${tc(unsafe.endMs)}.`,
-      "Move them into the middle band (60–80% down from the top).",
+      `${words ? "Words" : "Possible text"} in ${where} at ${tc(unsafe.startMs)}–${tc(unsafe.endMs)}.`,
+      words ? "Move the words into the middle band (60–80% down from the top)." : verify,
       unsafe.startMs,
       unsafe.endMs,
     );
   }
+}
+
+function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings) {
+  const textClips = reader.clips.filter((c) => {
+    if (!reader.isActiveTrack(c) || c.endMs <= c.startMs) return false;
+    const kind = reader.kindOf(c);
+    if (kind === "audio" || kind === "sfx" || kind === "music") return false;
+    return c.text ? /[^\s\p{Cf}]/u.test(c.text.content) : c.kind === "lettering";
+  });
   const anchorsByTrack = new Map<string, Array<{ startMs: number; endMs: number; anchorX: number }>>();
   const staticLetterings: Array<{ startMs: number; endMs: number }> = [];
   const entryMotions: Array<{ startMs: number; endMs: number; motion: string }> = [];
-  for (const c of reader.clips) {
-    if (!reader.isActiveTrack(c) || c.endMs <= c.startMs) continue;
+  for (const c of textClips) {
     const text = c.text;
     if (!text) continue;
     if (text.anchorX !== undefined) {
@@ -2179,6 +2216,8 @@ function captions(measure: VideoMeasure, reader: TimelineReader, found: Findings
         c.endMs,
       );
   }
+  // Check explicit faults first so a tentative band reading can't hide them.
+  captionBands(measure, textClips, found);
   for (const [, clips] of anchorsByTrack) {
     if (clips.length < 4) continue;
     clips.sort((a, b) => a.startMs - b.startMs);

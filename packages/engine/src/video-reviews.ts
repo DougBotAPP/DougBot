@@ -43,6 +43,7 @@ import { enqueue } from "./outbox";
 import { type ReviewCardLink, resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
+import { FILM_SCHEMA, filmReviewIds, type ReviewFilm, requireFilmSlot, reviewFilm } from "./review-film";
 import { approvedOnCard, madeByPeople } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
@@ -62,6 +63,16 @@ import {
   type VideoCheckResult,
   videoTimecode,
 } from "./video-check";
+import {
+  type CaptionAlert,
+  CHAPTERS_SCHEMA,
+  captionAlertsOf,
+  chaptersForReview,
+  checkedScenes,
+  checkedUntil,
+  type ReviewScenesInput,
+  scenesOf,
+} from "./video-review-scenes";
 import { VIDEO_TEMPLATES } from "./video-templates";
 import {
   parseVideoTimeline,
@@ -71,6 +82,8 @@ import {
 } from "./video-timeline";
 import type { WhatsAppDeps } from "./whatsapp/accounts";
 import { personCardPlace } from "./works";
+
+export { reviewSceneListSchema, reviewScenesSchema } from "./video-review-scenes";
 
 const {
   agents,
@@ -174,6 +187,9 @@ export interface VideoReviewVersionView {
   editedBy: { id: string; name: string } | null;
   /** The version's edit was kept as a timeline (`…/versions/{version}/timeline`, `video-timeline.ts`). */
   hasTimeline: boolean;
+  scenes?: schema.ReviewScene[];
+  captionAlerts?: CaptionAlert[];
+  checkedUntilMs?: number;
   createdAt: string;
 }
 
@@ -214,6 +230,8 @@ export interface VideoReviewNoteView {
   kind: ReviewNoteKind | null;
   x: number | null;
   y: number | null;
+  areaWidth: number | null;
+  areaHeight: number | null;
   body: string;
   attachments: schema.VideoReviewAttachment[];
   voice: boolean;
@@ -225,6 +243,7 @@ export interface VideoReviewNoteView {
 }
 
 export interface VideoReviewSummary {
+  film?: ReviewFilm;
   /** A short preview of the caption, version note or brief. */
   excerpt?: string;
   /** A video's post cover when one was chosen. */
@@ -271,6 +290,7 @@ export interface VideoReviewSummary {
 }
 
 export interface VideoReviewView extends VideoReviewSummary {
+  filmParts?: VideoReviewSummary[];
   /**
    * A design piece's client at the approval portal, and what an approval means for it (doug-0010 §8). `caption`: what
    * goes up with the post, the one confirmed on approval or else its card's; known only before it went up.
@@ -329,9 +349,22 @@ export function timecode(ms: number | null): string {
   return h > 0 ? `${h}:${two(m % 60)}:${two(s % 60)}.${tenth}` : `${m}:${two(s % 60)}.${tenth}`;
 }
 
-/** Where on the picture, as the agent reads it: ` [na tela: 62% da largura, 30% da altura]`. */
-function spot(x: number | null, y: number | null, on = "na tela"): string {
-  if (x === null || y === null) return "";
+interface ReviewSpot {
+  /** Position of a pin or centre of an area, in fractions of the frame. */
+  x?: number | null;
+  y?: number | null;
+  areaWidth?: number | null;
+  areaHeight?: number | null;
+}
+
+/** Describe the actual edges for an area. Older players can still show its centre as a pin. */
+function spot({ x, y, areaWidth, areaHeight }: ReviewSpot, on = "na tela"): string {
+  if (x == null || y == null) return "";
+  if (areaWidth && areaHeight) {
+    const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
+    const span = (mid: number, size: number) => `${pct(mid - size / 2)} a ${pct(mid + size / 2)}`;
+    return ` [área ${on}: ${span(x, areaWidth)} da esquerda, ${span(y, areaHeight)} do topo]`;
+  }
   return ` [${on}: ${Math.round(x * 100)}% da largura, ${Math.round(y * 100)}% da altura]`;
 }
 
@@ -424,6 +457,8 @@ const cleanBrief = (text: string) => text.replace(/\r\n?/g, "\n").trim().slice(0
 // ---------- the agent's side ----------
 
 export interface SendForReviewInput {
+  film?: unknown;
+  chapters?: unknown;
   artifactId: string;
   title?: string;
   client?: string;
@@ -484,6 +519,7 @@ export async function sendForReview(
   ctx: RunPlace,
   input: SendForReviewInput,
 ): Promise<{ review: VideoReviewSummary; link: string; created: boolean; qa: VideoCheckResult | null }> {
+  const film = reviewFilm(input.film);
   const file = await videoFileFor(deps, ctx, input.artifactId);
   const note = cleanText(input.note ?? "");
   // Checked before anything is written: a bad timeline sends nothing.
@@ -495,6 +531,7 @@ export async function sendForReview(
     ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline, { advisory: personMade })
     : null;
   const qaRow = qa ? qaRecord(qa.result, qa.reference) : null;
+  const scenes = chaptersForReview(input.chapters, qaRow, timeline);
   const now = new Date();
   const created = !input.reviewId;
   // Its Gestão card, so the approved version is saved on it (never uploaded to the client on its own, doug-0162).
@@ -515,6 +552,10 @@ export async function sendForReview(
       if (review.agentId !== ctx.agentId) {
         throw new ValidationError("This review is another agent's video", "video_review.not_yours");
       }
+      if (review.medium !== "video")
+        throw new ValidationError("Send a new design version with send_design_for_review.", "video_review.not_video");
+      const slot = film ?? review.film;
+      if (slot) await requireFilmSlot(tx as unknown as Database, review, slot, review.id);
       const version = review.version + 1;
       const [added] = await tx
         .insert(videoReviewVersions)
@@ -526,6 +567,7 @@ export async function sendForReview(
           note,
           timeline,
           qa: qaRow,
+          scenes,
         })
         .returning({ id: videoReviewVersions.id });
       versionId = added?.id ?? null;
@@ -544,6 +586,7 @@ export async function sendForReview(
             ? { links: cleanLinks(input.links) }
             : {}),
           ...cardBackfill(review, link),
+          ...(film ? { film } : {}),
           // The reference this version was checked against becomes the review's; none keeps the one it had.
           ...(qa?.reference ? { referenceId: qa.reference.id } : {}),
         })
@@ -552,12 +595,15 @@ export async function sendForReview(
     }
     const title = input.title?.trim().slice(0, 200) || file.name;
     const place = await reviewPlace(tx as unknown as Database, ctx, input.channel);
+    if (film)
+      await requireFilmSlot(tx as unknown as Database, { ...place, orgId: ctx.orgId, agentId: ctx.agentId }, film);
     const [row] = await tx
       .insert(videoReviews)
       .values({
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         ...place,
+        film,
         title,
         client: input.client?.trim().slice(0, 80) ?? "",
         brief: cleanBrief(input.brief ?? ""),
@@ -579,6 +625,7 @@ export async function sendForReview(
         note,
         timeline,
         qa: qaRow,
+        scenes,
       })
       .returning({ id: videoReviewVersions.id });
     versionId = added?.id ?? null;
@@ -754,6 +801,8 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
         client: { type: "string", maxLength: 80, description: "The client it is for (e.g. Aurora)." },
         note: { type: "string", maxLength: 2000 },
         review_id: { type: "string", minLength: 36, maxLength: 36 },
+        film: FILM_SCHEMA,
+        chapters: CHAPTERS_SCHEMA,
         brief: BRIEF_SCHEMA,
         links: LINKS_SCHEMA,
         channel: REVIEW_CHANNEL_SCHEMA,
@@ -763,7 +812,7 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
         timeline: {
           ...TIMELINE_JSON_SCHEMA,
           description:
-            "Optional: the edit of this version as a multi-track timeline (tracks, clips in ms, speed ramps, camera, effects, transitions, markers), shown to the reviewers beside the video. Set or correct it later with `set_review_timeline`.",
+            "Optional: the edit of this version as a multi-track timeline (tracks, clips in ms, speed ramps, camera, effects, transitions, markers), shown to the reviewers beside the video. For a film, supply named chapter markers at narrative boundaries starting at 0. Set or correct it later with `set_review_timeline`.",
         },
         reference_id: REFERENCE_SCHEMA,
         template_id: templateSchema(),
@@ -781,6 +830,8 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           note: toolText(input.note) || undefined,
           reviewId: toolText(input.review_id) || undefined,
           brief: toolText(input.brief) || undefined,
+          film: input.film,
+          chapters: input.chapters,
           links: input.links,
           channel: toolText(input.channel) || undefined,
           timeline: input.timeline,
@@ -821,23 +872,33 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
 export async function setReviewBrief(
   deps: Pick<VideoReviewDeps, "db">,
   ctx: Pick<ToolContext, "orgId" | "agentId">,
-  input: { reviewId: string; brief?: string; links?: unknown },
+  input: { reviewId: string; brief?: string; links?: unknown; film?: unknown },
 ): Promise<VideoReviewSummary> {
-  const [review] = await deps.db
-    .select()
-    .from(videoReviews)
-    .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, input.reviewId)));
-  if (!review) throw new NotFoundError("No such review");
-  if (review.agentId !== ctx.agentId) {
-    throw new ValidationError("This review is another agent's video", "video_review.not_yours");
-  }
-  await deps.db
-    .update(videoReviews)
-    .set({
-      ...(input.brief !== undefined ? { brief: cleanBrief(input.brief) } : {}),
-      ...(input.links !== undefined ? { links: cleanLinks(input.links) } : {}),
-    })
-    .where(eq(videoReviews.id, review.id));
+  const review = await deps.db.transaction(async (tx) => {
+    // Match sendForReview's lock order when a new cut and a regroup happen at the same time.
+    const [review] = await tx
+      .select()
+      .from(videoReviews)
+      .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, input.reviewId)))
+      .for("update");
+    if (!review) throw new NotFoundError("No such review");
+    if (review.agentId !== ctx.agentId) {
+      throw new ValidationError("This review is another agent's video", "video_review.not_yours");
+    }
+    const film = reviewFilm(input.film);
+    if (film && review.medium !== "video")
+      throw new ValidationError("Only a video belongs in a film", "video_review.bad_film");
+    if (film) await requireFilmSlot(tx as unknown as Database, review, film, review.id);
+    await tx
+      .update(videoReviews)
+      .set({
+        ...(film ? { film } : {}),
+        ...(input.brief !== undefined ? { brief: cleanBrief(input.brief) } : {}),
+        ...(input.links !== undefined ? { links: cleanLinks(input.links) } : {}),
+      })
+      .where(eq(videoReviews.id, review.id));
+    return review;
+  });
   const [summary] = await summaries(deps.db, ctx.orgId, [review.id]);
   if (!summary) throw new NotFoundError("No such review");
   return summary;
@@ -869,12 +930,13 @@ function briefTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SET_REVIEW_BRIEF_TOOL,
     description:
-      "Set or correct what the reviewer reads under a video you sent for review: the brief (what was asked and whether there was direction) and the links (task, footage, delivery). Each field you pass replaces the old one; leave one out to keep it.",
+      "Set or correct what the reviewer reads under a video you sent for review: the brief (what was asked and whether there was direction) and the links (task, footage, delivery). Use film to assemble existing reviews into their episode in order without re-uploading. Each field you pass replaces the old one; leave one out to keep it.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         review_id: { type: "string", minLength: 36, maxLength: 36 },
+        film: FILM_SCHEMA,
         brief: BRIEF_SCHEMA,
         links: LINKS_SCHEMA,
       },
@@ -887,6 +949,7 @@ function briefTool(deps: VideoReviewDeps): ToolDefinition {
         const review = await setReviewBrief(deps, ctx, {
           reviewId: toolText(input.review_id),
           brief: typeof input.brief === "string" ? input.brief : undefined,
+          film: input.film,
           links: input.links,
         });
         return { content: `Brief updated on "${review.title}" (review_id ${review.id}).` };
@@ -1045,7 +1108,14 @@ export async function findReviews(
     if (input.status ? r.status !== input.status : r.status === "archived") return false;
     if (words.length === 0) return true;
     const hay = folded(
-      [r.id, r.title, r.client, r.taskTitle ?? "", r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : ""].join(" "),
+      [
+        r.id,
+        r.title,
+        r.film?.title ?? "",
+        r.client,
+        r.taskTitle ?? "",
+        r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : "",
+      ].join(" "),
     );
     return words.every((w) => hay.includes(w));
   });
@@ -1059,6 +1129,7 @@ export async function findReviews(
 
 const reviewLine = (r: VideoReviewSummary & { link: string }) =>
   `- ${r.medium === "design" ? "design piece" : "video"} "${r.title}"` +
+  (r.film ? `, film "${r.film.title}" part ${r.film.part}` : "") +
   (r.client ? ` for ${r.client}` : "") +
   `, V${r.version}, ${REVIEW_STATUS_WORDS[r.status]}` +
   (r.taskNumber ? `, task #${r.taskNumber}${r.taskTitle ? ` "${r.taskTitle}"` : ""}` : "") +
@@ -1128,7 +1199,7 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: READ_REVIEW_TOOL,
     description:
-      "Read one piece of the team's Review (a video or a design piece) with every note people left on it, version by version: the slide or time, the spot on the picture, the kind, who wrote it, whether it was already sent to you with a decision, and files or links handed over with it. Use it to see exactly what was asked before making a new version. `review_id`: from `find_reviews`, a review card or a decision you got.",
+      "Read one piece of the team's Review (a video or a design piece) with every note people left on it, version by version: the slide or time, the spot on the picture, the kind, who wrote it, whether it was already sent to you with a decision, and files or links handed over with it. Includes scenes and approvals for the requested or latest video version. Read it before making a new version. `review_id`: from `find_reviews`, a review card or a decision you got.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -1154,6 +1225,8 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
           kind: videoReviewNotes.kind,
           x: videoReviewNotes.x,
           y: videoReviewNotes.y,
+          areaWidth: videoReviewNotes.areaWidth,
+          areaHeight: videoReviewNotes.areaHeight,
           body: videoReviewNotes.body,
           attachments: videoReviewNotes.attachments,
           author: users.name,
@@ -1177,7 +1250,45 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
         )
         .limit(READ_REVIEW_NOTES);
       const link = deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, summary.id);
-      const head = reviewLine({ ...summary, link });
+      const cutVersion = version ?? summary.version;
+      const [cut] =
+        summary.medium === "video"
+          ? await deps.db
+              .select({
+                artifactId: videoReviewVersions.artifactId,
+                scenes: videoReviewVersions.scenes,
+                timeline: videoReviewVersions.timeline,
+                qa: videoReviewVersions.qa,
+              })
+              .from(videoReviewVersions)
+              .where(
+                and(
+                  eq(videoReviewVersions.orgId, ctx.orgId),
+                  eq(videoReviewVersions.reviewId, summary.id),
+                  eq(videoReviewVersions.version, cutVersion),
+                ),
+              )
+          : [];
+      const scenes = cut ? scenesOf(cut) : [];
+      const head = [
+        reviewLine({ ...summary, link }),
+        cut && summary.agent?.id === ctx.agentId && summary.status === "approved" && summary.version === cutVersion
+          ? `Approved video V${cutVersion}. If requested as a style reference use analyze_reference_video with artifact_id ${cut.artifactId}.`
+          : "",
+        scenes.length
+          ? untrustedBlock(
+              `V${cutVersion} scenes in milliseconds`,
+              scenes
+                .map(
+                  (s) => `[${s.startMs},${s.endMs}) ${s.approved ? "approved" : "pending"} ${JSON.stringify(s.label)}`,
+                )
+                .join("\n"),
+              40000,
+            )
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
       if (notes.length === 0)
         return {
           content: `${head}\nNo notes on it${version !== null ? ` in V${version}` : ""}.`,
@@ -1189,7 +1300,7 @@ function readTool(deps: VideoReviewDeps): ToolDefinition {
           a.type === "file" ? `file "${a.name}" (artifact ${a.artifactId})` : `link ${a.label}: ${a.url}`,
         );
         return (
-          `- V${n.version}, ${place}${spot(n.x, n.y)}${n.kind ? ` (${n.kind})` : ""}, by ${n.author ?? n.authorName ?? "someone"}` +
+          `- V${n.version}, ${place}${spot(n, n.page === null ? "na tela" : "na lâmina")}${n.kind ? ` (${n.kind})` : ""}, by ${n.author ?? n.authorName ?? "someone"}` +
           `${n.sentAt ? ", sent with a decision" : ", not sent yet"}: ${n.body}` +
           (files.length ? `\n  with ${files.join("; ")}` : "")
         );
@@ -1459,7 +1570,8 @@ const findingTime = (f: VideoCheckFinding) =>
       ? `${videoTimecode(f.atMs)}–${videoTimecode(f.endMs)}`
       : videoTimecode(f.atMs);
 
-const findingLine = (f: VideoCheckFinding) => `- ${findingTime(f)} ${f.code}: ${f.message} Fix: ${f.fixHint}`;
+const findingLine = (f: VideoCheckFinding) =>
+  `- ${findingTime(f)} ${f.code}: ${f.message} ${f.level === "fix" ? "Fix" : "Check"}: ${f.fixHint}`;
 
 /** What the edit was held to, in a line. */
 function againstLine(result: VideoCheckResult, reference: BoundReference | null): string {
@@ -1549,6 +1661,9 @@ async function checkBeforeReview(
       [
         `the edit isn't ready for review. Checked against ${againstLine(result, reference)}: ${fixes.length} thing${fixes.length === 1 ? "" : "s"} to fix (score ${result.score}/100).`,
         ...fixes.map(findingLine),
+        fixes.some((f) => f.code === "low_caption_contrast" || f.code === "caption_unsafe_zone")
+          ? "Compare the flagged frames with active text layers. If there are no words, report the artifact id, code and exact times to the reviewer as a possible false alarm. Do not invent subtitles or repeatedly submit identical bytes."
+          : null,
         `Fix every one, render again, upload the new file and send that. \`${CHECK_VIDEO_EDIT_TOOL}\` checks a render and shows its frames before you send it.`,
         reference?.via === "conversation"
           ? "If that reference is another piece's, not this one's, name this one's (`reference_id`) or the template it follows (`template_id`)."
@@ -2033,6 +2148,7 @@ async function summaries(
     return {
       id: review.id,
       medium: review.medium === "design" ? "design" : "video",
+      ...(review.film ? { film: review.film } : {}),
       title: review.title,
       client: review.client,
       status: review.status,
@@ -2114,13 +2230,48 @@ export async function dismissVideoReview(
   }
 }
 
-async function requireReview(db: Database, userId: string, orgId: string, reviewId: string) {
-  const [review] = await db
+async function requireReview(db: Database, userId: string, orgId: string, reviewId: string, lock = false) {
+  const query = db
     .select()
     .from(videoReviews)
     .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId)));
+  const [review] = await (lock ? query.for("update") : query);
   if (!review || !(await sees(db, userId, orgId))) throw new NotFoundError("No such review");
   return review;
+}
+
+/** Serialize with decisions, new versions and edits to the timeline used for the initial split. */
+export async function updateReviewScenes(
+  deps: Pick<VideoReviewDeps, "db">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  input: ReviewScenesInput,
+): Promise<schema.ReviewScene[]> {
+  return deps.db.transaction(async (tx) => {
+    const review = await requireReview(tx, userId, orgId, reviewId, true);
+    if (review.medium !== "video") throw new ValidationError("Only videos have scenes", "video_review.not_video");
+    if (review.version !== version)
+      throw new ConflictError("This version is out of date", "video_review.stale_version");
+    if (review.status !== "in_review")
+      throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+    const [row] = await tx
+      .select()
+      .from(videoReviewVersions)
+      .where(
+        and(
+          eq(videoReviewVersions.orgId, orgId),
+          eq(videoReviewVersions.reviewId, reviewId),
+          eq(videoReviewVersions.version, version),
+        ),
+      )
+      .for("update");
+    if (!row) throw new NotFoundError("No such version");
+    const scenes = checkedScenes(row, input);
+    await tx.update(videoReviewVersions).set({ scenes }).where(eq(videoReviewVersions.id, row.id));
+    return scenes;
+  });
 }
 
 /**
@@ -2216,8 +2367,10 @@ export async function getVideoReview(
         .from(schema.issues)
         .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
     : [];
+  const otherIds = await filmReviewIds(deps.db, review);
   return {
     ...summary,
+    ...(otherIds.length ? { filmParts: await summaries(deps.db, orgId, otherIds) } : {}),
     post: review.post ?? {},
     final: review.final ?? null,
     task: task
@@ -2260,6 +2413,9 @@ export async function getVideoReview(
         source: v.sourceArtifactId !== null,
         editedBy: v.editedBy ? (editors.find((e) => e.id === v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
         hasTimeline: Boolean(v.timeline),
+        ...(review.medium === "video"
+          ? { scenes: scenesOf(v), captionAlerts: captionAlertsOf(v.qa), checkedUntilMs: checkedUntil(v.qa) }
+          : {}),
         createdAt: v.createdAt.toISOString(),
       };
     }),
@@ -2272,6 +2428,8 @@ export async function getVideoReview(
       kind: (note.kind as ReviewNoteKind | null) ?? null,
       x: note.x,
       y: note.y,
+      areaWidth: note.areaWidth,
+      areaHeight: note.areaHeight,
       body: note.body,
       attachments: note.attachments ?? [],
       voice: note.voice,
@@ -2291,7 +2449,7 @@ export async function getVideoReview(
 
 // ---------- notes ----------
 
-export interface ReviewNoteInput {
+export interface ReviewNoteInput extends ReviewSpot {
   version: number;
   atMs: number | null;
   /** Where the stretch ends; only with `atMs`, and after it. */
@@ -2299,9 +2457,6 @@ export interface ReviewNoteInput {
   /** A design piece's slide, from 1; null or absent: the whole piece. Only on a design piece. */
   page?: number | null;
   kind?: ReviewNoteKind | null;
-  /** Where on the picture, as fractions (0–1) of its width and height. */
-  x?: number | null;
-  y?: number | null;
   /** Files of the review's conversation (`{ artifactId, name }`) and links (`{ url, label }`). */
   attachments?: unknown;
   body: string;
@@ -2346,6 +2501,15 @@ async function writeNote(
     typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
   const x = frac(input.x);
   const y = x === null ? null : frac(input.y);
+  const { areaWidth, areaHeight } = input;
+  if (areaWidth != null || areaHeight != null) {
+    // At an edge, allow the rounding error of a centre and a size read back from Postgres REAL.
+    const fits = (mid: number | null, size?: number | null) =>
+      mid !== null && size != null && size > 0 && size <= 1 && size / 2 <= Math.min(mid, 1 - mid) + 1e-7;
+    if (atMs === null || !fits(x, areaWidth) || !fits(y, areaHeight)) {
+      throw new ValidationError("Select an area inside the video frame", "video_review.bad_area");
+    }
+  }
   if (kind !== null && !REVIEW_NOTE_KINDS.includes(kind)) {
     throw new ValidationError("No such kind of note", "video_review.bad_kind");
   }
@@ -2361,6 +2525,8 @@ async function writeNote(
       kind,
       x: y === null ? null : x,
       y,
+      areaWidth,
+      areaHeight,
       body,
       attachments,
       voice: input.voice,
@@ -2379,6 +2545,8 @@ async function writeNote(
     kind: (row.kind as ReviewNoteKind | null) ?? null,
     x: row.x,
     y: row.y,
+    areaWidth: row.areaWidth,
+    areaHeight: row.areaHeight,
     body: row.body,
     attachments: row.attachments ?? [],
     voice: row.voice,
@@ -2403,15 +2571,7 @@ export async function addVoiceReviewNote(
   userId: string,
   orgId: string,
   reviewId: string,
-  input: {
-    version: number;
-    atMs: number | null;
-    endMs?: number | null;
-    page?: number | null;
-    kind?: ReviewNoteKind | null;
-    x?: number | null;
-    y?: number | null;
-    attachments?: unknown;
+  input: Omit<ReviewNoteInput, "body"> & {
     audio: Uint8Array;
     contentType: string;
     language: string | null;
@@ -2447,6 +2607,8 @@ export async function addVoiceReviewNote(
     kind: input.kind ?? null,
     x: input.x ?? null,
     y: input.y ?? null,
+    areaWidth: input.areaWidth,
+    areaHeight: input.areaHeight,
     attachments: input.attachments,
     body: text,
     voice: true,
@@ -2512,17 +2674,16 @@ export function decisionMessage(input: {
   decision: ReviewDecision;
   /** A design piece's facts; absent: a video. */
   design?: DesignDecisionFacts;
-  notes: {
+  scenes?: schema.ReviewScene[];
+  notes: (ReviewSpot & {
     atMs: number | null;
     endMs?: number | null;
     page?: number | null;
     kind?: string | null;
-    x?: number | null;
-    y?: number | null;
     body: string;
     attachments?: schema.VideoReviewAttachment[];
     author: string;
-  }[];
+  })[];
   message: string;
 }): string {
   const lines: string[] = [];
@@ -2535,6 +2696,24 @@ export function decisionMessage(input: {
     lines.push(
       `${head} Ajustes em «${input.title}» V${input.version} (review_id ${input.reviewId}). Faça a V${input.version + 1} e mande com ${tool} e esse review_id.`,
     );
+    // Scene labels can contain arbitrary text and mentions. Only the approved ranges are instructions.
+    const exact = (ms: number) => timecode(ms) + (ms % 100 ? String(ms % 100).padStart(2, "0") : "");
+    const keep = input.scenes?.filter((s) => s.approved).map((s) => `[${exact(s.startMs)}–${exact(s.endMs)}]`);
+    if (!design && keep?.length) {
+      lines.push(`Preserve sem alterações os trechos já aprovados da V${input.version} ${keep.join(", ")}.`);
+      if (
+        input.notes.some(
+          (n) =>
+            n.atMs !== null &&
+            input.scenes?.some(
+              (s) => s.approved && n.atMs !== null && n.atMs < s.endMs && (n.endMs ?? n.atMs + 1) > s.startMs,
+            ),
+        )
+      )
+        lines.push(
+          "As notas que atingem cenas aprovadas servem de contexto. Só faça alterações fora dos intervalos aprovados.",
+        );
+    }
   }
   const portal = design?.portal;
   if (input.decision === "approve" && portal) {
@@ -2584,7 +2763,7 @@ export function decisionMessage(input: {
       lines.push(
         `- [${where(note.atMs, note.endMs ?? null, design ? (note.page ?? null) : null)}]${
           note.kind && note.kind in KIND_WORDS ? ` ${KIND_WORDS[note.kind as ReviewNoteKind]}:` : ""
-        } ${body}${spot(note.x ?? null, note.y ?? null, design ? "na lâmina" : "na tela")}${note.author ? ` (${note.author})` : ""}`,
+        } ${body}${spot(note, design ? "na lâmina" : "na tela")}${note.author ? ` (${note.author})` : ""}`,
       );
       for (const a of note.attachments ?? []) {
         lines.push(
@@ -2775,6 +2954,8 @@ export async function decideVideoReview(
       kind: videoReviewNotes.kind,
       x: videoReviewNotes.x,
       y: videoReviewNotes.y,
+      areaWidth: videoReviewNotes.areaWidth,
+      areaHeight: videoReviewNotes.areaHeight,
       body: videoReviewNotes.body,
       attachments: videoReviewNotes.attachments,
       author: users.name,
@@ -2874,6 +3055,20 @@ export async function decideVideoReview(
     )
     .returning({ id: videoReviews.id });
   if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
+  // The decision has closed the version to edits. Read the final scene approvals now, even if a newer cut arrives.
+  const [cut] =
+    review.medium === "video" && input.decision === "changes"
+      ? await deps.db
+          .select({ scenes: videoReviewVersions.scenes })
+          .from(videoReviewVersions)
+          .where(
+            and(
+              eq(videoReviewVersions.orgId, orgId),
+              eq(videoReviewVersions.reviewId, review.id),
+              eq(videoReviewVersions.version, review.version),
+            ),
+          )
+      : [];
   if (notes.length > 0) {
     await deps.db
       .update(videoReviewNotes)
@@ -2905,6 +3100,8 @@ export async function decideVideoReview(
       kind: n.kind,
       x: n.x,
       y: n.y,
+      areaWidth: n.areaWidth,
+      areaHeight: n.areaHeight,
       body: n.body,
       attachments: n.attachments ?? [],
       author: n.author ?? "",
@@ -2917,6 +3114,7 @@ export async function decideVideoReview(
     version: review.version,
     reviewId: review.id,
     decision: input.decision,
+    scenes: cut?.scenes ?? undefined,
     ...facts,
   });
   const posted = await postPersonMessage(
@@ -3225,6 +3423,7 @@ export {
   LINKS_SCHEMA as REVIEW_LINKS_SCHEMA,
   queueLight as queueReviewLight,
   requireReview as requireVideoReview,
+  spot as reviewSpot,
   summaries as reviewSummaries,
   versionFile as reviewVersionFile,
   where as reviewWhere,

@@ -22,6 +22,7 @@ export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived
 export type ReviewMedium = "video" | "design";
 
 export interface VideoReviewSummary {
+  film?: { title: string; part: number; total?: number };
   /** A short preview of the caption, version note or brief. */
   excerpt?: string;
   /** A video's post cover when one was chosen. */
@@ -78,6 +79,9 @@ export interface VideoReviewNote {
   /** Where on the picture the reviewer pointed (fractions of width and height); null: nowhere in particular. */
   x: number | null;
   y: number | null;
+  /** Rectangle centred on (x, y), in fractions of the frame. A pin has neither dimension. */
+  areaWidth?: number | null;
+  areaHeight?: number | null;
   body: string;
   /** Files of the review's conversation and links the reviewer handed over with the note. */
   attachments: VideoReviewAttachment[];
@@ -92,6 +96,8 @@ export interface VideoReviewNote {
 }
 
 export interface VideoReview extends VideoReviewSummary {
+  /** Other cuts of this film, independent of the recent activity feed. */
+  filmParts?: VideoReviewSummary[];
   /** A design piece's client at the approval portal and what an approval does there (doug-0010 §8). */
   portal?: { client: string; afterApprove: "portal" | "direct"; caption?: string } | null;
   /** What happened at the portal after the approval. */
@@ -120,6 +126,21 @@ export interface VideoReview extends VideoReviewSummary {
   decidedAt: string | null;
 }
 
+export interface ReviewScene {
+  startMs: number;
+  endMs: number;
+  label: string;
+  approved: boolean;
+}
+
+export interface ReviewScenesInput {
+  version: number;
+  durationMs: number;
+  scenes: ReviewScene[];
+  /** Exactly what the review returned, including automatic scenes. Empty for a split made by the player. */
+  previous: ReviewScene[];
+}
+
 export interface VideoReviewVersion {
   version: number;
   artifactId: string;
@@ -135,6 +156,9 @@ export interface VideoReviewVersion {
   editedBy: { id: string; name: string } | null;
   /** The version's edit was kept as a timeline (`videoReviews.timeline`). */
   hasTimeline?: boolean;
+  scenes?: ReviewScene[];
+  checkedUntilMs?: number;
+  captionAlerts?: { atMs: number; endMs?: number; code: "low_caption_contrast" | "caption_unsafe_zone" }[];
   createdAt: string;
 }
 
@@ -205,21 +229,15 @@ export interface VideoReviewNoteInput {
   kind?: VideoReviewNoteKind | null;
   x?: number | null;
   y?: number | null;
+  areaWidth?: number | null;
+  areaHeight?: number | null;
   attachments?: VideoReviewAttachmentInput[];
   body: string;
 }
 
-export interface VideoReviewVoiceInput {
+export interface VideoReviewVoiceInput extends Omit<VideoReviewNoteInput, "body"> {
   file: Blob;
   fileName: string;
-  version: number;
-  atMs: number | null;
-  endMs?: number | null;
-  page?: number | null;
-  kind?: VideoReviewNoteKind | null;
-  x?: number | null;
-  y?: number | null;
-  attachments?: VideoReviewAttachmentInput[];
   language?: string;
 }
 

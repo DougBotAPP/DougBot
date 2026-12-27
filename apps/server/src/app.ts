@@ -136,6 +136,7 @@ import { usageCapsRoutes } from "./routes/app/usage-caps";
 import { usageSummaryRoutes } from "./routes/app/usage-summary";
 import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
+import { videoStudioRoutes } from "./routes/app/video-studio";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
 import { walletRoutes } from "./routes/app/wallet";
@@ -447,6 +448,7 @@ export function createApp(options: AppOptions) {
     mountApp(commonInstructionsRoutes(deps));
     mountApp(memoryReviewRoutes(deps));
     mountApp(channelLeadRoutes(deps));
+    mountApp(videoStudioRoutes(deps));
     mountApp(videoReviewRoutes(deps));
     mountApp(webhookAdminRoutes(deps));
     // Integration apps (ADR 0251): Settings › Integrations, and their own public API.

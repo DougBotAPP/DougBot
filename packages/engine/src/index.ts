@@ -749,6 +749,7 @@ export * from "./vault/tools";
 export * from "./video-audio-bank";
 export * from "./video-check";
 export * from "./video-reviews";
+export * from "./video-studio";
 export * from "./video-templates";
 export * from "./video-timeline";
 export * from "./voice";

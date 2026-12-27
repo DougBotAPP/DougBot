@@ -620,6 +620,18 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
+  `CREATE TABLE IF NOT EXISTS "video_productions" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "client_key" text NOT NULL,
+    "revision" integer NOT NULL DEFAULT 1,
+    "state" jsonb NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "video_productions_owner" ON "video_productions" ("org_id","user_id","updated_at")`,
+  `CREATE INDEX IF NOT EXISTS "video_productions_history" ON "video_productions" ("org_id","user_id","client_key","updated_at")`,
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -670,6 +682,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "kind" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "x" real`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "y" real`,
+  `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "area_width" real`,
+  `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "area_height" real`,
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "brief" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "links" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "attachments" jsonb NOT NULL DEFAULT '[]'::jsonb`,
@@ -738,11 +752,13 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "video_reference_blueprints_org_id_review_id_index" ON "video_reference_blueprints" ("org_id", "review_id")`,
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "reference_id" uuid`,
   `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "qa" jsonb`,
+  `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "scenes" jsonb`,
   // Rounds of changes asked of a person, their log, the client's own notes and where each person is told
   // (docs/adr/doug-0012-editor-delivery.md §10–§12).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Several videos in one task (doug-0012 §13): each its own review, numbered in the task.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "task_part" integer`,
+  `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "film" jsonb`,
   // Why a review was archived automatically (docs/adr/doug-0010-design-review.md: `files_removed` when all files were trashed).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "archived_reason" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "author_name" text`,

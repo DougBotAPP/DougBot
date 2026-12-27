@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createHttpApi } from "@dougbot/client/api/http-client";
 import { eq, schema } from "@dougbot/db";
 import { createFileArtifact, sendForReview } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
@@ -15,8 +16,7 @@ afterEach(async () => {
 
 const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
 
-test("a master whose light copy is still being made plays at once: the player's parts, a 206 each", async () => {
-  t = await createTestServer();
+async function openReview() {
   const b = browser(t);
   await signUp(b, "ana@example.com");
   const { orgId, channelId, agentId } = await seedOrg(b);
@@ -34,6 +34,47 @@ test("a master whose light copy is still being made plays at once: the player's 
     { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" },
     { artifactId: master.id, title: "Master" },
   );
+  return { b, orgId, review, deps, master };
+}
+
+test("the shared client keeps frame areas on typed and spoken notes, separate from their text", async () => {
+  t = await createTestServer({
+    env: { GROQ_API_KEY: "groq-key-1234" },
+    speechFetch: (async () => Response.json({ text: "Mova a marca" })) as unknown as typeof fetch,
+  });
+  const { b, orgId, review } = await openReview();
+  const { videoReviews } = createHttpApi({
+    headers: () => ({ cookie: b.cookie(), "x-dougbot-client": "mobile" }),
+    fetch: async (url, init) => t.app.request(url, init),
+  });
+  if (!videoReviews) throw new Error("Missing reviews client");
+  const area = { version: 1, atMs: 0, x: 0.25, y: 0.75, areaWidth: 0.5, areaHeight: 0.25 };
+  const typed = { ...area, body: "Aumente o título" };
+  expect(await videoReviews.addNote(orgId, review.id, typed)).toMatchObject(typed);
+  const voice = await videoReviews.addVoiceNote(orgId, review.id, {
+    ...area,
+    atMs: 7200,
+    x: 1 / 3,
+    areaWidth: 2 / 3,
+    file: new Blob([MP4], { type: "audio/mp4" }),
+    fileName: "note.m4a",
+  });
+  expect(voice).toMatchObject({ body: "Mova a marca", voice: true, atMs: 7200, y: 0.75, areaHeight: 0.25 });
+  expect(voice.x).toBeCloseTo(1 / 3);
+  expect(voice.areaWidth).toBeCloseTo(2 / 3);
+  expect((await videoReviews.get(orgId, review.id)).notes).toMatchObject([typed, voice]);
+
+  for (const invalid of [{ x: null }, { areaWidth: null }, { x: 0.1 }, { atMs: null }]) {
+    const res = await b(`/api/app/organizations/${orgId}/video-reviews/${review.id}/notes`, {
+      json: { ...typed, ...invalid },
+    });
+    expect(await res.json()).toMatchObject({ error: { code: "video_review.bad_area" } });
+  }
+});
+
+test("a master whose light copy is still being made plays at once: the player's parts, a 206 each", async () => {
+  t = await createTestServer();
+  const { b, orgId, review, deps, master } = await openReview();
   // As an editor's master stands while its copy is made: larger than the server reads whole, the copy pending.
   await deps.db
     .update(schema.artifactVersions)

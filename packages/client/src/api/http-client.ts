@@ -396,6 +396,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       recordingUrl: (orgId, callId) => `${base}${org(orgId)}/phone-calls/${enc(callId)}/recording`,
     }),
     meetings: lazyNamespace(loadFeatures, "meetings"),
+    studio: lazyNamespace(loadFeatures, "studio"),
     videoReviews: lazyNamespace(loadFeatures, "videoReviews", {
       videoUrl: (orgId, reviewId, version, opts = {}) =>
         `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/video${opts.original ? "?quality=original" : ""}`,

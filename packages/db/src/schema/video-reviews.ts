@@ -65,6 +65,8 @@ export const videoReviews = pgTable(
     taskId: uuid(),
     /** Its number among the task's videos (a task may ask for several, doug-0012 §13); null: from before, the first. */
     taskPart: integer(),
+    /** A film delivered in separate cuts. The slot stays with its review across revisions. */
+    film: jsonb().$type<{ title: string; part: number; total?: number }>(),
     /** The post around a person's video: its cover and caption, each approved by the team (`editor-delivery.ts`). */
     post: jsonb().$type<ReviewPost>().notNull().default({}),
     /** The approved original kept as the final, and its backup; null: not yet. */
@@ -124,6 +126,12 @@ export interface VideoReviewLink {
   label: string;
   url: string;
 }
+export interface ReviewScene {
+  startMs: number;
+  endMs: number;
+  label: string;
+  approved: boolean;
+}
 /** A file a reviewer dropped on a note (stored as a file of the review's conversation), or a link they pasted. */
 export type VideoReviewAttachment =
   | { type: "file"; artifactId: string; name: string; media: "image" | "video" | "audio" | "other" }
@@ -172,6 +180,8 @@ export const videoReviewVersions = pgTable(
      * measured, against which reference, and every finding; null: not checked (sent before the check, or a design).
      */
     qa: jsonb().$type<Record<string, unknown> | null>(),
+    /** Null until the team edits the suggested scenes. Approving a scene never decides the review. */
+    scenes: jsonb().$type<ReviewScene[]>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex().on(t.reviewId, t.version)],
@@ -240,6 +250,9 @@ export const videoReviewNotes = pgTable(
     /** Where on the picture the reviewer pointed, as fractions of its width and height; null: nowhere in particular. */
     x: real(),
     y: real(),
+    /** A rectangle centred on (x, y), also in fractions of the frame. Both null for a pin. */
+    areaWidth: real(),
+    areaHeight: real(),
     /** What the note is about (`REVIEW_NOTE_KINDS` in the engine); null: not said. */
     kind: text(),
     body: text().notNull(),
@@ -339,4 +352,29 @@ export const portalClientSettings = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.client] })],
+);
+
+/** One creator's working copy. A finished cut has its own team-visible review. */
+export const videoProductions = pgTable(
+  "video_productions",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientKey: text().notNull(),
+    revision: integer().notNull().default(1),
+    state: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("video_productions_owner").on(t.orgId, t.userId, t.updatedAt),
+    index("video_productions_history").on(t.orgId, t.userId, t.clientKey, t.updatedAt),
+  ],
 );
