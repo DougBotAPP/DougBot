@@ -201,6 +201,112 @@ export function MessageReceipts({ message, part }: { message: Message; part: "ch
   return <MessageReceiptsInner message={message} part={part} receipt={receipt} steer={steer} fanned={fanned} />;
 }
 
+function ReceiptPopoverBody({
+  orgId,
+  message,
+  receipt,
+  view,
+  held,
+  name,
+  steered,
+  statusText,
+  mentionNeeded,
+  actions,
+}: {
+  orgId: string;
+  message: Message;
+  receipt: MessageReceipt | undefined;
+  view: ReceiptView;
+  held: boolean;
+  name: (id: string) => string;
+  steered: { steer: SteerState; name: string; text: string } | null;
+  statusText: string;
+  mentionNeeded: boolean;
+  actions: ReturnType<typeof useChannelActions>;
+}) {
+  const { t, i18n } = useTranslation();
+  // The pills' list (live through `message.reactions`), else the message's: an agent's reaction is its answer.
+  const reactions = useReactions(orgId, message.id, false).data ?? message.reactions;
+  const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
+  const reacted = new Set(reactions?.flatMap((r) => r.agentIds ?? []));
+  const phaseText = (id: string) => {
+    const phase = phases.get(id) ?? "seen";
+    if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
+    // A reaction was its answer, whatever its run's state says.
+    if (reacted.has(id)) return t("receipts.status.reacted");
+    const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
+    if (quota) return quotaText(t, i18n.language, quota);
+    return view.referenced.includes(id) && phase === "seen"
+      ? t("receipts.status.referenced")
+      : t(`receipts.status.${phase}`);
+  };
+  const by = deciderOf(t, view, { agent: name });
+  const status = view.status;
+  // Nobody will answer, or every agent it was for ended without answering: a person can call one.
+  const nobody = status?.kind === "nobody" || status?.kind === "passed";
+  const callAgent =
+    actions && actions.channelAgents.length > 0 ? (
+      <ReceiptAction>
+        <CallAgentMenu />
+      </ReceiptAction>
+    ) : null;
+
+  return (
+    <>
+      <div className="ac-popover__title">{t("receipts.popoverTitle")}</div>
+      {view.seen.map((id) => (
+        <div key={id} className="ac-popover__row">
+          <AgentAvatar agentId={id} size="xs" name={name(id)} />
+          <span>{name(id)}</span>
+          <span className="ac-popover__row-status">{phaseText(id)}</span>
+        </div>
+      ))}
+      {/* An agent mentioned another and the judge read no hand-off (ADR 0089): a person can call it. */}
+      {message.author.type === "agent" && view.referenced.length > 0 && actions && actions.channelAgents.length > 0 && (
+        <div className="who-by">
+          <CallAgentMenu />
+        </div>
+      )}
+      {view.picking && (
+        <div className="who-by ac-iconline">
+          <Icon name="waiting" size={14} />
+          <span className="ac-receipt__words">
+            <span>{t("receipts.picking")}</span>
+            {callAgent}
+          </span>
+        </div>
+      )}
+      {steered && (
+        <div className="who-by ac-iconline">
+          <SteerMark steer={steered.steer} size={14} />
+          <span>{steered.text}</span>
+        </div>
+      )}
+      {by && (
+        <div className="who-by ac-iconline">
+          <Icon name={RULE_ICON[by.rule]} size={14} />
+          <span>{by.text}</span>
+        </div>
+      )}
+      {nobody && (
+        <div className="who-by">
+          <span className="ac-receipt__words">
+            <span>{statusText}</span>
+            {callAgent}
+          </span>
+        </div>
+      )}
+      {mentionNeeded && (
+        <div className="who-by">
+          <span className="ac-receipt__words">{t("receipts.mentionNeededHint")}</span>
+          <HelpLink slug="who-answers">{t("routing.how")}</HelpLink>
+        </div>
+      )}
+      <div className="receipt-sent">{sentAtLine(t, i18n.language, message.createdAt)}</div>
+    </>
+  );
+}
+
 function MessageReceiptsInner({
   message,
   part,
@@ -224,8 +330,8 @@ function MessageReceiptsInner({
   const held = usePlanHold() !== null;
   const steerId = useId();
   const [retrying, setRetrying] = useState(false);
-  // The pills' list (live through `message.reactions`), else the message's: an agent's reaction is its answer.
-  const reactions = useReactions(org.id, message.id, false).data ?? message.reactions;
+  const [everOpened, setEverOpened] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.
   const waits = steer?.state === "waiting";
@@ -242,14 +348,6 @@ function MessageReceiptsInner({
   const failedAgent = status?.kind === "failed" && status.agents.length === 1 ? status.agents[0] : undefined;
   const failedRun = failedAgent ? receipt?.runOf?.[failedAgent] : undefined;
   const rowSaysWhy = useStreamsStructural((s) => (failedRun ? s.runs[failedRun]?.status === "failed" : false));
-  const callAgent =
-    actions && actions.channelAgents.length > 0 ? (
-      <ReceiptAction>
-        <CallAgentMenu />
-      </ReceiptAction>
-    ) : null;
-  // Nobody will answer, or every agent it was for ended without answering: a person can call one.
-  const nobody = status?.kind === "nobody" || status?.kind === "passed";
   // "Tentar de novo" answers my message again: never an agent's.
   const worded =
     status?.kind === "outage" ||
@@ -311,95 +409,64 @@ function MessageReceiptsInner({
   ]
     .filter(Boolean)
     .join(". ");
-  const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
-  const reacted = new Set(reactions?.flatMap((r) => r.agentIds ?? []));
-  const phaseText = (id: string) => {
-    const phase = phases.get(id) ?? "seen";
-    if (phase === "no_ai") return t(held ? "noAi.kept.receipt" : "noAi.chip");
-    // A reaction was its answer, whatever its run's state says.
-    if (reacted.has(id)) return t("receipts.status.reacted");
-    const quota = phase === "outage" ? receipt?.quota?.[id] : undefined;
-    if (quota) return quotaText(t, i18n.language, quota);
-    return view.referenced.includes(id) && phase === "seen"
-      ? t("receipts.status.referenced")
-      : t(`receipts.status.${phase}`);
-  };
-  const by = deciderOf(t, view, { agent: name });
 
-  const check = marked && (
-    <Popover
-      label={t("receipts.popoverTitle")}
-      trigger={
-        <button
-          type="button"
-          className="ac-receipt__check"
-          aria-label={label || steered?.text}
-          aria-describedby={steered && label ? steerId : undefined}
-          data-state-kind={steered ? undefined : (status?.kind ?? "seen")}
-          data-steer={steered?.steer.state}
-        >
-          {steered ? (
-            // Keyed by the state: each new mark swaps in. No size of its own: the receipt's CSS sizes it as it sizes
-            // the plain check (smaller in a bubble), so the two never differ.
-            <SteerMark key={steered.steer.state} steer={steered.steer} />
-          ) : (
-            <Icon name={held && status?.kind === "no_ai" ? "waiting" : receiptIcon(view, receipt)} />
-          )}
-        </button>
-      }
+  const checkTrigger = (
+    <button
+      type="button"
+      className="ac-receipt__check"
+      aria-label={label || steered?.text}
+      aria-describedby={steered && label ? steerId : undefined}
+      data-state-kind={steered ? undefined : (status?.kind ?? "seen")}
+      data-steer={steered?.steer.state}
+      {...(!everOpened
+        ? {
+            "aria-haspopup": "dialog" as const,
+            "aria-expanded": false,
+            "data-state": "closed",
+            onClick: () => {
+              setEverOpened(true);
+              setPopoverOpen(true);
+            },
+          }
+        : {})}
     >
-      <div className="ac-popover__title">{t("receipts.popoverTitle")}</div>
-      {view.seen.map((id) => (
-        <div key={id} className="ac-popover__row">
-          <AgentAvatar agentId={id} size="xs" name={name(id)} />
-          <span>{name(id)}</span>
-          <span className="ac-popover__row-status">{phaseText(id)}</span>
-        </div>
-      ))}
-      {/* An agent mentioned another and the judge read no hand-off (ADR 0089): a person can call it. */}
-      {message.author.type === "agent" && view.referenced.length > 0 && actions && actions.channelAgents.length > 0 && (
-        <div className="who-by">
-          <CallAgentMenu />
-        </div>
+      {steered ? (
+        // Keyed by the state: each new mark swaps in. No size of its own: the receipt's CSS sizes it as it sizes
+        // the plain check (smaller in a bubble), so the two never differ.
+        <SteerMark key={steered.steer.state} steer={steered.steer} />
+      ) : (
+        <Icon name={held && status?.kind === "no_ai" ? "waiting" : receiptIcon(view, receipt)} />
       )}
-      {view.picking && (
-        <div className="who-by ac-iconline">
-          <Icon name="waiting" size={14} />
-          <span className="ac-receipt__words">
-            <span>{t("receipts.picking")}</span>
-            {callAgent}
-          </span>
-        </div>
-      )}
-      {steered && (
-        <div className="who-by ac-iconline">
-          <SteerMark steer={steered.steer} size={14} />
-          <span>{steered.text}</span>
-        </div>
-      )}
-      {by && (
-        <div className="who-by ac-iconline">
-          <Icon name={RULE_ICON[by.rule]} size={14} />
-          <span>{by.text}</span>
-        </div>
-      )}
-      {nobody && (
-        <div className="who-by">
-          <span className="ac-receipt__words">
-            <span>{statusText}</span>
-            {callAgent}
-          </span>
-        </div>
-      )}
-      {mentionNeeded && (
-        <div className="who-by">
-          <span className="ac-receipt__words">{t("receipts.mentionNeededHint")}</span>
-          <HelpLink slug="who-answers">{t("routing.how")}</HelpLink>
-        </div>
-      )}
-      <div className="receipt-sent">{sentAtLine(t, i18n.language, message.createdAt)}</div>
-    </Popover>
+    </button>
   );
+
+  const check =
+    marked &&
+    (everOpened ? (
+      <Popover
+        open={popoverOpen}
+        onOpenChange={setPopoverOpen}
+        label={t("receipts.popoverTitle")}
+        trigger={checkTrigger}
+      >
+        {popoverOpen && (
+          <ReceiptPopoverBody
+            orgId={org.id}
+            message={message}
+            receipt={receipt}
+            view={view}
+            held={held}
+            name={name}
+            steered={steered}
+            statusText={statusText}
+            mentionNeeded={mentionNeeded}
+            actions={actions}
+          />
+        )}
+      </Popover>
+    ) : (
+      checkTrigger
+    ));
 
   if (part === "check") {
     return (
@@ -534,27 +601,46 @@ export function SeenMark({ personId }: { personId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const [everOpened, setEverOpened] = useState(false);
+  const [open, setOpen] = useState(false);
   const name = personId ? (dir.memberById.get(personId)?.name ?? t("channel.unknownPerson")) : "";
   const words = t("receipts.seenBy", { names: name });
   const face = personId ? <ActorAvatar actor={{ type: "person", id: personId }} name={name} size="xs" /> : null;
+  const trigger = face && (
+    <button
+      type="button"
+      className="ac-receipt__check"
+      {...(!everOpened
+        ? {
+            "aria-haspopup": "dialog" as const,
+            "aria-expanded": false,
+            "data-state": "closed",
+            onClick: () => {
+              setEverOpened(true);
+              setOpen(true);
+            },
+          }
+        : {})}
+    >
+      {face}
+      <span className="ac-visually-hidden">{words}</span>
+    </button>
+  );
   return (
     <span className="ac-receipt__seen" aria-live="polite">
-      {face && (
-        <Popover
-          label={words}
-          trigger={
-            <button type="button" className="ac-receipt__check">
-              {face}
-              <span className="ac-visually-hidden">{words}</span>
-            </button>
-          }
-        >
-          <div className="ac-popover__row">
-            {face}
-            <span>{words}</span>
-          </div>
-        </Popover>
-      )}
+      {trigger &&
+        (everOpened ? (
+          <Popover open={open} onOpenChange={setOpen} label={words} trigger={trigger}>
+            {open && (
+              <div className="ac-popover__row">
+                {face}
+                <span>{words}</span>
+              </div>
+            )}
+          </Popover>
+        ) : (
+          trigger
+        ))}
     </span>
   );
 }

@@ -28,7 +28,7 @@ import {
   TimeSelect,
   weekdayOfYmd,
 } from "@dougbot/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PeoplePicker, type PickKey } from "@/components/MemberPicker";
 import { useOrg } from "@/components/org-context";
@@ -55,20 +55,7 @@ export interface EventSave {
   patch: CalendarEventPatch;
 }
 
-/**
- * "Novo evento" / "Editar evento": title, all day, start and end (dates and
- * times, several days allowed), the recurrence picker, participants (people
- * and agents), location or link, description.
- */
-export function EventDialog({
-  open,
-  draft,
-  viewZone,
-  event,
-  onClose,
-  onSave,
-  saving,
-}: {
+export interface EventDialogProps {
   open: boolean;
   /** A new event's slot (from a drag or N). */
   draft: EventDraft | null;
@@ -78,7 +65,23 @@ export function EventDialog({
   onClose: () => void;
   onSave: (save: EventSave) => void;
   saving: boolean;
-}) {
+}
+
+/**
+ * "Novo evento" / "Editar evento": title, all day, start and end (dates and
+ * times, several days allowed), the recurrence picker, participants (people
+ * and agents), location or link, description.
+ */
+export function EventDialog(props: EventDialogProps) {
+  const [everOpened, setEverOpened] = useState(props.open);
+  useEffect(() => {
+    if (props.open) setEverOpened(true);
+  }, [props.open]);
+  if (!everOpened && !props.open) return null;
+  return <EventDialogContent {...props} />;
+}
+
+function EventDialogContent({ open, draft, viewZone, event, onClose, onSave, saving }: EventDialogProps) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
   const zone = event?.timezone || viewZone;

@@ -1,5 +1,5 @@
 import { Button } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CodeBlock } from "@/components/CodeBlock";
 import { useDarkTheme } from "@/lib/grow";
@@ -10,7 +10,6 @@ export type MermaidRenderer = (id: string, source: string, dark: boolean) => Pro
 
 let renderer: MermaidRenderer = drawWithMermaid;
 let runsApart = mermaidRunsApart;
-let counter = 0;
 /** One drawing at a time: mermaid keeps its settings (the theme) in one global, read while it draws. */
 let queue: Promise<void> = Promise.resolve();
 
@@ -41,6 +40,8 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
   const [pressed, setPressed] = useState(false);
   const wanted = asked || pressed;
   const [held, setHeld] = useState(false);
+  const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const renderCount = useRef(0);
   const typed = useRef<string | undefined>(undefined);
   useEffect(() => {
     // A source being edited (the wiki's side-by-side preview) is drawn once the typing stops. Noted before the early
@@ -68,7 +69,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
         }
         let drawing: Drawing | null;
         try {
-          drawing = svgDrawing(await renderer(`mmd-${++counter}`, source, dark));
+          drawing = svgDrawing(await renderer(`mmd-${baseId}-${++renderCount.current}`, source, dark));
         } catch {
           drawing = null;
         }
@@ -86,7 +87,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
       live = false;
       clearTimeout(timer);
     };
-  }, [key, source, dark, drawable, wanted]);
+  }, [baseId, key, source, dark, drawable, wanted]);
   if (!drawable) return { drawing: null };
   if (held && !wanted) return { drawing: undefined, draw: () => setPressed(true) };
   return { drawing: drawn.has(key) ? drawn.get(key) : last };

@@ -1,10 +1,108 @@
-import { type CalItem, dayEntries, sameDay } from "@dougbot/client/lib/calendar";
+import { addDays, type CalItem, type DayEntry, sameDay, startOfDay } from "@dougbot/client/lib/calendar";
 import { toYmd } from "@dougbot/client/lib/format";
 import { Button, EmptyState } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { dayLabel, EventChip } from "./EventChip";
+
+const toYmdLocal = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const isAllDayEntry = (it: CalItem) => it.allDay && !it.runs;
+
+/**
+ * Buckets items into each visible day in a single pass instead of scanning all items per day.
+ * Produces the same entries and ordering as `dayEntries(items, d)` for every day in `days`.
+ */
+export function agendaDayGroups(days: Date[], items: CalItem[]): { d: Date; list: DayEntry[] }[] {
+  if (days.length === 0 || items.length === 0) return [];
+  const dayStarts: Date[] = [];
+  const dayEnds: Date[] = [];
+  const dayYmds: string[] = [];
+  const byYmd = new Map<string, number>();
+  let minStart = startOfDay(days[0] as Date);
+  let maxEnd = addDays(minStart, 1);
+  for (let i = 0; i < days.length; i++) {
+    const start = startOfDay(days[i] as Date);
+    const end = addDays(start, 1);
+    const ymd = toYmdLocal(start);
+    dayStarts.push(start);
+    dayEnds.push(end);
+    dayYmds.push(ymd);
+    byYmd.set(ymd, i);
+    if (start < minStart) minStart = start;
+    if (end > maxEnd) maxEnd = end;
+  }
+  const nonRoutines: (DayEntry[] | undefined)[] = new Array(days.length);
+  const routines: (DayEntry[] | undefined)[] = new Array(days.length);
+  for (const it of items) {
+    if (it.kind === "routine") {
+      if (!it.runs) {
+        const idx = byYmd.get(toYmdLocal(it.start));
+        if (idx === undefined) continue;
+        let bucket = routines[idx];
+        if (!bucket) {
+          bucket = [];
+          routines[idx] = bucket;
+        }
+        bucket.push({ key: it.key, item: it, at: it.start });
+        continue;
+      }
+      const perDay = new Map<number, { first: Date; count: number }>();
+      for (const runAt of it.runs) {
+        const idx = byYmd.get(toYmdLocal(runAt));
+        if (idx === undefined) continue;
+        const found = perDay.get(idx);
+        if (found) found.count++;
+        else perDay.set(idx, { first: runAt, count: 1 });
+      }
+      for (const [idx, { first, count }] of perDay) {
+        let bucket = routines[idx];
+        if (!bucket) {
+          bucket = [];
+          routines[idx] = bucket;
+        }
+        bucket.push({
+          key: `${it.key}@${dayYmds[idx]}`,
+          item: it,
+          at: first,
+          day: { at: first, count },
+        });
+      }
+      continue;
+    }
+    if (it.end <= minStart || it.start >= maxEnd) continue;
+    let cur = startOfDay(it.start < minStart ? minStart : it.start);
+    while (cur < it.end && cur < maxEnd) {
+      const idx = byYmd.get(toYmdLocal(cur));
+      if (idx !== undefined && it.start < (dayEnds[idx] as Date) && it.end > (dayStarts[idx] as Date)) {
+        let bucket = nonRoutines[idx];
+        if (!bucket) {
+          bucket = [];
+          nonRoutines[idx] = bucket;
+        }
+        bucket.push({ key: it.key, item: it, at: it.start });
+      }
+      cur = addDays(cur, 1);
+    }
+  }
+  const groups: { d: Date; list: DayEntry[] }[] = [];
+  for (let i = 0; i < days.length; i++) {
+    const nr = nonRoutines[i];
+    const rt = routines[i];
+    if (!nr && !rt) continue;
+    if (rt && rt.length > 1) {
+      rt.sort((a, b) => a.at.getTime() - b.at.getTime() || a.item.title.localeCompare(b.item.title));
+    }
+    const list = nr && rt ? [...nr, ...rt] : ((nr ?? rt) as DayEntry[]);
+    if (list.length > 1) {
+      list.sort(
+        (a, b) => Number(isAllDayEntry(b.item)) - Number(isAllDayEntry(a.item)) || a.at.getTime() - b.at.getTime(),
+      );
+    }
+    groups.push({ d: days[i] as Date, list });
+  }
+  return groups;
+}
 
 /**
  * Agenda: the next 30 days as a list, only the days with something. Each day's
@@ -36,7 +134,7 @@ export function AgendaView({
 }) {
   const { t, i18n } = useTranslation();
   const look = useRightHandLook();
-  const groups = days.map((d) => ({ d, list: dayEntries(items, d) })).filter((g) => g.list.length > 0);
+  const groups = agendaDayGroups(days, items);
   if (groups.length === 0 && onClearFilters)
     return (
       <EmptyState size="panel" actions={<Button onClick={onClearFilters}>{t("filters.clearAll")}</Button>}>

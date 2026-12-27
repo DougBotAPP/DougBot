@@ -4,7 +4,14 @@ import { type CalItem, type RsvpStatus, shortDay } from "@dougbot/client/lib/cal
 import { formatTime } from "@dougbot/client/lib/format";
 import { appearanceStyle, Button, cx, Icon, Popover } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorWho } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -17,8 +24,7 @@ import { RunResult } from "./RunsPopover";
  * An agent's item takes the agent's colour: its deep end tints the block (`--cal-accent`), its light end is what the
  * dark theme writes in (`--cal-light`). A person's and a due date's come from the CSS.
  */
-export function useAccent(item: CalItem): CSSProperties {
-  const actors = useActors();
+function accentOf(item: CalItem, actors: ReturnType<typeof useActors>): CSSProperties {
   if (item.source === "agent" || ((item.source === "routine" || item.source === "reminder") && item.agentId)) {
     const look = lookOf(actors.dir.agentById.get(item.agentId ?? ""));
     const vars = appearanceStyle(look) as Record<string, string> | undefined;
@@ -28,6 +34,10 @@ export function useAccent(item: CalItem): CSSProperties {
     } as CSSProperties;
   }
   return {};
+}
+
+export function useAccent(item: CalItem): CSSProperties {
+  return accentOf(item, useActors());
 }
 
 /** "09:00–10:00"; a routine run or a reminder is a moment: "09:00". */
@@ -94,7 +104,12 @@ export function EventChip({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const accent = useAccent(item);
+  const accent = accentOf(item, actors);
+  const [everOpened, setEverOpened] = useState(open);
+  useEffect(() => {
+    if (open) setEverOpened(true);
+  }, [open]);
+  const mounted = everOpened || open;
   const band = Boolean(item.runs);
   const bar = item.allDay && !band;
   const at = (d: Date) => formatTime(i18n.language, d.toISOString());
@@ -136,6 +151,55 @@ export function EventChip({
       {variant !== "line" && who}
     </span>
   );
+  const trigger = (
+    <button
+      type="button"
+      className={cx("cal-chip", `cal-chip--${variant}`)}
+      data-source={item.source}
+      data-kind={item.kind}
+      data-recurring={item.recurring || undefined}
+      data-allday={(variant === "line" && bar) || undefined}
+      data-past={(now && isOver(item, now)) || undefined}
+      data-measure={measure}
+      style={{ ...accent, ...style }}
+      aria-label={label}
+      aria-pressed={open}
+      title={owner ? t("calendar.runHint", { name: title, agent: ownerName, time }) : label}
+      onPointerDown={onPointerDown}
+      {...(!mounted
+        ? {
+            "aria-haspopup": "dialog" as const,
+            "aria-expanded": false,
+            "data-state": "closed",
+            onClick: (e: ReactMouseEvent<HTMLButtonElement>) => {
+              if (!e.defaultPrevented) onOpenChange(true);
+            },
+          }
+        : {})}
+    >
+      {variant === "line" ? (
+        // A row: the face, the time, the name, wrapping under the face. A day's bar: the face and the name.
+        <>
+          {face}
+          {!bar && <>{range} </>}
+          <span className="cal-chip__title">{title}</span>
+          {repeat}
+        </>
+      ) : (
+        <>
+          <span className="cal-chip__title">
+            {face}
+            <span className="cal-chip__name">{title}</span>
+            {repeat}
+          </span>
+          {variant === "block" && <span className="cal-chip__when">{range}</span>}
+          {variant === "run" && <> {range}</>}
+        </>
+      )}
+      {resizeHandle}
+    </button>
+  );
+  if (!mounted) return trigger;
   return (
     <Popover
       open={open}
@@ -144,44 +208,7 @@ export function EventChip({
       side="right"
       align="start"
       className="cal-pop"
-      trigger={
-        <button
-          type="button"
-          className={cx("cal-chip", `cal-chip--${variant}`)}
-          data-source={item.source}
-          data-kind={item.kind}
-          data-recurring={item.recurring || undefined}
-          data-allday={(variant === "line" && bar) || undefined}
-          data-past={(now && isOver(item, now)) || undefined}
-          data-measure={measure}
-          style={{ ...accent, ...style }}
-          aria-label={label}
-          aria-pressed={open}
-          title={owner ? t("calendar.runHint", { name: title, agent: ownerName, time }) : label}
-          onPointerDown={onPointerDown}
-        >
-          {variant === "line" ? (
-            // A row: the face, the time, the name, wrapping under the face. A day's bar: the face and the name.
-            <>
-              {face}
-              {!bar && <>{range} </>}
-              <span className="cal-chip__title">{title}</span>
-              {repeat}
-            </>
-          ) : (
-            <>
-              <span className="cal-chip__title">
-                {face}
-                <span className="cal-chip__name">{title}</span>
-                {repeat}
-              </span>
-              {variant === "block" && <span className="cal-chip__when">{range}</span>}
-              {variant === "run" && <> {range}</>}
-            </>
-          )}
-          {resizeHandle}
-        </button>
-      }
+      trigger={trigger}
     >
       {details}
     </Popover>

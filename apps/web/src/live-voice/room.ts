@@ -67,6 +67,7 @@ interface AgentVoice {
   inGain: GainNode;
   /** Its voice as everyone hears it: after its gain, so it can be cut off. */
   out: MediaStream | null;
+  streamSource: MediaStreamAudioSourceNode | null;
   outSource: AudioNode | null;
   gain: GainNode | null;
   /** Keeps OpenAI's track flowing into Web Audio (Chrome plays a remote track only while an element holds it). */
@@ -76,6 +77,7 @@ interface AgentVoice {
   /** What it is saying now, until it pauses. */
   said: string;
   idle: ReturnType<typeof setTimeout> | null;
+  greet: ReturnType<typeof setTimeout> | null;
   /** How many lines it had when it last got the call's notes. */
   seen: number;
 }
@@ -96,10 +98,13 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
   protected mic: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private personSources = new Map<string, MediaStreamAudioSourceNode>();
+  private agentSources = new Map<string, MediaStreamAudioSourceNode>();
   private voices = new Map<string, AgentVoice>();
   private analysers = new Map<Who, AnalyserNode>();
   private levels = new Map<Who, number>();
   private audioEls = new Map<string, HTMLAudioElement>();
+  private delegatedTimers = new Set<ReturnType<typeof setTimeout>>();
+  private judgeTimer: ReturnType<typeof setTimeout> | null = null;
   private lines: LiveRoomLine[] = [];
   private floor: FloorState = initialFloor();
   private judging = false;
@@ -220,7 +225,12 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
 
   protected agentVoiceArrived(agentId: string, stream: MediaStream) {
     this.play(`agent:${agentId}`, stream);
-    if (this.ctx) this.watch(`agent:${agentId}`, this.ctx.createMediaStreamSource(stream));
+    this.agentSources.get(agentId)?.disconnect();
+    if (this.ctx) {
+      const source = this.ctx.createMediaStreamSource(stream);
+      this.agentSources.set(agentId, source);
+      this.watch(`agent:${agentId}`, source);
+    }
   }
 
   private sendVoice(peer: Peer, agentId: string, stream: MediaStream) {
@@ -254,12 +264,14 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       input,
       inGain,
       out: null,
+      streamSource: null,
       outSource: null,
       gain: null,
       sink: null,
       cut: false,
       said: "",
       idle: null,
+      greet: null,
       seen: this.lines.length,
     });
   }
@@ -320,9 +332,15 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       }
     }
     if (v.idle) clearTimeout(v.idle);
+    if (v.greet) clearTimeout(v.greet);
     v.inGain.disconnect();
+    v.streamSource?.disconnect();
     v.outSource?.disconnect();
-    v.sink?.pause();
+    if (v.sink) {
+      v.sink.pause();
+      v.sink.srcObject = null;
+      v.sink = null;
+    }
     this.drop(`agent:${agentId}`);
     await v.leg?.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
     this.sendTrackMap();
@@ -359,11 +377,14 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       leg.hear(this.floor.holder === agentId);
       this.setVoice(agentId, "live");
       // GPT-Live may wait for a sound before its first words: the agent that opens a new call is asked to greet.
-      if (this.floor.holder === agentId && this.lines.length === 0)
-        setTimeout(() => {
+      if (this.floor.holder === agentId && this.lines.length === 0) {
+        if (voice.greet) clearTimeout(voice.greet);
+        voice.greet = setTimeout(() => {
+          voice.greet = null;
           if (this.torn || voice.said || this.lines.length || this.floor.holder !== agentId) return;
           voice.leg?.instruct("The call is on. Greet everyone now in one short sentence and ask what we'll work on.");
         }, GREET_NUDGE_MS);
+      }
     } catch {
       this.setVoice(agentId, "failed");
     }
@@ -382,6 +403,12 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
   private voiceOut(agentId: string, stream: MediaStream) {
     const voice = this.voices.get(agentId);
     if (!voice || !this.ctx) return;
+    voice.streamSource?.disconnect();
+    voice.outSource?.disconnect();
+    if (voice.sink) {
+      voice.sink.pause();
+      voice.sink.srcObject = null;
+    }
     voice.sink = new Audio();
     voice.sink.muted = true;
     voice.sink.srcObject = stream;
@@ -390,8 +417,10 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     const gain = this.ctx.createGain();
     gain.gain.value = this.floor.holder === agentId ? 1 : 0;
     const out = this.ctx.createMediaStreamDestination();
-    this.ctx.createMediaStreamSource(stream).connect(gain);
+    const streamSource = this.ctx.createMediaStreamSource(stream);
+    streamSource.connect(gain);
     gain.connect(out);
+    voice.streamSource = streamSource;
     voice.gain = gain;
     voice.out = out.stream;
     voice.outSource = gain;
@@ -599,9 +628,14 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     // Its last words and the person's arrive just after the delegation: until they stop coming.
     const began = Date.now();
     const ask = () => {
+      if (this.torn) return;
       const quiet = Date.now() - Math.max(this.lastHeardAt, began);
       if (quiet < ASK_QUIET_MS && Date.now() - began < ASK_WAIT_MS) {
-        setTimeout(ask, 50);
+        const timer = setTimeout(() => {
+          this.delegatedTimers.delete(timer);
+          ask();
+        }, 50);
+        this.delegatedTimers.add(timer);
         return;
       }
       const recent = this.lines.slice(-6);
@@ -718,8 +752,14 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     this.judging = true;
     const solo = room.people.length <= 1;
     const asked = this.lines.length;
-    setTimeout(
+    if (this.judgeTimer) clearTimeout(this.judgeTimer);
+    this.judgeTimer = setTimeout(
       async () => {
+        this.judgeTimer = null;
+        if (this.torn) {
+          this.judging = false;
+          return;
+        }
         let agentId: string | null = null;
         try {
           agentId = (await this.o.api.liveVoice.next(this.o.orgId, room.id)).agentId;
@@ -758,8 +798,15 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     await Promise.all(
       voices.map(async ([agentId, v]) => {
         if (v.idle) clearTimeout(v.idle);
+        if (v.greet) clearTimeout(v.greet);
+        v.inGain.disconnect();
+        v.streamSource?.disconnect();
         v.outSource?.disconnect();
-        v.sink?.pause();
+        if (v.sink) {
+          v.sink.pause();
+          v.sink.srcObject = null;
+          v.sink = null;
+        }
         this.drop(`agent:${agentId}`);
         await v.leg?.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
       }),
@@ -801,6 +848,11 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
   }
 
   private drop(who: Who) {
+    if (who.startsWith("agent:")) {
+      const id = who.slice("agent:".length);
+      this.agentSources.get(id)?.disconnect();
+      this.agentSources.delete(id);
+    }
     this.analysers.get(who)?.disconnect();
     this.analysers.delete(who);
     this.levels.delete(who);
@@ -819,7 +871,10 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
       for (const [who, analyser] of this.analysers) {
         analyser.getFloatTimeDomainData(buf);
         let sum = 0;
-        for (const v of buf) sum += v * v;
+        for (let i = 0; i < buf.length; i++) {
+          const v = buf[i] as number;
+          sum += v * v;
+        }
         const rms = Math.sqrt(sum / buf.length);
         const level = Math.min(1, rms * 9);
         const was = this.levels.get(who) ?? 0;
@@ -839,8 +894,36 @@ export class RoomCall extends VoiceRoom<MediaStream, Peer, RTCSessionDescription
     if (this.torn) return;
     this.torn = true;
     cancelAnimationFrame(this.frame);
+    if (this.personIdle) {
+      clearTimeout(this.personIdle);
+      this.personIdle = null;
+    }
+    if (this.judgeTimer) {
+      clearTimeout(this.judgeTimer);
+      this.judgeTimer = null;
+    }
+    for (const timer of this.delegatedTimers) clearTimeout(timer);
+    this.delegatedTimers.clear();
+    for (const v of this.voices.values()) {
+      if (v.idle) clearTimeout(v.idle);
+      if (v.greet) clearTimeout(v.greet);
+      v.inGain.disconnect();
+      v.streamSource?.disconnect();
+      v.outSource?.disconnect();
+      if (v.sink) {
+        v.sink.pause();
+        v.sink.srcObject = null;
+        v.sink = null;
+      }
+    }
     this.disconnect();
-    for (const who of [...this.audioEls.keys()]) this.drop(who as Who);
+    this.micSource?.disconnect();
+    this.micSource = null;
+    for (const source of this.personSources.values()) source.disconnect();
+    this.personSources.clear();
+    for (const source of this.agentSources.values()) source.disconnect();
+    this.agentSources.clear();
+    for (const who of new Set([...this.audioEls.keys(), ...this.analysers.keys()])) this.drop(who as Who);
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     void this.ctx?.close().catch(() => {});
   }

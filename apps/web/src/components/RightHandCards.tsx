@@ -297,12 +297,10 @@ function RemovalCard({
       variant="primary"
       icon="arrowUp"
       loading={ask.isPending}
-      onClick={async () => {
-        try {
+      onClick={() => {
+        void (async () => {
           for (const p of unsent) await ask.mutateAsync(p.id);
-        } catch (e) {
-          failed(e);
-        }
+        })().catch(failed);
       }}
     >
       {t("rightHand.card.askAdmin")}

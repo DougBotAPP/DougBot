@@ -9,7 +9,9 @@ import type { TFunction } from "i18next";
 import {
   type CSSProperties,
   lazy,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   Suspense,
   useCallback,
   useEffect,
@@ -30,6 +32,8 @@ const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) 
 const LazyAppPreviewCard = lazy(() =>
   import("@/components/local-apps/AppPreviewCard").then((m) => ({ default: m.AppPreviewCard })),
 );
+const LazyHtmlFrame = lazy(() => import("./HtmlFrame").then((m) => ({ default: m.HtmlFrame })));
+const LazyMermaidDiagram = lazy(() => import("./Mermaid").then((m) => ({ default: m.MermaidDiagram })));
 
 import { openLivePage } from "@/components/live/open";
 import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
@@ -42,8 +46,6 @@ import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { useArtifactViewer } from "./ArtifactViewer";
 import { FileVideo, MAX_THUMB_BYTES } from "./FileView";
-import { HtmlFrame } from "./HtmlFrame";
-import { MermaidDiagram } from "./Mermaid";
 import { useFileShare } from "./ShareDialog";
 
 /** What a cover shows of a table, a code change or a text file: the rest is in the viewer. */
@@ -448,6 +450,42 @@ function TileActions({
   const { t } = useTranslation();
   const label = t("artifacts.more", { title });
   const phone = useMediaQuery(COMPACT_QUERY);
+  const [everOpened, setEverOpened] = useState(false);
+  const [open, setOpen] = useState(false);
+  const moreTrigger = (
+    <Button
+      size="sm"
+      variant="ghost"
+      iconOnly
+      icon="more"
+      aria-label={label}
+      title={t("artifacts.moreShort")}
+      {...(!everOpened
+        ? {
+            "aria-haspopup": "menu" as const,
+            "aria-expanded": false,
+            "data-state": "closed",
+            onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
+              if (e.button === 0 && !e.ctrlKey) {
+                setEverOpened(true);
+                setOpen(true);
+              }
+            },
+            onClick: () => {
+              setEverOpened(true);
+              setOpen(true);
+            },
+            onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+              if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+                e.preventDefault();
+                setEverOpened(true);
+                setOpen(true);
+              }
+            },
+          }
+        : {})}
+    />
+  );
   return (
     <>
       {!phone && (
@@ -461,17 +499,17 @@ function TileActions({
           onClick={onDownload}
         />
       )}
-      <Menu
-        align="end"
-        label={label}
-        trigger={
-          <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
-        }
-      >
-        <MenuEntries
-          entries={phone ? actions() : actions().filter((e) => !(e.kind === "item" && e.id === "download"))}
-        />
-      </Menu>
+      {everOpened ? (
+        <Menu align="end" label={label} open={open} onOpenChange={setOpen} trigger={moreTrigger}>
+          {open && (
+            <MenuEntries
+              entries={phone ? actions() : actions().filter((e) => !(e.kind === "item" && e.id === "download"))}
+            />
+          )}
+        </Menu>
+      ) : (
+        moreTrigger
+      )}
     </>
   );
 }
@@ -503,7 +541,11 @@ function Cover({ content, title }: { content: ArtifactContent; title: string }) 
         </ul>
       );
     case "diagram":
-      return <MermaidDiagram source={content.mermaid} label={t("artifacts.diagramLabel", { title })} compact />;
+      return (
+        <Suspense fallback={null}>
+          <LazyMermaidDiagram source={content.mermaid} label={t("artifacts.diagramLabel", { title })} compact />
+        </Suspense>
+      );
     case "html":
       return (
         <PageThumbnail
@@ -664,7 +706,9 @@ function PageThumbnail({ html, label, title }: { html: string; label: string; ti
       aria-label={label}
       style={{ "--page-scale": scale } as CSSProperties}
     >
-      <HtmlFrame html={html} title={title} className="artifact-tile__page-frame" thumbnail />
+      <Suspense fallback={null}>
+        <LazyHtmlFrame html={html} title={title} className="artifact-tile__page-frame" thumbnail />
+      </Suspense>
     </div>
   );
 }
