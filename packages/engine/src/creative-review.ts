@@ -74,38 +74,55 @@ export async function groundCreativeBlock(
   const parts = rawParts(spec).filter((p) => p.type === "outtakes" || p.type === "panorama");
   if (parts.length === 0) return spec;
   const copy = structuredClone(spec) as Record<string, unknown>;
+  const tasks: Array<() => Promise<Error | null>> = [];
   for (const p of rawParts(copy)) {
     if (p.type === "outtakes" && Array.isArray(p.items)) {
       for (const item of p.items) {
         if (!isObject(item) || typeof item.artifactId !== "string") continue;
+        const artifactId = item.artifactId;
         const version = typeof item.version === "number" ? item.version : 1;
-        const file = await conversationFile(deps, actor, orgId, channelId, item.artifactId, version);
-        if (!file || thumbKindOf(file.contentType) !== "video")
-          throw new ValidationError(
-            "Behind-the-scenes moments must come from raw videos uploaded to this conversation",
-            "block.spec",
-          );
+        tasks.push(async () => {
+          const file = await conversationFile(deps, actor, orgId, channelId, artifactId, version);
+          if (!file || thumbKindOf(file.contentType) !== "video") {
+            return new ValidationError(
+              "Behind-the-scenes moments must come from raw videos uploaded to this conversation",
+              "block.spec",
+            );
+          }
+          return null;
+        });
       }
     }
     if (p.type === "panorama" && typeof p.artifactId === "string") {
+      const artifactId = p.artifactId;
       const version = typeof p.version === "number" ? p.version : 1;
-      const file = await conversationFile(deps, actor, orgId, channelId, p.artifactId, version);
-      if (!file || thumbKindOf(file.contentType) !== "picture")
-        throw new ValidationError("A continuous carousel needs a photo uploaded to this conversation", "block.spec");
-      const size =
-        file.width && file.height
-          ? { width: file.width, height: file.height }
-          : await sizeOf(deps, actor, orgId, p.artifactId, version);
-      if (!size)
-        throw new ValidationError("This photo's size can't be read: ask for a JPEG, PNG or WebP", "block.spec");
-      const fit = panoramaFit(size.width, size.height);
-      if (!fit.opportunity)
-        throw new ValidationError(
-          `This photo is ${fit.aspect.toFixed(2)}:1, not panoramic (from ${CREATIVE_LIMITS.panoramaMinAspect}:1): post it whole`,
-          "block.spec",
-        );
-      p.aspect = Math.round(fit.aspect * 10_000) / 10_000;
+      tasks.push(async () => {
+        const file = await conversationFile(deps, actor, orgId, channelId, artifactId, version);
+        if (!file || thumbKindOf(file.contentType) !== "picture") {
+          return new ValidationError("A continuous carousel needs a photo uploaded to this conversation", "block.spec");
+        }
+        const size =
+          file.width && file.height
+            ? { width: file.width, height: file.height }
+            : await sizeOf(deps, actor, orgId, artifactId, version);
+        if (!size) {
+          return new ValidationError("This photo's size can't be read: ask for a JPEG, PNG or WebP", "block.spec");
+        }
+        const fit = panoramaFit(size.width, size.height);
+        if (!fit.opportunity) {
+          return new ValidationError(
+            `This photo is ${fit.aspect.toFixed(2)}:1, not panoramic (from ${CREATIVE_LIMITS.panoramaMinAspect}:1): post it whole`,
+            "block.spec",
+          );
+        }
+        p.aspect = Math.round(fit.aspect * 10_000) / 10_000;
+        return null;
+      });
     }
+  }
+  const errors = await Promise.all(tasks.map((run) => run()));
+  for (const err of errors) {
+    if (err) throw err;
   }
   // The parts still read as the apps will read them.
   parseBlockSpec(copy);
@@ -183,7 +200,13 @@ export async function exportPanorama(
     throw new NotFoundError("Block not found");
   const part = panoramaPart(block.content.spec, input.name);
   if (!part) throw new NotFoundError("This block has no such carousel");
-  const state = (await getBlockState(deps, userId, orgId, artifactId, input.version)).state;
+  const channelId = block.channelId;
+  const threadId = block.threadId ?? null;
+  const [blockState, photo] = await Promise.all([
+    getBlockState(deps, userId, orgId, artifactId, input.version),
+    getArtifact(deps, actor, orgId, part.artifactId, part.version),
+  ]);
+  const state = blockState.state;
   const rawSlides = state[`${part.name}_n`];
   const slides =
     typeof rawSlides === "number" && Number.isInteger(rawSlides)
@@ -191,7 +214,6 @@ export async function exportPanorama(
       : part.slides;
   const rawOffset = state[part.name];
   const offset = typeof rawOffset === "number" && Number.isFinite(rawOffset) ? rawOffset : 0.5;
-  const photo = await getArtifact(deps, actor, orgId, part.artifactId, part.version);
   if (photo.content.kind !== "file") throw new ValidationError("The carousel's photo is gone", "panorama.photo");
   const bytes = await pictureBytes(deps, actor, orgId, part.artifactId, part.version);
   const size = bytes ? imageSize(bytes) : null;
@@ -200,20 +222,21 @@ export async function exportPanorama(
   const pictures = await cut(bytes, rects, panoramaSlideSize(part.ratio));
   if (pictures.length !== rects.length) throw new Error("The carousel was cut into the wrong number of slides");
   const base = slideBaseName(photo.content.name);
-  const files: { id: string; name: string }[] = [];
-  for (const [i, picture] of pictures.entries()) {
-    const name = slideFileName(base, i, pictures.length);
-    const made = await createFileArtifact(deps, actor, orgId, {
-      title: name,
-      name,
-      contentType: "image/jpeg",
-      channelId: block.channelId,
-      threadId: block.threadId ?? null,
-      note: `Slide ${i + 1} of ${pictures.length}`,
-      bytes: picture,
-    });
-    files.push({ id: made.id, name });
-  }
+  const files = await Promise.all(
+    pictures.map(async (picture, i) => {
+      const name = slideFileName(base, i, pictures.length);
+      const made = await createFileArtifact(deps, actor, orgId, {
+        title: name,
+        name,
+        contentType: "image/jpeg",
+        channelId,
+        threadId,
+        note: `Slide ${i + 1} of ${pictures.length}`,
+        bytes: picture,
+      });
+      return { id: made.id, name };
+    }),
+  );
   const view = await setBlockState(deps, userId, orgId, artifactId, {
     version: input.version,
     values: { [`${part.name}_files`]: files.map((f) => f.id) },

@@ -77,42 +77,55 @@ export async function planInitiatives(
     now,
     settings: { prefs, zone, resetAt },
   } = q;
+  const signals = q.signals
+    .filter((s) => prefs.topics[s.topic] !== "off" && (!s.expiresAt || Date.parse(s.expiresAt) > +now))
+    .slice(0, 100);
+  const [digestRows, seenRows, history] = await Promise.all([
+    q.opening ? activeInitiatives(db, orgId, userId, now, { digestFor: agentId }) : Promise.resolve([]),
+    signals.length
+      ? db
+          .execute(sql`
+            select event_key from proactive_initiatives where org_id=${orgId} and user_id=${userId}
+             and event_key in (${sql.join(
+               signals.map((s) => sql`${s.key}`),
+               sql`,`,
+             )})`)
+          .then((r) => rowsOf<{ event_key: string }>(r))
+      : Promise.resolve([]),
+    signals.length && prefs.learning
+      ? db
+          .execute(sql`
+            select topic,status,extract(hour from sent_at at time zone ${zone})::int as hour,
+              (status='open' and acted_at is null and sent_at<${new Date(+now - 2 * DAY)}) as ignored, snoozed_at is not null as snoozed
+            from proactive_initiatives where org_id=${orgId} and user_id=${userId} and agent_id=${agentId}
+              and sent_at>=${new Date(Math.max(+now - 30 * DAY, resetAt ? Date.parse(resetAt) : 0))}
+            order by sent_at desc limit 100`)
+          .then((r) => rowsOf<Outcome>(r))
+      : Promise.resolve([]),
+  ]);
   const digest = q.opening
-    ? (await activeInitiatives(db, orgId, userId, now, { digestFor: agentId }))
+    ? digestRows
         .filter((x) => !q.scoped || x.agentId === agentId)
         .filter((x) => prefs.topics[x.topic] !== "off" && (!x.source || prefs.sources.includes(x.source)))
         .slice(0, 8)
         .map((x) => ({ id: x.id, text: cutText(x.text, 450), localNotice: x.localNotice }))
     : [];
-  const signals = q.signals
-    .filter((s) => prefs.topics[s.topic] !== "off" && (!s.expiresAt || Date.parse(s.expiresAt) > +now))
-    .slice(0, 100);
   if (!signals.length) return { picks: [], digest };
-  const seen = new Set(
-    rowsOf<{ event_key: string }>(
-      await db.execute(sql`
-    select event_key from proactive_initiatives where org_id=${orgId} and user_id=${userId}
-     and event_key in (${sql.join(
-       signals.map((s) => sql`${s.key}`),
-       sql`,`,
-     )})`),
-    ).map((s) => s.event_key),
-  );
-  const history = prefs.learning
-    ? rowsOf<Outcome>(
-        await db.execute(sql`
-    select topic,status,extract(hour from sent_at at time zone ${zone})::int as hour,
-      (status='open' and acted_at is null and sent_at<${new Date(+now - 2 * DAY)}) as ignored, snoozed_at is not null as snoozed
-    from proactive_initiatives where org_id=${orgId} and user_id=${userId} and agent_id=${agentId}
-      and sent_at>=${new Date(Math.max(+now - 30 * DAY, resetAt ? Date.parse(resetAt) : 0))}
-    order by sent_at desc limit 100`),
-      )
-    : [];
+  const seen = new Set(seenRows.map((s) => s.event_key));
   const hour = zonedParts(now, zone).hour;
+  const relevanceByTopic = new Map<ProactiveTopic, ReturnType<typeof relevance>>();
+  const learnedFor = (topic: ProactiveTopic) => {
+    let hit = relevanceByTopic.get(topic);
+    if (!hit) {
+      hit = relevance(history, topic, hour);
+      relevanceByTopic.set(topic, hit);
+    }
+    return hit;
+  };
   const ranked = signals
     .filter((s) => !seen.has(s.key))
     .map((s) => {
-      const learned = relevance(history, s.topic, hour);
+      const learned = learnedFor(s.topic);
       const digestOnly = prefs.topics[s.topic] === "digest" || (!s.urgent && learned.digest);
       const affinity = s.ownerAgentId === agentId ? 20 : specialization[s.topic]?.test(q.role) ? 12 : 0;
       const score =
@@ -182,6 +195,20 @@ async function liveSignal(tx: Executor, orgId: string, userId: string, agentId: 
   return true;
 }
 
+/** Transaction-scoped memo shared across multiple `claimInitiative` calls for the same person and instant. */
+export interface ClaimMemo {
+  settings?: Settings;
+  inMeeting?: boolean;
+  digest?: Awaited<ReturnType<typeof activeInitiatives>>;
+}
+
+async function memoInMeeting(tx: Executor, orgId: string, userId: string, now: Date, memo?: ClaimMemo) {
+  if (memo?.inMeeting !== undefined) return memo.inMeeting;
+  const busy = await inMeeting(tx, orgId, userId, now);
+  if (memo) memo.inMeeting = busy;
+  return busy;
+}
+
 export async function canInterrupt(
   tx: Executor,
   orgId: string,
@@ -190,12 +217,13 @@ export async function canInterrupt(
   now: Date,
   urgent: boolean,
   append = false,
+  memo?: ClaimMemo,
 ) {
   const { prefs, zone } = settings;
   if (!prefs.enabled) return false;
   if (!(urgent && prefs.allowUrgent)) {
     if (!inProactiveWindow(prefs, zonedParts(now, zone).hour)) return false;
-    if (prefs.quietMeetings && (await inMeeting(tx, orgId, userId, now))) return false;
+    if (prefs.quietMeetings && (await memoInMeeting(tx, orgId, userId, now, memo))) return false;
   }
   // Further lines of the same DM already used one interruption under the membership lock.
   if (append) return true;
@@ -222,14 +250,16 @@ export async function claimInitiative(
     privateWake?: boolean;
     localLine?: "first" | "append" | "digest";
     now: Date;
+    memo?: ClaimMemo;
   },
 ): Promise<Decision> {
-  const { orgId, agentId, runId, brief, now } = q;
+  const { orgId, agentId, runId, brief, now, memo } = q;
   const event = q.event ?? {};
   const userId = brief.creatorUserId;
   if ((!brief.review && event.type !== "ronda.changes") || brief.trigger !== "schedule") return { kind: "post" };
   if (!userId) return { kind: "quiet" };
-  const settings = await proactiveSettings(tx, orgId, userId, true);
+  const settings = memo?.settings ?? (await proactiveSettings(tx, orgId, userId, true));
+  if (memo) memo.settings = settings;
   const { prefs } = settings;
   const plan = event.proactive as Plan | undefined;
   let pick = plan?.picks[typeof q.signal === "number" ? q.signal - 1 : 0];
@@ -267,22 +297,23 @@ export async function claimInitiative(
     if (
       inGoogleMeeting ||
       (settings.configured && !inProactiveWindow(prefs, zonedParts(now, settings.zone).hour)) ||
-      (prefs.quietMeetings && (await inMeeting(tx, orgId, userId, now)))
+      (prefs.quietMeetings && (await memoInMeeting(tx, orgId, userId, now, memo)))
     )
       return { kind: "quiet" };
     if (plan?.digest.length) {
-      const current = await activeInitiatives(tx, orgId, userId, now, { digestFor: agentId });
-      if (
-        plan.digest.some(
-          (d) =>
-            !current.some(
-              (c) =>
-                c.id === d.id && prefs.topics[c.topic] !== "off" && (!c.source || prefs.sources.includes(c.source)),
-            ),
-        )
-      )
-        return { kind: "quiet" };
-      if (!q.privateWake && !pick) await markDigest(tx, orgId, userId, now, plan.digest);
+      const current = memo?.digest ?? (await activeInitiatives(tx, orgId, userId, now, { digestFor: agentId }));
+      if (memo) memo.digest = current;
+      const validDigestIds = new Set<string>();
+      for (const c of current) {
+        if (prefs.topics[c.topic] !== "off" && (!c.source || prefs.sources.includes(c.source))) {
+          validDigestIds.add(c.id);
+        }
+      }
+      if (plan.digest.some((d) => !validDigestIds.has(d.id))) return { kind: "quiet" };
+      if (!q.privateWake && !pick) {
+        await markDigest(tx, orgId, userId, now, plan.digest);
+        if (memo) memo.digest = undefined;
+      }
     }
     if (q.privateWake || !pick) return { kind: "post" };
   }
@@ -311,7 +342,7 @@ export async function claimInitiative(
       prefs.topics[topic] === "instant" &&
       !(prefs.learning && pick?.digestOnly) &&
       (!inGoogleMeeting || (prefs.allowUrgent && urgent)) &&
-      (await canInterrupt(tx, orgId, userId, settings, now, urgent, q.localLine === "append")));
+      (await canInterrupt(tx, orgId, userId, settings, now, urgent, q.localLine === "append", memo)));
   const ref =
     pick?.sourceRef && q.localLine && pick.notice ? { ...pick.sourceRef, localNotice: true } : pick?.sourceRef;
   const [row] = rowsOf<{ id: string }>(
@@ -324,7 +355,10 @@ export async function claimInitiative(
       ${post ? "open" : "digest"},${pick?.expiresAt ?? null},${post && !opening && q.localLine !== "append" ? now : null},${now})
     on conflict(org_id,user_id,event_key) do nothing returning id`),
   );
-  if (opening && row && plan?.digest.length) await markDigest(tx, orgId, userId, now, plan.digest);
+  if (opening && row && plan?.digest.length) {
+    await markDigest(tx, orgId, userId, now, plan.digest);
+    if (memo) memo.digest = undefined;
+  }
   return row && post ? { kind: "post", id: row.id } : { kind: "quiet", ...(row ? { deferred: row.id } : {}) };
 }
 

@@ -272,16 +272,17 @@ export async function clearCardManualWorkflowOnSend(
     note?: string | null;
   },
 ): Promise<void> {
-  const existing = await cardWorkflowById(db, orgId, input.cardId);
-  await db
+  const [deleted] = await db
     .delete(portalCardWorkflow)
-    .where(and(eq(portalCardWorkflow.orgId, orgId), eq(portalCardWorkflow.cardId, input.cardId)));
+    .where(and(eq(portalCardWorkflow.orgId, orgId), eq(portalCardWorkflow.cardId, input.cardId)))
+    .returning({ stage: portalCardWorkflow.stage });
+  const deletedStage = deleted && isColumn(deleted.stage) ? deleted.stage : null;
   await recordPortalCardEvent(db, {
     orgId,
     client: input.client,
     cardId: input.cardId,
     kind: "sent_to_portal",
-    fromStage: existing?.stage ?? input.fromStage ?? null,
+    fromStage: deletedStage ?? input.fromStage ?? null,
     toStage: "approval",
     byUserId: input.userId ?? null,
     note: input.note ?? null,
@@ -506,51 +507,57 @@ export async function movePortalCardStage(
   const eventKind: PortalCardEventKind =
     input.stage === "posted" ? "delivered" : movedIntoApproval ? "external_approved" : "stage_changed";
 
-  await recordPortalCardEvent(db, {
-    orgId,
-    client: card.client,
-    cardId: card.id,
-    kind: eventKind,
-    fromStage,
-    toStage: input.stage,
-    channel,
-    note,
-    byUserId: input.userId,
-    createdAt: now,
-  });
-
   const auditAction =
     eventKind === "delivered"
       ? "portal.card_delivered"
       : eventKind === "external_approved"
         ? "portal.card_external_approved"
         : "portal.card_stage_moved";
-  await recordAudit(db, {
-    orgId,
-    ...actingFor(input.userId),
-    action: auditAction,
-    target: { type: "portal_card", id: card.id },
-    details: {
+  await Promise.all([
+    recordPortalCardEvent(db, {
+      orgId,
       client: card.client,
       cardId: card.id,
-      from: fromStage,
-      to: input.stage,
-      ...(channel ? { channel } : {}),
-      ...(note ? { note } : {}),
-    },
-  });
+      kind: eventKind,
+      fromStage,
+      toStage: input.stage,
+      channel,
+      note,
+      byUserId: input.userId,
+      createdAt: now,
+    }),
+    recordAudit(db, {
+      orgId,
+      ...actingFor(input.userId),
+      action: auditAction,
+      target: { type: "portal_card", id: card.id },
+      details: {
+        client: card.client,
+        cardId: card.id,
+        from: fromStage,
+        to: input.stage,
+        ...(channel ? { channel } : {}),
+        ...(note ? { note } : {}),
+      },
+    }),
+  ]);
 
-  const workflow = (await cardWorkflowById(db, orgId, card.id)) ?? {
+  const approvedByName = !approvedByUserId
+    ? null
+    : approvedByUserId === input.userId
+      ? input.userName
+      : (existingWorkflow?.approvedByName ?? null);
+  const workflow: CardWorkflow = {
     cardId: card.id,
     client: card.client,
     stage: input.stage,
     approvalChannel,
     approvalNote,
     approvedBy: approvedByUserId,
-    approvedByName: approvedByUserId === input.userId ? input.userName : null,
+    approvedByName,
     approvedAt: approvedAt ? approvedAt.toISOString() : null,
     deliveredBy: deliveredByUserId,
-    deliveredByName: deliveredByUserId === input.userId ? input.userName : null,
+    deliveredByName: deliveredByUserId ? input.userName : null,
     deliveredAt: deliveredAt ? deliveredAt.toISOString() : null,
     updatedBy: input.userId,
     updatedAt: now.toISOString(),

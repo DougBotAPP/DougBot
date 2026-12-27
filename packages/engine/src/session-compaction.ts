@@ -1,5 +1,21 @@
 import { type PubSub, ROUTE_LIMITS } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, lte, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { getAgent } from "./agents";
 import { type AutoModels, autoLine, autoModelFor, orgAutoModels } from "./auto-model";
 import {
@@ -572,6 +588,7 @@ async function compact(
 }
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * "# Earlier sessions here": what earlier stretches of this tab closed before `before` (a run's own session's start)
@@ -589,13 +606,32 @@ export async function earlierSessionsBlock(
   tab?: string | null,
 ): Promise<string | null> {
   const carriedUntil = new Set(carried.map((s) => new Date(s.until).getTime()));
-  const tabs = tab ? await sessionTabMap(db, orgId, channelId) : null;
+  let tabFilter: SQL | undefined;
+  if (tab) {
+    const tabs = await sessionTabMap(db, orgId, channelId);
+    const matchingIds: string[] = [];
+    for (const [id, root] of tabs) {
+      if (id !== "first" && root === tab) matchingIds.push(id);
+    }
+    if (tab !== "first" && !tabs.has(tab) && UUID_RE.test(tab)) {
+      matchingIds.push(tab);
+    }
+    if (tab === "first") {
+      tabFilter =
+        matchingIds.length > 0
+          ? or(isNull(sessionSummaries.sessionId), inArray(sessionSummaries.sessionId, matchingIds))
+          : isNull(sessionSummaries.sessionId);
+    } else if (matchingIds.length > 0) {
+      tabFilter = inArray(sessionSummaries.sessionId, matchingIds);
+    } else {
+      return null;
+    }
+  }
   const rows = await db
     .select({
-      sessionId: sessionSummaries.sessionId,
       title: sessionSummaries.title,
       summary: sessionSummaries.summary,
-      digest: sessionSummaries.digest,
+      openItems: sql<string[] | string | null>`${sessionSummaries.digest}->'openItems'`,
       fromAt: sessionSummaries.fromAt,
       untilAt: sessionSummaries.untilAt,
     })
@@ -606,22 +642,23 @@ export async function earlierSessionsBlock(
         eq(sessionSummaries.channelId, channelId),
         eq(sessionSummaries.status, "done"),
         lte(sessionSummaries.untilAt, before),
+        isNotNull(sessionSummaries.summary),
+        ne(sessionSummaries.summary, ""),
+        tabFilter,
       ),
     )
     .orderBy(desc(sessionSummaries.untilAt))
-    .limit(tab ? EARLIER_SESSIONS_MAX * 20 : EARLIER_SESSIONS_MAX);
-  const lines = rows
-    .flatMap((r) => {
-      if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
-      if (tab && tabs) {
-        const rowTab = r.sessionId ? (tabs.get(r.sessionId) ?? r.sessionId) : "first";
-        if (rowTab !== tab) return [];
-      }
-      const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
-      const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
-      return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
-    })
-    .slice(0, EARLIER_SESSIONS_MAX);
+    .limit(EARLIER_SESSIONS_MAX + carried.length);
+  const lines: string[] = [];
+  for (const r of rows) {
+    if (!r.summary || carriedUntil.has(r.untilAt.getTime())) continue;
+    const rawOpen = typeof r.openItems === "string" ? (JSON.parse(r.openItems) as unknown) : r.openItems;
+    const openItems = Array.isArray(rawOpen) ? rawOpen : [];
+    const open = openItems.length ? ` Still open: ${openItems.join("; ")}.` : "";
+    const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
+    lines.push(cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS));
+    if (lines.length >= EARLIER_SESSIONS_MAX) break;
+  }
   if (lines.length === 0) return null;
   return [
     "# Earlier sessions here (summaries)",

@@ -35,6 +35,17 @@ const report = z.object({
 });
 const turnMs = 45_000;
 
+const schemaCache = new WeakMap<z.ZodType, { shape: Record<string, unknown>; json: string }>();
+function jsonShapeOf(format: z.ZodType) {
+  let hit = schemaCache.get(format);
+  if (!hit) {
+    const { $schema: _schema, ...shape } = z.toJSONSchema(format);
+    hit = { shape, json: JSON.stringify(shape) };
+    schemaCache.set(format, hit);
+  }
+  return hit;
+}
+
 /** The shared text is the question and anonymous arguments only. No chat, memory, company, tool or action. */
 async function reply(
   deps: Deps,
@@ -50,9 +61,9 @@ async function reply(
   const caps = { agentId, personWaiting: false };
   await assertCanWork(db, orgId, agentId);
   if (await checkGuardrailPause(db, orgId, caps)) return null;
-  const { $schema: _schema, ...shape } = z.toJSONSchema(format);
+  const { shape, json } = jsonShapeOf(format);
   const input = {
-    system: `${system}\nReply with only JSON matching ${JSON.stringify(shape)}`,
+    system: `${system}\nReply with only JSON matching ${json}`,
     prompt,
     schema: shape,
     maxTokens: 1200,
@@ -91,12 +102,20 @@ async function reply(
   return start >= 0 && end > start ? JSON.parse(raw.slice(start, end + 1)) : null;
 }
 
-/** Recheck everyone before disclosing even an anonymous opinion in the next round. */
+/** Verify every participant before disclosing opinions across the council's rounds. */
 async function participants(db: Database, row: CouncilRecord) {
+  const memberships = new Map<string, ReturnType<typeof getMembership>>();
+  const membershipOf = (orgId: string) => {
+    let pending = memberships.get(orgId);
+    if (!pending) {
+      pending = getMembership(db, row.userId, orgId);
+      memberships.set(orgId, pending);
+    }
+    return pending;
+  };
   return Promise.all(
     row.members.map(async (m) => {
-      const membership = await getMembership(db, row.userId, m.orgId);
-      const agent = await getAgent(db, m.orgId, m.agentId);
+      const [membership, agent] = await Promise.all([membershipOf(m.orgId), getAgent(db, m.orgId, m.agentId)]);
       if (
         !membership ||
         workRefusal(membership.standing) ||
@@ -212,7 +231,7 @@ export async function runCouncil(deps: Deps, orgId: string, id: string) {
     const inputs = argumentsOf(members);
     if (inputs.length < 2) return;
     const synthesize = async (final: boolean) => {
-      const [lead] = await participants(db, row);
+      const [lead] = roster;
       if (!lead) return null;
       return ask(
         lead,
@@ -228,11 +247,10 @@ export async function runCouncil(deps: Deps, orgId: string, id: string) {
     if (!summary?.disagreement) return;
     const disputing = inputs.filter((m) => summary?.revisit.includes(m.number));
     const targets = disputing.length >= 2 ? disputing : inputs;
-    const reviewers = await participants(db, row);
     const dispute = summary.disagreement;
     const next = await Promise.all(
       targets.map(async ({ number }) => {
-        const reviewer = reviewers[number - 1];
+        const reviewer = roster[number - 1];
         if (!reviewer) return false;
         const result = await ask(
           reviewer,

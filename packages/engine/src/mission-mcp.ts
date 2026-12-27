@@ -157,6 +157,31 @@ async function uploadFromTask(
   return done;
 }
 
+/** Uploads up to 10 task paths concurrently, preserving input order for both succeeded ids and failure messages. */
+async function uploadTaskPaths(
+  deps: MissionDeps,
+  mission: MissionRow,
+  task: MachineTaskRow,
+  paths: readonly string[],
+): Promise<{ artifactIds: string[]; failed: string[] }> {
+  const outcomes = await Promise.all(
+    paths.map(async (p) => {
+      try {
+        return { ok: true as const, id: (await uploadFromTask(deps, mission, task, p, null)).id };
+      } catch (error) {
+        return { ok: false as const, error: `${p} (${error instanceof Error ? error.message : String(error)})` };
+      }
+    }),
+  );
+  const artifactIds: string[] = [];
+  const failed: string[] = [];
+  for (const outcome of outcomes) {
+    if (outcome.ok) artifactIds.push(outcome.id);
+    else failed.push(outcome.error);
+  }
+  return { artifactIds, failed };
+}
+
 /** A refusal as the tool's output (the bridge answers `mcp.result` with its code). */
 const refused = (code: string, message: string): ToolOutput => ({ content: message, isError: true, data: { code } });
 
@@ -483,15 +508,7 @@ async function run(
     }
     case "request_review": {
       const paths = Array.isArray(args.paths) ? args.paths.map(String).slice(0, 10) : [];
-      const artifactIds: string[] = [];
-      const failed: string[] = [];
-      for (const p of paths) {
-        try {
-          artifactIds.push((await uploadFromTask(deps, mission, task, p, null)).id);
-        } catch (error) {
-          failed.push(`${p} (${error instanceof Error ? error.message : String(error)})`);
-        }
-      }
+      const { artifactIds, failed } = await uploadTaskPaths(deps, mission, task, paths);
       await requestReview(deps, mission, task, {
         title: args.title,
         summary: args.summary,
@@ -508,15 +525,7 @@ async function run(
     case "complete_mission": {
       if (!main) return "Only the mission's main session hands the mission over. Report what you did instead.";
       const paths = Array.isArray(args.paths) ? args.paths.map(String).slice(0, 10) : [];
-      const artifactIds: string[] = [];
-      const failed: string[] = [];
-      for (const p of paths) {
-        try {
-          artifactIds.push((await uploadFromTask(deps, mission, task, p, null)).id);
-        } catch (error) {
-          failed.push(`${p} (${error instanceof Error ? error.message : String(error)})`);
-        }
-      }
+      const { artifactIds, failed } = await uploadTaskPaths(deps, mission, task, paths);
       await completeMission(deps, mission, task, {
         summary: args.summary,
         checklist: args.checklist,

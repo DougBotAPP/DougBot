@@ -276,15 +276,23 @@ const channel = (c: number) => {
   const s = c / 255;
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 };
-const luminance = ([r, g, b]: readonly number[]) =>
-  0.2126 * channel(r ?? 0) + 0.7152 * channel(g ?? 0) + 0.0722 * channel(b ?? 0);
+const luminanceRgb = (r: number, g: number, b: number) =>
+  0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 
 /** WCAG's contrast ratio of a text color (its alpha laid over the background) against that background. */
 export function contrastRatio(color: readonly number[], bg: readonly number[]): number {
   const a = color[3] ?? 1;
-  const ink = [0, 1, 2].map((i) => (color[i] ?? 0) * a + (bg[i] ?? 0) * (1 - a));
-  const [hi, lo] = [luminance(ink), luminance(bg)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
+  const inv = 1 - a;
+  const bg0 = bg[0] ?? 0;
+  const bg1 = bg[1] ?? 0;
+  const bg2 = bg[2] ?? 0;
+  const l1 = luminanceRgb(
+    (color[0] ?? 0) * a + bg0 * inv,
+    (color[1] ?? 0) * a + bg1 * inv,
+    (color[2] ?? 0) * a + bg2 * inv,
+  );
+  const l2 = luminanceRgb(bg0, bg1, bg2);
+  return l1 >= l2 ? (l1 + 0.05) / (l2 + 0.05) : (l2 + 0.05) / (l1 + 0.05);
 }
 
 /** A color's hue in degrees, or null for a gray, a near-white or a near-black (a neutral, never an accent). */
@@ -339,17 +347,80 @@ const overlapShare = (a: MeasuredText["box"], b: MeasuredText["box"]) => {
   return (w * h) / Math.max(1, Math.min(a[2] * a[3], b[2] * b[3]));
 };
 
-/** Whether one of two texts sits in the other (a word styled inside its sentence), which isn't an overlap. */
-function related(texts: MeasuredText[], i: number, j: number): boolean {
-  for (const [from, to] of [
-    [i, j],
-    [j, i],
-  ] as const) {
-    for (let k = texts[from]?.parent ?? -1, hops = 0; k >= 0 && hops < 50; k = texts[k]?.parent ?? -1, hops++) {
-      if (k === to) return true;
-    }
+/** Whether `to` sits on `from`'s parent chain. */
+function isAncestor(texts: MeasuredText[], from: number, to: number): boolean {
+  for (let k = texts[from]?.parent ?? -1, hops = 0; k >= 0 && hops < 50; k = texts[k]?.parent ?? -1, hops++) {
+    if (k === to) return true;
   }
   return false;
+}
+
+/** Whether one of two texts sits in the other (a word styled inside its sentence), which isn't an overlap. */
+function related(texts: MeasuredText[], i: number, j: number): boolean {
+  return isAncestor(texts, i, j) || isAncestor(texts, j, i);
+}
+
+/**
+ * Sweep-line overlap index for one slide: prunes disjoint boxes along the sparser axis and checks `overlapShare`
+ * before ancestor walks, returning overlapping partner indices keyed by the smaller index so callers emit findings in
+ * exact `(i, j)` order.
+ */
+function slideOverlaps(texts: MeasuredText[]): Map<number, number[]> {
+  const active: number[] = [];
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let sumW = 0;
+  let sumH = 0;
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i]!;
+    if (t.deco) continue;
+    const [x, y, w, h] = t.box;
+    if (w <= 0 || h <= 0) continue;
+    active.push(i);
+    if (x < minX) minX = x;
+    if (x + w > maxX) maxX = x + w;
+    if (y < minY) minY = y;
+    if (y + h > maxY) maxY = y + h;
+    sumW += w;
+    sumH += h;
+  }
+  const byFirst = new Map<number, number[]>();
+  if (active.length < 2) return byFirst;
+
+  const sweepX = sumW / Math.max(1, maxX - minX) <= sumH / Math.max(1, maxY - minY);
+  const axis = sweepX ? 0 : 1;
+  const sizeAxis = sweepX ? 2 : 3;
+  const otherAxis = sweepX ? 1 : 0;
+  const otherSizeAxis = sweepX ? 3 : 2;
+  active.sort((a, b) => texts[a]!.box[axis] - texts[b]!.box[axis]);
+
+  for (let a = 0; a < active.length; a++) {
+    const u = active[a]!;
+    const boxU = texts[u]!.box;
+    const uEnd = boxU[axis] + boxU[sizeAxis];
+    const uOther0 = boxU[otherAxis];
+    const uOther1 = uOther0 + boxU[otherSizeAxis];
+    for (let b = a + 1; b < active.length; b++) {
+      const v = active[b]!;
+      const boxV = texts[v]!.box;
+      if (boxV[axis] >= uEnd) break;
+      const vOther0 = boxV[otherAxis];
+      if (vOther0 >= uOther1 || uOther0 >= vOther0 + boxV[otherSizeAxis]) continue;
+      if (overlapShare(boxU, boxV) <= 0.25) continue;
+      if (related(texts, u, v)) continue;
+      const lo = u < v ? u : v;
+      const hi = u < v ? v : u;
+      let list = byFirst.get(lo);
+      if (!list) {
+        list = [];
+        byFirst.set(lo, list);
+      }
+      list.push(hi);
+    }
+  }
+  return byFirst;
 }
 
 /** What a measured page shows, fixes first. `pictures`: how many slide pictures were sent with it. */
@@ -380,6 +451,7 @@ export function designFindings(measure: PageMeasure, pictures: number): DesignFi
   slides.forEach((slide, index) => {
     const n = index + 1;
     const tall = slide.h / Math.max(1, slide.w) >= TALL;
+    const overlaps = slideOverlaps(slide.texts);
     slide.texts.forEach((t, i) => {
       if (t.font && !GENERIC_FONTS.has(t.font.toLowerCase())) fonts.set(t.font.toLowerCase(), t.font);
       if (t.deco) return;
@@ -423,10 +495,11 @@ export function designFindings(measure: PageMeasure, pictures: number): DesignFi
           });
         }
       }
-      for (let j = i + 1; j < slide.texts.length; j++) {
-        const other = slide.texts[j] as MeasuredText;
-        if (other.deco || related(slide.texts, i, j)) continue;
-        if (overlapShare(t.box, other.box) > 0.25) {
+      const partners = overlaps.get(i);
+      if (partners) {
+        if (partners.length > 1) partners.sort((a, b) => a - b);
+        for (const j of partners) {
+          const other = slide.texts[j] as MeasuredText;
           found.push({ level: "look", slide: n, message: `${named(t)} and ${named(other)} overlap.` });
         }
       }

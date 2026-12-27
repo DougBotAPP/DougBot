@@ -21,6 +21,22 @@ const BUFFERED_MAX = 16 * 1024 * 1024;
 const DIAL_MS = EGRESS_SHARE.connectMs + 5_000;
 /** Who may lend in a workspace, read again at most this often. */
 const CANDIDATES_MS = 5_000;
+/** Soft cap for per-org/per-machine state maps; expired entries are purged once a map exceeds this size. */
+const RELAY_MAP_CAP = 1024;
+
+function pruneMap<K, V>(map: Map<K, V>, expired: (value: V) => boolean, cap = RELAY_MAP_CAP) {
+  if (map.size <= cap) return;
+  for (const [k, v] of map) {
+    if (expired(v)) map.delete(k);
+  }
+  if (map.size > cap) {
+    let drop = map.size - cap;
+    for (const k of map.keys()) {
+      map.delete(k);
+      if (--drop <= 0) break;
+    }
+  }
+}
 
 /**
  * The computers of a workspace that lend it their internet now (ADR 0237): people's own (`connected`), with the
@@ -105,48 +121,63 @@ export function createEgressRelay(deps: {
   });
 
   const lenders = (orgId: string) => {
+    const t = now();
     const hit = candidates.get(orgId);
-    if (hit && now() - hit.at < CANDIDATES_MS) return hit.rows;
+    if (hit && t - hit.at < CANDIDATES_MS) return hit.rows;
     const rows = lendingComputers(deps.db, orgId);
-    candidates.set(orgId, { at: now(), rows });
+    candidates.set(orgId, { at: t, rows });
+    pruneMap(candidates, (v) => t - v.at >= CANDIDATES_MS);
     rows.catch(() => candidates.delete(orgId));
     return rows;
   };
 
   /** The lending computer for `orgId` now, never `borrowerId` itself. */
   async function pick(orgId: string, borrowerId: string | null) {
-    for (const row of await lenders(orgId)) {
-      if (row.id === borrowerId || (full.get(row.id) ?? 0) > now()) continue;
-      if ((await deps.hub.status(row.id).catch(() => null))?.online) return row;
+    const t = now();
+    const eligible = (await lenders(orgId)).filter((row) => row.id !== borrowerId && (full.get(row.id) ?? 0) <= t);
+    if (eligible.length === 0) return null;
+    const statuses = await Promise.all(eligible.map((row) => deps.hub.status(row.id).catch(() => null)));
+    for (let i = 0; i < eligible.length; i++) {
+      if (statuses[i]?.online) return eligible[i]!;
     }
     return null;
   }
 
   /** Who carried the last connection, on the borrower's row (the server itself has none), and when, on the lender's. */
   async function noteVia(borrowerId: string | null, deviceId: string) {
-    const at = new Date(now()).toISOString();
+    const t = now();
+    const at = new Date(t).toISOString();
+    const writes: PromiseLike<unknown>[] = [];
     const last = borrowerId ? viaWritten.get(borrowerId) : undefined;
-    if (borrowerId && !(last && last.deviceId === deviceId && now() - last.at < VIA_WRITE_MS)) {
-      viaWritten.set(borrowerId, { deviceId, at: now() });
+    if (borrowerId && !(last && last.deviceId === deviceId && t - last.at < VIA_WRITE_MS)) {
+      viaWritten.set(borrowerId, { deviceId, at: t });
+      pruneMap(viaWritten, (v) => t - v.at >= VIA_WRITE_MS);
       const via = machines.egressVia;
       // `since` stays while the same computer goes on lending (other server processes write `at` too); a new one, or
       // one back after the apps stopped saying it, starts it again.
-      await deps.db
-        .update(machines)
-        .set({
-          egressVia: sql`jsonb_build_object('machineId', ${deviceId}::text, 'at', ${at}::text, 'since',
-            case when ${via}->>'machineId' = ${deviceId}::text
-              and (${via}->>'at')::timestamptz > ${at}::timestamptz - make_interval(secs => ${EGRESS_VIA_SHOWN_MS / 1000})
-            then ${via}->'since' else to_jsonb(${at}::text) end)`,
-        })
-        .where(eq(machines.id, borrowerId));
+      writes.push(
+        deps.db
+          .update(machines)
+          .set({
+            egressVia: sql`jsonb_build_object('machineId', ${deviceId}::text, 'at', ${at}::text, 'since',
+              case when ${via}->>'machineId' = ${deviceId}::text
+                and (${via}->>'at')::timestamptz > ${at}::timestamptz - make_interval(secs => ${EGRESS_VIA_SHOWN_MS / 1000})
+              then ${via}->'since' else to_jsonb(${at}::text) end)`,
+          })
+          .where(eq(machines.id, borrowerId)),
+      );
     }
-    if (now() - (lentWritten.get(deviceId) ?? Number.NEGATIVE_INFINITY) < VIA_WRITE_MS) return;
-    lentWritten.set(deviceId, now());
-    await deps.db
-      .update(machines)
-      .set({ egressLentAt: new Date(at) })
-      .where(eq(machines.id, deviceId));
+    if (t - (lentWritten.get(deviceId) ?? Number.NEGATIVE_INFINITY) >= VIA_WRITE_MS) {
+      lentWritten.set(deviceId, t);
+      pruneMap(lentWritten, (writtenAt) => t - writtenAt >= VIA_WRITE_MS);
+      writes.push(
+        deps.db
+          .update(machines)
+          .set({ egressLentAt: new Date(at) })
+          .where(eq(machines.id, deviceId)),
+      );
+    }
+    if (writes.length > 0) await Promise.all(writes);
   }
 
   async function open(
@@ -162,7 +193,11 @@ export function createEgressRelay(deps: {
     try {
       await deps.hub.call(device.id, { op: "egress.dial", streamId, ...target }, { timeoutMs: DIAL_MS });
     } catch (error) {
-      if (error instanceof MachineRequestError && PASS_OVER.has(error.code)) full.set(device.id, now() + FULL_MS);
+      if (error instanceof MachineRequestError && PASS_OVER.has(error.code)) {
+        const t = now();
+        full.set(device.id, t + FULL_MS);
+        pruneMap(full, (until) => until <= t);
+      }
       end(leg, closeCodeFor(error), "the lent connection didn't open");
       return;
     } finally {

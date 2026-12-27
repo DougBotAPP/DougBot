@@ -746,19 +746,24 @@ async function pendingDeleteBranch(db: Executor, missionId: string) {
   return last?.data?.deleteBranch === true;
 }
 
-/** A closed mission whose folder is still there: removed now when nothing of it runs any more. */
-export async function removeClosedWorktree(deps: MissionDeps, missionId: string) {
-  const mission = await getMissionRow(deps.db, missionId);
+const REMOVE_WORKTREE_CONCURRENCY = 6;
+
+async function removeClosedWorktreeRow(deps: MissionDeps, mission: MissionRow | null) {
   if (!mission || (mission.status !== "done" && mission.status !== "canceled")) return mission;
   if (!mission.branch || !["preparing", "ready", "failed"].includes(mission.worktreeState)) return mission;
   if (await hasLiveTasks(deps.db, mission.id)) return mission;
   return removeMissionWorktree(deps, mission, { deleteBranch: await pendingDeleteBranch(deps.db, mission.id) });
 }
 
+/** A closed mission whose folder is still there: removed now when nothing of it runs any more. */
+export async function removeClosedWorktree(deps: MissionDeps, missionId: string) {
+  return removeClosedWorktreeRow(deps, await getMissionRow(deps.db, missionId));
+}
+
 /** Closed missions on a machine whose folder is still there (removing it waited, failed or the computer was away). */
 export async function removeLeftWorktrees(deps: MissionDeps, machineId: string) {
   const left = await deps.db
-    .select({ id: missions.id })
+    .select()
     .from(missions)
     .where(
       and(
@@ -768,7 +773,17 @@ export async function removeLeftWorktrees(deps: MissionDeps, machineId: string) 
         sql`${missions.branch} is not null`,
       ),
     );
-  for (const mission of left) await removeClosedWorktree(deps, mission.id);
+  if (left.length === 0) return;
+  let next = 0;
+  const workerCount = Math.min(REMOVE_WORKTREE_CONCURRENCY, left.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (next < left.length) {
+        const mission = left[next++]!;
+        await removeClosedWorktreeRow(deps, mission);
+      }
+    }),
+  );
 }
 
 /**

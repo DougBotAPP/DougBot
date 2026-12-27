@@ -25,7 +25,7 @@ import {
 import { type Executor, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { addApprovalRules, COMMAND_RULE_TOOL, coveringRules, decidesAgentApprovals } from "./approval-rules";
-import { recordAudit } from "./audit";
+import { recordAudit, recordAuditBatch } from "./audit";
 import { actingFor } from "./audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated, publishUserEvent } from "./events";
@@ -258,14 +258,37 @@ interface PromptRow {
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString();
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** The mission's prompts with their state, newest first (or one, by id). */
-async function readPrompts(db: Executor, missionId: string, promptId?: string): Promise<MissionCommandView[]> {
+/** The mission's prompts with their state, newest first (optionally filtered by prompt or task id). */
+async function readPrompts(
+  db: Executor,
+  missionId: string,
+  filter?: string | { promptId?: string; taskId?: string },
+): Promise<MissionCommandView[]> {
+  const promptId = typeof filter === "string" ? filter : filter?.promptId;
+  const taskId = typeof filter === "string" ? undefined : filter?.taskId;
   const rows = rowsOf<PromptRow>(
-    await db.execute(sql`select kind, data, created_at from ${missionEvents}
-      where mission_id = ${missionId}::uuid and kind in ('command_prompt', 'command_decided')
-        ${promptId ? sql`and data->>'promptId' = ${promptId}` : sql``}
-      order by created_at
-      limit 2000`),
+    await db.execute(
+      taskId && !promptId
+        ? sql`with task_prompts as (
+            select kind, data, created_at from ${missionEvents}
+            where mission_id = ${missionId}::uuid
+              and kind = 'command_prompt'
+              and data->>'taskId' = ${taskId}
+          )
+          select kind, data, created_at from task_prompts
+          union all
+          select d.kind, d.data, d.created_at from ${missionEvents} d
+          where d.mission_id = ${missionId}::uuid
+            and d.kind = 'command_decided'
+            and d.data->>'promptId' in (select data->>'promptId' from task_prompts)
+          order by created_at
+          limit 2000`
+        : sql`select kind, data, created_at from ${missionEvents}
+            where mission_id = ${missionId}::uuid and kind in ('command_prompt', 'command_decided')
+              ${promptId ? sql`and data->>'promptId' = ${promptId}` : sql``}
+            order by created_at
+            limit 2000`,
+    ),
   );
   const byId = new Map<string, MissionCommandView>();
   for (const r of rows) {
@@ -313,15 +336,18 @@ async function readPrompts(db: Executor, missionId: string, promptId?: string): 
  * even outside the mission's conversation.
  */
 async function notifyCommand(deps: Pick<MissionDeps, "db" | "pubsub">, mission: MissionRow, promptId: string) {
-  for (const userId of await missionAnswerers(deps.db, mission)) {
-    await publishUserEvent(deps.pubsub, mission.orgId, userId, {
-      type: "mission.needs_you",
-      kind: "command",
-      missionId: mission.id,
-      threadId: mission.threadRootId,
-      promptId,
-    });
-  }
+  const answerers = await missionAnswerers(deps.db, mission);
+  await Promise.all(
+    answerers.map((userId) =>
+      publishUserEvent(deps.pubsub, mission.orgId, userId, {
+        type: "mission.needs_you",
+        kind: "command",
+        missionId: mission.id,
+        threadId: mission.threadRootId,
+        promptId,
+      }),
+    ),
+  );
 }
 
 const allow = () => JSON.stringify({ behavior: "allow" });
@@ -380,7 +406,7 @@ export async function handlePermissionPrompt(
   // "Aprovar sempre para o agente" covers its kind (never the deny list, a push, a secret or what code refuses).
   const agentKind = agentCommandKind(tool, input, scope);
   if (agentKind && (await agentCommandRule(deps.db, mission, agentKind))) return allow();
-  const recent = (await readPrompts(deps.db, mission.id)).filter((p) => p.taskId === task.id);
+  const recent = await readPrompts(deps.db, mission.id, { taskId: task.id });
   // Asked again while the card is open (Claude Code retries): the same card.
   const open = recent.find((p) => p.state === "pending" && p.command === command && p.tool === tool);
   if (open) return JSON.stringify({ status: "pending", request_id: open.id });
@@ -559,21 +585,32 @@ export async function retryBlockedCommand(
   );
   const task = rows[0];
   if (!task?.session_id) throw new NotFoundError("Task not found", "task.not_found");
-  const all: string[] = [];
-  for (const denial of denials as NonNullable<(typeof denials)[number]>[]) {
+  const prepared = (denials as NonNullable<(typeof denials)[number]>[]).map((denial) => {
     // A non-shell tool's line is "<Tool> <what>" (`WebFetch https://…`).
     const what = denial.command.slice(denial.tool.length).trim();
     const rules = rulesFor(denial.tool, denial.tool === "Bash" ? { command: denial.command } : { url: what });
-    const added = await addMissionAllowRules(deps.db, mission, rules, { userId });
-    all.push(...(added.length ? added : rules));
-    await recordAudit(deps.db, {
-      orgId,
+    return { denial, rules };
+  });
+  const combinedRules = [...new Set(prepared.flatMap((p) => p.rules))];
+  const added = await addMissionAllowRules(deps.db, mission, combinedRules, { userId });
+  const newlyAdded = new Set(added);
+  const consumed = new Set<string>();
+  const all: string[] = [];
+  for (const { rules } of prepared) {
+    const addedHere = rules.filter((r) => newlyAdded.has(r) && !consumed.has(r));
+    for (const r of addedHere) consumed.add(r);
+    all.push(...(addedHere.length ? addedHere : rules));
+  }
+  await recordAuditBatch(
+    deps.db,
+    orgId,
+    prepared.map(({ denial, rules }) => ({
       ...actingFor(userId),
       action: "mission.command_retry",
       target: { type: "mission", id: mission.id },
       details: { taskId: input.taskId, command: cutText(denial.command, 300), rules },
-    });
-  }
+    })),
+  );
   const list = (denials as { command: string }[]).map((d) => d.command);
   const sent = await tellSession(
     deps,
