@@ -49,25 +49,11 @@
   "retry": {
     "message": "Try again"
   },
-  "allowRead": {
-    "message": "Let DougBot read pages on $HOST$?",
-    "placeholders": {
-      "host": {
-        "content": "$1"
-      }
-    }
-  },
   "allow": {
     "message": "Allow"
   },
   "notNow": {
     "message": "Not now"
-  },
-  "unreadable": {
-    "message": "Chrome doesn't let extensions read this page."
-  },
-  "dismiss": {
-    "message": "Close"
   },
   "agentAsk": {
     "message": "$NAME$ wants to use your tabs in this window. You see every step and can stop it any time.",
@@ -459,9 +445,6 @@
   "panelNoOrg": {
     "message": "You're not in a workspace yet. Create one in DougBot and come back."
   },
-  "panelTabGone": {
-    "message": "This panel's tab closed."
-  },
   "agentHandoff": {
     "message": "$NAME$ needs you on this page: $MESSAGE$",
     "placeholders": {
@@ -639,33 +622,11 @@
   "sessionNew": {
     "message": "New session"
   },
-  "sessionEarlier": {
-    "message": "Earlier sessions"
-  },
   "sessionNone": {
     "message": "No earlier sessions yet."
   },
   "sessionUntitled": {
     "message": "Untitled session"
-  },
-  "sessionMessage": {
-    "message": "$COUNT$ message",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sessionMessages": {
-    "message": "$COUNT$ messages",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sessionNotAllowed": {
-    "message": "Only people who can write in this conversation start a new session in it."
   },
   "sessionFailed": {
     "message": "Couldn't switch sessions. Try again."
@@ -693,9 +654,6 @@
   },
   "effort_xhigh": {
     "message": "Very high"
-  },
-  "panelApiModels": {
-    "message": "API models"
   },
   "panelMore": {
     "message": "More"

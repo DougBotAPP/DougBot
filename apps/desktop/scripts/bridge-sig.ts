@@ -79,7 +79,7 @@ const ed25519 = (key: Buffer) =>
 async function messageOf(path: string, prehashed: boolean): Promise<Buffer> {
   if (!prehashed) return readFileSync(path);
   const hash = createHash("blake2b512");
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(chunk as Buffer);
   return hash.digest();
 }
 
@@ -97,6 +97,24 @@ export async function verifyFile(path: string, signatureText: string, pubkey: st
   return sig.trustedComment;
 }
 
+export type VerifyFilesResult =
+  | { file: string; ok: true; comment: string }
+  | { file: string; ok: false; error: string };
+
+/** Verifies multiple signed files in parallel while preserving input order for reporting. */
+export async function verifyFiles(files: string[], suffix: string, pubkey: string): Promise<VerifyFilesResult[]> {
+  return await Promise.all(
+    files.map(async (file): Promise<VerifyFilesResult> => {
+      try {
+        const comment = await verifyFile(file, readFileSync(`${file}${suffix}`, "utf8"), pubkey);
+        return { file, ok: true, comment };
+      } catch (error) {
+        return { file, ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }),
+  );
+}
+
 if (import.meta.main) {
   const [command, ...files] = process.argv.slice(2);
   const electron = command === "verify-electron";
@@ -105,14 +123,14 @@ if (import.meta.main) {
   if (command === "key") {
     console.log(parsePublicKey(pubkey).id);
   } else if ((command === "verify" || electron) && files.length > 0) {
+    const results = await verifyFiles(files, suffix, pubkey);
     let failed = 0;
-    for (const file of files) {
-      try {
-        const comment = await verifyFile(file, readFileSync(`${file}${suffix}`, "utf8"), pubkey);
-        console.log(`ok   ${file}  (${comment})`);
-      } catch (error) {
+    for (const result of results) {
+      if (result.ok) {
+        console.log(`ok   ${result.file}  (${result.comment})`);
+      } else {
         failed += 1;
-        console.error(`FAIL ${file}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`FAIL ${result.file}: ${result.error}`);
       }
     }
     if (failed > 0) process.exit(1);

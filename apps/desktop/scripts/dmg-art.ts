@@ -91,8 +91,9 @@ function arrow(): string {
     .join("");
 }
 
-function background(k: number) {
-  const body = [
+/** Builds the SVG body once (dots + base64-encoded team PNGs) so both 1× and 2× renders reuse it. */
+export function buildBackgroundBody(): string {
+  return [
     DEFS,
     `<rect width="${W}" height="${H}" fill="url(#green)"/>`,
     hill(),
@@ -104,22 +105,28 @@ function background(k: number) {
     card(APPS),
     arrow(),
   ].join("");
+}
+
+export function background(k: number, body = buildBackgroundBody()) {
   return picture(W, H, "#C2FB4C", body, k);
 }
 
-const dir = join(root, "build", "dmg");
-mkdirSync(dir, { recursive: true });
-const one = join(dir, "background.png");
-const two = join(dir, "background@2x.png");
-writeFileSync(one, background(1).png());
-writeFileSync(two, background(2).png());
-if (process.platform === "darwin") {
-  // One TIFF with both sizes: Finder picks the one the screen needs.
-  const tiff = spawnSync("tiffutil", ["-cathidpicheck", one, two, "-out", join(dir, "background.tiff")], {
-    stdio: "inherit",
-  });
-  if (tiff.status !== 0) throw new Error("tiffutil could not join the .dmg backgrounds");
-  console.log("dmg art: background.png, background@2x.png and background.tiff written");
-} else {
-  console.log("dmg art: background.png and background@2x.png written (the .tiff is joined on macOS)");
+if (import.meta.main) {
+  const body = buildBackgroundBody();
+  const dir = join(root, "build", "dmg");
+  mkdirSync(dir, { recursive: true });
+  const one = join(dir, "background.png");
+  const two = join(dir, "background@2x.png");
+  writeFileSync(one, background(1, body).png());
+  writeFileSync(two, background(2, body).png());
+  if (process.platform === "darwin") {
+    // One TIFF with both sizes: Finder picks the one the screen needs.
+    const tiff = spawnSync("tiffutil", ["-cathidpicheck", one, two, "-out", join(dir, "background.tiff")], {
+      stdio: "inherit",
+    });
+    if (tiff.status !== 0) throw new Error("tiffutil could not join the .dmg backgrounds");
+    console.log("dmg art: background.png, background@2x.png and background.tiff written");
+  } else {
+    console.log("dmg art: background.png and background@2x.png written (the .tiff is joined on macOS)");
+  }
 }

@@ -49,25 +49,11 @@
   "retry": {
     "message": "Tentar de novo"
   },
-  "allowRead": {
-    "message": "Deixar o DougBot ler as páginas de $HOST$?",
-    "placeholders": {
-      "host": {
-        "content": "$1"
-      }
-    }
-  },
   "allow": {
     "message": "Permitir"
   },
   "notNow": {
     "message": "Agora não"
-  },
-  "unreadable": {
-    "message": "O Chrome não deixa extensões lerem esta página."
-  },
-  "dismiss": {
-    "message": "Fechar"
   },
   "agentAsk": {
     "message": "$NAME$ quer usar suas abas nesta janela. Você vê cada passo e pode parar quando quiser.",
@@ -459,9 +445,6 @@
   "panelNoOrg": {
     "message": "Você ainda não está em nenhum espaço de trabalho. Crie um no DougBot e volte."
   },
-  "panelTabGone": {
-    "message": "A aba deste painel fechou."
-  },
   "agentHandoff": {
     "message": "$NAME$ precisa de você nesta página: $MESSAGE$",
     "placeholders": {
@@ -639,33 +622,11 @@
   "sessionNew": {
     "message": "Nova sessão"
   },
-  "sessionEarlier": {
-    "message": "Sessões anteriores"
-  },
   "sessionNone": {
     "message": "Nenhuma sessão anterior ainda."
   },
   "sessionUntitled": {
     "message": "Sessão sem título"
-  },
-  "sessionMessage": {
-    "message": "$COUNT$ mensagem",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sessionMessages": {
-    "message": "$COUNT$ mensagens",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sessionNotAllowed": {
-    "message": "Só quem pode escrever nesta conversa começa uma nova sessão nela."
   },
   "sessionFailed": {
     "message": "Não deu para mudar de sessão. Tente de novo."
@@ -693,9 +654,6 @@
   },
   "effort_xhigh": {
     "message": "Muito alto"
-  },
-  "panelApiModels": {
-    "message": "Modelos por API"
   },
   "panelMore": {
     "message": "Mais"

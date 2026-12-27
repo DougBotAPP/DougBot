@@ -82,28 +82,158 @@ export function parseSettings(raw: Record<string, unknown>): ExtensionSettings {
   };
 }
 
-export async function readStorageKey(key: string): Promise<unknown> {
-  try {
-    const raw = await chrome.storage.local.get(key);
-    return raw[key];
-  } catch {
-    return undefined;
+const SETTINGS_KEYS = [
+  AGENT_MODE_KEY,
+  AGENT_WINDOW_KEY,
+  AGENT_GROUPING_KEY,
+  AGENT_GROUP_COLLAPSE_KEY,
+  AGENT_IDLE_CLOSE_KEY,
+  AGENT_MUTE_TABS_KEY,
+  AGENT_NOTIFY_HANDOFF_KEY,
+] as const;
+
+const SETTINGS_KEY_SET = new Set<string>(SETTINGS_KEYS);
+
+const storageCache = new Map<string, unknown>();
+const storageInflight = new Map<string, Promise<unknown>>();
+const keyVersion = new Map<string, number>();
+let cachedStorageArea: chrome.storage.Area | undefined;
+let cachedCanCache = false;
+let cachedSettings: ExtensionSettings | null = null;
+const hookedStorageChanges = new WeakSet<object>();
+
+function clearInflight(key: string, promise: Promise<unknown>) {
+  if (storageInflight.get(key) === promise) storageInflight.delete(key);
+}
+
+function syncStorageBinding(): chrome.storage.Area | null {
+  if (typeof chrome === "undefined" || !chrome.storage?.local) return null;
+  const local = chrome.storage.local;
+  if (local === cachedStorageArea) return local;
+  cachedStorageArea = local;
+  storageCache.clear();
+  storageInflight.clear();
+  keyVersion.clear();
+  cachedSettings = null;
+  const onChanged = chrome.storage.onChanged;
+  cachedCanCache = Boolean(onChanged && typeof onChanged.addListener === "function");
+  if (cachedCanCache && !hookedStorageChanges.has(onChanged)) {
+    hookedStorageChanges.add(onChanged);
+    onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (typeof chrome !== "undefined" && chrome.storage?.onChanged !== onChanged) return;
+      for (const [key, change] of Object.entries(changes)) {
+        keyVersion.set(key, (keyVersion.get(key) ?? 0) + 1);
+        storageInflight.delete(key);
+        storageCache.set(key, "newValue" in change && change.newValue !== undefined ? change.newValue : undefined);
+        if (SETTINGS_KEY_SET.has(key)) cachedSettings = null;
+      }
+    });
   }
+  return local;
+}
+
+/** Clears the in-memory `chrome.storage.local` cache (intended for unit tests). */
+export function resetStorageCache(): void {
+  storageCache.clear();
+  storageInflight.clear();
+  keyVersion.clear();
+  cachedStorageArea = undefined;
+  cachedCanCache = false;
+  cachedSettings = null;
+}
+
+export async function readStorageKey(key: string): Promise<unknown> {
+  const local = syncStorageBinding();
+  if (!local) return undefined;
+  if (!cachedCanCache) {
+    try {
+      const raw = await local.get(key);
+      return raw[key];
+    } catch {
+      return undefined;
+    }
+  }
+  if (storageCache.has(key)) return storageCache.get(key);
+  const inflight = storageInflight.get(key);
+  if (inflight) return inflight;
+  const version = keyVersion.get(key) ?? 0;
+  const pending = local.get(key).then(
+    (raw) => {
+      clearInflight(key, pending);
+      const value = raw[key];
+      if (cachedStorageArea === local && (keyVersion.get(key) ?? 0) === version) {
+        storageCache.set(key, value);
+        if (SETTINGS_KEY_SET.has(key)) cachedSettings = null;
+        return value;
+      }
+      return storageCache.has(key) ? storageCache.get(key) : value;
+    },
+    () => {
+      clearInflight(key, pending);
+      return undefined;
+    },
+  );
+  storageInflight.set(key, pending);
+  return pending;
 }
 
 export async function loadSettings(): Promise<ExtensionSettings> {
-  const raw = await chrome.storage.local
-    .get([
-      AGENT_MODE_KEY,
-      AGENT_WINDOW_KEY,
-      AGENT_GROUPING_KEY,
-      AGENT_GROUP_COLLAPSE_KEY,
-      AGENT_IDLE_CLOSE_KEY,
-      AGENT_MUTE_TABS_KEY,
-      AGENT_NOTIFY_HANDOFF_KEY,
-    ])
-    .catch((): Record<string, unknown> => ({}));
-  return parseSettings(raw);
+  const local = syncStorageBinding();
+  if (!local) return parseSettings({});
+  if (!cachedCanCache) {
+    const raw = await local.get([...SETTINGS_KEYS]).catch((): Record<string, unknown> => ({}));
+    return parseSettings(raw);
+  }
+  if (cachedSettings) return { ...cachedSettings };
+  const missing: string[] = [];
+  const waiting: Promise<unknown>[] = [];
+  for (const key of SETTINGS_KEYS) {
+    if (storageCache.has(key)) continue;
+    const inflight = storageInflight.get(key);
+    if (inflight) waiting.push(inflight);
+    else missing.push(key);
+  }
+  if (missing.length > 0) {
+    const versions = new Map<string, number>();
+    for (const key of missing) versions.set(key, keyVersion.get(key) ?? 0);
+    const perKeyPromises = new Map<string, Promise<unknown>>();
+    const batch = local.get(missing).then(
+      (raw) => {
+        for (const key of missing) {
+          const p = perKeyPromises.get(key);
+          if (p) clearInflight(key, p);
+          if (cachedStorageArea === local && (keyVersion.get(key) ?? 0) === versions.get(key)) {
+            storageCache.set(key, raw[key]);
+          }
+        }
+        return raw;
+      },
+      (): Record<string, unknown> => {
+        for (const key of missing) {
+          const p = perKeyPromises.get(key);
+          if (p) clearInflight(key, p);
+        }
+        return {};
+      },
+    );
+    for (const key of missing) {
+      const perKey = batch.then((raw) => (storageCache.has(key) ? storageCache.get(key) : raw[key]));
+      perKeyPromises.set(key, perKey);
+      storageInflight.set(key, perKey);
+    }
+    waiting.push(batch);
+  }
+  if (waiting.length > 0) await Promise.all(waiting);
+  let allCached = cachedStorageArea === local;
+  const raw: Record<string, unknown> = {};
+  for (const key of SETTINGS_KEYS) {
+    if (!storageCache.has(key)) allCached = false;
+    raw[key] = storageCache.get(key);
+  }
+  const parsed = parseSettings(raw);
+  if (allCached) cachedSettings = parsed;
+  return { ...parsed };
 }
 
 export type ConnectionState = "unconfigured" | "permission-needed" | "offline" | "signed-out" | "connected";
