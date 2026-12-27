@@ -137,7 +137,6 @@ export function ApprovalDraftPreview({
   const orgId = useOrgId();
   const { scheme } = useTheme();
   const deciding = useApprovalsDeciding(orgId, [approval.id]);
-  const singleLineStyle = useFieldText("body");
   const [open, setOpen] = useState(false);
   const [compared, setCompared] = useState<string | null>(null);
   const comparing = compared === approval.id;
@@ -148,11 +147,6 @@ export function ApprovalDraftPreview({
   if (!editable) return <>{read}</>;
 
   const edits = entry ? draftEdits(entry.editable, entry.values) : undefined;
-  const problems = entry ? draftProblems(entry.editable, entry.values) : {};
-  const blocked = Object.keys(problems).length > 0;
-  const bodyError = problems.body ? problemText(t, problems.body, entry as DraftEntry) : undefined;
-  const subjectError = problems.subject ? problemText(t, problems.subject, entry as DraftEntry) : undefined;
-  const bccError = problems.bcc ? problemText(t, problems.bcc, entry as DraftEntry) : undefined;
   const to = recipientsLine(t, approval);
   const email = approval.email && entry && draftEmail(approval.email, entry);
 
@@ -161,8 +155,6 @@ export function ApprovalDraftPreview({
     approvalDrafts.open(approval.id, editable);
     setOpen(true);
   };
-
-  const set = (patch: Partial<DraftEntry["values"]>) => approvalDrafts.set(approval.id, patch);
 
   return (
     <View style={styles.wrap}>
@@ -229,169 +221,215 @@ export function ApprovalDraftPreview({
       </View>
 
       <Sheet open={open} onClose={() => setOpen(false)} solid>
-        <View style={styles.sheetHead}>
-          <Text variant="body" style={styles.sheetTitle}>
-            {t("approval.draft.edit")}
-          </Text>
-          <View style={styles.sheetClose}>
-            <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => setOpen(false)} />
-          </View>
-        </View>
-
-        {entry ? (
-          <Locked when={deciding}>
-            <View style={styles.form}>
-              {to ? (
-                <Text variant="footnote" tone="muted">
-                  {to}
-                </Text>
-              ) : null}
-              {email ? <EmailFiles email={email} /> : null}
-
-              {editable.from && editable.from.options.length > 0 ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="footnote" tone="muted" style={styles.label}>
-                    {t("approval.draft.from")}
-                  </Text>
-                  <View style={styles.fromRow}>
-                    {editable.from.options.map((addr) => {
-                      const active = entry.values.from === addr;
-                      return (
-                        <Pressable
-                          key={addr}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: active }}
-                          onPress={() => set({ from: addr })}
-                          style={[
-                            styles.fromChip,
-                            {
-                              backgroundColor: active ? c.chosen : c.raised,
-                              borderColor: active ? c.greenGlow : c.line,
-                            },
-                          ]}
-                        >
-                          <Text variant="footnote" tone="ink" numberOfLines={1}>
-                            {addr}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ) : null}
-
-              {editable.bcc ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="footnote" tone="muted" style={styles.label}>
-                    {t("approval.draft.bcc")}
-                  </Text>
-                  <TextInput
-                    value={entry.values.bcc}
-                    onChangeText={(bcc) => set({ bcc })}
-                    placeholder={t("approval.draft.bccExample")}
-                    placeholderTextColor={c.faint}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardAppearance={scheme}
-                    accessibilityLabel={t("approval.draft.bcc")}
-                    style={[
-                      styles.input,
-                      singleLineStyle,
-                      {
-                        backgroundColor: c.raised,
-                        color: c.ink,
-                        borderColor: bccError ? c.danger : c.line,
-                      },
-                    ]}
-                  />
-                  {bccError ? (
-                    <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                      {bccError}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-
-              {editable.subject ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="footnote" tone="muted" style={styles.label}>
-                    {t("approval.draft.subject")}
-                  </Text>
-                  <TextInput
-                    value={entry.values.subject}
-                    onChangeText={(subject) => set({ subject })}
-                    placeholderTextColor={c.faint}
-                    keyboardAppearance={scheme}
-                    accessibilityLabel={t("approval.draft.subject")}
-                    style={[
-                      styles.input,
-                      singleLineStyle,
-                      {
-                        backgroundColor: c.raised,
-                        color: c.ink,
-                        borderColor: subjectError ? c.danger : c.line,
-                      },
-                    ]}
-                  />
-                  {subjectError ? (
-                    <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                      {subjectError}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-
-              <View style={styles.fieldGroup}>
-                <Text variant="footnote" tone="muted" style={styles.label}>
-                  {t("approval.draft.body")}
-                </Text>
-                <TextArea
-                  value={entry.values.body}
-                  onChangeText={(body) => set({ body })}
-                  minHeight={132}
-                  maxHeight={260}
-                  limit={{ max: editable.body.maxLength }}
-                  accessibilityLabel={t("approval.draft.body")}
-                />
-                {bodyError && problems.body === "body_required" ? (
-                  <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                    {bodyError}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={styles.sheetFoot}>
-                <View style={styles.half}>
-                  <Button
-                    variant="secondary"
-                    wide
-                    label={t("approval.draft.cancel")}
-                    disabled={deciding}
-                    onPress={() => {
-                      approvalDrafts.discard(approval.id);
-                      setOpen(false);
-                    }}
-                  />
-                </View>
-                <View style={styles.half}>
-                  <Button
-                    variant="primary"
-                    wide
-                    label={t("mobile.common.done")}
-                    disabled={deciding || blocked}
-                    onPress={() => {
-                      approvalDrafts.save(approval.id);
-                      setOpen(false);
-                    }}
-                  />
-                </View>
-              </View>
-            </View>
-          </Locked>
+        {open ? (
+          <ApprovalDraftSheetBody
+            approvalId={approval.id}
+            editable={editable}
+            entry={entry}
+            deciding={deciding}
+            to={to}
+            email={email || null}
+            scheme={scheme}
+            onClose={() => setOpen(false)}
+          />
         ) : null}
       </Sheet>
     </View>
+  );
+}
+
+function ApprovalDraftSheetBody({
+  approvalId,
+  editable,
+  entry,
+  deciding,
+  to,
+  email,
+  scheme,
+  onClose,
+}: {
+  approvalId: string;
+  editable: NonNullable<ReturnType<typeof editableOf>>;
+  entry: DraftEntry | undefined;
+  deciding: boolean;
+  to: string;
+  email: ReturnType<typeof draftEmail> | null;
+  scheme: "light" | "dark";
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const singleLineStyle = useFieldText("body");
+  const problems = entry ? draftProblems(entry.editable, entry.values) : {};
+  const blocked = Object.keys(problems).length > 0;
+  const bodyError = problems.body ? problemText(t, problems.body, entry as DraftEntry) : undefined;
+  const subjectError = problems.subject ? problemText(t, problems.subject, entry as DraftEntry) : undefined;
+  const bccError = problems.bcc ? problemText(t, problems.bcc, entry as DraftEntry) : undefined;
+  const set = (patch: Partial<DraftEntry["values"]>) => approvalDrafts.set(approvalId, patch);
+  return (
+    <>
+      <View style={styles.sheetHead}>
+        <Text variant="body" style={styles.sheetTitle}>
+          {t("approval.draft.edit")}
+        </Text>
+        <View style={styles.sheetClose}>
+          <IconButton icon="x" plate label={t("mobile.common.close")} onPress={onClose} />
+        </View>
+      </View>
+
+      {entry ? (
+        <Locked when={deciding}>
+          <View style={styles.form}>
+            {to ? (
+              <Text variant="footnote" tone="muted">
+                {to}
+              </Text>
+            ) : null}
+            {email ? <EmailFiles email={email} /> : null}
+
+            {editable.from && editable.from.options.length > 0 ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="footnote" tone="muted" style={styles.label}>
+                  {t("approval.draft.from")}
+                </Text>
+                <View style={styles.fromRow}>
+                  {editable.from.options.map((addr) => {
+                    const active = entry.values.from === addr;
+                    return (
+                      <Pressable
+                        key={addr}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => set({ from: addr })}
+                        style={[
+                          styles.fromChip,
+                          {
+                            backgroundColor: active ? c.chosen : c.raised,
+                            borderColor: active ? c.greenGlow : c.line,
+                          },
+                        ]}
+                      >
+                        <Text variant="footnote" tone="ink" numberOfLines={1}>
+                          {addr}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {editable.bcc ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="footnote" tone="muted" style={styles.label}>
+                  {t("approval.draft.bcc")}
+                </Text>
+                <TextInput
+                  value={entry.values.bcc}
+                  onChangeText={(bcc) => set({ bcc })}
+                  placeholder={t("approval.draft.bccExample")}
+                  placeholderTextColor={c.faint}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardAppearance={scheme}
+                  accessibilityLabel={t("approval.draft.bcc")}
+                  style={[
+                    styles.input,
+                    singleLineStyle,
+                    {
+                      backgroundColor: c.raised,
+                      color: c.ink,
+                      borderColor: bccError ? c.danger : c.line,
+                    },
+                  ]}
+                />
+                {bccError ? (
+                  <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                    {bccError}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            {editable.subject ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="footnote" tone="muted" style={styles.label}>
+                  {t("approval.draft.subject")}
+                </Text>
+                <TextInput
+                  value={entry.values.subject}
+                  onChangeText={(subject) => set({ subject })}
+                  placeholderTextColor={c.faint}
+                  keyboardAppearance={scheme}
+                  accessibilityLabel={t("approval.draft.subject")}
+                  style={[
+                    styles.input,
+                    singleLineStyle,
+                    {
+                      backgroundColor: c.raised,
+                      color: c.ink,
+                      borderColor: subjectError ? c.danger : c.line,
+                    },
+                  ]}
+                />
+                {subjectError ? (
+                  <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                    {subjectError}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={styles.fieldGroup}>
+              <Text variant="footnote" tone="muted" style={styles.label}>
+                {t("approval.draft.body")}
+              </Text>
+              <TextArea
+                value={entry.values.body}
+                onChangeText={(body) => set({ body })}
+                minHeight={132}
+                maxHeight={260}
+                limit={{ max: editable.body.maxLength }}
+                accessibilityLabel={t("approval.draft.body")}
+              />
+              {bodyError && problems.body === "body_required" ? (
+                <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                  {bodyError}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.sheetFoot}>
+              <View style={styles.half}>
+                <Button
+                  variant="secondary"
+                  wide
+                  label={t("approval.draft.cancel")}
+                  disabled={deciding}
+                  onPress={() => {
+                    approvalDrafts.discard(approvalId);
+                    onClose();
+                  }}
+                />
+              </View>
+              <View style={styles.half}>
+                <Button
+                  variant="primary"
+                  wide
+                  label={t("mobile.common.done")}
+                  disabled={deciding || blocked}
+                  onPress={() => {
+                    approvalDrafts.save(approvalId);
+                    onClose();
+                  }}
+                />
+              </View>
+            </View>
+          </View>
+        </Locked>
+      ) : null}
+    </>
   );
 }
 

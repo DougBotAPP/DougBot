@@ -1,7 +1,7 @@
 import { type ArtifactDetail, isLiveFileKind, useOfficePreview, useOpenAs } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import type { DeckData } from "@dougbot/live/office";
-import { useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +15,7 @@ import { useErrorToast, useOrgId } from "../../shared/hooks";
 import { type OfficeView, officeKindOf } from "../logic";
 import { liveRoute } from "../routes";
 import type { SketchPicture, SketchSlide } from "../shared/LiveCover";
+import { slideHeight } from "../slides/logic";
 import { SlideView } from "../slides/SlideView";
 import { tableWorkbook } from "../spreadsheet/model";
 import { GridBones } from "../spreadsheet/SheetGrid";
@@ -48,6 +49,36 @@ export function SheetPage({ detail }: { detail: ArtifactDetail }) {
   return <WorkbookView workbook={workbook} footer={table ? null : <EditAs detail={detail} view="sheet" />} />;
 }
 
+const DECK_PAD_TOP = 16;
+const SLIDE_GAP = 16;
+const SLIDE_NUMBER_H = 18;
+const SLIDE_INNER_GAP = 6;
+
+const slideKeyExtractor = (_: SketchSlide, i: number) => String(i);
+
+const DeckSlideRow = memo(function DeckSlideRow({
+  item,
+  index,
+  deck,
+  slideWidth,
+  picture,
+}: {
+  item: SketchSlide;
+  index: number;
+  deck: DeckData;
+  slideWidth: number;
+  picture: SketchPicture;
+}) {
+  return (
+    <View style={styles.slide}>
+      <Text variant="caption" tone="faint" style={styles.number}>
+        {index + 1}
+      </Text>
+      <SlideView theme={deck.theme} slide={item} width={slideWidth} deck={deck} picture={picture} mode="thumb" />
+    </View>
+  );
+});
+
 /** An uploaded deck (`pptx`), its slides one under the other at the screen's width, read-only. */
 export function DeckPage({ detail }: { detail: ArtifactDetail }) {
   const orgId = useOrgId();
@@ -64,25 +95,36 @@ export function DeckPage({ detail }: { detail: ArtifactDetail }) {
       return url ? { uri: url, headers } : null;
     };
   }, [deck]);
+  const slideWidth = width - SCREEN_X * 2;
+  const rowHeight = useMemo(
+    () => SLIDE_NUMBER_H + SLIDE_INNER_GAP + slideHeight(slideWidth, deck ?? undefined) + SLIDE_GAP,
+    [slideWidth, deck],
+  );
+  const getItemLayout = useCallback(
+    (_: ArrayLike<SketchSlide> | null | undefined, index: number) => ({
+      length: rowHeight,
+      offset: DECK_PAD_TOP + rowHeight * index,
+      index,
+    }),
+    [rowHeight],
+  );
+  const renderItem = useCallback(
+    ({ item, index }: { item: SketchSlide; index: number }) =>
+      deck ? <DeckSlideRow item={item} index={index} deck={deck} slideWidth={slideWidth} picture={picture} /> : null,
+    [deck, slideWidth, picture],
+  );
   if (preview.isError || (preview.data && !deck)) return <Failed onRetry={() => void preview.refetch()} />;
   if (!deck) return <DeckBones />;
-  const slideWidth = width - SCREEN_X * 2;
   return (
     <View style={[styles.fill, { backgroundColor: c.sunken }]}>
       <FlatList
         data={slides}
-        keyExtractor={(_, i) => String(i)}
+        keyExtractor={slideKeyExtractor}
+        getItemLayout={getItemLayout}
         contentContainerStyle={styles.deck}
         initialNumToRender={4}
         windowSize={5}
-        renderItem={({ item, index }) => (
-          <View style={styles.slide}>
-            <Text variant="caption" tone="faint" style={styles.number}>
-              {index + 1}
-            </Text>
-            <SlideView theme={deck.theme} slide={item} width={slideWidth} deck={deck} picture={picture} mode="thumb" />
-          </View>
-        )}
+        renderItem={renderItem}
       />
       <EditAs detail={detail} view="deck" />
       <View style={{ height: insets.bottom, backgroundColor: c.bg }} />
@@ -167,9 +209,9 @@ function DeckBones() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: SCREEN_X },
-  deck: { paddingHorizontal: SCREEN_X, paddingTop: 16, paddingBottom: 24, gap: 16 },
-  slide: { gap: 6 },
-  number: { fontVariant: ["tabular-nums"] },
+  deck: { paddingHorizontal: SCREEN_X, paddingTop: DECK_PAD_TOP, paddingBottom: 24 },
+  slide: { gap: SLIDE_INNER_GAP, marginBottom: SLIDE_GAP },
+  number: { fontVariant: ["tabular-nums"], height: SLIDE_NUMBER_H, lineHeight: SLIDE_NUMBER_H },
   slideBone: { borderRadius: 8 },
   bar: {
     flexDirection: "row",

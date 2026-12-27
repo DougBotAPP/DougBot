@@ -11,7 +11,7 @@ import {
   type ThemeId,
   themeOf,
 } from "@dougbot/live/slides";
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -81,6 +81,8 @@ function LayoutBones() {
   );
 }
 
+const layoutKeyExtractor = (l: SlideLayout) => l;
+
 function Layouts({
   room,
   fileId,
@@ -101,40 +103,50 @@ function Layouts({
   const doc = room.doc;
   const width = (screen - SCREEN_X * 2 - GAP * (COLS - 1)) / COLS;
   const current = useMemo(() => (slide ? (readSlide(doc, slide)?.layout ?? null) : null), [doc, slide]);
+  const slideCountRef = useRef(deck.slides.length);
+  slideCountRef.current = deck.slides.length;
 
-  const choose = (layout: SlideLayout) => {
-    if (readOnly) return;
-    try {
-      if (slide) {
-        setLayout(doc, slide, layout, LOCAL);
-        goBack();
-        return;
+  const choose = useCallback(
+    (layout: SlideLayout) => {
+      if (readOnly) return;
+      try {
+        if (slide) {
+          setLayout(doc, slide, layout, LOCAL);
+          goBack();
+          return;
+        }
+        const made = addSlide(doc, { at: at ?? slideCountRef.current, layout }, LOCAL);
+        router.replace(slideRoute(fileId, made));
+      } catch {
+        errorHaptic();
+        toast({ title: t("live.slides.errors.tooMany"), icon: "x" });
       }
-      const made = addSlide(doc, { at: at ?? deck.slides.length, layout }, LOCAL);
-      router.replace(slideRoute(fileId, made));
-    } catch {
-      errorHaptic();
-      toast({ title: t("live.slides.errors.tooMany"), icon: "x" });
-    }
-  };
+    },
+    [readOnly, slide, doc, at, fileId, toast, t],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: SlideLayout }) => (
+      <LayoutTile
+        layout={item}
+        theme={deck.theme}
+        width={width}
+        checked={item === current}
+        label={t(`live.slides.layouts.${layoutKey(item)}`)}
+        onChoose={choose}
+      />
+    ),
+    [deck.theme, width, current, t, choose],
+  );
 
   return (
     <FlatList
       data={LAYOUT_CHOICES}
-      keyExtractor={(l) => l}
+      keyExtractor={layoutKeyExtractor}
       numColumns={COLS}
       contentContainerStyle={styles.list}
       columnWrapperStyle={styles.cols}
-      renderItem={({ item }) => (
-        <LayoutTile
-          layout={item}
-          theme={deck.theme}
-          width={width}
-          checked={item === current}
-          label={t(`live.slides.layouts.${layoutKey(item)}`)}
-          onPress={() => choose(item)}
-        />
-      )}
+      renderItem={renderItem}
     />
   );
 }
@@ -145,19 +157,19 @@ const LayoutTile = memo(function LayoutTile({
   width,
   checked,
   label,
-  onPress,
+  onChoose,
 }: {
   layout: SlideLayout;
   theme: ThemeId;
   width: number;
   checked: boolean;
   label: string;
-  onPress: () => void;
+  onChoose: (layout: SlideLayout) => void;
 }) {
   const { colors: c, shadows } = useTheme();
   return (
     <PressScale
-      onPress={onPress}
+      onPress={() => onChoose(layout)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: checked }}

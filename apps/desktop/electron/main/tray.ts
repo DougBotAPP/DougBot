@@ -41,6 +41,8 @@ let tray: Tray | null = null;
 let lastBounds: Rectangle | null = null;
 /** Whether the tray's menu was last built with agents working here (0 no, 1 yes, 2 not built yet). */
 let builtWithAgents: 0 | 1 | 2 = 2;
+/** Structural fingerprint of the last context menu passed to Electron so identical menus skip native rebuilds. */
+let lastMenuFingerprint: string | null = null;
 
 const iconPath = (name: string): string => join(resourcesDir(), "icons", "tray", `${name}.png`);
 
@@ -74,20 +76,41 @@ export function bounds(): Rectangle | null {
 let usingNow: ComputerUseRow[] = [];
 /** A look again while someone is listed, so a Stop leaves the menu once the agent is done. */
 let lookAgain: ReturnType<typeof setTimeout> | null = null;
+let computerUseInFlight: Promise<void> | null = null;
+let computerUseQueued = false;
 const LOOK_AGAIN_MS = 30_000;
 
 /**
  * Asks the runners who uses the screen or a browser here now and rebuilds the menu when that changed (Windows,
- * Linux; a Mac's menu bar icon opens the popover, and its Notch has the Stop).
+ * Linux; a Mac's menu bar icon opens the popover, and its Notch has the Stop). Overlapping calls coalesce into a
+ * single in-flight query plus at most one trailing check.
  */
-export async function refreshComputerUse(): Promise<void> {
-  if (isMac()) return;
-  const rows = await runners.computerUse().catch(() => [] as ComputerUseRow[]);
-  if (lookAgain) clearTimeout(lookAgain);
-  lookAgain = rows.length > 0 ? setTimeout(() => void refreshComputerUse(), LOOK_AGAIN_MS) : null;
-  if (sameRows(rows, usingNow)) return;
-  usingNow = rows;
-  refresh();
+export function refreshComputerUse(): Promise<void> {
+  if (isMac()) return Promise.resolve();
+  if (computerUseInFlight) {
+    computerUseQueued = true;
+    return computerUseInFlight;
+  }
+  const run = (async () => {
+    try {
+      const rows = await runners.computerUse().catch(() => [] as ComputerUseRow[]);
+      if (lookAgain) clearTimeout(lookAgain);
+      lookAgain = rows.length > 0 ? setTimeout(() => void refreshComputerUse(), LOOK_AGAIN_MS) : null;
+      lookAgain?.unref?.();
+      if (!sameRows(rows, usingNow)) {
+        usingNow = rows;
+        refresh();
+      }
+    } finally {
+      computerUseInFlight = null;
+    }
+    if (computerUseQueued) {
+      computerUseQueued = false;
+      await refreshComputerUse();
+    }
+  })();
+  computerUseInFlight = run;
+  return run;
 }
 
 /** For tests: the rows the menu shows. */
@@ -141,10 +164,32 @@ export function menuTemplate(
   return menu;
 }
 
+function menuFingerprint(items: readonly MenuItemConstructorOptions[]): string {
+  let out = "[";
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!item) continue;
+    if (i > 0) out += ",";
+    out += `${item.type ?? ""}|${item.label ?? ""}|${item.sublabel ?? ""}|${item.enabled === false ? "0" : "1"}|${item.checked ? "1" : "0"}`;
+    if (Array.isArray(item.submenu)) out += `:${menuFingerprint(item.submenu)}`;
+  }
+  return `${out}]`;
+}
+
+function applyContextMenu(): void {
+  if (!tray || tray.isDestroyed()) return;
+  builtWith();
+  const template = menuTemplate();
+  const fingerprint = menuFingerprint(template);
+  if (fingerprint === lastMenuFingerprint) return;
+  lastMenuFingerprint = fingerprint;
+  tray.setContextMenu(api().Menu.buildFromTemplate(template));
+}
+
 /** The tray icon is made: on Windows and Linux at start (always there), on a Mac when the popover says (`tray_visible`). */
 function make(): void {
   if (tray && !tray.isDestroyed()) return;
-  const { Tray, Menu } = api();
+  const { Tray } = api();
   if (isMac()) {
     tray = new Tray(icon(LAST_STATE ?? "idle"));
     tray.setToolTip(TOOLTIP);
@@ -160,8 +205,8 @@ function make(): void {
   }
   tray = new Tray(icon("color"));
   tray.setToolTip(TOOLTIP);
-  builtWith();
-  tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
+  lastMenuFingerprint = null;
+  applyContextMenu();
   // Windows shows the menu on a left click too (Linux's AppIndicator never passes clicks).
   if (process.platform === "win32") {
     tray.on("click", (_event, area) => {
@@ -189,8 +234,7 @@ export function create(): void {
 /** The tray's menu again (Windows, Linux): the labels or the servers changed. */
 export function refresh(): void {
   if (!isMac() && tray && !tray.isDestroyed()) {
-    builtWith();
-    tray.setContextMenu(api().Menu.buildFromTemplate(menuTemplate()));
+    applyContextMenu();
   }
 }
 
@@ -240,9 +284,12 @@ export function resetTray(): void {
   tray = null;
   lastBounds = null;
   builtWithAgents = 2;
+  lastMenuFingerprint = null;
   usingNow = [];
   if (lookAgain) clearTimeout(lookAgain);
   lookAgain = null;
+  computerUseInFlight = null;
+  computerUseQueued = false;
   choose = () => {};
   clicked = () => {};
 }

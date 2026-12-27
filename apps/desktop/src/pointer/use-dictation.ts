@@ -44,7 +44,7 @@ export function useDictation(
 
   useEffect(() => {
     if (state !== "recording") return;
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started.current) / 1000)), 250);
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started.current) / 1000)), 500);
     return () => clearInterval(timer);
   }, [state]);
 

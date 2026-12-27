@@ -40,6 +40,8 @@ const windows = new Map<UiWindow, BrowserWindow>();
 let popoverClosedAt = 0;
 let anchor: () => Rectangle | null = () => null;
 let leaving = false;
+let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
+let macIconShown = false;
 
 /** Where the tray icon is (tray.ts), for the popover to open under it. */
 export function setAnchor(next: () => Rectangle | null): void {
@@ -49,6 +51,10 @@ export function setAnchor(next: () => Rectangle | null): void {
 /** The app is leaving: nothing keeps a window from closing. */
 export function setLeaving(): void {
   leaving = true;
+  if (prewarmTimer) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
 }
 
 export const windowOf = (name: UiWindow): BrowserWindow | null => {
@@ -255,8 +261,11 @@ function create(name: UiWindow): BrowserWindow {
   const title = key ? labels()[key] : undefined;
   if (title) win.setTitle(title);
   void win.loadURL(appPage("index.html")).catch(() => {});
-  // On Windows and Linux a new window starts with the bundle's icon: the person's pick (ADR 0179).
-  showAppIcon();
+  // On Windows and Linux a new window starts with the bundle's icon; on macOS the Dock icon is app-wide and set once.
+  if (!isMac() || !macIconShown) {
+    macIconShown = true;
+    showAppIcon();
+  }
   return win;
 }
 
@@ -267,13 +276,18 @@ export function ensurePopover(): BrowserWindow {
 
 /** Made shortly after the app starts, so the tray's first click opens it at once. */
 export function prewarmPopover(after: number = PREWARM_MS): void {
-  setTimeout(() => {
+  if (leaving) return;
+  if (prewarmTimer) clearTimeout(prewarmTimer);
+  prewarmTimer = setTimeout(() => {
+    prewarmTimer = null;
+    if (leaving) return;
     try {
       ensurePopover();
     } catch {
       // The windows aren't up yet (a quit): nothing to warm.
     }
-  }, after).unref?.();
+  }, after);
+  prewarmTimer.unref?.();
 }
 
 // ───────────────────────────── showing and hiding ─────────────────────────────
@@ -285,9 +299,14 @@ export function present(name: string): void {
   const existing = windowOf(which);
   const win = existing ?? create(which);
   let revealed = false;
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   const reveal = () => {
     if (revealed || win.isDestroyed()) return;
     revealed = true;
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     if (which === "popover") placePopover(win);
     if (win.isMinimized()) win.restore();
     win.show();
@@ -299,7 +318,8 @@ export function present(name: string): void {
   else {
     win.once("ready-to-show", reveal);
     // A page that never gets to its first paint (its file is gone) still shows its window, never nothing.
-    setTimeout(reveal, 3000).unref?.();
+    fallbackTimer = setTimeout(reveal, 3000);
+    fallbackTimer.unref?.();
   }
 }
 
@@ -372,8 +392,13 @@ export function registerCommands(quit: () => void): void {
 
 /** For tests. */
 export function resetUiWindows(): void {
+  if (prewarmTimer) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
   windows.clear();
   popoverClosedAt = 0;
   anchor = () => null;
   leaving = false;
+  macIconShown = false;
 }

@@ -4,6 +4,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -37,6 +38,48 @@ export interface BottomEdgeGlowProps {
 const HORIZONTAL_START = { x: 0, y: 0.5 } as const;
 const HORIZONTAL_END = { x: 1, y: 0.5 } as const;
 const UPWARD_BOUNCE_H = 4;
+
+const CORE_COLORS_DARK = [
+  "rgba(226, 255, 152, 0)",
+  "rgba(226, 255, 152, 0.36)",
+  "rgba(255, 255, 240, 0.92)",
+  "rgba(226, 255, 152, 0.36)",
+  "rgba(226, 255, 152, 0)",
+] as const;
+
+const CORE_COLORS_LIGHT = [
+  "rgba(156, 250, 5, 0)",
+  "rgba(182, 255, 74, 0.38)",
+  "rgba(255, 255, 255, 0.90)",
+  "rgba(182, 255, 74, 0.38)",
+  "rgba(156, 250, 5, 0)",
+] as const;
+
+function ImpulseWave({
+  pulse,
+  isDark,
+  colors,
+}: {
+  pulse: SharedValue<number>;
+  isDark: boolean;
+  colors: readonly [string, string, ...string[]];
+}) {
+  const impulseStyle = useAnimatedStyle(() => ({
+    opacity: pulse.value * (isDark ? 0.88 : 0.72),
+    transform: [{ scaleX: 0.4 + 0.6 * (1 - (1 - pulse.value) * (1 - pulse.value)) }],
+  }));
+  return (
+    <Animated.View style={[styles.impulse, impulseStyle]}>
+      <LinearGradient
+        colors={colors}
+        locations={BOTTOM_GLOW_LOCATIONS}
+        start={HORIZONTAL_START}
+        end={HORIZONTAL_END}
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
+  );
+}
 
 /**
  * Thin optical Vidro Lima caustic filament on a surface's bottom edge, slowly travelling left-right (~5 s cycle,
@@ -99,27 +142,9 @@ export const BottomEdgeGlow = memo(function BottomEdgeGlow({
       transform: [{ translateX: Number.isFinite(x) ? x : 0 }, { scaleX: 1 + 0.18 * pulse.value }],
     };
   });
-  const impulseStyle = useAnimatedStyle(() => ({
-    opacity: pulse.value * (scheme === "dark" ? 0.88 : 0.72),
-    transform: [{ scaleX: 0.4 + 0.6 * (1 - (1 - pulse.value) * (1 - pulse.value)) }],
-  }));
 
-  const coreColors =
-    scheme === "dark"
-      ? ([
-          "rgba(226, 255, 152, 0)",
-          "rgba(226, 255, 152, 0.36)",
-          "rgba(255, 255, 240, 0.92)",
-          "rgba(226, 255, 152, 0.36)",
-          "rgba(226, 255, 152, 0)",
-        ] as const)
-      : ([
-          "rgba(156, 250, 5, 0)",
-          "rgba(182, 255, 74, 0.38)",
-          "rgba(255, 255, 255, 0.90)",
-          "rgba(182, 255, 74, 0.38)",
-          "rgba(156, 250, 5, 0)",
-        ] as const);
+  const isDark = scheme === "dark";
+  const coreColors = isDark ? CORE_COLORS_DARK : CORE_COLORS_LIGHT;
 
   return (
     <View
@@ -136,38 +161,15 @@ export const BottomEdgeGlow = memo(function BottomEdgeGlow({
     >
       {geom.trackWidth > 0 && geom.beamWidth > 0 ? (
         <View style={[styles.track, { left: geom.insetX, width: geom.trackWidth }]}>
-          <Animated.View style={[styles.impulse, impulseStyle]}>
-            <LinearGradient
-              colors={look.line}
-              locations={BOTTOM_GLOW_LOCATIONS}
-              start={HORIZONTAL_START}
-              end={HORIZONTAL_END}
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
+          {impulse > 0 ? <ImpulseWave pulse={pulse} isDark={isDark} colors={look.line} /> : null}
           <Animated.View style={[styles.beam, { width: geom.beamWidth }, beamStyle]}>
-            {/* Upward glass bevel bounce subtle caustic reflection. */}
-            <LinearGradient
-              colors={look.haloNear}
-              locations={BOTTOM_GLOW_LOCATIONS}
-              start={HORIZONTAL_START}
-              end={HORIZONTAL_END}
-              style={styles.bevelBounce}
-            />
-            {/* Faint green halo under the bottom edge (stacked horizontal fades, zero offscreen shadow layers). */}
+            {/* Combined outer halo + subtle upward bevel bounce (zero offscreen shadow layers). */}
             <LinearGradient
               colors={look.haloFar}
               locations={BOTTOM_GLOW_LOCATIONS}
               start={HORIZONTAL_START}
               end={HORIZONTAL_END}
-              style={styles.haloFar}
-            />
-            <LinearGradient
-              colors={look.haloMid}
-              locations={BOTTOM_GLOW_LOCATIONS}
-              start={HORIZONTAL_START}
-              end={HORIZONTAL_END}
-              style={styles.haloMid}
+              style={styles.haloOuter}
             />
             <LinearGradient
               colors={look.haloNear}
@@ -204,18 +206,15 @@ const styles = StyleSheet.create({
   host: { height: TOTAL_H },
   track: { position: "absolute", top: 0, height: TOTAL_H },
   beam: { position: "absolute", top: 0, left: 0, height: TOTAL_H },
-  bevelBounce: {
+  impulse: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_GLOW_LINE_H, borderRadius: 1 },
+  line: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_GLOW_LINE_H, borderRadius: 1 },
+  coreLine: { position: "absolute", top: 0.25, left: "14%", right: "14%", height: 0.9, borderRadius: 1 },
+  haloOuter: {
     position: "absolute",
     top: -UPWARD_BOUNCE_H,
     left: 0,
     right: 0,
-    height: UPWARD_BOUNCE_H,
-    opacity: 0.55,
+    height: UPWARD_BOUNCE_H + TOTAL_H,
   },
-  impulse: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_GLOW_LINE_H, borderRadius: 1 },
-  line: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_GLOW_LINE_H, borderRadius: 1 },
-  coreLine: { position: "absolute", top: 0.25, left: "14%", right: "14%", height: 0.9, borderRadius: 1 },
-  haloNear: { position: "absolute", top: BOTTOM_GLOW_LINE_H, left: 0, right: 0, height: 2.5 },
-  haloMid: { position: "absolute", top: BOTTOM_GLOW_LINE_H, left: 0, right: 0, height: 5.5 },
-  haloFar: { position: "absolute", top: BOTTOM_GLOW_LINE_H, left: 0, right: 0, height: BOTTOM_GLOW_HALO_H },
+  haloNear: { position: "absolute", top: -1, left: 0, right: 0, height: BOTTOM_GLOW_LINE_H + 5 },
 });

@@ -12,7 +12,6 @@ import { bootInfo } from "./boot-info";
 import { registerCommands } from "./commands";
 import { logLine } from "./cover";
 import * as deepLink from "./deep-link";
-import { refreshDougCommand } from "./doug-cli";
 import { COMPAT_ARG, warmDetails } from "./graphics";
 import * as homeWidgets from "./home-widgets";
 import { type BootResult, hooks } from "./hooks";
@@ -21,7 +20,6 @@ import { installIpc } from "./ipc";
 import { beforeQuit, reopen, takeReopened } from "./lifecycle";
 import * as local from "./local-server";
 import { onLabels } from "./menus";
-import { offerMove } from "./move-to-applications";
 import { isLinux } from "./paths";
 import * as prepare from "./prepare";
 import { registerLinkHandler } from "./protocol-client";
@@ -92,11 +90,11 @@ export async function bootLate(): Promise<void> {
     } catch {
       // The links still open the app where the package registered them.
     }
-    try {
-      refreshDougCommand();
-    } catch {
-      // The command stays as it was.
-    }
+    void import("./doug-cli")
+      .then(({ refreshDougCommand }) => refreshDougCommand())
+      .catch(() => {
+        // The command stays as it was.
+      });
   }, 1_500);
   linkTimer.unref();
   await login;
@@ -167,7 +165,8 @@ void app
     // A Mac app outside Applications can't update itself: once the app speaks the person's language, it offers to
     // move (move-to-applications.ts); asked at most once per run.
     onLabels((labels) => {
-      void offerMove(labels)
+      void import("./move-to-applications")
+        .then(({ offerMove }) => offerMove(labels))
         .then((result) => {
           if (result !== "not-needed" && result !== "waiting") logLine(`move to Applications: ${result}`);
         })

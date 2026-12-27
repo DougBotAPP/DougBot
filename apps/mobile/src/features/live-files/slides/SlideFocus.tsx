@@ -172,16 +172,20 @@ export function SlideFocus({
     [toast, t],
   );
   const photos = usePhotoPick(room.orgId, fileId);
+  const pickPhoto = photos.pick;
   /** A photo onto the slide: into its empty picture slot when it has one, else a new picture in its middle. */
-  const addPhoto = async (slide: SlideData, into?: ElementView) => {
-    const [asset] = await photos.pick(1);
-    if (!asset) return;
-    const slot = into ?? slide.elements.find((el) => el.type === "image" && !el.asset);
-    attempt(() => {
-      if (slot) updateElement(doc, slide.id, slot.id, { asset: asset.id }, LOCAL);
-      else addElement(doc, slide.id, { type: "image", asset: asset.id, box: pictureBox(asset), fit: "cover" }, LOCAL);
-    });
-  };
+  const addPhoto = useCallback(
+    async (slide: SlideData, into?: ElementView) => {
+      const [asset] = await pickPhoto(1);
+      if (!asset) return;
+      const slot = into ?? slide.elements.find((el) => el.type === "image" && !el.asset);
+      attempt(() => {
+        if (slot) updateElement(doc, slide.id, slot.id, { asset: asset.id }, LOCAL);
+        else addElement(doc, slide.id, { type: "image", asset: asset.id, box: pictureBox(asset), fit: "cover" }, LOCAL);
+      });
+    },
+    [pickPhoto, attempt, doc],
+  );
   const addText = (slide: SlideData) => {
     try {
       const made = addElement(doc, slide.id, { type: "text" }, LOCAL);
@@ -192,57 +196,66 @@ export function SlideFocus({
     }
   };
 
-  const elementMenu = (slide: SlideData, el: ElementView) => {
-    setPicked(el.id);
-    chooseSlideAction(t(`mobile.live.slides.part.${partOf(el)}`), [
-      ...(holdsText(el)
-        ? [
-            {
-              label: t("live.slides.menu.editText"),
-              icon: "pen" as IconName,
-              onPress: () => router.push(textRoute(fileId, { slide: slide.id, el: el.id })),
-            },
-          ]
-        : []),
-      ...(el.type === "image"
-        ? [
-            {
-              label: el.asset ? t("live.slides.image.replace") : t("mobile.live.slides.pickPhoto"),
-              icon: "photos" as IconName,
-              onPress: () => void addPhoto(slide, el),
-            },
-            ...(el.asset
-              ? [
-                  {
-                    label: el.fit === "contain" ? t("live.slides.image.cover") : t("live.slides.image.contain"),
-                    icon: "expand" as IconName,
-                    onPress: () =>
-                      attempt(() =>
-                        updateElement(doc, slide.id, el.id, { fit: el.fit === "contain" ? "cover" : "contain" }, LOCAL),
-                      ),
-                  },
-                ]
-              : []),
-          ]
-        : []),
-      {
-        label: t("live.slides.arrange.front"),
-        icon: "up",
-        onPress: () => attempt(() => arrange(doc, slide.id, [el.id], "front", LOCAL)),
-      },
-      {
-        label: t("live.slides.arrange.back"),
-        icon: "down",
-        onPress: () => attempt(() => arrange(doc, slide.id, [el.id], "back", LOCAL)),
-      },
-      {
-        label: t("live.slides.menu.delete"),
-        icon: "trash",
-        destructive: true,
-        onPress: () => attempt(() => deleteElements(doc, slide.id, [el.id], LOCAL)),
-      },
-    ]);
-  };
+  const elementMenu = useCallback(
+    (slide: SlideData, el: ElementView) => {
+      setPicked(el.id);
+      chooseSlideAction(t(`mobile.live.slides.part.${partOf(el)}`), [
+        ...(holdsText(el)
+          ? [
+              {
+                label: t("live.slides.menu.editText"),
+                icon: "pen" as IconName,
+                onPress: () => router.push(textRoute(fileId, { slide: slide.id, el: el.id })),
+              },
+            ]
+          : []),
+        ...(el.type === "image"
+          ? [
+              {
+                label: el.asset ? t("live.slides.image.replace") : t("mobile.live.slides.pickPhoto"),
+                icon: "photos" as IconName,
+                onPress: () => void addPhoto(slide, el),
+              },
+              ...(el.asset
+                ? [
+                    {
+                      label: el.fit === "contain" ? t("live.slides.image.cover") : t("live.slides.image.contain"),
+                      icon: "expand" as IconName,
+                      onPress: () =>
+                        attempt(() =>
+                          updateElement(
+                            doc,
+                            slide.id,
+                            el.id,
+                            { fit: el.fit === "contain" ? "cover" : "contain" },
+                            LOCAL,
+                          ),
+                        ),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
+        {
+          label: t("live.slides.arrange.front"),
+          icon: "up",
+          onPress: () => attempt(() => arrange(doc, slide.id, [el.id], "front", LOCAL)),
+        },
+        {
+          label: t("live.slides.arrange.back"),
+          icon: "down",
+          onPress: () => attempt(() => arrange(doc, slide.id, [el.id], "back", LOCAL)),
+        },
+        {
+          label: t("live.slides.menu.delete"),
+          icon: "trash",
+          destructive: true,
+          onPress: () => attempt(() => deleteElements(doc, slide.id, [el.id], LOCAL)),
+        },
+      ]);
+    },
+    [t, fileId, addPhoto, attempt, doc],
+  );
   // The menu gone, the outline goes with it a moment later (its action may still be running).
   useEffect(() => {
     if (!picked) return;
@@ -250,11 +263,14 @@ export function SlideFocus({
     return () => clearTimeout(id);
   }, [picked]);
 
-  const tapElement = (slide: SlideData, el: ElementView) => {
-    if (!edit) return;
-    if (holdsText(el)) router.push(textRoute(fileId, { slide: slide.id, el: el.id }));
-    else elementMenu(slide, el);
-  };
+  const tapElement = useCallback(
+    (slide: SlideData, el: ElementView) => {
+      if (!edit) return;
+      if (holdsText(el)) router.push(textRoute(fileId, { slide: slide.id, el: el.id }));
+      else elementMenu(slide, el);
+    },
+    [edit, fileId, elementMenu],
+  );
 
   // The slide's own menu, in the bar's "…": "Ask Atlas" about it first (ADR 0199), for whoever reads the file.
   const count = deck.slides.length;
@@ -353,8 +369,8 @@ export function SlideFocus({
                   here={bySlide.get(slide.id)}
                   peers={peers}
                   picked={slide.id === current?.id ? picked : null}
-                  onTap={(el) => tapElement(slide, el)}
-                  onHold={(el) => elementMenu(slide, el)}
+                  onTap={tapElement}
+                  onHold={elementMenu}
                 />
               ) : null}
             </View>
@@ -442,8 +458,8 @@ const SlidePage = memo(function SlidePage({
   here: Peer[] | undefined;
   peers: readonly Peer[];
   picked: string | null;
-  onTap: (el: ElementView) => void;
-  onHold: (el: ElementView) => void;
+  onTap: (slide: SlideData, el: ElementView) => void;
+  onHold: (slide: SlideData, el: ElementView) => void;
 }) {
   const { t } = useTranslation();
   const { colors: c, shadows } = useTheme();
@@ -490,8 +506,8 @@ const SlidePage = memo(function SlidePage({
             return (
               <Pressable
                 key={el.id}
-                onPress={() => onTap(el)}
-                onLongPress={() => onHold(el)}
+                onPress={() => onTap(slide, el)}
+                onLongPress={() => onHold(slide, el)}
                 delayLongPress={400}
                 disabled={!edit}
                 hitSlop={hit}

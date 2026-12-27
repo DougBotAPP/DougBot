@@ -57,5 +57,4 @@ export function installAgentWindowListeners() {
     windowId = undefined;
     void chrome.storage.local.remove(STORAGE_KEY).catch(() => undefined);
   });
-  void restore();
 }

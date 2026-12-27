@@ -3,7 +3,7 @@ import { type ShapeView, strokePath } from "@dougbot/live/canvas";
 import type { RichDoc } from "@dougbot/live/rich";
 import type { TextLook } from "@dougbot/live/slides";
 import { Image, type ImageSource } from "expo-image";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
@@ -109,6 +109,7 @@ function ShapeBody({ shape, k, picture }: { shape: ShapeView; k: number; picture
 function Picture({ shape, k, picture }: { shape: ShapeView; k: number; picture: (asset: string) => ImageSource }) {
   const { colors: c } = useTheme();
   const reduced = useReducedMotion();
+  const source = useMemo(() => (shape.asset ? picture(shape.asset) : null), [picture, shape.asset]);
   const radius = 8 * k;
   const crop = shape.crop;
   // A crop: the picture scaled up and moved so its part fills the box.
@@ -123,9 +124,9 @@ function Picture({ shape, k, picture }: { shape: ShapeView; k: number; picture: 
     : StyleSheet.absoluteFill;
   return (
     <View style={[styles.fill, styles.clip, { borderRadius: radius, backgroundColor: c.sunken }]}>
-      {shape.asset ? (
+      {source ? (
         <Image
-          source={picture(shape.asset)}
+          source={source}
           recyclingKey={shape.asset}
           contentFit={crop ? "fill" : "cover"}
           // A picture that just came (a generated one) fades in where its placeholder was.
@@ -202,17 +203,20 @@ function Geo({ shape, k }: { shape: ShapeView; k: number }) {
   const width = shape.strokeWidth ?? 2;
   const kind = shape.kind ?? "rect";
   const rich: RichDoc = shape.text ?? [];
-  const corners =
-    kind === "triangle"
-      ? `${w / 2},1 ${w - 1},${h - 1} 1,${h - 1}`
-      : kind === "star"
-        ? STAR.reduce<string[]>((out, v, i) => {
-            if (i % 2 === 0) out.push(`${(v / 100) * w},${((STAR[i + 1] ?? 0) / 100) * h}`);
-            return out;
-          }, []).join(" ")
-        : kind === "diamond"
-          ? `${w / 2},1 ${w - 1},${h / 2} ${w / 2},${h - 1} 1,${h / 2}`
-          : null;
+  const corners = useMemo(
+    () =>
+      kind === "triangle"
+        ? `${w / 2},1 ${w - 1},${h - 1} 1,${h - 1}`
+        : kind === "star"
+          ? STAR.reduce<string[]>((out, v, i) => {
+              if (i % 2 === 0) out.push(`${(v / 100) * w},${((STAR[i + 1] ?? 0) / 100) * h}`);
+              return out;
+            }, []).join(" ")
+          : kind === "diamond"
+            ? `${w / 2},1 ${w - 1},${h / 2} ${w / 2},${h - 1} 1,${h / 2}`
+            : null,
+    [kind, w, h],
+  );
   return (
     <>
       <Svg
@@ -257,7 +261,8 @@ function Geo({ shape, k }: { shape: ShapeView; k: number }) {
 /** A pen stroke (its points from its box's corner, in world units); the marker wide and see-through. */
 function Stroke({ shape }: { shape: ShapeView }) {
   const { colors: c, scheme } = useTheme();
-  if (!shape.points?.length) return null;
+  const d = useMemo(() => (shape.points?.length ? strokePath(shape.points) : null), [shape.points]);
+  if (!d) return null;
   const marker = shape.tool === "marker";
   const w = Math.max(1, shape.w);
   const h = Math.max(1, shape.h);
@@ -270,7 +275,7 @@ function Stroke({ shape }: { shape: ShapeView }) {
       style={[StyleSheet.absoluteFill, styles.visible]}
     >
       <Path
-        d={strokePath(shape.points)}
+        d={d}
         fill="none"
         // The ink people draw with reads light on the dark canvas, as on the web.
         stroke={

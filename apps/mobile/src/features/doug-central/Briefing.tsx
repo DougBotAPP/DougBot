@@ -1,7 +1,7 @@
 import { useDougCentralAudioUrl, useDougCentralBriefing } from "@dougbot/client";
 import type { DougCentralBriefing, DougCentralChapter } from "@dougbot/client/lib/doug-central";
 import { briefingSeconds, clockOf } from "@dougbot/client/lib/doug-central-view";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { appHeaders, readCookie } from "@/lib/auth";
@@ -65,34 +65,79 @@ export function BriefingSheet({
   onClose: () => void;
   onGoTo: (orgId: string) => void;
 }) {
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <CentralSheet open={open} onClose={onClose} onGone={handleGone}>
+      {rendered ? <BriefingBody open={open} onClose={onClose} onGoTo={onGoTo} /> : null}
+    </CentralSheet>
+  );
+}
+
+function BriefingBody({
+  open,
+  onClose,
+  onGoTo,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onGoTo: (orgId: string) => void;
+}) {
   const { t } = useTranslation();
   const briefing = useDougCentralBriefing(true);
   const data = briefing.data;
+  const handleGoTo = useCallback(
+    (orgId: string) => {
+      onClose();
+      onGoTo(orgId);
+    },
+    [onClose, onGoTo],
+  );
   return (
-    <CentralSheet open={open} onClose={onClose}>
-      <View style={styles.body}>
-        <SheetTitle title={t("dougCentral.listen.title")} subtitle={t("dougCentral.listen.subtitle")} />
-        {briefing.isPending ? (
-          <View accessibilityLabel={t("dougCentral.listen.loading")}>
-            <SkeletonList rows={3} />
-          </View>
-        ) : briefing.isError || !data ? (
-          <Notice icon="info" tone="danger" text={t("dougCentral.listen.failed")} />
-        ) : data.chapters.length === 0 ? (
-          <Text variant="footnote" tone="muted">
-            {t("dougCentral.listen.empty")}
-          </Text>
-        ) : open ? (
-          <Chapters
-            briefing={data}
-            onGoTo={(orgId) => {
-              onClose();
-              onGoTo(orgId);
-            }}
-          />
-        ) : null}
-      </View>
-    </CentralSheet>
+    <View style={styles.body}>
+      <SheetTitle title={t("dougCentral.listen.title")} subtitle={t("dougCentral.listen.subtitle")} />
+      {briefing.isPending ? (
+        <View accessibilityLabel={t("dougCentral.listen.loading")}>
+          <SkeletonList rows={3} />
+        </View>
+      ) : briefing.isError || !data ? (
+        <Notice icon="info" tone="danger" text={t("dougCentral.listen.failed")} />
+      ) : data.chapters.length === 0 ? (
+        <Text variant="footnote" tone="muted">
+          {t("dougCentral.listen.empty")}
+        </Text>
+      ) : open ? (
+        <Chapters briefing={data} onGoTo={handleGoTo} />
+      ) : null}
+    </View>
+  );
+}
+
+/** Isolated progress bar so playback ticks never re-render the chapter list or sheet header. */
+function BriefingProgress({
+  index,
+  total,
+  subscribe,
+}: {
+  index: number;
+  total: number;
+  subscribe: (listener: (value: number) => void) => () => void;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const [progress, setProgress] = useState(0);
+  useEffect(() => subscribe(setProgress), [subscribe]);
+  const overall = total > 0 ? Math.min(1, (index + progress) / total) : 0;
+  return (
+    <View
+      style={[styles.track, { backgroundColor: colors.line }]}
+      accessibilityRole="progressbar"
+      accessibilityLabel={t("dougCentral.listen.progress")}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(overall * 100) }}
+    >
+      <View style={[styles.fill, { width: `${overall * 100}%`, backgroundColor: colors.green }]} />
+    </View>
   );
 }
 
@@ -103,8 +148,21 @@ function Chapters({ briefing, onGoTo }: { briefing: DougCentralBriefing; onGoTo:
   const total = briefing.chapters.length;
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  // Current chapter fraction kept outside React state so progress events only update `BriefingProgress`.
+  const progressRef = useRef(0);
+  const progressListener = useRef<((value: number) => void) | null>(null);
+  const setProgress = useCallback((value: number) => {
+    progressRef.current = value;
+    progressListener.current?.(value);
+  }, []);
+  const subscribeProgress = useCallback((listener: (value: number) => void) => {
+    progressListener.current = listener;
+    listener(progressRef.current);
+    return () => {
+      if (progressListener.current === listener) progressListener.current = null;
+    };
+  }, []);
   // Where a paused chapter goes on from (a fraction of it), read when it plays again.
   const resumeAt = useRef(0);
   const chapter = briefing.chapters[index] ?? null;
@@ -182,18 +240,20 @@ function Chapters({ briefing, onGoTo }: { briefing: DougCentralBriefing; onGoTo:
   const toggle = () => {
     haptics.light();
     if (playing) {
-      resumeAt.current = progress < 0.998 ? progress : 0;
+      resumeAt.current = progressRef.current < 0.998 ? progressRef.current : 0;
       setPlaying(false);
     } else setPlaying(true);
   };
-  const start = (i: number) => {
-    haptics.selection();
-    resumeAt.current = 0;
-    setProgress(0);
-    setIndex(i);
-    setPlaying(true);
-  };
-  const overall = total > 0 ? Math.min(1, (index + progress) / total) : 0;
+  const start = useCallback(
+    (i: number) => {
+      haptics.selection();
+      resumeAt.current = 0;
+      setProgress(0);
+      setIndex(i);
+      setPlaying(true);
+    },
+    [setProgress],
+  );
   return (
     <View style={styles.chapters}>
       {playable ? (
@@ -213,14 +273,7 @@ function Chapters({ briefing, onGoTo }: { briefing: DougCentralBriefing; onGoTo:
                 {`${index + 1}/${total}`}
               </Text>
             </View>
-            <View
-              style={[styles.track, { backgroundColor: colors.line }]}
-              accessibilityRole="progressbar"
-              accessibilityLabel={t("dougCentral.listen.progress")}
-              accessibilityValue={{ min: 0, max: 100, now: Math.round(overall * 100) }}
-            >
-              <View style={[styles.fill, { width: `${overall * 100}%`, backgroundColor: colors.green }]} />
-            </View>
+            <BriefingProgress index={index} total={total} subscribe={subscribeProgress} />
           </View>
         </View>
       ) : (
@@ -229,29 +282,35 @@ function Chapters({ briefing, onGoTo }: { briefing: DougCentralBriefing; onGoTo:
       {briefing.chapters.map((c, i) => (
         <ChapterRow
           key={c.orgId}
+          index={i}
           chapter={c}
           current={playable && i === index}
           failed={failed.has(c.orgId)}
-          onPlay={playable && c.audio ? () => start(i) : undefined}
-          onGoTo={() => onGoTo(c.orgId)}
+          canPlay={playable && Boolean(c.audio)}
+          onPlayIndex={start}
+          onGoTo={onGoTo}
         />
       ))}
     </View>
   );
 }
 
-function ChapterRow({
+const ChapterRow = memo(function ChapterRow({
+  index,
   chapter,
   current,
   failed,
-  onPlay,
+  canPlay,
+  onPlayIndex,
   onGoTo,
 }: {
+  index: number;
   chapter: DougCentralChapter;
   current: boolean;
   failed: boolean;
-  onPlay?: () => void;
-  onGoTo: () => void;
+  canPlay: boolean;
+  onPlayIndex: (index: number) => void;
+  onGoTo: (orgId: string) => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -262,9 +321,9 @@ function ChapterRow({
       accessibilityState={{ selected: current }}
     >
       <View style={styles.chapterHead}>
-        {onPlay ? (
+        {canPlay ? (
           <PressScale
-            onPress={onPlay}
+            onPress={() => onPlayIndex(index)}
             accessibilityRole="button"
             accessibilityLabel={`${t("dougCentral.listen.play")}: ${chapter.name}`}
             style={styles.chapterPlay}
@@ -276,7 +335,7 @@ function ChapterRow({
         ) : (
           <View style={styles.chapterPlay}>{head}</View>
         )}
-        <IconButton small icon="out" label={t("dougCentral.listen.goTo")} onPress={onGoTo} />
+        <IconButton small icon="out" label={t("dougCentral.listen.goTo")} onPress={() => onGoTo(chapter.orgId)} />
       </View>
       {failed ? (
         <Text variant="caption" style={{ color: colors.amber }}>
@@ -288,7 +347,7 @@ function ChapterRow({
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   pill: { height: 32, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },

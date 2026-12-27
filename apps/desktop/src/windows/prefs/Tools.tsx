@@ -11,7 +11,7 @@ import {
 import type { ControlStatus } from "@dougbot/adapters/runner-control";
 import { CLI_INSTALL_POLL_MS, GIT_FOR_WINDOWS_URL } from "@dougbot/client/lib/machines";
 import { Button, Chip, Dialog, DialogFooter, Icon, type IconName, InfoHint, ProviderLogo, Switch } from "@dougbot/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { type Home, orgName, pairedHomes } from "../../control/store";
@@ -89,6 +89,28 @@ export function Tools() {
   // The vendor's own installer, run by this computer's DougBot for the person here; once it ends, every
   // organization's runner looks again, so each server hears of it.
   const [installs, setInstalls] = useState<Partial<Record<Cli, CliInstall | null>>>({});
+  const mounted = useRef(true);
+  const pollTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      for (const id of pollTimers.current) clearTimeout(id);
+      pollTimers.current.clear();
+    },
+    [],
+  );
+  const waitPoll = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      if (!mounted.current) {
+        resolve(false);
+        return;
+      }
+      const id = setTimeout(() => {
+        pollTimers.current.delete(id);
+        resolve(mounted.current);
+      }, ms);
+      pollTimers.current.add(id);
+    });
   const installHome = homes.find((h) => (h.status?.protocol ?? 0) >= CLI_INSTALL_PROTOCOL);
   const install = (cli: InstallableCli) =>
     run(`install:${cli}`, async () => {
@@ -99,20 +121,24 @@ export function Tools() {
           action: "start",
           tool: cli,
         });
+        if (!mounted.current) return;
         setInstalls((m) => ({ ...m, [cli]: now }));
         while (now?.state === "running") {
-          await new Promise((done) => setTimeout(done, CLI_INSTALL_POLL_MS));
+          const alive = await waitPoll(CLI_INSTALL_POLL_MS);
+          if (!alive) return;
           ({ install: now } = await store.request(installHome.homeId, {
             type: "cli.install",
             action: "status",
             tool: cli,
           }));
+          if (!mounted.current) return;
           setInstalls((m) => ({ ...m, [cli]: now }));
         }
         await Promise.allSettled(homes.map((h) => store.request(h.homeId, { type: "executors.check" })));
+        if (!mounted.current) return;
         await Promise.all(homes.map((h) => store.refresh(h.homeId)));
       } catch {
-        toast(t("desktop.common.error"), "alert");
+        if (mounted.current) toast(t("desktop.common.error"), "alert");
       }
     });
 

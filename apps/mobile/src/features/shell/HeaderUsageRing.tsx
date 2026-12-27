@@ -36,21 +36,32 @@ export function HeaderUsageRing() {
 }
 
 function HeaderUsageRingInner({ orgId }: { orgId: string }) {
+  const usage = usePlanUsage(orgId);
+  const mine = useAiAccounts(orgId);
+  const accounts = usage.data?.accounts;
+
+  if (!accounts?.length) return null;
+  return <HeaderUsageRingActive accounts={accounts} mine={mine.data} />;
+}
+
+function HeaderUsageRingActive({
+  accounts,
+  mine,
+}: {
+  accounts: NonNullable<ReturnType<typeof usePlanUsage>["data"]>["accounts"];
+  mine: ReturnType<typeof useAiAccounts>["data"];
+}) {
   const { i18n } = useTranslation();
   const { scheme } = useTheme();
   const edge = usePlateEdge();
   const ink = glassInk(scheme);
   const w = usageRingWords(i18n.language);
 
-  const usage = usePlanUsage(orgId);
-  const mine = useAiAccounts(orgId);
-
   const now = useNow(60_000);
   const summary = useMemo(() => {
-    if (!usage.data?.accounts.length) return null;
-    const grouped = groupUsageAccounts(usage.data.accounts, mine.data);
+    const grouped = groupUsageAccounts(accounts, mine);
     return selectHeaderUsage(grouped, now);
-  }, [usage.data, mine.data, now]);
+  }, [accounts, mine, now]);
 
   if (!summary) return null;
 

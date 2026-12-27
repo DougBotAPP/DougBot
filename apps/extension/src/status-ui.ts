@@ -5,21 +5,55 @@ import { el } from "./setup";
  * Shared UI primitives and live service-worker port connection for Onboarding & Settings pages.
  */
 
+export const RECONNECT_BASE_MS = 300;
+export const RECONNECT_MAX_MS = 10_000;
+
 export interface StatusRelay {
   snapshot(): WorkerSnapshot | null;
   send(message: FromStatusPage): void;
   onMessage(listener: (message: ToStatusPage) => void): () => void;
+  dispose(): void;
 }
 
 export function createStatusRelay(onSnapshot: (snapshot: WorkerSnapshot) => void): StatusRelay {
   let latest: WorkerSnapshot | null = null;
   let port: chrome.runtime.Port | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let backoffMs = RECONNECT_BASE_MS;
+  let disposed = false;
   const listeners = new Set<(message: ToStatusPage) => void>();
 
+  const clearReconnect = () => {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  };
+
+  const scheduleReconnect = () => {
+    if (disposed || reconnectTimer !== null || !chrome.runtime?.id) return;
+    const delay = backoffMs;
+    backoffMs = Math.min(RECONNECT_MAX_MS, backoffMs * 2);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delay);
+  };
+
   const connect = () => {
-    const next = chrome.runtime.connect({ name: STATUS_PORT });
+    if (disposed || !chrome.runtime?.id) return;
+    clearReconnect();
+    let next: chrome.runtime.Port;
+    try {
+      next = chrome.runtime.connect({ name: STATUS_PORT });
+    } catch {
+      scheduleReconnect();
+      return;
+    }
     port = next;
     next.onMessage.addListener((raw) => {
+      if (disposed) return;
+      backoffMs = RECONNECT_BASE_MS;
       const message = raw as ToStatusPage;
       if (!message || typeof message !== "object") return;
       if (message.type === "snapshot") {
@@ -29,15 +63,37 @@ export function createStatusRelay(onSnapshot: (snapshot: WorkerSnapshot) => void
       for (const listener of listeners) listener(message);
     });
     next.onDisconnect.addListener(() => {
-      void chrome.runtime.lastError;
-      if (port === next) setTimeout(connect, 300);
+      void chrome.runtime?.lastError;
+      if (port !== next) return;
+      port = null;
+      scheduleReconnect();
     });
   };
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    clearReconnect();
+    const current = port;
+    port = null;
+    try {
+      current?.disconnect();
+    } catch {
+      // Ignore already-disconnected port.
+    }
+    listeners.clear();
+    globalThis.removeEventListener?.("pagehide", dispose);
+    globalThis.removeEventListener?.("beforeunload", dispose);
+  };
+
+  globalThis.addEventListener?.("pagehide", dispose);
+  globalThis.addEventListener?.("beforeunload", dispose);
   connect();
 
   return {
     snapshot: () => latest,
     send: (message) => {
+      if (disposed) return;
       try {
         port?.postMessage(message);
       } catch {
@@ -45,9 +101,11 @@ export function createStatusRelay(onSnapshot: (snapshot: WorkerSnapshot) => void
       }
     },
     onMessage(listener) {
+      if (disposed) return () => undefined;
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    dispose,
   };
 }
 
@@ -132,34 +190,59 @@ export function settingRow(label: string, description: string, control: HTMLElem
   );
 }
 
+const flashTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>();
+
 export function flashButtonLabel(button: HTMLButtonElement, doneLabel: string, restoreLabel: string) {
+  const previous = flashTimers.get(button);
+  if (previous !== undefined) clearTimeout(previous);
   button.textContent = doneLabel;
-  setTimeout(() => {
+  const timer = setTimeout(() => {
+    if (flashTimers.get(button) === timer) flashTimers.delete(button);
     button.textContent = restoreLabel;
   }, 1_600);
+  flashTimers.set(button, timer);
 }
 
-/** The page's own tab (the setup and settings pages are tabs), known before any click. */
+/** The page's own tab id, resolved lazily on first use and cached for subsequent synchronous opens. */
 let ownTabId: number | undefined;
-void chrome.tabs
-  .getCurrent()
-  .then((tab) => {
-    ownTabId = tab?.id;
-  })
-  .catch(() => undefined);
+let ownTabPending: Promise<number | undefined> | null = null;
+
+function resolveOwnTabId(): Promise<number | undefined> {
+  if (ownTabId !== undefined) return Promise.resolve(ownTabId);
+  if (!ownTabPending) {
+    ownTabPending =
+      typeof chrome !== "undefined" && typeof chrome.tabs?.getCurrent === "function"
+        ? chrome.tabs
+            .getCurrent()
+            .then((tab) => {
+              ownTabId = tab?.id;
+              return ownTabId;
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              ownTabPending = null;
+            })
+        : Promise.resolve(undefined);
+  }
+  return ownTabPending;
+}
 
 /**
- * Opens the panel on this page's tab. Chrome opens a panel only while the click still counts as the person's, so
- * nothing is awaited before `open` (a tabs query first made the button do nothing).
+ * Opens the panel on this page's tab. Once the tab id is cached, opens synchronously without awaiting before
+ * `chrome.sidePanel.open`; on first call, resolves `chrome.tabs.getCurrent()` lazily so importing this module
+ * never triggers eager extension API calls.
  */
 export function openSidePanelFromCurrentWindow(): Promise<boolean> {
-  const tabId = ownTabId;
-  if (tabId === undefined) return Promise.resolve(false);
-  void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
-  return chrome.sidePanel.open({ tabId }).then(
-    () => true,
-    () => false,
-  );
+  const openForTab = (tabId: number | undefined): Promise<boolean> => {
+    if (tabId === undefined) return Promise.resolve(false);
+    void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
+    return chrome.sidePanel.open({ tabId }).then(
+      () => true,
+      () => false,
+    );
+  };
+  if (ownTabId !== undefined) return openForTab(ownTabId);
+  return resolveOwnTabId().then(openForTab);
 }
 
 /** The caret of a field about to be drawn again; calling the result puts it, and the focus, on the new one. */

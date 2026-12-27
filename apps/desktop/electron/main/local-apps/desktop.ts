@@ -53,9 +53,8 @@ export function addDesktopShortcut(
   launcher?: { launcherPath: string; iconPath: string; displayName: string },
 ): string {
   const installed = launcher ?? installLauncher(env, input);
-  mkdirSync(dirname(desktopShortcutPathFor(env, input)), { recursive: true });
-  mkdirSync(env.desktopDir, { recursive: true });
   const targetPath = desktopShortcutPathFor(env, input);
+  mkdirSync(dirname(targetPath), { recursive: true });
   const marker = ownershipMarker(input.orgId, input.appId);
   const deepLink = buildLocalAppLink({ orgId: input.orgId, appId: input.appId, window: true });
 

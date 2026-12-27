@@ -766,64 +766,74 @@ export function ChannelDraftPart({
       </View>
 
       <Sheet open={editing && p.editable} onClose={() => setEditing(false)} solid>
-        <View style={styles.draftSheetHead}>
-          <Text variant="body" style={styles.bold}>
-            {p.words.edit}
-          </Text>
-          <View style={styles.draftSheetClose}>
-            <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => setEditing(false)} />
-          </View>
-        </View>
-        <View style={styles.draftSheetForm}>
-          {p.channel === "email" || p.baseSubject ? (
-            <View style={styles.draftSheetField}>
-              <Text variant="footnote" tone="muted">
-                {p.words.subjectLabel}
+        {editing && p.editable ? (
+          <>
+            <View style={styles.draftSheetHead}>
+              <Text variant="body" style={styles.bold}>
+                {p.words.edit}
               </Text>
-              <TextInput
-                value={p.subject}
-                maxLength={180}
-                onChangeText={(subject) => patch({ subject })}
-                placeholder={p.words.subjectLabel}
-                placeholderTextColor={c.faint}
-                keyboardAppearance={scheme}
-                style={[
-                  styles.input,
-                  fieldText("body"),
-                  { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
-                ]}
-              />
-            </View>
-          ) : null}
-          <TextArea
-            value={p.text}
-            onChangeText={(text) => patch({ text })}
-            minHeight={132}
-            maxHeight={260}
-            limit={{ max: 2000 }}
-            accessibilityLabel={p.words.edit}
-          />
-          <View style={styles.draftSheetActions}>
-            {p.edited ? (
-              <View style={styles.flex}>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  wide
-                  label={p.words.reset}
-                  onPress={() => {
-                    tapHaptic();
-                    values.set({ [p.stateKey]: null });
-                    setEditing(false);
-                  }}
-                />
+              <View style={styles.draftSheetClose}>
+                <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => setEditing(false)} />
               </View>
-            ) : null}
-            <View style={styles.flex}>
-              <Button variant="primary" size="md" wide label={p.words.doneEditing} onPress={() => setEditing(false)} />
             </View>
-          </View>
-        </View>
+            <View style={styles.draftSheetForm}>
+              {p.channel === "email" || p.baseSubject ? (
+                <View style={styles.draftSheetField}>
+                  <Text variant="footnote" tone="muted">
+                    {p.words.subjectLabel}
+                  </Text>
+                  <TextInput
+                    value={p.subject}
+                    maxLength={180}
+                    onChangeText={(subject) => patch({ subject })}
+                    placeholder={p.words.subjectLabel}
+                    placeholderTextColor={c.faint}
+                    keyboardAppearance={scheme}
+                    style={[
+                      styles.input,
+                      fieldText("body"),
+                      { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
+                    ]}
+                  />
+                </View>
+              ) : null}
+              <TextArea
+                value={p.text}
+                onChangeText={(text) => patch({ text })}
+                minHeight={132}
+                maxHeight={260}
+                limit={{ max: 2000 }}
+                accessibilityLabel={p.words.edit}
+              />
+              <View style={styles.draftSheetActions}>
+                {p.edited ? (
+                  <View style={styles.flex}>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      wide
+                      label={p.words.reset}
+                      onPress={() => {
+                        tapHaptic();
+                        values.set({ [p.stateKey]: null });
+                        setEditing(false);
+                      }}
+                    />
+                  </View>
+                ) : null}
+                <View style={styles.flex}>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    wide
+                    label={p.words.doneEditing}
+                    onPress={() => setEditing(false)}
+                  />
+                </View>
+              </View>
+            </View>
+          </>
+        ) : null}
       </Sheet>
     </View>
   );

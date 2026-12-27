@@ -13,7 +13,7 @@ import {
   dougCentralClientId,
   dougPulse,
 } from "@dougbot/client/lib/doug-central-view";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Button, haptics, Icon, type IconName, PressScale, Sheet, Text, useTheme, useToast } from "@/ui";
@@ -43,16 +43,18 @@ export function useKept<T>(value: T | null): T | null {
 export function CentralSheet({
   open,
   onClose,
+  onGone,
   solid = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
+  onGone?: () => void;
   solid?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} solid={solid}>
+    <Sheet open={open} onClose={onClose} onGone={onGone} solid={solid}>
       {children}
     </Sheet>
   );
@@ -125,17 +127,37 @@ export function DecideSheet({
   workspaces: DougCentralWorkspace[];
   onClose: () => void;
 }) {
+  const open = sheet !== null;
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const shown = useKept(sheet);
+  const handleGone = useCallback(() => setRendered(false), []);
+  if (!shown && !rendered) return null;
+  return (
+    <CentralSheet open={open} onClose={onClose} onGone={handleGone} solid>
+      {rendered && shown ? <DecideSheetBody shown={shown} workspaces={workspaces} onClose={onClose} /> : null}
+    </CentralSheet>
+  );
+}
+
+function DecideSheetBody({
+  shown,
+  workspaces,
+  onClose,
+}: {
+  shown: { kind: DecideKind; decision: DougCentralDecision };
+  workspaces: DougCentralWorkspace[];
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const decide = useDecideDougCentral();
   const toast = useToast();
   const failed = useErrorToast();
   const [reason, setReason] = useState("");
-  const shown = useKept(sheet);
   const close = () => {
     onClose();
     setReason("");
   };
-  if (!shown) return null;
   const d = shown.decision;
   const w = workspaces.find((x) => x.orgId === d.orgId);
   const kind = shown.kind;
@@ -168,54 +190,52 @@ export function DecideSheet({
         ? t("dougCentral.confirm.adjustTitle")
         : t("dougCentral.confirm.refuseTitle");
   return (
-    <CentralSheet open={sheet !== null} onClose={close} solid>
-      <View style={styles.body}>
-        <SheetTitle title={title} />
-        <Subject d={d} w={w} />
-        {kind === "approve" ? (
-          <View style={styles.notes}>
-            <Notice icon="shield" text={t("dougCentral.confirm.approveBody", { workspace: w?.name ?? "" })} />
-            {d.review ? <Notice icon="eye" text={t("dougCentral.confirm.approveReview")} /> : null}
-          </View>
-        ) : (
-          <View style={styles.field}>
-            <Text variant="footnote" tone="muted">
-              {kind === "adjust" ? t("dougCentral.confirm.adjustLabel") : t("dougCentral.confirm.refuseLabel")}
-            </Text>
-            <TextArea
-              value={reason}
-              onChangeText={setReason}
-              placeholder={kind === "adjust" ? t("dougCentral.confirm.adjustPlaceholder") : undefined}
-              accessibilityLabel={
-                kind === "adjust" ? t("dougCentral.confirm.adjustLabel") : t("dougCentral.confirm.refuseLabel")
-              }
-              autoFocus={kind === "adjust"}
-            />
-          </View>
-        )}
-        <Foot>
-          <View style={styles.half}>
-            <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={close} />
-          </View>
-          <View style={styles.half}>
-            <Button
-              variant="primary"
-              wide
-              disabled={!ready}
-              loading={decide.isPending}
-              label={
-                kind === "approve"
-                  ? t("dougCentral.confirm.approveConfirm")
-                  : kind === "adjust"
-                    ? t("dougCentral.confirm.adjustSend")
-                    : t("dougCentral.confirm.refuseConfirm")
-              }
-              onPress={submit}
-            />
-          </View>
-        </Foot>
-      </View>
-    </CentralSheet>
+    <View style={styles.body}>
+      <SheetTitle title={title} />
+      <Subject d={d} w={w} />
+      {kind === "approve" ? (
+        <View style={styles.notes}>
+          <Notice icon="shield" text={t("dougCentral.confirm.approveBody", { workspace: w?.name ?? "" })} />
+          {d.review ? <Notice icon="eye" text={t("dougCentral.confirm.approveReview")} /> : null}
+        </View>
+      ) : (
+        <View style={styles.field}>
+          <Text variant="footnote" tone="muted">
+            {kind === "adjust" ? t("dougCentral.confirm.adjustLabel") : t("dougCentral.confirm.refuseLabel")}
+          </Text>
+          <TextArea
+            value={reason}
+            onChangeText={setReason}
+            placeholder={kind === "adjust" ? t("dougCentral.confirm.adjustPlaceholder") : undefined}
+            accessibilityLabel={
+              kind === "adjust" ? t("dougCentral.confirm.adjustLabel") : t("dougCentral.confirm.refuseLabel")
+            }
+            autoFocus={kind === "adjust"}
+          />
+        </View>
+      )}
+      <Foot>
+        <View style={styles.half}>
+          <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={close} />
+        </View>
+        <View style={styles.half}>
+          <Button
+            variant="primary"
+            wide
+            disabled={!ready}
+            loading={decide.isPending}
+            label={
+              kind === "approve"
+                ? t("dougCentral.confirm.approveConfirm")
+                : kind === "adjust"
+                  ? t("dougCentral.confirm.adjustSend")
+                  : t("dougCentral.confirm.refuseConfirm")
+            }
+            onPress={submit}
+          />
+        </View>
+      </Foot>
+    </View>
   );
 }
 
@@ -235,15 +255,46 @@ export function DelegateSheet({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const open = decisions !== null;
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const shown = useKept(decisions);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <CentralSheet open={open} onClose={onClose} onGone={handleGone} solid>
+      {rendered && shown ? (
+        <DelegateSheetBody
+          decisions={decisions}
+          list={shown}
+          workspaces={workspaces}
+          onClose={onClose}
+          onDone={onDone}
+        />
+      ) : null}
+    </CentralSheet>
+  );
+}
+
+function DelegateSheetBody({
+  decisions,
+  list,
+  workspaces,
+  onClose,
+  onDone,
+}: {
+  decisions: DougCentralDecision[] | null;
+  list: DougCentralDecision[];
+  workspaces: DougCentralWorkspace[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const delegate = useDelegateDougCentral();
   const toast = useToast();
   const failed = useErrorToast();
   const [words, setWords] = useState("");
-  const shown = useKept(decisions);
   // One id per opening of the sheet: a second press of Delegar (a slow answer) is the same send.
   const clientId = useMemo(() => (decisions ? dougCentralClientId() : ""), [decisions]);
-  const list = shown ?? [];
   const groups = delegateGroups(list, workspaces);
   const items = delegateItems(list);
   const close = () => {
@@ -275,55 +326,53 @@ export function DelegateSheet({
   };
   const one = list.length === 1 ? list[0] : undefined;
   return (
-    <CentralSheet open={decisions !== null} onClose={close} solid>
-      <View style={styles.body}>
-        <SheetTitle title={t("dougCentral.confirm.delegateTitle")} />
-        {one ? (
-          <Subject d={one} w={workspaces.find((w) => w.orgId === one.orgId)} />
-        ) : (
-          <View style={styles.groups}>
-            {groups.map((g) => (
-              <View key={g.orgId} style={styles.group}>
-                <DougFace color={g.color} size={22} />
-                <Text variant="callout" numberOfLines={1} style={styles.groupName}>
-                  {g.name}
-                </Text>
-                <Text variant="footnote" tone="muted">
-                  {t("dougCentral.confirm.delegateEach", { count: g.count })}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-        <View style={styles.field}>
-          <Text variant="footnote" tone="muted">
-            {t("dougCentral.confirm.delegateLabel")}
-          </Text>
-          <TextArea
-            value={words}
-            onChangeText={setWords}
-            placeholder={t("dougCentral.confirm.delegatePlaceholder")}
-            accessibilityLabel={t("dougCentral.confirm.delegateLabel")}
+    <View style={styles.body}>
+      <SheetTitle title={t("dougCentral.confirm.delegateTitle")} />
+      {one ? (
+        <Subject d={one} w={workspaces.find((w) => w.orgId === one.orgId)} />
+      ) : (
+        <View style={styles.groups}>
+          {groups.map((g) => (
+            <View key={g.orgId} style={styles.group}>
+              <DougFace color={g.color} size={22} />
+              <Text variant="callout" numberOfLines={1} style={styles.groupName}>
+                {g.name}
+              </Text>
+              <Text variant="footnote" tone="muted">
+                {t("dougCentral.confirm.delegateEach", { count: g.count })}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={styles.field}>
+        <Text variant="footnote" tone="muted">
+          {t("dougCentral.confirm.delegateLabel")}
+        </Text>
+        <TextArea
+          value={words}
+          onChangeText={setWords}
+          placeholder={t("dougCentral.confirm.delegatePlaceholder")}
+          accessibilityLabel={t("dougCentral.confirm.delegateLabel")}
+        />
+      </View>
+      <Notice icon="lock" text={t("dougCentral.confirm.delegateNote")} />
+      <Foot>
+        <View style={styles.half}>
+          <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={close} />
+        </View>
+        <View style={styles.half}>
+          <Button
+            variant="primary"
+            wide
+            disabled={items.length === 0}
+            loading={delegate.isPending}
+            label={t("dougCentral.confirm.delegateSend")}
+            onPress={submit}
           />
         </View>
-        <Notice icon="lock" text={t("dougCentral.confirm.delegateNote")} />
-        <Foot>
-          <View style={styles.half}>
-            <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={close} />
-          </View>
-          <View style={styles.half}>
-            <Button
-              variant="primary"
-              wide
-              disabled={items.length === 0}
-              loading={delegate.isPending}
-              label={t("dougCentral.confirm.delegateSend")}
-              onPress={submit}
-            />
-          </View>
-        </Foot>
-      </View>
-    </CentralSheet>
+      </Foot>
+    </View>
   );
 }
 
@@ -354,10 +403,45 @@ export function ConfirmSendSheet({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const open = pending !== null;
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const shown = useKept(pending);
+  const handleGone = useCallback(() => setRendered(false), []);
+  if (!shown && !rendered) return null;
+  return (
+    <CentralSheet open={open} onClose={onCancel} onGone={handleGone} solid>
+      {rendered && shown ? (
+        <ConfirmSendBody
+          shown={shown}
+          workspaces={workspaces}
+          sending={sending}
+          onChange={onChange}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        />
+      ) : null}
+    </CentralSheet>
+  );
+}
+
+function ConfirmSendBody({
+  shown,
+  workspaces,
+  sending,
+  onChange,
+  onCancel,
+  onConfirm,
+}: {
+  shown: PendingSend;
+  workspaces: DougCentralWorkspace[];
+  sending: boolean;
+  onChange: (picked: string[]) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const shown = useKept(pending);
-  if (!shown) return null;
   const picked = new Set(shown.picked);
   const reasons = new Map(shown.route?.candidates.map((c) => [c.orgId, c.reasons]) ?? []);
   const tooMany = picked.size > MAX_DISPATCH;
@@ -367,84 +451,82 @@ export function ConfirmSendSheet({
     onChange(picked.has(orgId) ? shown.picked.filter((id) => id !== orgId) : [...shown.picked, orgId]);
   };
   return (
-    <CentralSheet open={pending !== null} onClose={onCancel} solid>
-      <View style={styles.body}>
-        <SheetTitle title={suggested ? t("dougCentral.composer.suggested") : t("dougCentral.composer.confirmTitle")} />
-        <Text variant="callout" style={[styles.quote, { borderLeftColor: colors.line }]} numberOfLines={6}>
-          {shown.body}
+    <View style={styles.body}>
+      <SheetTitle title={suggested ? t("dougCentral.composer.suggested") : t("dougCentral.composer.confirmTitle")} />
+      <Text variant="callout" style={[styles.quote, { borderLeftColor: colors.line }]} numberOfLines={6}>
+        {shown.body}
+      </Text>
+      {shown.route?.mode === "none" ? (
+        <Text variant="footnote" tone="muted">
+          {t("dougCentral.composer.noSuggestion")}
         </Text>
-        {shown.route?.mode === "none" ? (
-          <Text variant="footnote" tone="muted">
-            {t("dougCentral.composer.noSuggestion")}
-          </Text>
-        ) : null}
-        <View style={styles.picks}>
-          {workspaces.map((w) => {
-            const can = w.canTalk && w.state === "ok";
-            const on = picked.has(w.orgId);
-            const why = reasons.get(w.orgId) ?? [];
-            const note = !can
-              ? t("dougCentral.composer.cantTalk")
-              : why.length > 0 && on
-                ? why.map((r) => t(`dougCentral.composer.reasons.${r}`)).join(" · ")
-                : null;
-            return (
-              <PressScale
-                key={w.orgId}
-                onPress={() => toggle(w.orgId)}
-                disabled={!can}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on, disabled: !can }}
-                accessibilityLabel={`${dougName(w, t("dougCentral.dougFallback"))}, ${w.name}`}
-                accessibilityHint={note ?? undefined}
-                style={[styles.pick, !can ? styles.off : null]}
-                contentStyle={styles.pickIn}
-              >
-                <Icon name={on ? "checkc" : "circle"} size={22} color={on ? colors.greenText : colors.faint} />
-                <View style={styles.pickText}>
-                  <DougId
-                    color={w.color}
-                    name={dougName(w, t("dougCentral.dougFallback"))}
-                    workspace={w.name}
-                    size={24}
-                  />
-                  {note ? (
-                    <Text variant="caption" tone="muted" numberOfLines={2} style={styles.pickNote}>
-                      {note}
-                    </Text>
-                  ) : null}
-                </View>
-              </PressScale>
-            );
-          })}
-        </View>
-        <Notice icon="lock" text={t("dougCentral.composer.isolation")} />
-        {tooMany ? (
-          <Notice icon="info" tone="amber" text={t("dougCentral.composer.tooMany", { count: MAX_DISPATCH })} />
-        ) : null}
-        <Foot>
-          <View style={styles.half}>
-            <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={onCancel} />
-          </View>
-          <View style={styles.half}>
-            <Button
-              variant="primary"
-              wide
-              disabled={picked.size === 0 || tooMany}
-              loading={sending}
-              label={
-                picked.size === 0
-                  ? t("dougCentral.composer.pickOne")
-                  : t("dougCentral.composer.confirmSend", { count: picked.size })
-              }
-              onPress={() => {
-                if (picked.size > 0 && !tooMany && !sending) onConfirm();
-              }}
-            />
-          </View>
-        </Foot>
+      ) : null}
+      <View style={styles.picks}>
+        {workspaces.map((w) => {
+          const can = w.canTalk && w.state === "ok";
+          const on = picked.has(w.orgId);
+          const why = reasons.get(w.orgId) ?? [];
+          const note = !can
+            ? t("dougCentral.composer.cantTalk")
+            : why.length > 0 && on
+              ? why.map((r) => t(`dougCentral.composer.reasons.${r}`)).join(" · ")
+              : null;
+          return (
+            <PressScale
+              key={w.orgId}
+              onPress={() => toggle(w.orgId)}
+              disabled={!can}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on, disabled: !can }}
+              accessibilityLabel={`${dougName(w, t("dougCentral.dougFallback"))}, ${w.name}`}
+              accessibilityHint={note ?? undefined}
+              style={[styles.pick, !can ? styles.off : null]}
+              contentStyle={styles.pickIn}
+            >
+              <Icon name={on ? "checkc" : "circle"} size={22} color={on ? colors.greenText : colors.faint} />
+              <View style={styles.pickText}>
+                <DougId
+                  color={w.color}
+                  name={dougName(w, t("dougCentral.dougFallback"))}
+                  workspace={w.name}
+                  size={24}
+                />
+                {note ? (
+                  <Text variant="caption" tone="muted" numberOfLines={2} style={styles.pickNote}>
+                    {note}
+                  </Text>
+                ) : null}
+              </View>
+            </PressScale>
+          );
+        })}
       </View>
-    </CentralSheet>
+      <Notice icon="lock" text={t("dougCentral.composer.isolation")} />
+      {tooMany ? (
+        <Notice icon="info" tone="amber" text={t("dougCentral.composer.tooMany", { count: MAX_DISPATCH })} />
+      ) : null}
+      <Foot>
+        <View style={styles.half}>
+          <Button variant="secondary" wide label={t("dougCentral.confirm.cancel")} onPress={onCancel} />
+        </View>
+        <View style={styles.half}>
+          <Button
+            variant="primary"
+            wide
+            disabled={picked.size === 0 || tooMany}
+            loading={sending}
+            label={
+              picked.size === 0
+                ? t("dougCentral.composer.pickOne")
+                : t("dougCentral.composer.confirmSend", { count: picked.size })
+            }
+            onPress={() => {
+              if (picked.size > 0 && !tooMany && !sending) onConfirm();
+            }}
+          />
+        </View>
+      </Foot>
+    </View>
   );
 }
 
@@ -462,6 +544,27 @@ export function TargetSheet({
   onPick: (target: DougCentralTarget) => void;
   onClose: () => void;
 }) {
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <CentralSheet open={open} onClose={onClose} onGone={handleGone}>
+      {rendered ? <TargetSheetBody target={target} workspaces={workspaces} onPick={onPick} onClose={onClose} /> : null}
+    </CentralSheet>
+  );
+}
+
+function TargetSheetBody({
+  target,
+  workspaces,
+  onPick,
+  onClose,
+}: {
+  target: DougCentralTarget;
+  workspaces: DougCentralWorkspace[];
+  onPick: (target: DougCentralTarget) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const talkable = talkableWorkspaces(workspaces);
   const pick = (next: DougCentralTarget) => {
@@ -470,48 +573,46 @@ export function TargetSheet({
     onClose();
   };
   return (
-    <CentralSheet open={open} onClose={onClose}>
-      <View style={styles.body}>
-        <SheetTitle title={t("dougCentral.composer.routeLabel")} />
-        <View style={styles.choices}>
-          <Choice
-            icon="sparkle"
-            label={t("dougCentral.composer.auto")}
-            hint={t("dougCentral.composer.autoHint")}
-            on={target.mode === "auto"}
-            onPress={() => pick({ mode: "auto" })}
-          />
-          {workspaces.map((w) => {
-            const can = w.canTalk && w.state === "ok";
-            return (
-              <Choice
-                key={w.orgId}
-                face={w.color}
-                label={w.name}
-                hint={can ? dougName(w, t("dougCentral.dougFallback")) : t("dougCentral.composer.cantTalk")}
-                on={target.mode === "one" && target.orgId === w.orgId}
-                disabled={!can}
-                onPress={() => pick({ mode: "one", orgId: w.orgId })}
-              />
-            );
-          })}
-          <Choice
-            icon="grid"
-            label={t("dougCentral.composer.several")}
-            on={target.mode === "several"}
-            disabled={talkable.length < 2}
-            onPress={() => pick({ mode: "several", orgIds: [] })}
-          />
-          <Choice
-            icon="members"
-            label={t("dougCentral.composer.all")}
-            on={target.mode === "all"}
-            disabled={talkable.length < 2}
-            onPress={() => pick({ mode: "all" })}
-          />
-        </View>
+    <View style={styles.body}>
+      <SheetTitle title={t("dougCentral.composer.routeLabel")} />
+      <View style={styles.choices}>
+        <Choice
+          icon="sparkle"
+          label={t("dougCentral.composer.auto")}
+          hint={t("dougCentral.composer.autoHint")}
+          on={target.mode === "auto"}
+          onPress={() => pick({ mode: "auto" })}
+        />
+        {workspaces.map((w) => {
+          const can = w.canTalk && w.state === "ok";
+          return (
+            <Choice
+              key={w.orgId}
+              face={w.color}
+              label={w.name}
+              hint={can ? dougName(w, t("dougCentral.dougFallback")) : t("dougCentral.composer.cantTalk")}
+              on={target.mode === "one" && target.orgId === w.orgId}
+              disabled={!can}
+              onPress={() => pick({ mode: "one", orgId: w.orgId })}
+            />
+          );
+        })}
+        <Choice
+          icon="grid"
+          label={t("dougCentral.composer.several")}
+          on={target.mode === "several"}
+          disabled={talkable.length < 2}
+          onPress={() => pick({ mode: "several", orgIds: [] })}
+        />
+        <Choice
+          icon="members"
+          label={t("dougCentral.composer.all")}
+          on={target.mode === "all"}
+          disabled={talkable.length < 2}
+          onPress={() => pick({ mode: "all" })}
+        />
       </View>
-    </CentralSheet>
+    </View>
   );
 }
 
@@ -530,29 +631,46 @@ export function WorkspacesPickSheet({
   onEnter: (orgId: string) => void;
   onClose: () => void;
 }) {
+  const [rendered, setRendered] = useState(open);
+  if (open && !rendered) setRendered(true);
+  const handleGone = useCallback(() => setRendered(false), []);
+  return (
+    <CentralSheet open={open} onClose={onClose} onGone={handleGone}>
+      {rendered ? <WorkspacesPickBody workspaces={workspaces} onEnter={onEnter} onClose={onClose} /> : null}
+    </CentralSheet>
+  );
+}
+
+function WorkspacesPickBody({
+  workspaces,
+  onEnter,
+  onClose,
+}: {
+  workspaces: DougCentralWorkspace[];
+  onEnter: (orgId: string) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   return (
-    <CentralSheet open={open} onClose={onClose}>
-      <View style={styles.body}>
-        <SheetTitle title={t("dougCentral.switcher.enter")} subtitle={t("dougCentral.switcher.note")} />
-        <View style={styles.choices}>
-          {workspaces.map((w) => (
-            <Choice
-              key={w.orgId}
-              face={w.color}
-              label={t("dougCentral.roster.enter", { workspace: w.name })}
-              hint={pulseText(t, dougPulse(w))}
-              on={false}
-              trailing="out"
-              onPress={() => {
-                onClose();
-                onEnter(w.orgId);
-              }}
-            />
-          ))}
-        </View>
+    <View style={styles.body}>
+      <SheetTitle title={t("dougCentral.switcher.enter")} subtitle={t("dougCentral.switcher.note")} />
+      <View style={styles.choices}>
+        {workspaces.map((w) => (
+          <Choice
+            key={w.orgId}
+            face={w.color}
+            label={t("dougCentral.roster.enter", { workspace: w.name })}
+            hint={pulseText(t, dougPulse(w))}
+            on={false}
+            trailing="out"
+            onPress={() => {
+              onClose();
+              onEnter(w.orgId);
+            }}
+          />
+        ))}
       </View>
-    </CentralSheet>
+    </View>
   );
 }
 

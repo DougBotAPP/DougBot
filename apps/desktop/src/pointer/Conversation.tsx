@@ -60,7 +60,9 @@ interface Actions {
   onError: (message: string | null) => void;
 }
 
-function ReplyActions({
+const EMPTY_CONTEXT: ScreenHitTarget[] = [];
+
+const ReplyActions = memo(function ReplyActions({
   message,
   context,
   server,
@@ -148,7 +150,7 @@ function ReplyActions({
       </Button>
     </div>
   );
-}
+});
 
 export interface SentTurn {
   key: string;
@@ -184,7 +186,7 @@ export function Conversation({
     else list.scrollTop = list.scrollHeight;
   }, [latest, mine, away]);
 
-  let context: ScreenHitTarget[] = [];
+  let context: ScreenHitTarget[] = EMPTY_CONTEXT;
   return (
     <div className="pt-stream" data-flow="stream">
       <div

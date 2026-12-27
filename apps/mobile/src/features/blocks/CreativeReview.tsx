@@ -2,17 +2,19 @@ import { useApi, useExportPanorama } from "@dougbot/client";
 import {
   type BlockViewPart,
   CREATIVE_LIMITS,
-  draggedOffset,
   type PanoramaRect,
   panoramaGeometry,
   type SwapPiece,
 } from "@dougbot/ui/blocks/spec";
 import { useEventListener } from "expo";
-import { Image } from "expo-image";
+import { Image, type ImageSource } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { openLink } from "@/lib/open-link";
 import { Button, haptics, Icon, Text } from "@/ui";
 import { ownSource } from "../review/media";
@@ -290,27 +292,49 @@ const clockOf = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.${tenths % 10}`;
 };
 
-function Moment({ url, inMs, outMs, label }: { url: string; inMs: number; outMs: number; label: string }) {
+function ActiveMomentPlayer({ url, inMs, outMs, label }: { url: string; inMs: number; outMs: number; label: string }) {
   const { t } = useTranslation();
   const source = useMemo(() => ownSource(url), [url]);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  const autoStarted = useRef(false);
   const player = useVideoPlayer(source, (video) => {
-    video.timeUpdateEventInterval = 0.1;
+    video.timeUpdateEventInterval = 0;
   });
+
+  useEffect(() => {
+    player.timeUpdateEventInterval = playing ? 0.1 : 0;
+  }, [player, playing]);
+
+  useEffect(() => {
+    autoStarted.current = false;
+    const startIfReady = () => {
+      if (player.status === "error") {
+        setFailed(true);
+        return;
+      }
+      if (autoStarted.current || player.status !== "readyToPlay") return;
+      autoStarted.current = true;
+      player.currentTime = inMs / 1000;
+      player.play();
+    };
+    const sub = player.addListener("statusChange", startIfReady);
+    startIfReady();
+    return () => sub.remove();
+  }, [player, inMs]);
+
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
     if (currentTime >= outMs / 1000) player.pause();
   });
   useEventListener(player, "playingChange", ({ isPlaying }) => setPlaying(isPlaying));
-  useEventListener(player, "statusChange", ({ status }) => {
-    if (status === "error") setFailed(true);
-  });
+
   const toggle = () => {
     if (failed) return;
     if (playing) return player.pause();
     if (player.currentTime < inMs / 1000 || player.currentTime >= outMs / 1000 - 0.05) player.currentTime = inMs / 1000;
     player.play();
   };
+
   return (
     <Pressable
       onPress={toggle}
@@ -340,6 +364,44 @@ function Moment({ url, inMs, outMs, label }: { url: string; inMs: number; outMs:
   );
 }
 
+const Moment = memo(function Moment({
+  id,
+  url,
+  inMs,
+  outMs,
+  label,
+  active,
+  onActivate,
+}: {
+  id: string;
+  url: string;
+  inMs: number;
+  outMs: number;
+  label: string;
+  active: boolean;
+  onActivate: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (active) return <ActiveMomentPlayer url={url} inMs={inMs} outMs={outMs} label={label} />;
+  return (
+    <Pressable
+      onPress={() => onActivate(id)}
+      accessibilityRole="button"
+      accessibilityLabel={`${t("creativeReview.outtakes.play")}: ${label}`}
+      style={styles.moment}
+    >
+      <View style={styles.momentPlay}>
+        <Icon name="play" size={22} color="#fff" />
+      </View>
+      <View style={styles.momentTime}>
+        <Text variant="caption" style={styles.momentTimeText}>
+          {`${clockOf(inMs)}–${clockOf(outMs)}`}
+        </Text>
+      </View>
+    </Pressable>
+  );
+});
+
 export function OuttakesPart({
   part: p,
   values,
@@ -353,6 +415,8 @@ export function OuttakesPart({
   const c = useColors();
   const api = useApi();
   const orgId = useOrgId();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activate = useCallback((id: string) => setActiveId(id), []);
   const sendKey = `${p.key}.send`;
   const said = copy.said.has(sendKey);
   const approved = p.items.filter((x) => x.decision === "approved");
@@ -389,10 +453,13 @@ export function OuttakesPart({
           ]}
         >
           <Moment
+            id={item.id}
             url={api.artifacts.fileUrl(orgId, item.artifactId, { version: item.version })}
             inMs={item.sourceInMs}
             outMs={item.sourceOutMs}
             label={item.label}
+            active={activeId === item.id}
+            onActivate={activate}
           />
           <View style={styles.rowStart}>
             <Pill text={t(`creativeReview.outtakes.kind.${item.kind}`)} />
@@ -483,12 +550,24 @@ export function OuttakesPart({
 }
 
 /** A slide: the photo placed so `frame` fills a box `w` × `h`. */
-function Slice({ uri, frame, w, h, n }: { uri: string; frame: PanoramaRect; w: number; h: number; n: number }) {
+const Slice = memo(function Slice({
+  source,
+  frame,
+  w,
+  h,
+  n,
+}: {
+  source: ImageSource;
+  frame: PanoramaRect;
+  w: number;
+  h: number;
+  n: number;
+}) {
   const c = useColors();
   return (
     <View style={[styles.slice, { width: w, height: h, borderColor: c.line2 }]}>
       <Image
-        source={ownSource(uri)}
+        source={source}
         contentFit="fill"
         style={{
           position: "absolute",
@@ -505,7 +584,7 @@ function Slice({ uri, frame, w, h, n }: { uri: string; frame: PanoramaRect; w: n
       </View>
     </View>
   );
-}
+});
 
 export function PanoramaPart({
   part: p,
@@ -525,42 +604,78 @@ export function PanoramaPart({
   const exporting = useExportPanorama(orgId, blockId, version);
   const [width, setWidth] = useState(0);
   const [natural, setNatural] = useState<number | null>(null);
-  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const aspect = p.aspect ?? natural;
-  const offset = dragOffset ?? p.offset;
-  const geometry = aspect ? panoramaGeometry(aspect, p.slides, p.slideRatio, offset) : null;
+  const geometry = useMemo(
+    () => (aspect ? panoramaGeometry(aspect, p.slides, p.slideRatio, p.offset) : null),
+    [aspect, p.slides, p.slideRatio, p.offset],
+  );
   const uri = api.artifacts.pictureUrl(orgId, p.artifactId, { version: p.version, size: "view" });
+  const photoSource = useMemo(() => ownSource(uri), [uri]);
   const stageH = aspect && width ? width / aspect : 0;
 
-  // The pan reads the latest of these through a ref: the responder is made once.
-  const live = useRef({ geometry, start: p.offset, width, stageH, offset });
-  live.current = { ...live.current, geometry, width, stageH, offset };
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => Boolean(live.current.geometry?.axis),
-        onMoveShouldSetPanResponder: () => Boolean(live.current.geometry?.axis),
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          live.current.start = live.current.offset;
-          haptics.selection();
-        },
-        onPanResponderMove: (_, g) => {
-          const { geometry: geo, start, width: w, stageH: h } = live.current;
-          if (!geo?.axis) return;
-          const along = geo.axis === "y";
-          setDragOffset(draggedOffset(geo, start, along ? g.dy : g.dx, along ? h : w));
-        },
-        onPanResponderRelease: () => {
-          setDragOffset((last) => {
-            if (last !== null) values.set({ [p.name]: Math.round(last * 1000) / 1000, [p.filesKey]: [] });
-            return null;
-          });
-        },
-        onPanResponderTerminate: () => setDragOffset(null),
-      }),
+  const offsetSV = useSharedValue(p.offset);
+  const startSV = useSharedValue(p.offset);
+  useEffect(() => {
+    if (!dragging) offsetSV.value = p.offset;
+  }, [p.offset, dragging, offsetSV]);
+
+  const beginDrag = useCallback(() => {
+    haptics.selection();
+    setDragging(true);
+  }, []);
+  const commitDrag = useCallback(
+    (next: number) => {
+      setDragging(false);
+      values.set({ [p.name]: Math.round(next * 1000) / 1000, [p.filesKey]: [] });
+    },
     [values, p.name, p.filesKey],
   );
+  const cancelDrag = useCallback(() => {
+    setDragging(false);
+  }, []);
+
+  const axis = geometry?.axis ?? null;
+  const winW = geometry?.window.w ?? 1;
+  const winH = geometry?.window.h ?? 1;
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(axis !== null)
+        .onStart(() => {
+          startSV.value = offsetSV.value;
+          scheduleOnRN(beginDrag);
+        })
+        .onUpdate((e) => {
+          const isY = axis === "y";
+          const size = isY ? stageH : width;
+          const room = isY ? 1 - winH : 1 - winW;
+          if (size > 0 && room > 0) {
+            const delta = isY ? e.translationY : e.translationX;
+            const raw = startSV.value + delta / size / room;
+            offsetSV.value = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0.5;
+          }
+        })
+        .onEnd((_, success) => {
+          if (success) {
+            scheduleOnRN(commitDrag, offsetSV.value);
+          } else {
+            offsetSV.value = startSV.value;
+            scheduleOnRN(cancelDrag);
+          }
+        }),
+    [axis, winW, winH, width, stageH, offsetSV, startSV, beginDrag, commitDrag, cancelDrag],
+  );
+
+  const dragStyle = useAnimatedStyle(() => {
+    const off = offsetSV.value;
+    const tx = axis === "x" ? (1 - winW) * off * width : 0;
+    const ty = axis === "y" ? (1 - winH) * off * stageH : 0;
+    return {
+      transform: [{ translateX: Number.isFinite(tx) ? tx : 0 }, { translateY: Number.isFinite(ty) ? ty : 0 }],
+    };
+  });
 
   const setSlides = (n: number) => {
     haptics.selection();
@@ -596,88 +711,85 @@ export function PanoramaPart({
           onPress={() => setSlides(p.slides + 1)}
         />
       </View>
-      <View
-        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-        style={[styles.stage, { height: stageH || 120, backgroundColor: c.raised }]}
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={t("creativeReview.panorama.drag")}
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(offset * 100) }}
-        onAccessibilityAction={(e) => {
-          const by =
-            e.nativeEvent.actionName === "increment" ? 0.1 : e.nativeEvent.actionName === "decrement" ? -0.1 : 0;
-          if (by) values.set({ [p.name]: Math.min(1, Math.max(0, p.offset + by)), [p.filesKey]: [] });
-        }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        {...pan.panHandlers}
-      >
-        <Image
-          source={ownSource(uri)}
-          contentFit="cover"
-          style={StyleSheet.absoluteFill}
-          onLoad={(e) => {
-            const { width: w, height: h } = e.source;
-            if (w && h) setNatural(w / h);
+      <GestureDetector gesture={panGesture}>
+        <View
+          onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+          style={[styles.stage, { height: stageH || 120, backgroundColor: c.raised }]}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("creativeReview.panorama.drag")}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(p.offset * 100) }}
+          onAccessibilityAction={(e) => {
+            const by =
+              e.nativeEvent.actionName === "increment" ? 0.1 : e.nativeEvent.actionName === "decrement" ? -0.1 : 0;
+            if (by) values.set({ [p.name]: Math.min(1, Math.max(0, p.offset + by)), [p.filesKey]: [] });
           }}
-        />
-        {geometry && width ? (
-          <>
-            {/* Dim what stays out: four bands around the window. */}
-            <View style={[styles.dim, { left: 0, top: 0, bottom: 0, width: geometry.window.x * width }]} />
-            <View
-              style={[
-                styles.dim,
-                { right: 0, top: 0, bottom: 0, width: (1 - geometry.window.x - geometry.window.w) * width },
-              ]}
-            />
-            <View
-              style={[
-                styles.dim,
-                {
-                  left: geometry.window.x * width,
-                  width: geometry.window.w * width,
-                  top: 0,
-                  height: geometry.window.y * stageH,
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.dim,
-                {
-                  left: geometry.window.x * width,
-                  width: geometry.window.w * width,
-                  bottom: 0,
-                  height: (1 - geometry.window.y - geometry.window.h) * stageH,
-                },
-              ]}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.window,
-                {
-                  left: geometry.window.x * width,
-                  top: geometry.window.y * stageH,
-                  width: geometry.window.w * width,
-                  height: geometry.window.h * stageH,
-                },
-              ]}
-            >
-              {geometry.frames.map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the slides in order
-                <View key={i} style={[styles.cut, i > 0 && styles.cutLine]}>
-                  <View style={styles.sliceN}>
-                    <Text variant="caption" style={styles.momentTimeText}>
-                      {i + 1}
-                    </Text>
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        >
+          <Image
+            source={photoSource}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+            onLoad={(e) => {
+              const { width: w, height: h } = e.source;
+              if (w && h) setNatural(w / h);
+            }}
+          />
+          {geometry && width ? (
+            <>
+              {/* Dim what stays out along the scrollable axis, driven on the UI thread with GPU transforms. */}
+              {axis === "x" ? (
+                <>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.dim, { left: -width, top: 0, bottom: 0, width }, dragStyle]}
+                  />
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.dim, { left: winW * width, top: 0, bottom: 0, width }, dragStyle]}
+                  />
+                </>
+              ) : null}
+              {axis === "y" ? (
+                <>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.dim, { left: 0, right: 0, top: -stageH, height: stageH }, dragStyle]}
+                  />
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[styles.dim, { left: 0, right: 0, top: winH * stageH, height: stageH }, dragStyle]}
+                  />
+                </>
+              ) : null}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.window,
+                  {
+                    left: 0,
+                    top: 0,
+                    width: winW * width,
+                    height: winH * stageH,
+                  },
+                  dragStyle,
+                ]}
+              >
+                {geometry.frames.map((_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the slides in order
+                  <View key={i} style={[styles.cut, i > 0 && styles.cutLine]}>
+                    <View style={styles.sliceN}>
+                      <Text variant="caption" style={styles.momentTimeText}>
+                        {i + 1}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : null}
-      </View>
+                ))}
+              </Animated.View>
+            </>
+          ) : null}
+        </View>
+      </GestureDetector>
       <Text variant="caption" tone="faint">
         {geometry?.axis
           ? t("creativeReview.panorama.drag")
@@ -689,7 +801,7 @@ export function PanoramaPart({
         <View style={styles.strip}>
           {geometry.frames.map((frame, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the slides in order
-            <Slice key={i} uri={uri} frame={frame} w={slideW} h={slideH} n={i + 1} />
+            <Slice key={i} source={photoSource} frame={frame} w={slideW} h={slideH} n={i + 1} />
           ))}
         </View>
       ) : null}
@@ -723,7 +835,7 @@ export function PanoramaPart({
         label={
           p.files.length ? t("creativeReview.panorama.again") : t("creativeReview.panorama.export", { count: p.slides })
         }
-        disabled={!geometry || exporting.isPending || dragOffset !== null}
+        disabled={!geometry || exporting.isPending || dragging}
         onPress={() => exporting.mutate(p.name)}
       />
     </Card>

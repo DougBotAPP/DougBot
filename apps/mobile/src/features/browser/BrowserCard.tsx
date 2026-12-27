@@ -22,7 +22,7 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@dougbot/client/lib/machines";
 import { isBlankPage } from "@dougbot/client/lib/sites";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -185,6 +185,11 @@ export function BrowserCard({
     working,
   });
   const picture = onScreen && !open ? shot.data?.picture : null;
+  const pictureSource = useMemo(() => (picture ? { uri: `data:image/jpeg;base64,${picture.data}` } : null), [picture]);
+  const thumbFrameSource = useMemo(
+    () => (live.frame ? { uri: browserFrameDataUrl(live.frame) ?? undefined } : null),
+    [live.frame],
+  );
   const controller =
     live.handoff?.controllerUserId ??
     live.controllerUserId ??
@@ -342,23 +347,13 @@ export function BrowserCard({
             // Closed: the page's small live picture.
             <View style={[styles.thumb, { backgroundColor: c.sunken, borderColor: c.line }]}>
               {onScreen ? (
-                picture ? (
-                  <Image
-                    source={{ uri: `data:image/jpeg;base64,${picture.data}` }}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="contain"
-                    fadeDuration={0}
-                  />
+                pictureSource ? (
+                  <Image source={pictureSource} style={StyleSheet.absoluteFill} resizeMode="contain" fadeDuration={0} />
                 ) : (
                   <Icon name="globe" size={18} color={c.faint} />
                 )
-              ) : live.frame ? (
-                <Image
-                  source={{ uri: browserFrameDataUrl(live.frame) ?? undefined }}
-                  style={StyleSheet.absoluteFill}
-                  resizeMode="cover"
-                  fadeDuration={0}
-                />
+              ) : thumbFrameSource ? (
+                <Image source={thumbFrameSource} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
               ) : (
                 <Icon name={live.hidden ? "eyeoff" : "globe"} size={18} color={c.faint} />
               )}

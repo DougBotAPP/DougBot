@@ -13,6 +13,8 @@ export interface Answered {
 
 /** A body is read up to this much. */
 const READ_MAX = 4 * 1024 * 1024;
+const HEX_SIZE = /^[0-9a-fA-F]+$/;
+const CHUNKED_HEADER = /^transfer-encoding:[^\r\n]*chunked/im;
 
 /** A chunked body, by bytes: chunk sizes count bytes, which may end inside a character. */
 export function dechunk(raw: Buffer): Buffer {
@@ -22,7 +24,7 @@ export function dechunk(raw: Buffer): Buffer {
     const end = rest.indexOf("\r\n");
     if (end < 0) break;
     const size = rest.subarray(0, end).toString("latin1").split(";")[0]?.trim() ?? "";
-    if (!/^[0-9a-fA-F]+$/.test(size)) break;
+    if (!HEX_SIZE.test(size)) break;
     const n = Number.parseInt(size, 16);
     const after = rest.subarray(end + 2);
     if (n === 0 || after.length < n) break;
@@ -54,7 +56,7 @@ export function httpWithin(
       if (settled) return;
       settled = true;
       clearTimeout(connectTimer);
-      clearTimeout(readTimer);
+      socket.setTimeout(0);
       socket.destroy();
       resolve(answer);
     };
@@ -66,27 +68,24 @@ export function httpWithin(
       const status = Number.parseInt(head.split(/\s+/)[1] ?? "", 10);
       if (!Number.isFinite(status)) return null;
       const rest = raw.subarray(split + 4);
-      const chunked = head.split(/\r?\n/).some((line) => /^transfer-encoding:/i.test(line) && /chunked/i.test(line));
+      const chunked = CHUNKED_HEADER.test(head);
       return { status, body: (chunked ? dechunk(rest) : rest).toString("utf8") };
     };
     const connectTimer = setTimeout(() => finish(null), 2000);
-    let readTimer = setTimeout(() => finish(null), 2000 + readMs);
     socket.once("connect", () => {
       clearTimeout(connectTimer);
+      socket.setTimeout(readMs);
       socket.write(
         `${method} ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\nAccept: application/json\r\n` +
           `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(payload)}\r\n\r\n${payload}`,
       );
-      clearTimeout(readTimer);
-      readTimer = setTimeout(() => finish(null), readMs);
     });
     socket.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
       size += chunk.length;
-      clearTimeout(readTimer);
-      readTimer = setTimeout(() => finish(null), readMs);
       if (size > READ_MAX) finish(parse());
     });
+    socket.once("timeout", () => finish(null));
     socket.once("end", () => finish(parse()));
     socket.once("error", () => finish(null));
     socket.once("close", () => finish(parse()));
