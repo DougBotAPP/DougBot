@@ -200,14 +200,26 @@ const SNIPPET_LENGTH = 300;
 
 const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x : 0)).join(",")}]`;
 
+/** `SET LOCAL` in its function form: the timeout lasts the transaction only (Postgres and PGlite alike). */
+const STATEMENT_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true)`;
 /**
  * One HNSW index holds every workspace's vectors, and by default pgvector takes the 40 nearest before any filter: a
  * small workspace could get almost none of its own. An iterative scan (pgvector 0.8) reads on until enough rows pass.
+ * Combined with `statement_timeout` in one round trip.
  */
-const ITERATIVE_SCAN = sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true),
+const STATEMENT_TIMEOUT_ITERATIVE = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true),
+  set_config('hnsw.iterative_scan', 'relaxed_order', true),
   set_config('hnsw.ef_search', '100', true)`;
-/** `SET LOCAL` in its function form: the timeout lasts the transaction only (Postgres and PGlite alike). */
-const STATEMENT_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true)`;
+
+/** Decodes a Postgres `uuid[]` from a raw `execute` row (array on PGlite/postgres.js, or `"{a,b}"` text literal). */
+function uuidArrayOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value as string[];
+  if (typeof value === "string" && value.startsWith("{") && value.endsWith("}")) {
+    const inner = value.slice(1, -1);
+    return inner ? inner.split(",") : [];
+  }
+  return [];
+}
 
 type SearchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -232,9 +244,6 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
     body: t.body,
     sourceCreatedAt: t.sourceCreatedAt,
   };
-  // By id nothing is sorted, so the body is cut there. 300 characters hold at least the
-  // snippet's 300 UTF-16 units, so `toHit` still cuts the same text.
-  const shownById = { ...shown, body: sql<string>`left(${t.body}, ${sql.raw(String(SNIPPET_LENGTH))})` };
   type ShownRow = Pick<typeof t.$inferSelect, keyof typeof shown>;
   // Older pgvector (0.7 and before) has no iterative scans: its vector queries run without them.
   let iterative: Promise<boolean> | undefined;
@@ -254,12 +263,15 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
    * cancelled by Postgres and becomes `SearchTimeoutError`. Each query has its own, so the text and vector rankings
    * still run side by side.
    */
-  const bounded = <T>(signal: AbortSignal | undefined, run: (tx: SearchTx) => Promise<T>, before?: SQL) =>
+  const bounded = <T>(
+    signal: AbortSignal | undefined,
+    run: (tx: SearchTx) => Promise<T>,
+    setup: SQL = STATEMENT_TIMEOUT,
+  ) =>
     db
       .transaction(async (tx) => {
         signal?.throwIfAborted();
-        await tx.execute(STATEMENT_TIMEOUT);
-        if (before) await tx.execute(before);
+        await tx.execute(setup);
         return run(tx);
       })
       .catch((e: unknown) => {
@@ -406,21 +418,43 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                 const vec = sql`${vectorLiteral(q.embedding ?? [])}::vector`;
                 // pgvector's shape for a filtered search with a distance cut: the filters inside, the cut outside.
                 // `+ 0`: Postgres 17+ would trust the relaxed scan's order and skip the sort.
+                // Projecting the display columns directly in the outer CTE SELECT eliminates the second round trip;
+                // `left(body, 300)` runs only on the rows that pass the distance threshold.
                 const nearest = sql`with nearest as materialized (
-                    select ${t.id} as id, ${t.embedding} <=> ${vec} as distance from ${t}
+                    select ${t.id} as id, ${t.kind} as kind, ${t.sourceId} as source_id,
+                      ${t.channelIds} as channel_ids, ${t.title} as title, ${t.body} as body,
+                      ${t.sourceCreatedAt} as source_created_at,
+                      ${t.embedding} <=> ${vec} as distance
+                    from ${t}
                     where ${scope} and ${t.embedding} is not null
                       ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
                     order by distance limit 50
-                  ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
-                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
-                const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
-                  (r) => r.id,
+                  ) select id, kind, source_id, channel_ids, title,
+                      left(body, ${sql.raw(String(SNIPPET_LENGTH))}) as body,
+                      source_created_at
+                    from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
+                const setup = (await iterativeScans()) ? STATEMENT_TIMEOUT_ITERATIVE : STATEMENT_TIMEOUT;
+                const rows = rowsOf<{
+                  id: string;
+                  kind: string;
+                  source_id: string;
+                  channel_ids: unknown;
+                  title: string;
+                  body: string;
+                  source_created_at: Date | string;
+                }>(await bounded(q.signal, (tx) => tx.execute(nearest), setup));
+                return rows.map(
+                  (r): ShownRow => ({
+                    id: r.id,
+                    kind: r.kind,
+                    sourceId: r.source_id,
+                    channelIds: uuidArrayOf(r.channel_ids),
+                    title: r.title,
+                    body: r.body,
+                    sourceCreatedAt:
+                      r.source_created_at instanceof Date ? r.source_created_at : new Date(r.source_created_at),
+                  }),
                 );
-                if (ids.length === 0) return [];
-                q.signal?.throwIfAborted();
-                const full = await db.select(shownById).from(t).where(inArray(t.id, ids));
-                const byId = new Map(full.map((r) => [r.id, r]));
-                return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as ShownRow] : []));
               })()
             : Promise.resolve([]);
           const [byText, byVector] = await Promise.all([textRows, vectorRows]);

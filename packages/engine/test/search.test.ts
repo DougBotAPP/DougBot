@@ -170,22 +170,108 @@ describe("search index (Postgres, hybrid)", () => {
       date: { text: "launch", visibleChannelIds, sort: "newest" as const },
       vector: { text: "", embedding, visibleChannelIds },
     };
+    // Warm up pgvector version check once before counting per-query round trips.
+    await index.query({ text: "", embedding, visibleChannelIds });
     for (const [path, query] of Object.entries(paths)) {
       let hits: Awaited<ReturnType<typeof index.query>> = [];
       const statements = await statementsDuring(async () => {
         hits = await index.query(query);
       });
-      expect({ path, hits: hits.map((h) => [h.title, h.snippet]) }).toEqual({
+      expect({ path, hits: hits.map((h) => [h.title, h.snippet, h.channelIds]) }).toEqual({
         path,
-        hits: [["Launch plan", body.slice(0, 300)]],
+        hits: [["Launch plan", body.slice(0, 300), [f.general.id]]],
       });
-      const reads = statements.filter((s) => /^select .*"body"/s.test(s) && s.includes('from "search_documents"'));
-      expect({ path, reads: reads.length }).toEqual({ path, reads: 1 });
-      const columns = reads[0]?.split(' from "search_documents"')[0] ?? "";
-      expect(columns).not.toContain('"embedding"');
-      expect(columns).not.toContain('"tsv"');
-      // Cut by Postgres only where nothing is sorted: before a sort it would cut every match.
-      expect({ path, cut: columns.includes("left(") }).toEqual({ path, cut: path === "vector" });
+      expect(hits[0]?.createdAt).toBeInstanceOf(Date);
+      if (path === "vector") {
+        // One combined set_config + one CTE query projecting the display columns (no post-COMMIT refetch).
+        expect(statements).toHaveLength(2);
+        expect(statements[0]).toContain("statement_timeout");
+        const outerSelect = statements[1]?.split(/\)\s*select\s+/i)[1]?.split(/\s+from\s+nearest\b/i)[0] ?? "";
+        expect(outerSelect).not.toContain("embedding");
+        expect(outerSelect).not.toContain("tsv");
+        expect(outerSelect).toContain("left(");
+      } else {
+        const reads = statements.filter((s) => /^select .*"body"/s.test(s) && s.includes('from "search_documents"'));
+        expect({ path, reads: reads.length }).toEqual({ path, reads: 1 });
+        const columns = reads[0]?.split(' from "search_documents"')[0] ?? "";
+        expect(columns).not.toContain('"embedding"');
+        expect(columns).not.toContain('"tsv"');
+        // Cut by Postgres only where nothing is sorted: before a sort it would cut every match.
+        expect({ path, cut: columns.includes("left(") }).toEqual({ path, cut: false });
+      }
     }
+  });
+
+  test("vector search preserves distance ordering, maxDistance cutoff, empty channelIds, and all-kinds date sorting", async () => {
+    f = await setup();
+    const index = await createPostgresSearchResolver(f.db).forOrg(f.org.id);
+    const unit = (axis: number) => Array.from({ length: 1024 }, (_, i) => (i === axis ? 1 : 0));
+    const nearVec = Array.from({ length: 1024 }, (_, i) => (i === 0 ? 0.95 : i === 1 ? 0.31 : 0));
+    const t1 = new Date("2026-01-01T00:00:00Z");
+    const t2 = new Date("2026-01-02T00:00:00Z");
+    const t3 = new Date("2026-01-03T00:00:00Z");
+    await index.upsert([
+      {
+        orgId: f.org.id,
+        kind: "wiki",
+        sourceId: crypto.randomUUID(),
+        channelIds: [],
+        title: "Exact match",
+        body: "closest document",
+        embedding: unit(0),
+        embeddingModel: "m1",
+        createdAt: t1,
+      },
+      {
+        orgId: f.org.id,
+        kind: "issue",
+        sourceId: crypto.randomUUID(),
+        channelIds: [f.general.id],
+        title: "Near match",
+        body: "second closest document",
+        embedding: nearVec,
+        embeddingModel: "m1",
+        createdAt: t2,
+      },
+      {
+        orgId: f.org.id,
+        kind: "file",
+        sourceId: crypto.randomUUID(),
+        channelIds: [f.general.id],
+        title: "Orthogonal",
+        body: "orthogonal document excluded by maxDistance",
+        embedding: unit(2),
+        embeddingModel: "m1",
+        createdAt: t3,
+      },
+    ]);
+
+    const vecHits = await index.query({
+      text: "",
+      embedding: unit(0),
+      embeddingModel: "m1",
+      visibleChannelIds: [f.general.id],
+      maxDistance: 0.5,
+    });
+    expect(vecHits.map((h) => [h.title, h.kind, h.channelIds, h.createdAt.toISOString()])).toEqual([
+      ["Exact match", "wiki", [], t1.toISOString()],
+      ["Near match", "issue", [f.general.id], t2.toISOString()],
+    ]);
+
+    // All-kinds date sorting uses search_documents_org_source_created_idx cleanly in both directions.
+    const newest = await index.query({
+      text: "",
+      after: new Date("2025-12-31T00:00:00Z"),
+      sort: "newest",
+      visibleChannelIds: [f.general.id],
+    });
+    expect(newest.map((h) => h.title)).toEqual(["Orthogonal", "Near match", "Exact match"]);
+    const oldest = await index.query({
+      text: "",
+      after: new Date("2025-12-31T00:00:00Z"),
+      sort: "oldest",
+      visibleChannelIds: [f.general.id],
+    });
+    expect(oldest.map((h) => h.title)).toEqual(["Exact match", "Near match", "Orthogonal"]);
   });
 });

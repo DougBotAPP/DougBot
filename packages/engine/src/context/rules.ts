@@ -112,7 +112,7 @@ export async function rulesForPerson(
         or(
           eq(contextItems.scopeType, "person"),
           sql`cardinality(${contextItems.channelIds}) = 0`,
-          input.channelId ? sql`${input.channelId} = any(${contextItems.channelIds})` : undefined,
+          input.channelId ? sql`${contextItems.channelIds} @> array[${input.channelId}::uuid]` : undefined,
         ),
         // Apply the equivalent of decidesAgentApprovals before limiting, including blocked accounts.
         or(

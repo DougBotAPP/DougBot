@@ -915,6 +915,7 @@ async function shownInReply(db: Database, row: MediaRow): Promise<boolean> {
         eq(schema.messages.orgId, row.orgId),
         eq(schema.messages.channelId, row.channelId),
         gte(schema.messages.createdAt, row.createdAt),
+        sql`${schema.messages.meta} ? 'generations'`,
         sql`${schema.messages.meta} @> ${JSON.stringify({ generations: [{ id: row.id }] })}::jsonb`,
       ),
     )

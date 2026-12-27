@@ -170,7 +170,7 @@ export async function purgeChannel(
     .from(notifications)
     .where(and(eq(notifications.orgId, orgId), sql`${notifications.source}->>'channelId' = ${channelId}`));
   for (const { userId } of told) await clearChannelNotifications(deps, orgId, userId, channelId);
-  const inChannel = sql`${channelId}::uuid = any(${searchDocuments.channelIds})`;
+  const inChannel = sql`${searchDocuments.channelIds} @> array[${channelId}::uuid]`;
   // ponytail: one transaction for the whole channel; page by `created_at` if a channel ever holds millions of messages.
   await db.transaction(async (tx) => {
     const ids = tx
@@ -183,14 +183,14 @@ export async function purgeChannel(
     const memory = tx
       .select({ id: contextItems.id })
       .from(contextItems)
-      .where(and(eq(contextItems.orgId, orgId), sql`${channelId}::uuid = any(${contextItems.channelIds})`));
+      .where(and(eq(contextItems.orgId, orgId), sql`${contextItems.channelIds} @> array[${channelId}::uuid]`));
     await tx
       .delete(searchDocuments)
       .where(and(eq(searchDocuments.kind, "context_item"), inArray(searchDocuments.sourceId, memory)));
     await tx.delete(searchDocuments).where(and(eq(searchDocuments.orgId, orgId), inChannel));
     await tx
       .delete(contextItems)
-      .where(and(eq(contextItems.orgId, orgId), sql`${channelId}::uuid = any(${contextItems.channelIds})`));
+      .where(and(eq(contextItems.orgId, orgId), sql`${contextItems.channelIds} @> array[${channelId}::uuid]`));
     // Its files: tombstones as if deleted longer ago than the trash keeps them, so the files' purge takes their contents.
     const gone = new Date(Date.now() - ARTIFACT_TRASH_DAYS * 86_400_000 - 1000).toISOString();
     await tx
