@@ -1073,7 +1073,7 @@ export interface CodexAppRunner {
   turn(input: CodexTurnInput & { version: string }, opts: CodexTurnOptions, exec: () => Promise<void>): Promise<void>;
 }
 
-const codexVersion = cachedCodexVersion();
+export const codexVersion = cachedCodexVersion();
 
 /** Runs one Codex turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions): Promise<void> {

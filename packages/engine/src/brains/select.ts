@@ -1460,13 +1460,13 @@ export function brainEffortFor(agent: Pick<Agent, "brain" | "brainEffort">, kind
   return isBrainEffort(agent.brainEffort) ? agent.brainEffort : undefined;
 }
 
-/** On failover, the slot takes precedence over an automatic choice, then the agent's own API level. */
+/** An explicit fallback slot wins, then the agent's own API level, then the automatic choice. */
 export function apiFallbackEffort(
   agent: Pick<Agent, "brain" | "brainEffort" | "model">,
   slot?: BrainEffort,
   automatic?: BrainEffort,
 ): BrainEffort | undefined {
-  return slot ?? (isAutoModel(agent.model) ? automatic : undefined) ?? brainEffortFor(agent, "model");
+  return slot ?? brainEffortFor(agent, "model") ?? (isAutoModel(agent.model) ? automatic : undefined);
 }
 
 function apiFallbackPlan(agent: Agent, from: BrainKind, slot: ResolvedApiSlot): BrainPlan {
@@ -1710,7 +1710,7 @@ async function sessionFor(
       !binding &&
       startReason === "new-session" &&
       piece?.kind === "conversation" &&
-      kind === "claude_code" &&
+      (kind === "claude_code" || kind === "codex") &&
       !run.workId &&
       !accountId &&
       options.asker

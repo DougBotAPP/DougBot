@@ -9,6 +9,7 @@ import { insertMessageWithRuns, messageView } from "./messages";
 import { claimInitiative, type planInitiatives } from "./proactive-delivery";
 import { proactiveSettings } from "./proactivity";
 import { personLocale } from "./requester";
+import { readsAlone } from "./right-hand";
 import { localCheck, localRondaEvent } from "./ronda";
 import { isRondaTarget } from "./ronda-changes";
 import type { RoutineBrief } from "./routine-brief";
@@ -69,6 +70,7 @@ export async function finishLocalCheck(
   cardMessageId: string | null,
 ) {
   const { routineId, routineRunId, creatorUserId } = brief;
+  if (!creatorUserId) return false;
   const plan = event.proactive as Plan;
   const now = new Date();
   const result = await deps.db.transaction(async (tx) => {
@@ -84,15 +86,16 @@ export async function finishLocalCheck(
       current.deletedAt ||
       current.createdByUserId !== creatorUserId ||
       current.agentId !== agentId ||
+      !(await readsAlone(tx, brief.deliverTo.channelId, creatorUserId, agentId)) ||
       (await routineDeliveryBlock(tx, brief))
     )
       return null;
 
-    // Sector cards already covered these items. One additional subject at most, within the shared cap.
+    // Sector cards already covered these items. Group remaining notices into one DM.
     if (cardMessageId && cards.includes("whatsapp")) {
       // The per-account scan can see the same chat. Claim the shared keys under the briefing
       // without consuming a second interruption or marking the rest of the digest as read.
-      for (const signal of plan.picks.filter((p) => p.source === "whatsapp")) {
+      for (const signal of plan.picks.filter((p) => p.source === "whatsapp" && p.topic !== "commitments")) {
         const decision = await claimInitiative(tx, {
           orgId,
           agentId,
@@ -107,33 +110,62 @@ export async function finishLocalCheck(
             where id=${decision.id} and org_id=${orgId} and run_id=${routineRunId}`);
       }
     }
-    const pick = plan.picks.find(
-      (p) => !cards.includes(p.source) && (event.level !== "conservative" || p.urgent || event.opening),
+    const picks = plan.picks.filter(
+      (p) =>
+        (!cards.includes(p.source) || p.topic === "commitments") &&
+        (event.level !== "conservative" || p.urgent || event.opening),
     );
     const digest = plan.digest;
     const post = async () => {
-      if (!pick && !digest.length) return null;
+      if (!picks.length && !digest.length) return null;
       const pt = (await personLocale(tx, creatorUserId)).startsWith("pt");
       const labels = pt ? ptBR : en;
       const words = pt ? proactivityPtBR : proactivityEn;
       const lines: string[] = [];
-      if (pick) {
-        lines.push(`${labels.ronda.sectors[pick.source]} · ${words.topics[pick.topic]}`);
-      }
-      if (digest.length) lines.push(`${words.follow} · ${digest.length}`);
-      const body = lines.join("\n");
-      // A local account check has a real signal key, like a ronda. Use it across both scans.
+      const ids: string[] = [];
       const { review: _review, ...signalBrief } = brief;
-      const decision = await claimInitiative(tx, {
-        orgId,
-        agentId,
-        runId: routineRunId,
-        brief: signalBrief,
-        text: body,
-        now,
-        event: { ...event, proactive: { picks: pick ? [pick] : [], digest } },
-      });
-      if (decision.kind !== "post") return null;
+      // Claim each line independently. A revoked, duplicate or digest-only
+      // item cannot block another source or appear in an immediate message.
+      for (const pick of picks) {
+        if (!pick.notice && lines.length) continue;
+        const text = pick.notice
+          ? pt
+            ? pick.notice.pt
+            : pick.notice.en
+          : `${labels.ronda.sectors[pick.source]} · ${words.topics[pick.topic]}`;
+        const decision = await claimInitiative(tx, {
+          orgId,
+          agentId,
+          runId: routineRunId,
+          brief: signalBrief,
+          text,
+          now,
+          localLine: lines.length >= 3 ? "digest" : lines.length ? "append" : "first",
+          event: { ...event, proactive: { picks: [pick], digest: lines.length ? [] : digest } },
+        });
+        if (decision.kind !== "post" || !decision.id) continue;
+        ids.push(decision.id);
+        lines.push(text);
+      }
+      if (!lines.length) {
+        if (!digest.length) return null;
+        const decision = await claimInitiative(tx, {
+          orgId,
+          agentId,
+          runId: routineRunId,
+          brief: signalBrief,
+          text: words.follow,
+          now,
+          event: { ...event, proactive: { picks: [], digest } },
+        });
+        if (decision.kind !== "post") return null;
+      }
+      if (digest.length) {
+        lines.push(`${words.follow} · ${digest.length}`);
+        // Only local templates are suitable for a lock-screen preview.
+        for (const entry of digest) if (entry.localNotice) lines.push(entry.text);
+      }
+      const body = lines.join("\n");
       const { message } = await insertMessageWithRuns(
         tx,
         {
@@ -144,14 +176,17 @@ export async function finishLocalCheck(
           body,
           meta: {
             routine: { id: routineId, name: brief.name, runId: routineRunId },
-            ...(decision.id ? { proactiveId: decision.id } : {}),
+            ...(ids[0] ? { proactiveId: ids[0] } : {}),
           },
         },
         { startRuns: false, localReport: true },
       );
-      if (decision.id)
+      if (ids.length)
         await tx.execute(sql`update proactive_initiatives set message_id=${message.id}
-        where id=${decision.id} and org_id=${orgId} and run_id=${routineRunId}`);
+        where id in (${sql.join(
+          ids.map((id) => sql`${id}::uuid`),
+          sql`,`,
+        )}) and org_id=${orgId} and run_id=${routineRunId}`);
       return message;
     };
     const message = await post();

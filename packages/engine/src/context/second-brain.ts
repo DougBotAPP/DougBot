@@ -30,15 +30,42 @@ export async function rondaRecall(db: Database, orgId: string, runId: string, sl
   return e?.type === "ronda.changes" ? [e.text, e.review].filter((s) => typeof s === "string").join("\n") : "";
 }
 
+// Sample the opening, ending and interior in rounds so even consumers
+// with an eight-term budget (rule selection) see the whole request.
+function spread(values: string[], limit: 12 | 24) {
+  if (values.length <= limit) return values;
+  const windows = limit / 3;
+  const selected: string[] = [];
+  for (let offset = 0; offset < 3; offset++) {
+    for (let i = 0; i < windows; i++) {
+      const start = Math.round((i * (values.length - 3)) / (windows - 1));
+      const word = values[start + (i === windows - 1 ? 2 - offset : offset)];
+      if (word) selected.push(word);
+    }
+  }
+  return selected;
+}
+
 /** Remove row identifiers and timestamps before picking search terms. Keep case references even late in a long brief. */
 export function memoryTerms(text: string, pattern = MEMORY_REFERENCE) {
-  const plain = maskCredentials(text.slice(0, 20000))
+  const plain = maskCredentials(text)
     .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, " ")
     .replace(/\b\d{4}-\d\d-\d\d(?:T[\d:.]+Z)?/g, " ");
   const allRefs = [...new Set(memoryReferences(plain, pattern))];
-  const refs = allRefs.slice(0, 12);
-  const words = contentWords(plain.replace(pattern, " "), 24).filter((w) => w.length <= 64 && !/^\d+$/.test(w));
-  return { refs, words, complete: allRefs.length === refs.length && text.length <= 20000 };
+  const refs = spread(allRefs, 12);
+  const words = contentWords(plain.replace(pattern, " "), Infinity).filter((w) => w.length <= 64 && !/^\d+$/.test(w));
+  return { refs, words: spread(words, 24), complete: allRefs.length === refs.length };
+}
+
+// One bounded hybrid query, identical for prewarming and retrieval. Keep event evidence local.
+export function memoryQueryOf(text: string) {
+  if (text.length <= 500) return text;
+  const { refs, words } = memoryTerms(text, QUESTION_REFERENCE);
+  let query = "";
+  for (const term of [...refs, ...words]) {
+    if (query.length + term.length + 1 <= 500) query += (query ? " " : "") + term;
+  }
+  return query;
 }
 
 /** Exact CPU evaluation of the SWAP test in eval/second-brain/swap.qasm.
@@ -58,7 +85,7 @@ export function swapFidelity(a: number[], b: number[]) {
 }
 
 // Failures are bounded by stage. Never log queries, rows, identifiers or exception text.
-type RecallStage = "qmd" | "activity" | "ronda" | "recent" | "search" | "run";
+type RecallStage = "feedback" | "qmd" | "activity" | "ronda" | "recent" | "search" | "run";
 const warnedAt = new Map<RecallStage, number>();
 export function recallWarning(stage: RecallStage) {
   const now = performance.now();
@@ -129,7 +156,7 @@ function preparedCorpus(docs: readonly MemoryDocument[]): CachedCorpus {
 
 /** Rank only currently readable documents. Corpus entries are keyed by exact content hash of the authorized slice. */
 export function recallRank(
-  docs: (MemoryDocument & { humanLesson?: boolean })[],
+  docs: (MemoryDocument & { humanLesson?: boolean; feedback?: number })[],
   text: string,
   hybrid: string[] = [],
   lex = qmdLex,
@@ -190,6 +217,7 @@ export function recallRank(
   return fused
     .map((h) => {
       const d = normalizedById.get(h.file);
+      const doc = byId.get(h.file);
       const state = d
         ? terms.map(({ term, weight }) => (d.title.includes(term) ? weight : d.body.includes(term) ? 0.8 * weight : 0))
         : [];
@@ -199,8 +227,9 @@ export function recallRank(
         // nothing, and an exact case reference still outweighs both votes.
         score:
           h.score +
+          (doc?.feedback ?? 0) +
           (exact.has(h.file) ? 1 : 0) +
-          (byId.get(h.file)?.humanLesson ? 0.08 : 0.04) * swapFidelity(query, state),
+          (doc?.humanLesson ? 0.08 : 0.04) * swapFidelity(query, state),
       };
     })
     .sort((a, b) => b.score - a.score)

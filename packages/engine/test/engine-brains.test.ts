@@ -86,6 +86,7 @@ import {
   type ToolSource,
   taskManager,
 } from "../src";
+import { createFileArtifact } from "../src/artifacts";
 import { computerPrompt } from "../src/brains/prompt";
 import { afterSteered } from "../src/steering";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -101,6 +102,18 @@ import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
  */
 
 let f: Fixture;
+
+async function storedAttachment(fixture: Fixture, name: string) {
+  const path = name.endsWith(".png") ? "apps/web/public/apple-touch-icon.png" : "SELF_HOSTING.md";
+  const bytes = await Bun.file(new URL(`../../../${path}`, import.meta.url)).bytes();
+  const file = await createFileArtifact(
+    fixture.artifactDeps,
+    { type: "person", userId: fixture.owner.id },
+    fixture.org.id,
+    { name, title: name, bytes, channelId: fixture.general.id },
+  );
+  return file.id;
+}
 afterEach(() => {
   clearPlanLimits();
   return f?.close();
@@ -786,7 +799,7 @@ test("a picture a person approved comes on the reply in its frame, not as a chip
     credits: 12,
     createdAt: new Date().toISOString(),
   };
-  const artifact = { id: crypto.randomUUID(), version: 1, title: "Imagem: a lighthouse", generation };
+  let artifact: { id: string; version: number; title: string; generation: typeof generation };
   const source: ToolSource = {
     name: "fake-pictures",
     tools: async () => [
@@ -801,6 +814,7 @@ test("a picture a person approved comes on the reply in its frame, not as a chip
     ],
   };
   f = await setup({ toolSources: [source] });
+  artifact = { id: await storedAttachment(f, "lighthouse.png"), version: 1, title: "Imagem: a lighthouse", generation };
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "pictures:draw" }]);
   const machineId = await computerAgent(f);
   const { brain } = scriptedComputerBrain(async function* (n, turn) {
@@ -1340,7 +1354,7 @@ test("a file a computer brain's own tool made goes to the Drive and is a card on
       { type: "done", text: "Aqui está." },
     ];
   });
-  const artifactId = crypto.randomUUID();
+  const artifactId = await storedAttachment(f, "image-1.png");
   const shared: { machineId: string; path: string; channelId: string }[] = [];
   const handlers = createJobHandlers({
     ...f.jobDeps,
@@ -2780,7 +2794,7 @@ async function runningRun(fx: Fixture, trigger: { id: string }, threadRootId = t
 
 /** Tools whose results carry side effects for the reply (`data`), like `react`, artifacts and memory tools. */
 function effectTools(fx: () => Fixture) {
-  const artifactId = crypto.randomUUID();
+  let artifactId: string | undefined;
   const source: ToolSource = {
     name: "effects",
     tools: async () => [
@@ -2796,18 +2810,25 @@ function effectTools(fx: () => Fixture) {
         description: "Save a note as a file and remember it",
         scope: "",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
-        execute: async () => ({
-          content: "Saved.",
-          data: {
-            artifact: { id: artifactId, version: 1, title: "deploy.md" },
-            memoryUpdate: {
-              action: "remembered",
-              itemId: "item-1",
-              text: "Deploys happen on Fridays",
-              requestedByUserId: fx().owner.id,
+        execute: async () => {
+          artifactId ??= await storedAttachment(fx(), "deploy.md");
+          return {
+            content: "Saved.",
+            data: {
+              artifact: {
+                id: artifactId,
+                version: 1,
+                title: "deploy.md",
+              },
+              memoryUpdate: {
+                action: "remembered",
+                itemId: "item-1",
+                text: "Deploys happen on Fridays",
+                requestedByUserId: fx().owner.id,
+              },
             },
-          },
-        }),
+          };
+        },
       },
       {
         name: "check_env",
@@ -2818,7 +2839,12 @@ function effectTools(fx: () => Fixture) {
       },
     ],
   };
-  return { source, artifactId };
+  return {
+    source,
+    get artifactId() {
+      return artifactId;
+    },
+  };
 }
 
 test("a routine's run: a bridged gated call posts its card and events in the main timeline, like its replies", async () => {

@@ -500,6 +500,7 @@ import {
   quickAckNote,
   recallQuery,
 } from "./quick-ack";
+import { scheduleReads } from "./read-plan";
 import {
   endsWithSentinel,
   isSentinelOnly,
@@ -3172,6 +3173,7 @@ async function executeRunInner(
     previousRead ??= previousThreadRun(db, run, {
       tools: !!chooseGroups && !voiceDesktop,
       model: chooseModel,
+      history: !!chooseGroups && !voiceDesktop && !chatOnly && !smallTalkWords && !supplied,
     }).catch(() => null);
     return previousRead;
   };
@@ -3279,7 +3281,9 @@ async function executeRunInner(
           (simpleAppLookup(question) ? app || readHint() : shortAnswer && readHint()?.exact);
         const [recent, kept, live, waits] = await Promise.all([
           !judge || quick || chatOnly || lookup || checks ? null : recentMessages(),
-          keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
+          keptToolGroups(db, run, granted, previousRun(), quick || chatOnly || lookup || checks ? "" : question).catch(
+            () => [] as string[],
+          ),
           // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
           // it (ADR 0196 §6, ADR 0199).
           carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
@@ -5218,6 +5222,20 @@ async function executeRunInner(
               machineId: brainPlan.session?.machineId,
               accountId: brainPlan.account?.id,
             }).catch(() => false),
+            isAutoModel(agent.brainEffort) &&
+              !brainPlan.effort &&
+              !brainPlan.account?.standInEffort &&
+              !brainPlan.customSlotKey &&
+              agent.brain === brainPlan.kind
+              ? {
+                  message: question,
+                  mission: !!brainPlan.missionId,
+                  retry: !!t.retryWith,
+                  light: !!t.lightTurn,
+                  model: brainPlan.model,
+                  usage: brainPlan.usage,
+                }
+              : undefined,
           )
         : await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
     const line: AutoLine =
@@ -5259,7 +5277,7 @@ async function executeRunInner(
       const chosen = {
         tier: choice.tier,
         ...(choice.held ? { held: choice.held } : {}),
-        effort: applied.effort ?? null,
+        effort: brainPlan.account?.standInEffort ?? brainPlan.effort ?? null,
         brain: brainPlan.kind,
         model: (brainPlan.kind === "model" ? thinker.model : brainPlan.model) ?? null,
         reason: choice.reason,
@@ -6513,7 +6531,7 @@ async function executeRunInner(
         quiet: true,
       };
       // On "Automático" the API answers with the model and effort chosen for this run.
-      const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
+      const autoEffort = apiFallbackEffort(agent, undefined, t.autoModel?.effort);
       plan = {
         kind: "model",
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
@@ -8922,6 +8940,9 @@ async function executeRunInner(
           transcript.lightTurn === true &&
           computerTurns === 0 &&
           turnPlan.kind === "claude_code" &&
+          !turnPlan.account?.standInEffort &&
+          !turnPlan.customSlotKey &&
+          !transcript.autoModel &&
           isAutoModel(agent.brainEffort)
         ) {
           sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, effort: READ_ANSWER_EFFORT } };
@@ -9610,7 +9631,7 @@ async function executeRunInner(
                       message: error instanceof Error ? error.message : String(error),
                       quiet: true,
                     };
-                    const autoEffort = isAutoModel(agent.model) ? transcript.autoModel?.effort : undefined;
+                    const autoEffort = apiFallbackEffort(agent, undefined, transcript.autoModel?.effort);
                     plan = { kind: "model", ...(autoEffort ? { effort: autoEffort } : {}) };
                     brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
                     onDemandForOtherBrain(transcript);
@@ -10086,8 +10107,11 @@ async function executeRunInner(
             batch.push(next);
             useIndex++;
           }
-          const outcomes = await mapWithConcurrency(batch, MAX_PARALLEL_READ_CALLS, (call) =>
-            invokeWithChip(toolScope, call),
+          const outcomes = await scheduleReads(
+            batch,
+            MAX_PARALLEL_READ_CALLS,
+            (call) => scopeByName.get(call.name) || call.name,
+            (call) => invokeWithChip(toolScope, call),
           );
           // Absorb in the order the model wrote the calls so cards, sources and memory updates keep their order.
           for (let i = 0; i < batch.length; i++)
@@ -10763,7 +10787,7 @@ async function executeRunInner(
                     await leaveLine();
                     standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
                     t.fallback = { from: turnPlan.kind, code: "empty_reply", message: "Empty reply" };
-                    const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
+                    const autoEffort = apiFallbackEffort(agent, undefined, t.autoModel?.effort);
                     plan = {
                       kind: "model",
                       ...(plan.missionId ? { missionId: plan.missionId } : {}),
@@ -12098,26 +12122,6 @@ export function isParallelReadCall(
   const target =
     resolveDirectoryTool(role, named) ?? (!role.prefix ? turnTools.find((t) => t.name === raw) : undefined);
   return Boolean(target && !target.whyAsks && !isSensitive(target) && toolKind(target).kind === "read");
-}
-
-/** Runs `fn` over `items` with at most `limit` in flight, returning results in the original order. */
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
-      for (;;) {
-        const index = next++;
-        if (index >= items.length) return;
-        results[index] = await fn(items[index] as T, index);
-      }
-    }),
-  );
-  return results;
 }
 
 /** The run's system text is a quick answer's short one (`compactAnswerPolicyBlock`). */

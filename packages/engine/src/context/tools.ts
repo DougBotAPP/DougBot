@@ -27,7 +27,7 @@ import { runAuthorityById, UUID } from "../authority";
 import { caches, cachesEnabled, teamMemoryPresenceKey } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
-import { consultationOrigin } from "../consultations";
+import { consultationOrigin, expandHandOff } from "../consultations";
 import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
 import { assertNoHouseMaterialLeak } from "../doug-team/protected";
@@ -72,7 +72,7 @@ import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 import { wikiHitsForAgent } from "../wiki";
 import { isAgentsOwn, notAgentsOwnSql, workingsOpenFor, workingsOpenToCall } from "../workings";
 import { inWorkspaceWords } from "../workspace-mode";
-import { recordContextUse } from "./feedback";
+import { correctionFeedback, recordContextUse } from "./feedback";
 import { conversationMeant, inOwnRoutineRoom, NOTHING, NOTHING_BY_ID } from "./find-conversation";
 import {
   accessSql,
@@ -80,6 +80,7 @@ import {
   type ContextItem,
   checkPermissionText,
   consolidateItem,
+  correctionParts,
   getContextItems,
   howToChannels,
   howToSql,
@@ -109,7 +110,14 @@ import { learnTrust, ownWords } from "./learn";
 import { memoryFocus } from "./memory-focus";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS, redactForReview } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
-import { matchingActions, memoryReferences, recallRank, recallWarning, referenceOrder } from "./second-brain";
+import {
+  matchingActions,
+  memoryQueryOf,
+  memoryReferences,
+  recallRank,
+  recallWarning,
+  referenceOrder,
+} from "./second-brain";
 import { createStrategyTools } from "./strategy-tools";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
@@ -577,6 +585,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       },
       async execute(input, ctx) {
         const id = str(input.item_id);
+        if (id.startsWith("handoff:")) return expandHandOff(ctx, id);
         // A call its history shows cut short (`cutOldToolSteps`): whole, from this run's transcript, or an earlier
         // run's of the same computer session (a session started mid-run read the cut in its first message).
         if (ctx.runId && /^[\w.:-]{1,128}$/.test(id)) {
@@ -2383,13 +2392,14 @@ export async function retrieveForRun(
         ]
       : []),
   ];
+  const hybridQuery = hasQuery ? memoryQueryOf(input.text) : "";
   // Single UNION ALL round-trip for all context_items buckets, running in parallel with hybrid search.
   const [bucketRows, hits] = await Promise.all([
     unionAll(pinnedQuery, holdersQuery, ...extraBucketQueries),
-    hasQuery
+    hybridQuery.trim()
       ? searchVisible(deps, {
           orgId: input.orgId,
-          text: memoryQueryOf(input.text),
+          text: hybridQuery,
           visibleChannelIds: allowed,
           kinds: ["context_item"],
           limit: 40,
@@ -2454,6 +2464,17 @@ export async function retrieveForRun(
     const authorized = dm ? await filterAsync(candidates, (i) => dm.item(i)) : candidates;
     const readable = authorized.filter(relevant);
     const live = new Map(readable.map((i) => [i.id, i]));
+    const corrections = readable.filter((i) => humanLesson(i) && correctionParts(i.content));
+    const feedback = await correctionFeedback(
+      db,
+      input.orgId,
+      input.agentId,
+      input.channelId,
+      corrections.map((i) => i.id),
+    ).catch(() => {
+      recallWarning("feedback");
+      return new Map<string, number>();
+    });
     const docs = readable
       .filter((i) => i.trust === "high" && !i.disputed && !isAccess(i))
       .map((i) => ({
@@ -2461,6 +2482,7 @@ export async function retrieveForRun(
         title: i.title,
         body: `${focus.excerpt(i.content, 1600)} ${i.subjectKey}`,
         humanLesson: humanLesson(i),
+        feedback: feedback.get(i.id) ?? 0,
       }));
     const ranked = recallRank(
       docs,
@@ -2507,10 +2529,19 @@ export async function retrieveForRun(
     } else {
       // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
       // A how-to's method is the point: it gets the room a pinned item does.
-      // A correction quotes the old answer first. Include the actual fix (up to 500 characters).
+      // Keep the correction distinct from the old answer even when only a passage fits.
       const room = humanLesson(item) ? 680 : item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
       const focused = matched.has(item.id) && !core.has(item.id) && !humanLesson(item) && !isHowTo(item);
-      if (content.length <= room) shown = content;
+      const lesson = humanLesson(item) ? correctionParts(content) : null;
+      if (lesson) {
+        const label = `Earlier reply (corrected): "${cutText(lesson.original, 120)}". Person's correction: `;
+        const space = room - label.length;
+        shown =
+          label +
+          (lesson.correction.length <= space
+            ? lesson.correction
+            : `${focus.excerpt(redactForReview(lesson.correction), space)} [more with expand]`);
+      } else if (content.length <= room) shown = content;
       else {
         // A pinned record keeps its introduction. Fit a correction or comparison
         // from beyond the cut in the second half, including references it displaces.
@@ -2549,9 +2580,6 @@ export async function retrieveForRun(
   if (also && used + also.length <= budget) lines.push(also);
   return { text: lines.join("\n"), itemIds: [...seen], matchedIds: [...seen].filter((id) => matched.has(id)) };
 }
-
-/** What `retrieveForRun` searches its memory with: the run's text, cut where the search reads it. */
-const memoryQueryOf = (text: string) => text.slice(0, 500);
 
 /**
  * Starts embedding what `retrieveForRun` will search for, beside a run's other reads (its tools are listed meanwhile):

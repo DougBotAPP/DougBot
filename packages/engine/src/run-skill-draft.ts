@@ -6,6 +6,7 @@
 
 import { PERMISSION_TOOL } from "@dougbot/adapters";
 import { ValidationError } from "./errors";
+import { readWaves } from "./read-plan";
 import { promptAnswer, promptPoll, redactCredentials, scrubSignIns } from "./tool-detail";
 
 export type RunSkillStepKind = "app" | "shell" | "file" | "browser" | "computer" | "delegate" | "ai";
@@ -1289,6 +1290,16 @@ export function renderRunSkillBody(name: string, description: string, workflow: 
     lines.push("");
   }
 
+  const waves = readWaves(workflow.steps);
+  if (waves.length) {
+    lines.push(
+      "## Independent reads",
+      "",
+      "Request each group together when its inputs are ready and still independent. Keep all other steps in order.",
+    );
+    for (const wave of waves) lines.push(`- Steps ${wave.map((i) => i + 1).join(", ")}`);
+    lines.push("");
+  }
   lines.push("## Steps", "");
   workflow.steps.forEach((step, idx) => {
     const modeTag =
