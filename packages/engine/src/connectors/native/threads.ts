@@ -1,3 +1,4 @@
+import { mapLimit } from "../../batches";
 import type { ConnectionSecret } from "../connections";
 import { graphAnswer, graphFetch } from "./meta";
 import {
@@ -124,8 +125,7 @@ async function createPost(call: NativeCall, input: Record<string, unknown>, repl
       [m.kind === "VIDEO" ? "video_url" : "image_url"]: m.link,
     });
   } else {
-    const children: string[] = [];
-    for (const id of media) {
+    const created = await mapLimit(media, 6, async (id) => {
       const m = await mediaContainer(call, id, true);
       const child = await threadsCall<{ id?: string }>(
         call,
@@ -134,8 +134,9 @@ async function createPost(call: NativeCall, input: Record<string, unknown>, repl
         { media_type: m.kind, is_carousel_item: "true", [m.kind === "VIDEO" ? "video_url" : "image_url"]: m.link },
         true,
       );
-      if (child.id) children.push(child.id);
-    }
+      return child.id ?? null;
+    });
+    const children = created.filter((id): id is string => id !== null);
     posted = await publish(call, { ...base, media_type: "CAROUSEL", children: children.join(",") });
   }
   return {

@@ -52,9 +52,20 @@ function lastMoment(day: string, timezone: string): Date {
   return new Date(at);
 }
 
+const TIME_FMTS = new Map<string, Intl.DateTimeFormat>();
+
+function timeFormatter(timezone: string): Intl.DateTimeFormat {
+  let fmt = TIME_FMTS.get(timezone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" });
+    if (TIME_FMTS.size < 128) TIME_FMTS.set(timezone, fmt);
+  }
+  return fmt;
+}
+
 /** The same time of the day on the day `to`, kept across a clock change. */
 export function sameTimeOn(at: Date, to: string, timezone: string): Date {
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" }).format(at);
+  const time = timeFormatter(timezone).format(at);
   const before = new Date(Date.parse(`${to}T00:00:00Z`) - 14 * 3_600_000);
   return nextOccurrence({ freq: "daily", timezone, start: to, times: [time] }, before) ?? at;
 }
@@ -108,22 +119,31 @@ async function makeNext(deps: IssueDeps, issue: IssueRow, now: Date): Promise<st
       .update(issues)
       .set({ repeat: { rule: rule as unknown as Record<string, unknown>, from: issue.id } })
       .where(eq(issues.id, made.id));
-    for (const p of plans) {
-      if (!p.planDay && !p.planMinutes) continue;
-      await db
-        .update(issueAssignees)
-        .set({
-          planDay: p.planDay ? next : null,
-          planAt: p.planAt ? sameTimeOn(p.planAt, next, rule.timezone) : null,
-          planMinutes: p.planMinutes,
-        })
-        .where(
-          and(
-            eq(issueAssignees.issueId, made.id),
-            eq(issueAssignees.assigneeType, p.assigneeType),
-            eq(issueAssignees.assigneeId, p.assigneeId),
+    const planUpdates = plans
+      .filter((p) => p.planDay || p.planMinutes)
+      .map((p) => ({
+        assigneeType: p.assigneeType,
+        assigneeId: p.assigneeId,
+        planDay: p.planDay ? next : null,
+        planAt: p.planAt ? sameTimeOn(p.planAt, next, rule.timezone).toISOString() : null,
+        planMinutes: p.planMinutes ?? null,
+      }));
+    if (planUpdates.length > 0) {
+      await db.execute(sql`
+        update ${issueAssignees} as a
+        set plan_day = v.plan_day,
+            plan_at = v.plan_at,
+            plan_minutes = v.plan_minutes
+        from (values ${sql.join(
+          planUpdates.map(
+            (u) =>
+              sql`(${u.assigneeType}::text, ${u.assigneeId}::text, ${u.planDay}::date, ${u.planAt}::timestamptz, ${u.planMinutes}::int)`,
           ),
-        );
+          sql`, `,
+        )}) as v(assignee_type, assignee_id, plan_day, plan_at, plan_minutes)
+        where a.issue_id = ${made.id}::uuid
+          and a.assignee_type = v.assignee_type
+          and a.assignee_id = v.assignee_id`);
     }
     return made.id;
   } catch (error) {

@@ -13,6 +13,7 @@ import {
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { sniffImage } from "./avatars";
+import { mapLimit } from "./batches";
 import { caches } from "./cache";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -539,8 +540,10 @@ export async function clearAgentMoods(deps: AgentPictureDeps, actorId: string, o
       ),
     )
     .returning({ file: agentPictures.file });
-  for (const r of rows)
-    if (r.file) await deps.blobs.delete(agentPhotoKey(orgId, agentId, r.file)).catch(() => undefined);
+  const moodFiles = rows.flatMap((r) => (r.file ? [r.file] : []));
+  await mapLimit(moodFiles, 10, (file) =>
+    deps.blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined),
+  );
   await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
   await publishAgentsChanged(deps.pubsub, orgId);
 }
@@ -734,8 +737,8 @@ async function pruneOldPortraits(deps: AgentPictureDeps, orgId: string, agentId:
     .orderBy(desc(agentPictures.createdAt))
     .offset(PORTRAITS_KEPT);
   if (old.length === 0) return;
-  for (const r of old)
-    if (r.file) await deps.blobs.delete(agentPhotoKey(orgId, agentId, r.file)).catch(() => undefined);
+  const oldFiles = old.flatMap((r) => (r.file ? [r.file] : []));
+  await mapLimit(oldFiles, 10, (file) => deps.blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined));
   await deps.db.delete(agentPictures).where(
     inArray(
       agentPictures.id,

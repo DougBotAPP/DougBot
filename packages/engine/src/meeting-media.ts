@@ -33,9 +33,14 @@ export class MeetingMediaError extends Error {
 }
 
 let found: string | null | undefined;
+function hasFfmpeg(): boolean {
+  if (found === undefined) found = findFfmpeg();
+  return Boolean(found);
+}
 function ffmpeg(): string {
-  found ??= findFfmpeg();
-  if (!found) throw new MeetingMediaError("no_ffmpeg", "This server has no ffmpeg to prepare what the call receives.");
+  if (!hasFfmpeg() || !found) {
+    throw new MeetingMediaError("no_ffmpeg", "This server has no ffmpeg to prepare what the call receives.");
+  }
   return found;
 }
 
@@ -106,7 +111,7 @@ export async function toMeetingFrame(
   }
   // On Windows/Mac desktop installations without ffmpeg installed, let an already-valid JPEG pass through directly
   // (meeting-bot's virtual screen canvas letterboxes any JPEG cleanly onto 1280×720).
-  if (!findFfmpeg() && isMeetingFrame(bytes)) return bytes;
+  if (!hasFfmpeg() && isMeetingFrame(bytes)) return bytes;
   for (const quality of QUALITIES) {
     const frame = await convert(
       bytes,
@@ -143,33 +148,110 @@ export interface MeetingVideo {
   close(): Promise<void>;
 }
 
+const SOI = Buffer.from([0xff, 0xd8]);
+const EOI = Buffer.from([0xff, 0xd9]);
+
 /** Cuts ffmpeg's stream of JPEGs into pictures: a marker inside a picture's data is always escaped, so EOI ends it. */
-async function* jpegsOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
-  let held = Buffer.alloc(0);
+export async function* jpegsOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  let parts: Uint8Array[] = [];
+  let partsLen = 0;
+  let inFrame = false;
+  let prevByte = -1;
   for await (const piece of stream) {
-    held = Buffer.concat([held, piece]);
-    for (;;) {
-      const start = held.indexOf(Buffer.from([0xff, 0xd8]));
-      const end = start < 0 ? -1 : held.indexOf(Buffer.from([0xff, 0xd9]), start + 2);
-      if (end < 0) break;
-      yield new Uint8Array(held.subarray(start, end + 2));
-      held = held.subarray(end + 2);
+    if (piece.byteLength === 0) continue;
+    const buf = Buffer.isBuffer(piece) ? piece : Buffer.from(piece.buffer, piece.byteOffset, piece.byteLength);
+    const len = buf.length;
+    let pos = 0;
+    while (pos < len) {
+      if (!inFrame) {
+        if (prevByte === 0xff && buf[pos] === 0xd8) {
+          inFrame = true;
+          parts = [SOI];
+          partsLen = 2;
+          pos++;
+          prevByte = 0xd8;
+        } else {
+          const start = buf.indexOf(SOI, pos);
+          if (start < 0) {
+            prevByte = buf[len - 1] ?? -1;
+            break;
+          }
+          inFrame = true;
+          parts = [];
+          partsLen = 0;
+          const eoi = buf.indexOf(EOI, start + 2);
+          if (eoi < 0) {
+            const slice = buf.subarray(start);
+            parts.push(slice);
+            partsLen = slice.byteLength;
+            prevByte = buf[len - 1] ?? -1;
+            break;
+          }
+          yield new Uint8Array(buf.subarray(start, eoi + 2));
+          inFrame = false;
+          pos = eoi + 2;
+          prevByte = -1;
+          continue;
+        }
+      }
+      if (pos >= len) break;
+      let eoiEnd = -1;
+      if (prevByte === 0xff && buf[pos] === 0xd9) {
+        eoiEnd = pos + 1;
+      } else {
+        const eoi = buf.indexOf(EOI, pos);
+        if (eoi >= 0) eoiEnd = eoi + 2;
+      }
+      if (eoiEnd < 0) {
+        const slice = pos === 0 ? buf : buf.subarray(pos);
+        parts.push(slice);
+        partsLen += slice.byteLength;
+        prevByte = buf[len - 1] ?? -1;
+        break;
+      }
+      const tail = buf.subarray(pos, eoiEnd);
+      const frame = new Uint8Array(partsLen + tail.byteLength);
+      let off = 0;
+      for (const p of parts) {
+        frame.set(p, off);
+        off += p.byteLength;
+      }
+      frame.set(tail, off);
+      yield frame;
+      parts = [];
+      partsLen = 0;
+      inFrame = false;
+      pos = eoiEnd;
+      prevByte = -1;
     }
   }
 }
 
-async function* pcmOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+export async function* pcmOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
   const size = MEETING_MEDIA_DEFAULTS.pcmChunkBytes;
-  let held = Buffer.alloc(0);
+  const stage = new Uint8Array(size);
+  let filled = 0;
   for await (const piece of stream) {
-    held = Buffer.concat([held, piece]);
-    while (held.length >= size) {
-      yield new Uint8Array(held.subarray(0, size));
-      held = held.subarray(size);
+    let off = 0;
+    const len = piece.byteLength;
+    while (off < len) {
+      if (filled === 0 && len - off >= size) {
+        yield piece.slice(off, off + size);
+        off += size;
+      } else {
+        const take = Math.min(size - filled, len - off);
+        stage.set(piece.subarray(off, off + take), filled);
+        filled += take;
+        off += take;
+        if (filled === size) {
+          yield stage.slice();
+          filled = 0;
+        }
+      }
     }
   }
-  const whole = held.length - (held.length % 2);
-  if (whole > 0) yield new Uint8Array(held.subarray(0, whole));
+  const whole = filled - (filled % 2);
+  if (whole > 0) yield stage.slice(0, whole);
 }
 
 /**

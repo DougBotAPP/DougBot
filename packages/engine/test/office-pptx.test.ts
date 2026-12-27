@@ -348,4 +348,66 @@ describe("writing a PowerPoint deck", () => {
     expect(packageProblems(bytes)).toEqual([]);
     expect(readPptx(bytes).slides).toEqual([]);
   });
+
+  test("master/layout decor cache reuses static decor across slides and bypasses when slidenum field is present", () => {
+    const master = `<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+      <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+        <p:sp><p:nvSpPr><p:cNvPr id="2" name="Bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="50000"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="123456"/></a:solidFill></p:spPr></p:sp>
+      </p:spTree></p:cSld></p:sldMaster>`;
+    const layout = `<p:sldLayout xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" type="blank">
+      <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+        <p:sp><p:nvSpPr><p:cNvPr id="3" name="PageNum"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="0" y="100000"/><a:ext cx="200000" cy="50000"/></a:xfrm></p:spPr>
+          <p:txBody><a:bodyPr/><a:p><a:fld id="{1}" type="slidenum"><a:t>99</a:t></a:fld></a:p></p:txBody></p:sp>
+      </p:spTree></p:cSld></p:sldLayout>`;
+    const slideXml = `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sld>`;
+    const pkg = zip([
+      [
+        "ppt/presentation.xml",
+        `<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <p:sldMasterIdLst><p:sldMasterId id="1" r:id="rM1"/></p:sldMasterIdLst>
+          <p:sldIdLst><p:sldId id="256" r:id="rS1"/><p:sldId id="257" r:id="rS2"/><p:sldId id="258" r:id="rS3"/></p:sldIdLst>
+          <p:sldSz cx="12192000" cy="6858000"/>
+        </p:presentation>`,
+      ],
+      [
+        "ppt/_rels/presentation.xml.rels",
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rM1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>
+          <Relationship Id="rS1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+          <Relationship Id="rS2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide2.xml"/>
+          <Relationship Id="rS3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide3.xml"/>
+        </Relationships>`,
+      ],
+      ["ppt/slideMasters/slideMaster1.xml", master],
+      ["ppt/slideLayouts/slideLayout1.xml", layout],
+      [
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+        </Relationships>`,
+      ],
+      ["ppt/slides/slide1.xml", slideXml],
+      ["ppt/slides/slide2.xml", slideXml],
+      ["ppt/slides/slide3.xml", slideXml],
+      [
+        "ppt/slides/_rels/slide1.xml.rels",
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`,
+      ],
+      [
+        "ppt/slides/_rels/slide2.xml.rels",
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`,
+      ],
+      [
+        "ppt/slides/_rels/slide3.xml.rels",
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`,
+      ],
+    ]);
+    const parsed = readPptx(pkg);
+    expect(parsed.slides).toHaveLength(3);
+    // Each slide gets the static master bar AND its own slide number from the layout's slidenum field.
+    expect(parsed.slides.map((s) => s.elements[0]?.style?.fill)).toEqual(["#123456", "#123456", "#123456"]);
+    expect(parsed.slides.map((s) => s.elements[1]?.text?.[0]?.runs[0]?.text)).toEqual(["1", "2", "3"]);
+  });
 });

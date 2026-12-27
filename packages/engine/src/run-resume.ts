@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import { routineBriefOfRun } from "./background";
+import { mapLimit } from "./batches";
 import type { ToolResult } from "./brains/types";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { cutText, pgSafeJson } from "./format";
@@ -12,7 +13,7 @@ import { holdsMessages } from "./run-hold";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
 
-const { agentRuns, messages } = schema;
+const { agentRuns, messages, outbox } = schema;
 
 /** A wait the run stopped waiting on (`waits.ts` `detachWait`): its result comes later as a notice. */
 export interface DetachedWait {
@@ -321,18 +322,33 @@ export async function resumeRunsWaitingForMachine(
       ),
     )
     .limit(200);
-  const resumed: string[] = [];
-  for (const r of rows) {
-    if (r.background && (await missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, options.now))) continue;
-    resumed.push(r.id);
-    await enqueue(db, {
-      orgId: r.orgId,
-      kind: "agent_run.execute",
-      payload: { runId: r.id, ...(r.waitId ? { wait: r.waitId } : {}) },
-      // The wait's own id (older waits: when the run started waiting, which no reconnect changes).
-      dedupeKey: `agent_run.execute:${r.id}:brain_back:${r.waitId ?? r.updatedAt.getTime()}`,
-      maxAttempts: 4,
-    });
+  if (rows.length === 0) return [];
+  const bgRows = rows.filter((r) => r.background);
+  const missed = new Set<string>();
+  if (bgRows.length > 0) {
+    const staleFlags = await mapLimit(bgRows, 8, (r) =>
+      missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, options.now),
+    );
+    for (const [i, row] of bgRows.entries()) {
+      if (staleFlags[i]) missed.add(row.id);
+    }
   }
-  return resumed;
+  const toResume = missed.size > 0 ? rows.filter((r) => !missed.has(r.id)) : rows;
+  if (toResume.length === 0) return [];
+  const nextAttemptAt = new Date();
+  await db
+    .insert(outbox)
+    .values(
+      toResume.map((r) => ({
+        orgId: r.orgId,
+        kind: "agent_run.execute",
+        payload: { runId: r.id, ...(r.waitId ? { wait: r.waitId } : {}) },
+        // The wait's own id (older waits: when the run started waiting, which no reconnect changes).
+        dedupeKey: `agent_run.execute:${r.id}:brain_back:${r.waitId ?? r.updatedAt.getTime()}`,
+        nextAttemptAt,
+        maxAttempts: 4,
+      })),
+    )
+    .onConflictDoNothing();
+  return toResume.map((r) => r.id);
 }

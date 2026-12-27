@@ -29,25 +29,42 @@ export interface PortalOpenTask {
   asked: { at: string; told: boolean } | null;
 }
 
+const LOCAL_DAY_FMTS = new Map<string, Intl.DateTimeFormat>();
+
+function localDayFormatter(zone: string): Intl.DateTimeFormat {
+  let fmt = LOCAL_DAY_FMTS.get(zone);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-CA", {
+        timeZone: zone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        hourCycle: "h23",
+      });
+    } catch {
+      return localDayFormatter("UTC");
+    }
+    if (LOCAL_DAY_FMTS.size < 128) LOCAL_DAY_FMTS.set(zone, fmt);
+  }
+  return fmt;
+}
+
 /** The day (`YYYY-MM-DD`) and hour it is in `zone`. */
 export function localDay(zone: string, at = new Date()) {
-  const parts = (timeZone: string) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(at);
-  let read: Intl.DateTimeFormatPart[];
-  try {
-    read = parts(zone);
-  } catch {
-    read = parts("UTC");
+  const read = localDayFormatter(zone).formatToParts(at);
+  let year = "";
+  let month = "";
+  let day = "";
+  let hour = "";
+  for (const p of read) {
+    if (p.type === "year") year = p.value;
+    else if (p.type === "month") month = p.value;
+    else if (p.type === "day") day = p.value;
+    else if (p.type === "hour") hour = p.value;
   }
-  const of = (type: string) => read.find((p) => p.type === type)?.value ?? "";
-  return { day: `${of("year")}-${of("month")}-${of("day")}`, hour: Number(of("hour")) };
+  return { day: `${year}-${month}-${day}`, hour: Number(hour) };
 }
 
 /** The time zone the board's days are read in: the person's own, else the workspace's. */

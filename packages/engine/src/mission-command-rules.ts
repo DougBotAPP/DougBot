@@ -61,9 +61,11 @@ export async function missionAllowRuleRows(db: Executor, missionId: string): Pro
     } else added.push({ id: r.id, data, at: r.created_at });
   }
   const out: MissionRuleView[] = [];
+  const seenRules = new Set<string>();
   for (const a of added) {
     const rule = typeof a.data.rule === "string" ? a.data.rule : "";
-    if (removed.has(a.id) || !rule || !isSafeRule(rule) || out.some((x) => x.rule === rule)) continue;
+    if (removed.has(a.id) || !rule || !isSafeRule(rule) || seenRules.has(rule)) continue;
+    seenRules.add(rule);
     out.push({
       id: a.id,
       rule,
@@ -143,15 +145,17 @@ export async function addMissionAllowRules(
   rules: string[],
   by: { userId: string; promptId?: string | null },
 ) {
-  const have = await missionAllowRules(db, mission.id);
-  const fresh = [...new Set(rules)].filter((r) => isSafeRule(r) && !have.includes(r));
-  for (const rule of fresh) {
-    await db.insert(missionEvents).values({
-      orgId: mission.orgId,
-      missionId: mission.id,
-      kind: "command_rule",
-      data: { rule, by: by.userId, ...(by.promptId ? { promptId: by.promptId } : {}) },
-    });
+  const have = new Set(await missionAllowRules(db, mission.id));
+  const fresh = [...new Set(rules)].filter((r) => isSafeRule(r) && !have.has(r));
+  if (fresh.length > 0) {
+    await db.insert(missionEvents).values(
+      fresh.map((rule) => ({
+        orgId: mission.orgId,
+        missionId: mission.id,
+        kind: "command_rule",
+        data: { rule, by: by.userId, ...(by.promptId ? { promptId: by.promptId } : {}) },
+      })),
+    );
   }
   return fresh;
 }

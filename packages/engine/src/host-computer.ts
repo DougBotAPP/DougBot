@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { mapLimit } from "./batches";
 import { caches, markOrgResource } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishOrgEvent } from "./events";
@@ -118,7 +119,7 @@ export async function syncHostComputer(deps: HostDeps, input: HostSyncInput): Pr
       ),
     )
     .returning({ id: machines.id });
-  for (const m of dropped) await revoke(deps.pubsub, m.id);
+  await mapLimit(dropped, 8, (m) => Promise.resolve(revoke(deps.pubsub, m.id)));
   if (!ownerId || served.length === 0) return { orgs: [] };
 
   const name = cleanMachineName(input.name) || cleanMachineName(input.hostname);
@@ -145,18 +146,18 @@ export async function syncHostComputer(deps: HostDeps, input: HostSyncInput): Pr
     .select()
     .from(machines)
     .where(and(eq(machines.kind, "host"), inArray(machines.orgId, ids)));
+  const rowByOrg = new Map<string, MachineRow>();
+  for (const r of rows) {
+    if (!rowByOrg.has(r.orgId)) rowByOrg.set(r.orgId, r);
+  }
   const have = new Set(input.have ?? []);
   const rotate = new Set(input.rotate ?? []);
-  const orgs: HostSyncOrg[] = [];
-  for (const org of served) {
-    const row = rows.find((r) => r.orgId === org.id);
-    if (!row || row.deletedAt) continue;
+  const synced = await mapLimit(served, 8, async (org): Promise<HostSyncOrg | null> => {
+    const row = rowByOrg.get(org.id);
+    if (!row || row.deletedAt) return null;
     const view = { orgId: org.id, orgName: org.name, machineId: row.id };
     const fresh = row.tokenHash === null;
-    if (!fresh && have.has(org.id) && !rotate.has(org.id)) {
-      orgs.push(view);
-      continue;
-    }
+    if (!fresh && have.has(org.id) && !rotate.has(org.id)) return view;
     const token = generateMachineToken();
     // Only over what was read: a sync running alongside that already changed it wins.
     const [issued] = await db
@@ -176,15 +177,12 @@ export async function syncHostComputer(deps: HostDeps, input: HostSyncInput): Pr
         ),
       )
       .returning();
-    if (!issued) {
-      orgs.push(view);
-      continue;
-    }
+    if (!issued) return view;
     if (fresh) await joined(deps, issued, now);
     else await revoke(deps.pubsub, row.id);
-    orgs.push({ ...view, token });
-  }
-  return { orgs };
+    return { ...view, token };
+  });
+  return { orgs: synced.filter((o): o is HostSyncOrg => o !== null) };
 }
 
 /**

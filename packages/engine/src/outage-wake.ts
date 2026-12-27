@@ -1,13 +1,35 @@
-import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { forgetSpentModels } from "./model-quota";
 import { enqueue } from "./outbox";
 import { type AgentRun, outageParkedOf, outageParkedSql } from "./runs";
 
-const { agentRuns } = schema;
+const { agentRuns, outbox } = schema;
 
 type Parked = Record<string, unknown> & {
   outage?: { since: number; n: number; waitId: string; noteId?: string };
 };
+
+const STRIP_OUTAGE_KEYS = [
+  "autoModel",
+  "failoverTried",
+  "customFallbackTried",
+  "activeFallbackSlotKey",
+  "failedTries",
+  "standInRefused",
+  "keyStandInRefused",
+  "houseStandInRefused",
+  "house",
+  "fallback",
+  "planStandIn",
+  "modelSwap",
+  "lackedModel",
+  "modelStandIn",
+] as const;
+
+const stripKeysSql = sql`ARRAY[${sql.join(
+  STRIP_OUTAGE_KEYS.map((k) => sql`${k}`),
+  sql`, `,
+)}]::text[]`;
 
 /**
  * The AI behind runs parked on a provider outage changed (an agent's model, brain or key, a person's own AI for the
@@ -18,61 +40,68 @@ type Parked = Record<string, unknown> & {
 export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds?: string[]): Promise<string[]> {
   if (!agentIds) forgetSpentModels(orgId);
   if (agentIds && agentIds.length === 0) return [];
+  const nowMs = String(Date.now());
+  const agentFilter = agentIds ? sql`and ${inArray(agentRuns.agentId, agentIds)}` : sql``;
   return db.transaction(async (tx) => {
-    const rows = await tx
-      .select()
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, orgId),
-          outageParkedSql,
-          agentIds ? inArray(agentRuns.agentId, agentIds) : undefined,
-          sql`jsonb_typeof(${agentRuns.transcript}->'outage'->'waitId') = 'string'
-            and ${agentRuns.transcript}->'outage'->>'waitId' <> ''`,
-        ),
-      )
-      .limit(200)
-      .for("update");
-    for (const run of rows) {
-      const t = { ...(run.transcript as Parked) };
-      const outage = t.outage;
-      if (!outage) continue;
-      for (const key of [
-        "autoModel",
-        "failoverTried",
-        "customFallbackTried",
-        "activeFallbackSlotKey",
-        "failedTries",
-        "standInRefused",
-        "keyStandInRefused",
-        "houseStandInRefused",
-        "house",
-        "fallback",
-        "planStandIn",
-        "modelSwap",
-        "lackedModel",
-        "modelStandIn",
-      ])
-        delete t[key];
-      t.outage = {
-        since: Date.now(),
-        n: Math.max(outage.n, 1),
-        waitId: outage.waitId,
-        ...(outage.noteId ? { noteId: outage.noteId } : {}),
-      };
+    const updated = rowsOf<{ id: string; wait_id: string }>(
+      await tx.execute(sql`
+        with picked as (
+          select id
+          from ${agentRuns}
+          where org_id = ${orgId}::uuid
+            and ${outageParkedSql}
+            ${agentFilter}
+            and jsonb_typeof(transcript->'outage'->'waitId') = 'string'
+            and transcript->'outage'->>'waitId' <> ''
+          limit 200
+          for update
+        )
+        update ${agentRuns}
+        set
+          transcript = (coalesce(${agentRuns}.transcript, '{}'::jsonb) - ${stripKeysSql})
+            || jsonb_build_object(
+              'outage',
+              jsonb_build_object(
+                'since', ${nowMs}::bigint,
+                'n', greatest(
+                  case
+                    when jsonb_typeof(${agentRuns}.transcript->'outage'->'n') = 'number'
+                    then (${agentRuns}.transcript->'outage'->>'n')::int
+                    else 1
+                  end,
+                  1
+                ),
+                'waitId', ${agentRuns}.transcript->'outage'->'waitId'
+              ) || case
+                when jsonb_typeof(${agentRuns}.transcript->'outage'->'noteId') = 'string'
+                  and ${agentRuns}.transcript->'outage'->>'noteId' <> ''
+                then jsonb_build_object('noteId', ${agentRuns}.transcript->'outage'->'noteId')
+                else '{}'::jsonb
+              end
+            ),
+          waiting_machine_id = null
+        from picked
+        where ${agentRuns}.org_id = ${orgId}::uuid
+          and ${agentRuns}.id = picked.id
+        returning ${agentRuns}.id, ${agentRuns}.transcript->'outage'->>'waitId' as wait_id`),
+    );
+    if (updated.length > 0) {
+      const nextAttemptAt = new Date();
       await tx
-        .update(agentRuns)
-        .set({ transcript: t, waitingMachineId: null })
-        .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, run.id)));
-      await enqueue(tx, {
-        orgId,
-        kind: "agent_run.execute",
-        payload: { runId: run.id, wait: outage.waitId },
-        dedupeKey: `agent_run.execute:${run.id}:ai-changed:${Bun.randomUUIDv7()}`,
-        maxAttempts: 4,
-      });
+        .insert(outbox)
+        .values(
+          updated.map((r) => ({
+            orgId,
+            kind: "agent_run.execute",
+            payload: { runId: r.id, wait: r.wait_id },
+            dedupeKey: `agent_run.execute:${r.id}:ai-changed:${Bun.randomUUIDv7()}`,
+            nextAttemptAt,
+            maxAttempts: 4,
+          })),
+        )
+        .onConflictDoNothing();
     }
-    return rows.map((r) => r.id);
+    return updated.map((r) => r.id);
   });
 }
 

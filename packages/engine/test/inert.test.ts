@@ -146,4 +146,12 @@ describe("inertLines", () => {
   test("text over the limit is cut and says so", () => {
     expect(inertLines("a".repeat(50), 10)).toBe(`${"a".repeat(9)}…`);
   });
+
+  test("preserves one leading blank line, collapses interior runs and drops trailing blanks", () => {
+    expect(inertLines("\nhello", 64)).toBe("\nhello");
+    expect(inertLines("\n\nhello", 64)).toBe("\nhello");
+    expect(inertLines("\n\n  \n\t\n", 64)).toBe("");
+    expect(inertLines("first\n\n\n\nsecond\n\n  \n", 64)).toBe("first\n\nsecond");
+    expect(inertLines(`${"🙂".repeat(12)}tail`, 10)).toBe(`${"🙂".repeat(9)}…`);
+  });
 });

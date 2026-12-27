@@ -1,6 +1,7 @@
 import type { MailAdapters } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
+import { mapLimit } from "../batches";
 import { ValidationError } from "../errors";
 import { isRightHandId } from "../right-hand";
 import { hasScope } from "../tools/scopes";
@@ -18,10 +19,14 @@ export type MailWatchRow = typeof mailWatches.$inferSelect;
 export function normalizeMailFilter(filter: MailFilter | undefined): MailFilter {
   const out: MailFilter = {};
   const from: string[] = [];
+  const seenFrom = new Set<string>();
   for (const raw of filter?.from ?? []) {
     const rule = normalizeAddressRule(raw);
     if (!rule) throw new ValidationError(`"${raw}" is not an address or @domain`, "mail.invalid_rule", { value: raw });
-    if (!from.includes(rule)) from.push(rule);
+    if (!seenFrom.has(rule)) {
+      seenFrom.add(rule);
+      from.push(rule);
+    }
   }
   if (from.length > 50) throw new ValidationError("At most 50 senders", "mail.too_many_addresses");
   if (from.length > 0) out.from = from;
@@ -263,13 +268,95 @@ export async function restartMailWatches(deps: SyncDeps, accountId: string) {
     .from(mailWatches)
     .innerJoin(routines, eq(routines.id, mailWatches.routineId))
     .where(eq(mailWatches.accountId, accountId));
-  for (const { watch, routine } of rows) {
-    await dropTrigger(deps, watch);
-    await deps.db
-      .update(mailWatches)
-      .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: new Date() })
-      .where(eq(mailWatches.id, watch.id));
-    await syncMailWatch(deps, routine, { accountId, folder: watch.folder, filter: watch.filter });
+  if (rows.length === 0) return;
+  const [[account]] = await Promise.all([
+    deps.db.select().from(mailAccounts).where(eq(mailAccounts.id, accountId)),
+    mapLimit(
+      rows.filter((r) => r.watch.externalTriggerId),
+      8,
+      ({ watch }) => dropTrigger(deps, watch),
+    ),
+  ]);
+  const deletedIds = rows.filter((r) => r.routine.deletedAt).map((r) => r.watch.id);
+  if (deletedIds.length > 0) {
+    await deps.db.delete(mailWatches).where(inArray(mailWatches.id, deletedIds));
+  }
+  const live = rows.filter((r) => !r.routine.deletedAt);
+  if (live.length === 0) return;
+  const now = new Date();
+  if (account?.via === "composio") {
+    const pausedIds = live.filter((r) => !r.routine.active).map((r) => r.watch.id);
+    if (pausedIds.length > 0) {
+      await deps.db
+        .update(mailWatches)
+        .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
+        .where(inArray(mailWatches.id, pausedIds));
+    }
+    const active = live.filter((r) => r.routine.active);
+    if (active.length === 0) return;
+    const client = deps.mail?.composio?.client;
+    if (!client || !account.externalAccountId || account.status !== "active") {
+      await deps.db
+        .update(mailWatches)
+        .set({ externalTriggerId: null, status: "needs_reconnect", lastError: "account_unavailable", updatedAt: now })
+        .where(
+          inArray(
+            mailWatches.id,
+            active.map((r) => r.watch.id),
+          ),
+        );
+      return;
+    }
+    const toolkit = account.provider === "outlook" ? "outlook" : "gmail";
+    const userId = composioUserId(account.orgId);
+    const connectedAccountId = account.externalAccountId;
+    const recreated = await mapLimit(active, 8, async ({ watch }) => {
+      const filter = normalizeMailFilter(watch.filter);
+      try {
+        const { triggerId } = await client.createMailTrigger({
+          toolkit,
+          connectedAccountId,
+          userId,
+          // Outlook has no search language here: its mail is filtered on our side.
+          query: toolkit === "gmail" ? gmailQuery(filter) : null,
+        });
+        return { id: watch.id, triggerId, status: "active", lastError: null as string | null };
+      } catch (error) {
+        return {
+          id: watch.id,
+          triggerId: null as string | null,
+          status: "error",
+          lastError: String(error).slice(0, 300),
+        };
+      }
+    });
+    const updatedAt = new Date().toISOString();
+    await deps.db.execute(sql`
+      update ${mailWatches} as w
+      set external_trigger_id = v.trigger_id,
+          status = v.status,
+          last_error = v.last_error,
+          updated_at = ${updatedAt}::timestamptz
+      from (values ${sql.join(
+        recreated.map((r) => sql`(${r.id}::uuid, ${r.triggerId}::text, ${r.status}::text, ${r.lastError}::text)`),
+        sql`, `,
+      )}) as v(id, trigger_id, status, last_error)
+      where w.id = v.id`);
+    return;
+  }
+  await deps.db
+    .update(mailWatches)
+    .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
+    .where(
+      inArray(
+        mailWatches.id,
+        live.map((r) => r.watch.id),
+      ),
+    );
+  if (account?.via === "google") {
+    await mapLimit(live, 8, ({ watch, routine }) =>
+      syncMailWatch(deps, routine, { accountId, folder: watch.folder, filter: watch.filter }),
+    );
   }
 }
 

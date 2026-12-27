@@ -240,15 +240,28 @@ export async function cloneOnMachine(
   return result;
 }
 
+const ESC_RE = /[.*+?^${}()|[\]\\]/g;
+const REPO_PATTERN_CACHE = new Map<string, RegExp[]>();
+
+function repoPatterns(repo: string): RegExp[] {
+  let patterns = REPO_PATTERN_CACHE.get(repo);
+  if (!patterns) {
+    const esc = (s: string) => s.replace(ESC_RE, "\\$&");
+    const name = repo.split("/")[1] ?? "";
+    patterns = [new RegExp(`(^|[^A-Za-z0-9_.-])${esc(repo)}(?![A-Za-z0-9_-])`, "i")];
+    if (name.length >= 3) patterns.push(new RegExp(`(^|[^A-Za-z0-9_./-])${esc(name)}(?![A-Za-z0-9_/-])`, "i"));
+    if (REPO_PATTERN_CACHE.size < 512) REPO_PATTERN_CACHE.set(repo, patterns);
+  }
+  return patterns;
+}
+
 /** The repository the conversation names (newest text first), among `repos` (`owner/name`); null when none. */
 export function namedRepo(repos: readonly string[], texts: readonly string[]): string | null {
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (repos.length === 0 || texts.length === 0) return null;
+  const compiled = repos.map((repo) => ({ repo, patterns: repoPatterns(repo) }));
   for (const text of texts) {
     let best: { repo: string; at: number } | null = null;
-    for (const repo of repos) {
-      const name = repo.split("/")[1] ?? "";
-      const patterns = [new RegExp(`(^|[^A-Za-z0-9_.-])${esc(repo)}(?![A-Za-z0-9_-])`, "i")];
-      if (name.length >= 3) patterns.push(new RegExp(`(^|[^A-Za-z0-9_./-])${esc(name)}(?![A-Za-z0-9_/-])`, "i"));
+    for (const { repo, patterns } of compiled) {
       for (const p of patterns) {
         const m = p.exec(text);
         if (m && (!best || m.index < best.at)) best = { repo, at: m.index };

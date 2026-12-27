@@ -145,4 +145,60 @@ describe("the house skills of the right hands made before", () => {
     const [own] = await f.db.select().from(schema.skills).where(eq(schema.skills.orgId, f.org.id));
     expect(own?.body).toBe("Ours.");
   });
+
+  test("batches multiple workspaces in one sweep while skipping deleting and already-seeded ones", async () => {
+    f = await setup({ rightHand: true });
+    const liveOrgs = await f.db
+      .insert(schema.organizations)
+      .values(Array.from({ length: 5 }, (_, i) => ({ name: `Workspace ${i}` })))
+      .returning({ id: schema.organizations.id });
+    const [deletingOrg] = await f.db
+      .insert(schema.organizations)
+      .values({
+        name: "Deleting",
+        deletionDueAt: new Date(Date.now() + 86_400_000),
+      })
+      .returning({ id: schema.organizations.id });
+    if (!deletingOrg) throw new Error("missing org");
+
+    const rhs = await f.db
+      .insert(schema.agents)
+      .values(
+        [...liveOrgs, deletingOrg].map((o, i) => ({
+          orgId: o.id,
+          name: "RightHand",
+          handle: `rh_${i}`,
+          role: "Assistant",
+          model: "claude-sonnet",
+          builtin: RIGHT_HAND,
+        })),
+      )
+      .returning({ id: schema.agents.id, orgId: schema.agents.orgId });
+
+    // Pre-seed one live workspace so it conflicts and is skipped while the rest are created.
+    const [preseeded] = liveOrgs;
+    if (preseeded) {
+      await f.db.insert(schema.skills).values({
+        orgId: preseeded.id,
+        slug: "resolver",
+        name: "resolver",
+        description: "Custom",
+        body: "Custom",
+        source: "manual",
+      });
+    }
+
+    // 1 (f.org from setup) + 4 new live workspaces = 5 created.
+    expect(await ensureRightHandSkills(f.db)).toBe(5);
+    expect(await ensureRightHandSkills(f.db)).toBe(0);
+
+    for (const rh of rhs) {
+      const enabled = await skillsOf(f, rh.id);
+      if (rh.orgId === deletingOrg.id || rh.orgId === preseeded?.id) {
+        expect(enabled).toEqual([]);
+      } else {
+        expect(enabled.map((s) => s.slug)).toEqual(["resolver"]);
+      }
+    }
+  });
 });

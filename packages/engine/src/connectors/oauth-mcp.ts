@@ -46,19 +46,64 @@ const http = (deps: McpOAuthDeps) => deps.http ?? outboundFetch({ resolveHost: d
 /** The pinned fetch has no time limit of its own: a server that never answers ends the discovery here. */
 const waitMs = () => AbortSignal.timeout(15_000);
 
-async function getJson(deps: McpOAuthDeps, url: string): Promise<Record<string, unknown> | null> {
+async function getJson(deps: McpOAuthDeps, url: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
   await assertPublicHttpsUrl(url, deps.resolveHost);
   try {
+    const timeout = waitMs();
     const res = await http(deps)(url, {
       headers: { accept: "application/json" },
       redirect: "error",
-      signal: waitMs(),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
     if (!res.ok) return null;
     return (await res.json()) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+/**
+ * Probes discovery candidate URLs in parallel while preserving strict priority order: once candidate `i` matches,
+ * lower-priority probes `j > i` are aborted immediately (except an optional secondary candidate to keep in flight).
+ */
+async function probeCandidates(
+  deps: McpOAuthDeps,
+  urls: readonly string[],
+  isMatch: (meta: Record<string, unknown> | null) => boolean,
+  keepIndex?: (index: number, meta: Record<string, unknown>) => number | null,
+): Promise<{
+  url: string;
+  meta: Record<string, unknown>;
+  results: Promise<Record<string, unknown> | null>[];
+  unique: string[];
+} | null> {
+  const unique = [...new Set(urls)];
+  const controllers = unique.map(() => new AbortController());
+  const results = unique.map((url, i) =>
+    getJson(deps, url, controllers[i]?.signal)
+      .catch(() => null)
+      .then((meta) => {
+        if (meta && isMatch(meta)) {
+          const keep = keepIndex?.(i, meta) ?? null;
+          for (let j = i + 1; j < controllers.length; j++) {
+            if (j !== keep) controllers[j]?.abort();
+          }
+        }
+        return meta;
+      }),
+  );
+  for (let i = 0; i < unique.length; i++) {
+    const url = unique[i];
+    const meta = await results[i];
+    if (url !== undefined && meta && isMatch(meta)) {
+      const keep = keepIndex?.(i, meta) ?? null;
+      for (let j = i + 1; j < controllers.length; j++) {
+        if (j !== keep) controllers[j]?.abort();
+      }
+      return { url, meta, results, unique };
+    }
+  }
+  return null;
 }
 
 /** The scopes a metadata document lists (`scopes_supported`; servers send anything). */
@@ -138,21 +183,28 @@ export async function probeMcpServer(
   const base = new URL(serverUrl);
   const path = base.pathname.replace(/\/$/, "");
   const root = `${base.origin}/.well-known/oauth-protected-resource`;
-  const candidates = [...(fromHeader ? [fromHeader] : []), `${root}${path}`, root];
-  for (const url of candidates) {
-    const meta = await getJson(deps, url).catch(() => null);
-    const servers = meta?.authorization_servers;
-    if (Array.isArray(servers) && typeof servers[0] === "string") {
-      let scopes = scopesOf(meta);
+  const candidates = [...new Set([...(fromHeader ? [fromHeader] : []), `${root}${path}`, root])];
+  const rootIndex = candidates.indexOf(root);
+  const hit = await probeCandidates(
+    deps,
+    candidates,
+    (meta) => Array.isArray(meta?.authorization_servers) && typeof meta.authorization_servers[0] === "string",
+    (i, meta) => (scopesOf(meta).length === 0 && i !== rootIndex ? rootIndex : null),
+  );
+  if (hit) {
+    const servers = hit.meta.authorization_servers as string[];
+    const issuer = servers[0];
+    if (issuer) {
+      let scopes = scopesOf(hit.meta);
       // Square lists its scopes only at the root, and refuses an authorization that asks for none.
-      if (scopes.length === 0 && url !== root) {
-        const top = await getJson(deps, root).catch(() => null);
-        if (Array.isArray(top?.authorization_servers) && top.authorization_servers[0] === servers[0]) {
+      if (scopes.length === 0 && hit.url !== root) {
+        const top = rootIndex >= 0 ? await hit.results[rootIndex] : await getJson(deps, root).catch(() => null);
+        if (Array.isArray(top?.authorization_servers) && top.authorization_servers[0] === issuer) {
           scopes = scopesOf(top);
         }
       }
-      const resource = typeof meta?.resource === "string" ? meta.resource : canonicalResource(serverUrl);
-      return { kind: "oauth", resource, issuer: servers[0], scopes };
+      const resource = typeof hit.meta.resource === "string" ? hit.meta.resource : canonicalResource(serverUrl);
+      return { kind: "oauth", resource, issuer, scopes };
     }
   }
   // No protected-resource metadata (older servers, e.g. Atlassian or Zapier): the MCP spec's fallback
@@ -176,13 +228,13 @@ export async function authServerMetadata(deps: McpOAuthDeps, issuer: string): Pr
     `${u.origin}/.well-known/openid-configuration${path}`,
     `${u.origin}/.well-known/oauth-authorization-server`,
   ];
-  for (const url of candidates) {
-    const meta = await getJson(deps, url).catch(() => null);
-    if (meta && typeof meta.authorization_endpoint === "string" && typeof meta.token_endpoint === "string") {
-      await assertPublicHttpsUrl(meta.authorization_endpoint, deps.resolveHost);
-      await assertPublicHttpsUrl(meta.token_endpoint, deps.resolveHost);
-      return meta as unknown as AuthServerMetadata;
-    }
+  const hit = await probeCandidates(deps, candidates, (meta) =>
+    Boolean(meta && typeof meta.authorization_endpoint === "string" && typeof meta.token_endpoint === "string"),
+  );
+  if (hit) {
+    await assertPublicHttpsUrl(hit.meta.authorization_endpoint as string, deps.resolveHost);
+    await assertPublicHttpsUrl(hit.meta.token_endpoint as string, deps.resolveHost);
+    return hit.meta as unknown as AuthServerMetadata;
   }
   return null;
 }

@@ -81,6 +81,11 @@ const ACCESS_MS = 30_000;
 const CAPTURE_LOST_MS = 20_000;
 const VIDEO_FPS = 8;
 const VIDEO_BYTES = 300 * 1024 * 1024;
+const DASHBOARD_TIME_FMT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 class ShareRefusal extends Error {
   constructor(
@@ -496,7 +501,6 @@ async function dashboardSource(
   }
   const draw = async () => {
     const board = await getDashboard(boards, scope.sponsorId!, session.orgId, dashboardId);
-    const at = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
     const widgets = board.widgets.filter((w) => !w.draft).map((w) => ({ title: w.title, spec: w.spec }));
     const kept = { title: board.title || "Painel", widgets };
     // Checked as one text, and drawn from it: what the workspace redacts is redacted in the picture.
@@ -510,7 +514,7 @@ async function dashboardSource(
     }
     return {
       title: shown.title,
-      first: await svgFrame(dashboardCard({ ...shown, at: at.format(new Date()) }), signal),
+      first: await svgFrame(dashboardCard({ ...shown, at: DASHBOARD_TIME_FMT.format(new Date()) }), signal),
     };
   };
   const { title, first } = await draw();

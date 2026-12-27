@@ -224,7 +224,14 @@ const VIDEO_VERB = word(
   "cri(?:a|e|ar)|fa(?:z|zer|ça|ca)|mont(?:a|e|ar)|ger(?:a|e|ar)|produz(?:a|ir)?|edit(?:a|e|ar)?|create|make|generate",
 );
 /** A make or change verb ("gera", "cria", "edita", "troca"), whose object may be a picture. */
-const MAKE_OR_CHANGE = VERBS.filter(([kind]) => kind === "make" || kind === "change").map(([, verb]) => verb);
+const MAKE_OR_CHANGE = VERBS.filter(([kind]) => kind === "make" || kind === "change").map(
+  ([, verb]) => new RegExp(verb.source, "giu"),
+);
+const MENTION_TOKEN = /@[a-z0-9_-]+/gi;
+const NON_WORD_SPLIT = /[^\p{L}\p{N}]+/u;
+const COUNT_WORD = /^(?:\d+|dois|três|two|three)$/;
+const VIDEO_NOUN = /^v[ií]deos?$/;
+const VIDEO_DOC_NOUN = /^(?:scripts?|prompts?|outlines?|captions?|titles?|descriptions?|thumbnails?|summar(?:y|ies))$/;
 /** Words between a verb and its object that say nothing of what it is. */
 const FILLERS = new Set(
   "pra para pro me mim a o as os um uma uns umas nova novo novas novos outra outro outras outros de do da dos das dessa desse desta deste nessa nesse essa esse esta este minha meu sua seu linda lindo bonita bonito an a the my this that new another some of for me".split(
@@ -238,23 +245,20 @@ const FILLERS = new Set(
 export function generationHint(body: string): { image: true } | { video: true } | undefined {
   const kind = ackKind(body);
   if (kind !== "make" && kind !== "change" && kind !== "general") return;
-  const text = body.replace(/@[a-z0-9_-]+/gi, " ").toLowerCase();
+  const text = body.replace(MENTION_TOKEN, " ").toLowerCase();
   if (IMAGE_VERB.test(text)) return { image: true };
-  for (const verb of MAKE_OR_CHANGE) {
-    const all = new RegExp(verb.source, "giu");
+  for (const all of MAKE_OR_CHANGE) {
     for (const m of text.matchAll(all)) {
       const after = text
         .slice((m.index ?? 0) + m[0].length)
-        .split(/[^\p{L}\p{N}]+/u)
+        .split(NON_WORD_SPLIT)
         .filter((w) => w && !FILLERS.has(w))
         .slice(0, 3);
-      const object = /^(?:\d+|dois|três|two|three)$/.test(after[0] ?? "") ? 1 : 0;
+      const object = COUNT_WORD.test(after[0] ?? "") ? 1 : 0;
       if (
-        /^v[ií]deos?$/.test(after[object] ?? "") &&
+        VIDEO_NOUN.test(after[object] ?? "") &&
         VIDEO_VERB.test(m[0]) &&
-        !/^(?:scripts?|prompts?|outlines?|captions?|titles?|descriptions?|thumbnails?|summar(?:y|ies))$/.test(
-          after[object + 1] ?? "",
-        )
+        !VIDEO_DOC_NOUN.test(after[object + 1] ?? "")
       )
         return { video: true };
       if (after.slice(0, 2).some((w) => IMAGE_NOUN.test(w))) return { image: true };

@@ -2,6 +2,7 @@ import { and, type Executor, eq, inArray, isNull, like, ne, or, schema, sql } fr
 import { deletedHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { mapLimit } from "./batches";
 import { invalidateOrg } from "./cache";
 import { stopOrgWork } from "./cancel";
 import { demoteChannelAgentPolicies } from "./channel-policies";
@@ -220,9 +221,14 @@ export async function eraseAgent(
         sql`${notifications.actors} @> ${JSON.stringify([{ type: "agent", id: agentId }])}::jsonb`,
       ),
     );
-  for (const { groupKey } of waiting) await resolveNotifications(deps, orgId, { groupKey });
+  if (waiting.length > 0) {
+    const groupKeys = waiting.map((w) => w.groupKey);
+    for (let i = 0; i < groupKeys.length; i += 200) {
+      await resolveNotifications(deps, orgId, { groupKey: groupKeys.slice(i, i + 200) });
+    }
+  }
   await announceReleasedAccounts(deps, released, { wakeWaits: false });
-  for (const dm of dms) await publishOrgEvent(deps.pubsub, { type: "channel.archived", orgId, channelId: dm.id });
+  await mapLimit(dms, 8, (dm) => publishOrgEvent(deps.pubsub, { type: "channel.archived", orgId, channelId: dm.id }));
   await publishAgentsChanged(deps.pubsub, orgId);
   await publishChannelsChanged(deps.pubsub, orgId);
   // Its computer lists its agents again without it: the runner stops its desktop and takes back lent folders.

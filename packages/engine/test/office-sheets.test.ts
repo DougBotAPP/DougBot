@@ -305,4 +305,47 @@ describe("legacy Excel formulas from their tokens", () => {
     expect(text([0x1e, 1])).toBeNull();
     expect(text([0x21, 0xff, 0x7f])).toBeNull();
   });
+
+  test("readOds resolves inherited column default styles and preserves undefined custom column defaults over Default", () => {
+    const content = `<?xml version="1.0" encoding="UTF-8"?>
+      <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+        xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+        xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+        xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">
+        <office:styles>
+          <style:style style:name="Default" style:family="table-cell">
+            <style:table-cell-properties fo:background-color="#eeeeee"/>
+          </style:style>
+          <style:style style:name="BaseBold" style:family="table-cell">
+            <style:text-properties fo:font-weight="bold"/>
+          </style:style>
+        </office:styles>
+        <office:automatic-styles>
+          <style:style style:name="ChildColor" style:family="table-cell" style:parent-style-name="BaseBold">
+            <style:text-properties fo:color="#224488"/>
+          </style:style>
+          <style:style style:name="PlainEmpty" style:family="table-cell"/>
+        </office:automatic-styles>
+        <office:body><office:spreadsheet>
+          <table:table table:name="Cols">
+            <table:table-column table:default-cell-style-name="ChildColor" table:number-columns-repeated="2"/>
+            <table:table-column table:default-cell-style-name="PlainEmpty"/>
+            <table:table-column/>
+            <table:table-row>
+              <table:table-cell office:value-type="float" office:value="1"/>
+              <table:table-cell office:value-type="float" office:value="2"/>
+              <table:table-cell office:value-type="float" office:value="3"/>
+              <table:table-cell office:value-type="float" office:value="4"/>
+            </table:table-row>
+          </table:table>
+        </office:spreadsheet></office:body>
+      </office:document-content>`;
+    const sheet = readOds(zip([["content.xml", content]])).sheets[0];
+    expect(cellAt(sheet, 0, 0)?.s).toEqual({ b: 1, fc: "#224488" });
+    expect(cellAt(sheet, 0, 1)?.s).toEqual({ b: 1, fc: "#224488" });
+    // PlainEmpty resolves to undefined and must NOT inherit the Default style's background.
+    expect(cellAt(sheet, 0, 2)?.s).toBeUndefined();
+    // Column 3 has no default-cell-style-name, so it falls back to Default.
+    expect(cellAt(sheet, 0, 3)?.s).toEqual({ bg: "#eeeeee" });
+  });
 });

@@ -827,4 +827,35 @@ describe("the prompt", () => {
     const system = systemText(routine?.system ?? "");
     expect(system).toContain(AGENT_CONDUCT_POLICY);
   });
+
+  test("say_now projects only steeredBy and harnessTried on large transcripts while preserving readOutside and answerOwed", async () => {
+    f = await setup({ sayNow: true });
+    const run = await runOver(f.general.id);
+    const largeText = "x".repeat(512 * 1024);
+    await f.db
+      .update(schema.agentRuns)
+      .set({
+        transcript: {
+          messages: [{ role: "user", content: largeText }],
+          harnessTried: ["WebFetch(https://example.com)"],
+          steeredBy: f.owner.id,
+          answerOwed: true,
+        },
+      })
+      .where(eq(schema.agentRuns.id, run.id));
+
+    const first = await sayNow(run, LINE);
+    expect(first.isError).toBeFalsy();
+    const second = await sayNow(run, "Outra linha.");
+    expect(second.content).toContain("Already told them");
+
+    const posted = await lines();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.meta).toMatchObject({ sayNow: { runId: run.id }, readOutside: true });
+    const updated = await runById(run.id);
+    expect(answerOwed(updated)).toBe(true);
+    expect((updated.transcript as { messages?: { content: string }[] })?.messages?.[0]?.content.length).toBe(
+      largeText.length,
+    );
+  });
 });

@@ -11,6 +11,7 @@ import { and, type Database, eq, gte, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel, fileReach } from "../artifacts";
 import { recordAudit } from "../audit";
 import { fedByRoutine, runAuthorityById } from "../authority";
+import { mapLimit } from "../batches";
 import { mailboxConnector } from "../connector-usage";
 import { sha256 } from "../crypto";
 import { DRIVE_FILE_INPUT, driveFileFor } from "../drive-file";
@@ -243,23 +244,29 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
   ): Promise<OutgoingAttachment[] | string> {
     const ids = fileIds(input);
     if (ids.length === 0) return [];
-    if (!deps.artifacts) return "Files can't be attached on this server.";
+    const artifacts = deps.artifacts;
+    if (!artifacts) return "Files can't be attached on this server.";
+    const loaded = await mapLimit(ids, 6, async (id) => {
+      try {
+        return { ok: true as const, id, file: await driveFileFor(artifacts, ctx, id) };
+      } catch (error) {
+        return { ok: false as const, id, error };
+      }
+    });
     const out: OutgoingAttachment[] = [];
     let total = 0;
-    for (const id of ids) {
-      try {
-        const file = await driveFileFor(deps.artifacts, ctx, id);
-        total += file.data.byteLength;
-        if (total > ATTACH_MAX_BYTES) {
-          return `The files are larger than an email takes (${ATTACH_MAX_BYTES / 1024 / 1024} MB together). Send fewer, or a link to them.`;
-        }
-        const t = Date.now();
-        for (const [k, v] of fileNames) if (t - v.at > ORIGINAL_TTL_MS) fileNames.delete(k);
-        fileNames.set(`${ctxKey}|${id}`, { at: t, name: file.filename });
-        out.push(file);
-      } catch (error) {
-        return `Can't attach file ${id}: ${error instanceof Error ? error.message : String(error)}`;
+    const t = Date.now();
+    for (const [k, v] of fileNames) if (t - v.at > ORIGINAL_TTL_MS) fileNames.delete(k);
+    for (const entry of loaded) {
+      if (!entry.ok) {
+        return `Can't attach file ${entry.id}: ${entry.error instanceof Error ? entry.error.message : String(entry.error)}`;
       }
+      total += entry.file.data.byteLength;
+      if (total > ATTACH_MAX_BYTES) {
+        return `The files are larger than an email takes (${ATTACH_MAX_BYTES / 1024 / 1024} MB together). Send fewer, or a link to them.`;
+      }
+      fileNames.set(`${ctxKey}|${entry.id}`, { at: t, name: entry.file.filename });
+      out.push(entry.file);
     }
     return out;
   }

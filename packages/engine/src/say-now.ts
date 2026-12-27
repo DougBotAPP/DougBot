@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, gte, schema, sql } from "@dougbot/db";
+import { transcriptKeys } from "./authority";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
 import { runReadOutside } from "./outside";
@@ -37,12 +38,46 @@ export interface SaidNow {
   main?: true;
 }
 
+/** Only the columns `say_now` and its checks read: avoids transferring a multi-MB TOASTed transcript. */
+const sayNowRunColumns = () => ({
+  id: agentRuns.id,
+  orgId: agentRuns.orgId,
+  agentId: agentRuns.agentId,
+  channelId: agentRuns.channelId,
+  threadRootId: agentRuns.threadRootId,
+  triggerMessageId: agentRuns.triggerMessageId,
+  replyInThread: agentRuns.replyInThread,
+  hop: agentRuns.hop,
+  stretchId: agentRuns.stretchId,
+  background: agentRuns.background,
+  workId: agentRuns.workId,
+  status: agentRuns.status,
+  pendingMessageIds: agentRuns.pendingMessageIds,
+  createdAt: agentRuns.createdAt,
+  transcript: transcriptKeys("steeredBy", "harnessTried"),
+});
+
+type SayNowRun = Pick<
+  AgentRun,
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "channelId"
+  | "threadRootId"
+  | "triggerMessageId"
+  | "replyInThread"
+  | "background"
+  | "workId"
+  | "status"
+  | "transcript"
+>;
+
 /**
  * Where the line may go: a person's run, in a conversation people read as it goes (a channel or a DM, or a task's own
  * conversation, which everyone who sees the task follows; not an agents' DM, a mission's thread, background work or a
  * routine's run). Elsewhere the tool refuses with the reason, and the prompt doesn't speak of it.
  */
-export async function sayNowApplies(db: Executor, run: AgentRun) {
+export async function sayNowApplies(db: Executor, run: SayNowRun) {
   if (run.background || run.workId) return false;
   return (await movableRun(db, run)) || (await inTaskRoom(db, run));
 }
@@ -79,7 +114,7 @@ const refused = (content: string, isError = true): ToolOutput => ({ content, isE
 async function runOf(ctx: ToolContext) {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
   const [run] = await ctx.db
-    .select()
+    .select(sayNowRunColumns())
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
   return run ?? null;
@@ -145,7 +180,11 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (!(await sayNowApplies(ctx.db, run))) return refused(REFUSED.nobody);
       const outcome = await ctx.db.transaction(async (tx) => {
         // Under the run's lock: two calls at once post one line.
-        const [locked] = await tx.select().from(agentRuns).where(eq(agentRuns.id, run.id)).for("update");
+        const [locked] = await tx
+          .select(sayNowRunColumns())
+          .from(agentRuns)
+          .where(eq(agentRuns.id, run.id))
+          .for("update");
         if (!locked || isTerminal(locked.status)) return { kind: "ended" } as const;
         const [before] = await linesSaid(tx, locked, 1);
         if (before) return { kind: "already", body: before.text } as const;
