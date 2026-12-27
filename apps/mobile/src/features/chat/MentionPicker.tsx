@@ -1,7 +1,7 @@
 import { keys, useAddChannelMember, useRoster } from "@dougbot/client";
 import { everyoneSuggestion } from "@dougbot/client/lib/everyone";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -30,7 +30,7 @@ export function useMentionMembers(channelId: string, enabled: boolean): Readonly
  * an agent outside the channel offers "Adicionar" (adds it, then inserts). Nothing when nobody matches. Its rows are
  * OptionRows, every one one size: the face 24, the name and, muted on its line, the handle and the role.
  */
-export function MentionPicker({
+export const MentionPicker = memo(function MentionPicker({
   query,
   pick,
   channelId,
@@ -55,7 +55,10 @@ export function MentionPicker({
   const toast = useToast();
   const add = useAddChannelMember(orgId);
   const people = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
-  const options = mentionOptions({ query, agents: dir.agents, people, meId, members });
+  const options = useMemo(
+    () => mentionOptions({ query, agents: dir.agents, people, meId, members }),
+    [query, dir.agents, people, meId, members],
+  );
   const all = everyone ? everyoneSuggestion(query, i18n.language) : null;
   if (options.length === 0 && !all) return null;
 
@@ -134,7 +137,7 @@ export function MentionPicker({
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.sunken }]}
             >
               {i > 0 && !heading ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
-              <Face who={{ type: o.type, id: o.id }} size={FACE} />
+              <Face who={{ type: o.type, id: o.id }} size={FACE} live={false} />
               <Text variant="body" numberOfLines={1} style={styles.tx}>
                 <Text variant="body" style={styles.name}>
                   {nb}
@@ -170,7 +173,7 @@ export function MentionPicker({
       })}
     </Animated.View>
   );
-}
+});
 
 /** A row's inset, its face and the gap to the name: the hairline above starts where the name does. */
 const INSET = 14;

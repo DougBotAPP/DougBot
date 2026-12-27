@@ -1,10 +1,13 @@
 import {
   type AppNotification,
   useArtifactsWeek,
+  useIssues,
   useOverview,
   usePortalOverview,
   useRoutines,
   useVideoReviews,
+  useWhatsApp,
+  useWhatsAppChats,
   useWorkingRuns,
 } from "@dougbot/client";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
@@ -25,12 +28,13 @@ import { useNoticeTitle } from "../activity/noticeTitle";
 import { useClientChanges, useDecisions } from "../activity/useDecisions";
 import { todayGlance } from "../calendar/agenda";
 import { useAgenda } from "../calendar/hooks";
-import { type ToolShown, useAllTools } from "../chats/AllSheet";
 import { adjustmentsHref } from "../chats/glance";
+import { openIssuesWithMe } from "../me/logic";
 import { usePortalOn } from "../portal/hooks";
 import { AgentFace } from "../shared/Face";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { useWorkingNow } from "../shared/queries";
+import { accountsInOrder, unreadChats, useWhatsAppShown } from "../whatsapp/logic";
 import { type HomeWidget, widgetChoices } from "./widgets";
 
 /** A widget's height (rule 11: compact, about 144). */
@@ -182,6 +186,7 @@ function Progress({ share }: { share: number }) {
 
 function Decisions({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   // The Decisões tab's own read (`useDecisions`): the two always say the same number.
   const { waiting, count, state } = useDecisions();
   const first = waiting[0];
@@ -193,7 +198,7 @@ function Decisions({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.waiting")}
       lit={lit}
     >
-      {state === "error" ? (
+      {mini ? null : state === "error" ? (
         <FootRow title={t("mobile.vidro.home.readFailed")} />
       ) : state === "loading" ? null : first ? (
         <FirstDecision n={first} />
@@ -241,6 +246,7 @@ function FirstDecision({ n }: { n: AppNotification }) {
 
 function Changes({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   // The portal's overview, the bridge's or the embedded portal's: the posts clients asked to change (`changesOf`).
   const { total, asking, state } = useClientChanges();
   const first = asking[0];
@@ -252,7 +258,7 @@ function Changes({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.fromClients")}
       lit={lit}
     >
-      {state === "error" ? (
+      {mini ? null : state === "error" ? (
         <FootRow title={t("mobile.vidro.home.readFailed")} />
       ) : state === "loading" ? null : first ? (
         <FootRow
@@ -270,6 +276,7 @@ function Changes({ lit }: { lit: boolean }) {
 function Working({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
+  const mini = useContext(Mini);
   const dir = useDirectory();
   const work = useWorkingNow();
   // Until the runs came, no number (never a "0" that turns into 3).
@@ -284,7 +291,7 @@ function Working({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.working")}
       lit={lit}
     >
-      {!ready ? null : first ? (
+      {mini || !ready ? null : first ? (
         <View style={[styles.row, styles.rowWork]}>
           <AgentFace agentId={first.agentId} size={22} live={false} />
           <View style={styles.rowWords}>
@@ -303,6 +310,7 @@ function Working({ lit }: { lit: boolean }) {
 
 function Portal({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   const orgId = useOrgId();
   const overview = usePortalOverview(orgId, true).data;
   const clients = overview?.clients ?? [];
@@ -316,7 +324,7 @@ function Portal({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.toApprove")}
       lit={lit}
     >
-      {!overview ? null : first ? (
+      {mini || !overview ? null : first ? (
         <FootRow
           mark={<Initial name={portalClientName(first.client)} />}
           title={portalClientName(first.client)}
@@ -331,8 +339,9 @@ function Portal({ lit }: { lit: boolean }) {
 
 function Review({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   const all = useVideoReviews(useOrgId()).data;
-  const reviews = (all ?? []).filter((r) => r.status === "in_review");
+  const reviews = useMemo(() => (all ?? []).filter((r) => r.status === "in_review"), [all]);
   const first = reviews[0];
   return (
     <WidgetFrame
@@ -342,7 +351,7 @@ function Review({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.toSee")}
       lit={lit}
     >
-      {all ? <FootRow title={first ? first.title : t("mobile.vidro.home.noVideos")} /> : null}
+      {mini || !all ? null : <FootRow title={first ? first.title : t("mobile.vidro.home.noVideos")} />}
     </WidgetFrame>
   );
 }
@@ -350,6 +359,7 @@ function Review({ lit }: { lit: boolean }) {
 function Deliveries({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
+  const mini = useContext(Mini);
   // The seven days counted on the server, the web's number: a busy week is counted whole.
   const days = useArtifactsWeek(useOrgId(), "agents").data;
   const bars = days ?? [0, 0, 0, 0, 0, 0, 0];
@@ -362,11 +372,11 @@ function Deliveries({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.thisWeek")}
       lit={lit}
     >
-      <View style={styles.bars} accessibilityElementsHidden importantForAccessibility="no">
-        {bars
-          .map((n, i) => ({ n, key: DAYS[i] ?? "d" }))
-          .map(({ n, key }) =>
-            n > 0 ? (
+      {mini ? null : (
+        <View style={styles.bars} accessibilityElementsHidden importantForAccessibility="no">
+          {bars.map((n, i) => {
+            const key = DAYS[i] ?? `d${i}`;
+            return n > 0 ? (
               <LinearGradient
                 key={key}
                 colors={LIME}
@@ -381,15 +391,17 @@ function Deliveries({ lit }: { lit: boolean }) {
                   { backgroundColor: scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(13, 14, 12, 0.08)" },
                 ]}
               />
-            ),
-          )}
-      </View>
+            );
+          })}
+        </View>
+      )}
     </WidgetFrame>
   );
 }
 
 function AiUsage({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   const used = useOverview(useOrgId()).data?.budgetUsedPercent;
   const share = typeof used === "number" ? used / 100 : 0;
   return (
@@ -399,40 +411,50 @@ function AiUsage({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.ofPlan")}
       lit={lit}
     >
-      <View style={styles.meterRoom}>
-        <Progress share={share} />
-      </View>
+      {mini ? null : (
+        <View style={styles.meterRoom}>
+          <Progress share={share} />
+        </View>
+      )}
     </WidgetFrame>
   );
 }
 
 function CountOf({
-  tool,
+  count,
+  name,
   label,
   small,
   empty,
   lit,
 }: {
-  tool: ToolShown | undefined;
+  count: number;
+  name: string;
   label: string;
   small: string;
   empty: string;
   lit: boolean;
 }) {
-  const count = tool?.count ?? 0;
+  const mini = useContext(Mini);
   return (
     <WidgetFrame label={label} hot={count > 0} big={String(count)} small={small} lit={lit}>
-      <FootRow title={count > 0 ? (tool?.label ?? "") : empty} />
+      {mini ? null : <FootRow title={count > 0 ? name : empty} />}
     </WidgetFrame>
   );
 }
 
 function WhatsApp({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const tool = useAllTools({ whatsappCount: true }).tools.find((x) => x.key === "whatsapp");
+  const orgId = useOrgId();
+  const whatsapp = useWhatsAppShown();
+  const numbers = useWhatsApp(orgId, whatsapp).data?.accounts ?? [];
+  const mine = useMemo(() => accountsInOrder(numbers).find((a) => a.mine)?.id ?? null, [numbers]);
+  const chats = useWhatsAppChats(orgId, whatsapp ? mine : null);
+  const count = useMemo(() => (whatsapp ? unreadChats(chats.data?.pages[0]?.chats ?? []) : 0), [whatsapp, chats.data]);
   return (
     <CountOf
-      tool={tool}
+      count={count}
+      name="WhatsApp"
       label={t("mobile.vidro.home.w.whatsapp")}
       small={t("mobile.vidro.home.newChats")}
       empty={t("mobile.vidro.home.allRead")}
@@ -443,10 +465,14 @@ function WhatsApp({ lit }: { lit: boolean }) {
 
 function Tasks({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
-  const tool = useAllTools({ whatsappCount: false }).tools.find((x) => x.key === "issues");
+  const orgId = useOrgId();
+  const meId = useMeId();
+  const issues = useIssues(orgId);
+  const count = useMemo(() => openIssuesWithMe(issues.data, meId), [issues.data, meId]);
   return (
     <CountOf
-      tool={tool}
+      count={count}
+      name={t("mobile.me.issues")}
       label={t("mobile.vidro.home.w.tasks")}
       small={t("mobile.vidro.home.withYou")}
       empty={t("mobile.vidro.home.noTasks")}
@@ -457,8 +483,9 @@ function Tasks({ lit }: { lit: boolean }) {
 
 function Routines({ lit }: { lit: boolean }) {
   const { t } = useTranslation();
+  const mini = useContext(Mini);
   const data = useRoutines(useOrgId()).data;
-  const on = (data ?? []).filter((r) => !r.pausedReason);
+  const on = useMemo(() => (data ?? []).filter((r) => !r.pausedReason), [data]);
   return (
     <WidgetFrame
       label={t("mobile.vidro.home.w.routines")}
@@ -466,7 +493,7 @@ function Routines({ lit }: { lit: boolean }) {
       small={t("mobile.vidro.home.automatic")}
       lit={lit}
     >
-      {data ? <FootRow title={on[0]?.name ?? t("mobile.vidro.home.noRoutines")} /> : null}
+      {mini || !data ? null : <FootRow title={on[0]?.name ?? t("mobile.vidro.home.noRoutines")} />}
     </WidgetFrame>
   );
 }
@@ -477,6 +504,7 @@ function Routines({ lit }: { lit: boolean }) {
  */
 function Agenda({ lit }: { lit: boolean }) {
   const { t, i18n } = useTranslation();
+  const mini = useContext(Mini);
   const dir = useDirectory();
   const { query, scheduleItems, today } = useAgenda();
   const glance = useMemo(
@@ -495,7 +523,7 @@ function Agenda({ lit }: { lit: boolean }) {
       {...(glance ? { small: t("mobile.vidro.agenda.events", { count: glance.count }) } : {})}
       lit={lit}
     >
-      {next ? (
+      {mini ? null : next ? (
         <FootRow title={`${when} ${next.title}`} {...(about ? { line: about } : {})} />
       ) : glance ? (
         <FootRow title={t("mobile.vidro.agenda.nothingToday")} />

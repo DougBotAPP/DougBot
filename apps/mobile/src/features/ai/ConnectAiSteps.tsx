@@ -79,6 +79,7 @@ import {
 import { agentOnKey, isRightHand, rightHandOnKey, savedKeyLine, thinksWithLine } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
+import { useIsFocused } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
@@ -135,24 +136,27 @@ import {
  * none, "Conectar um computador", and the key stays one tap away.
  */
 
-/**
- * What each plan can do now for one agent (`planGate`), from its brain view, its computer's row and the setup.
- * `poll`: asked again this often while a plan waits (the first run opens no socket, so nothing else keeps them
- * current there).
- */
-export function usePlanGates(orgId: string, agentId: string | undefined, poll: number | false = false) {
+interface SharedAiQueries {
+  ai: ReturnType<typeof useAiAccounts>;
+  machines: ReturnType<typeof useMachines>;
+  setupQ: ReturnType<typeof useComputerSetup>;
+}
+
+function usePlanGatesWithQueries(
+  orgId: string,
+  agentId: string | undefined,
+  poll: number | false,
+  { ai, machines, setupQ }: SharedAiQueries,
+) {
   const api = useApi();
   const { org } = useAiOrg();
   const asks = agentId !== undefined;
   const brain = useAgentBrain(orgId, agentId ?? "", asks, poll);
-  const ai = useAiAccounts(orgId, asks, poll);
-  const machines = useMachines(orgId, asks, poll);
   // Codex's own sign-in is known only by a usage read with it: looked up again here (it comes back as
   // `machine.updated`, or with the next poll), so a computer's own ChatGPT sign-in shows before any turn ran.
   useEffect(() => {
     if (asks) void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
   }, [api, orgId, asks]);
-  const setupQ = useComputerSetup(orgId, true, poll);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const view = brain.data;
@@ -206,14 +210,8 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   return { gateOf, view, row, failed, retry, edition, waited, markWaited, catching };
 }
 
-export type PlanGates = ReturnType<typeof usePlanGates>;
-
-/** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
-export function useGatesWithoutAgent(orgId: string, on: boolean, fresh = false) {
+function useGatesWithoutAgentWithQueries(fresh: boolean, { ai, machines, setupQ }: SharedAiQueries) {
   const { org } = useAiOrg();
-  const ai = useAiAccounts(orgId, on);
-  const machines = useMachines(orgId, on);
-  const setupQ = useComputerSetup(orgId, on);
   const place = useAccountDestination(ai.data?.computers, fresh);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
@@ -234,6 +232,29 @@ export function useGatesWithoutAgent(orgId: string, on: boolean, fresh = false) 
     error: ai.error ?? setupQ.error,
     retry: () => void Promise.all([ai.refetch(), setupQ.refetch()]),
   };
+}
+
+/**
+ * What each plan can do now for one agent (`planGate`), from its brain view, its computer's row and the setup.
+ * `poll`: asked again this often while a plan waits (the first run opens no socket, so nothing else keeps them
+ * current there).
+ */
+export function usePlanGates(orgId: string, agentId: string | undefined, poll: number | false = false) {
+  const asks = agentId !== undefined;
+  const ai = useAiAccounts(orgId, asks, poll);
+  const machines = useMachines(orgId, asks, poll);
+  const setupQ = useComputerSetup(orgId, true, poll);
+  return usePlanGatesWithQueries(orgId, agentId, poll, { ai, machines, setupQ });
+}
+
+export type PlanGates = ReturnType<typeof usePlanGates>;
+
+/** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
+export function useGatesWithoutAgent(orgId: string, on: boolean, fresh = false) {
+  const ai = useAiAccounts(orgId, on);
+  const machines = useMachines(orgId, on);
+  const setupQ = useComputerSetup(orgId, on);
+  return useGatesWithoutAgentWithQueries(fresh, { ai, machines, setupQ });
 }
 
 type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -312,10 +333,18 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
   const [pickedAgent, setPickedAgent] = useState<string>();
   const agentId = locked ? undefined : (pickedAgent ?? firstAgent(agents, hasAi, startAgentId)?.id);
   const forAgent = agents.find((a) => a.id === agentId) ?? theirs;
+  const focused = useIsFocused();
   const [polls, setPolls] = useState(false);
-  const gates = usePlanGates(orgId, forAgent?.id, polls ? PLAN_POLL_MS : false);
-  const bareGates = useGatesWithoutAgent(orgId, props.bare === true, props.addAccount);
-  const machines = useMachines(orgId);
+  const pollMs = polls && focused ? PLAN_POLL_MS : false;
+  const asksAgent = forAgent !== undefined;
+  const asksBare = props.bare === true;
+  // Deduplicate shared query observers across agent gates, bare gates, and machine lookup (7 observers -> 3).
+  const ai = useAiAccounts(orgId, asksAgent || asksBare, asksAgent ? pollMs : false);
+  const machines = useMachines(orgId, true, asksAgent ? pollMs : false);
+  const setupQ = useComputerSetup(orgId, true, asksAgent ? pollMs : false);
+  const shared: SharedAiQueries = { ai, machines, setupQ };
+  const gates = usePlanGatesWithQueries(orgId, forAgent?.id, pollMs, shared);
+  const bareGates = useGatesWithoutAgentWithQueries(Boolean(props.addAccount), shared);
   const gateAt = (choice: PlanChoice) => (agentId !== undefined ? gates.gateOf(choice) : bareGates.at(choice).gate);
   const machineAt = (choice: PlanChoice) => {
     const id = (gates.view?.computer ?? bareGates.at(choice).computer)?.machineId;

@@ -456,6 +456,12 @@ function GithubLinkForm({ issue: i }: { issue: Issue }) {
 
 /** The agent's work: its live steps (an orbit on the current one), what it waits for, or that it stopped. */
 function WorkCard({ issue: i }: { issue: Issue }) {
+  const w = i.work;
+  if (!w || !isOpen(i)) return null;
+  return <ActiveWorkCard issue={i} work={w} />;
+}
+
+function ActiveWorkCard({ issue: i, work: w }: { issue: Issue; work: NonNullable<Issue["work"]> }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
@@ -468,8 +474,6 @@ function WorkCard({ issue: i }: { issue: Issue }) {
   const toast = useToast();
   const ai = useAiStatus(orgId);
   const reduced = useReducedMotion();
-  const w = i.work;
-  if (!w || !isOpen(i)) return null;
   // Stopped because the agent has nothing to think with: say so, and the way out is connecting one.
   const noAi = aiStateOf(ai.data, w.agentId) === "no_ai";
   const agent = dir.agentById.get(w.agentId);

@@ -1,8 +1,8 @@
 import type { DesktopViewState } from "@dougbot/client";
 import { useSeat } from "@dougbot/client/lib/seat-context";
-import { type Ref, useImperativeHandle, useRef } from "react";
+import { memo, type Ref, useCallback, useImperativeHandle, useMemo, useRef } from "react";
 import { StyleSheet } from "react-native";
-import { WebView } from "react-native-webview";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { lastCookie } from "@/lib/auth";
 import { reportError } from "@/lib/error-reports";
 import {
@@ -24,7 +24,7 @@ export type ScreenPageHandle = { call<K extends keyof PageCalls>(method: K, ...a
  * loads only that page, keeps nothing, and hands on what the page says. The session goes in before each time the
  * page's socket may open (`sessionAnswer`, `pageCall`).
  */
-export function ScreenPage({
+export const ScreenPage = memo(function ScreenPage({
   server,
   orgId,
   agentId,
@@ -45,6 +45,8 @@ export function ScreenPage({
   ref: Ref<ScreenPageHandle>;
 }) {
   const web = useRef<WebView<object>>(null);
+  const onEventRef = useRef(onEvent);
+  onEventRef.current = onEvent;
   // The right hand's shared place, inside a view of it.
   const seat = useSeat(agentId);
   useImperativeHandle(
@@ -55,19 +57,37 @@ export function ScreenPage({
     }),
     [server],
   );
+  const source = useMemo(
+    () => ({
+      uri: screenPageUrl(server, orgId, agentId, {
+        ...(preview ? { preview } : {}),
+        ...(wake ? { wake } : {}),
+        ...(seat ? { seat } : {}),
+      }),
+    }),
+    [server, orgId, agentId, preview, wake, seat],
+  );
+  const originWhitelist = useMemo(() => [new URL(server).origin], [server]);
+  const cookie = lastCookie();
+  const injectedBeforeLoad = useMemo(() => sessionCookieScript(cookie, server), [cookie, server]);
+  const shouldStart = useCallback((request: { url: string }) => screenPageStays(server, request.url), [server]);
+  const handleMessage = useCallback(
+    (e: WebViewMessageEvent) => {
+      const event = screenEvent(server, e.nativeEvent);
+      if (!event) return;
+      const answer = sessionAnswer(event, lastCookie(), server);
+      if (answer) web.current?.injectJavaScript(answer);
+      onEventRef.current(event);
+    },
+    [server],
+  );
   return (
     <WebView
       ref={web}
-      source={{
-        uri: screenPageUrl(server, orgId, agentId, {
-          ...(preview ? { preview } : {}),
-          ...(wake ? { wake } : {}),
-          ...(seat ? { seat } : {}),
-        }),
-      }}
-      originWhitelist={[new URL(server).origin]}
-      onShouldStartLoadWithRequest={(request) => screenPageStays(server, request.url)}
-      injectedJavaScriptBeforeContentLoaded={sessionCookieScript(lastCookie(), server)}
+      source={source}
+      originWhitelist={originWhitelist}
+      onShouldStartLoadWithRequest={shouldStart}
+      injectedJavaScriptBeforeContentLoaded={injectedBeforeLoad}
       incognito
       javaScriptEnabled
       scrollEnabled={false}
@@ -76,18 +96,12 @@ export function ScreenPage({
       textInteractionEnabled={false}
       androidLayerType="hardware"
       style={styles.web}
-      onMessage={(e) => {
-        const event = screenEvent(server, e.nativeEvent);
-        if (!event) return;
-        const answer = sessionAnswer(event, lastCookie(), server);
-        if (answer) web.current?.injectJavaScript(answer);
-        onEvent(event);
-      }}
+      onMessage={handleMessage}
       onContentProcessDidTerminate={onGone}
       onRenderProcessGone={onGone}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   web: { flex: 1, backgroundColor: "transparent" },

@@ -1,5 +1,5 @@
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
+import { useAppInFront } from "@/ui/motion/light";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { useLivePaused } from "./live";
 
@@ -27,12 +28,22 @@ const TURN_MS = 900;
 
 /**
  * A thin ring turning (working, loading): a faint full circle and a short arc of `color` going round it, on the UI
- * thread. Still under reduced motion, off screen, or when `still`. Shared by `PixelOrbit` and `InkOrbit`.
+ * thread. Still under reduced motion, off screen, in the background, or when `still`. Shared by `PixelOrbit` and
+ * `InkOrbit`.
  */
-export function Spinner({ size, color, still = false }: { size: number; color: string; still?: boolean }) {
+export const Spinner = memo(function Spinner({
+  size,
+  color,
+  still = false,
+}: {
+  size: number;
+  color: string;
+  still?: boolean;
+}) {
   const reduced = useReducedMotion();
   const paused = useLivePaused();
-  const moving = !still && !reduced && !paused;
+  const appActive = useAppInFront();
+  const moving = !still && !reduced && !paused && appActive;
   const turn = useSharedValue(0);
   useEffect(() => {
     if (!moving) {
@@ -78,10 +89,10 @@ export function Spinner({ size, color, still = false }: { size: number; color: s
       </Animated.View>
     </View>
   );
-}
+});
 
 /** Working, loading: the thin turning ring, in the neutral `colors.muted`. */
-export function PixelOrbit({ size = 12, still = false }: PixelOrbitProps) {
+export const PixelOrbit = memo(function PixelOrbit({ size = 12, still = false }: PixelOrbitProps) {
   const { colors } = useTheme();
   return <Spinner size={size} color={colors.muted} still={still} />;
-}
+});

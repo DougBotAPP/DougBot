@@ -234,3 +234,14 @@ export function resolveCallStage(input: {
   }
   return { mode: null, screenAgentId: null, hasBoth: false };
 }
+
+export interface CallActivitySnapshot {
+  line: string;
+  phase: string;
+  muted: boolean;
+}
+
+/** Primitive equality check replacing `JSON.stringify` on every 250ms call state notification. */
+export function sameCallActivityState(a: CallActivitySnapshot | null, b: CallActivitySnapshot): boolean {
+  return a !== null && a.phase === b.phase && a.muted === b.muted && a.line === b.line;
+}

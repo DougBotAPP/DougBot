@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { serverUrl } from "@/lib/server";
 import { Button, LineIcon, Text } from "@/ui";
+import { useAppInFront } from "@/ui/motion/light";
 import { problemText } from "../server";
 import { RETRY_EVERY_MS, RetryWick } from "../server/ServerDown";
 import { useColors, useDirectory } from "../shared/hooks";
@@ -21,12 +22,16 @@ import { serverTrouble } from "./logic";
 function useServerTrouble(retry: () => Promise<unknown>) {
   const { t } = useTranslation();
   const network = useNetworkState();
+  const appActive = useAppInFront();
+  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const canRetry = appActive && !offline;
   const [check, setCheck] = useState<ServerCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [nextRetryAt, setNextRetryAt] = useState(() => Date.now() + RETRY_EVERY_MS);
 
   const latest = useRef(retry);
   latest.current = retry;
+  const wasCanRetry = useRef(canRetry);
 
   useEffect(() => {
     let alive = true;
@@ -39,16 +44,20 @@ function useServerTrouble(retry: () => Promise<unknown>) {
   }, []);
 
   useEffect(() => {
+    const resumed = canRetry && !wasCanRetry.current;
+    wasCanRetry.current = canRetry;
+    if (!canRetry) return;
+    setNextRetryAt(Date.now() + RETRY_EVERY_MS);
+    if (resumed) void latest.current();
     const timer = setInterval(() => {
       setNextRetryAt(Date.now() + RETRY_EVERY_MS);
       void latest.current();
     }, RETRY_EVERY_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [canRetry]);
 
   const server = check?.server ?? serverUrl();
   const host = serverHost(server);
-  const offline = network.isConnected === false || network.isInternetReachable === false;
   const trouble = serverTrouble({ offline, check, tailnet: isTailnet(server) });
   const plain = trouble.kind === "down";
   const title =

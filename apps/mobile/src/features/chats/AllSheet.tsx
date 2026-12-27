@@ -1,6 +1,7 @@
-import { useIssues, useOverview, useVideoReviews, useWhatsApp, useWhatsAppChats } from "@dougbot/client";
+import { keys, useApi, useVideoReviews, useWhatsApp, useWhatsAppChats } from "@dougbot/client";
 import { marketplaceWords } from "@dougbot/client/lib/marketplace-words";
 import { can } from "@dougbot/client/lib/permissions";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -85,6 +86,7 @@ export interface ToolShown extends ToolDef {
  */
 export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
   const { t, i18n } = useTranslation();
+  const api = useApi();
   const { org, orgId } = useOrg();
   const meId = useMeId();
   const whatsapp = useWhatsAppShown();
@@ -97,50 +99,93 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     () => toolsHere({ whatsapp, media, portal, calendar, member: can(org, "read"), hidden: org?.hiddenTools ?? [] }),
     [whatsapp, media, portal, calendar, org],
   );
+  const availableKeys = useMemo(() => new Set(available.map((tool) => tool.key)), [available]);
   const { pins, setPins } = usePins(orgId);
   const front = useMemo(() => frontOf(available, pins), [available, pins]);
 
-  const issues = useIssues(orgId);
-  const proposals = useOverview(orgId).data?.proposalsWaitingForMe ?? 0;
-  const reviews = (useVideoReviews(orgId).data ?? []).filter((r) => r.status === "in_review").length;
-  const numbers = useWhatsApp(orgId, whatsapp && whatsappCount).data?.accounts ?? [];
-  const mine = accountsInOrder(numbers).find((a) => a.mine)?.id ?? null;
-  const chats = useWhatsAppChats(orgId, whatsapp && whatsappCount ? mine : null);
-  const counts: Partial<Record<ToolKey, number>> = {
-    issues: openIssuesWithMe(issues.data, meId),
-    proposals,
-    review: reviews,
-    whatsapp: unreadChats(chats.data?.pages[0]?.chats ?? []),
-  };
-  const labels: Record<ToolKey, string> = {
-    whatsapp: "WhatsApp",
-    calendar: t("mobile.homeTools.calendar"),
-    media: t("shell.media"),
-    search: t("mobile.homeTools.searchTile"),
-    // The tile's own short name ("Propostas"): the shared one didn't fit half a row.
-    proposals: t("mobile.vidro.toolName.proposals"),
-    issues: t("mobile.me.issues"),
-    kanban: t("mobile.kanban.title"),
-    review: review.title,
-    studio: i18n.language.startsWith("pt") ? "Studio de Vídeo" : "Video Studio",
-    portal: portalWords.title,
-    // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
-    team: t("mobile.vidro.toolName.team"),
-    routines: t("routines.title"),
-    marketplace: marketplaceWords(i18n.language).title,
-    wiki: t("wiki.title"),
-    drive: t("mobile.me.drive"),
-    vault: t("mobile.homeTools.vault"),
-    computer: t("mobile.homeTools.computer"),
-    people: t("mobile.homeTools.people"),
-    settings: t("mobile.homeTools.settings"),
-    memory: t("lab.memory"),
-  };
-  const tools: ToolShown[] = available.map((tool) => ({
-    ...tool,
-    label: labels[tool.key],
-    count: counts[tool.key] ?? 0,
-  }));
+  const hasIssues = availableKeys.has("issues");
+  const hasProposals = availableKeys.has("proposals");
+  const hasReview = availableKeys.has("review");
+  const hasWhatsApp = whatsapp && whatsappCount && availableKeys.has("whatsapp");
+
+  const issues = useQuery({
+    queryKey: keys.issueList(orgId, "", ""),
+    queryFn: () => api.issues.list(orgId, {}),
+    enabled: hasIssues,
+    placeholderData: (prev) => prev,
+    // While an agent works on an issue its steps change without an event: look again every 10 s.
+    refetchInterval: (query) => (query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false),
+  });
+  const overview = useQuery({
+    queryKey: keys.overview(orgId),
+    queryFn: () => api.orgs.overview(orgId),
+    enabled: hasProposals,
+    staleTime: 30_000,
+  });
+  const videoReviews = useVideoReviews(orgId, hasReview);
+  const numbers = useWhatsApp(orgId, hasWhatsApp).data?.accounts ?? [];
+  const mine = useMemo(() => accountsInOrder(numbers).find((a) => a.mine)?.id ?? null, [numbers]);
+  const chats = useWhatsAppChats(orgId, hasWhatsApp ? mine : null);
+
+  const issueCount = useMemo(
+    () => (hasIssues ? openIssuesWithMe(issues.data, meId) : 0),
+    [hasIssues, issues.data, meId],
+  );
+  const proposals = hasProposals ? (overview.data?.proposalsWaitingForMe ?? 0) : 0;
+  const reviews = useMemo(
+    () => (hasReview ? (videoReviews.data ?? []).filter((r) => r.status === "in_review").length : 0),
+    [hasReview, videoReviews.data],
+  );
+  const whatsappUnread = useMemo(
+    () => (hasWhatsApp ? unreadChats(chats.data?.pages[0]?.chats ?? []) : 0),
+    [hasWhatsApp, chats.data],
+  );
+  const counts = useMemo<Partial<Record<ToolKey, number>>>(
+    () => ({
+      issues: issueCount,
+      proposals,
+      review: reviews,
+      whatsapp: whatsappUnread,
+    }),
+    [issueCount, proposals, reviews, whatsappUnread],
+  );
+  const lang = i18n.language;
+  const labels = useMemo<Record<ToolKey, string>>(
+    () => ({
+      whatsapp: "WhatsApp",
+      calendar: t("mobile.homeTools.calendar"),
+      media: t("shell.media"),
+      search: t("mobile.homeTools.searchTile"),
+      // The tile's own short name ("Propostas"): the shared one didn't fit half a row.
+      proposals: t("mobile.vidro.toolName.proposals"),
+      issues: t("mobile.me.issues"),
+      kanban: t("mobile.kanban.title"),
+      review: review.title,
+      studio: lang.startsWith("pt") ? "Studio de Vídeo" : "Video Studio",
+      portal: portalWords.title,
+      // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
+      team: t("mobile.vidro.toolName.team"),
+      routines: t("routines.title"),
+      marketplace: marketplaceWords(lang).title,
+      wiki: t("wiki.title"),
+      drive: t("mobile.me.drive"),
+      vault: t("mobile.homeTools.vault"),
+      computer: t("mobile.homeTools.computer"),
+      people: t("mobile.homeTools.people"),
+      settings: t("mobile.homeTools.settings"),
+      memory: t("lab.memory"),
+    }),
+    [t, lang, review.title, portalWords.title],
+  );
+  const tools = useMemo<ToolShown[]>(
+    () =>
+      available.map((tool) => ({
+        ...tool,
+        label: labels[tool.key],
+        count: counts[tool.key] ?? 0,
+      })),
+    [available, labels, counts],
+  );
   return { tools, front, pins: pins ?? front, setPins, counts };
 }
 
@@ -180,7 +225,8 @@ export function AllSheet({ conversation }: AllSheetProps) {
   const toast = useToast();
   const { org } = useOrg();
   const createAgent = useCreateAgent();
-  const { tools, pins, setPins } = useAllTools({ whatsappCount: true });
+  // Chat `+` taps primarily attach media/actions: avoid firing extra WhatsApp network queries when opened from chat.
+  const { tools, pins, setPins } = useAllTools({ whatsappCount: !conversation });
   const [editing, setEditing] = useState(false);
   const go = (then: () => void) => sheet.close(then);
   const press = (tool: ToolShown) => {

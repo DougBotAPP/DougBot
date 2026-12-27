@@ -40,6 +40,22 @@ const CAPTION_IDLE_MS = 4200;
 const LEVEL_MS = 250;
 const HUSH_MS = 1200;
 
+/** Minimal AppState contract so native calls pause WebRTC `getStats()` while backgrounded without breaking pure tests. */
+export interface CallAppStateLike {
+  currentState?: string | null;
+  addEventListener?: (type: "change", listener: (state: string) => void) => { remove(): void };
+}
+
+function defaultAppState(): CallAppStateLike | null {
+  try {
+    // Dynamic require keeps unit tests without a react-native mock (e.g. `call-audio-owner.test.ts`) loadable in Bun.
+    const rn = require("react-native") as { AppState?: CallAppStateLike };
+    return rn?.AppState ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export class PhoneAgentCall {
   private state: PhoneAgentCallState = {
     phase: "connecting",
@@ -66,6 +82,9 @@ export class PhoneAgentCall {
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
   private hushed: ReturnType<typeof setTimeout> | null = null;
   private levels: ReturnType<typeof setInterval> | null = null;
+  private readingLevel = false;
+  private foreground = true;
+  private stopAppWatch: (() => void) | null = null;
   private offEvent: (() => void) | null = null;
 
   constructor(
@@ -77,6 +96,7 @@ export class PhoneAgentCall {
       language: string;
       rules?: string;
       connection?: RealtimeConnection | null;
+      appState?: CallAppStateLike | null;
     },
   ) {}
 
@@ -167,7 +187,7 @@ export class PhoneAgentCall {
       );
       if (this.o.rules) this.leg.instruct(this.o.rules);
       if (this.done) void this.leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
-      else this.levels = setInterval(() => void this.readLevel(), LEVEL_MS);
+      else this.startLevelPolling();
     } catch (error) {
       this.set({ phase: "failed", error });
       this.cleanup();
@@ -185,18 +205,47 @@ export class PhoneAgentCall {
     this.captionIdle = setTimeout(() => this.set({ caption: null }), CAPTION_IDLE_MS);
   }
 
+  private startLevelPolling() {
+    const appState = this.o.appState !== undefined ? this.o.appState : defaultAppState();
+    this.foreground = !appState?.currentState || appState.currentState === "active";
+    const sub = appState?.addEventListener?.("change", (next) => {
+      const active = next === "active";
+      if (active === this.foreground) return;
+      this.foreground = active;
+      this.syncLevelInterval();
+    });
+    this.stopAppWatch = sub ? () => sub.remove() : null;
+    this.syncLevelInterval();
+  }
+
+  private syncLevelInterval() {
+    if (this.done || !this.foreground) {
+      if (this.levels) {
+        clearInterval(this.levels);
+        this.levels = null;
+      }
+      return;
+    }
+    if (!this.levels) this.levels = setInterval(() => void this.readLevel(), LEVEL_MS);
+  }
+
   private async readLevel() {
     const pc = this.leg?.pc;
-    if (!pc || this.done) return;
+    if (!pc || this.done || !this.foreground || this.readingLevel) return;
+    this.readingLevel = true;
     try {
       const stats = (await pc.getStats()) as Map<string, Record<string, unknown>>;
+      if (this.done || !this.foreground) return;
       let level = 0;
       for (const r of stats.values())
         if (r.type === "inbound-rtp" && r.kind === "audio" && typeof r.audioLevel === "number")
           level = Math.max(level, Math.min(1, Math.sqrt(r.audioLevel) * 1.4));
       const v = level > this.state.level ? level : this.state.level * 0.6;
       if (Math.abs(v - this.state.level) > 0.04) this.set({ level: v });
-    } catch {}
+    } catch {
+    } finally {
+      this.readingLevel = false;
+    }
   }
 
   /** Something for the voice to know or say, outside what was asked. */
@@ -279,9 +328,14 @@ export class PhoneAgentCall {
     this.done = true;
     this.offEvent?.();
     this.offEvent = null;
+    this.stopAppWatch?.();
+    this.stopAppWatch = null;
     if (this.captionIdle) clearTimeout(this.captionIdle);
     if (this.hushed) clearTimeout(this.hushed);
-    if (this.levels) clearInterval(this.levels);
+    if (this.levels) {
+      clearInterval(this.levels);
+      this.levels = null;
+    }
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     this.mic?.release();
     this.mic = null;

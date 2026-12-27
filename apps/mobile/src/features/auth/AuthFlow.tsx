@@ -12,6 +12,7 @@ import {
 } from "@dougbot/client/lib/text";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { useQuery } from "@tanstack/react-query";
+import { useNetworkState } from "expo-network";
 import { useIsFocused } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
@@ -37,6 +38,7 @@ import { Button } from "@/ui/Button";
 import { haptics } from "@/ui/haptics";
 import { LineIcon } from "@/ui/LineIcon";
 import { Locked } from "@/ui/Locked";
+import { useAppInFront } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { Text } from "@/ui/Text";
 import { rememberConfirmationSent } from "./confirmation";
@@ -231,13 +233,21 @@ export function AuthFlow({
     }
   };
 
-  // Offline on the e-mail: one try every few seconds until the server answers, then on to the next step.
+  const appActive = useAppInFront();
+  const network = useNetworkState();
+  const netOffline = network.isConnected === false || network.isInternetReachable === false;
+  const canRetryOffline = offline && step === "email" && appActive && !netOffline;
+  const wasRetryingOffline = useRef(canRetryOffline);
+  // Offline on the e-mail: one try every few seconds while active & online until the server answers, then on to the next step.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `lookUp` reads the e-mail as typed at each try
   useEffect(() => {
-    if (!offline || step !== "email") return;
+    const resumed = canRetryOffline && !wasRetryingOffline.current;
+    wasRetryingOffline.current = canRetryOffline;
+    if (!canRetryOffline) return;
+    if (resumed) void lookUp();
     const id = setInterval(() => void lookUp(), OFFLINE_RETRY_MS);
     return () => clearInterval(id);
-  }, [offline, step, email]);
+  }, [canRetryOffline, email]);
 
   // Came with the e-mail ("Criar conta" from somewhere that knew it): straight to the next step, once the server
   // has said whether a bot check guards it.

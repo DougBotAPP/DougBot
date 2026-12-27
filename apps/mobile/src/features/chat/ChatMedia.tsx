@@ -1,13 +1,15 @@
 import type { GifMedia, GifSize, MessageMedia, StickerMedia } from "@dougbot/client";
 import { gifLabel, gifMediaUrl, stickerLabel } from "@dougbot/client/lib/media";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useLivePaused } from "@/agent/live";
 import { StickerCanvas, useStickerLive } from "@/agent/StickerCanvas";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { CHROME_MAX_SCALE, Text } from "@/ui";
+import { useAppInFront } from "@/ui/motion/light";
 import { useReducedMotion } from "@/ui/theme";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -18,7 +20,7 @@ import { gifBox, MESSAGE_STICKER } from "./media";
  * A message's GIF or sticker (ADR 0091). `align="end"`: my own message, on the right. `liveId`: the name a sticker
  * goes by on the conversation's stage (`StickerStageContext`, the message's id); without one it stands still.
  */
-export function ChatMedia({
+export const ChatMedia = memo(function ChatMedia({
   media,
   align = "start",
   liveId,
@@ -32,7 +34,7 @@ export function ChatMedia({
   ) : (
     <ChatSticker media={media} align={align} liveId={liveId} />
   );
-}
+});
 
 /**
  * A GIF's file as `expo-image` loads it: from our server's media route (never the provider: the viewer's address stays
@@ -49,11 +51,13 @@ export const gifImageSource = (orgId: string, id: string, size: GifSize) => ({
  * that no longer loads (an admin turned GIFs off, the GIF gone) leaves a quiet card of its size with its title and
  * the mark, never a broken picture.
  */
-function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) {
+const ChatGif = memo(function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const c = useColors();
   const reduced = useReducedMotion();
+  const paused = useLivePaused();
+  const appActive = useAppInFront();
   // Kept across the list's unmounts: a row coming back draws the GIF at its size from its first frame.
   const [width, onWidth] = useKeptWidth(`gif:${align}`);
   const room = Math.floor(width);
@@ -85,7 +89,7 @@ function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) 
             source={source}
             recyclingKey={source.cacheKey}
             contentFit="cover"
-            autoplay={!reduced}
+            autoplay={!reduced && !paused && appActive}
             transition={120}
             style={StyleSheet.absoluteFill}
             onError={() => setFailed(source.uri)}
@@ -104,14 +108,14 @@ function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) 
       </View>
     </View>
   );
-}
+});
 
 /**
  * One of an agent's stickers: the agent itself in its mood, drawn from its look by the shared agent engine on Skia
  * (`StickerCanvas`, as avatars are), alive while its row is one of the few the stage lets play, no frame and no
  * background. A former agent's sticker keeps its look; its name and mood are what screen readers say.
  */
-function ChatSticker({
+const ChatSticker = memo(function ChatSticker({
   media,
   align,
   liveId,
@@ -140,7 +144,7 @@ function ChatSticker({
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch" },

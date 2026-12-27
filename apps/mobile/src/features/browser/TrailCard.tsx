@@ -16,7 +16,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { stopperName, stopperOf } from "@dougbot/client/lib/notices";
 import { formatDuration } from "@dougbot/client/lib/work";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -50,7 +50,7 @@ const said = (t: TFunction, s: BrowserTrailStep, screen: ScreenKind) => stepText
  * one line, each site openable in the person's own browser. On the desktop (`screen`, ADR 0062) the same card
  * tells the apps it opened instead of the sites.
  */
-export function TrailCard({
+export const TrailCard = memo(function TrailCard({
   agentId,
   runId,
   steps,
@@ -83,6 +83,11 @@ export function TrailCard({
   const [open, setOpen] = useState(() => keptOpen(keep));
   const asks = recent && runId !== null && screen === "browser";
   const handoff = useAgentBrowserHandoff(orgId, agentId, asks, HELD_STALE_MS);
+  const kinds = useMemo(() => steps.map(browserTrailKind), [steps]);
+  const hosts = useMemo(() => browserTrailHosts(steps), [steps]);
+  const spanMs = useMemo(() => browserTrailSpanMs(steps), [steps]);
+  const duration = useMemo(() => formatDuration(t, spanMs), [t, spanMs]);
+  const pages = useMemo(() => (open ? browserTrailPages(steps) : null), [open, steps]);
   const agent = dir.agentById.get(agentId);
   const color = agentLook(agent).color;
   const last = steps.at(-1);
@@ -102,7 +107,6 @@ export function TrailCard({
       : person
         ? tt("after.stoppedBy", { person, time })
         : tt("after.stoppedAt", { time });
-  const hosts = browserTrailHosts(steps);
   // The site alone, short ("web.whatsapp.com" → "whatsapp.com"): the drawn page already says it browsed.
   const site = screen === "browser" ? hosts[0]?.replace(/^(www|web|m)\./, "") : hosts[0];
   const title = !site
@@ -111,7 +115,6 @@ export function TrailCard({
       ? tt("after.titleMore", { site, count: hosts.length - 1 })
       : site;
   const count = t("chat.work.steps", { count: steps.length });
-  const duration = formatDuration(t, browserTrailSpanMs(steps));
   const summary = tt("after.summaryNoSite", { steps: count, duration });
   const toggle = () => {
     tapHaptic();
@@ -147,7 +150,7 @@ export function TrailCard({
             {title}
           </Text>
           <View style={styles.sum}>
-            <TrailStrip kinds={steps.map(browserTrailKind)} color={color} />
+            <TrailStrip kinds={kinds} color={color} />
             <Text variant="caption" tone="muted" numberOfLines={1} style={styles.shrink}>
               {summary}
             </Text>
@@ -165,9 +168,9 @@ export function TrailCard({
           <Icon name="chev" size={13} color={c.muted} />
         </View>
       </Pressable>
-      {open ? (
+      {open && pages ? (
         <View style={[styles.log, { borderTopColor: c.line }]}>
-          {browserTrailPages(steps).map((p, i) => {
+          {pages.map((p, i) => {
             const href = p.link ? browserTrailHref(p.site) : null;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: pages are a fixed list from the message
@@ -238,7 +241,7 @@ export function TrailCard({
       ) : null}
     </View>
   );
-}
+});
 
 /** A page's site mark, beside its footnote name. */
 const SITE_ICON = 13;

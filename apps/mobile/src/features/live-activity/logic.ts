@@ -95,6 +95,49 @@ export function readPresses(raw: unknown): LivePress[] {
   });
 }
 
+/**
+ * Realtime user-event types that can transition a Live Activity (runs, steps/plans/tools, questions, approvals,
+ * waiting notifications, secrets, handoffs, missions). High-frequency noise (`desktop.pointer`, `agent.typing`,
+ * `presence`, `live.*`, `whatsapp.*`, `channel.read`, etc.) is filtered out before waking sync timers.
+ */
+const LIVE_ACTIVITY_EXACT_TYPES: ReadonlySet<string> = new Set([
+  "agent.run",
+  "agent.step",
+  "agent.plan",
+  "agent.tool",
+  "agent.work",
+  "agent.idle",
+  "agent.status",
+  "agent.thinking",
+  "agent.consulting",
+  "agent.consulted",
+  "agent.consultation",
+  "agent.retrying",
+  "agent.browser.waiting",
+  "browser.handoff.updated",
+  "device_wait.updated",
+  "action_card.updated",
+]);
+
+const LIVE_ACTIVITY_PREFIXES = [
+  "run.",
+  "agent.run.",
+  "question.",
+  "approval.",
+  "notification.",
+  "secret.",
+  "mission.",
+] as const;
+
+export function isLiveActivityEvent(type: string): boolean {
+  if (!type) return false;
+  if (LIVE_ACTIVITY_EXACT_TYPES.has(type)) return true;
+  for (let i = 0; i < LIVE_ACTIVITY_PREFIXES.length; i++) {
+    if (type.startsWith(LIVE_ACTIVITY_PREFIXES[i] as string)) return true;
+  }
+  return false;
+}
+
 /** What the module takes as a state: every field, as the widget's `ContentState` decodes it. */
 export function nativeState(state: LiveActivityState): LiveActivityState {
   return {

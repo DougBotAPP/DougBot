@@ -96,7 +96,12 @@ export const SlideView = memo(function SlideView({
   );
 });
 
-function Part({
+/** Whether a slide shape renders as a single native `<View>` instead of an RNSVG `<Svg><G><Rect /></G></Svg>` tree. */
+export function isNativeRectShape(el: Pick<DrawElement, "type" | "style">): boolean {
+  return el.type === "shape" && (el.style?.shape ?? "rect") === "rect";
+}
+
+const Part = memo(function Part({
   el,
   k,
   theme,
@@ -152,14 +157,14 @@ function Part({
     case "line":
       return <LineBody el={el} k={k} theme={theme} />;
   }
-}
+});
 
 // ── Text ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const weightOf = (w: number): TextStyle["fontWeight"] => (w >= 700 ? "700" : w >= 600 ? "600" : "400");
 
 /** Rich text in a box, in the theme's look for its role: paragraphs, lists, levels and marks as the web draws them. */
-export function RichBlock({
+export const RichBlock = memo(function RichBlock({
   rich,
   look,
   k,
@@ -229,9 +234,19 @@ export function RichBlock({
       )}
     </View>
   );
-}
+});
 
-function TextBody({ el, k, theme, mode }: { el: DrawElement; k: number; theme: SlideTheme; mode: SlideMode }) {
+const TextBody = memo(function TextBody({
+  el,
+  k,
+  theme,
+  mode,
+}: {
+  el: DrawElement;
+  k: number;
+  theme: SlideTheme;
+  mode: SlideMode;
+}) {
   const { t } = useTranslation();
   const look = textLook(theme, el);
   const hint = mode === "edit" ? placeholderOf(el) : null;
@@ -244,7 +259,7 @@ function TextBody({ el, k, theme, mode }: { el: DrawElement; k: number; theme: S
       placeholderColor={theme.colors.muted}
     />
   );
-}
+});
 
 // ── Shapes and lines ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -299,14 +314,34 @@ function ShapePath({
   }
 }
 
-function ShapeBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
+const ShapeBody = memo(function ShapeBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
   const style = el.style ?? {};
   const fill = shapeFill(theme, style);
   const stroke = style.stroke && style.stroke !== "none" ? style.stroke : null;
   const width = stroke ? (style.strokeWidth ?? 4) : 0;
   const w = Math.max(1, el.w);
   const h = Math.max(1, el.h);
+  const kind = style.shape ?? "rect";
   const hasText = (el.text ?? []).some((p) => p.runs.some((r) => r.text));
+  if (isNativeRectShape(el)) {
+    const borderWidth = width > 0 ? width * k : 0;
+    const borderRadius = Math.min(style.radius ?? 0, w / 2, h / 2) * k;
+    return (
+      <>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: fill === "none" ? "transparent" : fill,
+              ...(stroke && borderWidth > 0 ? { borderWidth, borderColor: stroke } : {}),
+              ...(borderRadius > 0 ? { borderRadius } : {}),
+            },
+          ]}
+        />
+        {hasText ? <RichBlock rich={el.text ?? []} look={textLook(theme, el)} k={k} /> : null}
+      </>
+    );
+  }
   return (
     <>
       <Svg
@@ -317,15 +352,15 @@ function ShapeBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
         style={StyleSheet.absoluteFill}
       >
         <G fill={fill === "none" ? "none" : fill} stroke={stroke ?? "none"} strokeWidth={width} strokeLinejoin="round">
-          <ShapePath kind={style.shape ?? "rect"} w={w} h={h} inset={width / 2} radius={style.radius ?? 0} />
+          <ShapePath kind={kind} w={w} h={h} inset={width / 2} radius={style.radius ?? 0} />
         </G>
       </Svg>
       {hasText ? <RichBlock rich={el.text ?? []} look={textLook(theme, el)} k={k} /> : null}
     </>
   );
-}
+});
 
-function LineBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
+const LineBody = memo(function LineBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
   const style = el.style ?? {};
   const width = style.strokeWidth ?? 6;
   const color = style.stroke && style.stroke !== "none" ? style.stroke : theme.colors.text;
@@ -366,11 +401,11 @@ function LineBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTh
       </Svg>
     </View>
   );
-}
+});
 
 // ── Pictures, charts, tables ──────────────────────────────────────────────────────────────────────────────────────
 
-function ImageBody({
+const ImageBody = memo(function ImageBody({
   el,
   k,
   theme,
@@ -410,12 +445,12 @@ function ImageBody({
       ) : null}
     </View>
   );
-}
+});
 
 /** The chat's chart is drawn this many slide units per point, then scaled to the slide (the web's `CHART_ZOOM`). */
 const CHART_ZOOM = 2.4;
 
-function ChartBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
+const ChartBody = memo(function ChartBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
   const app = useTheme().colors;
   // The chart's words and lines in the theme's colors: a dark theme's chart reads on its slide whatever the app's.
   const colors = useMemo(
@@ -465,7 +500,7 @@ function ChartBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
       </View>
     </View>
   );
-}
+});
 
 /** A table's words in slide units: a bit smaller than body text, so a few rows fit (the web's `tableFontSize`). */
 export function tableFontSize(theme: SlideTheme, el: Pick<ElementView, "style" | "table">): number {
@@ -474,7 +509,7 @@ export function tableFontSize(theme: SlideTheme, el: Pick<ElementView, "style" |
   return Math.round(Math.max(18, Math.min(theme.sizes.body * 0.8, 36 - Math.max(0, rows - 6) * 1.5)));
 }
 
-function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
+const TableBody = memo(function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideTheme }) {
   const table = el.table;
   if (!table) return null;
   const size = tableFontSize(theme, el) * k;
@@ -522,7 +557,7 @@ function TableBody({ el, k, theme }: { el: DrawElement; k: number; theme: SlideT
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   slide: { overflow: "hidden" },

@@ -1,9 +1,16 @@
 import type { ArtifactDetail } from "@dougbot/client";
 import { Image } from "expo-image";
-import { useEffect, useId, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AccessibilityActionEvent, StyleSheet, View } from "react-native";
-import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  type PanGestureConfig,
+  type TapGestureConfig,
+  useExclusiveGestures,
+  usePanGesture,
+  useTapGesture,
+} from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
   type SharedValue,
@@ -32,12 +39,15 @@ const SIDE = 7;
 /** More pictures than this say "3 de 7" instead of dots. */
 const MAX_DOTS = 5;
 const SETTLE = { stiffness: 190, damping: 25, mass: 1 };
+/** Base dot width (6pt); active dot scales to 14pt via GPU `scaleX` with zero Yoga layout per frame. */
+const DOT_BASE = 6;
+const DOT_GROW_SCALE = 8 / DOT_BASE;
 
 /**
  * Two or more pictures in a message: a deck to swipe through, its dots under it. A tap opens the viewer at the
  * picture on top, and closing it brings the deck back on the one the person stopped at.
  */
-export function ImageStack({ images, width }: { images: StackImage[]; width: number }) {
+export const ImageStack = memo(function ImageStack({ images, width }: { images: StackImage[]; width: number }) {
   const { t } = useTranslation();
   const c = useColors();
   const reduced = useReducedMotion();
@@ -78,43 +88,50 @@ export function ImageStack({ images, width }: { images: StackImage[]; width: num
       },
     });
   };
+  const openRef = useRef(open);
+  openRef.current = open;
+  const openStable = useCallback((at: number) => openRef.current(at), []);
 
-  const settle = (target: number, velocity: number) => {
-    "worklet";
-    place.value = reduced
-      ? wrapPlace(target, count)
-      : withSpring(target, { ...SETTLE, velocity }, (done) => {
-          if (done) place.value = wrapPlace(target, count);
-        });
-  };
-
-  const pan = usePanGesture({
-    // Sideways only: a vertical drag stays the conversation's scroll.
-    activeOffsetX: [-12, 12],
-    failOffsetY: [-10, 10],
-    maxPointers: 1,
-    onActivate: () => {
-      "worklet";
-      cancelAnimation(place);
-      from.value = place.value;
-    },
-    onUpdate: (e) => {
-      "worklet";
-      place.value = from.value - e.translationX / per;
-    },
-    onDeactivate: (e) => {
-      "worklet";
-      const target = deckTarget(from.value, place.value, e.velocityX);
-      if (target !== Math.round(from.value)) scheduleOnRN(haptics.selection);
-      settle(target, -e.velocityX / per);
-    },
-  });
-  const tap = useTapGesture({
-    onDeactivate: (e) => {
-      "worklet";
-      if (!e.canceled) scheduleOnRN(open, deckIndex(place.value, count));
-    },
-  });
+  const panConfig = useMemo<PanGestureConfig>(
+    () => ({
+      // Sideways only: a vertical drag stays the conversation's scroll.
+      activeOffsetX: [-12, 12],
+      failOffsetY: [-10, 10],
+      maxPointers: 1,
+      onActivate: () => {
+        "worklet";
+        cancelAnimation(place);
+        from.value = place.value;
+      },
+      onUpdate: (e) => {
+        "worklet";
+        place.value = from.value - e.translationX / per;
+      },
+      onDeactivate: (e) => {
+        "worklet";
+        const target = deckTarget(from.value, place.value, e.velocityX);
+        if (target !== Math.round(from.value)) scheduleOnRN(haptics.selection);
+        const velocity = -e.velocityX / per;
+        place.value = reduced
+          ? wrapPlace(target, count)
+          : withSpring(target, { ...SETTLE, velocity }, (done) => {
+              if (done) place.value = wrapPlace(target, count);
+            });
+      },
+    }),
+    [place, from, per, reduced, count],
+  );
+  const tapConfig = useMemo<TapGestureConfig>(
+    () => ({
+      onDeactivate: (e) => {
+        "worklet";
+        if (!e.canceled) scheduleOnRN(openStable, deckIndex(place.value, count));
+      },
+    }),
+    [openStable, place, count],
+  );
+  const pan = usePanGesture(panConfig);
+  const tap = useTapGesture(tapConfig);
   const gesture = useExclusiveGestures(pan, tap);
 
   const turn = (by: number) => {
@@ -142,18 +159,12 @@ export function ImageStack({ images, width }: { images: StackImage[]; width: num
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]}
           onAccessibilityAction={onAction}
         >
-          {images.map((item, i) => (
-            <StackCard
-              key={item.file.id}
-              item={item}
-              index={i}
-              count={count}
-              size={size}
-              place={place}
-              // The pictures in sight, or the next to come into it.
-              near={wrapPlace(i - active, count) <= 3 || wrapPlace(active - i, count) <= 1}
-            />
-          ))}
+          {images.map((item, i) => {
+            // Only mount the pictures in sight or immediately next to come into view.
+            const near = wrapPlace(i - active, count) <= 3 || wrapPlace(active - i, count) <= 1;
+            if (!near) return null;
+            return <StackCard key={item.file.id} item={item} index={i} count={count} size={size} place={place} />;
+          })}
         </Animated.View>
       </GestureDetector>
       <View style={styles.dots} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -167,28 +178,26 @@ export function ImageStack({ images, width }: { images: StackImage[]; width: num
       </View>
     </View>
   );
-}
+});
 
-function StackCard({
+const StackCard = memo(function StackCard({
   item: { file, detail },
   index,
   count,
   size,
   place,
-  near,
 }: {
   item: StackImage;
   index: number;
   count: number;
   size: number;
   place: SharedValue<number>;
-  near: boolean;
 }) {
   const orgId = useOrgId();
   const c = useColors();
   const { shadows } = useTheme();
   const version = detail?.shownVersion ?? file.version;
-  const picture = useLightPicture(orgId, near ? file.id : null, version, "tile");
+  const picture = useLightPicture(orgId, file.id, version, "tile");
   const [failed, setFailed] = useState(false);
   const placed = useAnimatedStyle(() => {
     const s = deckCard(index, place.value, count, size);
@@ -228,10 +237,10 @@ function StackCard({
       </View>
     </Animated.View>
   );
-}
+});
 
-/** A dot that grows as its picture comes to the top, moving with the finger. */
-function Dot({
+/** A dot that grows as its picture comes to the top, moving with the finger via GPU transform only. */
+const Dot = memo(function Dot({
   index,
   count,
   place,
@@ -245,10 +254,10 @@ function Dot({
   const shape = useAnimatedStyle(() => {
     const away = wrapPlace(place.value - index, count);
     const near = Math.max(0, 1 - Math.min(away, count - away));
-    return { width: 6 + 8 * near, opacity: 0.22 + 0.78 * near };
+    return { opacity: 0.22 + 0.78 * near, transform: [{ scaleX: 1 + DOT_GROW_SCALE * near }] };
   });
   return <Animated.View style={[styles.dot, { backgroundColor: color }, shape]} />;
-}
+});
 
 const styles = StyleSheet.create({
   block: { marginTop: 8 },
@@ -270,7 +279,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  dots: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 20, marginTop: 8 },
-  dot: { height: 6, borderRadius: 3 },
+  dots: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 20, marginTop: 8 },
+  dot: { width: DOT_BASE, height: DOT_BASE, borderRadius: DOT_BASE / 2 },
   count: { fontWeight: "600" },
 });

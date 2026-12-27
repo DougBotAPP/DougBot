@@ -1,12 +1,12 @@
 import { entryLine, entryState } from "@dougbot/client/lib/agent-computer";
 import { computerName } from "@dougbot/client/lib/computer";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { IconButton } from "@/ui";
 import { openComputer } from "../computer/AgentComputerRow";
-import { useAgentComputer } from "../computer/useAgentComputer";
+import { type AgentComputerView, useAgentComputer } from "../computer/useAgentComputer";
 import { useDirectory } from "../shared/hooks";
 
 /**
@@ -23,12 +23,11 @@ export function useWatchableComputer(agentId: string) {
 /** The entry's states worth hearing on the button (the web's dot): someone is needed there, or it's in use. */
 const SAYS: ReadonlySet<string> = new Set(["needsYou", "needsOther", "working", "you", "other"]);
 
-/** What a screen reader hears with the DM header's computer entry (the web's dot), "" when nothing worth hearing. */
-export function useComputerSays(agentId: string) {
+/** Formats the screen-reader status line from an already-loaded `AgentComputerView` (no duplicate query observers). */
+export function useComputerSaysFor(view: AgentComputerView | null) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory();
-  const view = useWatchableComputer(agentId);
   const f = view?.facts;
   if (!f) return "";
   const entry = entryState(f);
@@ -45,13 +44,18 @@ export function useComputerSays(agentId: string) {
     : "";
 }
 
+/** What a screen reader hears with the DM header's computer entry (the web's dot), "" when nothing worth hearing. */
+export function useComputerSays(agentId: string) {
+  return useComputerSaysFor(useWatchableComputer(agentId));
+}
+
 /**
  * "Computador" in an agent's DM header, as the web's: for whoever may watch the agent's computer (the
  * profile's entry shows to the same people) once it has one, it opens it full screen. While the agent needs
  * someone there or works on it, a screen reader hears that too. `onShown` says whether it is drawn, so the bar's
  * pill keeps its room only while it is.
  */
-export function DmComputerButton({
+export const DmComputerButton = memo(function DmComputerButton({
   agentId,
   onOpen,
   onShown,
@@ -62,7 +66,7 @@ export function DmComputerButton({
 }) {
   const { t } = useTranslation();
   const view = useWatchableComputer(agentId);
-  const says = useComputerSays(agentId);
+  const says = useComputerSaysFor(view);
   const shown = Boolean(view);
   useEffect(() => {
     onShown?.(shown);
@@ -79,4 +83,4 @@ export function DmComputerButton({
       }}
     />
   );
-}
+});

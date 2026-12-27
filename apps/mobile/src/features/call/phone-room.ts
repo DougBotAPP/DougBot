@@ -12,7 +12,17 @@ import { type MediaStream, type MediaStreamTrack, mediaDevices, RTCPeerConnectio
 import { callActive } from "./active";
 import { PhoneLeg } from "./leg";
 import { levelsFromStats, TALKING_LEVEL } from "./logic";
+import type { CallAppStateLike } from "./phone-agent-call";
 import { type CallRoute, setCallRoute, startCallAudio, stopCallAudio } from "./route";
+
+function defaultAppState(): CallAppStateLike | null {
+  try {
+    const rn = require("react-native") as { AppState?: CallAppStateLike };
+    return rn?.AppState ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A voice room on the phone (docs/adr/doug-0006-live-voice.md, the phone app): the same rooms as the web. People reach
@@ -48,19 +58,41 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
   private tracks = new Map<string, Who>();
   private legs = new Map<string, PhoneLeg>();
   protected host: LiveHost | null = null;
+  private readingLevels = false;
+  private foreground = true;
+  private stopAppWatch: (() => void) | null = null;
 
-  constructor(protected readonly o: RoomOptions & { personName: (userId: string) => string | undefined }) {
+  constructor(
+    protected readonly o: RoomOptions & {
+      personName: (userId: string) => string | undefined;
+      appState?: CallAppStateLike | null;
+    },
+  ) {
     super();
   }
 
   // ── Start, join, leave ──
   async start(agentIds: string[], options: { topic?: string | null; invite?: string[] } = {}) {
     try {
-      this.mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
+      const mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
+      // Torn down while the microphone was opening: release the hardware mic stream and avoid taking call audio.
+      if (this.torn) {
+        for (const t of mic.getTracks()) t.stop();
+        mic.release?.();
+        return;
+      }
+      this.mic = mic;
       callActive.set(true);
       startCallAudio(this.state.route);
       const room = await this.join(agentIds, { topic: options.topic ?? null, phone: true });
+      if (this.torn) return;
       this.joined(room, options.invite, { startedAt: Date.parse(room.startedAt) || Date.now() });
+      const appState = this.o.appState !== undefined ? this.o.appState : defaultAppState();
+      this.foreground = !appState?.currentState || appState.currentState === "active";
+      const sub = appState?.addEventListener?.("change", (next) => {
+        this.foreground = next === "active";
+      });
+      this.stopAppWatch = sub ? () => sub.remove() : null;
       this.timers.push(setInterval(() => void this.readLevels(), LEVELS_MS));
       await this.applyRoom(room);
     } catch (error) {
@@ -289,36 +321,44 @@ export class PhoneRoom extends VoiceRoom<MediaStream, Peer, Description, PhoneRo
 
   // ── Sound levels ──
   private async readLevels() {
-    if (this.torn) return;
-    const reports: Record<string, unknown>[] = [];
-    const pcs = [...[...this.peers.values()].map((p) => p.pc), ...[...this.legs.values()].map((l) => l.pc)];
-    await Promise.all(
-      pcs.map(async (pc) => {
-        try {
-          const stats = (await pc.getStats()) as Map<string, Record<string, unknown>>;
-          for (const r of stats.values()) reports.push(r);
-        } catch {}
-      }),
-    );
-    const levels = levelsFromStats(reports, (id) => this.tracks.get(id) ?? null, `person:${this.o.me}`);
-    if (!this.state.micOn) levels.set(`person:${this.o.me}`, 0);
-    const next: Partial<Record<Who, number>> = {};
-    let changed = false;
-    for (const [who, level] of levels) {
-      const was = this.state.levels[who] ?? 0;
-      // Up at once, down slowly: the glow doesn't flicker between words.
-      const v = level > was ? level : was * 0.6;
-      next[who] = v;
-      if (Math.abs(v - was) > 0.04) changed = true;
+    if (this.torn || this.readingLevels || (!this.foreground && !this.hosting)) return;
+    this.readingLevels = true;
+    try {
+      const reports: Record<string, unknown>[] = [];
+      const pcs = [...[...this.peers.values()].map((p) => p.pc), ...[...this.legs.values()].map((l) => l.pc)];
+      await Promise.all(
+        pcs.map(async (pc) => {
+          try {
+            const stats = (await pc.getStats()) as Map<string, Record<string, unknown>>;
+            for (const r of stats.values()) reports.push(r);
+          } catch {}
+        }),
+      );
+      if (this.torn) return;
+      const levels = levelsFromStats(reports, (id) => this.tracks.get(id) ?? null, `person:${this.o.me}`);
+      if (!this.state.micOn) levels.set(`person:${this.o.me}`, 0);
+      const next: Partial<Record<Who, number>> = {};
+      let changed = false;
+      for (const [who, level] of levels) {
+        const was = this.state.levels[who] ?? 0;
+        // Up at once, down slowly: the glow doesn't flicker between words.
+        const v = level > was ? level : was * 0.6;
+        next[who] = v;
+        if (Math.abs(v - was) > 0.04) changed = true;
+      }
+      for (const who of Object.keys(this.state.levels) as Who[])
+        if (!(who in next) && (this.state.levels[who] ?? 0) > 0.04) changed = true;
+      if (changed) this.set({ levels: next });
+    } finally {
+      this.readingLevels = false;
     }
-    for (const who of Object.keys(this.state.levels) as Who[])
-      if (!(who in next) && (this.state.levels[who] ?? 0) > 0.04) changed = true;
-    if (changed) this.set({ levels: next });
   }
 
   protected teardown() {
     if (this.torn) return;
     this.torn = true;
+    this.stopAppWatch?.();
+    this.stopAppWatch = null;
     this.disconnect();
     for (const t of this.mic?.getTracks() ?? []) t.stop();
     this.mic?.release?.();

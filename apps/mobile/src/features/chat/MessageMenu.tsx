@@ -1,5 +1,5 @@
 import { type Href, Link } from "expo-router";
-import { type ComponentProps, memo, type ReactNode, useLayoutEffect, useState } from "react";
+import { type ComponentProps, memo, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 import { useHeldMenu } from "@/ui/held-menu";
@@ -20,6 +20,25 @@ export interface MenuItem {
 
 const noop = () => {};
 
+/** Stable signature of the rendered menu groups so `Actions` only pushes updates when the visible menu changes. */
+export function menuGroupsSignature(
+  groups: readonly (readonly Pick<MenuItem, "key" | "label" | "icon" | "destructive">[])[],
+): string {
+  let out = "";
+  for (let gi = 0; gi < groups.length; gi++) {
+    if (gi > 0) out += "\x1e";
+    const group = groups[gi];
+    if (!group) continue;
+    for (let ai = 0; ai < group.length; ai++) {
+      if (ai > 0) out += "\x1f";
+      const item = group[ai];
+      if (!item) continue;
+      out += `${item.key}\x1d${item.label}\x1d${item.icon ?? ""}\x1d${item.destructive ? "1" : "0"}`;
+    }
+  }
+  return out;
+}
+
 /** The reactions as one palette row, then the actions in groups: what `Link.Menu` holds for a message. */
 interface MenuContent {
   react: (emoji: string) => void;
@@ -27,8 +46,9 @@ interface MenuContent {
 }
 
 /**
- * The message's actions read while its row is held (`useMessageActions`: queries, mutations), handed up as they
- * change. Apart and memoized: what it hands up redraws the row's menu, never this again.
+ * The message's actions read while its row is held (`useMessageActions`: queries, mutations), handed up only when the
+ * visible menu groups change. Latest handlers live in a ref so unchanged re-renders trigger zero `setContent` commits
+ * while still running the freshest callbacks.
  */
 const Actions = memo(function Actions({
   context,
@@ -39,38 +59,46 @@ const Actions = memo(function Actions({
 }) {
   // The system closes its menu by itself: nothing to close before an action.
   const { react, groups } = useMessageActions(context, noop);
-  useLayoutEffect(() => {
-    onContent({
-      react,
-      groups: groups
-        .filter((g) => g.length > 0)
-        .map((g) =>
-          g.map((a) => ({
-            key: a.key,
-            label: a.label,
-            icon: a.symbol,
-            destructive: a.danger,
-            onPress: a.onPress ?? noop,
-          })),
-        ),
-    });
+  const latestRef = useRef<{ react: (emoji: string) => void; pressById: Map<string, () => void> }>({
+    react: noop,
+    pressById: new Map(),
   });
+  latestRef.current.react = react;
+  const pressById = new Map<string, () => void>();
+  const nextGroups: MenuItem[][] = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const group = groups[gi];
+    if (!group || group.length === 0) continue;
+    const groupIndex = nextGroups.length;
+    nextGroups.push(
+      group.map((a) => {
+        const id = `${groupIndex}:${a.key}`;
+        pressById.set(id, a.onPress ?? noop);
+        return {
+          key: a.key,
+          label: a.label,
+          icon: a.symbol,
+          destructive: a.danger,
+          onPress: () => latestRef.current.pressById.get(id)?.(),
+        };
+      }),
+    );
+  }
+  latestRef.current.pressById = pressById;
+  const stableReact = useCallback((emoji: string) => latestRef.current.react(emoji), []);
+  const sig = menuGroupsSignature(nextGroups);
+  const lastSigRef = useRef<string | null>(null);
+  const pendingRef = useRef<MenuItem[][]>(nextGroups);
+  pendingRef.current = nextGroups;
+  useLayoutEffect(() => {
+    if (lastSigRef.current === sig) return;
+    lastSigRef.current = sig;
+    onContent({ react: stableReact, groups: pendingRef.current });
+  }, [sig, onContent, stableReact]);
   return null;
 });
 
-/**
- * A message's row under the system's context menu (iOS), with the same actions as the app's sheet
- * (`useMessageActions`): hold it and the platform lifts the row, dims the rest and shows the reactions as a palette,
- * then the actions in groups. No tap goes anywhere: the row's own link is kept from navigating (`href` is the
- * message's own place), so the menu is the one thing the hold adds. Where the platform has no such menu (Android), the
- * row is handed back as it is and its long press opens the app's sheet.
- *
- * The actions are drawn when a finger lands on the row, half a second before the system asks for them, and not with
- * the row: about twenty native views each, they were a third of what opening a conversation drew and nobody saw them
- * (docs/adr/doug-0154-mobile-chat-fast-scroll.md, addendum of 2026-12-22). A screen reader opens the menu with no
- * touch, so with one on they are there from the start.
- */
-export function MessageMenuFor({
+const IosMessageMenuFor = memo(function IosMessageMenuFor({
   context,
   href,
   children,
@@ -82,7 +110,6 @@ export function MessageMenuFor({
   const { t } = useTranslation();
   const [held, hold] = useHeldMenu();
   const [content, setContent] = useState<MenuContent | null>(null);
-  if (Platform.OS !== "ios") return <>{children}</>;
   return (
     <View onTouchStart={hold}>
       <Link href={href as Href} asChild onPress={(e) => e.preventDefault()}>
@@ -117,4 +144,25 @@ export function MessageMenuFor({
       {held ? <Actions context={context} onContent={setContent} /> : null}
     </View>
   );
-}
+});
+
+/**
+ * A message's row under the system's context menu (iOS), with the same actions as the app's sheet
+ * (`useMessageActions`): hold it and the platform lifts the row, dims the rest and shows the reactions as a palette,
+ * then the actions in groups. No tap goes anywhere: the row's own link is kept from navigating (`href` is the
+ * message's own place), so the menu is the one thing the hold adds. Where the platform has no such menu (Android), the
+ * row is handed back as it is and its long press opens the app's sheet.
+ *
+ * The actions are drawn when a finger lands on the row, half a second before the system asks for them, and not with
+ * the row: about twenty native views each, they were a third of what opening a conversation drew and nobody saw them
+ * (docs/adr/doug-0154-mobile-chat-fast-scroll.md, addendum of 2026-12-22). A screen reader opens the menu with no
+ * touch, so with one on they are there from the start.
+ */
+export const MessageMenuFor = memo(function MessageMenuFor(props: {
+  context: MessageActionsContext;
+  href: string;
+  children: ReactNode;
+}) {
+  if (Platform.OS !== "ios") return <>{props.children}</>;
+  return <IosMessageMenuFor {...props} />;
+});
