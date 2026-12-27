@@ -37,22 +37,15 @@ built_at=$(git log -1 --format=%cI)
 # The Doug team's texts (docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03, and
 # docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). The Dockerfile decides what goes in; this asks the same
 # check first, so the run can say it where it is read.
-check_team_texts() {
-  if command -v bun >/dev/null 2>&1; then
-    bun packages/engine/scripts/doug-team-image.ts --check
-  else
-    docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
-      bun /engine/scripts/doug-team-image.ts --check
-  fi
-}
-
 no_team=""
 if [[ -s .doug-texts/texts.enc ]]; then
-  if ! verdict=$(check_team_texts <.doug-texts/texts.enc 2>&1); then
+  if ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
+    bun /engine/scripts/doug-team-image.ts --check <.doug-texts/texts.enc 2>&1); then
     no_team=".doug-texts/texts.enc was not accepted (${verdict##*$'\n'})"
   fi
 elif [[ -s .doug-texts/texts.json ]]; then
-  if ! verdict=$(check_team_texts <.doug-texts/texts.json 2>&1); then
+  if ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
+    bun /engine/scripts/doug-team-image.ts --check <.doug-texts/texts.json 2>&1); then
     no_team=".doug-texts/texts.json was not accepted (${verdict##*$'\n'})"
   fi
 else
