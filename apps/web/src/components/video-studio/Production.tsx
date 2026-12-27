@@ -209,7 +209,7 @@ function Master({
         )}
         <div className="vs-stack">
           <div>
-            <h2>
+            <h2 className="ac-captop">
               {pt ? "Vídeo principal" : "Main video"} · V{output.version}
             </h2>
             <span className="small muted">

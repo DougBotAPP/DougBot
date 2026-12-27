@@ -20712,6 +20712,18 @@
       "badWidth": "Diese Bildgröße ist nicht gültig.",
       "fileRemoved": "Die Datei dieser Version wurde entfernt.",
       "badTimeline": "Diese Zeitleiste des Schnitts ist nicht gültig.",
+      "generationFailed": "Die Erstellung ist fehlgeschlagen. Prüfe die Szene und versuche es erneut.",
+      "generationMismatch": "Der Beleg gehört zu einer anderen Erstellung. Prüfe vor dem nächsten Versuch dein Guthaben.",
+      "invalidOutput": "Das Storyboard der KI ist unvollständig. Lass es erneut erstellen.",
+      "invalidShot": "Prüfe Beschreibung und Dauer der Szene.",
+      "quoteChanged": "Die Szene oder der Preis hat sich geändert. Prüfe vor der Bestätigung den neuen Kostenvoranschlag.",
+      "unknownPrice": "Der Preis dieser Szene ist derzeit nicht verfügbar. Versuche es später erneut.",
+      "approvedScene": "Öffne die freigegebene Szene erneut, bevor du diesen Abschnitt änderst.",
+      "badArea": "Wähle einen Bereich innerhalb des Videobilds aus.",
+      "badFilm": "Prüfe den Videotitel, die Nummer des Teils und die Gesamtzahl der Teile.",
+      "badScenes": "Setze die Schnitte so, dass sie das gesamte Video ohne Lücken oder Überschneidungen abdecken.",
+      "duplicatePart": "Dieser Teil wird bereits geprüft. Sende den neuen Schnitt als weitere Version.",
+      "staleScenes": "Die Szenen haben sich geändert. Aktualisiere die Prüfung, bevor du fortfährst.",
       "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
     },
     "signature": {
