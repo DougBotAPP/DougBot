@@ -1,4 +1,4 @@
-import type { MediaModel, MediaQuote, MediaRequest, ZimMedia } from "@dougbot/adapters";
+import type { MediaModel, MediaQuote, MediaRef, MediaRequest, ZimMedia } from "@dougbot/adapters";
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { storedFileOfArtifact } from "./artifacts";
 import { UUID } from "./authority";
@@ -22,6 +22,7 @@ import {
   uploadMediaRef,
 } from "./media-generation";
 import { requireChangePermission } from "./organizations";
+import { mapConcurrent } from "./studio-project";
 
 export interface StudioShot {
   prompt: string;
@@ -165,8 +166,33 @@ async function referenceImage(deps: MediaDeps, orgId: string, userId: string, id
   return { bytes: object.body, version: file.version };
 }
 
+const QUOTE_CONCURRENCY = 8;
+
+interface PrepareContext {
+  zim: ZimMedia;
+  models: MediaModel[];
+  refs: Map<string, Promise<{ bytes: Uint8Array; version: number }>>;
+  uploads: Map<string, Promise<MediaRef>>;
+  signal?: AbortSignal;
+}
+
+function cached<V>(map: Map<string, Promise<V>>, key: string, load: () => Promise<V>): Promise<V> {
+  const existing = map.get(key);
+  if (existing) return existing;
+  const pending = load();
+  map.set(key, pending);
+  return pending;
+}
+
 /** Only the final candidate can need an upload. Quote and start with the very same token on the spending path. */
-async function prepare(deps: MediaDeps, orgId: string, userId: string, shot: StudioShot, approved?: StudioQuote) {
+async function prepare(
+  deps: MediaDeps,
+  orgId: string,
+  userId: string,
+  shot: StudioShot,
+  approved?: StudioQuote,
+  ctx?: PrepareContext,
+) {
   if (
     !shot.prompt.trim() ||
     shot.prompt.length > 4000 ||
@@ -179,10 +205,15 @@ async function prepare(deps: MediaDeps, orgId: string, userId: string, shot: Stu
     (shot.referenceId !== undefined && !UUID.test(shot.referenceId))
   )
     throw new ValidationError("Invalid video shot", "studio.invalid_shot");
-  const zim = await requireMediaWallet(deps);
-  const { models } = await mediaCatalog(zim, deps.db);
+  const zim = ctx?.zim ?? (await requireMediaWallet(deps));
+  const models = ctx?.models ?? (await mediaCatalog(zim, deps.db)).models;
   const { request, input, estimate } = choose(models, shot);
-  const image = shot.referenceId ? await referenceImage(deps, orgId, userId, shot.referenceId) : null;
+  const refId = shot.referenceId;
+  const image = refId
+    ? await (ctx
+        ? cached(ctx.refs, refId, () => referenceImage(deps, orgId, userId, refId))
+        : referenceImage(deps, orgId, userId, refId))
+    : null;
   const configuration = sha256(
     JSON.stringify([orgId, userId, request, input, shot.preference, shot.referenceId, image?.version]),
   );
@@ -200,11 +231,14 @@ async function prepare(deps: MediaDeps, orgId: string, userId: string, shot: Stu
   // A v2 price needs no reference upload until approval. Always check the live service immediately before spending.
   if (approved || !image || credits === null) {
     if (image) {
-      const token = await uploadMediaRef(deps, orgId, image.bytes);
+      const token = await (ctx && refId
+        ? cached(ctx.uploads, refId, () => uploadMediaRef(deps, orgId, image.bytes))
+        : uploadMediaRef(deps, orgId, image.bytes));
       if (token.kind !== "image" || !token.ref) throw new ValidationError("Image upload failed", "media.ref_type");
       if (input === "refs") request.refs = [token.ref];
       else request.firstFrame = token.ref;
     }
+    ctx?.signal?.throwIfAborted();
     const live = await zim.quote(request);
     if (!matches(request, live)) throw changed();
     credits = live.credits;
@@ -229,6 +263,37 @@ export async function quoteStudioShot(
 ): Promise<StudioQuote> {
   await requireChangePermission(deps.db, userId, orgId, "upload_files");
   return (await prepare(deps, orgId, userId, shot)).quote;
+}
+
+export async function quoteStudioShots(
+  deps: MediaDeps,
+  orgId: string,
+  userId: string,
+  shots: readonly StudioShot[],
+  signal?: AbortSignal,
+): Promise<StudioQuote[]> {
+  signal?.throwIfAborted();
+  await requireChangePermission(deps.db, userId, orgId, "upload_files");
+  if (!shots.length) return [];
+  signal?.throwIfAborted();
+  const zim = await requireMediaWallet(deps);
+  const { models } = await mediaCatalog(zim, deps.db);
+  const ctx: PrepareContext = {
+    zim,
+    models,
+    refs: new Map(),
+    uploads: new Map(),
+    signal,
+  };
+  return mapConcurrent(
+    shots,
+    QUOTE_CONCURRENCY,
+    async (shot) => {
+      signal?.throwIfAborted();
+      return (await prepare(deps, orgId, userId, shot, undefined, ctx)).quote;
+    },
+    signal,
+  );
 }
 
 type Result = { artifactId: string | null; generationId: string };
@@ -270,6 +335,7 @@ export async function produceStudioShot(
   shot: StudioShot,
   approved: StudioQuote,
   key: string,
+  knownId?: string,
 ): Promise<Result> {
   if (!key.trim() || !approved) throw changed();
   await requireChangePermission(deps.db, userId, orgId, "upload_files");
@@ -312,11 +378,25 @@ export async function produceStudioShot(
 
   async function resumeOrStart() {
     const media = schema.mediaGenerations;
-    const [existing] = await deps.db
-      .select()
-      .from(media)
-      .where(and(eq(media.orgId, orgId), sql`${media.options}->>'studioKey' = ${id}`))
-      .limit(1);
+    let existing: MediaRow | undefined;
+    if (knownId && UUID.test(knownId)) {
+      const [byId] = await deps.db
+        .select()
+        .from(media)
+        .where(and(eq(media.id, knownId), eq(media.orgId, orgId)))
+        .limit(1);
+      if (byId && "studioKey" in byId.options && byId.options.studioKey === id) {
+        existing = byId;
+      }
+    }
+    if (!existing) {
+      const [byKey] = await deps.db
+        .select()
+        .from(media)
+        .where(and(eq(media.orgId, orgId), sql`${media.options}->>'studioKey' = ${id}`))
+        .limit(1);
+      existing = byKey;
+    }
     if (existing) {
       verify(existing);
       return result(
