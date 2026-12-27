@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { modelProvider, ProviderError, parseCustomModel } from "@dougbot/providers";
 import type { Agent } from "./agents";
 import { enqueue } from "./outbox";
@@ -83,39 +83,52 @@ export async function keyLineGate(
     const [own] = await tx.select({ rank: rankSql, since: sinceSql }).from(agentRuns).where(eq(agentRuns.id, run.id));
     if (!own) return null;
     const person = Number(own.rank) === 0;
-    const [ahead] = await tx
-      .select({ at: outage("at").mapWith(Number) })
-      .from(agentRuns)
-      .where(
-        and(
-          inLine(run.orgId, line),
-          eq(agentRuns.status, "waiting_input"),
-          holdsPlace(now),
-          sql`${agentRuns.id} <> ${run.id}`,
-          sql`(${rankSql}, ${sinceSql}, ${agentRuns.id}) < (${own.rank}::int, ${own.since}::bigint, ${run.id}::uuid)`,
-        ),
-      )
-      .orderBy(rankSql, sinceSql, agentRuns.id)
-      .limit(1);
+    const cutoff = now - KEY_LINE_TRY_MS;
+    const [scan] = rowsOf<{ ahead_at: string | number | null; has_out: boolean }>(
+      await tx.execute(sql`
+        with candidates as materialized (
+          select
+            ${agentRuns.id} as id,
+            ${agentRuns.status} as status,
+            ${peopleSql} as people,
+            ${rankSql} as rank,
+            ${sinceSql} as since,
+            ${atSql} as at,
+            coalesce((${outage("triedAt")})::bigint, 0) as tried_at,
+            (${agentRuns.transcript}->>'waitingForBrain' is null) as no_brain_wait
+          from ${agentRuns}
+          where ${agentRuns.orgId} = ${run.orgId}
+            and ${agentRuns.status} in ('waiting_input', 'running')
+            and ${agentRuns.id} <> ${run.id}
+            and ${outage("line")} = ${line}
+        )
+        select
+          (
+            select c.at
+            from candidates c
+            where c.status = 'waiting_input'
+              and c.no_brain_wait
+              and c.at > ${cutoff}::bigint
+              and (c.rank, c.since, c.id) < (${own.rank}::int, ${own.since}::bigint, ${run.id}::uuid)
+            order by c.rank, c.since, c.id
+            limit 1
+          ) as ahead_at,
+          exists (
+            select 1
+            from candidates c
+            where c.tried_at > ${cutoff}::bigint
+              ${person ? sql`and c.people` : sql``}
+          ) as has_out
+      `),
+    );
     const later = async (retryAt: number) => {
       await setOutage(tx, run.id, "at", retryAt);
       return { retryAt };
     };
-    if (ahead) return later(Math.max(now, ahead.at || 0) + KEY_LINE_SPACING_MS);
-    const [out] = await tx
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          inLine(run.orgId, line),
-          inArray(agentRuns.status, ["waiting_input", "running"]),
-          sql`${agentRuns.id} <> ${run.id}`,
-          sql`coalesce((${outage("triedAt")})::bigint, 0) > ${now - KEY_LINE_TRY_MS}::bigint`,
-          person ? peopleSql : undefined,
-        ),
-      )
-      .limit(1);
-    if (out) return later(now + (person ? KEY_LINE_SPACING_MS : KEY_LINE_LOOK_MS));
+    if (scan && scan.ahead_at !== null && scan.ahead_at !== undefined) {
+      return later(Math.max(now, Number(scan.ahead_at) || 0) + KEY_LINE_SPACING_MS);
+    }
+    if (scan?.has_out) return later(now + (person ? KEY_LINE_SPACING_MS : KEY_LINE_LOOK_MS));
     await setOutage(tx, run.id, "triedAt", now);
     return null;
   });

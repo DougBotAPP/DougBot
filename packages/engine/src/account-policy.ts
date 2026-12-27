@@ -1,4 +1,4 @@
-import { type BrainEffort, isBrainEffort, type PlanUsage } from "@dougbot/adapters";
+import { type BrainEffort, isBrainEffort, type PlanUsage } from "@dougbot/adapters/machine-protocol";
 import type {
   AccountRunOrigin,
   AgentBrainChain,
@@ -7,7 +7,7 @@ import type {
   MachineAccountRole,
 } from "@dougbot/db";
 import { ACCOUNT_RUN_ORIGINS, MACHINE_ACCOUNT_ROLES } from "@dougbot/db";
-import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
+import { AUTO_MODEL, isAutoModel } from "@dougbot/providers/catalog";
 import { blockingWindow, ownPoolModel, planState, usageForModel } from "@dougbot/ui/plan-state";
 import { BRAIN_KINDS, type BrainKind } from "./brains/types";
 import { ValidationError } from "./errors";

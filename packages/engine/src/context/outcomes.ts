@@ -2,7 +2,9 @@ import { and, type Database, desc, type Executor, eq, gte, inArray, or, schema }
 
 const { outcomes } = schema;
 
-export type Outcome = typeof outcomes.$inferSelect;
+export type Outcome = Omit<typeof outcomes.$inferSelect, "details"> & {
+  details?: Record<string, unknown>;
+};
 
 /**
  * Kinds of ground truth we record about agent actions. Positive and negative
@@ -85,7 +87,21 @@ export async function outcomesForThread(
   input: { threadRootId: string; agentIds: string[]; since: Date; limit?: number },
 ) {
   return db
-    .select()
+    .select({
+      id: outcomes.id,
+      orgId: outcomes.orgId,
+      agentId: outcomes.agentId,
+      runId: outcomes.runId,
+      stepSeq: outcomes.stepSeq,
+      kind: outcomes.kind,
+      polarity: outcomes.polarity,
+      subject: outcomes.subject,
+      summary: outcomes.summary,
+      source: outcomes.source,
+      channelId: outcomes.channelId,
+      threadRootId: outcomes.threadRootId,
+      createdAt: outcomes.createdAt,
+    })
     .from(outcomes)
     .where(
       and(

@@ -76,7 +76,7 @@ export function appResourceOf(resource: unknown, expected?: string): McpAppResou
     if (resource.blob.length > Math.ceil(MCP_APP_LIMITS.htmlBytes / 3) * 4 + 4) return null;
     html = Buffer.from(resource.blob, "base64").toString("utf8");
   }
-  if (html === null || html.length > MCP_APP_LIMITS.htmlBytes || !html.trim()) return null;
+  if (html === null || html.length > MCP_APP_LIMITS.htmlBytes || !/\S/.test(html)) return null;
   return utf8Bytes(html) > MCP_APP_LIMITS.htmlBytes ? null : { uri, html };
 }
 
@@ -154,7 +154,8 @@ async function readsAlone(db: Database, orgId: string, channelId: string, person
     .select({ userId: channelMembers.userId, kind: channels.kind })
     .from(channelMembers)
     .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId), isNotNull(channelMembers.userId)));
+    .where(and(eq(channels.orgId, orgId), eq(channels.id, channelId), isNotNull(channelMembers.userId)))
+    .limit(2);
   return people.length === 1 && people[0]?.kind === "dm" && people[0].userId === personId;
 }
 
@@ -177,15 +178,18 @@ export function createMcpAppCards(deps: {
     const { artifacts } = deps;
     // A background run speaks only through `hand_off`: nothing of its room is on a reply.
     if (!artifacts || !ctx.runId || ctx.background) return null;
-    const n = kept.get(ctx.runId) ?? 0;
-    if (n >= MCP_APP_CARDS_PER_RUN) return null;
-    kept.delete(ctx.runId);
-    kept.set(ctx.runId, n + 1);
-    if (kept.size > 500) kept.delete(kept.keys().next().value as string);
+    if ((kept.get(ctx.runId) ?? 0) >= MCP_APP_CARDS_PER_RUN) return null;
+    let reserved = false;
     try {
       const place = await personCardPlace(ctx.db, ctx);
       // A card shows the whole answer: from a person's own connection, only where that person alone reads it.
       if (ownerUserId && !(await readsAlone(ctx.db, ctx.orgId, place.channelId, ownerUserId))) return null;
+      const n = kept.get(ctx.runId) ?? 0;
+      if (n >= MCP_APP_CARDS_PER_RUN) return null;
+      kept.delete(ctx.runId);
+      kept.set(ctx.runId, n + 1);
+      if (kept.size > 500) kept.delete(kept.keys().next().value as string);
+      reserved = true;
       const { html, app } = mcpAppOf(call);
       const saved = await createMcpAppArtifact(
         { ...artifacts, db: ctx.db },
@@ -201,6 +205,11 @@ export function createMcpAppCards(deps: {
       );
       return { id: saved.id, version: saved.version, title: saved.title };
     } catch (error) {
+      if (reserved) {
+        const cur = kept.get(ctx.runId) ?? 0;
+        if (cur <= 1) kept.delete(ctx.runId);
+        else kept.set(ctx.runId, cur - 1);
+      }
       deps.log?.warn("connector view not kept", {
         orgId: ctx.orgId,
         agentId: ctx.agentId,

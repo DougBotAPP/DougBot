@@ -111,10 +111,15 @@ export async function drawOnPlan(
       why: `No ${name} account is signed in for you on a connected computer. Its owner connects one in Contas de IA.`,
     };
   }
+  if (input.signal?.aborted) return { ok: false, why: "Canceled." };
+  const uniqueMachineIds = [...new Set(seats.map((s) => s.machineId))];
+  const statuses = new Map(
+    await Promise.all(uniqueMachineIds.map(async (id) => [id, await machines.status(id).catch(() => null)] as const)),
+  );
   let why = `The computer with the ${name} account is offline.`;
   for (const seat of seats) {
     if (input.signal?.aborted) return { ok: false, why: "Canceled." };
-    const status = await machines.status(seat.machineId).catch(() => null);
+    const status = statuses.get(seat.machineId) ?? null;
     if (!status?.online || status.paused) continue;
     if (status.protocol < PLAN_IMAGE_PROTOCOL || (kind === "antigravity" && status.protocol < GEMINI_ROUTE_PROTOCOL)) {
       why = `The computer ${status.name} needs a runner update to draw pictures on ${name}.`;
@@ -160,9 +165,10 @@ export async function drawOnPlan(
         outputTokens: Math.max(0, Math.round(reply.usage?.output ?? 0)),
         cacheReadTokens: Math.max(0, Math.round(reply.usage?.cacheRead ?? 0)),
       }).catch(() => null);
+      const buf = Buffer.from(reply.image.base64, "base64");
       return {
         ok: true,
-        bytes: new Uint8Array(Buffer.from(reply.image.base64, "base64")),
+        bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
         contentType: reply.image.contentType,
         model: reply.model,
         seat,

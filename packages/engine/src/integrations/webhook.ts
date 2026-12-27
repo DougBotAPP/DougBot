@@ -34,20 +34,30 @@ export function signWebhook(secret: string, id: string, body: string, nowMs = Da
  * on the app for its settings page. Nothing the endpoint answers is read.
  */
 export async function deliverToApp(deps: WebhookDeliveryDeps, orgId: string, appId: string, messageId: string) {
-  const [app] = await deps.db
-    .select()
-    .from(integrationApps)
-    .where(and(eq(integrationApps.orgId, orgId), eq(integrationApps.id, appId)));
-  if (!app?.webhookUrl || !app.tokenHash) return;
-  const message = await appMessageById(deps.db, orgId, messageId);
-  if (!message) return;
-  const [still] = await deps.db
-    .select({ id: integrationAppChannels.channelId })
-    .from(integrationAppChannels)
-    .where(and(eq(integrationAppChannels.appId, appId), eq(integrationAppChannels.channelId, message.channel_id)));
-  if (!still) return;
-  const secret = await webhookSecretOf(deps.keyWrappers, app);
-  if (!secret) return;
+  const [[app], message] = await Promise.all([
+    deps.db
+      .select({
+        id: integrationApps.id,
+        orgId: integrationApps.orgId,
+        webhookUrl: integrationApps.webhookUrl,
+        tokenHash: integrationApps.tokenHash,
+        webhookSecretCiphertext: integrationApps.webhookSecretCiphertext,
+        webhookWrappedDataKey: integrationApps.webhookWrappedDataKey,
+        webhookKekId: integrationApps.webhookKekId,
+      })
+      .from(integrationApps)
+      .where(and(eq(integrationApps.orgId, orgId), eq(integrationApps.id, appId))),
+    appMessageById(deps.db, orgId, messageId),
+  ]);
+  if (!app?.webhookUrl || !app.tokenHash || !message) return;
+  const [[still], secret] = await Promise.all([
+    deps.db
+      .select({ id: integrationAppChannels.channelId })
+      .from(integrationAppChannels)
+      .where(and(eq(integrationAppChannels.appId, appId), eq(integrationAppChannels.channelId, message.channel_id))),
+    webhookSecretOf(deps.keyWrappers, app as Parameters<typeof webhookSecretOf>[1]),
+  ]);
+  if (!still || !secret) return;
   const body = JSON.stringify({ type: "message.created", app_id: appId, message });
   const record = (error: string | null) =>
     deps.db

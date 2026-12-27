@@ -1,4 +1,9 @@
-import { type AuthMethod, CLAUDE_AUTH_PROTOCOL, type ClaudeLoginMethod, claudeLoginMethodsOf } from "@dougbot/adapters";
+import {
+  type AuthMethod,
+  CLAUDE_AUTH_PROTOCOL,
+  type ClaudeLoginMethod,
+  claudeLoginMethodsOf,
+} from "@dougbot/adapters/machine-protocol";
 import { and, asc, count, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { ValidationError } from "./errors";

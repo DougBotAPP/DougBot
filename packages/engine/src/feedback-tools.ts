@@ -1,5 +1,6 @@
 import type { RateLimiter } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
+import { getAgentCached } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { FEEDBACK_MAX, FEEDBACK_PER_HOUR, isFeedbackRelay, queueFeedback } from "./feedback";
 import {
@@ -14,7 +15,7 @@ import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
-const { agents, users } = schema;
+const { users } = schema;
 
 export const SEND_FEEDBACK_TOOL = "send_feedback";
 
@@ -40,7 +41,7 @@ export function createFeedbackToolSource(deps: {
   const reader = isFeedbackRelay(deps.to) ? "the DougBot team, who make this app" : "whoever runs this server";
   const tool: ToolDefinition = {
     name: SEND_FEEDBACK_TOOL,
-    description: `Send the person's feedback about this app itself (a bug, something confusing, an idea) to ${reader}, by email in their name, only when they ask you to ('manda um feedback dizendo…', 'report this bug for me'). \`text\`: what they want said, in their words and language, plus what you saw yourself that helps whoever reads it (what was being done, the error as it appeared). Nothing from the conversation they didn't ask to send. They read it on a card and approve it before it goes.`,
+    description: `Send the person's feedback about this app to ${reader} by email in their name, ONLY when asked. \`text\`: their feedback in their language plus observed context/error; nothing unrequested from chat. Requires their approval card.`,
     scope: "",
     sensitive: true,
     inputSchema: {
@@ -74,11 +75,13 @@ export function createFeedbackToolSource(deps: {
       const text = typeof input.text === "string" ? input.text.trim() : "";
       if (!text) return { content: "Give the feedback in `text`.", isError: true };
       const person = await personBehindCall(ctx);
-      const member = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
-      const [user] = person
-        ? await ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, person))
-        : [];
-      if (!person || !member || !user) {
+      if (!person) return { content: NOBODY, isError: true };
+      const [member, [user], agent] = await Promise.all([
+        getMembership(ctx.db, person, ctx.orgId),
+        ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, person)),
+        getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+      ]);
+      if (!member || !user) {
         return { content: NOBODY, isError: true };
       }
       if (deps.rateLimiter && !(await deps.rateLimiter.consume(`feedback:${person}`, FEEDBACK_PER_HOUR)).allowed) {
@@ -87,10 +90,6 @@ export function createFeedbackToolSource(deps: {
           isError: true,
         };
       }
-      const [agent] = await ctx.db
-        .select({ name: agents.name, handle: agents.handle })
-        .from(agents)
-        .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
       await queueFeedback(ctx.db, {
         orgId: ctx.orgId,
         // One email per call: the same call run again (a retry) goes once.
@@ -122,7 +121,7 @@ export function createFeedbackToolSource(deps: {
    */
   const offer: ToolDefinition = {
     name: OFFER_FEEDBACK_TOOL,
-    description: `Offer, on your own initiative, to report a problem with this app itself to ${reader}: a row under your reply with the report, which the person sends with one click or dismisses; nothing waits on it. Only when the app really failed: one of its own tools broke with an internal error, your browser or desktop crashed, you went in circles on the same app error, or the person complains that something of the app doesn't work and what you see confirms it. Never for an outside service's failure, a limit, a missing permission or setting, or your own mistake. \`summary\`: the problem in a few words, in their language, no capital letter and no period ('the browser closed while opening a page'). \`text\`: the report in their language: what was being done, what happened as it appeared, when; nothing else from the conversation. Still answer them as well as you can, and don't ask in words whether to send it: the row asks.`,
+    description: `Proactively offer a 1-click row to report a problem with this app to ${reader} (non-blocking). ONLY for real app failures (internal tool error, browser/desktop crash, repeated app error, confirmed app bug); never for external services, limits, missing permissions/settings, or your mistakes. \`summary\`: short lowercase phrase in their language, no period. \`text\`: action, exact error, when; nothing else. Don't ask in chat whether to send.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -141,18 +140,27 @@ export function createFeedbackToolSource(deps: {
       if (!summary || !text)
         return { content: "Give the problem in `summary` and the report in `text`.", isError: true };
       const person = await personBehindCall(ctx);
-      const member = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
-      if (!person || !member) {
+      if (!person) {
         return {
           content: "A report goes in a person's name, and nobody is behind this run: nothing was offered.",
           isError: true,
         };
       }
-      const refusal = await feedbackOfferRefusal(ctx.db, {
-        orgId: ctx.orgId,
-        channelId: ctx.channelId,
-        userId: person,
-      });
+      const [member, refusal, auto] = await Promise.all([
+        getMembership(ctx.db, person, ctx.orgId),
+        feedbackOfferRefusal(ctx.db, {
+          orgId: ctx.orgId,
+          channelId: ctx.channelId,
+          userId: person,
+        }),
+        feedbackAutoOf(ctx.db, ctx.orgId, person),
+      ]);
+      if (!member) {
+        return {
+          content: "A report goes in a person's name, and nobody is behind this run: nothing was offered.",
+          isError: true,
+        };
+      }
       if (refusal) return { content: refusal, isError: true };
       const pending: PendingFeedbackOffer = {
         view: {
@@ -165,17 +173,13 @@ export function createFeedbackToolSource(deps: {
       };
       // "Always send": it goes with the reply, while they are within their hour's ten; past it, the row asks.
       if (
-        (await feedbackAutoOf(ctx.db, ctx.orgId, person)) &&
+        auto &&
         (!deps.rateLimiter || (await deps.rateLimiter.consume(`feedback:${person}`, FEEDBACK_PER_HOUR)).allowed)
       ) {
-        const [user] = await ctx.db
-          .select({ name: users.name, email: users.email })
-          .from(users)
-          .where(eq(users.id, person));
-        const [agent] = await ctx.db
-          .select({ name: agents.name, handle: agents.handle })
-          .from(agents)
-          .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
+        const [[user], agent] = await Promise.all([
+          ctx.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, person)),
+          getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
+        ]);
         if (user) {
           pending.view = { ...pending.view, state: "sent", auto: true, decidedAt: new Date().toISOString() };
           pending.send = agentFeedback({
@@ -184,7 +188,7 @@ export function createFeedbackToolSource(deps: {
             user,
             orgName: member.orgName,
             role: member.role,
-            agent,
+            agent: agent ?? undefined,
             text: pending.view.text,
             how: "on its own; they chose to always send these",
           });

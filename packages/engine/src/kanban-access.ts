@@ -75,13 +75,10 @@ export async function cleanBoardAudience(
   };
 }
 
-/** Which role ids a user holds in this org. */
+/** Which role ids a user holds in this org (hits `caches.membership` on warm reads). */
 async function userRoleIdsOf(db: Executor, orgId: string, userId: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ roleId: organizationMemberRoles.roleId })
-    .from(organizationMemberRoles)
-    .where(and(eq(organizationMemberRoles.orgId, orgId), eq(organizationMemberRoles.userId, userId)));
-  return new Set(rows.map((r) => r.roleId));
+  const membership = await getMembership(db, userId, orgId);
+  return new Set(membership?.roleIds ?? []);
 }
 
 export async function canSeeBoardRow(
@@ -142,10 +139,12 @@ export async function visibleBoardIdsFor(db: Executor, actor: KanbanActor, orgId
 }
 
 export async function requireBoardAccess(db: Executor, actor: KanbanActor, board: BoardPrivacyRow): Promise<void> {
+  let prefetchedRoles: Set<string> | undefined;
   if (actor.type === "person") {
-    await requireActiveMembership(db, actor.userId, board.orgId);
+    const membership = await requireActiveMembership(db, actor.userId, board.orgId);
+    prefetchedRoles = new Set(membership.roleIds);
   }
-  if (!(await canSeeBoardRow(db, actor, board))) {
+  if (!(await canSeeBoardRow(db, actor, board, prefetchedRoles))) {
     throw new ForbiddenError("You do not have access to this board", "board_access_denied");
   }
 }
@@ -154,9 +153,9 @@ export async function canManageBoardAccess(db: Executor, actor: KanbanActor, boa
   const uid = actorUserId(actor);
   if (!uid) return false;
   if (board.createdByType === "person" && board.createdById === uid) return true;
-  if (!(await canSeeBoardRow(db, actor, board))) return false;
   const membership = await getMembership(db, uid, board.orgId);
   if (!membership) return false;
+  if (!(await canSeeBoardRow(db, actor, board, new Set(membership.roleIds)))) return false;
   return membership.role === "owner" || can(membership, "administrator");
 }
 
@@ -199,8 +198,19 @@ export async function boardReadersAmong(db: Executor, boardId: string, userIds: 
   if (memberIds.length === 0) return [];
   if (board.audienceMode === "everyone") return memberIds;
 
+  const allowedUsers = new Set(board.audienceUserIds);
+  if (board.audienceMode === "owner") {
+    return memberIds.filter((uid) => {
+      if (board.createdByType === "person" && board.createdById === uid) return true;
+      return board.createdByType !== "person" && allowedUsers.has(uid);
+    });
+  }
+
+  const remainingMemberIds = memberIds.filter(
+    (uid) => !(board.createdByType === "person" && board.createdById === uid) && !allowedUsers.has(uid),
+  );
   const roleHolders =
-    board.audienceMode === "people" && board.audienceRoleIds.length > 0
+    board.audienceMode === "people" && board.audienceRoleIds.length > 0 && remainingMemberIds.length > 0
       ? new Set(
           (
             await db
@@ -209,7 +219,7 @@ export async function boardReadersAmong(db: Executor, boardId: string, userIds: 
               .where(
                 and(
                   eq(organizationMemberRoles.orgId, board.orgId),
-                  inArray(organizationMemberRoles.userId, memberIds),
+                  inArray(organizationMemberRoles.userId, remainingMemberIds),
                   inArray(organizationMemberRoles.roleId, board.audienceRoleIds),
                 ),
               )
@@ -219,9 +229,6 @@ export async function boardReadersAmong(db: Executor, boardId: string, userIds: 
 
   return memberIds.filter((uid) => {
     if (board.createdByType === "person" && board.createdById === uid) return true;
-    if (board.audienceMode === "owner") {
-      return board.createdByType !== "person" && board.audienceUserIds.includes(uid);
-    }
-    return board.audienceUserIds.includes(uid) || roleHolders.has(uid);
+    return allowedUsers.has(uid) || roleHolders.has(uid);
   });
 }

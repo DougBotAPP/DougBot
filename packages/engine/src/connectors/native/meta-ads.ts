@@ -77,18 +77,18 @@ const objectId = (v: unknown) => {
   return raw;
 };
 
-const accountInput = { type: "string", description: "The ad account, act_<number> (list_ad_accounts)." } as const;
+const accountInput = { type: "string", description: "act_<id> (list_ad_accounts)." } as const;
 const idInput = {
   type: "string",
   pattern: "^[0-9]{1,30}$",
-  description: "A campaign's, ad set's or ad's id.",
+  description: "Object id.",
 } as const;
-const limitInput = { type: "integer", minimum: 1, maximum: 50, description: "How many (default 10)." } as const;
+const limitInput = { type: "integer", minimum: 1, maximum: 50, description: "Max items (default 10)." } as const;
 const nameInput = { type: "string", minLength: 1, maxLength: 400 } as const;
 const moneyInput = {
   type: "integer",
   minimum: 100,
-  description: "In the ad account's currency's smallest unit (cents): 5000 is 50.00.",
+  description: "Cents (5000 = 50.00).",
 } as const;
 
 const list = (path: string, fields: string) => async (input: Record<string, unknown>, call: NativeCall) => {
@@ -106,17 +106,17 @@ const created = (what: string, answer: { id?: string }) => ({
 
 const tools: Record<string, NativeTool> = {
   list_ad_accounts: {
-    description: "The ad accounts this connection reaches: id (act_…), name, status, currency and amount spent.",
+    description: "List accessible ad accounts (id, name, status, currency, spend).",
     input: { properties: { limit: limitInput } },
     run: list("/me/adaccounts", "id,name,account_status,currency,amount_spent,timezone_name"),
   },
   list_campaigns: {
-    description: "An ad account's campaigns, with status and budgets.",
+    description: "List campaigns for an ad account.",
     input: { properties: { account: accountInput, limit: limitInput }, required: ["account"] },
     run: (input, call) => list(`/${account(input.account)}/campaigns`, CAMPAIGN_FIELDS)(input, call),
   },
   list_ad_sets: {
-    description: "The ad sets of an ad account, or of one campaign (campaign_id).",
+    description: "List ad sets for an account or campaign_id.",
     input: {
       properties: { account: accountInput, campaign_id: idInput, limit: limitInput },
       required: ["account"],
@@ -128,7 +128,7 @@ const tools: Record<string, NativeTool> = {
       )(input, call),
   },
   list_ads: {
-    description: "The ads of an ad account, or of one ad set (adset_id).",
+    description: "List ads for an account or adset_id.",
     input: { properties: { account: accountInput, adset_id: idInput, limit: limitInput }, required: ["account"] },
     run: (input, call) =>
       list(input.adset_id ? `/${objectId(input.adset_id)}/ads` : `/${account(input.account)}/ads`, AD_FIELDS)(
@@ -137,16 +137,15 @@ const tools: Record<string, NativeTool> = {
       ),
   },
   get_insights: {
-    description:
-      "Results of an ad account, campaign, ad set or ad: spend, impressions, reach, clicks, CTR, CPC and actions, for a period (date_preset: today, yesterday, last_7d, last_30d, this_month, last_month, maximum).",
+    description: "Fetch spend, impressions, reach, clicks, CTR, CPC, and actions.",
     input: {
       properties: {
-        id: { type: "string", description: "act_<number>, or a campaign's, ad set's or ad's id." },
+        id: { type: "string", description: "act_<id> or object id." },
         date_preset: {
           type: "string",
           enum: ["today", "yesterday", "last_7d", "last_30d", "this_month", "last_month", "maximum"],
         },
-        level: { type: "string", enum: ["account", "campaign", "adset", "ad"], description: "Break it down by." },
+        level: { type: "string", enum: ["account", "campaign", "adset", "ad"], description: "Breakdown level." },
       },
       required: ["id"],
     },
@@ -164,7 +163,7 @@ const tools: Record<string, NativeTool> = {
   },
   create_campaign: {
     description:
-      "Create a campaign, paused. objective: OUTCOME_AWARENESS, OUTCOME_TRAFFIC, OUTCOME_ENGAGEMENT, OUTCOME_LEADS, OUTCOME_APP_PROMOTION or OUTCOME_SALES. special_ad_categories only when it is about credit, employment, housing or politics.",
+      "Create a paused campaign. Set special_ad_categories only for credit, employment, housing, or politics.",
     input: {
       properties: {
         account: accountInput,
@@ -205,7 +204,7 @@ const tools: Record<string, NativeTool> = {
   },
   create_ad_set: {
     description:
-      'Create an ad set in a campaign, paused, with its budget (daily or lifetime, in cents), optimization goal, billing event and targeting (Meta\'s targeting object, e.g. {"geo_locations":{"countries":["BR"]},"age_min":18}).',
+      'Create a paused ad set with budget (cents), goal, billing, and Meta targeting (e.g. {"geo_locations":{"countries":["BR"]},"age_min":18}).',
     input: {
       properties: {
         account: accountInput,
@@ -215,12 +214,12 @@ const tools: Record<string, NativeTool> = {
         lifetime_budget: moneyInput,
         optimization_goal: {
           type: "string",
-          description: "LINK_CLICKS, REACH, IMPRESSIONS, LANDING_PAGE_VIEWS, LEAD_GENERATION, OFFSITE_CONVERSIONS…",
+          description: "e.g. LINK_CLICKS, REACH, IMPRESSIONS, LEAD_GENERATION, OFFSITE_CONVERSIONS.",
         },
-        billing_event: { type: "string", description: "IMPRESSIONS (the usual) or LINK_CLICKS." },
+        billing_event: { type: "string", description: "IMPRESSIONS or LINK_CLICKS." },
         targeting: { type: "object" },
         start_time: { type: "string", description: "ISO 8601." },
-        end_time: { type: "string", description: "ISO 8601 (needed with lifetime_budget)." },
+        end_time: { type: "string", description: "ISO 8601 (required for lifetime_budget)." },
       },
       required: ["account", "campaign_id", "name", "optimization_goal", "billing_event", "targeting"],
     },
@@ -248,8 +247,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   create_ad: {
-    description:
-      "Create an ad in an ad set, paused, from an existing creative (creative_id) or a new one (creative: Meta's ad creative object, e.g. with object_story_spec).",
+    description: "Create a paused ad from creative_id or Meta creative object (e.g. object_story_spec).",
     input: {
       properties: {
         account: accountInput,
@@ -274,10 +272,9 @@ const tools: Record<string, NativeTool> = {
     },
   },
   update: {
-    description:
-      "Change a campaign's, ad set's or ad's name, targeting, creative, optimization goal, bid strategy or dates. Never its status or budget: those are pause, activate and set_budget.",
+    description: "Update name, targeting, creative, optimization_goal, bid_strategy, or dates (not status/budget).",
     input: {
-      properties: { id: idInput, fields: { type: "object", description: "What to change." } },
+      properties: { id: idInput, fields: { type: "object", description: "Fields to update." } },
       required: ["id", "fields"],
     },
     async run(input, call) {
@@ -294,7 +291,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   pause: {
-    description: "Pause a campaign, ad set or ad: it stops spending.",
+    description: "Pause a campaign, ad set, or ad.",
     input: { properties: { id: idInput }, required: ["id"] },
     async run(input, call) {
       await adsCall(call, "POST", `/${objectId(input.id)}`, { status: "PAUSED" }, true);
@@ -302,7 +299,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   activate: {
-    description: "Turn on a campaign, ad set or ad: it starts spending. Asks a person every time.",
+    description: "Activate a campaign, ad set, or ad (starts spending; requires approval).",
     input: { properties: { id: idInput }, required: ["id"] },
     async run(input, call) {
       await adsCall(call, "POST", `/${objectId(input.id)}`, { status: "ACTIVE" }, true);
@@ -310,8 +307,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   set_budget: {
-    description:
-      "Set a campaign's or ad set's daily or lifetime budget, in cents. Asks a person every time; Meta allows 4 budget changes an hour per ad set.",
+    description: "Set daily or lifetime budget in cents (requires approval; max 4/h per ad set).",
     input: {
       properties: { id: idInput, daily_budget: moneyInput, lifetime_budget: moneyInput },
       required: ["id"],
@@ -331,7 +327,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   archive: {
-    description: "Archive a campaign, ad set or ad: it stops and leaves the lists, its results kept.",
+    description: "Archive a campaign, ad set, or ad (keeps results).",
     input: { properties: { id: idInput }, required: ["id"] },
     async run(input, call) {
       await adsCall(call, "POST", `/${objectId(input.id)}`, { status: "ARCHIVED" }, true);
@@ -339,7 +335,7 @@ const tools: Record<string, NativeTool> = {
     },
   },
   delete: {
-    description: "Delete a campaign, ad set or ad. It can't be undone.",
+    description: "Permanently delete a campaign, ad set, or ad.",
     input: { properties: { id: idInput }, required: ["id"] },
     async run(input, call) {
       await adsCall(call, "DELETE", `/${objectId(input.id)}`, {}, true);

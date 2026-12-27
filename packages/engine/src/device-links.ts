@@ -184,30 +184,19 @@ export async function startLinkedDeviceCode(
     .from(users)
     .innerJoin(organizations, eq(organizations.id, link.orgId))
     .where(eq(users.id, link.createdByUserId));
-  await notifyDeviceJoinRequest(deps, joinRequestOf(request), {
-    orgId: link.orgId,
-    orgName: who?.org ?? "",
-    makerId: link.createdByUserId,
-    facts: [OS_WORDS[request.os], request.requesterIp, request.approxLocation].filter(Boolean).join(" · "),
-    os: request.os,
-    ip: request.requesterIp,
-    location: request.approxLocation,
-  }).catch(() => undefined);
-  await publishDevicesChanged(deps.pubsub, link.orgId);
+  await Promise.all([
+    notifyDeviceJoinRequest(deps, joinRequestOf(request), {
+      orgId: link.orgId,
+      orgName: who?.org ?? "",
+      makerId: link.createdByUserId,
+      facts: [OS_WORDS[request.os], request.requesterIp, request.approxLocation].filter(Boolean).join(" · "),
+      os: request.os,
+      ip: request.requesterIp,
+      location: request.approxLocation,
+    }).catch(() => undefined),
+    publishDevicesChanged(deps.pubsub, link.orgId),
+  ]);
   return { ...started, maker: { name: who?.maker ?? "" }, org: { name: who?.org ?? "" } };
-}
-
-/** A link of this workspace that `actorId` made (an admin sees any); unknown otherwise, never someone else's. */
-async function linkOf(db: Database, actorId: string, orgId: string, linkId: string) {
-  const membership = await requireActiveMembership(db, actorId, orgId);
-  const [link] = await db
-    .select()
-    .from(machineConnectLinks)
-    .where(and(eq(machineConnectLinks.orgId, orgId), eq(machineConnectLinks.id, linkId)));
-  if (!link || (link.createdByUserId !== actorId && !can(membership, "configure"))) {
-    throw new NotFoundError("This link is unknown", "device.link_not_found");
-  }
-  return link;
 }
 
 /** `GET …/devices/connect-links/{id}`: where the computer that ran it is (the dialog asks every 2 s). */
@@ -218,16 +207,53 @@ export async function connectLinkState(
   linkId: string,
 ): Promise<ConnectLinkState> {
   const now = nowOf(deps);
-  const link = await linkOf(deps.db, actorId, orgId, linkId);
-  const [request] = link.deviceCodeId
-    ? await deps.db.select().from(machineDeviceCodes).where(eq(machineDeviceCodes.id, link.deviceCodeId))
-    : [];
-  if (!request) return { status: link.expiresAt <= now ? "expired" : "waiting" };
-  if (request.status === "denied") return { status: "denied" };
-  if (request.status !== "pending")
-    return request.machineId ? { status: "joined", machineId: request.machineId } : { status: "expired" };
-  if (request.expiresAt <= now) return { status: "expired" };
-  return { status: "asking", request: joinRequestOf(request) };
+  const [membership, [row]] = await Promise.all([
+    requireActiveMembership(deps.db, actorId, orgId),
+    deps.db
+      .select({
+        createdByUserId: machineConnectLinks.createdByUserId,
+        expiresAt: machineConnectLinks.expiresAt,
+        requestId: machineDeviceCodes.id,
+        linkId: machineDeviceCodes.linkId,
+        name: machineDeviceCodes.name,
+        hostname: machineDeviceCodes.hostname,
+        os: machineDeviceCodes.os,
+        arch: machineDeviceCodes.arch,
+        requesterIp: machineDeviceCodes.requesterIp,
+        approxLocation: machineDeviceCodes.approxLocation,
+        requestCreatedAt: machineDeviceCodes.createdAt,
+        requestExpiresAt: machineDeviceCodes.expiresAt,
+        requestStatus: machineDeviceCodes.status,
+        machineId: machineDeviceCodes.machineId,
+      })
+      .from(machineConnectLinks)
+      .leftJoin(machineDeviceCodes, eq(machineDeviceCodes.id, machineConnectLinks.deviceCodeId))
+      .where(and(eq(machineConnectLinks.orgId, orgId), eq(machineConnectLinks.id, linkId))),
+  ]);
+  if (!row || (row.createdByUserId !== actorId && !can(membership, "configure"))) {
+    throw new NotFoundError("This link is unknown", "device.link_not_found");
+  }
+  if (!row.requestId) return { status: row.expiresAt <= now ? "expired" : "waiting" };
+  if (row.requestStatus === "denied") return { status: "denied" };
+  if (row.requestStatus !== "pending") {
+    return row.machineId ? { status: "joined", machineId: row.machineId } : { status: "expired" };
+  }
+  if (!row.requestExpiresAt || row.requestExpiresAt <= now) return { status: "expired" };
+  return {
+    status: "asking",
+    request: joinRequestOf({
+      id: row.requestId,
+      linkId: row.linkId,
+      name: row.name,
+      hostname: row.hostname,
+      os: row.os,
+      arch: row.arch,
+      requesterIp: row.requesterIp,
+      approxLocation: row.approxLocation,
+      createdAt: row.requestCreatedAt,
+      expiresAt: row.requestExpiresAt,
+    } as Parameters<typeof joinRequestOf>[0]),
+  };
 }
 
 /** A computer asking to join through a link of this workspace, still pending. */
@@ -272,8 +298,10 @@ export async function approveDeviceJoin(
     ? await cleanDeviceAudience(deps.db, orgId, input.audience)
     : { mode: link.kind === "server" ? ("everyone" as const) : ("owner" as const), userIds: [], roleIds: [] };
   const machine = await confirmPendingCode(deps, actorId, orgId, request, { name: input.name, audience });
-  await resolveDeviceJoinRequest(deps, orgId, request.id).catch(() => undefined);
-  await publishDevicesChanged(deps.pubsub, orgId);
+  await Promise.all([
+    resolveDeviceJoinRequest(deps, orgId, request.id).catch(() => undefined),
+    publishDevicesChanged(deps.pubsub, orgId),
+  ]);
   return { machineId: machine.id };
 }
 
@@ -296,6 +324,8 @@ export async function denyDeviceJoin(deps: DeviceDeps, actorId: string, orgId: s
     target: { type: "device_code", id: request.id },
     details: { name: request.name, hostname: request.hostname, ip: request.requesterIp },
   });
-  await resolveDeviceJoinRequest(deps, orgId, request.id).catch(() => undefined);
-  await publishDevicesChanged(deps.pubsub, orgId);
+  await Promise.all([
+    resolveDeviceJoinRequest(deps, orgId, request.id).catch(() => undefined),
+    publishDevicesChanged(deps.pubsub, orgId),
+  ]);
 }

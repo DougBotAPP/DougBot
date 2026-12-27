@@ -1,4 +1,5 @@
-import { type PubSub, REMOTE_PAUSE_PROTOCOL } from "@dougbot/adapters";
+import type { PubSub } from "@dougbot/adapters";
+import { REMOTE_PAUSE_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import { type Database, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";

@@ -239,7 +239,9 @@ export function createMachineSandboxProvider(hub: MachineCaller, agent: AgentSco
     },
     async readFile(id, path) {
       const r = await guard(id, () => hub.call(id, { agent, op: "read", path, maxBytes: MAX_INLINE_FILE_BYTES }), path);
-      return r.base64 === null ? null : new Uint8Array(Buffer.from(r.base64, "base64"));
+      if (r.base64 === null) return null;
+      const buf = Buffer.from(r.base64, "base64");
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     },
     async listFiles(id, path, depth = 3) {
       const r = await guard(id, () => hub.call(id, { agent, op: "list", path, depth }), path);

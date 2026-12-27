@@ -1,4 +1,4 @@
-import { MISSION_MCP_TOOLS } from "@dougbot/adapters";
+import { MISSION_MCP_TOOLS } from "@dougbot/adapters/machine-protocol";
 import { and, eq, inArray, schema } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
@@ -42,7 +42,7 @@ const failed = (error: unknown): ToolOutput => ({
 /** One finding of the investigation before a mission (ADR 0037 round 2). */
 /** What `propose_mission` tells the model (also used by the behavior eval's fake). */
 export const proposeMissionDescription = (computer: string) =>
-  `Propose a mission when a request is long work on the computer "${computer}" (several deliverables, days, product decisions). Investigate FIRST with your read tools (code, logs, errors, analytics, issues, memory): reading needs no ok. Then propose with \`findings\` (what you found, citing files with lines, numbers, ids), at most one \`decision\` finding (the one question that is the person's; decide the rest yourself) and the \`plan\` (short item titles). The people get a card with the findings, the plan and a button to start; starting unlocks writing (branch, code, PR, anything outside reading). For one task, use start_task instead.`;
+  `Propose a multi-deliverable mission on "${computer}". Investigate first with read tools (no approval needed), then pass \`findings\` (cite files:lines, numbers, ids; at most one \`decision\` question for the person) and \`plan\` (short titles). Starting unlocks writes; for single tasks, use start_task.`;
 
 export const MISSION_FINDINGS_SCHEMA = {
   type: "array",
@@ -53,22 +53,20 @@ export const MISSION_FINDINGS_SCHEMA = {
     properties: {
       kind: {
         enum: ["read", "data", "decision"],
-        description:
-          "read: code or files you read; data: numbers from analytics, logs, errors; decision: the one open question that is the person's, written as a question (none when nothing is open)",
+        description: "read: code/files; data: metrics/logs/errors; decision: single open question (omit if none)",
       },
       text: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.findingText },
       refs: {
         type: "array",
         maxItems: MISSION_LIMITS.findingRefs,
         items: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.findingRef },
-        description: "Files with lines (src/a.ts:41), links, ids you cite",
+        description: "Cited files:lines (src/a.ts:41), links, or ids",
       },
     },
     required: ["kind", "text"],
     additionalProperties: false,
   },
-  description:
-    "What you found investigating with your read tools, citing files and lines, numbers, ids. At most one `decision`.",
+  description: "Read-only findings with refs; at most one decision.",
 };
 
 /** The same JSON Schemas the executor's MCP tools have (one contract for both). */
@@ -95,23 +93,21 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     inputSchema: {
       type: "object",
       properties: {
-        title: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.title, description: "A few words" },
+        title: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.title, description: "Short title" },
         goal: {
           type: "string",
           minLength: 1,
           maxLength: MISSION_LIMITS.goal,
-          description: "What the mission must achieve",
+          description: "Mission objective",
         },
         folder: {
           type: "string",
           maxLength: MISSION_LIMITS.repoDir,
-          description: "The repository's folder inside your folder on the computer (default: your folder)",
+          description: "Repo subfolder (default: root)",
         },
         executor: {
           enum: [...executors],
-          description: `Who programs: ${executors
-            .map((e) => (e === "agent" ? "agent (you, with your own tools)" : e))
-            .join(", ")}. Only when the person asked for one.`,
+          description: `Coder: ${executors.map((e) => (e === "agent" ? "agent (you)" : e)).join(", ")}. Only if requested.`,
         },
         findings: MISSION_FINDINGS_SCHEMA,
         plan: {
@@ -119,7 +115,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
           minItems: 1,
           maxItems: MISSION_LIMITS.proposedPlan,
           items: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.itemTitle },
-          description: "The plan's items in order (short titles), from what you found",
+          description: "Ordered short plan titles",
         },
       },
       required: ["title", "goal", "findings"],
@@ -220,14 +216,14 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
       missionId: run.id,
       async execute(input, ctx) {
         try {
-          const mission = await getMissionRow(ctx.db, run.id);
+          const [mission, allowed] = await Promise.all([getMissionRow(ctx.db, run.id), runActsForMission(ctx, run)]);
           if (!mission || !["proposed", "active", "paused", "awaiting_close"].includes(mission.status)) {
             return { content: "The mission is closed: stop here.", isError: true, data: { code: "mission.closed" } };
           }
           if (mission.status === "proposed" && !whileProposed) {
             return { content: "The plan isn't approved yet: wait for the people to start the mission.", isError: true };
           }
-          if (!(await runActsForMission(ctx, run))) {
+          if (!allowed) {
             return { content: NOT_FOR_MISSION, isError: true, data: { code: "mission.not_allowed" } };
           }
           await checkMissionToolRate(ctx.db, mission, tool.name, `agent:${ctx.agentId}`);
@@ -251,7 +247,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     bound(run, {
       name: "update_plan",
       description:
-        "Replace this mission's plan: the whole checklist, every time (keep each item's id stable). Statuses: todo, doing, waiting_you (needs a person), done, dropped. Keep an item's title unless what it means changed. People see each change as one line in the thread. Write it in the language the people use in the thread.",
+        "Replace full checklist (keep ids stable; keep titles unless meaning changed). Statuses: todo, doing, waiting_you, done, dropped. Use the thread's language across mission tools.",
       inputSchema: mcpSchema("update_plan"),
       whileProposed: true,
       async run(input, ctx, mission) {
@@ -265,7 +261,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     bound(run, {
       name: "record_findings",
       description:
-        "Save what you found investigating this mission (read only), replacing what was saved: cite files with lines, numbers, ids; at most one `decision` (the one question that is the person's). People see it on the mission's card. Write it in the language the people use in the thread.",
+        "Replace read-only findings on the mission card (cite files:lines, numbers, ids; at most one decision question).",
       inputSchema: {
         type: "object",
         properties: { findings: MISSION_FINDINGS_SCHEMA },
@@ -280,8 +276,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     }),
     bound(run, {
       name: "report",
-      description:
-        "Tell the people in this mission's thread where things stand: a milestone, what you found, what is next, as a status card. One short paragraph; at milestones, not for every step. pr_url: a pull request you opened. Write it in the language the people use in the thread.",
+      description: "Post a brief milestone status card in the thread (milestones only). Optional pr_url.",
       inputSchema: mcpSchema("report"),
       whileProposed: true,
       async run(input, ctx, mission) {
@@ -301,7 +296,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     bound(run, {
       name: "ask_decision",
       description:
-        "Ask the people a product or technical decision as a card with 2 to 4 options. blocking: true when you can't go on without it (then end your turn; you are woken with the answer). blocking: false to go on with your recommendation as a provisional decision they review later. Write it in the language the people use in the thread.",
+        "Post a 2-4 option decision card. blocking=true pauses turn until answered; blocking=false proceeds provisionally on recommendation.",
       inputSchema: mcpSchema("ask_decision"),
       async run(input, ctx, mission) {
         const blocking = input.blocking === true;
@@ -325,7 +320,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     bound(run, {
       name: "request_review",
       description:
-        "Ask the people to look at something you can show (screens, a prototype, a PR). Send files to the Drive first with upload_file and pass their artifact ids. Then end your turn: you are woken with their answer (approved, or the changes they want). Write it in the language the people use in the thread.",
+        "Request review of screens, prototype, or PR (upload_file first for artifact_ids), then end your turn until answered.",
       inputSchema: {
         type: "object",
         properties: {
@@ -365,7 +360,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     bound(run, {
       name: "complete_mission",
       description:
-        "When every plan item is done: hand the mission over to the people as a delivery card. summary: what you delivered. checklist: what the person should check (short items). Send files to the Drive first with upload_file and pass their artifact ids. Then end your turn: the person concludes the mission or asks for changes (you are woken with them). Don't keep working. Write it in the language the people use in the thread.",
+        "Deliver completed mission (all items done): summary, check items, and upload_file artifact_ids. End your turn and wait.",
       inputSchema: {
         type: "object",
         properties: {
@@ -400,8 +395,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
     }),
     bound(run, {
       name: "request_approval",
-      description:
-        "Ask a person to approve a merge, a deploy or a rollback before you do it, whenever one is held for a person. Your run waits for the decision; once approved, do it.",
+      description: "Request approval before a gated merge, deploy, or rollback; resumes when approved.",
       inputSchema: mcpSchema("request_approval"),
       sensitive: true,
       describe: (input) => ({
