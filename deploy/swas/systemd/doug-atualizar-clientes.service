@@ -24,3 +24,5 @@ KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=20min
 Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

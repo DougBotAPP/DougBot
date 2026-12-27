@@ -232,6 +232,8 @@ export async function pollDeviceToken(
     signal?: AbortSignal;
     sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
     now?: () => number;
+    /** Skip the sleep before the first poll (e.g. an already-confirmed issued enrollment code). */
+    immediate?: boolean;
   } = {},
 ): Promise<DeviceGrant> {
   const fetchFn: FetchFn = opts.fetch ?? ((u, i) => fetch(u, i));
@@ -240,8 +242,13 @@ export async function pollDeviceToken(
   const deadline = now() + code.expiresIn * 1000;
   let interval = code.interval;
   let lastNetwork: string | null = null;
+  let first = opts.immediate === true;
   for (;;) {
-    await sleep(interval * 1000, opts.signal);
+    if (first) {
+      first = false;
+    } else {
+      await sleep(interval * 1000, opts.signal);
+    }
     if (opts.signal?.aborted) throw new PairingError("canceled", "Canceled");
     let res: Awaited<ReturnType<typeof postJson>>;
     try {
@@ -351,7 +358,7 @@ export async function redeemIssuedCode(
   // The server's whole lifetime for a code: it was issued earlier, so the real expiry can be sooner.
   const issued: DeviceCode = { deviceCode: code, userCode: "", verificationUrl: "", expiresIn: 600, interval: 2 };
   try {
-    return await pollDeviceToken(server, issued, opts);
+    return await pollDeviceToken(server, issued, { immediate: true, ...opts });
   } catch (err) {
     if (!(err instanceof PairingError)) throw err;
     if (err.code === "expired") {

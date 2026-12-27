@@ -19,6 +19,7 @@
 
 #include <pthread.h>
 #include <pthread/qos.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -86,8 +87,25 @@ static uint64_t bloco_int(uint64_t h, const uint64_t *tab) {
     return h;
 }
 
+static inline void pausa_cpu(void) {
+#if defined(__aarch64__) || defined(__arm__)
+    __builtin_arm_yield();
+#elif defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#else
+    sched_yield();
+#endif
+}
+
+static void esperar_prontos(atomic_int *prontos, int k) {
+    while (atomic_load_explicit(prontos, memory_order_acquire) < k) {
+        sched_yield();
+    }
+}
+
 typedef struct {
     int tipo;                 // 0 = fp, 1 = int
+    atomic_int *prontos;
     atomic_int *partida;
     atomic_int *parar;
     uint64_t blocos;
@@ -116,8 +134,9 @@ static void *fio_trabalho(void *p) {
         }
     }
 
+    atomic_fetch_add_explicit(arg->prontos, 1, memory_order_release);
     while (!atomic_load_explicit(arg->partida, memory_order_acquire)) {
-        // espera ativa curta: todos os threads largam juntos
+        pausa_cpu();
     }
 
     uint64_t blocos = 0;
@@ -141,14 +160,15 @@ static void *fio_trabalho(void *p) {
 static double rodar(int tipo, int k, double segundos) {
     pthread_t *fios = (pthread_t *)calloc((size_t)k, sizeof(pthread_t));
     ArgTrabalho *args = (ArgTrabalho *)calloc((size_t)k, sizeof(ArgTrabalho));
-    atomic_int partida = 0, parar = 0;
+    atomic_int prontos = 0, partida = 0, parar = 0;
     for (int i = 0; i < k; i++) {
         args[i].tipo = tipo;
+        args[i].prontos = &prontos;
         args[i].partida = &partida;
         args[i].parar = &parar;
         pthread_create(&fios[i], NULL, fio_trabalho, &args[i]);
     }
-    dormir(0.02);  // dá tempo de todos os threads chegarem à largada
+    esperar_prontos(&prontos, k);
     double t0 = agora();
     atomic_store_explicit(&partida, 1, memory_order_release);
     dormir(segundos);
@@ -186,6 +206,44 @@ static int modo_escala(int argc, char **argv) {
     return 0;
 }
 
+typedef struct {
+    atomic_int *prontos;
+    atomic_int *partida;
+    atomic_int *parar;
+    atomic_uint_fast64_t blocos;
+    double descarte;
+    char _pad[128];
+} ArgSustentado;
+
+static void *fio_sustentado(void *p) {
+    ArgSustentado *arg = (ArgSustentado *)p;
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+
+    double *a = (double *)malloc(sizeof(double) * FP_N * FP_N);
+    double *b = (double *)malloc(sizeof(double) * FP_N * FP_N);
+    double *c = (double *)malloc(sizeof(double) * FP_N * FP_N);
+    for (int i = 0; i < FP_N * FP_N; i++) {
+        a[i] = 0.5 + (double)(i % 17) * 1e-3;
+        b[i] = 0.25 + (double)(i % 13) * 1e-3;
+    }
+
+    atomic_fetch_add_explicit(arg->prontos, 1, memory_order_release);
+    while (!atomic_load_explicit(arg->partida, memory_order_acquire)) {
+        pausa_cpu();
+    }
+
+    uint64_t blocos = 0;
+    double descarte = 0.0;
+    while (!atomic_load_explicit(arg->parar, memory_order_relaxed)) {
+        descarte += bloco_fp(a, b, c);
+        blocos++;
+        atomic_store_explicit(&arg->blocos, blocos, memory_order_relaxed);
+    }
+    arg->descarte = descarte;
+    free(a); free(b); free(c);
+    return NULL;
+}
+
 static int modo_sustentado(int argc, char **argv) {
     if (argc < 5) return 2;
     int k = atoi(argv[2]);
@@ -194,10 +252,43 @@ static int modo_sustentado(int argc, char **argv) {
     if (k < 1 || janela <= 0.0) return 2;
     int n = (int)(segundos / janela);
     printf("{\"modo\":\"sustentado\",\"threads\":%d,\"janela_s\":%.2f,\"gflops\":[", k, janela);
-    for (int i = 0; i < n; i++) {
-        double fp = rodar(0, k, janela);
-        printf("%s%.3f", i ? "," : "", fp * FP_FLOPS_POR_BLOCO / 1e9);
-        fflush(stdout);
+    if (n > 0) {
+        pthread_t *fios = (pthread_t *)calloc((size_t)k, sizeof(pthread_t));
+        ArgSustentado *args = (ArgSustentado *)calloc((size_t)k, sizeof(ArgSustentado));
+        atomic_int prontos = 0, partida = 0, parar = 0;
+        for (int j = 0; j < k; j++) {
+            args[j].prontos = &prontos;
+            args[j].partida = &partida;
+            args[j].parar = &parar;
+            atomic_init(&args[j].blocos, 0);
+            pthread_create(&fios[j], NULL, fio_sustentado, &args[j]);
+        }
+        esperar_prontos(&prontos, k);
+        double t_ant = agora();
+        atomic_store_explicit(&partida, 1, memory_order_release);
+        uint64_t total_ant = 0;
+        for (int i = 0; i < n; i++) {
+            dormir(janela);
+            double t_agr = agora();
+            uint64_t total_agr = 0;
+            for (int j = 0; j < k; j++) {
+                total_agr += atomic_load_explicit(&args[j].blocos, memory_order_relaxed);
+            }
+            double dt = t_agr - t_ant;
+            double fp = dt > 0.0 ? (double)(total_agr - total_ant) / dt : 0.0;
+            printf("%s%.3f", i ? "," : "", fp * FP_FLOPS_POR_BLOCO / 1e9);
+            fflush(stdout);
+            t_ant = t_agr;
+            total_ant = total_agr;
+        }
+        atomic_store_explicit(&parar, 1, memory_order_relaxed);
+        double descarte = 0.0;
+        for (int j = 0; j < k; j++) {
+            pthread_join(fios[j], NULL);
+            descarte += args[j].descarte;
+        }
+        if (descarte == 12345.678) fprintf(stderr, "%f\n", descarte);
+        free(fios); free(args);
     }
     printf("]}\n");
     return 0;
@@ -211,6 +302,7 @@ typedef struct {
     double *a, *b, *c;
     size_t ini, fim;
     int passadas;
+    atomic_int *prontos;
     atomic_int *partida;
     double soma;
 } ArgBanda;
@@ -218,7 +310,10 @@ typedef struct {
 static void *fio_banda(void *p) {
     ArgBanda *g = (ArgBanda *)p;
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    while (!atomic_load_explicit(g->partida, memory_order_acquire)) { }
+    atomic_fetch_add_explicit(g->prontos, 1, memory_order_release);
+    while (!atomic_load_explicit(g->partida, memory_order_acquire)) {
+        pausa_cpu();
+    }
     double soma = 0.0;
     for (int r = 0; r < g->passadas; r++) {
         if (g->teste == 0) {
@@ -248,17 +343,18 @@ static double rodar_banda(int teste, int k, double *a, double *b, double *c,
                           size_t n, int passadas) {
     pthread_t *fios = (pthread_t *)calloc((size_t)k, sizeof(pthread_t));
     ArgBanda *args = (ArgBanda *)calloc((size_t)k, sizeof(ArgBanda));
-    atomic_int partida = 0;
+    atomic_int prontos = 0, partida = 0;
     for (int i = 0; i < k; i++) {
         args[i].teste = teste;
         args[i].a = a; args[i].b = b; args[i].c = c;
         args[i].ini = n * (size_t)i / (size_t)k;
         args[i].fim = n * (size_t)(i + 1) / (size_t)k;
         args[i].passadas = passadas;
+        args[i].prontos = &prontos;
         args[i].partida = &partida;
         pthread_create(&fios[i], NULL, fio_banda, &args[i]);
     }
-    dormir(0.02);
+    esperar_prontos(&prontos, k);
     double t0 = agora();
     atomic_store_explicit(&partida, 1, memory_order_release);
     double soma = 0.0;

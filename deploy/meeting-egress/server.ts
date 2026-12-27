@@ -24,7 +24,12 @@ const srv = await startMeetingEgress({
 });
 
 console.log(`meeting-egress listening: control=:${srv.controlPort} proxy=:${srv.proxyPort}`);
-process.on("SIGTERM", async () => {
-  await srv.close();
-  process.exit(0);
-});
+let closing: Promise<void> | null = null;
+function shutdown() {
+  if (closing) return;
+  closing = srv.close().finally(() => {
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

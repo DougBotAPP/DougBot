@@ -146,7 +146,7 @@ test("an issued code: the token on the first poll, with nothing to show and nobo
   });
   expect(grant).toEqual(GRANT);
   expect(server.calls).toEqual([{ url: `${SERVER}/api/machines/device/token`, body: { deviceCode: ISSUED } }]);
-  expect(sleeps).toEqual([2000]);
+  expect(sleeps).toEqual([]);
 });
 
 test("an issued code that expired, was used or was withdrawn says so, never quoting the code", async () => {
