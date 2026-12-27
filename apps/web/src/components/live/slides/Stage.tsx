@@ -172,14 +172,53 @@ export function Stage(props: StageProps) {
 
   const view = useRef({ scale, ox, oy });
   view.current = { scale, ox, oy };
+  const wrapRect = useRef<{ left: number; top: number } | null>(null);
+  // Invalidate cached stage rect whenever its measured size, window size, or scroll position changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: size comes from useBoxSize's ResizeObserver on wrap
+  useEffect(() => {
+    wrapRect.current = null;
+  }, [size.w, size.h]);
+  useEffect(() => {
+    const clear = () => {
+      wrapRect.current = null;
+    };
+    window.addEventListener("resize", clear, { passive: true });
+    window.addEventListener("scroll", clear, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("resize", clear);
+      window.removeEventListener("scroll", clear, true);
+    };
+  }, []);
   const toSlide = useCallback((clientX: number, clientY: number): Point => {
-    const rect = wrap.current?.getBoundingClientRect();
+    let rect = wrapRect.current;
+    if (!rect) {
+      const box = wrap.current?.getBoundingClientRect();
+      if (box) {
+        rect = { left: box.left, top: box.top };
+        wrapRect.current = rect;
+      }
+    }
     const v = view.current;
     return { x: (clientX - (rect?.left ?? 0) - v.ox) / v.scale, y: (clientY - (rect?.top ?? 0) - v.oy) / v.scale };
   }, []);
   const toScreen = useCallback((p: Point): Point => {
     const v = view.current;
     return { x: v.ox + p.x * v.scale, y: v.oy + p.y * v.scale };
+  }, []);
+  const updateGuides = useCallback((next: Guide[]) => {
+    setGuides((cur) => {
+      if (cur.length === 0 && next.length === 0) return cur;
+      if (
+        cur.length === next.length &&
+        cur.every((g, i) => {
+          const n = next[i];
+          return n !== undefined && g.axis === n.axis && g.at === n.at && g.from === n.from && g.to === n.to;
+        })
+      ) {
+        return cur;
+      }
+      return next;
+    });
   }, []);
 
   // ── Writing while dragging: one write a frame, one step of undo for the whole drag ─────────────────────────────
@@ -218,12 +257,22 @@ export function Stage(props: StageProps) {
   // ── Presence: this person's pointer over the slide ─────────────────────────────────────────────────────────────
 
   const cursorFrame = useRef(0);
+  const cursorNext = useRef<{ x: number; y: number } | null | undefined>(undefined);
+  const cursorSent = useRef<{ x: number; y: number } | null | undefined>(undefined);
   const sendCursor = useCallback(
     (p: Point | null) => {
-      cancelAnimationFrame(cursorFrame.current);
+      const rounded = p ? { x: Math.round(p.x), y: Math.round(p.y) } : null;
+      const prev = cursorFrame.current ? cursorNext.current : cursorSent.current;
+      if (prev === null && rounded === null) return;
+      if (prev && rounded && prev.x === rounded.x && prev.y === rounded.y) return;
+      cursorNext.current = rounded;
+      if (cursorFrame.current) return;
       cursorFrame.current = requestAnimationFrame(() => {
+        cursorFrame.current = 0;
         if (room.destroyed) return;
-        room.setLocal({ cursor: p ? { x: Math.round(p.x), y: Math.round(p.y), space: "slide" } : undefined });
+        const next = cursorNext.current;
+        cursorSent.current = next;
+        room.setLocal({ cursor: next ? { x: next.x, y: next.y, space: "slide" } : undefined });
       });
     },
     [room],
@@ -231,6 +280,7 @@ export function Stage(props: StageProps) {
   useEffect(
     () => () => {
       cancelAnimationFrame(cursorFrame.current);
+      cursorFrame.current = 0;
       if (!room.destroyed) room.setLocal({ cursor: undefined });
     },
     [room],
@@ -248,6 +298,7 @@ export function Stage(props: StageProps) {
     const target = e.target as Element;
     if (inText(target)) return;
     wrap.current?.focus({ preventScroll: true });
+    wrapRect.current = null;
     const p = toSlide(e.clientX, e.clientY);
     const handle = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
     if (handle && !readOnly) {
@@ -339,7 +390,7 @@ export function Stage(props: StageProps) {
         dy += e.shiftKey && dy === 0 ? 0 : snap.dy;
         found = snap.guides;
       }
-      setGuides(found);
+      updateGuides(found);
       write(
         moving.map((el) => {
           const box = roundBox({ x: el.x + dx, y: el.y + dy, w: el.w, h: el.h });
@@ -401,7 +452,7 @@ export function Stage(props: StageProps) {
     const g = gesture.current;
     gesture.current = null;
     wrap.current?.releasePointerCapture?.(e.pointerId);
-    setGuides([]);
+    updateGuides([]);
     setMarquee(null);
     endStep();
     if (g?.kind !== "press" || g.moving) return;
@@ -414,7 +465,7 @@ export function Stage(props: StageProps) {
 
   const onPointerCancel = () => {
     gesture.current = null;
-    setGuides([]);
+    updateGuides([]);
     setMarquee(null);
     endStep();
   };
@@ -464,59 +515,76 @@ export function Stage(props: StageProps) {
     },
     [looks],
   );
-  const placeholders = { title: t("live.slides.placeholder.title"), text: t("live.slides.placeholder.text") };
+  const placeholders = useMemo(
+    () => ({ title: t("live.slides.placeholder.title"), text: t("live.slides.placeholder.text") }),
+    [t],
+  );
   /** Elements others have chosen on this slide, by id: whom. */
   const othersChose = useMemo(() => {
     const map = new Map<string, Peer[]>();
     for (const p of peers) {
       if (p.self || p.state.at?.slide !== slide.id) continue;
-      for (const id of p.state.sel?.slide ?? []) map.set(id, [...(map.get(id) ?? []), p]);
+      for (const id of p.state.sel?.slide ?? []) {
+        let bucket = map.get(id);
+        if (!bucket) {
+          bucket = [];
+          map.set(id, bucket);
+        }
+        bucket.push(p);
+      }
     }
     return map;
   }, [peers, slide.id]);
 
-  const slot = (el: ElementView): ReactNode | undefined => {
-    if (el.type === "table" && props.tableEdit === el.id && el.table) {
+  const { tableEdit } = props;
+  const hasSlot = Boolean(tableEdit) || (Boolean(editing) && !readOnly) || othersChose.size > 0;
+  const renderSlot = useCallback(
+    (el: ElementView): ReactNode | undefined => {
+      if (el.type === "table" && tableEdit === el.id && el.table) {
+        return (
+          <TableCells
+            room={room}
+            slideId={slide.id}
+            el={el}
+            table={el.table}
+            theme={theme}
+            onClose={() => latest.current.onTableEdit(null)}
+          />
+        );
+      }
+      if (el.type !== "text" && el.type !== "shape") return undefined;
+      const mine = editing?.id === el.id && !readOnly;
+      if (!mine && !othersChose.has(el.id)) return undefined;
+      const fragment = elementTextFragment(room.doc, slide.id, el.id);
+      if (!fragment) return undefined;
       return (
-        <TableCells
-          room={room}
-          slideId={slide.id}
-          el={el}
-          table={el.table}
-          theme={theme}
-          onClose={() => props.onTableEdit(null)}
+        <RichText
+          key={mine ? `edit:${el.id}` : `peer:${el.id}`}
+          ref={mine ? latest.current.rich : undefined}
+          fragment={fragment}
+          label={el.type === "shape" ? t("live.slides.element.shapeText") : t("live.slides.element.text")}
+          readOnly={!mine}
+          awareness={room.awareness}
+          look={caretLook}
+          undoManager={room.undo}
+          placeholder={
+            mine && el.type === "text"
+              ? el.role && HEADLINE.has(el.role)
+                ? placeholders.title
+                : placeholders.text
+              : undefined
+          }
+          focusAt={mine ? editing?.at : null}
+          onFormat={mine ? latest.current.onFormat : undefined}
+          onLink={mine ? latest.current.onLinkKey : undefined}
+          onEscape={mine ? () => latest.current.onEdit(null) : undefined}
         />
       );
-    }
-    if (el.type !== "text" && el.type !== "shape") return undefined;
-    const mine = editing?.id === el.id && !readOnly;
-    if (!mine && !othersChose.has(el.id)) return undefined;
-    const fragment = elementTextFragment(room.doc, slide.id, el.id);
-    if (!fragment) return undefined;
-    return (
-      <RichText
-        key={mine ? `edit:${el.id}` : `peer:${el.id}`}
-        ref={mine ? props.rich : undefined}
-        fragment={fragment}
-        label={el.type === "shape" ? t("live.slides.element.shapeText") : t("live.slides.element.text")}
-        readOnly={!mine}
-        awareness={room.awareness}
-        look={caretLook}
-        undoManager={room.undo}
-        placeholder={
-          mine && el.type === "text"
-            ? el.role && HEADLINE.has(el.role)
-              ? placeholders.title
-              : placeholders.text
-            : undefined
-        }
-        focusAt={mine ? editing?.at : null}
-        onFormat={mine ? props.onFormat : undefined}
-        onLink={mine ? props.onLinkKey : undefined}
-        onEscape={mine ? () => props.onEdit(null) : undefined}
-      />
-    );
-  };
+    },
+    [room, slide.id, theme, tableEdit, editing, readOnly, othersChose, caretLook, placeholders, t],
+  );
+  // Passing `undefined` when nothing is inline-edited lets `memo(SlideBody)` skip hover, marquee, and guide ticks.
+  const slot = hasSlot ? renderSlot : undefined;
 
   // ── Overlay (page pixels) ──────────────────────────────────────────────────────────────────────────────────────
 

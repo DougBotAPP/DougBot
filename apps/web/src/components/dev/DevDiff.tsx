@@ -24,15 +24,21 @@ import { useTranslation } from "react-i18next";
 import { AnswerField } from "@/components/AnswerField";
 import { useOrg } from "@/components/org-context";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { useWindowRange, windowSegments } from "@/hooks/useWindowRange";
 import { useToast } from "@/lib/toast";
 
 /** A file past this many lines opens folded: it is one press away and doesn't hold the rest back. */
 const FOLD_OVER = 400;
 /** From this many files on, they fold and open together. */
 const FOLD_ALL_FROM = 8;
+/** Files past this many lines render only the visible viewport slice (+ overscan and any open inline box). */
+const WINDOW_OVER = 150;
+/** Line height of `.dev-lines` in dev.css. */
+const LINE_HEIGHT_PX = 20;
 /** How far a drag goes for one notch, in pixels. */
 const NOTCH = 8;
 const NO_COMMENTS: DevComment[] = [];
+const NO_TOKENS: readonly DevToken[] = [];
 
 type Tell = (body: string) => Promise<boolean>;
 type Change = (at: { file: string; line: number; column: number; from: string; to: string }) => Promise<boolean>;
@@ -73,6 +79,18 @@ export function DevDiff({
   const { edit } = useDevActions(org.id, m.id);
   const { mutateAsync } = edit;
   const files = useMemo(() => patchFiles(diff.data?.patch ?? ""), [diff.data?.patch]);
+  const commentsByPath = useMemo(() => {
+    const by = new Map<string, DevComment[]>();
+    for (const c of comments) {
+      let bucket = by.get(c.path);
+      if (!bucket) {
+        bucket = [];
+        by.set(c.path, bucket);
+      }
+      bucket.push(c);
+    }
+    return by;
+  }, [comments]);
   const list = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState<{ open: boolean } | null>(null);
   const change = useCallback<Change>(
@@ -158,7 +176,7 @@ export function DevDiff({
         <FileDiff
           key={f.path}
           file={f}
-          comments={comments}
+          comments={commentsByPath.get(f.path) ?? NO_COMMENTS}
           agent={agent}
           channelId={m.channelId}
           all={all}
@@ -203,11 +221,19 @@ const FileDiff = memo(function FileDiff({
   const [writing, setWriting] = useState<number | null>(null);
   const [tuning, setTuning] = useState<{ line: number; token: DevToken } | null>(null);
   const body = useId();
+  const linesRef = useRef<HTMLDivElement>(null);
   const tokens = useMemo(() => (open ? fileTokens(f) : []), [open, f]);
   const notes = useMemo(() => {
     const by = new Map<number, DevComment[]>();
     for (const c of comments) {
-      if (c.path === f.path && c.line !== null) by.set(c.line, [...(by.get(c.line) ?? []), c]);
+      if (c.path === f.path && c.line !== null) {
+        let bucket = by.get(c.line);
+        if (!bucket) {
+          bucket = [];
+          by.set(c.line, bucket);
+        }
+        bucket.push(c);
+      }
     }
     return by;
   }, [comments, f.path]);
@@ -218,18 +244,50 @@ const FileDiff = memo(function FileDiff({
   useEffect(() => {
     if (all) setOpen(all.open && !long);
   }, [all, long]);
+  const win = useWindowRange({
+    count: open ? f.lines.length : 0,
+    rowHeight: LINE_HEIGHT_PX,
+    overscan: 15,
+    threshold: WINDOW_OVER,
+    containerRef: linesRef,
+  });
+  const onToggleWrite = useCallback((index: number) => setWriting((cur) => (cur === index ? null : index)), []);
+  const onCloseWrite = useCallback(() => setWriting(null), []);
+  const onTune = useCallback((line: number, token: DevToken) => setTuning({ line, token }), []);
+  const onCloseTune = useCallback(() => setTuning(null), []);
   // One stop for Tab in a file; the arrows go from line to line.
-  const walk = (e: KeyboardEvent<HTMLElement>) => {
+  const walk = useCallback((e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const at = e.target as HTMLElement;
     if (!at.matches(".dev-line__n")) return;
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button.dev-line__n")];
-    const next = all[all.indexOf(at) + (e.key === "ArrowDown" ? 1 : -1)];
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>("button.dev-line__n")];
+    const next = buttons[buttons.indexOf(at) + (e.key === "ArrowDown" ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
     next.focus();
-  };
-  const firstLine = f.lines.findIndex((l) => l.kind !== "hunk" && l.new !== null);
+  }, []);
+  const firstLine = useMemo(() => f.lines.findIndex((l) => l.kind !== "hunk" && l.new !== null), [f.lines]);
+  const pins = useMemo(() => {
+    const out: number[] = [];
+    if (writing !== null) out.push(writing);
+    if (tuning !== null && tuning.line !== writing) out.push(tuning.line);
+    return out;
+  }, [writing, tuning]);
+  const segments = useMemo(
+    () =>
+      win.windowed
+        ? windowSegments(f.lines.length, win.start, win.end, LINE_HEIGHT_PX, pins)
+        : [{ kind: "range" as const, start: 0, end: f.lines.length }],
+    [win.windowed, win.start, win.end, f.lines.length, pins],
+  );
+  const firstFocusable = useMemo(() => {
+    if (!win.windowed || (firstLine >= win.start && firstLine < win.end)) return firstLine;
+    for (let i = win.start; i < win.end; i++) {
+      const l = f.lines[i];
+      if (l && l.kind !== "hunk" && l.new !== null) return i;
+    }
+    return firstLine;
+  }, [win.windowed, win.start, win.end, firstLine, f.lines]);
   return (
     <section className="dev-file" data-path={f.path}>
       <h3 className="dev-file__head">
@@ -252,86 +310,158 @@ const FileDiff = memo(function FileDiff({
       )}
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: the arrows move between the lines' own buttons
-        <div id={body} className="dev-lines" onKeyDown={walk}>
+        <div id={body} ref={linesRef} className="dev-lines" onKeyDown={walk}>
           {f.lines.length === 0 && (
             <p className="dev-diff__note">{t(f.binary ? "devArea.binary" : "devArea.noText")}</p>
           )}
-          {f.lines.map((line, i) => {
-            // Git's "@@ -8,4 +8,4 @@" is for git: what a person reads is that lines were left out, and where they are.
-            if (line.kind === "hunk") {
-              const where = line.text.replace(/^@@.*?@@ ?/, "");
-              if (i === 0 && !where) return null;
-              return (
-                <div key={`hunk:${line.text}`} className="dev-line dev-line--hunk">
-                  <code className="dev-line__code">{where || "⋯"}</code>
-                </div>
+          {segments.map((seg) => {
+            if (seg.kind === "spacer") {
+              return <div key={seg.key} aria-hidden="true" style={{ height: seg.height }} />;
+            }
+            const rows = [];
+            for (let i = seg.start; i < seg.end; i++) {
+              const line = f.lines[i];
+              if (!line) continue;
+              const key = line.kind === "hunk" ? `hunk:${line.text}:${i}` : `${line.kind}:${line.old}:${line.new}:${i}`;
+              rows.push(
+                <DiffLineRow
+                  key={key}
+                  index={i}
+                  line={line}
+                  filePath={f.path}
+                  agent={agent}
+                  channelId={channelId}
+                  lineTokens={tokens[i] ?? NO_TOKENS}
+                  lineNotes={line.new !== null ? notes.get(line.new) : undefined}
+                  isFirstFocusable={i === firstFocusable}
+                  isWriting={writing === i}
+                  tuningToken={tuning?.line === i ? tuning.token : null}
+                  onTell={onTell}
+                  onChange={onChange}
+                  onToggleWrite={onToggleWrite}
+                  onCloseWrite={onCloseWrite}
+                  onTune={onTune}
+                  onCloseTune={onCloseTune}
+                />,
               );
             }
-            const n = line.new;
-            const key = `${line.kind}:${line.old}:${line.new}:${i}`;
-            return (
-              <div key={key} className={cx("dev-line", `dev-line--${line.kind}`)}>
-                {onTell && n !== null ? (
-                  <button
-                    type="button"
-                    className="dev-line__n"
-                    tabIndex={i === firstLine ? 0 : -1}
-                    aria-label={t("devArea.comment", { line: n })}
-                    onClick={() => setWriting(writing === i ? null : i)}
-                  >
-                    {n}
-                  </button>
-                ) : (
-                  <span className="dev-line__n">{n ?? line.old}</span>
-                )}
-                <span className="dev-line__sign" aria-hidden="true">
-                  {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
-                </span>
-                <code className="dev-line__code">
-                  {(tokens[i] ?? []).map((k) => (
-                    <Token
-                      key={k.column}
-                      token={k}
-                      onChange={
-                        onChange && k.value && n !== null
-                          ? (to) => onChange({ file: f.path, line: n, column: k.column, from: k.text, to })
-                          : undefined
-                      }
-                      onTap={() => setTuning({ line: i, token: k })}
-                    />
-                  ))}
-                </code>
-                {n !== null && notes.has(n) && (
-                  <div className="dev-line__under">
-                    {notes.get(n)?.map((c) => (
-                      <GitHubNote key={c.id} comment={c} agent={agent} onTell={onTell} />
-                    ))}
-                  </div>
-                )}
-                {writing === i && onTell && n !== null && (
-                  <CommentBox
-                    channelId={channelId}
-                    where={`${f.path}:${n}`}
-                    onClose={() => setWriting(null)}
-                    onSend={(text) => onTell(`\`${f.path}:${n}\`\n\`\`\`\n${line.text}\n\`\`\`\n${text}`)}
-                  />
-                )}
-                {tuning?.line === i && onChange && n !== null && (
-                  <Stepper
-                    key={tuning.token.column}
-                    from={tuning.token.text}
-                    onClose={() => setTuning(null)}
-                    onChange={(to) =>
-                      onChange({ file: f.path, line: n, column: tuning.token.column, from: tuning.token.text, to })
-                    }
-                  />
-                )}
-              </div>
-            );
+            return rows;
           })}
         </div>
       )}
     </section>
+  );
+});
+
+const DiffLineRow = memo(function DiffLineRow({
+  index,
+  line,
+  filePath,
+  agent,
+  channelId,
+  lineTokens,
+  lineNotes,
+  isFirstFocusable,
+  isWriting,
+  tuningToken,
+  onTell,
+  onChange,
+  onToggleWrite,
+  onCloseWrite,
+  onTune,
+  onCloseTune,
+}: {
+  index: number;
+  line: DevPatchFile["lines"][number];
+  filePath: string;
+  agent: string;
+  channelId: string;
+  lineTokens: readonly DevToken[];
+  lineNotes: readonly DevComment[] | undefined;
+  isFirstFocusable: boolean;
+  isWriting: boolean;
+  tuningToken: DevToken | null;
+  onTell?: Tell;
+  onChange?: Change;
+  onToggleWrite: (index: number) => void;
+  onCloseWrite: () => void;
+  onTune: (line: number, token: DevToken) => void;
+  onCloseTune: () => void;
+}) {
+  const { t } = useTranslation();
+  // Git's "@@ -8,4 +8,4 @@" is for git: what a person reads is that lines were left out, and where they are.
+  if (line.kind === "hunk") {
+    const where = line.text.replace(/^@@.*?@@ ?/, "");
+    if (index === 0 && !where) return null;
+    return (
+      <div className="dev-line dev-line--hunk">
+        <code className="dev-line__code">{where || "⋯"}</code>
+      </div>
+    );
+  }
+  const n = line.new;
+  return (
+    <div className={cx("dev-line", `dev-line--${line.kind}`)}>
+      {onTell && n !== null ? (
+        <button
+          type="button"
+          className="dev-line__n"
+          tabIndex={isFirstFocusable ? 0 : -1}
+          aria-label={t("devArea.comment", { line: n })}
+          onClick={() => onToggleWrite(index)}
+        >
+          {n}
+        </button>
+      ) : (
+        <span className="dev-line__n">{n ?? line.old}</span>
+      )}
+      <span className="dev-line__sign" aria-hidden="true">
+        {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
+      </span>
+      <code className="dev-line__code">
+        {lineTokens.map((k) =>
+          onChange && k.value && n !== null ? (
+            <Token
+              key={k.column}
+              token={k}
+              onChange={(to) => onChange({ file: filePath, line: n, column: k.column, from: k.text, to })}
+              onTap={() => onTune(index, k)}
+            />
+          ) : k.kind === "plain" ? (
+            k.text
+          ) : (
+            <span key={k.column} className={`code-tok--${k.kind}`}>
+              {k.text}
+            </span>
+          ),
+        )}
+      </code>
+      {n !== null && lineNotes && lineNotes.length > 0 && (
+        <div className="dev-line__under">
+          {lineNotes.map((c) => (
+            <GitHubNote key={c.id} comment={c} agent={agent} onTell={onTell} />
+          ))}
+        </div>
+      )}
+      {isWriting && onTell && n !== null && (
+        <CommentBox
+          channelId={channelId}
+          where={`${filePath}:${n}`}
+          onClose={onCloseWrite}
+          onSend={(text) => onTell(`\`${filePath}:${n}\`\n\`\`\`\n${line.text}\n\`\`\`\n${text}`)}
+        />
+      )}
+      {tuningToken && onChange && n !== null && (
+        <Stepper
+          key={tuningToken.column}
+          from={tuningToken.text}
+          onClose={onCloseTune}
+          onChange={(to) =>
+            onChange({ file: filePath, line: n, column: tuningToken.column, from: tuningToken.text, to })
+          }
+        />
+      )}
+    </div>
   );
 });
 

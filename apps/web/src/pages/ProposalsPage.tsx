@@ -134,6 +134,18 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
       <AgentAvatar agentId={proposerOf(p)} size={size} name={by(p)} state={open(p) ? "waiting" : "idle"} />
     );
 
+  const showTextDiff =
+    current !== undefined &&
+    current.target.type !== "memory" &&
+    (isText(current) || current.target.type === "skill") &&
+    !(editing && current.status === "pending");
+  const diffBefore = current?.before ?? "";
+  const diffAfter = editing ? draft : (current?.after ?? "");
+  const textDiff = useMemo(
+    () => (showTextDiff ? diffLines(diffBefore.split("\n"), diffAfter.split("\n")) : []),
+    [showTextDiff, diffBefore, diffAfter],
+  );
+
   return (
     <div className="page page--list ap">
       <div className="ap__main">
@@ -274,10 +286,7 @@ export function ProposalsPage({ agentId, proposalId }: { agentId?: string; propo
                       </Locked>
                     </Field>
                   ) : (
-                    <ProseDiff
-                      label={t("proposals.changeLabel")}
-                      lines={diffLines(current.before.split("\n"), (editing ? draft : current.after).split("\n"))}
-                    />
+                    <ProseDiff label={t("proposals.changeLabel")} lines={textDiff} />
                   )}
                 </Card>
 
@@ -357,7 +366,13 @@ function DecideAll({ proposals }: { proposals: Proposal[] }) {
   const decide = useDecideProposals(org.id);
   const toast = useToast();
   const [asking, setAsking] = useState<"accept" | "refuse" | null>(null);
-  const open = proposals.filter((p) => isOpen(p) && p.canDecide).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const open = useMemo(
+    () =>
+      proposals
+        .filter((p) => isOpen(p) && p.canDecide)
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)),
+    [proposals],
+  );
   if (open.length < 2) return null;
   const count = open.length;
   const run = (decision: "accept" | "refuse") => {

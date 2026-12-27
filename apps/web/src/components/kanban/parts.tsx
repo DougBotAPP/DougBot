@@ -121,15 +121,27 @@ export function KanbanFaces({ members, max = 3 }: { members: readonly KanbanAuth
   );
 }
 
+const dueFormats = new Map<string, Intl.DateTimeFormat>();
+
+function dueFormat(locale: string, withYear: boolean): Intl.DateTimeFormat {
+  const key = `${locale}|${withYear ? 1 : 0}`;
+  let fmt = dueFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(withYear && { year: "numeric" }),
+    });
+    dueFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** A due day (`YYYY-MM-DD`) as a short date in the person's language, read as that day wherever they are. */
 export function dueWords(locale: string, due: string, now = new Date()): string {
   const [y, m, d] = due.split("-").map(Number);
   const day = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    ...(day.getFullYear() !== now.getFullYear() && { year: "numeric" }),
-  }).format(day);
+  return dueFormat(locale, day.getFullYear() !== now.getFullYear()).format(day);
 }
 
 /** Two authors are the same one. */

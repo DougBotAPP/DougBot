@@ -33,7 +33,7 @@ import {
   Toolbar,
 } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usd } from "@/components/AgentFields";
 import { AskAgentButton } from "@/components/AskAgentButton";
@@ -45,10 +45,11 @@ import { botWhoOf, lookOf } from "@/lib/look";
 import { usageShown } from "@/lib/plan-usage";
 import { BrainDialog } from "./brain/BrainDialog";
 import { useAgentEdit } from "./context";
-import { RunChip, runWhere } from "./pieces";
+import { RunChip } from "./pieces";
 
 /** How many runs show at first, and how many more each "Carregar mais". */
 export const RUNS_PAGE = 20;
+const NO_MONTH_DAYS: MonthDay[] = [];
 
 /** Why a run failed, in the person's language (the server's code), else its own words. */
 const failure = (t: TFunction, run: Run, simple: boolean) =>
@@ -61,7 +62,7 @@ const failure = (t: TFunction, run: Run, simple: boolean) =>
  * capped in the danger tone, and the numbers beside it as the legend (runs, failures, tokens, money). No money
  * for an agent on a plan that spent nothing through the API: its limits are in Uso (ADR 0063 §5).
  */
-function MonthStrip({
+const MonthStrip = memo(function MonthStrip({
   color,
   who,
   month,
@@ -165,7 +166,7 @@ function MonthStrip({
       </dl>
     </section>
   );
-}
+});
 
 /** Atividade: this month's runs by day, with search and filters (all, failures, waiting, routines). */
 export function ActivityTab() {
@@ -188,7 +189,60 @@ export function ActivityTab() {
     () => (routines.data ?? []).flatMap((r) => (r.agentId === agent.id && r.prompt ? [r.prompt] : [])),
     [routines.data, agent.id],
   );
+  const channelById = useMemo(() => new Map((channels.data ?? []).map((c) => [c.id, c])), [channels.data]);
+  // Newest first (the day groups rely on it); ISO timestamps sort identically to localeCompare.
+  const list = useMemo(
+    () =>
+      [...(runs.data ?? [])].sort((a, b) => {
+        if (b.createdAt > a.createdAt) return 1;
+        if (b.createdAt < a.createdAt) return -1;
+        return 0;
+      }),
+    [runs.data],
+  );
+  const { failures, waiting, routineCount, routineIds } = useMemo(() => {
+    let fail = 0;
+    let wait = 0;
+    const ids = new Set<string>();
+    for (const r of list) {
+      if (r.status === "failed") fail += 1;
+      else if (r.status === "waiting_approval" || r.status === "waiting_input") wait += 1;
+      if (isRoutineRun(r, prompts, agent.handle)) ids.add(r.id);
+    }
+    return { failures: fail, waiting: wait, routineCount: ids.size, routineIds: ids };
+  }, [list, prompts, agent.handle]);
+  const directLabel = t("agentPage.activity.direct");
+  const filtered = useMemo(() => {
+    const hasQuery = q.trim().length > 0;
+    return list.filter((r) => {
+      const ch = hasQuery ? channelById.get(r.channelId) : undefined;
+      return runMatches(r, filter, q, {
+        where: ch ? `#${ch.name}` : directLabel,
+        routine: routineIds.has(r.id),
+      });
+    });
+  }, [list, filter, q, channelById, directLabel, routineIds]);
+  const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
+  const days = useMemo(() => groupByDay(visible), [visible]);
   const month = formatMonth(locale, new Date());
+  const spent = usage.data?.find((u) => u.agentId === agent.id)?.costUsd;
+  const limit = detail.data?.monthlyBudgetUsd ?? detail.data?.defaultBudgetUsd;
+  const used = detail.data?.budgetUsedPercent ?? 0;
+  const detailMoney = useMemo(
+    () =>
+      !usageShown(agent.brain, used).budget
+        ? null
+        : viewer === "admin" && spent !== undefined && limit !== undefined
+          ? { spent, limit }
+          : { percent: used },
+    [agent.brain, used, viewer, spent, limit],
+  );
+  const monthWho = useMemo(() => botWhoOf(agent), [agent]);
+  const monthRunsByDay = detail.data?.runsByDay ?? NO_MONTH_DAYS;
+  const monthTokens = useMemo(
+    () => formatTokensShort(t, locale, detail.data?.tokensThisMonth ?? 0),
+    [t, locale, detail.data?.tokensThisMonth],
+  );
   if (!allowed) {
     return (
       <Card className="agp-card">
@@ -199,21 +253,6 @@ export function ActivityTab() {
       </Card>
     );
   }
-  // Newest first (the day groups rely on it).
-  const list = [...(runs.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const extra = (r: Run) => ({
-    where: runWhere(t, r, channels.data ?? []),
-    routine: isRoutineRun(r, prompts, agent.handle),
-  });
-  const filtered = list.filter((r) => runMatches(r, filter, q, extra(r)));
-  const visible = filtered.slice(0, shown);
-  const failures = list.filter((r) => r.status === "failed").length;
-  const waiting = list.filter((r) => r.status === "waiting_approval" || r.status === "waiting_input").length;
-  const routineCount = list.filter((r) => extra(r).routine).length;
-  const spent = usage.data?.find((u) => u.agentId === agent.id)?.costUsd;
-  const limit = detail.data?.monthlyBudgetUsd ?? detail.data?.defaultBudgetUsd;
-  const used = detail.data?.budgetUsedPercent ?? 0;
-  const days = groupByDay(visible);
   // Another model or account, opened in place on "Quem pensa", beside the newest run that failed for want of one.
   const fixOf = (r: Run) => {
     const fix = r.status === "failed" ? failedRunFix(r.errorCode, { keys: false, admin: true, owner: true }) : null;
@@ -226,19 +265,13 @@ export function ActivityTab() {
       {brainAt && <BrainDialog at={brainAt} onClose={() => setBrainAt(null)} />}
       <MonthStrip
         color={colorOf(agent)}
-        who={botWhoOf(agent)}
+        who={monthWho}
         month={month}
         runs={detail.data?.runsThisMonth ?? 0}
         failures={detail.data?.failuresThisMonth ?? 0}
-        perDay={detail.data?.runsByDay ?? []}
-        tokens={formatTokensShort(t, locale, detail.data?.tokensThisMonth ?? 0)}
-        money={
-          !usageShown(agent.brain, used).budget
-            ? null
-            : viewer === "admin" && spent !== undefined && limit !== undefined
-              ? { spent, limit }
-              : { percent: used }
-        }
+        perDay={monthRunsByDay}
+        tokens={monthTokens}
+        money={detailMoney}
       />
       <Card as="section" className="agp-card" aria-label={t("agentPage.activity.title")}>
         <Toolbar
@@ -327,7 +360,9 @@ export function ActivityTab() {
                 <GroupHeading level={3} title={dayLabel(t, locale, d.runs[0]?.createdAt ?? "")} />
                 <ul className="agp-list">
                   {d.runs.map((r) => {
-                    const x = extra(r);
+                    const ch = channelById.get(r.channelId);
+                    const where = ch ? `#${ch.name}` : directLabel;
+                    const routine = routineIds.has(r.id);
                     // New input apart from what the prompt cache gave back (cheaper), and the output.
                     const cached = r.cachedTokens ?? 0;
                     const tokens = (fmt: (locale: string, n: number) => string) => ({
@@ -342,11 +377,9 @@ export function ActivityTab() {
                           <b>{r.private ? t("agent.runPrivate") : excerpt(r.what, 200) || t("agent.runNoText")}</b>
                           <span className="agp-chips">
                             <RunChip run={r} />
-                            <Chip icon={x.where.startsWith("#") ? "channel" : "person"}>
-                              {x.where.replace(/^#/, "")}
-                            </Chip>
+                            <Chip icon={where.startsWith("#") ? "channel" : "person"}>{where.replace(/^#/, "")}</Chip>
                             {r.repo && <Chip icon="repo">{r.repo}</Chip>}
-                            {x.routine && <Chip icon="routines">{t("agentPage.activity.routine")}</Chip>}
+                            {routine && <Chip icon="routines">{t("agentPage.activity.routine")}</Chip>}
                           </span>
                           {r.status === "failed" && (
                             <span className="agp-run__fail ac-iconline">

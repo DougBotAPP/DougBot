@@ -58,6 +58,7 @@ export interface WorkbookViewProps {
 
 /** A copy reaches at most this many cells (a whole sheet selected copies as far as its used cells). */
 const COPY_MAX_CELLS = 200_000;
+const ORIGIN_SEL: SheetSelection = collapsed({ r: 0, c: 0 });
 
 export function WorkbookView({ workbook, locale: tag, notice, className }: WorkbookViewProps) {
   const { t, i18n } = useTranslation();
@@ -73,7 +74,7 @@ export function WorkbookView({ workbook, locale: tag, notice, className }: Workb
   const size = source ? { rows: source.rows.count, cols: source.cols.count } : { rows: 0, cols: 0 };
 
   const [selections, setSelections] = useState<Record<number, SheetSelection>>({});
-  const sel = selections[current] ?? collapsed({ r: 0, c: 0 });
+  const sel = selections[current] ?? ORIGIN_SEL;
   const range: GridRange = useMemo(
     () =>
       source
@@ -81,6 +82,7 @@ export function WorkbookView({ workbook, locale: tag, notice, className }: Workb
         : { r1: 0, c1: 0, r2: 0, c2: 0 },
     [sel, source],
   );
+  const stats = useMemo(() => (source && cellCount(range) > 1 ? statsOf(source.values(range)) : null), [source, range]);
   const grid = useRef<GridHandle>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const bar = useRef<HTMLTextAreaElement>(null);
@@ -279,7 +281,6 @@ export function WorkbookView({ workbook, locale: tag, notice, className }: Workb
     return true;
   };
 
-  const stats = cellCount(range) > 1 ? statsOf(source.values(range)) : null;
   const active = anchorOf(sel.active, source.merges);
   const cellName = rangeA1({ r1: active.r, c1: active.c, r2: active.r, c2: active.c });
   const shown = source.cell(active.r, active.c)?.text;

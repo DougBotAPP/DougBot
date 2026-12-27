@@ -7,16 +7,18 @@ import {
   PORTAL_PIPELINE_STAGES,
   type PortalClientStatus,
   type PortalFocus,
-  pipelineClients,
+  type PortalStep,
+  pipelineClientStatus,
   pipelineNextPost,
   pipelinePeople,
   pipelineSteps,
-  pipelineTiles,
   portalClientName,
+  portalDayOf,
+  portalReadyToSend,
   portalStatusWaits,
   portalTaskNumbers,
   portalTaskWork,
-  portalWhen,
+  portalTimeOf,
   sortPipelineByProduction,
 } from "@dougbot/client/lib/portal";
 import {
@@ -34,7 +36,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import type { CSSProperties } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -59,18 +61,97 @@ export const COLUMN_ICON: Record<PortalColumn, IconName> = {
   posted: "stageDone",
 };
 
+const whenDtfCache = new Map<string, Intl.DateTimeFormat>();
+function formatOverviewWhen(locale: string, date: string | null | undefined, nowYear: number): string | null {
+  const day = portalDayOf(date);
+  if (!day) return date?.trim() || null;
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  const withYear = y !== nowYear;
+  const key = `${locale}|${withYear ? 1 : 0}`;
+  let fmt = whenDtfCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(withYear ? { year: "numeric" } : {}),
+    });
+    whenDtfCache.set(key, fmt);
+  }
+  const text = fmt.format(new Date(y, m - 1, d));
+  const time = portalTimeOf(date);
+  return time ? `${text}, ${time}` : text;
+}
+
+type TileCounts = {
+  you: number;
+  making: number;
+  client: number;
+  schedule: number;
+  adjusting: number;
+  late: number;
+  todo: number;
+  doing: number;
+  scheduled: number;
+};
+
+/** Single-pass computation of the overview tile counters (matches `pipelineTiles`). */
+function computeTiles(entries: readonly PortalPipelineEntry[]): TileCounts {
+  let you = 0;
+  let making = 0;
+  let client = 0;
+  let schedule = 0;
+  let adjusting = 0;
+  let late = 0;
+  let todo = 0;
+  let doing = 0;
+  let scheduled = 0;
+  for (const e of entries) {
+    const ready = portalReadyToSend(e);
+    if (e.stage === "adjusting") adjusting += 1;
+    if (e.late) late += 1;
+    if (e.stage === "adjusting" || e.late || ready) you += 1;
+    if (e.stage === "todo") {
+      todo += 1;
+      making += 1;
+    } else if (e.stage === "doing") {
+      doing += 1;
+      making += 1;
+    } else if (e.stage === "approval") {
+      client += 1;
+    } else if (e.stage === "approved" && !ready) {
+      schedule += 1;
+    } else if (e.stage === "scheduled") {
+      scheduled += 1;
+    }
+  }
+  return { you, making, client, schedule, adjusting, late, todo, doing, scheduled };
+}
+
+/** Single-pass stage counts for one client's entries (matches `pipelineSteps`). */
+function countClientSteps(own: readonly Pick<PortalPipelineEntry, "stage">[]): PortalStep[] {
+  const byStage = new Map<PortalColumn, number>();
+  for (const e of own) byStage.set(e.stage, (byStage.get(e.stage) ?? 0) + 1);
+  return PORTAL_PIPELINE_STAGES.map((stage) => ({ stage, count: byStage.get(stage) ?? 0 }));
+}
+
+function ringFromSteps(steps: readonly PortalStep[]) {
+  let total = 0;
+  let past = 0;
+  for (const s of steps) {
+    total += s.count;
+    if (s.stage === "approved" || s.stage === "scheduled" || s.stage === "posted") past += s.count;
+  }
+  return total === 0 ? null : { pct: Math.round((past / total) * 100), past, total };
+}
+
+const NO_ENTRIES: PortalPipelineEntry[] = [];
+
 /**
  * A client's ring (docs/adr/doug-0055-redesign-vidro.md): how much of its open work got past the client's approval, in
  * whole percent; null with nothing open.
  */
 export function clientRing(own: readonly Pick<PortalPipelineEntry, "stage">[]) {
-  const steps = pipelineSteps(own);
-  const total = steps.reduce((n, s) => n + s.count, 0);
-  if (total === 0) return null;
-  const past = steps
-    .filter((s) => s.stage === "approved" || s.stage === "scheduled" || s.stage === "posted")
-    .reduce((n, s) => n + s.count, 0);
-  return { pct: Math.round((past / total) * 100), past, total };
+  return ringFromSteps(pipelineSteps(own));
 }
 
 /** The ring itself: a static conic gradient with the share in its middle (portal.css `.portal-ring`). */
@@ -126,14 +207,22 @@ export function PortalOverview({
   const { org, me } = useOrg();
   const pipeline = usePortalPipeline(org.id);
   const tasks = usePortalTasks(org.id).data;
-  const numbers = portalTaskNumbers(tasks);
-  const work = portalTaskWork(tasks);
+  const numbers = useMemo(() => portalTaskNumbers(tasks), [tasks]);
+  const work = useMemo(() => portalTaskWork(tasks), [tasks]);
   const { search, go } = usePortalSearch();
   const [creating, setCreating] = useState(false);
-  const names = clients.map((c) => c.client);
+  const names = useMemo(() => clients.map((c) => c.client), [clients]);
+  const entries = pipeline.data?.entries ?? NO_ENTRIES;
+  const focus = search.stage ?? null;
+  const who = search.who === ME ? me.user.id : (search.who ?? null);
+  const tiles = useMemo(() => computeTiles(entries), [entries]);
+  const shown = useMemo(
+    () => filterPipeline(entries, { client: search.of, who, focus }),
+    [entries, search.of, who, focus],
+  );
   if (pipeline.isLoading) return <LoadingCards count={3} />;
   if (!pipeline.data) return <ErrorState error={pipeline.error} onRetry={() => void pipeline.refetch()} />;
-  const { entries, day } = pipeline.data;
+  const { day } = pipeline.data;
   const set = (change: Partial<PortalSearch>) => {
     const next = { ...search, ...change };
     // This view is the full one (docs/adr/doug-0055-redesign-vidro.md): its own changes keep the address on it.
@@ -141,13 +230,10 @@ export function PortalOverview({
     for (const key of Object.keys(next) as (keyof PortalSearch)[]) if (next[key] === undefined) delete next[key];
     go(next, true);
   };
-  const focus = search.stage ?? null;
-  const who = search.who === ME ? me.user.id : (search.who ?? null);
-  const shown = filterPipeline(entries, { client: search.of, who, focus });
   const filtered = Boolean(search.of || search.who || search.stage);
   return (
     <div className="portal-home">
-      <Tiles entries={entries} focus={focus} onFocus={(next) => set({ stage: next ?? undefined })} />
+      <Tiles tiles={tiles} focus={focus} onFocus={(next) => set({ stage: next ?? undefined })} />
       <Clients names={names} entries={entries} day={day} />
       <section className="portal-home__part" aria-label={t("portal.home.pipeline")}>
         <GroupHeading
@@ -188,7 +274,7 @@ export function PortalOverview({
             </span>
           }
         />
-        <Filters entries={entries} search={search} onChange={set} />
+        <Filters entries={entries} tiles={tiles} search={search} onChange={set} />
         {entries.length === 0 ? (
           <EmptyState size="panel" icon="stageDone" title={t("portal.home.nothingOpen")}>
             {t("portal.home.nothingOpenText")}
@@ -228,16 +314,15 @@ export function PortalOverview({
  * shows everything). Only "Needs you" may take the attention tone, and only while it counts something.
  */
 function Tiles({
-  entries,
+  tiles: n,
   focus,
   onFocus,
 }: {
-  entries: PortalPipelineEntry[];
+  tiles: TileCounts;
   focus: PortalFocus | null;
   onFocus: (focus: PortalFocus | null) => void;
 }) {
   const { t } = useTranslation();
-  const n = pipelineTiles(entries);
   const hint: Record<PortalFocus, string> = {
     you: `${t("portal.columns.adjusting")} ${n.adjusting} · ${t("portal.home.lateWord")} ${n.late}`,
     making: `${t("portal.columns.todo")} ${n.todo} · ${t("portal.columns.doing")} ${n.doing}`,
@@ -280,24 +365,68 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const who = usePortalPeople();
-  const channels = useChannels(org.id).data ?? [];
-  const rows = pipelineClients(names, entries);
+  const channelsData = useChannels(org.id).data;
+  // Single-pass Map<client, Entry[]> and Map<lowerName, {icon, idx}> eliminate O(C*E) and O(C*Ch) scans.
+  const rows = useMemo(() => {
+    const byClient = new Map<string, PortalPipelineEntry[]>();
+    for (const client of names) {
+      if (!byClient.has(client)) byClient.set(client, []);
+    }
+    for (const e of entries) {
+      let bucket = byClient.get(e.client);
+      if (!bucket) {
+        bucket = [];
+        byClient.set(e.client, bucket);
+      }
+      bucket.push(e);
+    }
+    const rank = (status: PortalClientStatus) => (portalStatusWaits(status) ? 0 : status.kind === "idle" ? 2 : 1);
+    const built = [...byClient.entries()].map(([client, own]) => {
+      const steps = countClientSteps(own);
+      return {
+        client,
+        entries: own,
+        status: pipelineClientStatus(own),
+        steps,
+        ring: ringFromSteps(steps),
+      };
+    });
+    built.sort(
+      (a, b) =>
+        rank(a.status) - rank(b.status) ||
+        b.entries.length - a.entries.length ||
+        portalClientName(a.client).localeCompare(portalClientName(b.client)),
+    );
+    return built;
+  }, [names, entries]);
+  const channelIconByName = useMemo(() => {
+    const by = new Map<string, { icon: string; idx: number }>();
+    const list = channelsData ?? [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c?.icon) continue;
+      const lower = c.name.toLowerCase();
+      if (!by.has(lower)) by.set(lower, { icon: c.icon, idx: i });
+    }
+    return by;
+  }, [channelsData]);
   const colors = usePortalClientColors();
   const logos = usePortalClientLogos();
+  const nowYear = new Date().getFullYear();
   return (
     <section className="portal-home__part" aria-label={t("portal.home.clients")}>
       <GroupHeading title={t("portal.home.clients")} count={rows.length} />
       <ul className="portal-cards">
-        {rows.map(({ client, entries: own, status }) => {
+        {rows.map(({ client, entries: own, status, steps, ring }) => {
           const name = portalClientName(client);
           const people = who.known(pipelinePeople(own));
-          const next = portalWhen(i18n.language, pipelineNextPost(own, day));
+          const next = formatOverviewWhen(i18n.language, pipelineNextPost(own, day), nowYear);
           const waits = portalStatusWaits(status);
-          const ring = clientRing(own);
-          // A group named after the client lends it its photo.
-          const photo = channels.find(
-            (c) => c.icon && [client, name.toLowerCase()].includes(c.name.toLowerCase()),
-          )?.icon;
+          // A group named after the client lends it its photo (O(1) lookup preserving first-channel order).
+          const byKey = channelIconByName.get(client);
+          const byName = channelIconByName.get(name.toLowerCase());
+          const photo =
+            byKey && byName ? (byKey.idx <= byName.idx ? byKey.icon : byName.icon) : (byKey?.icon ?? byName?.icon);
           return (
             <li key={client}>
               <Link
@@ -326,7 +455,7 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
                   {statusText(t, status)}
                 </span>
                 <ol className="portal-stats" aria-label={t("portal.home.pipeline")}>
-                  {pipelineSteps(own).map((step) => (
+                  {steps.map((step) => (
                     <li
                       key={step.stage}
                       className="portal-stat"
@@ -390,20 +519,21 @@ function Clients({ names, entries, day }: { names: string[]; entries: PortalPipe
  */
 function Filters({
   entries,
+  tiles: n,
   search,
   onChange,
 }: {
   entries: PortalPipelineEntry[];
+  tiles: TileCounts;
   search: PortalSearch;
   onChange: (change: Partial<PortalSearch>) => void;
 }) {
   const { t } = useTranslation();
   const { me } = useOrg();
-  const clients = [...new Set(entries.map((e) => e.client))].sort();
+  const clients = useMemo(() => [...new Set(entries.map((e) => e.client))].sort(), [entries]);
   const people = usePortalPeople()
     .choices(search.who ? [search.who] : [])
     .filter((w) => w.id !== me.user.id);
-  const n = pipelineTiles(entries);
   return (
     <div className="portal-filters">
       <Select
@@ -475,10 +605,23 @@ function PipelineBoard({
   const { org } = useOrg();
   const navigate = useNavigate();
   const colors = usePortalClientColors();
+  const byStage = useMemo(() => {
+    const map = new Map<PortalColumn, PortalPipelineEntry[]>();
+    for (const e of entries) {
+      let bucket = map.get(e.stage);
+      if (!bucket) {
+        bucket = [];
+        map.set(e.stage, bucket);
+      }
+      bucket.push(e);
+    }
+    return map;
+  }, [entries]);
+  const nowYear = new Date().getFullYear();
   return (
     <BoardFrame className="portal-pipeline">
       {PORTAL_PIPELINE_STAGES.map((stage) => {
-        const cards = entries.filter((e) => e.stage === stage);
+        const cards = byStage.get(stage) ?? NO_ENTRIES;
         return (
           <BoardColumn
             key={stage}
@@ -490,8 +633,8 @@ function PipelineBoard({
             <div className="issues-col__cards">
               {cards.length === 0 && <p className="issues-col__empty">{t("portal.empty.column")}</p>}
               {cards.map((e) => {
-                const produce = portalWhen(i18n.language, e.produceOn);
-                const post = portalWhen(i18n.language, e.postOn);
+                const produce = formatOverviewWhen(i18n.language, e.produceOn, nowYear);
+                const post = formatOverviewWhen(i18n.language, e.postOn, nowYear);
                 const task = taskOf(numbers, e);
                 const facts: LineFact[] = [
                   ...(task !== undefined
@@ -575,6 +718,22 @@ function PipelineList({ entries, numbers }: { entries: PortalPipelineEntry[]; nu
   const { org } = useOrg();
   const [desc, setDesc] = useState(false);
   const colors = usePortalClientColors();
+  const grouped = useMemo(() => {
+    const byStage = new Map<PortalColumn, PortalPipelineEntry[]>();
+    for (const e of entries) {
+      let bucket = byStage.get(e.stage);
+      if (!bucket) {
+        bucket = [];
+        byStage.set(e.stage, bucket);
+      }
+      bucket.push(e);
+    }
+    return PORTAL_PIPELINE_STAGES.map((stage) => ({
+      stage,
+      rows: sortPipelineByProduction(byStage.get(stage) ?? NO_ENTRIES, desc),
+    }));
+  }, [entries, desc]);
+  const nowYear = new Date().getFullYear();
   return (
     <div className="list-card portal-table__wrap">
       <table className="portal-table">
@@ -598,11 +757,7 @@ function PipelineList({ entries, numbers }: { entries: PortalPipelineEntry[]; nu
             <th scope="col">{t("portal.home.post")}</th>
           </tr>
         </thead>
-        {PORTAL_PIPELINE_STAGES.map((stage) => {
-          const rows = sortPipelineByProduction(
-            entries.filter((e) => e.stage === stage),
-            desc,
-          );
+        {grouped.map(({ stage, rows }) => {
           if (rows.length === 0) return null;
           return (
             <tbody key={stage} data-group={stage}>
@@ -635,10 +790,10 @@ function PipelineList({ entries, numbers }: { entries: PortalPipelineEntry[]; nu
                       <MemberFaces ids={e.members} max={FACES} className="portal-card__who" />
                     </td>
                     <td className="tabular">
-                      {portalWhen(i18n.language, e.produceOn)}
+                      {formatOverviewWhen(i18n.language, e.produceOn, nowYear)}
                       {e.late && <span className="portal-table__late"> · {t("portal.home.late")}</span>}
                     </td>
-                    <td className="tabular">{portalWhen(i18n.language, e.postOn)}</td>
+                    <td className="tabular">{formatOverviewWhen(i18n.language, e.postOn, nowYear)}</td>
                   </tr>
                 );
               })}
