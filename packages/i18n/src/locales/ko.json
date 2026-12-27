@@ -9808,7 +9808,9 @@
       "bridge_started": "Orca 또는 T3 Code에서 세션을 시작했어요",
       "bridge_sent": "Orca 또는 T3 Code 세션에 지시를 보냈어요",
       "bridge_stopped": "Orca 또는 T3 Code 세션을 중단했어요",
-      "bridge_posted": "세션 요약을 대화에 올렸어요"
+      "bridge_posted": "세션 요약을 대화에 올렸어요",
+      "bridge_activated": "T3 Code에서 워크트리를 열었어요",
+      "bridge_answered": "T3 Code의 대기 중인 질문에 답했어요"
     },
     "errors": {
       "notAllowed": "이 에이전트와 함께 일하는 사람만 코드를 볼 수 있어요.",
@@ -9956,8 +9958,10 @@
       "projectUnlinked": "시작할 때 T3 프로젝트가 연결돼요",
       "connectOrca": "Orca에 연결",
       "openOrca": "Orca에서 열기",
+      "openT3": "T3에서 열기",
       "orcaConnected": "Orca에 저장소를 연결했어요",
       "orcaOpened": "Orca에서 열었어요",
+      "t3Opened": "T3 Code에서 열었어요",
       "startT3": "T3에서 시작(MCP)",
       "startT3Title": "MCP로 T3 Code 실행",
       "startT3Placeholder": "이 폴더에서 T3 Code로 개발, 수정 또는 검토할 내용을 입력하세요…",
@@ -9989,6 +9993,17 @@
       "closeRead": "닫기",
       "steer": "추가 지시",
       "steerPlaceholder": "추가 지시를 입력하세요…",
+      "sendModeLabel": "전송 모드",
+      "sendMode": {
+        "auto": "자동",
+        "steer": "안내",
+        "queue": "대기열"
+      },
+      "answerPlaceholder": "답변을 입력해 주세요…",
+      "answerButton": "답변하기",
+      "answered": "답변을 보냈어요",
+      "waitingForYou": "답변 대기 중",
+      "subThread": "하위 스레드",
       "send": "보내기",
       "sent": "지시를 보냈어요",
       "stop": "중단",

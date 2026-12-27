@@ -10596,7 +10596,9 @@
       "bridge_started": "A lancé une session dans Orca ou T3 Code",
       "bridge_sent": "A envoyé des consignes à une session Orca ou T3 Code",
       "bridge_stopped": "A interrompu une session Orca ou T3 Code",
-      "bridge_posted": "A partagé un résumé de la session dans la conversation"
+      "bridge_posted": "A partagé un résumé de la session dans la conversation",
+      "bridge_activated": "Worktree ouvert dans T3 Code",
+      "bridge_answered": "Réponse envoyée à une question en attente dans T3 Code"
     },
     "errors": {
       "notAllowed": "Seules les personnes qui travaillent avec cet agent voient son code.",
@@ -10746,8 +10748,10 @@
       "projectUnlinked": "Le projet sera lié dans T3 au démarrage",
       "connectOrca": "Lier à Orca",
       "openOrca": "Ouvrir dans Orca",
+      "openT3": "Ouvrir dans T3",
       "orcaConnected": "Dépôt lié dans Orca",
       "orcaOpened": "Ouvert dans Orca",
+      "t3Opened": "Ouvert dans T3 Code",
       "startT3": "Lancer dans T3 (MCP)",
       "startT3Title": "Exécuter avec T3 Code via MCP",
       "startT3Placeholder": "Décrivez ce que T3 Code doit créer, corriger ou relire dans ce dossier…",
@@ -10779,6 +10783,17 @@
       "closeRead": "Fermer",
       "steer": "Donner des consignes",
       "steerPlaceholder": "Envoyez une nouvelle consigne…",
+      "sendModeLabel": "Mode d'envoi",
+      "sendMode": {
+        "auto": "Automatique",
+        "steer": "Orienter",
+        "queue": "File d'attente"
+      },
+      "answerPlaceholder": "Saisissez votre réponse…",
+      "answerButton": "Répondre",
+      "answered": "Réponse envoyée",
+      "waitingForYou": "En attente de vous",
+      "subThread": "Sous-fil",
       "send": "Envoyer",
       "sent": "Consigne envoyée",
       "stop": "Interrompre",

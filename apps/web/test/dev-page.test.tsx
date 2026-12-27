@@ -677,8 +677,8 @@ describe("DEV (ADR doug-0217)", () => {
     await press(within(tabs).getByRole("tab", { name: /Orca & T3/ }));
     const panelEl = document.querySelector(".dev-bridge") as HTMLElement;
 
-    // Sub-thread indicator and inline Espera você answer card render automatically.
-    expect(within(panelEl).getByText("Sub-thread")).toBeTruthy();
+    // Subconversa indicator and inline Espera você answer card render automatically.
+    expect(within(panelEl).getByText("Subconversa")).toBeTruthy();
     expect(within(panelEl).getByText("Espera você")).toBeTruthy();
     expect(within(panelEl).getByText("Executar migração agora?")).toBeTruthy();
 

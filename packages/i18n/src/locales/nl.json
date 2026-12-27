@@ -10265,7 +10265,9 @@
       "bridge_started": "Een sessie in Orca of T3 Code gestart",
       "bridge_sent": "Instructies naar een sessie in Orca of T3 Code gestuurd",
       "bridge_stopped": "Een sessie in Orca of T3 Code gestopt",
-      "bridge_posted": "Een samenvatting van de sessie in het gesprek gedeeld"
+      "bridge_posted": "Een samenvatting van de sessie in het gesprek gedeeld",
+      "bridge_activated": "Worktree geopend in T3 Code",
+      "bridge_answered": "Openstaande vraag in T3 Code beantwoord"
     },
     "errors": {
       "notAllowed": "Alleen wie met deze agent werkt, ziet de code.",
@@ -10414,8 +10416,10 @@
       "projectUnlinked": "Het T3-project wordt bij het starten gekoppeld",
       "connectOrca": "Koppelen in Orca",
       "openOrca": "Openen in Orca",
+      "openT3": "Openen in T3",
       "orcaConnected": "Repository gekoppeld in Orca",
       "orcaOpened": "Geopend in Orca",
+      "t3Opened": "Geopend in T3 Code",
       "startT3": "Starten in T3 (MCP)",
       "startT3Title": "Uitvoeren met T3 Code via MCP",
       "startT3Placeholder": "Beschrijf wat T3 Code in deze map moet bouwen, oplossen of beoordelen…",
@@ -10447,6 +10451,17 @@
       "closeRead": "Sluiten",
       "steer": "Bijsturen",
       "steerPlaceholder": "Stuur een aanvullende instructie…",
+      "sendModeLabel": "Verzendmodus",
+      "sendMode": {
+        "auto": "Automatisch",
+        "steer": "Sturen",
+        "queue": "Wachtrij"
+      },
+      "answerPlaceholder": "Typ je antwoord…",
+      "answerButton": "Antwoorden",
+      "answered": "Antwoord verzonden",
+      "waitingForYou": "Wacht op jou",
+      "subThread": "Subthread",
       "send": "Versturen",
       "sent": "Instructie verstuurd",
       "stop": "Onderbreken",
