@@ -9,10 +9,11 @@ import { can } from "@dougbot/client/lib/permissions";
 import { Icon, Popover, useHoverCard, useNow } from "@dougbot/ui";
 import { planWindows } from "@dougbot/ui/plan-state";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useAfterBoot } from "@/lib/after-boot";
 import { planMeterText } from "@/lib/plan-usage";
 import { useOrg } from "../org-context";
 import { useMediaOn } from "../sidebar-setup-hooks";
@@ -36,15 +37,22 @@ const OPEN_MS = 250;
 const CLOCK_MS = 30_000;
 
 /** The usage button on the lab's rail above Configurações: the icon alone, its card on hover. */
-export function RailUsage({ side = "left", names = false }: { side?: "top" | "left" | "right"; names?: boolean }) {
+export function RailUsage(props: { side?: "top" | "left" | "right"; names?: boolean }) {
+  const ready = useAfterBoot();
+  if (!ready) return null;
+  return <RailUsageInner {...props} />;
+}
+
+function RailUsageInner({ side = "left", names = false }: { side?: "top" | "left" | "right"; names?: boolean }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const api = useApi();
   const hover = useHoverCard(OPEN_MS);
+  const [focused, setFocused] = useState(false);
+  const active = Boolean(hover.open) || focused;
   const dir = useDirectory(org.id);
-  const now = useNow(CLOCK_MS);
-  const text = planMeterText(t, i18n.language, new Date(now));
+  const now = useNow(active ? CLOCK_MS : false);
 
   const planUsage = usePlanUsage(org.id);
   const ai = useAiAccounts(org.id);
@@ -80,8 +88,9 @@ export function RailUsage({ side = "left", names = false }: { side?: "top" | "le
 
   if (rows.length === 0 && apiSummary === null && credits === null) return null;
 
-  const plansLabel = () =>
-    t("lab.aiUsageOf", {
+  const plansLabel = () => {
+    const text = planMeterText(t, i18n.language, new Date(now));
+    return t("lab.aiUsageOf", {
       plans: rows
         .map((r) => {
           const left = r.usage
@@ -106,15 +115,16 @@ export function RailUsage({ side = "left", names = false }: { side?: "top" | "le
         })
         .join(", "),
     });
+  };
 
   const openDetails = () =>
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
 
   const level = worseLevel(worstRowLevel(rows, now), apiBudgetLevel(apiSummary));
   const label =
-    rows.length > 0
+    active && rows.length > 0
       ? `${t("lab.usage")} · ${plansLabel()}`
-      : apiSummary !== null
+      : apiSummary !== null && rows.length === 0
         ? `${t("lab.usage")} · ${t("usageViews.api.title")}`
         : t("lab.usage");
 
@@ -132,6 +142,8 @@ export function RailUsage({ side = "left", names = false }: { side?: "top" | "le
           className="lab-rail__button lab-rail-usage"
           data-level={level}
           aria-label={label}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onClick={(e) => {
             e.preventDefault();
             hover.close();

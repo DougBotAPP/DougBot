@@ -4,16 +4,17 @@ import { Button, Icon, PageHeader, SearchField, Spinner } from "@dougbot/ui";
 import type { StudioApi, StudioProject, StudioSummary } from "@dougbot/ui/app-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useWhen } from "@/components/video-review/ReviewRounds";
-import { Production } from "./Production";
-import { StudioBrief } from "./StudioBrief";
 import { running, stageLabel } from "./storyboard";
 import "./studio.css";
+
+const LazyProduction = lazy(() => import("./Production").then((m) => ({ default: m.Production })));
+const LazyStudioBrief = lazy(() => import("./StudioBrief").then((m) => ({ default: m.StudioBrief })));
 
 type Door = "create" | "edit" | "resume";
 type Selection = { id: string; created?: StudioProject };
@@ -49,8 +50,14 @@ function Studio({ api, pt, onClose, project, films, onSelect }: Navigation & { a
     onSelect?.(next?.id);
   };
   const mayCreate = can(org, "assign_work") && can(org, "upload_files");
-  const [door, setDoor] = useState<Door>(mayCreate && !films ? "create" : "resume");
+  const initialDoor: Door = mayCreate && !films ? "create" : "resume";
+  const [door, setDoor] = useState<Door>(initialDoor);
+  const [briefMounted, setBriefMounted] = useState(initialDoor !== "resume");
   const [busy, setBusy] = useState(false);
+  const pickDoor = (next: Door) => {
+    if (next !== "resume") setBriefMounted(true);
+    setDoor(next);
+  };
   const list = useQuery({
     queryKey: ["org", org.id, "video-studio", me.user.id],
     queryFn: () => api.list(org.id),
@@ -60,15 +67,17 @@ function Studio({ api, pt, onClose, project, films, onSelect }: Navigation & { a
   });
   if (selection)
     return (
-      <Production
-        api={api}
-        pt={pt}
-        selection={selection}
-        back={() => {
-          setDoor("resume");
-          select(null);
-        }}
-      />
+      <Suspense fallback={<Spinner />}>
+        <LazyProduction
+          api={api}
+          pt={pt}
+          selection={selection}
+          back={() => {
+            pickDoor("resume");
+            select(null);
+          }}
+        />
+      </Suspense>
     );
   const projects = list.data ?? [];
   const doors = [
@@ -109,7 +118,7 @@ function Studio({ api, pt, onClose, project, films, onSelect }: Navigation & { a
             aria-pressed={door === value}
             aria-label={label}
             disabled={busy || (!mayCreate && value !== "resume")}
-            onClick={() => setDoor(value)}
+            onClick={() => pickDoor(value)}
           >
             <span className="vs-illustration" data-door={value} aria-hidden="true">
               <Icon name={icon} size={20} />
@@ -129,16 +138,20 @@ function Studio({ api, pt, onClose, project, films, onSelect }: Navigation & { a
             : "Ask for permission to assign work and upload files to produce videos."}
         </p>
       )}
-      <div hidden={door === "resume"}>
-        <StudioBrief
-          api={api}
-          footage={door === "edit"}
-          busy={busy}
-          setBusy={setBusy}
-          pt={pt}
-          onCreated={(created) => select({ id: created.id, created })}
-        />
-      </div>
+      {briefMounted && (
+        <div hidden={door === "resume"}>
+          <Suspense fallback={<Spinner />}>
+            <LazyStudioBrief
+              api={api}
+              footage={door === "edit"}
+              busy={busy}
+              setBusy={setBusy}
+              pt={pt}
+              onCreated={(created) => select({ id: created.id, created })}
+            />
+          </Suspense>
+        </div>
+      )}
       {door === "resume" && (
         <>
           <ReviewLibrary pt={pt} />
@@ -148,7 +161,7 @@ function Studio({ api, pt, onClose, project, films, onSelect }: Navigation & { a
             <div className="vs-card vd-card vs-line">
               <p>{pt ? "Você ainda não iniciou uma produção." : "You haven’t started a project yet."}</p>
               {mayCreate && (
-                <Button variant="primary" icon="plus" onClick={() => setDoor("create")}>
+                <Button variant="primary" icon="plus" onClick={() => pickDoor("create")}>
                   {pt ? "Novo vídeo" : "New video"}
                 </Button>
               )}

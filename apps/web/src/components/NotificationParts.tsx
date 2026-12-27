@@ -22,7 +22,7 @@ import { Avatar, ComputerIcon, cx, Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
-import { DeviceFace, DeviceHeadline } from "@/components/devices/DeviceNotice";
+import { DeviceFace, DeviceHeadline } from "@/components/devices/device-face";
 import { useOrg } from "@/components/org-context";
 import type { useDirectory } from "@/hooks/useDirectory";
 import { TYPED_VALUES } from "@/i18n";

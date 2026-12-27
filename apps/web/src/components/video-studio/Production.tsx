@@ -5,15 +5,16 @@ import { Button, Dialog, DialogBody, DialogFooter, Icon, PageHeader, Spinner } f
 import type { StudioAction, StudioApi, StudioBoard, StudioOutput, StudioProject } from "@dougbot/ui/app-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { BoardEditor } from "./BoardEditor";
 import { StudioDelivery } from "./StudioDelivery";
 import { creditsLabel, draftConflict, locked, masterOf, running, stageLabel } from "./storyboard";
+
+const LazyBoardEditor = lazy(() => import("./BoardEditor").then((m) => ({ default: m.BoardEditor })));
 
 interface Props {
   api: StudioApi;
@@ -55,19 +56,19 @@ export function Production({ api, selection, back, pt }: Props) {
     if (!project || writing.current || conflict || (draft && action.kind !== "save" && action.kind !== "quote")) return;
     writing.current = true;
     setBusy(true);
+    const savedMsg = pt ? "Roteiro salvo" : "Storyboard saved";
     try {
       await cache.cancelQueries({ queryKey: key });
       const next = await api.act(org.id, project.id, project.revision, action);
       cache.setQueryData(key, next);
       setDraft(undefined);
-      if (action.kind === "save") toast.show(pt ? "Roteiro salvo" : "Storyboard saved", "success");
+      if (action.kind === "save") toast.show(savedMsg, "success");
     } catch (error) {
       toast.show(errorText(t, error), "error");
       void query.refetch();
-    } finally {
-      writing.current = false;
-      setBusy(false);
     }
+    writing.current = false;
+    setBusy(false);
   };
   return (
     <>
@@ -133,16 +134,18 @@ export function Production({ api, selection, back, pt }: Props) {
             </p>
           )}
           {project.board && !running(project) && (
-            <BoardEditor
-              project={project}
-              board={draft?.board ?? project.board}
-              canEdit={mayCreate && !conflict && !layoutChanged}
-              pt={pt}
-              busy={busy || query.isError}
-              dirty={!!draft}
-              edit={(board) => setDraft({ revision: draft?.revision ?? project.revision, board })}
-              act={act}
-            />
+            <Suspense fallback={<Spinner />}>
+              <LazyBoardEditor
+                project={project}
+                board={draft?.board ?? project.board}
+                canEdit={mayCreate && !conflict && !layoutChanged}
+                pt={pt}
+                busy={busy || query.isError}
+                dirty={!!draft}
+                edit={(board) => setDraft({ revision: draft?.revision ?? project.revision, board })}
+                act={act}
+              />
+            </Suspense>
           )}
           <StudioDelivery
             project={project}

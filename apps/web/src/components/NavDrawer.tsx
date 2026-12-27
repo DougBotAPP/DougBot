@@ -29,9 +29,9 @@ import { useOrg } from "./org-context";
 import { PhoneNotices } from "./PhoneNotices";
 import { MyFace, OrgMark } from "./ProfilePhotoView";
 import { openPalette } from "./shell-events"; // Doug: not CommandMenu.tsx, see shell-events.ts
-import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 const LazyAccountSheet = lazy(() => import("./AccountSheet").then((m) => ({ default: m.AccountSheet })));
+const LazyWorkspaceSwitcher = lazy(() => import("./WorkspaceSwitcher").then((m) => ({ default: m.WorkspaceSwitcher })));
 
 export { COMPACT_QUERY, DESKTOP_QUERY, NAV_ID, NavToggle, PHONE_QUERY, useMediaQuery, useNavDrawer };
 
@@ -208,7 +208,9 @@ export function ShellBar() {
     return (
       <header className="shell__bar shell__bar--brand">
         {/* The phone header: the workspace's name with its chevron opens the workspace list. */}
-        <WorkspaceSwitcher brand={brand} phone />
+        <Suspense fallback={null}>
+          <LazyWorkspaceSwitcher brand={brand} phone />
+        </Suspense>
         {/* The phone's two right actions: "+" asks or finds anything (⌘K), the avatar opens the account sheet. */}
         <span className="shell__bar-acts">
           {!drawer.mobileWeb && <NavToggle className="shell__bar-round" />}

@@ -1,6 +1,6 @@
 import type { ComputerDevice, DeviceStatus, PhoneDevice } from "@dougbot/client";
 import { useDesktopLatest } from "@dougbot/client";
-import { type AudienceIcon, audienceWords, portraitOf, statusLook, statusPill } from "@dougbot/client/lib/devices";
+import { audienceWords, portraitOf, statusLook, statusPill } from "@dougbot/client/lib/devices";
 import { desktopBuildDisplayName, latestDownloadHref } from "@dougbot/client/lib/machines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, Button, Chip, ComputerPortrait, Icon, Menu, MenuItem, PixelSpinner, ProviderLogo } from "@dougbot/ui";
@@ -8,10 +8,12 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { OrgMark } from "@/components/ProfilePhotoView";
 import { useDesktopHere } from "@/hooks/useDesktopHere";
 import { useDirectory } from "@/hooks/useDirectory";
 import "./devices.css";
+
+export { AUDIENCE_ICON, osMark, ownerOf } from "./device-meta";
 
 /** One look per state, the same on every screen: an icon (or the agent's face) and the state's word. */
 export function StatusPill({ status }: { status: DeviceStatus }) {
@@ -82,13 +84,6 @@ export function useOwner(userId: string | null) {
   return userId ? (dir.memberById.get(userId) ?? null) : null;
 }
 
-/**
- * Whose a computer reads as: a workspace one nobody owns, or one an admin marked as the workspace's, shows the
- * workspace (who connected it goes on its page).
- */
-export const ownerOf = (d: ComputerDevice) =>
-  d.belongsToWorkspace || d.machineKind === "managed" ? null : d.ownerUserId;
-
 /** "Everyone", "Only Sam", "Same as Sam's MacBook Pro", with the audience's icon. */
 export function WhoLine({ device, host }: { device: ComputerDevice | PhoneDevice; host?: ComputerDevice | null }) {
   const { t } = useTranslation();
@@ -107,21 +102,6 @@ export function WhoLine({ device, host }: { device: ComputerDevice | PhoneDevice
     </span>
   );
 }
-
-export const AUDIENCE_ICON: Record<"everyone" | "people" | "owner", AudienceIcon> = {
-  everyone: "audienceEveryone",
-  people: "audiencePeople",
-  owner: "audienceOwner",
-};
-
-/** A computer's system as a mark id: Macs, Windows PCs, and every other system as Linux. */
-export const osMark = (os: string) => {
-  const v = os.toLowerCase();
-  if (v === "darwin" || v.startsWith("mac")) return "apple" as const;
-  if (v.startsWith("win")) return "windows" as const;
-  if (v.startsWith("ubuntu")) return "ubuntu" as const;
-  return "linux" as const;
-};
 
 /** label over value, in a grid; `wide` spans the row (toolchains). */
 export function Facts({ facts }: { facts: { label: string; value: ReactNode; wide?: boolean }[] }) {

@@ -4,8 +4,8 @@ import { Icon, Select } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AudiencePeoplePicker } from "@/components/EditorsChoice";
-import { PrefRow } from "@/components/NoticePrefs";
-import { AUDIENCE_ICON } from "./parts";
+import { AUDIENCE_ICON } from "./device-meta";
+import { PrefRow } from "./PrefRow";
 
 const MODES = ["owner", "everyone", "people"] as const;
 

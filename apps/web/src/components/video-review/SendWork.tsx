@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { DropFile, Progress } from "./TaskVideoDelivery";
+import { DropFile, Progress } from "./delivery-parts";
 import { useReviewWords } from "./words";
 import "./send-work.css";
 
@@ -59,31 +59,42 @@ export function filesRefusal(
 export const inSlideOrder = <F extends { name: string }>(files: F[]) =>
   [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 
+async function uploadFilesSequentially(
+  api: ReturnType<typeof useApi>,
+  orgId: string,
+  files: File[],
+  place: { channelId?: string; threadId?: string | null; reviewId?: string },
+  stopper: { current: AbortController | null },
+  setAt: (next: { i: number; n: number; share: number } | null) => void,
+) {
+  const ids: string[] = [];
+  const controller = new AbortController();
+  stopper.current = controller;
+  try {
+    for (const [i, file] of files.entries()) {
+      setAt({ i: i + 1, n: files.length, share: 0 });
+      const done = await api.artifacts.upload(orgId, file, {
+        ...place,
+        signal: controller.signal,
+        onProgress: (share) => setAt({ i: i + 1, n: files.length, share }),
+      });
+      ids.push(done.id);
+    }
+    return ids;
+  } finally {
+    setAt(null);
+    stopper.current = null;
+  }
+}
+
 /** Uploads files to one conversation, one after the other, with the share of the current one sent. */
 function useUploads() {
   const api = useApi();
   const { org } = useOrg();
   const [at, setAt] = useState<{ i: number; n: number; share: number } | null>(null);
   const stopper = useRef<AbortController | null>(null);
-  const upload = async (files: File[], place: { channelId?: string; threadId?: string | null; reviewId?: string }) => {
-    const ids: string[] = [];
-    stopper.current = new AbortController();
-    try {
-      for (const [i, file] of files.entries()) {
-        setAt({ i: i + 1, n: files.length, share: 0 });
-        const done = await api.artifacts.upload(org.id, file, {
-          ...place,
-          signal: stopper.current.signal,
-          onProgress: (share) => setAt({ i: i + 1, n: files.length, share }),
-        });
-        ids.push(done.id);
-      }
-      return ids;
-    } finally {
-      setAt(null);
-      stopper.current = null;
-    }
-  };
+  const upload = (files: File[], place: { channelId?: string; threadId?: string | null; reviewId?: string }) =>
+    uploadFilesSequentially(api, org.id, files, place, stopper, setAt);
   return { upload, at, cancel: () => stopper.current?.abort() };
 }
 
@@ -156,19 +167,25 @@ export function SendWorkDialog({ onClose }: { onClose: () => void }) {
   const submit = async () => {
     if (!ready) return;
     setError(null);
+    const trimmedTitle = title.trim();
+    const trimmedNote = note.trim();
+    const targetTaskId = where === "task" ? taskId : undefined;
+    const targetGroup = shownGroup;
     try {
-      const place =
-        where === "task" && taskId
-          ? await api.issues.conversation(org.id, taskId).then((c) => ({ channelId: c.channelId, threadId: c.rootId }))
-          : { channelId: shownGroup as string, threadId: null };
+      let place: { channelId?: string; threadId?: string | null };
+      if (targetTaskId) {
+        const conv = await api.issues.conversation(org.id, targetTaskId);
+        place = { channelId: conv.channelId, threadId: conv.rootId };
+      } else {
+        place = { channelId: targetGroup as string, threadId: null };
+      }
       const ids = await uploads.upload(files, place);
-      const sent = await send.mutateAsync({
-        medium,
-        files: ids,
-        ...(title.trim() ? { title: title.trim() } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-        ...(where === "task" ? { taskId } : { channelId: shownGroup }),
-      });
+      const payload: Parameters<typeof send.mutateAsync>[0] = { medium, files: ids };
+      if (trimmedTitle) payload.title = trimmedTitle;
+      if (trimmedNote) payload.note = trimmedNote;
+      if (where === "task") payload.taskId = targetTaskId;
+      else payload.channelId = targetGroup;
+      const sent = await send.mutateAsync(payload);
       toast.show(w.team.sent, "success");
       onClose();
       void navigate({ to: "/org/$orgId/review/$reviewId", params: { orgId: org.id, reviewId: sent.review.id } });
@@ -298,14 +315,16 @@ export function SendNextVersion({ review }: { review: VideoReviewSummary }) {
   const submit = async () => {
     if (files.length === 0 || refusal || busy) return;
     setError(null);
+    const trimmedNote = note.trim();
     try {
       const ids = await uploads.upload(files, { reviewId: review.id });
-      await send.mutateAsync({
+      const payload: Parameters<typeof send.mutateAsync>[0] = {
         medium,
         files: ids,
         reviewId: review.id,
-        ...(note.trim() ? { note: note.trim() } : {}),
-      });
+      };
+      if (trimmedNote) payload.note = trimmedNote;
+      await send.mutateAsync(payload);
       setFiles([]);
       setNote("");
       toast.show(w.team.sent, "success");

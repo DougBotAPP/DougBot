@@ -13,12 +13,16 @@ import {
   Popover,
   useScrollSides,
 } from "@dougbot/ui";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RichFormat, RichMarkKey } from "../rich";
 import type { AlignHow } from "./actions";
-import { LayoutPicker, Swatches, TableSizePicker, ThemePicker } from "./pickers";
 import { useRoving } from "./roving";
+
+const LazyLayoutPicker = lazy(() => import("./pickers").then((m) => ({ default: m.LayoutPicker })));
+const LazySwatches = lazy(() => import("./pickers").then((m) => ({ default: m.Swatches })));
+const LazyTableSizePicker = lazy(() => import("./pickers").then((m) => ({ default: m.TableSizePicker })));
+const LazyThemePicker = lazy(() => import("./pickers").then((m) => ({ default: m.ThemePicker })));
 
 /**
  * The presentation's toolbar (ADR 0196 §2): undo and redo; a new slide (with its layout), the slide's layout and the
@@ -181,7 +185,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
           onDone={props.onDone}
         >
           {(close) => (
-            <LayoutPicker
+            <LazyLayoutPicker
               theme={theme}
               onPick={(layout) => {
                 close();
@@ -200,7 +204,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
         onDone={props.onDone}
       >
         {(close) => (
-          <LayoutPicker
+          <LazyLayoutPicker
             theme={theme}
             current={props.layout ?? undefined}
             onPick={(layout) => {
@@ -216,7 +220,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
         onDone={props.onDone}
       >
         {(close) => (
-          <ThemePicker
+          <LazyThemePicker
             current={theme.id}
             onPick={(id) => {
               close();
@@ -257,7 +261,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
         onDone={props.onDone}
       >
         {(close) => (
-          <TableSizePicker
+          <LazyTableSizePicker
             onPick={(rows, cols) => {
               close();
               props.onTable(rows, cols);
@@ -312,7 +316,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
             onDone={props.onDone}
           >
             {(close) => (
-              <Swatches
+              <LazySwatches
                 theme={theme}
                 value={text.format.color}
                 none={t("live.slides.colors.automatic")}
@@ -364,7 +368,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
               onDone={props.onDone}
             >
               {(close) => (
-                <Swatches
+                <LazySwatches
                   theme={theme}
                   value={shape.fill}
                   none={t("live.slides.colors.noFill")}
@@ -385,7 +389,7 @@ export function SlideToolbar(props: SlideToolbarProps) {
             onDone={props.onDone}
           >
             {(close) => (
-              <Swatches
+              <LazySwatches
                 theme={theme}
                 value={shape.stroke}
                 none={shape.line ? t("live.slides.colors.automatic") : t("live.slides.colors.noStroke")}
@@ -492,7 +496,7 @@ function PickerPopover({
       }}
       trigger={trigger}
     >
-      {open && children(() => setOpen(false))}
+      {open && <Suspense fallback={null}>{children(() => setOpen(false))}</Suspense>}
     </Popover>
   );
 }
