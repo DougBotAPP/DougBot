@@ -565,12 +565,13 @@ describe("org-logo.ts async write & 304 drain", () => {
 });
 
 describe("deploy/publish-image.sh", () => {
-  test("passes bash syntax check and supports local bun and BUILDX_CACHE_REF", () => {
+  test("passes bash syntax check and supports opt-in BUILDX_CACHE_REF", () => {
     const scriptPath = path.join(REPO_ROOT, "deploy/publish-image.sh");
     const check = Bun.spawnSync(["bash", "-n", scriptPath]);
     expect(check.exitCode).toBe(0);
     const text = readFileSync(scriptPath, "utf8");
-    expect(text).toContain("command -v bun >/dev/null 2>&1");
     expect(text).toContain("BUILDX_CACHE_REF");
+    expect(text).toContain("--cache-from");
+    expect(text).toContain("--cache-to");
   });
 });
