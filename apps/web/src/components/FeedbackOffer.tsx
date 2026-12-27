@@ -15,13 +15,19 @@ import "./agent-actions.css";
  * Always send) says so and holds "Ask before sending". Put away, it is gone.
  */
 export function FeedbackOfferRow({ message }: { message: Message }) {
+  // Skip mounting 4 TanStack observers on the >99% of agent messages that carry no feedback offer.
+  if (message.author.type !== "agent" || !message.meta?.feedbackOffer) return null;
+  return <FeedbackOfferRowInner message={message} />;
+}
+
+function FeedbackOfferRowInner({ message }: { message: Message }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const meId = useMe().data?.user.id;
   const auth = useAuthConfig().data;
   // Read by the DougBot team: on its own servers, and from one whose operator gave no address.
   const cloud = auth?.cloud === true || auth?.feedbackRelay === true;
-  const offer = message.author.type === "agent" ? feedbackOfferFor(message.meta, meId) : null;
+  const offer = feedbackOfferFor(message.meta, meId);
   const decide = useFeedbackOffer(org.id, {
     channelId: message.channelId,
     threadId: message.threadId,

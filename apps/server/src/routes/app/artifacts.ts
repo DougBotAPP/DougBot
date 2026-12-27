@@ -25,6 +25,7 @@ import {
   deleteArtifact,
   deleteFolder,
   drawBlock,
+  exportLive,
   exportPanorama,
   FILE_BATCH_MAX,
   fileArtifacts,
@@ -82,7 +83,6 @@ import {
   requireSession,
   sessionRoutes,
 } from "./context";
-import { exportLive, exportsLive } from "./live-engine";
 
 const tags = ["Drive"];
 /** ffmpeg, found the first time a carousel is exported (null when this server has none). */
@@ -901,7 +901,7 @@ export function artifactRoutes(deps: AppDeps) {
    * here too.
    */
   const liveExport = async (userId: string, orgId: string, artifactId: string, asked: string | undefined) => {
-    if (asked === "patch" || asked === "docx" || asked === "json" || !exportsLive()) return null;
+    if (asked === "patch" || asked === "docx" || asked === "json") return null;
     if (!z.uuid().safeParse(orgId).success || !z.uuid().safeParse(artifactId).success) return null;
     const [row] = await db
       .select({ kind: schema.artifacts.kind })
@@ -911,8 +911,9 @@ export function artifactRoutes(deps: AppDeps) {
     if (kind !== "spreadsheet" && kind !== "slides" && kind !== "canvas") return null;
     const format = LIVE_EXPORTS.find((f) => f === asked) ?? LIVE_DOWNLOAD[kind];
     if (!format) return null;
-    await requireLiveFile(artifacts(), person(userId), orgId, artifactId);
-    return exportLive(liveDeps(), userId, orgId, artifactId, format);
+    const actor = person(userId);
+    await requireLiveFile(artifacts(), actor, orgId, artifactId);
+    return exportLive(liveDeps(), actor, orgId, artifactId, format);
   };
 
   // The bytes, always as an attachment (HTML and uploaded files are never rendered on our origin). A live file

@@ -113,14 +113,19 @@ export async function indexSource(deps: SearchDeps, input: { orgId: string; kind
     await index.delete([{ kind: input.kind, sourceId: input.sourceId }]);
     return;
   }
-  await upsertWithEmbeddings(deps, input.orgId, [doc]);
+  await upsertWithEmbeddings(deps, input.orgId, [doc], index);
 }
 
 /**
  * Upserts documents, with vectors for the kinds that get them (`EMBEDDINGS_KINDS`). When the vectors fail, the
  * documents still go in, found by their words, and the failure is thrown so the job tries them again.
  */
-async function upsertWithEmbeddings(deps: SearchDeps, orgId: string, docs: SearchDocument[]) {
+async function upsertWithEmbeddings(
+  deps: SearchDeps,
+  orgId: string,
+  docs: SearchDocument[],
+  resolvedIndex?: Awaited<ReturnType<SearchDeps["search"]["forOrg"]>>,
+) {
   if (docs.length === 0) return;
   const withVectors: SearchDocument[] = [];
   let failed = false;
@@ -145,7 +150,7 @@ async function upsertWithEmbeddings(deps: SearchDeps, orgId: string, docs: Searc
       withVectors.push({ ...d, embedding: embedded?.vectors[i] ?? null, embeddingModel: embedded?.model ?? null });
     }
   }
-  await (await deps.search.forOrg(orgId)).upsert(withVectors);
+  await (resolvedIndex ?? (await deps.search.forOrg(orgId))).upsert(withVectors);
   if (failed) throw failure;
 }
 
@@ -201,11 +206,16 @@ export async function reindexOrg(
   }
   for (const [kind, builder] of builders) {
     if (kind === "message" || kind === "context_item" || !wanted(kind)) continue;
-    for (const id of (await extraSources.get(kind)?.(deps.db, orgId)) ?? []) {
-      const doc = await builder(deps.db, orgId, id);
-      if (doc) {
-        await upsertWithEmbeddings(deps, orgId, [doc]);
-        indexed++;
+    const ids = (await extraSources.get(kind)?.(deps.db, orgId)) ?? [];
+    for (let i = 0; i < ids.length; i += page) {
+      const docs: SearchDocument[] = [];
+      for (const id of ids.slice(i, i + page)) {
+        const doc = await builder(deps.db, orgId, id);
+        if (doc) docs.push(doc);
+      }
+      if (docs.length > 0) {
+        await upsertWithEmbeddings(deps, orgId, docs);
+        indexed += docs.length;
       }
     }
   }
@@ -471,24 +481,9 @@ export async function searchVisible(
   >,
 ): Promise<SearchHit[]> {
   if (!deps.search) return [];
-  // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
-  const embedded =
-    input.text.trim() && (input.sort ?? "relevance") === "relevance"
-      ? await deps.gateway
-          .embed({
-            orgId: input.orgId,
-            texts: [input.text],
-            inputType: "query",
-            kinds: input.messages ? ["message"] : input.kinds,
-          })
-          .catch(() => null)
-      : null;
   const index = await deps.search.forOrg(input.orgId);
-  input.signal?.throwIfAborted();
-  return searchBounded(index, {
+  const queryBase = {
     text: input.text,
-    embedding: embedded?.vectors[0] ?? null,
-    embeddingModel: embedded?.model,
     visibleChannelIds: input.visibleChannelIds,
     visibleIssueScopes: input.visibleIssueScopes,
     visibleFileScopes: input.visibleFileScopes,
@@ -501,6 +496,31 @@ export async function searchVisible(
     messages: input.messages,
     sort: input.sort,
     signal: input.signal,
+  };
+  // When `minTextRank` is set, vector matches outside full-text matches are discarded: run full-text first so 0 or 1
+  // text hits avoid paying for an external embedding API call + HNSW scan.
+  if (input.minTextRank && input.text.trim() && (input.sort ?? "relevance") === "relevance") {
+    input.signal?.throwIfAborted();
+    const textOnly = await searchBounded(index, { ...queryBase, embedding: null });
+    if (textOnly.length <= 1) return textOnly;
+  }
+  // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
+  const embedded =
+    input.text.trim() && (input.sort ?? "relevance") === "relevance"
+      ? await deps.gateway
+          .embed({
+            orgId: input.orgId,
+            texts: [input.text],
+            inputType: "query",
+            kinds: input.messages ? ["message"] : input.kinds,
+          })
+          .catch(() => null)
+      : null;
+  input.signal?.throwIfAborted();
+  return searchBounded(index, {
+    ...queryBase,
+    embedding: embedded?.vectors[0] ?? null,
+    embeddingModel: embedded?.model,
   });
 }
 

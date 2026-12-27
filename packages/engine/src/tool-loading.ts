@@ -1,4 +1,5 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
+import { caches, cachesEnabled } from "./cache";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
@@ -484,6 +485,33 @@ export async function recentForJudge(
   if (root && isPanelSession(trigger.meta)) return [];
   const m = schema.messages;
   const session = root ? await sessionWindowOfRun(db, run) : null;
+  if (root && !session && cachesEnabled()) {
+    const kept = caches.channelLatest.get(`${run.orgId}:${run.channelId}`) as
+      | {
+          views: {
+            id: string;
+            createdAt: string;
+            body: string;
+            authorType: string;
+            meta?: Record<string, unknown> | null;
+          }[];
+          complete: boolean;
+        }
+      | undefined;
+    if (kept) {
+      const cutoff = Date.now() - 7 * 24 * 3600_000;
+      const trigMs = trigger.createdAt.getTime();
+      const eligible = kept.views.filter((v) => {
+        if (v.id === trigger.id || isPanelSession(v.meta)) return false;
+        const ms = Date.parse(v.createdAt);
+        if (ms <= cutoff) return false;
+        return ms < trigMs || (ms === trigMs && v.id < trigger.id);
+      });
+      if (kept.complete || eligible.length >= RECENT_MESSAGES) {
+        return eligible.slice(-RECENT_MESSAGES).map((r) => `${r.authorType}: ${r.body.replace(/\s+/g, " ")}`);
+      }
+    }
+  }
   const rows = await db
     .select({ body: m.body, authorType: m.authorType })
     .from(m)

@@ -1137,9 +1137,18 @@ export async function routeMessage(
   // may take a message for people, even when it also names an agent in passing.
   if (mentionsPeople && !answersAgent) return unrouted("for people");
 
+  if (byAgent) {
+    // Bringing someone in: agents that already spoke here aren't new voices. Filter before loading scopes/connections/machines.
+    const spoke = new Set(
+      [...history, ...(root ? [root] : [])].flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])),
+    );
+    candidates = candidates.filter((c) => !spoke.has(c.agentId));
+    if (candidates.length === 0) return { runs: [], skipped: "no_candidates" };
+  }
+
   // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
   // connection is never named: the router's reason is read by the whole conversation.
-  const [granted, connections] = await Promise.all([
+  const [granted, connections, machineOf] = await Promise.all([
     db
       .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
       .from(agentScopes)
@@ -1170,6 +1179,12 @@ export async function routeMessage(
           isNull(connectorConnections.ownerUserId),
         ),
       ),
+    // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
+    agentMachines(
+      db,
+      message.orgId,
+      candidates.map((c) => c.agentId),
+    ).catch(() => new Map<string, TeamMachine>()),
   ]);
   const orgApps = connections.map((c) => c.label);
   for (const c of candidates) {
@@ -1178,12 +1193,6 @@ export async function routeMessage(
       orgApps,
     );
   }
-  // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
-  const machineOf = await agentMachines(
-    db,
-    message.orgId,
-    candidates.map((c) => c.agentId),
-  ).catch(() => new Map<string, TeamMachine>());
   if (new Set([...machineOf.values()].map((m) => m.id)).size >= 2) {
     for (const c of candidates) {
       const m = machineOf.get(c.agentId);
@@ -1191,24 +1200,19 @@ export async function routeMessage(
     }
   }
 
-  if (byAgent) {
-    // Bringing someone in: agents that already spoke here aren't new voices.
-    const spoke = new Set(
-      [...history, ...(root ? [root] : [])].flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])),
-    );
-    candidates = candidates.filter((c) => !spoke.has(c.agentId));
-    if (candidates.length === 0) return { runs: [], skipped: "no_candidates" };
-  }
+  const personAuthor = message.authorUserId ? people.find((p) => p.id === message.authorUserId) : undefined;
   const [author] = app
     ? [{ name: app.name }]
-    : message.authorUserId
-      ? await db.select({ name: users.name }).from(users).where(eq(users.id, message.authorUserId))
-      : message.authorAgentId
-        ? await db
-            .select({ name: sql<string>`'@' || ${agents.handle}` })
-            .from(agents)
-            .where(eq(agents.id, message.authorAgentId))
-        : [];
+    : personAuthor
+      ? [{ name: personAuthor.name }]
+      : message.authorUserId
+        ? await db.select({ name: users.name }).from(users).where(eq(users.id, message.authorUserId))
+        : message.authorAgentId
+          ? await db
+              .select({ name: sql<string>`'@' || ${agents.handle}` })
+              .from(agents)
+              .where(eq(agents.id, message.authorAgentId))
+          : [];
 
   const before = history.filter((m) => !run.includes(m));
   const candidateIds = new Set(candidates.map((c) => c.agentId));

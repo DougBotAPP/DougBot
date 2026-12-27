@@ -114,10 +114,6 @@ function matchWindow(text: string, terms: readonly string[]) {
   return { start: sourceOffset(start), end: sourceOffset(end) };
 }
 
-export function searchMatch(text: string, terms: readonly string[]): number {
-  return matchWindow(text, terms)?.start ?? -1;
-}
-
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
 }

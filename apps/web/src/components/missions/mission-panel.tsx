@@ -1,18 +1,12 @@
 import type { MissionFileName } from "@dougbot/client";
-import { createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useState } from "react";
+import { useNow as useSightNow } from "@dougbot/ui";
+import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from "react";
 
 const LazyMissionFilesPanel = lazy(() => import("./MissionFiles").then((m) => ({ default: m.MissionFilesPanel })));
 
-/** Re-renders every `ms` while `active` (live durations). */
+/** Re-renders every `ms` while `active` (live durations), pausing when hidden/away (ADR 0228). */
 export function useNow(active: boolean, ms = 1000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [active, ms]);
-  return now;
+  return useSightNow(active ? ms : false);
 }
 
 interface PanelApi {

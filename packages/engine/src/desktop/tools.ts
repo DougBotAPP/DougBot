@@ -6,11 +6,13 @@ import {
   type DesktopLookReply,
   type PubSub,
 } from "@dougbot/adapters";
+import { and, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { UUID } from "../authority";
 import { handedBackSince, markPageRead, requirePageRead, waitIfPersonInControl } from "../browser/handoff";
 import { agentFolderPath, MAX_PAGE_TEXT, MAX_PLAN_STEPS } from "../browser/tools";
 import { DESKTOP_SCOPE, DESKTOP_TOOL_INFO } from "../browser/types";
+import { cachesEnabled, hasOrgResource } from "../cache";
 import { type DeviceComputer, pickDevice, workspaceDevices } from "../device-resolve";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
@@ -306,6 +308,17 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
   /** Connected Macs owned by the interactive requester that currently serve native Computer Use. */
   async function ownedMacs(ctx: ToolContext): Promise<DeviceComputer[]> {
     if (!hub) return [];
+    if (cachesEnabled() && !("rollback" in ctx.db)) {
+      const hasMachines = await hasOrgResource(ctx.orgId, "machines", async () => {
+        const [row] = await ctx.db
+          .select({ id: schema.machines.id })
+          .from(schema.machines)
+          .where(and(eq(schema.machines.orgId, ctx.orgId), isNull(schema.machines.deletedAt)))
+          .limit(1);
+        return row !== undefined;
+      });
+      if (!hasMachines) return [];
+    }
     const person = await interactivePerson(ctx);
     if (!person) return [];
     const { computers } = await workspaceDevices(ctx.db, ctx.orgId);

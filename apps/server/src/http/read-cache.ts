@@ -370,9 +370,13 @@ export function createReadCache(options: ReadCacheOptions) {
       return;
     }
     if (topic.startsWith("user:")) {
-      // `user:<orgId>:<userId>`: every key of that person carries their epoch, so their reads in every workspace go.
+      // `user:<orgId>:<userId>`: notification inbox changes only affect user/list reads (never channel messages or
+      // read receipts); every other user event invalidates all keys carrying that user's epoch.
       const [, , userId] = topic.split(":");
-      if (userId) invalidateUser(userId);
+      if (userId) {
+        if (type.startsWith("notification.")) invalidateUserLists(userId);
+        else invalidateUser(userId);
+      }
       return;
     }
     if (topic.startsWith("channel:")) {

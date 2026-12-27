@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import { withoutQuotes } from "@dougbot/ui/quote";
+import { getAgentCached } from "./agents";
 import { approvalActionTitle } from "./approval-action-title";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
@@ -168,16 +169,12 @@ export async function humanBehindRun(
 }
 
 async function isOrgMember(deps: Pick<NotificationDeps, "db">, orgId: string, userId: string) {
-  const [row] = await deps.db
-    .select({ userId: organizationMembers.userId })
-    .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  return Boolean(row);
+  return Boolean(await getMembership(deps.db, userId, orgId));
 }
 
-async function agentOwner(deps: Pick<NotificationDeps, "db">, agentId: string) {
-  const [a] = await deps.db.select({ owner: agents.ownerUserId }).from(agents).where(eq(agents.id, agentId));
-  return a?.owner ?? null;
+async function agentOwner(deps: Pick<NotificationDeps, "db">, orgId: string, agentId: string) {
+  const a = await getAgentCached(deps.db, orgId, agentId);
+  return a?.ownerUserId ?? null;
 }
 
 // ── Chat: mentions, thread replies, DMs ───────────────────────────────────────
@@ -238,7 +235,10 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (!channel) return;
   const here = { kind: channel.kind, orgId };
   // A task's conversation (ADR 0145): whoever sees the task, as its comments did.
-  if (channel.kind === "task") return notifyTaskMessage(deps, message);
+  if (channel.kind === "task") {
+    await notifyTaskMessage(deps, message);
+    return "task" as const;
+  }
   const actor = message.authorType === "person" ? person(message.authorUserId) : agent(message.authorAgentId);
   const authorUser = message.authorUserId;
   // A reminder's own words, without the English prefix the chat replaces with its own label.
@@ -282,7 +282,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // hear it in any public channel of the workspace, joined or not, since they answer for their agent's work there.
   const card = message.authorType === "agent" ? stretchCardOf(meta) : null;
   const stoppedAt = card?.agentIds.at(-1);
-  const owner = !behind && !card?.forUserId && stoppedAt ? await agentOwner(deps, stoppedAt) : null;
+  const owner = !behind && !card?.forUserId && stoppedAt ? await agentOwner(deps, orgId, stoppedAt) : null;
   // The autonomy brakes' proposal card, digest and loop stop (ADR 0131) are for the person they name.
   const asker = unasked
     ? null
@@ -321,10 +321,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   if (channel.kind === "dm") {
     if (message.authorType !== "person" && !meta.agentDm && !meta.routine && !meta.viaRoutine && !unasked) return;
     if (saysNothingNew(meta)) return;
-    const others = await db
-      .select({ userId: channelMembers.userId })
-      .from(channelMembers)
-      .where(and(eq(channelMembers.channelId, message.channelId), isNotNull(channelMembers.userId)));
+    const others = await getChannelMembersCached(db, orgId, message.channelId);
     const to = others.flatMap((o) => (o.userId && o.userId !== authorUser ? [o.userId] : []));
     await notify(deps, {
       orgId,
@@ -345,7 +342,28 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     here,
   );
   let threadLabel: string | undefined;
-  if (message.threadId && !file) threadLabel = await threadTitle(deps, orgId, message.threadId);
+  let rootRow: { authorUserId: string | null; body: string; meta: Record<string, unknown> } | null | undefined;
+  const loadRoot = async () => {
+    if (rootRow !== undefined) return rootRow;
+    const [r] = await db
+      .select({ authorUserId: messages.authorUserId, body: messages.body, meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, message.threadId as string)));
+    rootRow = r ?? null;
+    return rootRow;
+  };
+  if (message.threadId && !file) {
+    const [t] = await db
+      .select({ title: threads.title })
+      .from(threads)
+      .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, message.threadId)));
+    if (t?.title) {
+      threadLabel = t.title;
+    } else {
+      const root = await loadRoot();
+      threadLabel = root ? notificationSnippet(readableBody(root.body, root.meta), 80) || undefined : undefined;
+    }
+  }
   if (mentioned.length > 0) {
     await notify(deps, {
       orgId,
@@ -362,24 +380,23 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // A reply in a thread: the people in it (who started it or wrote in it).
   // A routine's answer reaches its creator as `routine_finished` instead.
   if (!message.threadId || meta.viaRoutine || saysNothingNew(meta)) return;
-  const [root] = await db
-    .select({ authorUserId: messages.authorUserId, meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, message.threadId)));
-  const people = await db
-    .selectDistinct({ userId: messages.authorUserId })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.threadId, message.threadId),
-        eq(messages.authorType, "person"),
-        isNotNull(messages.authorUserId),
+  const [root, people, choices] = await Promise.all([
+    loadRoot(),
+    db
+      .selectDistinct({ userId: messages.authorUserId })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.threadId, message.threadId),
+          eq(messages.authorType, "person"),
+          isNotNull(messages.authorUserId),
+        ),
       ),
-    );
+    // Explicit choices win: following adds someone, muting drops them even where they wrote.
+    threadFollowChoices(db, orgId, message.threadId),
+  ]);
   const starter = root && !root.meta.routine ? root.authorUserId : null;
-  // Explicit choices win: following adds someone, muting drops them even where they wrote.
-  const choices = await threadFollowChoices(db, orgId, message.threadId);
   const inThread = [starter, ...people.map((p) => p.userId), ...choices.followers].filter(
     (u): u is string => !!u && !done.has(u) && !choices.muted.has(u),
   );
@@ -414,19 +431,6 @@ async function quotedBody(deps: NotificationDeps, orgId: string, message: typeof
     task,
     computers.length > 1 ? (task.computer ?? null) : null,
   );
-}
-
-async function threadTitle(deps: NotificationDeps, orgId: string, rootId: string) {
-  const [t] = await deps.db
-    .select({ title: threads.title })
-    .from(threads)
-    .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, rootId)));
-  if (t?.title) return t.title;
-  const [root] = await deps.db
-    .select({ body: messages.body, meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, rootId)));
-  return root ? notificationSnippet(readableBody(root.body, root.meta), 80) || undefined : undefined;
 }
 
 const REACTION_EMOJI: Record<string, string> = { "+1": "👍", "-1": "👎" };
@@ -484,7 +488,9 @@ export async function notifyReaction(
 /** An agent asked (`ask_user`) and waits: the person it is for, else the person behind the run, else the agent's owner. */
 export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
   const to =
-    q.requestedForUserId ?? (await requesterOfRun(deps, q.orgId, q.runId)) ?? (await agentOwner(deps, q.agentId));
+    q.requestedForUserId ??
+    (await requesterOfRun(deps, q.orgId, q.runId)) ??
+    (await agentOwner(deps, q.orgId, q.agentId));
   if (!to) return;
   const [channel] = await deps.db
     .select({ kind: channels.kind, name: channels.name })
@@ -985,7 +991,7 @@ async function routineAudience(deps: Pick<NotificationDeps, "db">, orgId: string
     .from(routines)
     .where(and(eq(routines.id, routineId), eq(routines.orgId, orgId)));
   if (!r) return null;
-  return { ...r, owner: await agentOwner(deps, r.agentId) };
+  return { ...r, owner: await agentOwner(deps, orgId, r.agentId) };
 }
 
 /**
@@ -1224,7 +1230,7 @@ export async function notifyAgentUnreached(
     messageId?: string;
   },
 ) {
-  const owner = await agentOwner(deps, input.agentId);
+  const owner = await agentOwner(deps, input.orgId, input.agentId);
   await notify(deps, {
     orgId: input.orgId,
     userIds: owner ? [owner] : await agentManagerIds(deps.db, input.orgId, input.agentId),
@@ -1269,7 +1275,7 @@ export async function notifyRoutinePaused(
   if (r?.type === "widget") return;
   await notify(deps, {
     orgId: input.orgId,
-    userIds: [input.creatorUserId, await agentOwner(deps, input.agentId)],
+    userIds: [input.creatorUserId, await agentOwner(deps, input.orgId, input.agentId)],
     kind: "routine_paused",
     groupKey: `routine_paused:${input.routineId}:${input.key}`,
     actor: agent(input.agentId),
@@ -1340,7 +1346,7 @@ export async function notifyPlanResetUnknown(
 ) {
   await notify(deps, {
     orgId: input.orgId,
-    userIds: [await agentOwner(deps, input.agentId)],
+    userIds: [await agentOwner(deps, input.orgId, input.agentId)],
     kind: "plan_reset_unknown",
     groupKey: `plan_reset_unknown:${input.waitKey}`,
     actor: agent(input.agentId),
@@ -1366,7 +1372,7 @@ export async function notifyPlanModelDropped(
 ) {
   await notify(deps, {
     orgId: input.orgId,
-    userIds: [await agentOwner(deps, input.agentId)],
+    userIds: [await agentOwner(deps, input.orgId, input.agentId)],
     kind: "plan_model_dropped",
     groupKey: planModelDroppedGroup(input.agentId, input.model.id),
     actor: agent(input.agentId),
@@ -1393,7 +1399,7 @@ export async function notifyCatchUpClosed(
     askers?: string[];
   },
 ) {
-  const owner = await agentOwner(deps, input.agentId);
+  const owner = await agentOwner(deps, input.orgId, input.agentId);
   if (!owner || input.askers?.includes(owner)) return;
   if (!(await readableChannelIds(deps.db, input.orgId, owner, [input.channelId])).has(input.channelId)) return;
   await notify(deps, {
@@ -1508,7 +1514,7 @@ export async function notifyRunFailed(
   reason: string,
   cause?: { code?: string; plan?: string },
 ) {
-  const to = userId ?? (await agentOwner(deps, run.agentId));
+  const to = userId ?? (await agentOwner(deps, run.orgId, run.agentId));
   if (!to) return;
   const [channel] = await deps.db.select({ name: channels.name }).from(channels).where(eq(channels.id, run.channelId));
   const groupKey = runFailedGroup(run);
@@ -1988,7 +1994,10 @@ export async function notifyAgentHold(
 ) {
   await notify(deps, {
     orgId: hold.orgId,
-    userIds: [await agentOwner(deps, hold.agentId), ...(await agentManagerIds(deps.db, hold.orgId, hold.agentId))],
+    userIds: [
+      await agentOwner(deps, hold.orgId, hold.agentId),
+      ...(await agentManagerIds(deps.db, hold.orgId, hold.agentId)),
+    ],
     kind: "org_standing",
     groupKey: `${agentHoldGroup(hold.agentId)}${hold.at.getTime()}:${hold.kind}`,
     source: { agentId: hold.agentId, label: hold.name },
@@ -2012,7 +2021,7 @@ export async function browserHandoffRecipient(
   runId: string | null,
   agentId: string,
 ) {
-  const asked = [await requesterOfRun(deps, orgId, runId), await agentOwner(deps, agentId)];
+  const asked = [await requesterOfRun(deps, orgId, runId), await agentOwner(deps, orgId, agentId)];
   const may = await mayOf(deps, orgId, asked, "own_browsers");
   return asked.find((id) => id && may.includes(id)) ?? null;
 }
@@ -2056,7 +2065,13 @@ export async function notifyBrowserHandoff(
   // give them the agents' browsers.
   const userIds = [
     ...new Set(
-      to ?? (await mayOf(deps, h.orgId, [h.requestedForUserId, await agentOwner(deps, h.agentId)], "own_browsers")),
+      to ??
+        (await mayOf(
+          deps,
+          h.orgId,
+          [h.requestedForUserId, await agentOwner(deps, h.orgId, h.agentId)],
+          "own_browsers",
+        )),
     ),
   ];
   if (userIds.length === 0) return;

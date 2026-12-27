@@ -2141,5 +2141,3 @@ export async function getHomeWidgetSnapshotForUser(
   const etag = `"hw-${row.specRev}-${state.stateRev}-${row.permissionRev}-${row.updatedAt.getTime()}"`;
   return { snapshot, etag };
 }
-
-export const __test = { sha256, normalizeQuestion, scheduleOrThrow, applyNewSpec };

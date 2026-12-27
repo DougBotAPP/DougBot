@@ -1842,6 +1842,7 @@ export const outageJobKey = (runId: string, waitId: string) => `agent_run.execut
 
 type RunJobOptions = {
   finalAttempt: boolean;
+  orgId?: string;
   wait?: string;
   /** A parked wake's run: when the wake started waiting (`transcript.roomOrderSince`). */
   lineSince?: number;
@@ -2068,7 +2069,7 @@ async function executeRunInner(
   let waitedUntil: string | undefined;
   // A CLI-session agent's lanes (docs/adr/doug-0068-agent-as-cli-session.md §7): past them it stays queued, says why,
   // and looks again shortly.
-  if (await holdForLane(db, runId, deps.cliLanes)) return;
+  if (await holdForLane(db, runId, deps.cliLanes, Date.now(), options.orgId)) return;
   const started = await transitionRun(db, runId, "queued", "running");
   if (started) {
     run = started;
@@ -2151,6 +2152,25 @@ async function executeRunInner(
   const turnsAtClaim = run.turns;
   rememberRunHeader(run);
   seedRunReadMemo(`runBrain:${run.orgId}:${run.id}`, { brain: run.brain, background: run.background });
+  {
+    const tr = run.transcript as Record<string, unknown> | null;
+    seedRunReadMemo(`runSnapshot:${run.orgId}:${run.id}`, {
+      id: run.id,
+      orgId: run.orgId,
+      agentId: run.agentId,
+      channelId: run.channelId,
+      threadRootId: run.threadRootId,
+      triggerMessageId: run.triggerMessageId,
+      replyInThread: run.replyInThread,
+      background: run.background,
+      workId: run.workId,
+      status: run.status,
+      transcript: {
+        ...(tr?.steeredBy !== undefined ? { steeredBy: tr.steeredBy } : {}),
+        ...(tr?.steeredRelayed !== undefined ? { steeredRelayed: tr.steeredRelayed } : {}),
+      } as AgentRun["transcript"],
+    });
+  }
   // Asked in the main timeline, the run answers there; asked in a thread, in that thread.
   // A top-level trigger is read here, together with the channel, and reused for the context below.
   const topLevel = run.threadRootId === run.triggerMessageId;
@@ -2193,15 +2213,17 @@ async function executeRunInner(
     whatsappTyping.current = handle;
   };
   if (!askingForRoom) {
-    await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
-    await publishChannelEvent(deps.pubsub, {
-      type: "message.claimed",
-      channelId: run.channelId,
-      messageId: run.triggerMessageId,
-      agentId: run.agentId,
-      runId: run.id,
-    });
-    await beginWhatsAppTyping();
+    await Promise.all([
+      publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg }),
+      publishChannelEvent(deps.pubsub, {
+        type: "message.claimed",
+        channelId: run.channelId,
+        messageId: run.triggerMessageId,
+        agentId: run.agentId,
+        runId: run.id,
+      }),
+      beginWhatsAppTyping(),
+    ]);
   }
   // Every way a held run comes back (an approval decided, a question answered, a secret given, its computer
   // back, its plan reset) passes here: the agent's status stops saying it waits now, not at the apps' next refetch,
@@ -2351,18 +2373,39 @@ async function executeRunInner(
     }
     // Done in a thread of its own with nothing waiting there: the thread closes itself, after its last line.
     if (status === "done" && run.replyInThread) await closeDoneTurnThread(db, deps.pubsub, run.id).catch(() => null);
-    await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
-    await publishChannelEvent(deps.pubsub, {
-      type: "run.finished",
-      ...where,
-      ...bg,
-      status,
-      ...(error ? { error, ...runErrorDetail(error) } : {}),
-      ...(outage ? { outage, ...quotaWait() } : {}),
-      ...(computer ? { computer } : {}),
-      ...(passed ? { passed } : {}),
-      ...(usage ? { usage } : {}),
-    });
+    await Promise.all([
+      publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg }),
+      publishChannelEvent(deps.pubsub, {
+        type: "run.finished",
+        ...where,
+        ...bg,
+        status,
+        ...(error ? { error, ...runErrorDetail(error) } : {}),
+        ...(outage ? { outage, ...quotaWait() } : {}),
+        ...(computer ? { computer } : {}),
+        ...(passed ? { passed } : {}),
+        ...(usage ? { usage } : {}),
+      }),
+      // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
+      announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {}),
+      publishChannelEvent(deps.pubsub, {
+        type: "message.handled",
+        channelId: run.channelId,
+        messageId: run.triggerMessageId,
+        agentId: run.agentId,
+        runId: run.id,
+        status,
+        ...(error === NO_AI ? { reason: NO_AI } : {}),
+        ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
+        ...(outage ? { outage, ...quotaWait() } : {}),
+        ...(computer ? { computer } : {}),
+        ...(passed ? { passed } : {}),
+        ...(usage ? { usage } : {}),
+      }),
+      transcript?.roomAsk && computer !== "queued"
+        ? publishQueueChanged(deps.pubsub, run.orgId, transcript.roomAsk.machineId)
+        : Promise.resolve(),
+    ]);
     // Long work (ADR 0121): a wait pauses its promise (the card that stopped it is the update); an end goes home.
     if (status === "waiting_approval" || status === "waiting_input") {
       if (run.workId) {
@@ -2373,8 +2416,6 @@ async function executeRunInner(
     } else {
       await closeWorkNow(status);
     }
-    // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
-    await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
     // Back from its plan or budget and over: the turns its note took in still wait, so the note speaks on for them.
     if (waitedOn && USAGE_WAIT_CODES.has(waitedOn) && status !== "waiting_input" && status !== "waiting_approval") {
       await usageNoteHandOn(deps, run).catch(() => {});
@@ -2382,23 +2423,6 @@ async function executeRunInner(
       // to another sign-in): the next one re-checks the plan now instead of sleeping on its safety timer.
       if (waitedKey) await lineHeadLooks(db, run.orgId, waitedKey).catch(() => {});
     }
-    // It left its computer's "working now" (still in line, `brainUnavailable` already said so).
-    if (transcript?.roomAsk && computer !== "queued")
-      await publishQueueChanged(deps.pubsub, run.orgId, transcript.roomAsk.machineId);
-    await publishChannelEvent(deps.pubsub, {
-      type: "message.handled",
-      channelId: run.channelId,
-      messageId: run.triggerMessageId,
-      agentId: run.agentId,
-      runId: run.id,
-      status,
-      ...(error === NO_AI ? { reason: NO_AI } : {}),
-      ...(status === "failed" && error !== NO_AI ? runErrorDetail(error) : {}),
-      ...(outage ? { outage, ...quotaWait() } : {}),
-      ...(computer ? { computer } : {}),
-      ...(passed ? { passed } : {}),
-      ...(usage ? { usage } : {}),
-    });
     deps.onTiming?.("run_ms", Date.now() - claimedAt, { runId: run.id, status });
     // Paused on a decision (an approval, a secret, a mission's): what came in during this turn and wasn't
     // read gets a run of its own; nothing sent to the agent waits behind the decision. Before the consultation hook:
@@ -3235,7 +3259,7 @@ async function executeRunInner(
         }
         const smallTalk = await smallTalkKnown;
         const quick = smallTalk || answerFast || joinedGreeting || !!supplied;
-        const app = judge && !quick ? namedAppGroup(question, granted, named) : null;
+        const app = !quick ? namedAppGroup(question, granted, named) : null;
         const lookup =
           judge &&
           named.length === 1 &&
@@ -3258,7 +3282,7 @@ async function executeRunInner(
           ...kept,
           ...(app && !kept.includes(app) ? [app] : []),
           ...(live ? [LIVE_FILES_GROUP] : []),
-          ...(!supplied && judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+          ...(!supplied && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
           ...(supplied ? [] : wordGroups(trigger?.body ?? "")),
           ...(waits ? [toolGroupKey({ name: DECIDE_APPROVALS_TOOL, scope: "" })] : []),
         ];
@@ -3328,6 +3352,8 @@ async function executeRunInner(
     trigger &&
     asker &&
     !smallTalkWords &&
+    !answerFast &&
+    !chatOnly &&
     !shortPassage &&
     !joinedGreeting &&
     run.turns === 0 &&
@@ -3361,8 +3387,7 @@ async function executeRunInner(
         const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
         ackLine = line;
         const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
-        const [view] = await withWikiLinks(db, run.orgId, [messageView(m)]);
-        if (view) await publishMessageCreated(deps.pubsub, view);
+        await publishMessageCreated(deps.pubsub, messageView(m), { orgId: run.orgId });
       })
       .catch(() => {});
   }
@@ -11024,6 +11049,10 @@ async function executeRunInner(
         decision = { outcome: "done", rule: "not_a_question", verdict: decision.verdict };
         if (repeatsLastPost(text) && updates.length === 0 && !saved && !(await hasUnpostedReceipts(db, run))) text = "";
       }
+      // A card holds one short question: a longer reply is posted whole, and the person's answer wakes it all the same.
+      // Check length BEFORE `askVerdict` so long replies never pay an extra sequential judge call whose result is discarded.
+      if (decision.outcome === "ask_card" && (text || judged).length > QUESTION_MAX_CHARS)
+        decision = { outcome: "done", rule: "ask_long", verdict: decision.verdict };
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
@@ -11040,9 +11069,6 @@ async function executeRunInner(
             }).catch(() => (saysNeedsNothing(judged) ? ("none" as const) : ("person" as const)));
         if (asks === "none") decision = { outcome: "done", rule: "asks_nothing", verdict: "done" };
       }
-      // A card holds one short question: a longer reply is posted whole, and the person's answer wakes it all the same.
-      if (decision.outcome === "ask_card" && (text || judged).length > QUESTION_MAX_CHARS)
-        decision = { outcome: "done", rule: "ask_long", verdict: decision.verdict };
       turnEnd = decision;
       // From the model's answer to the turn's decision (its judgments included): where a run's end waits shows apart.
       prof.mark(`turn_end#${run.turns}`);

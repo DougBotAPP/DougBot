@@ -14,7 +14,7 @@ import { getAgentCached, workspaceHomeId } from "../agents";
 import { UUID } from "../authority";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
-import { TtlCache } from "../cache";
+import { cachesEnabled, hasOrgResource, TtlCache } from "../cache";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { RIGHT_HAND } from "../right-hand";
@@ -1095,6 +1095,17 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     personalApps: true,
     async tools(ctx) {
       if (!enabled || !hub) return [];
+      if (cachesEnabled() && !("rollback" in ctx.db)) {
+        const hasMachines = await hasOrgResource(ctx.orgId, "machines", async () => {
+          const [row] = await ctx.db
+            .select({ id: schema.machines.id })
+            .from(schema.machines)
+            .where(and(eq(schema.machines.orgId, ctx.orgId), isNull(schema.machines.deletedAt)))
+            .limit(1);
+          return row !== undefined;
+        });
+        if (!hasMachines) return [];
+      }
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       const allowed = APPS_TOOLS.find((name) =>
         isAllowed(accessWithNeeds(granted, { name, scope: DESKTOP_SCOPE, needs: RUN_CODE }).state),

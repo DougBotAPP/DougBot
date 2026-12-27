@@ -1,5 +1,19 @@
 import { grantedTo, type MachineDisk, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  rowsOf,
+  schema,
+  sql,
+  unionAll,
+} from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { ModelMessage, SystemBlock } from "@dougbot/providers";
 import type { Agent } from "./agents";
@@ -1157,33 +1171,37 @@ export async function buildRunContext(
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
   const [rootRows, thread, before] =
     !background && !range && rootIsTrigger
-      ? await db
-          .select()
-          .from(messages)
-          .where(
-            and(
-              scope,
-              upToTrigger,
-              ne(messages.id, run.threadRootId),
-              or(eq(messages.threadId, run.threadRootId), surroundingChat),
-            ),
-          )
-          .orderBy(
-            sql`(${messages.threadId} is not distinct from ${run.threadRootId}::uuid) desc`,
-            desc(messages.createdAt),
-            desc(messages.id),
-          )
-          .limit(options.maxMessages)
-          .then((rows) => {
+      ? await (() => {
+          const beforeCap = Math.max(1, options.maxMessages - 1);
+          // Two index-backed backward scans combined in one statement: avoids a full-channel scan+heapsort when
+          // `ORDER BY (thread_id IS NOT DISTINCT FROM ...) DESC` cannot use the `(channel_id, created_at)` index.
+          const threadBranch = db
+            .select()
+            .from(messages)
+            .where(and(scope, upToTrigger, eq(messages.threadId, run.threadRootId), ne(messages.id, run.threadRootId)))
+            .orderBy(desc(messages.createdAt), desc(messages.id))
+            .limit(options.maxMessages);
+          const beforeBranch = db
+            .select()
+            .from(messages)
+            .where(and(scope, upToTrigger, surroundingChat, ne(messages.id, run.threadRootId)))
+            .orderBy(desc(messages.createdAt), desc(messages.id))
+            .limit(beforeCap);
+          return unionAll(threadBranch, beforeBranch).then((rows) => {
             const t: Message[] = [];
             const b: Message[] = [];
-            const beforeCap = Math.max(1, options.maxMessages - 1);
+            const byNewest = (x: Message, y: Message) =>
+              y.createdAt.getTime() - x.createdAt.getTime() || (y.id < x.id ? -1 : y.id > x.id ? 1 : 0);
             for (const row of rows) {
               if (row.threadId === run.threadRootId) t.push(row);
-              else if (b.length < beforeCap) b.push(row);
+              else b.push(row);
             }
+            if (t.length > 1) t.sort(byNewest);
+            if (b.length > 1) b.sort(byNewest);
+            if (b.length > beforeCap) b.length = beforeCap;
             return [[trigger] as Message[], t, b] as const;
-          })
+          });
+        })()
       : await Promise.all([
           rootIsTrigger || background
             ? Promise.resolve([trigger])
@@ -1287,16 +1305,13 @@ export async function buildRunContext(
   const requester = trigger.authorUserId;
   // Another agent's request made for a person: this agent's work with that person elsewhere counts too.
   const workedFor = requester ?? samePerson?.personId ?? noticePerson;
-  // What its owner kept private is the prompt's only for whom it is open (docs/adr/doug-0201-agents-answer-the-whole-team.md
-  // §3): `told` is the agent as this run may know it.
-  const workingsOpen = await workingsOpenInRun(db, run, agent);
-  const told = workingsOpen ? agent : withoutWorkings(agent);
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
   const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const [
+    workingsOpen,
     names,
     members,
     zone,
@@ -1313,6 +1328,7 @@ export async function buildRunContext(
     browserRule,
     leadId,
   ] = await Promise.all([
+    workingsOpenInRun(db, run, agent),
     authorNames(db, history),
     getChannelMembersCached(db, run.orgId, run.channelId),
     zoneOf(db, run.orgId, trigger.authorUserId ?? noticePerson),
@@ -1410,6 +1426,7 @@ export async function buildRunContext(
         })
       : null,
   ]);
+  const told = workingsOpen ? agent : withoutWorkings(agent);
   const actionRows = rowsOf<ActionRow>(actionRowsResult);
   // A result read from outside never shows here (ADR 0117): only that the tool read it.
   const firstLine = (d: { content?: unknown; data?: { outside?: unknown } }) =>
@@ -1509,10 +1526,15 @@ export async function buildRunContext(
       return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}${computer ? `, on ${machineWords(computer)}` : ""}): ${summarizeScopes(scopes)}`;
     })
     .join("; ");
-  // The router (or the addressee check of a message mentioning several agents) sent this message to
-  // several agents (ADR 0034): each answers its own part, at the same time.
+  // The router (or the addressee check of a message mentioning several agents / everyone) sent this message to
+  // several agents (ADR 0034): each answers its own part, at the same time. A single `@agent` mention never writes a
+  // `routing_decisions` row.
+  const mayHaveMultiRoute =
+    run.trigger === "router" ||
+    (run.trigger === "mention" &&
+      ((trigger.mentionedAgentIds?.length ?? 0) > 1 || trigger.meta?.mentionsEveryone === true));
   const [routed] =
-    (run.trigger === "router" || run.trigger === "mention") && others.length > 0
+    mayHaveMultiRoute && others.length > 0
       ? await db
           .select({ selected: schema.routingDecisions.selectedAgentIds })
           .from(schema.routingDecisions)
@@ -1593,24 +1615,15 @@ export async function buildRunContext(
         gapMs: previous ? Math.max(0, Date.now() - previous.createdAt.getTime()) : null,
       };
 
-  // How search results become cards (doug-0054) is said beside the tools that number them, after "# What you can do",
-  // not in `system[0]`: the rules every agent reads stay under their ceiling and the same with or without those
-  // tools (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §2).
-  const toolsText = await (typeof options.capabilities === "function"
-    ? options.capabilities(computer === "none")
-    : options.capabilities);
-  const capabilities =
-    toolsText && options.toolsAvailable && !options.routine && !run.background && !options.answerCompact
-      ? `${toolsText}\n${RICH_ANSWER_LINE}`
-      : toolsText;
-  // What became of the invitation emails this message asks after: the right hand answers from the rows, and its reply
-  // is held to them (`unmade-claims.ts`).
-  const lostMail = isRightHand(agent) && requester ? await lostAskedAfter(db, run.orgId, requester, trigger.body) : [];
-  // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
-  const rightHand =
-    // With nobody behind the run a CLI session reads the same block, so it opens on the text its other sessions cached.
+  // Overlap the tool-group judge (`options.capabilities`), right-hand prompt, lost-mail lookup, project-management
+  // check and block state notes instead of awaiting each one sequentially.
+  const [toolsText, lostMail, rightHand, pmOn, blockNotes] = await Promise.all([
+    Promise.resolve(
+      typeof options.capabilities === "function" ? options.capabilities(computer === "none") : options.capabilities,
+    ),
+    isRightHand(agent) && requester ? lostAskedAfter(db, run.orgId, requester, trigger.body) : Promise.resolve([]),
     computer && (requester || (isRightHand(agent) && isComputerBrain(agent.brain)))
-      ? await rightHandPrompt(
+      ? rightHandPrompt(
           { db, ai: options.ai, workspaceComputer: options.workspaceComputer },
           {
             orgId: run.orgId,
@@ -1620,7 +1633,16 @@ export async function buildRunContext(
             computer,
           },
         )
-      : null;
+      : Promise.resolve(null),
+    !isRightHand(agent) && options.toolsAvailable && !options.routine
+      ? projectManagementOn(db, run.orgId)
+      : Promise.resolve(false),
+    blockStateNotes(db, run.orgId, history, zone, options.blockSpec),
+  ]);
+  const capabilities =
+    toolsText && options.toolsAvailable && !options.routine && !run.background && !options.answerCompact
+      ? `${toolsText}\n${RICH_ANSWER_LINE}`
+      : toolsText;
   // The house's material is in this prompt (docs/adr/doug-0063-protected-house-material.md): a template's instructions,
   // the DOUG's role on the right hand, or a house skill it may load. The agent is told to use it, never to hand it over.
   const dougRole = houseInstructions(DOUG_RIGHT_HAND);
@@ -1775,7 +1797,7 @@ export async function buildRunContext(
             whatsappDirections,
             !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
             !isRightHand(agent) && options.toolsAvailable && !options.routine
-              ? creativeStudioPlaybook(agent, await projectManagementOn(db, run.orgId))
+              ? creativeStudioPlaybook(agent, pmOn)
               : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
@@ -2033,7 +2055,7 @@ export async function buildRunContext(
       canAddAgents: channel.kind === "channel",
       cutOld: options.expand === true,
       readReports: !!options.grantedTools && canUse("history_read") && !options.routine && !run.background,
-      blocks: await blockStateNotes(db, run.orgId, history, zone, options.blockSpec),
+      blocks: blockNotes,
       personal,
     }),
     stats: {
@@ -2600,29 +2622,48 @@ async function loadZone(db: Database, orgId: string, userId: string | null) {
   return row?.mine ?? row?.org ?? "UTC";
 }
 
-/** A zone the formatter knows, else "UTC". */
-function safeZone(zone: string) {
+const zoneFormatCache = new Map<string, { timeZone: string; day: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
+const MAX_ZONE_FORMATS = 128;
+
+/** Cached `Intl.DateTimeFormat` pair for `zone`, falling back to UTC if invalid. */
+function zoneFormatters(zone: string) {
+  const hit = zoneFormatCache.get(zone);
+  if (hit) return hit;
+  let timeZone = zone;
+  let day: Intl.DateTimeFormat;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
+    day = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   } catch {
-    return "UTC";
+    timeZone = "UTC";
+    day = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   }
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const entry = { timeZone, day, time };
+  if (zoneFormatCache.size >= MAX_ZONE_FORMATS) zoneFormatCache.clear();
+  zoneFormatCache.set(zone, entry);
+  return entry;
 }
+
+/** A zone the formatter knows, else "UTC". */
+const safeZone = (zone: string) => zoneFormatters(zone).timeZone;
 
 /** "# Now\nTue, Oct 21, 2026, 07:40 for Ana (America/Sao_Paulo); the previous message here was 14 h ago." */
 export function nowLine(zone: string, who: string | null, previousAt: Date | null, now = new Date()) {
-  const timeZone = safeZone(zone);
   // Date and time apart: how ICU joins them ("," or "at") changes between versions.
-  const day = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(now);
-  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const when = `${day}, ${time.format(now)}`;
+  const { timeZone, day, time } = zoneFormatters(zone);
+  const when = `${day.format(now)}, ${time.format(now)}`;
   const before = previousAt ? `; the previous message here was ${ago(previousAt, now.getTime())}` : "";
   return `# Now\n${when}${who ? ` for ${who}` : ""} (${timeZone})${before}.`;
 }

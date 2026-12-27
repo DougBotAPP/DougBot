@@ -15,7 +15,6 @@ export type MarketplaceBotPart = schema.MarketplaceBotPart;
 export type MarketplaceSkillPart = schema.MarketplaceSkillPart;
 export type MarketplacePartPair = schema.MarketplacePartPair;
 
-export const MARKETPLACE_BOT_PARTS = schema.MARKETPLACE_BOT_PARTS;
 export const MARKETPLACE_SKILL_PARTS = schema.MARKETPLACE_SKILL_PARTS;
 export const CURATED_ITEM_VERSION = 1;
 

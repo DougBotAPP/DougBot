@@ -665,6 +665,13 @@ export const FIELD_ALIASES: Readonly<Record<string, Record<string, string>>> = {
 /** What a CLI writes for its own screen into a call's arguments, never a field of ours. */
 const HARNESS_FIELDS = ["toolSummary"];
 
+function stripHarnessFields(tool: ToolDefinition, given: Record<string, unknown>): Record<string, unknown> {
+  if (typeof given !== "object" || given === null || Array.isArray(given)) return given;
+  const fields = (tool.inputSchema.properties as Record<string, unknown> | undefined) ?? {};
+  const extra = HARNESS_FIELDS.filter((k) => k in given && !(k in fields));
+  return extra.length > 0 ? Object.fromEntries(Object.entries(given).filter(([k]) => !extra.includes(k))) : given;
+}
+
 /** A call of one of our own tools with the field names the tool has, where what was meant is sure. */
 function withOwnFields(tool: ToolDefinition, given: Record<string, unknown>): Record<string, unknown> {
   // A provider's arguments can parse to something else than an object: refused below, as it came.
@@ -673,9 +680,7 @@ function withOwnFields(tool: ToolDefinition, given: Record<string, unknown>): Re
   let input = INPUT_ALIASES.get(tool.name)?.(given) ?? given;
   for (const [from, to] of Object.entries(FIELD_ALIASES[tool.name] ?? {}))
     if (!(from in fields) && to in fields) input = renamed(input, from, to);
-  const extra = HARNESS_FIELDS.filter((k) => k in input && !(k in fields));
-  if (extra.length > 0) input = Object.fromEntries(Object.entries(input).filter(([k]) => !extra.includes(k)));
-  return input;
+  return stripHarnessFields(tool, input);
 }
 
 /** Whether a call of this tool opens an approval card, by the policy's answer or the tool's own marks. */
@@ -2105,7 +2110,12 @@ export function createToolGateway(deps: {
       const record: typeof addRunStep = (db, run, kind, data) =>
         ctx.runId ? addRunStep(db, run, kind, data) : Promise.resolve();
       let tool = unknownInDirectory ? undefined : (all.get(call.name) ?? directoryTool);
-      if (tool && !tool.connectionId) call = { ...call, input: withOwnFields(tool, call.input) };
+      if (tool) {
+        call = {
+          ...call,
+          input: tool.connectionId ? stripHarnessFields(tool, call.input) : withOwnFields(tool, call.input),
+        };
+      }
       // What the live chip shows (the short label of a built-in tool, never a connector's input; the app and its
       // service): the chat's line of this call says the same after the run. A permission check also keeps its
       // command, masked, to open.

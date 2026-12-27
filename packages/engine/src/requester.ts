@@ -10,6 +10,7 @@ import {
   runAuthorityById,
   transcriptKeys,
 } from "./authority";
+import { peekRunReadMemo } from "./cache";
 import { ownTyped } from "./message-origin";
 import type { Audience } from "./task-access";
 import { onceInListing } from "./tools/listing-memo";
@@ -69,8 +70,29 @@ function callAuthority(
 async function readCallAuthority(
   ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
 ): Promise<{ personId: string; relayed?: true } | null> {
-  const [run] = ctx.runId
-    ? await ctx.db
+  let run:
+    | {
+        id: string;
+        orgId: string;
+        triggerMessageId: string;
+        background: boolean;
+        transcript: Record<string, unknown> | null;
+      }
+    | undefined;
+  if (ctx.runId) {
+    const seeded = !("rollback" in ctx.db)
+      ? peekRunReadMemo<{
+          id: string;
+          orgId: string;
+          triggerMessageId: string;
+          background: boolean;
+          transcript: Record<string, unknown> | null;
+        }>(`runSnapshot:${ctx.orgId}:${ctx.runId}`)
+      : undefined;
+    if (seeded) {
+      run = await seeded;
+    } else {
+      [run] = await ctx.db
         .select({
           id: agentRuns.id,
           orgId: agentRuns.orgId,
@@ -79,8 +101,9 @@ async function readCallAuthority(
           transcript: transcriptKeys("steeredBy"),
         })
         .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
-    : [];
+        .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
+    }
+  }
   const root = run
     ? await runAuthority(ctx.db, run)
     : ctx.triggerMessageId

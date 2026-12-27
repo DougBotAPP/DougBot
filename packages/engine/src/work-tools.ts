@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { runAuthority, transcriptKeys } from "./authority";
+import { peekRunReadMemo } from "./cache";
 import { cancelRun } from "./cancel";
 import { andList } from "./format";
 import type { AgentRun } from "./runs";
@@ -67,6 +68,25 @@ async function runOf(ctx: ToolContext) {
  */
 async function listingRunOf(ctx: ToolContext) {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
+  if (!("rollback" in ctx.db)) {
+    const seeded = peekRunReadMemo<{
+      id: string;
+      orgId: string;
+      agentId: string;
+      channelId: string;
+      threadRootId: string;
+      triggerMessageId: string;
+      replyInThread: boolean;
+      background: boolean;
+      workId: string | null;
+      status: AgentRun["status"];
+      transcript: AgentRun["transcript"];
+    }>(`runSnapshot:${ctx.orgId}:${ctx.runId}`);
+    if (seeded) {
+      const run = await seeded;
+      return run && run.agentId === ctx.agentId && !run.background ? run : null;
+    }
+  }
   const [run] = await ctx.db
     .select({
       id: agentRuns.id,

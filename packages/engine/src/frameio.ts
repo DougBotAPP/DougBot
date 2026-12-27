@@ -15,9 +15,6 @@ import { hasScope } from "./tools/scopes";
  * words, the file and the link, and spends its run on what to do about them.
  */
 
-/** Where Frame.io's webhooks are made (an account owner or content admin). */
-export const FRAMEIO_WEBHOOKS_PAGE = "https://next.frame.io/settings/webhooks";
-
 /** How far a signed call's timestamp may be from now (Frame.io's guide: five minutes, against replays). */
 export const FRAMEIO_TIMESTAMP_SKEW_S = 300;
 

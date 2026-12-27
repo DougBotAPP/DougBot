@@ -117,21 +117,6 @@ export function dig(el: Element | null | undefined, ...names: string[]): Element
   return at;
 }
 
-/** Every element below with a local name, in document order. */
-export function below(el: Element | null | undefined, name: string): Element[] {
-  const out: Element[] = [];
-  if (!el) return out;
-  const walk = (node: Element) => {
-    for (let n = node.firstChild; n; n = n.nextSibling) {
-      if (n.nodeType !== ELEMENT_NODE) continue;
-      if (nameOf(n) === name) out.push(n as Element);
-      walk(n as Element);
-    }
-  };
-  walk(el);
-  return out;
-}
-
 /**
  * An attribute by its local name (`val` finds `w:val` and `val`), or null. `ns` narrows it to a namespace ending so
  * (`relationships` for `r:id`, whatever prefix the file gave it).

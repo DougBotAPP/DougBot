@@ -3,7 +3,6 @@ import { zip } from "@dougbot/engine";
 import { SYSTEM } from "@dougbot/live";
 import * as Y from "yjs";
 import { apiBodyMax } from "../src/http/body-limit";
-import { readsOffice } from "../src/routes/app/live-engine";
 import {
   type Browser,
   browser,
@@ -325,8 +324,7 @@ describe("presence", () => {
 });
 
 describe("Office files (ADR 0198)", () => {
-  // Reading and writing them comes with the engine's Office files (`officePreview`, `openAsLive`, `exportLive`).
-  const withOffice = test.skipIf(!readsOffice());
+  const withOffice = test;
 
   /** A workbook as Excel writes one, with a shared string, a number and a formula. */
   const workbook = () =>

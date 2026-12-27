@@ -315,7 +315,7 @@ export async function reflectThread(
           confidence: item.confidence,
           createdByKind: "job",
         },
-        memoryJudging(deps),
+        { ...memoryJudging(deps), permissionChecked: true },
       );
       out.results.push(res);
       await announceMessageMemories(deps, input.orgId, res.item).catch(() => {});

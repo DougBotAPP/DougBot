@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { brandFontFiles } from "../pdf";
+import { loadResvg } from "../square-image";
 import { setSvgRasterizer } from "./svg";
 
 /**
@@ -10,9 +9,8 @@ import { setSvgRasterizer } from "./svg";
  */
 export async function enableSvgRasterizer(): Promise<boolean> {
   try {
-    const resvg = await import("@resvg/resvg-wasm");
-    const require = createRequire(import.meta.url);
-    await resvg.initWasm(readFileSync(require.resolve("@resvg/resvg-wasm/index_bg.wasm")));
+    const resvg = await loadResvg();
+    if (!resvg) return false;
     const fontBuffers = brandFontFiles();
     setSvgRasterizer(async (svg) => {
       const drawing = new resvg.Resvg(new TextDecoder().decode(svg), {

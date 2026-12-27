@@ -1,4 +1,5 @@
-import { and, type Database, eq, inArray, or, schema } from "@dougbot/db";
+import { and, type Database, eq, or, schema, sql } from "@dougbot/db";
+import { cachesEnabled, hasOrgResource } from "./cache";
 import { ForbiddenError } from "./errors";
 
 const { userBlocks } = schema;
@@ -8,8 +9,21 @@ const { userBlocks } = schema;
  * notifications can read them without pulling in the rest.
  */
 
+async function orgHasUserBlocks(db: Database, orgId: string): Promise<boolean> {
+  if (!cachesEnabled()) return true;
+  return hasOrgResource(orgId, "userBlocks", async () => {
+    const [row] = await db
+      .select({ blocker: userBlocks.blockerUserId })
+      .from(userBlocks)
+      .where(eq(userBlocks.orgId, orgId))
+      .limit(1);
+    return row !== undefined;
+  });
+}
+
 /** Whether either of the two blocked the other here: no DM between them. */
 export async function blockedBetween(db: Database, orgId: string, a: string, b: string): Promise<boolean> {
+  if (!(await orgHasUserBlocks(db, orgId))) return false;
   const [row] = await db
     .select({ blocker: userBlocks.blockerUserId })
     .from(userBlocks)
@@ -34,6 +48,7 @@ export async function blockersOf(
   among: readonly string[],
 ): Promise<Set<string>> {
   if (among.length === 0) return new Set();
+  if (!(await orgHasUserBlocks(db, orgId))) return new Set();
   const rows = await db
     .select({ blocker: userBlocks.blockerUserId })
     .from(userBlocks)
@@ -41,7 +56,7 @@ export async function blockersOf(
       and(
         eq(userBlocks.orgId, orgId),
         eq(userBlocks.blockedUserId, actorId),
-        inArray(userBlocks.blockerUserId, [...among]),
+        sql`${userBlocks.blockerUserId} = any(${`{${among.map((id) => `"${id.replace(/[\\"]/g, "\\$&")}"`).join(",")}}`}::text[])`,
       ),
     );
   return new Set(rows.map((r) => r.blocker));

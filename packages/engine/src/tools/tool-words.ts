@@ -11,12 +11,14 @@ const FILLER = new Set(
   ),
 );
 
-/** A singular-ish stem, so "messages" finds "message", "contatos" finds "contato" and "mensagens" finds "mensagem". */
+/** A singular-ish stem, so "messages" finds "message", "queries" finds "query", "contatos" finds "contato" and "mensagens" finds "mensagem". */
 const stem = (w: string) => {
   if (w.length <= 3) return w;
   if (w.endsWith("agens")) return `${w.slice(0, -2)}m`;
   if (w.endsWith("oes")) return `${w.slice(0, -3)}ao`;
   if (w.endsWith("ais")) return `${w.slice(0, -2)}l`;
+  if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+  if (w.length > 4 && /(?:ch|sh|x|z)es$/.test(w)) return w.slice(0, -2);
   return w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
 };
 

@@ -243,8 +243,17 @@ export function mediaCandidate(message: ReplyFields, channel: ChannelFields | nu
  */
 export async function enqueueAgentMedia(db: Executor, message: Message, channel: ChannelFields | null | undefined) {
   if (!mediaCandidate(message, channel)) return;
-  // A CLI session sends a GIF with its own tools, never on a judge's call after it (docs/adr/doug-0068 §12).
-  if (message.authorAgentId && (await cliSessionOn(db, message.orgId, message.authorAgentId))) return;
+  if (cachesEnabled() && !("rollback" in db)) {
+    const settings = await mediaSettings(db as Database, message.orgId);
+    if (settings.agentMedia === "never") return;
+    if (message.authorAgentId) {
+      const agent = await getAgentCached(db as Database, message.orgId, message.authorAgentId);
+      if (!agent || agent.archivedAt || !agent.mediaReplies || agent.cliSession) return;
+    }
+  } else if (message.authorAgentId && (await cliSessionOn(db, message.orgId, message.authorAgentId))) {
+    // A CLI session sends a GIF with its own tools, never on a judge's call after it (docs/adr/doug-0068 §12).
+    return;
+  }
   await enqueue(db, {
     orgId: message.orgId,
     kind: AGENT_MEDIA_JOB,

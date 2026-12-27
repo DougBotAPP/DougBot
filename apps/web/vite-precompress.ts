@@ -1,4 +1,5 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip, zstdCompress } from "node:zlib";
@@ -8,8 +9,8 @@ const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 const zstd = promisify(zstdCompress);
 const ZSTD_BUILD_LEVEL = 17;
-/** Bound concurrent compression workers so zstd + brotli never spike RAM on large builds. */
-const PRECOMPRESS_CONCURRENCY = 4;
+/** Bound concurrent compression workers so zstd + brotli use available cores without spiking RAM. */
+const PRECOMPRESS_CONCURRENCY = Math.min(8, Math.max(4, availableParallelism()));
 
 /** Text the server may send compressed. Source maps stay as they are: only developer tools ask for them. */
 export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest)$/;

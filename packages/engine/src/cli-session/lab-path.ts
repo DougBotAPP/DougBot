@@ -5,7 +5,7 @@ import { type Agent, getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { brainOptions } from "../brain-settings";
-import { caches } from "../cache";
+import { caches, markOrgResource } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { getMachine, inStandby, machineOnline, publishMachineAgentsChanged } from "../machines";
@@ -115,7 +115,10 @@ export async function labPlan(
 export type LabVia = "agent" | "workspace" | "apply";
 type Actor = { type: "person" | "system"; id: string | null };
 
-const forget = (orgId: string, agentId: string) => caches.agents.delete(`${orgId}:${agentId}`);
+const forget = (orgId: string, agentId: string) => {
+  caches.agents.delete(`${orgId}:${agentId}`);
+  markOrgResource(orgId, "cliSessionAgents");
+};
 
 /**
  * Moves the agent onto the lab path: one conditional update (still on the API, not already moved), so two runs

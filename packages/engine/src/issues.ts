@@ -23,6 +23,7 @@ import { canTalkTo, speakerFor, talkError } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
 import { caches, hasOrgResource, markOrgResource } from "./cache";
+import { getChannelCached } from "./channel-cache";
 import { requireChannelAccess } from "./channels";
 import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -1900,6 +1901,8 @@ async function postInConversation(
 export async function announceTaskConversation(deps: IssueDeps, orgId: string, messageId: string) {
   const message = await getMessage(deps.db, orgId, messageId);
   if (!message?.threadId) return;
+  const channel = await getChannelCached(deps.db, orgId, message.channelId);
+  if (channel?.kind !== "task") return;
   const [issue] = await deps.db
     .select()
     .from(issues)

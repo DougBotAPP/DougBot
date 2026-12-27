@@ -221,6 +221,7 @@ export async function setAgentMail(
     throw new ValidationError("fromAddress must be one of the mailbox's addresses", "mail.from_not_mailbox");
   }
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   await db.transaction(async (tx) => {
     await tx
       .delete(agentScopes)
@@ -251,6 +252,7 @@ export async function setAgentMail(
     });
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
+  caches.scopes.delete(`${orgId}:${agentId}:names`);
   const theirs = account.createdByUserId !== null && account.createdByUserId !== actorId;
   return { accountId, ...levelOf(new Set(scopes)), policy: theirs ? { ...DEFAULT_MAIL_POLICY } : policy };
 }

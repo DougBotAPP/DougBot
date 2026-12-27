@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 /** A touch screen: the main pointer is a finger. */
 export const TOUCH = "(pointer: coarse)";
@@ -10,16 +10,44 @@ export const HOVERLESS = "(hover: none)";
 export const matchesNow = (query: string) =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-/** Whether `query` (a CSS media query) matches now, kept current as the window changes. */
-export function useMatchMedia(query: string) {
-  const [matches, setMatches] = useState(() => matchesNow(query));
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+interface MediaStore {
+  list: MediaQueryList;
+  listeners: Set<() => void>;
+  onChange: () => void;
+}
+
+const stores = new Map<string, MediaStore>();
+
+function subscribeMedia(query: string, listener: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  let store = stores.get(query);
+  if (!store) {
     const list = window.matchMedia(query);
-    const update = () => setMatches(list.matches);
-    update();
-    list.addEventListener?.("change", update);
-    return () => list.removeEventListener?.("change", update);
-  }, [query]);
-  return matches;
+    const listeners = new Set<() => void>();
+    const onChange = () => {
+      for (const fn of listeners) fn();
+    };
+    list.addEventListener?.("change", onChange);
+    store = { list, listeners, onChange };
+    stores.set(query, store);
+  }
+  store.listeners.add(listener);
+  return () => {
+    const current = stores.get(query);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.list.removeEventListener?.("change", current.onChange);
+      stores.delete(query);
+    }
+  };
+}
+
+/** Whether `query` (a CSS media query) matches now, sharing one `MediaQueryList` listener per query string. */
+export function useMatchMedia(query: string) {
+  return useSyncExternalStore(
+    (onStoreChange) => subscribeMedia(query, onStoreChange),
+    () => stores.get(query)?.list.matches ?? matchesNow(query),
+    () => false,
+  );
 }

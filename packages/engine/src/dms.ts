@@ -627,7 +627,12 @@ export async function markChannelRead(
 ) {
   const now = new Date();
   const iso = at.toISOString();
-  const { where: notifWhere, doneAtExpr, readAtExpr } = readWholeConversationSql(orgId, actorId, channelId, at, now);
+  const {
+    where: notifWhere,
+    doneAtExpr,
+    readAtExpr,
+    visibleSql,
+  } = readWholeConversationSql(orgId, actorId, channelId, at, now);
   const mapNotifRow = (n: {
     id: string;
     kind: NotificationView["kind"];
@@ -666,63 +671,103 @@ export async function markChannelRead(
     const isDm = channel.kind === "dm";
     const key = `${orgId}:${channelId}`;
     const cachedReads = isDm ? caches.channelReads.get(key) : undefined;
-    // Fast path: membership and (for DMs) existing reads are already in RAM — run only the lean upsert + notification update.
+    // Fast path: membership and (for DMs) existing reads are already in RAM — run the lean upsert, notification update,
+    // and (only when any notification changed) post-update inbox counts in one statement.
     if (!isDm || cachedReads !== undefined) {
-      const updated = rowsOf<Parameters<typeof mapNotifRow>[0]>(
+      const [row] = rowsOf<{
+        notifs: Parameters<typeof mapNotifRow>[0][];
+        counts: { unread: number; waiting: number } | null;
+      }>(
         await db.execute(sql`with mark as (
             insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
             values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
             on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+          ), notif as (
+            update ${schema.notifications}
+            set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
+            where ${notifWhere}
+            returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at
           )
-          update ${schema.notifications}
-          set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
-          where ${notifWhere}
-          returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at`),
+          select
+            coalesce((select json_agg(n) from notif n), '[]'::json) as notifs,
+            case when exists (select 1 from notif) then (
+              select json_build_object(
+                'unread', (count(*) filter (where c.read_at is null))::int,
+                'waiting', (count(*) filter (where c.waiting))::int
+              )
+              from (
+                select read_at, waiting from ${schema.notifications}
+                where ${visibleSql} and id not in (select id from notif)
+                union all
+                select read_at, waiting from notif
+                where done_at is null and (snoozed_until is null or snoozed_until <= ${now.toISOString()}::timestamptz)
+              ) c
+            ) else null end as counts`),
       );
       if (isDm && cachedReads) {
         const next = new Map(cachedReads);
         next.set(actorId, iso);
         caches.channelReads.updateAndNotify(key, next);
       }
-      const notifs = updated.map(mapNotifRow);
+      const notifs = (row?.notifs ?? []).map(mapNotifRow);
       // Deliver `channel.read` to peers and other devices immediately alongside notification count updates.
       await Promise.all([
         isDm ? publishChannelEvent(pubsub, read) : Promise.resolve(),
         publishUserEvent(pubsub, orgId, actorId, read),
         notifs.length > 0
-          ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs)
+          ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs, row?.counts)
           : Promise.resolve(),
       ]);
       return;
     }
-    // Cold DM cache (first read of this DM): hydrate `channel_reads` in the same round-trip without heavy count CTEs.
-    const [updated, readRows] = await Promise.all([
-      db
-        .execute(sql`with mark as (
-            insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
-            values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
-            on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
-          )
+    // Cold DM cache (first read of this DM): hydrate `channel_reads`, notifications, and counts in one statement.
+    const [row] = rowsOf<{
+      notifs: Parameters<typeof mapNotifRow>[0][];
+      reads: { userId: string; lastReadAt: string }[];
+      counts: { unread: number; waiting: number } | null;
+    }>(
+      await db.execute(sql`with mark as (
+          insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+          values (${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${iso}::timestamptz)
+          on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+          returning user_id, last_read_at
+        ), notif as (
           update ${schema.notifications}
           set done_at = ${doneAtExpr}, read_at = ${readAtExpr}
           where ${notifWhere}
-          returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at`)
-        .then((res) => rowsOf<Parameters<typeof mapNotifRow>[0]>(res)),
-      db
-        .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
-        .from(channelReads)
-        .where(and(eq(channelReads.orgId, orgId), eq(channelReads.channelId, channelId))),
-    ]);
+          returning id, kind, waiting, actors, count, source, latest, read_at, done_at, snoozed_until, created_at, updated_at
+        )
+        select
+          coalesce((select json_agg(n) from notif n), '[]'::json) as notifs,
+          coalesce((
+            select json_agg(json_build_object('userId', cr.user_id, 'lastReadAt', cr.last_read_at))
+            from ${channelReads} cr
+            where cr.org_id = ${orgId}::uuid and cr.channel_id = ${channelId}::uuid
+          ), '[]'::json) as reads,
+          case when exists (select 1 from notif) then (
+            select json_build_object(
+              'unread', (count(*) filter (where c.read_at is null))::int,
+              'waiting', (count(*) filter (where c.waiting))::int
+            )
+            from (
+              select read_at, waiting from ${schema.notifications}
+              where ${visibleSql} and id not in (select id from notif)
+              union all
+              select read_at, waiting from notif
+              where done_at is null and (snoozed_until is null or snoozed_until <= ${now.toISOString()}::timestamptz)
+            ) c
+          ) else null end as counts`),
+    );
     const next = new Map<string, string>();
-    for (const r of readRows) next.set(r.userId, r.lastReadAt.toISOString());
+    for (const r of row?.reads ?? []) next.set(r.userId, new Date(r.lastReadAt).toISOString());
     next.set(actorId, iso);
     caches.channelReads.updateAndNotify(key, next);
-    const notifs = updated.map(mapNotifRow);
+    const notifs = (row?.notifs ?? []).map(mapNotifRow);
     await Promise.all([
       publishChannelEvent(pubsub, read),
       publishUserEvent(pubsub, orgId, actorId, read),
       notifs.length > 0
-        ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs)
+        ? emitReadWholeConversation({ db, pubsub }, orgId, actorId, channelId, notifs, row?.counts)
         : Promise.resolve(),
     ]);
     return;

@@ -1,7 +1,9 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
+import { type Agent, getAgentCached } from "./agents";
 import { LATER_JOB } from "./brakes";
+import { caches, cachesEnabled } from "./cache";
 import { getChannelCached } from "./channel-cache";
 import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
@@ -208,44 +210,75 @@ export async function loadAgentStatuses(
   const ofAgents = ids ? [inArray(agents.id, ids)] : [];
   const ofRuns = ids ? [inArray(agentRuns.agentId, ids)] : [];
   const [list, open] = await Promise.all([
-    db
-      .select({
-        id: agents.id,
-        orgId: agents.orgId,
-        model: agents.model,
-        credentialId: agents.credentialId,
-        brain: agents.brain,
-        brainAccountId: agents.brainAccountId,
-        brainModel: agents.brainModel,
-        brainAccountPinned: agents.brainAccountPinned,
-        fallbackMode: agents.fallbackMode,
-        ownerUserId: agents.ownerUserId,
-        machineId: agents.machineId,
-        monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
-        heldAt: agents.operatorHoldAt,
-        statusText: agents.statusText,
-        statusEmoji: agents.statusEmoji,
-        statusBusy: agents.statusBusy,
-        statusRunId: agents.statusRunId,
-        statusUntil: agents.statusUntil,
-        statusSource: agents.statusSource,
-        statusKind: agents.statusKind,
-        statusSubject: agents.statusSubject,
-        builtin: agents.builtin,
-        createdAt: agents.createdAt,
-        // Its last finished run however long ago ("Parado desde…"): none means it never worked. Newest first along
-        // the (org, agent, created) index, so this stops at the first one.
-        // Written out: Drizzle drops a column's table in a one-table select, and `id` would read the run's.
-        lastRunAt: options?.skipLastRunAt
-          ? sql<Date | string | null>`null`
-          : sql<Date | string | null>`(
+    options?.skipLastRunAt && ids && cachesEnabled()
+      ? Promise.all(ids.map((id) => getAgentCached(db, orgId, id))).then((rows) =>
+          rows
+            .filter((a): a is Agent => Boolean(a && !a.archivedAt && !a.deletedAt))
+            .map((a) => ({
+              id: a.id,
+              orgId: a.orgId,
+              model: a.model,
+              credentialId: a.credentialId,
+              brain: a.brain,
+              brainAccountId: a.brainAccountId,
+              brainModel: a.brainModel,
+              brainAccountPinned: a.brainAccountPinned,
+              fallbackMode: a.fallbackMode,
+              ownerUserId: a.ownerUserId,
+              machineId: a.machineId,
+              monthlyBudgetNanoUsd: a.monthlyBudgetNanoUsd,
+              heldAt: a.operatorHoldAt,
+              statusText: a.statusText,
+              statusEmoji: a.statusEmoji,
+              statusBusy: a.statusBusy,
+              statusRunId: a.statusRunId,
+              statusUntil: a.statusUntil,
+              statusSource: a.statusSource,
+              statusKind: a.statusKind,
+              statusSubject: a.statusSubject,
+              builtin: a.builtin,
+              createdAt: a.createdAt,
+              lastRunAt: null as Date | string | null,
+            })),
+        )
+      : db
+          .select({
+            id: agents.id,
+            orgId: agents.orgId,
+            model: agents.model,
+            credentialId: agents.credentialId,
+            brain: agents.brain,
+            brainAccountId: agents.brainAccountId,
+            brainModel: agents.brainModel,
+            brainAccountPinned: agents.brainAccountPinned,
+            fallbackMode: agents.fallbackMode,
+            ownerUserId: agents.ownerUserId,
+            machineId: agents.machineId,
+            monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
+            heldAt: agents.operatorHoldAt,
+            statusText: agents.statusText,
+            statusEmoji: agents.statusEmoji,
+            statusBusy: agents.statusBusy,
+            statusRunId: agents.statusRunId,
+            statusUntil: agents.statusUntil,
+            statusSource: agents.statusSource,
+            statusKind: agents.statusKind,
+            statusSubject: agents.statusSubject,
+            builtin: agents.builtin,
+            createdAt: agents.createdAt,
+            // Its last finished run however long ago ("Parado desde…"): none means it never worked. Newest first along
+            // the (org, agent, created) index, so this stops at the first one.
+            // Written out: Drizzle drops a column's table in a one-table select, and `id` would read the run's.
+            lastRunAt: options?.skipLastRunAt
+              ? sql<Date | string | null>`null`
+              : sql<Date | string | null>`(
               select r.finished_at from agent_runs r
               where r.org_id = agents.org_id and r.agent_id = agents.id and r.finished_at is not null
               order by r.created_at desc limit 1
             )`,
-      })
-      .from(agents)
-      .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), ...ofAgents)),
+          })
+          .from(agents)
+          .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), ...ofAgents)),
     db
       .select({
         id: agentRuns.id,
@@ -769,6 +802,19 @@ async function writeAutoLine(
   line: Pick<StatusCandidate, "kind" | "subject"> | null,
   options: { busy?: boolean; now: Date; keepOwn: boolean },
 ) {
+  if (cachesEnabled() && line === null && !options.busy) {
+    const cached = await getAgentCached(deps.db, run.orgId, run.agentId);
+    if (
+      cached &&
+      cached.statusSource === null &&
+      cached.statusKind === null &&
+      cached.statusText === null &&
+      !cached.statusBusy &&
+      cached.statusUntil === null
+    ) {
+      return false;
+    }
+  }
   // The agent's own words hold: their end hasn't come, or the run that wrote them is still on.
   const liveRun = sql`exists (select 1 from ${agentRuns} where ${agentRuns.id} = ${agents.statusRunId} and ${agentRuns.status} in ('queued', 'running', 'waiting_approval', 'waiting_input'))`;
   const own = sql`${agents.statusSource} = 'self' and (${agents.statusUntil} > ${options.now.toISOString()}::timestamptz or ${liveRun})`;
@@ -797,6 +843,7 @@ async function writeAutoLine(
       ),
     )
     .returning({ id: agents.id });
+  if (row) caches.agents.delete(`${run.orgId}:${run.agentId}`);
   return Boolean(row);
 }
 
@@ -843,6 +890,7 @@ export async function followWork(
       .update(agents)
       .set({ statusKind: act.kind })
       .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
+    caches.agents.delete(`${ctx.orgId}:${ctx.agentId}`);
     if (!deps.statusJudge || !deps.judge || !a.text) return;
     const still = await stillFits(deps.judge, ctx, a.text, act.text).catch(() => null);
     const stale = still !== null && still < AGENT_LINE_STALE_BELOW;
@@ -963,6 +1011,7 @@ export function createSetStatusToolSource(deps: { pubsub?: PubSub } = {}): ToolS
               },
         )
         .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
+      caches.agents.delete(`${ctx.orgId}:${ctx.agentId}`);
       await announceAgentStatus(deps.pubsub, ctx.orgId, ctx.agentId);
       return { content: text ? "Status set." : "Status cleared." };
     },

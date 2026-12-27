@@ -1447,7 +1447,9 @@ export async function insertMessageWithRuns(
           'notifications.message:' || m.id, 4 from m
           where not ${silent}::boolean and (cardinality(m.mentioned_user_ids) > 0 or m.thread_id is not null
             or m.agent_run_id is not null or m.meta -> 'routine' is not null
-            or (m.author_type = 'person' and ${kindIs("dm")}))
+            or (m.author_type = 'person' and ${kindIs("dm")}))${
+              input.author.type === "agent" && !localReport
+                ? sql`
         union all
         -- An agent's message where an integration app reads, for the app's webhook (ADR 0251). Notices and a
         -- confidential thread's words never leave.
@@ -1456,8 +1458,10 @@ export async function insertMessageWithRuns(
           ${INTEGRATION_DELIVERY_ATTEMPTS}
         from m join ${schema.integrationAppChannels} iac on iac.channel_id = m.channel_id
         join ${schema.integrationApps} ia on ia.id = iac.app_id
-        where not ${localReport}::boolean and m.author_type = 'agent' and m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
-          and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'
+        where m.body <> '' and ia.webhook_url is not null and ia.token_hash is not null
+          and m.meta -> 'notice' is null and coalesce(m.meta ->> 'confidential', '') <> 'true'`
+                : sql``
+            }
         on conflict do nothing
         returning id
       ), assess as (${only(
@@ -1771,15 +1775,15 @@ export async function postPersonMessage(
     panelSession && input.openedSession
       ? await takeOpenedSession(deps.db, { orgId, userId, token: input.openedSession })
       : null;
-  // Several agents mentioned: who is asked to act now, who is only referenced (no run for those).
-  const addressees = deps.judge
-    ? await classifyAddressees(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-    : null;
-  // A mention of everyone: one answer for the room, one each, or none (`classifyEveryone`).
-  const everyone =
+  // Several agents mentioned / mention of everyone: classify in parallel when a judge is present.
+  const [addressees, everyone] = await Promise.all([
+    deps.judge
+      ? classifyAddressees(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
+      : Promise.resolve(null),
     deps.judge && channel.kind !== "dm"
-      ? await classifyEveryone(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
-      : null;
+      ? classifyEveryone(deps.db, deps.judge, { orgId, channelId, userId, body: input.body })
+      : Promise.resolve(null),
+  ]);
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
     replyTo ||
@@ -1864,14 +1868,18 @@ export async function postPersonMessage(
   const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
   if (decision) await recordAddressees(deps.db, message, decision);
   // People mentioned by handle hear about it on their own topic (notifications).
-  for (const mentioned of message.mentionedUserIds) {
-    await publishUserEvent(deps.pubsub, orgId, mentioned, {
-      type: "mention",
-      channelId,
-      messageId: message.id,
-      threadId: message.threadId,
-      byUserId: userId,
-    });
+  if (message.mentionedUserIds.length > 0) {
+    await Promise.all(
+      message.mentionedUserIds.map((mentioned) =>
+        publishUserEvent(deps.pubsub, orgId, mentioned, {
+          type: "mention",
+          channelId,
+          messageId: message.id,
+          threadId: message.threadId,
+          byUserId: userId,
+        }),
+      ),
+    );
   }
   if (input.openThread && message.threadId && (await markOpenedByReply(deps.db, message, userId))) {
     await publishChannelEvent(deps.pubsub, {
@@ -1925,32 +1933,36 @@ export async function postPersonMessage(
     message.mentionedAgentIds.length > 0
       ? message.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
       : [];
-  if (answering.length > 0 || wontAnswer.length > 0 || referenced.length > 0) {
-    await publishChannelEvent(deps.pubsub, {
-      type: "message.routed",
-      channelId,
-      messageId: message.id,
-      seenBy: [...new Set([...message.mentionedAgentIds, ...picked])],
-      pickedBy: [...picked],
-      runs: answering.flatMap((r) => (r.runId ? [{ agentId: r.agentId, runId: r.runId }] : [])),
-      ...(wontAnswer.length > 0 ? { blocked: wontAnswer } : {}),
-      ...(referenced.length > 0 ? { referenced } : {}),
-      strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
-    });
-  }
-  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
-  // asks for an image or video says so now: its wait shows as the run starts (`generationHint`).
   const hint = runs.length ? generationHint(message.body) : undefined;
-  for (const run of runs) {
-    await publishChannelEvent(deps.pubsub, {
-      type: "agent.thinking",
-      channelId,
-      threadId: run.replyInThread ? message.id : message.threadId,
-      agentId: run.agentId,
-      runId: run.id,
-      ...hint,
-    });
+  const tailEvents: Promise<unknown>[] = [];
+  if (answering.length > 0 || wontAnswer.length > 0 || referenced.length > 0) {
+    tailEvents.push(
+      publishChannelEvent(deps.pubsub, {
+        type: "message.routed",
+        channelId,
+        messageId: message.id,
+        seenBy: [...new Set([...message.mentionedAgentIds, ...picked])],
+        pickedBy: [...picked],
+        runs: answering.flatMap((r) => (r.runId ? [{ agentId: r.agentId, runId: r.runId }] : [])),
+        ...(wontAnswer.length > 0 ? { blocked: wontAnswer } : {}),
+        ...(referenced.length > 0 ? { referenced } : {}),
+        strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
+      }),
+    );
   }
+  for (const run of runs) {
+    tailEvents.push(
+      publishChannelEvent(deps.pubsub, {
+        type: "agent.thinking",
+        channelId,
+        threadId: run.replyInThread ? message.id : message.threadId,
+        agentId: run.agentId,
+        runId: run.id,
+        ...hint,
+      }),
+    );
+  }
+  if (tailEvents.length > 0) await Promise.all(tailEvents);
   return view;
 }
 
@@ -2629,7 +2641,7 @@ async function loadMessageExtras(
     'passed', ${passedSql}`;
   const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
     await db.execute(sql`select json_build_object(
-      'decisions', coalesce((
+      'decisions', case when cardinality(${arr(receiptIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'messageId', d.message_id,
           'candidates', d.candidates,
@@ -2639,22 +2651,22 @@ async function loadMessageExtras(
         ))
         from ${schema.routingDecisions} d
         where d.org_id = ${orgId}::uuid and d.message_id = any(${arr(receiptIds)}::uuid[])
-      ), '[]'::json),
-      'runs', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'runs', case when cardinality(${arr(receiptIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${arr(receiptIds)}::uuid[])
-      ), '[]'::json),
-      'steeredRuns', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'steeredRuns', case when cardinality(${arr(steeredIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${arr(steeredIds)}::uuid[])
-      ), '[]'::json),
-      'answeredRuns', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'answeredRuns', case when cardinality(${arr(questionIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'questionId', q.id,
           ${runFields}
@@ -2662,8 +2674,8 @@ async function loadMessageExtras(
         from ${agentQuestions} q
         inner join ${schema.agentRuns} agent_runs on agent_runs.id = q.run_id
         where q.org_id = ${orgId}::uuid and agent_runs.org_id = q.org_id and q.id = any(${arr(questionIds)}::uuid[])
-      ), '[]'::json),
-      'usage', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'usage', case when cardinality(${arr(runIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'runId', u.run_id,
           'model', u.model,
@@ -2682,8 +2694,8 @@ async function loadMessageExtras(
             and u.provider <> ${WEB_USAGE_PROVIDER}
           group by u.run_id
         ) u
-      ), '[]'::json),
-      'reactions', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'reactions', case when cardinality(${arr(allIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'messageId', r.message_id,
           'reaction', r.reaction,
@@ -2692,8 +2704,8 @@ async function loadMessageExtras(
         ) order by r.created_at asc)
         from ${schema.messageReactions} r
         where r.org_id = ${orgId}::uuid and r.message_id = any(${arr(allIds)}::uuid[])
-      ), '[]'::json),
-      'memories', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'memories', case when cardinality(${arr(personIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'id', ci.id,
           'agentId', ci.agent_id,
@@ -2711,8 +2723,8 @@ async function loadMessageExtras(
           and ci.created_by_kind <> 'agent'
           and ci.kind in ('fact', 'preference', 'decision', 'note', 'lesson')
           and ci.source_ids && ${arr(personIds)}::uuid[]
-      ), '[]'::json),
-      'actions', coalesce((
+      ), '[]'::json) else '[]'::json end,
+      'actions', case when cardinality(${arr(agentMessageIds)}::uuid[]) > 0 then coalesce((
         select json_agg(json_build_object(
           'id', aa.id,
           'orgId', aa.org_id,
@@ -2733,7 +2745,7 @@ async function loadMessageExtras(
         ) order by aa.created_at asc, aa.id asc)
         from ${schema.agentActions} aa
         where aa.org_id = ${orgId}::uuid and aa.message_id = any(${arr(agentMessageIds)}::uuid[])
-      ), '[]'::json)
+      ), '[]'::json) else '[]'::json end
     ) as extras`),
   );
   return (

@@ -76,16 +76,9 @@ import {
   useScrollSides,
 } from "@dougbot/ui";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AboutSection } from "@/components/AboutSettings";
-import { AccessMatrixSection } from "@/components/AccessLevels";
-import { AccountSection } from "@/components/AccountSettings";
-import { AiAppsSection } from "@/components/AiApps";
-import { ApprovalsSection } from "@/components/ApprovalCover";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
-import { AppsDownloadSection } from "@/components/AppsDownload";
-import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
 import { AccountSlotsCard } from "@/components/ai/AccountSlotsCard";
 import { EndpointForm } from "@/components/ai/EndpointForm";
@@ -97,35 +90,18 @@ import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
 import { ChannelLeadCard } from "@/components/ChannelLeadCard";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
-import { CompanyRequestsSection } from "@/components/CompanyRequests";
-import { ConnectorsSection } from "@/components/Connectors";
-import { CliMcpsSection } from "@/components/cli-mcps/CliMcpsSection";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
-import { DevicePage } from "@/components/devices/DevicePage";
-import { DevicesSection } from "@/components/devices/DevicesSection";
-import { GovernanceSection } from "@/components/governance/GovernanceSection";
-import { ImportExportSection } from "@/components/ImportFlow";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
-import { IntegrationAppsSection } from "@/components/IntegrationApps";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
-import { MediaSettingsSection } from "@/components/MediaSettings";
 import { MemoryReviewCard } from "@/components/MemoryReviewCard";
-import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
-import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard, CostBreakdownCard, PlanUsageCards, PromptCacheUsage } from "@/components/PlanUsage";
-import { ProactivitySection } from "@/components/ProactivitySection";
 import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { ProjectManagementCard } from "@/components/ProjectManagementCard";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
-import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
-import { RolesSection } from "@/components/roles/RolesSection";
 import { SeparateOperationCard } from "@/components/SeparateOperationCard";
-import { SkillsSection } from "@/components/Skills";
-import { StorageSection } from "@/components/StorageSettings";
-import { SupportSection } from "@/components/SupportSettings";
 import { SettingsFinder } from "@/components/settings/SettingsFinder";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { SimpleModeCard } from "@/components/settings/SimpleModeCard";
@@ -133,8 +109,6 @@ import { useSettingLanding } from "@/components/settings/setting-landing";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
-import { VoiceSettingsSection } from "@/components/VoiceSettings";
-import { VaultSection } from "@/components/vault/VaultSection";
 import { WorkResultsCard } from "@/components/WorkResultsCard";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { WorkspaceToolsCard } from "@/components/WorkspaceTools";
@@ -148,10 +122,67 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { useOpenParam } from "@/lib/open-param";
 import { lastNonSettings } from "@/lib/settings-return";
 import { useToast } from "@/lib/toast";
-import { LiveVoiceCard } from "@/live-voice/LiveVoiceSettings";
-import { InvitesPage } from "./InvitesPage";
-import { MembersPage } from "./MembersPage";
 import { settingAnchor } from "./settings-index";
+
+// Lazy-load standalone settings tabs so opening one section doesn't parse/execute all 30+ sections up front.
+const AboutSection = lazy(() => import("@/components/AboutSettings").then((m) => ({ default: m.AboutSection })));
+const AccessMatrixSection = lazy(() =>
+  import("@/components/AccessLevels").then((m) => ({ default: m.AccessMatrixSection })),
+);
+const AccountSection = lazy(() => import("@/components/AccountSettings").then((m) => ({ default: m.AccountSection })));
+const AiAppsSection = lazy(() => import("@/components/AiApps").then((m) => ({ default: m.AiAppsSection })));
+const ApprovalsSection = lazy(() =>
+  import("@/components/ApprovalCover").then((m) => ({ default: m.ApprovalsSection })),
+);
+const AppsDownloadSection = lazy(() =>
+  import("@/components/AppsDownload").then((m) => ({ default: m.AppsDownloadSection })),
+);
+const AuditSection = lazy(() => import("@/components/Audit").then((m) => ({ default: m.AuditSection })));
+const CompanyRequestsSection = lazy(() =>
+  import("@/components/CompanyRequests").then((m) => ({ default: m.CompanyRequestsSection })),
+);
+const ConnectorsSection = lazy(() => import("@/components/Connectors").then((m) => ({ default: m.ConnectorsSection })));
+const CliMcpsSection = lazy(() =>
+  import("@/components/cli-mcps/CliMcpsSection").then((m) => ({ default: m.CliMcpsSection })),
+);
+const DevicePage = lazy(() => import("@/components/devices/DevicePage").then((m) => ({ default: m.DevicePage })));
+const DevicesSection = lazy(() =>
+  import("@/components/devices/DevicesSection").then((m) => ({ default: m.DevicesSection })),
+);
+const GovernanceSection = lazy(() =>
+  import("@/components/governance/GovernanceSection").then((m) => ({ default: m.GovernanceSection })),
+);
+const ImportExportSection = lazy(() =>
+  import("@/components/ImportFlow").then((m) => ({ default: m.ImportExportSection })),
+);
+const IntegrationAppsSection = lazy(() =>
+  import("@/components/IntegrationApps").then((m) => ({ default: m.IntegrationAppsSection })),
+);
+const MediaSettingsSection = lazy(() =>
+  import("@/components/MediaSettings").then((m) => ({ default: m.MediaSettingsSection })),
+);
+const NoticePrefsSection = lazy(() =>
+  import("@/components/NoticePrefs").then((m) => ({ default: m.NoticePrefsSection })),
+);
+const UsageTabs = lazy(() => import("@/components/PeopleUsage").then((m) => ({ default: m.UsageTabs })));
+const ProactivitySection = lazy(() =>
+  import("@/components/ProactivitySection").then((m) => ({ default: m.ProactivitySection })),
+);
+const PortalClientsSection = lazy(() =>
+  import("@/components/portal/PortalClientsSection").then((m) => ({ default: m.PortalClientsSection })),
+);
+const RolesSection = lazy(() => import("@/components/roles/RolesSection").then((m) => ({ default: m.RolesSection })));
+const SkillsSection = lazy(() => import("@/components/Skills").then((m) => ({ default: m.SkillsSection })));
+const StorageSection = lazy(() => import("@/components/StorageSettings").then((m) => ({ default: m.StorageSection })));
+const SupportSection = lazy(() => import("@/components/SupportSettings").then((m) => ({ default: m.SupportSection })));
+const VoiceSettingsSection = lazy(() =>
+  import("@/components/VoiceSettings").then((m) => ({ default: m.VoiceSettingsSection })),
+);
+const VaultSection = lazy(() => import("@/components/vault/VaultSection").then((m) => ({ default: m.VaultSection })));
+const LiveVoiceCard = lazy(() => import("@/live-voice/LiveVoiceSettings").then((m) => ({ default: m.LiveVoiceCard })));
+const InvitesPage = lazy(() => import("./InvitesPage").then((m) => ({ default: m.InvitesPage })));
+const MembersPage = lazy(() => import("./MembersPage").then((m) => ({ default: m.MembersPage })));
+
 import {
   isSettingsSection,
   SETTINGS_SECTIONS,
@@ -337,53 +368,55 @@ function Settings({
           {entryName(marked)}
         </Link>
       )}
-      {current === "start" && <StartSection />}
-      {current === "developer" && <DeveloperSection />}
-      {current === "account" && <AccountSection />}
-      {current === "notifications" && <NoticePrefsSection />}
-      {current === "proactivity" && <ProactivitySection />}
-      {current === "download" && <AppsDownloadSection />}
-      {current === "approvals" && <ApprovalsSection />}
-      {current === "apps" && <AiAppsSection />}
-      {current === "support" && <SupportSection />}
-      {current === "general" && <GeneralSection />}
-      {current === "members" && <MembersPage embedded />}
-      {current === "invites" && <InvitesPage />}
-      {current === "roles" && <RolesSection roleId={role} tab={tab} create={create} />}
-      {current === "governance" && <GovernanceSection />}
-      {current === "vault" && <VaultSection />}
-      {current === "audit" && <AuditSection agent={agent} />}
-      {current === "media" && <MediaSettingsSection />}
-      {current === "portal" && <PortalClientsSection />}
-      {current === "voice" && (
-        <div className="ac-groups">
-          <LiveVoiceCard />
-          {selfHosted(server) && <VoiceSettingsSection />}
-        </div>
-      )}
-      {current === "access" && <AccessMatrixSection />}
-      {current === "integrations" && <IntegrationAppsSection />}
-      {current === "connectors" && (
-        <ConnectorsSection connected={connected} outcome={outcome} review={review} mail={mail} account={account} />
-      )}
-      {current === "skills" && <SkillsSection install={install} connected={connected} skill={skill} agent={agent} />}
-      {current === "storage" && <StorageSection />}
-      {current === "mcps" && <CliMcpsSection machineId={machine} />}
-      {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}
-      {current === "usage" && (
-        <>
-          <UsageTabs person={person} summary={<UsageSection />} />
-          {opens("billing") && (
-            <SettingsPart id="billing">
-              <BillingSection />
-            </SettingsPart>
-          )}
-        </>
-      )}
-      {current === "import" && <ImportExportSection />}
-      {current === "billing" && <BillingSection />}
-      {current === "companies" && <CompanyRequestsSection />}
-      {current === "about" && <AboutSection />}
+      <Suspense fallback={<LoadingList count={5} />}>
+        {current === "start" && <StartSection />}
+        {current === "developer" && <DeveloperSection />}
+        {current === "account" && <AccountSection />}
+        {current === "notifications" && <NoticePrefsSection />}
+        {current === "proactivity" && <ProactivitySection />}
+        {current === "download" && <AppsDownloadSection />}
+        {current === "approvals" && <ApprovalsSection />}
+        {current === "apps" && <AiAppsSection />}
+        {current === "support" && <SupportSection />}
+        {current === "general" && <GeneralSection />}
+        {current === "members" && <MembersPage embedded />}
+        {current === "invites" && <InvitesPage />}
+        {current === "roles" && <RolesSection roleId={role} tab={tab} create={create} />}
+        {current === "governance" && <GovernanceSection />}
+        {current === "vault" && <VaultSection />}
+        {current === "audit" && <AuditSection agent={agent} />}
+        {current === "media" && <MediaSettingsSection />}
+        {current === "portal" && <PortalClientsSection />}
+        {current === "voice" && (
+          <div className="ac-groups">
+            <LiveVoiceCard />
+            {selfHosted(server) && <VoiceSettingsSection />}
+          </div>
+        )}
+        {current === "access" && <AccessMatrixSection />}
+        {current === "integrations" && <IntegrationAppsSection />}
+        {current === "connectors" && (
+          <ConnectorsSection connected={connected} outcome={outcome} review={review} mail={mail} account={account} />
+        )}
+        {current === "skills" && <SkillsSection install={install} connected={connected} skill={skill} agent={agent} />}
+        {current === "storage" && <StorageSection />}
+        {current === "mcps" && <CliMcpsSection machineId={machine} />}
+        {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}
+        {current === "usage" && (
+          <>
+            <UsageTabs person={person} summary={<UsageSection />} />
+            {opens("billing") && (
+              <SettingsPart id="billing">
+                <BillingSection />
+              </SettingsPart>
+            )}
+          </>
+        )}
+        {current === "import" && <ImportExportSection />}
+        {current === "billing" && <BillingSection />}
+        {current === "companies" && <CompanyRequestsSection />}
+        {current === "about" && <AboutSection />}
+      </Suspense>
     </>
   );
   // Being deleted, what would change the workspace is greyed out in one place, as on the phone (`settingsFrozen`).

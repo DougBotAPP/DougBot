@@ -64,14 +64,26 @@ export const removedPlaceholder = (chars: number) =>
 const resultChars = (b: Extract<ContentBlock, { type: "tool_result" }>) =>
   b.content.length + (b.images ?? []).reduce((n, i) => n + toolImageChars(i), 0);
 
+const jsonLenCache = new WeakMap<object, number>();
+const jsonChars = (value: unknown): number => {
+  if (typeof value === "object" && value !== null) {
+    const cached = jsonLenCache.get(value);
+    if (cached !== undefined) return cached;
+    const len = JSON.stringify(value).length;
+    jsonLenCache.set(value, len);
+    return len;
+  }
+  return JSON.stringify(value).length;
+};
+
 const blockChars = (b: ContentBlock) =>
   b.type === "text"
     ? b.text.length
     : b.type === "tool_use"
-      ? b.name.length + JSON.stringify(b.input).length
+      ? b.name.length + jsonChars(b.input)
       : b.type === "tool_result"
         ? resultChars(b)
-        : JSON.stringify(b.data).length;
+        : jsonChars(b.data);
 
 /** Size before rounding to tokens. Compaction needs the exact excess in characters. */
 function requestChars(request: {
@@ -87,7 +99,7 @@ function requestChars(request: {
     else for (const b of m.content) chars += OVERHEAD_CHARS + blockChars(b);
   }
   for (const t of request.tools ?? [])
-    chars += OVERHEAD_CHARS + t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
+    chars += OVERHEAD_CHARS + t.name.length + t.description.length + jsonChars(t.inputSchema);
   return chars;
 }
 
