@@ -48,6 +48,11 @@
     backdrop-filter: none;
   }
 }
+html[data-desktop] .cl-glass {
+  --pane: rgb(24 24 28 / 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* ---------- The bar ---------- */
 .cl-bar {
   position: fixed;

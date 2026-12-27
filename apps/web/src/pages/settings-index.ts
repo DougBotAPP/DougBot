@@ -406,16 +406,29 @@ export function settingsIndex({
   };
   // In the list's own order, each entry with what it holds.
   const entries = [...nav.main, ...nav.advanced].map((s) => s.id);
+  const entryRank = new Map(entries.map((id, i) => [id, i]));
   const listed = open
     .map((s) => ({ ...s, marked: markedFor(s.id) }))
-    .sort((a, b) => entries.indexOf(a.marked) - entries.indexOf(b.marked));
+    .sort((a, b) => (entryRank.get(a.marked) ?? -1) - (entryRank.get(b.marked) ?? -1));
+  const advancedSet = new Set(nav.advanced.map((s) => s.id));
+
+  // Bucket settings by resolved section once (O(Settings)) instead of rescanning all settings per section.
+  const bySection = new Map<SettingsSection, SettingId[]>();
+  for (const key of Object.keys(SETTINGS) as SettingId[]) {
+    const s: Setting = SETTINGS[key];
+    if (s.when && !s.when(where)) continue;
+    const sec = typeof s.section === "function" ? s.section(where) : s.section;
+    const bucket = bySection.get(sec);
+    if (bucket) bucket.push(key);
+    else bySection.set(sec, [key]);
+  }
 
   return listed.flatMap(({ id, icon, marked }): SettingsPlace[] => {
     const entryName = settingsEntryName(t, org, marked);
     // A team's `general` is Empresa in Geral's list, and an entry's own section goes by its tab.
     const name = id === "general" && !personal ? t("places.settings.company") : t(settingsSectionNameKey(org, id));
     const tabName = id === "account" ? t("settings.tab.account") : name;
-    const above = personal && nav.advanced.some((s) => s.id === marked) ? t("settings.advanced") : "";
+    const above = personal && advancedSet.has(marked) ? t("settings.advanced") : "";
     const isEntry = marked === id;
     const inside = pathOf(above, entryName, tabName);
     const section: SettingsPlace = {
@@ -426,22 +439,18 @@ export function settingsIndex({
       path: isEntry ? above || t(personal ? "settings.title" : "places.settingsTitle") : pathOf(above, entryName),
       terms: `${terms[id] ?? ""} ${name}`,
     };
-    const settings = (Object.keys(SETTINGS) as SettingId[]).flatMap((key): SettingsPlace[] => {
+    const settings = (bySection.get(id) ?? []).map((key): SettingsPlace => {
       const s: Setting = SETTINGS[key];
-      if ((typeof s.section === "function" ? s.section(where) : s.section) !== id) return [];
-      if (s.when && !s.when(where)) return [];
-      return [
-        {
-          key: `${id}:${key}`,
-          section: id,
-          setting: key,
-          tab: s.tab,
-          icon,
-          title: s.title(t, where),
-          path: s.tab ? pathOf(inside, t(`governance.tabs.${s.tab}`)) : inside,
-          terms: terms[key] ?? "",
-        },
-      ];
+      return {
+        key: `${id}:${key}`,
+        section: id,
+        setting: key,
+        tab: s.tab,
+        icon,
+        title: s.title(t, where),
+        path: s.tab ? pathOf(inside, t(`governance.tabs.${s.tab}`)) : inside,
+        terms: terms[key] ?? "",
+      };
     });
     return [section, ...settings];
   });
@@ -449,8 +458,40 @@ export function settingsIndex({
 
 /** Words split as people read them; a language written without spaces matches anywhere in the text. */
 const SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
-const starts = (text: string, word: string) =>
-  SPACELESS.test(word) ? text.includes(word) : text.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(word));
+const WORD_SEP = /[^\p{L}\p{N}]+/u;
+
+interface PreparedPlace {
+  title: string;
+  titleWords: string[];
+  terms: string;
+  termsWords: string[];
+  path: string;
+  pathWords: string[];
+}
+
+const PREPARED_PLACES = new WeakMap<SettingsPlace, PreparedPlace>();
+
+function preparePlace(place: SettingsPlace): PreparedPlace {
+  let prepared = PREPARED_PLACES.get(place);
+  if (!prepared) {
+    const title = fold(place.title);
+    const terms = fold(place.terms);
+    const path = fold(place.path);
+    prepared = {
+      title,
+      titleWords: title.split(WORD_SEP),
+      terms,
+      termsWords: terms.split(WORD_SEP),
+      path,
+      pathWords: path.split(WORD_SEP),
+    };
+    PREPARED_PLACES.set(place, prepared);
+  }
+  return prepared;
+}
+
+const startsPrepared = (text: string, tokens: readonly string[], word: string, spaceless: boolean) =>
+  spaceless ? text.includes(word) : tokens.some((w) => w.startsWith(word));
 
 /**
  * The places every word of `query` leads to, accents and case ignored: what they are called first, then the other words
@@ -458,18 +499,30 @@ const starts = (text: string, word: string) =>
  */
 export function findSettings(index: readonly SettingsPlace[], query: string): SettingsPlace[] {
   const asked = fold(query).trim();
-  const words = asked.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = asked.split(WORD_SEP).filter(Boolean);
   if (words.length === 0) return [];
+  const queryWords = words.map((w) => ({ w, spaceless: SPACELESS.test(w) }));
   const rank = (place: SettingsPlace) => {
-    const title = fold(place.title);
-    const terms = fold(place.terms);
-    const path = fold(place.path);
-    const named = words.filter((w) => starts(title, w)).length;
-    if (title.startsWith(asked)) return 0;
-    if (named === words.length) return 1;
-    const own = words.filter((w) => starts(title, w) || starts(terms, w)).length;
-    if (own === 0 || !words.every((w) => starts(title, w) || starts(terms, w) || starts(path, w))) return null;
-    return named > 0 ? 2 : own === words.length ? 3 : 4;
+    const p = preparePlace(place);
+    if (p.title.startsWith(asked)) return 0;
+    let named = 0;
+    let own = 0;
+    for (const { w, spaceless } of queryWords) {
+      const inTitle = startsPrepared(p.title, p.titleWords, w, spaceless);
+      if (inTitle) {
+        named += 1;
+        own += 1;
+        continue;
+      }
+      if (startsPrepared(p.terms, p.termsWords, w, spaceless)) {
+        own += 1;
+        continue;
+      }
+      if (!startsPrepared(p.path, p.pathWords, w, spaceless)) return null;
+    }
+    if (named === queryWords.length) return 1;
+    if (own === 0) return null;
+    return named > 0 ? 2 : own === queryWords.length ? 3 : 4;
   };
   return index
     .map((place, order) => ({ place, order, rank: rank(place) }))

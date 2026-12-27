@@ -306,6 +306,8 @@ html:not([data-pointer]) .search-box__x:focus-visible {
   background: var(--raised);
   box-shadow: var(--e1);
   padding: 4px 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
 }
 .search-result .ac-msg {
   --msg-inline: var(--space-3);

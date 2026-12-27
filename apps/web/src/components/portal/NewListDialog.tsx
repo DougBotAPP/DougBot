@@ -12,19 +12,20 @@ import { useToast } from "@/lib/toast";
  * materials, `kind`), before every other (the team moves it from there); its cards are added in the list itself.
  * `onMade` once it exists.
  */
-export function NewListDialog({
-  open,
-  client,
-  kind = "plan",
-  onClose,
-  onMade,
-}: {
+interface NewListDialogProps {
   open: boolean;
   client: string;
   kind?: PortalListKind;
   onClose: () => void;
   onMade: () => void;
-}) {
+}
+
+export function NewListDialog(props: NewListDialogProps) {
+  if (!props.open) return null;
+  return <NewListDialogBody {...props} />;
+}
+
+function NewListDialogBody({ open, client, kind = "plan", onClose, onMade }: NewListDialogProps) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();

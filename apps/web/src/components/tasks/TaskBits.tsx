@@ -18,14 +18,26 @@ import {
   waitsOnPerson,
 } from "@dougbot/client/lib/task-manager";
 import { callLogo } from "@dougbot/client/lib/work";
-import { Button, Chip, cx, Icon, Input, Locked, PixelStop, Popover, ProviderLogo, Spinner, Tip } from "@dougbot/ui";
+import {
+  Button,
+  Chip,
+  cx,
+  DougOutline,
+  Icon,
+  Input,
+  Locked,
+  PixelStop,
+  Popover,
+  ProviderLogo,
+  Spinner,
+  Tip,
+} from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
-import { WaitMark } from "@/components/RequestCard";
 import { useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -34,6 +46,12 @@ import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
 import { rowTip } from "./row-tip";
 import "./tasks.css";
+import "./wait-mark.css";
+
+/** Waiting for you: Doug outline in the warning tone (inlined to avoid pulling RequestCard into ComputerQueue/RunPeek). */
+function WaitMark() {
+  return <DougOutline size={12} className="rq-wait" />;
+}
 
 /*
  * The task manager's pieces (ADR 0128), the same on its page and in an agent's panel beside its DM: a task's state,
@@ -61,6 +79,14 @@ export function useTaskStop() {
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   // The reason said with a stop, by task: what its panel shows once it stopped.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  useEffect(
+    () => () => {
+      for (const id of timers.current) clearTimeout(id);
+      timers.current.clear();
+    },
+    [],
+  );
   const release = (runIds: string[]) =>
     setStopping((was) => {
       const next = new Set(was);
@@ -82,7 +108,11 @@ export function useTaskStop() {
           toast.show(t("taskManager.failed"), "error");
           // Which ones failed isn't said: once the list is asked again, the stopped ones are gone and the rest
           // show as they are.
-          setTimeout(() => release(runIds), 4_000);
+          const timer = setTimeout(() => {
+            timers.current.delete(timer);
+            release(runIds);
+          }, 4_000);
+          timers.current.add(timer);
         },
         // Refused as a whole: the app's own toast says why (the mutation isn't silent); they're back as they were.
         onError: () => {
@@ -506,15 +536,7 @@ function ReasonInput({
  * e Dev fica sabendo"), an optional reason the agent reads, Cancelar and "Parar 3". `helpers`: one task and the agents
  * it asked, stopped together ("Parar Dev e 3 ajudantes?").
  */
-export function StopAllConfirm({
-  agentId,
-  runIds,
-  helpers = 0,
-  open,
-  onOpenChange,
-  onStop,
-  trigger,
-}: {
+interface StopAllConfirmProps {
   agentId: string;
   runIds: string[];
   helpers?: number;
@@ -522,15 +544,33 @@ export function StopAllConfirm({
   onOpenChange: (open: boolean) => void;
   onStop: (runIds: string[], reason: string) => void;
   trigger: ReactNode;
-}) {
+}
+
+export function StopAllConfirm(props: StopAllConfirmProps) {
+  if (!props.open) {
+    return (
+      <Popover
+        open={false}
+        onOpenChange={props.onOpenChange}
+        trigger={props.trigger}
+        label=""
+        side="bottom"
+        align="end"
+        className="tm-confirm"
+      >
+        {null}
+      </Popover>
+    );
+  }
+  return <StopAllConfirmOpen {...props} />;
+}
+
+function StopAllConfirmOpen({ agentId, runIds, helpers = 0, onOpenChange, onStop, trigger }: StopAllConfirmProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const [reason, setReason] = useState("");
-  useEffect(() => {
-    if (!open) setReason("");
-  }, [open]);
   const count = runIds.length + helpers;
   const title = helpers
     ? t("taskManager.confirm.chainTitle", { count: helpers, name })
@@ -541,7 +581,7 @@ export function StopAllConfirm({
   };
   return (
     <Popover
-      open={open}
+      open
       onOpenChange={onOpenChange}
       trigger={trigger}
       label={title}

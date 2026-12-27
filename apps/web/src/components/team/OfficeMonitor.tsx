@@ -65,8 +65,11 @@ export function OfficeMonitor({
 export function ScreenButton({ agentId, runningOnly }: { agentId: string; runningOnly: boolean }) {
   const { org, me } = useOrg();
   const { t } = useTranslation();
+  const active = useWindowActive();
+  const opened = useOpenedComputer();
   const open = useOpenComputer();
-  const status = useDesktopStatus(org.id, agentId, { wake: false, poll: 15_000 });
+  const poll = active && !opened ? 15_000 : false;
+  const status = useDesktopStatus(org.id, agentId, { wake: false, poll });
   if (
     !status.isSuccess ||
     (runningOnly && !status.data.running) ||

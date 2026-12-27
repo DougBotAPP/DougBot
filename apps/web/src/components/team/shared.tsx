@@ -5,13 +5,14 @@ import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { noSectorsCopy } from "@dougbot/client/lib/team-views";
 import { Button, EmptyState, Icon, PixelSpinner, spriteTone } from "@dougbot/ui";
-import { type CSSProperties, useMemo } from "react";
+import { type CSSProperties, lazy, Suspense, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
+
+const LazyNoAiChip = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.NoAiChip })));
 
 /** What every Equipe view looks up: people's names, an agent's setor, the channels I see, the right hand. */
 export function useTeamLookups(groups: readonly AgentGroup[]) {
@@ -80,7 +81,12 @@ export function AgentNow({ agent }: { agent: TeamAgent }) {
         {t("team.workingNow")}
       </span>
     );
-  if (ai === "no_ai") return <NoAiChip agentId={agent.id} />;
+  if (ai === "no_ai")
+    return (
+      <Suspense fallback={null}>
+        <LazyNoAiChip agentId={agent.id} />
+      </Suspense>
+    );
   if (ai !== "ready") return null;
   return (
     <span className="team-now">

@@ -1,14 +1,18 @@
+import type { PrintMask } from "@dougbot/client/lib/print-privacy";
 import { type PrintRequest, usePrintReview } from "@dougbot/client/lib/use-print-review";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Spinner, Switch } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { blurPrint, scanPrint } from "@/lib/print-image";
-import "./print-review.css";
+
+const loadPrintImage = () => import("@/lib/print-image");
+const scanPrintLazy = (file: File, signal: AbortSignal) => loadPrintImage().then((m) => m.scanPrint(file, signal));
+const blurPrintLazy = (file: File, areas: PrintMask[]) => loadPrintImage().then((m) => m.blurPrint(file, areas));
+const LazyPrintReviewStage = lazy(() => import("./PrintReviewStage").then((m) => ({ default: m.PrintReviewStage })));
 
 export function PrintReview({ request }: { request: PrintRequest<File> }) {
   const { t } = useTranslation();
   const { source, finish } = request;
-  const review = usePrintReview(source, scanPrint, blurPrint);
+  const review = usePrintReview(source, scanPrintLazy, blurPrintLazy);
   const file = review.original ? source : (review.image ?? source);
   const [preview, setPreview] = useState<{ url: string; file: File }>();
   useEffect(() => {
@@ -30,49 +34,15 @@ export function PrintReview({ request }: { request: PrintRequest<File> }) {
       width={520}
     >
       <DialogBody className="print-review">
-        <div
-          className="print-review__stage"
-          data-sized={review.aspect ? true : undefined}
-          style={review.aspect ? ({ "--print-aspect": review.aspect } as CSSProperties) : undefined}
-        >
-          {preview?.file === file ? (
-            <button
-              type="button"
-              className="print-review__mark"
-              disabled={!review.aspect}
-              onClick={(event) => {
-                const bounds = event.currentTarget.getBoundingClientRect();
-                if (event.detail)
-                  review.mark(
-                    (event.clientX - bounds.left) / bounds.width,
-                    (event.clientY - bounds.top) / bounds.height,
-                  );
-                else review.mark(0.5, 0.5);
-              }}
-            >
-              <img src={preview.url} alt={t("printPrivacy.manual")} />
-              {review.masks.map((area, index) => (
-                <span
-                  // biome-ignore lint/suspicious/noArrayIndexKey: areas only grow at the end, their number is their place
-                  key={index}
-                  className="print-review__area"
-                  data-off={review.excluded.includes(index) || undefined}
-                  aria-hidden="true"
-                  style={{
-                    left: `${area.left * 100}%`,
-                    top: `${area.top * 100}%`,
-                    width: `${(area.right - area.left) * 100}%`,
-                    height: `${(area.bottom - area.top) * 100}%`,
-                  }}
-                >
-                  <i>{index + 1}</i>
-                </span>
-              ))}
-            </button>
-          ) : (
-            <Spinner size={16} />
-          )}
-        </div>
+        <Suspense fallback={<Spinner size={16} />}>
+          <LazyPrintReviewStage
+            aspect={review.aspect}
+            previewUrl={preview?.file === file ? preview.url : undefined}
+            masks={review.masks}
+            excluded={review.excluded}
+            onMark={review.mark}
+          />
+        </Suspense>
         <div className="print-review__status" data-state={state}>
           <span className="ac-iconline" role="status">
             {scanning ? (

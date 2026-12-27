@@ -1,10 +1,41 @@
-import { CheckboxPill, Field, Icon, Input, Locked, Select, Textarea, VideoPlayer } from "@dougbot/ui";
+import {
+  CheckboxPill,
+  Field,
+  Icon,
+  Input,
+  Locked,
+  Select,
+  Textarea,
+  VideoPlayer,
+  type VideoPlayerLabels,
+} from "@dougbot/ui";
 import type { StudioPrice, StudioProject, StudioScene } from "@dougbot/ui/app-api";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { useVideoLabels } from "@/components/artifacts/FileView";
 import { useOrg } from "@/components/org-context";
 import { creditsLabel, masterOf } from "./storyboard";
+
+/** The video player's words in the active language (inlined to avoid pulling FileView into VideoStudio). */
+function useVideoLabels(): VideoPlayerLabels {
+  const { t } = useTranslation();
+  return useMemo(
+    () => ({
+      play: t("files.video.play"),
+      pause: t("files.video.pause"),
+      replay: t("files.video.replay"),
+      seek: t("files.video.seek"),
+      volume: t("files.video.volume"),
+      mute: t("files.video.mute"),
+      unmute: t("files.video.unmute"),
+      speed: (speed: number) => t("files.video.speed", { speed }),
+      fullscreen: t("files.video.fullscreen"),
+      exitFullscreen: t("files.video.exitFullscreen"),
+      open: t("files.video.open"),
+    }),
+    [t],
+  );
+}
 
 interface Props {
   scene: StudioScene;

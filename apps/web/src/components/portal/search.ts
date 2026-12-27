@@ -1,6 +1,6 @@
 import { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus } from "@dougbot/client/lib/portal-keys";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 const CLIENT = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -66,15 +66,38 @@ export function portalSearch(search: Record<string, unknown>): PortalSearch {
   };
 }
 
+/** Delimiter-joined key for `PortalSearch`: none of the validated URL tokens contain NUL. */
+function portalSearchKey(p: PortalSearch): string {
+  return `${p.client ?? ""}\0${p.tab ?? ""}\0${p.view ?? ""}\0${p.of ?? ""}\0${p.who ?? ""}\0${p.stage ?? ""}\0${p.card ?? ""}`;
+}
+
+function parsePortalSearchKey(key: string): PortalSearch {
+  const [client, tab, view, of, who, stage, card] = key.split("\0");
+  if (!client) {
+    return {
+      ...(of ? { of } : {}),
+      ...(who ? { who } : {}),
+      ...(stage ? { stage: stage as PortalFocus } : {}),
+      ...(view ? { view: view as PortalHomeView } : {}),
+    };
+  }
+  return {
+    client,
+    ...(tab ? { tab: tab as "posted" | "plan" | "materials" } : {}),
+    ...(view === "calendar" ? { view: "calendar" as const } : {}),
+    ...(card ? { card } : {}),
+  };
+}
+
 /**
  * The client, tab, view and open card the page is on, and the way to another: opening a client is a page of its own
  * in the history (Back returns to the overview), a tab, a view or a card replaces the entry.
  */
 export function usePortalSearch() {
-  const now = useRouterState({
-    select: (s) => JSON.stringify(portalSearch(s.location.search as Record<string, unknown>)),
+  const key = useRouterState({
+    select: (s) => portalSearchKey(portalSearch(s.location.search as Record<string, unknown>)),
   });
-  const search = JSON.parse(now) as PortalSearch;
+  const search = useMemo(() => parsePortalSearchKey(key), [key]);
   const navigate = useNavigate();
   const go = useCallback(
     (next: PortalSearch, replace = false) => void navigate({ to: ".", replace, search: (() => next) as never }),
@@ -83,10 +106,10 @@ export function usePortalSearch() {
   /** Opens a card's dialog (null closes it), where the page is. */
   const openCard = useCallback(
     (card: string | null) => {
-      const { card: _was, ...rest } = JSON.parse(now) as PortalSearch;
+      const { card: _was, ...rest } = search;
       go(card ? { ...rest, card } : rest, true);
     },
-    [go, now],
+    [go, search],
   );
   return {
     client: search.client ?? null,

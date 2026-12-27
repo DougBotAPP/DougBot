@@ -305,6 +305,12 @@
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
+html[data-desktop] .newag__pv-state,
+html[data-desktop] .newag__on-sky.ac-btn,
+html[data-desktop] .newag__on-sky.ac-btn:hover:not(:disabled) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .newag__on-sky.ac-btn--primary {
   background: linear-gradient(180deg, #0b2d55, #04203f);
   color: #eef7ff;

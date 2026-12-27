@@ -20,7 +20,6 @@ import { useVaultItemActions } from "./data";
 import { DEFAULT_MATCH, defaultAccess, hostOf, KIND_ICON, vaultOrigin } from "./lib";
 import { AccessBlock } from "./VaultAccess";
 import { cleanContact, draftErrors, type ItemDraft, ItemFields, VaultTile } from "./VaultItemDialog";
-import "@/pages/issues.css";
 import "./vault.css";
 
 /*

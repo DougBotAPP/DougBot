@@ -16,7 +16,7 @@ import { useNow } from "@/hooks/useNow";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { useAgentEdit } from "./context";
-import "@/components/computer/computer.css";
+import "./computer-entry.css";
 
 /** Older links to the agent's computer: notifications and the Mac app's tray carry them. */
 export const OLD_LINKS = ["browser", "desktop", "terminal"] as const;

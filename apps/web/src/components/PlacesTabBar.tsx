@@ -21,10 +21,10 @@ const KEYBOARD_SHRINK_PX = 140;
  * Tracks whether the phone browser's soft keyboard is open using `visualViewport` resize only.
  * Zero `scroll` listeners.
  */
-function useKeyboardOpen(enabled: boolean): boolean {
+function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") {
+    if (typeof window === "undefined") {
       setOpen(false);
       return;
     }
@@ -43,7 +43,7 @@ function useKeyboardOpen(enabled: boolean): boolean {
     onResize();
     vv.addEventListener("resize", onResize);
     return () => vv.removeEventListener("resize", onResize);
-  }, [enabled]);
+  }, []);
   return open;
 }
 
@@ -52,13 +52,17 @@ const ZERO_COUNTS: Record<MobileTabId, number> = { conversations: 0, portal: 0, 
 /**
  * The phone browser's floating iOS Liquid Glass tab bar: exact same four places, order, names, glyphs, and
  * deferred `@dougbot/client` badge counts as the iPhone app. Only shown in phone browsers (`compact && !inDesktopApp()`);
- * desktop keeps its sidebar unchanged and never loads badge queries.
+ * desktop returns null before subscribing to router state, boot, org, translation, or viewport listeners.
  */
 export function PlacesTabBar() {
+  const drawer = useNavDrawer();
+  if (!drawer?.compact || inDesktopApp()) return null;
+  return <PlacesTabBarView />;
+}
+
+function PlacesTabBarView() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const drawer = useNavDrawer();
-  const shown = Boolean(drawer?.compact && !inDesktopApp());
   const badgesReady = useAfterBoot();
   const [counts, setCounts] = useState<Record<MobileTabId, number>>(ZERO_COUNTS);
   const [portalOn, setPortalOn] = useState(true);
@@ -75,9 +79,7 @@ export function PlacesTabBar() {
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const lab = labShape(org);
-  const keyboardOpen = useKeyboardOpen(shown);
-
-  if (!shown) return null;
+  const keyboardOpen = useKeyboardOpen();
 
   const items = mobileTabItems(t, org.id, pathname, counts, {
     portalOn,

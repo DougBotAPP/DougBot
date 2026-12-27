@@ -9,6 +9,11 @@ import { masterOf } from "./storyboard";
 type Props = { project: StudioProject; pt: boolean; busy: boolean; act: (a: StudioAction) => Promise<void> };
 type Format = Extract<StudioAction, { kind: "derive" }>["format"];
 
+const DATE_FMT_PT = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+const DATE_FMT_EN = new Intl.DateTimeFormat("en", { dateStyle: "short", timeStyle: "medium" });
+const formatLocalDate = (value: string | Date, pt: boolean) =>
+  (pt ? DATE_FMT_PT : DATE_FMT_EN).format(typeof value === "string" ? new Date(value) : value);
+
 function Variants({ project, pt, busy, act }: Props) {
   const { org } = useOrg();
   const [format, setFormat] = useState<Format>("short");
@@ -103,7 +108,7 @@ function Variants({ project, pt, busy, act }: Props) {
         {versions.map((o) => (
           <div key={o.reviewId} className="vs-line">
             <span>
-              {names[o.kind]} · {o.aspect} · {new Date(o.createdAt).toLocaleString(pt ? "pt-BR" : "en")}
+              {names[o.kind]} · {o.aspect} · {formatLocalDate(o.createdAt, pt)}
             </span>
             <Button size="sm" asChild>
               <Link
@@ -125,12 +130,11 @@ function Schedule({ project, pt, busy, act }: Props) {
   const [cadence, setCadence] = useState<StudioCadence>(project.cadence === "off" ? "weekly" : project.cadence);
   const [first, setFirst] = useState("");
   const next = new Date(first);
-  const local = (d: Date) => d.toLocaleString(pt ? "pt-BR" : "en");
   return (
     <details className="vs-details">
       <summary>
         {pt ? "Próximos episódios" : "Next episodes"}
-        {project.nextAt && ` · ${local(new Date(project.nextAt))}`}
+        {project.nextAt && ` · ${formatLocalDate(project.nextAt, pt)}`}
       </summary>
       <div className="vs-stack">
         <div className="vs-fields">

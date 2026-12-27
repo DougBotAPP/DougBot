@@ -1724,6 +1724,9 @@ dialog::backdrop {
   background: var(--db-veu);
   backdrop-filter: blur(6px);
 }
+:host-context(html[data-desktop]) dialog::backdrop {
+  backdrop-filter: none;
+}
 dialog.modal,
 dialog.sheet {
   font: inherit;
